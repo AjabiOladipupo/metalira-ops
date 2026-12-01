@@ -2420,6 +2420,12 @@ isOneToOne: false
       referencedRelation: "shifts"
       referencedColumns: ["organisation_id","id"]
     },{
+      foreignKeyName: "work_units_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    },{
       foreignKeyName: "work_units_worker_fkey"
       columns: ["organisation_id","worker_id"]
 isOneToOne: false
@@ -3365,7 +3371,7 @@ isOneToOne: false
             }[]
                            },
 "unbilled_inputs":
-{ Args: { "p_client_ids"?: string[],"p_organisation_id": string,"p_up_to": string }; Returns: Json
+{ Args: { "p_client_ids"?: (string)[],"p_organisation_id": string,"p_up_to": string }; Returns: Json
                            },
 "unlock_worker_sign_in":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: string

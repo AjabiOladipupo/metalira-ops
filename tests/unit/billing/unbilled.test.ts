@@ -1,6 +1,6 @@
 /**
- * Slice 6.1: the unbilled queue (src/lib/billing/unbilled.ts) and the engine adapter it prices
- * with until 6.0 merges (src/lib/billing/engine-contract.ts). The accept line in numbers: with
+ * Slice 6.1: the unbilled queue (src/lib/billing/unbilled.ts). The engine adapter it prices with
+ * until 6.0 merges has its own file (engine-contract.test.ts). The accept line in numbers: with
  * the golden October shifts approved, "Up to 31 October" gives Coastline ₦597,500, Marina
  * ₦418,000 and Greenfield ₦396,000 before VAT, and Greenfield's night shifts with no rate line
  * are held out, not priced.
@@ -8,15 +8,6 @@
 import { describe, expect, it } from "vitest";
 
 import golden from "../../../fixtures/october-2026-golden.json";
-import {
-  billingPeriods,
-  invoiceTotals,
-  priceFixedPeriod,
-  priceWorkUnits,
-  prorateMonth,
-  type EngineRateCard,
-  type PricedLine,
-} from "@/lib/billing/engine-contract";
 import {
   buildUnbilledQueue,
   defaultUpTo,
@@ -217,25 +208,27 @@ describe("the pending-days estimate (never stored)", () => {
   it("values pending days at today's rate card and counts the ones with no rate", () => {
     const inputs = goldenInputs();
     inputs.pending = [
-      // 3 Coastline nights (₦15,000 each) with 1 h overtime on one (₦1,875).
-      ...[1, 2, 3].map((d) => ({
+      // 3 Coastline nights (₦15,000 each) with 1 h overtime between them (₦1,875).
+      {
         contractId: IDS.cContract,
         siteId: IDS.cSite,
         role: "Guard",
         band: "Night",
-        unit: "shift" as const,
-        workDate: `2026-10-2${d}`,
-        workedMinutes: 720,
-        otMinutes: d === 1 ? 60 : 0,
-      })),
+        unit: "shift",
+        days: 3,
+        daysWithMinutes: 3,
+        workedMinutes: 2160,
+        otMinutes: 60,
+      },
       // 90 Marina minutes (₦4,125).
       {
         contractId: IDS.mContract,
         siteId: IDS.mSite,
         role: "Cleaner",
         band: "standard",
-        unit: "hour" as const,
-        workDate: "2026-10-22",
+        unit: "hour",
+        days: 1,
+        daysWithMinutes: 1,
         workedMinutes: 90,
         otMinutes: 0,
       },
@@ -245,8 +238,9 @@ describe("the pending-days estimate (never stored)", () => {
         siteId: IDS.gSite,
         role: "Guard",
         band: "Night",
-        unit: "shift" as const,
-        workDate: "2026-10-22",
+        unit: "shift",
+        days: 1,
+        daysWithMinutes: 1,
         workedMinutes: 720,
         otMinutes: 0,
       },
@@ -264,165 +258,107 @@ describe("the pending-days estimate (never stored)", () => {
   });
 });
 
-describe("engine adapter (stands in for 6.0 until it merges)", () => {
-  it("gives monthly, weekly, fortnightly and on-completion periods, clamped to go-live and end", () => {
-    const base = { goLiveDate: "2026-10-14", endDate: null };
-    expect(billingPeriods({ ...base, billingFrequency: "monthly" }, "2026-11-30")).toEqual([
-      { from: "2026-10-14", to: "2026-10-31" },
-      { from: "2026-11-01", to: "2026-11-30" },
-    ]);
-    // 14 Oct 2026 is a Wednesday; weeks run Monday to Sunday.
-    expect(billingPeriods({ ...base, billingFrequency: "weekly" }, "2026-10-27")).toEqual([
-      { from: "2026-10-14", to: "2026-10-18" },
-      { from: "2026-10-19", to: "2026-10-25" },
-    ]);
-    expect(billingPeriods({ ...base, billingFrequency: "fortnightly" }, "2026-11-10")).toEqual([
-      { from: "2026-10-14", to: "2026-10-27" },
-      { from: "2026-10-28", to: "2026-11-10" },
-    ]);
-    expect(billingPeriods({ ...base, billingFrequency: "on_completion" }, "2026-11-10")).toEqual([
-      { from: "2026-10-14", to: "2026-11-10" },
-    ]);
+describe("money review fixes", () => {
+  it("lists work before go-live or after the contract's end as held out, never drops it", () => {
+    const inputs = goldenInputs();
+    inputs.contracts = inputs.contracts.map((c) =>
+      c.id === IDS.mContract ? { ...c, goLiveDate: "2026-10-05", endDate: "2026-10-28" } : c,
+    );
+    const queue = buildUnbilledQueue(inputs, { upTo: "2026-10-31", billToToday: false });
+    const marina = queue.clients.find((c) => c.clientId === IDS.marina)!.contracts[0]!;
+    const reasons = Object.fromEntries(marina.heldOut.map((g) => [g.reason, g.count]));
+    // Marina's 19 days run 1 to 19 Oct: 4 before go-live; none after the 28th.
+    expect(reasons).toEqual({ before_go_live: 4 });
+    expect(marina.drafts[0]!.lines[0]!.amountKobo).toBe((15n * 480n * 275_000n) / 60n);
+    // Greenfield's 33 days wrap to 1 and 2 Oct; after an end on 1 Oct, 31 of them are held out.
+    const ended = goldenInputs();
+    ended.contracts = ended.contracts.map((c) =>
+      c.id === IDS.gContract ? { ...c, endDate: "2026-10-01" } : c,
+    );
+    const g = buildUnbilledQueue(ended, { upTo: "2026-10-31", billToToday: false }).clients.find(
+      (c) => c.clientId === IDS.greenfield,
+    )!.contracts[0]!;
     expect(
-      billingPeriods(
-        { goLiveDate: "2026-10-14", endDate: "2026-11-20", billingFrequency: "monthly" },
-        "2026-11-25",
-      ),
-    ).toEqual([
-      { from: "2026-10-14", to: "2026-10-31" },
-      { from: "2026-11-01", to: "2026-11-20" },
-    ]);
+      g.heldOut.find((h) => h.reason === "after_contract_end" && h.label === "Guard · Day")?.count,
+    ).toBe(31);
   });
 
-  it("prorates a fixed month by calendar days and splits at a rate change", () => {
-    expect(prorateMonth(30_000_000n, 18, 31)).toBe(17_419_355n);
-    expect(prorateMonth(30_000_000n, 31, 31)).toBe(30_000_000n);
-    const cards: EngineRateCard[] = [
+  it("splits a rate change inside the period into lines with their own dates", () => {
+    const inputs = goldenInputs();
+    const card = inputs.rateCards.find((c) => c.id === IDS.gCard)!;
+    inputs.rateCards = [
+      ...inputs.rateCards.filter((c) => c.id !== IDS.gCard),
+      { ...card, effectiveTo: "2026-10-15" },
       {
-        id: "a",
-        effectiveFrom: "2026-10-14",
-        effectiveTo: "2026-10-19",
-        lines: [
-          {
-            id: "la",
-            role: "Facility management",
-            band: "standard",
-            unit: "month",
-            rateKobo: 31_000_000n,
-            otRateKobo: null,
-            serviceType: "services",
-            whtRateBps: 200,
-          },
-        ],
-      },
-      {
-        id: "b",
-        effectiveFrom: "2026-10-20",
+        ...card,
+        id: "00000000-0000-4000-8000-000000000777",
+        effectiveFrom: "2026-10-16",
         effectiveTo: null,
-        lines: [
-          {
-            id: "lb",
-            role: "Facility management",
-            band: "standard",
-            unit: "month",
-            rateKobo: 62_000_000n,
-            otRateKobo: null,
-            serviceType: "services",
-            whtRateBps: 200,
-          },
-        ],
+        lines: card.lines.map((l) => ({
+          ...l,
+          id: "00000000-0000-4000-8000-000000000778",
+          rateKobo: 1_300_000n,
+        })),
       },
     ];
-    const priced = priceFixedPeriod(
-      { id: "c", goLiveDate: "2026-10-14", endDate: null },
-      cards,
-      { from: "2026-10-14", to: "2026-10-31" },
-      "Head site",
-    );
-    // 6 days at ₦310,000 a month and 12 days at ₦620,000, of 31.
-    expect(priced.lines.map((l) => l.amountKobo)).toEqual([6_000_000n, 24_000_000n]);
-    expect(priced.gaps).toEqual([]);
+    const queue = buildUnbilledQueue(inputs, { upTo: "2026-10-31", billToToday: false });
+    const lines = queue.clients.find((c) => c.clientId === IDS.greenfield)!.contracts[0]!.drafts[0]!
+      .lines;
+    expect(lines.map((l) => l.description)).toEqual([
+      "Guard · Day shifts, 1–15 Oct 2026 · Lekki Gate B",
+      "Guard · Day shifts, 16–31 Oct 2026 · Lekki Gate B",
+    ]);
+    // Days 1-15 plus the 2 wrapped (1, 2 Oct) at ₦12,000; days 16-31 at ₦13,000.
+    expect(lines.map((l) => l.amountKobo)).toEqual([17n * 1_200_000n, 16n * 1_300_000n]);
   });
 
-  it("bills no overtime without an overtime rate, and flags it", () => {
-    const card: EngineRateCard = {
-      id: "card",
-      effectiveFrom: "2026-01-01",
+  it("ages work billed on completion from the oldest work, not the chosen day", () => {
+    const inputs = goldenInputs();
+    inputs.contracts = inputs.contracts.map((c) =>
+      c.id === IDS.cContract ? { ...c, billingFrequency: "on_completion" as const } : c,
+    );
+    const queue = buildUnbilledQueue(inputs, { upTo: "2026-11-12", billToToday: false });
+    expect(queue.clients.find((c) => c.clientId === IDS.coastline)!.ageDays).toBe(42);
+  });
+
+  it("skips fixed-monthly days already billed", () => {
+    const inputs = goldenInputs();
+    const contractId = "00000000-0000-4000-8000-000000000555";
+    inputs.contracts.push({
+      ...inputs.contracts[0]!,
+      id: contractId,
+      clientId: "00000000-0000-4000-8000-000000000556",
+      clientName: "Facility Co",
+      type: "fixed_monthly",
+      goLiveDate: "2026-10-01",
+      billedRanges: [{ from: "2026-10-01", to: "2026-10-15" }],
+    });
+    inputs.rateCards.push({
+      id: "00000000-0000-4000-8000-000000000557",
+      contractId,
+      effectiveFrom: "2026-10-01",
       effectiveTo: null,
       lines: [
         {
-          id: "line",
-          role: "Guard",
+          id: "00000000-0000-4000-8000-000000000558",
+          role: "Facility management",
           band: "standard",
-          unit: "shift",
-          rateKobo: 1_000_000n,
+          unit: "month",
+          rateKobo: 31_000_000n,
           otRateKobo: null,
           serviceType: "services",
           whtRateBps: 200,
         },
       ],
-    };
-    const result = priceWorkUnits(
-      [
-        {
-          id: "u1",
-          siteId: "s",
-          kind: "shift_post",
-          workDate: "2026-10-02",
-          unit: "shift",
-          quantityMinutes: 480,
-          otMinutes: 90,
-          quantity: null,
-          role: "Guard",
-          band: "standard",
-        },
-      ],
-      [card],
-      { endDate: null },
-      { from: "2026-10-01", to: "2026-10-31" },
-      () => "Site",
-    );
-    expect(result.lines).toHaveLength(1);
-    expect(result.lines[0]!.amountKobo).toBe(1_000_000n);
-    expect(result.heldOut).toEqual([{ workUnitId: "u1", reason: "no_ot_rate" }]);
-  });
-
-  it("rounds VAT once per invoice and WHT once per line", () => {
-    const line = (amount: bigint, bps: number): PricedLine => ({
-      description: "x",
-      sourceSummary: "x",
-      rateLineId: null,
-      rateCardId: null,
-      unit: "shift",
-      quantity: "1",
-      unitRateKobo: amount,
-      amountKobo: amount,
-      vatable: true,
-      serviceType: "services",
-      whtRateBps: bps,
-      expectedWhtKobo: (amount * BigInt(bps) + 5_000n) / 10_000n,
-      sources: [],
     });
-    // ₦900,000 at 2% and ₦100,000 at 5% = ₦23,000 WHT (the facility-management split).
-    const totals = invoiceTotals(
-      [line(90_000_000n, 200), line(10_000_000n, 500)],
-      { applies: true, rateBps: 750 },
-      { deductsWht: "expected", withholdsVat: true },
-    );
-    expect(totals.expectedWhtKobo).toBe(2_300_000n);
-    expect(totals.vatKobo).toBe(7_500_000n);
-    expect(totals.expectedReceipts.map((r) => r.pattern)).toEqual([
-      "full",
-      "less_wht",
-      "less_wht_and_vat",
+    const queue = buildUnbilledQueue(inputs, { upTo: "2026-10-31", billToToday: false });
+    const lines = queue.clients.find((c) => c.clientName === "Facility Co")!.contracts[0]!
+      .drafts[0]!.lines;
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.sources).toEqual([
+      { kind: "fixed_period", contractId, from: "2026-10-16", to: "2026-10-31" },
     ]);
-    const none = invoiceTotals(
-      [line(90_000_000n, 200)],
-      { applies: true, rateBps: 750 },
-      { deductsWht: "not_deducted", withholdsVat: false },
-    );
-    expect(none.expectedWhtKobo).toBe(0n);
-    expect(none.expectedReceipts).toHaveLength(1);
+    expect(lines[0]!.amountKobo).toBe(16_000_000n);
   });
 });
 

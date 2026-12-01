@@ -9,19 +9,27 @@
 --    `cancelled_by`. It is billable at once (no timesheet) and is cancelled, never deleted, while
 --    unbilled. record_job and cancel_job are the only writers (owner, finance, ops_manager);
 --    work_units still has no write grant for anyone, the secret key included.
+--    Every Work Unit's site is a site of its company (work_units_site_fkey; shift work was tied
+--    through its post already), and a job's site is one of its contract's client sites (the
+--    guard checks it on insert, whoever writes).
 -- 2. private.work_unit_billed(org, unit): the "is this Work Unit on a standing invoice line?"
 --    hook. It returns false until 6.2 replaces it with a read of invoice_line_sources. 4.3's
 --    reopen_timesheet_line and dispute_timesheet_line (their only definitions, slice 4.3) call it
 --    and refuse a billed day (MLINB); cancel_job and the Work Unit guard refuse a billed job.
+--    private.fixed_period_billed_ranges(org, contract) is its twin for fixed-monthly contracts:
+--    the day ranges already on a standing invoice line, none until 6.2 replaces it. Neither is
+--    callable by signed-in users (only the definer functions here and the guard call them).
 -- 3. private.unbilled_inputs(org, up_to, client_ids): what the unbilled queue prices, read as
 --    the database owner for owner, admin, finance and ops_manager (finance reads no timesheet
 --    lines under RLS, but the queue shows the estimate of pending days). Approved, billable Work
 --    Units on or before `up_to` that are not billed, at client sites only (sites.kind = 'client',
 --    slice 6.11's rule: an office never reaches an invoice), with their post's role and band (or
 --    the job's rate key); the contracts, their client's tax settings, their client sites and every
---    rate card version and line; and the pending or disputed timesheet days with minutes on
---    billable posts (for the estimate, which is worked out in TypeScript and never stored). No
---    worker names or ids, no money maths: amounts leave as text of whole kobo.
+--    rate card version and line, and each fixed-monthly contract's billed day ranges; and the
+--    pending or disputed timesheet days with minutes on billable posts inside the contract's
+--    dates, as counts and minute sums per contract, site and rate key (never per day, so they
+--    can't be matched to a worker), for the estimate, which is worked out in TypeScript and never
+--    stored. No worker names or ids, no money maths: amounts leave as text of whole kobo.
 --
 -- Office sites: work_units already carries slice 6.11's work_units_refuse_office trigger
 -- (ENABLE ALWAYS), so a recorded job at an office is refused (MLHO4) before record_job's own
@@ -143,6 +151,12 @@ alter table public.work_units
     )
   );
 
+-- A Work Unit's site belongs to its company. Shift work was tied through its post; a job has no
+-- post, so this is what keeps a job off a site that doesn't exist.
+alter table public.work_units
+  add constraint work_units_site_fkey foreign key (organisation_id, site_id)
+    references public.sites (organisation_id, id);
+
 -- The unbilled read: approved billable units of a company up to a date.
 create index work_units_unbilled_idx on public.work_units (organisation_id, work_date)
   where status = 'approved' and billable;
@@ -170,8 +184,22 @@ as $$
   select false
 $$;
 
-revoke all on function private.work_unit_billed(uuid, uuid) from public, anon;
-grant execute on function private.work_unit_billed(uuid, uuid) to authenticated;
+revoke all on function private.work_unit_billed(uuid, uuid) from public, anon, authenticated;
+
+-- The day ranges of a fixed-monthly contract already on a standing invoice line ("bill again"
+-- credits free them). Slice 6.2 MUST replace this with a read of invoice_line_sources (kind
+-- fixed_period) and keep it uncallable by signed-in users; until then nothing is billed.
+create function private.fixed_period_billed_ranges(p_organisation_id uuid, p_contract_id uuid)
+returns setof daterange
+language sql
+stable
+set search_path = ''
+as $$
+  select null::daterange where false
+$$;
+
+revoke all on function private.fixed_period_billed_ranges(uuid, uuid)
+  from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 3. The Work Unit guard, replaced
@@ -197,6 +225,16 @@ begin
       raise exception 'A new Work Unit starts approved.' using errcode = 'MLTA0';
     end if;
     if new.kind = 'job' then
+      -- A job's site is one of its contract's client sites, whoever writes it.
+      if not exists (
+        select 1
+        from public.contract_sites cs
+        join public.sites s on s.organisation_id = cs.organisation_id and s.id = cs.site_id
+        where cs.organisation_id = new.organisation_id and cs.contract_id = new.contract_id
+          and cs.site_id = new.site_id and s.kind = 'client'
+      ) then
+        raise exception 'A job''s site is one of its contract''s sites.' using errcode = 'MLJB4';
+      end if;
       new.recorded_by := coalesce(private.session_uid(), new.recorded_by);
     end if;
     new.created_at := now();
@@ -709,6 +747,13 @@ begin
         'go_live_date', c.go_live_date,
         'end_date', c.end_date,
         'vat_applies', c.vat_applies,
+        'billed_ranges', case when c.type = 'fixed_monthly' then coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'from', lower(r.range), 'to', upper(r.range) - 1
+          ) order by lower(r.range))
+          from private.fixed_period_billed_ranges(p_organisation_id, c.id) as r (range)
+          where not isempty(r.range)
+        ), '[]'::jsonb) else '[]'::jsonb end,
         'sites', coalesce((
           select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name) order by s.name, s.id)
           from public.contract_sites cs
@@ -775,27 +820,38 @@ begin
     ), '[]'::jsonb),
     'pending', coalesce((
       select jsonb_agg(jsonb_build_object(
-        'contract_id', p.contract_id,
-        'site_id', p.site_id,
-        'role', p.role,
-        'band', p.band,
-        'unit', p.unit,
-        'work_date', l.work_date,
-        'worked_minutes', l.worked_minutes,
-        'ot_minutes', l.ot_minutes
-      ) order by l.work_date, l.id)
-      from public.timesheet_lines l
-      join public.posts p on p.organisation_id = l.organisation_id and p.id = l.post_id
-      join public.contracts c on c.organisation_id = p.organisation_id and c.id = p.contract_id
-      join public.sites s on s.organisation_id = p.organisation_id and s.id = p.site_id
-      where l.organisation_id = p_organisation_id
-        and l.status in ('pending', 'disputed')
-        and l.shift_assignment_id is not null
-        and (l.worked_minutes > 0 or l.ot_minutes > 0)
-        and l.work_date <= p_up_to
-        and p.contract_id = any (v_contracts)
-        and private.work_unit_billable(c.type)
-        and s.kind = 'client'
+        'contract_id', g.contract_id,
+        'site_id', g.site_id,
+        'role', g.role,
+        'band', g.band,
+        'unit', g.unit,
+        'days', g.days,
+        'days_with_minutes', g.days_with_minutes,
+        'worked_minutes', g.worked_minutes,
+        'ot_minutes', g.ot_minutes
+      ) order by g.contract_id, g.site_id, g.role, g.band, g.unit)
+      from (
+        select p.contract_id, p.site_id, p.role, p.band, p.unit,
+          count(*)::integer as days,
+          (count(*) filter (where l.worked_minutes > 0))::integer as days_with_minutes,
+          sum(l.worked_minutes)::bigint as worked_minutes,
+          sum(l.ot_minutes)::bigint as ot_minutes
+        from public.timesheet_lines l
+        join public.posts p on p.organisation_id = l.organisation_id and p.id = l.post_id
+        join public.contracts c on c.organisation_id = p.organisation_id and c.id = p.contract_id
+        join public.sites s on s.organisation_id = p.organisation_id and s.id = p.site_id
+        where l.organisation_id = p_organisation_id
+          and l.status in ('pending', 'disputed')
+          and l.shift_assignment_id is not null
+          and (l.worked_minutes > 0 or l.ot_minutes > 0)
+          and l.work_date <= p_up_to
+          and l.work_date >= c.go_live_date
+          and (c.end_date is null or l.work_date <= c.end_date)
+          and p.contract_id = any (v_contracts)
+          and private.work_unit_billable(c.type)
+          and s.kind = 'client'
+        group by p.contract_id, p.site_id, p.role, p.band, p.unit
+      ) g
     ), '[]'::jsonb)
   ) into v_result;
   return v_result;

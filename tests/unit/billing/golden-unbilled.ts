@@ -70,6 +70,7 @@ const contract = (
   endDate: null,
   vatApplies: true,
   sites: [{ id: siteId, name: siteName }],
+  billedRanges: [] as { from: string; to: string }[],
 });
 
 export function goldenInputs(): UnbilledInputs {

@@ -53,6 +53,7 @@ const contractSchema = z.object({
   go_live_date: isoDate,
   end_date: isoDate.nullable(),
   vat_applies: z.boolean(),
+  billed_ranges: z.array(z.object({ from: isoDate, to: isoDate })),
   sites: z.array(z.object({ id: z.uuid(), name: z.string().min(1).max(200) })),
 });
 
@@ -91,15 +92,17 @@ const unitSchema = z.object({
   description: z.string().max(300).nullable(),
 });
 
+const count = z.number().int().min(0).max(10_000_000);
 const pendingSchema = z.object({
   contract_id: z.uuid(),
   site_id: z.uuid(),
   role: text,
   band: text,
   unit: z.enum(["shift", "hour", "visit"]),
-  work_date: isoDate,
-  worked_minutes: minutes,
-  ot_minutes: minutes,
+  days: count,
+  days_with_minutes: count,
+  worked_minutes: count,
+  ot_minutes: count,
 });
 
 const inputsSchema = z.object({
@@ -128,6 +131,7 @@ export function parseUnbilledInputs(raw: unknown): UnbilledInputs {
       goLiveDate: c.go_live_date,
       endDate: c.end_date,
       vatApplies: c.vat_applies,
+      billedRanges: c.billed_ranges,
       sites: c.sites,
     })),
     rateCards: data.rate_cards.map((r) => ({
@@ -165,7 +169,8 @@ export function parseUnbilledInputs(raw: unknown): UnbilledInputs {
       role: p.role,
       band: p.band,
       unit: p.unit,
-      workDate: p.work_date,
+      days: p.days,
+      daysWithMinutes: p.days_with_minutes,
       workedMinutes: p.worked_minutes,
       otMinutes: p.ot_minutes,
     })),

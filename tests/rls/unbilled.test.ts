@@ -149,6 +149,10 @@ describe("the unbilled read", () => {
     const { data } = await read(finance.client);
     const text = JSON.stringify(data);
     expect(text).not.toMatch(/worker_id|first_name|last_name|staff_id/);
+    // Pending days come as counts and sums per rate key, never one row per day.
+    const pending = (data as { pending: Record<string, unknown>[] }).pending;
+    expect(pending.length).toBeGreaterThan(0);
+    for (const row of pending) expect(Object.keys(row)).not.toContain("work_date");
   });
 
   it("prices the golden October work at each rate card and holds out the night shifts", async () => {
@@ -254,6 +258,70 @@ describe("recording a job", () => {
     expect((await recordJob(adminUser.client)).error?.code).toBe(DENIED);
     expect((await recordJob(hr.client)).error?.code).toBe(DENIED);
     expect((await recordJob(other.client)).error?.code).toBe(DENIED);
+  });
+
+  it("never reaches another company's contract, job or worker through its own id", async () => {
+    const theirs = (overrides: Record<string, unknown>) =>
+      other.client.rpc("record_job", {
+        p_organisation_id: other.orgId,
+        p_contract_id: jobs.contractId,
+        p_site_id: jobs.siteId,
+        p_work_date: "2026-10-20",
+        p_role: "Deep clean",
+        p_band: "",
+        p_quantity: 1,
+        p_description: "Cross-company",
+        ...overrides,
+      });
+    expect((await theirs({})).error?.code).toBe("P0002");
+    const cancel = await other.client.rpc("cancel_job", {
+      p_organisation_id: other.orgId,
+      p_work_unit_id: jobId,
+      p_reason: "Not ours",
+    });
+    expect(cancel.error?.code).toBe("P0002");
+    const { data: theirRead } = await read(other.client, other.orgId);
+    expect(JSON.stringify(theirRead)).not.toContain(jobs.contractId);
+
+    // A worker of another company can't be named on our job.
+    const { data: theirWorker, error } = await admin
+      .from("workers")
+      .insert({
+        organisation_id: other.orgId,
+        staff_id: "UB-OTHER-1",
+        first_name: "Other",
+        last_name: "Company",
+        employment_type: "permanent",
+        start_date: "2025-01-06",
+      })
+      .select("id")
+      .single();
+    expect(error).toBeNull();
+    const named = await ops.client.rpc("record_job", {
+      p_organisation_id: owner.orgId,
+      p_contract_id: jobs.contractId,
+      p_site_id: jobs.siteId,
+      p_work_date: "2026-10-20",
+      p_role: "Deep clean",
+      p_band: "",
+      p_quantity: 1,
+      p_description: "Named the wrong person",
+      p_worker_id: theirWorker!.id,
+    });
+    expect(named.error?.code).toBe("MLJB8");
+  });
+
+  it("keeps a job on its contract's sites for the database owner too", async () => {
+    await expect(
+      db.query(
+        `insert into public.work_units (
+           organisation_id, contract_id, site_id, kind, work_date, unit, quantity_minutes,
+           contract_type, billable, rate_role, rate_band, quantity, description, recorded_by
+         ) values ($1, $2, $3, 'job', '2026-10-20', 'job', 0, 'per_job', true, 'Deep clean',
+           'standard', 1, 'Another client''s site', $4)`,
+        [owner.orgId, jobs.contractId, seed.marina.siteId, owner.id],
+      ),
+    ).rejects.toMatchObject({ code: "MLJB4" });
   });
 
   it("refuses a job on a manned_post contract", async () => {
@@ -385,6 +453,7 @@ describe("billed work is locked (the hook 6.2 makes real)", () => {
       "private.reopen_timesheet_line(uuid, uuid, text)",
       "private.dispute_timesheet_line(uuid, text)",
       "private.cancel_job(uuid, uuid, text)",
+      "private.work_units_guard()",
     ]) {
       const { rows } = await db.query<{ src: string }>(
         `select pg_get_functiondef('${fn}'::regprocedure) as src`,
@@ -396,5 +465,16 @@ describe("billed work is locked (the hook 6.2 makes real)", () => {
       [owner.orgId],
     );
     expect(rows[0]!.billed).toBe(false);
+    const ranges = await db.query(
+      "select * from private.fixed_period_billed_ranges($1, gen_random_uuid())",
+      [owner.orgId],
+    );
+    expect(ranges.rows).toEqual([]);
+    // Signed-in users can't call either hook.
+    const { rows: grants } = await db.query<{ ok: boolean }>(
+      `select has_function_privilege('authenticated', 'private.work_unit_billed(uuid, uuid)', 'execute')
+         or has_function_privilege('authenticated', 'private.fixed_period_billed_ranges(uuid, uuid)', 'execute') as ok`,
+    );
+    expect(grants[0]!.ok).toBe(false);
   });
 });

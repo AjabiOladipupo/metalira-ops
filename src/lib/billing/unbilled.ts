@@ -52,6 +52,8 @@ export interface UnbilledContract {
   endDate: string | null;
   vatApplies: boolean;
   sites: { id: string; name: string }[];
+  /** Fixed-monthly day ranges already on a standing invoice line (none until 6.2). */
+  billedRanges: BillingPeriod[];
 }
 
 export interface UnbilledRateCard extends EngineRateCard {
@@ -62,13 +64,16 @@ export interface UnbilledUnit extends EngineWorkUnit {
   contractId: string;
 }
 
-export interface PendingDay {
+/** Pending or disputed days on one contract, site and rate key: counts and sums, never per day. */
+export interface PendingGroup {
   contractId: string;
   siteId: string;
   role: string;
   band: string;
   unit: "shift" | "hour" | "visit";
-  workDate: string;
+  days: number;
+  /** Days with worked minutes (a shift or visit counts only these). */
+  daysWithMinutes: number;
   workedMinutes: number;
   otMinutes: number;
 }
@@ -78,7 +83,7 @@ export interface UnbilledInputs {
   contracts: UnbilledContract[];
   rateCards: UnbilledRateCard[];
   units: UnbilledUnit[];
-  pending: PendingDay[];
+  pending: PendingGroup[];
 }
 
 export interface QueueOptions {
@@ -104,8 +109,11 @@ export interface DraftPreview {
   totals: InvoiceTotals;
 }
 
+/** Why a unit isn't priced: the engine's reasons, and work dated before the contract went live. */
+export type HeldOutReason = HeldOut["reason"] | "before_go_live";
+
 export interface HeldOutGroup {
-  reason: HeldOut["reason"];
+  reason: HeldOutReason;
   /** "Guard · Night" */
   label: string;
   unit: RateUnit;
@@ -171,10 +179,15 @@ export const AGE_WARNING_DAYS = 7;
 // Building the queue
 // ---------------------------------------------------------------------------
 
+interface Held {
+  workUnitId: string;
+  reason: HeldOutReason;
+}
+
 function groupHeldOut(
-  held: readonly HeldOut[],
+  held: readonly Held[],
   unitsById: ReadonlyMap<string, UnbilledUnit>,
-  reasons: readonly HeldOut["reason"][],
+  reasons: readonly HeldOutReason[],
 ): HeldOutGroup[] {
   const groups = new Map<string, HeldOutGroup>();
   for (const h of held) {
@@ -229,20 +242,32 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
     const periods = billingPeriods(contract, upTo, billToToday);
     const units = inputs.units.filter((u) => u.contractId === contract.id);
     const drafts: DraftPreview[] = [];
-    const held: HeldOut[] = [];
+    const held: Held[] = [];
     const rateGaps: BillingPeriod[] = [];
+    // Work outside the contract's dates falls in no billing period: list it, never drop it.
+    for (const unit of units) {
+      if (unit.workDate < contract.goLiveDate) {
+        held.push({ workUnitId: unit.id, reason: "before_go_live" });
+      } else if (contract.endDate !== null && unit.workDate > contract.endDate) {
+        held.push({ workUnitId: unit.id, reason: "after_contract_end" });
+      }
+    }
+    let oldestWork: string | null = null;
 
     for (const period of periods) {
       let lines: PricedLine[] = [];
       if (contract.type === "fixed_monthly") {
         // Fixed-monthly contracts bill by month, not by unit (their units aren't billable).
         const label = contract.sites.map((s) => s.name).join(", ") || contract.name;
-        const fixed = priceFixedPeriod(contract, cards, period, label);
+        const fixed = priceFixedPeriod(contract, cards, period, label, contract.billedRanges);
         lines = fixed.lines;
         rateGaps.push(...fixed.gaps);
       } else {
         const inPeriod = units.filter((u) => periodOf([period], u.workDate) !== null);
         if (inPeriod.length === 0) continue;
+        for (const u of inPeriod) {
+          if (oldestWork === null || u.workDate < oldestWork) oldestWork = u.workDate;
+        }
         const priced = priceWorkUnits(inPeriod, cards, contract, period, siteName);
         lines = priced.lines;
         held.push(...priced.heldOut);
@@ -261,7 +286,11 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
       });
     }
 
-    const heldOut = groupHeldOut(held, unitsById, ["no_rate_line", "after_contract_end"]);
+    const heldOut = groupHeldOut(held, unitsById, [
+      "no_rate_line",
+      "after_contract_end",
+      "before_go_live",
+    ]);
     const overtimeNotBilled = groupHeldOut(held, unitsById, ["no_ot_rate"]);
     heldOutCount += heldOut.reduce((s, g) => s + g.workUnitIds.length, 0);
     if (drafts.length === 0 && heldOut.length === 0 && rateGaps.length === 0) continue;
@@ -294,11 +323,13 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
     client.subtotalKobo += sumKobo(drafts.map((d) => d.totals.subtotalKobo));
     client.vatKobo += sumKobo(drafts.map((d) => d.totals.vatKobo));
     client.totalKobo += sumKobo(drafts.map((d) => d.totals.totalKobo));
+    // Age from the end of the oldest period waiting; billed on completion, from the oldest work.
     for (const d of drafts) {
-      client.ageDays = Math.max(
-        client.ageDays,
-        Math.max(0, daysBetween(d.period.to, inputs.today)),
-      );
+      const since =
+        contract.billingFrequency === "on_completion" && oldestWork !== null
+          ? oldestWork
+          : d.period.to;
+      client.ageDays = Math.max(client.ageDays, Math.max(0, daysBetween(since, inputs.today)));
     }
     clients.set(contract.clientId, client);
   }
@@ -329,7 +360,9 @@ export function estimatePending(inputs: UnbilledInputs): PendingEstimate {
   let perMinute = 0n;
   let whole = 0n;
   let unpricedDays = 0;
+  let days = 0;
   for (const day of inputs.pending) {
+    days += day.days;
     const contract = contracts.get(day.contractId);
     if (!contract) continue;
     const on =
@@ -348,17 +381,17 @@ export function estimatePending(inputs: UnbilledInputs): PendingEstimate {
           (normaliseKeyPart(l.band) || STANDARD_BAND) === band,
       ) ?? null;
     if (!line) {
-      unpricedDays += 1;
+      unpricedDays += day.days;
       continue;
     }
     if (day.unit === "hour") perMinute += BigInt(day.workedMinutes) * line.rateKobo;
-    else if (day.workedMinutes > 0) whole += line.rateKobo;
+    else whole += BigInt(day.daysWithMinutes) * line.rateKobo;
     if (day.otMinutes > 0 && line.otRateKobo !== null) {
       perMinute += BigInt(day.otMinutes) * line.otRateKobo;
     }
   }
   return {
-    days: inputs.pending.length,
+    days,
     estimateKobo: whole + roundHalfUp(perMinute, 60n),
     unpricedDays,
   };

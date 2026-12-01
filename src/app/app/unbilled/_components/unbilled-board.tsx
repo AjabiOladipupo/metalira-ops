@@ -150,6 +150,18 @@ export function UnbilledBoard({
     return { count, sub, vat, total };
   }, [clients, off]);
 
+  // Shown whether or not anything is approved yet: an estimate, never stored.
+  const pendingNote =
+    pending.days > 0 ? (
+      <p className="m-0 text-[13px] text-fg-muted" data-testid="unbilled-pending">
+        Not included: {pending.days} {pending.days === 1 ? "timesheet day" : "timesheet days"}{" "}
+        waiting for approval, worth about {naira(pending.estimateKobo)} at today&apos;s rates (an
+        estimate)
+        {pending.unpricedDays > 0 ? `, ${pending.unpricedDays} of them with no rate yet` : ""}.{" "}
+        <Link href="/app/timesheets">Review them</Link>
+      </p>
+    ) : null;
+
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -179,6 +191,7 @@ export function UnbilledBoard({
           message={`Nothing to bill up to ${upToLabel}. Approved shifts and recorded jobs appear here once they are approved.`}
         />
       ) : null}
+      {clients.length === 0 ? pendingNote : null}
 
       <div className="flex flex-wrap items-start gap-5">
         {clients.length > 0 ? (
@@ -246,8 +259,11 @@ export function UnbilledBoard({
                             </tr>
                           </thead>
                           <tbody>
-                            {draft.lines.map((line) => (
-                              <tr key={line.description} className="border-b border-surface">
+                            {draft.lines.map((line, i) => (
+                              <tr
+                                key={`${i}:${line.description}`}
+                                className="border-b border-surface"
+                              >
                                 <td className="py-2.5 pr-3 pl-4 align-top sm:pl-[46px]">
                                   <span className="flex flex-col">
                                     <span>{line.description}</span>
@@ -285,17 +301,7 @@ export function UnbilledBoard({
                 </article>
               );
             })}
-            {pending.days > 0 ? (
-              <p className="m-0 text-[13px] text-fg-muted" data-testid="unbilled-pending">
-                Not included: {pending.days}{" "}
-                {pending.days === 1 ? "timesheet day" : "timesheet days"} waiting for approval,
-                worth about {naira(pending.estimateKobo)} at today&apos;s rates (an estimate)
-                {pending.unpricedDays > 0
-                  ? `, ${pending.unpricedDays} of them with no rate yet`
-                  : ""}
-                . <Link href="/app/timesheets">Review them</Link>
-              </p>
-            ) : null}
+            {pendingNote}
           </section>
         ) : null}
 

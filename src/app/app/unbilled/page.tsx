@@ -36,6 +36,9 @@ function countText(group: HeldOutGroup): string {
 
 /** "No rate for Guard · Night on 14 Oct: 2 shifts". */
 function heldOutText(group: HeldOutGroup): string {
+  if (group.reason === "before_go_live") {
+    return `${group.label} before the contract went live, on ${datesText(group.dates)}: ${countText(group)}`;
+  }
   if (group.reason === "after_contract_end") {
     return `${group.label} after the contract ended, on ${datesText(group.dates)}: ${countText(group)}`;
   }

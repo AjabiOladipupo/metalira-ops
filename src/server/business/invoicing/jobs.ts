@@ -50,10 +50,7 @@ const rateKey = z
 export const recordJobSchema = z.object({
   contractId: z.uuid("Choose a contract"),
   siteId: z.uuid("Choose a site"),
-  workDate: z
-    .string()
-    .trim()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the day the job was done"),
+  workDate: z.iso.date("Choose the day the job was done"),
   rateKey,
   quantity: z.coerce
     .number("Enter how many")

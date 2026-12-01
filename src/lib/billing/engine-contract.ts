@@ -327,9 +327,14 @@ export function priceWorkUnits(
     }
   }
 
-  const range = formatRange(period.from, period.to);
   const lines: PricedLine[] = [...groups.values()].map((g) => {
     const label = keyLabel(g.line.role, g.line.band);
+    // The rate card version's overlap with the period, so a rate change inside the period gives
+    // two lines with their own dates.
+    const range = formatRange(
+      maxDate(period.from, g.card.effectiveFrom),
+      g.card.effectiveTo === null ? period.to : minDate(period.to, g.card.effectiveTo),
+    );
     const site = siteName(g.siteId);
     const sources: LineSource[] = g.units.map((u) => ({
       kind: "work_unit",
@@ -398,9 +403,17 @@ export function priceWorkUnits(
       sources,
     };
   });
-  lines.sort((a, b) =>
-    a.description < b.description ? -1 : a.description > b.description ? 1 : 0,
-  );
+  // By site, rate key and kind, then by date, so a rate change reads in order.
+  const sortKey = (l: PricedLine) => {
+    const card = rateCards.find((c) => c.id === l.rateCardId);
+    const from = card ? maxDate(period.from, card.effectiveFrom) : period.from;
+    return `${l.description.replace(/, [^·]*·/, " ·")}|${from}`;
+  };
+  lines.sort((a, b) => {
+    const ka = sortKey(a);
+    const kb = sortKey(b);
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
   return { lines, heldOut };
 }
 
@@ -411,15 +424,31 @@ export interface FixedPricing {
 }
 
 /**
+ * The part of a month's fee for days `fromDay` to `toDay` (1-based) of an N-day month, rounded on
+ * running totals so any split of a month sums to the monthly rate exactly:
+ * round(rate × toDay ÷ N) − round(rate × (fromDay − 1) ÷ N), half up.
+ */
+export function monthSlice(rateKobo: Kobo, fromDay: number, toDay: number, inMonth: number): Kobo {
+  if (fromDay < 1 || toDay < fromDay || toDay > inMonth) {
+    throw new RangeError("monthSlice: days out of range");
+  }
+  const n = BigInt(inMonth);
+  return roundHalfUp(rateKobo * BigInt(toDay), n) - roundHalfUp(rateKobo * BigInt(fromDay - 1), n);
+}
+
+/**
  * A fixed-monthly contract's lines for one period (decision 4): each `month` rate line once per
  * calendar month at its rate, prorated by calendar days from go-live and to the end date
- * (`prorateMonth`), split where the rate card version changes inside the month.
+ * (`monthSlice`, so weekly or early bills of a month add up to its rate), split where the rate
+ * card version changes inside the month. Days in `billedRanges` (already on a standing invoice
+ * line) are skipped.
  */
 export function priceFixedPeriod(
   contract: Pick<EngineContract, "id" | "goLiveDate" | "endDate">,
   rateCards: readonly EngineRateCard[],
   period: BillingPeriod,
   siteLabel: string,
+  billedRanges: readonly BillingPeriod[] = [],
 ): FixedPricing {
   const lines: PricedLine[] = [];
   const gaps: BillingPeriod[] = [];
@@ -427,8 +456,20 @@ export function priceFixedPeriod(
   const to = contract.endDate === null ? period.to : minDate(period.to, contract.endDate);
   let day = from;
   while (day <= to) {
+    const billed = billedRanges.find((r) => r.from <= day && day <= r.to);
+    if (billed) {
+      day = addDays(billed.to, 1);
+      continue;
+    }
+    const nextBilled = billedRanges
+      .map((r) => r.from)
+      .filter((f) => f > day)
+      .sort()[0];
     const card = rateCardInForce(rateCards, day, contract.endDate);
-    const segEndByMonth = minDate(monthEnd(day), to);
+    const segEndByMonth = minDate(
+      minDate(monthEnd(day), to),
+      nextBilled ? addDays(nextBilled, -1) : to,
+    );
     const segEnd =
       card && card.effectiveTo !== null ? minDate(segEndByMonth, card.effectiveTo) : segEndByMonth;
     let end = segEnd;
@@ -446,8 +487,9 @@ export function priceFixedPeriod(
     }
     const days = daysBetween(day, end) + 1;
     const inMonth = daysInMonth(day);
+    const firstDay = Number(day.slice(8, 10));
     for (const line of monthLines) {
-      const amount = prorateMonth(line.rateKobo, days, inMonth);
+      const amount = monthSlice(line.rateKobo, firstDay, firstDay + days - 1, inMonth);
       lines.push({
         description: `${keyLabel(line.role, line.band)}, ${formatRange(day, end)} · ${siteLabel}`,
         sourceSummary: days === inMonth ? "Full month" : `${days} of ${inMonth} days`,
