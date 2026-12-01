@@ -52,4 +52,9 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "leave.requests": { href: "/app/leave", label: "Leave" },
   "leave.balances": { href: "/app/leave/balances", label: "Leave balances" },
   "billing.settings_summary": { href: "/app/settings/billing", label: "Billing settings" },
+  // Phase 6 reads (6.1, 6.4). The panel shows a link only when the role may open the screen
+  // (canAccessHref): Unbilled is owner, admin, finance and ops_manager; Collections is owner,
+  // admin and finance.
+  "unbilled.summary": { href: "/app/unbilled", label: "Unbilled work" },
+  "statements.summary": { href: "/app/collections/statements", label: "Bank statements" },
 };

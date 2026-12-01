@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { ALL_MODULES_ON } from "@/lib/modules";
+import { canAccessHref } from "@/lib/nav";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
 import type { Capability } from "@/server/capabilities/types";
 import type { MutationContext } from "@/server/identity/mutate";
@@ -164,6 +165,22 @@ describe("links", () => {
     };
     await t.execute({}, { toolCallId: "x", messages: [] });
     expect(toolbox.links()).toEqual([]);
+  });
+});
+
+describe("Phase 6 links", () => {
+  it("point at screens gated by the same roles as the reads", () => {
+    expect(LIRA_LINKS["unbilled.summary"]?.href).toBe("/app/unbilled");
+    expect(LIRA_LINKS["statements.summary"]?.href).toBe("/app/collections/statements");
+    for (const role of ["owner", "admin", "finance"] as const) {
+      expect(canAccessHref(role, "/app/collections/statements"), role).toBe(true);
+      expect(canAccessHref(role, "/app/unbilled"), role).toBe(true);
+    }
+    for (const role of ["hr", "line_manager"] as const) {
+      expect(canAccessHref(role, "/app/collections/statements"), role).toBe(false);
+      expect(canAccessHref(role, "/app/unbilled"), role).toBe(false);
+    }
+    expect(canAccessHref("ops_manager", "/app/collections/statements")).toBe(false);
   });
 });
 
