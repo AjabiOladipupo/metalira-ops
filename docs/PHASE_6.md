@@ -264,7 +264,7 @@ As in Phases 2 to 5 (docs/LIRA.md): every new Server Action goes in `src/server/
 ## Slices (one pull request each)
 
 ### 6.0 Billing engine, VAT rates and numbering (independent, first)
-- Migration `20261127100000_billing_foundations.sql`.
+- Migration `20261127100000_billing_engine.sql`.
 - `vat_rates`: organisation, `rate_bps` (0–2500), `effective_from`, `effective_to`, `source_label`, `reason`, created_by; dated, no overlaps (GiST), never updated except to close; `ensure_vat_rate(org)` copies 750 bps from 1 Jan 2026 on first use; `add_vat_rate_version(org, bps, from, reason)` (owner, finance; from tomorrow).
 - `billing_sequences` (organisation, kind invoice, credit_note or receipt, `next_value`, unique per kind); written only by `private.next_billing_number(org, kind)` inside posting functions (later slices); `invoice_number_start` changes move `next_value` only while no invoice is posted.
 - `billing_settings` (one row per organisation): `accountant_confirmed_at`, `accountant_note`, reminder policy (on by default, cadence days, cap 6), credit-note second-person threshold (null, open question 16).
@@ -274,6 +274,14 @@ As in Phases 2 to 5 (docs/LIRA.md): every new Server Action goes in `src/server/
 - **money-reviewer.**
 
 **Accept:** `pnpm test` reproduces INV-0412, INV-0413 and INV-0414 to the kobo from the engine, and Settings > Billing shows VAT 7.5% from 1 Jan 2026 with the accountant line.
+
+**As built (1 Dec 2026), for 6.1 and 6.2.** The engine contract above holds, with fields only added:
+- `serviceType` (and `rate_card_lines.service_type`) also takes `recruitment_fee` (WHT 5%) and `reimbursed_cost` (WHT 0%).
+- `LineSource` `manual` has an optional `disbursement: true`; `manualLine()` builds manual and disbursement lines (all 4 agency conditions: no VAT, no WHT; otherwise an ordinary line with VAT).
+- `HeldOut` adds `workDate` and `rateKey`. `priceWork(units, rateCards, contract, period?)` returns `{ lines, heldOut }`; `priceWorkUnits` is its `.lines`. `priceFixedMonthly(contract, rateCards, period)` prices `month` lines and returns days it couldn't price.
+- An overtime line's sources repeat its Work Units with `minutes: 0, otMinutes: n`, and the normal line's with `otMinutes: 0`: 6.2's "billed once" constraint is per Work Unit and part (normal or overtime).
+- `invoiceTotals(lines, vat, client)` takes `vat: { treatment, rateBps }` and `InvoiceTotals` adds `vatTreatment`. The treatment comes from `resolveVatTreatment` (src/lib/billing/vat.ts): `not_registered` (company not VAT registered on the issue date: no VAT line, small-business footer), `exempt` and `zero_rated` (contract, with `contracts.vat_reference`), `standard`, or `not_charged` (a standard contract whose `vat_applies` is off: no VAT, warn on the draft).
+- Numbers: `private.next_billing_number(org, kind)` returns `INV-0412` text inside the posting transaction; `invoice_number_start` is frozen once the first invoice number is given (MLIN3). Codes MLIN1 to MLIN6 are taken by 6.0.
 
 ### 6.1 Unbilled queue and recorded jobs (independent of 6.0; uses the contract above)
 - Migration `20261127110000_unbilled_work.sql`.
