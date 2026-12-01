@@ -135,6 +135,15 @@ import {
   confirmRuleSetSpec,
 } from "@/server/payroll/rule-sets";
 import { loadPayrollRulesSummary } from "@/server/payroll/rule-sets-data";
+import {
+  BILLING_SETTINGS_READERS,
+  addVatVersionSpec,
+  confirmAccountantSpec,
+  setContractVatSpec,
+  setRemindersSpec,
+} from "@/server/business/invoicing/billing-settings";
+import { loadBillingSettingsSummary } from "@/server/business/invoicing/billing-settings-data";
+import { previewAddVatVersion } from "./billing-previews";
 import { holidayYearSchema } from "@/server/people/leave-setup-schemas";
 import { loadBalances, loadLeaveRequests, loadLeaveSummary } from "@/server/people/leave-data";
 import {
@@ -2890,6 +2899,72 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/leave-setup-actions", "applyPresetAction"),
     preview: previewPreset,
     agent: true,
+  },
+
+  // -------------------------------------------------------------------------
+  // Billing settings (business/invoicing/billing-settings-actions.ts, slice 6.0)
+  // -------------------------------------------------------------------------
+  {
+    name: "billing.settings_summary",
+    description:
+      "Gives the VAT rate in force, VAT registration, the next document numbers and reminder settings.",
+    kind: "read",
+    audience: "manager",
+    roles: BILLING_SETTINGS_READERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }) => loadBillingSettingsSummary(supabase, organisationId),
+    agent: true,
+  },
+  {
+    name: "billing.add_vat_rate_version",
+    description: "Adds a dated version of the company's VAT rate from tomorrow or later, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(addVatVersionSpec),
+    changes: "many",
+    action: at("business/invoicing/billing-settings-actions", "addVatVersionAction"),
+    preview: previewAddVatVersion,
+    agent: false,
+    agentNote:
+      "Changes the VAT on every invoice issued from that date: kept to the owner or Finance, on the screen, on the accountant's advice.",
+  },
+  {
+    name: "billing.confirm_accountant",
+    description:
+      "Records, once, that the company's accountant confirmed how the app handles VAT and WHT.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(confirmAccountantSpec),
+    changes: "one",
+    action: at("business/invoicing/billing-settings-actions", "confirmAccountantAction"),
+    agent: false,
+    agentNote: "A statement about the accountant's advice: only the owner can make it.",
+  },
+  {
+    name: "billing.set_reminders",
+    description: "Turns automatic invoice reminders on or off for the company, with a reason.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setRemindersSpec),
+    changes: "one",
+    action: at("business/invoicing/billing-settings-actions", "setRemindersAction"),
+    agent: false,
+    agentNote: "A billing setting: changed by the owner or Finance on the screen.",
+  },
+  {
+    name: "contracts.set_vat_treatment",
+    description:
+      "Sets a contract's VAT treatment: standard, exempt or zero-rated, with the exemption reference.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(setContractVatSpec),
+    changes: "one",
+    action: at("business/invoicing/billing-settings-actions", "setContractVatAction"),
+    agent: false,
+    agentNote:
+      "Decides whether the client is charged VAT, on an exemption document: a person checks the reference.",
   },
 
   // -------------------------------------------------------------------------
