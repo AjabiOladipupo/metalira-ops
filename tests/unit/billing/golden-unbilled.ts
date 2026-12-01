@@ -69,6 +69,7 @@ const contract = (
   goLiveDate: "2026-09-01",
   endDate: null,
   vatApplies: true,
+  vatTreatment: "standard" as const,
   sites: [{ id: siteId, name: siteName }],
   billedRanges: [] as { from: string; to: string }[],
 });
@@ -78,6 +79,7 @@ export function goldenInputs(): UnbilledInputs {
   const night: Partial<UnbilledUnit> = { band: "Night" };
   return {
     today: "2026-11-12",
+    vat: { registered: true, registeredFrom: null, rateBps: 750 },
     contracts: [
       contract(IDS.cContract, IDS.coastline, "Coastline Logistics", IDS.cSite, "Apapa Warehouse 3"),
       contract(IDS.mContract, IDS.marina, "Marina Towers", IDS.mSite, "Marina Tower A"),
@@ -97,6 +99,8 @@ export function goldenInputs(): UnbilledInputs {
             unit: "shift",
             rateKobo: 1_250_000n,
             otRateKobo: null,
+            currency: "NGN",
+            otMultiplierBps: null,
             serviceType: "services",
             whtRateBps: 200,
           },
@@ -107,6 +111,8 @@ export function goldenInputs(): UnbilledInputs {
             unit: "shift",
             rateKobo: 1_500_000n,
             otRateKobo: 187_500n,
+            currency: "NGN",
+            otMultiplierBps: null,
             serviceType: "services",
             whtRateBps: 200,
           },
@@ -125,6 +131,8 @@ export function goldenInputs(): UnbilledInputs {
             unit: "hour",
             rateKobo: 275_000n,
             otRateKobo: null,
+            currency: "NGN",
+            otMultiplierBps: null,
             serviceType: "services",
             whtRateBps: 200,
           },
@@ -143,6 +151,8 @@ export function goldenInputs(): UnbilledInputs {
             unit: "shift",
             rateKobo: 1_200_000n,
             otRateKobo: null,
+            currency: "NGN",
+            otMultiplierBps: null,
             serviceType: "services",
             whtRateBps: 200,
           },

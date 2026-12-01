@@ -39,6 +39,8 @@ export async function seedGoldenUnbilled(
   try {
     await db.query("begin");
     await db.query("set local session_replication_role = replica");
+    // VAT registered, so the queue shows VAT 7.5% (slice 6.0: no VAT for an unregistered company).
+    await db.query("update public.organisations set vat_registered = true where id = $1", [orgId]);
 
     async function client(name: string, siteName: string) {
       const clientId = randomUUID();

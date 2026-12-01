@@ -284,6 +284,9 @@ export const EXTRA_PAGES: readonly {
   },
   // Slice 2.3: the company's collection bank account. Finance approves changes to it.
   { href: "/app/settings/bank-account", roles: ["owner", "admin", "finance"] },
+  // Slice 6.0: VAT rates, numbering, reminders and the accountant line. Owner, admin and finance
+  // read; owner and finance change (the owner alone records the accountant's confirmation).
+  { href: "/app/settings/billing", roles: ["owner", "admin", "finance"] },
   { href: "/app/settings/departments", roles: ["owner", "admin", "hr"] },
   // Slice 4.1: leave types, presets, holidays and the working week.
   { href: "/app/settings/leave", roles: ["owner", "admin", "hr"] },

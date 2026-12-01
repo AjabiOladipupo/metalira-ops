@@ -20,6 +20,8 @@ import {
   type RateCardVersion,
 } from "@/lib/rate-cards";
 import { cn } from "@/lib/utils";
+import { CONTRACT_VAT_TREATMENT_LABELS } from "@/lib/billing/vat";
+import { canSetContractVat } from "@/server/business/invoicing/billing-settings";
 import { loadClient } from "@/server/business/clients-data";
 import {
   listContractDocuments,
@@ -41,6 +43,7 @@ import { ContractStatusChip } from "../../../_components/contract-status";
 import { DocumentUploadForm, RemoveDocumentForm } from "../../../_components/document-forms";
 import { CancelJobForm } from "../../../_components/job-forms";
 import { HeadcountTab } from "../../../_components/headcount-tab";
+import { ContractVatForm } from "../../../_components/contract-vat-form";
 import { CancelVersionButton } from "../../../_components/rate-forms";
 
 export const metadata: Metadata = { title: "Contract" };
@@ -262,7 +265,23 @@ function RatesTab({
   );
 }
 
-function DetailsTab({ contract, termsLabel }: { contract: ContractDetail; termsLabel: string }) {
+/** The contract's VAT as invoices will treat it (slice 6.0). */
+function vatLabel(contract: ContractDetail): string {
+  if (contract.vatTreatment !== "standard") {
+    return `${CONTRACT_VAT_TREATMENT_LABELS[contract.vatTreatment]} · ref. ${contract.vatReference ?? ""}`;
+  }
+  return contract.vatApplies ? "Standard, 7.5%" : "Not charged on this contract";
+}
+
+function DetailsTab({
+  contract,
+  termsLabel,
+  canSetVat,
+}: {
+  contract: ContractDetail;
+  termsLabel: string;
+  canSetVat: boolean;
+}) {
   const sla = contract.sla;
   return (
     <div className="flex flex-col gap-8">
@@ -289,7 +308,7 @@ function DetailsTab({ contract, termsLabel }: { contract: ContractDetail; termsL
                   ? termsLabel
                   : paymentTermsLabel(contract.billingTermsDays),
             },
-            { label: "VAT", value: contract.vatApplies ? "Charged (7.5%)" : "Not charged" },
+            { label: "VAT", value: vatLabel(contract), testId: "contract-vat" },
             {
               label: "Sites",
               value: contract.sites.length ? contract.sites.map((s) => s.name).join(", ") : null,
@@ -298,9 +317,28 @@ function DetailsTab({ contract, termsLabel }: { contract: ContractDetail; termsL
         />
       </Section>
       <Section
+        id="vat"
+        title="VAT treatment"
+        description="Standard 7.5% unless the client is a diplomatic mission (exempt) or the work is for a donor-funded humanitarian project (zero-rated), each with its reference number on the invoice. A company that isn't VAT registered charges no VAT on any contract."
+      >
+        {!contract.vatApplies && contract.vatTreatment === "standard" ? (
+          <p className="m-0 text-sm text-fg-muted">
+            This contract was set up not to charge VAT. Your accountant says these services are
+            standard-rated: choose exempt or zero-rated with a reference if that applies.
+          </p>
+        ) : null}
+        {canSetVat && contract.status !== "ended" ? (
+          <ContractVatForm
+            contractId={contract.id}
+            treatment={contract.vatTreatment}
+            reference={contract.vatReference}
+          />
+        ) : null}
+      </Section>
+      <Section
         id="wht"
         title="Withholding tax"
-        description="Set on each rate line by service type: 2% on services, 5% on a management fee, 10% on rent or hire. Whether the client deducts it, and whether it pays the VAT to the tax authority itself, are set on the client."
+        description="Set on each rate line by service type: 2% on services, 5% on a management fee or a recruitment fee, 10% on rent or hire, 0% on reimbursed costs. Whether the client deducts it, and whether it pays the VAT to the tax authority itself, are set on the client."
       >
         <p className="m-0 text-sm text-fg-muted">
           See the Rate card tab for each line&apos;s WHT. Phase 6 works it out per invoice line on
@@ -722,6 +760,7 @@ async function ContractPage({
         <DetailsTab
           contract={contract}
           termsLabel={inheritedTermsLabel(client.billingTermsDays, company?.paymentTermsDays ?? 30)}
+          canSetVat={canSetContractVat(ctx.role)}
         />
       ) : null}
       {tab === "rates" ? (

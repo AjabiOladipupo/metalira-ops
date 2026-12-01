@@ -12,6 +12,9 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 function raw(rateKobo: unknown, currency = "NGN") {
   return {
     today: "2026-11-12",
+    vat_registered: true,
+    vat_registered_from: null,
+    vat_rate_bps: 750,
     contracts: [],
     rate_cards: [
       {

@@ -1,6 +1,5 @@
 /**
- * Slice 6.1: the unbilled queue (src/lib/billing/unbilled.ts). The engine adapter it prices with
- * until 6.0 merges has its own file (engine-contract.test.ts). The accept line in numbers: with
+ * Slice 6.1: the unbilled queue (src/lib/billing/unbilled.ts), priced by the slice 6.0 engine. The accept line in numbers: with
  * the golden October shifts approved, "Up to 31 October" gives Coastline ₦597,500, Marina
  * ₦418,000 and Greenfield ₦396,000 before VAT, and Greenfield's night shifts with no rate line
  * are held out, not priced.
@@ -66,7 +65,7 @@ describe("unbilled queue: the golden October work (6.1 accept line)", () => {
   it("bills hours by the minute, rounded once per line", () => {
     const line = byName("Marina Towers").contracts[0]!.drafts[0]!.lines[0]!;
     expect(line.unit).toBe("hour");
-    expect(line.quantity).toBe("152 h");
+    expect(line.quantity).toBe("9,120 min");
     expect(line.amountKobo).toBe(41_800_000n);
   });
 
@@ -172,6 +171,8 @@ describe("grouping per contract and period", () => {
           unit: "job",
           rateKobo: 21_600_000n,
           otRateKobo: null,
+          currency: "NGN",
+          otMultiplierBps: null,
           serviceType: "services",
           whtRateBps: 200,
         },
@@ -346,6 +347,8 @@ describe("money review fixes", () => {
           unit: "month",
           rateKobo: 31_000_000n,
           otRateKobo: null,
+          currency: "NGN",
+          otMultiplierBps: null,
           serviceType: "services",
           whtRateBps: 200,
         },

@@ -732,6 +732,26 @@ begin
 
   select jsonb_build_object(
     'today', v_today,
+    -- VAT for the estimate on screen (slice 6.0): the company's registration and the rate in
+    -- force today (its own version, else Metalira's starting template). 6.2 takes the rate on the
+    -- issue date when it drafts.
+    'vat_registered', o.vat_registered,
+    'vat_registered_from', o.vat_registered_from,
+    'vat_rate_bps', coalesce(
+      (
+        select v.rate_bps from public.vat_rates v
+        where v.organisation_id = p_organisation_id
+          and v.effective_from <= v_today
+          and (v.effective_to is null or v.effective_to >= v_today)
+        limit 1
+      ),
+      (
+        select t.rate_bps from private.vat_rate_template() t
+        where t.effective_from <= v_today
+        order by t.effective_from desc
+        limit 1
+      )
+    ),
     'contracts', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', c.id,
@@ -747,6 +767,7 @@ begin
         'go_live_date', c.go_live_date,
         'end_date', c.end_date,
         'vat_applies', c.vat_applies,
+        'vat_treatment', c.vat_treatment,
         'billed_ranges', case when c.type = 'fixed_monthly' then coalesce((
           select jsonb_agg(jsonb_build_object(
             'from', lower(r.range), 'to', upper(r.range) - 1
@@ -853,7 +874,9 @@ begin
         group by p.contract_id, p.site_id, p.role, p.band, p.unit
       ) g
     ), '[]'::jsonb)
-  ) into v_result;
+  ) into v_result
+  from public.organisations o
+  where o.id = p_organisation_id;
   return v_result;
 end;
 $$;

@@ -32,7 +32,12 @@ export interface RailCard {
 
 export type InvoiceSettings = Pick<
   Company,
-  "invoiceEmail" | "invoiceNumberStart" | "paymentTermsDays" | "vatRegistered" | "autoEmailReceipts"
+  | "invoiceEmail"
+  | "invoiceNumberStart"
+  | "paymentTermsDays"
+  | "vatRegistered"
+  | "vatRegisteredFrom"
+  | "autoEmailReceipts"
 >;
 
 /** Invoices step: sender address, numbering, terms, VAT, and where clients pay. */
@@ -54,6 +59,7 @@ export function InvoicesForm({
     invoiceNumberStart: fieldValue(state, "invoiceNumberStart", company.invoiceNumberStart),
     paymentTermsDays: fieldValue(state, "paymentTermsDays", company.paymentTermsDays),
     vatRegistered: fieldValue(state, "vatRegistered", company.vatRegistered ? "yes" : "no"),
+    vatRegisteredFrom: fieldValue(state, "vatRegisteredFrom", company.vatRegisteredFrom ?? ""),
     autoEmailReceipts:
       state && !state.ok ? state.values?.autoEmailReceipts === "on" : company.autoEmailReceipts,
   };
@@ -103,6 +109,15 @@ export function InvoicesForm({
           options={VAT_OPTIONS}
           defaultValue={defaults.vatRegistered}
           error={errors?.vatRegistered}
+        />
+        <Field
+          label="VAT registered from (optional)"
+          name="vatRegisteredFrom"
+          type="date"
+          min="2000-01-01"
+          hint="Invoices issued before this date show no VAT line. Not registered: no VAT line and the small-business note."
+          defaultValue={defaults.vatRegisteredFrom}
+          error={errors?.vatRegisteredFrom}
         />
       </div>
 

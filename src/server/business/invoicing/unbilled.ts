@@ -53,6 +53,7 @@ const contractSchema = z.object({
   go_live_date: isoDate,
   end_date: isoDate.nullable(),
   vat_applies: z.boolean(),
+  vat_treatment: z.enum(["standard", "exempt", "zero_rated"]),
   billed_ranges: z.array(z.object({ from: isoDate, to: isoDate })),
   sites: z.array(z.object({ id: z.uuid(), name: z.string().min(1).max(200) })),
 });
@@ -107,6 +108,9 @@ const pendingSchema = z.object({
 
 const inputsSchema = z.object({
   today: isoDate,
+  vat_registered: z.boolean(),
+  vat_registered_from: isoDate.nullable(),
+  vat_rate_bps: z.number().int().min(0).max(2500),
   contracts: z.array(contractSchema),
   rate_cards: z.array(rateCardSchema),
   units: z.array(unitSchema),
@@ -118,6 +122,11 @@ export function parseUnbilledInputs(raw: unknown): UnbilledInputs {
   const data = inputsSchema.parse(raw);
   return {
     today: data.today,
+    vat: {
+      registered: data.vat_registered,
+      registeredFrom: data.vat_registered_from,
+      rateBps: data.vat_rate_bps,
+    },
     contracts: data.contracts.map((c) => ({
       id: c.id,
       clientId: c.client_id,
@@ -131,6 +140,7 @@ export function parseUnbilledInputs(raw: unknown): UnbilledInputs {
       goLiveDate: c.go_live_date,
       endDate: c.end_date,
       vatApplies: c.vat_applies,
+      vatTreatment: c.vat_treatment,
       billedRanges: c.billed_ranges,
       sites: c.sites,
     })),
@@ -145,7 +155,9 @@ export function parseUnbilledInputs(raw: unknown): UnbilledInputs {
         band: l.band,
         unit: l.unit,
         rateKobo: l.rate_kobo,
+        currency: l.currency,
         otRateKobo: l.ot_rate_kobo,
+        otMultiplierBps: null,
         serviceType: l.service_type,
         whtRateBps: l.wht_rate_bps,
       })),

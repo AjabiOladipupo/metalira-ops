@@ -24,6 +24,11 @@ const SECTIONS = [
     body: "Your business bank account on invoices, with approvals and history.",
   },
   {
+    href: "/app/settings/billing",
+    title: "Billing",
+    body: "VAT rate as dated versions, invoice numbers, reminders and your accountant's check.",
+  },
+  {
     href: "/app/settings/team",
     title: "Team",
     body: "Invite managers, change their roles and remove access.",
@@ -51,8 +56,8 @@ const SECTIONS = [
 ] as const;
 
 /**
- * Settings sections the viewer's role may open (company and team: owner and admin; where clients pay:
- * also finance; departments, leave and holidays: also hr; payroll rules: owner, hr and finance).
+ * Settings sections the viewer's role may open (company and team: owner and admin; where clients pay
+ * and billing: also finance; departments, leave and holidays: also hr; payroll rules: owner, hr and finance).
  */
 async function SettingsSections() {
   const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);

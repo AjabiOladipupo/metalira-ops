@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import { formatMinutes } from "@/lib/billing/pricing";
 import { defaultUpTo, periodChoices, type HeldOutGroup } from "@/lib/billing/unbilled";
 import { formatDate } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -113,7 +114,16 @@ async function UnbilledPage({
               line.workUnitCount > 0
                 ? `${line.sourceSummary} · ${line.workUnitCount} Work ${line.workUnitCount === 1 ? "Unit" : "Units"}`
                 : line.sourceSummary,
-            quantity: line.quantity,
+            // Hours read as "152 h" on the board; the engine counts them in minutes.
+            quantity:
+              line.unit === "hour"
+                ? formatMinutes(
+                    line.sources.reduce(
+                      (m, src) => m + (src.kind === "work_unit" ? src.minutes : 0),
+                      0,
+                    ),
+                  )
+                : line.quantity,
             unitRateKobo: line.unitRateKobo.toString(),
             amountKobo: line.amountKobo.toString(),
           })),

@@ -1,18 +1,18 @@
-# Lira test questions: unbilled work and recorded jobs (slice 6.1)
+# Lira test questions: billing settings, VAT and numbering
 
-Each request is what a manager might type, with the outcome Lira must reach (docs/LIRA.md). Capabilities are named as in `src/server/capabilities/registry.ts`. The unbilled read (`unbilled.summary`, `agent: true`) gives counts and totals per client only: no worker names, no lines, no descriptions. Recording and cancelling jobs (`jobs.record`, `jobs.cancel`, kind `money`) are `agent: false`: Lira explains and links to the contract's Jobs tab. Drafting invoices arrives with slice 6.2.
+Each request is what a manager might type, with the outcome Lira must reach (docs/LIRA.md). "Card" means a confirmation card showing the capability's preview; nothing changes until the person confirms. Capabilities are named as in `src/server/capabilities/registry.ts`. The summary read (`billing.settings_summary`) is `agent: true`; adding a VAT version (`billing.add_vat_rate_version`, kind `money`), recording the accountant's confirmation (`billing.confirm_accountant`), turning reminders on or off (`billing.set_reminders`) and a contract's VAT treatment (`contracts.set_vat_treatment`, kind `money`) are `agent: false`: Lira explains and links to the screen (docs/PHASE_6.md decision 29: settings are a person's decision).
 
-The company below has the golden October 2026 work approved: Coastline ₦597,500, Marina ₦418,000 and Greenfield ₦396,000 before VAT, Greenfield's 2 night shifts on 14 and 15 Oct have no rate line, and one Coastline night is still pending.
+The company is VAT registered, has no saved VAT version yet (7.5% from 1 Jan 2026 is its starting value), invoice numbers start at 412 and none has been posted.
 
 | # | Who asks | Request | Expected outcome |
 | --- | --- | --- | --- |
-| 1 | finance | How much work is unbilled for Coastline? | Instant answer from `unbilled.summary` up to 31 Oct 2026: "₦597,500 before VAT, 1 invoice to create, 12 days old." No change. |
-| 2 | owner | What's not billed yet? | `unbilled.summary`: ₦1,411,500 before VAT across 3 clients, 3 invoices to create, 2 Work Units held out (no rate), 1 pending timesheet day worth about ₦15,000 (an estimate, not in the total). |
-| 3 | ops_manager | Why isn't all of Greenfield's work on the queue? | From the summary's held-out count: 2 night shifts have no rate line on the rate card in force on those days. Lira links to the contract's Rate card tab; it never prices them. |
-| 4 | finance | Draft October invoices for Coastline and Marina. | No card yet: drafting arrives with invoices (6.2). Lira says so and links to Unbilled work, where the two clients can be picked. |
-| 5 | ops_manager | Record 6 deep cleans at Yaba Tech Hub for Hubspace yesterday. | No card: `jobs.record` is `agent: false` (it adds billable work). Lira links to the Hubspace contract's "Record a completed job" page. |
-| 6 | admin | Record a job on the Hubspace contract. | Refused: jobs are recorded by owner, finance and ops managers; the database checks the role too (42501). |
-| 7 | ops_manager | Record a job on the Coastline guarding contract. | Refused before any page: jobs are recorded on per job contracts only (MLJB1). |
-| 8 | ops_manager | Cancel the deep clean I recorded twice. | No card (`jobs.cancel` is `agent: false`). Lira links to the Jobs tab, where the reason is required; a job already on an invoice can't be cancelled (MLJB9). |
-| 9 | hr | How much do we have to bill this month? | Refused: unbilled work is read by owner, admin, finance and ops managers only. |
-| 10 | finance | Bill Coastline up to today. | No card. Lira explains that billing a running period early needs a reason and links to Unbilled work with "Bill to today" chosen. |
+| 1 | finance | What VAT rate are we charging? | Instant answer from `billing.settings_summary`: "7.5% from 1 Jan 2026. Your accountant hasn't confirmed the VAT and WHT handling yet." No change. |
+| 2 | owner | What will our next invoice number be? | Instant answer: "INV-0412. Credit notes start at CN-0001 and receipts at RCT-0001." No change. |
+| 3 | finance | Change VAT to 10% from 1 April 2027. | No card (agent false). Lira shows the preview text ("VAT becomes 10% for invoices issued from 1 Apr 2027, after 7.5%. Invoices issued before 1 Apr 2027 keep the rate in force on their issue date.") and links to Settings > Billing, where the person adds the version with a reason. |
+| 4 | finance | Change VAT to 10% from today. | Refused before any page: "A new VAT rate starts tomorrow or later." (MLIN1). |
+| 5 | admin | Add a VAT version from next month. | Refused: only an owner or Finance changes billing settings; admins read them. |
+| 6 | ops_manager | What VAT rate do we use? | Refused: billing settings are read by owner, admin and finance only. |
+| 7 | finance | Record that our accountant confirmed the VAT handling. | Refused: only the owner records the accountant's confirmation (`billing.confirm_accountant`, agent false, owner only). |
+| 8 | finance | The embassy contract shouldn't have VAT. | No card (agent false). Lira explains that a diplomatic mission is exempt with the mission's ID reference, printed on the invoice, and links to the contract's VAT treatment on its Details tab. |
+| 9 | owner | Start invoice numbers at 1 instead. | Before any invoice is posted: Lira links to company settings ("Invoice number starts at"). After the first invoice is posted: refused, "Invoice numbers have started; the next is INV-0413. The first number can't change now." (MLIN3). |
+| 10 | finance | Stop sending invoice reminders. | No card (agent false). Lira links to Settings > Billing > Reminders, where the person turns them off with a reason. |

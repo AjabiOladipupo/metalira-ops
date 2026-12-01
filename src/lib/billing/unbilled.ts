@@ -4,39 +4,39 @@
  * Unbilled work is a query, never a stored status: the server reads approved, billable Work Units
  * that aren't on a standing invoice line (public.unbilled_inputs), and this module groups them by
  * client, then contract, then billing period (one draft invoice per contract per period), and
- * prices each period with the billing engine. Units with no rate line are held out and listed,
- * never priced. Pending timesheet days on billable posts are valued as an estimate at today's
- * rate card, labelled as one, and never stored.
- *
- * The engine comes from `./engine-contract` until slice 6.0 merges (see that file).
+ * prices each period with the billing engine (slice 6.0, src/lib/billing/). Units with no rate
+ * line are held out and listed, never priced. Pending timesheet days on billable posts are valued
+ * as an estimate at today's rate card, labelled as one, and never stored.
  */
 
+import { addDays } from "@/lib/dates";
 import { roundHalfUp, sumKobo, type Kobo } from "@/lib/money";
 import { normaliseKeyPart, rateCardInForce, STANDARD_BAND, type RateUnit } from "@/lib/rate-cards";
 
 import {
   billingPeriods,
-  daysBetween,
-  formatRange,
-  invoiceTotals,
-  keyLabel,
-  priceFixedPeriod,
-  priceWorkUnits,
-  VAT_RATE_V1,
+  daysBetweenInclusive,
+  periodContaining,
   type BillingFrequency,
   type BillingPeriod,
-  type ClientTax,
-  type ContractType,
-  type EngineRateCard,
-  type EngineWorkUnit,
+} from "./periods";
+import {
+  formatPeriod,
+  priceFixedMonthly,
+  priceWork,
   type HeldOut,
-  type InvoiceTotals,
   type PricedLine,
-} from "./engine-contract";
+  type PricingRateCard,
+  type PricingWorkUnit,
+} from "./pricing";
+import { invoiceTotals, type ClientTax, type InvoiceTotals } from "./totals";
+import { resolveVatTreatment, type ContractVatTreatment, type VatRegistration } from "./vat";
 
 // ---------------------------------------------------------------------------
 // Inputs
 // ---------------------------------------------------------------------------
+
+export type ContractType = "manned_post" | "per_visit" | "fixed_monthly" | "per_job";
 
 export interface UnbilledContract {
   id: string;
@@ -51,17 +51,31 @@ export interface UnbilledContract {
   goLiveDate: string;
   endDate: string | null;
   vatApplies: boolean;
+  vatTreatment: ContractVatTreatment;
   sites: { id: string; name: string }[];
   /** Fixed-monthly day ranges already on a standing invoice line (none until 6.2). */
   billedRanges: BillingPeriod[];
 }
 
-export interface UnbilledRateCard extends EngineRateCard {
+export interface UnbilledRateCard extends PricingRateCard {
   contractId: string;
 }
 
-export interface UnbilledUnit extends EngineWorkUnit {
+export interface UnbilledUnit {
+  id: string;
   contractId: string;
+  siteId: string;
+  kind: "shift_post" | "job";
+  workDate: string;
+  unit: "shift" | "hour" | "visit" | "job";
+  /** Worked minutes, without overtime (shift work); 0 for a job. */
+  quantityMinutes: number;
+  otMinutes: number;
+  /** A job's quantity; null for shift work. */
+  quantity: number | null;
+  /** The post's role and band, or the job's rate key. */
+  role: string;
+  band: string;
 }
 
 /** Pending or disputed days on one contract, site and rate key: counts and sums, never per day. */
@@ -80,6 +94,8 @@ export interface PendingGroup {
 
 export interface UnbilledInputs {
   today: string;
+  /** The company's VAT registration and the VAT rate in force today. */
+  vat: VatRegistration & { rateBps: number };
   contracts: UnbilledContract[];
   rateCards: UnbilledRateCard[];
   units: UnbilledUnit[];
@@ -131,9 +147,9 @@ export interface ContractQueue {
   vatApplies: boolean;
   siteNames: string[];
   drafts: DraftPreview[];
-  /** Units not priced: no rate line that day, or dated after the contract's end. */
+  /** Units not priced: no rate line that day, or dated outside the contract's dates. */
   heldOut: HeldOutGroup[];
-  /** Units billed without their overtime: the line has no overtime rate. */
+  /** Units billed for their normal time only: the line has no overtime rate. Not unbilled work. */
   overtimeNotBilled: HeldOutGroup[];
   /** Fixed-monthly days with no monthly rate. */
   rateGaps: BillingPeriod[];
@@ -168,6 +184,7 @@ export interface UnbilledQueue {
   subtotalKobo: Kobo;
   vatKobo: Kobo;
   totalKobo: Kobo;
+  /** Work Units not priced (never counts a unit billed without its overtime). */
   heldOutCount: number;
   pending: PendingEstimate;
 }
@@ -182,6 +199,12 @@ export const AGE_WARNING_DAYS = 7;
 interface Held {
   workUnitId: string;
   reason: HeldOutReason;
+}
+
+/** "Guard · Night", or "Guard" for the standard band. */
+export function keyLabel(role: string, band: string): string {
+  const b = normaliseKeyPart(band);
+  return b === "" || b === STANDARD_BAND ? role.trim() : `${role.trim()} · ${band.trim()}`;
 }
 
 function groupHeldOut(
@@ -212,10 +235,6 @@ function groupHeldOut(
   return [...groups.values()].map((g) => ({ ...g, dates: [...g.dates].sort() }));
 }
 
-function periodOf(periods: readonly BillingPeriod[], date: string): BillingPeriod | null {
-  return periods.find((p) => p.from <= date && date <= p.to) ?? null;
-}
-
 function lineDates(line: PricedLine, unitsById: ReadonlyMap<string, UnbilledUnit>) {
   const dates = line.sources
     .flatMap((s) => (s.kind === "work_unit" ? [unitsById.get(s.workUnitId)?.workDate] : []))
@@ -226,6 +245,84 @@ function lineDates(line: PricedLine, unitsById: ReadonlyMap<string, UnbilledUnit
     firstDate: dates[0] ?? null,
     lastDate: dates[dates.length - 1] ?? null,
   };
+}
+
+/** The contract's periods up to `upTo`; with "Bill to today", the running one cut at `upTo`. */
+function periodsFor(contract: UnbilledContract, upTo: string, billToToday: boolean) {
+  const periods = billingPeriods(contract, upTo);
+  if (billToToday) {
+    const running = periodContaining(contract, upTo);
+    const last = periods[periods.length - 1];
+    if (running && (!last || running.from > last.to))
+      periods.push({ from: running.from, to: upTo });
+  }
+  return periods;
+}
+
+/** `period` less the days already billed. */
+function unbilledParts(period: BillingPeriod, billed: readonly BillingPeriod[]): BillingPeriod[] {
+  const parts: BillingPeriod[] = [];
+  let from = period.from;
+  const sorted = [...billed].sort((a, b) => (a.from < b.from ? -1 : 1));
+  for (const range of sorted) {
+    if (range.to < from || range.from > period.to) continue;
+    if (range.from > from) parts.push({ from, to: addDays(range.from, -1) });
+    from = addDays(range.to, 1);
+  }
+  if (from <= period.to) parts.push({ from, to: period.to });
+  return parts;
+}
+
+/**
+ * Prices one period's units, a call per rate card version in force inside it, so each line's
+ * description names the days its version covers ("1–15 Oct", "16–31 Oct").
+ */
+function pricePeriod(
+  units: readonly UnbilledUnit[],
+  cards: readonly UnbilledRateCard[],
+  contract: UnbilledContract,
+  period: BillingPeriod,
+  siteName: (id: string) => string,
+) {
+  const byCard = new Map<string, { card: UnbilledRateCard | null; units: PricingWorkUnit[] }>();
+  for (const u of units) {
+    const card = rateCardInForce(cards, u.workDate, contract.endDate);
+    const key = card?.id ?? "";
+    const group = byCard.get(key) ?? { card, units: [] };
+    group.units.push({
+      id: u.id,
+      siteId: u.siteId,
+      siteName: siteName(u.siteId),
+      workDate: u.workDate,
+      role: u.role,
+      band: u.band,
+      unit: u.unit,
+      quantityMinutes: u.quantityMinutes,
+      otMinutes: u.otMinutes,
+      ...(u.quantity !== null ? { quantity: u.quantity } : {}),
+    });
+    byCard.set(key, group);
+  }
+  const ordered = [...byCard.values()].sort((a, b) =>
+    (a.card?.effectiveFrom ?? "") < (b.card?.effectiveFrom ?? "") ? -1 : 1,
+  );
+  const lines: PricedLine[] = [];
+  const heldOut: HeldOut[] = [];
+  for (const { card, units: group } of ordered) {
+    const span = card
+      ? {
+          from: card.effectiveFrom > period.from ? card.effectiveFrom : period.from,
+          to:
+            card.effectiveTo !== null && card.effectiveTo < period.to
+              ? card.effectiveTo
+              : period.to,
+        }
+      : period;
+    const priced = priceWork(group, cards, { id: contract.id, endDate: contract.endDate }, span);
+    lines.push(...priced.lines);
+    heldOut.push(...priced.heldOut);
+  }
+  return { lines, heldOut };
 }
 
 /** Groups and prices the unbilled work. */
@@ -239,11 +336,21 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
     const cards = inputs.rateCards.filter((c) => c.contractId === contract.id);
     const siteNames = new Map(contract.sites.map((s) => [s.id, s.name]));
     const siteName = (id: string) => siteNames.get(id) ?? "Site";
-    const periods = billingPeriods(contract, upTo, billToToday);
+    const periods = periodsFor(contract, upTo, billToToday);
     const units = inputs.units.filter((u) => u.contractId === contract.id);
     const drafts: DraftPreview[] = [];
     const held: Held[] = [];
     const rateGaps: BillingPeriod[] = [];
+    // VAT as on an invoice issued today (6.2 takes the issue date when it drafts).
+    const vat = {
+      treatment: resolveVatTreatment({
+        registration: inputs.vat,
+        issueDate: inputs.today,
+        contractTreatment: contract.vatTreatment,
+        contractVatApplies: contract.vatApplies,
+      }),
+      rateBps: inputs.vat.rateBps,
+    };
     // Work outside the contract's dates falls in no billing period: list it, never drop it.
     for (const unit of units) {
       if (unit.workDate < contract.goLiveDate) {
@@ -258,17 +365,26 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
       let lines: PricedLine[] = [];
       if (contract.type === "fixed_monthly") {
         // Fixed-monthly contracts bill by month, not by unit (their units aren't billable).
-        const label = contract.sites.map((s) => s.name).join(", ") || contract.name;
-        const fixed = priceFixedPeriod(contract, cards, period, label, contract.billedRanges);
-        lines = fixed.lines;
-        rateGaps.push(...fixed.gaps);
+        for (const part of unbilledParts(period, contract.billedRanges)) {
+          const fixed = priceFixedMonthly(
+            { id: contract.id, endDate: contract.endDate },
+            cards,
+            part,
+          );
+          lines.push(...fixed.lines);
+          rateGaps.push(
+            ...fixed.unpriced
+              .filter((u) => u.reason === "no_rate_card")
+              .map((u) => ({ from: u.from, to: u.to })),
+          );
+        }
       } else {
-        const inPeriod = units.filter((u) => periodOf([period], u.workDate) !== null);
+        const inPeriod = units.filter((u) => period.from <= u.workDate && u.workDate <= period.to);
         if (inPeriod.length === 0) continue;
         for (const u of inPeriod) {
           if (oldestWork === null || u.workDate < oldestWork) oldestWork = u.workDate;
         }
-        const priced = priceWorkUnits(inPeriod, cards, contract, period, siteName);
+        const priced = pricePeriod(inPeriod, cards, contract, period, siteName);
         lines = priced.lines;
         held.push(...priced.heldOut);
       }
@@ -276,13 +392,9 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
       drafts.push({
         contractId: contract.id,
         period,
-        periodLabel: formatRange(period.from, period.to),
+        periodLabel: formatPeriod(period),
         lines: lines.map((l) => ({ ...l, ...lineDates(l, unitsById) })),
-        totals: invoiceTotals(
-          lines,
-          { applies: contract.vatApplies, rateBps: VAT_RATE_V1.rateBps },
-          contract.clientTax,
-        ),
+        totals: invoiceTotals(lines, vat, contract.clientTax),
       });
     }
 
@@ -329,7 +441,8 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
         contract.billingFrequency === "on_completion" && oldestWork !== null
           ? oldestWork
           : d.period.to;
-      client.ageDays = Math.max(client.ageDays, Math.max(0, daysBetween(since, inputs.today)));
+      const age = since < inputs.today ? daysBetweenInclusive(since, inputs.today) - 1 : 0;
+      client.ageDays = Math.max(client.ageDays, age);
     }
     clients.set(contract.clientId, client);
   }
