@@ -126,7 +126,13 @@ export interface DraftPreview {
 }
 
 /** Why a unit isn't priced: the engine's reasons, and work dated before the contract went live. */
-export type HeldOutReason = HeldOut["reason"] | "before_go_live";
+export type HeldOutReason =
+  | HeldOut["reason"]
+  | "before_go_live"
+  /** Overtime only (no normal minutes) on a line with no overtime rate: nothing bills. */
+  | "overtime_only_no_rate"
+  /** Worked and overtime minutes over 24 hours: the timesheet needs correcting. */
+  | "minutes_over_a_day";
 
 export interface HeldOutGroup {
   reason: HeldOutReason;
@@ -186,6 +192,8 @@ export interface UnbilledQueue {
   totalKobo: Kobo;
   /** Work Units not priced (never counts a unit billed without its overtime). */
   heldOutCount: number;
+  /** The VAT rate in force today, for the summary's label. */
+  vatRateBps: number;
   pending: PendingEstimate;
 }
 
@@ -352,7 +360,15 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
       rateBps: inputs.vat.rateBps,
     };
     // Work outside the contract's dates falls in no billing period: list it, never drop it.
+    // A day over 24 hours can't be priced (the engine refuses it); list it so one bad day never
+    // stops the queue.
+    const priceable: UnbilledUnit[] = [];
     for (const unit of units) {
+      if (unit.kind !== "job" && unit.quantityMinutes + unit.otMinutes > 1440) {
+        held.push({ workUnitId: unit.id, reason: "minutes_over_a_day" });
+        continue;
+      }
+      priceable.push(unit);
       if (unit.workDate < contract.goLiveDate) {
         held.push({ workUnitId: unit.id, reason: "before_go_live" });
       } else if (contract.endDate !== null && unit.workDate > contract.endDate) {
@@ -374,19 +390,30 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
           lines.push(...fixed.lines);
           rateGaps.push(
             ...fixed.unpriced
-              .filter((u) => u.reason === "no_rate_card")
+              .filter((u) => u.reason === "no_rate_card" || u.reason === "no_month_line")
               .map((u) => ({ from: u.from, to: u.to })),
           );
         }
       } else {
-        const inPeriod = units.filter((u) => period.from <= u.workDate && u.workDate <= period.to);
+        const inPeriod = priceable.filter(
+          (u) => period.from <= u.workDate && u.workDate <= period.to,
+        );
         if (inPeriod.length === 0) continue;
         for (const u of inPeriod) {
           if (oldestWork === null || u.workDate < oldestWork) oldestWork = u.workDate;
         }
         const priced = pricePeriod(inPeriod, cards, contract, period, siteName);
         lines = priced.lines;
-        held.push(...priced.heldOut);
+        for (const h of priced.heldOut) {
+          const unit = unitsById.get(h.workUnitId);
+          // Overtime only, with no overtime rate: nothing of the day bills, so it is held out.
+          const overtimeOnly =
+            h.reason === "no_ot_rate" && unit !== undefined && unit.quantityMinutes === 0;
+          held.push({
+            workUnitId: h.workUnitId,
+            reason: overtimeOnly ? "overtime_only_no_rate" : h.reason,
+          });
+        }
       }
       if (lines.length === 0) continue;
       drafts.push({
@@ -402,6 +429,8 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
       "no_rate_line",
       "after_contract_end",
       "before_go_live",
+      "overtime_only_no_rate",
+      "minutes_over_a_day",
     ]);
     const overtimeNotBilled = groupHeldOut(held, unitsById, ["no_ot_rate"]);
     heldOutCount += heldOut.reduce((s, g) => s + g.workUnitIds.length, 0);
@@ -457,6 +486,7 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
     vatKobo: sumKobo(list.map((c) => c.vatKobo)),
     totalKobo: sumKobo(list.map((c) => c.totalKobo)),
     heldOutCount,
+    vatRateBps: inputs.vat.rateBps,
     pending: estimatePending(inputs),
   };
 }

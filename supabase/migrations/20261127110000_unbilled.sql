@@ -188,7 +188,8 @@ revoke all on function private.work_unit_billed(uuid, uuid) from public, anon, a
 
 -- The day ranges of a fixed-monthly contract already on a standing invoice line ("bill again"
 -- credits free them). Slice 6.2 MUST replace this with a read of invoice_line_sources (kind
--- fixed_period) and keep it uncallable by signed-in users; until then nothing is billed.
+-- fixed_period) and keep it uncallable by signed-in users; until then nothing is billed. Return
+-- bounded ranges (an open one reads as billed to the contract's end or the chosen day).
 create function private.fixed_period_billed_ranges(p_organisation_id uuid, p_contract_id uuid)
 returns setof daterange
 language sql
@@ -770,7 +771,8 @@ begin
         'vat_treatment', c.vat_treatment,
         'billed_ranges', case when c.type = 'fixed_monthly' then coalesce((
           select jsonb_agg(jsonb_build_object(
-            'from', lower(r.range), 'to', upper(r.range) - 1
+            'from', lower(r.range),
+            'to', coalesce(upper(r.range) - 1, c.end_date, p_up_to)
           ) order by lower(r.range))
           from private.fixed_period_billed_ranges(p_organisation_id, c.id) as r (range)
           where not isempty(r.range)

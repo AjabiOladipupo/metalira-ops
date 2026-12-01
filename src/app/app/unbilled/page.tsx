@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatMinutes } from "@/lib/billing/pricing";
+import { formatVatRate } from "@/lib/billing/vat";
 import { defaultUpTo, periodChoices, type HeldOutGroup } from "@/lib/billing/unbilled";
 import { formatDate } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -37,6 +38,12 @@ function countText(group: HeldOutGroup): string {
 
 /** "No rate for Guard · Night on 14 Oct: 2 shifts". */
 function heldOutText(group: HeldOutGroup): string {
+  if (group.reason === "minutes_over_a_day") {
+    return `${group.label} on ${datesText(group.dates)}: ${countText(group)} with more than 24 hours. Correct the timesheet`;
+  }
+  if (group.reason === "overtime_only_no_rate") {
+    return `${group.label} on ${datesText(group.dates)}: ${countText(group)} with overtime only and no overtime rate`;
+  }
   if (group.reason === "before_go_live") {
     return `${group.label} before the contract went live, on ${datesText(group.dates)}: ${countText(group)}`;
   }
@@ -164,6 +171,7 @@ async function UnbilledPage({
       reasonMissing={wantsToday && !reasonOk}
       choices={periodChoices(today)}
       subtotalKobo={queue.subtotalKobo.toString()}
+      vatLabel={`VAT ${formatVatRate(queue.vatRateBps)}`}
       clients={clients}
       pending={{
         days: queue.pending.days,

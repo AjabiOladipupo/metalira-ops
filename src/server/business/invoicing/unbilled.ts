@@ -93,7 +93,7 @@ const unitSchema = z.object({
   description: z.string().max(300).nullable(),
 });
 
-const count = z.number().int().min(0).max(10_000_000);
+const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const pendingSchema = z.object({
   contract_id: z.uuid(),
   site_id: z.uuid(),

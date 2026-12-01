@@ -121,6 +121,7 @@ export function UnbilledBoard({
   reasonMissing,
   choices,
   subtotalKobo,
+  vatLabel,
   clients,
   pending,
 }: {
@@ -131,6 +132,8 @@ export function UnbilledBoard({
   reasonMissing: boolean;
   choices: { value: string; label: string }[];
   subtotalKobo: string;
+  /** "VAT 7.5%": the rate in force today; each invoice's own treatment decides its VAT. */
+  vatLabel: string;
   clients: BoardClient[];
   pending: { days: number; estimateKobo: string; unpricedDays: number };
 }) {
@@ -322,7 +325,7 @@ export function UnbilledBoard({
               <dd className="m-0 text-right tabular-nums" data-testid="summary-subtotal">
                 {naira(summary.sub)}
               </dd>
-              <dt>VAT 7.5%</dt>
+              <dt>{vatLabel}</dt>
               <dd className="m-0 text-right tabular-nums" data-testid="summary-vat">
                 {naira(summary.vat)}
               </dd>

@@ -381,3 +381,88 @@ describe("period picker", () => {
     expect(defaultUpTo("2027-01-05")).toBe("2026-12-31");
   });
 });
+
+describe("money re-review fixes (engine switch)", () => {
+  it("holds out a day over 24 hours instead of failing the queue", () => {
+    const inputs = goldenInputs();
+    const bad = { ...inputs.units[0]!, id: "00000000-0000-4000-8000-000000009101" };
+    bad.quantityMinutes = 900;
+    bad.otMinutes = 600;
+    inputs.units.push(bad);
+    const queue = buildUnbilledQueue(inputs, { upTo: "2026-10-31", billToToday: false });
+    const coastline = queue.clients.find((c) => c.clientId === IDS.coastline)!;
+    expect(coastline.subtotalKobo).toBe(kobo(597_500));
+    expect(coastline.contracts[0]!.heldOut).toEqual([
+      expect.objectContaining({ reason: "minutes_over_a_day", count: 1 }),
+    ]);
+  });
+
+  it("bills an overtime-only day as its overtime, never a whole shift", () => {
+    const inputs = goldenInputs();
+    inputs.units.push({
+      ...inputs.units[0]!,
+      id: "00000000-0000-4000-8000-000000009102",
+      band: "Night",
+      quantityMinutes: 0,
+      otMinutes: 60,
+    });
+    const queue = buildUnbilledQueue(inputs, { upTo: "2026-10-31", billToToday: false });
+    // ₦597,500 + 1 h overtime at ₦1,875; no extra night shift.
+    expect(queue.clients.find((c) => c.clientId === IDS.coastline)!.subtotalKobo).toBe(
+      kobo(599_375),
+    );
+  });
+
+  it("holds out an overtime-only day on a line with no overtime rate", () => {
+    const inputs = goldenInputs();
+    inputs.units.push({
+      ...inputs.units[0]!,
+      id: "00000000-0000-4000-8000-000000009103",
+      quantityMinutes: 0,
+      otMinutes: 60,
+    });
+    const queue = buildUnbilledQueue(inputs, { upTo: "2026-10-31", billToToday: false });
+    const coastline = queue.clients.find((c) => c.clientId === IDS.coastline)!;
+    expect(coastline.subtotalKobo).toBe(kobo(597_500));
+    expect(coastline.contracts[0]!.heldOut).toEqual([
+      expect.objectContaining({ reason: "overtime_only_no_rate", count: 1 }),
+    ]);
+  });
+
+  it("lists fixed-monthly days whose rate card has no month line", () => {
+    const inputs = goldenInputs();
+    const contractId = "00000000-0000-4000-8000-000000000655";
+    inputs.contracts.push({
+      ...inputs.contracts[0]!,
+      id: contractId,
+      clientId: "00000000-0000-4000-8000-000000000656",
+      clientName: "Visits Only Co",
+      type: "fixed_monthly",
+      goLiveDate: "2026-10-01",
+    });
+    inputs.rateCards.push({
+      id: "00000000-0000-4000-8000-000000000657",
+      contractId,
+      effectiveFrom: "2026-10-01",
+      effectiveTo: null,
+      lines: [
+        {
+          id: "00000000-0000-4000-8000-000000000658",
+          role: "Patrol",
+          band: "standard",
+          unit: "visit",
+          rateKobo: 500_000n,
+          currency: "NGN",
+          otRateKobo: null,
+          otMultiplierBps: null,
+          serviceType: "services",
+          whtRateBps: 200,
+        },
+      ],
+    });
+    const queue = buildUnbilledQueue(inputs, { upTo: "2026-10-31", billToToday: false });
+    const contract = queue.clients.find((c) => c.clientName === "Visits Only Co")!.contracts[0]!;
+    expect(contract.drafts).toEqual([]);
+    expect(contract.rateGaps).toEqual([{ from: "2026-10-01", to: "2026-10-31" }]);
+  });
+});
