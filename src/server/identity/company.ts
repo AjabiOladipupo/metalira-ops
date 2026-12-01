@@ -165,6 +165,25 @@ export const invoicesStepSchema = z.object({
   invoiceNumberStart: wholeNumber(1, 999_999_999, "Enter a number from 1 to 999,999,999"),
   paymentTermsDays: wholeNumber(0, 365, "Choose payment terms"),
   vatRegistered: z.enum(["yes", "no"], "Choose whether you are VAT registered"),
+  /**
+   * Slice 6.0: the date the company registered for VAT (the accountant: an invoice issued before
+   * it has no VAT line). Optional; blank means registered with no date recorded. Ignored when not
+   * registered.
+   */
+  vatRegisteredFrom: z
+    .string()
+    .optional()
+    .transform((v) => (v ?? "").trim())
+    .refine(
+      (v) =>
+        v === "" ||
+        (/^\d{4}-\d{2}-\d{2}$/.test(v) &&
+          !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
+          v >= "2000-01-01" &&
+          v <= "2100-12-31"),
+      "Enter the date you registered for VAT",
+    )
+    .transform((v) => (v === "" ? undefined : v)),
   /** A checkbox: present ("on") when ticked, missing when not. */
   autoEmailReceipts: z
     .string()

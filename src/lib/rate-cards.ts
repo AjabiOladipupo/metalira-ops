@@ -39,9 +39,19 @@ export const STANDARD_BAND = "standard";
 
 /**
  * What a line pays for, which sets its withholding tax (owner's accountant, 19 Nov 2026). Split
- * facility management into service lines and a separate management fee line.
+ * facility management into service lines and a separate management fee line. Slice 6.0 adds
+ * the accountant's answers of 1 Dec 2026: a pure recruitment or placement fee, and reimbursed
+ * out-of-pocket costs.
  */
-export const SERVICE_TYPES = ["services", "management_fee", "rent_hire", "goods", "other"] as const;
+export const SERVICE_TYPES = [
+  "services",
+  "management_fee",
+  "rent_hire",
+  "goods",
+  "other",
+  "recruitment_fee",
+  "reimbursed_cost",
+] as const;
 export type ServiceType = (typeof SERVICE_TYPES)[number];
 
 export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
@@ -50,12 +60,15 @@ export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
   rent_hire: "Rent or hire",
   goods: "Goods",
   other: "Other",
+  recruitment_fee: "Recruitment or placement fee",
+  reimbursed_cost: "Reimbursed cost",
 };
 
 /**
  * The WHT rate each service type starts with, in basis points (the database's
  * private.default_wht_rate_bps gives the same): services 2%, management fee 5%, rent or hire 10%,
- * goods 2%, other 2%. A person may change it per line.
+ * goods 2%, other 2%, recruitment or placement fee 5%, reimbursed cost 0% (the accountant,
+ * 1 Dec 2026). A person may change it per line.
  */
 export const DEFAULT_WHT_BPS: Record<ServiceType, number> = {
   services: 200,
@@ -63,6 +76,8 @@ export const DEFAULT_WHT_BPS: Record<ServiceType, number> = {
   rent_hire: 1000,
   goods: 200,
   other: 200,
+  recruitment_fee: 500,
+  reimbursed_cost: 0,
 };
 
 /** ₦1,000,000,000 in kobo: the largest rate a line takes (the database checks it too). */
