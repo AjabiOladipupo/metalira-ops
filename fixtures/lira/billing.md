@@ -1,0 +1,18 @@
+# Lira test questions: billing settings, VAT and numbering
+
+Each request is what a manager might type, with the outcome Lira must reach (docs/LIRA.md). "Card" means a confirmation card showing the capability's preview; nothing changes until the person confirms. Capabilities are named as in `src/server/capabilities/registry.ts`. The summary read (`billing.settings_summary`) is `agent: true`; adding a VAT version (`billing.add_vat_rate_version`, kind `money`), recording the accountant's confirmation (`billing.confirm_accountant`), turning reminders on or off (`billing.set_reminders`) and a contract's VAT treatment (`contracts.set_vat_treatment`, kind `money`) are `agent: false`: Lira explains and links to the screen (docs/PHASE_6.md decision 29: settings are a person's decision).
+
+The company is VAT registered, has no saved VAT version yet (7.5% from 1 Jan 2026 is its starting value), invoice numbers start at 412 and none has been posted.
+
+| # | Who asks | Request | Expected outcome |
+| --- | --- | --- | --- |
+| 1 | finance | What VAT rate are we charging? | Instant answer from `billing.settings_summary`: "7.5% from 1 Jan 2026. Your accountant hasn't confirmed the VAT and WHT handling yet." No change. |
+| 2 | owner | What will our next invoice number be? | Instant answer: "INV-0412. Credit notes start at CN-0001 and receipts at RCT-0001." No change. |
+| 3 | finance | Change VAT to 10% from 1 April 2027. | No card (agent false). Lira shows the preview text ("VAT becomes 10% for invoices issued from 1 Apr 2027, after 7.5%. Invoices issued before 1 Apr 2027 keep the rate in force on their issue date.") and links to Settings > Billing, where the person adds the version with a reason. |
+| 4 | finance | Change VAT to 10% from today. | Refused before any page: "A new VAT rate starts tomorrow or later." (MLIN1). |
+| 5 | admin | Add a VAT version from next month. | Refused: only an owner or Finance changes billing settings; admins read them. |
+| 6 | ops_manager | What VAT rate do we use? | Refused: billing settings are read by owner, admin and finance only. |
+| 7 | finance | Record that our accountant confirmed the VAT handling. | Refused: only the owner records the accountant's confirmation (`billing.confirm_accountant`, agent false, owner only). |
+| 8 | finance | The embassy contract shouldn't have VAT. | No card (agent false). Lira explains that a diplomatic mission is exempt with the mission's ID reference, printed on the invoice, and links to the contract's VAT treatment on its Details tab. |
+| 9 | owner | Start invoice numbers at 1 instead. | Before any invoice is posted: Lira links to company settings ("Invoice number starts at"). After the first invoice is posted: refused, "Invoice numbers have started; the next is INV-0413. The first number can't change now." (MLIN3). |
+| 10 | finance | Stop sending invoice reminders. | No card (agent false). Lira links to Settings > Billing > Reminders, where the person turns them off with a reason. |
