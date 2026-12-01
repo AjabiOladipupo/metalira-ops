@@ -245,6 +245,47 @@ The adviser's 27 answers leave these points open. The code applies each reading 
   - A WHT credit-note tracker per client.
   - A warning when the organisation has no TIN.
 
+## Accountant's answers on VAT, WHT and records (owner, 1 Dec 2026)
+
+Answers the owner received from the company's accountant on 1 Dec 2026 to the Phase 6 questions. Sources quoted: Nigeria Tax Act 2025 (NTA), Nigeria Tax Administration Act 2025 (NTAA), both effective 1 Jan 2026, and the Deduction of Tax at Source (Withholding) Regulations 2024. Recorded as given; the points under "To check" are not yet built as rules.
+
+### VAT
+- **Rate and tax point.** The tax point is the earliest of: invoice or receipt issued, service delivered or made available, payment due, payment received (NTA s.146). The app applies the rate in force on the issue date.
+- **VAT return.** The accountant says the monthly return (due by the 21st of the following month) is on a **cash basis**: output VAT collected and input VAT paid in the month (NTAA s.22(3)). The app must also keep an invoiced (accrual) VAT report, because NRS e-invoicing cross-checks issued invoices.
+- **Rate.** 7.5% from 1 Jan 2026, unchanged into 2027. The VAT (Modification) Order 2026, effective 1 Jan 2027, gives relief only to electric vehicles, charging equipment and CNG/LPG kits; facility services are not affected.
+- **Services.** Security guarding, cleaning, facility management and staffing are all standard-rated at 7.5%. None is exempt or zero-rated.
+- **Staffing.** VAT applies to the gross consideration (wages, employer statutory costs and margin) when the company supplies the personnel as employer or principal.
+- **Disbursements (no VAT).** A cost is outside VAT only when all four hold: the company acted strictly as the client's agent on its instructions; the third party's invoice is in the client's name; the client was legally liable to pay it; it is passed on at cost with no markup. Otherwise 7.5% applies to the whole line.
+- **Client types.**
+  - Government MDAs pay 7.5% VAT but, like appointed oil, gas and telecom agents, withhold it at source and remit it by the 14th of the following month (`clients.withholds_vat`). The invoice shows the gross VAT line, and the payment breakdown shows "Less: VAT withheld at source".
+  - Diplomatic missions: exempt under NTA 2025. Print "Exempt supply (diplomatic mission)" and record the mission's ID reference.
+  - NGOs: 7.5%, except supplies for a qualifying donor-funded humanitarian project, which are zero-rated on valid NRS or donor documents. Print "0.00% (zero-rated, humanitarian project)" and record the exemption reference.
+- **Invoice contents (NTA s.153).** Supplier TIN, RC number, sequential invoice number, supply date, client name, gross amount, and the VAT rate and amount shown separately.
+- **Small businesses (no VAT).** A supplier with turnover of ₦100m or less and fixed assets of ₦250m or less is exempt from VAT unless it opts in. Its invoices show **no VAT line at all** (not "VAT ₦0.00" or "0%") and carry the footer "Supplier is a small business exempt from VAT registration under the Nigeria Tax Act 2025."
+
+### WHT
+- **Rates (resident payees, corporate and individual).** Security guarding 2%; cleaning 2%; staffing and labour supply 2% (5% only on a pure recruitment or placement fee); facility management 2% on routine operational services and 5% on a management, technical or consultancy fee (as in "Accountant's views" above: split the lines); reimbursed out-of-pocket costs 0%.
+- **Base.** Always the amount before VAT. Never on the VAT.
+- **No TIN.** The rate doubles (2% to 4%, 5% to 10%).
+- **Small payers.** A small-company client need not deduct when the supplier has a valid TIN and total transactions with it are ₦2m or less in the calendar month. The app still applies no threshold (see above).
+- **Wrong deductions.** Accept the payment, record the cash and the WHT actually deducted, and flag the invoice with the exact shortfall or excess ("WHT variance") for follow-up. Never block the bank match.
+- **Settled.** An invoice is paid when cash received + WHT deducted (+ VAT withheld, for an MDA or agent) equals the invoice total. The WHT credit note is tracked separately: "WHT credit note pending", then "WHT credit note received". The credit is established on deduction; the credit note is needed for company income tax filing.
+- **Credit notes.** Before the client pays: reduce the subtotal and work out the expected WHT again on the new pre-VAT amount. After the client has deducted and remitted WHT: the WHT is not reversed; the company keeps the WHT credit and refunds or credits the client only the net cash (plus the VAT adjustment).
+
+### Records
+- Keep invoices, credit notes, receipts and bank statements for at least **6 years after the end of the year of assessment** they relate to, and until any audit, objection or dispute is resolved (NTAA s.31(5)).
+- Electronic records (PDF, CSV, database exports, scans) are valid if in English, legible, tamper-evident and exportable on demand. Keep the original bank statement files beside the reconciled records.
+
+### Metalira's own subscription (Phase 9)
+- Meta Lira Technology LTD charges no VAT while unregistered and under ₦100m turnover and ₦250m fixed assets. Voluntary registration is recommended (business clients can then claim input VAT, and Metalira recovers its own input VAT). Once registered, invoices follow NTA s.153, with 7.5% VAT shown separately.
+- Business clients will usually deduct 2% WHT on the subscription (5% if it is bundled with technical or consultancy support).
+
+### To check before these become rules
+- **Cash-basis VAT return.** Confirm the NTAA s.22(3) reference with the accountant. Until confirmed, the app keeps both reports (collected and invoiced) and posts nothing that depends on the choice.
+- **Facility management.** The answer gives "5% or 2%"; the app keeps the split per rate line agreed on 19 Nov (2% service lines, 5% only on a separate management-fee line).
+- **Company name.** The answer says "Metalira Technologies LTD"; the company is Meta Lira Technology LTD.
+- **Section references.** NTA s.146, s.153 and s.156, NTAA s.22(3), s.31(5) and s.146(c) are as given by the accountant and not checked here.
+
 ## Rounding
 - Compute in kobo integers. Round once, at the final value of each line, half-up. Use `allocateKobo` when splitting so parts sum to the whole.
 
