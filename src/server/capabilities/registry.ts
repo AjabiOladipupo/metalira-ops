@@ -68,6 +68,13 @@ import {
   loadHeadcountSummary,
 } from "@/server/business/headcount-data";
 import { contractIdSchema } from "@/server/business/headcount-schemas";
+import { cancelJobSpec, recordJobSpec } from "@/server/business/invoicing/jobs";
+import {
+  loadUnbilledQueue,
+  summariseQueue,
+  UNBILLED_READERS,
+} from "@/server/business/invoicing/unbilled";
+import { defaultUpTo } from "@/lib/billing/unbilled";
 import { activateContractSpec, endContractSpec } from "@/server/business/activation";
 import {
   loadPosts,
@@ -523,6 +530,15 @@ const rosterSummaryInput = z.object({ weekStart: z.iso.date("Choose a week").opt
 const rosterSuggestionsInput = z.object({
   postId: z.uuid("Choose a post"),
   date: z.iso.date("Choose a day"),
+});
+
+const RECORD_JOB =
+  "Recording or cancelling a job adds or takes away billable work (kind money): kept to people, who saw the job done.";
+
+/** The unbilled read: up to a day (the latest month end when left out) and some clients. */
+const unbilledInput = z.object({
+  upTo: z.iso.date("Choose a day").optional(),
+  clientIds: z.array(z.uuid()).max(50).optional(),
 });
 
 /** Posts, roster requirements and required shifts are read by every manager role (slice 2.7). */
@@ -2483,6 +2499,55 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("business/contract-document-actions", "removeContractDocumentAction"),
     preview: previewRemoveContractDocument,
     agent: true,
+  },
+
+  // -------------------------------------------------------------------------
+  // Unbilled work and recorded jobs (business/invoicing, slice 6.1)
+  // -------------------------------------------------------------------------
+  {
+    name: "unbilled.summary",
+    description:
+      "Totals the work not yet billed up to a day by client, with invoices to create and held-out units.",
+    kind: "read",
+    audience: "manager",
+    roles: UNBILLED_READERS,
+    input: unbilledInput,
+    changes: "none",
+    action: null,
+    read: async ({ supabase, organisationId }, input) => {
+      const { upTo, clientIds } = unbilledInput.parse(input ?? {});
+      const today = await organisationToday(supabase, organisationId);
+      const queue = await loadUnbilledQueue(supabase, organisationId, {
+        upTo: upTo && upTo <= today ? upTo : defaultUpTo(today),
+        billToToday: false,
+        ...(clientIds ? { clientIds } : {}),
+      });
+      return summariseQueue(queue);
+    },
+    agent: true,
+  },
+  {
+    name: "jobs.record",
+    description:
+      "Records a completed job on a live per job contract: day, site, job rate, quantity and description.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(recordJobSpec),
+    changes: "one",
+    action: at("business/invoicing/job-actions", "recordJobAction"),
+    agent: false,
+    agentNote: RECORD_JOB,
+  },
+  {
+    name: "jobs.cancel",
+    description: "Cancels a recorded job that is not on an invoice, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(cancelJobSpec),
+    changes: "one",
+    action: at("business/invoicing/job-actions", "cancelJobAction"),
+    agent: false,
+    agentNote: RECORD_JOB,
   },
 
   // -------------------------------------------------------------------------

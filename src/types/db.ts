@@ -2517,14 +2517,14 @@ isOneToOne: false
                   ]
                 },"work_units": {
                   Row: {
-                    "approved_decision_id": string,"billable": boolean,"cancelled_at": string | null,"cancelled_by_decision_id": string | null,"contract_id": string,"contract_type": string,"created_at": string,"id": string,"kind": string,"organisation_id": string,"ot_minutes": number,"post_id": string,"project_id": string | null,"quantity_minutes": number,"shift_id": string,"site_id": string,"status": string,"timesheet_line_id": string,"unit": string,"work_date": string,"worker_id": string
+                    "approved_decision_id": string | null,"billable": boolean,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"cancelled_by_decision_id": string | null,"contract_id": string,"contract_type": string,"created_at": string,"description": string | null,"id": string,"kind": string,"organisation_id": string,"ot_minutes": number,"post_id": string | null,"project_id": string | null,"quantity": number | null,"quantity_minutes": number,"rate_band": string | null,"rate_role": string | null,"recorded_by": string | null,"shift_id": string | null,"site_id": string,"status": string,"timesheet_line_id": string | null,"unit": string,"work_date": string,"worker_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_decision_id": string,"billable": boolean,"cancelled_at"?: string | null,"cancelled_by_decision_id"?: string | null,"contract_id": string,"contract_type": string,"created_at"?: string,"id"?: string,"kind"?: string,"organisation_id": string,"ot_minutes"?: number,"post_id": string,"project_id"?: string | null,"quantity_minutes": number,"shift_id": string,"site_id": string,"status"?: string,"timesheet_line_id": string,"unit": string,"work_date": string,"worker_id": string
+                    "approved_decision_id"?: string | null,"billable": boolean,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"cancelled_by_decision_id"?: string | null,"contract_id": string,"contract_type": string,"created_at"?: string,"description"?: string | null,"id"?: string,"kind"?: string,"organisation_id": string,"ot_minutes"?: number,"post_id"?: string | null,"project_id"?: string | null,"quantity"?: number | null,"quantity_minutes": number,"rate_band"?: string | null,"rate_role"?: string | null,"recorded_by"?: string | null,"shift_id"?: string | null,"site_id": string,"status"?: string,"timesheet_line_id"?: string | null,"unit": string,"work_date": string,"worker_id"?: string | null
                   }
                   Update: {
-                    "approved_decision_id"?: string,"billable"?: boolean,"cancelled_at"?: string | null,"cancelled_by_decision_id"?: string | null,"contract_id"?: string,"contract_type"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"organisation_id"?: string,"ot_minutes"?: number,"post_id"?: string,"project_id"?: string | null,"quantity_minutes"?: number,"shift_id"?: string,"site_id"?: string,"status"?: string,"timesheet_line_id"?: string,"unit"?: string,"work_date"?: string,"worker_id"?: string
+                    "approved_decision_id"?: string | null,"billable"?: boolean,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"cancelled_by_decision_id"?: string | null,"contract_id"?: string,"contract_type"?: string,"created_at"?: string,"description"?: string | null,"id"?: string,"kind"?: string,"organisation_id"?: string,"ot_minutes"?: number,"post_id"?: string | null,"project_id"?: string | null,"quantity"?: number | null,"quantity_minutes"?: number,"rate_band"?: string | null,"rate_role"?: string | null,"recorded_by"?: string | null,"shift_id"?: string | null,"site_id"?: string,"status"?: string,"timesheet_line_id"?: string | null,"unit"?: string,"work_date"?: string,"worker_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -2574,6 +2574,12 @@ isOneToOne: false
       columns: ["organisation_id","shift_id"]
 isOneToOne: false
       referencedRelation: "shifts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "work_units_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
       referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "work_units_worker_fkey"
@@ -2903,6 +2909,9 @@ isOneToOne: false
                            },
 "cancel_import_batch":
 { Args: { "p_batch_id": string,"p_organisation_id": string }; Returns: undefined
+                           },
+"cancel_job":
+{ Args: { "p_organisation_id": string,"p_reason": string,"p_work_unit_id": string }; Returns: Json
                            },
 "cancel_leave_request":
 { Args: { "p_organisation_id": string,"p_reason"?: string,"p_request_id": string }; Returns: Json
@@ -3302,6 +3311,9 @@ isOneToOne: false
 "record_crew_punch":
 { Args: { "p_accuracy_m": number,"p_client_batch_id": string,"p_client_event_ids": (string)[],"p_device_time": string,"p_elapsed_ms": number,"p_expected_actor_id": string,"p_expected_organisation_id": string,"p_has_photo": boolean,"p_kind": string,"p_latitude": number,"p_longitude": number,"p_sent_device_time": string,"p_site_id": string,"p_worker_ids": (string)[] }; Returns: Json
                            },
+"record_job":
+{ Args: { "p_band": string,"p_contract_id": string,"p_description": string,"p_organisation_id": string,"p_quantity": number,"p_role": string,"p_site_id": string,"p_work_date": string,"p_worker_id"?: string }; Returns: Json
+                           },
 "record_payroll_approval_check":
 { Args: { "p_actor": string,"p_inputs_sha256": string,"p_organisation_id": string,"p_read_started_at": string,"p_run_id": string }; Returns: Json
                            },
@@ -3543,6 +3555,9 @@ isOneToOne: false
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
               "billable": boolean,"can_decide": boolean,"can_reopen": boolean,"clean": boolean,"contract_type": string,"corrections": number,"early_minutes": number,"ends_at": string,"exceptions": (string)[],"in_accuracy_m": number,"in_device_time": string,"in_distance_m": number,"in_drift_seconds": number,"in_geofence": string,"in_has_selfie": boolean,"in_punch_id": string,"in_received_at": string,"in_recorded_at": string,"in_source": string,"in_time_source": string,"last_correction_reason": string,"last_decision": string,"last_decision_at": string,"last_decision_reason": string,"late_minutes": number,"line_id": string,"needs_review": boolean,"ot_minutes": number,"out_accuracy_m": number,"out_device_time": string,"out_distance_m": number,"out_drift_seconds": number,"out_geofence": string,"out_has_selfie": boolean,"out_punch_id": string,"out_received_at": string,"out_recorded_at": string,"out_source": string,"out_time_source": string,"post_name": string,"post_unit": string,"running": boolean,"scheduled_minutes": number,"shift_assignment_id": string,"site_id": string,"site_name": string,"staff_id": string,"starts_at": string,"status": string,"work_date": string,"work_unit_id": string,"worked_minutes": number,"worker_id": string,"worker_name": string
             }[]
+                           },
+"unbilled_inputs":
+{ Args: { "p_client_ids"?: (string)[],"p_organisation_id": string,"p_up_to": string }; Returns: Json
                            },
 "unlock_worker_sign_in":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: string

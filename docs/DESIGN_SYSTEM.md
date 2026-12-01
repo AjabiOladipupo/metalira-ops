@@ -94,7 +94,7 @@ Hand-drawn black-ink people: loose single-weight outlines, flat black fills for 
 | leave-approved | Leave approved success screen (person heading off with a suitcase) | 4 | 240 |
 | payroll-ready | Payroll run ready for approval | 5 | 160 |
 | payslip-empty | Worker app payslips, none yet (cropped to head and shoulders) | 5 | 96 |
-| no-invoices | Empty Invoices | 6 | 160 |
+| no-invoices | Empty Invoices; also Unbilled work when nothing is waiting to be billed (the `unbilled-clear` slot, 6.1: this scene fits) | 6 | 160 |
 | all-collected | Collections, nothing outstanding | 6 | 160 |
 | no-projects | Empty Projects | 8 | 160 |
 | hero-crew | Landing hero: guard, cleaner, supervisor, rider (480 × 320) | Landing | 320 |
