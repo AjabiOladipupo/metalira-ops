@@ -37,10 +37,12 @@ export interface Company {
   /** Slice 3.0: what the business does, and which parts of the app it has on. */
   businessType: BusinessType;
   modules: Modules;
+  /** Lira stage 1: whether managers may ask Lira (off by default; the owner switches it). */
+  liraEnabled: boolean;
 }
 
 const COLUMNS =
-  "id, name, legal_name, trading_name, rc_number, tin, industry, head_office_state, address, phone, logo_path, invoice_email, invoice_number_start, payment_terms_days, vat_registered, auto_email_receipts, plan, expected_workers, pay_cycle_start_day, pay_day, company_code, setup_step, setup_completed_at, business_type, shifts_enabled, people_enabled, payroll_enabled";
+  "id, name, legal_name, trading_name, rc_number, tin, industry, head_office_state, address, phone, logo_path, invoice_email, invoice_number_start, payment_terms_days, vat_registered, auto_email_receipts, plan, expected_workers, pay_cycle_start_day, pay_day, company_code, setup_step, setup_completed_at, business_type, shifts_enabled, people_enabled, payroll_enabled, lira_enabled";
 
 /**
  * An organisation's company details, read under RLS as the signed-in user (so only a member gets
@@ -88,6 +90,7 @@ export const getCompany = cache(async (organisationId: string): Promise<Company 
       people: data.people_enabled,
       payroll: data.payroll_enabled,
     },
+    liraEnabled: data.lira_enabled,
   };
 });
 
