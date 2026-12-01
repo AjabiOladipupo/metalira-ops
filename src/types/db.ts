@@ -607,14 +607,14 @@ isOneToOne: false
                   ]
                 },"lira_usage": {
                   Row: {
-                    "created_at": string,"finished_at": string | null,"id": string,"input_tokens": number,"model": string | null,"organisation_id": string,"output_tokens": number,"status": string,"tool_calls": number,"user_id": string
+                    "created_at": string,"finish_hash": string | null,"finished_at": string | null,"id": string,"input_tokens": number,"model": string | null,"organisation_id": string,"output_tokens": number,"status": string,"tool_calls": number,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id": string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id": string
+                    "created_at"?: string,"finish_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id": string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id"?: string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id"?: string
+                    "created_at"?: string,"finish_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id"?: string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -2972,10 +2972,10 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
 "lira_begin_question":
-{ Args: { "p_model": string,"p_organisation_id": string }; Returns: string
+{ Args: { "p_finish_hash": string,"p_model": string,"p_organisation_id": string }; Returns: string
                            },
 "lira_finish_question":
-{ Args: { "p_input_tokens": number,"p_output_tokens": number,"p_status": string,"p_tool_calls": number,"p_usage_id": string }; Returns: undefined
+{ Args: { "p_finish_token": string,"p_input_tokens": number,"p_output_tokens": number,"p_status": string,"p_tool_calls": number,"p_usage_id": string }; Returns: undefined
                            },
 "list_import_managers":
 { Args: { "p_organisation_id": string }; Returns: {

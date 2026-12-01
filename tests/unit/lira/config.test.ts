@@ -40,6 +40,7 @@ describe("Lira config", () => {
     expect(hostRequestOptions(openRouter)).toEqual({
       reasoning: { enabled: false },
       cache_control: { type: "ephemeral" },
+      provider: { data_collection: "deny", zdr: true },
     });
     const other = liraConfig(env({ LIRA_MODEL_BASE_URL: "https://api.deepinfra.com/v1/openai" }))!;
     expect(hostRequestOptions(other)).toEqual({});

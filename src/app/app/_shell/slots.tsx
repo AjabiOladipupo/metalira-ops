@@ -6,7 +6,6 @@ import { OrgSwitcher } from "@/components/shell/org-switcher";
 import { OrgSwitcherSkeleton } from "@/components/shell/top-bar";
 import { SwitchedOffPage } from "@/components/shell/switched-off-page";
 import { UserMenu, UserMenuFallback } from "@/components/shell/user-menu";
-import { LiraPanel } from "@/components/lira/lira-panel";
 import { planName } from "@/lib/company";
 import { moduleForHref, navForRole } from "@/lib/nav";
 import { ROLE_LABELS } from "@/lib/roles";
@@ -14,6 +13,8 @@ import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { liraConnected } from "@/server/lira/config";
+
+import { LiraPanel } from "./lira-panel";
 
 /**
  * Session-dependent parts of the manager shell. Each reads the session (cookies), so each sits

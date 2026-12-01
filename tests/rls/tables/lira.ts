@@ -1,4 +1,6 @@
 /** Isolation registry for Lira's usage ledger (Lira stage 1, slice L1.1). */
+import { createHash } from "node:crypto";
+
 import type { TableSpec } from "../helpers/registry";
 
 export const tables: TableSpec[] = [
@@ -17,6 +19,7 @@ export const tables: TableSpec[] = [
       const { error } = await side.client.rpc("lira_begin_question", {
         p_organisation_id: side.orgId,
         p_model: "test/model",
+        p_finish_hash: createHash("sha256").update("seed", "utf8").digest("hex"),
       });
       if (error) throw new Error(error.message);
     },

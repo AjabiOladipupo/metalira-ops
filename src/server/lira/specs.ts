@@ -100,7 +100,7 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
           tools: toolbox.tools,
           requestOptions: hostRequestOptions(config),
         });
-        await finishQuestion(ctx.supabase, begin.usageId, {
+        await finishQuestion(ctx.supabase, begin, {
           status: "answered",
           inputTokens: outcome.inputTokens,
           outputTokens: outcome.outputTokens,
@@ -115,7 +115,7 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
         // Never log the error itself: a provider error can carry the request (the question and
         // tool results). The name and status say enough to diagnose.
         console.error(`Lira model call failed (${describeError(error)})`);
-        await finishQuestion(ctx.supabase, begin.usageId, {
+        await finishQuestion(ctx.supabase, begin, {
           status: "failed",
           inputTokens: 0,
           outputTokens: 0,

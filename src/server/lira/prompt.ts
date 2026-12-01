@@ -37,7 +37,7 @@ export function liraInstructions({
 
 /** A company name on one line, cut short, so a crafted name can't add lines to the prompt. */
 function oneLine(value: string): string {
-  return value.replace(/[\r\n\t]+/g, " ").slice(0, 120);
+  return value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").slice(0, 120);
 }
 
 /** What Lira says when a request is for a change (stage 1 has no write tools). */

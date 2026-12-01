@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
+
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 
+import { sharedSentryOptions } from "@/lib/observability/sentry-options";
 import { runMutation, type MutationContext } from "@/server/identity/mutate";
 import { liraInstructions } from "@/server/lira/prompt";
 import { makeAskLiraSpec, setLiraSpec } from "@/server/lira/specs";
@@ -80,10 +83,20 @@ describe("askLira", () => {
       p_output_tokens: 30,
       p_tool_calls: 0,
     });
+    // The finish token stays on the server; the row keeps only its SHA-256.
+    const token = calls[1]?.args.p_finish_token as string;
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(calls[0]?.args.p_finish_hash).toBe(
+      createHash("sha256").update(token, "utf8").digest("hex"),
+    );
     // OpenRouter's extras reach the provider; the question reaches the model.
     const call = model.doGenerateCalls[0]!;
     expect(call.providerOptions).toEqual({
-      lira: { reasoning: { enabled: false }, cache_control: { type: "ephemeral" } },
+      lira: {
+        reasoning: { enabled: false },
+        cache_control: { type: "ephemeral" },
+        provider: { data_collection: "deny", zdr: true },
+      },
     });
     expect(JSON.stringify(call.prompt)).toContain("How many clients need details?");
   });
@@ -195,5 +208,19 @@ describe("Lira's key and client", () => {
       .filter(({ text }) => /supabase\/admin|createAdminSupabase|SUPABASE_SECRET_KEY/.test(text))
       .map(({ file }) => file);
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("Lira and tracing (security review H1)", () => {
+  it("turns the AI SDK's telemetry off for every model call", () => {
+    const ask = sourceFiles().find(({ file }) => file === "src/server/lira/ask.ts");
+    expect(ask?.text).toContain("telemetry: { isEnabled: false }");
+  });
+
+  it("never lets Sentry record AI inputs or outputs", () => {
+    expect(sharedSentryOptions("production").dataCollection).toEqual({
+      genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
+    });
   });
 });

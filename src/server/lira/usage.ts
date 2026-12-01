@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash, randomBytes } from "node:crypto";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/types/db";
@@ -11,7 +13,7 @@ import type { Database } from "@/types/db";
  */
 
 export type BeginResult =
-  | { ok: true; usageId: string }
+  | { ok: true; usageId: string; finishToken: string }
   | { ok: false; code: "off" | "capped" | "forbidden" | "failed"; message?: string };
 
 export async function beginQuestion(
@@ -19,9 +21,13 @@ export async function beginQuestion(
   organisationId: string,
   model: string,
 ): Promise<BeginResult> {
+  // The finish token stays on this server; the row keeps only its hash, so nobody calling the
+  // Data API directly can finish (and overwrite the counts of) a question the app asked.
+  const finishToken = randomBytes(32).toString("base64url");
   const { data, error } = await supabase.rpc("lira_begin_question", {
     p_organisation_id: organisationId,
     p_model: model,
+    p_finish_hash: createHash("sha256").update(finishToken, "utf8").digest("hex"),
   });
   if (error) {
     if (error.code === "MLLI1") return { ok: false, code: "off" };
@@ -32,12 +38,12 @@ export async function beginQuestion(
     return { ok: false, code: "failed" };
   }
   if (typeof data !== "string") return { ok: false, code: "failed" };
-  return { ok: true, usageId: data };
+  return { ok: true, usageId: data, finishToken };
 }
 
 export async function finishQuestion(
   supabase: SupabaseClient<Database>,
-  usageId: string,
+  begun: { usageId: string; finishToken: string },
   outcome: {
     status: "answered" | "refused" | "failed";
     inputTokens: number;
@@ -46,7 +52,8 @@ export async function finishQuestion(
   },
 ): Promise<void> {
   const { error } = await supabase.rpc("lira_finish_question", {
-    p_usage_id: usageId,
+    p_usage_id: begun.usageId,
+    p_finish_token: begun.finishToken,
     p_status: outcome.status,
     p_input_tokens: clamp(outcome.inputTokens, 2_000_000),
     p_output_tokens: clamp(outcome.outputTokens, 200_000),

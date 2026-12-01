@@ -4,6 +4,8 @@
  * for a manager of a company with Lira on, within the caps; a question finishes once, on the
  * asker's own row; managers read their own rows and owner and admin the company's.
  */
+import { createHash } from "node:crypto";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -25,8 +27,16 @@ function setLira(client: Client, orgId: string, enabled: boolean) {
   return client.rpc("set_company_lira", { p_organisation_id: orgId, p_enabled: enabled });
 }
 
-function begin(client: Client, orgId: string) {
-  return client.rpc("lira_begin_question", { p_organisation_id: orgId, p_model: "test/model" });
+/** The app server's finish token for a question (kept server-side; only its hash is stored). */
+const TOKEN = "server-held-finish-token";
+const hash = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
+
+function begin(client: Client, orgId: string, token = TOKEN) {
+  return client.rpc("lira_begin_question", {
+    p_organisation_id: orgId,
+    p_model: "test/model",
+    p_finish_hash: hash(token),
+  });
 }
 
 async function sql(text: string, params: unknown[] = []) {
@@ -108,6 +118,7 @@ describe("lira_begin_question and lira_finish_question", () => {
     // Another manager can't finish it.
     const stolen = await members.hr!.client.rpc("lira_finish_question", {
       p_usage_id: id,
+      p_finish_token: TOKEN,
       p_status: "answered",
       p_input_tokens: 1,
       p_output_tokens: 1,
@@ -115,9 +126,21 @@ describe("lira_begin_question and lira_finish_question", () => {
     });
     expect(stolen.error?.code).toBe("MLLI5");
 
+    // Its own asker can't overwrite the counts without the server's token (review M2).
+    const forged = await members.finance!.client.rpc("lira_finish_question", {
+      p_usage_id: id,
+      p_finish_token: "guessed",
+      p_status: "answered",
+      p_input_tokens: 0,
+      p_output_tokens: 0,
+      p_tool_calls: 0,
+    });
+    expect(forged.error?.code).toBe("MLLI5");
+
     const finish = () =>
       members.finance!.client.rpc("lira_finish_question", {
         p_usage_id: id,
+        p_finish_token: TOKEN,
         p_status: "answered",
         p_input_tokens: 1200,
         p_output_tokens: 80,
@@ -152,10 +175,26 @@ describe("lira_begin_question and lira_finish_question", () => {
     ]) {
       const { error } = await members.finance!.client.rpc("lira_finish_question", {
         p_usage_id: id!,
+        p_finish_token: TOKEN,
         ...args,
       });
       expect(error?.code, JSON.stringify(args)).toBe("22023");
     }
+  });
+
+  it("refuses a bad model name or finish hash", async () => {
+    const badModel = await members.finance!.client.rpc("lira_begin_question", {
+      p_organisation_id: a.orgId,
+      p_model: "x'; drop table",
+      p_finish_hash: hash(TOKEN),
+    });
+    expect(badModel.error?.code).toBe("22023");
+    const badHash = await members.finance!.client.rpc("lira_begin_question", {
+      p_organisation_id: a.orgId,
+      p_model: "test/model",
+      p_finish_hash: "not-a-hash",
+    });
+    expect(badHash.error?.code).toBe("22023");
   });
 
   it("can't be written directly", async () => {
@@ -191,6 +230,15 @@ describe("lira_begin_question and lira_finish_question", () => {
       [a.orgId, user.id],
     );
     expect((await begin(user.client, a.orgId)).error?.code).toBe("MLLI2");
+  });
+
+  it("stops a user at 60 questions a day", async () => {
+    const user = members.hr!;
+    await sql(
+      "insert into public.lira_usage (organisation_id, user_id, status, created_at) select $1, $2, 'answered', now() - interval '3 hours' from generate_series(1, 60)",
+      [a.orgId, user.id],
+    );
+    expect((await begin(user.client, a.orgId)).error?.code).toBe("MLLI3");
   });
 
   it("stops a company at 300 questions a day", async () => {

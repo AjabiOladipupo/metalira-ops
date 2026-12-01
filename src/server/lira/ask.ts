@@ -55,6 +55,8 @@ export async function askModel({
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     temperature: 0.2,
+    // No AI SDK telemetry: it would hand the prompt and answer to tracing (Sentry). Never.
+    telemetry: { isEnabled: false },
     abortSignal: abortSignal ?? AbortSignal.timeout(ASK_TIMEOUT_MS),
     ...(requestOptions && Object.keys(requestOptions).length > 0
       ? { providerOptions: { [LIRA_PROVIDER]: requestOptions as Record<string, never> } }

@@ -9,12 +9,16 @@
 --    own rows; owner and admin read the company's. No direct insert, update or delete: rows are
 --    written only by the two functions below. Row audit on insert and update.
 -- 3. public.lira_begin_question: checks a trusted session, a manager of the company, Lira on and
---    the caps (20 an hour and 60 a day per user, 300 a day per company) under one per-company
---    lock, so parallel tabs can't pass a cap together; then inserts the pending row.
+--    the caps (20 an hour and 60 a day per user, 300 a day per company) under a per-user and a
+--    per-company lock (user first, then company), so parallel tabs can't pass a cap together;
+--    then inserts the pending row with the SHA-256 of a finish token the app server made.
 -- 4. public.lira_finish_question: sets the outcome and token counts once, on the caller's own
---    pending row started in the last 15 minutes. The counts are reported by the app server for
---    cost tracking only; the caps count rows, never tokens, so a signed-in user calling this
---    directly can at most misreport their own usage, never get more questions.
+--    pending row started in the last 15 minutes, and only with the finish token. The token never
+--    leaves the app server, so a signed-in user calling the function directly can't overwrite the
+--    counts of a question the app asked (security review M2). The caps count rows, never tokens.
+--    A row begun directly through the Data API (no model call) can only be finished by its own
+--    caller; it still counts against the caps (accepted: it only spends that user's and company's
+--    own allowance, audited).
 -- 5. private.purge_lira_usage: rows older than 400 days are deleted daily (pg_cron).
 --
 -- Refusals: 42501 not a manager of the company / not the owner / untrusted session; MLLI1 Lira
@@ -103,7 +107,8 @@ create table public.lira_usage (
   input_tokens integer not null default 0 constraint lira_usage_input_tokens check (input_tokens >= 0),
   output_tokens integer not null default 0 constraint lira_usage_output_tokens check (output_tokens >= 0),
   tool_calls smallint not null default 0 constraint lira_usage_tool_calls check (tool_calls >= 0),
-  model text constraint lira_usage_model_length check (char_length(model) <= 120),
+  model text constraint lira_usage_model_value check (model ~ '^[A-Za-z0-9._:/@+-]{1,120}$'),
+  finish_hash text constraint lira_usage_finish_hash_value check (finish_hash ~ '^[0-9a-f]{64}$'),
   constraint lira_usage_org_id_key unique (organisation_id, id)
 );
 
@@ -124,7 +129,7 @@ create policy lira_usage_select on public.lira_usage
   using (
     (
       organisation_id in (select private.user_org_ids())
-      and user_id = (select auth.uid())
+      and user_id = (select private.session_uid())
     )
     or organisation_id in (select private.role_org_ids(array['owner', 'admin']))
   );
@@ -136,7 +141,11 @@ create trigger lira_usage_audit after insert or update on public.lira_usage
 -- 3. Begin a question (caps)
 -- ---------------------------------------------------------------------------
 
-create function private.lira_begin_question(p_organisation_id uuid, p_model text)
+create function private.lira_begin_question(
+  p_organisation_id uuid,
+  p_model text,
+  p_finish_hash text
+)
 returns uuid
 language plpgsql
 volatile
@@ -154,11 +163,16 @@ begin
     ) then
     raise exception 'Only a manager of this company can ask Lira.' using errcode = '42501';
   end if;
-  if p_model is not null and char_length(p_model) > 120 then
-    raise exception 'The model name is too long.' using errcode = '22023';
+  if p_model is null or p_model !~ '^[A-Za-z0-9._:/@+-]{1,120}$' then
+    raise exception 'Check the model name.' using errcode = '22023';
+  end if;
+  if p_finish_hash is null or p_finish_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'Check the finish token.' using errcode = '22023';
   end if;
 
-  -- One lock per company, so parallel questions can't pass a cap together.
+  -- Locks, always the user's before the company's, so parallel questions (in one company or
+  -- several) can't pass a cap together and two requests can't deadlock.
+  perform pg_advisory_xact_lock(hashtextextended('lira_user:' || v_uid::text, 0));
   perform pg_advisory_xact_lock(hashtextextended('lira_usage:' || p_organisation_id::text, 0));
 
   select o.lira_enabled into v_enabled from public.organisations o where o.id = p_organisation_id;
@@ -185,28 +199,32 @@ begin
     raise exception 'Your company has asked 300 questions today.' using errcode = 'MLLI4';
   end if;
 
-  insert into public.lira_usage (organisation_id, user_id, model)
-  values (p_organisation_id, v_uid, p_model)
+  insert into public.lira_usage (organisation_id, user_id, model, finish_hash)
+  values (p_organisation_id, v_uid, p_model, p_finish_hash)
   returning id into v_id;
   return v_id;
 end;
 $$;
 
-revoke all on function private.lira_begin_question(uuid, text) from public, anon;
-grant execute on function private.lira_begin_question(uuid, text) to authenticated;
+revoke all on function private.lira_begin_question(uuid, text, text) from public, anon;
+grant execute on function private.lira_begin_question(uuid, text, text) to authenticated;
 
-create function public.lira_begin_question(p_organisation_id uuid, p_model text)
+create function public.lira_begin_question(
+  p_organisation_id uuid,
+  p_model text,
+  p_finish_hash text
+)
 returns uuid
 language sql
 volatile
 security invoker
 set search_path = ''
 as $$
-  select private.lira_begin_question(p_organisation_id, p_model)
+  select private.lira_begin_question(p_organisation_id, p_model, p_finish_hash)
 $$;
 
-revoke all on function public.lira_begin_question(uuid, text) from public, anon;
-grant execute on function public.lira_begin_question(uuid, text) to authenticated;
+revoke all on function public.lira_begin_question(uuid, text, text) from public, anon;
+grant execute on function public.lira_begin_question(uuid, text, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 4. Finish a question
@@ -214,6 +232,7 @@ grant execute on function public.lira_begin_question(uuid, text) to authenticate
 
 create function private.lira_finish_question(
   p_usage_id uuid,
+  p_finish_token text,
   p_status text,
   p_input_tokens integer,
   p_output_tokens integer,
@@ -249,6 +268,8 @@ begin
   where u.id = p_usage_id
     and u.user_id = v_uid
     and u.status = 'pending'
+    and p_finish_token is not null
+    and u.finish_hash = encode(sha256(convert_to(p_finish_token, 'UTF8')), 'hex')
     and u.created_at > now() - interval '15 minutes'
     and u.organisation_id in (select private.user_org_ids());
   if not found then
@@ -257,11 +278,12 @@ begin
 end;
 $$;
 
-revoke all on function private.lira_finish_question(uuid, text, integer, integer, integer) from public, anon;
-grant execute on function private.lira_finish_question(uuid, text, integer, integer, integer) to authenticated;
+revoke all on function private.lira_finish_question(uuid, text, text, integer, integer, integer) from public, anon;
+grant execute on function private.lira_finish_question(uuid, text, text, integer, integer, integer) to authenticated;
 
 create function public.lira_finish_question(
   p_usage_id uuid,
+  p_finish_token text,
   p_status text,
   p_input_tokens integer,
   p_output_tokens integer,
@@ -274,12 +296,12 @@ security invoker
 set search_path = ''
 as $$
   select private.lira_finish_question(
-    p_usage_id, p_status, p_input_tokens, p_output_tokens, p_tool_calls
+    p_usage_id, p_finish_token, p_status, p_input_tokens, p_output_tokens, p_tool_calls
   )
 $$;
 
-revoke all on function public.lira_finish_question(uuid, text, integer, integer, integer) from public, anon;
-grant execute on function public.lira_finish_question(uuid, text, integer, integer, integer) to authenticated;
+revoke all on function public.lira_finish_question(uuid, text, text, integer, integer, integer) from public, anon;
+grant execute on function public.lira_finish_question(uuid, text, text, integer, integer, integer) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 5. Housekeeping
