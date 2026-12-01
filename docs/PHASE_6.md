@@ -128,6 +128,21 @@ Each has a recommended default; the plan builds the default. Questions marked **
 20. **Overpayments.** **Default:** held as client credit and applied by a person. Alternative: applied automatically to the client's oldest open invoice.
 21. **Refunds of client credit.** **Default:** recorded by Finance with the date and reference of the company's own transfer, then matched to the statement debit. Fine?
 
+### Accountant's answers (1 Dec 2026): what changes in the plan
+
+Questions 5, 6, 7, 9, 10 and 15 are answered (RULES_NIGERIA.md "Accountant's answers on VAT, WHT and records"). The slices change as follows:
+- **6.0 engine and settings:**
+  - Settings > Company gets "VAT registered" (yes or no, with a date). A company that isn't registered issues invoices with **no VAT line** and the small-business footer.
+  - Each contract gets a VAT treatment: standard 7.5% (default), exempt (diplomatic mission), or zero-rated (humanitarian project). Exempt and zero-rated need a reference number and print their wording.
+  - A manual line can be marked **disbursement**: no VAT and no WHT. It needs the 4 agency conditions ticked (client-named third-party invoice, the client liable to pay it, at cost, on the client's instruction); otherwise VAT applies to the whole line.
+  - WHT defaults by service type: reimbursed costs 0%, recruitment or placement fee 5%. The others are as before.
+- **6.3 PDF:** prints the exempt, zero-rated and small-business wording, and "Less: VAT withheld at source" for clients that withhold VAT.
+- **6.5 matching:** a WHT difference no longer blocks the match. After a person confirms it, the invoice is paid with a **WHT variance** flag showing the exact shortfall or excess. Auto-confirmation still takes exact matches only (question 8 unchanged).
+- **6.7 credit notes:** a credit note made after the client has deducted WHT keeps the WHT credit and refunds or credits only the net cash plus the VAT adjustment. Before payment, expected WHT is worked out again on the new pre-VAT amount.
+- **6.8 reports:** a VAT report shows both VAT collected (cash basis, as the accountant says the return uses) and VAT invoiced, by month. The cash-basis reading is to be confirmed; nothing is posted on that choice.
+- **Records:** statement files, invoices, credit notes and receipts are kept for at least 6 years after the year of assessment, and never deleted while the company uses Metalira (question 15).
+- Settings > Billing's "Confirm VAT and WHT handling with your accountant" line can be cleared by the owner with **Record your accountant's confirmation** once the "To check" points in RULES_NIGERIA are settled.
+
 ## Calculation and matching design
 
 ### Pricing and totals (6.0, pure)
