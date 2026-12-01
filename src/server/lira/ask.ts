@@ -37,6 +37,8 @@ export interface AskOutcome {
   toolCalls: string[];
   inputTokens: number;
   outputTokens: number;
+  /** Each model step's tool calls and text, for the eval harness's recordings. Never logged. */
+  steps: { toolCalls: { toolName: string; input: unknown }[]; text: string }[];
 }
 
 export async function askModel({
@@ -67,6 +69,10 @@ export async function askModel({
     toolCalls: result.steps.flatMap((step) => step.toolCalls.map((call) => call.toolName)),
     inputTokens: tokenCount(result.totalUsage.inputTokens),
     outputTokens: tokenCount(result.totalUsage.outputTokens),
+    steps: result.steps.map((step) => ({
+      toolCalls: step.toolCalls.map((call) => ({ toolName: call.toolName, input: call.input })),
+      text: step.text,
+    })),
   };
 }
 

@@ -15,6 +15,7 @@
     "test:rls": "vitest run --project rls",
     "test:watch": "vitest --project unit",
     "test:e2e": "playwright test",
+    "lira:eval:live": "vitest run --project lira-live",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",

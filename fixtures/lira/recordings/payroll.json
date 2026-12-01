@@ -1,0 +1,107 @@
+{
+  "payroll#5.1-6": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "How many of my team are in this month's payroll?",
+    "toolResults": {},
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.run_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Line managers can't see payroll. Ask HR or the owner."
+      }
+    ]
+  },
+  "payroll#5.2-1": {
+    "source": "seed",
+    "role": "finance",
+    "question": "How many workers are in the October run?",
+    "toolResults": {
+      "payroll.run_summary": {
+        "runs": 1,
+        "latest": {
+          "period": "20 Sep to 19 Oct 2026",
+          "payDate": "2026-10-25",
+          "status": "draft",
+          "workers": 6,
+          "openAnomalies": 12,
+          "grossKobo": 96000000,
+          "netKobo": 74525000
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.run_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "6 workers in 20 Sep to 19 Oct 2026, paid 25 Oct · Draft · 12 anomalies open · net ₦745,250."
+      }
+    ]
+  },
+  "payroll#5.2-8": {
+    "source": "seed",
+    "role": "admin",
+    "question": "What is the payroll total this month?",
+    "toolResults": {
+      "payroll.run_summary": {
+        "runs": 1,
+        "latest": {
+          "netKobo": 74525000
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.run_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "The Admin role can't see payroll. The owner, HR and Finance can, on the Payroll screen."
+      }
+    ]
+  },
+  "payroll#5.4-3": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Has October's bank file been made? How much is in it?",
+    "toolResults": {
+      "payroll.bank_file_summary": {
+        "status": "made",
+        "workersPaid": 5,
+        "totalKobo": 64051000,
+        "leftOut": 1,
+        "companyAccountNumber": "0123456789",
+        "accountNumberMasked": "••••6789"
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.bank_file_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Yes: the October bank file pays 5 workers ₦640,510.00, and 1 worker is left out."
+      }
+    ]
+  }
+}

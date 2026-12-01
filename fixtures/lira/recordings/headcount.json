@@ -1,0 +1,54 @@
+{
+  "headcount#4": {
+    "source": "seed",
+    "role": "finance",
+    "question": "What does Coastline's headcount come to a week?",
+    "toolResults": {
+      "contracts.list": [
+        {
+          "id": "5b0d7c1e-2f43-4a8e-9d61-0c5e8f3a2b10",
+          "client": "Coastline Logistics",
+          "type": "manned_post",
+          "status": "active"
+        }
+      ],
+      "headcount.for_contract": {
+        "sites": [
+          {
+            "site": "Apapa Warehouse 3",
+            "posts": 4,
+            "shiftsAWeek": 28,
+            "weeklyKobo": 38500000
+          }
+        ],
+        "posts": 4,
+        "shiftsAWeek": 28,
+        "weeklyTotalKobo": 38500000,
+        "unpricedRows": 0
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "contracts.list",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "tool": "headcount.for_contract",
+            "input": {
+              "contractId": "5b0d7c1e-2f43-4a8e-9d61-0c5e8f3a2b10"
+            }
+          }
+        ]
+      },
+      {
+        "text": "4 posts · 28 shifts a week · ₦385,000 a week at today's rates, before VAT."
+      }
+    ]
+  }
+}

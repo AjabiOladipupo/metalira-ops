@@ -1,0 +1,29 @@
+{
+  "queries#1": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "How many queries are waiting on my team?",
+    "toolResults": {
+      "queries.summary": {
+        "open": 4,
+        "awaitingReply": 3,
+        "overdue": 1,
+        "replied": 1,
+        "raisedLast30Days": 5
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "queries.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "4 open: 3 awaiting a reply (1 overdue) and 1 replied, waiting for you to close it."
+      }
+    ]
+  }
+}

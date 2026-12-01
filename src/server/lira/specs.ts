@@ -12,7 +12,7 @@ import { askModel } from "./ask";
 import { liraConfig, type LiraConfig } from "./config";
 import { hostRequestOptions, liraModel } from "./model";
 import { liraInstructions } from "./prompt";
-import { createLiraToolbox } from "./tools";
+import type { LiraToolbox, LiraToolContext } from "./tools";
 import { beginQuestion, finishQuestion } from "./usage";
 
 /**
@@ -51,6 +51,8 @@ export const setLiraSpec = {
 export interface AskDeps {
   config: () => LiraConfig | null;
   model: (config: LiraConfig) => LanguageModel;
+  /** The eval harness replays recorded tool results through this. */
+  toolbox?: (ctx: LiraToolContext) => LiraToolbox;
 }
 
 const productionDeps: AskDeps = { config: () => liraConfig(), model: liraModel };
@@ -84,10 +86,21 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
 
       const { data: company } = await ctx.supabase
         .from("organisations")
-        .select("name")
+        .select("name, shifts_enabled, people_enabled, payroll_enabled")
         .eq("id", ctx.organisationId)
         .maybeSingle();
-      const toolbox = createLiraToolbox({ ...ctx, role: ctx.role });
+      // Loaded here, not at the top: the tools read the capability registry, which imports
+      // these specs (an import cycle at module load).
+      const createToolbox = deps.toolbox ?? (await import("./tools")).createLiraToolbox;
+      const toolbox = createToolbox({
+        ...ctx,
+        role: ctx.role,
+        modules: {
+          shifts: company?.shifts_enabled ?? false,
+          people: company?.people_enabled ?? false,
+          payroll: company?.payroll_enabled ?? false,
+        },
+      });
       try {
         const outcome = await askModel({
           model: deps.model(config),

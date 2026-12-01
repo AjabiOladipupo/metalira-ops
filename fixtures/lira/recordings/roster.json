@@ -1,0 +1,40 @@
+{
+  "roster#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "How many shifts are open next week?",
+    "toolResults": {
+      "roster.summary": {
+        "weekStart": "2026-11-23",
+        "required": 21,
+        "covered": 18,
+        "open": 3,
+        "sites": [
+          {
+            "site": "Apapa Warehouse 3",
+            "open": 2
+          },
+          {
+            "site": "Lekki Phase 1 Gate B",
+            "open": 1
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "roster.summary",
+            "input": {
+              "weekStart": "2026-11-23"
+            }
+          }
+        ]
+      },
+      {
+        "text": "18 of 21 shifts covered · 3 open, 2 of them at Apapa Warehouse 3."
+      }
+    ]
+  }
+}

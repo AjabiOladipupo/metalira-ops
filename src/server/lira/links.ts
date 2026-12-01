@@ -1,0 +1,54 @@
+import "server-only";
+
+import type { LiraLink } from "@/lib/lira";
+
+/**
+ * The screen that shows the full answer behind each of Lira's read tools (docs/LIRA_STAGE_1.md
+ * decision 9). Links come from here, never from the model's text; the panel shows a link only
+ * when the person's role may open it, and only internal `/app/` paths.
+ */
+export const LIRA_LINKS: Record<string, LiraLink> = {
+  "company.attendance_settings": { href: "/app/settings/company", label: "Company settings" },
+  "team.members": { href: "/app/team", label: "My team" },
+  "team.summary": { href: "/app/team", label: "My team" },
+  "team.board_summary": { href: "/app/team", label: "My team" },
+  "queries.summary": { href: "/app/people", label: "People" },
+  "attendance.today_summary": { href: "/app/attendance", label: "Live attendance" },
+  "attendance.crew_summary": { href: "/app/attendance", label: "Live attendance" },
+  "attendance.live_board": { href: "/app/attendance", label: "Live attendance" },
+  "patrols.day": { href: "/app/attendance/patrols", label: "Patrols" },
+  "patrols.today_summary": { href: "/app/attendance/patrols", label: "Patrols" },
+  "consents.summary": { href: "/app/people", label: "People" },
+  "clients.summary": { href: "/app/clients", label: "Clients" },
+  "clients.list": { href: "/app/clients", label: "Clients" },
+  "sites.summary": { href: "/app/clients", label: "Clients and sites" },
+  "sites.without_geofence": { href: "/app/clients", label: "Clients and sites" },
+  "offices.list": { href: "/app/settings/offices", label: "Offices" },
+  "contracts.summary": { href: "/app/clients", label: "Clients and contracts" },
+  "contracts.list": { href: "/app/clients", label: "Clients and contracts" },
+  "contract_documents.summary": { href: "/app/clients", label: "Clients and contracts" },
+  "contract_documents.list": { href: "/app/clients", label: "Clients and contracts" },
+  "headcount.summary": { href: "/app/clients", label: "Clients and contracts" },
+  "headcount.for_contract": { href: "/app/clients", label: "Clients and contracts" },
+  "posts.for_contract": { href: "/app/clients", label: "Clients and contracts" },
+  "posts.history": { href: "/app/clients", label: "Clients and contracts" },
+  "required_shifts.summary": { href: "/app/roster", label: "Roster" },
+  "roster.week": { href: "/app/roster", label: "Roster" },
+  "roster.summary": { href: "/app/roster", label: "Roster" },
+  "roster.suggestions": { href: "/app/roster", label: "Roster" },
+  "roster.publication_status": { href: "/app/roster", label: "Roster" },
+  "leave.setup_summary": { href: "/app/settings/leave", label: "Leave settings" },
+  "calendar.holidays": { href: "/app/settings/holidays", label: "Holidays" },
+  "calendar.official_holidays": { href: "/app/settings/holidays", label: "Holidays" },
+  "payroll.rules_summary": { href: "/app/settings/payroll", label: "Payroll rules" },
+  "timesheets.summary": { href: "/app/timesheets", label: "Timesheets" },
+  "timesheets.days": { href: "/app/timesheets", label: "Timesheets" },
+  "timesheets.review": { href: "/app/timesheets", label: "Timesheets" },
+  "payroll.run_summary": { href: "/app/payroll", label: "Payroll" },
+  "payroll.payslip_explain": { href: "/app/payroll", label: "Payroll" },
+  "payroll.bank_file_summary": { href: "/app/payroll", label: "Payroll" },
+  "payroll.remittances_summary": { href: "/app/payroll/remittances", label: "Remittances" },
+  "leave.summary": { href: "/app/leave", label: "Leave" },
+  "leave.requests": { href: "/app/leave", label: "Leave" },
+  "leave.balances": { href: "/app/leave/balances", label: "Leave balances" },
+};
