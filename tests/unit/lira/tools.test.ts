@@ -225,6 +225,44 @@ describe("cleanResult", () => {
     expect(out.json.length).toBe(MAX_RESULT_CHARS);
   });
 
+  it("hides contact details and 10- or 11-digit numbers under any key", () => {
+    expect(
+      cleanResult({
+        primaryBillingEmail: "accounts@coastline.ng",
+        phone: "0803 555 0101",
+        dateOfBirth: "1990-01-01",
+        tin: "12345678-0001",
+        nhfNumber: "N123",
+        note: "08035550101",
+        reference: "12345678901",
+        bankAccount: "0123456789",
+        ninMasked: "12345678901",
+        accountLast4: "••••6789",
+        missingBillingEmail: 2,
+        date: "2026-11-20",
+        primaryBillingEmailMissing: null,
+      }),
+    ).toEqual({
+      primaryBillingEmail: HIDDEN,
+      phone: HIDDEN,
+      dateOfBirth: HIDDEN,
+      tin: HIDDEN,
+      nhfNumber: HIDDEN,
+      note: HIDDEN,
+      reference: HIDDEN,
+      bankAccount: HIDDEN,
+      ninMasked: HIDDEN,
+      accountLast4: "••••6789",
+      missingBillingEmail: 2,
+      date: "2026-11-20",
+      primaryBillingEmailMissing: null,
+    });
+  });
+
+  it("formats large kobo strings before the personal-number check", () => {
+    expect(cleanResult({ totalKobo: "12345678901" })).toEqual({ total: "₦123,456,789.01" });
+  });
+
   it("names sensitive keys by word, not by substring", () => {
     expect(isSensitiveKey("pinned")).toBe(false);
     expect(isSensitiveKey("tokens")).toBe(false);

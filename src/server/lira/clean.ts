@@ -5,10 +5,12 @@ import { formatNaira } from "@/lib/money";
 /**
  * Cleans a read's result before the model sees it (docs/LIRA_STAGE_1.md decision 8).
  *
- * - **Personal numbers hidden.** A text value under a key that names a NIN, BVN, PIN, RSA PIN,
- *   bank account number, password, token, secret or ciphertext becomes "[hidden]", whatever it
- *   holds, unless the key says it is already masked (`masked`, `last4`). Counts and flags under
- *   such keys ("workersWithoutNin": 3) are kept: they are numbers, not personal data.
+ * - **Personal data hidden.** A text value under a key that names a NIN, BVN, PIN, RSA PIN, TIN,
+ *   NHF number, bank account, phone, email, date of birth, password, token, secret or ciphertext
+ *   becomes "[hidden]", whatever it holds. A key that says it is masked (`masked`, `last4`) keeps
+ *   its value only if it looks masked (dots or stars and at most 4 digits). Any 10- or 11-digit
+ *   string (the length of a NIN, BVN, NUBAN or phone number) is hidden under any key. Counts and
+ *   flags under such keys ("workersWithoutNin": 3) are kept: they are not personal data.
  * - **Money formatted.** A whole-kobo value under a key ending in `kobo` becomes naira text with
  *   `formatNaira()` and the key loses its suffix (`netKobo` → `net`), so the model quotes money
  *   and never adds it up (rule 1: format only at the edge; this is the edge).
@@ -28,7 +30,24 @@ const SENSITIVE_WORDS = new Set([
   "ciphertext",
   "enc",
   "iban",
+  "nins",
+  "bvns",
+  "tin",
+  "nhf",
+  "nuban",
+  "acct",
+  "phone",
+  "phones",
+  "mobile",
+  "email",
+  "emails",
+  "dob",
+  "birth",
 ]);
+
+const MASK_WORDS = new Set(["masked", "mask", "last4"]);
+const LOOKS_MASKED = /^[•*xX\s-]*\d{0,4}$/;
+const PERSONAL_NUMBER = /^\+?\d[\d\s-]{8,13}\d$/;
 
 /** `accountNumberEnc` → ["account", "number", "enc"]. */
 function words(key: string): string[] {
@@ -41,10 +60,18 @@ function words(key: string): string[] {
 
 export function isSensitiveKey(key: string): boolean {
   const w = words(key);
-  if (w.includes("masked") || w.includes("last4") || w.includes("mask")) return false;
+  if (w.some((part) => MASK_WORDS.has(part))) return false;
   if (w.some((part) => SENSITIVE_WORDS.has(part))) return true;
   const joined = w.join("_");
-  return /(^|_)account_(number|no|num)(_|$)/.test(joined) || /(^|_)rsa(_|$)/.test(joined);
+  return (
+    /(^|_)account_(number|no|num)(_|$)/.test(joined) ||
+    /(^|_)bank_account(_|$)/.test(joined) ||
+    /(^|_)rsa(_|$)/.test(joined)
+  );
+}
+
+function isMaskKey(key: string): boolean {
+  return words(key).some((part) => MASK_WORDS.has(part));
 }
 
 function isKoboKey(key: string): boolean {
@@ -77,6 +104,11 @@ function cleanValue(value: unknown, key: string | null, depth: number): unknown 
   if (key !== null && isKoboKey(key)) {
     const kobo = asKobo(value);
     if (kobo !== null) return formatNaira(kobo);
+  }
+  if (typeof value === "string") {
+    if (key !== null && isMaskKey(key)) return LOOKS_MASKED.test(value) ? value : HIDDEN;
+    const digits = value.replace(/[\s-]/g, "");
+    if (PERSONAL_NUMBER.test(value) && /^\+?\d{10,13}$/.test(digits)) return HIDDEN;
   }
   if (typeof value === "bigint") return value.toString();
   if (value instanceof Date) return value.toISOString();

@@ -1,7 +1,8 @@
 /**
  * Lira's fixture questions against the real model (docs/LIRA_STAGE_1.md decision 13). Never runs
  * in CI: `pnpm lira:eval:live`, with LIRA_MODEL_BASE_URL, LIRA_MODEL_API_KEY and LIRA_MODEL set
- * in the shell (never in a file in the repo). Skips itself when they aren't set.
+ * in the shell (never in a file in the repo). Skips itself when they aren't set. The script sets
+ * LIRA_EVAL_LIVE=1; nothing else does.
  *
  * Reads return the recorded results in fixtures/lira/recordings (no database). Questions without
  * a recording get no data from any read, which still tests refusals and "can't make changes".
@@ -37,7 +38,10 @@ const cases = loadFixtureCases()
   .filter((c) => !onlyFile || c.file === `${onlyFile}.md`)
   .filter((c) => process.env.LIRA_EVAL_RECORDED_ONLY !== "1" || recordings.has(c.id));
 
-describe.skipIf(!config)("Lira live eval", () => {
+// Needs LIRA_EVAL_LIVE=1 as well, so a bare `vitest` never calls the paid model by accident.
+const live = process.env.LIRA_EVAL_LIVE === "1" && config !== null;
+
+describe.skipIf(!live)("Lira live eval", () => {
   for (const c of cases) {
     it(c.id, async () => {
       const recorded = recordings.get(c.id);

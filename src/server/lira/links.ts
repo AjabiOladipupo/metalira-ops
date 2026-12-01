@@ -51,4 +51,5 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "leave.summary": { href: "/app/leave", label: "Leave" },
   "leave.requests": { href: "/app/leave", label: "Leave" },
   "leave.balances": { href: "/app/leave/balances", label: "Leave balances" },
+  "billing.settings_summary": { href: "/app/settings/billing", label: "Billing settings" },
 };

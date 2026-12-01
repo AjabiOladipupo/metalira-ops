@@ -25,14 +25,20 @@
     "toolResults": {
       "payroll.run_summary": {
         "runs": 1,
+        "offCycleOpen": {
+          "runs": 0,
+          "workers": 0,
+          "netKobo": "0"
+        },
         "latest": {
-          "period": "20 Sep to 19 Oct 2026",
+          "periodStart": "2026-09-20",
+          "periodEnd": "2026-10-19",
           "payDate": "2026-10-25",
           "status": "draft",
           "workers": 6,
-          "openAnomalies": 12,
-          "grossKobo": 96000000,
-          "netKobo": 74525000
+          "anomaliesOpen": 12,
+          "netKobo": "74525000",
+          "grossKobo": "96000000"
         }
       }
     },
@@ -57,8 +63,20 @@
     "toolResults": {
       "payroll.run_summary": {
         "runs": 1,
+        "offCycleOpen": {
+          "runs": 0,
+          "workers": 0,
+          "netKobo": "0"
+        },
         "latest": {
-          "netKobo": 74525000
+          "periodStart": "2026-09-20",
+          "periodEnd": "2026-10-19",
+          "payDate": "2026-10-25",
+          "status": "draft",
+          "workers": 6,
+          "anomaliesOpen": 12,
+          "netKobo": "74525000",
+          "grossKobo": "96000000"
         }
       }
     },
@@ -82,12 +100,18 @@
     "question": "Has October's bank file been made? How much is in it?",
     "toolResults": {
       "payroll.bank_file_summary": {
-        "status": "made",
-        "workersPaid": 5,
-        "totalKobo": 64051000,
-        "leftOut": 1,
-        "companyAccountNumber": "0123456789",
-        "accountNumberMasked": "••••6789"
+        "runs": 1,
+        "latest": {
+          "periodStart": "2026-09-20",
+          "periodEnd": "2026-10-19",
+          "status": "approved",
+          "bankFile": {
+            "workers": 5,
+            "totalKobo": "64051000",
+            "leftOut": 1,
+            "madeAt": "2026-10-23T09:12:00Z"
+          }
+        }
       }
     },
     "steps": [

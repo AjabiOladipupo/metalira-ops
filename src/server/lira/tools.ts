@@ -87,8 +87,10 @@ export async function runLiraRead(
       refusal: `The ${ROLE_LABELS[ctx.role]} role can't see this. ${roleList(capability.roles)} can.`,
     };
   }
+  // Fail closed: a read with no screen has no module switch to check, so Lira doesn't use it.
   const link = LIRA_LINKS[capability.name];
-  const part = link ? moduleForHref(link.href) : null;
+  if (!link) return { ok: false, refusal: "Lira can't use that." };
+  const part = moduleForHref(link.href);
   if (part && !ctx.modules[part]) {
     return { ok: false, refusal: "That part of the app is switched off for this company." };
   }
