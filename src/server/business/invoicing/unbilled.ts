@@ -1,0 +1,227 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+
+import { toKobo } from "@/lib/money";
+import { RATE_UNITS, SERVICE_TYPES } from "@/lib/rate-cards";
+import type { ManagerRole } from "@/lib/roles";
+import {
+  buildUnbilledQueue,
+  type UnbilledInputs,
+  type UnbilledQueue,
+} from "@/lib/billing/unbilled";
+import type { Database } from "@/types/db";
+
+/**
+ * The unbilled queue (slice 6.1). Reads public.unbilled_inputs with the signed-in user's own
+ * client (the function checks the role: owner, admin, finance, ops_manager), parses it strictly
+ * (amounts are text of whole kobo, read with `toKobo`, never through a number), and prices it
+ * with the billing engine through `buildUnbilledQueue`. Nothing is stored: unbilled work is a
+ * query, and the pending-days estimate is worked out here on every read.
+ */
+
+type Client = SupabaseClient<Database>;
+
+/** Who sees unbilled work (docs/PHASE_6.md "Roles and access"). */
+export const UNBILLED_READERS = [
+  "owner",
+  "admin",
+  "finance",
+  "ops_manager",
+] as const satisfies readonly ManagerRole[];
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const koboText = z
+  .string()
+  .regex(/^\d{1,15}$/)
+  .transform((v) => toKobo(v));
+const minutes = z.number().int().min(0).max(1440);
+const text = z.string().min(1).max(300);
+
+const contractSchema = z.object({
+  id: z.uuid(),
+  client_id: z.uuid(),
+  client_name: z.string().min(1).max(200),
+  client_deducts_wht: z.enum(["expected", "not_deducted"]),
+  client_withholds_vat: z.boolean(),
+  reference: z.string().min(1).max(40),
+  name: z.string().min(1).max(200),
+  type: z.enum(["manned_post", "per_visit", "fixed_monthly", "per_job"]),
+  billing_frequency: z.enum(["monthly", "fortnightly", "weekly", "on_completion"]),
+  start_date: isoDate,
+  go_live_date: isoDate,
+  end_date: isoDate.nullable(),
+  vat_applies: z.boolean(),
+  sites: z.array(z.object({ id: z.uuid(), name: z.string().min(1).max(200) })),
+});
+
+const rateCardSchema = z.object({
+  id: z.uuid(),
+  contract_id: z.uuid(),
+  effective_from: isoDate,
+  effective_to: isoDate.nullable(),
+  lines: z.array(
+    z.object({
+      id: z.uuid(),
+      role: text,
+      band: text,
+      unit: z.enum(RATE_UNITS),
+      rate_kobo: koboText,
+      ot_rate_kobo: koboText.nullable(),
+      currency: z.literal("NGN"),
+      service_type: z.enum(SERVICE_TYPES),
+      wht_rate_bps: z.number().int().min(0).max(2000),
+    }),
+  ),
+});
+
+const unitSchema = z.object({
+  id: z.uuid(),
+  contract_id: z.uuid(),
+  site_id: z.uuid(),
+  kind: z.enum(["shift_post", "job"]),
+  work_date: isoDate,
+  unit: z.enum(["shift", "hour", "visit", "job"]),
+  quantity_minutes: minutes,
+  ot_minutes: minutes,
+  quantity: z.number().int().min(1).max(10_000).nullable(),
+  role: text,
+  band: text,
+  description: z.string().max(300).nullable(),
+});
+
+const pendingSchema = z.object({
+  contract_id: z.uuid(),
+  site_id: z.uuid(),
+  role: text,
+  band: text,
+  unit: z.enum(["shift", "hour", "visit"]),
+  work_date: isoDate,
+  worked_minutes: minutes,
+  ot_minutes: minutes,
+});
+
+const inputsSchema = z.object({
+  today: isoDate,
+  contracts: z.array(contractSchema),
+  rate_cards: z.array(rateCardSchema),
+  units: z.array(unitSchema),
+  pending: z.array(pendingSchema),
+});
+
+/** The read's JSON as the queue's inputs. Throws on anything unexpected. */
+export function parseUnbilledInputs(raw: unknown): UnbilledInputs {
+  const data = inputsSchema.parse(raw);
+  return {
+    today: data.today,
+    contracts: data.contracts.map((c) => ({
+      id: c.id,
+      clientId: c.client_id,
+      clientName: c.client_name,
+      clientTax: { deductsWht: c.client_deducts_wht, withholdsVat: c.client_withholds_vat },
+      reference: c.reference,
+      name: c.name,
+      type: c.type,
+      billingFrequency: c.billing_frequency,
+      startDate: c.start_date,
+      goLiveDate: c.go_live_date,
+      endDate: c.end_date,
+      vatApplies: c.vat_applies,
+      sites: c.sites,
+    })),
+    rateCards: data.rate_cards.map((r) => ({
+      id: r.id,
+      contractId: r.contract_id,
+      effectiveFrom: r.effective_from,
+      effectiveTo: r.effective_to,
+      lines: r.lines.map((l) => ({
+        id: l.id,
+        role: l.role,
+        band: l.band,
+        unit: l.unit,
+        rateKobo: l.rate_kobo,
+        otRateKobo: l.ot_rate_kobo,
+        serviceType: l.service_type,
+        whtRateBps: l.wht_rate_bps,
+      })),
+    })),
+    units: data.units.map((u) => ({
+      id: u.id,
+      contractId: u.contract_id,
+      siteId: u.site_id,
+      kind: u.kind,
+      workDate: u.work_date,
+      unit: u.unit,
+      quantityMinutes: u.quantity_minutes,
+      otMinutes: u.ot_minutes,
+      quantity: u.quantity,
+      role: u.role,
+      band: u.band,
+    })),
+    pending: data.pending.map((p) => ({
+      contractId: p.contract_id,
+      siteId: p.site_id,
+      role: p.role,
+      band: p.band,
+      unit: p.unit,
+      workDate: p.work_date,
+      workedMinutes: p.worked_minutes,
+      otMinutes: p.ot_minutes,
+    })),
+  };
+}
+
+export class UnbilledReadError extends Error {
+  override name = "UnbilledReadError";
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Reads and prices the unbilled work up to `upTo` (today or earlier). */
+export async function loadUnbilledQueue(
+  supabase: Client,
+  organisationId: string,
+  options: { upTo: string; billToToday: boolean; clientIds?: string[] },
+): Promise<UnbilledQueue> {
+  const { data, error } = await supabase.rpc("unbilled_inputs", {
+    p_organisation_id: organisationId,
+    p_up_to: options.upTo,
+    ...(options.clientIds ? { p_client_ids: options.clientIds } : {}),
+  });
+  if (error) throw new UnbilledReadError(error.code, error.message);
+  const inputs = parseUnbilledInputs(data);
+  return buildUnbilledQueue(inputs, { upTo: options.upTo, billToToday: options.billToToday });
+}
+
+/**
+ * The summary the ops agent reads (Lira groundwork): counts and totals per client, no worker
+ * names, no lines, no descriptions. Amounts as whole-kobo text.
+ */
+export function summariseQueue(queue: UnbilledQueue) {
+  return {
+    upTo: queue.upTo,
+    invoicesToCreate: queue.invoiceCount,
+    subtotalKobo: queue.subtotalKobo.toString(),
+    vatKobo: queue.vatKobo.toString(),
+    totalKobo: queue.totalKobo.toString(),
+    heldOutWorkUnits: queue.heldOutCount,
+    pendingDays: queue.pending.days,
+    pendingEstimateKobo: queue.pending.estimateKobo.toString(),
+    clients: queue.clients.map((c) => ({
+      client: c.clientName,
+      invoices: c.invoiceCount,
+      subtotalKobo: c.subtotalKobo.toString(),
+      totalKobo: c.totalKobo.toString(),
+      ageDays: c.ageDays,
+      heldOutWorkUnits: c.contracts.reduce(
+        (s, k) => s + k.heldOut.reduce((t, g) => t + g.workUnitIds.length, 0),
+        0,
+      ),
+    })),
+  };
+}

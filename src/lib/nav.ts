@@ -336,6 +336,11 @@ export const EXTRA_PAGES: readonly {
     href: "/app/clients/[id]/contracts/[id]/posts/[id]/close",
     roles: ["owner", "admin", "ops_manager"],
   },
+  // Slice 6.1: recording a completed job on a per_job contract (owner, finance, ops_manager).
+  {
+    href: "/app/clients/[id]/contracts/[id]/jobs/new",
+    roles: ["owner", "finance", "ops_manager"],
+  },
   { href: "/app/people/[id]/edit", roles: ["owner", "admin", "hr"] },
   // Slice 1.8: importing employees writes workers, pay and bank details. Owner and HR only since
   // pay is theirs (owner decision, 23 Nov 2026).

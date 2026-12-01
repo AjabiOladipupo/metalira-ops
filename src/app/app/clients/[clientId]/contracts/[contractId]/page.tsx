@@ -29,6 +29,8 @@ import { BILLING_FREQUENCY_LABELS, CONTRACT_TYPE_LABELS } from "@/server/busines
 import { loadContract, type ContractDetail } from "@/server/business/contracts-data";
 import { loadHeadcount } from "@/server/business/headcount-data";
 import { loadPosts, type PostRow } from "@/server/business/activation-data";
+import { JOB_RECORDERS } from "@/server/business/invoicing/jobs";
+import { loadContractJobs, type RecordedJob } from "@/server/business/invoicing/jobs-data";
 import { getActiveCompany } from "@/server/identity/company-data";
 
 import { RouteGate } from "../../../../_shell/slots";
@@ -37,6 +39,7 @@ import { inheritedTermsLabel } from "../../../_components/contract-options";
 import { clientsPageContext } from "../../../_components/context";
 import { ContractStatusChip } from "../../../_components/contract-status";
 import { DocumentUploadForm, RemoveDocumentForm } from "../../../_components/document-forms";
+import { CancelJobForm } from "../../../_components/job-forms";
 import { HeadcountTab } from "../../../_components/headcount-tab";
 import { CancelVersionButton } from "../../../_components/rate-forms";
 
@@ -47,6 +50,7 @@ const TABS = [
   { id: "rates", label: "Rate card" },
   { id: "headcount", label: "Headcount" },
   { id: "posts", label: "Posts" },
+  { id: "jobs", label: "Jobs" },
   { id: "documents", label: "Documents" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -60,34 +64,39 @@ function TabLinks({
   base,
   current,
   live,
+  jobs,
 }: {
   base: string;
   current: TabId;
   /** Posts exist once the contract is live (slice 2.7). */
   live: boolean;
+  /** Recorded jobs belong to live per_job contracts (slice 6.1). */
+  jobs: boolean;
 }) {
   return (
     <nav aria-label="Contract sections" className="-mx-1 overflow-x-auto border-b border-line">
       <ul className="m-0 flex list-none gap-1 p-0 px-1">
-        {TABS.filter((tab) => live || tab.id !== "posts").map((tab) => {
-          const active = tab.id === current;
-          return (
-            <li key={tab.id}>
-              <Link
-                href={tab.id === "details" ? base : `${base}?tab=${tab.id}`}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "-mb-px inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium whitespace-nowrap no-underline",
-                  active
-                    ? "border-foreground text-foreground"
-                    : "border-transparent text-fg-muted hover:text-foreground",
-                )}
-              >
-                {tab.label}
-              </Link>
-            </li>
-          );
-        })}
+        {TABS.filter((tab) => (live || tab.id !== "posts") && (jobs || tab.id !== "jobs")).map(
+          (tab) => {
+            const active = tab.id === current;
+            return (
+              <li key={tab.id}>
+                <Link
+                  href={tab.id === "details" ? base : `${base}?tab=${tab.id}`}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "-mb-px inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium whitespace-nowrap no-underline",
+                    active
+                      ? "border-foreground text-foreground"
+                      : "border-transparent text-fg-muted hover:text-foreground",
+                  )}
+                >
+                  {tab.label}
+                </Link>
+              </li>
+            );
+          },
+        )}
       </ul>
     </nav>
   );
@@ -562,6 +571,92 @@ function DocumentsTab({
   );
 }
 
+/** A live per_job contract's recorded jobs (slice 6.1): each is billable at once. */
+function JobsTab({
+  contract,
+  jobs,
+  today,
+  canRecord,
+}: {
+  contract: ContractDetail;
+  jobs: RecordedJob[];
+  today: string;
+  canRecord: boolean;
+}) {
+  const base = `/app/clients/${contract.clientId}/contracts/${contract.id}`;
+  const recordable =
+    canRecord &&
+    contract.status !== "draft" &&
+    contract.goLiveDate !== null &&
+    contract.goLiveDate <= today;
+  const record = recordable ? (
+    <Button asChild className="h-11 px-4">
+      <Link href={`${base}/jobs/new`}>Record a completed job</Link>
+    </Button>
+  ) : null;
+  const siteName = new Map(contract.sites.map((s) => [s.id, s.name]));
+  if (jobs.length === 0) {
+    return (
+      <EmptyState
+        message="No jobs recorded yet. A recorded job is billable at once, at the job rate in force on the day it was done."
+        action={record}
+      />
+    );
+  }
+  const active = jobs.filter((j) => j.status === "approved").length;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <p className="m-0 text-sm text-fg-muted" data-testid="jobs-summary">
+          {active} {active === 1 ? "job" : "jobs"} recorded
+          {jobs.length > active ? ` · ${jobs.length - active} cancelled` : ""}. Unbilled jobs show
+          on Unbilled work.
+        </p>
+        {record}
+      </div>
+      <ul className="m-0 flex list-none flex-col gap-3 p-0" aria-label="Recorded jobs">
+        {jobs.map((job) => {
+          const label = `${job.description} on ${formatDate(job.workDate)}`;
+          return (
+            <li
+              key={job.id}
+              className="flex flex-col gap-2 rounded-xl border border-line p-4"
+              data-testid="recorded-job"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-medium break-words">{job.description}</span>
+                  <span className="text-sm text-fg-muted">
+                    {formatDate(job.workDate)} · {siteName.get(job.siteId) ?? "Site"} ·{" "}
+                    {job.quantity} ×{" "}
+                    {formatRateKey({ role: job.role, band: job.band, unit: "job" })}
+                  </span>
+                  {job.status === "cancelled" ? (
+                    <span className="text-sm text-fg-muted">
+                      Cancelled{job.cancelReason ? `: ${job.cancelReason}` : ""}
+                    </span>
+                  ) : null}
+                </div>
+                <Status tone={job.status === "approved" ? "done" : "pending"}>
+                  {job.status === "approved" ? "Billable" : "Cancelled"}
+                </Status>
+              </div>
+              {canRecord && job.status === "approved" ? (
+                <CancelJobForm
+                  clientId={contract.clientId}
+                  contractId={contract.id}
+                  workUnitId={job.id}
+                  label={label}
+                />
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 async function ContractPage({
   params,
   searchParams,
@@ -572,7 +667,7 @@ async function ContractPage({
   const [{ clientId, contractId }, query] = await Promise.all([params, searchParams]);
   const tab = parseTab(query.tab);
   const ctx = await clientsPageContext();
-  const [contract, client, company, headcount, posts, documents] = await Promise.all([
+  const [contract, client, company, headcount, posts, documents, jobs] = await Promise.all([
     loadContract(ctx.supabase, ctx.organisationId, clientId, contractId),
     loadClient(ctx.supabase, ctx.organisationId, clientId),
     getActiveCompany(),
@@ -580,6 +675,9 @@ async function ContractPage({
     tab === "posts" ? loadPosts(ctx.supabase, ctx.organisationId, contractId, ctx.today) : null,
     tab === "documents" && /^[0-9a-f-]{36}$/i.test(contractId)
       ? listContractDocuments(ctx.supabase, ctx.organisationId, contractId)
+      : Promise.resolve([]),
+    tab === "jobs" && /^[0-9a-f-]{36}$/i.test(contractId)
+      ? loadContractJobs(ctx.supabase, ctx.organisationId, contractId)
       : Promise.resolve([]),
   ]);
   if (!contract || !client) notFound();
@@ -614,7 +712,12 @@ async function ContractPage({
           </>
         }
       />
-      <TabLinks base={base} current={tab} live={contract.status !== "draft"} />
+      <TabLinks
+        base={base}
+        current={tab}
+        live={contract.status !== "draft"}
+        jobs={contract.status !== "draft" && contract.type === "per_job"}
+      />
       {tab === "details" ? (
         <DetailsTab
           contract={contract}
@@ -638,6 +741,14 @@ async function ContractPage({
           posts={posts ?? []}
           today={today}
           canEdit={ctx.canEditContracts}
+        />
+      ) : null}
+      {tab === "jobs" && contract.type === "per_job" && contract.status !== "draft" ? (
+        <JobsTab
+          contract={contract}
+          jobs={jobs}
+          today={today}
+          canRecord={(JOB_RECORDERS as readonly string[]).includes(ctx.role)}
         />
       ) : null}
       {tab === "documents" ? (
