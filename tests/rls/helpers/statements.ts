@@ -13,6 +13,7 @@ import { accountNumberEndings, parseStatementRows } from "@/lib/billing/statemen
 import { decodeCsvBytes, parseCsv } from "@/server/people/import/csv";
 import type { Json } from "@/types/db";
 
+import { makeLookup } from "./bank-lookup";
 import type { Client, TenantUser } from "./supabase";
 
 export const STATEMENTS_BUCKET = "bank-statements";
@@ -31,22 +32,39 @@ export const OCTOBER_MAP: StatementColumnMap = statementColumnMapSchema.parse(
   ).column_map,
 );
 
-/** The company's first account: active at once (owner, setup unfinished). Returns its id. */
-export async function addActiveAccount(owner: TenantUser, last4 = "4410"): Promise<string> {
-  const { data, error } = await owner.client
-    .from("organisation_bank_accounts")
-    .insert({
-      organisation_id: owner.orgId,
-      bank_name: "GTBank",
-      account_name: "Adebayo Facility Services Ltd",
-      bank_account_enc: `\\x${randomBytes(40).toString("hex")}`,
-      bank_account_last4: last4,
-    })
-    .select("id, status")
-    .single();
+/**
+ * The company's first account: active at once (owner, setup unfinished), raised with an account
+ * name lookup made for the owner by the server (slice 2.3b), as the screen does. Returns its id.
+ */
+export async function addActiveAccount(
+  admin: Client,
+  owner: TenantUser,
+  last4 = "4410",
+): Promise<string> {
+  const lookup = await makeLookup(admin, {
+    orgId: owner.orgId,
+    userId: owner.id,
+    purpose: "company_bank",
+    last4,
+  });
+  const { data, error } = await owner.client.rpc("request_org_bank_account", {
+    p_organisation_id: owner.orgId,
+    p_id: randomUUID(),
+    p_bank_name: "GTBank",
+    p_account_name: "Adebayo Facility Services Ltd",
+    p_bank_account_enc: `\\x${randomBytes(40).toString("hex")}`,
+    p_bank_account_last4: last4,
+    p_bank_code: lookup.bankCode,
+    p_bank_lookup_id: lookup.id,
+    p_bank_account_digest: lookup.digest,
+    p_name_check: "match",
+  });
   if (error) throw new Error(`account: ${error.message}`);
-  if (data.status !== "active") throw new Error(`account is ${data.status}, not active`);
-  return data.id;
+  const made = data?.[0];
+  if (!made || made.status !== "active") {
+    throw new Error(`account is ${made?.status ?? "missing"}, not active`);
+  }
+  return made.id;
 }
 
 /** The lines and summary as importStatementSpec sends them, from CSV bytes. */

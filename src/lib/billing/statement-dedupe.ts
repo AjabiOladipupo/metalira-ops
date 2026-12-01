@@ -15,7 +15,8 @@ import type { ParsedLine } from "./statement-parse";
  * The database works both out again from the lines it is given
  * (`private.statement_lines_from_json`, migration 20261127120000) and never trusts these; this
  * twin gives the preview and the tests the same answer. The narration is not in the hash (banks
- * shorten or reword it between channels); it is used only to spot suspected duplicates.
+ * shorten or reword it between channels); the database alone compares it, to spot suspected
+ * duplicates (`private.statement_narrations_alike`).
  */
 
 export interface HashedLine extends ParsedLine {
@@ -53,15 +54,4 @@ export function hashStatementLines(accountId: string, lines: readonly ParsedLine
       seen.set(key, occurrence);
       return { ...line, occurrence, lineHash: lineHash(accountId, line, occurrence) };
     });
-}
-
-/**
- * The narration as compared for suspected duplicates: upper case, with runs of spaces, slashes
- * and dashes folded to one space. Mirrors `private.statement_narration_key`.
- */
-export function narrationKey(narration: string): string {
-  return narration
-    .toUpperCase()
-    .replace(/[\s/\\-]+/g, " ")
-    .trim();
 }

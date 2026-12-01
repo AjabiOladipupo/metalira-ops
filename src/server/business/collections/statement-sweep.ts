@@ -5,14 +5,15 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 
 /**
  * Deletes statement uploads that never became an import (slice 6.4): objects in the private
- * bank-statements bucket at least 2 hours old that no bank_statement_imports row names (the tab
+ * bank-statements bucket at least 24 hours old (well past the 2-hour signed upload token, so an
+ * import can't commit on an object between the listing and the delete; security review L5) that no bank_statement_imports row names (the tab
  * closed before "Import", or a refused file whose immediate delete failed).
  * `public.orphan_statement_objects` (the secret key only) lists them; they are deleted through
  * the Storage API. Run daily by the existing /api/cron/contract-documents job (no new cron).
  * Logs counts only, never paths.
  */
 
-export const ORPHAN_STATEMENT_MINUTES = 120;
+export const ORPHAN_STATEMENT_MINUTES = 1440;
 
 const PASS = 500;
 const MAX_PASSES = 20;

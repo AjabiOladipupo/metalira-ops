@@ -145,8 +145,8 @@ beforeAll(async () => {
   await addMember(adminRole, "admin", owner.orgId);
   await addMember(hr, "hr", owner.orgId);
   await addMember(opsManager, "ops_manager", owner.orgId);
-  accountId = await addActiveAccount(owner);
-  otherAccountId = await addActiveAccount(other, "7788");
+  accountId = await addActiveAccount(admin, owner);
+  otherAccountId = await addActiveAccount(admin, other, "7788");
 });
 
 afterAll(async () => {
@@ -478,6 +478,24 @@ describe("the server's step", () => {
     });
     expect(error?.code).toBe("MLBS6");
     expect(error?.message).toBe("Row 10 of the statement isn't a valid line.");
+  });
+});
+
+describe("suspected duplicates", () => {
+  it("hold lookalikes whose narration was cut short, never short or different ones", async () => {
+    const alike = async (a: string, b: string) =>
+      (
+        await db.query<{ v: boolean }>("select private.statement_narrations_alike($1, $2) as v", [
+          a,
+          b,
+        ])
+      ).rows[0]!.v;
+    expect(
+      await alike("MARINA HOLDINGS PART PYMT INV0413", "marina  holdings/part pymt inv0413"),
+    ).toBe(true);
+    expect(await alike("MARINA HOLDINGS PART PYMT INV0413", "MARINA HOLDINGS PART")).toBe(true);
+    expect(await alike("MARINA HOLDINGS PART PYMT INV0413", "MARINA")).toBe(false);
+    expect(await alike("POS SETTLEMENT 0031", "ADEBOLA T. PAYMENT")).toBe(false);
   });
 });
 

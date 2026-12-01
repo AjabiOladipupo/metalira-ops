@@ -50,6 +50,8 @@ describe("parseStatementAmount", () => {
     ["NGN 1234", "format"],
     ["1 234.00", "format"],
     ["1,23,456.00", "format"],
+    ["0,123", "format"],
+    ["00,123.00", "format"],
     ["12,34", "format"],
     ["1234,567", "format"],
     [",123", "format"],

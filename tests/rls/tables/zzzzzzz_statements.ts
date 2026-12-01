@@ -40,7 +40,7 @@ export const tables: TableSpec[] = [
   {
     ...base("statement_formats"),
     seed: async ({ admin, side }) => {
-      const accountId = await addActiveAccount(side);
+      const accountId = await addActiveAccount(admin, side);
       const { error } = await recordImport(
         admin,
         side.orgId,

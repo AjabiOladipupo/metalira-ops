@@ -1,7 +1,7 @@
 /**
  * Slice 6.4 (docs/PHASE_6.md decision 24): line_hash and occurrence. Two genuine equal same-day
  * credits both survive (occurrences 1 and 2); the same rows exported again hash the same; the
- * narration is not in the hash but is compared, normalised, for suspected duplicates.
+ * narration is not in the hash (the database compares it for suspected duplicates).
  * The database twin (private.statement_lines_from_json) is checked against this in
  * tests/rls/bank-statements.test.ts.
  */
@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { hashStatementLines, lineHash, narrationKey } from "@/lib/billing/statement-dedupe";
+import { hashStatementLines, lineHash } from "@/lib/billing/statement-dedupe";
 import type { ParsedLine } from "@/lib/billing/statement-parse";
 
 const ACCOUNT = "6F1C2D3E-0000-4000-8000-000000004410";
@@ -68,16 +68,5 @@ describe("hashStatementLines", () => {
       [5, 1],
       [20, 2],
     ]);
-  });
-});
-
-describe("narrationKey", () => {
-  it("folds case, spaces, slashes and dashes", () => {
-    expect(narrationKey(" trf/Coastline  Logistics - INV-0412 ")).toBe(
-      "TRF COASTLINE LOGISTICS INV 0412",
-    );
-    expect(narrationKey("MARINA HOLDINGS PART PYMT INV0413")).toBe(
-      narrationKey("marina  holdings part pymt inv0413"),
-    );
   });
 });

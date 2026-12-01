@@ -14,6 +14,7 @@ import {
 } from "@/lib/billing/statement-files";
 import {
   formatFits,
+  headerCells,
   statementColumnMapSchema,
   type StatementColumnMap,
 } from "@/lib/billing/statement-format";
@@ -55,8 +56,10 @@ import { suggestFormat, templateById, type FormatSuggestion } from "./statement-
  *
  * Personal data (rule 9): narrations and references name payers and workers. They go to the
  * owner's or Finance's own browser and to the database, never to a log, an error message or
- * audit_log; refusals name rows and columns only. The file's account number is reduced to its
- * last four digits before anything leaves this module.
+ * audit_log; refusals name rows and column letters only. The file's top rows (title rows with
+ * the account number included) go back to the person's own browser for mapping; only the account
+ * number's last four digits reach the database. A saved format's header titles are rebuilt here
+ * from the file, never taken from the browser, and refused when they hold a 10-digit number.
  */
 
 type Client = SupabaseClient<Database>;
@@ -122,6 +125,7 @@ export const importStatementSchema = z.object({
     .trim()
     .max(80, "Name the format in up to 80 characters")
     .refine((v) => !/[\u0000-\u001f\u007f-\u009f<>]/.test(v), "Use letters, numbers and spaces")
+    .refine((v) => !/[0-9]{10}/.test(v), "Leave account numbers out of the format's name")
     .optional()
     .transform((v) => (v ? v : null)),
 });
@@ -215,10 +219,11 @@ async function readUpload(
  */
 function fileAccountLast4(
   file: StatementFile,
-  map: StatementColumnMap,
+  statement: ParsedStatement,
   account: StatementAccount,
 ): string | null {
-  const endings = accountNumberEndings(file.rows, map.headerRow);
+  // The rows above the first transaction read, whichever row was named as the header.
+  const endings = accountNumberEndings(file.rows, statement.lines[0]?.row ?? 1);
   if (endings.length === 0) return null;
   if (endings.includes(account.last4)) return account.last4;
   const shown = endings[0]!;
@@ -227,6 +232,22 @@ function fileAccountLast4(
     `This statement is for another account (ending ${shown}). Choose the account ending ${account.last4} or the right file.`,
     { accountId: "Choose the account the statement is for" },
   );
+}
+
+/**
+ * The column map as saved: its header titles rebuilt from the file's own header row (never the
+ * browser's), refused when one holds a 10-digit number (security review L1).
+ */
+function savedMap(file: StatementFile, map: StatementColumnMap): StatementColumnMap {
+  const headers = headerCells(file.rows, map.headerRow);
+  if (headers.some((h) => /[0-9]{10}/.test(h))) {
+    throw new MutationError(
+      "invalid",
+      `Row ${map.headerRow} holds an account number, so it isn't the row of column titles. Choose the right header row.`,
+      { headerRow: "Choose the row with the column titles" },
+    );
+  }
+  return { ...map, headers };
 }
 
 function parse(file: StatementFile, map: StatementColumnMap): ParsedStatement {
@@ -423,7 +444,8 @@ export async function previewStatement(
   const account = await readAccount(ctx.supabase, ctx.organisationId, data.accountId);
   const { file } = await readUpload(ctx.organisationId, data);
   const statement = parse(file, data.columnMap);
-  fileAccountLast4(file, data.columnMap, account);
+  fileAccountLast4(file, statement, account);
+  savedMap(file, data.columnMap);
   const { data: db, error } = await ctx.supabase.rpc("preview_statement_import", {
     p_organisation_id: ctx.organisationId,
     p_account_id: account.id,
@@ -499,7 +521,8 @@ export const importStatementSpec: MutationSpec<typeof importStatementSchema, Imp
     if (statement.lines.length > MAX_STATEMENT_LINES) {
       throw new MutationError("invalid", "A statement has at most 20,000 lines.");
     }
-    const last4 = fileAccountLast4(file, data.columnMap, account);
+    const last4 = fileAccountLast4(file, statement, account);
+    const columnMap = savedMap(file, data.columnMap);
     const template = data.templateId ? templateById(data.templateId) : null;
     const { data: result, error } = await createAdminSupabase().rpc("record_statement_import", {
       p_organisation_id: organisationId,
@@ -513,7 +536,7 @@ export const importStatementSpec: MutationSpec<typeof importStatementSchema, Imp
         name: data.formatName ?? template?.label ?? generic.defaultName,
         kind: template ? "template" : "generic",
         template_id: template?.id ?? null,
-        column_map: data.columnMap as unknown as Json,
+        column_map: columnMap as unknown as Json,
       },
       p_summary: {
         file_account_last4: last4,

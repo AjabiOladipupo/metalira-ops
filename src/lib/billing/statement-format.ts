@@ -34,7 +34,12 @@ const column = z
 
 const amountSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("split"), creditColumn: column, debitColumn: column }),
-  z.object({ mode: z.literal("signed"), amountColumn: column }),
+  z.object({
+    mode: z.literal("signed"),
+    amountColumn: column,
+    /** Which sign a credit has; positive unless the bank exports from its own side. */
+    creditSign: z.enum(["positive", "negative"]).optional(),
+  }),
   z.object({ mode: z.literal("drcr"), amountColumn: column, drcrColumn: column }),
 ]);
 

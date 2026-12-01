@@ -178,13 +178,13 @@ describe("parseStatementRows", () => {
     expect(s.lines).toHaveLength(1);
     expect(s.refusedCount).toBe(7);
     expect(s.refused.map((r) => r.message)).toEqual([
-      "Amount in row 2, column D (Credit) isn't a plain amount like 1,234.56.",
+      "Amount in row 2, column D isn't a plain amount like 1,234.56.",
       "Row 3 has both a credit and a debit.",
       "Row 4 has a date but no credit or debit.",
       "Date in row 5 isn't a date we read, like 30/10/2026 or 30-Oct-2026.",
       "Row 6 has an amount but no date.",
-      "Row 7 has a negative amount in D (Credit). Map the money as one signed amount instead.",
-      "Amount in row 8, column E (Balance) isn't a plain amount like 1,234.56.",
+      "Row 7 has a negative amount in D. Map the money as one signed amount instead.",
+      "Amount in row 8, column E isn't a plain amount like 1,234.56.",
     ]);
     expect(JSON.stringify(s.refused)).not.toContain("OKAFOR");
     expect(JSON.stringify(s.refused)).not.toContain("0123456789");
@@ -283,7 +283,7 @@ describe("parseStatementRows", () => {
     expect(s.lines).toHaveLength(1);
     expect(s.lines[0]).toMatchObject({ valueDate: "2026-10-30", amountKobo: 64_231_250n });
     expect(s.refused[0]?.message).toBe(
-      "Amount in row 3, column D (Credit) isn't exact: export as text or CSV.",
+      "Amount in row 3, column D isn't exact: export as text or CSV.",
     );
   });
 
@@ -386,5 +386,99 @@ describe("column maps", () => {
 
   it("names columns as a spreadsheet does", () => {
     expect([0, 1, 25, 26, 27, 49].map(columnLetter)).toEqual(["A", "B", "Z", "AA", "AB", "AX"]);
+  });
+});
+
+describe("money and security review fixes", () => {
+  it("treats -0.00, (0.00) and +0 in a credit or debit column as empty, never a zero line", () => {
+    const s = parsed([
+      HEADER,
+      ["01/10/2026", "A", "-0.00", "100.00", ""],
+      ["01/10/2026", "B", "50.00", "(0.00)", ""],
+      ["01/10/2026", "C", "+0", "0,000.00", ""],
+    ]);
+    expect(s.lines.map((l) => [l.direction, l.amountKobo])).toEqual([
+      ["credit", 10_000n],
+      ["debit", 5_000n],
+    ]);
+    expect(s.lines.every((l) => l.amountKobo > 0n)).toBe(true);
+    // "0,000.00" isn't a plain amount (a zero-led group), so row 4 is refused, not passed over.
+    expect(s.refused.map((r) => r.row)).toEqual([4]);
+  });
+
+  it("fails the balance check when a row at either end is refused", () => {
+    const s = parsed([
+      HEADER,
+      ["01/10/2026", "IN", "", "100.00", "1,100.00"],
+      ["02/10/2026", "IN", "", "100.00", "1,200.00"],
+      ["03/10/2026", "LOST CREDIT", "", "₦50.00", "1,250.00"],
+    ]);
+    expect(s.lines).toHaveLength(2);
+    expect(s.balanceCheck).toBe("failed");
+  });
+
+  it("fails the balance check when a line doesn't follow from the one before", () => {
+    const s = parsed([
+      HEADER,
+      ["01/10/2026", "IN", "", "100.00", "1,100.00"],
+      ["02/10/2026", "OUT", "100.00", "", "1,100.00"],
+      ["03/10/2026", "IN", "", "100.00", "1,100.00"],
+    ]);
+    // Opening 1,000 + 200 − 100 = 1,100 adds up overall, but line 2 doesn't follow line 1.
+    expect(s.balanceCheck).toBe("failed");
+  });
+
+  it("finds the order of a single-day newest-first statement from its balances", () => {
+    const s = parsed([
+      HEADER,
+      ["01/10/2026", "SECOND", "40.00", "", "1,060.00"],
+      ["01/10/2026", "FIRST", "", "100.00", "1,100.00"],
+    ]);
+    expect(s.balanceCheck).toBe("ok");
+    expect(s.openingBalanceKobo).toBe(100_000n);
+    expect(s.closingBalanceKobo).toBe(106_000n);
+  });
+
+  it("reads a signed amount with credits negative when the map says so", () => {
+    const map: StatementColumnMap = {
+      ...split,
+      amount: { mode: "signed", amountColumn: 2, creditSign: "negative" },
+      balanceColumn: null,
+      headers: ["Date", "Details", "Amount"],
+    };
+    const s = parsed(
+      [
+        ["Date", "Details", "Amount"],
+        ["01/10/2026", "IN", "-1,000.00"],
+        ["01/10/2026", "OUT", "250.00"],
+      ],
+      map,
+    );
+    expect(s.lines.map((l) => [l.direction, l.amountKobo])).toEqual([
+      ["credit", 100_000n],
+      ["debit", 25_000n],
+    ]);
+  });
+
+  it("names columns by letter only, so a transaction row taken as the header leaks nothing", () => {
+    const rows = [
+      ["01/10/2026", "TRF FRM JOHN ADEYEMI 0123456789", "", "100.00", ""],
+      ["02/10/2026", "OKAFOR", "", "₦5.00", ""],
+      ["03/10/2026", "OKAFOR", "", "5.00", "1,2"],
+    ];
+    const s = parsed(rows);
+    const text = JSON.stringify(s.refused);
+    expect(s.refused.map((r) => r.column)).toEqual(["D", "E"]);
+    expect(text).not.toContain("ADEYEMI");
+    expect(text).not.toMatch(/[0-9]{10}/);
+  });
+
+  it("finds the account number above the first transaction whatever the header row", () => {
+    const rows = [
+      ["Account Number", "0123454410"],
+      ["Date", "Narration", "Debit", "Credit", "Balance"],
+      ["01/10/2026", "TRF 9988776655", "", "1.00", ""],
+    ];
+    expect(accountNumberEndings(rows, 3)).toEqual(["4410"]);
   });
 });

@@ -51,6 +51,8 @@ interface Draft {
   dateOrder: "dmy" | "mdy";
   narrationColumn: string;
   mode: AmountMode;
+  /** Signed amounts only: which sign a credit has. */
+  creditSign: "positive" | "negative";
   creditColumn: string;
   debitColumn: string;
   amountColumn: string;
@@ -68,6 +70,7 @@ function draftOf(map: StatementColumnMap | null): Draft {
       dateOrder: "dmy",
       narrationColumn: "",
       mode: "split",
+      creditSign: "positive",
       creditColumn: "",
       debitColumn: "",
       amountColumn: "",
@@ -82,6 +85,7 @@ function draftOf(map: StatementColumnMap | null): Draft {
     dateOrder: map.dateOrder,
     narrationColumn: s(map.narrationColumn),
     mode: map.amount.mode,
+    creditSign: map.amount.mode === "signed" ? (map.amount.creditSign ?? "positive") : "positive",
     creditColumn: map.amount.mode === "split" ? s(map.amount.creditColumn) : "",
     debitColumn: map.amount.mode === "split" ? s(map.amount.debitColumn) : "",
     amountColumn: map.amount.mode !== "split" ? s(map.amount.amountColumn) : "",
@@ -109,7 +113,11 @@ function mapOf(
             debitColumn: need(draft.debitColumn, "debit"),
           }
         : draft.mode === "signed"
-          ? { mode: "signed", amountColumn: need(draft.amountColumn, "amount") }
+          ? {
+              mode: "signed",
+              amountColumn: need(draft.amountColumn, "amount"),
+              ...(draft.creditSign === "negative" ? { creditSign: "negative" as const } : {}),
+            }
           : {
               mode: "drcr",
               amountColumn: need(draft.amountColumn, "amount"),
@@ -628,7 +636,7 @@ export function StatementImport({
               value={draft.mode}
               options={[
                 { value: "split", label: "A credit and a debit column" },
-                { value: "signed", label: "One amount, debits negative" },
+                { value: "signed", label: "One amount with a sign" },
                 { value: "drcr", label: "One amount and a DR/CR column" },
               ]}
               onChange={(e) => setField("mode", e.target.value as AmountMode)}
@@ -663,6 +671,18 @@ export function StatementImport({
                 disabled={busy}
               />
             )}
+            {draft.mode === "signed" ? (
+              <SelectField
+                label="Credits (money in) are"
+                value={draft.creditSign}
+                options={[
+                  { value: "positive", label: "Positive, debits negative" },
+                  { value: "negative", label: "Negative, debits positive" },
+                ]}
+                onChange={(e) => setField("creditSign", e.target.value as "positive" | "negative")}
+                disabled={busy}
+              />
+            ) : null}
             {draft.mode === "drcr" ? (
               <SelectField
                 label="DR/CR"

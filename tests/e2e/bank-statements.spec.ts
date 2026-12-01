@@ -8,13 +8,14 @@
  * (Amount parsing, the database's refusals, the bucket and the logs are checked in
  * tests/unit/billing/statement-*.test.ts and tests/rls/bank-statements.test.ts.)
  */
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { anonClient } from "../rls/helpers/supabase";
+import { makeLookup } from "../rls/helpers/bank-lookup";
+import { adminClient, anonClient } from "../rls/helpers/supabase";
 import {
   NEEDS_SUPABASE,
   createOwner,
@@ -26,7 +27,7 @@ import {
 test.skip(!supabaseReady, NEEDS_SUPABASE);
 
 const fixture = (name: string) =>
-  readFileSync(fileURLToPath(new URL(`../../fixtures/statements/${name}`, import.meta.url)));
+  readFileSync(path.join(process.cwd(), "fixtures", "statements", name));
 
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -46,18 +47,27 @@ async function seedCompany() {
     password: owner.password,
   });
   if (signIn.error) throw new Error(signIn.error.message);
-  const { data, error } = await client
-    .from("organisation_bank_accounts")
-    .insert({
-      organisation_id: owner.orgId,
-      bank_name: "GTBank",
-      account_name: "Adebayo Facility Services Ltd",
-      bank_account_enc: `\\x${randomBytes(40).toString("hex")}`,
-      bank_account_last4: "4410",
-    })
-    .select("status")
-    .single();
+  const { data: who } = await client.auth.getUser();
+  const lookup = await makeLookup(adminClient(), {
+    orgId: owner.orgId,
+    userId: who.user!.id,
+    purpose: "company_bank",
+    last4: "4410",
+  });
+  const { data: rows, error } = await client.rpc("request_org_bank_account", {
+    p_organisation_id: owner.orgId,
+    p_id: randomUUID(),
+    p_bank_name: "GTBank",
+    p_account_name: "Adebayo Facility Services Ltd",
+    p_bank_account_enc: `\\x${randomBytes(40).toString("hex")}`,
+    p_bank_account_last4: "4410",
+    p_bank_code: lookup.bankCode,
+    p_bank_lookup_id: lookup.id,
+    p_bank_account_digest: lookup.digest,
+    p_name_check: "match",
+  });
   if (error) throw new Error(error.message);
+  const data = rows[0]!;
   expect(data.status).toBe("active");
   const done = await client.rpc("complete_company_setup", { p_organisation_id: owner.orgId });
   if (done.error) throw new Error(done.error.message);

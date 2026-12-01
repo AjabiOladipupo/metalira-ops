@@ -9,7 +9,7 @@
  * - digits with an optional point and one or two decimals: `1234567.89`, `1234567.8`, `1234`;
  * - the same with thousands grouped by commas in threes: `1,234,567.89`;
  * - an explicit sign in front: `-1234`, `+1,234.00`;
- * - or brackets for a negative: `(1,234.00)`.
+ * - or brackets for a negative: `(1,234.00)`, spaces inside the brackets allowed.
  * Everything else is refused: currency signs or codes, spaces inside the number, other
  * groupings (`1,23,456`), a bare point (`.5`, `12.`), three decimals, exponents, `CR`/`DR`
  * suffixes (map a DR/CR column instead), two signs, or a sign inside brackets.
@@ -29,7 +29,7 @@ export type StatementAmountResult =
 export const MAX_STATEMENT_AMOUNT_KOBO = 100_000_000_000_000n;
 
 const PLAIN = /^[0-9]+$/;
-const GROUPED = /^[0-9]{1,3}(,[0-9]{3})+$/;
+const GROUPED = /^[1-9][0-9]{0,2}(,[0-9]{3})+$/;
 const XLSX_EXACT = /^(-?)([0-9]+)(?:\.([0-9]{1,2}))?$/;
 
 function toKoboText(integer: string, fraction: string | undefined): bigint {
@@ -68,7 +68,7 @@ export function parseStatementAmount(text: string): StatementAmountResult {
     return { ok: false, problem: "format" };
   }
   if (!(PLAIN.test(integer) || GROUPED.test(integer))) return { ok: false, problem: "format" };
-  // Fifteen digits is far past the cap; stop before building a huge bigint.
+  // Sixteen digits is far past the cap; stop before building a huge bigint.
   if (integer.replaceAll(",", "").length > 16) return { ok: false, problem: "range" };
 
   const kobo = toKoboText(integer, fraction);

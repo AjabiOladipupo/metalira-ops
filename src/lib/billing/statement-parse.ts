@@ -158,7 +158,6 @@ export function parseStatementDate(
 
 /** Control characters become spaces; the text is otherwise exactly as in the file. */
 export function cleanNarration(cell: string): string {
-  // eslint-disable-next-line no-control-regex
   return cell
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
     .trim()
@@ -194,15 +193,17 @@ function signed(line: Pick<ParsedLine, "direction" | "amountKobo">): bigint {
 }
 
 /**
- * The last four digits of every 10-digit number (a NUBAN) in the rows above the header, such as
- * "Account Number: 0123454410". Only the last four leave this function.
+ * The last four digits of every 10-digit number (a NUBAN) in the rows above `beforeRow`, such as
+ * "Account Number: 0123454410". The server passes the row of the first transaction it read, so
+ * the title rows are scanned whichever row was named as the header (security review L3). Only the
+ * last four leave this function.
  */
 export function accountNumberEndings(
   rows: readonly (readonly string[])[],
-  headerRow: number,
+  beforeRow: number,
 ): string[] {
   const endings = new Set<string>();
-  for (const row of rows.slice(0, Math.max(0, headerRow - 1))) {
+  for (const row of rows.slice(0, Math.max(0, beforeRow - 1))) {
     for (const cell of row) {
       for (const match of cell.matchAll(/(?<![0-9])[0-9]{10}(?![0-9])/g)) {
         endings.add(match[0].slice(-4));
@@ -224,11 +225,9 @@ export function parseStatementRows(
   if (rows.length < map.headerRow) {
     return { ok: false, message: `The file has no row ${map.headerRow} for the column titles.` };
   }
-  const header = rows[map.headerRow - 1] ?? [];
-  const titleOf = (index: number) => {
-    const title = (header[index] ?? "").trim();
-    return title === "" ? columnLetter(index) : `${columnLetter(index)} (${title.slice(0, 40)})`;
-  };
+  // Columns are named by letter only: refusals are stored with the import (and admin reads
+  // them), and a header row named by mistake could hold a narration (security review M1).
+  const titleOf = (index: number) => columnLetter(index);
 
   const lines: ParsedLine[] = [];
   const refused: RowProblem[] = [];
@@ -273,8 +272,14 @@ export function parseStatementRows(
     if (map.amount.mode === "split") {
       const credit = cell(map.amount.creditColumn);
       const debit = cell(map.amount.debitColumn);
-      const hasCredit = !isBlankAmount(credit);
-      const hasDebit = !isBlankAmount(debit);
+      // A cell that reads as zero ("-0.00", "(0.00)") is as empty as "" (money review M3).
+      const filled = (text: string, index: number) => {
+        if (isBlankAmount(text)) return false;
+        const read = amountOf(text, isNumber(index));
+        return !(read.ok && read.kobo === 0n);
+      };
+      const hasCredit = filled(credit, map.amount.creditColumn);
+      const hasDebit = filled(debit, map.amount.debitColumn);
       if (hasCredit === hasDebit) {
         refuse(
           rowNumber,
@@ -313,7 +318,9 @@ export function parseStatementRows(
         continue;
       }
       if (map.amount.mode === "signed") {
-        direction = parsed.kobo > 0n ? "credit" : "debit";
+        // Most banks show credits positive; some export from their own side (money review M5).
+        const creditPositive = (map.amount.creditSign ?? "positive") === "positive";
+        direction = parsed.kobo > 0n === creditPositive ? "credit" : "debit";
         amountKobo = parsed.kobo > 0n ? parsed.kobo : -parsed.kobo;
       } else {
         if (parsed.kobo < 0n) {
@@ -352,7 +359,6 @@ export function parseStatementRows(
 
     let bankReference: string | null = null;
     if (map.referenceColumn !== null) {
-      // eslint-disable-next-line no-control-regex
       const ref = cell(map.referenceColumn)
         .replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
         .trim();
@@ -396,18 +402,31 @@ export function parseStatementRows(
     if (periodTo === null || line.valueDate > periodTo) periodTo = line.valueDate;
   }
 
-  // Opening and closing balances, when every line has one. Statements run oldest first or
-  // newest first; the order is taken from the first and last dates.
+  // Opening and closing balances, when every line has one (money review M2 and L4). The file
+  // runs oldest first or newest first: the order whose running balance follows from line to line
+  // wins, else the one the dates say. The check passes only when every line follows from the one
+  // before and no row was refused (a refused row at either end would otherwise go unseen).
   let openingBalanceKobo: bigint | null = null;
   let closingBalanceKobo: bigint | null = null;
   let balanceCheck: ParsedStatement["balanceCheck"] = "none";
   if (lines.length > 0 && lines.every((l) => l.balanceKobo !== null)) {
+    const continuous = (order: readonly ParsedLine[]) =>
+      order.every(
+        (line, i) => i === 0 || order[i - 1]!.balanceKobo! + signed(line) === line.balanceKobo,
+      );
+    const forward = lines;
+    const backward = [...lines].reverse();
     const first = lines[0]!;
     const last = lines[lines.length - 1]!;
-    const [oldest, newest] = first.valueDate > last.valueDate ? [last, first] : [first, last];
+    const byDates = first.valueDate > last.valueDate ? backward : forward;
+    const order = continuous(forward) ? forward : continuous(backward) ? backward : byDates;
+    const oldest = order[0]!;
+    const newest = order[order.length - 1]!;
     openingBalanceKobo = oldest.balanceKobo! - signed(oldest);
     closingBalanceKobo = newest.balanceKobo!;
     balanceCheck =
+      refusedCount === 0 &&
+      continuous(order) &&
       openingBalanceKobo + credits.totalKobo - debits.totalKobo === closingBalanceKobo
         ? "ok"
         : "failed";

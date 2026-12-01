@@ -55,7 +55,7 @@ create table public.statement_formats (
   name text not null
     constraint statement_formats_name_text check (
       name = btrim(name) and char_length(name) between 1 and 80
-      and name !~ '[\x01-\x1f\x7f-\x9f<>]'
+      and name !~ '[\x01-\x1f\x7f-\x9f<>]' and name !~ '[0-9]{10}'
     ),
   kind text not null constraint statement_formats_kind_value check (kind in ('generic', 'template')),
   template_id text
@@ -143,6 +143,11 @@ create index bank_statement_imports_account_idx
   on public.bank_statement_imports (organisation_id, organisation_bank_account_id, created_at desc);
 create index bank_statement_imports_org_idx
   on public.bank_statement_imports (organisation_id, created_at desc);
+
+comment on column public.bank_statement_imports.credit_total_kobo is
+  'Sum of every credit line read from the file, lines skipped as already imported included (it checks the file''s balances). Never add these across imports: sum bank_statement_lines instead.';
+comment on column public.bank_statement_imports.debit_total_kobo is
+  'Sum of every debit line read from the file, skipped lines included. Never add these across imports: sum bank_statement_lines instead.';
 
 comment on table public.bank_statement_imports is
   'One per bank statement file imported (slice 6.4): the file in the private bank-statements bucket, its SHA-256 (unique per account), counts and totals. Written only by record_statement_import; insert-only. Admin reads these summaries; lines are owner and finance only.';
@@ -399,6 +404,26 @@ $$;
 
 revoke all on function private.statement_narration_key(text) from public, anon, authenticated;
 
+-- Two narrations are alike for suspected duplicates when their keys are equal, or one is the
+-- start of the other and the shorter has at least 8 characters: banks shorten or cut narrations
+-- between channels (money review M4). Only ever holds a line for review; never drops one.
+create function private.statement_narrations_alike(p_a text, p_b text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  with k as (
+    select private.statement_narration_key(p_a) as a, private.statement_narration_key(p_b) as b
+  )
+  select k.a = k.b
+    or (least(char_length(k.a), char_length(k.b)) >= 8
+      and (left(k.a, char_length(k.b)) = k.b or left(k.b, char_length(k.a)) = k.a))
+  from k
+$$;
+
+revoke all on function private.statement_narrations_alike(text, text) from public, anon, authenticated;
+
 -- The lines of a file as given by the server, checked, with their occurrence and line_hash
 -- worked out here (mirrors hashStatementLines). Raises MLBS6 on the first line that isn't valid,
 -- by its row number only. Amounts arrive as digit strings and become bigint here; no maths but
@@ -599,7 +624,7 @@ begin
           and l.organisation_bank_account_id = p_account_id
           and l.value_date = g.value_date and l.amount_kobo = g.amount_kobo
           and l.direction = g.direction
-          and private.statement_narration_key(l.narration) = private.statement_narration_key(g.narration)
+          and private.statement_narrations_alike(l.narration, g.narration)
       )
   )
   select jsonb_build_object(
@@ -766,7 +791,7 @@ begin
     or v_column_map is null or jsonb_typeof(v_column_map) <> 'object'
     or octet_length(v_column_map::text) > 8192
     or char_length(v_format_name) not between 1 and 80
-    or v_format_name ~ '[\x01-\x1f\x7f-\x9f<>]' then
+    or v_format_name ~ '[\x01-\x1f\x7f-\x9f<>]' or v_format_name ~ '[0-9]{10}' then
     raise exception 'The statement''s format isn''t valid. Map the columns again.'
       using errcode = 'MLBS6';
   end if;
@@ -775,6 +800,7 @@ begin
   if (v_opening is null) <> (v_closing is null)
     or (v_opening is not null and (v_opening !~ '^-?[0-9]{1,15}$' or v_closing !~ '^-?[0-9]{1,15}$'))
     or jsonb_typeof(v_refused_rows) <> 'array' or jsonb_array_length(v_refused_rows) > 200
+    or octet_length(v_refused_rows::text) > 65536
     or coalesce(p_summary ->> 'refused_count', '') !~ '^[0-9]{1,6}$'
     or coalesce(p_summary ->> 'non_transaction_count', '') !~ '^[0-9]{1,7}$' then
     raise exception 'The statement''s summary isn''t valid.' using errcode = 'MLBS6';
@@ -788,6 +814,7 @@ begin
       or char_length(coalesce(r ->> 'message', '')) not between 1 and 300
       or char_length(coalesce(r ->> 'column', '')) > 60
       or (r ->> 'message') ~ '[\x01-\x1f\x7f-\x9f<>]'
+      or (r ->> 'message') ~ '[0-9]{10}' or coalesce(r ->> 'column', '') ~ '[0-9]{10}'
   ) then
     raise exception 'The statement''s refused rows aren''t valid.' using errcode = 'MLBS6';
   end if;
@@ -838,8 +865,7 @@ begin
                and l.organisation_bank_account_id = p_account_id
                and l.value_date = g.value_date and l.amount_kobo = g.amount_kobo
                and l.direction = g.direction
-               and private.statement_narration_key(l.narration)
-                 = private.statement_narration_key(g.narration)
+               and private.statement_narrations_alike(l.narration, g.narration)
            ) as lookalike
     from given g
   )
@@ -905,7 +931,7 @@ begin
       and l.import_id <> p_import_id
       and l.value_date = f.value_date and l.amount_kobo = f.amount_kobo
       and l.direction = f.direction
-      and private.statement_narration_key(l.narration) = private.statement_narration_key(f.narration)
+      and private.statement_narrations_alike(l.narration, f.narration)
     order by l.created_at, l."position"
     limit 1
   ) d on true

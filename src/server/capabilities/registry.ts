@@ -1403,7 +1403,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "statements.preview_import",
     description:
-      "Works out what importing a statement will do: lines, totals, lines already imported, suspected duplicates and refused rows.",
+      "Works out what importing a statement will do: totals, repeats, suspected duplicates and refused rows.",
     kind: "read",
     audience: "manager",
     roles: STATEMENT_EDITORS,
