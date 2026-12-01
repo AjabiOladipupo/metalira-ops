@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { ContractVatTreatment } from "@/lib/billing/vat";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import type { Currency } from "@/lib/money";
 import {
@@ -210,6 +211,9 @@ export interface ContractDetail {
   billingFrequency: BillingFrequency;
   billingTermsDays: number | null;
   vatApplies: boolean;
+  /** Slice 6.0: standard, exempt or zero_rated, with its reference. */
+  vatTreatment: ContractVatTreatment;
+  vatReference: string | null;
   sla: Sla;
   createdAt: string;
   sites: ContractSite[];
@@ -228,7 +232,7 @@ export async function loadContract(
   const { data: row, error } = await supabase
     .from("contracts")
     .select(
-      `id, client_id, reference, name, type, status, start_date, end_date, go_live_date, end_reason, billing_frequency, billing_terms_days, vat_applies, sla, created_at, clients(name), contract_sites(site_id, sites(id, name)), rate_cards(${VERSION_SELECT})`,
+      `id, client_id, reference, name, type, status, start_date, end_date, go_live_date, end_reason, billing_frequency, billing_terms_days, vat_applies, vat_treatment, vat_reference, sla, created_at, clients(name), contract_sites(site_id, sites(id, name)), rate_cards(${VERSION_SELECT})`,
     )
     .eq("organisation_id", organisationId)
     .eq("client_id", clientId)
@@ -255,6 +259,8 @@ export async function loadContract(
     billingFrequency: row.billing_frequency as BillingFrequency,
     billingTermsDays: row.billing_terms_days,
     vatApplies: row.vat_applies,
+    vatTreatment: row.vat_treatment as ContractVatTreatment,
+    vatReference: row.vat_reference,
     sla: (row.sla ?? {}) as Sla,
     createdAt: row.created_at,
     sites,

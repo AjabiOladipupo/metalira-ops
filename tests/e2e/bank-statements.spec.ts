@@ -159,9 +159,19 @@ test("the owner imports the October statement, is refused it again, and reviews 
   await expectNoHorizontalScroll(page);
   await suspect.getByLabel("Why").fill("Same transfer from the mobile banking export");
   await suspect.getByRole("button", { name: "Ignore as a duplicate" }).click();
-  await expect(page.getByText("Ignored as a duplicate.")).toBeVisible({ timeout: 15_000 });
+  // The action revalidates the page: the decided line leaves the list, its form with it, so
+  // the outcome is checked on the lines themselves.
+  await expect(page.getByTestId("suspected-duplicate")).toHaveCount(0, { timeout: 15_000 });
   await page.reload();
   await expect(page.getByTestId("suspected-duplicate")).toHaveCount(0);
-  await expect(page.getByTestId("statement-import-row")).toHaveCount(2);
+  const importRows = page.getByTestId("statement-import-row");
+  await expect(importRows).toHaveCount(2);
+  // The newest import (the overlap file) keeps the line, ignored with the reason.
+  await importRows.first().getByRole("link", { name: "See the lines" }).click();
+  await expect(page.getByTestId("statement-line")).toHaveCount(2);
+  const ignored = page.locator('[data-testid="statement-line"][data-status="ignored"]');
+  await expect(ignored).toHaveCount(1);
+  await expect(ignored).toContainText("MARINA HOLDINGS PART PYMT INV0413");
+  await expect(ignored).toContainText("Reason: Same transfer from the mobile banking export");
   await expectNoHorizontalScroll(page);
 });

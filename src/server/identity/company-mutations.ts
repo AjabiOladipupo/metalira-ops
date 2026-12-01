@@ -38,7 +38,13 @@ async function updateOrganisation(ctx: MutationContext, patch: OrganisationPatch
     .update(patch)
     .eq("id", ctx.organisationId)
     .select("id");
-  if (error) throw new Error(`Could not save the company: ${error.message}`);
+  if (error) {
+    // Slice 6.0: once an invoice number is given, where numbers start can't change.
+    if (error.code === "MLIN3") {
+      throw new MutationError("invalid", error.message, { invoiceNumberStart: error.message });
+    }
+    throw new Error(`Could not save the company: ${error.message}`);
+  }
   if (!data || data.length === 0) {
     throw new MutationError("forbidden", "Your role can't make this change.");
   }
@@ -124,6 +130,10 @@ export const saveInvoicesSpec = {
       invoice_number_start: data.invoiceNumberStart,
       payment_terms_days: data.paymentTermsDays,
       vat_registered: data.vatRegistered === "yes",
+      // Slice 6.0: left out when not registered (the database clears it then).
+      ...(data.vatRegistered === "yes"
+        ? { vat_registered_from: data.vatRegisteredFrom ?? null }
+        : {}),
       auto_email_receipts: data.autoEmailReceipts,
     });
     if (data.advance === "yes") await reachStep(ctx, 4);
