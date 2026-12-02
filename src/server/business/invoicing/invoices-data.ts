@@ -4,7 +4,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import type { ComputedDraft } from "@/lib/billing/drafts";
+import { settlementLabel, type Settlement } from "@/lib/billing/settlement";
 import { toKobo, type Kobo } from "@/lib/money";
+import {
+  loadInvoiceBalances,
+  type InvoiceBalance,
+} from "@/server/business/collections/payments-data";
 import type { Database } from "@/types/db";
 
 import { DraftReadError, loadManualLines, priceDraft } from "./invoice-drafts";
@@ -12,8 +17,8 @@ import { DraftReadError, loadManualLines, priceDraft } from "./invoice-drafts";
 /**
  * Invoice reads (slice 6.2), with the signed-in user's own client: RLS lets owner, admin, finance
  * and ops_manager read invoices, lines and sources. Kobo leave the database as text and are read
- * with `toKobo`, never through a number. Settlement (paid, part paid) arrives with 6.5; until then
- * a posted invoice's outstanding amount is its total.
+ * with `toKobo`, never through a number. Settlement (slice 6.5) is worked out on read from
+ * `invoice_balances` (payments, WHT recorded, VAT withheld) by src/lib/billing/settlement.ts.
  */
 
 type Client = SupabaseClient<Database>;
@@ -21,14 +26,16 @@ type Client = SupabaseClient<Database>;
 export type InvoiceLifecycle = "draft" | "posted" | "discarded";
 
 /** The status chip (DESIGN_SYSTEM "Status"): a word and a dot. */
-export type InvoiceStatus = "Draft" | "Unpaid" | "Overdue" | "Discarded";
+export type InvoiceStatus =
+  "Draft" | "Unpaid" | "Part paid" | "Paid" | "Overdue" | "Credited" | "Discarded";
 
 export function invoiceStatus(
-  row: { lifecycle: InvoiceLifecycle; dueDate: string | null },
+  row: { lifecycle: InvoiceLifecycle; dueDate: string | null; settlement?: Settlement | null },
   today: string,
 ): InvoiceStatus {
   if (row.lifecycle === "draft") return "Draft";
   if (row.lifecycle === "discarded") return "Discarded";
+  if (row.settlement) return settlementLabel(row.settlement) as InvoiceStatus;
   return row.dueDate !== null && today > row.dueDate ? "Overdue" : "Unpaid";
 }
 
@@ -65,8 +72,10 @@ export interface InvoiceListRow {
   issueDate: string | null;
   dueDate: string | null;
   totalKobo: Kobo;
-  /** Until 6.5 records payments, a posted invoice's whole total; a draft's nothing. */
+  /** What a posted invoice still owes (slice 6.5's settlement); a draft's nothing. */
   outstandingKobo: Kobo;
+  /** A posted invoice's settlement, worked out on read; null for drafts. */
+  settlement: Settlement | null;
   createdAt: string;
 }
 
@@ -98,8 +107,17 @@ export async function listInvoices(
     .order("created_at", { ascending: false })
     .limit(options.limit ?? 500);
   if (error) throw new DraftReadError(error.code, error.message);
-  return (data ?? []).map((raw) => {
-    const r = listRow.parse(raw);
+  const rows = (data ?? []).map((raw) => listRow.parse(raw));
+  const balances = new Map(
+    (
+      await loadInvoiceBalances(supabase, organisationId, {
+        today: options.today,
+        invoiceIds: rows.filter((r) => r.lifecycle === "posted").map((r) => r.id),
+      })
+    ).map((b) => [b.invoiceId, b]),
+  );
+  const list = rows.map((r): InvoiceListRow => {
+    const balance = balances.get(r.id) ?? null;
     return {
       id: r.id,
       lifecycle: r.lifecycle,
@@ -112,10 +130,14 @@ export async function listInvoices(
       issueDate: r.issue_date,
       dueDate: r.due_date,
       totalKobo: r.total_kobo,
-      outstandingKobo: r.lifecycle === "posted" ? r.total_kobo : 0n,
+      outstandingKobo:
+        r.lifecycle === "posted" ? (balance ? balance.outstandingKobo : r.total_kobo) : 0n,
+      settlement: balance?.settlement ?? null,
       createdAt: r.created_at,
     };
   });
+  // "Overdue" is worked out on read: a paid invoice past its due date isn't overdue.
+  return filter === "overdue" ? list.filter((r) => r.settlement?.overdue ?? true) : list;
 }
 
 const lineRow = z.object({
@@ -237,12 +259,16 @@ export interface InvoiceDetail {
   discardedAt: string | null;
   discardReason: string | null;
   lines: InvoiceLineView[];
+  /** A posted invoice's payments, WHT recorded, VAT withheld and balance (slice 6.5). */
+  balance: InvoiceBalance | null;
+  settlement: Settlement | null;
 }
 
 export async function loadInvoice(
   supabase: Client,
   organisationId: string,
   invoiceId: string,
+  today: string,
 ): Promise<InvoiceDetail | null> {
   const [head, lines] = await Promise.all([
     supabase
@@ -266,6 +292,10 @@ export async function loadInvoice(
   if (lines.error) throw new DraftReadError(lines.error.code, lines.error.message);
   if (!head.data) return null;
   const r = detailRow.parse(head.data);
+  const [balance] =
+    r.lifecycle === "posted"
+      ? await loadInvoiceBalances(supabase, organisationId, { today, invoiceIds: [r.id] })
+      : [];
   return {
     id: r.id,
     lifecycle: r.lifecycle,
@@ -330,6 +360,8 @@ export async function loadInvoice(
         sourceCount: l.invoice_line_sources[0]?.count ?? 0,
       };
     }),
+    balance: balance ?? null,
+    settlement: balance?.settlement ?? null,
   };
 }
 
@@ -381,7 +413,7 @@ export async function loadInvoiceSummary(supabase: Client, organisationId: strin
   const posted = rows.filter((r) => r.lifecycle === "posted");
   const month = today.slice(0, 7);
   const thisMonth = posted.filter((r) => (r.issueDate ?? "").startsWith(month));
-  const overdue = posted.filter((r) => r.dueDate !== null && today > r.dueDate);
+  const overdue = posted.filter((r) => r.settlement?.overdue ?? false);
   const sum = (list: InvoiceListRow[]) => list.reduce((s, r) => s + r.totalKobo, 0n).toString();
   return {
     drafts: drafts.length,
@@ -389,7 +421,9 @@ export async function loadInvoiceSummary(supabase: Client, organisationId: strin
     postedThisMonth: thisMonth.length,
     postedThisMonthKobo: sum(thisMonth),
     overdue: overdue.length,
-    overdueKobo: sum(overdue),
+    overdueKobo: overdue.reduce((s, r) => s + r.outstandingKobo, 0n).toString(),
+    paid: posted.filter((r) => r.settlement?.status === "paid").length,
+    outstandingKobo: posted.reduce((s, r) => s + r.outstandingKobo, 0n).toString(),
     latestNumber: posted.find((r) => r.number !== null)?.number ?? null,
   };
 }

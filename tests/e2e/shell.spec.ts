@@ -29,6 +29,8 @@ const BUILT_EMPTY: Record<string, string> = {
   "/app/team": "No one reports to you yet. HR sets line managers on each person's page.",
   // Slice 6.1: the unbilled queue; a new company has no approved work.
   "/app/unbilled": "Approved shifts and recorded jobs appear here once they are approved.",
+  // Slice 6.5: Collections (money in); a new company has nothing outstanding.
+  "/app/collections": "Nothing is outstanding. Import a bank statement to match new payments.",
 };
 
 /** Built pages whose heading is a number, as on their prototype. */

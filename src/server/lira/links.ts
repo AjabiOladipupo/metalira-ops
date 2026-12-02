@@ -60,4 +60,5 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "statements.summary": { href: "/app/collections/statements", label: "Bank statements" },
   // 6.9: payout debits (owner and finance read the Money out screen).
   "payout_matches.summary": { href: "/app/collections/money-out", label: "Money out" },
+  "payments.summary": { href: "/app/collections", label: "Collections" },
 };
