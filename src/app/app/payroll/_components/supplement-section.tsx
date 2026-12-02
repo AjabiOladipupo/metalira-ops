@@ -1,16 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { Status } from "@/components/status";
-import { formatDateTime } from "@/lib/dates";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, sumKobo, type Kobo } from "@/lib/money";
 import { LEFT_OUT_LABEL, maskedLast4 } from "@/lib/payroll/payout";
 import { summariseSupplement, WAITING_LABEL, type WaitingReason } from "@/lib/payroll/supplement";
 import { cn } from "@/lib/utils";
 import { bankFormat, bankFormatOptions } from "@/server/payroll/bank-formats";
+import type { PayoutMatchGroup } from "@/server/business/collections/payout-matches-data";
 import type { PayoutItemRow } from "@/server/payroll/payouts-data";
 import { loadSupplementPlan, loadSupplements } from "@/server/payroll/supplements";
 import type { Database } from "@/types/db";
 
+import { MarkPaidOutsideForm } from "../../collections/money-out/_components/payout-forms";
 import { ConfirmSupplementForm, DownloadBankFileButton, MakeSupplementForm } from "./pay-forms";
 
 const naira = (k: Kobo) => formatNaira(k, { whole: true });
@@ -35,6 +37,9 @@ export async function SupplementSection({
   netOf,
   canMake,
   names,
+  matches,
+  today,
+  periodStart,
 }: {
   supabase: SupabaseClient<Database>;
   organisationId: string;
@@ -45,6 +50,10 @@ export async function SupplementSection({
   canMake: boolean;
   /** Managers' names the page already knows, by user id. */
   names: ReadonlyMap<string, string>;
+  /** The run's standing payout matches (slice 6.9). */
+  matches: readonly PayoutMatchGroup[];
+  today: string;
+  periodStart: string;
 }) {
   const detail = await loadSupplements(supabase, organisationId, runId);
   const people = new Map(names);
@@ -68,7 +77,7 @@ export async function SupplementSection({
     detail.items
       .filter(
         (i) =>
-          i.status === "pending" &&
+          (i.status === "pending" || i.status === "matched") &&
           detail.files.some((f) => f.id === i.supplementId && f.status === "confirmed"),
       )
       .map((i) => i.payslipId),
@@ -80,8 +89,17 @@ export async function SupplementSection({
           .map((i) => i.payslipId)
       : [],
   );
+  // Slice 6.9: left-out payslips the company paid by its own transfer (5.4 money review L7).
+  const paidOutside = new Map(
+    matches
+      .filter((g) => g.basis === "outside_file")
+      .flatMap((g) => g.itemIds.map((id) => [id, g] as const)),
+  );
+  const fileMatch = (fileId: string) =>
+    matches.find((g) => g.supplementId === fileId && g.basis !== "outside_file") ?? null;
   const outstanding = leftOut.filter(
     (i) =>
+      !paidOutside.has(i.id) &&
       i.leftOutReason !== "nothing_to_pay" &&
       (netOf.get(i.payslipId) ?? 0n) > 0n &&
       !confirmedPaid.has(i.payslipId),
@@ -107,7 +125,10 @@ export async function SupplementSection({
   const activeItems = active ? detail.items.filter((i) => i.supplementId === active.id) : [];
   const nameOf = new Map(leftOut.map((i) => [i.payslipId, i.workerName] as const));
 
-  if (outstanding.length === 0 && detail.files.length === 0) return null;
+  const paidOutsideRows = leftOut.filter((i) => paidOutside.has(i.id));
+  if (outstanding.length === 0 && detail.files.length === 0 && paidOutsideRows.length === 0) {
+    return null;
+  }
 
   const statusOf = (payslipId: string, item: PayoutItemRow): string => {
     if (inWaiting.has(payslipId)) return "In the waiting supplementary file";
@@ -147,8 +168,41 @@ export async function SupplementSection({
                 {naira(netOf.get(i.payslipId) ?? 0n)}
               </span>
               <span className="text-fg-muted">{statusOf(i.payslipId, i)}</span>
+              {canMake && !inWaiting.has(i.payslipId) ? (
+                <details className="w-full text-sm">
+                  <summary className="cursor-pointer font-medium text-signal">
+                    Paid outside the file
+                  </summary>
+                  <div className="pt-2">
+                    <MarkPaidOutsideForm
+                      itemId={i.id}
+                      runId={runId}
+                      today={today}
+                      minDate={periodStart}
+                    />
+                  </div>
+                </details>
+              ) : null}
             </li>
           ))}
+        </ul>
+      ) : null}
+
+      {paidOutsideRows.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm" data-testid="paid-outside">
+          {paidOutsideRows.map((i) => {
+            const g = paidOutside.get(i.id)!;
+            return (
+              <li key={i.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                <Status tone="done">Paid outside the file</Status>
+                <span>
+                  <span className="font-semibold">{i.workerName}</span> ·{" "}
+                  {naira(g.totalKobo)} on {formatDate(g.valueDate)}
+                </span>
+                <span className="text-fg-muted">{g.reason}</span>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
 
@@ -274,6 +328,11 @@ export async function SupplementSection({
                   confirmed by {person(f.confirmedBy)}
                   {f.confirmedAt ? ` · ${formatDateTime(f.confirmedAt)}` : ""}
                 </span>
+                {fileMatch(f.id) ? (
+                  <span className="text-fg-muted" data-testid="supplementary-matched">
+                    Matched to the statement on {formatDate(fileMatch(f.id)!.valueDate)}
+                  </span>
+                ) : null}
                 {canMake ? (
                   <details className="w-full">
                     <summary className="cursor-pointer text-fg-muted">Download a copy</summary>

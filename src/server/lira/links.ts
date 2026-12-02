@@ -57,4 +57,6 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   // admin and finance.
   "unbilled.summary": { href: "/app/unbilled", label: "Unbilled work" },
   "statements.summary": { href: "/app/collections/statements", label: "Bank statements" },
+  // 6.9: payout debits (owner and finance read the Money out screen).
+  "payout_matches.summary": { href: "/app/collections/money-out", label: "Money out" },
 };
