@@ -114,12 +114,13 @@ test("the ageing tiles show the golden invoices by days past due; Finance pauses
   const form = page.getByRole("form", { name: "Pause reminders" });
   await form.getByLabel("Why pause them").fill("In dispute");
   await form.getByRole("button", { name: "Pause reminders" }).click();
-  await expect(page.getByTestId("reminders-paused-notice")).toBeVisible(NAV);
+  // The tab re-renders with the new state (the form gives way to Resume reminders).
+  const pausedText =
+    "Reminders paused: In dispute. No reminder goes to this client until you resume them.";
+  await expect(page.getByTestId("client-reminders-state")).toHaveText(pausedText, NAV);
+  await expect(reminders.getByText("Resume reminders", { exact: true }).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId("client-reminders-state")).toHaveText(
-    "Reminders paused: In dispute. No reminder goes to this client until you resume them.",
-    NAV,
-  );
+  await expect(page.getByTestId("client-reminders-state")).toHaveText(pausedText, NAV);
   await expectNoHorizontalScroll(page);
 
   // The ageing page marks Greenfield as paused.
