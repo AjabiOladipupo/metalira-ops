@@ -5,6 +5,10 @@
  *   suggested; every line is stored exactly to the kobo with the per-row balance check passing.
  * - The format is saved as kind 'template' with template_id moniepoint_business_v1.
  * - The overlap export skips the four repeats and holds the near-duplicate for review.
+ * - Slice 6.4c: a row with a charge is stored as its transaction and a bank charge line (part
+ *   main and charge, kind transaction and bank_charge) at the row's position; the overlap export
+ *   skips both parts of a repeated row; the stored balance check and failed rows are the
+ *   preview's.
  * - Beneficiary and source names, narrations, references and the account number reach neither a
  *   log nor audit_log; another company sees none of it.
  */
@@ -49,6 +53,8 @@ const expected = JSON.parse(
   };
   lines: {
     row: number;
+    part: string;
+    kind: string;
     value_date: string;
     narration: string;
     direction: string;
@@ -176,13 +182,16 @@ describe("the Moniepoint sample", () => {
     const { data: lines } = await owner.client
       .from("bank_statement_lines")
       .select(
-        "position, value_date, narration, direction, amount_kobo::text, balance_kobo::text, bank_reference, occurrence",
+        "position, part, kind, value_date, narration, direction, amount_kobo::text, balance_kobo::text, bank_reference, occurrence",
       )
       .eq("import_id", imported.importId)
-      .order("position");
+      .order("position")
+      .order("part", { ascending: false });
     expect(
       ((lines ?? []) as unknown as Record<string, unknown>[]).map((l) => ({
         row: l.position,
+        part: l.part,
+        kind: l.kind,
         value_date: l.value_date,
         narration: l.narration,
         direction: l.direction,
@@ -194,6 +203,8 @@ describe("the Moniepoint sample", () => {
     ).toEqual(
       expected.lines.map((l) => ({
         row: l.row,
+        part: l.part,
+        kind: l.kind,
         value_date: l.value_date,
         narration: l.narration,
         direction: l.direction,
@@ -207,7 +218,7 @@ describe("the Moniepoint sample", () => {
     const { data: imp } = await owner.client
       .from("bank_statement_imports")
       .select(
-        "file_ext, credit_total_kobo::text, debit_total_kobo::text, opening_balance_kobo::text, closing_balance_kobo::text, balance_check, period_from, period_to, format_id",
+        "file_ext, credit_total_kobo::text, debit_total_kobo::text, opening_balance_kobo::text, closing_balance_kobo::text, balance_check, balance_failed_rows, period_from, period_to, format_id",
       )
       .eq("id", imported.importId)
       .single();
@@ -218,6 +229,7 @@ describe("the Moniepoint sample", () => {
       opening_balance_kobo: expected.summary.opening_balance_kobo,
       closing_balance_kobo: expected.summary.closing_balance_kobo,
       balance_check: "ok",
+      balance_failed_rows: [],
       period_from: expected.summary.period_from,
       period_to: expected.summary.period_to,
     });
@@ -230,7 +242,13 @@ describe("the Moniepoint sample", () => {
       kind: "template",
       template_id: "moniepoint_business_v1",
       name: "Moniepoint business account (XLSX)",
-      column_map: { balanceBeforeColumn: 15, balanceColumn: 16, headerRow: 8 },
+      column_map: {
+        balanceBeforeColumn: 15,
+        balanceColumn: 16,
+        headerRow: 8,
+        transactionAmountColumn: 11,
+        chargeColumn: 17,
+      },
     });
 
     const text = JSON.stringify(logged);

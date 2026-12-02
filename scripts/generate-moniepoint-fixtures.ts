@@ -1,8 +1,11 @@
 /**
  * Writes the slice 6.4b fixtures: a made-up Moniepoint business account statement in the
  * export's layout (docs/PHASE_6.md 6.4b), its zip written with data descriptors as the bank's is.
+ * Slice 6.4c: most transfers out carry a charge, one salary transfer is ₦745,250 with a ₦50
+ * charge, and one credit (an invoice paid in full) carries a ₦50 charge; each such row is
+ * expected as two lines, the transaction at its own amount and a bank charge.
  *
- * - fixtures/statements/moniepoint-business-sample.xlsx: 30 lines, 1 to 30 November 2026.
+ * - fixtures/statements/moniepoint-business-sample.xlsx: 31 rows, 1 to 30 November 2026.
  * - fixtures/statements/moniepoint-business-sample.expected.json: every line as it must be stored,
  *   worked out here from the transactions themselves (not by the parser), and the summary.
  * - fixtures/statements/moniepoint-business-overlap.xlsx: a later export repeating the last four
@@ -148,12 +151,14 @@ const SAMPLE: Tx[] = [
     "AIRTIME PURCHASE GLO 0000000003",
   ),
   out("2026-11-09 08:30:00", 12_345_600n, 5_000n, "MPT2611090013", "Gbenga Fake", "0007778889"),
+  // An invoice paid in full (₦100,000) with a ₦50 charge on the way in: ₦99,950 settles.
   credit(
     "2026-11-10 11:11:11",
     10_000_000n,
     "MPT2611100014",
     "Harbour Pilot Services",
-    "TRANSFER FROM HARBOUR PILOT SERVICES OCT RETAINER",
+    "TRANSFER FROM HARBOUR PILOT SERVICES INV-0420 OCT RETAINER",
+    { chargeKobo: 5_000n },
   ),
   out("2026-11-10 15:45:30", 980_075n, 1_000n, "MPT2611100015", "Ifeoma Trial", "0008889990"),
   bill(
@@ -214,6 +219,18 @@ const SAMPLE: Tx[] = [
     "MPT2611260028",
     "BILL PAYMENT FAKE WATER BOARD 0000000007",
   ),
+  // A salary transfer of ₦745,250 with a ₦50 charge: Settlement Debit ₦745,300.
+  {
+    ...out(
+      "2026-11-27 09:00:00",
+      74_525_000n,
+      5_000n,
+      "MPT2611270035",
+      "Pilot Staff",
+      "0000000035",
+    ),
+    narration: "BULK TRF SALARY OCT 2026 PILOT FACILITY SERVICES",
+  },
   // The last two lines share a second, written in the opposite order to their balances.
   out("2026-11-28 17:45:03", 1_500_000n, 1_000n, "MPT2611280029", "Chidi Test", "0003334445", {
     swapWithNext: true,
@@ -374,19 +391,74 @@ function sheet(timeOrder: readonly Line[], period: string): StreamingCell[][] {
   return rows;
 }
 
-function expectedLines(lines: readonly Line[]) {
-  return lines.map((l, i) => ({
-    row: 9 + i,
-    value_date: l.at.slice(0, 10),
-    value_time: l.at.slice(11),
-    narration: l.narration,
-    direction: l.direction,
-    amount_kobo: (l.direction === "debit" ? l.debitKobo : l.creditKobo).toString(),
-    balance_kobo: l.afterKobo.toString(),
-    balance_before_kobo: l.beforeKobo.toString(),
-    bank_reference: l.ref,
-    occurrence: 1,
-  }));
+interface ExpectedLine {
+  row: number;
+  part: "whole" | "main" | "charge";
+  kind: "transaction" | "bank_charge";
+  value_date: string;
+  value_time: string;
+  narration: string;
+  direction: "debit" | "credit";
+  amount_kobo: string;
+  balance_kobo: string;
+  balance_before_kobo: string;
+  bank_reference: string;
+  occurrence: number;
+}
+
+/**
+ * The lines a row must become (slice 6.4c): one line when it has no charge; else the transaction
+ * at its own amount (L), running from the balance before to before ∓ L, then a bank charge debit
+ * (R) running on to the balance after.
+ */
+function expectedLines(lines: readonly Line[]): ExpectedLine[] {
+  return lines.flatMap<ExpectedLine>((l, i) => {
+    const base = {
+      row: 9 + i,
+      value_date: l.at.slice(0, 10),
+      value_time: l.at.slice(11),
+      bank_reference: l.ref,
+      occurrence: 1,
+    };
+    if (l.chargeKobo === 0n) {
+      return [
+        {
+          ...base,
+          part: "whole" as const,
+          kind: "transaction" as const,
+          narration: l.narration,
+          direction: l.direction,
+          amount_kobo: (l.direction === "debit" ? l.debitKobo : l.creditKobo).toString(),
+          balance_kobo: l.afterKobo.toString(),
+          balance_before_kobo: l.beforeKobo.toString(),
+        },
+      ];
+    }
+    const between =
+      l.direction === "debit" ? l.beforeKobo - l.amountKobo : l.beforeKobo + l.amountKobo;
+    return [
+      {
+        ...base,
+        part: "main" as const,
+        kind: "transaction" as const,
+        narration: l.narration,
+        direction: l.direction,
+        amount_kobo: l.amountKobo.toString(),
+        balance_kobo: between.toString(),
+        balance_before_kobo: l.beforeKobo.toString(),
+      },
+      {
+        ...base,
+        part: "charge" as const,
+        kind: "bank_charge" as const,
+        narration: `Bank charge ${l.ref}`,
+        direction: "debit" as const,
+        amount_kobo: l.chargeKobo.toString(),
+        balance_kobo: l.afterKobo.toString(),
+        balance_before_kobo: between.toString(),
+      },
+    ];
+  });
 }
 
 const dir = resolve(import.meta.dirname, "../fixtures/statements");
@@ -411,17 +483,37 @@ writeFileSync(
 
 const sum = (lines: readonly Line[], key: "debitKobo" | "creditKobo") =>
   lines.reduce((s, l) => s + l[key], 0n).toString();
+const total = (lines: readonly ExpectedLine[], pick: (l: ExpectedLine) => boolean) =>
+  lines
+    .filter(pick)
+    .reduce((s, l) => s + BigInt(l.amount_kobo), 0n)
+    .toString();
+const sampleExpected = expectedLines(sampleFile);
+const overlapExpected = expectedLines(overlapFile);
+const isCredit = (l: ExpectedLine) => l.direction === "credit";
+const isDebit = (l: ExpectedLine) => l.direction === "debit";
+const isCharge = (l: ExpectedLine) => l.kind === "bank_charge";
+const swapped = sampleFile
+  .map((l, i) => (l.swapWithNext ? `${9 + i}-${10 + i}` : null))
+  .filter((r): r is string => r !== null);
+const repeatedRefs = new Set(repeated.map((l) => l.ref));
 const expected = {
-  description:
-    "Made-up Moniepoint business account statement (slice 6.4b) in the export's layout; every name, number and account is fake. Written by scripts/generate-moniepoint-fixtures.ts from the transactions themselves. Amounts are kobo as strings; 'row' is the row in the file (header on row 8). Debits are Settlement Debit (amount plus charge). Rows 9-10 and 37-38 share a second and sit in the file in the opposite order to their balances, so only the per-row balance check (before - debit + credit = after) holds for every row.",
+  description: `Made-up Moniepoint business account statement (slice 6.4b, charges split in 6.4c) in the export's layout; every name, number and account is fake. Written by scripts/generate-moniepoint-fixtures.ts from the transactions themselves. Amounts are kobo as strings; 'row' is the row in the file (header on row 8). A row with a charge is two lines: the transaction at its Transaction Amount (part main) and a bank charge debit of its Charge (part charge), the balances running on inside the row; together they equal its Settlement Debit (or Credit). Rows ${swapped.join(" and ")} share a second and sit in the file in the opposite order to their balances, so only the per-row balance check (before - debit + credit = after) holds for every row. The file's own Total Debit and Total Credit (X5, X6) are the settlement sums in 'settlement'.`,
   template_id: "moniepoint_business_v1",
   account_number_last4: ACCOUNT_NUMBER.slice(-4),
   summary: {
-    lines_read: sampleFile.length,
-    credit_count: sampleFile.filter((l) => l.direction === "credit").length,
-    credit_total_kobo: sum(sampleFile, "creditKobo"),
-    debit_count: sampleFile.filter((l) => l.direction === "debit").length,
-    debit_total_kobo: sum(sampleFile, "debitKobo"),
+    rows: sampleFile.length,
+    lines_read: sampleExpected.length,
+    credit_count: sampleExpected.filter(isCredit).length,
+    credit_total_kobo: total(sampleExpected, isCredit),
+    debit_count: sampleExpected.filter(isDebit).length,
+    debit_total_kobo: total(sampleExpected, isDebit),
+    charge_count: sampleExpected.filter(isCharge).length,
+    charge_total_kobo: total(sampleExpected, isCharge),
+    settlement: {
+      debit_total_kobo: sum(sampleFile, "debitKobo"),
+      credit_total_kobo: sum(sampleFile, "creditKobo"),
+    },
     period_from: "2026-11-02",
     period_to: "2026-11-28",
     opening_balance_kobo: OPENING_KOBO.toString(),
@@ -430,12 +522,13 @@ const expected = {
     refused: 0,
     invoice_0412_credits: sampleFile.filter((l) => l.narration.includes("INV-0412")).length,
   },
-  lines: expectedLines(sampleFile),
+  lines: sampleExpected,
   overlap: {
-    lines_read: overlapFile.length,
-    skipped: repeated.length,
+    rows: overlapFile.length,
+    lines_read: overlapExpected.length,
+    skipped: overlapExpected.filter((l) => repeatedRefs.has(l.bank_reference)).length,
     suspected: 1,
-    inserted: overlapFile.length - repeated.length,
+    inserted: overlapExpected.filter((l) => !repeatedRefs.has(l.bank_reference)).length,
     opening_balance_kobo: repeated[0]!.beforeKobo.toString(),
     closing_balance_kobo: overlapLines[overlapLines.length - 1]!.afterKobo.toString(),
   },
@@ -444,4 +537,6 @@ writeFileSync(
   resolve(dir, "moniepoint-business-sample.expected.json"),
   `${JSON.stringify(expected, null, 2)}\n`,
 );
-console.log(`wrote ${sampleFile.length} + ${overlapFile.length} lines`);
+console.log(
+  `wrote ${sampleFile.length} + ${overlapFile.length} rows (${sampleExpected.length} + ${overlapExpected.length} lines)`,
+);

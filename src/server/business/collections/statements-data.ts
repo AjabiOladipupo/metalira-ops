@@ -65,6 +65,8 @@ export interface ImportSummary {
   openingBalanceKobo: Kobo | null;
   closingBalanceKobo: Kobo | null;
   balanceCheck: "ok" | "failed" | "none";
+  /** Slice 6.4c: rows whose own balances didn't agree with their amount (up to 200). */
+  balanceFailedRows: number[];
   importedByName: string;
   createdAt: string;
 }
@@ -89,7 +91,7 @@ export async function loadStatementImports(
   const { data, error } = await supabase
     .from("bank_statement_imports")
     .select(
-      "id, organisation_bank_account_id, file_ext, period_from, period_to, lines_read, credit_count, credit_total_kobo::text, debit_count, debit_total_kobo::text, inserted_count, skipped_count, suspected_count, refused_count, refused_rows, non_transaction_count, opening_balance_kobo::text, closing_balance_kobo::text, balance_check, imported_by, created_at",
+      "id, organisation_bank_account_id, file_ext, period_from, period_to, lines_read, credit_count, credit_total_kobo::text, debit_count, debit_total_kobo::text, inserted_count, skipped_count, suspected_count, refused_count, refused_rows, non_transaction_count, opening_balance_kobo::text, closing_balance_kobo::text, balance_check, balance_failed_rows, imported_by, created_at",
     )
     .eq("organisation_id", organisationId)
     .order("created_at", { ascending: false })
@@ -115,6 +117,7 @@ export async function loadStatementImports(
     opening_balance_kobo: string | null;
     closing_balance_kobo: string | null;
     balance_check: "ok" | "failed" | "none";
+    balance_failed_rows: number[] | null;
     imported_by: string;
     created_at: string;
   }[];
@@ -147,12 +150,15 @@ export async function loadStatementImports(
     openingBalanceKobo: r.opening_balance_kobo === null ? null : toKobo(r.opening_balance_kobo),
     closingBalanceKobo: r.closing_balance_kobo === null ? null : toKobo(r.closing_balance_kobo),
     balanceCheck: r.balance_check,
+    balanceFailedRows: r.balance_failed_rows ?? [],
     importedByName: names.get(r.imported_by) ?? "A former member",
     createdAt: r.created_at,
   }));
 }
 
 export type LineStatus = "new" | "suspected_duplicate" | "matched" | "ignored";
+/** Slice 6.4c: a bank charge is never matched. */
+export type LineKind = "transaction" | "bank_charge";
 
 export interface StatementLine {
   id: string;
@@ -164,13 +170,14 @@ export interface StatementLine {
   amountKobo: Kobo;
   balanceKobo: Kobo | null;
   bankReference: string | null;
+  kind: LineKind;
   status: LineStatus;
   statusReason: string | null;
   duplicateOfLineId: string | null;
 }
 
 const LINE_COLUMNS =
-  "id, import_id, position, value_date, narration, direction, amount_kobo::text, balance_kobo::text, bank_reference, status, status_reason, duplicate_of_line_id";
+  "id, import_id, position, part, kind, value_date, narration, direction, amount_kobo::text, balance_kobo::text, bank_reference, status, status_reason, duplicate_of_line_id";
 
 type LineRow = {
   id: string;
@@ -182,6 +189,7 @@ type LineRow = {
   amount_kobo: string;
   balance_kobo: string | null;
   bank_reference: string | null;
+  kind: LineKind;
   status: LineStatus;
   status_reason: string | null;
   duplicate_of_line_id: string | null;
@@ -198,6 +206,7 @@ function lineOf(r: LineRow): StatementLine {
     amountKobo: toKobo(r.amount_kobo),
     balanceKobo: r.balance_kobo === null ? null : toKobo(r.balance_kobo),
     bankReference: r.bank_reference,
+    kind: r.kind,
     status: r.status,
     statusReason: r.status_reason,
     duplicateOfLineId: r.duplicate_of_line_id,
@@ -206,22 +215,59 @@ function lineOf(r: LineRow): StatementLine {
 
 export const LINES_PAGE_SIZE = 50;
 
+/** An import's lines, a page at a time; `kind` narrows them to bank charges (slice 6.4c). */
 export async function loadImportLines(
   supabase: Client,
   organisationId: string,
   importId: string,
   page: number,
+  kind?: LineKind,
 ): Promise<{ lines: StatementLine[]; total: number }> {
   const from = (page - 1) * LINES_PAGE_SIZE;
-  const { data, error, count } = await supabase
+  let query = supabase
     .from("bank_statement_lines")
     .select(LINE_COLUMNS, { count: "exact" })
     .eq("organisation_id", organisationId)
-    .eq("import_id", importId)
+    .eq("import_id", importId);
+  if (kind) query = query.eq("kind", kind);
+  const { data, error, count } = await query
     .order("position")
+    // A split row's transaction (main) before its charge.
+    .order("part", { ascending: false })
     .range(from, from + LINES_PAGE_SIZE - 1);
   if (error) throw new Error(`Could not read the statement lines (${error.code})`);
   return { lines: ((data ?? []) as unknown as LineRow[]).map(lineOf), total: count ?? 0 };
+}
+
+/**
+ * The bank charges an import added (slice 6.4c): how many and their total, summed here in kobo
+ * a page of 1,000 at a time (an import holds at most 20,000 lines).
+ */
+export async function loadImportCharges(
+  supabase: Client,
+  organisationId: string,
+  importId: string,
+): Promise<{ count: number; totalKobo: Kobo }> {
+  let count = 0;
+  let totalKobo: Kobo = 0n;
+  for (let from = 0; from < 20_000; from += 1000) {
+    const { data, error } = await supabase
+      .from("bank_statement_lines")
+      .select("id, amount_kobo::text")
+      .eq("organisation_id", organisationId)
+      .eq("import_id", importId)
+      .eq("kind", "bank_charge")
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`Could not read the bank charges (${error.code})`);
+    const rows = (data ?? []) as unknown as { amount_kobo: string }[];
+    for (const r of rows) {
+      count += 1;
+      totalKobo += toKobo(r.amount_kobo);
+    }
+    if (rows.length < 1000) break;
+  }
+  return { count, totalKobo };
 }
 
 export interface SuspectedDuplicate {
