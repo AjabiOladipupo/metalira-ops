@@ -104,7 +104,7 @@ export async function InvoicesStep() {
       current="invoices"
       company={company}
       title="Invoices and getting paid"
-      description="Invoices go out from your email. Clients pay into accounts you own; Metalira never holds the money."
+      description="Invoices go out from Metalira with your company's name; replies and a copy come to your invoice email. Clients pay into accounts you own; Metalira never holds the money."
     >
       <InvoicesForm mode="setup" company={company} rails={rails} backHref={backHref("invoices")} />
     </SetupFrame>
@@ -254,7 +254,7 @@ export async function ReadyStep() {
           <strong className="font-mono tracking-wider text-foreground" data-testid="company-code">
             {company.companyCode}
           </strong>
-          .{company.invoiceEmail ? ` Invoices go out from ${company.invoiceEmail}.` : null}
+          .{company.invoiceEmail ? ` Replies to your invoices go to ${company.invoiceEmail}.` : null}
         </p>
         <div className="mt-2 flex flex-wrap gap-3">
           <Button asChild className="h-11 rounded-lg px-5">

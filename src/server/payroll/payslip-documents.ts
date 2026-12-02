@@ -9,7 +9,7 @@ import { formatDate, lagosToday } from "@/lib/dates";
 import type { InboxMessage } from "@/lib/inbox";
 import { parsePayslipViews, payslipFileName, type PayslipView } from "@/lib/payroll/payslip-view";
 import { runMonth } from "@/lib/payroll/run-format";
-import { ORG_ASSETS_BUCKET } from "@/server/identity/company";
+import { loadLogoPng } from "@/server/pdf/logo";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import { AlreadyNotifiedError, notifyWorker } from "@/server/workforce/notify";
 import type { Database } from "@/types/db";
@@ -105,21 +105,6 @@ const errorName = (error: unknown) =>
     : typeof error === "object" && error && "code" in error
       ? `code ${String((error as { code: unknown }).code)}`
       : "unknown error";
-
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-
-/** The company's logo as PNG bytes, or null (no logo, an SVG logo, or Storage failing). */
-async function loadLogoPng(admin: Client, logoPath: string | null): Promise<Uint8Array | null> {
-  if (!logoPath || !logoPath.endsWith(".png")) return null;
-  try {
-    const { data, error } = await admin.storage.from(ORG_ASSETS_BUCKET).download(logoPath);
-    if (error || !data) return null;
-    const bytes = new Uint8Array(await data.arrayBuffer());
-    return PNG.every((b, i) => bytes[i] === b) ? bytes : null;
-  } catch {
-    return null;
-  }
-}
 
 async function allRows<T>(
   page: (

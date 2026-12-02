@@ -1,10 +1,7 @@
 import "server-only";
 
-import path from "node:path";
-
 import {
   Document,
-  Font,
   Image,
   Page,
   StyleSheet,
@@ -25,6 +22,7 @@ import {
   type PayslipLineView,
   type PayslipView,
 } from "@/lib/payroll/payslip-view";
+import { registerPdfFonts } from "@/server/pdf/fonts";
 
 /**
  * A payslip as a PDF (slice 5.5, decision 14), made once at release with @react-pdf/renderer and
@@ -36,27 +34,9 @@ import {
  * Personal data (rule 9): the bank account and RSA PIN appear masked from their last 4 digits
  * only; the view never holds a full number, a NIN, a BVN or a TIN.
  *
- * Fonts: Inter (SIL Open Font License, fonts/LICENSE.txt), embedded so ₦ renders. Next traces
- * the files for /app/payroll routes (next.config.ts outputFileTracingIncludes).
+ * Fonts: Inter, embedded so ₦ renders (src/server/pdf/fonts.ts). Next traces the files for the
+ * /app/payroll routes (next.config.ts outputFileTracingIncludes).
  */
-
-const FONT_DIR = path.join(process.cwd(), "src", "server", "payroll", "fonts");
-
-let fontsReady = false;
-function registerFonts(): void {
-  if (fontsReady) return;
-  Font.register({
-    family: "Inter",
-    fonts: [
-      { src: path.join(FONT_DIR, "Inter-Regular.ttf"), fontWeight: 400 },
-      { src: path.join(FONT_DIR, "Inter-SemiBold.ttf"), fontWeight: 600 },
-      { src: path.join(FONT_DIR, "Inter-Bold.ttf"), fontWeight: 700 },
-    ],
-  });
-  // Never split words across lines: names and amounts stay whole.
-  Font.registerHyphenationCallback((word) => [word]);
-  fontsReady = true;
-}
 
 const FG = "#0A0A0A";
 const MUTED = "#52525B";
@@ -313,7 +293,7 @@ export async function renderPayslipPdf(
   view: PayslipView,
   options: PayslipPdfOptions,
 ): Promise<Uint8Array> {
-  registerFonts();
+  registerPdfFonts();
   const buffer = await renderToBuffer(<PayslipDocument view={view} options={options} />);
   return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
 }

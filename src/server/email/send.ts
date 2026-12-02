@@ -127,3 +127,163 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   }
   return { status: "sent", id: data.id };
 }
+
+// ---------------------------------------------------------------------------
+// Client billing email (slice 6.3; docs/PHASE_6.md decisions 19 and 20)
+// ---------------------------------------------------------------------------
+
+/** "Adebayo Facility Services via Metalira Ops": letters, numbers and plain punctuation only. */
+export function clientSenderName(companyName: string | null): string {
+  const clean = (companyName ?? "")
+    .normalize("NFKC")
+    .replace(/[^A-Za-z0-9 &.'()-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 64)
+    .trim();
+  return clean ? `${clean} via Metalira Ops` : "Metalira Ops";
+}
+
+/** The address part of EMAIL_FROM ("Metalira Ops <dipo@metaliratech.com>" gives the address). */
+export function senderAddress(from: string): string {
+  const inBrackets = /<([^<>\s]+@[^<>\s]+)>\s*$/.exec(from)?.[1];
+  const address = inBrackets ?? from.trim();
+  return z.email().parse(address);
+}
+
+const attachmentSchema = z.object({
+  filename: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.pdf$/),
+  content: z.custom<Uint8Array>(
+    (b) => b instanceof Uint8Array && b.length > 0 && b.length <= 5 * 1024 * 1024,
+    { message: "Attach a PDF of 5 MB or less" },
+  ),
+  contentType: z.literal("application/pdf"),
+});
+
+export const clientEmailSchema = z.object({
+  to: z.array(z.email()).min(1).max(10),
+  cc: z.array(z.email()).max(1).optional(),
+  replyTo: z.email().optional(),
+  /** The company sending, shown as "<name> via Metalira Ops". */
+  companyName: z.string().max(300).nullable(),
+  subject: sendEmailSchema.shape.subject,
+  react: sendEmailSchema.shape.react,
+  text: z.string().min(1).optional(),
+  attachments: z.array(attachmentSchema).max(2).optional(),
+  tags: sendEmailSchema.shape.tags,
+  idempotencyKey: sendEmailSchema.shape.idempotencyKey,
+});
+
+export type ClientEmailInput = z.input<typeof clientEmailSchema>;
+
+export type ClientEmailResult = { status: "sent"; id: string } | { status: "not_configured" };
+
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/**
+ * The local test inbox (Mailpit, the local Supabase stack's) the Playwright build sends client
+ * emails to, so a spec can read the email and its attachment. Only from METALIRA_TEST_EMAIL_SINK
+ * (tests/e2e/helpers/server-env.ts), only at a loopback address, and never on Vercel.
+ */
+export function testEmailSink(env: NodeJS.ProcessEnv = process.env): string | null {
+  const raw = env.METALIRA_TEST_EMAIL_SINK?.trim();
+  if (!raw || env.VERCEL) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:" || !LOOPBACK.has(url.hostname)) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+async function sendToSink(
+  sink: string,
+  from: { name: string; address: string },
+  email: z.output<typeof clientEmailSchema>,
+  html: string,
+  text: string,
+): Promise<ClientEmailResult> {
+  const res = await fetch(`${sink}/api/v1/send`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      From: { Email: from.address, Name: from.name },
+      To: email.to.map((Email) => ({ Email })),
+      Cc: (email.cc ?? []).map((Email) => ({ Email })),
+      ReplyTo: email.replyTo ? [{ Email: email.replyTo }] : [],
+      Subject: email.subject,
+      HTML: html,
+      Text: text,
+      Attachments: (email.attachments ?? []).map((a) => ({
+        Content: Buffer.from(a.content).toString("base64"),
+        Filename: a.filename,
+        ContentType: a.contentType,
+      })),
+    }),
+  });
+  if (!res.ok) throw new EmailSendError("The test inbox refused the email", "sink", res.status);
+  const body = (await res.json().catch(() => ({}))) as { ID?: unknown };
+  return { status: "sent", id: typeof body.ID === "string" ? body.ID : "sink" };
+}
+
+/**
+ * Sends one client billing email (invoice now; credit notes, receipts and reminders from 6.6 to
+ * 6.8): from Metalira's verified sending domain with the company's name as the sender name,
+ * `Reply-To` the company's invoice email, a copy to it, and the PDF attached. The caller claims it
+ * under the billing caps first (claim_billing_email) and records the outcome; nothing here logs
+ * an address, the subject, the body or the attachment.
+ *
+ * Without RESEND_API_KEY it throws EmailConfigError in production and otherwise returns
+ * `not_configured`, except in the Playwright build, which sends to the local test inbox.
+ */
+export async function sendClientEmail(input: ClientEmailInput): Promise<ClientEmailResult> {
+  const email = clientEmailSchema.parse(input);
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const fromRaw = process.env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
+  const from = { name: clientSenderName(email.companyName), address: senderAddress(fromRaw) };
+
+  if (!apiKey) {
+    const sink = testEmailSink();
+    if (sink) {
+      const rendered = await renderEmail(email.react);
+      return sendToSink(sink, from, email, rendered.html, email.text ?? rendered.text);
+    }
+    if (isProductionEmailEnv()) throw new EmailConfigError("RESEND_API_KEY is not set");
+    const type = email.tags?.find((tag) => tag.name === "type")?.value ?? "untagged";
+    console.warn(`[email] RESEND_API_KEY not set, skipped: type=${type}`);
+    return { status: "not_configured" };
+  }
+
+  const rendered = await renderEmail(email.react);
+  const { data, error } = await resendClient(apiKey).emails.send(
+    {
+      from: `"${from.name}" <${from.address}>`,
+      to: email.to,
+      ...(email.cc && email.cc.length > 0 ? { cc: email.cc } : {}),
+      subject: email.subject,
+      html: rendered.html,
+      text: email.text ?? rendered.text,
+      ...(email.replyTo ? { replyTo: email.replyTo } : {}),
+      ...(email.attachments
+        ? {
+            attachments: email.attachments.map((a) => ({
+              filename: a.filename,
+              content: Buffer.from(a.content),
+              contentType: a.contentType,
+            })),
+          }
+        : {}),
+      ...(email.tags ? { tags: email.tags } : {}),
+    },
+    email.idempotencyKey ? { idempotencyKey: email.idempotencyKey } : undefined,
+  );
+  if (error) {
+    throw new EmailSendError(
+      `Resend rejected the email: ${error.message}`,
+      error.name,
+      error.statusCode,
+    );
+  }
+  return { status: "sent", id: data.id };
+}

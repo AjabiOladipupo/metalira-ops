@@ -535,6 +535,32 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"invoice_documents": {
+                  Row: {
+                    "id": string,"invoice_id": string,"made_at": string,"made_by": string | null,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"invoice_id": string,"made_at"?: string,"made_by"?: string | null,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string
+                  }
+                  Update: {
+                    "id"?: string,"invoice_id"?: string,"made_at"?: string,"made_by"?: string | null,"organisation_id"?: string,"sha256"?: string,"size_bytes"?: number,"storage_path"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invoice_documents_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "invoice_documents_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"invoice_line_sources": {
                   Row: {
                     "contract_id": string,"created_at": string,"id": string,"invoice_id": string,"kind": string,"line_id": string,"minutes": number,"organisation_id": string,"ot_minutes": number,"part": string | null,"period_from": string | null,"period_to": string | null,"stands": boolean,"work_unit_id": string | null
@@ -621,6 +647,38 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "sites"
       referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"invoice_sends": {
+                  Row: {
+                    "cc_invoice_email": boolean,"client_id": string,"contact_ids": (string)[],"created_at": string,"error_name": string | null,"finished_at": string | null,"id": string,"invoice_id": string,"kind": string,"organisation_id": string,"recipients": number,"refused_by": string | null,"resend_message_id": string | null,"sent_by": string | null,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cc_invoice_email": boolean,"client_id": string,"contact_ids": (string)[],"created_at"?: string,"error_name"?: string | null,"finished_at"?: string | null,"id"?: string,"invoice_id": string,"kind": string,"organisation_id": string,"recipients": number,"refused_by"?: string | null,"resend_message_id"?: string | null,"sent_by"?: string | null,"status": string
+                  }
+                  Update: {
+                    "cc_invoice_email"?: boolean,"client_id"?: string,"contact_ids"?: (string)[],"created_at"?: string,"error_name"?: string | null,"finished_at"?: string | null,"id"?: string,"invoice_id"?: string,"kind"?: string,"organisation_id"?: string,"recipients"?: number,"refused_by"?: string | null,"resend_message_id"?: string | null,"sent_by"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invoice_sends_client_fkey"
+      columns: ["organisation_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "invoice_sends_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "invoice_sends_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
     }
                   ]
                 },"invoices": {
@@ -3153,6 +3211,9 @@ isOneToOne: false
 "choose_company_plan":
 { Args: { "p_expected_workers": number,"p_organisation_id": string,"p_plan": string }; Returns: undefined
                            },
+"claim_billing_email":
+{ Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_invoice_id": string,"p_kind": string,"p_organisation_id": string,"p_platform_cap": number }; Returns: Json
+                           },
 "claim_inbox_email":
 { Args: { "p_global_cap": number,"p_item_id": string,"p_org_cap": number }; Returns: boolean
                            },
@@ -3324,11 +3385,17 @@ isOneToOne: false
 "finish_bank_account_lookup":
 { Args: { "p_account_name"?: string,"p_id": string,"p_source"?: string,"p_status": Database["public"]['Enums']["bank_lookup_status"] }; Returns: boolean
                            },
+"finish_invoice_send":
+{ Args: { "p_error_name": string,"p_message_id": string,"p_organisation_id": string,"p_send_id": string,"p_status": string }; Returns: undefined
+                           },
 "ignore_statement_line":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
 "import_payroll_opening_balances":
 { Args: { "p_as_of_month": string,"p_organisation_id": string,"p_reason": string,"p_rows": Json,"p_tax_year": number }; Returns: number
+                           },
+"invoice_document_bank_at":
+{ Args: { "p_invoice_id": string,"p_organisation_id": string }; Returns: string
                            },
 "invoice_draft_inputs":
 { Args: { "p_contract_id": string,"p_invoice_id"?: string,"p_issue_date": string,"p_organisation_id": string,"p_period_from": string,"p_period_to": string }; Returns: Json
@@ -3421,6 +3488,9 @@ isOneToOne: false
                            },
 "onboarding_attempt_allowed":
 { Args: { "p_keys": (string)[] }; Returns: boolean
+                           },
+"open_invoice_document":
+{ Args: { "p_invoice_id": string,"p_organisation_id": string }; Returns: Json
                            },
 "open_payslip_document":
 { Args: { "p_organisation_id": string,"p_payslip_id": string }; Returns: Json
@@ -3553,6 +3623,9 @@ isOneToOne: false
                            },
 "record_crew_punch":
 { Args: { "p_accuracy_m": number,"p_client_batch_id": string,"p_client_event_ids": (string)[],"p_device_time": string,"p_elapsed_ms": number,"p_expected_actor_id": string,"p_expected_organisation_id": string,"p_has_photo": boolean,"p_kind": string,"p_latitude": number,"p_longitude": number,"p_sent_device_time": string,"p_site_id": string,"p_worker_ids": (string)[] }; Returns: Json
+                           },
+"record_invoice_document":
+{ Args: { "p_actor": string,"p_invoice_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
                            },
 "record_job":
 { Args: { "p_band": string,"p_contract_id": string,"p_description": string,"p_organisation_id": string,"p_quantity": number,"p_role": string,"p_site_id": string,"p_work_date": string,"p_worker_id"?: string }; Returns: Json

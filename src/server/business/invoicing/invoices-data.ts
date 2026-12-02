@@ -391,3 +391,100 @@ export async function loadInvoiceSummary(supabase: Client, organisationId: strin
     latestNumber: posted.find((r) => r.number !== null)?.number ?? null,
   };
 }
+
+// ---------------------------------------------------------------------------
+// The PDF and the sends (slice 6.3)
+// ---------------------------------------------------------------------------
+
+export interface InvoiceSendView {
+  id: string;
+  kind: "invoice" | "credit_note" | "receipt" | "reminder";
+  status: "pending" | "sent" | "failed" | "not_configured" | "refused_cap";
+  refusedBy: "company" | "client" | "invoice" | "platform" | null;
+  /** Contacts by role ("2 billing contacts"), never their addresses. */
+  to: string;
+  ccInvoiceEmail: boolean;
+  createdAt: string;
+}
+
+export interface InvoiceSending {
+  /** Whether the PDF is made. */
+  hasPdf: boolean;
+  /** Who a send would go to now: the client's billing contacts, else its ops contacts. */
+  recipients: { count: number; role: "billing" | "ops" } | null;
+  sends: InvoiceSendView[];
+}
+
+const sendRow = z.object({
+  id: z.uuid(),
+  kind: z.enum(["invoice", "credit_note", "receipt", "reminder"]),
+  status: z.enum(["pending", "sent", "failed", "not_configured", "refused_cap"]),
+  refused_by: z.enum(["company", "client", "invoice", "platform"]).nullable(),
+  contact_ids: z.array(z.uuid()),
+  cc_invoice_email: z.boolean(),
+  created_at: z.string(),
+});
+
+function rolesLabel(roles: string[]): string {
+  const counts = new Map<string, number>();
+  for (const role of roles) counts.set(role, (counts.get(role) ?? 0) + 1);
+  return [...counts.entries()]
+    .map(([role, n]) => `${n} ${role === "ops" ? "ops" : role} ${n === 1 ? "contact" : "contacts"}`)
+    .join(" and ");
+}
+
+/** A posted invoice's PDF state, its sends (newest first) and who a send would go to now. */
+export async function loadInvoiceSending(
+  supabase: Client,
+  organisationId: string,
+  invoice: Pick<InvoiceDetail, "id" | "clientId">,
+): Promise<InvoiceSending> {
+  const [doc, sends, contacts] = await Promise.all([
+    supabase
+      .from("invoice_documents")
+      .select("id")
+      .eq("organisation_id", organisationId)
+      .eq("invoice_id", invoice.id)
+      .limit(1),
+    supabase
+      .from("invoice_sends")
+      .select("id, kind, status, refused_by, contact_ids, cc_invoice_email, created_at")
+      .eq("organisation_id", organisationId)
+      .eq("invoice_id", invoice.id)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("client_contacts")
+      .select("id, role, status")
+      .eq("organisation_id", organisationId)
+      .eq("client_id", invoice.clientId),
+  ]);
+  if (doc.error) throw new DraftReadError(doc.error.code, doc.error.message);
+  if (sends.error) throw new DraftReadError(sends.error.code, sends.error.message);
+  if (contacts.error) throw new DraftReadError(contacts.error.code, contacts.error.message);
+  const roleOf = new Map((contacts.data ?? []).map((c) => [c.id, c.role]));
+  const active = (contacts.data ?? []).filter((c) => c.status === "active");
+  const billing = active.filter((c) => c.role === "billing").length;
+  const ops = active.filter((c) => c.role === "ops").length;
+  return {
+    hasPdf: (doc.data ?? []).length > 0,
+    recipients:
+      billing > 0
+        ? { count: Math.min(billing, 10), role: "billing" }
+        : ops > 0
+          ? { count: Math.min(ops, 10), role: "ops" }
+          : null,
+    sends: (sends.data ?? []).map((raw) => {
+      const r = sendRow.parse(raw);
+      return {
+        id: r.id,
+        kind: r.kind,
+        status: r.status,
+        refusedBy: r.refused_by,
+        to: rolesLabel(r.contact_ids.map((id) => roleOf.get(id) ?? "client")),
+        ccInvoiceEmail: r.cc_invoice_email,
+        createdAt: r.created_at,
+      };
+    }),
+  };
+}

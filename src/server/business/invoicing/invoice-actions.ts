@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import type { CapabilityPreview } from "@/server/capabilities/types";
@@ -9,6 +10,16 @@ import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 import type { z } from "zod";
+
+import { makeInvoiceDocumentQuietly, type InvoiceLink } from "./invoice-documents";
+import {
+  downloadInvoicePdfSpec,
+  makeInvoicePdfSpec,
+  postAndSendSpec,
+  previewPostAndSend,
+  previewSendInvoice,
+  sendInvoiceSpec,
+} from "./invoice-sends";
 
 import {
   addManualLineSpec,
@@ -161,7 +172,89 @@ export async function postInvoiceAction(
 ): Promise<InvoiceFormState> {
   const { state, result } = await twoStep(formData, postInvoiceSpec, previewPostInvoice);
   if (!result) return state;
+  // The PDF is made once the posting has committed (slice 6.3); "Make the PDF" if it fails.
+  after(() =>
+    makeInvoiceDocumentQuietly(result.organisationId, result.invoiceId, result.actorId),
+  );
   revalidatePath("/app/invoices");
   revalidatePath("/app/unbilled");
   redirect(`/app/invoices/${result.invoiceId}?posted=${encodeURIComponent(result.number)}`);
+}
+
+/**
+ * "Send to Coastline (2 billing contacts)": preview the recipients and amount, then send the
+ * email with the PDF attached. Owner or Finance. Over a cap: "Daily email limit reached".
+ */
+export async function sendInvoiceAction(
+  _prev: InvoiceFormState,
+  formData: FormData,
+): Promise<InvoiceFormState> {
+  const { state, result } = await twoStep(formData, sendInvoiceSpec, previewSendInvoice);
+  if (!result) return state;
+  revalidatePath(`/app/invoices/${result.invoiceId}`);
+  return {
+    ok: true,
+    status: 200,
+    message:
+      result.status === "sent"
+        ? `Sent to ${result.recipients} ${result.recipients === 1 ? "address" : "addresses"}.`
+        : "Email isn't set up here, so nothing went out. The attempt is listed below.",
+  };
+}
+
+/** "Post and send": one preview, then post, make the PDF and send it. Owner or Finance. */
+export async function postAndSendAction(
+  _prev: InvoiceFormState,
+  formData: FormData,
+): Promise<InvoiceFormState> {
+  const { state, result } = await twoStep(formData, postAndSendSpec, previewPostAndSend);
+  if (!result) return state;
+  revalidatePath("/app/invoices");
+  revalidatePath("/app/unbilled");
+  const sent =
+    result.send.status === "sent" ? "sent" : result.send.status === "refused" ? "refused" : "off";
+  redirect(
+    `/app/invoices/${result.invoiceId}?posted=${encodeURIComponent(result.number)}&sent=${sent}`,
+  );
+}
+
+/** "Make the PDF", when making it after posting failed. Owner or Finance. */
+export async function makeInvoicePdfAction(
+  _prev: InvoiceFormState,
+  formData: FormData,
+): Promise<InvoiceFormState> {
+  try {
+    const result = await mutate(makeInvoicePdfSpec, formFields(formData));
+    revalidatePath(`/app/invoices/${result.invoiceId}`);
+    return { ok: true, status: 200, message: result.made ? "PDF made" : "The PDF is ready" };
+  } catch (error) {
+    return refusal(error);
+  }
+}
+
+export type InvoiceLinkState = { ok: true; url: string } | { ok: false; message: string };
+
+const LINK_MESSAGES: Record<Exclude<InvoiceLink, { ok: true }>["reason"], string> = {
+  not_found: "That invoice wasn't found. Reload the page.",
+  not_ready: "The PDF isn't ready yet. Try again in a minute.",
+  forbidden: "Your role can't download invoice PDFs.",
+};
+
+/** "Download PDF" on a posted invoice (owner, Finance, operations manager): a 60-second link. */
+export async function downloadInvoicePdfAction(input: unknown): Promise<InvoiceLinkState> {
+  try {
+    const link = await mutate(downloadInvoicePdfSpec, input);
+    return link.ok ? link : { ok: false, message: LINK_MESSAGES[link.reason] };
+  } catch (error) {
+    if (error instanceof MutationError) {
+      if (error.code === "unauthenticated") redirect(SIGN_IN_PATH);
+      if (error.code === "forbidden") return { ok: false, message: LINK_MESSAGES.forbidden };
+      if (error.code === "invalid") return { ok: false, message: LINK_MESSAGES.not_found };
+    }
+    console.error(
+      "invoice.pdf_download_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+    return { ok: false, message: "The PDF didn't open. Try again in a minute." };
+  }
 }
