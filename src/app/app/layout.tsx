@@ -32,7 +32,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
           {children}
         </main>
       </div>
-      {/* Lira's floating button (bottom-left) and panel, for managers while Lira is offered. */}
+      {/* Lira's floating button (bottom-left until dragged) and panel, for managers while Lira is offered. */}
       <LiraSlot />
     </div>
   );
