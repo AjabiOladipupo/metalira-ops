@@ -1537,12 +1537,12 @@ begin
     end loop;
 
     -- The amount follows from the sources and the rate, rounded once (pricing.ts).
-    if v_kind <> 'manual' and v_amount <> case
+    if v_kind <> 'manual' and v_amount <> (case
       when v_kind = 'fixed' then v_amount
       when v_kind = 'overtime' or v_unit = 'hour' then private.billing_div_half_up(v_minutes::numeric * v_rate, 60)
       when v_unit = 'job' then v_jobs * v_rate
       else v_count::bigint * v_rate
-    end then
+    end) then
       raise exception 'A line''s amount doesn''t follow from its Work Units and rate.' using errcode = 'MLIN7';
     end if;
     if v_kind = 'fixed' and v_count <> 1 then
@@ -2059,7 +2059,6 @@ begin
   if private.invoice_vat_treatment(p_organisation_id, v_inv.contract_id, p_issue_date)
       is distinct from v_inv.vat_treatment
     or v_vat_bps is distinct from v_inv.vat_rate_bps
-    or v_vat_id is distinct from v_inv.vat_rate_id
     or v_client.deducts_wht <> v_inv.client_deducts_wht
     or v_client.withholds_vat <> v_inv.client_withholds_vat
     or (v_inv.vat_treatment in ('exempt', 'zero_rated')
@@ -2112,6 +2111,8 @@ begin
       terms_days = v_terms,
       due_date = p_issue_date + v_terms,
       organisation_bank_account_id = v_bank,
+      -- The version in force on the issue date (the rate is the draft's, checked above).
+      vat_rate_id = v_vat_id,
       supplier_legal_name = coalesce(v_org.legal_name, v_org.name),
       supplier_trading_name = v_org.trading_name,
       supplier_rc_number = v_org.rc_number,

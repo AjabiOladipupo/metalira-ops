@@ -21,6 +21,7 @@ export type NavIcon =
   | "clients"
   | "projects"
   | "unbilled"
+  | "invoices"
   | "collections"
   | "revenue"
   | "settings";
@@ -170,6 +171,14 @@ export const NAV: NavGroup[] = [
         icon: "unbilled",
         description: "Approved work that is not on an invoice yet.",
         empty: "No unbilled work.",
+      },
+      {
+        label: "Invoices",
+        href: "/app/invoices",
+        roles: ["owner", "admin", "finance", "ops_manager"],
+        icon: "invoices",
+        description: "Draft invoices from unbilled work, check them and post them.",
+        empty: "No invoices yet.",
       },
       {
         label: "Collections",
