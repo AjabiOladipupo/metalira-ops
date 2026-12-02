@@ -68,26 +68,28 @@ const reasonText = z
   );
 
 const requiredReason = reasonText.pipe(z.string().min(1, "Say why"));
-const optionalReason = z
-  .union([reasonText, z.undefined()])
-  .transform((v) => (v && v.length > 0 ? v : null));
+const optionalReason = z.optional(reasonText).transform((v) => (v && v.length > 0 ? v : null));
 
 const optionalUuid = z
-  .union([z.uuid(reload), z.literal(""), z.undefined()])
+  .union([z.uuid(reload), z.literal("")])
+  .optional()
   .transform((v) => (v ? v : null));
 
 /** Naira typed by a person (or filled in from a proposal): "417,780.00"; empty is ₦0. */
-const naira = z.union([z.string(), z.undefined()]).transform((v, ctx): Kobo => {
-  if (v === undefined || v.trim() === "") return 0n;
-  try {
-    const k = parseNairaToKobo(v);
-    if (k >= 0n && k <= 100_000_000_000_000n) return k;
-  } catch {
-    // fall through
-  }
-  ctx.addIssue({ code: "custom", message: "Enter an amount in naira, ₦0 or more." });
-  return z.NEVER;
-});
+const naira = z
+  .string()
+  .optional()
+  .transform((v, ctx): Kobo => {
+    if (v === undefined || v.trim() === "") return 0n;
+    try {
+      const k = parseNairaToKobo(v);
+      if (k >= 0n && k <= 100_000_000_000_000n) return k;
+    } catch {
+      // fall through
+    }
+    ctx.addIssue({ code: "custom", message: "Enter an amount in naira, ₦0 or more." });
+    return z.NEVER;
+  });
 
 // Up to MAX_ALLOCATION_ROWS invoice rows, spelled out so the schema's type stays plain.
 const rowShape = {

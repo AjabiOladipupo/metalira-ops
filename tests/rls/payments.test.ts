@@ -561,10 +561,10 @@ describe("review follow-ups", () => {
     // applied); a second open invoice with the same balance would make the amount ambiguous, and
     // "INV 0412 0413" names two invoices.
     const { importId: imp, result } = await importAndMatch(
-      statementCsv([{ narration: "COASTLINE INV 0412 0413", creditKobo: 63_231_250n }]),
+      statementCsv([{ narration: "TRF INV 0412 0413 FROM CL", creditKobo: 63_231_250n }]),
     );
     expect(result.confirmed).toBe(0);
-    const line = await lineByNarration("COASTLINE INV 0412 0413", imp);
+    const line = await lineByNarration("TRF INV 0412 0413 FROM CL", imp);
     expect(line.status).toBe("new");
     expect((await latestProposal(line.id))?.level).not.toBe("exact");
   });
