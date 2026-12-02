@@ -957,6 +957,68 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"payout_item_matches": {
+                  Row: {
+                    "actor_id": string | null,"amount_kobo": number,"basis": string,"batch_id": string | null,"confirmation": string,"created_at": string,"currency": string,"entry": string,"group_id": string,"id": string,"organisation_id": string,"payout_item_id": string | null,"payout_supplement_item_id": string | null,"reason": string,"reverses_id": string | null,"rule_version": string | null,"run_id": string,"statement_line_id": string | null,"supplement_id": string | null,"value_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"amount_kobo": number,"basis": string,"batch_id"?: string | null,"confirmation": string,"created_at"?: string,"currency"?: string,"entry": string,"group_id": string,"id"?: string,"organisation_id": string,"payout_item_id"?: string | null,"payout_supplement_item_id"?: string | null,"reason": string,"reverses_id"?: string | null,"rule_version"?: string | null,"run_id": string,"statement_line_id"?: string | null,"supplement_id"?: string | null,"value_date": string
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"amount_kobo"?: number,"basis"?: string,"batch_id"?: string | null,"confirmation"?: string,"created_at"?: string,"currency"?: string,"entry"?: string,"group_id"?: string,"id"?: string,"organisation_id"?: string,"payout_item_id"?: string | null,"payout_supplement_item_id"?: string | null,"reason"?: string,"reverses_id"?: string | null,"rule_version"?: string | null,"run_id"?: string,"statement_line_id"?: string | null,"supplement_id"?: string | null,"value_date"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payout_item_matches_batch_fkey"
+      columns: ["organisation_id","batch_id"]
+isOneToOne: false
+      referencedRelation: "payout_batches"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "payout_item_matches_item_fkey"
+      columns: ["organisation_id","payout_item_id"]
+isOneToOne: false
+      referencedRelation: "payout_items"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "payout_item_matches_line_fkey"
+      columns: ["organisation_id","statement_line_id"]
+isOneToOne: false
+      referencedRelation: "bank_statement_lines"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "payout_item_matches_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payout_item_matches_reverses_fkey"
+      columns: ["organisation_id","reverses_id"]
+isOneToOne: false
+      referencedRelation: "payout_item_matches"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "payout_item_matches_run_fkey"
+      columns: ["organisation_id","run_id"]
+isOneToOne: false
+      referencedRelation: "payroll_runs"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "payout_item_matches_supplement_fkey"
+      columns: ["organisation_id","supplement_id"]
+isOneToOne: false
+      referencedRelation: "payout_supplements"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "payout_item_matches_supplement_item_fkey"
+      columns: ["organisation_id","payout_supplement_item_id"]
+isOneToOne: false
+      referencedRelation: "payout_supplement_items"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"payout_items": {
                   Row: {
                     "account_name": string | null,"amount_kobo": number,"bank_account_last4": string | null,"bank_code": string | null,"bank_detail_change_id": string | null,"bank_name": string | null,"batch_id": string,"created_at": string,"currency": string,"id": string,"left_out_reason": string | null,"organisation_id": string,"payslip_id": string,"position": number,"run_id": string,"status": string,"worker_id": string
@@ -2877,6 +2939,9 @@ isOneToOne: false
               "assignment_id": string,"board_at": string,"by_supervisor": boolean,"ends_at": string,"first_in_at": string,"last_punch_at": string,"last_punch_kind": string,"late_grace_minutes": number,"late_minutes": number,"no_show_after_minutes": number,"phone": string,"phone_last4": string,"post_id": string,"post_name": string,"published": boolean,"punch_flags": (string)[],"shift_date": string,"site_id": string,"site_last_sync_at": string,"site_late_syncs": number,"site_name": string,"staff_id": string,"starts_at": string,"status": string,"time_zone": string,"worker_id": string,"worker_name": string
             }[]
                            },
+"auto_match_payout_debits":
+{ Args: { "p_import_id": string,"p_organisation_id": string }; Returns: Json
+                           },
 "begin_bank_account_lookup":
 { Args: { "p_bank_account_digest": string,"p_bank_account_last4": string,"p_bank_code": string,"p_client_ip"?: string,"p_organisation_id": string,"p_purpose": Database["public"]['Enums']["bank_lookup_purpose"],"p_user_id": string,"p_worker_id": string }; Returns: string
                            },
@@ -2984,6 +3049,9 @@ isOneToOne: false
                            },
 "confirm_contract_document":
 { Args: { "p_actor": string,"p_document_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: undefined
+                           },
+"confirm_payout_match":
+{ Args: { "p_basis": string,"p_line_id": string,"p_organisation_id": string,"p_reason": string,"p_target_id": string }; Returns: string
                            },
 "confirm_payout_supplement":
 { Args: { "p_file_sha256": string,"p_organisation_id": string,"p_supplement_id": string }; Returns: string
@@ -3142,6 +3210,9 @@ isOneToOne: false
 "make_payout_supplement":
 { Args: { "p_bank_format": string,"p_file_bytes": number,"p_file_sha256": string,"p_items": Json,"p_not_uploaded"?: boolean,"p_organisation_id": string,"p_run_id": string,"p_supplement_id": string,"p_void_reason"?: string }; Returns: Json
                            },
+"mark_paid_outside_file":
+{ Args: { "p_item_id": string,"p_line_id"?: string,"p_organisation_id": string,"p_paid_on"?: string,"p_reason": string }; Returns: string
+                           },
 "membership_invite_lookup":
 { Args: { "p_token": string }; Returns: {
               "email": string,"expires_at": string,"invite_id": string,"invited_at": string,"inviter_name": string,"organisation_id": string,"organisation_name": string,"role": Database["public"]['Enums']["membership_role"],"state": string
@@ -3221,6 +3292,11 @@ isOneToOne: false
 "payout_file_downloads":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: {
               "actor_id": string,"batch_id": string,"downloaded_at": string
+            }[]
+                           },
+"payout_match_candidates":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "amount_kobo": string,"basis": string,"file_id": string,"item_count": number,"made_on": string,"off_cycle": boolean,"period_end": string,"run_id": string,"staff_id": string,"target_id": string,"worker_name": string
             }[]
                            },
 "payout_plan":
@@ -3418,6 +3494,9 @@ isOneToOne: false
                            },
 "return_payroll_run":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: string
+                           },
+"reverse_payout_match":
+{ Args: { "p_group_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
 "reverse_payroll_run":
 { Args: { "p_not_uploaded"?: boolean,"p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: string
