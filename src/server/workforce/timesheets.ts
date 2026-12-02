@@ -35,6 +35,9 @@ export const TIMESHEET_READERS: readonly ManagerRole[] = [
 export const TIMESHEET_CORRECTORS: readonly ManagerRole[] = [
   "owner",
   "admin",
+  // Slice U.5: hr and finance correct their reportees' days only.
+  "hr",
+  "finance",
   "ops_manager",
   "line_manager",
 ];

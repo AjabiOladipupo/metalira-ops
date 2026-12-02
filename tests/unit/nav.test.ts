@@ -91,6 +91,8 @@ describe("nav by role", () => {
       "Live attendance",
       "Timesheets",
       "People",
+      // Slice U.5: any manager role may be named a line manager, so every one has My team.
+      "My team",
       "Leave",
       "Payroll run",
       "Settings",
@@ -98,6 +100,7 @@ describe("nav by role", () => {
     expect(labels("finance")).toEqual([
       "Home",
       "Timesheets",
+      "My team",
       "Payroll run",
       "Clients",
       "Unbilled work",
@@ -111,6 +114,7 @@ describe("nav by role", () => {
       "Live attendance",
       "Timesheets",
       "People",
+      "My team",
       "Leave",
       "Clients",
       "Projects",

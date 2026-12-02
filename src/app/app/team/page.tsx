@@ -294,7 +294,9 @@ function QueriesTab({
 async function TeamPage({ searchParams }: { searchParams: PageProps<"/app/team">["searchParams"] }) {
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const now = new Date();
-  const board = await loadTeamBoard(ctx.supabase, ctx.organisationId, now);
+  const board = await loadTeamBoard(ctx.supabase, ctx.organisationId, now, {
+    userId: ctx.userId,
+  });
   const raw = first(query.tab);
   const tab: Tab = raw === "leave" || raw === "queries" ? raw : "people";
   const assignId = first(query.assign);

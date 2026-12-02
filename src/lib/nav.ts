@@ -112,9 +112,9 @@ export const NAV: NavGroup[] = [
         label: "My team",
         module: "people",
         href: "/app/team",
-        // Slice 4.7: only line managers have reportees (public.my_reportees); hr and ops_manager
-        // would see an empty page. Owner and admin keep every item, as always.
-        roles: ["owner", "admin", "line_manager"],
+        // Slice U.5: any manager role may be named a worker's line manager, so every manager
+        // role has My team (public.my_reportees); someone with no reportees sees an empty page.
+        roles: MANAGERS,
         icon: "team",
         description: "The workers who report to you.",
         empty: "No one reports to you yet.",

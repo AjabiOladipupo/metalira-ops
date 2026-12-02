@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { EmploymentType } from "@/lib/people";
-import type { ManagerRole } from "@/lib/roles";
+import { MANAGER_ROLES, type ManagerRole } from "@/lib/roles";
 import type { Database } from "@/types/db";
 
 /**
@@ -15,8 +15,11 @@ import type { Database } from "@/types/db";
 
 type Client = SupabaseClient<Database>;
 
-/** Who may read their team: line managers (anyone else simply has no reportees). */
-export const TEAM_READERS = ["line_manager"] as const satisfies readonly ManagerRole[];
+/**
+ * Who may read their team: any manager role, since any of them may be named a worker's line
+ * manager (slice U.5). Someone with no reportees simply gets none.
+ */
+export const TEAM_READERS = MANAGER_ROLES satisfies readonly ManagerRole[];
 
 export type WorkerStatus = Database["public"]["Enums"]["worker_status"];
 

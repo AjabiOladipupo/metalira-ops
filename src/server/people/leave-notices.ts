@@ -91,34 +91,36 @@ async function recipients(
   organisationId: string,
   facts: RequestFacts,
   step: "line_manager" | "hr",
-): Promise<string[]> {
+): Promise<{ users: string[]; named: boolean }> {
   const { data, error } = await admin
     .from("memberships")
     .select("id, user_id, role, worker_id")
     .eq("organisation_id", organisationId)
-    .in("role", ["owner", "admin", "hr", "ops_manager", "line_manager"]);
+    .in("role", ["owner", "admin", "hr", "finance", "ops_manager", "line_manager"]);
   if (error) throw new Error(`Could not read managers (${error.code})`);
   const members = (data ?? []).filter((m) => m.worker_id !== facts.workerId);
   const byRole = (...roles: string[]) =>
     members.filter((m) => roles.includes(m.role)).map((m) => m.user_id);
   let users: string[];
+  let named = false;
   if (step === "line_manager") {
     const managers = members
+      // Any manager role named as the line manager (slice U.5), as the database decides step 1.
       .filter(
         (m) =>
-          m.role === "line_manager" &&
           (m.id === facts.lineManagerMembershipId ||
             (m.worker_id !== null && m.worker_id === facts.lineManagerWorkerId)),
       )
       .map((m) => m.user_id);
+    named = managers.length > 0;
     // No line manager: an owner, admin or ops_manager decides step 1 (decision 6).
-    users = managers.length > 0 ? managers : byRole("ops_manager");
+    users = named ? managers : byRole("ops_manager");
     if (users.length === 0) users = byRole("admin", "owner");
   } else {
     users = byRole("hr");
     if (users.length === 0) users = byRole("admin", "owner");
   }
-  return [...new Set(users)].slice(0, MAX_RECIPIENTS);
+  return { users: [...new Set(users)].slice(0, MAX_RECIPIENTS), named };
 }
 
 /**
@@ -194,7 +196,8 @@ export async function notifyLeaveDeciders(
     }
 
     const addresses: string[] = [];
-    for (const userId of await recipients(admin, organisationId, facts, step)) {
+    const deciders = await recipients(admin, organisationId, facts, step);
+    for (const userId of deciders.users) {
       const { data: user } = await admin.auth.admin.getUserById(userId);
       const to = user.user?.email;
       if (to && user.user?.email_confirmed_at && z.email().safeParse(to).success) addresses.push(to);
@@ -227,7 +230,11 @@ export async function notifyLeaveDeciders(
             workerName,
             leaveTypeName: emailDisplayName(facts.leaveTypeName),
             summary,
-            openUrl: `${appUrl}/app/leave/${facts.id}`,
+            // A named line manager of any role decides from My team (slice U.5: finance has no
+            // Leave pages); the fallback deciders and HR open the request itself.
+            openUrl: deciders.named
+              ? `${appUrl}/app/team?tab=leave`
+              : `${appUrl}/app/leave/${facts.id}`,
             appUrl,
           }),
           tags: [{ name: "type", value: `leave_${step}` }],
