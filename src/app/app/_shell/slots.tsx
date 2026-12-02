@@ -7,6 +7,7 @@ import { OrgSwitcherSkeleton } from "@/components/shell/top-bar";
 import { SwitchedOffPage } from "@/components/shell/switched-off-page";
 import { UserMenu, UserMenuFallback } from "@/components/shell/user-menu";
 import { planName } from "@/lib/company";
+import { liraButtonStatus } from "@/lib/lira";
 import { moduleForHref, navForRole } from "@/lib/nav";
 import { ROLE_LABELS } from "@/lib/roles";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
@@ -100,14 +101,19 @@ export function UserMenuSlot() {
 
 async function LiraSlotInner() {
   const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
-  const role = session?.active?.role;
-  if (!role || !company) return null;
-  // Off for the company: only the owner sees the button, which says how to turn it on.
-  if (!company.liraEnabled) return role === "owner" ? <LiraPanel status="off" /> : null;
-  return <LiraPanel status={liraConnected() ? "ready" : "not_connected"} />;
+  const status = liraButtonStatus({
+    role: session?.active?.role,
+    hasCompany: company !== null,
+    liraEnabled: company?.liraEnabled ?? false,
+    connected: liraConnected(),
+  });
+  return status ? <LiraPanel status={status} /> : null;
 }
 
-/** The "Ask Lira" button and panel (docs/LIRA_STAGE_1.md), for managers of the active company. */
+/**
+ * The floating "Ask Lira" button and its panel (docs/LIRA_STAGE_1.md), for managers of the active
+ * company. Rendered by the /app layout only, so the worker app and public pages never show it.
+ */
 export function LiraSlot() {
   return (
     <Suspense fallback={null}>

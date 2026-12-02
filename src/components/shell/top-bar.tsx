@@ -26,14 +26,11 @@ export function TopBar({
   orgSwitcher,
   userMenu,
   planCard,
-  lira,
 }: {
   menuNav: React.ReactNode;
   orgSwitcher: React.ReactNode;
   userMenu: React.ReactNode;
   planCard: React.ReactNode;
-  /** The "Ask Lira" button (docs/LIRA_STAGE_1.md); renders nothing when Lira isn't offered. */
-  lira?: React.ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -94,7 +91,6 @@ export function TopBar({
       </label>
 
       <div className="ml-auto flex shrink-0 items-center gap-3 md:ml-0">
-        {lira}
         <ThemeButton className="-mx-1.5" />
         <Button variant="outline" size="icon" aria-label="Notifications">
           <Bell strokeWidth={1.75} className="size-[18px]" />
