@@ -1,5 +1,4 @@
 import { runContractDocumentSweep } from "@/server/business/contract-document-sweep";
-import { retryReceipts } from "@/server/business/collections/receipts";
 import { runStatementUploadSweep } from "@/server/business/collections/statement-sweep";
 import { runPayrollFileSweep } from "@/server/payroll/payout-sweep";
 import { runReceiptSweep } from "@/server/payroll/receipt-sweep";
@@ -53,20 +52,12 @@ export async function GET(request: Request) {
       error instanceof Error ? error.name : "unknown error",
     );
   }
-  // Slice 6.6: client receipts whose PDF or email didn't go when the payment was confirmed (an
-  // email over yesterday's cap goes today). Slice 6.8 may move this to /api/cron/billing.
-  let clientReceiptsDelivered: number | null = null;
-  try {
-    clientReceiptsDelivered = (await retryReceipts()).delivered;
-  } catch (error) {
-    console.error("receipt.retry_failed:", error instanceof Error ? error.name : "unknown error");
-  }
+  // Client receipts are retried by /api/cron/billing (slice 6.8 moved 6.6's step there).
   return Response.json({
     ...result,
     receiptUploadsDeleted: receipts.deleted,
     bankFilesDeleted,
     proofUploadsDeleted,
     statementUploadsDeleted,
-    clientReceiptsDelivered,
   });
 }

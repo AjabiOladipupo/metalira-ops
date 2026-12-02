@@ -62,4 +62,6 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "payout_matches.summary": { href: "/app/collections/money-out", label: "Money out" },
   "payments.summary": { href: "/app/collections", label: "Collections" },
   "credit_notes.summary": { href: "/app/collections/wht", label: "WHT credit notes" },
+  // 6.8: ageing by client (owner, admin and finance read Collections).
+  "ageing.summary": { href: "/app/collections/ageing", label: "Ageing" },
 };

@@ -35,6 +35,17 @@ import {
   type InvoiceSendView,
 } from "@/server/business/invoicing/invoices-data";
 import { getPageSession } from "@/server/identity/session";
+import {
+  loadInvoiceReminders,
+  loadReminderPauses,
+  reminderStatusText,
+  type InvoiceReminder,
+} from "@/server/business/collections/ageing-data";
+import { AGEING_READERS, REMINDER_PAUSERS } from "@/server/business/collections/reminders";
+import {
+  PauseRemindersForm,
+  ResumeRemindersForm,
+} from "../../collections/_components/reminder-forms";
 
 import { ReceiptList } from "../../collections/_components/receipt-list";
 import { RouteGate } from "../../_shell/slots";
@@ -141,6 +152,29 @@ async function InvoicePage({
       sending = await loadInvoiceSending(supabase, organisationId, invoice);
     } catch {
       sending = null;
+    }
+  }
+
+  // Reminders (slice 6.8): the reminders that named this invoice and whether it is paused.
+  let reminders: InvoiceReminder[] = [];
+  let invoicePaused: { paused: boolean; reason: string | null } = { paused: false, reason: null };
+  let clientPaused = false;
+  const readsPauses = (AGEING_READERS as readonly string[]).includes(role);
+  const canPause = (REMINDER_PAUSERS as readonly string[]).includes(role);
+  if (isPosted) {
+    try {
+      const [list, pauses] = await Promise.all([
+        loadInvoiceReminders(supabase, organisationId, invoice.id),
+        loadReminderPauses(supabase, organisationId, {
+          clientId: invoice.clientId,
+          readable: readsPauses,
+        }),
+      ]);
+      reminders = list;
+      invoicePaused = pauses.invoice(invoice.id);
+      clientPaused = pauses.client(invoice.clientId).paused;
+    } catch {
+      reminders = [];
     }
   }
 
@@ -757,6 +791,70 @@ async function InvoicePage({
           today={today}
           hasContact={Boolean(sending?.recipients)}
         />
+      ) : null}
+
+      {isPosted && (reminders.length > 0 || readsPauses) ? (
+        <section
+          aria-labelledby="reminders-heading"
+          className="flex flex-col gap-2"
+          data-testid="invoice-reminders"
+        >
+          <h2 id="reminders-heading" className="m-0 type-h3">
+            Reminders
+          </h2>
+          {readsPauses ? (
+            <p className="m-0 text-[13px] text-fg-muted" data-testid="invoice-reminders-state">
+              {clientPaused
+                ? `Paused for ${invoice.clientName}: no reminder goes until they are resumed on the client's Invoices tab.`
+                : invoicePaused.paused
+                  ? `Paused for this invoice${invoicePaused.reason ? `: ${invoicePaused.reason}` : ""}.`
+                  : (invoice.balance?.outstandingKobo ?? 0n) > 0n
+                    ? "On: the daily job emails the billing contacts when this invoice falls due, at most 6 times."
+                    : "Nothing is owed, so no reminder goes."}
+            </p>
+          ) : null}
+          {reminders.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]">
+              {reminders.map((r) => (
+                <li
+                  key={r.sendId}
+                  data-testid="invoice-reminder"
+                  className="flex flex-wrap gap-x-2"
+                >
+                  <span className="font-medium">{reminderStatusText(r)}</span>
+                  <span className="text-fg-muted">
+                    Reminder for {formatNaira(r.outstandingKobo)} to {r.contacts}{" "}
+                    {r.contacts === 1 ? "contact" : "contacts"} · {formatDateTime(r.at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {canPause &&
+          !clientPaused &&
+          (invoicePaused.paused || (invoice.balance?.outstandingKobo ?? 0n) > 0n) ? (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium text-signal">
+                {invoicePaused.paused ? "Resume reminders" : "Pause reminders for this invoice"}
+              </summary>
+              <div className="mt-2">
+                {invoicePaused.paused ? (
+                  <ResumeRemindersForm
+                    clientId={invoice.clientId}
+                    invoiceId={invoice.id}
+                    label="Resume reminders"
+                  />
+                ) : (
+                  <PauseRemindersForm
+                    clientId={invoice.clientId}
+                    invoiceId={invoice.id}
+                    label="Pause reminders"
+                  />
+                )}
+              </div>
+            </details>
+          ) : null}
+        </section>
       ) : null}
 
       {receipts.length > 0 ? (

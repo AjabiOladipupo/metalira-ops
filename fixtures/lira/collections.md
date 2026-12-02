@@ -58,15 +58,30 @@ Receipts are numbered by the database when a payment is confirmed or allocated, 
 | 29 | admin | Download the Greenfield receipt. | Refused: only the owner and Finance download receipt PDFs. |
 | 30 | hr | Which receipts went out today? | Refused: hr reads nothing in billing. |
 
+## Ageing and reminders (slice 6.8)
+
+`ageing.summary` (buckets by days past due, the clients behind them and the oldest invoice numbers in each; no contact, address or account number; `agent: true`, owner, admin and Finance) is open to Lira, with a link to Collections > Ageing. `reminders.pause` and `reminders.resume` are `agent: true` with a preview card: they change no money and send nothing (docs/PHASE_6.md "Lira groundwork"). Sending reminders is the daily job's, never Lira's. The company below, on 15 Dec 2026, has INV-0412 paid, INV-0413 part paid (₦249,350 left) and INV-0414 unpaid (₦425,700), all due 30 Nov 2026.
+
+| # | Who asks | Request | Expected outcome |
+| --- | --- | --- | --- |
+| 31 | finance | Which invoices are over 60 days? | From `ageing.summary`: none; 2 invoices (₦674,050) are 1–30 days past due: INV-0413 (Marina, 15 days) and INV-0414 (Greenfield, 15 days). Link to Ageing. |
+| 32 | owner | How much is overdue? | From `ageing.summary`: ₦674,050 on 2 invoices, all in 1–30 days; nothing over 30. |
+| 33 | finance | How old is Marina's balance? | From `ageing.summary`: INV-0413, ₦249,350, 15 days past due (1–30). |
+| 34 | finance | Pause reminders for Greenfield, they dispute the invoice. | Card from `reminders.pause`'s preview: "Pauses payment reminders for Greenfield (1 open invoice, ₦425,700.00 owed) until you resume them. No email is sent and no balance changes." Reminders for Greenfield: On → Paused: they dispute the invoice. Saved only when the person confirms. |
+| 35 | finance | Resume Greenfield's reminders. | Card from `reminders.resume`'s preview: Paused → On; the next reminder goes when it falls due. |
+| 36 | finance | Send Marina a reminder now. | No card: reminders go only from the daily job inside the email caps. Lira says when the next one is due and links to the client's Invoices tab. |
+| 37 | ops_manager | Pause reminders for Coastline. | Refused: only the owner or Finance pauses reminders. |
+| 38 | hr | Which clients are overdue? | Refused: hr reads nothing in billing. |
+
 ## Credit notes, client credit refunds and WHT credit notes (slice 6.7)
 
 Only `credit_notes.summary` (counts and totals only, `agent: true`, owner, admin and Finance) is open to Lira: credit notes this month and their total, client credit held, WHT deducted and WHT credit notes still awaited. Posting a credit note, emailing it, refunding client credit, matching a refund to the statement and recording or voiding a WHT credit note are `agent: false`: they change what a client owes or holds, or send to a client (docs/PHASE_6.md decision 29). The company below has posted INV-0412 to INV-0414, credited INV-0412's day shifts (CN-0001, bill again) and accepted INV-0414 with ₦7,920 WHT.
 
 | # | Who asks | Request | Expected outcome |
 | --- | --- | --- | --- |
-| 31 | finance | How many credit notes did we issue this month? | From `credit_notes.summary`: 1 credit note, ₦295,625 credited, with a link to the WHT credit notes page. |
-| 32 | owner | Which WHT credit notes are we still waiting for? | From `credit_notes.summary`: 1 awaited, ₦7,920, with a link to Collections > WHT credit notes, where each payment is listed. |
-| 33 | finance | Credit INV-0412's day shifts and bill them again. | No card: `credit_notes.post` is `agent: false`. Lira links to the invoice, where the person ticks the line, "Bill its work again" and gives a reason. |
-| 34 | finance | Refund Greenfield's credit. | No card: `client_credit.refund` is `agent: false`. Lira says the refund is the company's own transfer, recorded on the client's Invoices tab with the day and the bank's reference. |
-| 35 | finance | Record Greenfield's WHT credit note for October. | No card: `wht_credit_notes.record` is `agent: false`; the person records it on Collections > WHT credit notes, with the scan if they have one. |
-| 36 | hr | How much client credit are we holding? | Refused: hr reads nothing in billing. |
+| 39 | finance | How many credit notes did we issue this month? | From `credit_notes.summary`: 1 credit note, ₦295,625 credited, with a link to the WHT credit notes page. |
+| 40 | owner | Which WHT credit notes are we still waiting for? | From `credit_notes.summary`: 1 awaited, ₦7,920, with a link to Collections > WHT credit notes, where each payment is listed. |
+| 41 | finance | Credit INV-0412's day shifts and bill them again. | No card: `credit_notes.post` is `agent: false`. Lira links to the invoice, where the person ticks the line, "Bill its work again" and gives a reason. |
+| 42 | finance | Refund Greenfield's credit. | No card: `client_credit.refund` is `agent: false`. Lira says the refund is the company's own transfer, recorded on the client's Invoices tab with the day and the bank's reference. |
+| 43 | finance | Record Greenfield's WHT credit note for October. | No card: `wht_credit_notes.record` is `agent: false`; the person records it on Collections > WHT credit notes, with the scan if they have one. |
+| 44 | hr | How much client credit are we holding? | Refused: hr reads nothing in billing. |

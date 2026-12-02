@@ -22,6 +22,8 @@ export async function seedPostedGoldenInvoices(
   orgId: string,
   seed: GoldenUnbilled,
   ownerId: string,
+  /** Slice 6.8: the issue date (due 30 days later); today in the company's zone by default. */
+  issueDate?: string,
 ): Promise<Record<412 | 413 | 414, string>> {
   const db = await pgClient();
   try {
@@ -61,12 +63,13 @@ export async function seedPostedGoldenInvoices(
       await db.query(
         `update public.invoices
          set lifecycle = 'posted', number = $3, number_value = $4,
-           issue_date = private.org_today($2), due_date = private.org_today($2) + 30,
+           issue_date = coalesce($7::date, private.org_today($2)),
+           due_date = coalesce($7::date, private.org_today($2)) + 30,
            terms_days = 30, organisation_bank_account_id = $5, posted_by = $6, posted_at = now(),
            supplier_legal_name = 'Adebayo Facility Services Ltd', supplier_tin = '12345678-0001',
            client_legal_name = (select name from public.clients where id = client_id)
          where id = $1 and organisation_id = $2`,
-        [id, orgId, `INV-0${g.number}`, g.number, account, ownerId],
+        [id, orgId, `INV-0${g.number}`, g.number, account, ownerId, issueDate ?? null],
       );
       await db.query("commit");
       out[g.number] = id;
