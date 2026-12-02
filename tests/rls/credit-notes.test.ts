@@ -29,7 +29,7 @@ import {
   recordWhtCreditNoteSpec,
   voidWhtCreditNoteSpec,
 } from "@/server/business/collections/credit-notes";
-import { loadWhtTracker } from "@/server/business/collections/credit-notes-data";
+import { listCreditNotes, loadWhtTracker } from "@/server/business/collections/credit-notes-data";
 import {
   confirmPaymentSpec,
   matchStatementCredits,
@@ -564,6 +564,14 @@ describe("refusals and numbers", () => {
     ).toBe("forbidden");
     // Admin reads credit notes; ops managers, hr and the other company read none.
     expect(((await adminUser.client.from("credit_notes").select("id")).data ?? []).length).toBe(3);
+    // The screens' read: numbers, invoices and clients through the invoice.
+    const listed = await listCreditNotes(adminUser.client, owner.orgId);
+    expect(listed.map((n) => `${n.number} ${n.invoiceNumber}`)).toEqual([
+      "CN-0003 INV-0412",
+      "CN-0002 INV-0414",
+      "CN-0001 INV-0412",
+    ]);
+    expect(listed.every((n) => n.clientName !== "Client")).toBe(true);
     for (const c of [ops.client, hr.client, other.client]) {
       expect((await c.from("credit_notes").select("id")).data ?? []).toEqual([]);
       expect((await c.from("client_credit_refunds").select("id")).data ?? []).toEqual([]);

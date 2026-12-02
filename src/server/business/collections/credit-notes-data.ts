@@ -233,8 +233,13 @@ const noteRow = z.object({
   vat_kept_kobo: kobo,
   to_credit_kobo: kobo,
   created_at: z.string(),
-  invoices: z.object({ number: z.string().nullable() }).nullable(),
-  clients: z.object({ name: z.string() }).nullable(),
+  // Credit notes reach their client through the invoice (no direct foreign key to clients).
+  invoices: z
+    .object({
+      number: z.string().nullable(),
+      clients: z.object({ name: z.string() }).nullable(),
+    })
+    .nullable(),
 });
 
 /** Credit notes, newest first: all, of one invoice or of one client. Owner, admin, Finance. */
@@ -246,7 +251,7 @@ export async function listCreditNotes(
   let query = supabase
     .from("credit_notes")
     .select(
-      "id, number, invoice_id, client_id, issue_date, reason, subtotal_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, wht_kept_kobo::text, vat_kept_kobo::text, to_credit_kobo::text, created_at, invoices(number), clients(name)",
+      "id, number, invoice_id, client_id, issue_date, reason, subtotal_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, wht_kept_kobo::text, vat_kept_kobo::text, to_credit_kobo::text, created_at, invoices(number, clients(name))",
     )
     .eq("organisation_id", organisationId);
   if (options.invoiceId) query = query.eq("invoice_id", options.invoiceId);
@@ -281,7 +286,7 @@ export async function listCreditNotes(
       invoiceId: n.invoice_id,
       invoiceNumber: n.invoices?.number ?? "",
       clientId: n.client_id,
-      clientName: n.clients?.name ?? "Client",
+      clientName: n.invoices?.clients?.name ?? "Client",
       issueDate: n.issue_date,
       reason: n.reason,
       subtotalKobo: n.subtotal_kobo,
