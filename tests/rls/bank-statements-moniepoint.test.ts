@@ -169,6 +169,9 @@ describe("the Moniepoint sample", () => {
       suspected: 0,
       balanceCheck: "ok",
     });
+    // The import ran 6.5's credit matching (no open invoices here, so nothing confirmed).
+    expect(imported.paymentsConfirmed).toBe(0);
+    expect(typeof imported.paymentsSuggested).toBe("number");
 
     const { data: lines } = await owner.client
       .from("bank_statement_lines")
