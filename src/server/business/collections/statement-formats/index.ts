@@ -1,15 +1,17 @@
 import "server-only";
 
 import { suggestColumnMap, type StatementColumnMap } from "@/lib/billing/statement-format";
+import type { ParsedStatement } from "@/lib/billing/statement-parse";
 
 import { generic } from "./generic";
+import { moniepointBusiness } from "./moniepoint-business";
 
 /**
  * Statement format templates (slice 6.4; docs/PHASE_6.md decision 22 and open question 14).
  *
  * A template recognises one bank's export and returns the column map for it, so the person
- * doesn't map columns by hand. Only the generic mapping exists until the owner sends a sample
- * export from each pilot bank. Adding a bank is code only, no schema change:
+ * doesn't map columns by hand. Slice 6.4b added the first bank, Moniepoint's business account
+ * export. Adding a bank is code only, no schema change:
  *
  * 1. Add `./<bank>.ts` exporting a `StatementTemplate` (id like `gtbank-csv`, `detect` from the
  *    title rows and header cells, `columnMap` built with fixed column titles).
@@ -30,10 +32,20 @@ export interface StatementTemplate {
   detect: (rows: readonly (readonly string[])[]) => boolean;
   /** The column map for a file `detect` accepted, or null when its layout has moved. */
   columnMap: (rows: readonly (readonly string[])[]) => StatementColumnMap | null;
+  /**
+   * The file's own totals (an account summary in the title rows) against the lines read, as
+   * warnings shown with the preview; a mismatch never refuses the file. Amounts only: a warning
+   * never holds a name, a narration or an account number.
+   */
+  checkSummary?: (
+    rows: readonly (readonly string[])[],
+    numeric: readonly (readonly boolean[])[] | undefined,
+    statement: ParsedStatement,
+  ) => string[];
 }
 
-/** Bank templates, most specific first. Empty until the pilot banks' samples arrive. */
-export const TEMPLATES: readonly StatementTemplate[] = [];
+/** Bank templates, most specific first. */
+export const TEMPLATES: readonly StatementTemplate[] = [moniepointBusiness];
 
 export interface FormatSuggestion {
   kind: "generic" | "template";

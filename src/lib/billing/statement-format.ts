@@ -56,10 +56,24 @@ export const statementColumnMapSchema = z
     narrationColumn: column,
     amount: amountSchema,
     balanceColumn: column.nullable(),
+    /**
+     * Slice 6.4b: the balance before each line, for exports that show both a balance before and a
+     * balance after on every row (`balanceColumn` is then the balance after). Each row is checked
+     * on its own (before − debit + credit = after) instead of against the row above. Left out of
+     * maps saved before 6.4b.
+     */
+    balanceBeforeColumn: column.nullable().optional(),
     referenceColumn: column.nullable(),
     headers: z.array(z.string().max(80)).max(MAX_STATEMENT_COLUMNS),
   })
   .superRefine((map, ctx) => {
+    if (map.balanceColumn === null && map.balanceBeforeColumn != null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Choose the balance after column too, or leave the balance before out.",
+      });
+      return;
+    }
     const used = mappedColumns(map);
     const seen = new Set<number>();
     for (const [, index] of used) {
@@ -80,7 +94,12 @@ export type StatementColumnMap = z.output<typeof statementColumnMapSchema>;
 export function mappedColumns(
   map: Pick<
     StatementColumnMap,
-    "dateColumn" | "narrationColumn" | "amount" | "balanceColumn" | "referenceColumn"
+    | "dateColumn"
+    | "narrationColumn"
+    | "amount"
+    | "balanceColumn"
+    | "balanceBeforeColumn"
+    | "referenceColumn"
   >,
 ): [string, number][] {
   const out: [string, number][] = [
@@ -95,6 +114,9 @@ export function mappedColumns(
     out.push(["Amount", map.amount.amountColumn], ["DR/CR", map.amount.drcrColumn]);
   }
   if (map.balanceColumn !== null) out.push(["Balance", map.balanceColumn]);
+  if (map.balanceBeforeColumn !== null && map.balanceBeforeColumn !== undefined) {
+    out.push(["Balance before", map.balanceBeforeColumn]);
+  }
   if (map.referenceColumn !== null) out.push(["Reference", map.referenceColumn]);
   return out;
 }
