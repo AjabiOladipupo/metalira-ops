@@ -3,12 +3,19 @@ import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { Status, type StatusTone } from "@/components/status";
 import { settlementLabel, whtVarianceText, type Settlement } from "@/lib/billing/settlement";
-import { formatDate } from "@/lib/dates";
+import { addDays, formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { loadClientCredit, loadInvoiceBalances } from "@/server/business/collections/payments-data";
 import { PAYMENT_EDITORS } from "@/server/business/collections/payments";
 
+import {
+  loadRefundDebits,
+  loadRefunds,
+  type RefundView,
+} from "@/server/business/collections/credit-notes-data";
+
 import { ApplyCreditForm } from "../../collections/_components/payment-forms";
+import { MatchRefundForm, RecordRefundForm } from "../../collections/_components/refund-forms";
 import type { ClientsPageContext } from "./context";
 
 /** Who reads a client's invoices and balances here (as on /app/invoices). */
@@ -46,6 +53,24 @@ export async function ClientInvoicesTab({
   const credit = readsCredit
     ? ((await loadClientCredit(ctx.supabase, ctx.organisationId, clientId)).get(clientId) ?? 0n)
     : 0n;
+  const refunds: RefundView[] = readsCredit
+    ? await loadRefunds(ctx.supabase, ctx.organisationId, { clientId })
+    : [];
+  const debitsFor = new Map(
+    canApply
+      ? await Promise.all(
+          refunds
+            .filter((r) => !r.matchedLineId)
+            .map(
+              async (r) =>
+                [
+                  r.id,
+                  await loadRefundDebits(ctx.supabase, ctx.organisationId, r, addDays),
+                ] as const,
+            ),
+        )
+      : [],
+  );
   const open = balances.filter((b) => b.outstandingKobo > 0n);
   const outstanding = open.reduce((s, b) => s + b.outstandingKobo, 0n);
   const noWht = balances.filter((b) => b.settlement.paidWithoutWht);
@@ -111,6 +136,56 @@ export async function ClientInvoicesTab({
             />
           </div>
         </details>
+      ) : null}
+      {canApply && credit > 0n ? (
+        <details className="text-sm" data-testid="refund-credit">
+          <summary className="cursor-pointer font-medium text-signal">Refund credit</summary>
+          <p className="mt-2 mb-2 text-[13px] text-fg-muted">
+            Record a refund you made by your own bank transfer. Metalira moves no money; match it to
+            the statement debit once you import that statement.
+          </p>
+          <RecordRefundForm clientId={clientId} today={ctx.today} />
+        </details>
+      ) : null}
+      {refunds.length > 0 ? (
+        <section aria-labelledby="refunds-heading" className="flex flex-col gap-2">
+          <h3 id="refunds-heading" className="m-0 text-sm font-semibold">
+            Refunds of credit
+          </h3>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {refunds.map((r) => {
+              const debits = debitsFor.get(r.id) ?? [];
+              return (
+                <li
+                  key={r.id}
+                  className="flex flex-col gap-2 rounded-lg border border-line p-3 text-sm"
+                  data-testid="client-refund"
+                >
+                  <span className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span>
+                      Paid {formatDate(r.paidOn)} · ref {r.reference}
+                    </span>
+                    <span className="font-semibold tabular-nums">{formatNaira(r.amountKobo)}</span>
+                  </span>
+                  {r.matchedLineId ? (
+                    <Status tone="done">Matched to the statement</Status>
+                  ) : canApply && debits.length > 0 ? (
+                    <MatchRefundForm
+                      clientId={clientId}
+                      refundId={r.id}
+                      debits={debits.map((d) => ({
+                        value: d.id,
+                        label: `${formatDate(d.valueDate)} · ${formatNaira(d.amountKobo)} out`,
+                      }))}
+                    />
+                  ) : (
+                    <Status tone="pending">Not on a statement yet</Status>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       ) : null}
     </div>
   );

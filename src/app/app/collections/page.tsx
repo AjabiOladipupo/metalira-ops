@@ -68,6 +68,7 @@ function SubNav() {
     { href: PATH, label: "Money in", current: true },
     { href: "/app/collections/money-out", label: "Money out", current: false },
     { href: "/app/collections/statements", label: "Bank statements", current: false },
+    { href: "/app/collections/wht", label: "WHT credit notes", current: false },
   ];
   return (
     <nav aria-label="Collections" className="flex flex-wrap gap-x-5 gap-y-2 border-b border-line">

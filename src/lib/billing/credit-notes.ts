@@ -167,9 +167,7 @@ export function composeCreditNote(
     });
   }
 
-  const clearsInvoice = invoice.lines.every(
-    (l) => lineLeft(l) - (takenNow.get(l.id) ?? 0n) === 0n,
-  );
+  const clearsInvoice = invoice.lines.every((l) => lineLeft(l) - (takenNow.get(l.id) ?? 0n) === 0n);
   const vatLeft = invoice.vatKobo - invoice.creditedVatKobo;
   const totals = creditNoteTotals(
     priced,

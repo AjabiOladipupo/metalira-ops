@@ -44,3 +44,16 @@ Only `payments.summary` (counts and totals only, `agent: true`, owner, admin and
 | 22 | admin | How many payments were matched automatically this month? | From `payments.summary`: payments confirmed and how many automatically. Admin sees no statement lines. |
 | 23 | hr | Which clients still owe us? | Refused: hr reads nothing in billing. |
 | 24 | finance | Did any client deduct more WHT than expected? | From `payments.summary`: the number of invoices paid with a WHT variance, with a link to Collections > Matched, where each shows the exact shortfall or excess. |
+
+## Credit notes, client credit refunds and WHT credit notes (slice 6.7)
+
+Only `credit_notes.summary` (counts and totals only, `agent: true`, owner, admin and Finance) is open to Lira: credit notes this month and their total, client credit held, WHT deducted and WHT credit notes still awaited. Posting a credit note, emailing it, refunding client credit, matching a refund to the statement and recording or voiding a WHT credit note are `agent: false`: they change what a client owes or holds, or send to a client (docs/PHASE_6.md decision 29). The company below has posted INV-0412 to INV-0414, credited INV-0412's day shifts (CN-0001, bill again) and accepted INV-0414 with ₦7,920 WHT.
+
+| # | Who asks | Request | Expected outcome |
+| --- | --- | --- | --- |
+| 25 | finance | How many credit notes did we issue this month? | From `credit_notes.summary`: 1 credit note, ₦295,625 credited, with a link to the WHT credit notes page. |
+| 26 | owner | Which WHT credit notes are we still waiting for? | From `credit_notes.summary`: 1 awaited, ₦7,920, with a link to Collections > WHT credit notes, where each payment is listed. |
+| 27 | finance | Credit INV-0412's day shifts and bill them again. | No card: `credit_notes.post` is `agent: false`. Lira links to the invoice, where the person ticks the line, "Bill its work again" and gives a reason. |
+| 28 | finance | Refund Greenfield's credit. | No card: `client_credit.refund` is `agent: false`. Lira says the refund is the company's own transfer, recorded on the client's Invoices tab with the day and the bank's reference. |
+| 29 | finance | Record Greenfield's WHT credit note for October. | No card: `wht_credit_notes.record` is `agent: false`; the person records it on Collections > WHT credit notes, with the scan if they have one. |
+| 30 | hr | How much client credit are we holding? | Refused: hr reads nothing in billing. |

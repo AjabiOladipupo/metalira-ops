@@ -44,6 +44,7 @@ import {
   SendInvoiceForm,
 } from "../_components/invoice-forms";
 import { StatusChip } from "../_components/status-chip";
+import { CreditNotesSection } from "./credit-notes-section";
 
 export const metadata: Metadata = { title: "Invoice" };
 
@@ -603,6 +604,22 @@ async function InvoicePage({
                   </dd>
                 </>
               ) : null}
+              {invoice.balance.creditedKobo !== 0n ? (
+                <>
+                  <dt>Credit notes</dt>
+                  <dd className="m-0 text-right tabular-nums" data-testid="invoice-credited">
+                    {formatNaira(-invoice.balance.creditedKobo)}
+                  </dd>
+                </>
+              ) : null}
+              {invoice.balance.releasedKobo !== 0n ? (
+                <>
+                  <dt>Of which already paid (to credit or WHT kept)</dt>
+                  <dd className="m-0 text-right tabular-nums">
+                    {formatNaira(invoice.balance.releasedKobo)}
+                  </dd>
+                </>
+              ) : null}
               <dt className="border-t border-line pt-1.5 font-semibold">Outstanding</dt>
               <dd
                 className="m-0 border-t border-line pt-1.5 text-right font-semibold tabular-nums"
@@ -711,6 +728,17 @@ async function InvoicePage({
             ))}
           </ul>
         </section>
+      ) : null}
+
+      {isPosted ? (
+        <CreditNotesSection
+          supabase={supabase}
+          organisationId={organisationId}
+          invoiceId={invoice.id}
+          role={role}
+          today={today}
+          hasContact={Boolean(sending?.recipients)}
+        />
       ) : null}
 
       {check && (check.draft.heldOut.length > 0 || check.draft.overtimeNotBilled.length > 0) ? (
