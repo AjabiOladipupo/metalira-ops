@@ -9,7 +9,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { statementColumnMapSchema, type StatementColumnMap } from "@/lib/billing/statement-format";
-import { accountNumberEndings, parseStatementRows } from "@/lib/billing/statement-parse";
+import {
+  accountNumberEndings,
+  parseStatementRows,
+  statementLinesPayload,
+} from "@/lib/billing/statement-parse";
 import { decodeCsvBytes, parseCsv } from "@/server/people/import/csv";
 import type { Json } from "@/types/db";
 
@@ -82,16 +86,10 @@ export function statementPayload(bytes: Buffer, map: StatementColumnMap = OCTOBE
       refused_count: s.refusedCount,
       refused_rows: s.refused,
       non_transaction_count: s.nonTransactionRows.length,
+      balance_check: s.balanceCheck,
+      balance_failed_rows: s.balanceFailedRows,
     },
-    lines: s.lines.map((l) => ({
-      position: l.row,
-      value_date: l.valueDate,
-      narration: l.narration,
-      direction: l.direction,
-      amount_kobo: l.amountKobo.toString(),
-      balance_kobo: l.balanceKobo?.toString() ?? null,
-      bank_reference: l.bankReference,
-    })),
+    lines: statementLinesPayload(s),
   };
 }
 

@@ -214,6 +214,7 @@ export async function loadDebitLine(
     .eq("organisation_id", organisationId)
     .eq("id", lineId)
     .eq("direction", "debit")
+    .eq("kind", "transaction")
     .maybeSingle();
   if (error) throw new Error(`Could not read the statement line (${error.code})`);
   return data ? debitOf(data as unknown as DebitRow) : null;
@@ -242,6 +243,8 @@ export async function loadMoneyOut(supabase: Client, organisationId: string): Pr
       .select(DEBIT_COLUMNS)
       .eq("organisation_id", organisationId)
       .eq("direction", "debit")
+      // Slice 6.4c: a bank charge is never matched to a bank file.
+      .eq("kind", "transaction")
       .eq("status", "new")
       .order("value_date", { ascending: false })
       .order("position")
@@ -388,6 +391,7 @@ export async function loadPayoutMatchSummary(
       .select("id", head)
       .eq("organisation_id", organisationId)
       .eq("direction", "debit")
+      .eq("kind", "transaction")
       .eq("status", "new"),
     matchRows(supabase, organisationId, {}),
   ]);

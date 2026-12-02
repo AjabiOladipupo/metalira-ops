@@ -12,6 +12,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { canImportStatements } from "@/server/business/collections/statements";
 import {
   LINES_PAGE_SIZE,
+  loadImportCharges,
   loadImportLines,
   loadStatementAccounts,
   loadStatementImports,
@@ -110,10 +111,19 @@ function ImportCard({
           </div>
         ) : null}
       </dl>
-      {imp.balanceCheck === "failed" ? (
-        <p className="m-0 text-sm font-medium">
+      {imp.balanceCheck === "failed" && imp.balanceFailedRows.length > 0 ? (
+        <p className="m-0 text-sm font-medium" data-testid="import-balance-failed">
+          The balances don&apos;t add up on {imp.balanceFailedRows.length}{" "}
+          {imp.balanceFailedRows.length === 1 ? "row" : "rows"}: the balance before, less the debit
+          or plus the credit, isn&apos;t the balance after (row
+          {imp.balanceFailedRows.length === 1 ? "" : "s"}{" "}
+          {imp.balanceFailedRows.slice(0, 12).join(", ")}
+          {imp.balanceFailedRows.length > 12 ? " and more" : ""}).
+        </p>
+      ) : imp.balanceCheck === "failed" ? (
+        <p className="m-0 text-sm font-medium" data-testid="import-balance-failed">
           The balances don&apos;t add up: opening plus credits less debits isn&apos;t the closing
-          balance.
+          balance, or a row was refused.
         </p>
       ) : null}
       {imp.refused > 0 ? (
@@ -149,17 +159,22 @@ function Amount({ line }: { line: StatementLine }) {
   );
 }
 
+/** Slice 6.4c: a bank charge waiting is never matched, so it says what it is instead. */
+const BANK_CHARGE = { label: "Bank charge", tone: "partial" as StatusTone };
+
 function LinesTable({ lines, canEdit }: { lines: StatementLine[]; canEdit: boolean }) {
   return (
     <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="statement-lines">
       {lines.map((line) => {
-        const status = LINE_STATUS[line.status];
+        const charge = line.kind === "bank_charge" && line.status === "new";
+        const status = charge ? BANK_CHARGE : LINE_STATUS[line.status];
         return (
           <li
             key={line.id}
             className="flex min-w-0 flex-col gap-2 rounded-lg border border-line px-3 py-2.5 sm:flex-row sm:items-start sm:gap-4"
             data-testid="statement-line"
             data-status={line.status}
+            data-kind={line.kind}
           >
             <span className="shrink-0 text-xs text-fg-muted tabular-nums sm:w-14 sm:pt-0.5">
               Row {line.position}
@@ -189,7 +204,7 @@ function LinesTable({ lines, canEdit }: { lines: StatementLine[]; canEdit: boole
             </span>
             <span className="flex shrink-0 flex-col gap-2 sm:w-44">
               <Status tone={status.tone}>{status.label}</Status>
-              {canEdit && line.status === "new" ? (
+              {canEdit && line.status === "new" && !charge ? (
                 <details className="text-sm">
                   <summary className="cursor-pointer font-medium text-signal">Ignore</summary>
                   <div className="mt-2">
@@ -227,9 +242,23 @@ async function StatementsPage({
   const selected =
     importParam && UUID.test(importParam) ? imports.find((i) => i.id === importParam) : undefined;
   const page = Math.max(1, Math.trunc(Number(first(query.page) ?? "1")) || 1);
-  const lines =
-    selected && canEdit ? await loadImportLines(supabase, organisationId, selected.id, page) : null;
+  const chargesOnly = first(query.kind) === "bank_charge";
+  const [lines, charges] =
+    selected && canEdit
+      ? await Promise.all([
+          loadImportLines(
+            supabase,
+            organisationId,
+            selected.id,
+            page,
+            chargesOnly ? "bank_charge" : undefined,
+          ),
+          loadImportCharges(supabase, organisationId, selected.id),
+        ])
+      : [null, null];
   const pages = lines ? Math.max(1, Math.ceil(lines.total / LINES_PAGE_SIZE)) : 1;
+  const linesHref = (p: number) =>
+    `${PATH}?import=${selected?.id ?? ""}${chargesOnly ? "&kind=bank_charge" : ""}&page=${p}`;
 
   return (
     <>
@@ -337,9 +366,41 @@ async function StatementsPage({
             </Link>
           </div>
           <p className="m-0 text-sm text-fg-muted">
-            {lines.total} {lines.total === 1 ? "line" : "lines"} added by this import
-            {selected.skipped > 0 ? `; ${selected.skipped} were already imported before` : ""}.
+            {chargesOnly
+              ? `${lines.total} bank ${lines.total === 1 ? "charge" : "charges"} added by this import.`
+              : `${lines.total} ${lines.total === 1 ? "line" : "lines"} added by this import${
+                  selected.skipped > 0 ? `; ${selected.skipped} were already imported before` : ""
+                }.`}
           </p>
+          {charges && charges.count > 0 ? (
+            <div
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
+              data-testid="import-bank-charges"
+            >
+              <span>
+                Bank charges ({charges.count}):{" "}
+                <span className="font-medium tabular-nums">{formatNaira(charges.totalKobo)}</span>.
+                Never matched to an invoice or a payroll file.
+              </span>
+              <nav aria-label="Filter the lines" className="flex gap-3">
+                {chargesOnly ? (
+                  <Link
+                    href={`${PATH}?import=${selected.id}`}
+                    className="font-semibold text-signal underline-offset-2 hover:underline"
+                  >
+                    All lines
+                  </Link>
+                ) : (
+                  <Link
+                    href={`${PATH}?import=${selected.id}&kind=bank_charge`}
+                    className="font-semibold text-signal underline-offset-2 hover:underline"
+                  >
+                    Bank charges only
+                  </Link>
+                )}
+              </nav>
+            </div>
+          ) : null}
           {lines.lines.length > 0 ? (
             <LinesTable lines={lines.lines} canEdit={canEdit} />
           ) : (
@@ -347,15 +408,11 @@ async function StatementsPage({
           )}
           {pages > 1 ? (
             <nav aria-label="Statement line pages" className="flex items-center gap-4 text-sm">
-              {page > 1 ? (
-                <Link href={`${PATH}?import=${selected.id}&page=${page - 1}`}>Previous</Link>
-              ) : null}
+              {page > 1 ? <Link href={linesHref(page - 1)}>Previous</Link> : null}
               <span className="text-fg-muted">
                 Page {page} of {pages}
               </span>
-              {page < pages ? (
-                <Link href={`${PATH}?import=${selected.id}&page=${page + 1}`}>Next</Link>
-              ) : null}
+              {page < pages ? <Link href={linesHref(page + 1)}>Next</Link> : null}
             </nav>
           ) : null}
         </section>

@@ -22,10 +22,15 @@ import type { StatementTemplate } from "./index";
  * credit). Row 8 holds the column titles; E, F, J and M are blank (merged). Lines start on row 9.
  *
  * - Date (A) is an Excel serial number with the time of day as its fraction, Lagos time.
- * - Money: Settlement Debit (N) is the money out, the charge (R) included; Settlement Credit (O)
- *   is the money in. Transaction Amount (L) and Charge (R) are not read.
+ * - Money: Settlement Debit (N) is the money out, the charge (R) included (N = L + R); Settlement
+ *   Credit (O) is the money in, less the charge (O = L − R). Slice 6.4c: a row with a charge
+ *   becomes two lines, the transaction at its own amount (L) and a bank charge debit (R), so a
+ *   ₦745,250 salary transfer with a ₦50 charge matches its ₦745,250 bank file, and an invoice
+ *   paid in full matches on what the client sent. Together they equal N (or O). A row whose L
+ *   and R don't add up to N (or O) is refused.
  * - Balance Before (P) and Balance After (Q) sit on every row, so each row is checked on its own
- *   (before − debit + credit = after): rows that share a time can come out of order.
+ *   (before − N + O = after): rows that share a time can come out of order. The split lines run
+ *   on inside the row: before → before ∓ L → after.
  * - Transaction Ref (I) is the reference; Narration (W) the narration. Beneficiary and source
  *   names (S to V) are never read, so they never reach the database, a log or audit_log.
  * - The last row may be empty, and is passed over like any blank row.
@@ -59,7 +64,17 @@ const HEADER: readonly (string | null)[] = [
 ];
 
 const HEADER_ROW = 8;
-const COL = { date: 0, ref: 8, debit: 13, credit: 14, before: 15, after: 16, narration: 22 };
+const COL = {
+  date: 0,
+  ref: 8,
+  amount: 11,
+  debit: 13,
+  credit: 14,
+  before: 15,
+  after: 16,
+  charge: 17,
+  narration: 22,
+};
 /** The account summary: label in V (21), number in X (23), rows 3 to 6. */
 const SUMMARY = {
   opening: { row: 3, label: "opening balance" },
@@ -90,6 +105,8 @@ function columnMap(rows: readonly (readonly string[])[]): StatementColumnMap | n
     amount: { mode: "split", creditColumn: COL.credit, debitColumn: COL.debit },
     balanceColumn: COL.after,
     balanceBeforeColumn: COL.before,
+    transactionAmountColumn: COL.amount,
+    chargeColumn: COL.charge,
     referenceColumn: COL.ref,
     headers: headerCells(rows, HEADER_ROW),
   };
@@ -113,9 +130,29 @@ function summaryValue(
 }
 
 /**
+ * Settlement totals by row: the lines of each row netted back to the row in the file, so a
+ * credit's charge line counts against its credit (O = L − R) rather than as a debit.
+ */
+function settlementTotals(statement: ParsedStatement): { debit: bigint; credit: bigint } {
+  const net = new Map<number, bigint>();
+  for (const line of statement.lines) {
+    const signed = line.direction === "credit" ? line.amountKobo : -line.amountKobo;
+    net.set(line.row, (net.get(line.row) ?? 0n) + signed);
+  }
+  let debit = 0n;
+  let credit = 0n;
+  for (const n of net.values()) {
+    if (n >= 0n) credit += n;
+    else debit -= n;
+  }
+  return { debit, credit };
+}
+
+/**
  * The file's own account summary against the lines read (warnings, never a refusal): total debit
- * is the sum of Settlement Debit, total credit the sum of Settlement Credit, and the opening and
- * closing balances the ends of the run of balances. Amounts only; no name or narration.
+ * is the sum of Settlement Debit, total credit the sum of Settlement Credit (each row's lines
+ * netted back to its settlement amount), and the opening and closing balances the ends of the run
+ * of balances. Amounts only; no name or narration.
  */
 function checkSummary(
   rows: readonly (readonly string[])[],
@@ -135,8 +172,9 @@ function checkSummary(
     }
   };
   // Every line is counted, refused rows aside; a refused row shows here as a difference.
-  compare("total debit", read("debit"), statement.debits.totalKobo);
-  compare("total credit", read("credit"), statement.credits.totalKobo);
+  const settled = settlementTotals(statement);
+  compare("total debit", read("debit"), settled.debit);
+  compare("total credit", read("credit"), settled.credit);
   compare("opening balance", read("opening"), statement.openingBalanceKobo);
   compare("closing balance", read("closing"), statement.closingBalanceKobo);
   return warnings;

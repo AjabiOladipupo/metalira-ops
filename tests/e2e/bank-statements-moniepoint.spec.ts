@@ -2,8 +2,10 @@
  * Slice 6.4b in the browser: the owner of a company with an account ending 4410 imports
  * fixtures/statements/moniepoint-business-sample.xlsx (an Excel file written with data
  * descriptors, as the bank's export is). The file is recognised as a Moniepoint business account
- * export, its columns mapped by the template, the 30 lines read exactly with the per-row balance
- * check passing, and the lines shown. Run at 1440px and 390px (the two projects), with no
+ * export, its columns mapped by the template, its 31 rows read exactly with the per-row balance
+ * check passing, and the lines shown. Slice 6.4c: the 18 rows with a charge are each read as the
+ * transaction and a bank charge line, so 49 lines; the charges show as "Bank charge" with their
+ * total and a filter. Run at 1440px and 390px (the two projects), with no
  * horizontal scroll. (Parsing, the zip handling and the database are checked in
  * tests/unit/billing/moniepoint-template.test.ts and tests/rls/bank-statements-moniepoint.test.ts.)
  */
@@ -103,10 +105,11 @@ test("the owner imports a Moniepoint business account statement recognised by it
   const preview = page.getByTestId("statement-preview");
   await expect(preview).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("statement-preview-summary")).toContainText(
-    "30 lines read for GTBank ••••4410, 2 Nov 2026 to 28 Nov 2026. 30 lines to add.",
+    "49 lines read for GTBank ••••4410, 2 Nov 2026 to 28 Nov 2026. 49 lines to add.",
   );
   await expect(preview.getByTestId("preview-credits")).toHaveText("₦1,435,092.50");
-  await expect(preview.getByTestId("preview-debits")).toHaveText("₦1,088,284.89");
+  await expect(preview.getByTestId("preview-debits")).toHaveText("₦1,833,634.89");
+  await expect(preview.getByTestId("preview-charges")).toHaveText("₦395.00");
   await expect(preview.getByTestId("preview-refused")).toHaveText("0");
   await expect(preview.getByTestId("preview-balance")).toContainText(
     "on every line the balance before",
@@ -114,15 +117,28 @@ test("the owner imports a Moniepoint business account statement recognised by it
   await expect(preview.getByTestId("preview-warnings")).toHaveCount(0);
   await expectNoHorizontalScroll(page);
 
-  await page.getByRole("button", { name: "Import 30 lines" }).click();
+  await page.getByRole("button", { name: "Import 49 lines" }).click();
   const done = page.getByTestId("statement-imported");
-  await expect(done).toContainText("Imported 30 lines from 30 lines read.", { timeout: 30_000 });
+  await expect(done).toContainText("Imported 49 lines from 49 lines read.", { timeout: 30_000 });
   await done.getByRole("link", { name: "See the lines" }).click();
   const lines = page.getByTestId("statement-line");
-  await expect(lines).toHaveCount(30);
+  await expect(lines).toHaveCount(49);
   await expect(
     page.getByText("TRANSFER FROM COASTLINE PILOT LTD/INV-0412 PART PAYMENT"),
   ).toBeVisible();
-  await expect(lines.nth(1).getByTestId("line-amount")).toContainText("−₦45,010.00");
+  // Row 9 (a ₦32,500.50 transfer with a ₦10 charge) is the transfer, then its charge.
+  await expect(lines.nth(0).getByTestId("line-amount")).toContainText("−₦32,500.50");
+  await expect(lines.nth(1)).toHaveAttribute("data-kind", "bank_charge");
+  await expect(lines.nth(1).getByTestId("line-amount")).toContainText("−₦10.00");
+  await expect(lines.nth(1)).toContainText("Bank charge");
+  await expect(lines.nth(2).getByTestId("line-amount")).toContainText("−₦45,000.00");
+  await expect(page.getByTestId("import-bank-charges")).toContainText("Bank charges (18): ₦395.00");
+  await expectNoHorizontalScroll(page);
+
+  await page.getByRole("link", { name: "Bank charges only" }).click();
+  await expect(lines).toHaveCount(18);
+  for (const kind of await lines.evaluateAll((els) => els.map((e) => e.dataset.kind))) {
+    expect(kind).toBe("bank_charge");
+  }
   await expectNoHorizontalScroll(page);
 });

@@ -22,6 +22,7 @@ import {
   MAX_STATEMENT_LINES,
   accountNumberEndings,
   parseStatementRows,
+  statementLinesPayload,
   type ParsedStatement,
 } from "@/lib/billing/statement-parse";
 import { formatNaira } from "@/lib/money";
@@ -268,15 +269,17 @@ function parse(file: StatementFile, map: StatementColumnMap): ParsedStatement {
 
 /** The lines as the database functions take them: amounts as digit strings, never numbers. */
 function linesJson(statement: ParsedStatement): Json {
-  return statement.lines.map((line) => ({
-    position: line.row,
-    value_date: line.valueDate,
-    narration: line.narration,
-    direction: line.direction,
-    amount_kobo: line.amountKobo.toString(),
-    balance_kobo: line.balanceKobo === null ? null : line.balanceKobo.toString(),
-    bank_reference: line.bankReference,
-  }));
+  return statementLinesPayload(statement) as unknown as Json;
+}
+
+/**
+ * A saved format made with a bank template starts from the template's own map for this file, so
+ * a template that has learnt a column since (6.4c: Moniepoint's charge) is used at once.
+ */
+function templateStart(format: SavedFormat, rows: readonly (readonly string[])[]) {
+  const template = format.templateId ? templateById(format.templateId) : null;
+  const map = template?.detect(rows) ? template.columnMap(rows) : null;
+  return map ?? format.columnMap;
 }
 
 const money = (kobo: bigint) => formatNaira(kobo);
@@ -388,7 +391,7 @@ export const readStatementSpec: MutationSpec<typeof statementFileSchema, Stateme
       savedFormats,
       start: fitting
         ? {
-            columnMap: fitting.columnMap,
+            columnMap: templateStart(fitting, file.rows),
             templateId: fitting.templateId,
             savedFormatId: fitting.id,
           }
@@ -413,6 +416,7 @@ export interface PreviewLine {
   amount: string;
   balance: string | null;
   reference: string | null;
+  kind: "transaction" | "bank_charge";
 }
 
 export interface StatementPreview {
@@ -420,6 +424,8 @@ export interface StatementPreview {
   linesRead: number;
   credits: { count: number; total: string };
   debits: { count: number; total: string };
+  /** Slice 6.4c: bank charge lines split from their rows (counted in debits too). */
+  charges: { count: number; total: string };
   periodFrom: string | null;
   periodTo: string | null;
   openingBalance: string | null;
@@ -477,6 +483,7 @@ export async function previewStatement(
     linesRead: statement.lines.length,
     credits: { count: statement.credits.count, total: money(statement.credits.totalKobo) },
     debits: { count: statement.debits.count, total: money(statement.debits.totalKobo) },
+    charges: { count: statement.charges.count, total: money(statement.charges.totalKobo) },
     periodFrom: statement.periodFrom,
     periodTo: statement.periodTo,
     openingBalance:
@@ -503,6 +510,7 @@ export async function previewStatement(
       amount: money(line.amountKobo),
       balance: line.balanceKobo === null ? null : money(line.balanceKobo),
       reference: line.bankReference,
+      kind: line.kind ?? "transaction",
     })),
   };
 }
@@ -569,6 +577,10 @@ export const importStatementSpec: MutationSpec<typeof importStatementSchema, Imp
           message: r.message.slice(0, 300),
         })),
         non_transaction_count: statement.nonTransactionRows.length,
+        // Slice 6.4c: the server's own check (per row, refused rows included), so the stored
+        // flag agrees with the preview; the database can only make it worse.
+        balance_check: statement.balanceCheck,
+        balance_failed_rows: statement.balanceFailedRows,
       },
       p_lines: linesJson(statement),
     });
