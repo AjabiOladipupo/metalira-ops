@@ -5,7 +5,7 @@ import { LiraAvatar } from "@/components/lira-avatar";
 
 /** Every value of an attribute (`fill="..."`) or CSS property (`color:...`) in the markup. */
 function values(markup: string, name: string): string[] {
-  const attr = [...markup.matchAll(new RegExp(`\s${name}="([^"]*)"`, "g"))].map((m) => m[1]!);
+  const attr = [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, "g"))].map((m) => m[1]!);
   const css = [...markup.matchAll(new RegExp(`[";]${name}:([^;"]*)`, "g"))].map((m) =>
     m[1]!.trim(),
   );
