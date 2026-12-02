@@ -107,7 +107,18 @@ async function CompanySettings() {
         title="Business details"
         description="This goes on payslips, invoices and receipts."
       >
-        <LogoForm logoUrl={logoUrl} companyName={company.name} />
+        <LogoForm
+          logoUrl={logoUrl}
+          companyName={company.name}
+          logoKind={
+            company.logoPath
+              ? company.logoPath.toLowerCase().endsWith(".svg")
+                ? "svg"
+                : "png"
+              : null
+          }
+          printPreview={{ name: company.legalName ?? company.name }}
+        />
         <BusinessForm mode="settings" company={company} />
       </Section>
 
@@ -122,7 +133,7 @@ async function CompanySettings() {
       <Section
         id="invoices-payments"
         title="Invoices and payments"
-        description="Invoices go out from your email. Clients pay into accounts you own."
+        description="Invoices go out from Metalira with your company's name; replies and a copy come to your invoice email. Clients pay into accounts you own."
       >
         <InvoicesForm mode="settings" company={company} rails={rails} />
       </Section>

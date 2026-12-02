@@ -9,6 +9,9 @@
  * - METALIRA_TEST_BANK_LOOKUP: the app runs as a production build, which would refuse account
  *   name lookups without provider keys; this lets it use the deterministic test resolver
  *   (slice 2.3b). Ignored on Vercel production.
+ * - METALIRA_TEST_EMAIL_SINK: the local stack's Mailpit, so client billing emails (slice 6.3: the
+ *   invoice with its PDF) land where a spec can read them. Only when the app runs against the
+ *   local stack; src/server/email/send.ts honours it only at a loopback address, never on Vercel.
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -16,6 +19,36 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+function localStatus(
+  appSupabaseUrl: string | undefined,
+): Record<string, string | undefined> | null {
+  if (!appSupabaseUrl) return null;
+  try {
+    if (!LOCAL_HOSTS.has(new URL(appSupabaseUrl).hostname)) return null;
+  } catch {
+    return null;
+  }
+  const cli = path.join(process.cwd(), "node_modules", "supabase", "dist", "supabase.js");
+  if (!existsSync(cli)) return null;
+  try {
+    const out = execFileSync(process.execPath, [cli, "status", "-o", "json"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 60_000,
+    });
+    const status = JSON.parse(out.slice(out.indexOf("{"))) as Record<string, string | undefined>;
+    return status.API_URL === appSupabaseUrl ? status : null;
+  } catch {
+    return null;
+  }
+}
+
+function localMailSink(appSupabaseUrl: string | undefined): Record<string, string> {
+  const status = localStatus(appSupabaseUrl);
+  const url = status?.MAILPIT_URL ?? status?.INBUCKET_URL;
+  return url ? { METALIRA_TEST_EMAIL_SINK: url, METALIRA_E2E: "1" } : {};
+}
 
 function localSecretKey(appSupabaseUrl: string | undefined): Record<string, string> {
   if (!appSupabaseUrl) return {};
@@ -45,6 +78,7 @@ export function appServerEnv(appSupabaseUrl: string | undefined): Record<string,
   if (process.env.TEST_WORKER_INDEX !== undefined) return {};
   return {
     ...localSecretKey(appSupabaseUrl),
+    ...localMailSink(appSupabaseUrl),
     PII_ENCRYPTION_KEY: process.env.PII_ENCRYPTION_KEY ?? randomBytes(32).toString("base64"),
     METALIRA_TEST_BANK_LOOKUP: "1",
   };

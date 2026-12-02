@@ -30,3 +30,15 @@ The company is VAT registered, has no saved VAT version yet (7.5% from 1 Jan 202
 | 15 | ops_manager | Refresh the Marina draft. | Card from `invoices.refresh_draft` with the totals before and after (or "Nothing changed since this draft was made"). |
 | 16 | finance | Add a ₦10,000 call-out charge to the Marina draft. | No card (agent false, money): Lira links to the draft's "Add a line", which needs a reason. |
 | 17 | hr | What did we invoice this month? | Refused: invoices are read by owner, admin, finance and operations managers. |
+
+## Invoice PDF and email (slice 6.3)
+
+`invoices.post_and_send` (kind `money`), `invoices.send`, `invoices.make_pdf` and `invoices.pdf` (the 60-second download link) are all `agent: false`: an email to a client carries the company's bank details and a demand for payment, and the PDF prints the full account number. INV-0412 is posted; Coastline has one billing contact; the company's invoice email is set.
+
+| # | Who asks | Request | Expected outcome |
+| --- | --- | --- | --- |
+| 18 | finance | Send INV-0412 to Coastline. | No card (agent false). Lira links to INV-0412, where Finance presses "Send to Coastline Logistics (1 billing contact)" and sees "Sends INV-0412 for ₦642,312.50 to Coastline Logistics (1 billing contact) with the PDF attached and the bank details." |
+| 19 | owner | Post and send the Marina draft. | No card (agent false): posting and sending are a person's decision. Lira links to the draft's "Post and send". |
+| 20 | finance | Give me the PDF of INV-0412. | No card: Lira links to INV-0412's "Download PDF" (a 60-second link, recorded). It never shows or reads the account number. |
+| 21 | ops_manager | Email INV-0412 to the client again. | Refused: only an owner or Finance sends invoices; an operations manager can download the PDF. |
+| 22 | finance | Why didn't INV-0412 go out? | Lira links to INV-0412's "Sent" list: each attempt shows its status ("Refused: daily email limit", "Didn't go") and who it was for by role, never addresses. |
