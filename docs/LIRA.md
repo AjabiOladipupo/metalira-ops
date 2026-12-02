@@ -22,7 +22,92 @@ A manager at a 50 to 500-person service company gets an answer or a ready-to-con
    **Owner's further decisions for stage 2 (2 Dec 2026).** As above, no registry flag changes until stage 2's own slices.
    5. **Worker onboarding invites.** Lira may invite workers to the worker app as confirmation cards, for the Guard, Cleaner and Supervisor roles only. Never manager roles: inviting, removing or re-roling managers stays with people (see "Safety rules").
    6. **Payroll: prepare and submit for approval.** Lira may **prepare** a pay run and **submit it for approval**, each as a confirmation card, for HR (the role that prepares runs in this app). Approval, the bank file and release stay on the payroll screens. Lira only tells approvers that a run is waiting and links to it; it never approves, builds the bank file or releases.
+
+   **Owner's approved decisions 7 to 42 (2 Dec 2026).** The numbers are the owner's and are kept so they can be referred to; the gaps (12, 13, 19 and so on) are ideas not approved now (listed below). Reads give counts and links; personal data stays masked as in stage 1. Writes are confirmation cards as for 1 to 6. No registry flag changes until stage 2's own slices.
+
+   *Every manager: the daily picture*
+   7. **Daily "what needs me" brief.** One new composite read for the person asking. Each section appears only if the person's role can already read the capability behind it and its part of the app is on (team, attendance, roster, timesheets, leave, payroll, unbilled, invoices, collections, settings). Counts and links only, no lists of names.
+   8. **Approvals waiting for me.** Counts and links for what waits on this person: timesheet days, leave (step 1 or HR), a submitted pay run, bank-detail changes, the company bank account, staff ID corrections, owner changes. Lira never approves any of them.
+   9. **Where is cash stuck.** One read in money order: work not yet billed, then draft invoices, then posted invoices not paid by age, then suggested payment matches waiting. Totals come from the existing tested reads.
+   10. **Setup and first-invoice readiness.** Yes or no for: company TIN, company bank account in force, a billing contact per client, VAT status, the accountant's confirmation. Each with a link to fix it. Says only whether a bank account is set, never its number.
+   11. **Client, site and contact setup in chat.** Uses the capabilities that are already `agent: true` (`clients.create`, `clients.quick_add`, `clients.update`, `contacts.add`, `sites.create`). One card each.
+
+   *Payroll (HR, owner, Finance)*
+   14. **Payroll readiness.** Counts for the coming run: timesheet days still pending; workers missing bank details, pay rate, RSA PIN, TIN or line manager; joiners and leavers in the period; anomalies not acknowledged.
+   15. **Minimum-wage check.** Compares pay with the minimum-wage floor in the dated payroll rule set (`minimum_wage_monthly_kobo`, entered by the owner as a new version with a source note). Today that is ₦70,000 a month (National Minimum Wage (Amendment) Act 2024, docs/RULES_NIGERIA.md answer 10). Never hard-coded in Lira or the prompt.
+   16. **Payroll integrity check (ghost workers).** Counts worked out on the server, framed as "items to check", never as accusations: paid in the run with zero approved days; one bank account shared by more than one worker; never signed in to the worker app; no line manager. Account numbers are compared on the server only; the model sees counts.
+   17. **Statutory remittance calendar.** From `payroll.remittances_summary` (already `agent: true`). Recording a payment stays on the Remittances screen.
+   18. **Chase workers who haven't joined.** `onboarding.resend` and `people.bulk_invites` as cards with their previews. Guard, Cleaner and Supervisor only (as decision 5).
+
+   *Invoicing and collections (owner, Finance)*
+   20. **Invoice readiness.** Per client: what stops a draft (no billing contact, no rate for a line, no VAT treatment, flagged timesheets held out). Links to fix each.
+   21. **Discard a draft invoice.** A card from `invoices.discard_draft`'s preview. Drafts only (a draft has no number), reason required.
+   22. **Collections call list.** Clients ordered by what they owe and how late, with links. Lira never contacts clients, and no contact details are sent to the model.
+   23. **Payroll variance explainer.** Why this run differs from last month (headcount, days, overtime, adjustments, rule changes). Every number comes from the payroll engine's tested functions; Lira explains, it never adds up.
+   25. **Matching queue nudge.** "6 payments wait in the suggested queue", with the link. Lira never confirms a match.
+
+   *Rosters and coverage (owner, admin, ops manager)*
+   27. **Coverage against contract.** Posts and shifts the contracts require against shifts covered, by site and day.
+   28. **Fill tomorrow's gaps.** A new bulk capability with a preview built over `roster.suggestions` and `roster.assign`: one card lists each open shift with the suggested person; rows can be unticked; Confirm assigns the ticked rows only, each through the same checks as `roster.assign`.
+   29. **Sick-call replacement.** "Bisi is sick tomorrow": a card to take her off the shift (`roster.remove_assignment`, reason "sick"), then a card to assign the top suggestion (`roster.assign`). One card per write.
+
+   *Line managers*
+   33. **My team today.** Who is on, late, absent or on leave, from `team.board_summary`, `team.summary` and `attendance.today_summary`.
+   34. **No-show nudge.** A card that sends the worker a fixed message by inbox and email ("You were due at {site} at {time}. Clock in or tell your line manager."). At most one per shift, enforced in the database. Audited as `lira`. No free text from the model.
+   35. **Shift changes for my team.** `team.assign_shift` and `team.remove_shift` as cards, once each has a one-row preview.
+   36. **Leave step 1.** `leave.decide_line_manager`, one request per card. The HR final decision stays on the screen. Nobody decides their own leave (the database already refuses it, MLLQ6).
+
+   *Services companies and freelancers (docs/FREELANCER_PACK.md)*
+   37. **Who owes me.** From `ageing.summary` and `invoices.summary`.
+   38. **Draft a payment reminder the person sends themselves.** Lira drafts polite wording with the invoice number, amount and due date. The bank details are filled in by the server when the person presses Copy (or opens a `wa.me` link), never by the model. Lira never sends it. No late-fee wording. (CLAUDE.md rule 8 is about what Metalira sends; here the person sends from their own phone. The owner approved this on that reading.)
+   40. **What came in this month.** Payments received and matched, from `payments.summary` and `statements.summary`.
+   42. **"I hired someone".** A `company.set_modules` card (already `agent: true`, with its preview) that turns People, and Payroll if asked, on.
+
+   *Supporting work*
+   - Build Lira's tool list from the company's enabled modules and business type, so a services company with Shifts off never sees roster tools (fewer tokens, fewer wrong answers). Today every read is listed and a switched-off one is refused when called.
+   - Flip `payroll.inputs` to `agent: true` (its note says Lira does nothing in Payroll; decisions 6 and 14 replace that).
+   - Mixed-sector fixtures in `fixtures/lira/`: a hospital with nurses on shifts, a retailer with outlets, a delivery firm with riders, a construction firm with crews, and a freelancer.
+
+   **Not approved now** (later, or stage 3): 12 contracts ending soon; 13 client health card; 19 bulk offboarding; 24 overtime leak; 26 WHT tracking; 30 patrol compliance; 31 client service report; 32 unlogged visits; 39 log a finished job; 41 accountant pack; optional 43 contract go-live and headcount changes; 44 approve clean timesheet days; 45 drafting a query; 46 HR final leave decision; 47 rate uplift. **Later modules:** credential expiry, incident log, probation dates, rotation patterns, worker-facing Lira. **Phase 7:** Lira must include business analysis (margins, trends, which clients and sites make or lose money), built on the Revenue Layer.
 3. **Routines.** Lira suggests recurring checks ("every Monday, list sites with open posts") and drafts end-of-week summaries. Still one confirmation per write.
+
+## Stage 2 plan: slices and waves (proposed 2 Dec 2026)
+
+One pull request per slice. A slice that depends on another starts from that slice's PR branch, not from `main`. Every slice adds its rows to `fixtures/lira/` and recorded replays (no live model calls in CI).
+
+### How a card works (built in L2.2)
+- The model gets one `propose__<capability>` tool per write it may offer. Calling it runs the capability's own `preview` with the person's own client, after the same role, module and schema checks as reads (`src/server/lira/tools.ts`). The model sees the preview's summary; the panel shows the card.
+- The card holds the capability name and the parsed input, signed by the server (short-lived, bound to user and company), so the browser can't change what is confirmed.
+- Confirm calls the same `mutate()` spec the screen uses (`src/server/identity/mutate.ts`), as the person. The audit channel is set to `lira` with `set_config('metalira.audit_channel', 'lira', true)` inside a server-only database function that signed-in users can't call ("Audit channel" above).
+- A capability is offered only if `agent: true`, the person's role is in `roles`, its module is on and it has a `preview`. The registry test enforces the last part already.
+
+### Slices
+
+| Slice | What | Decisions | Uses (capabilities, files) | New | Reviews |
+| --- | --- | --- | --- | --- | --- |
+| **L2.1** Tool list by company, existing reads, fixtures | Filter tools by enabled modules and business type at build time; flip `payroll.inputs`; links and fixtures for answers from reads that exist | 17, 25, 33, 37, 40, supporting work | `liraCapabilities()` and `createLiraToolbox()` in `src/server/lira/tools.ts`; `moduleForHref` in `src/lib/nav`; `Modules` and business type in `src/lib/modules.ts`; `src/server/lira/links.ts`; reads `payroll.remittances_summary`, `payments.summary`, `statements.summary`, `team.board_summary`, `team.summary`, `attendance.today_summary`, `ageing.summary`, `invoices.summary`, `payroll.inputs` | No tables. Five mixed-sector fixture companies in `src/server/lira/eval/` | security-reviewer (tool exposure) |
+| **L2.2** Confirmation cards | The card path above, the panel's card UI, `lira` audit channel; first cards are writes already `agent: true` with previews or one row | 4, 11, 42 | `invoices.draft_from_unbilled`, `invoices.refresh_draft` (previews in `src/server/business/invoicing/invoice-actions.ts`); `clients.create`, `clients.quick_add`, `contacts.add` (`src/server/capabilities/previews.ts`); `clients.update`, `sites.create`; `company.set_modules` (`company-previews.ts`); `src/server/lira/actions.ts`, `ask.ts`, `prompt.ts` | Server-only function to set the `lira` channel; card signing | security-reviewer, money-reviewer (invoice drafts) |
+| **L2.3** Composite reads | The brief, approvals waiting, cash stuck, readiness, invoice readiness, call list, coverage | 7, 8, 9, 10, 20, 22, 27 | Built from existing loaders behind `team.summary`, `attendance.today_summary`, `roster.summary`, `required_shifts.summary`, `headcount.summary`, `timesheets.summary`, `leave.requests`, `payroll.run_summary`, `unbilled.summary`, `invoices.summary`, `ageing.summary`, `payments.summary`, `billing.settings_summary`, `clients.summary` | New reads `lira.brief`, `lira.approvals_waiting`, `billing.cash_pipeline`, `billing.readiness`, `invoices.readiness`, `collections.call_list`, `coverage.vs_contract`. Each section checks the role of the read it reuses | security-reviewer (one read across areas), money-reviewer (totals reused, never re-added) |
+| **L2.4** Payroll checks | Payroll readiness, minimum wage, integrity, variance | 14, 15, 16, 23 | `payroll.inputs`, `payroll.run_summary`, `payroll.payslip_explain`, `payroll.rules_summary`; rule set `minimum_wage_monthly_kobo` (migration `20261122230000_payroll_adviser_engine.sql`); `src/lib/payroll/gross-to-net.ts`, `anomaly-text.ts` | Reads `payroll.readiness`, `payroll.minimum_wage_check`, `payroll.integrity_checks`, `payroll.run_variance`. A source note on rule set versions if missing. The shared-account count needs a server-side comparison of encrypted account numbers (a keyed hash column or decrypt in `src/server/`) | money-reviewer, security-reviewer (account comparison) |
+| **L2.5** Writes 1 to 3 | CSV onboarding, mapping and bulk people actions, roster copy and publish | 1, 2, 3 | `imports.check`, `imports.apply_fix`, `imports.commit` (`src/server/people/imports/actions.ts`); `people.save_mapping`, `people.bulk_map`, `people.bulk_set_line_manager`, `people.bulk_set_department` (`people-bulk-previews.ts`); `roster.copy_last_week`, `roster.publish` (`roster-previews.ts`) | Previews for `imports.commit` and `people.save_mapping` (they have none); an upload-to-server step that never sends the file to the model | security-reviewer (file, personal data), money-reviewer (import commit touches pay) |
+| **L2.6** Writes 5, 6 and 18 | Worker invites, chase invites, payroll prepare and submit | 5, 6, 18 | `onboarding.invite`, `onboarding.resend` (`onboarding-previews.ts`); `people.bulk_invites` (`list-bulk-previews.ts`); `payroll.create_run`, `payroll.submit_run` (`payroll-previews.ts`) | Role filter (Guard, Cleaner, Supervisor) inside the card path; replace `NO_PAYROLL` notes on those two only | money-reviewer, security-reviewer |
+| **L2.7** New ops writes | Fill tomorrow's gaps, sick call, line-manager shift changes, leave step 1 | 28, 29, 35, 36 | `roster.suggestions`, `roster.assign`, `roster.remove_assignment` (`src/server/workforce/roster-actions.ts`); `team.assign_shift`, `team.remove_shift` (`src/server/people/team-actions.ts`); `leave.decide_line_manager` (`src/server/people/leave-request-actions.ts`) | Capability `roster.fill_gaps` (write, many, with preview and untickable rows); one-row previews for `team.assign_shift`, `team.remove_shift`, `leave.decide_line_manager` | security-reviewer |
+| **L2.8** New money and message writes | Discard a draft, no-show nudge, payment reminder text | 21, 34, 38 | `invoices.discard_draft` (has `discardDraftPreview` and a reason); inbox and Resend (`src/server/` notifications); company bank account through `org_bank_account_as_of` | Capability `team.nudge_no_show` with a table or unique index for one nudge per shift; capability `invoices.reminder_text` (the model drafts wording; the server adds the bank details only at Copy, for roles that may see the full account) | money-reviewer, security-reviewer (outbound email, bank number) |
+| **L2.9** Stage 2 review and sign-off | Whole-stage security and money review, fixes, fixtures pass with the live model | all | everything above | | both |
+
+### Waves
+- **Wave 1:** L2.1 and L2.2, in parallel.
+- **Wave 2:** L2.3 and L2.4 (from L2.1), L2.5 and L2.6 (from L2.2), in parallel.
+- **Wave 3:** L2.7 and L2.8 (from L2.2, with L2.3 merged in for 28's coverage read).
+- **Wave 4:** L2.9.
+
+Merge approval for Lira work is standing (owner, 2 Dec 2026); the reviews still run before each merge.
+
+### Stage 2 done when
+- A services company with only invoicing on sees no roster, people or payroll tools.
+- Every approved decision above has fixture rows, and the recorded replays pass in CI.
+- No write runs without a click, every confirmed change is audited `lira`, and Lira can't confirm a card the browser altered.
+- The model never receives a bank account number, contact detail, NIN, BVN or RSA PIN.
 
 ## Safety rules
 

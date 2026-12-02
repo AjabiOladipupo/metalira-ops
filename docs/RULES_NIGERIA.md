@@ -272,6 +272,10 @@ Answers the owner received from the company's accountant on 1 Dec 2026 to the Ph
 - **Settled.** An invoice is paid when cash received + WHT deducted (+ VAT withheld, for an MDA or agent) equals the invoice total. The WHT credit note is tracked separately: "WHT credit note pending", then "WHT credit note received". The credit is established on deduction; the credit note is needed for company income tax filing.
 - **Credit notes.** Before the client pays: reduce the subtotal and work out the expected WHT again on the new pre-VAT amount. After the client has deducted and remitted WHT: the WHT is not reversed; the company keeps the WHT credit and refunds or credits the client only the net cash (plus the VAT adjustment).
 
+### Owner's decisions pending the accountant
+- **Consultancy WHT default for freelancers: 2%** (owner's decision, 2 Dec 2026; **not yet confirmed by the accountant**). For services companies (`organisations.business_type = 'services'`), new rate lines for consultancy or professional services start at 2%, editable per line (docs/FREELANCER_PACK.md, slice FP.1). It is a starting value only: the client decides what it deducts, and a difference shows as a WHT variance. Note that the Regulations as recorded above list consultancy, technical, management and professional fees at 5%, and the accountant's answer gives 5% on a consultancy fee. Ask the accountant to confirm or replace the 2% before FP.1 merges.
+- **Deposits and billing in advance for services companies** (owner's decision, 2 Dec 2026, an exception to docs/PHASE_6.md decision 3). The VAT and WHT treatment of deposit and final invoices waits for the accountant; the questions are in docs/FREELANCER_PACK.md section d.
+
 ### Records
 - Keep invoices, credit notes, receipts and bank statements for at least **6 years after the end of the year of assessment** they relate to, and until any audit, objection or dispute is resolved (NTAA s.31(5)).
 - Electronic records (PDF, CSV, database exports, scans) are valid if in English, legible, tamper-evident and exportable on demand. Keep the original bank statement files beside the reconciled records.
