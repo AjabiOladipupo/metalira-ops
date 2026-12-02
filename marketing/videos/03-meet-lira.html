@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meet Lira</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .chat { left: 980px; top: 100px; width: 840px; height: 900px; }
+  .chat .bar { height: 76px; }
+  .lmark { width: 40px; height: 40px; flex: none; }
+  .thread { position: absolute; left: 0; right: 0; top: 96px; bottom: 120px; padding: 0 28px; }
+  .msg { position: absolute; max-width: 640px; font-size: 21px; line-height: 1.45; }
+  .msg.me { right: 28px; background: var(--fg); color: #fff; border-radius: 20px 20px 6px 20px; padding: 14px 22px; }
+  .msg.lira { left: 28px; display: flex; gap: 14px; align-items: flex-start; }
+  .msg.lira .body { background: var(--surface); border-radius: 6px 20px 20px 20px; padding: 16px 22px; width: 620px; }
+  .mini { margin-top: 12px; border-top: 1px solid var(--line); }
+  .mini div { display: flex; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 19px; }
+  .mini b { width: 160px; }
+  .mini .neg { width: 130px; font-weight: 600; text-align: right; }
+  .sugg { display: flex; gap: 10px; margin-top: 14px; }
+  .sugg .chip { border-color: var(--signal); color: var(--signal); }
+  .input { position: absolute; left: 24px; right: 24px; bottom: 24px; height: 76px; border: 2px solid var(--fg); border-radius: 14px; display: flex; align-items: center; padding: 0 22px; font-size: 21px; gap: 12px; }
+  .input .ph { color: var(--muted); position: absolute; left: 22px; }
+  .input .txt { position: absolute; left: 22px; }
+  .send { position: absolute; right: 12px; width: 52px; height: 52px; border-radius: 12px; background: var(--fg); display: grid; place-items: center; }
+  .think { display: flex; gap: 8px; padding: 22px; background: var(--surface); border-radius: 6px 20px 20px 20px; }
+  .think i { width: 12px; height: 12px; border-radius: 50%; background: var(--signal); display: block; }
+  .confirm { margin-top: 14px; border: 2px solid var(--signal); border-radius: 14px; background: #fff; padding: 18px 20px; }
+  .confirm .t { font-family: var(--display); font-weight: 700; font-size: 24px; }
+  .confirm .btns { display: flex; gap: 12px; margin-top: 14px; }
+  .confirm .btn { height: 50px; font-size: 18px; }
+  .done-line { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-weight: 600; font-size: 19px; }
+  .filechip { position: absolute; left: 24px; bottom: 112px; height: 48px; border: 1.5px solid var(--fg); border-radius: 12px; display: flex; align-items: center; gap: 10px; padding: 0 16px; font-size: 18px; font-weight: 600; background: #fff; }
+  .rule { position: absolute; left: 1010px; width: 800px; height: 200px; border: 2px solid var(--fg); border-radius: 20px; padding: 30px 34px; background: #fff; }
+  .rule .t { font-family: var(--display); font-weight: 700; font-size: 34px; letter-spacing: -0.02em; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; }
+  .rule .d { font-size: 22px; color: var(--muted); line-height: 1.45; }
+  .big-mark { position: absolute; }
+  .gone { display: none !important; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <svg width="0" height="0" style="position:absolute">
+    <symbol id="mk" viewBox="0 0 64 64"><g fill="#6d4cff"><circle cx="14" cy="16" r="4.6"/><circle cx="30" cy="16" r="4.6"/><circle cx="14" cy="32" r="4.6"/><circle cx="30" cy="32" r="4.6"/><circle cx="46" cy="32" r="4.6"/><circle cx="14" cy="48" r="4.6"/><circle cx="30" cy="48" r="4.6"/><circle cx="46" cy="48" r="4.6"/></g><path d="M46 16 H58" stroke="#6d4cff" stroke-width="9.2" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <!-- Title -->
+  <div class="scene" id="title">
+    <img class="logo" id="t-logo" src="assets/ops-logo.svg" style="left:120px;top:120px;height:56px">
+    <div class="abs" id="t-chip" style="left:120px;top:250px"><span class="chip sig" style="height:44px;font-size:20px;padding:0 20px">Coming soon</span></div>
+    <div class="head" id="t-head" style="top:320px;font-size:120px;width:1000px">Meet Lira</div>
+    <div class="lead" id="t-lead" style="top:480px;font-size:32px;width:820px">Ask your operations anything. Lira drafts the work, you decide.</div>
+    <svg class="big-mark" id="t-mark" style="left:1040px;top:260px" width="440" height="440"><use href="#mk"/></svg>
+    <img class="peep" id="t-peep" src="assets/peeps/peep-standing-18.svg" style="left:1580px;top:470px;height:560px">
+  </div>
+
+  <div class="ground" id="ground"></div>
+  <img class="peep" id="owner" src="assets/peeps/peep-standing-18.svg" style="left:330px;top:440px;height:560px">
+
+  <!-- captions -->
+  <div class="scene" id="c1"><div class="kicker">Lira · <b>ask</b></div><div class="head">Ask in plain English.</div><div class="lead" style="top:280px">Answers come from your own records, with the numbers to back them.</div></div>
+  <div class="scene" id="c2"><div class="kicker">Lira · <b>do the admin</b></div><div class="head">Lira does the admin. You click to confirm.</div><div class="lead" style="top:340px">Every change waits on a confirmation card. Nothing is saved until you say so.</div></div>
+  <div class="scene" id="c3"><div class="kicker">Lira · <b>payroll</b></div><div class="head">Lira never moves money.</div><div class="lead" style="top:280px">It drafts payroll and invoices. Release still needs two people, and you pay from your own bank.</div></div>
+  <div class="scene" id="c4"><div class="kicker">Lira · <b>trust</b></div><div class="head">Built on the same rules as everything else.</div><div class="lead" style="top:340px">Lira works inside your permissions, never around them.</div></div>
+
+  <img class="peep" id="funmi" src="assets/peeps/peep-standing-14.svg" style="left:120px;top:440px;height:560px">
+  <img class="peep" id="tolu" src="assets/peeps/peep-standing-16.svg" style="left:560px;top:450px;height:550px">
+  <div class="bubble" id="ob" style="left:540px;top:420px">?</div>
+
+  <!-- Chat -->
+  <div class="card chat" id="chat">
+    <div class="bar"><svg class="lmark"><use href="#mk"/></svg>Lira<span class="sub">Ops intelligence · runs as Bola, owner</span></div>
+
+    <div class="thread" id="th1">
+      <div class="msg me" id="q1" style="top:10px">Which sites lost money in October?</div>
+      <div class="msg lira" id="k1" style="top:96px"><svg class="lmark"><use href="#mk"/></svg><div class="think"><i></i><i></i><i></i></div></div>
+      <div class="msg lira" id="r1" style="top:96px"><svg class="lmark"><use href="#mk"/></svg><div class="body">
+        <b>2 of 14 sites ran below cost in October.</b>
+        <div class="mini">
+          <div><b>Ikeja Mall</b><span class="neg">−₦184,000</span><span class="muted">overtime was 22% of hours</span></div>
+          <div><b>Apapa Depot</b><span class="neg">−₦61,500</span><span class="muted">3 shifts were never billed</span></div>
+        </div>
+        <div class="sugg"><span class="chip">Show the 3 shifts</span><span class="chip">Draft a rate change</span></div>
+      </div></div>
+    </div>
+
+    <div class="thread" id="th2">
+      <div class="msg me" id="q2" style="top:10px">Add these guards to Harbour View from Monday<br><span style="opacity:.7;font-size:18px">new-guards.csv · 40 rows</span></div>
+      <div class="msg lira" id="k2" style="top:130px"><svg class="lmark"><use href="#mk"/></svg><div class="think"><i></i><i></i><i></i></div></div>
+      <div class="msg lira" id="r2" style="top:130px"><svg class="lmark"><use href="#mk"/></svg><div class="body">
+        I read 40 rows. 38 are ready. 2 are missing a phone number, so I left them out.
+        <div class="confirm">
+          <div class="label" style="color:var(--signal)">Confirm to save</div>
+          <div class="t">Add 38 people to Harbour View</div>
+          <div class="muted" style="font-size:18px">Start 24 Nov 2026 · Guard, day shift</div>
+          <div class="btns" id="cbtns"><span class="btn signal" id="cfm">Confirm</span><span class="btn ghost">Review rows</span></div>
+          <div class="done-line" id="cdone"><span class="dot done"></span>38 people added · logged in the audit trail as via Lira</div>
+        </div>
+      </div></div>
+    </div>
+
+    <div class="thread" id="th3">
+      <div class="msg me" id="q3" style="top:10px">Prepare November payroll</div>
+      <div class="msg lira" id="k3" style="top:96px"><svg class="lmark"><use href="#mk"/></svg><div class="think"><i></i><i></i><i></i></div></div>
+      <div class="msg lira" id="r3" style="top:96px"><svg class="lmark"><use href="#mk"/></svg><div class="body">
+        <b>Draft ready for 212 people.</b>
+        <div class="mini">
+          <div><b>Net pay</b><span class="neg" style="width:200px;text-align:left" id="np">₦0</span></div>
+          <div><b>Timesheets</b><span class="status"><span class="dot act"></span>4 still pending</span></div>
+          <div><b>Status</b><span class="status"><span class="dot"></span>Draft</span></div>
+        </div>
+        <div style="margin-top:14px" id="r3n">I can't release payroll. It goes to Funmi to check, then to a second approver.</div>
+        <div class="sugg"><span class="chip">Show the 4 timesheets</span><span class="chip">Send to Funmi</span></div>
+      </div></div>
+    </div>
+
+    <div class="filechip" id="fchip"><span class="dot done"></span>new-guards.csv · 40 rows</div>
+    <div class="input"><span class="ph" id="ph">Ask Lira…</span><span class="txt" id="in1">Which sites lost money in October?</span><span class="txt" id="in2">Add these guards to Harbour View from Monday</span><span class="txt" id="in3">Prepare November payroll</span>
+      <span class="send"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span></div>
+  </div>
+  <svg class="cursor" id="cur" viewBox="0 0 36 36"><path d="M6 3 L6 29 L13 22 L18 33 L23 31 L18 20 L28 20 Z" fill="#fff" stroke="#0a0a0a" stroke-width="2.5" stroke-linejoin="round"/></svg>
+
+  <!-- Trust -->
+  <div class="rule" id="rl1" style="top:150px"><div class="t"><svg class="lmark"><use href="#mk"/></svg>Runs as you</div><div class="d">Lira sees only what your role can see, and can never be the second approver.</div></div>
+  <div class="rule" id="rl2" style="top:390px"><div class="t"><svg class="lmark"><use href="#mk"/></svg>Masked by default</div><div class="d">NIN, BVN and bank account numbers stay hidden from Lira.</div></div>
+  <div class="rule" id="rl3" style="top:630px"><div class="t"><svg class="lmark"><use href="#mk"/></svg>On the record</div><div class="d">Every action Lira takes is in the audit log, marked as via Lira.</div></div>
+
+  <div class="scene" id="end">
+    <svg class="big-mark" id="e-mark" style="left:120px;top:150px" width="120" height="120"><use href="#mk"/></svg>
+    <div class="head" id="e-head" style="top:310px;font-size:84px;width:980px">Meet Lira. Coming soon to Metalira Ops.</div>
+    <div class="lead" id="e-lead" style="top:540px;font-size:30px">ops.metaliratech.com · free during the pilot</div>
+    <img class="peep ep" src="assets/peeps/peep-standing-18.svg" style="left:1120px;top:440px;height:580px">
+    <img class="peep ep" src="assets/peeps/peep-standing-14.svg" style="left:1320px;top:440px;height:580px">
+    <img class="peep ep" src="assets/peeps/peep-standing-16.svg" style="left:1520px;top:450px;height:570px">
+    <div class="ground" style="left:1080px;width:760px;top:1020px"></div>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+<script>
+  window.DURATION = 60;
+  const { anim, show, hide, pop, idle, walk, swap, cls, type, count, scene, at } = TL;
+  const naira = (n) => '₦' + n.toLocaleString('en-NG');
+
+  // Thinking dots: a wave in the brand purple while Lira works.
+  document.querySelectorAll('.think').forEach((th) => {
+    const dots = th.querySelectorAll('i');
+    at(0, 60, (p, t) => dots.forEach((d, i) => { const v = Math.sin(t * 7 - i * 0.9); d.style.opacity = 0.35 + 0.65 * Math.max(0, v); d.style.transform = `translateY(${-Math.max(0, v) * 6}px)`; }));
+  });
+
+  // Title 0–5
+  scene('#title', 0, 5);
+  show('#t-logo', 0.2); pop('#t-chip', 0.5); show('#t-head', 0.6, 0.8, 40); show('#t-lead', 1.1);
+  pop('#t-mark', 0.8, 0.9); idle('#t-mark', { from: 1.7, breath: 0, sway: 0, bob: 8, period: 2.6 });
+  walk('#t-peep', 1.0, 1.8, 420, 0); anim('#t-peep', 1.0, 0.3, { o: [0, 1] }); idle('#t-peep', { from: 2.8 });
+
+  anim('#ground', 4.8, 0.6, { o: [0, 1] }); anim('#ground', 52.4, 0.5, { o: [1, 0] });
+  anim('#owner', 4.9, 0.3, { o: [0, 1] }); walk('#owner', 4.9, 2.0, -480, 0); idle('#owner', { from: 6.9 });
+  anim('#owner', 52.4, 0.5, { o: [1, 0] });
+
+  scene('#c1', 5, 18); scene('#c2', 18, 31); scene('#c3', 31, 44); scene('#c4', 44, 53);
+
+  // Chat card 5–44
+  anim('#chat', 5.4, 0.8, { o: [0, 1], y: [60, 0] }); anim('#chat', 43.5, 0.5, { o: [1, 0], y: [0, 30] }, 'in');
+  // thread 1
+  anim('#th1', 17.4, 0.4, { o: [1, 0] });
+  anim('#in1', 0, 0.01, { o: [1, 1] }); type('#in1', 6.2, 26); anim('#in1', 7.9, 0.1, { o: [1, 0] });
+  anim('#ph', 6.2, 0.1, { o: [1, 0] }); anim('#ph', 7.9, 0.1, { o: [0, 1] });
+  anim('#ph', 18.6, 0.1, { o: [1, 0] }); anim('#ph', 21.0, 0.1, { o: [0, 1] });
+  anim('#ph', 31.6, 0.1, { o: [1, 0] }); anim('#ph', 32.8, 0.1, { o: [0, 1] });
+  show('#q1', 8.0, 0.4, 20);
+  anim('#k1', 8.4, 0.3, { o: [0, 1] }); anim('#k1', 9.8, 0.2, { o: [1, 0] });
+  show('#r1', 10.0, 0.6, 20);
+  anim('#ob', 6.9, 0.01, { o: [0, 0] }); pop('#ob', 7.2); swap('#ob', 10.6, 'Ikeja Mall again');
+  swap('#ob', 18.4, 'New guards start Monday'); swap('#ob', 31.4, 'Payroll is due Friday'); anim('#ob', 38.6, 0.3, { o: [1, 0] });
+  // thread 2
+  anim('#th2', 18, 0.01, { o: [0, 0] }); anim('#th2', 18.4, 0.3, { o: [0, 1] }); anim('#th2', 30.4, 0.4, { o: [1, 0] });
+  anim('#fchip', 18.6, 0.5, { o: [0, 1], s: [0.6, 1] }, 'back'); anim('#fchip', 21.0, 0.2, { o: [1, 0] });
+  anim('#in2', 0, 0.01, { o: [0, 0] }); anim('#in2', 19.2, 0.01, { o: [0, 1] }); type('#in2', 19.2, 30); anim('#in2', 21.0, 0.1, { o: [1, 0] });
+  show('#q2', 21.1, 0.4, 20);
+  anim('#k2', 21.5, 0.3, { o: [0, 1] }); anim('#k2', 22.9, 0.2, { o: [1, 0] });
+  show('#r2', 23.1, 0.6, 20);
+  anim('#cur', 24.6, 1.2, { o: [0, 1], x: [1500, 1150], y: [1050, 548] }, 'inout');
+  anim('#cur', 26.0, 0.15, { s: [1, 0.8] }); anim('#cur', 26.15, 0.15, { s: [0.8, 1] }); anim('#cur', 26.8, 0.4, { o: [1, 0] });
+  anim('#cfm', 26.0, 0.15, { s: [1, 0.94] }); anim('#cfm', 26.15, 0.3, { s: [0.94, 1] }, 'back');
+  anim('#cbtns', 26.5, 0.2, { o: [1, 0] }); cls('#cbtns', 26.7, 'gone');
+  cls('#cdone', 0, 'gone', 26.7); anim('#cdone', 26.7, 0.5, { o: [0, 1], y: [10, 0] }, 'out');
+  // thread 3
+  anim('#th3', 31, 0.01, { o: [0, 0] }); anim('#th3', 31.4, 0.3, { o: [0, 1] });
+  anim('#in3', 0, 0.01, { o: [0, 0] }); anim('#in3', 31.8, 0.01, { o: [0, 1] }); type('#in3', 31.8, 26); anim('#in3', 32.8, 0.1, { o: [1, 0] });
+  show('#q3', 32.9, 0.4, 20);
+  anim('#k3', 33.3, 0.3, { o: [0, 1] }); anim('#k3', 34.7, 0.2, { o: [1, 0] });
+  show('#r3', 34.9, 0.6, 20);
+  count('#np', 35.3, 1.6, 0, 38416200, naira);
+  anim('#r3n', 37.0, 0.5, { o: [0, 1], y: [10, 0] });
+  // second approver arrives: Funmi, then Tolu
+  anim('#funmi', 0, 0.01, { o: [0, 0] }); anim('#funmi', 38.0, 0.3, { o: [0, 1] }); walk('#funmi', 38.0, 1.6, -300, 0); idle('#funmi', { from: 39.6 });
+  anim('#tolu', 0, 0.01, { o: [0, 0] }); anim('#tolu', 39.2, 0.3, { o: [0, 1] }); walk('#tolu', 39.2, 1.8, 600, 0); idle('#tolu', { from: 41 });
+  anim('#funmi', 52.4, 0.5, { o: [1, 0] }); anim('#tolu', 52.4, 0.5, { o: [1, 0] });
+
+  // Trust 44–53
+  [['#rl1', 44.4], ['#rl2', 45.4], ['#rl3', 46.4]].forEach(([id, t]) => { anim(id, t, 0.7, { o: [0, 1], x: [80, 0] }); anim(id, 52.4, 0.5, { o: [1, 0] }); });
+
+  // End 53–60
+  scene('#end', 53, 60.6);
+  pop('#e-mark', 53.2, 0.8); show('#e-head', 53.5, 0.8, 40); show('#e-lead', 54.1);
+  show('.ep', 53.6, 0.7, 60, 0.15); idle('.ep', { from: 54.5 });
+</script>
+</body>
+</html>

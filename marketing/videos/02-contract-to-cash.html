@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>From contract to cash</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .rc { left: 1010px; top: 200px; width: 800px; }
+  .rc .row, .inv .row, .bank .row { font-size: 20px; }
+  .sites { display: flex; gap: 10px; padding: 18px 28px; border-bottom: 1px solid var(--line); }
+  .ver { position: absolute; left: 1010px; width: 800px; height: 64px; border-radius: 14px; display: flex; align-items: center; gap: 12px; padding: 0 24px; font-size: 19px; }
+  .ver.old { border: 1.5px dashed var(--line); color: var(--muted); }
+  .ver.new { border: 2px solid var(--signal); color: var(--signal); font-weight: 600; }
+  .inv { left: 1010px; top: 150px; width: 800px; }
+  .inv .meta { display: flex; justify-content: space-between; padding: 20px 28px; border-bottom: 1px solid var(--line); font-size: 18px; }
+  .inv .ln { display: grid; grid-template-columns: 1fr 120px 220px; padding: 0 28px; height: 70px; align-items: center; border-bottom: 1px solid var(--line); font-size: 19px; }
+  .inv .ln span:nth-child(2), .inv .ln span:nth-child(3) { text-align: right; }
+  .inv .tot { display: flex; padding: 22px 28px; align-items: baseline; }
+  .inv .tot .kpi { margin-left: auto; font-size: 38px; }
+  .sd { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--fg); }
+  .bank { left: 980px; top: 170px; width: 860px; }
+  .bank .row { height: 92px; }
+  .bank .d { width: 80px; white-space: nowrap; color: var(--muted); }
+  .bank .ref { width: 230px; font-weight: 600; font-size: 18px; }
+  .bank .amt { width: 180px; text-align: right; font-weight: 600; }
+  .bank .to { margin-left: auto; white-space: nowrap; text-align: right; font-size: 17px; }
+  .bank .to .status { justify-content: flex-end; }
+  .file { position: absolute; left: 640px; top: 560px; width: 150px; height: 190px; border: 3px solid var(--fg); border-radius: 14px; background: #fff; display: flex; flex-direction: column; justify-content: flex-end; padding: 14px; font-size: 15px; font-weight: 600; }
+  .file::before { content: ''; position: absolute; left: 18px; right: 18px; top: 24px; height: 70px; background: repeating-linear-gradient(#0a0a0a 0 3px, transparent 3px 16px); }
+  .mg { left: 1010px; top: 150px; width: 800px; }
+  .mg .row { height: 96px; }
+  .site { width: 190px; font-weight: 600; }
+  .track { flex: 1; height: 20px; border-radius: 10px; background: var(--surface); position: relative; overflow: hidden; }
+  .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--fg); border-radius: 10px; width: 0; }
+  .fill.sig { background: var(--signal); }
+  .pct { width: 70px; text-align: right; font-family: var(--display); font-weight: 700; font-size: 26px; }
+  .mg .status { width: 130px; }
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <div class="scene" id="title">
+    <img class="logo" id="t-logo" src="assets/ops-logo.svg" style="left:120px;top:120px;height:56px">
+    <div class="head" id="t-head" style="top:300px;font-size:96px;width:1000px">From contract to cash</div>
+    <div class="lead" id="t-lead" style="top:530px;font-size:30px;width:900px">Business Ops for service companies that bill by the shift</div>
+    <img class="peep tp" src="assets/peeps/peep-standing-30.svg" style="left:1220px;top:420px;height:600px">
+    <img class="peep tp" src="assets/peeps/peep-standing-29.svg" style="left:1420px;top:430px;height:590px">
+    <img class="peep tp" src="assets/peeps/peep-standing-3.svg" style="left:1620px;top:420px;height:600px">
+    <div class="ground" style="left:1150px;width:700px;top:1020px"></div>
+  </div>
+
+  <div class="ground" id="ground"></div>
+
+  <!-- S1 rate card -->
+  <div class="scene" id="s1">
+    <div class="kicker">Business Ops · <b>clients and rates</b></div>
+    <div class="head">Set up each client once.</div>
+    <div class="lead" style="top:280px">Sites, contract and a dated rate card. A new price is a new version, never an edit.</div>
+    <img class="peep" id="client" src="assets/peeps/peep-standing-30.svg" style="left:300px;top:430px;height:570px">
+    <div class="bubble" id="cb" style="left:520px;top:440px">3 sites from 1 Nov</div>
+    <div class="card rc" id="rc">
+      <div class="bar">Coastline Properties<span class="sub">Contract CP-2026-04</span></div>
+      <div class="sites"><span class="chip st">Admiralty Gate</span><span class="chip st">Harbour View</span><span class="chip st">Ikeja Mall</span></div>
+      <div class="row rr"><span>Guard, day shift</span><span class="money" id="r1">₦18,000</span></div>
+      <div class="row rr"><span>Guard, night shift</span><span class="money" id="r2">₦21,000</span></div>
+      <div class="row rr"><span>Supervisor, day shift</span><span class="money" id="r3">₦26,000</span></div>
+    </div>
+    <div class="ver old" id="v1" style="top:570px"><span class="dot"></span>Version 1 · 1 Mar to 31 Oct 2026 · kept as it was</div>
+    <div class="ver new" id="v2" style="top:650px"><span class="dot act"></span>Version 2 · from 1 Nov 2026</div>
+  </div>
+
+  <!-- S2 invoice -->
+  <div class="scene" id="s2">
+    <div class="kicker">Business Ops · <b>invoices</b></div>
+    <div class="head">Approved shifts become invoice lines.</div>
+    <div class="lead" style="top:280px">336 shifts, 3 lines, no retyping. Post it and the PDF goes to the client by email.</div>
+    <img class="peep" id="fin" src="assets/peeps/peep-standing-29.svg" style="left:200px;top:430px;height:570px">
+    <div id="dots"></div>
+    <div class="card inv" id="inv">
+      <div class="bar">Invoice INV-0142<span class="sub"><span class="status"><span class="dot" id="isd"></span><span id="ist">Draft</span></span></span></div>
+      <div class="meta"><span><b>Coastline Properties</b><br><span class="muted">1–30 Nov 2026</span></span><span style="text-align:right"><span class="muted">Due</span><br><b>14 Dec 2026</b></span></div>
+      <div class="ln il"><span>Guard, day shift</span><span>186</span><span>₦3,348,000.00</span></div>
+      <div class="ln il"><span>Guard, night shift</span><span>120</span><span>₦2,520,000.00</span></div>
+      <div class="ln il"><span>Supervisor, day shift</span><span>30</span><span>₦780,000.00</span></div>
+      <div class="tot"><span class="label">Amount due</span><span class="kpi" id="itot">₦0.00</span></div>
+    </div>
+  </div>
+
+  <!-- S3 collections -->
+  <div class="scene" id="s3">
+    <div class="kicker">Business Ops · <b>collections</b></div>
+    <div class="head">Clients pay into your own bank account.</div>
+    <div class="lead" style="top:280px">Upload the statement. Payments match to invoices on their own, and you check the odd one out.</div>
+    <img class="peep" id="kemi" src="assets/peeps/peep-standing-10.svg" style="left:250px;top:430px;height:570px">
+    <div class="file" id="file">statement-nov.csv</div>
+    <div class="card bank" id="bank">
+      <div class="bar">Bank statement · Nov 2026<span class="sub" id="mcount">Matching…</span></div>
+      <div class="row br"><span class="d">18 Nov</span><span class="ref">TRF COASTLINE PROP</span><span class="amt">₦6,648,000.00</span><span class="to"><span class="muted" id="m1t">…</span><br><span class="status"><span class="dot" id="m1d"></span><span id="m1">Matching</span></span></span></div>
+      <div class="row br"><span class="d">19 Nov</span><span class="ref">HARBOUR VIEW EST</span><span class="amt">₦1,200,000.00</span><span class="to"><span class="muted" id="m2t">…</span><br><span class="status"><span class="dot" id="m2d"></span><span id="m2">Matching</span></span></span></div>
+      <div class="row br"><span class="d">20 Nov</span><span class="ref">TRF/REF 8812/LAGOS</span><span class="amt">₦85,000.00</span><span class="to"><span class="muted" id="m3t">…</span><br><span class="status"><span class="dot" id="m3d"></span><span id="m3">Matching</span></span></span></div>
+    </div>
+  </div>
+
+  <!-- S4 margin -->
+  <div class="scene" id="s4">
+    <div class="kicker">Revenue layer · <b>margin</b></div>
+    <div class="head">See which sites make money.</div>
+    <div class="lead" style="top:280px">Labour, contribution and true margin for every site, from the same records.</div>
+    <img class="peep" id="owner" src="assets/peeps/peep-standing-3.svg" style="left:300px;top:430px;height:570px">
+    <div class="bubble" id="ob" style="left:540px;top:430px">₦</div>
+    <div class="card mg" id="mg">
+      <div class="bar">Margin by site · Nov 2026<span class="sub">True margin</span></div>
+      <div class="tiles" style="display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)">
+        <div style="padding:22px 28px;border-right:1px solid var(--line)"><div class="label">Labour margin</div><div class="kpi" id="g1">0%</div></div>
+        <div style="padding:22px 28px;border-right:1px solid var(--line)"><div class="label">Contribution</div><div class="kpi" id="g2">0%</div></div>
+        <div style="padding:22px 28px"><div class="label">True margin</div><div class="kpi" id="g3">0%</div></div>
+      </div>
+      <div class="row mr"><span class="site">Admiralty Gate</span><span class="track"><span class="fill" id="b1"></span></span><span class="pct" id="q1">0%</span></div>
+      <div class="row mr"><span class="site">Harbour View</span><span class="track"><span class="fill" id="b2"></span></span><span class="pct" id="q2">0%</span></div>
+      <div class="row mr"><span class="site">Ikeja Mall</span><span class="track"><span class="fill sig" id="b3"></span></span><span class="pct" id="q3">0%</span></div>
+      <div class="row mr" id="flagrow"><span class="status"><span class="dot act"></span>Flagged</span><span class="muted">Ikeja Mall: overtime is 22% of hours and 3 shifts were never billed</span></div>
+    </div>
+  </div>
+
+  <div class="scene" id="end">
+    <img class="logo" id="e-logo" src="assets/ops-logo.svg" style="left:120px;top:150px;height:64px">
+    <div class="head" id="e-head" style="top:300px;font-size:84px;width:960px">Bill every shift. See every margin.</div>
+    <div class="lead" id="e-lead" style="top:540px;font-size:30px">ops.metaliratech.com · free during the pilot</div>
+    <img class="peep ep" src="assets/peeps/peep-standing-30.svg" style="left:1060px;top:430px;height:590px">
+    <img class="peep ep" src="assets/peeps/peep-standing-29.svg" style="left:1240px;top:430px;height:590px">
+    <img class="peep ep" src="assets/peeps/peep-standing-10.svg" style="left:1420px;top:440px;height:580px">
+    <img class="peep ep" src="assets/peeps/peep-standing-3.svg" style="left:1600px;top:430px;height:590px">
+    <div class="ground" style="left:1040px;width:800px;top:1020px"></div>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+<script>
+  window.DURATION = 60;
+  const { anim, show, hide, pop, idle, walk, swap, cls, count, scene } = TL;
+  const naira2 = (k) => '₦' + (k / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // shift dots for the invoice scene
+  const dots = document.getElementById('dots');
+  for (let i = 0; i < 24; i++) {
+    const d = document.createElement('span'); d.className = 'sd';
+    d.style.left = 520 + (i % 4) * 34 + 'px'; d.style.top = 560 + Math.floor(i / 4) * 34 + 'px';
+    dots.appendChild(d);
+  }
+
+  scene('#title', 0, 4.6);
+  show('#t-logo', 0.2); show('#t-head', 0.5, 0.8, 40); show('#t-lead', 1.0);
+  walk('.tp', 0.2, 1.8, 500, 0); anim('.tp', 0.2, 0.4, { o: [0, 1] }); idle('.tp', { from: 2 });
+
+  anim('#ground', 4.4, 0.6, { o: [0, 1] }); anim('#ground', 52.4, 0.5, { o: [1, 0] });
+
+  // S1 4.6–14
+  scene('#s1', 4.6, 14);
+  walk('#client', 4.8, 2.2, -480, 0); idle('#client', { from: 7 });
+  pop('#cb', 7.2);
+  anim('#rc', 5.2, 0.8, { o: [0, 1], y: [60, 0] });
+  pop('.st', 6.0, 0.5, 0.15);
+  show('.rr', 6.6, 0.5, 20, 0.15);
+  show('#v2', 8.0, 0.5, 20);
+  // new version pushes the old one down rather than overwriting it
+  anim('#v1', 9.4, 0.01, { o: [0, 0] });
+  anim('#v1', 9.6, 0.6, { o: [0, 1], y: [80, 0] });
+  anim('#v2', 9.6, 0.6, { y: [0, 80] }, 'out');
+  swap('#cb', 10.6, 'New rates from 1 Nov');
+  anim('#r1', 10.6, 0.4, { s: [1.2, 1] }, 'back', 0); anim('#r2', 10.75, 0.4, { s: [1.2, 1] }, 'back'); anim('#r3', 10.9, 0.4, { s: [1.2, 1] }, 'back');
+
+  // S2 14–25
+  scene('#s2', 14, 25);
+  walk('#fin', 14.2, 1.8, -420, 0); idle('#fin', { from: 16 });
+  anim('#inv', 14.5, 0.8, { o: [0, 1], y: [60, 0] });
+  pop('.sd', 15.4, 0.4, 0.04);
+  anim('.sd', 17.0, 0.9, { x: [0, 520], y: [0, -120], o: [1, 0], s: [1, 0.4] }, 'inout', 0.05);
+  show('.il', 17.6, 0.5, 20, 0.45);
+  TL.count('#itot', 18.8, 1.6, 0, 664800000, naira2);
+  swap('#ist', 21.0, 'Posted'); cls('#isd', 21.0, 'done'); anim('#isd', 21.0, 0.4, { s: [1.8, 1] }, 'back');
+  swap('#ist', 22.4, 'Emailed to Coastline');
+
+  // S3 25–37
+  scene('#s3', 25, 37);
+  walk('#kemi', 25.2, 1.8, -440, 0); idle('#kemi', { from: 27 });
+  anim('#file', 26.2, 0.6, { o: [0, 1], s: [0.5, 1], r: [-12, 0] }, 'back');
+  anim('#file', 28.0, 0.8, { x: [0, 440], y: [0, -260], s: [1, 0.3], o: [1, 0] }, 'inout');
+  anim('#bank', 25.6, 0.8, { o: [0, 1], y: [60, 0] });
+  show('.br', 28.6, 0.5, 20, 0.2);
+  const m = [
+    ['1', 30.0, 'INV-0142', 'Paid', 'done'],
+    ['2', 31.2, 'INV-0139 · ₦600,000.00 left', 'Part paid', 'half'],
+    ['3', 32.4, 'No invoice found', 'Needs your action', 'act'],
+  ];
+  m.forEach(([i, t, to, st, c]) => {
+    swap('#m' + i + 't', t, to); swap('#m' + i, t, st); cls('#m' + i + 'd', t, c);
+    anim('#m' + i + 'd', t, 0.4, { s: [1.8, 1] }, 'back');
+  });
+  swap('#mcount', 30.0, '1 of 3 matched'); swap('#mcount', 31.2, '2 of 3 matched');
+  // the one left over is resolved by a person, not guessed
+  swap('#m3t', 34.6, 'INV-0151, checked by hand'); swap('#m3', 34.6, 'Matched by Kemi'); cls('#m3d', 32.4, 'act', 34.6); cls('#m3d', 34.6, 'done');
+  swap('#mcount', 34.6, '3 of 3 matched');
+
+  // S4 37–53
+  scene('#s4', 37, 53);
+  walk('#owner', 37.2, 2.0, -460, 0); idle('#owner', { from: 39.2 });
+  pop('#ob', 39.4);
+  anim('#mg', 37.5, 0.8, { o: [0, 1], y: [60, 0] });
+  count('#g1', 38.4, 1.4, 0, 27, (n) => n + '%');
+  count('#g2', 38.6, 1.4, 0, 19, (n) => n + '%');
+  count('#g3', 38.8, 1.4, 0, 12, (n) => n + '%');
+  show('.mr', 39.2, 0.5, 20, 0.15);
+  anim('#b1', 40.0, 1.2, { w: [0, 62] }); count('#q1', 40.0, 1.2, 0, 31, (n) => n + '%');
+  anim('#b2', 40.3, 1.2, { w: [0, 36] }); count('#q2', 40.3, 1.2, 0, 18, (n) => n + '%');
+  anim('#b3', 40.6, 1.2, { w: [0, 8] }); count('#q3', 40.6, 1.2, 0, 4, (n) => n + '%');
+  anim('#flagrow', 42.6, 0.5, { s: [0.96, 1] }, 'back');
+  swap('#ob', 44.6, 'Ikeja Mall needs a new rate');
+  swap('#ob', 48.0, 'Reprice it from 1 Jan');
+
+  // End 53–60
+  scene('#end', 53, 60.6);
+  show('#e-logo', 53.2); show('#e-head', 53.5, 0.8, 40); show('#e-lead', 54.1);
+  show('.ep', 53.6, 0.7, 60, 0.15); idle('.ep', { from: 54.5 });
+</script>
+</body>
+</html>
