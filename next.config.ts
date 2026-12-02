@@ -21,8 +21,9 @@ const nextConfig: NextConfig = {
   // server actions on /app/invoices/[id] (posting, "Post and send", "Send", "Make the PDF"), so
   // those routes trace them too. Receipt PDFs (slice 6.6) are made after a statement import or a
   // payment decision on /app/collections and its sub-pages, from "Send again" and "Download PDF"
-  // there and on /app/invoices/[id], and by the daily job (/api/cron/contract-documents) that
-  // retries them. A new caller outside these routes must add its route here.
+  // there and on /app/invoices/[id], and by the daily job (/api/cron/billing) that retries them;
+  // that job's reminders (slice 6.8) also make an invoice's PDF when it isn't made, to attach
+  // it. A new caller outside these routes must add its route here.
   outputFileTracingIncludes: {
     "/app/payroll": ["src/server/payroll/fonts/*.ttf"],
     "/app/payroll/**": ["src/server/payroll/fonts/*.ttf"],
@@ -30,7 +31,7 @@ const nextConfig: NextConfig = {
     "/app/invoices/**": ["src/server/payroll/fonts/*.ttf"],
     "/app/collections": ["src/server/payroll/fonts/*.ttf"],
     "/app/collections/**": ["src/server/payroll/fonts/*.ttf"],
-    "/api/cron/contract-documents": ["src/server/payroll/fonts/*.ttf"],
+    "/api/cron/billing": ["src/server/payroll/fonts/*.ttf"],
   },
   async headers() {
     return [

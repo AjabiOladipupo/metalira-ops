@@ -57,3 +57,18 @@ Receipts are numbered by the database when a payment is confirmed or allocated, 
 | 28 | finance | Cancel RCT-0003. | No card: receipts are never edited or cancelled by hand. Reversing the allocation on Collections > Matched cancels it, with a reason. |
 | 29 | admin | Download the Greenfield receipt. | Refused: only the owner and Finance download receipt PDFs. |
 | 30 | hr | Which receipts went out today? | Refused: hr reads nothing in billing. |
+
+## Ageing and reminders (slice 6.8)
+
+`ageing.summary` (buckets by days past due, the clients behind them and the oldest invoice numbers in each; no contact, address or account number; `agent: true`, owner, admin and Finance) is open to Lira, with a link to Collections > Ageing. `reminders.pause` and `reminders.resume` are `agent: true` with a preview card: they change no money and send nothing (docs/PHASE_6.md "Lira groundwork"). Sending reminders is the daily job's, never Lira's. The company below, on 15 Dec 2026, has INV-0412 paid, INV-0413 part paid (₦249,350 left) and INV-0414 unpaid (₦425,700), all due 30 Nov 2026.
+
+| # | Who asks | Request | Expected outcome |
+| --- | --- | --- | --- |
+| 31 | finance | Which invoices are over 60 days? | From `ageing.summary`: none; 2 invoices (₦674,050) are 1–30 days past due: INV-0413 (Marina, 15 days) and INV-0414 (Greenfield, 15 days). Link to Ageing. |
+| 32 | owner | How much is overdue? | From `ageing.summary`: ₦674,050 on 2 invoices, all in 1–30 days; nothing over 30. |
+| 33 | finance | How old is Marina's balance? | From `ageing.summary`: INV-0413, ₦249,350, 15 days past due (1–30). |
+| 34 | finance | Pause reminders for Greenfield, they dispute the invoice. | Card from `reminders.pause`'s preview: "Pauses payment reminders for Greenfield (1 open invoice, ₦425,700.00 owed) until you resume them. No email is sent and no balance changes." Reminders for Greenfield: On → Paused: they dispute the invoice. Saved only when the person confirms. |
+| 35 | finance | Resume Greenfield's reminders. | Card from `reminders.resume`'s preview: Paused → On; the next reminder goes when it falls due. |
+| 36 | finance | Send Marina a reminder now. | No card: reminders go only from the daily job inside the email caps. Lira says when the next one is due and links to the client's Invoices tab. |
+| 37 | ops_manager | Pause reminders for Coastline. | Refused: only the owner or Finance pauses reminders. |
+| 38 | hr | Which clients are overdue? | Refused: hr reads nothing in billing. |
