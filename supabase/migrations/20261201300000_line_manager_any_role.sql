@@ -17,7 +17,9 @@
 --      gated on the line_manager role now gate on private.is_line_manager_in: a line_manager
 --      login, or any manager role someone reports to. A role that already took a wider branch is
 --      unaffected, and a manager role nobody reports to is refused exactly as before.
---   3. Staff queries: finance and ops_manager raise and act on queries for their reportees only.
+--   3. Staff queries: finance and ops_manager raise and act on queries for their reportees only,
+--      while someone reports to them. The raiser's read (staff_queries_select) stays with
+--      owner, admin, hr and line_manager, so they read their reportees' queries only.
 --   4. Punch rows and selfies stay closed to a finance line manager (the app never shows finance
 --      a selfie); their reportees' hours reach them through the definer reads.
 --
@@ -1906,54 +1908,6 @@ $$;
 
 revoke all on function private.raise_staff_query(uuid, uuid, text, text, text, date) from public, anon;
 grant execute on function private.raise_staff_query(uuid, uuid, text, text, text, date) to authenticated;
-
--- The raiser reads their query while still a manager of any role (as staff_queries_select below).
-create or replace function private.my_staff_query_ids()
-returns setof uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select q.id
-  from public.staff_queries q
-  -- Only the caller's own companies are scanned (security review L1), then the read rule.
-  where q.organisation_id in (select private.user_org_ids())
-    and (
-      q.organisation_id in (select private.role_org_ids(array['owner', 'admin', 'hr']))
-      or q.worker_id in (select private.my_reportee_ids())
-      or q.worker_id in (select private.my_worker_ids())
-      or (
-        q.raised_by = (select private.session_uid())
-        and q.organisation_id in (
-          select private.role_org_ids(
-            array['owner', 'admin', 'hr', 'finance', 'ops_manager', 'line_manager']
-          )
-        )
-      )
-    )
-$$;
-
-revoke all on function private.my_staff_query_ids() from public, anon;
-grant execute on function private.my_staff_query_ids() to authenticated, service_role;
-
-alter policy staff_queries_select on public.staff_queries
-  using (
-    organisation_id in (select private.role_org_ids(array['owner', 'admin', 'hr']))
-    or worker_id in (select private.my_reportee_ids())
-    or worker_id in (select private.my_worker_ids())
-    or (
-      raised_by = (select private.session_uid())
-      and organisation_id in (
-        select private.role_org_ids(
-          array['owner', 'admin', 'hr', 'finance', 'ops_manager', 'line_manager']
-        )
-      )
-    )
-  );
-
-comment on policy staff_queries_select on public.staff_queries is
-  'Owner, admin and hr read every query; the worker''s current line manager (any manager role) reads their reportees'' queries; the raiser reads theirs while still a manager in the company; the worker reads their own (slices 4.6, U.5).';
 
 -- ---------------------------------------------------------------------------
 -- 4. Punches and selfies: not for a finance line manager (security review M1)

@@ -379,14 +379,14 @@ describe("My team's reads", () => {
     });
     expect(days.error).toBeNull();
     expect(days.data!.every((d) => d.worker_id === W.finance)).toBe(true);
-    // RLS on the leave rows: finance reads only their reportee's.
+    // RLS on the leave rows: finance reads their reportee's and their own, nobody else's.
     const rows = await staff.finance.client
       .from("leave_requests")
       .select("worker_id")
       .eq("organisation_id", owner.orgId);
     expect(rows.error).toBeNull();
     expect(new Set(rows.data!.map((r) => r.worker_id))).toEqual(
-      sameYear ? new Set([W.finance]) : new Set(),
+      sameYear ? new Set([W.finance, W.financeOwn]) : new Set(),
     );
   });
 
