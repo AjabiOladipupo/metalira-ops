@@ -389,6 +389,8 @@ export async function loadRefundDebits(
     .eq("organisation_id", organisationId)
     .eq("direction", "debit")
     .eq("status", "new")
+    // A bank charge is never matched (slice 6.4c).
+    .neq("kind", "bank_charge")
     // Kobo go to PostgREST as text, never through a number.
     .eq("amount_kobo", refund.amountKobo.toString() as unknown as number)
     .gte("value_date", refund.paidOn)
