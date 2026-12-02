@@ -83,7 +83,11 @@ export async function readXlsxRows(
   if (!zip.ok)
     return { ok: false, reason: zip.reason === "too_large" ? "too_large" : "unreadable" };
   try {
-    const data = await readSheet<NumberCell>(Buffer.from(packStoredZip(zip.entries)), 1, {
+    const packed = packStoredZip(zip.entries);
+    zip.entries.clear();
+    // A view of the packed bytes, not a copy.
+    const input = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength);
+    const data = await readSheet<NumberCell>(input, 1, {
       parseNumber: (raw: string) => new NumberCell(raw),
       trim: false,
     });

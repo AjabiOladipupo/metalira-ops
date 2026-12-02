@@ -136,16 +136,23 @@ function walkZip(bytes: Uint8Array, limits: ZipLimits, options: WalkOptions): Zi
     if (cursor + 46 + nameLength > centralOffset + centralSize) {
       return { ok: false, reason: "not_zip" };
     }
-    const name = new TextDecoder("utf-8", { fatal: false }).decode(
-      bytes.subarray(cursor + 46, cursor + 46 + nameLength),
-    );
+    let name: string;
+    try {
+      name = new TextDecoder("utf-8", { fatal: options.strict === true }).decode(
+        bytes.subarray(cursor + 46, cursor + 46 + nameLength),
+      );
+    } catch {
+      return { ok: false, reason: "unsupported" }; // a name that isn't UTF-8
+    }
     if (options.strict) {
       if (!isSafeEntryName(name)) return { ok: false, reason: "unsupported" };
       // Declared sizes are checked before anything is inflated or allocated.
       declaredTotal += uncompressedSize;
       if (declaredTotal > limits.maxExpandedBytes) return { ok: false, reason: "too_large" };
-      if (seen.has(name)) return { ok: false, reason: "not_zip" };
-      seen.add(name);
+      // Names differing only in case would leave the parser to pick one: refused too.
+      const key = name.toLowerCase();
+      if (seen.has(key)) return { ok: false, reason: "not_zip" };
+      seen.add(key);
     }
     entries.push({
       name,
@@ -182,12 +189,22 @@ function walkZip(bytes: Uint8Array, limits: ZipLimits, options: WalkOptions): Zi
     } else if (entry.method === 8) {
       try {
         content = inflateRawSync(bytes.subarray(dataStart, dataEnd), {
-          maxOutputLength: Math.max(1, remaining + 1),
+          // Extraction caps each entry at its declared size, so an entry that lies about its
+          // size stops one byte past it instead of filling the whole budget first.
+          maxOutputLength:
+            Math.max(1, options.strict ? Math.min(remaining, entry.uncompressedSize) : remaining) +
+            1,
         });
         expandedBytes += content.byteLength;
       } catch (error) {
         const code = (error as { code?: string }).code;
-        if (code === "ERR_BUFFER_TOO_LARGE") return { ok: false, reason: "too_large" };
+        if (code === "ERR_BUFFER_TOO_LARGE") {
+          // Past its own declared size (extraction) or past the whole budget.
+          return {
+            ok: false,
+            reason: options.strict && entry.uncompressedSize < remaining ? "not_zip" : "too_large",
+          };
+        }
         return { ok: false, reason: "not_zip" };
       }
     } else {

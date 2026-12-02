@@ -73,7 +73,21 @@ const PERSONAL = [
   "MPT2611030004",
   "INV-0412",
   "12 Fake Close",
+  "Bayo Sample",
+  "Chidi Test",
+  "Emeka Mock",
+  "Funke Dummy",
+  "Gbenga Fake",
+  "Greenfield Pilot",
+  "Harbour Pilot",
+  "Kemi Pilot",
+  "0002223334",
+  "0005556667",
+  "0007778889",
 ];
+
+/** Columns S to V of the fixture (beneficiary and source): never stored anywhere. */
+const BENEFICIARY_COLUMNS = ["Fake Microfinance Bank", "Fake Commercial Bank", "Kemi Pilot"];
 
 let admin: Client;
 let owner: TenantUser;
@@ -218,6 +232,17 @@ describe("the Moniepoint sample", () => {
 
     const text = JSON.stringify(logged);
     for (const secret of PERSONAL) expect(text).not.toContain(secret);
+
+    // The beneficiary and source columns and the full account number are stored nowhere.
+    const stored = JSON.stringify([
+      lines,
+      imp,
+      format,
+      (await admin.from("bank_statement_imports").select("*").eq("id", imported.importId).single())
+        .data,
+    ]);
+    expect(stored).not.toContain("0004564410");
+    for (const name of BENEFICIARY_COLUMNS) expect(stored).not.toContain(name);
   });
 
   it("skips the overlap export's repeats and holds the near-duplicate for review", async () => {

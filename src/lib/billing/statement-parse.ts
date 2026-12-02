@@ -121,15 +121,12 @@ export interface StatementDateTime {
 function excelSerialDateTime(stored: string): StatementDateTime | null {
   const match = /^([0-9]{5})(\.[0-9]{1,20})?$/.exec(stored.trim());
   if (!match) return null;
-  let day = Number(match[1]);
+  const day = Number(match[1]);
   let seconds = 0;
   if (match[2]) {
     // Time of day only, never money: a float is fine here.
-    seconds = Math.round(Number(`0${match[2]}`) * 86_400);
-    if (seconds >= 86_400) {
-      day += 1;
-      seconds -= 86_400;
-    }
+    // The date is the whole part alone; a time a hair before midnight stays 23:59:59.
+    seconds = Math.min(Math.round(Number(`0${match[2]}`) * 86_400), 86_399);
   }
   if (day < 36526 || day > 73050) return null; // 2000-01-01 to 2099-12-31
   const at = new Date(Date.UTC(1899, 11, 30) + day * 86_400_000);
@@ -434,6 +431,16 @@ export function parseStatementRows(
       }
       balanceBeforeKobo = parsed.kobo;
     }
+    // A row whose balance didn't move never happened: a failed or reversed transaction that
+    // still shows its amount (money review M2). Refused, so it can never be matched.
+    if (balanceBeforeKobo !== null && balanceKobo !== null && balanceBeforeKobo === balanceKobo) {
+      refuse(
+        rowNumber,
+        null,
+        `Row ${rowNumber} has an amount but the same balance before and after, so it didn't go through.`,
+      );
+      continue;
+    }
 
     let bankReference: string | null = null;
     if (map.referenceColumn !== null) {
@@ -493,7 +500,13 @@ export function parseStatementRows(
     (map.balanceBeforeColumn ?? null) === null ? "running" : "before_after";
   let balanceFailedRows: number[] = [];
   if (balanceMode === "before_after") {
-    if (
+    const missing = lines.filter((l) => l.balanceKobo === null || l.balanceBeforeKobo == null);
+    if (missing.length > 0 && missing.length < lines.length) {
+      // Some rows show both balances and some don't: the check fails, naming them (money
+      // review L3), rather than quietly checking nothing.
+      balanceFailedRows = missing.map((l) => l.row);
+      balanceCheck = "failed";
+    } else if (
       lines.length > 0 &&
       lines.every((l) => l.balanceKobo !== null && l.balanceKobo !== undefined) &&
       lines.every((l) => l.balanceBeforeKobo !== null && l.balanceBeforeKobo !== undefined)
@@ -573,8 +586,10 @@ function endsByTime(lines: readonly ParsedLine[]): { opening: bigint; closing: b
   }
   const oldest = lines.filter((l) => timestampOf(l) === first);
   const newest = lines.filter((l) => timestampOf(l) === last);
-  const starts = oldest.filter((l) => !oldest.some((o) => o.balanceKobo === l.balanceBeforeKobo));
-  const finishes = newest.filter((l) => !newest.some((n) => n.balanceBeforeKobo === l.balanceKobo));
+  const oldestAfters = new Set(oldest.map((l) => l.balanceKobo));
+  const newestBefores = new Set(newest.map((l) => l.balanceBeforeKobo));
+  const starts = oldest.filter((l) => !oldestAfters.has(l.balanceBeforeKobo!));
+  const finishes = newest.filter((l) => !newestBefores.has(l.balanceKobo));
   const opening = (starts.length === 1 ? starts[0]! : oldest[0]!).balanceBeforeKobo!;
   const closing = (finishes.length === 1 ? finishes[0]! : newest[newest.length - 1]!).balanceKobo!;
   return { opening, closing };

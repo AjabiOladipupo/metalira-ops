@@ -40,7 +40,8 @@ describe("parseStatementDateTime", () => {
   it.each([
     ["46328.604166666664", true, { date: "2026-11-02", time: "14:30:00" }],
     ["46328", true, { date: "2026-11-02", time: null }],
-    ["46328.99999999", true, { date: "2026-11-03", time: "00:00:00" }],
+    // A hair before midnight stays on its day.
+    ["46328.99999999", true, { date: "2026-11-02", time: "23:59:59" }],
     ["46328.0000115740741", true, { date: "2026-11-02", time: "00:00:01" }],
     ["2026-11-02 08:15:42", false, { date: "2026-11-02", time: "08:15:42" }],
     ["02/11/2026 2:05 PM", false, { date: "2026-11-02", time: "14:05:00" }],
@@ -120,6 +121,32 @@ describe("the per-row balance check", () => {
     expect(s.balanceCheck).toBe("ok");
     expect(s.openingBalanceKobo).toBe(100_000n);
     expect(s.closingBalanceKobo).toBe(100_000n);
+  });
+
+  it("refuses a row whose balance didn't move: it didn't go through", () => {
+    const s = parsed([
+      ["01/11/2026", "A", "100.00", "", "1,000.00", "900.00"],
+      ["02/11/2026", "FAILED CREDIT", "", "500.00", "900.00", "900.00"],
+    ]);
+    expect(s.lines.map((l) => l.narration)).toEqual(["A"]);
+    expect(s.refused).toEqual([
+      {
+        row: 3,
+        column: null,
+        message:
+          "Row 3 has an amount but the same balance before and after, so it didn't go through.",
+      },
+    ]);
+    expect(s.balanceCheck).toBe("failed");
+  });
+
+  it("fails, naming them, when some rows lack a balance", () => {
+    const s = parsed([
+      ["01/11/2026", "A", "100.00", "", "1,000.00", "900.00"],
+      ["02/11/2026", "B", "", "50.00", "", "950.00"],
+    ]);
+    expect(s.balanceCheck).toBe("failed");
+    expect(s.balanceFailedRows).toEqual([3]);
   });
 
   it("refuses an unreadable balance before, and checks nothing when one is blank", () => {

@@ -136,6 +136,51 @@ describe("extractZipEntries", () => {
     expect(extractZipEntries(zip, limits, () => true)).toEqual({ ok: false, reason: "not_zip" });
   });
 
+  it("refuses names that differ only in case, and names that aren't UTF-8", () => {
+    const cased = zipWithDataDescriptors([
+      ["xl/worksheets/sheet1.xml", enc.encode("<a/>")],
+      ["xl/worksheets/Sheet1.xml", enc.encode("<b/>")],
+    ]);
+    expect(extractZipEntries(cased, limits, () => true)).toEqual({ ok: false, reason: "not_zip" });
+    const bad = zipWithDataDescriptors([["aé.xml", enc.encode("<a/>")]]);
+    // Overwrite the two UTF-8 bytes of the accent with an invalid sequence, in both headers.
+    for (let i = 0; i + 1 < bad.length; i += 1) {
+      if (bad[i] === 0xc3 && bad[i + 1] === 0xa9) {
+        bad[i] = 0xff;
+        bad[i + 1] = 0xfe;
+      }
+    }
+    expect(extractZipEntries(bad, limits, () => true)).toEqual({
+      ok: false,
+      reason: "unsupported",
+    });
+  });
+
+  it("stops an entry that lies about its size one byte past what it declared", () => {
+    const zip = zipWithDataDescriptors([["a.xml", new Uint8Array(512 * 1024)]]);
+    const central = zip.length - 22 - (46 + "a.xml".length);
+    new DataView(zip.buffer).setUint32(central + 24, 10, true);
+    expect(extractZipEntries(zip, limits, () => true)).toEqual({ ok: false, reason: "not_zip" });
+  });
+
+  it("refuses too many entries and an unknown compression method", () => {
+    const many = zipWithDataDescriptors(
+      Array.from(
+        { length: 11 },
+        (_, i) => [`p${i}.xml`, enc.encode("<a/>")] as [string, Uint8Array],
+      ),
+    );
+    expect(extractZipEntries(many, limits, () => true)).toEqual({ ok: false, reason: "too_large" });
+    const method = zipWithDataDescriptors([["a.xml", enc.encode("<a/>")]]);
+    const central = method.length - 22 - (46 + "a.xml".length);
+    new DataView(method.buffer).setUint16(central + 10, 14, true);
+    new DataView(method.buffer).setUint16(8, 14, true);
+    expect(extractZipEntries(method, limits, () => true)).toEqual({
+      ok: false,
+      reason: "unsupported",
+    });
+  });
+
   it("repacks entries into a plain zip the guard reads back", () => {
     const entries = new Map([
       ["a.xml", enc.encode("<a/>")],
