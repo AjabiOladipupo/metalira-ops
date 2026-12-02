@@ -414,6 +414,7 @@ function balanceChanges(
         whtRecordedKobo: b.whtRecordedKobo + sign * a.whtKobo,
         vatWithheldKobo: b.vatWithheldKobo + sign * a.vatWithheldKobo,
         creditedKobo: b.creditedKobo,
+        releasedKobo: b.releasedKobo,
         expectedWhtKobo: b.expectedWhtKobo,
         clientDeductsWht: b.clientDeductsWht,
         dueDate: b.dueDate,
