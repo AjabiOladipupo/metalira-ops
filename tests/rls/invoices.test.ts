@@ -38,6 +38,7 @@ import {
   adminClient,
   createTenantUser,
   createTestUser,
+  loadLocalEnv,
   pgClient,
   type Client,
   type TenantUser,
@@ -101,6 +102,11 @@ async function refusedCode(run: () => Promise<unknown>): Promise<string | undefi
 }
 
 beforeAll(async () => {
+  // The server path writes figures with the secret key (src/server/supabase/admin.ts).
+  const env = loadLocalEnv();
+  process.env.NEXT_PUBLIC_SUPABASE_URL = env.apiUrl;
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = env.publishableKey;
+  process.env.SUPABASE_SECRET_KEY = env.secretKey;
   admin = adminClient();
   db = await pgClient();
   owner = await createTenantUser("inv-owner", "Invoices Org");
