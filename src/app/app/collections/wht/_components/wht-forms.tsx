@@ -35,6 +35,7 @@ export function RecordWhtCreditNoteForm({
   awaited: AwaitedOption[];
   today: string;
 }) {
+  const [submitting, startSubmit] = useTransition();
   const [state, formAction] = useActionState<CreditFormState, FormData>(
     recordWhtCreditNoteAction,
     null,
@@ -46,7 +47,13 @@ export function RecordWhtCreditNoteForm({
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
     <form
-      action={formAction}
+      // Submitted by hand, not through `action`: React resets a form after an action, which would
+      // clear the typed fields and the chosen scan between the preview and the save.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startSubmit(() => formAction(data));
+      }}
       aria-label={`Record a WHT credit note from ${clientName}`}
       className="flex flex-col gap-3"
       onChange={() => setEditedAfter(state)}
@@ -108,6 +115,7 @@ export function RecordWhtCreditNoteForm({
         </p>
       ) : null}
       <SubmitButton
+        disabled={submitting}
         pendingLabel={confirming ? "Saving…" : "Checking…"}
         className="sm:w-auto sm:self-start sm:px-5"
       >
@@ -118,6 +126,7 @@ export function RecordWhtCreditNoteForm({
 }
 
 export function VoidWhtCreditNoteForm({ id, reference }: { id: string; reference: string }) {
+  const [submitting, startSubmit] = useTransition();
   const [state, formAction] = useActionState<CreditFormState, FormData>(
     voidWhtCreditNoteAction,
     null,
@@ -127,7 +136,13 @@ export function VoidWhtCreditNoteForm({ id, reference }: { id: string; reference
   const confirming = preview !== undefined && editedAfter !== state;
   return (
     <form
-      action={formAction}
+      // Submitted by hand, not through `action`: React resets a form after an action, which would
+      // clear the typed fields and the chosen scan between the preview and the save.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startSubmit(() => formAction(data));
+      }}
       aria-label={`Void ${reference}`}
       className="flex flex-col gap-2"
       onChange={() => setEditedAfter(state)}
@@ -142,7 +157,11 @@ export function VoidWhtCreditNoteForm({ id, reference }: { id: string; reference
           {state.message}
         </p>
       ) : null}
-      <SubmitButton pendingLabel="Voiding…" className="sm:w-auto sm:self-start sm:px-4">
+      <SubmitButton
+        disabled={submitting}
+        pendingLabel="Voiding…"
+        className="sm:w-auto sm:self-start sm:px-4"
+      >
         {confirming ? "Void it" : "Void"}
       </SubmitButton>
     </form>
