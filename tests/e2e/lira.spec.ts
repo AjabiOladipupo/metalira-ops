@@ -120,11 +120,16 @@ test("Lira's floating button sits bottom-left, opens the panel by keyboard, and 
   await expect(panel).toHaveCount(0);
   await expect(askLira(page)).toBeFocused();
 
-  // Never in the worker app.
-  await page.goto("/m");
-  await expect(page.locator("body")).toBeVisible();
-  await expect(askLira(page)).toHaveCount(0);
-  await expect(page.getByTestId("lira-fab")).toHaveCount(0);
+  // Never in the worker app or on public pages, even for a signed-in owner with Lira on. (/m
+  // itself sends a manager without a worker login back to /app, so check worker-app pages that
+  // render for anyone.)
+  for (const path of ["/m/sign-in", "/m/offline", "/"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(new RegExp(`${path === "/" ? "/$" : path}`));
+    await expect(page.locator("main").first()).toBeVisible();
+    await expect(askLira(page)).toHaveCount(0);
+    await expect(page.getByTestId("lira-fab")).toHaveCount(0);
+  }
 });
 
 test("a manager sees no Lira while it is off, and can't switch it on", async ({ page }) => {
