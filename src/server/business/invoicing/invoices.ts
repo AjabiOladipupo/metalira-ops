@@ -291,7 +291,8 @@ export const createDraftsSchema = z
   .object({
     upTo: isoDate("Choose the period."),
     billToToday: z
-      .union([z.literal("on"), z.literal("true"), z.literal(""), z.undefined()])
+      .enum(["on", "true", ""])
+      .optional()
       .transform((v) => v === "on" || v === "true"),
     reason: z.string().max(400).optional(),
     clientIds: z
@@ -524,7 +525,8 @@ export function percentToBps(text: string): number | null {
 }
 
 const ticked = z
-  .union([z.literal("on"), z.literal("true"), z.literal(""), z.undefined()])
+  .enum(["on", "true", ""])
+  .optional()
   .transform((v) => v === "on" || v === "true");
 
 export const addManualLineSchema = z
