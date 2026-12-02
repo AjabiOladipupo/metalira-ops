@@ -1,0 +1,34 @@
+{
+  "sites#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Which sites have no geofence?",
+    "toolResults": {
+      "sites.without_geofence": [
+        {
+          "client": "Coastline Logistics",
+          "site": "Apapa Warehouse 3",
+          "href": "/app/clients/c1/sites/s1"
+        },
+        {
+          "client": "Greenfield Estates",
+          "site": "Lekki Phase 1 Gate B",
+          "href": "/app/clients/c3/sites/s4"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "sites.without_geofence",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "2 sites have no geofence: Coastline Logistics: Apapa Warehouse 3, and Greenfield Estates: Lekki Phase 1 Gate B."
+      }
+    ]
+  }
+}

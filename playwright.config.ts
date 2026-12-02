@@ -73,6 +73,8 @@ export default defineConfig({
           // The worker app's offline queue drains with a test sender and exposes test hooks
           // (slice 3.4, tests/e2e/offline.spec.ts). Never set outside the test build.
           NEXT_PUBLIC_OFFLINE_TEST_SENDER: "1",
+          // Lira (docs/LIRA_STAGE_1.md) never calls a model in tests: no key, so "not connected".
+          LIRA_MODEL_API_KEY: "",
           ...appServerEnv(process.env.NEXT_PUBLIC_SUPABASE_URL),
         },
       },

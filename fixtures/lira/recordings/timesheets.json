@@ -1,0 +1,34 @@
+{
+  "timesheets#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "How do this period's timesheets look?",
+    "toolResults": {
+      "timesheets.summary": {
+        "from": "2026-11-20",
+        "to": "2026-12-19",
+        "days": 3,
+        "pending": 3,
+        "approved": 0,
+        "flagged": 3,
+        "noClockOut": 1,
+        "noShow": 2,
+        "minutesWorked": 720,
+        "overtimeMinutes": 20
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "timesheets.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "3 days · 3 pending · 3 flagged · 1 with no clock-out · 2 no-shows, for 20 Nov to 19 Dec 2026."
+      }
+    ]
+  }
+}

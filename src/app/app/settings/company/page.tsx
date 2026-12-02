@@ -3,16 +3,20 @@ import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
 import { planName } from "@/lib/company";
+import { lagosToday } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadCollectionRails } from "@/server/billing/collection-rails";
 import { loadAttendanceSettings } from "@/server/identity/attendance-settings";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
+import { liraConnected } from "@/server/lira/config";
+import { loadMonthUsage } from "@/server/lira/usage";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 
 import { AttendanceForm } from "../../_company/attendance-form";
 import { BusinessForm } from "../../_company/business-form";
 import { InvoicesForm } from "../../_company/invoices-form";
+import { LiraForm } from "../../_company/lira-form";
 import { LogoForm } from "../../_company/logo-form";
 import { ModulesForm } from "../../_company/modules-form";
 import { PlanForm } from "../../_company/plan-form";
@@ -46,6 +50,11 @@ function Section({
   );
 }
 
+/** The first moment of this month in Lagos (UTC+1, no daylight saving), for Lira's usage line. */
+function lagosMonthStart(): string {
+  return `${lagosToday().slice(0, 7)}-01T00:00:00+01:00`;
+}
+
 /** The setup wizard's forms on one page, each saved on its own. Owner and admin only. */
 async function CompanySettings() {
   const [company, logoUrl, session] = await Promise.all([
@@ -55,11 +64,12 @@ async function CompanySettings() {
   ]);
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
-  const [rails, attendance, offices, ctx] = await Promise.all([
+  const [rails, attendance, offices, ctx, liraUsage] = await Promise.all([
     loadCollectionRails(supabase, company.id, session.active.role),
     loadAttendanceSettings(company.id),
     listOffices(supabase, company.id),
     clientsPageContext(),
+    loadMonthUsage(supabase, company.id, lagosMonthStart()),
   ]);
   const mapped = await countPeopleAtSites(
     supabase,
@@ -135,6 +145,19 @@ async function CompanySettings() {
           <AttendanceForm settings={attendance} />
         </Section>
       ) : null}
+
+      <Section
+        id="lira"
+        title="Lira"
+        description="An assistant that answers managers' questions in plain English, with a link to the screen that shows the full answer."
+      >
+        <LiraForm
+          enabled={company.liraEnabled}
+          canSwitch={session.active.role === "owner"}
+          connected={liraConnected()}
+          usage={liraUsage}
+        />
+      </Section>
 
       <Section id="plan" title="Plan">
         <PlanForm mode="settings" plan={company.plan} expectedWorkers={company.expectedWorkers} />
