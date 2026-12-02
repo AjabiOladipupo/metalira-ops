@@ -523,6 +523,22 @@ export function StatementImport({
           {r.skipped} already imported and skipped · {r.suspected} held as suspected duplicates
           {r.balanceCheck === "failed" ? " · the balances don't add up" : ""}
         </p>
+        {r.paymentsConfirmed > 0 || r.paymentsSuggested > 0 ? (
+          <p className="m-0 text-sm" data-testid="payments-matched">
+            {r.paymentsConfirmed > 0
+              ? `${plural(r.paymentsConfirmed, "payment")} matched to ${r.paymentsConfirmed === 1 ? "its invoice" : "their invoices"} exactly. `
+              : ""}
+            {r.paymentsSuggested > 0
+              ? `${plural(r.paymentsSuggested, "credit")} waiting in Suggested. `
+              : ""}
+            <Link
+              href="/app/collections"
+              className="font-semibold text-signal underline-offset-2 hover:underline"
+            >
+              See money in
+            </Link>
+          </p>
+        ) : null}
         {r.payoutsMatched > 0 ? (
           <p className="m-0 text-sm" data-testid="payouts-matched">
             {plural(r.payoutsMatched, "salary debit")} matched to{" "}

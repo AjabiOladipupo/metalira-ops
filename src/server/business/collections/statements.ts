@@ -36,6 +36,7 @@ import {
   statementPath,
   type StatementFile,
 } from "./statement-file";
+import { matchStatementCredits } from "./payments";
 import { autoMatchPayoutDebits } from "./payout-matches";
 import { generic } from "./statement-formats/generic";
 import { suggestFormat, templateById, type FormatSuggestion } from "./statement-formats";
@@ -525,6 +526,9 @@ export interface ImportedStatement {
   balanceCheck: "ok" | "failed" | "none";
   /** Salary debits matched to their bank files by the exact rule (slice 6.9). */
   payoutsMatched: number;
+  /** Slice 6.5: credits confirmed as payments by the exact-match rule, and credits in Suggested. */
+  paymentsConfirmed: number;
+  paymentsSuggested: number;
 }
 
 export const importStatementSpec: MutationSpec<typeof importStatementSchema, ImportedStatement> = {
@@ -583,9 +587,14 @@ export const importStatementSpec: MutationSpec<typeof importStatementSchema, Imp
     };
     // Slice 6.9: exact salary debits are matched to their bank files with nobody touching them.
     const payouts = await autoMatchPayoutDebits(organisationId, r.import_id);
+    // Slice 6.5: credits are scored against open invoices; an exact match (amount and invoice
+    // number) is confirmed as a payment with nobody touching it; the rest wait in Suggested.
+    const credits = await matchStatementCredits(supabase, organisationId, r.import_id);
     return {
       importId: r.import_id,
       payoutsMatched: payouts.matched,
+      paymentsConfirmed: credits.confirmed,
+      paymentsSuggested: credits.suggested,
       linesRead: r.lines_read,
       inserted: r.inserted,
       skipped: r.skipped,

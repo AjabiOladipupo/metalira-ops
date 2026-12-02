@@ -7,6 +7,7 @@ import type { DraftWarning } from "@/lib/billing/drafts";
 import { printedQuantity, printedRate } from "@/lib/billing/invoice-document";
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { formatPeriod } from "@/lib/billing/pricing";
+import { whtVarianceText } from "@/lib/billing/settlement";
 import { formatVatRate, vatWording, type InvoiceVatTreatment } from "@/lib/billing/vat";
 import { addDays, formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
@@ -118,10 +119,8 @@ async function InvoicePage({
   }
   const { organisationId, role } = session.active;
   const supabase = await createServerSupabase();
-  const [invoice, today] = await Promise.all([
-    loadInvoice(supabase, organisationId, invoiceId),
-    organisationToday(supabase, organisationId),
-  ]);
+  const today = await organisationToday(supabase, organisationId);
+  const invoice = await loadInvoice(supabase, organisationId, invoiceId, today);
   if (!invoice) notFound();
   const canDraft = (INVOICE_DRAFTERS as readonly string[]).includes(role);
   const canPost = (INVOICE_POSTERS as readonly string[]).includes(role);
@@ -573,6 +572,62 @@ async function InvoicePage({
                   <DiscardDraftForm invoiceId={invoice.id} expectedSha={invoice.inputsSha256} />
                 </section>
               </>
+            ) : null}
+          </aside>
+        ) : null}
+
+        {invoice.balance ? (
+          <aside
+            aria-label="Payments"
+            className="flex flex-[1_1_300px] flex-col gap-3 rounded-xl border border-line p-5"
+          >
+            <h2 className="m-0 type-h3">Payments</h2>
+            <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm">
+              <dt>Paid</dt>
+              <dd className="m-0 text-right tabular-nums" data-testid="invoice-paid">
+                {formatNaira(invoice.balance.paidKobo)}
+              </dd>
+              {invoice.balance.whtRecordedKobo !== 0n ? (
+                <>
+                  <dt>WHT deducted by the client</dt>
+                  <dd className="m-0 text-right tabular-nums" data-testid="invoice-wht-recorded">
+                    {formatNaira(invoice.balance.whtRecordedKobo)}
+                  </dd>
+                </>
+              ) : null}
+              {invoice.balance.vatWithheldKobo !== 0n ? (
+                <>
+                  <dt>VAT withheld</dt>
+                  <dd className="m-0 text-right tabular-nums">
+                    {formatNaira(invoice.balance.vatWithheldKobo)}
+                  </dd>
+                </>
+              ) : null}
+              <dt className="border-t border-line pt-1.5 font-semibold">Outstanding</dt>
+              <dd
+                className="m-0 border-t border-line pt-1.5 text-right font-semibold tabular-nums"
+                data-testid="invoice-outstanding"
+              >
+                {formatNaira(invoice.balance.outstandingKobo)}
+              </dd>
+            </dl>
+            {invoice.settlement?.whtVarianceKobo != null ? (
+              <p className="m-0 text-[13px] font-medium" data-testid="wht-variance">
+                {whtVarianceText(invoice.settlement.whtVarianceKobo)}.
+              </p>
+            ) : null}
+            {invoice.settlement?.paidWithoutWht ? (
+              <p className="m-0 text-[13px] text-fg-muted" data-testid="paid-without-wht">
+                Paid in full without WHT. The client is set to deduct it: check their tax settings.
+              </p>
+            ) : null}
+            {["owner", "admin", "finance"].includes(role) ? (
+              <Link
+                href="/app/collections?tab=matched"
+                className="text-[13px] font-semibold text-signal"
+              >
+                See payments in Collections
+              </Link>
             ) : null}
           </aside>
         ) : null}

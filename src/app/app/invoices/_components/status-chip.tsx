@@ -11,7 +11,7 @@ export function StatusChip({ status }: { status: InvoiceStatus }) {
           "inline-block size-2 rounded-full border-[1.5px]",
           status === "Overdue"
             ? "border-signal bg-signal"
-            : status === "Unpaid"
+            : status === "Unpaid" || status === "Part paid"
               ? "border-foreground bg-foreground"
               : "border-foreground bg-transparent",
         )}

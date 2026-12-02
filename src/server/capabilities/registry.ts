@@ -23,6 +23,14 @@ import {
   statementFileSchema,
 } from "@/server/business/collections/statements";
 import { loadPayoutMatchSummary } from "@/server/business/collections/payout-matches-data";
+import { loadPaymentsSummary } from "@/server/business/collections/payments-data";
+import {
+  allocatePaymentSpec,
+  applyCreditSpec,
+  confirmPaymentSpec,
+  keepAsCreditSpec,
+  reverseAllocationSpec,
+} from "@/server/business/collections/payments";
 import {
   PAYOUT_MATCHERS,
   confirmPayoutMatchSpec,
@@ -195,8 +203,13 @@ import {
 import { loadBillingSettingsSummary } from "@/server/business/invoicing/billing-settings-data";
 import {
   previewAddVatVersion,
+  previewAllocatePaymentCapability,
+  previewApplyCreditCapability,
+  previewConfirmPaymentCapability,
   previewConfirmPayoutMatchCapability,
+  previewKeepAsCreditCapability,
   previewMarkPaidOutsideCapability,
+  previewReverseAllocationCapability,
   previewReversePayoutMatchCapability,
 } from "./billing-previews";
 import { holidayYearSchema } from "@/server/people/leave-setup-schemas";
@@ -507,6 +520,9 @@ const STATEMENT_NOTE =
 
 const PAYOUT_MATCH_NOTE =
   "Saying which bank debit paid which payroll file, or that a worker was paid outside it, is the owner's or Finance's decision on the screen; Lira never confirms payments or moves money (docs/PHASE_6.md decision 29).";
+
+const PAYMENT_NOTE =
+  "Confirming that a bank credit paid an invoice, changing or reversing an allocation, keeping money as credit and applying credit are the owner's or Finance's decisions on the screen; the server confirms only exact matches; Lira never confirms payments or moves balances (docs/PHASE_6.md decision 29).";
 
 const REMITTANCE_NOTE =
   "Recording a statutory remittance is a person's step with the bank's receipt in hand; Lira never records payments or moves money (docs/LIRA.md).";
@@ -1592,6 +1608,87 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewMarkPaidOutsideCapability,
     agent: false,
     agentNote: PAYOUT_MATCH_NOTE,
+  },
+
+  // -------------------------------------------------------------------------
+  // Matching, payments and client credit (business/collections/payment-actions.ts, slice 6.5)
+  // -------------------------------------------------------------------------
+  {
+    name: "payments.summary",
+    description:
+      "Counts and totals of money in: outstanding and overdue invoices, payments confirmed and credits waiting.",
+    kind: "read",
+    audience: "manager",
+    roles: ["owner", "admin", "finance"],
+    input: null,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }) =>
+      loadPaymentsSummary(supabase, organisationId, lagosToday()),
+    agent: true,
+  },
+  {
+    name: "payments.confirm",
+    description:
+      "Records a bank credit as a payment of invoices, with the WHT and VAT withheld and any credit kept.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(confirmPaymentSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "confirmPaymentAction"),
+    preview: previewConfirmPaymentCapability,
+    agent: false,
+    agentNote: PAYMENT_NOTE,
+  },
+  {
+    name: "payments.keep_as_credit",
+    description: "Keeps a bank statement credit as the client's credit, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(keepAsCreditSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "keepAsCreditAction"),
+    preview: previewKeepAsCreditCapability,
+    agent: false,
+    agentNote: PAYMENT_NOTE,
+  },
+  {
+    name: "payments.allocate",
+    description:
+      "Allocates money a reversal put back on a payment to the client's open invoices, or keeps it as credit.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(allocatePaymentSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "allocatePaymentAction"),
+    preview: previewAllocatePaymentCapability,
+    agent: false,
+    agentNote: PAYMENT_NOTE,
+  },
+  {
+    name: "payments.reverse_allocation",
+    description:
+      "Reverses one allocation of a payment or of client credit with a reason: the invoice owes it again.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(reverseAllocationSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "reverseAllocationAction"),
+    preview: previewReverseAllocationCapability,
+    agent: false,
+    agentNote: PAYMENT_NOTE,
+  },
+  {
+    name: "payments.apply_credit",
+    description: "Applies some of a client's credit to one of that client's open invoices.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(applyCreditSpec),
+    changes: "many",
+    action: at("business/collections/payment-actions", "applyCreditAction"),
+    preview: previewApplyCreditCapability,
+    agent: false,
+    agentNote: PAYMENT_NOTE,
   },
 
   // -------------------------------------------------------------------------

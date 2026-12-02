@@ -33,6 +33,7 @@ import { DetailList, Section, plural } from "../../people/_components/display";
 import { AddContactForm, ClientStatusForm, ContactRowForm } from "../_components/contact-forms";
 import { clientsPageContext, type ClientsPageContext } from "../_components/context";
 import { ContractStatusChip } from "../_components/contract-status";
+import { CLIENT_INVOICE_READERS, ClientInvoicesTab } from "../_components/invoices-tab";
 import { TaxSettingsForm } from "../_components/tax-settings-form";
 
 export const metadata: Metadata = { title: "Client" };
@@ -42,6 +43,7 @@ const TABS = [
   { id: "sites", label: "Sites" },
   { id: "contracts", label: "Contracts" },
   { id: "contacts", label: "Contacts" },
+  { id: "invoices", label: "Invoices" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -479,6 +481,15 @@ async function ClientPage({
         />
       ) : null}
       {tab === "contacts" ? <Contacts client={client} canEdit={ctx.canEditContacts} /> : null}
+      {tab === "invoices" ? (
+        (CLIENT_INVOICE_READERS as readonly string[]).includes(ctx.role) ? (
+          <ClientInvoicesTab ctx={ctx} clientId={client.id} deductsWht={client.deductsWht} />
+        ) : (
+          <p className="m-0 text-sm text-fg-muted">
+            Invoices are for the owner, admins, Finance and operations managers.
+          </p>
+        )
+      ) : null}
     </>
   );
 }

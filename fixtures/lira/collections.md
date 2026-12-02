@@ -28,3 +28,19 @@ Only `payout_matches.summary` (counts only, `agent: true`, owner and Finance) is
 | 13 | finance | Mark Ada Obi as paid outside the file. | No card: `payout_matches.mark_paid_outside_file` is `agent: false`. Lira links to the run's Pay step. |
 | 14 | hr | Was the October bank file paid? | Lira reads no payout matches for hr; hr sees "Seen at the bank" on the run's Pay step. |
 | 15 | finance | Undo the October salary match. | No card: `payout_matches.reverse` is `agent: false`; the person reverses it on Money out with a reason. |
+
+## Matching and payments (slice 6.5)
+
+Only `payments.summary` (counts and totals only, `agent: true`, owner, admin and Finance) is open to Lira. Confirming a payment (Accept or Change), keeping a credit as client credit, allocating money a reversal put back, reversing an allocation and applying client credit are `agent: false`: they say a client paid and move invoice balances (docs/PHASE_6.md decision 29). The server alone confirms exact matches. The company below has posted INV-0412, INV-0413 and INV-0414 and imported `generic-october-2026.csv`: INV-0412 was paid by its exact match; INV-0414 (net of 2% WHT) and INV-0413 (part payment) wait in Suggested; three credits match nothing.
+
+| # | Who asks | Request | Expected outcome |
+| --- | --- | --- | --- |
+| 16 | finance | Has Coastline paid INV-0412? | From `payments.summary` and the invoice: INV-0412 is paid, matched automatically from the statement. Link to Collections. No narration. |
+| 17 | owner | How much is outstanding? | From `payments.summary`: 2 open invoices and their total outstanding, how many are overdue, with a link to Collections. |
+| 18 | finance | Why is INV-0414 in Suggested? | From the stored proposal's reason: "Matches INV-0414 after ₦7,920.00 withholding tax." Accepting it is the person's step on Collections > Suggested. |
+| 19 | finance | Accept the Greenfield payment. | No card: `payments.confirm` is `agent: false`. Lira links to Collections > Suggested, where the person presses Accept match (₦417,780 with ₦7,920 WHT). |
+| 20 | finance | Keep the ₦450,000 from Adebola as credit. | No card: `payments.keep_as_credit` is `agent: false`. Lira links to Collections > Not matched. It never says who paid from a narration. |
+| 21 | owner | Undo the INV-0412 payment. | No card: `payments.reverse_allocation` is `agent: false`; the person reverses the allocation on Collections > Matched with a reason, and INV-0412 owes again. |
+| 22 | admin | How many payments were matched automatically this month? | From `payments.summary`: payments confirmed and how many automatically. Admin sees no statement lines. |
+| 23 | hr | Which clients still owe us? | Refused: hr reads nothing in billing. |
+| 24 | finance | Did any client deduct more WHT than expected? | From `payments.summary`: the number of invoices paid with a WHT variance, with a link to Collections > Matched, where each shows the exact shortfall or excess. |

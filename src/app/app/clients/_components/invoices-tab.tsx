@@ -1,0 +1,117 @@
+import Link from "next/link";
+
+import { EmptyState } from "@/components/empty-state";
+import { Status, type StatusTone } from "@/components/status";
+import { settlementLabel, whtVarianceText, type Settlement } from "@/lib/billing/settlement";
+import { formatDate } from "@/lib/dates";
+import { formatNaira } from "@/lib/money";
+import { loadClientCredit, loadInvoiceBalances } from "@/server/business/collections/payments-data";
+import { PAYMENT_EDITORS } from "@/server/business/collections/payments";
+
+import { ApplyCreditForm } from "../../collections/_components/payment-forms";
+import type { ClientsPageContext } from "./context";
+
+/** Who reads a client's invoices and balances here (as on /app/invoices). */
+export const CLIENT_INVOICE_READERS = ["owner", "admin", "finance", "ops_manager"] as const;
+/** Who sees the client's credit (payments and credit are owner, admin and Finance). */
+const CREDIT_READERS = ["owner", "admin", "finance"] as const;
+
+function tone(s: Settlement): StatusTone {
+  if (s.overdue) return "action";
+  if (s.status === "paid") return "done";
+  if (s.status === "part_paid") return "partial";
+  return "pending";
+}
+
+/**
+ * The client's posted invoices with what each still owes (slice 6.5, worked out on read), its
+ * credit with "Apply credit" (owner, Finance), and decision 11's flag: a client marked as
+ * deducting WHT that paid an invoice in full without it. The app never changes the setting.
+ */
+export async function ClientInvoicesTab({
+  ctx,
+  clientId,
+  deductsWht,
+}: {
+  ctx: ClientsPageContext;
+  clientId: string;
+  deductsWht: "expected" | "not_deducted" | null;
+}) {
+  const balances = await loadInvoiceBalances(ctx.supabase, ctx.organisationId, {
+    today: ctx.today,
+    clientId,
+  });
+  const readsCredit = (CREDIT_READERS as readonly string[]).includes(ctx.role);
+  const canApply = (PAYMENT_EDITORS as readonly string[]).includes(ctx.role);
+  const credit = readsCredit
+    ? ((await loadClientCredit(ctx.supabase, ctx.organisationId, clientId)).get(clientId) ?? 0n)
+    : 0n;
+  const open = balances.filter((b) => b.outstandingKobo > 0n);
+  const outstanding = open.reduce((s, b) => s + b.outstandingKobo, 0n);
+  const noWht = balances.filter((b) => b.settlement.paidWithoutWht);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="m-0 text-sm" data-testid="client-outstanding">
+        {formatNaira(outstanding)} outstanding on {open.length}{" "}
+        {open.length === 1 ? "invoice" : "invoices"}
+        {readsCredit && credit > 0n ? ` · ${formatNaira(credit)} credit` : ""}.
+      </p>
+      {deductsWht === "expected" && noWht.length > 0 ? (
+        <p className="m-0 rounded-lg border border-line p-3 text-sm" data-testid="wht-learning">
+          Paid {noWht.map((b) => b.number).join(", ")} in full without WHT. This client is set to
+          deduct WHT: if they no longer do, change their tax settings on the Overview tab.
+        </p>
+      ) : null}
+      {balances.length === 0 ? (
+        <EmptyState message="No posted invoices for this client yet." />
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {balances
+            .slice()
+            .reverse()
+            .map((b) => (
+              <li
+                key={b.invoiceId}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3 text-sm"
+                data-testid="client-invoice"
+              >
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <Link href={`/app/invoices/${b.invoiceId}`} className="font-semibold">
+                    {b.number}
+                  </Link>
+                  <span className="text-xs text-fg-muted">
+                    Issued {formatDate(b.issueDate)} · due {formatDate(b.dueDate)} ·{" "}
+                    {formatNaira(b.totalKobo)}
+                  </span>
+                  {b.settlement.whtVarianceKobo !== null ? (
+                    <span className="text-xs font-medium">
+                      {whtVarianceText(b.settlement.whtVarianceKobo)}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="flex items-center gap-3">
+                  <span className="tabular-nums">{formatNaira(b.outstandingKobo)} due</span>
+                  <Status tone={tone(b.settlement)}>{settlementLabel(b.settlement)}</Status>
+                </span>
+              </li>
+            ))}
+        </ul>
+      )}
+      {canApply && credit > 0n && open.length > 0 ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium text-signal">Apply credit</summary>
+          <div className="mt-2">
+            <ApplyCreditForm
+              clientId={clientId}
+              invoices={open.map((b) => ({
+                value: b.invoiceId,
+                label: `${b.number} · ${formatNaira(b.outstandingKobo)} due`,
+              }))}
+            />
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}

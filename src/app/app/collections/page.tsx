@@ -1,36 +1,562 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { PlaceholderPage } from "@/components/shell/placeholder-page";
+import { EmptyState } from "@/components/empty-state";
+import { Illustration } from "@/components/illustration";
+import { PageHeader } from "@/components/page-header";
+import { Status } from "@/components/status";
+import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import { MATCH_LEVEL_LABEL } from "@/lib/billing/matching";
+import { whtVarianceText } from "@/lib/billing/settlement";
+import { formatDate } from "@/lib/dates";
+import { formatNaira, koboToMajorString, type Kobo } from "@/lib/money";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
+import { PAYMENT_EDITORS } from "@/server/business/collections/payments";
+import {
+  loadAccountLabels,
+  loadInvoiceBalances,
+  loadLatestProposals,
+  loadLinesById,
+  loadMatchClients,
+  loadPayments,
+  loadWaitingCredits,
+  type CreditLineView,
+  type InvoiceBalance,
+  type PaymentView,
+  type StoredProposal,
+} from "@/server/business/collections/payments-data";
+import { loadStatementAccounts } from "@/server/business/collections/statements-data";
+import { organisationToday } from "@/server/business/contracts-data";
+import { getPageSession } from "@/server/identity/session";
 
 import { RouteGate } from "../_shell/slots";
+import {
+  AcceptMatchForm,
+  AllocatePaymentForm,
+  ChangeMatchForm,
+  KeepAsCreditForm,
+  ReverseAllocationForm,
+  type InvoiceOption,
+  type PrefilledAllocation,
+} from "./_components/payment-forms";
+import { IgnoreLineForm } from "./statements/_components/line-forms";
 
 export const metadata: Metadata = { title: "Collections" };
 
-export default function Page() {
+const PATH = "/app/collections";
+const TABS = ["suggested", "matched", "unmatched"] as const;
+type Tab = (typeof TABS)[number];
+const TAB_LABEL: Record<Tab, string> = {
+  suggested: "Suggested",
+  matched: "Matched",
+  unmatched: "Not matched",
+};
+
+type Accounts = Map<string, { bankName: string; last4: string }>;
+
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/** Naira as a form sends it ("417780.00"); ₦0 as empty. */
+const asField = (k: Kobo) => (k === 0n ? "" : koboToMajorString(k));
+
+function SubNav() {
+  const links = [
+    { href: PATH, label: "Money in", current: true },
+    { href: "/app/collections/money-out", label: "Money out", current: false },
+    { href: "/app/collections/statements", label: "Bank statements", current: false },
+  ];
   return (
-    <RouteGate href="/app/collections">
-      <PlaceholderPage href="/app/collections" />
-      {/* Slice 6.4: statements are imported before matching (6.5) fills this page. */}
-      <Link
-        href="/app/collections/statements"
-        className="flex flex-col gap-1 self-start rounded-xl border border-line p-4 text-foreground no-underline hover:border-foreground"
-      >
-        <span className="text-base font-semibold">Bank statements</span>
-        <span className="text-sm text-fg-muted">
-          Import your bank statement and see every line read.
+    <nav aria-label="Collections" className="flex flex-wrap gap-x-5 gap-y-2 border-b border-line">
+      {links.map((l) => (
+        <Link
+          key={l.href}
+          href={l.href}
+          aria-current={l.current ? "page" : undefined}
+          className={cn(
+            "-mb-px border-b-2 pb-2 text-sm font-medium no-underline",
+            l.current ? "border-foreground text-foreground" : "border-transparent text-fg-muted",
+          )}
+        >
+          {l.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Outstanding, overdue and not yet due (slice 6.8 adds the days-past-due buckets). */
+function Tiles({ balances }: { balances: InvoiceBalance[] }) {
+  const open = balances.filter((b) => b.outstandingKobo > 0n);
+  const overdue = open.filter((b) => b.settlement.overdue);
+  const notDue = open.filter((b) => !b.settlement.overdue);
+  const sum = (l: InvoiceBalance[]) => l.reduce((s, b) => s + b.outstandingKobo, 0n);
+  const tiles = [
+    { id: "outstanding", label: "Outstanding", value: sum(open), count: open.length },
+    { id: "overdue", label: "Overdue", value: sum(overdue), count: overdue.length },
+    { id: "not-due", label: "Not due yet", value: sum(notDue), count: notDue.length },
+  ];
+  return (
+    <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3 p-0">
+      {tiles.map((t) => (
+        <li
+          key={t.id}
+          className="flex flex-col gap-1 rounded-xl border border-line p-4"
+          data-testid={`tile-${t.id}`}
+        >
+          <span className="type-label text-fg-muted">{t.label}</span>
+          <span className="font-heading text-xl font-medium tabular-nums">
+            {formatNaira(t.value, { whole: true })}
+          </span>
+          <span className="text-[13px] text-fg-muted">
+            {t.count} {t.count === 1 ? "invoice" : "invoices"}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CreditHead({ line, accounts }: { line: CreditLineView; accounts: Accounts }) {
+  const bank = accounts.get(line.accountId)?.bankName ?? "Bank";
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-semibold break-words" data-testid="credit-narration">
+          {line.narration || <span className="text-fg-muted">No narration</span>}
         </span>
-      </Link>
-      {/* Slice 6.9: salary debits matched to payroll bank files. */}
-      <Link
-        href="/app/collections/money-out"
-        className="flex flex-col gap-1 self-start rounded-xl border border-line p-4 text-foreground no-underline hover:border-foreground"
-      >
-        <span className="text-base font-semibold">Money out</span>
-        <span className="text-sm text-fg-muted">
-          Salary debits matched to the payroll bank files they paid.
+        <span className="text-xs text-fg-muted">
+          {bank} statement · imported {formatDate(line.importedAt.slice(0, 10))} · value date{" "}
+          {formatDate(line.valueDate)}
         </span>
-      </Link>
+      </div>
+      <span className="font-heading text-lg font-medium tabular-nums" data-testid="credit-amount">
+        {formatNaira(line.amountKobo)}
+      </span>
+    </div>
+  );
+}
+
+function prefilled(p: StoredProposal | undefined): PrefilledAllocation[] {
+  return (p?.allocations ?? []).map((a) => ({
+    invoiceId: a.invoiceId,
+    amount: asField(a.amountKobo),
+    wht: asField(a.whtKobo),
+    vat: asField(a.vatWithheldKobo),
+  }));
+}
+
+function DecideActions({
+  line,
+  proposal,
+  invoiceOptions,
+  clientOptions,
+}: {
+  line: CreditLineView;
+  proposal: StoredProposal | undefined;
+  invoiceOptions: InvoiceOption[];
+  clientOptions: InvoiceOption[];
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      {proposal?.allocations ? (
+        <AcceptMatchForm
+          lineId={line.id}
+          allocations={prefilled(proposal)}
+          creditKept={asField(proposal.creditKeptKobo)}
+          label="Accept match"
+        />
+      ) : null}
+      <details className="text-sm">
+        <summary className="cursor-pointer font-medium text-signal">
+          {proposal?.allocations ? "Change" : "Allocate"}
+        </summary>
+        <div className="mt-2">
+          <ChangeMatchForm
+            lineId={line.id}
+            invoices={invoiceOptions}
+            clients={clientOptions}
+            defaults={prefilled(proposal)}
+            defaultClientId={proposal?.clientId ?? null}
+            creditKept={asField(proposal?.creditKeptKobo ?? 0n)}
+          />
+        </div>
+      </details>
+      <details className="text-sm">
+        <summary className="cursor-pointer font-medium text-signal">Keep as credit</summary>
+        <div className="mt-2">
+          <KeepAsCreditForm
+            lineId={line.id}
+            clients={clientOptions}
+            defaultClientId={proposal?.clientId ?? null}
+          />
+        </div>
+      </details>
+      <details className="text-sm">
+        <summary className="cursor-pointer font-medium text-signal">Ignore</summary>
+        <div className="mt-2">
+          <IgnoreLineForm lineId={line.id} />
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function PaymentRow({
+  payment,
+  line,
+  accounts,
+  balances,
+  clientName,
+  person,
+  invoiceOptions,
+}: {
+  payment: PaymentView;
+  line: CreditLineView | undefined;
+  accounts: Accounts;
+  balances: Map<string, InvoiceBalance>;
+  clientName: string;
+  person: (id: string | null) => string;
+  invoiceOptions: InvoiceOption[];
+}) {
+  const standing = payment.allocations.filter((a) => a.entry === "allocation");
+  return (
+    <li
+      className="flex min-w-0 flex-col gap-3 rounded-xl border border-line p-4"
+      data-testid="matched-payment"
+    >
+      {line ? (
+        <CreditHead line={line} accounts={accounts} />
+      ) : (
+        <div className="flex justify-between gap-2">
+          <span className="text-sm">Value date {formatDate(payment.valueDate)}</span>
+          <span className="font-heading text-lg font-medium tabular-nums">
+            {formatNaira(payment.amountKobo)}
+          </span>
+        </div>
+      )}
+      <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
+        <Status tone="done">Matched</Status>
+        <span className="font-semibold">{clientName}</span>
+      </p>
+      {standing.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {standing.map((a) => {
+            const b = balances.get(a.invoiceId);
+            const number = b?.number ?? "Invoice";
+            return (
+              <li
+                key={a.id}
+                className="flex flex-col gap-1.5 rounded-lg border border-line p-3"
+                data-testid="allocation"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                  <Link href={`/app/invoices/${a.invoiceId}`} className="font-semibold">
+                    {number}
+                  </Link>
+                  <span className="tabular-nums">
+                    {formatNaira(a.amountKobo)}
+                    {a.whtKobo > 0n ? ` + ${formatNaira(a.whtKobo)} WHT` : ""}
+                    {a.vatWithheldKobo > 0n
+                      ? ` + ${formatNaira(a.vatWithheldKobo)} VAT withheld`
+                      : ""}
+                  </span>
+                </div>
+                {b ? (
+                  <span className="text-xs text-fg-muted" data-testid="allocation-invoice-status">
+                    {b.settlement.status === "paid"
+                      ? `${number} paid in full`
+                      : `${number}: ${formatNaira(b.outstandingKobo)} still due`}
+                    {b.settlement.whtVarianceKobo !== null
+                      ? ` · ${whtVarianceText(b.settlement.whtVarianceKobo)}`
+                      : ""}
+                  </span>
+                ) : null}
+                {a.reversed ? (
+                  <span className="text-xs font-medium">Reversed</span>
+                ) : (
+                  <details className="text-sm">
+                    <summary className="cursor-pointer font-medium text-signal">Reverse</summary>
+                    <div className="mt-2">
+                      <ReverseAllocationForm
+                        allocationId={a.id}
+                        label={`Reverse the allocation to ${number}`}
+                      />
+                    </div>
+                  </details>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {payment.creditKeptKobo > 0n ? (
+        <p className="m-0 text-sm">{formatNaira(payment.creditKeptKobo)} kept as credit.</p>
+      ) : null}
+      <p className="m-0 text-xs text-fg-muted" data-testid="confirmed-by">
+        {payment.confirmation === "auto"
+          ? "Matched automatically: an exact match of amount and invoice number."
+          : `Confirmed by ${person(payment.confirmedBy)}${payment.reason ? `: ${payment.reason}` : "."}`}
+      </p>
+      {payment.unallocatedKobo > 0n ? (
+        <details className="text-sm" open>
+          <summary className="cursor-pointer font-medium text-signal">
+            {formatNaira(payment.unallocatedKobo)} to allocate again
+          </summary>
+          <div className="mt-2">
+            <AllocatePaymentForm paymentId={payment.id} invoices={invoiceOptions} />
+          </div>
+        </details>
+      ) : null}
+    </li>
+  );
+}
+
+async function CollectionsPage({
+  searchParams,
+}: {
+  searchParams: PageProps<"/app/collections">["searchParams"];
+}) {
+  const [session, query] = await Promise.all([getPageSession(), searchParams]);
+  if (!session?.active) redirect(NO_ACCESS_PATH);
+  const { organisationId, role } = session.active;
+  const canEdit = (PAYMENT_EDITORS as readonly string[]).includes(role);
+  const supabase = await createServerSupabase();
+  const today = await organisationToday(supabase, organisationId);
+  const [balancesList, accountOptions] = await Promise.all([
+    loadInvoiceBalances(supabase, organisationId, { today }),
+    canEdit ? loadStatementAccounts(supabase, organisationId) : Promise.resolve([]),
+  ]);
+  const inForce = accountOptions.find((a) => a.status === "active");
+
+  const header = (
+    <PageHeader
+      title="Collections"
+      description={`Money in: credits on your bank statements, matched to the invoices they pay.${inForce ? ` Paid into ${inForce.label}.` : ""} An exact match of amount and invoice number is recorded for you; the rest wait in Suggested for you to decide.`}
+      actions={
+        canEdit ? (
+          <Link
+            href="/app/collections/statements"
+            className="inline-flex h-11 items-center rounded-lg bg-action px-5 text-sm font-semibold text-on-action no-underline hover:opacity-85"
+          >
+            Import bank statement
+          </Link>
+        ) : null
+      }
+    />
+  );
+
+  if (!canEdit) {
+    return (
+      <>
+        {header}
+        <SubNav />
+        <Tiles balances={balancesList} />
+        <p className="m-0 text-sm text-fg-muted" data-testid="summary-only">
+          Statement lines name payers: the owner and Finance match them here. Each invoice shows
+          what has been paid.
+        </p>
+      </>
+    );
+  }
+
+  const [waiting, clients, payments, accounts] = await Promise.all([
+    loadWaitingCredits(supabase, organisationId),
+    loadMatchClients(supabase, organisationId),
+    loadPayments(supabase, organisationId, { limit: 200 }),
+    loadAccountLabels(supabase, organisationId),
+  ]);
+  const actorIds = [...new Set(payments.flatMap((p) => (p.confirmedBy ? [p.confirmedBy] : [])))];
+  const [proposals, paidLines, profiles] = await Promise.all([
+    loadLatestProposals(
+      supabase,
+      organisationId,
+      waiting.map((l) => l.id),
+    ),
+    loadLinesById(
+      supabase,
+      organisationId,
+      payments.map((p) => p.statementLineId),
+    ),
+    actorIds.length > 0
+      ? supabase.from("profiles").select("user_id, full_name").in("user_id", actorIds)
+      : Promise.resolve({ data: [] as { user_id: string; full_name: string | null }[] }),
+  ]);
+  const people = new Map<string, string>();
+  for (const p of profiles.data ?? []) if (p.full_name) people.set(p.user_id, p.full_name);
+  const person = (id: string | null) => (id && people.get(id)) || "a manager";
+  const balances = new Map(balancesList.map((b) => [b.invoiceId, b]));
+  const clientName = new Map(clients.map((c) => [c.id, c.name]));
+
+  const invoiceOptions: InvoiceOption[] = balancesList
+    .filter((b) => b.outstandingKobo > 0n)
+    .map((b) => ({
+      value: b.invoiceId,
+      label: `${b.number} · ${clientName.get(b.clientId) ?? "Client"} · ${formatNaira(b.outstandingKobo)} due`,
+    }));
+  const clientOptions: InvoiceOption[] = clients
+    .map((c) => ({ value: c.id, label: c.name }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
+  const suggested = waiting.filter((l) => {
+    const p = proposals.get(l.id);
+    return p !== undefined && p.level !== "none";
+  });
+  const unmatched = waiting.filter((l) => {
+    const p = proposals.get(l.id);
+    return p === undefined || p.level === "none";
+  });
+  const tabParam = first(query.tab);
+  const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "suggested";
+  const counts: Record<Tab, number> = {
+    suggested: suggested.length,
+    matched: payments.length,
+    unmatched: unmatched.length,
+  };
+  const nothingOutstanding =
+    balancesList.every((b) => b.outstandingKobo === 0n) && waiting.length === 0;
+
+  return (
+    <>
+      {header}
+      <SubNav />
+      <Tiles balances={balancesList} />
+      {nothingOutstanding && payments.length === 0 ? (
+        <EmptyState
+          illustration={<Illustration name="all-collected" size="empty" decorative />}
+          message="Nothing is outstanding. Import a bank statement to match new payments."
+        />
+      ) : (
+        <>
+          <nav aria-label="Money in" className="flex flex-wrap gap-2">
+            {TABS.map((t) => (
+              <Link
+                key={t}
+                href={`${PATH}?tab=${t}`}
+                aria-current={t === tab ? "page" : undefined}
+                className={cn(
+                  "rounded-lg border px-3 py-2 text-sm font-medium no-underline",
+                  t === tab ? "border-foreground text-foreground" : "border-line text-fg-muted",
+                )}
+                data-testid={`tab-${t}`}
+              >
+                {TAB_LABEL[t]} · {counts[t]}
+              </Link>
+            ))}
+          </nav>
+
+          {tab === "suggested" ? (
+            suggested.length === 0 ? (
+              nothingOutstanding ? (
+                <EmptyState
+                  illustration={<Illustration name="all-collected" size="empty" decorative />}
+                  message="Nothing is outstanding and no credit is waiting."
+                />
+              ) : (
+                <EmptyState message="No credit is waiting for you." />
+              )
+            ) : (
+              <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                {suggested.map((line) => {
+                  const p = proposals.get(line.id)!;
+                  return (
+                    <li
+                      key={line.id}
+                      className="flex min-w-0 flex-col gap-3 rounded-xl border border-line p-4"
+                      data-testid="suggested-credit"
+                    >
+                      <CreditHead line={line} accounts={accounts} />
+                      <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
+                        <Status tone="action">{MATCH_LEVEL_LABEL[p.level]}</Status>
+                        <span className="font-semibold" data-testid="suggested-invoices">
+                          {p.candidateInvoiceIds
+                            .map((id) => balances.get(id)?.number ?? "")
+                            .filter(Boolean)
+                            .join(", ")}
+                        </span>
+                      </p>
+                      <p className="m-0 text-sm" data-testid="suggested-reason">
+                        {p.reason}
+                      </p>
+                      <DecideActions
+                        line={line}
+                        proposal={p}
+                        invoiceOptions={invoiceOptions}
+                        clientOptions={clientOptions}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          ) : null}
+
+          {tab === "matched" ? (
+            payments.length === 0 ? (
+              <EmptyState message="No payment is matched yet." />
+            ) : (
+              <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                {payments.map((payment) => (
+                  <PaymentRow
+                    key={payment.id}
+                    payment={payment}
+                    line={paidLines.get(payment.statementLineId)}
+                    accounts={accounts}
+                    balances={balances}
+                    clientName={clientName.get(payment.clientId) ?? "Client"}
+                    person={person}
+                    invoiceOptions={invoiceOptions.filter(
+                      (o) => balances.get(o.value)?.clientId === payment.clientId,
+                    )}
+                  />
+                ))}
+              </ul>
+            )
+          ) : null}
+
+          {tab === "unmatched" ? (
+            unmatched.length === 0 ? (
+              <EmptyState message="Every credit is matched or waiting in Suggested." />
+            ) : (
+              <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                {unmatched.map((line) => {
+                  const p = proposals.get(line.id);
+                  return (
+                    <li
+                      key={line.id}
+                      className="flex min-w-0 flex-col gap-3 rounded-xl border border-line p-4"
+                      data-testid="unmatched-credit"
+                    >
+                      <CreditHead line={line} accounts={accounts} />
+                      <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
+                        <Status tone="pending">Not matched</Status>
+                        <span>{p?.reason ?? "Not checked yet. Reload the page in a moment."}</span>
+                      </p>
+                      <DecideActions
+                        line={line}
+                        proposal={p}
+                        invoiceOptions={invoiceOptions}
+                        clientOptions={clientOptions}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          ) : null}
+        </>
+      )}
+    </>
+  );
+}
+
+export default function Page({ searchParams }: PageProps<"/app/collections">) {
+  return (
+    <RouteGate href={PATH}>
+      <CollectionsPage searchParams={searchParams} />
     </RouteGate>
   );
 }
