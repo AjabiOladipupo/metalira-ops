@@ -703,7 +703,14 @@ export const reverseAllocationSpec: MutationSpec<
       p_reason: data.reason,
     });
     if (error) fromPaymentDbError(error);
-    await afterDecision(ctx, []);
+    // Slice 6.6: a reversal may issue a replacement receipt for what the payment still pays.
+    const { data: rev } = await supabase
+      .from("payment_allocations")
+      .select("payment_id")
+      .eq("organisation_id", organisationId)
+      .eq("id", reversalId!)
+      .maybeSingle();
+    await afterDecision(ctx, rev?.payment_id ? [rev.payment_id] : []);
     return { reversalId: reversalId! };
   },
 };

@@ -843,14 +843,14 @@ isOneToOne: false
                   ]
                 },"invoice_sends": {
                   Row: {
-                    "cc_invoice_email": boolean,"client_id": string,"contact_ids": (string)[],"created_at": string,"error_name": string | null,"finished_at": string | null,"id": string,"invoice_id": string,"kind": string,"organisation_id": string,"recipients": number,"refused_by": string | null,"resend_message_id": string | null,"sent_by": string | null,"status": string
+                    "cc_invoice_email": boolean,"client_id": string,"contact_ids": (string)[],"created_at": string,"error_name": string | null,"finished_at": string | null,"id": string,"invoice_id": string,"kind": string,"organisation_id": string,"receipt_id": string | null,"recipients": number,"refused_by": string | null,"resend_message_id": string | null,"sent_by": string | null,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cc_invoice_email": boolean,"client_id": string,"contact_ids": (string)[],"created_at"?: string,"error_name"?: string | null,"finished_at"?: string | null,"id"?: string,"invoice_id": string,"kind": string,"organisation_id": string,"recipients": number,"refused_by"?: string | null,"resend_message_id"?: string | null,"sent_by"?: string | null,"status": string
+                    "cc_invoice_email": boolean,"client_id": string,"contact_ids": (string)[],"created_at"?: string,"error_name"?: string | null,"finished_at"?: string | null,"id"?: string,"invoice_id": string,"kind": string,"organisation_id": string,"receipt_id"?: string | null,"recipients": number,"refused_by"?: string | null,"resend_message_id"?: string | null,"sent_by"?: string | null,"status": string
                   }
                   Update: {
-                    "cc_invoice_email"?: boolean,"client_id"?: string,"contact_ids"?: (string)[],"created_at"?: string,"error_name"?: string | null,"finished_at"?: string | null,"id"?: string,"invoice_id"?: string,"kind"?: string,"organisation_id"?: string,"recipients"?: number,"refused_by"?: string | null,"resend_message_id"?: string | null,"sent_by"?: string | null,"status"?: string
+                    "cc_invoice_email"?: boolean,"client_id"?: string,"contact_ids"?: (string)[],"created_at"?: string,"error_name"?: string | null,"finished_at"?: string | null,"id"?: string,"invoice_id"?: string,"kind"?: string,"organisation_id"?: string,"receipt_id"?: string | null,"recipients"?: number,"refused_by"?: string | null,"resend_message_id"?: string | null,"sent_by"?: string | null,"status"?: string
                   }
                   Relationships: [
                     {
@@ -871,6 +871,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoice_sends_receipt_fkey"
+      columns: ["organisation_id","receipt_id"]
+isOneToOne: false
+      referencedRelation: "receipts"
+      referencedColumns: ["organisation_id","id"]
     }
                   ]
                 },"invoices": {
@@ -2427,6 +2433,134 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"receipt_cancellations": {
+                  Row: {
+                    "actor_id": string,"created_at": string,"id": string,"organisation_id": string,"reason": string,"receipt_id": string,"reversal_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id": string,"created_at"?: string,"id"?: string,"organisation_id": string,"reason": string,"receipt_id": string,"reversal_id"?: string | null
+                  }
+                  Update: {
+                    "actor_id"?: string,"created_at"?: string,"id"?: string,"organisation_id"?: string,"reason"?: string,"receipt_id"?: string,"reversal_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "receipt_cancellations_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "receipt_cancellations_receipt_fkey"
+      columns: ["organisation_id","receipt_id"]
+isOneToOne: false
+      referencedRelation: "receipts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "receipt_cancellations_reversal_fkey"
+      columns: ["organisation_id","reversal_id"]
+isOneToOne: false
+      referencedRelation: "payment_allocations"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"receipt_documents": {
+                  Row: {
+                    "id": string,"made_at": string,"made_by": string | null,"organisation_id": string,"receipt_id": string,"sha256": string,"size_bytes": number,"storage_path": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"made_at"?: string,"made_by"?: string | null,"organisation_id": string,"receipt_id": string,"sha256": string,"size_bytes": number,"storage_path": string
+                  }
+                  Update: {
+                    "id"?: string,"made_at"?: string,"made_by"?: string | null,"organisation_id"?: string,"receipt_id"?: string,"sha256"?: string,"size_bytes"?: number,"storage_path"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "receipt_documents_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "receipt_documents_receipt_fkey"
+      columns: ["organisation_id","receipt_id"]
+isOneToOne: false
+      referencedRelation: "receipts"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"receipt_lines": {
+                  Row: {
+                    "amount_kobo": number,"client_id": string,"currency": string,"id": string,"invoice_id": string,"invoice_number": string,"organisation_id": string,"outstanding_after_kobo": number,"position": number,"receipt_id": string,"vat_withheld_kobo": number,"wht_kobo": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"client_id": string,"currency"?: string,"id"?: string,"invoice_id": string,"invoice_number": string,"organisation_id": string,"outstanding_after_kobo": number,"position": number,"receipt_id": string,"vat_withheld_kobo"?: number,"wht_kobo"?: number
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"client_id"?: string,"currency"?: string,"id"?: string,"invoice_id"?: string,"invoice_number"?: string,"organisation_id"?: string,"outstanding_after_kobo"?: number,"position"?: number,"receipt_id"?: string,"vat_withheld_kobo"?: number,"wht_kobo"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "receipt_lines_invoice_fkey"
+      columns: ["organisation_id","invoice_id","client_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["organisation_id","id","client_id"]
+    },{
+      foreignKeyName: "receipt_lines_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "receipt_lines_receipt_fkey"
+      columns: ["organisation_id","receipt_id","client_id"]
+isOneToOne: false
+      referencedRelation: "receipts"
+      referencedColumns: ["organisation_id","id","client_id"]
+    }
+                  ]
+                },"receipts": {
+                  Row: {
+                    "account_last4": string,"allocated_kobo": number,"amount_kobo": number,"bank_name": string,"client_id": string,"client_legal_name": string,"credit_kept_kobo": number,"currency": string,"id": string,"issued_at": string,"issued_by": string | null,"number": string,"number_value": number,"organisation_id": string,"payment_id": string,"replaces_receipt_id": string | null,"supplier_address": string | null,"supplier_legal_name": string,"supplier_rc_number": string | null,"supplier_tin": string | null,"supplier_trading_name": string | null,"value_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_last4": string,"allocated_kobo": number,"amount_kobo": number,"bank_name": string,"client_id": string,"client_legal_name": string,"credit_kept_kobo": number,"currency"?: string,"id"?: string,"issued_at"?: string,"issued_by"?: string | null,"number": string,"number_value": number,"organisation_id": string,"payment_id": string,"replaces_receipt_id"?: string | null,"supplier_address"?: string | null,"supplier_legal_name": string,"supplier_rc_number"?: string | null,"supplier_tin"?: string | null,"supplier_trading_name"?: string | null,"value_date": string
+                  }
+                  Update: {
+                    "account_last4"?: string,"allocated_kobo"?: number,"amount_kobo"?: number,"bank_name"?: string,"client_id"?: string,"client_legal_name"?: string,"credit_kept_kobo"?: number,"currency"?: string,"id"?: string,"issued_at"?: string,"issued_by"?: string | null,"number"?: string,"number_value"?: number,"organisation_id"?: string,"payment_id"?: string,"replaces_receipt_id"?: string | null,"supplier_address"?: string | null,"supplier_legal_name"?: string,"supplier_rc_number"?: string | null,"supplier_tin"?: string | null,"supplier_trading_name"?: string | null,"value_date"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "receipts_client_fkey"
+      columns: ["organisation_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "receipts_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "receipts_payment_fkey"
+      columns: ["organisation_id","payment_id","client_id"]
+isOneToOne: false
+      referencedRelation: "payments"
+      referencedColumns: ["organisation_id","id","client_id"]
+    },{
+      foreignKeyName: "receipts_replaces_fkey"
+      columns: ["organisation_id","replaces_receipt_id"]
+isOneToOne: false
+      referencedRelation: "receipts"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"roster_publications": {
                   Row: {
                     "assigned_count": number,"id": string,"open_count": number,"organisation_id": string,"published_at": string,"published_by": string | null,"site_id": string,"snapshot": NonNullable<Json>,"version": number,"week_start": string
@@ -3621,6 +3755,9 @@ isOneToOne: false
 "claim_manager_email":
 { Args: { "p_global_cap": number,"p_kind": string,"p_org_cap": number,"p_organisation_id": string,"p_recipients": number,"p_ref_id": string }; Returns: boolean
                            },
+"claim_receipt_email":
+{ Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_organisation_id": string,"p_platform_cap": number,"p_receipt_id": string }; Returns: Json
+                           },
 "claim_staff_query_reminders":
 { Args: { "p_limit": number }; Returns: {
               "organisation_id": string,"query_id": string,"reply_by": string,"subject": string,"worker_id": string
@@ -3908,6 +4045,9 @@ isOneToOne: false
 "open_payslip_document":
 { Args: { "p_organisation_id": string,"p_payslip_id": string }; Returns: Json
                            },
+"open_receipt_document":
+{ Args: { "p_organisation_id": string,"p_receipt_id": string }; Returns: Json
+                           },
 "open_wht_credit_note_scan":
 { Args: { "p_id": string,"p_organisation_id": string }; Returns: Json
                            },
@@ -4075,6 +4215,9 @@ isOneToOne: false
                            },
 "record_punch":
 { Args: { "p_accuracy_m": number,"p_client_event_id": string,"p_device_time": string,"p_elapsed_ms": number,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_has_selfie": boolean,"p_kind": string,"p_latitude": number,"p_longitude": number,"p_outside_note": string,"p_outside_reason": string,"p_sent_device_time": string,"p_site_id": string }; Returns: Json
+                           },
+"record_receipt_document":
+{ Args: { "p_actor": string,"p_organisation_id": string,"p_receipt_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
                            },
 "record_remittance_offset":
 { Args: { "p_amount_kobo": string,"p_note": string,"p_organisation_id": string,"p_payment_id": string,"p_target_remittance_id": string }; Returns: string

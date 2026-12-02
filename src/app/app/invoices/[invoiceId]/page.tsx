@@ -13,6 +13,11 @@ import { addDays, formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
 import { SERVICE_TYPE_LABELS, SERVICE_TYPES } from "@/lib/rate-cards";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { RECEIPT_EDITORS, RECEIPT_READERS } from "@/server/business/collections/receipts";
+import {
+  loadReceiptsForInvoice,
+  type ReceiptView,
+} from "@/server/business/collections/receipts-data";
 import { organisationToday } from "@/server/business/contracts-data";
 import {
   INVOICE_DRAFTERS,
@@ -31,6 +36,7 @@ import {
 } from "@/server/business/invoicing/invoices-data";
 import { getPageSession } from "@/server/identity/session";
 
+import { ReceiptList } from "../../collections/_components/receipt-list";
 import { RouteGate } from "../../_shell/slots";
 import {
   AddLineForm,
@@ -135,6 +141,16 @@ async function InvoicePage({
       sending = await loadInvoiceSending(supabase, organisationId, invoice);
     } catch {
       sending = null;
+    }
+  }
+
+  // Slice 6.6: the receipts that paid it (owner, admin and Finance read receipts).
+  let receipts: ReceiptView[] = [];
+  if (isPosted && (RECEIPT_READERS as readonly string[]).includes(role)) {
+    try {
+      receipts = await loadReceiptsForInvoice(supabase, organisationId, invoice.id);
+    } catch {
+      receipts = [];
     }
   }
 
@@ -741,6 +757,19 @@ async function InvoicePage({
           today={today}
           hasContact={Boolean(sending?.recipients)}
         />
+      ) : null}
+
+      {receipts.length > 0 ? (
+        <section aria-labelledby="receipts-heading" className="flex flex-col gap-2">
+          <h2 id="receipts-heading" className="m-0 type-h3">
+            Receipts
+          </h2>
+          <ReceiptList
+            receipts={receipts}
+            canAct={(RECEIPT_EDITORS as readonly string[]).includes(role)}
+            showAmount
+          />
+        </section>
       ) : null}
 
       {check && (check.draft.heldOut.length > 0 || check.draft.overtimeNotBilled.length > 0) ? (
