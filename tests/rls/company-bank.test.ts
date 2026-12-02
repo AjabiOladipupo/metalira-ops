@@ -365,9 +365,15 @@ describe("two people, then 72 hours", () => {
     await expect(
       db.query("delete from public.organisation_bank_accounts where id = $1", [rows[0]!.id]),
     ).rejects.toMatchObject({ code: "MLOB4" });
+    // Slice 6.4: statement tables reference the account, so a plain TRUNCATE is refused by
+    // Postgres before the guard runs (0A000); with CASCADE the guards refuse it (this table's
+    // MLOB4 or the statement tables' MLBS7, whichever trigger fires first).
     await expect(db.query("truncate public.organisation_bank_accounts")).rejects.toMatchObject({
-      code: "MLOB4",
+      code: "0A000",
     });
+    await expect(
+      db.query("truncate public.organisation_bank_accounts cascade"),
+    ).rejects.toMatchObject({ code: expect.stringMatching(/^(MLOB4|MLBS7)$/) });
   });
 
   it("can only reject a request whose requester has since left", async () => {

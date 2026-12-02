@@ -1,4 +1,5 @@
 import { runContractDocumentSweep } from "@/server/business/contract-document-sweep";
+import { runStatementUploadSweep } from "@/server/business/collections/statement-sweep";
 import { runPayrollFileSweep } from "@/server/payroll/payout-sweep";
 import { runReceiptSweep } from "@/server/payroll/receipt-sweep";
 import { runReliefProofSweep } from "@/server/payroll/relief-proof-sweep";
@@ -41,10 +42,21 @@ export async function GET(request: Request) {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Slice 6.4: bank statement uploads that never became an import.
+  let statementUploadsDeleted: number | null = null;
+  try {
+    statementUploadsDeleted = (await runStatementUploadSweep()).deleted;
+  } catch (error) {
+    console.error(
+      "bank_statements.upload_sweep_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   return Response.json({
     ...result,
     receiptUploadsDeleted: receipts.deleted,
     bankFilesDeleted,
     proofUploadsDeleted,
+    statementUploadsDeleted,
   });
 }
