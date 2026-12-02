@@ -3137,7 +3137,9 @@ isOneToOne: false
                     "cash_paid_kobo": number | null,"client_deducts_wht": string | null,"client_id": string | null,"client_withholds_vat": boolean | null,"credited_kobo": number | null,"currency": string | null,"due_date": string | null,"expected_vat_withheld_kobo": number | null,"expected_wht_kobo": number | null,"invoice_id": string | null,"issue_date": string | null,"number": string | null,"number_value": number | null,"organisation_id": string | null,"outstanding_kobo": number | null,"paid_kobo": number | null,"total_kobo": number | null,"vat_withheld_kobo": number | null,"wht_recorded_kobo": number | null
                   }
                   ComputedFields: never
-                  Relationships: []
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Functions: {
