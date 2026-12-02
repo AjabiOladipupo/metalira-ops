@@ -173,9 +173,27 @@ describe("the cadence", () => {
 describe("grouping", () => {
   it("one email per client, oldest due first, at most 20 invoices", () => {
     const items = [
-      { invoiceId: "b", clientId: "marina", stepOn: "2026-12-14", dueDate: "2026-11-30", number: "INV-0420" },
-      { invoiceId: "a", clientId: "marina", stepOn: "2026-12-14", dueDate: "2026-10-31", number: "INV-0400" },
-      { invoiceId: "c", clientId: "coastline", stepOn: "2026-12-14", dueDate: "2026-11-30", number: "INV-0412" },
+      {
+        invoiceId: "b",
+        clientId: "marina",
+        stepOn: "2026-12-14",
+        dueDate: "2026-11-30",
+        number: "INV-0420",
+      },
+      {
+        invoiceId: "a",
+        clientId: "marina",
+        stepOn: "2026-12-14",
+        dueDate: "2026-10-31",
+        number: "INV-0400",
+      },
+      {
+        invoiceId: "c",
+        clientId: "coastline",
+        stepOn: "2026-12-14",
+        dueDate: "2026-11-30",
+        number: "INV-0412",
+      },
     ];
     const groups = groupByClient(items);
     expect([...groups.keys()].sort()).toEqual(["coastline", "marina"]);

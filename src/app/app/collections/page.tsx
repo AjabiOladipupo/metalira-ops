@@ -28,6 +28,7 @@ import {
   type StoredProposal,
 } from "@/server/business/collections/payments-data";
 import { loadStatementAccounts } from "@/server/business/collections/statements-data";
+import { ageingFromBalances } from "@/server/business/collections/ageing-data";
 import { organisationToday } from "@/server/business/contracts-data";
 import { getPageSession } from "@/server/identity/session";
 
@@ -42,6 +43,7 @@ import {
   type PrefilledAllocation,
 } from "./_components/payment-forms";
 import { IgnoreLineForm } from "./statements/_components/line-forms";
+import { AgeingTiles } from "./_components/ageing-tiles";
 
 export const metadata: Metadata = { title: "Collections" };
 
@@ -68,6 +70,7 @@ function SubNav() {
     { href: PATH, label: "Money in", current: true },
     { href: "/app/collections/money-out", label: "Money out", current: false },
     { href: "/app/collections/statements", label: "Bank statements", current: false },
+    { href: "/app/collections/ageing", label: "Ageing", current: false },
   ];
   return (
     <nav aria-label="Collections" className="flex flex-wrap gap-x-5 gap-y-2 border-b border-line">
@@ -85,38 +88,6 @@ function SubNav() {
         </Link>
       ))}
     </nav>
-  );
-}
-
-/** Outstanding, overdue and not yet due (slice 6.8 adds the days-past-due buckets). */
-function Tiles({ balances }: { balances: InvoiceBalance[] }) {
-  const open = balances.filter((b) => b.outstandingKobo > 0n);
-  const overdue = open.filter((b) => b.settlement.overdue);
-  const notDue = open.filter((b) => !b.settlement.overdue);
-  const sum = (l: InvoiceBalance[]) => l.reduce((s, b) => s + b.outstandingKobo, 0n);
-  const tiles = [
-    { id: "outstanding", label: "Outstanding", value: sum(open), count: open.length },
-    { id: "overdue", label: "Overdue", value: sum(overdue), count: overdue.length },
-    { id: "not-due", label: "Not due yet", value: sum(notDue), count: notDue.length },
-  ];
-  return (
-    <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3 p-0">
-      {tiles.map((t) => (
-        <li
-          key={t.id}
-          className="flex flex-col gap-1 rounded-xl border border-line p-4"
-          data-testid={`tile-${t.id}`}
-        >
-          <span className="type-label text-fg-muted">{t.label}</span>
-          <span className="font-heading text-xl font-medium tabular-nums">
-            {formatNaira(t.value, { whole: true })}
-          </span>
-          <span className="text-[13px] text-fg-muted">
-            {t.count} {t.count === 1 ? "invoice" : "invoices"}
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -354,7 +325,10 @@ async function CollectionsPage({
       <>
         {header}
         <SubNav />
-        <Tiles balances={balancesList} />
+        <AgeingTiles
+          ageing={ageingFromBalances(balancesList, today)}
+          href="/app/collections/ageing"
+        />
         <p className="m-0 text-sm text-fg-muted" data-testid="summary-only">
           Statement lines name payers: the owner and Finance match them here. Each invoice shows
           what has been paid.
@@ -423,7 +397,10 @@ async function CollectionsPage({
     <>
       {header}
       <SubNav />
-      <Tiles balances={balancesList} />
+      <AgeingTiles
+        ageing={ageingFromBalances(balancesList, today)}
+        href="/app/collections/ageing"
+      />
       {nothingOutstanding && payments.length === 0 ? (
         <EmptyState
           illustration={<Illustration name="all-collected" size="empty" decorative />}

@@ -20,11 +20,14 @@ const nextConfig: NextConfig = {
   // Invoice PDFs (slice 6.3) use the same fonts (src/server/pdf/fonts.ts); they are made by
   // server actions on /app/invoices/[id] (posting, "Post and send", "Send", "Make the PDF"), so
   // those routes trace them too. A new caller outside these routes must add its route here.
+  // The daily reminders (slice 6.8, /api/cron/billing) make an invoice's PDF when it isn't made
+  // yet, to attach it.
   outputFileTracingIncludes: {
     "/app/payroll": ["src/server/payroll/fonts/*.ttf"],
     "/app/payroll/**": ["src/server/payroll/fonts/*.ttf"],
     "/app/invoices": ["src/server/payroll/fonts/*.ttf"],
     "/app/invoices/**": ["src/server/payroll/fonts/*.ttf"],
+    "/api/cron/billing": ["src/server/payroll/fonts/*.ttf"],
   },
   async headers() {
     return [

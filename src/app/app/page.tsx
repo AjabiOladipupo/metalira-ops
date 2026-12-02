@@ -4,12 +4,51 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { PlaceholderPage } from "@/components/shell/placeholder-page";
+import { AGEING_BUCKET_LABEL, oldestOverdueBucket } from "@/lib/billing/ageing";
+import { formatNaira } from "@/lib/money";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { loadAgeing } from "@/server/business/collections/ageing-data";
+import { AGEING_READERS } from "@/server/business/collections/reminders";
+import { organisationToday } from "@/server/business/contracts-data";
 import { getActiveCompany, pendingSetupHref } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 
 import { RouteGate } from "./_shell/slots";
 
 export const metadata: Metadata = { title: "Home" };
+
+/**
+ * The Main board's "Overdue invoices" tile (slice 6.8): "₦2,140,000 · 2 invoices · 31–60 days",
+ * the oldest overdue bucket that holds money. Owner, admin and Finance (who read Collections).
+ */
+async function OverdueTile({ organisationId }: { organisationId: string }) {
+  const supabase = await createServerSupabase();
+  const today = await organisationToday(supabase, organisationId);
+  let line: string;
+  try {
+    const { ageing } = await loadAgeing(supabase, organisationId, { today });
+    const oldest = oldestOverdueBucket(ageing.totals);
+    line =
+      ageing.overdue.count === 0
+        ? "Nothing overdue."
+        : `${formatNaira(ageing.overdue.kobo, { whole: true })} · ${ageing.overdue.count} ${ageing.overdue.count === 1 ? "invoice" : "invoices"}${oldest ? ` · oldest ${AGEING_BUCKET_LABEL[oldest]}` : ""}`;
+  } catch {
+    line = "Couldn't read the balances. Reload the page.";
+  }
+  return (
+    <Link
+      href="/app/collections/ageing"
+      data-testid="overdue-tile"
+      className="mx-4 mt-4 flex min-h-14 items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground md:mx-8"
+    >
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-semibold">Overdue invoices</span>
+        <span className="text-[13px] text-fg-muted tabular-nums">{line}</span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
 
 /** An owner or admin whose company has not finished setup lands on the wizard instead. */
 async function Home() {
@@ -18,8 +57,12 @@ async function Home() {
   const [company, session] = await Promise.all([getActiveCompany(), getPageSession()]);
   // Line managers clock in their crew from the worker app (slice 3.6).
   const crew = session?.active?.role === "line_manager" && company?.modules.shifts !== false;
+  const active = session?.active ?? null;
+  const readsOverdue =
+    active !== null && (AGEING_READERS as readonly string[]).includes(active.role);
   return (
     <>
+      {readsOverdue ? <OverdueTile organisationId={active.organisationId} /> : null}
       {crew ? (
         <Link
           href="/m/crew"

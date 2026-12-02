@@ -5,10 +5,22 @@ import { Status, type StatusTone } from "@/components/status";
 import { settlementLabel, whtVarianceText, type Settlement } from "@/lib/billing/settlement";
 import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import {
+  AGEING_BUCKETS,
+  AGEING_BUCKET_LABEL,
+  daysPastDueLabel,
+  daysPastDue,
+} from "@/lib/billing/ageing";
+import { ageingFromBalances, loadReminderPauses } from "@/server/business/collections/ageing-data";
 import { loadClientCredit, loadInvoiceBalances } from "@/server/business/collections/payments-data";
 import { PAYMENT_EDITORS } from "@/server/business/collections/payments";
+import { AGEING_READERS, REMINDER_PAUSERS } from "@/server/business/collections/reminders";
 
 import { ApplyCreditForm } from "../../collections/_components/payment-forms";
+import {
+  PauseRemindersForm,
+  ResumeRemindersForm,
+} from "../../collections/_components/reminder-forms";
 import type { ClientsPageContext } from "./context";
 
 /** Who reads a client's invoices and balances here (as on /app/invoices). */
@@ -49,6 +61,15 @@ export async function ClientInvoicesTab({
   const open = balances.filter((b) => b.outstandingKobo > 0n);
   const outstanding = open.reduce((s, b) => s + b.outstandingKobo, 0n);
   const noWht = balances.filter((b) => b.settlement.paidWithoutWht);
+  // Ageing (slice 6.8): an ops manager reads it here too; pauses are owner, admin and Finance.
+  const ageing = ageingFromBalances(balances, ctx.today);
+  const readsPauses = (AGEING_READERS as readonly string[]).includes(ctx.role);
+  const canPause = (REMINDER_PAUSERS as readonly string[]).includes(ctx.role);
+  const pauses = await loadReminderPauses(ctx.supabase, ctx.organisationId, {
+    clientId,
+    readable: readsPauses,
+  });
+  const clientPause = pauses.client(clientId);
 
   return (
     <div className="flex flex-col gap-4">
@@ -57,6 +78,42 @@ export async function ClientInvoicesTab({
         {open.length === 1 ? "invoice" : "invoices"}
         {readsCredit && credit > 0n ? ` · ${formatNaira(credit)} credit` : ""}.
       </p>
+      {open.length > 0 ? (
+        <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-sm" data-testid="client-ageing">
+          {AGEING_BUCKETS.filter((b) => ageing.totals[b].count > 0).map((b) => (
+            <span key={b}>
+              {AGEING_BUCKET_LABEL[b]}: {formatNaira(ageing.totals[b].kobo)}
+            </span>
+          ))}
+        </p>
+      ) : null}
+      {readsPauses ? (
+        <section
+          aria-label="Payment reminders"
+          className="flex flex-col gap-2 rounded-lg border border-line p-3"
+          data-testid="client-reminders"
+        >
+          <p className="m-0 text-sm" data-testid="client-reminders-state">
+            {clientPause.paused
+              ? `Reminders paused${clientPause.reason ? `: ${clientPause.reason}` : ""}. No reminder goes to this client until you resume them.`
+              : "Reminders are on: the daily job emails the billing contacts when an invoice falls due, at most 6 per invoice."}
+          </p>
+          {canPause ? (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium text-signal">
+                {clientPause.paused ? "Resume reminders" : "Pause reminders"}
+              </summary>
+              <div className="mt-2">
+                {clientPause.paused ? (
+                  <ResumeRemindersForm clientId={clientId} label="Resume reminders" />
+                ) : (
+                  <PauseRemindersForm clientId={clientId} label="Pause reminders" />
+                )}
+              </div>
+            </details>
+          ) : null}
+        </section>
+      ) : null}
       {deductsWht === "expected" && noWht.length > 0 ? (
         <p className="m-0 rounded-lg border border-line p-3 text-sm" data-testid="wht-learning">
           Paid {noWht.map((b) => b.number).join(", ")} in full without WHT. This client is set to
@@ -83,6 +140,10 @@ export async function ClientInvoicesTab({
                   <span className="text-xs text-fg-muted">
                     Issued {formatDate(b.issueDate)} · due {formatDate(b.dueDate)} ·{" "}
                     {formatNaira(b.totalKobo)}
+                    {b.outstandingKobo > 0n
+                      ? ` · ${daysPastDueLabel(daysPastDue(b.dueDate, ctx.today))}`
+                      : ""}
+                    {pauses.invoice(b.invoiceId).paused ? " · reminders paused" : ""}
                   </span>
                   {b.settlement.whtVarianceKobo !== null ? (
                     <span className="text-xs font-medium">

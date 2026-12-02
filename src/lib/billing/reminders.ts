@@ -55,8 +55,7 @@ export interface ReminderInvoice {
 export type ReminderSkip = "off" | "paused" | "settled" | "cap" | "not_yet" | "answered";
 
 export type ReminderDecision =
-  | { due: true; stepOn: string; ordinal: number }
-  | { due: false; reason: ReminderSkip };
+  { due: true; stepOn: string; ordinal: number } | { due: false; reason: ReminderSkip };
 
 function checkPolicy(p: ReminderPolicy): void {
   const whole = (n: number, min: number, max: number) =>
@@ -198,7 +197,8 @@ export function reminderPayLine(bank: ReminderBank, numbers: readonly string[]):
 
 /** The email's subject: "Adebayo Facility Services: payment reminder for INV-0413". */
 export function reminderSubject(companyName: string | null, numbers: readonly string[]): string {
-  const what =
-    numbers.length === 1 ? (numbers[0] ?? "your invoice") : `${numbers.length} invoices`;
-  return companyName ? `${companyName}: payment reminder for ${what}` : `Payment reminder for ${what}`;
+  const what = numbers.length === 1 ? (numbers[0] ?? "your invoice") : `${numbers.length} invoices`;
+  return companyName
+    ? `${companyName}: payment reminder for ${what}`
+    : `Payment reminder for ${what}`;
 }

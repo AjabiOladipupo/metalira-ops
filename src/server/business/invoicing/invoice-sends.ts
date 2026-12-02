@@ -108,7 +108,8 @@ export function contactsLabel(count: number, role: "billing" | "ops"): string {
 
 const contactRow = z.object({ id: z.uuid(), email: z.string(), role: z.string() });
 
-async function loadRecipients(
+/** The client's recipients (also the daily reminders', slice 6.8, with the secret-key client). */
+export async function loadRecipients(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   clientId: string,
 ): Promise<SendRecipients> {
@@ -247,7 +248,7 @@ const claimResult = z.object({
   refused_by: z.string().nullable(),
 });
 
-const errorName = (error: unknown) =>
+export const errorName = (error: unknown) =>
   error instanceof EmailSendError
     ? error.code.replace(/[^A-Za-z0-9_ .-]/g, "").slice(0, 80) || "EmailSendError"
     : error instanceof Error

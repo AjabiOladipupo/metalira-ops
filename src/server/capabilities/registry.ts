@@ -24,6 +24,14 @@ import {
 } from "@/server/business/collections/statements";
 import { loadPayoutMatchSummary } from "@/server/business/collections/payout-matches-data";
 import { loadPaymentsSummary } from "@/server/business/collections/payments-data";
+import { loadAgeingSummary } from "@/server/business/collections/ageing-data";
+import {
+  AGEING_READERS,
+  pauseRemindersPreview,
+  pauseRemindersSpec,
+  resumeRemindersPreview,
+  resumeRemindersSpec,
+} from "@/server/business/collections/reminders";
 import {
   allocatePaymentSpec,
   applyCreditSpec,
@@ -1689,6 +1697,54 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewApplyCreditCapability,
     agent: false,
     agentNote: PAYMENT_NOTE,
+  },
+
+  // -------------------------------------------------------------------------
+  // Ageing and reminders (business/collections/reminder-actions.ts, slice 6.8)
+  // -------------------------------------------------------------------------
+  {
+    name: "ageing.summary",
+    description:
+      "Ageing of what clients owe by days past due: totals per bucket, the clients behind them and the oldest invoice numbers.",
+    kind: "read",
+    audience: "manager",
+    roles: AGEING_READERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: async ({ supabase, organisationId }) =>
+      loadAgeingSummary(
+        supabase,
+        organisationId,
+        await organisationToday(supabase, organisationId),
+      ),
+    agent: true,
+  },
+  {
+    // Pausing changes no money and sends nothing (docs/PHASE_6.md "Lira groundwork": agent true
+    // for pausing reminders), so Lira may offer it, with this preview as its confirmation card.
+    name: "reminders.pause",
+    description:
+      "Pauses payment reminders for a client or one of its invoices, with a reason; none go until resumed.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(pauseRemindersSpec),
+    changes: "one",
+    action: at("business/collections/reminder-actions", "pauseRemindersAction"),
+    preview: pauseRemindersPreview,
+    agent: true,
+  },
+  {
+    name: "reminders.resume",
+    description:
+      "Resumes payment reminders for a client or one of its invoices; the next goes when it falls due.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(resumeRemindersSpec),
+    changes: "one",
+    action: at("business/collections/reminder-actions", "resumeRemindersAction"),
+    preview: resumeRemindersPreview,
+    agent: true,
   },
 
   // -------------------------------------------------------------------------

@@ -15,8 +15,12 @@ import type { Kobo } from "@/lib/money";
 export const AGEING_BUCKETS = ["not_due", "d1_30", "d31_60", "d61_90", "over_90"] as const;
 export type AgeingBucket = (typeof AGEING_BUCKETS)[number];
 /** The four overdue buckets, as the Collections board's tiles. */
-export const OVERDUE_BUCKETS = ["d1_30", "d31_60", "d61_90", "over_90"] as const satisfies
-  readonly AgeingBucket[];
+export const OVERDUE_BUCKETS = [
+  "d1_30",
+  "d31_60",
+  "d61_90",
+  "over_90",
+] as const satisfies readonly AgeingBucket[];
 
 export const AGEING_BUCKET_LABEL: Record<AgeingBucket, string> = {
   not_due: "Not due yet",
@@ -142,7 +146,11 @@ export function ageingBuckets(invoices: readonly AgeingInvoice[], today: string)
     }
   }
   aged.sort((a, b) =>
-    a.dueDate === b.dueDate ? a.invoiceId.localeCompare(b.invoiceId) : a.dueDate < b.dueDate ? -1 : 1,
+    a.dueDate === b.dueDate
+      ? a.invoiceId.localeCompare(b.invoiceId)
+      : a.dueDate < b.dueDate
+        ? -1
+        : 1,
   );
   return { invoices: aged, totals, overdue, outstanding, byClient };
 }
