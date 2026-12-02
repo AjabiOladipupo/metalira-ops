@@ -19,12 +19,18 @@ const nextConfig: NextConfig = {
   // (about 1 MB). Tracing them for every route bloated every deployment's function storage.
   // Invoice PDFs (slice 6.3) use the same fonts (src/server/pdf/fonts.ts); they are made by
   // server actions on /app/invoices/[id] (posting, "Post and send", "Send", "Make the PDF"), so
-  // those routes trace them too. A new caller outside these routes must add its route here.
+  // those routes trace them too. Receipt PDFs (slice 6.6) are made after a statement import or a
+  // payment decision on /app/collections and its sub-pages, from "Send again" and "Download PDF"
+  // there and on /app/invoices/[id], and by the daily job (/api/cron/contract-documents) that
+  // retries them. A new caller outside these routes must add its route here.
   outputFileTracingIncludes: {
     "/app/payroll": ["src/server/payroll/fonts/*.ttf"],
     "/app/payroll/**": ["src/server/payroll/fonts/*.ttf"],
     "/app/invoices": ["src/server/payroll/fonts/*.ttf"],
     "/app/invoices/**": ["src/server/payroll/fonts/*.ttf"],
+    "/app/collections": ["src/server/payroll/fonts/*.ttf"],
+    "/app/collections/**": ["src/server/payroll/fonts/*.ttf"],
+    "/api/cron/contract-documents": ["src/server/payroll/fonts/*.ttf"],
   },
   async headers() {
     return [

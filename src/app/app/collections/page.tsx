@@ -27,6 +27,10 @@ import {
   type PaymentView,
   type StoredProposal,
 } from "@/server/business/collections/payments-data";
+import {
+  loadReceiptsForPayments,
+  type ReceiptView,
+} from "@/server/business/collections/receipts-data";
 import { loadStatementAccounts } from "@/server/business/collections/statements-data";
 import { organisationToday } from "@/server/business/contracts-data";
 import { getPageSession } from "@/server/identity/session";
@@ -41,6 +45,7 @@ import {
   type InvoiceOption,
   type PrefilledAllocation,
 } from "./_components/payment-forms";
+import { ReceiptList } from "./_components/receipt-list";
 import { IgnoreLineForm } from "./statements/_components/line-forms";
 
 export const metadata: Metadata = { title: "Collections" };
@@ -213,6 +218,7 @@ function PaymentRow({
   clientName,
   person,
   invoiceOptions,
+  receipts,
 }: {
   payment: PaymentView;
   line: CreditLineView | undefined;
@@ -221,6 +227,7 @@ function PaymentRow({
   clientName: string;
   person: (id: string | null) => string;
   invoiceOptions: InvoiceOption[];
+  receipts: readonly ReceiptView[];
 }) {
   const standing = payment.allocations.filter((a) => a.entry === "allocation");
   return (
@@ -301,6 +308,7 @@ function PaymentRow({
           ? "Matched automatically: an exact match of amount and invoice number."
           : `Confirmed by ${person(payment.confirmedBy)}${payment.reason ? `: ${payment.reason}` : "."}`}
       </p>
+      <ReceiptList receipts={receipts} canAct />
       {payment.unallocatedKobo > 0n ? (
         <details className="text-sm" open>
           <summary className="cursor-pointer font-medium text-signal">
@@ -370,7 +378,7 @@ async function CollectionsPage({
     loadAccountLabels(supabase, organisationId),
   ]);
   const actorIds = [...new Set(payments.flatMap((p) => (p.confirmedBy ? [p.confirmedBy] : [])))];
-  const [proposals, paidLines, profiles] = await Promise.all([
+  const [proposals, paidLines, profiles, receipts] = await Promise.all([
     loadLatestProposals(
       supabase,
       organisationId,
@@ -384,6 +392,11 @@ async function CollectionsPage({
     actorIds.length > 0
       ? supabase.from("profiles").select("user_id, full_name").in("user_id", actorIds)
       : Promise.resolve({ data: [] as { user_id: string; full_name: string | null }[] }),
+    loadReceiptsForPayments(
+      supabase,
+      organisationId,
+      payments.map((p) => p.id),
+    ),
   ]);
   const people = new Map<string, string>();
   for (const p of profiles.data ?? []) if (p.full_name) people.set(p.user_id, p.full_name);
@@ -511,6 +524,7 @@ async function CollectionsPage({
                     invoiceOptions={invoiceOptions.filter(
                       (o) => balances.get(o.value)?.clientId === payment.clientId,
                     )}
+                    receipts={receipts.get(payment.id) ?? []}
                   />
                 ))}
               </ul>
