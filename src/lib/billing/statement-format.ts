@@ -63,6 +63,15 @@ export const statementColumnMapSchema = z
      * maps saved before 6.4b.
      */
     balanceBeforeColumn: column.nullable().optional(),
+    /**
+     * Slice 6.4c: exports whose settlement amount (the debit or credit column) has the bank's
+     * charge folded in, with the transaction amount and the charge in columns of their own
+     * (Moniepoint: settlement debit = amount + charge, settlement credit = amount − charge). A
+     * row with a charge becomes two lines: the transaction at its own amount and a bank charge
+     * debit. Both or neither; split money only. Left out of maps saved before 6.4c.
+     */
+    transactionAmountColumn: column.nullable().optional(),
+    chargeColumn: column.nullable().optional(),
     referenceColumn: column.nullable(),
     headers: z.array(z.string().max(80)).max(MAX_STATEMENT_COLUMNS),
   })
@@ -71,6 +80,20 @@ export const statementColumnMapSchema = z
       ctx.addIssue({
         code: "custom",
         message: "Choose the balance after column too, or leave the balance before out.",
+      });
+      return;
+    }
+    if ((map.chargeColumn == null) !== (map.transactionAmountColumn == null)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Choose both the transaction amount and the charge column, or neither.",
+      });
+      return;
+    }
+    if (map.chargeColumn != null && map.amount.mode !== "split") {
+      ctx.addIssue({
+        code: "custom",
+        message: "A charge column needs separate credit and debit columns.",
       });
       return;
     }
@@ -99,6 +122,8 @@ export function mappedColumns(
     | "amount"
     | "balanceColumn"
     | "balanceBeforeColumn"
+    | "transactionAmountColumn"
+    | "chargeColumn"
     | "referenceColumn"
   >,
 ): [string, number][] {
@@ -117,6 +142,10 @@ export function mappedColumns(
   if (map.balanceBeforeColumn !== null && map.balanceBeforeColumn !== undefined) {
     out.push(["Balance before", map.balanceBeforeColumn]);
   }
+  if (map.transactionAmountColumn != null) {
+    out.push(["Transaction amount", map.transactionAmountColumn]);
+  }
+  if (map.chargeColumn != null) out.push(["Charge", map.chargeColumn]);
   if (map.referenceColumn !== null) out.push(["Reference", map.referenceColumn]);
   return out;
 }

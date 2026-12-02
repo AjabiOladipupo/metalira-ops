@@ -186,6 +186,13 @@ function PreviewCard({ preview }: { preview: StatementPreview }) {
           value={preview.debits.total}
           testId="preview-debits"
         />
+        {preview.charges.count > 0 ? (
+          <Stat
+            label={`Bank charges (${preview.charges.count}), in debits`}
+            value={preview.charges.total}
+            testId="preview-charges"
+          />
+        ) : null}
         <Stat label="Already imported" value={String(preview.skipped)} testId="preview-skipped" />
         <Stat
           label="Suspected duplicates"
@@ -296,8 +303,8 @@ function PreviewCard({ preview }: { preview: StatementPreview }) {
             </tr>
           </thead>
           <tbody>
-            {preview.sample.map((line) => (
-              <tr key={line.row} className="border-b border-line last:border-0">
+            {preview.sample.map((line, i) => (
+              <tr key={`${line.row}-${i}`} className="border-b border-line last:border-0">
                 <td className="px-3 py-2 tabular-nums">{line.row}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{formatDate(line.valueDate)}</td>
                 <td className="max-w-[280px] px-3 py-2 break-words">{line.narration}</td>

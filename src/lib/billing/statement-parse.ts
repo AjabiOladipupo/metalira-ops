@@ -26,6 +26,14 @@ export const MAX_REFUSED_KEPT = 200;
 
 export type Direction = "credit" | "debit";
 
+/** Slice 6.4c: a bank charge is money out that is never matched to an invoice or a payout. */
+export type LineKind = "transaction" | "bank_charge";
+/**
+ * Slice 6.4c: which part of its row a line is. A row is one line (`whole`), or, when the export
+ * folds a charge into the settlement amount, the transaction (`main`) and its charge (`charge`).
+ */
+export type LinePart = "whole" | "main" | "charge";
+
 export interface ParsedLine {
   /** The row number in the file, counting from 1 (the header row included). */
   row: number;
@@ -40,6 +48,10 @@ export interface ParsedLine {
   valueTime?: string;
   /** The balance before the line, for layouts that show it (slice 6.4b). Not stored. */
   balanceBeforeKobo?: bigint | null;
+  /** Slice 6.4c: `transaction` when left out. */
+  kind?: LineKind;
+  /** Slice 6.4c: `whole` when left out. */
+  part?: LinePart;
 }
 
 export interface RowProblem {
@@ -60,7 +72,10 @@ export interface ParsedStatement {
   /** Rows with no date and no amount: not transactions. */
   nonTransactionRows: number[];
   credits: Totals;
+  /** Every debit line, bank charge lines included. */
   debits: Totals;
+  /** Slice 6.4c: the bank charge lines (debits, counted in `debits` too). */
+  charges: Totals;
   periodFrom: string | null;
   periodTo: string | null;
   openingBalanceKobo: bigint | null;
@@ -72,7 +87,10 @@ export interface ParsedStatement {
    * 6.4b): a balance before and after on every row, each row checked on its own.
    */
   balanceMode: "running" | "before_after";
-  /** before_after only: rows whose balance before − debit + credit isn't their balance after. */
+  /**
+   * before_after only: rows whose balance before − debit + credit isn't their balance after. A
+   * row split into a transaction and its charge is checked as the row in the file.
+   */
   balanceFailedRows: number[];
 }
 
@@ -216,6 +234,17 @@ export function parseStatementDate(
     return isoDate(Number(match[3]), month, Number(match[1]));
   }
   return null;
+}
+
+/**
+ * The narration of a bank charge line split from its row (slice 6.4c): "Bank charge" and the
+ * row's reference, or the row's narration when it has no reference (so two charges of one day
+ * aren't held as duplicates of each other).
+ */
+export function chargeNarration(reference: string | null, rowNarration: string): string {
+  return reference
+    ? `Bank charge ${reference}`
+    : `Bank charge: ${rowNarration}`.slice(0, MAX_NARRATION_LENGTH);
 }
 
 /** Control characters become spaces; the text is otherwise exactly as in the file. */
@@ -458,17 +487,103 @@ export function parseStatementRows(
       bankReference = ref === "" ? null : ref;
     }
 
-    lines.push({
-      row: rowNumber,
-      valueDate,
-      narration: cleanNarration(cell(map.narrationColumn)),
-      direction,
-      amountKobo,
-      balanceKobo,
-      bankReference,
-      ...(when.time ? { valueTime: when.time } : {}),
-      ...(beforeColumn !== null ? { balanceBeforeKobo } : {}),
-    });
+    const narration = cleanNarration(cell(map.narrationColumn));
+    const time = when.time ? { valueTime: when.time } : {};
+    const withBefore = (before: bigint | null) =>
+      beforeColumn !== null ? { balanceBeforeKobo: before } : {};
+
+    // Slice 6.4c: a charge folded into the settlement amount becomes a line of its own, so the
+    // transaction keeps its own amount for matching.
+    let chargeKobo = 0n;
+    let transactionKobo = amountKobo;
+    const chargeColumn = map.chargeColumn ?? null;
+    const transactionColumn = map.transactionAmountColumn ?? null;
+    if (chargeColumn !== null && transactionColumn !== null) {
+      if (!isBlankAmount(cell(chargeColumn))) {
+        const charge = amountOf(cell(chargeColumn), isNumber(chargeColumn));
+        if (!charge.ok) {
+          const title = titleOf(chargeColumn);
+          refuse(rowNumber, title, amountMessage(charge, rowNumber, title));
+          continue;
+        }
+        if (charge.kobo < 0n) {
+          const title = titleOf(chargeColumn);
+          refuse(rowNumber, title, `Row ${rowNumber} has a negative charge in ${title}.`);
+          continue;
+        }
+        chargeKobo = charge.kobo;
+      }
+      // The amount is checked against the settlement whenever it is shown, charge or not.
+      if (chargeKobo > 0n || !isBlankAmount(cell(transactionColumn))) {
+        const title = titleOf(transactionColumn);
+        const read = isBlankAmount(cell(transactionColumn))
+          ? ({ ok: true, kobo: 0n } as const)
+          : amountOf(cell(transactionColumn), isNumber(transactionColumn));
+        if (!read.ok) {
+          refuse(rowNumber, title, amountMessage(read, rowNumber, title));
+          continue;
+        }
+        // Debit: settlement = amount + charge. Credit: settlement = amount − charge.
+        const settlement = direction === "debit" ? read.kobo + chargeKobo : read.kobo - chargeKobo;
+        if (read.kobo < 0n || settlement !== amountKobo) {
+          refuse(
+            rowNumber,
+            title,
+            `Row ${rowNumber}'s transaction amount and charge don't add up to its settlement ${direction}.`,
+          );
+          continue;
+        }
+        transactionKobo = read.kobo;
+      }
+    }
+
+    if (chargeKobo === 0n || transactionKobo === 0n) {
+      // One line; a debit that is all charge (amount 0) is a bank charge.
+      lines.push({
+        row: rowNumber,
+        valueDate,
+        narration,
+        direction,
+        amountKobo,
+        balanceKobo,
+        bankReference,
+        ...time,
+        ...withBefore(balanceBeforeKobo),
+        ...(chargeKobo > 0n ? { kind: "bank_charge" as const } : {}),
+      });
+    } else {
+      // The transaction, then its charge. The balances run on inside the row: before → before
+      // ∓ amount → after, so the transaction's balance after is the row's after + the charge.
+      const between = balanceKobo === null ? null : balanceKobo + chargeKobo;
+      lines.push(
+        {
+          row: rowNumber,
+          valueDate,
+          narration,
+          direction,
+          amountKobo: transactionKobo,
+          balanceKobo: between,
+          bankReference,
+          ...time,
+          ...withBefore(balanceBeforeKobo),
+          kind: "transaction",
+          part: "main",
+        },
+        {
+          row: rowNumber,
+          valueDate,
+          narration: chargeNarration(bankReference, narration),
+          direction: "debit",
+          amountKobo: chargeKobo,
+          balanceKobo,
+          bankReference,
+          ...time,
+          ...withBefore(between),
+          kind: "bank_charge",
+          part: "charge",
+        },
+      );
+    }
     if (lines.length > MAX_STATEMENT_LINES) {
       return {
         ok: false,
@@ -479,12 +594,17 @@ export function parseStatementRows(
 
   const credits: Totals = { count: 0, totalKobo: 0n };
   const debits: Totals = { count: 0, totalKobo: 0n };
+  const charges: Totals = { count: 0, totalKobo: 0n };
   let periodFrom: string | null = null;
   let periodTo: string | null = null;
   for (const line of lines) {
     const t = line.direction === "credit" ? credits : debits;
     t.count += 1;
     t.totalKobo += line.amountKobo;
+    if (line.kind === "bank_charge") {
+      charges.count += 1;
+      charges.totalKobo += line.amountKobo;
+    }
     if (periodFrom === null || line.valueDate < periodFrom) periodFrom = line.valueDate;
     if (periodTo === null || line.valueDate > periodTo) periodTo = line.valueDate;
   }
@@ -504,7 +624,7 @@ export function parseStatementRows(
     if (missing.length > 0 && missing.length < lines.length) {
       // Some rows show both balances and some don't: the check fails, naming them (money
       // review L3), rather than quietly checking nothing.
-      balanceFailedRows = missing.map((l) => l.row);
+      balanceFailedRows = [...new Set(missing.map((l) => l.row))];
       balanceCheck = "failed";
     } else if (
       lines.length > 0 &&
@@ -513,9 +633,14 @@ export function parseStatementRows(
     ) {
       // Slice 6.4b: each row on its own, exact to the kobo. Rows sharing a time can come out of
       // order, so the rows aren't required to follow each other in the file.
-      balanceFailedRows = lines
-        .filter((l) => l.balanceBeforeKobo! + signed(l) !== l.balanceKobo)
-        .map((l) => l.row);
+      // A split row's charge line holds by construction (its balance before is the row's after
+      // + the charge); its transaction line holds exactly when the row in the file does
+      // (before − settlement debit + settlement credit = after).
+      balanceFailedRows = [
+        ...new Set(
+          lines.filter((l) => l.balanceBeforeKobo! + signed(l) !== l.balanceKobo).map((l) => l.row),
+        ),
+      ];
       const ends = chainEnds(lines) ?? endsByTime(lines);
       openingBalanceKobo = ends.opening;
       closingBalanceKobo = ends.closing;
@@ -532,7 +657,8 @@ export function parseStatementRows(
         (line, i) => i === 0 || order[i - 1]!.balanceKobo! + signed(line) === line.balanceKobo,
       );
     const forward = lines;
-    const backward = [...lines].reverse();
+    // Newest first: the rows reversed, a split row's transaction still before its charge.
+    const backward = reverseRows(lines);
     const first = lines[0]!;
     const last = lines[lines.length - 1]!;
     const byDates = first.valueDate > last.valueDate ? backward : forward;
@@ -558,6 +684,7 @@ export function parseStatementRows(
       nonTransactionRows,
       credits,
       debits,
+      charges,
       periodFrom,
       periodTo,
       openingBalanceKobo,
@@ -567,6 +694,17 @@ export function parseStatementRows(
       balanceFailedRows: balanceFailedRows.slice(0, MAX_REFUSED_KEPT),
     },
   };
+}
+
+/** The lines with their rows in reverse order, each row's lines kept in their own order. */
+function reverseRows(lines: readonly ParsedLine[]): ParsedLine[] {
+  const rows: ParsedLine[][] = [];
+  for (const line of lines) {
+    const last = rows[rows.length - 1];
+    if (last && last[0]!.row === line.row) last.push(line);
+    else rows.push([line]);
+  }
+  return rows.reverse().flat();
 }
 
 const timestampOf = (line: ParsedLine) => `${line.valueDate} ${line.valueTime ?? ""}`;
@@ -620,4 +758,32 @@ function chainEnds(lines: readonly ParsedLine[]): { opening: bigint; closing: bi
   }
   if (starts.length !== 1 || finishes.length !== 1) return null;
   return { opening: starts[0]!, closing: finishes[0]! };
+}
+
+/** One line as the database functions take it: amounts as digit strings, never numbers. */
+export interface StatementLinePayload {
+  position: number;
+  part: LinePart;
+  kind: LineKind;
+  value_date: string;
+  narration: string;
+  direction: Direction;
+  amount_kobo: string;
+  balance_kobo: string | null;
+  bank_reference: string | null;
+}
+
+/** The lines for `preview_statement_import` and `record_statement_import`. */
+export function statementLinesPayload(statement: ParsedStatement): StatementLinePayload[] {
+  return statement.lines.map((line) => ({
+    position: line.row,
+    part: line.part ?? "whole",
+    kind: line.kind ?? "transaction",
+    value_date: line.valueDate,
+    narration: line.narration,
+    direction: line.direction,
+    amount_kobo: line.amountKobo.toString(),
+    balance_kobo: line.balanceKobo === null ? null : line.balanceKobo.toString(),
+    bank_reference: line.bankReference,
+  }));
 }
