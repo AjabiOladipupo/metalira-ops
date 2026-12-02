@@ -18,6 +18,10 @@ A manager at a 50 to 500-person service company gets an answer or a ready-to-con
    2. **Mapping and bulk people actions.** `people.save_mapping`, `people.bulk_map`, `people.bulk_set_line_manager` and `people.bulk_set_department`, each confirmed from its preview.
    3. **Roster.** `roster.copy_last_week` and `roster.publish`, with the preview showing who is notified by inbox and email.
    4. **Invoice drafts and refresh from unbilled work** (Phase 6). Lira may draft an invoice and refresh a draft from unbilled work, each as a card. Posting, sending, credit notes and statement imports stay off (`agent: false`).
+
+   **Owner's further decisions for stage 2 (2 Dec 2026).** As above, no registry flag changes until stage 2's own slices.
+   5. **Worker onboarding invites.** Lira may invite workers to the worker app as confirmation cards, for the Guard, Cleaner and Supervisor roles only. Never manager roles: inviting, removing or re-roling managers stays with people (see "Safety rules").
+   6. **Payroll: prepare and submit for approval.** Lira may **prepare** a pay run and **submit it for approval**, each as a confirmation card, for HR (the role that prepares runs in this app). Approval, the bank file and release stay on the payroll screens. Lira only tells approvers that a run is waiting and links to it; it never approves, builds the bank file or releases.
 3. **Routines.** Lira suggests recurring checks ("every Monday, list sites with open posts") and drafts end-of-week summaries. Still one confirmation per write.
 
 ## Safety rules

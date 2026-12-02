@@ -40,7 +40,7 @@ A manager types "how many clients still need billing details?" in a panel on any
 - Migration `20261201100000_lira_stage_1.sql`: `organisations.lira_enabled` with `set_company_lira`; `lira_usage` with RLS; `public.lira_begin_question` (checks a manager of the company, Lira on, caps; inserts the usage row) and `public.lira_finish_question` (sets the token counts and outcome once, on the caller's own pending row); the daily purge function.
 - `src/server/lira/`: `config.ts` (env, `liraConnected()`), `model.ts` (the provider-neutral model factory), `usage.ts` (begin and finish), `ask.ts` (the question loop, with an empty tool list in this slice so it answers only "I can't look that up yet"), `actions.ts` (`askLira`, `setCompanyLira` Server Actions through `mutate()` where they write), `prompt.ts` (system prompt).
 - Settings > Company > "Lira" section: the owner's switch with one sentence on what Lira can and can't do; admins see the state.
-- The panel: an "Ask Lira" button in the manager shell header. A right-hand sheet at 1440px, full screen at 390px. States: off ("Lira is off for your company. The owner can turn it on in Settings > Company."), not connected ("Lira isn't connected yet"), ready (question box, conversation, links), busy, capped ("You've asked 20 questions this hour. Try again after 15:00."), error.
+- The panel: an "Ask Lira" button in the manager shell header. A right-hand sheet at 1440px, full screen at 390px. (Slice L1.3, 2 Dec 2026: the header button became Lira's floating avatar button in the bottom-left corner of every manager page, and the sheet now opens from the left; see "L1.3" below.) States: off ("Lira is off for your company. The owner can turn it on in Settings > Company."), not connected ("Lira isn't connected yet"), ready (question box, conversation, links), busy, capped ("You've asked 20 questions this hour. Try again after 15:00."), error.
 - Registry: `company.set_lira` (write, owner, `agent: false`: "Turning Lira on or off stays with the owner").
 - Tests: unit (config, prompt, actions with a mock model), RLS (`lira_usage` in the isolation registry; caps; finish only once on one's own row; `set_company_lira` owner only), e2e (owner turns Lira on; panel shows "Lira isn't connected yet"; a worker or a company with Lira off sees no ready panel).
 
@@ -50,6 +50,13 @@ A manager types "how many clients still need billing details?" in a panel on any
 - `ask.ts` wired to the tools: `generateText` with `stopWhen: stepCountIs(5)`; the answer carries the links of the tools it called.
 - Eval harness: `src/server/lira/eval/` (fixture parser, classifier, replay with the AI SDK's mock model and recorded tool results, grader) and `tests/unit/lira/eval.test.ts`; recordings in `fixtures/lira/recordings/*.json`; `scripts/lira-eval.ts` (`pnpm lira:eval:live [--record] [--file clients]`).
 - Tests: unit tests for the tool layer (only read+agent capabilities exposed; role refusal; secret-key client never imported; masking; kobo formatting; cut; links only internal), the eval suite in CI.
+
+### L1.3 Lira's floating avatar button
+
+- `src/components/lira-avatar.tsx`: Lira's face, an inline SVG drawn with the illustration kit's `Head` (Open Peeps style, CC0; no package, no network), black ink and `var(--bg)` so it inverts in dark mode, one small signal accent (an earring), no text. Clear at 40–56px.
+- The floating button replaces the top-bar button: round, 48px on phones and 56px on wide screens, bottom-left of every `/app` page (beside the sidebar at 1440px, so it never covers the plan card), above `env(safe-area-inset-bottom)` and `env(safe-area-inset-left)`. Accessible name "Ask Lira", visible focus ring, a tooltip on hover and focus, subtle lift on hover only when motion is allowed. On phones it steps aside while a list's selection bar is showing. The manager app has no bottom navigation; the worker app's is never affected, as the button is rendered only by the `/app` layout.
+- The sheet opens from the left, the side the button is on, at 1440px; full screen at 390px.
+- Gating unchanged, now one tested function (`liraButtonStatus` in `src/lib/lira.ts`): a manager of the active company while Lira is on; only the owner while it is off.
 
 ## Tables
 

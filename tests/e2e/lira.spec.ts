@@ -14,6 +14,10 @@ import {
  * Lira stage 1, slice L1.1 (docs/LIRA_STAGE_1.md): the owner turns Lira on in Settings >
  * Company; with no model key (as in every test run) the panel says "Lira isn't connected yet"
  * and the app works as before. While Lira is off, only the owner sees the button.
+ *
+ * Slice L1.3: the button is Lira's avatar, floating in the bottom-left corner of every manager
+ * page (not in the top bar), at 1440px and 390px (the two Playwright projects), with a tooltip
+ * on hover and focus. It is never shown in the worker app.
  */
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
@@ -58,6 +62,69 @@ test("the owner turns Lira on, and the panel says it isn't connected yet", async
   // No question box while there is no model.
   await expect(page.getByRole("textbox", { name: "Your question" })).toHaveCount(0);
   await expectNoHorizontalScroll(page);
+});
+
+test("Lira's floating button sits bottom-left, opens the panel by keyboard, and stays off /m", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const owner = await createOwner("lira-fab", `Lira Fab ${uniqueSuffix()}`);
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
+
+  await page.goto("/app/settings/company");
+  const section = page.getByRole("region", { name: "Lira" });
+  await section.getByRole("button", { name: "Turn Lira on" }).click();
+  await expect(section.getByTestId("lira-state")).toHaveText("Lira is on");
+
+  for (const path of ["/app", "/app/people"]) {
+    await page.goto(path);
+    const button = askLira(page);
+    await expect(button).toBeVisible();
+    // One Lira button, and none left in the top bar.
+    await expect(button).toHaveCount(1);
+    await expect(page.locator("header").getByRole("button", { name: "Ask Lira" })).toHaveCount(0);
+
+    // Bottom-left corner, at least 44px, inside the screen.
+    const viewport = page.viewportSize()!;
+    const box = (await button.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThan(viewport.width / 2);
+    expect(box.y).toBeGreaterThan(viewport.height / 2);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    await expectNoHorizontalScroll(page);
+  }
+
+  // The tooltip shows on hover and on keyboard focus.
+  const tip = page.getByTestId("lira-fab-tip");
+  await expect(tip).toHaveText("Ask Lira");
+  await expect(tip).toHaveCSS("opacity", "0");
+  await askLira(page).hover();
+  await expect(tip).toHaveCSS("opacity", "1");
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCSS("opacity", "0");
+  await askLira(page).focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(askLira(page)).toBeFocused();
+  await expect(tip).toHaveCSS("opacity", "1");
+
+  // Enter opens the panel; Escape closes it and gives focus back to the button.
+  await page.keyboard.press("Enter");
+  const panel = page.getByTestId("lira-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText("Lira isn't connected yet.", { exact: false })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(askLira(page)).toBeFocused();
+
+  // Never in the worker app.
+  await page.goto("/m");
+  await expect(page.locator("body")).toBeVisible();
+  await expect(askLira(page)).toHaveCount(0);
+  await expect(page.getByTestId("lira-fab")).toHaveCount(0);
 });
 
 test("a manager sees no Lira while it is off, and can't switch it on", async ({ page }) => {
