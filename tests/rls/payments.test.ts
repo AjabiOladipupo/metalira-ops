@@ -391,7 +391,8 @@ describe("invariants", () => {
       `select private.payment_unallocated(p.organisation_id, p.id)::text as unallocated
        from public.payments p
        join public.bank_statement_lines l on l.id = p.statement_line_id
-       where l.narration = 'TRF/COASTLINE LOGISTICS NIG LTD/INV-0412'`,
+       where p.organisation_id = $1 and l.narration = 'TRF/COASTLINE LOGISTICS NIG LTD/INV-0412'`,
+      [owner.orgId],
     );
     expect(rows[0]!.unallocated).toBe("64231250");
   });

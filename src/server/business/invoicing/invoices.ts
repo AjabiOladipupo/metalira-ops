@@ -859,7 +859,7 @@ export async function previewPostInvoice(
 /** "Post invoice": gives the number, sets the dates and freezes it. Owner or Finance. */
 export const postInvoiceSpec: MutationSpec<
   typeof postInvoiceSchema,
-  { invoiceId: string; number: string }
+  { invoiceId: string; number: string; organisationId: string; actorId: string }
 > = {
   schema: postInvoiceSchema,
   roles: INVOICE_POSTERS,
@@ -875,7 +875,13 @@ export const postInvoiceSpec: MutationSpec<
     });
     if (error) fromInvoiceDbError(error);
     const number = ((data ?? {}) as { number?: string }).number ?? plan.number;
-    return { invoiceId: plan.head.id, number };
+    // The company and the poster, for the PDF made in after() (slice 6.3).
+    return {
+      invoiceId: plan.head.id,
+      number,
+      organisationId: ctx.organisationId,
+      actorId: ctx.userId,
+    };
   },
 };
 

@@ -186,6 +186,14 @@ import {
 } from "@/server/business/invoicing/invoices";
 import { loadInvoiceSummary } from "@/server/business/invoicing/invoices-data";
 import {
+  downloadInvoicePdfSpec,
+  makeInvoicePdfSpec,
+  postAndSendPreview,
+  postAndSendSpec,
+  sendInvoicePreview,
+  sendInvoiceSpec,
+} from "@/server/business/invoicing/invoice-sends";
+import {
   BILLING_SETTINGS_READERS,
   addVatVersionSpec,
   confirmAccountantSpec,
@@ -3442,6 +3450,59 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Posting issues a numbered invoice the client must pay and that never changes: a person's decision (LIRA.md).",
+  },
+  // Invoice PDF and email (business/invoicing/invoice-actions.ts, slice 6.3)
+  {
+    name: "invoices.post_and_send",
+    description:
+      "Posts a draft invoice, makes its PDF and emails it to the client's billing contacts, from one preview.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(postAndSendSpec),
+    changes: "many",
+    action: at("business/invoicing/invoice-actions", "postAndSendAction"),
+    preview: postAndSendPreview,
+    agent: false,
+    agentNote:
+      "Posting and sending an invoice to a client is a person's decision (LIRA.md: never sends to clients or moves money).",
+  },
+  {
+    name: "invoices.send",
+    description:
+      "Emails a posted invoice with its PDF and bank details to the client's billing contacts, copying the invoice email.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(sendInvoiceSpec),
+    changes: "one",
+    action: at("business/invoicing/invoice-actions", "sendInvoiceAction"),
+    preview: sendInvoicePreview,
+    agent: false,
+    agentNote:
+      "Email to a client carries the company's bank details and a demand for payment: a person sends it, on the screen.",
+  },
+  {
+    name: "invoices.make_pdf",
+    description: "Makes a posted invoice's PDF when making it after posting failed.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(makeInvoicePdfSpec),
+    changes: "one",
+    action: at("business/invoicing/invoice-actions", "makeInvoicePdfAction"),
+    agent: false,
+    agentNote: "The PDF prints the company's full account number: made on a person's request.",
+  },
+  {
+    name: "invoices.pdf",
+    description:
+      "Opens a posted invoice's PDF through a 60-second link (owner, Finance, operations manager) and records it.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(downloadInvoicePdfSpec),
+    changes: "none",
+    action: at("business/invoicing/invoice-actions", "downloadInvoicePdfAction"),
+    agent: false,
+    agentNote:
+      "The PDF holds the company's full bank account number; a person downloads it, never Lira.",
   },
 
   // -------------------------------------------------------------------------

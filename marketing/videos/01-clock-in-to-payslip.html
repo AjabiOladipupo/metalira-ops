@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>From clock-in to payslip</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .booth { position: absolute; left: 90px; top: 620px; }
+  .pin { position: absolute; left: 520px; top: 470px; width: 70px; }
+  .fence { position: absolute; left: 330px; top: 940px; width: 460px; height: 110px; border: 3px dashed var(--signal); border-radius: 50%; }
+  .ph-top { display: flex; justify-content: space-between; font-size: 17px; font-weight: 600; margin-bottom: 26px; }
+  .ph-greet { font-family: var(--display); font-weight: 700; font-size: 30px; letter-spacing: -0.02em; margin-bottom: 4px; }
+  .ph-sub { color: var(--muted); font-size: 18px; margin-bottom: 24px; }
+  .shift { border: 1.5px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-bottom: 16px; }
+  .shift .t { font-family: var(--display); font-weight: 700; font-size: 26px; margin: 6px 0 2px; }
+  .check { display: flex; align-items: center; gap: 12px; font-size: 18px; height: 52px; border-bottom: 1px solid var(--line); }
+  .bigbtn { position: absolute; left: 26px; right: 26px; bottom: 96px; height: 76px; border-radius: 14px; background: var(--fg); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 24px; }
+  .bigbtn.on { background: #fff; color: var(--fg); border: 2.5px solid var(--fg); }
+  .nav { position: absolute; left: 0; right: 0; bottom: 0; height: 74px; border-top: 1px solid var(--line); display: flex; justify-content: space-around; align-items: center; font-size: 15px; color: var(--muted); }
+  .nav b { color: var(--fg); }
+  .banner { position: absolute; left: 26px; right: 26px; bottom: 196px; height: 60px; border-radius: 14px; display: flex; align-items: center; gap: 12px; padding: 0 18px; font-size: 17px; font-weight: 600; background: var(--fg); color: #fff; }
+  .banner.okb { background: #fff; color: var(--fg); border: 2px solid var(--fg); }
+  .bars { display: inline-flex; gap: 3px; align-items: flex-end; }
+  .bars i { width: 5px; background: var(--fg); border-radius: 1px; display: block; }
+  .bars.off i { background: var(--line); }
+  .cloud { position: absolute; left: 600px; top: 520px; }
+  .roster { left: 1010px; top: 190px; width: 800px; }
+  .roster .row { height: 78px; }
+  .who { font-weight: 600; width: 190px; }
+  .when { width: 220px; }
+  .cover { margin-left: auto; height: 44px; font-size: 17px; padding: 0 18px; }
+  .ts { left: 1010px; top: 170px; width: 800px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
+  .tiles > div { padding: 22px 28px; border-right: 1px solid var(--line); }
+  .tiles > div:last-child { border-right: 0; }
+  .ts .row { height: 76px; }
+  .ts .status, .pay .status { margin-left: auto; min-width: 140px; }
+  .pay { left: 1010px; top: 160px; width: 800px; }
+  .approver { display: flex; align-items: center; gap: 14px; }
+  .av { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--fg); overflow: hidden; background: #fff; }
+  .av img { width: 100%; margin-top: 2px; }
+  .pay .kpi { font-size: 34px; }
+  .outs { position: absolute; left: 1010px; top: 880px; display: flex; gap: 16px; }
+  .outs .chip { height: 56px; font-size: 19px; padding: 0 22px; border: 2px solid var(--fg); border-radius: 12px; }
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- Title -->
+  <div class="scene" id="title">
+    <img class="logo" id="t-logo" src="assets/ops-logo.svg" style="left:120px;top:120px;height:56px">
+    <div class="head" id="t-head" style="top:300px;font-size:96px;width:1000px">From clock-in to payslip</div>
+    <div class="lead" id="t-lead" style="top:530px;font-size:30px;width:900px">Workforce Ops for security, cleaning and facility teams</div>
+    <img class="peep tp" src="assets/peeps/peep-standing-20.svg" style="left:1230px;top:420px;height:600px">
+    <img class="peep tp" src="assets/peeps/peep-standing-25.svg" style="left:1440px;top:440px;height:580px">
+    <img class="peep tp" src="assets/peeps/peep-standing-21.svg" style="left:1630px;top:420px;height:600px">
+    <div class="ground" style="left:1150px;width:700px;top:1020px"></div>
+  </div>
+
+  <!-- Shared left world -->
+  <div class="ground" id="ground"></div>
+
+  <!-- S1 + S2: guard at the gate -->
+  <div class="scene" id="s1">
+    <div class="kicker">Workforce Ops · <b>clock-in</b></div>
+    <div class="head" id="s1h">Guards clock in on their own phone.</div>
+    <div class="lead" id="s1l" style="top:280px">Location and a selfie are checked against the site, so every punch is real.</div>
+  </div>
+  <div class="scene" id="s2">
+    <div class="kicker">Workforce Ops · <b>offline</b></div>
+    <div class="head" id="s2h">No signal at the gate? The punch still counts.</div>
+    <div class="lead" id="s2l" style="top:340px">It is saved on the phone and syncs as soon as the network returns.</div>
+  </div>
+
+  <div id="gate">
+    <svg class="booth" id="booth" width="320" height="382" viewBox="0 0 320 382" fill="none" stroke="#0a0a0a" stroke-width="3" stroke-linejoin="round">
+      <path d="M10 70 L150 30 L290 70" />
+      <rect x="30" y="70" width="240" height="310" fill="#fff" />
+      <rect x="62" y="110" width="176" height="96" fill="#fff" />
+      <path d="M150 110 V206" />
+      <rect x="120" y="250" width="70" height="130" />
+      <circle cx="176" cy="318" r="4" fill="#0a0a0a" />
+      <text x="150" y="60" font-family="Space Grotesk" font-weight="700" font-size="17" fill="#0a0a0a" stroke="none" text-anchor="middle">ADMIRALTY GATE</text>
+    </svg>
+    <div class="fence" id="fence"></div>
+    <svg class="pin" id="pin" viewBox="0 0 70 96" fill="none" stroke="#6d4cff" stroke-width="4">
+      <path d="M35 92 C35 92 6 56 6 34 a29 29 0 0 1 58 0 C64 56 35 92 35 92 Z" fill="#fff" />
+      <circle cx="35" cy="34" r="10" fill="#6d4cff" />
+    </svg>
+    <svg class="cloud" id="cloud" width="190" height="120" viewBox="0 0 190 120" fill="#fff" stroke="#0a0a0a" stroke-width="3">
+      <path d="M45 100 a30 30 0 0 1 2 -60 a42 42 0 0 1 80 -6 a32 32 0 0 1 20 66 Z" />
+      <path d="M60 20 L140 110" stroke-width="4" />
+    </svg>
+    <img class="peep" id="guard" src="assets/peeps/peep-standing-20.svg" style="left:380px;top:430px;height:570px">
+  </div>
+
+  <!-- Phone -->
+  <div class="phone" id="phone" style="left:1240px;top:150px">
+    <div class="ph-top"><span>06:54</span><span class="bars" id="bars"><i style="height:8px"></i><i style="height:12px"></i><i style="height:16px"></i><i style="height:20px"></i></span></div>
+    <div class="ph-greet">Good morning, Tunde</div>
+    <div class="ph-sub">Fri 21 Nov 2026</div>
+    <div class="shift">
+      <div class="label">Today's shift</div>
+      <div class="t">Admiralty Gate</div>
+      <div class="muted" style="font-size:18px">07:00–19:00 · Day guard</div>
+    </div>
+    <div class="check"><span class="dot" id="c1d"></span><span id="c1">Checking location…</span></div>
+    <div class="check"><span class="dot" id="c2d"></span><span id="c2">Selfie</span></div>
+    <div class="bigbtn" id="clockbtn">Clock in</div>
+    <div class="nav"><b>Home</b><span>Clock</span><span>Leave</span><span>Payslips</span><span>Me</span></div>
+    <div class="banner" id="ban1"><span class="dot" style="border-color:#fff"></span>Offline · 1 punch saved on this phone</div>
+    <div class="banner okb" id="ban2"><span class="dot done"></span>Back online · synced at 06:58</div>
+  </div>
+  <svg class="cursor" id="cur1" viewBox="0 0 36 36"><path d="M6 3 L6 29 L13 22 L18 33 L23 31 L18 20 L28 20 Z" fill="#fff" stroke="#0a0a0a" stroke-width="2.5" stroke-linejoin="round"/></svg>
+
+  <!-- S3: supervisor -->
+  <div class="scene" id="s3">
+    <div class="kicker">Workforce Ops · <b>roster</b></div>
+    <div class="head">Supervisors see every post, live.</div>
+    <div class="lead" style="top:280px">Gaps show up in minutes, so cover arrives before the client notices.</div>
+    <img class="peep" id="sup" src="assets/peeps/peep-standing-9.svg" style="left:330px;top:440px;height:560px">
+    <div class="bubble" id="supb" style="left:560px;top:420px">07:15</div>
+    <div class="card roster" id="roster">
+      <div class="bar">Admiralty Gate · day shift<span class="sub" id="onpost">4 of 5 on post</span></div>
+      <div class="row"><span class="who">Tunde A.</span><span class="when muted">In at 06:54</span><span class="status"><span class="dot done"></span>On post</span></div>
+      <div class="row"><span class="who">Grace E.</span><span class="when muted">In at 06:57</span><span class="status"><span class="dot done"></span>On post</span></div>
+      <div class="row"><span class="who">Musa K.</span><span class="when muted">In at 07:09</span><span class="status"><span class="dot half"></span>Late</span></div>
+      <div class="row"><span class="who">Bisi O.</span><span class="when muted">In at 06:50</span><span class="status"><span class="dot done"></span>On post</span></div>
+      <div class="row" id="gaprow"><span class="who" id="gapwho">Ibrahim O.</span><span class="when muted" id="gapwhen">Not clocked in</span><span class="status"><span class="dot act" id="gapdot"></span><span id="gapst">Needs cover</span></span><span class="btn cover" id="coverbtn">Assign cover</span></div>
+    </div>
+    <svg class="cursor" id="cur2" viewBox="0 0 36 36"><path d="M6 3 L6 29 L13 22 L18 33 L23 31 L18 20 L28 20 Z" fill="#fff" stroke="#0a0a0a" stroke-width="2.5" stroke-linejoin="round"/></svg>
+  </div>
+
+  <!-- S4: timesheets -->
+  <div class="scene" id="s4">
+    <div class="kicker">Workforce Ops · <b>timesheets</b></div>
+    <div class="head">Timesheets build themselves.</div>
+    <div class="lead" style="top:280px">Punches become hours. You approve 3 exceptions, not 1,248 rows.</div>
+    <img class="peep" id="hr" src="assets/peeps/peep-standing-14.svg" style="left:360px;top:440px;height:560px">
+    <div class="card ts">
+      <div class="bar">Timesheets · 1–30 Nov 2026<span class="sub">Admiralty Gate</span></div>
+      <div class="tiles">
+        <div><div class="label">Shifts</div><div class="kpi" id="k1">0</div></div>
+        <div><div class="label">Hours</div><div class="kpi" id="k2">0</div></div>
+        <div><div class="label">Flagged</div><div class="kpi" id="k3">3</div></div>
+      </div>
+      <div class="row tsr"><span class="who">Musa K.</span><span class="muted">3 late starts</span><span class="status"><span class="dot act" id="a1d"></span><span id="a1">Flagged</span></span></div>
+      <div class="row tsr"><span class="who">Grace E.</span><span class="muted">2 h overtime, 14 Nov</span><span class="status"><span class="dot act" id="a2d"></span><span id="a2">Flagged</span></span></div>
+      <div class="row tsr"><span class="who">Ibrahim O.</span><span class="muted">1 missed shift, covered</span><span class="status"><span class="dot act" id="a3d"></span><span id="a3">Flagged</span></span></div>
+      <div class="row tsr"><span class="who">39 others</span><span class="muted">No exceptions</span><span class="status"><span class="dot done"></span>Approved</span></div>
+    </div>
+  </div>
+
+  <!-- S5: payroll -->
+  <div class="scene" id="s5">
+    <div class="kicker">Workforce Ops · <b>payroll</b></div>
+    <div class="head">Two people release payroll.</div>
+    <div class="lead" style="top:280px">Then you upload one bank file to your own bank, and every worker gets a payslip by email.</div>
+    <img class="peep" id="hr2" src="assets/peeps/peep-standing-14.svg" style="left:220px;top:440px;height:560px">
+    <img class="peep" id="boss" src="assets/peeps/peep-standing-16.svg" style="left:520px;top:450px;height:550px">
+    <div class="card pay">
+      <div class="bar">November payroll<span class="sub">42 people</span></div>
+      <div class="tiles">
+        <div><div class="label">Gross pay</div><div class="kpi" id="p1">₦0</div></div>
+        <div><div class="label">Deductions</div><div class="kpi" id="p2">₦0</div></div>
+        <div><div class="label">Net pay</div><div class="kpi" id="p3">₦0</div></div>
+      </div>
+      <div class="row" style="height:84px"><div class="approver"><div class="av"><img src="assets/peeps/peep-standing-14.svg" style="width:180%;margin-left:-40%"></div><div><div style="font-weight:600">Prepared by Funmi A.</div><div class="muted" style="font-size:16px">30 Nov, 10:12</div></div></div><span class="status"><span class="dot done"></span>Done</span></div>
+      <div class="row" style="height:84px"><div class="approver"><div class="av"><img id="av2" src="assets/peeps/peep-standing-16.svg" style="width:180%;margin-left:-40%"></div><div><div style="font-weight:600" id="apn">Second approver</div><div class="muted" style="font-size:16px" id="apt">Waiting</div></div></div><span class="status"><span class="dot" id="apd"></span><span id="aps">Pending</span></span></div>
+      <div class="row" style="height:84px"><span style="font-weight:600">Status</span><span class="status"><span class="dot" id="psd"></span><span id="pst">Draft</span></span></div>
+    </div>
+    <div class="outs"><span class="chip" id="o1">Bank file ready · upload to your bank</span><span class="chip" id="o2">42 payslips emailed</span></div>
+  </div>
+
+  <!-- End -->
+  <div class="scene" id="end">
+    <img class="logo" id="e-logo" src="assets/ops-logo.svg" style="left:120px;top:150px;height:64px">
+    <div class="head" id="e-head" style="top:300px;font-size:84px;width:960px">Every shift, every naira, one record.</div>
+    <div class="lead" id="e-lead" style="top:540px;font-size:30px">ops.metaliratech.com · free during the pilot</div>
+    <img class="peep ep" src="assets/peeps/peep-standing-20.svg" style="left:1060px;top:430px;height:590px">
+    <img class="peep ep" src="assets/peeps/peep-standing-9.svg" style="left:1220px;top:440px;height:580px">
+    <img class="peep ep" src="assets/peeps/peep-standing-14.svg" style="left:1400px;top:440px;height:580px">
+    <img class="peep ep" src="assets/peeps/peep-standing-16.svg" style="left:1560px;top:450px;height:570px">
+    <div class="ground" style="left:1080px;width:780px;top:1020px"></div>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+<script>
+  window.DURATION = 60;
+  const { anim, show, hide, pop, idle, walk, swap, cls, type, count, scene } = TL;
+  const naira = (n) => '₦' + n.toLocaleString('en-NG');
+
+  // Title 0–4.5
+  scene('#title', 0, 4.6);
+  show('#t-logo', 0.2); show('#t-head', 0.5, 0.8, 40); show('#t-lead', 1.0);
+  walk('.tp', 0.2, 1.8, 500, 0); anim('.tp', 0.2, 0.4, { o: [0, 1] });
+  idle('.tp', { from: 2 });
+
+  // Ground and gate world 4.5–23
+  anim('#ground', 4.4, 0.6, { o: [0, 1] }); anim('#ground', 52.4, 0.5, { o: [1, 0] });
+  anim('#gate', 4.4, 0.6, { o: [0, 1] }); anim('#gate', 22.4, 0.6, { o: [1, 0] });
+  scene('#s1', 4.6, 15); scene('#s2', 15, 23);
+  show('#s1h', 4.8); show('#s1l', 5.2);
+  show('#s2h', 15.2); show('#s2l', 15.6);
+  show('#booth', 4.6, 0.6, 20);
+  walk('#guard', 5.0, 3.0, -520, 0);
+  idle('#guard', { from: 8 });
+  anim('#fence', 8.6, 0.6, { o: [0, 1], s: [0.4, 1] }, 'back');
+  pop('#pin', 8.9);
+  idle('#pin', { from: 9.6, bob: 6, period: 1.6, breath: 0, sway: 0 });
+  anim('#cloud', 15.6, 0.5, { o: [0, 1], s: [0.5, 1] }, 'back'); anim('#cloud', 19.6, 0.4, { o: [1, 0], s: [1, 0.6] }, 'in');
+
+  // Phone 5–23
+  anim('#phone', 5.2, 0.8, { o: [0, 1], y: [80, 0] }, 'out'); anim('#phone', 22.4, 0.5, { o: [1, 0], y: [0, 40] }, 'in');
+  swap('#c1', 9.4, 'Inside site fence · 38 m'); cls('#c1d', 9.4, 'done');
+  swap('#c2', 10.6, 'Selfie taken, consent on file'); cls('#c2d', 10.6, 'done');
+  anim('#cur1', 11.2, 0.9, { o: [0, 1], x: [1700, 1430], y: [1000, 826] }, 'inout');
+  anim('#cur1', 12.2, 0.15, { s: [1, 0.8] }, 'out'); anim('#cur1', 12.35, 0.15, { s: [0.8, 1] }, 'out');
+  anim('#cur1', 13.0, 0.4, { o: [1, 0] });
+  anim('#clockbtn', 12.2, 0.15, { s: [1, 0.96] }); anim('#clockbtn', 12.35, 0.3, { s: [0.96, 1] }, 'back');
+  swap('#clockbtn', 12.3, 'Clocked in at 06:54'); cls('#clockbtn', 12.3, 'on');
+  // offline
+  cls('#bars', 15.4, 'off', 20.2);
+  anim('#ban1', 16.2, 0.5, { o: [0, 1], y: [-30, 0] }, 'back'); anim('#ban1', 20.0, 0.3, { o: [1, 0] });
+  anim('#ban2', 20.2, 0.5, { o: [0, 1], y: [-30, 0] }, 'back');
+
+  // S3 supervisor 23–33
+  scene('#s3', 23, 33);
+  walk('#sup', 23.2, 2.2, -500, 0); idle('#sup', { from: 25.4 });
+  pop('#supb', 25.6);
+  anim('#roster', 23.6, 0.8, { o: [0, 1], y: [60, 0] });
+  show('#roster .row', 24.2, 0.5, 20, 0.12);
+  anim('#gaprow', 26.0, 0.4, { s: [1, 1.02] }); anim('#gaprow', 26.4, 0.4, { s: [1.02, 1] });
+  pop('#coverbtn', 26.6);
+  anim('#cur2', 27.2, 1.0, { o: [0, 1], x: [1500, 1700], y: [1050, 592] }, 'inout');
+  anim('#cur2', 28.3, 0.15, { s: [1, 0.8] }); anim('#cur2', 28.45, 0.15, { s: [0.8, 1] }); anim('#cur2', 29.2, 0.4, { o: [1, 0] });
+  anim('#coverbtn', 28.4, 0.3, { o: [1, 0], s: [1, 0.8] }, 'in');
+  swap('#gapwho', 28.6, 'Chidi N.'); swap('#gapwhen', 28.6, 'Covering for Ibrahim');
+  swap('#gapst', 28.6, 'On the way');
+  swap('#gapwhen', 30.4, 'In at 07:31'); swap('#gapst', 30.4, 'On post'); cls('#gapdot', 30.4, 'done');
+  swap('#onpost', 30.4, '5 of 5 on post');
+  cls('#gapdot', 0, 'act', 28.6);
+  swap('#supb', 30.6, '07:31, all posts covered');
+
+  // S4 timesheets 33–43
+  scene('#s4', 33, 43);
+  walk('#hr', 33.2, 2.0, -460, 0); idle('#hr', { from: 35.2 });
+  anim('.ts', 33.5, 0.8, { o: [0, 1], y: [60, 0] });
+  count('#k1', 34.2, 1.6, 0, 1248, (n) => n.toLocaleString('en-NG'));
+  count('#k2', 34.2, 1.6, 0, 14976, (n) => n.toLocaleString('en-NG'));
+  show('.tsr', 34.6, 0.5, 20, 0.12);
+  [['#a1', 36.6], ['#a2', 37.6], ['#a3', 38.6]].forEach(([id, t]) => {
+    swap(id, t, 'Approved'); cls(id + 'd', 0, 'act', t); cls(id + 'd', t, 'done');
+    anim(id + 'd', t, 0.4, { s: [1.8, 1] }, 'back');
+  });
+  swap('#k3', 36.6, '2'); swap('#k3', 37.6, '1'); swap('#k3', 38.6, '0');
+
+  // S5 payroll 43–53
+  scene('#s5', 43, 53);
+  walk('#hr2', 43.0, 1.6, -360, 0); idle('#hr2', { from: 44.6 });
+  anim('#boss', 43, 0.01, { o: [0, 0] });
+  anim('#boss', 46.4, 0.3, { o: [0, 1] }); walk('#boss', 46.4, 1.8, 900, 0); idle('#boss', { from: 48.2 });
+  anim('.pay', 43.4, 0.8, { o: [0, 1], y: [60, 0] });
+  count('#p1', 44.0, 1.8, 0, 8736000, naira);
+  count('#p2', 44.2, 1.8, 0, 1323650, naira);
+  count('#p3', 44.4, 1.8, 0, 7412350, naira);
+  swap('#pst', 45.4, 'Waiting for second approver'); cls('#psd', 45.4, 'act', 48.6);
+  swap('#apn', 48.4, 'Approved by Tolu B.'); swap('#apt', 48.4, '30 Nov, 14:40');
+  swap('#aps', 48.4, 'Done'); cls('#apd', 48.4, 'done'); anim('#apd', 48.4, 0.4, { s: [1.8, 1] }, 'back');
+  swap('#pst', 48.6, 'Released'); cls('#psd', 48.6, 'done'); anim('#psd', 48.6, 0.4, { s: [1.8, 1] }, 'back');
+  pop('#o1', 49.4); pop('#o2', 50.0);
+
+  // End 53–60
+  scene('#end', 53, 60.6);
+  show('#e-logo', 53.2); show('#e-head', 53.5, 0.8, 40); show('#e-lead', 54.1);
+  show('.ep', 53.6, 0.7, 60, 0.15); idle('.ep', { from: 54.5 });
+</script>
+</body>
+</html>

@@ -52,6 +52,7 @@ export default defineConfig([
     "playwright-report/**",
     "test-results/**",
     "docs/**",
+    "marketing/**",
     "next-env.d.ts",
     "src/types/db.ts",
     "public/sw.js",
