@@ -82,7 +82,7 @@ describe("nav by role", () => {
     // Admins see no payroll (docs/PHASE_5.md decision 8 and "Roles and access", owner decision
     // 23 Nov 2026; slice 5.2).
     expect(labels("admin")).toEqual(all.filter((l) => l !== "Payroll run"));
-    expect(all).toHaveLength(14);
+    expect(all).toHaveLength(15);
   });
 
   it("matches the decision for hr, finance, ops_manager and line_manager", () => {
