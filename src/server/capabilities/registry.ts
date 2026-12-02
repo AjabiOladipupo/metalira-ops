@@ -40,6 +40,11 @@ import {
   reverseAllocationSpec,
 } from "@/server/business/collections/payments";
 import {
+  downloadReceiptPdfSpec,
+  sendReceiptPreview,
+  sendReceiptSpec,
+} from "@/server/business/collections/receipts";
+import {
   PAYOUT_MATCHERS,
   confirmPayoutMatchSpec,
   markPaidOutsideSpec,
@@ -1697,6 +1702,35 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewApplyCreditCapability,
     agent: false,
     agentNote: PAYMENT_NOTE,
+  },
+
+  // -------------------------------------------------------------------------
+  // Receipts (business/collections/receipt-actions.ts, slice 6.6)
+  // -------------------------------------------------------------------------
+  {
+    name: "receipts.send",
+    description:
+      "Emails a payment's receipt again, with its PDF, to the client's billing contacts, copying the invoice email.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(sendReceiptSpec),
+    changes: "one",
+    action: at("business/collections/receipt-actions", "sendReceiptAction"),
+    preview: sendReceiptPreview,
+    agent: false,
+    agentNote:
+      "Email to a client is a person's step on the screen; the server sends receipts on its own only when a payment is confirmed (docs/PHASE_6.md decision 29).",
+  },
+  {
+    name: "receipts.pdf",
+    description: "Opens a receipt's PDF through a 60-second link (owner, Finance) and records it.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(downloadReceiptPdfSpec),
+    changes: "none",
+    action: at("business/collections/receipt-actions", "downloadReceiptPdfAction"),
+    agent: false,
+    agentNote: "The PDF names the client and what it paid; a person downloads it, never Lira.",
   },
 
   // -------------------------------------------------------------------------

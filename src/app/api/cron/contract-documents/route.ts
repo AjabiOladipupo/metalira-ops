@@ -52,6 +52,7 @@ export async function GET(request: Request) {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Client receipts are retried by /api/cron/billing (slice 6.8 moved 6.6's step there).
   return Response.json({
     ...result,
     receiptUploadsDeleted: receipts.deleted,

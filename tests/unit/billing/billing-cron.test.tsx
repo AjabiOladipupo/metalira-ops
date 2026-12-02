@@ -18,7 +18,10 @@ const run = vi.hoisted(() =>
   })),
 );
 
+const retry = vi.hoisted(() => vi.fn(async () => ({ checked: 2, delivered: 1 })));
+
 vi.mock("@/server/business/collections/reminders", () => ({ runBillingReminders: run }));
+vi.mock("@/server/business/collections/receipts", () => ({ retryReceipts: retry }));
 
 import { GET } from "@/app/api/cron/billing/route";
 
@@ -28,6 +31,7 @@ const EMOJI = /\p{Extended_Pictographic}/u;
 afterEach(() => {
   vi.unstubAllEnvs();
   run.mockClear();
+  retry.mockClear();
 });
 
 describe("GET /api/cron/billing", () => {
@@ -46,8 +50,10 @@ describe("GET /api/cron/billing", () => {
       companies: 1,
       invoicesDue: 1,
       emails: { sent: 1, refused: 0, failed: 0, notConfigured: 0, skipped: 0 },
+      clientReceiptsDelivered: 1,
     });
     expect(run).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it("is an empty 404 without the secret, with the wrong one, or with none configured", async () => {
@@ -60,6 +66,7 @@ describe("GET /api/cron/billing", () => {
     vi.stubEnv("CRON_SECRET", "");
     expect((await call(`Bearer ${SECRET}`)).status).toBe(404);
     expect(run).not.toHaveBeenCalled();
+    expect(retry).not.toHaveBeenCalled();
   });
 
   it("answers 500 with no detail when the run fails, logging the error's name only", async () => {
@@ -68,7 +75,7 @@ describe("GET /api/cron/billing", () => {
     run.mockRejectedValueOnce(new TypeError("INV-0413 for 0123454410 at a@b.example"));
     const response = await call(`Bearer ${SECRET}`);
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ ok: false });
+    expect(await response.json()).toEqual({ ok: false, clientReceiptsDelivered: 1 });
     expect(error.mock.calls.flat().join(" ")).toBe("billing.reminders_failed: TypeError");
     error.mockRestore();
   });
