@@ -33,7 +33,7 @@ async function seedReceipts(orgId: string): Promise<Seeded> {
       number: string;
       actor: string;
     }>(
-      `select p.id::text, p.client_id::text, a.invoice_id::text, i.number,
+      `select p.id::text, p.client_id::text, a.invoice_id::text, coalesce(i.number, 'INV-9001') as number,
          p.confirmed_by::text as actor
        from public.payments p
        join public.payment_allocations a on a.payment_id = p.id
