@@ -17,10 +17,7 @@ import {
   INVOICE_POSTERS,
   INVOICE_READERS,
 } from "@/server/business/invoicing/invoices";
-import {
-  INVOICE_PDF_READERS,
-  contactsLabel,
-} from "@/server/business/invoicing/invoice-sends";
+import { INVOICE_PDF_READERS, contactsLabel } from "@/server/business/invoicing/invoice-sends";
 import {
   checkDraft,
   invoiceStatus,
@@ -617,8 +614,8 @@ async function InvoicePage({
                       {sending.recipients.role === "ops"
                         ? "The client has no billing contact, so it goes to its operations contact. "
                         : ""}
-                      From Metalira with your company&apos;s name, replies to your invoice email
-                      and a copy to it. The PDF and your bank details go with it.
+                      From Metalira with your company&apos;s name, replies to your invoice email and
+                      a copy to it. The PDF and your bank details go with it.
                     </p>
                     <SendInvoiceForm
                       invoiceId={invoice.id}

@@ -173,9 +173,7 @@ export async function postInvoiceAction(
   const { state, result } = await twoStep(formData, postInvoiceSpec, previewPostInvoice);
   if (!result) return state;
   // The PDF is made once the posting has committed (slice 6.3); "Make the PDF" if it fails.
-  after(() =>
-    makeInvoiceDocumentQuietly(result.organisationId, result.invoiceId, result.actorId),
-  );
+  after(() => makeInvoiceDocumentQuietly(result.organisationId, result.invoiceId, result.actorId));
   revalidatePath("/app/invoices");
   revalidatePath("/app/unbilled");
   redirect(`/app/invoices/${result.invoiceId}?posted=${encodeURIComponent(result.number)}`);

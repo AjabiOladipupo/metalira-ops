@@ -108,7 +108,9 @@ describe("sendClientEmail with Resend", () => {
     expect(payload.replyTo).toBe("invoices@adebayofs.example");
     expect(payload.attachments[0].filename).toBe("INV-0412.pdf");
     expect(payload.attachments[0].contentType).toBe("application/pdf");
-    expect(options).toEqual({ idempotencyKey: "invoice-send/11111111-1111-4111-8111-111111111111" });
+    expect(options).toEqual({
+      idempotencyKey: "invoice-send/11111111-1111-4111-8111-111111111111",
+    });
     // The body carries what the client needs to pay.
     expect(payload.text).toContain("₦642,312.50");
     expect(payload.text).toContain("Due 30 Nov 2026");

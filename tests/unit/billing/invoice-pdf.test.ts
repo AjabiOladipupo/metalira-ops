@@ -112,7 +112,9 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
     parts.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "));
   }
   await doc.destroy();
-  return parts.join(" ").replace(/\s+/g, " ");
+  // One space between words, whatever the PDF's runs were; pdf.js splits a kerned amount into
+  // two items ("₦597" ",500.00") that sit on one line, so no space goes before a comma.
+  return parts.join(" ").replace(/\s+/g, " ").replace(/ ,/g, ",");
 }
 
 describe("INV-0412 as a PDF", () => {

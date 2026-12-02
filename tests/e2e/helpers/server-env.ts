@@ -20,7 +20,9 @@ import path from "node:path";
 
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-function localStatus(appSupabaseUrl: string | undefined): Record<string, string | undefined> | null {
+function localStatus(
+  appSupabaseUrl: string | undefined,
+): Record<string, string | undefined> | null {
   if (!appSupabaseUrl) return null;
   try {
     if (!LOCAL_HOSTS.has(new URL(appSupabaseUrl).hostname)) return null;

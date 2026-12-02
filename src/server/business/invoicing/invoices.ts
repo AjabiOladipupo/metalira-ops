@@ -876,7 +876,12 @@ export const postInvoiceSpec: MutationSpec<
     if (error) fromInvoiceDbError(error);
     const number = ((data ?? {}) as { number?: string }).number ?? plan.number;
     // The company and the poster, for the PDF made in after() (slice 6.3).
-    return { invoiceId: plan.head.id, number, organisationId: ctx.organisationId, actorId: ctx.userId };
+    return {
+      invoiceId: plan.head.id,
+      number,
+      organisationId: ctx.organisationId,
+      actorId: ctx.userId,
+    };
   },
 };
 

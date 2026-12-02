@@ -104,8 +104,8 @@ export function LogoForm({
           </div>
           {svgOnly ? (
             <span className="text-xs font-medium" role="note" data-testid="logo-png-needed">
-              Upload a PNG to show your logo on invoices. Invoices and payslips print a PNG only,
-              so for now they show your name alone.
+              Upload a PNG to show your logo on invoices. Invoices and payslips print a PNG only, so
+              for now they show your name alone.
             </span>
           ) : null}
         </div>

@@ -107,7 +107,9 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
     parts.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "));
   }
   await doc.destroy();
-  return parts.join(" ").replace(/\s+/g, " ");
+  // One space between words, whatever the PDF's runs were; pdf.js splits a kerned amount into
+  // two items ("₦597" ",500.00") that sit on one line, so no space goes before a comma.
+  return parts.join(" ").replace(/\s+/g, " ").replace(/ ,/g, ",");
 }
 
 async function sendsOf(invoiceId: string) {
@@ -253,9 +255,10 @@ describe("the accept line", () => {
     expect(result.number).toBe("INV-0413");
     expect(result.send.status).toBe("not_configured");
     inv0413 = result.invoiceId;
-    const { rows } = await db.query("select 1 from public.invoice_documents where invoice_id = $1", [
-      inv0413,
-    ]);
+    const { rows } = await db.query(
+      "select 1 from public.invoice_documents where invoice_id = $1",
+      [inv0413],
+    );
     expect(rows).toHaveLength(1);
   }, 60_000);
 });
@@ -357,7 +360,9 @@ describe("roles", () => {
       [adminUser, "admin"],
     ] as const) {
       expect(
-        await refusal(() => runMutation(ctxOf(user, role), sendInvoiceSpec, { invoiceId: inv0412 })),
+        await refusal(() =>
+          runMutation(ctxOf(user, role), sendInvoiceSpec, { invoiceId: inv0412 }),
+        ),
         role,
       ).toMatch(/^forbidden/);
       expect(
@@ -400,11 +405,17 @@ describe("roles", () => {
 
   it("reads documents and sends for invoice readers only", async () => {
     for (const user of [finance, ops, adminUser]) {
-      const { data } = await user.client.from("invoice_sends").select("id").eq("invoice_id", inv0412);
+      const { data } = await user.client
+        .from("invoice_sends")
+        .select("id")
+        .eq("invoice_id", inv0412);
       expect((data ?? []).length).toBeGreaterThan(0);
     }
     for (const user of [hr, lineManager, other as TestUser]) {
-      const docs = await user.client.from("invoice_documents").select("id").eq("invoice_id", inv0412);
+      const docs = await user.client
+        .from("invoice_documents")
+        .select("id")
+        .eq("invoice_id", inv0412);
       const sends = await user.client.from("invoice_sends").select("id").eq("invoice_id", inv0412);
       expect(docs.data ?? []).toEqual([]);
       expect(sends.data ?? []).toEqual([]);
@@ -507,9 +518,15 @@ describe("kept as written", () => {
       [inv0412],
     );
     const id = rows[0]!.id;
-    await db.query("update public.invoice_sends set status = 'sent', resend_message_id = 'm1' where id = $1", [id]);
+    await db.query(
+      "update public.invoice_sends set status = 'sent', resend_message_id = 'm1' where id = $1",
+      [id],
+    );
     await expect(
-      db.query("update public.invoice_sends set status = 'failed', error_name = 'x' where id = $1", [id]),
+      db.query(
+        "update public.invoice_sends set status = 'failed', error_name = 'x' where id = $1",
+        [id],
+      ),
     ).rejects.toMatchObject({ code: "MLINN" });
   });
 

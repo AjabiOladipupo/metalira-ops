@@ -254,7 +254,8 @@ export async function ReadyStep() {
           <strong className="font-mono tracking-wider text-foreground" data-testid="company-code">
             {company.companyCode}
           </strong>
-          .{company.invoiceEmail ? ` Replies to your invoices go to ${company.invoiceEmail}.` : null}
+          .
+          {company.invoiceEmail ? ` Replies to your invoices go to ${company.invoiceEmail}.` : null}
         </p>
         <div className="mt-2 flex flex-wrap gap-3">
           <Button asChild className="h-11 rounded-lg px-5">

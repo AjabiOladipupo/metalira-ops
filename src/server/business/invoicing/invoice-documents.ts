@@ -258,7 +258,12 @@ export async function loadInvoiceBank(
     p_at: at.data,
   });
   const row = bankRow.safeParse((data as unknown[] | null)?.[0]);
-  if (error || !row.success || row.data.id !== invoice.bankAccountId || !row.data.bank_account_enc) {
+  if (
+    error ||
+    !row.success ||
+    row.data.id !== invoice.bankAccountId ||
+    !row.data.bank_account_enc
+  ) {
     throw new InvoiceDocumentError("bank_unreadable", BANK_UNREADABLE_MESSAGE);
   }
   let bytes: Buffer;
