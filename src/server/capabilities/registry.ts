@@ -162,6 +162,22 @@ import {
 } from "@/server/payroll/rule-sets";
 import { loadPayrollRulesSummary } from "@/server/payroll/rule-sets-data";
 import {
+  INVOICE_READERS,
+  addManualLineSpec,
+  createDraftsSpec,
+  discardDraftSpec,
+  postInvoiceSpec,
+  addManualLinePreview,
+  createDraftsPreview,
+  discardDraftPreview,
+  postInvoicePreview,
+  refreshDraftPreview,
+  removeManualLinePreview,
+  refreshDraftSpec,
+  removeManualLineSpec,
+} from "@/server/business/invoicing/invoices";
+import { loadInvoiceSummary } from "@/server/business/invoicing/invoices-data";
+import {
   BILLING_SETTINGS_READERS,
   addVatVersionSpec,
   confirmAccountantSpec,
@@ -3184,7 +3200,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "billing.add_vat_rate_version",
-    description: "Adds a dated version of the company's VAT rate from tomorrow or later, with a reason.",
+    description:
+      "Adds a dated version of the company's VAT rate from tomorrow or later, with a reason.",
     kind: "money",
     audience: "manager",
     ...fromSpec(addVatVersionSpec),
@@ -3230,6 +3247,104 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Decides whether the client is charged VAT, on an exemption document: a person checks the reference.",
+  },
+
+  // -------------------------------------------------------------------------
+  // Invoices (business/invoicing/invoice-actions.ts, slice 6.2)
+  // -------------------------------------------------------------------------
+  {
+    name: "invoices.summary",
+    description:
+      "Counts draft, posted and overdue invoices with their totals; no contacts or line details.",
+    kind: "read",
+    audience: "manager",
+    roles: INVOICE_READERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: async ({ supabase, organisationId }) =>
+      loadInvoiceSummary(
+        supabase,
+        organisationId,
+        await organisationToday(supabase, organisationId),
+      ),
+    agent: true,
+  },
+  {
+    name: "invoices.draft_from_unbilled",
+    description:
+      "Drafts one invoice per contract and billing period from the picked clients' unbilled work.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(createDraftsSpec),
+    changes: "many",
+    action: at("business/invoicing/invoice-actions", "createDraftsAction"),
+    preview: createDraftsPreview,
+    agent: true,
+  },
+  {
+    name: "invoices.refresh_draft",
+    description:
+      "Re-prices a draft invoice from current approved work, rates, VAT and client settings.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(refreshDraftSpec),
+    changes: "many",
+    action: at("business/invoicing/invoice-actions", "refreshDraftAction"),
+    preview: refreshDraftPreview,
+    agent: true,
+  },
+  {
+    name: "invoices.add_manual_line",
+    description:
+      "Adds a one-off charge, reimbursable or disbursement line to a draft invoice, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(addManualLineSpec),
+    changes: "many",
+    action: at("business/invoicing/invoice-actions", "addManualLineAction"),
+    preview: addManualLinePreview,
+    agent: false,
+    agentNote: "Adds a charge the client pays: a person types the amount and the reason.",
+  },
+  {
+    name: "invoices.remove_manual_line",
+    description: "Removes a manual line from a draft invoice.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(removeManualLineSpec),
+    changes: "many",
+    action: at("business/invoicing/invoice-actions", "removeManualLineAction"),
+    preview: removeManualLinePreview,
+    agent: false,
+    agentNote: "Changes what the client is charged: kept to a person on the screen.",
+  },
+  {
+    name: "invoices.discard_draft",
+    description:
+      "Discards a draft invoice with a reason; its work goes back to the unbilled queue.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(discardDraftSpec),
+    changes: "many",
+    action: at("business/invoicing/invoice-actions", "discardDraftAction"),
+    preview: discardDraftPreview,
+    agent: false,
+    agentNote: "Throws away a draft someone prepared: a person decides, on the screen.",
+  },
+  {
+    name: "invoices.post",
+    description:
+      "Posts a draft invoice: gives the next number, sets the issue and due dates and freezes it.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(postInvoiceSpec),
+    changes: "many",
+    action: at("business/invoicing/invoice-actions", "postInvoiceAction"),
+    preview: postInvoicePreview,
+    agent: false,
+    agentNote:
+      "Posting issues a numbered invoice the client must pay and that never changes: a person's decision (LIRA.md).",
   },
 
   // -------------------------------------------------------------------------

@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { organisationToday } from "@/server/business/contracts-data";
 import { BILLING_FREQUENCY_LABELS } from "@/server/business/contract-schemas";
+import { INVOICE_DRAFTERS } from "@/server/business/invoicing/invoices";
 import { loadUnbilledQueue, UNBILLED_READERS } from "@/server/business/invoicing/unbilled";
 import { getPageSession } from "@/server/identity/session";
 
@@ -57,7 +58,7 @@ function heldOutText(group: HeldOutGroup): string {
  * Unbilled work (slice 6.1, prototype Unbilled.dc.html): approved, billable Work Units and
  * recorded jobs not yet on an invoice, priced at each contract's rate card, by client, contract
  * and billing period. Read through public.unbilled_inputs, which decides who may see it. Nothing
- * is stored; drafting arrives with invoices (6.2).
+ * is stored; "Draft N invoices" makes draft invoices (6.2).
  */
 async function UnbilledPage({
   searchParams,
@@ -170,6 +171,8 @@ async function UnbilledPage({
       reason={wantsToday ? reason : ""}
       reasonMissing={wantsToday && !reasonOk}
       choices={periodChoices(today)}
+      canDraft={(INVOICE_DRAFTERS as readonly string[]).includes(session.active.role)}
+      openDrafts={queue.openDrafts}
       subtotalKobo={queue.subtotalKobo.toString()}
       vatLabel={`VAT ${formatVatRate(queue.vatRateBps)}`}
       clients={clients}

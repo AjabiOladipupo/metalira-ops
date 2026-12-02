@@ -82,7 +82,7 @@ describe("nav by role", () => {
     // Admins see no payroll (docs/PHASE_5.md decision 8 and "Roles and access", owner decision
     // 23 Nov 2026; slice 5.2).
     expect(labels("admin")).toEqual(all.filter((l) => l !== "Payroll run"));
-    expect(all).toHaveLength(14);
+    expect(all).toHaveLength(15);
   });
 
   it("matches the decision for hr, finance, ops_manager and line_manager", () => {
@@ -104,6 +104,7 @@ describe("nav by role", () => {
       "Payroll run",
       "Clients",
       "Unbilled work",
+      "Invoices",
       "Collections",
       "Revenue",
       "Settings",
@@ -119,6 +120,7 @@ describe("nav by role", () => {
       "Clients",
       "Projects",
       "Unbilled work",
+      "Invoices",
     ]);
     expect(labels("line_manager")).toEqual([
       "Home",
@@ -160,7 +162,9 @@ describe("nav by role", () => {
     expect(canAccessHref("line_manager", "/app/payroll")).toBe(false);
     expect(canAccessHref("admin", "/app/payroll")).toBe(false);
     expect(canAccessHref("admin", "/app/payroll/b0000000-0000-4000-8000-000000000002")).toBe(false);
-    expect(canAccessHref("finance", "/app/payroll/b0000000-0000-4000-8000-000000000002")).toBe(true);
+    expect(canAccessHref("finance", "/app/payroll/b0000000-0000-4000-8000-000000000002")).toBe(
+      true,
+    );
     expect(canAccessHref("line_manager", "/app/timesheets")).toBe(true);
     expect(canAccessHref("finance", "/app/roster")).toBe(false);
     expect(canAccessHref("finance", "/app/collections/inv-0001")).toBe(true);

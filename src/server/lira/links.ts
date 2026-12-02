@@ -56,6 +56,7 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   // (canAccessHref): Unbilled is owner, admin, finance and ops_manager; Collections is owner,
   // admin and finance.
   "unbilled.summary": { href: "/app/unbilled", label: "Unbilled work" },
+  "invoices.summary": { href: "/app/invoices", label: "Invoices" },
   "statements.summary": { href: "/app/collections/statements", label: "Bank statements" },
   // 6.9: payout debits (owner and finance read the Money out screen).
   "payout_matches.summary": { href: "/app/collections/money-out", label: "Money out" },

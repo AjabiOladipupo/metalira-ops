@@ -70,7 +70,7 @@ test("the unbilled queue prices the golden October work and holds out what has n
   await expect(page.getByTestId("summary-subtotal")).toHaveText("₦1,411,500");
   await expect(page.getByTestId("summary-vat")).toHaveText("₦105,862.50");
   await expect(page.getByTestId("summary-total")).toHaveText("₦1,517,362.50");
-  await expect(page.getByRole("button", { name: "Draft 3 invoices" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Draft 3 invoices" })).toBeEnabled();
 
   // Untick Marina: 2 invoices.
   await page.getByRole("checkbox", { name: "Include Marina Towers" }).uncheck();

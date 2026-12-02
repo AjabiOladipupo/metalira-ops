@@ -462,3 +462,45 @@ export function remittancesCsv(
     ]),
   );
 }
+
+export interface InvoiceExportRow {
+  number: string | null;
+  clientName: string;
+  contractReference: string;
+  periodFrom: string;
+  periodTo: string;
+  issueDate: string | null;
+  dueDate: string | null;
+  totalKobo: bigint;
+  status: string;
+}
+
+export const INVOICE_EXPORT_COLUMNS = [
+  "Invoice",
+  "Client",
+  "Contract",
+  "Period from",
+  "Period to",
+  "Issue date",
+  "Due date",
+  "Total (NGN)",
+  "Status",
+] as const;
+
+/** Invoices (slice 6.2): the list's columns; no contacts, no bank details, no line text. */
+export function invoicesCsv(rows: readonly InvoiceExportRow[]): string {
+  return file(
+    INVOICE_EXPORT_COLUMNS,
+    rows.map((r) => [
+      r.number ?? "Draft",
+      r.clientName,
+      r.contractReference,
+      r.periodFrom,
+      r.periodTo,
+      r.issueDate ?? "",
+      r.dueDate ?? "",
+      naira(r.totalKobo),
+      r.status,
+    ]),
+  );
+}

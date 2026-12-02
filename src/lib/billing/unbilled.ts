@@ -100,6 +100,8 @@ export interface UnbilledInputs {
   rateCards: UnbilledRateCard[];
   units: UnbilledUnit[];
   pending: PendingGroup[];
+  /** Slice 6.2: draft invoices waiting to be posted. */
+  openDrafts?: number;
 }
 
 export interface QueueOptions {
@@ -195,6 +197,8 @@ export interface UnbilledQueue {
   /** The VAT rate in force today, for the summary's label. */
   vatRateBps: number;
   pending: PendingEstimate;
+  /** Slice 6.2: draft invoices waiting to be posted. */
+  openDrafts: number;
 }
 
 /** A card waiting longer than this many days gets the filled age dot. */
@@ -204,7 +208,7 @@ export const AGE_WARNING_DAYS = 7;
 // Building the queue
 // ---------------------------------------------------------------------------
 
-interface Held {
+export interface Held {
   workUnitId: string;
   reason: HeldOutReason;
 }
@@ -215,14 +219,19 @@ export function keyLabel(role: string, band: string): string {
   return b === "" || b === STANDARD_BAND ? role.trim() : `${role.trim()} · ${band.trim()}`;
 }
 
-function groupHeldOut(
+export function groupHeldOut(
   held: readonly Held[],
   unitsById: ReadonlyMap<string, UnbilledUnit>,
   reasons: readonly HeldOutReason[],
 ): HeldOutGroup[] {
   const groups = new Map<string, HeldOutGroup>();
+  const seen = new Set<string>();
   for (const h of held) {
     if (!reasons.includes(h.reason)) continue;
+    // A unit held out twice for one reason (outside the contract, then by the engine) counts once.
+    const once = `${h.reason}|${h.workUnitId}`;
+    if (seen.has(once)) continue;
+    seen.add(once);
     const unit = unitsById.get(h.workUnitId);
     if (!unit) continue;
     const band = normaliseKeyPart(unit.band) || STANDARD_BAND;
@@ -243,7 +252,7 @@ function groupHeldOut(
   return [...groups.values()].map((g) => ({ ...g, dates: [...g.dates].sort() }));
 }
 
-function lineDates(line: PricedLine, unitsById: ReadonlyMap<string, UnbilledUnit>) {
+export function lineDates(line: PricedLine, unitsById: ReadonlyMap<string, UnbilledUnit>) {
   const dates = line.sources
     .flatMap((s) => (s.kind === "work_unit" ? [unitsById.get(s.workUnitId)?.workDate] : []))
     .filter((d): d is string => typeof d === "string")
@@ -333,6 +342,68 @@ function pricePeriod(
   return { lines, heldOut };
 }
 
+/** What one contract's period prices to (slice 6.2 drafts one invoice from it). */
+export interface PeriodPricing {
+  lines: PricedLine[];
+  /** Units held out or billed without their overtime, with why. */
+  held: Held[];
+  /** Fixed-monthly days with no monthly rate. */
+  rateGaps: BillingPeriod[];
+  /** The earliest work date priced or held, for the queue's age. */
+  oldestWork: string | null;
+}
+
+/**
+ * Prices one billing period of one contract: a fixed-monthly contract by its days less those
+ * already billed, any other by its units dated inside the period (`units` are the contract's
+ * units that can be priced: none over 24 hours). The queue (6.1) and the drafts (6.2) both use
+ * it, so a draft is exactly what the queue showed.
+ */
+export function priceContractPeriod(
+  contract: UnbilledContract,
+  cards: readonly UnbilledRateCard[],
+  units: readonly UnbilledUnit[],
+  period: BillingPeriod,
+  siteName: (id: string) => string,
+): PeriodPricing {
+  const lines: PricedLine[] = [];
+  const held: Held[] = [];
+  const rateGaps: BillingPeriod[] = [];
+  let oldestWork: string | null = null;
+  if (contract.type === "fixed_monthly") {
+    // Fixed-monthly contracts bill by month, not by unit (their units aren't billable).
+    for (const part of unbilledParts(period, contract.billedRanges)) {
+      const fixed = priceFixedMonthly({ id: contract.id, endDate: contract.endDate }, cards, part);
+      lines.push(...fixed.lines);
+      rateGaps.push(
+        ...fixed.unpriced
+          .filter((u) => u.reason === "no_rate_card" || u.reason === "no_month_line")
+          .map((u) => ({ from: u.from, to: u.to })),
+      );
+    }
+    return { lines, held, rateGaps, oldestWork };
+  }
+  const inPeriod = units.filter((u) => period.from <= u.workDate && u.workDate <= period.to);
+  if (inPeriod.length === 0) return { lines, held, rateGaps, oldestWork };
+  for (const u of inPeriod) {
+    if (oldestWork === null || u.workDate < oldestWork) oldestWork = u.workDate;
+  }
+  const byId = new Map(inPeriod.map((u) => [u.id, u]));
+  const priced = pricePeriod(inPeriod, cards, contract, period, siteName);
+  lines.push(...priced.lines);
+  for (const h of priced.heldOut) {
+    const unit = byId.get(h.workUnitId);
+    // Overtime only, with no overtime rate: nothing of the day bills, so it is held out.
+    const overtimeOnly =
+      h.reason === "no_ot_rate" && unit !== undefined && unit.quantityMinutes === 0;
+    held.push({
+      workUnitId: h.workUnitId,
+      reason: overtimeOnly ? "overtime_only_no_rate" : h.reason,
+    });
+  }
+  return { lines, held, rateGaps, oldestWork };
+}
+
 /** Groups and prices the unbilled work. */
 export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions): UnbilledQueue {
   const { upTo, billToToday } = options;
@@ -378,42 +449,12 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
     let oldestWork: string | null = null;
 
     for (const period of periods) {
-      let lines: PricedLine[] = [];
-      if (contract.type === "fixed_monthly") {
-        // Fixed-monthly contracts bill by month, not by unit (their units aren't billable).
-        for (const part of unbilledParts(period, contract.billedRanges)) {
-          const fixed = priceFixedMonthly(
-            { id: contract.id, endDate: contract.endDate },
-            cards,
-            part,
-          );
-          lines.push(...fixed.lines);
-          rateGaps.push(
-            ...fixed.unpriced
-              .filter((u) => u.reason === "no_rate_card" || u.reason === "no_month_line")
-              .map((u) => ({ from: u.from, to: u.to })),
-          );
-        }
-      } else {
-        const inPeriod = priceable.filter(
-          (u) => period.from <= u.workDate && u.workDate <= period.to,
-        );
-        if (inPeriod.length === 0) continue;
-        for (const u of inPeriod) {
-          if (oldestWork === null || u.workDate < oldestWork) oldestWork = u.workDate;
-        }
-        const priced = pricePeriod(inPeriod, cards, contract, period, siteName);
-        lines = priced.lines;
-        for (const h of priced.heldOut) {
-          const unit = unitsById.get(h.workUnitId);
-          // Overtime only, with no overtime rate: nothing of the day bills, so it is held out.
-          const overtimeOnly =
-            h.reason === "no_ot_rate" && unit !== undefined && unit.quantityMinutes === 0;
-          held.push({
-            workUnitId: h.workUnitId,
-            reason: overtimeOnly ? "overtime_only_no_rate" : h.reason,
-          });
-        }
+      const priced = priceContractPeriod(contract, cards, priceable, period, siteName);
+      const lines = priced.lines;
+      rateGaps.push(...priced.rateGaps);
+      held.push(...priced.held);
+      if (priced.oldestWork !== null && (oldestWork === null || priced.oldestWork < oldestWork)) {
+        oldestWork = priced.oldestWork;
       }
       if (lines.length === 0) continue;
       drafts.push({
@@ -488,6 +529,7 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
     heldOutCount,
     vatRateBps: inputs.vat.rateBps,
     pending: estimatePending(inputs),
+    openDrafts: inputs.openDrafts ?? 0,
   };
 }
 

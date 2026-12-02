@@ -16,7 +16,15 @@ import { randomUUID } from "node:crypto";
 import { pgClient } from "./supabase";
 
 export interface GoldenUnbilled {
-  coastline: { clientId: string; contractId: string; siteId: string; nightPostId: string };
+  coastline: {
+    clientId: string;
+    contractId: string;
+    siteId: string;
+    nightPostId: string;
+    /** With `forPosting`: an approved timesheet day behind one of Coastline's Work Units. */
+    timesheetLineId?: string;
+    workUnitId?: string;
+  };
   marina: { clientId: string; contractId: string; siteId: string };
   greenfield: { clientId: string; contractId: string; siteId: string };
   jobs?: { clientId: string; contractId: string; siteId: string; officeId: string };
@@ -32,7 +40,19 @@ interface Line {
 
 export async function seedGoldenUnbilled(
   orgId: string,
-  options: { withJobs?: boolean; withPending?: boolean; suffix?: string } = {},
+  options: {
+    withJobs?: boolean;
+    withPending?: boolean;
+    suffix?: string;
+    /**
+     * Slice 6.2: what posting needs. Invoice numbers start at 412, the company has a TIN, RC,
+     * address and an active GTBank ••••4410 account (set up alone at setup, in force since 1 Jan
+     * 2026), each client has a billing contact, and one Coastline day Work Unit has a real
+     * approved timesheet day (to show reopening it is refused once billed). `ownerId` names who
+     * set up the account.
+     */
+    forPosting?: { ownerId: string };
+  } = {},
 ): Promise<GoldenUnbilled> {
   const db = await pgClient();
   const tag = options.suffix ?? randomUUID().slice(0, 6);
@@ -41,6 +61,24 @@ export async function seedGoldenUnbilled(
     await db.query("set local session_replication_role = replica");
     // VAT registered, so the queue shows VAT 7.5% (slice 6.0: no VAT for an unregistered company).
     await db.query("update public.organisations set vat_registered = true where id = $1", [orgId]);
+    if (options.forPosting) {
+      await db.query(
+        `update public.organisations
+         set invoice_number_start = 412, legal_name = 'Adebayo Facility Services Ltd',
+           rc_number = '1234567', tin = '12345678-0001',
+           address = '12 Admiralty Way, Lekki Phase 1, Lagos', payment_terms_days = 30
+         where id = $1`,
+        [orgId],
+      );
+      await db.query(
+        `insert into public.organisation_bank_accounts (
+           organisation_id, requested_by, bank_name, account_name, bank_account_enc,
+           bank_account_last4, single_approver, status, decided_at, applies_after, activated_at
+         ) values ($1, $2, 'GTBank', 'Adebayo Facility Services Ltd', decode('00', 'hex'), '4410',
+           true, 'active', '2026-01-01', '2026-01-01', '2026-01-01')`,
+        [orgId, options.forPosting.ownerId],
+      );
+    }
 
     async function client(name: string, siteName: string) {
       const clientId = randomUUID();
@@ -55,6 +93,13 @@ export async function seedGoldenUnbilled(
          values ($1, $2, $3, 'client', $4)`,
         [siteId, orgId, clientId, siteName],
       );
+      if (options.forPosting) {
+        await db.query(
+          `insert into public.client_contacts (organisation_id, client_id, name, email, role, is_primary)
+           values ($1, $2, 'Billing Desk', $3, 'billing', true)`,
+          [orgId, clientId, `billing+${tag}-${name.slice(0, 3).toLowerCase()}@example.com`],
+        );
+      }
       return { clientId, siteId };
     }
 
@@ -174,6 +219,39 @@ export async function seedGoldenUnbilled(
     const cDay = await post(cContract, c.siteId, "Guard", "Day", "shift");
     const cNight = await post(cContract, c.siteId, "Guard", "Night", "shift");
     await units(cContract, c.siteId, cDay, 22, "shift", 720);
+    let timesheetLineId: string | undefined;
+    let workUnitId: string | undefined;
+    if (options.forPosting) {
+      // The 1 Oct day unit gets a real approved timesheet day (the golden total is unchanged).
+      const { rows } = await db.query<{ id: string; post_id: string }>(
+        `select id::text, post_id::text from public.work_units
+         where organisation_id = $1 and post_id = $2 and work_date = '2026-10-01' limit 1`,
+        [orgId, cDay],
+      );
+      workUnitId = rows[0]!.id;
+      timesheetLineId = randomUUID();
+      await db.query(
+        `insert into public.timesheet_lines (
+           id, organisation_id, timesheet_id, worker_id, work_date, shift_assignment_id, shift_id,
+           post_id, site_id, scheduled_minutes, worked_minutes, status, work_unit_id
+         ) values ($1, $2, $3, $4, '2026-10-01', $5, $6, $7, $8, 720, 720, 'approved', $9)`,
+        [
+          timesheetLineId,
+          orgId,
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+          cDay,
+          c.siteId,
+          workUnitId,
+        ],
+      );
+      await db.query("update public.work_units set timesheet_line_id = $2 where id = $1", [
+        workUnitId,
+        timesheetLineId,
+      ]);
+    }
     await units(cContract, c.siteId, cNight, 20, "shift", 720, (i) => (i < 6 ? 120 : 0));
 
     // Marina: 19 days of 8 h at ₦2,750 an hour = ₦418,000.
@@ -234,7 +312,12 @@ export async function seedGoldenUnbilled(
 
     await db.query("commit");
     return {
-      coastline: { ...c, contractId: cContract, nightPostId: cNight },
+      coastline: {
+        ...c,
+        contractId: cContract,
+        nightPostId: cNight,
+        ...(timesheetLineId ? { timesheetLineId, workUnitId } : {}),
+      },
       marina: { ...m, contractId: mContract },
       greenfield: { ...g, contractId: gContract },
       ...(jobs ? { jobs } : {}),

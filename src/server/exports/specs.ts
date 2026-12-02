@@ -8,6 +8,9 @@ import type { ModuleId } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
 import { CLIENT_READERS } from "@/server/business/clients";
 import { listClients } from "@/server/business/clients-data";
+import { organisationToday } from "@/server/business/contracts-data";
+import { INVOICE_READERS } from "@/server/business/invoicing/invoices";
+import { invoiceStatus, listInvoices } from "@/server/business/invoicing/invoices-data";
 import { LIST_EXPORT_LIMIT, NotInList, idSet, idsSchema } from "@/server/identity/bulk-selection";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { loadRemittances } from "@/server/payroll/remittance-data";
@@ -22,6 +25,7 @@ import { TIMESHEET_READERS } from "@/server/workforce/timesheets";
 import {
   attendanceCsv,
   clientsCsv,
+  invoicesCsv,
   exportFileName,
   leaveCsv,
   payslipsCsv,
@@ -63,6 +67,7 @@ export const LIST_EXPORTS = [
   "payroll_runs",
   "payslips",
   "remittances",
+  "invoices",
 ] as const;
 export type ListExportName = (typeof LIST_EXPORTS)[number];
 
@@ -330,6 +335,39 @@ export function listExportSpec(list: ListExportName): MutationSpec<z.ZodType, Li
   return pick(list) as unknown as MutationSpec<z.ZodType, ListExport>;
 }
 
+export const exportInvoicesSpec = spec({
+  list: "invoices",
+  schema: z.object({ list: z.literal("invoices"), ids }),
+  roles: INVOICE_READERS,
+  audit: { action: "invoices.exported", entity: "invoices" },
+  build: async ({ supabase, organisationId, data }) => {
+    const today = await organisationToday(supabase, organisationId);
+    const all = await listInvoices(supabase, organisationId, { filter: "all", today, limit: 2000 });
+    const discarded = await listInvoices(supabase, organisationId, {
+      filter: "discarded",
+      today,
+      limit: 2000,
+    });
+    const rows = pickRows([...all, ...discarded], (r) => r.id, data.ids);
+    return {
+      csv: invoicesCsv(
+        rows.map((r) => ({
+          number: r.number,
+          clientName: r.clientName,
+          contractReference: r.contractReference,
+          periodFrom: r.periodFrom,
+          periodTo: r.periodTo,
+          issueDate: r.issueDate,
+          dueDate: r.dueDate,
+          totalKobo: r.totalKobo,
+          status: invoiceStatus(r, today),
+        })),
+      ),
+      count: rows.length,
+    };
+  },
+});
+
 function pick(list: ListExportName) {
   switch (list) {
     case "clients":
@@ -348,5 +386,7 @@ function pick(list: ListExportName) {
       return exportPayslipsSpec;
     case "remittances":
       return exportRemittancesSpec;
+    case "invoices":
+      return exportInvoicesSpec;
   }
 }

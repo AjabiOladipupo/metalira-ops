@@ -1,20 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 
 import { Illustration } from "@/components/illustration";
 import { EmptyState } from "@/components/empty-state";
+import { FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
+import {
+  createDraftsAction,
+  type InvoiceFormState,
+} from "@/server/business/invoicing/invoice-actions";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 /**
  * The unbilled queue (slice 6.1, Unbilled.dc.html): client cards with their lines, the held-out
  * work, the pending-days estimate and the draft summary for the clients ticked. Amounts arrive as
- * whole-kobo text and are added as `bigint`; formatted only here. "Draft N invoices" waits for
- * slice 6.2.
+ * whole-kobo text and are added as `bigint`; formatted only here. "Draft N invoices" (slice 6.2)
+ * previews the drafts on the server, then makes them.
  */
 
 export interface BoardLine {
@@ -113,6 +118,76 @@ function PeriodPicker({
   );
 }
 
+function DraftForm({
+  upTo,
+  billToToday,
+  reason,
+  clientIds,
+  count,
+  canDraft,
+  openDrafts,
+}: {
+  upTo: string;
+  billToToday: boolean;
+  reason: string;
+  clientIds: string[];
+  count: number;
+  canDraft: boolean;
+  openDrafts: number;
+}) {
+  const [state, formAction] = useActionState<InvoiceFormState, FormData>(createDraftsAction, null);
+  const picked = clientIds.join(",");
+  // A preview stands for the clients it was made for; changing the ticks asks for a new one.
+  const preview = state?.ok && state.values?.clientIds === picked ? state.preview : undefined;
+  const label =
+    count === 0 ? "Pick a client" : `Draft ${count} ${count === 1 ? "invoice" : "invoices"}`;
+  return (
+    <form action={formAction} aria-label="Draft invoices" className="flex flex-col gap-3">
+      <input type="hidden" name="upTo" value={upTo} />
+      <input type="hidden" name="billToToday" value={billToToday ? "on" : ""} />
+      <input type="hidden" name="reason" value={reason} />
+      <input type="hidden" name="clientIds" value={picked} />
+      <input type="hidden" name="intent" value={preview ? "save" : "preview"} />
+      {preview ? (
+        <div
+          data-testid="draft-preview"
+          className="flex flex-col gap-2 rounded-xl border border-foreground bg-surface p-4 text-sm"
+        >
+          <p className="m-0 font-semibold">{preview.summary}</p>
+          <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1">
+            {preview.changes.map((c) => (
+              <div key={c.label} className="contents">
+                <dt className="min-w-0 break-words text-fg-muted">{c.label}</dt>
+                <dd className="m-0 text-right tabular-nums">{c.after}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
+      <FormAlert message={state && !state.ok ? state.formError : undefined} />
+      {canDraft ? (
+        <SubmitButton pendingLabel="Working it out…" className="h-11 w-full" disabled={count === 0}>
+          {preview ? `Confirm: ${label.toLowerCase()}` : label}
+        </SubmitButton>
+      ) : (
+        <p className="m-0 text-[13px] text-fg-muted">
+          An owner, Finance or an operations manager drafts invoices.
+        </p>
+      )}
+      <p className="m-0 text-[13px] text-fg-muted">
+        Drafts stay editable until you post them. Each invoice line links to its Work Units.
+        {openDrafts > 0 ? (
+          <>
+            {" "}
+            {openDrafts} {openDrafts === 1 ? "draft is" : "drafts are"} waiting:{" "}
+            <Link href="/app/invoices?filter=draft">open them</Link>.
+          </>
+        ) : null}
+      </p>
+    </form>
+  );
+}
+
 export function UnbilledBoard({
   upTo,
   upToLabel,
@@ -124,7 +199,11 @@ export function UnbilledBoard({
   vatLabel,
   clients,
   pending,
+  canDraft = false,
+  openDrafts = 0,
 }: {
+  canDraft?: boolean;
+  openDrafts?: number;
   upTo: string;
   upToLabel: string;
   billToToday: boolean;
@@ -337,15 +416,15 @@ export function UnbilledBoard({
                 {naira(summary.total)}
               </dd>
             </dl>
-            <Button type="button" disabled className="h-11 w-full">
-              {summary.count === 0
-                ? "Pick a client"
-                : `Draft ${summary.count} ${summary.count === 1 ? "invoice" : "invoices"}`}
-            </Button>
-            <p className="m-0 text-[13px] text-fg-muted">
-              Drafting arrives with invoices. Each invoice line will link to its Work Units, and
-              drafts stay editable until you post them.
-            </p>
+            <DraftForm
+              upTo={upTo}
+              billToToday={billToToday}
+              reason={reason}
+              clientIds={clients.filter((c) => !off[c.id] && c.invoiceCount > 0).map((c) => c.id)}
+              count={summary.count}
+              canDraft={canDraft}
+              openDrafts={openDrafts}
+            />
           </aside>
         ) : null}
       </div>
