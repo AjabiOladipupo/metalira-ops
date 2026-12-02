@@ -50,7 +50,8 @@
 -- MLMA3 the allocations and credit don't add up to the payment, MLMA4 not a posted invoice,
 -- MLMA5 another client's invoice, MLMA6 VAT withheld not allowed, MLMA7 more than the invoice
 -- owes, MLMA8 not enough credit or unallocated money, MLMA9 not an exact match any more, MLMAA a
--- reason, MLMAB rows are kept as written, MLMAC nothing standing to reverse.
+-- reason, MLMAB rows are kept as written, MLMAC nothing standing to reverse, MLMAD WHT above 10% of
+-- the invoice's amount before VAT.
 
 -- ---------------------------------------------------------------------------
 -- 1. Tables
@@ -404,13 +405,13 @@ create policy payments_select on public.payments for select to authenticated
   using (organisation_id in (select private.role_org_ids(array['owner', 'admin', 'finance'])));
 create policy client_credit_entries_select on public.client_credit_entries for select to authenticated
   using (organisation_id in (select private.role_org_ids(array['owner', 'admin', 'finance'])));
--- Allocations also to ops managers, who read invoices and their balances (invoice_balances).
+-- Allocations: owner, admin and Finance (ops managers read only the balances, through
+-- invoice_balances below; security review M1).
 create policy payment_allocations_select on public.payment_allocations for select to authenticated
-  using (organisation_id in (
-    select private.role_org_ids(array['owner', 'admin', 'finance', 'ops_manager'])
-  ));
-create policy match_proposals_select on public.match_proposals for select to authenticated
   using (organisation_id in (select private.role_org_ids(array['owner', 'admin', 'finance'])));
+-- Proposals describe statement lines, which only the owner and Finance read (security review M2).
+create policy match_proposals_select on public.match_proposals for select to authenticated
+  using (organisation_id in (select private.role_org_ids(array['owner', 'finance'])));
 
 revoke all on table public.payments, public.payment_allocations, public.client_credit_entries,
   public.match_proposals
@@ -423,39 +424,82 @@ grant select on table public.payments, public.payment_allocations, public.client
 -- 4. Balances (security invoker: each reader sees what RLS lets them)
 -- ---------------------------------------------------------------------------
 
+-- The balances of the caller's companies where they read invoices (owner, admin, Finance,
+-- ops_manager): aggregates only, so an ops manager sees what each invoice still owes without
+-- reading the allocation rows (security review M1). cash_paid_kobo is money from payments only;
+-- paid_kobo adds applied client credit (money review L8: a cash-basis report reads cash_paid_kobo).
+create function private.invoice_balance_rows()
+returns table (
+  organisation_id uuid,
+  invoice_id uuid,
+  client_id uuid,
+  number text,
+  number_value bigint,
+  issue_date date,
+  due_date date,
+  total_kobo bigint,
+  expected_wht_kobo bigint,
+  expected_vat_withheld_kobo bigint,
+  client_deducts_wht text,
+  client_withholds_vat boolean,
+  paid_kobo bigint,
+  cash_paid_kobo bigint,
+  wht_recorded_kobo bigint,
+  vat_withheld_kobo bigint,
+  credited_kobo bigint,
+  outstanding_kobo bigint,
+  currency text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select i.organisation_id,
+         i.id,
+         i.client_id,
+         i.number,
+         i.number_value,
+         i.issue_date,
+         i.due_date,
+         i.total_kobo,
+         i.expected_wht_kobo,
+         i.expected_vat_withheld_kobo,
+         i.client_deducts_wht,
+         i.client_withholds_vat,
+         coalesce(a.paid, 0)::bigint,
+         coalesce(a.cash, 0)::bigint,
+         coalesce(a.wht, 0)::bigint,
+         coalesce(a.vat, 0)::bigint,
+         -- Credit notes join in slice 6.7.
+         0::bigint,
+         (i.total_kobo - coalesce(a.paid, 0) - coalesce(a.wht, 0) - coalesce(a.vat, 0))::bigint,
+         i.currency
+  from public.invoices i
+  left join lateral (
+    select sum(pa.amount_kobo) as paid,
+           sum(pa.amount_kobo) filter (where pa.source = 'payment') as cash,
+           sum(pa.wht_kobo) as wht,
+           sum(pa.vat_withheld_kobo) as vat
+    from public.payment_allocations pa
+    where pa.organisation_id = i.organisation_id and pa.invoice_id = i.id
+  ) a on true
+  where i.lifecycle = 'posted'
+    and i.organisation_id in (
+      select private.role_org_ids(array['owner', 'admin', 'finance', 'ops_manager'])
+    )
+$$;
+
+revoke all on function private.invoice_balance_rows() from public, anon;
+grant execute on function private.invoice_balance_rows() to authenticated;
+
 create view public.invoice_balances
 with (security_invoker = true)
 as
-select i.organisation_id,
-       i.id as invoice_id,
-       i.client_id,
-       i.number,
-       i.number_value,
-       i.issue_date,
-       i.due_date,
-       i.total_kobo,
-       i.expected_wht_kobo,
-       i.expected_vat_withheld_kobo,
-       i.client_deducts_wht,
-       i.client_withholds_vat,
-       coalesce(a.paid, 0)::bigint as paid_kobo,
-       coalesce(a.wht, 0)::bigint as wht_recorded_kobo,
-       coalesce(a.vat, 0)::bigint as vat_withheld_kobo,
-       -- Credit notes join in slice 6.7.
-       0::bigint as credited_kobo,
-       (i.total_kobo - coalesce(a.paid, 0) - coalesce(a.wht, 0) - coalesce(a.vat, 0))::bigint
-         as outstanding_kobo,
-       i.currency
-from public.invoices i
-left join lateral (
-  select sum(pa.amount_kobo) as paid, sum(pa.wht_kobo) as wht, sum(pa.vat_withheld_kobo) as vat
-  from public.payment_allocations pa
-  where pa.organisation_id = i.organisation_id and pa.invoice_id = i.id
-) a on true
-where i.lifecycle = 'posted';
+select * from private.invoice_balance_rows();
 
 comment on view public.invoice_balances is
-  'Per posted invoice (slice 6.5): cash paid, WHT recorded, VAT withheld and outstanding, from payment_allocations (reversals are negative rows). Security invoker: RLS on invoices and allocations applies. Status is worked out on read (src/lib/billing/settlement.ts).';
+  'Per posted invoice (slice 6.5): cash paid, credit applied, WHT recorded, VAT withheld and outstanding, from payment_allocations (reversals are negative rows), for the signed-in reader''s companies where they read invoices. Status is worked out on read (src/lib/billing/settlement.ts).';
 
 revoke all on public.invoice_balances from anon, authenticated, service_role;
 grant select on public.invoice_balances to authenticated, service_role;
@@ -551,28 +595,36 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- The invoice numbers a narration names, each once, in order: src/lib/billing/numbers.ts
--- findInvoiceNumbers. Upper case; spaces, dashes, underscores, dots and backslashes folded to one
--- space; the list separators / , & + kept tight. A mention is INV (not the end of a word), an
--- optional space or slash, 1 to 9 digits not running on, then any list of numbers joined by a
--- separator or " AND ", each with or without INV.
+-- findInvoiceNumbers. NFKC, upper case; spaces (no-break ones too), dashes, underscores, dots
+-- and backslashes folded to one space; the list separators / , & + kept tight. A mention is INV
+-- (not the end of a word), an optional space or slash, 1 to 9 digits not running on, then any
+-- list of numbers joined by a separator or " AND " (each with or without INV), or of 3 to 9
+-- digits after a plain space.
 create function private.invoice_numbers_in(p_narration text)
 returns bigint[]
 language sql
 immutable
 set search_path = ''
 as $$
-  with t as (
+  with fold as (
+    -- Spaces (no-break ones too: money review H1), backslashes, underscores, dots and dashes.
+    select '[[:space:]' || chr(160) || chr(5760) || chr(8192) || '-' || chr(8202) || chr(8232)
+      || chr(8233) || chr(8239) || chr(8287) || chr(12288) || chr(65279) || '\\_.'
+      || chr(8208) || '-' || chr(8213) || '-]+' as class
+  ),
+  t as (
     select btrim(regexp_replace(
-      regexp_replace(upper(coalesce(p_narration, '')), '[[:space:]\\_.‐-―-]+', ' ', 'g'),
+      regexp_replace(upper(normalize(coalesce(p_narration, ''), NFKC)), fold.class, ' ', 'g'),
       ' ?([/,&+]) ?', '\1', 'g'
     )) as s
+    from fold
   ),
   mentions as (
     select m.found[1] as mention, m.ord
     from t,
       regexp_matches(
         t.s,
-        '(?<![A-Z0-9])INV[ /]?[0-9]{1,9}(?![0-9])(?:(?:[/,&+]| AND )(?:INV[ /]?)?[0-9]{1,9}(?![0-9]))*',
+        '(?<![A-Z0-9])INV[ /]?[0-9]{1,9}(?![0-9])(?:(?:[/,&+]| AND )(?:INV[ /]?)?[0-9]{1,9}(?![0-9])| [0-9]{3,9}(?![0-9]))*',
         'g'
       ) with ordinality as m(found, ord)
   ),
@@ -626,10 +678,18 @@ begin
     or private.invoice_outstanding(p_organisation_id, v_invoice) is distinct from v_line.amount_kobo then
     return null;
   end if;
+  -- One pass over the allocations, not one per invoice (money review L11).
   if exists (
-    select 1 from public.invoices i
+    select 1
+    from public.invoices i
+    left join (
+      select pa.invoice_id, sum(pa.amount_kobo + pa.wht_kobo + pa.vat_withheld_kobo) as settled
+      from public.payment_allocations pa
+      where pa.organisation_id = p_organisation_id
+      group by pa.invoice_id
+    ) a on a.invoice_id = i.id
     where i.organisation_id = p_organisation_id and i.lifecycle = 'posted' and i.id <> v_invoice
-      and private.invoice_outstanding(p_organisation_id, i.id) = v_line.amount_kobo
+      and i.total_kobo - coalesce(a.settled, 0) = v_line.amount_kobo
   ) then
     return null;
   end if;
@@ -833,6 +893,7 @@ declare
   v_vat bigint;
   v_owes bigint;
   v_vat_so_far bigint;
+  v_wht_so_far bigint;
   v_total bigint := 0;
 begin
   if (select count(distinct e ->> 'invoice_id') from jsonb_array_elements(p_allocations) e)
@@ -874,6 +935,18 @@ begin
       if v_vat_so_far + v_vat > v_inv.vat_kobo then
         raise exception 'VAT withheld can''t be more than the VAT on %.', v_inv.number
           using errcode = 'MLMA6';
+      end if;
+    end if;
+    -- WHT never blocks a match when it differs from the expected WHT (the accountant), but it is
+    -- worked out on the amount before VAT and the highest rate is 10% (RULES_NIGERIA: 5% doubled
+    -- without a TIN), so more than 10% of the subtotal is a typo, not a deduction (money review M2).
+    if v_wht > 0 then
+      select coalesce(sum(pa.wht_kobo), 0) into v_wht_so_far
+      from public.payment_allocations pa
+      where pa.organisation_id = p_organisation_id and pa.invoice_id = v_inv.id;
+      if (v_wht_so_far + v_wht) * 10 > v_inv.subtotal_kobo then
+        raise exception 'WHT on % can''t be more than 10%% of its amount before VAT.', v_inv.number
+          using errcode = 'MLMAD';
       end if;
     end if;
     v_owes := private.invoice_outstanding(p_organisation_id, v_inv.id);
@@ -1489,8 +1562,45 @@ begin
     ) then
       continue;
     end if;
-    v_candidates := coalesce(v_p -> 'candidates', '[]'::jsonb);
-    v_allocations := case when jsonb_typeof(v_p -> 'allocations') = 'array' then v_p -> 'allocations' end;
+    -- Rebuilt from known keys only, each value checked (security review L2).
+    if coalesce(v_p ->> 'level', '') not in ('exact', 'high', 'medium', 'low', 'amount_only', 'none')
+      or coalesce(jsonb_typeof(v_p -> 'candidates'), 'array') <> 'array'
+      or coalesce(jsonb_typeof(v_p -> 'allocations'), 'null') not in ('array', 'null')
+      or exists (
+        select 1
+        from jsonb_array_elements(
+          coalesce(v_p -> 'candidates', '[]'::jsonb)
+          || case when jsonb_typeof(v_p -> 'allocations') = 'array' then v_p -> 'allocations'
+               else '[]'::jsonb end
+        ) c
+        where jsonb_typeof(c) <> 'object'
+          or coalesce(c ->> 'invoice_id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+      or exists (
+        select 1 from jsonb_array_elements(coalesce(v_p -> 'candidates', '[]'::jsonb)) c
+        where c ->> 'pattern' is not null
+          and c ->> 'pattern' not in ('full', 'less_wht', 'less_wht_and_vat')
+      )
+      or coalesce(v_p ->> 'client_id', '') !~ '^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$' then
+      raise exception 'A proposal isn''t valid.' using errcode = '22023';
+    end if;
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'invoice_id', x.c ->> 'invoice_id', 'pattern', x.c ->> 'pattern'
+           ) order by x.o), '[]'::jsonb)
+    into v_candidates
+    from jsonb_array_elements(coalesce(v_p -> 'candidates', '[]'::jsonb)) with ordinality as x(c, o);
+    if jsonb_typeof(v_p -> 'allocations') = 'array' then
+      select jsonb_agg(jsonb_build_object(
+               'invoice_id', x.a ->> 'invoice_id',
+               'amount_kobo', private.payment_kobo(x.a -> 'amount_kobo')::text,
+               'wht_kobo', private.payment_kobo(x.a -> 'wht_kobo')::text,
+               'vat_withheld_kobo', private.payment_kobo(x.a -> 'vat_withheld_kobo')::text
+             ) order by x.o)
+      into v_allocations
+      from jsonb_array_elements(v_p -> 'allocations') with ordinality as x(a, o);
+    else
+      v_allocations := null;
+    end if;
     v_credit := private.payment_kobo(coalesce(v_p -> 'credit_kept_kobo', '0'::jsonb));
     v_client := nullif(v_p ->> 'client_id', '')::uuid;
     if exists (

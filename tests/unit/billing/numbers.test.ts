@@ -72,6 +72,13 @@ describe("the narration number finder", () => {
     expect(narrationNamesOnly("INV 0412/0413", 412)).toBe(false);
     // A number after a plain space is not part of the list; the slash before INV is no list.
     expect(findInvoiceNumbers("INV 0412 30 OCT")).toEqual([412]);
+    // 3 to 9 digits after a plain space continue the list (money review L4).
+    expect(findInvoiceNumbers("INV 0412 0413")).toEqual([412, 413]);
+    // No-break and fullwidth characters read as the plain ones (money review H1).
+    expect(findInvoiceNumbers("INV-0412, 0413")).toEqual([412, 413]);
+    expect(findInvoiceNumbers("INV 0413 INV-0412")).toEqual([413, 412]);
+    expect(findInvoiceNumbers("INV-0412，0413")).toEqual([412, 413]);
+    expect(findInvoiceNumbers("INV 0412")).toEqual([412]);
     expect(findInvoiceNumbers("TRF/COASTLINE LOGISTICS NIG LTD/INV-0412")).toEqual([412]);
     expect(findInvoiceNumbers("GREENFIELD ESTATES LTD INV 0414 OCT")).toEqual([414]);
     expect(findInvoiceNumbers("INV/0412/04125")).toEqual([412, 4125]);

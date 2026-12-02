@@ -4,6 +4,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { proposeCredits, type MatchProposal } from "@/lib/billing/matching";
+import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { settle, settlementLabel, whtVarianceText } from "@/lib/billing/settlement";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira, parseNairaToKobo, toKobo, type Kobo } from "@/lib/money";
@@ -224,7 +225,7 @@ export function fromPaymentDbError(error: Pick<PostgrestError, "code" | "message
     );
   }
   if (error.code === "P0002") throw new MutationError("invalid", `${error.message} ${reload}.`);
-  if (/^MLMA[1-9A-C]$/.test(error.code) || error.code === "22023") {
+  if (/^MLMA[1-9A-D]$/.test(error.code) || error.code === "22023") {
     // The code rides on the cause (tests and logs read it); the message is plain English.
     throw new MutationError("invalid", error.message, {}, { cause: { code: error.code } });
   }
@@ -261,19 +262,41 @@ function proposalJson(lineId: string, p: MatchProposal) {
 export async function refreshMatchProposals(
   supabase: Client,
   organisationId: string,
+  options: { beforeAutoConfirm?: boolean } = {},
 ): Promise<Map<string, MatchProposal>> {
   const today = lagosToday();
-  const [lines, clients] = await Promise.all([
-    loadWaitingCredits(supabase, organisationId),
+  // Suspected duplicates count as waiting credits, as the SQL rule counts them (money review L5),
+  // but only new lines get a proposal.
+  const [all, clients] = await Promise.all([
+    loadWaitingCredits(supabase, organisationId, { includeSuspected: true }),
     loadMatchClients(supabase, organisationId),
   ]);
+  const lines = all.filter((l) => l.status === "new");
   if (lines.length === 0) return new Map();
   const invoices = await loadOpenInvoices(supabase, organisationId, today, clients);
-  const proposals = proposeCredits(
-    lines.map((l) => ({ id: l.id, amountKobo: l.amountKobo, narration: l.narration })),
+  const scored = proposeCredits(
+    all.map((l) => ({ id: l.id, amountKobo: l.amountKobo, narration: l.narration })),
     invoices,
     clients,
   );
+  const proposals = new Map<string, MatchProposal>();
+  for (const l of lines) {
+    const p = scored.get(l.id)!;
+    // Outside the step just before auto-confirmation, a credit still waiting wasn't confirmed by
+    // the SQL rule: it is a suggestion for a person, never labelled exact.
+    proposals.set(
+      l.id,
+      p.level === "exact" && !options.beforeAutoConfirm
+        ? {
+            ...p,
+            level: "high",
+            reason: `Amount and number match ${p.candidates
+              .map((c) => formatInvoiceNumber(c.numberValue))
+              .join(", ")}. It wasn't confirmed automatically: check it before accepting.`,
+          }
+        : p,
+    );
+  }
   const { error } = await createAdminSupabase().rpc("record_match_proposals", {
     p_organisation_id: organisationId,
     p_proposals: [...proposals].map(([id, p]) => proposalJson(id, p)) as unknown as Json,
@@ -303,7 +326,7 @@ export async function matchStatementCredits(
 ): Promise<CreditMatchResult> {
   const result: CreditMatchResult = { confirmed: 0, suggested: 0, unmatched: 0 };
   try {
-    await refreshMatchProposals(supabase, organisationId);
+    await refreshMatchProposals(supabase, organisationId, { beforeAutoConfirm: true });
     const { data, error } = await createAdminSupabase().rpc("auto_confirm_payments", {
       p_organisation_id: organisationId,
       p_import_id: importId,

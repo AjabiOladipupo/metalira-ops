@@ -45,7 +45,7 @@ export class PaymentsReadError extends Error {
 // ---------------------------------------------------------------------------
 
 const BALANCE_COLUMNS =
-  "invoice_id, client_id, number, number_value, issue_date, due_date, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, client_deducts_wht, client_withholds_vat, paid_kobo::text, wht_recorded_kobo::text, vat_withheld_kobo::text, credited_kobo::text, outstanding_kobo::text";
+  "invoice_id, client_id, number, number_value, issue_date, due_date, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, client_deducts_wht, client_withholds_vat, paid_kobo::text, cash_paid_kobo::text, wht_recorded_kobo::text, vat_withheld_kobo::text, credited_kobo::text, outstanding_kobo::text";
 
 const balanceRow = z.object({
   invoice_id: z.uuid(),
@@ -60,6 +60,7 @@ const balanceRow = z.object({
   client_deducts_wht: z.enum(["expected", "not_deducted"]),
   client_withholds_vat: z.boolean(),
   paid_kobo: kobo,
+  cash_paid_kobo: kobo,
   wht_recorded_kobo: kobo,
   vat_withheld_kobo: kobo,
   credited_kobo: kobo,
@@ -78,7 +79,10 @@ export interface InvoiceBalance {
   expectedVatWithheldKobo: Kobo;
   clientDeductsWht: "expected" | "not_deducted";
   clientWithholdsVat: boolean;
+  /** Cash and applied client credit. */
   paidKobo: Kobo;
+  /** Cash from payments only (a cash-basis report reads this). */
+  cashPaidKobo: Kobo;
   whtRecordedKobo: Kobo;
   vatWithheldKobo: Kobo;
   creditedKobo: Kobo;
@@ -101,6 +105,7 @@ function balanceOf(raw: unknown, today: string): InvoiceBalance {
     clientDeductsWht: r.client_deducts_wht,
     clientWithholdsVat: r.client_withholds_vat,
     paidKobo: r.paid_kobo,
+    cashPaidKobo: r.cash_paid_kobo,
     whtRecordedKobo: r.wht_recorded_kobo,
     vatWithheldKobo: r.vat_withheld_kobo,
     creditedKobo: r.credited_kobo,
@@ -121,6 +126,14 @@ function balanceOf(raw: unknown, today: string): InvoiceBalance {
   };
 }
 
+const ID_CHUNK = 100;
+
+function chunks<T>(list: readonly T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += ID_CHUNK) out.push(list.slice(i, i + ID_CHUNK));
+  return out;
+}
+
 /** Balances of posted invoices: all of them, those of some ids, of one client, or open ones. */
 export async function loadInvoiceBalances(
   supabase: Client,
@@ -128,6 +141,15 @@ export async function loadInvoiceBalances(
   options: { today: string; invoiceIds?: readonly string[]; clientId?: string; openOnly?: boolean },
 ): Promise<InvoiceBalance[]> {
   if (options.invoiceIds && options.invoiceIds.length === 0) return [];
+  // Long id lists go in chunks, so the query string stays short (money review L10).
+  if (options.invoiceIds && options.invoiceIds.length > ID_CHUNK) {
+    const parts = await Promise.all(
+      chunks(options.invoiceIds).map((invoiceIds) =>
+        loadInvoiceBalances(supabase, organisationId, { ...options, invoiceIds }),
+      ),
+    );
+    return parts.flat().sort((a, b) => a.numberValue - b.numberValue);
+  }
   let query = supabase
     .from("invoice_balances")
     .select(BALANCE_COLUMNS)
@@ -241,13 +263,14 @@ function lineOf(raw: unknown): CreditLineView {
 export async function loadWaitingCredits(
   supabase: Client,
   organisationId: string,
+  options: { includeSuspected?: boolean } = {},
 ): Promise<CreditLineView[]> {
   const { data, error } = await supabase
     .from("bank_statement_lines")
     .select(LINE_COLUMNS)
     .eq("organisation_id", organisationId)
     .eq("direction", "credit")
-    .eq("status", "new")
+    .in("status", options.includeSuspected ? ["new", "suspected_duplicate"] : ["new"])
     .order("value_date", { ascending: true })
     .order("position", { ascending: true })
     .limit(2000);
@@ -428,6 +451,14 @@ export async function loadPayments(
   options: { clientId?: string; paymentIds?: readonly string[]; limit?: number } = {},
 ): Promise<PaymentView[]> {
   if (options.paymentIds && options.paymentIds.length === 0) return [];
+  if (options.paymentIds && options.paymentIds.length > ID_CHUNK) {
+    const parts = await Promise.all(
+      chunks(options.paymentIds).map((paymentIds) =>
+        loadPayments(supabase, organisationId, { ...options, paymentIds }),
+      ),
+    );
+    return parts.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
   let query = supabase
     .from("payments")
     .select(

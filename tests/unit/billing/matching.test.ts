@@ -177,7 +177,8 @@ describe("rules that keep auto-confirmation safe", () => {
       CLIENTS,
     );
     expect(two.level).toBe("high");
-    expect(two.reason).toContain("INV-0499");
+    expect(two.reason).toContain("1 other invoice number with nothing outstanding");
+    expect(two.reason).not.toContain("499");
   });
 
   it("demotes an exact match when another waiting credit names the same invoice", () => {
@@ -201,7 +202,9 @@ describe("rules that keep auto-confirmation safe", () => {
       CLIENTS,
     );
     expect(p.level).toBe("none");
-    expect(p.reason).toContain("INV-0412, which has nothing outstanding");
+    expect(p.reason).toBe(
+      "The narration names an invoice number with nothing outstanding. Allocate it or keep it as credit.",
+    );
   });
 });
 

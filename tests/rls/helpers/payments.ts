@@ -44,8 +44,19 @@ export async function seedPostedGoldenInvoices(
            client_withholds_vat, subtotal_kobo, vatable_kobo, vat_kobo, total_kobo,
            expected_wht_kobo, expected_vat_withheld_kobo, inputs_sha256, created_by)
          values ($1, $2, $3, $4, '2026-10-01', '2026-10-31', private.org_today($2), 'standard',
-           750, 'expected', false, $5, $5, $6, $5 + $6, $7, 0, $8, $9)`,
-        [id, orgId, s.clientId, s.contractId, g.subtotal, g.vat, g.wht, "c".repeat(64), ownerId],
+           750, 'expected', false, $5::bigint, $5::bigint, $6::bigint, $5::bigint + $6::bigint,
+           $7::bigint, 0, $8, $9)`,
+        [
+          id,
+          orgId,
+          s.clientId,
+          s.contractId,
+          g.subtotal.toString(),
+          g.vat.toString(),
+          g.wht.toString(),
+          "c".repeat(64),
+          ownerId,
+        ],
       );
       await db.query(
         `update public.invoices

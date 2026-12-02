@@ -239,18 +239,22 @@ export function scoreCredit(
       const inv = byNumber.get(n);
       return inv ? [inv] : [];
     });
-    const unknown = numbers.filter((n) => !byNumber.has(n)).map(formatInvoiceNumber);
+    // Numbers that aren't an open invoice are counted, never repeated: they were typed by the
+    // payer and may be part of an account number (security review M2).
+    const unknown = numbers.filter((n) => !byNumber.has(n)).length;
+    const otherNumbers = (n: number) =>
+      n === 1 ? "1 other invoice number" : `${n} other invoice numbers`;
     if (named.length === 0) {
       return none(
-        `The narration names ${listNumbers(unknown)}, which ${unknown.length === 1 ? "has" : "have"} nothing outstanding. Allocate it or keep it as credit.`,
+        `The narration names ${unknown === 1 ? "an invoice number" : `${unknown} invoice numbers`} with nothing outstanding. Allocate it or keep it as credit.`,
       );
     }
     const clientId = named.every((i) => i.clientId === named[0]!.clientId)
       ? named[0]!.clientId
       : null;
     const alsoUnknown =
-      unknown.length > 0
-        ? ` The narration also names ${listNumbers(unknown)}, which ${unknown.length === 1 ? "has" : "have"} nothing outstanding.`
+      unknown > 0
+        ? ` The narration also names ${otherNumbers(unknown)} with nothing outstanding.`
         : "";
 
     if (named.length === 1) {
@@ -315,7 +319,8 @@ export function scoreCredit(
     }
 
     // Several invoices in one transfer: their balances, or all net of WHT (and VAT), add up.
-    if (clientId !== null) {
+    // At most 5 invoices are filled in for Accept (the Change form's rows; money review L6).
+    if (clientId !== null && named.length <= 5) {
       for (const pattern of ["full", "less_wht", "less_wht_and_vat"] as const) {
         const picks = named.map((inv) => {
           const receipts = expectedReceipts(inv);

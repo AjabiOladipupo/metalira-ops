@@ -88,18 +88,16 @@ async function refusedCode(run: () => Promise<unknown>): Promise<string | undefi
   }
 }
 
+/** An invoice's balance as Finance reads it (invoice_balances is per signed-in reader). */
 async function balance(invoiceId: string) {
-  const { rows } = await db.query<{
-    paid: string;
-    wht: string;
-    outstanding: string;
-  }>(
-    `select paid_kobo::text as paid, wht_recorded_kobo::text as wht,
-       outstanding_kobo::text as outstanding
-     from public.invoice_balances where invoice_id = $1`,
-    [invoiceId],
-  );
-  return rows[0]!;
+  const { data, error } = await finance.client
+    .from("invoice_balances")
+    .select("paid_kobo::text, wht_recorded_kobo::text, outstanding_kobo::text")
+    .eq("organisation_id", owner.orgId)
+    .eq("invoice_id", invoiceId)
+    .single();
+  if (error) throw new Error(`balance: ${error.message}`);
+  return { paid: data.paid_kobo, wht: data.wht_recorded_kobo, outstanding: data.outstanding_kobo };
 }
 
 async function lineByNarration(narration: string, importOf = importId) {
@@ -472,6 +470,23 @@ describe("roles and the server's steps", () => {
       .select("id")
       .eq("organisation_id", owner.orgId);
     expect(opsPayments.data).toEqual([]);
+    // Ops managers read balances, never the allocation rows (security review M1); proposals
+    // describe statement lines, so admin doesn't read them (security review M2).
+    const opsAllocations = await ops.client
+      .from("payment_allocations")
+      .select("id")
+      .eq("organisation_id", owner.orgId);
+    expect(opsAllocations.data).toEqual([]);
+    const adminProposals = await adminUser.client
+      .from("match_proposals")
+      .select("id")
+      .eq("organisation_id", owner.orgId);
+    expect(adminProposals.data).toEqual([]);
+    const financeProposals = await finance.client
+      .from("match_proposals")
+      .select("id")
+      .eq("organisation_id", owner.orgId);
+    expect((financeProposals.data ?? []).length).toBeGreaterThan(0);
     for (const user of [hr, lineManager, other]) {
       for (const table of [
         "payments",
@@ -540,6 +555,126 @@ describe("roles and the server's steps", () => {
   });
 });
 
+describe("review follow-ups", () => {
+  it("never auto-confirms an amount two open invoices share, or a list after a plain space", async () => {
+    // INV-0412 owes ₦632,312.50 again (its automatic allocation was reversed, ₦10,000 of credit
+    // applied); a second open invoice with the same balance would make the amount ambiguous, and
+    // "INV 0412 0413" names two invoices.
+    const { importId: imp, result } = await importAndMatch(
+      statementCsv([{ narration: "COASTLINE INV 0412 0413", creditKobo: 63_231_250n }]),
+    );
+    expect(result.confirmed).toBe(0);
+    const line = await lineByNarration("COASTLINE INV 0412 0413", imp);
+    expect(line.status).toBe("new");
+    expect((await latestProposal(line.id))?.level).not.toBe("exact");
+  });
+
+  it("refuses WHT above 10% of the amount before VAT, whatever was expected", async () => {
+    const { importId: imp } = await importAndMatch(
+      statementCsv([{ narration: "COASTLINE PART PAYMENT", creditKobo: 1_000_000n }]),
+    );
+    const line = await lineByNarration("COASTLINE PART PAYMENT", imp);
+    // INV-0412's subtotal is ₦597,500: at most ₦59,750 of WHT.
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(finance, "finance"), confirmPaymentSpec, {
+          lineId: line.id,
+          invoice1: inv["412"],
+          amount1: "10,000",
+          wht1: "59,750.01",
+        }),
+      ),
+    ).toBe("MLMAD");
+  });
+
+  it("reverses applied credit back to the client once, and refuses a second reversal", async () => {
+    const { rows } = await db.query<{ id: string }>(
+      `select id::text from public.payment_allocations
+       where invoice_id = $1 and source = 'credit' and entry = 'allocation'`,
+      [inv["412"]],
+    );
+    const allocationId = rows[0]!.id;
+    const before = await balance(inv["412"]);
+    await runMutation(ctxOf(finance, "finance"), reverseAllocationSpec, {
+      allocationId,
+      reason: "Applied to the wrong invoice",
+    });
+    const after = await balance(inv["412"]);
+    expect(BigInt(after.outstanding) - BigInt(before.outstanding)).toBe(1_000_000n);
+    const credit = await db.query<{ s: string }>(
+      `select sum(amount_kobo)::text as s from public.client_credit_entries
+       where organisation_id = $1 and client_id = $2`,
+      [owner.orgId, seed.coastline.clientId],
+    );
+    expect(credit.rows[0]!.s).toBe("1000000");
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(finance, "finance"), reverseAllocationSpec, {
+          allocationId,
+          reason: "Again",
+        }),
+      ),
+    ).toBe("MLMAC");
+  });
+
+  it("keeps another company out of this company's payments, lines and invoices", async () => {
+    const line = await lineByNarration("POS SETTLEMENT 0031");
+    const { rows } = await db.query<{ id: string }>(
+      `select id::text from public.payment_allocations
+       where organisation_id = $1 and entry = 'allocation' limit 1`,
+      [owner.orgId],
+    );
+    const allocationId = rows[0]!.id;
+    // With this company's id: the other owner holds no role here.
+    for (const call of [
+      other.client.rpc("keep_as_credit", {
+        p_organisation_id: owner.orgId,
+        p_line_id: line.id,
+        p_client_id: seed.marina.clientId,
+        p_reason: "Not mine",
+      }),
+      other.client.rpc("reverse_allocation", {
+        p_organisation_id: owner.orgId,
+        p_allocation_id: allocationId,
+        p_reason: "Not mine",
+      }),
+      other.client.rpc("apply_client_credit", {
+        p_organisation_id: owner.orgId,
+        p_client_id: seed.coastline.clientId,
+        p_invoice_id: inv["412"],
+        p_amount_kobo: "1",
+      }),
+    ]) {
+      expect((await call).error?.code).toBe("42501");
+    }
+    // With their own company's id but this company's rows: nothing is found.
+    const keep = await other.client.rpc("keep_as_credit", {
+      p_organisation_id: other.orgId,
+      p_line_id: line.id,
+      p_client_id: seed.marina.clientId,
+      p_reason: "Not mine",
+    });
+    expect(keep.error?.code).toBe("P0002");
+    const confirm = await other.client.rpc("confirm_payment", {
+      p_organisation_id: other.orgId,
+      p_line_id: line.id,
+      p_client_id: null as unknown as string,
+      p_allocations: [
+        { invoice_id: inv["412"], amount_kobo: "1", wht_kobo: "0", vat_withheld_kobo: "0" },
+      ],
+      p_credit_kept_kobo: "0",
+    });
+    expect(confirm.error?.code).toBe("P0002");
+    const reverse = await other.client.rpc("reverse_allocation", {
+      p_organisation_id: other.orgId,
+      p_allocation_id: allocationId,
+      p_reason: "Not mine",
+    });
+    expect(reverse.error?.code).toBe("P0002");
+    expect((await lineByNarration("POS SETTLEMENT 0031")).status).toBe("new");
+  });
+});
+
 describe("the SQL twin of the invoice number finder", () => {
   it.each([
     "TRF/COASTLINE LOGISTICS NIG LTD/INV-0412",
@@ -558,6 +693,13 @@ describe("the SQL twin of the invoice number finder", () => {
     "inv/0412",
     "INV.0412_OCT",
     "INV-1234567890",
+    "INV 0412 0413",
+    "INV 0412 2026",
+    `INV-0412,${String.fromCharCode(0xa0)}0413`,
+    `INV${String.fromCharCode(0xa0)}0413 INV-0412`,
+    `INV-0412${String.fromCharCode(0xff0c)}0413`,
+    `INV${String.fromCharCode(0x202f)}0412`,
+    `INV${String.fromCharCode(0xff10, 0xff14, 0xff11, 0xff12)}`,
     "",
   ])("%s", async (narration) => {
     const { rows } = await db.query<{ n: string[] }>(
