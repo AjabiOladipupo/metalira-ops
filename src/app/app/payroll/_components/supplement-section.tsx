@@ -77,7 +77,7 @@ export async function SupplementSection({
     detail.items
       .filter(
         (i) =>
-          (i.status === "pending" || i.status === "matched") &&
+          i.status === "pending" &&
           detail.files.some((f) => f.id === i.supplementId && f.status === "confirmed"),
       )
       .map((i) => i.payslipId),

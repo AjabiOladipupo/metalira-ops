@@ -27,9 +27,6 @@ import {
   PAYOUT_MATCHERS,
   confirmPayoutMatchSpec,
   markPaidOutsideSpec,
-  previewConfirmPayoutMatch,
-  previewMarkPaidOutside,
-  previewReversePayoutMatch,
   reversePayoutMatchSpec,
 } from "@/server/business/collections/payout-matches";
 import { listClients, loadClientsSummary } from "@/server/business/clients-data";
@@ -172,7 +169,12 @@ import {
   setRemindersSpec,
 } from "@/server/business/invoicing/billing-settings";
 import { loadBillingSettingsSummary } from "@/server/business/invoicing/billing-settings-data";
-import { previewAddVatVersion } from "./billing-previews";
+import {
+  previewAddVatVersion,
+  previewConfirmPayoutMatchCapability,
+  previewMarkPaidOutsideCapability,
+  previewReversePayoutMatchCapability,
+} from "./billing-previews";
 import { holidayYearSchema } from "@/server/people/leave-setup-schemas";
 import { loadBalances, loadLeaveRequests, loadLeaveSummary } from "@/server/people/leave-data";
 import {
@@ -1537,7 +1539,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(confirmPayoutMatchSpec),
     changes: "many",
     action: at("business/collections/payout-match-actions", "confirmPayoutMatchAction"),
-    preview: (ctx) => previewConfirmPayoutMatch(ctx, ctx.data),
+    preview: previewConfirmPayoutMatchCapability,
     agent: false,
     agentNote: PAYOUT_MATCH_NOTE,
   },
@@ -1550,7 +1552,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(reversePayoutMatchSpec),
     changes: "many",
     action: at("business/collections/payout-match-actions", "reversePayoutMatchAction"),
-    preview: (ctx) => previewReversePayoutMatch(ctx, ctx.data),
+    preview: previewReversePayoutMatchCapability,
     agent: false,
     agentNote: PAYOUT_MATCH_NOTE,
   },
@@ -1563,7 +1565,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(markPaidOutsideSpec),
     changes: "many",
     action: at("business/collections/payout-match-actions", "markPaidOutsideAction"),
-    preview: (ctx) => previewMarkPaidOutside(ctx, ctx.data),
+    preview: previewMarkPaidOutsideCapability,
     agent: false,
     agentNote: PAYOUT_MATCH_NOTE,
   },
