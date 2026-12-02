@@ -34,10 +34,11 @@ import { loadTeamMembers, type TeamMember } from "./team";
  * My team (slice 4.7, /app/team): everything a line manager's page shows, read with their own
  * client. Reportee details only through public.my_reportees (never public.workers); shifts and
  * open shifts through public.team_shifts and public.team_open_shifts; today from the live board
- * (public.attendance_board, reportees only); hours from timesheet lines (RLS: reportees); leave
- * from public.leave_request_list and public.leave_balances; queries through RLS. Every read the
- * database refuses (42501 for any role but line_manager) comes back empty, so an owner or admin
- * opening My team simply sees no one.
+ * (public.attendance_board); hours from timesheet lines; leave from public.leave_request_list and
+ * public.leave_balances; queries through RLS. Slice U.5: any manager role named as someone's line
+ * manager has reportees, and roles that read the whole company (owner, admin, hr, ops_manager)
+ * get every row from those reads, so each one is narrowed here to the reportees from
+ * public.my_reportees. A manager with no reportees sees no one.
  */
 
 type Client = SupabaseClient<Database>;
@@ -173,7 +174,14 @@ export async function loadTeamBoard(
   supabase: Client,
   organisationId: string,
   now: Date = new Date(),
-  { refresh = true }: { refresh?: boolean } = {},
+  {
+    refresh = true,
+    userId,
+  }: {
+    refresh?: boolean;
+    /** The signed-in user: their own raised queries stay on the Queries tab (as RLS allows). */
+    userId?: string;
+  } = {},
 ): Promise<TeamBoard> {
   const settings = await loadTimesheetSettings(supabase, organisationId);
   const timeZone = settings.timeZone;
@@ -185,10 +193,15 @@ export async function loadTeamBoard(
   const members = (await loadTeamMembers(supabase, organisationId)).filter(
     (m) => m.status === "active",
   );
-  // Fresh hours for the week and the period, so nobody waits for the 04:00 cron (4.2). The
-  // database narrows a line manager's refresh to their reportees.
+  const memberIds = members.map((m) => m.id);
+  // Fresh hours for the week and the period, so nobody waits for the 04:00 cron (4.2): the
+  // reportees only (an owner's or HR's refresh would otherwise cover the whole company).
   if (refresh && members.length > 0) {
-    await orEmpty("refresh", refreshTimesheetRange(supabase, organisationId, linesFrom, today), null);
+    await orEmpty(
+      "refresh",
+      refreshTimesheetRange(supabase, organisationId, linesFrom, today, memberIds),
+      null,
+    );
   }
 
   const year = Number(today.slice(0, 4));
@@ -205,7 +218,11 @@ export async function loadTeamBoard(
         loadOpenShifts(supabase, organisationId, today, addDays(today, OPEN_SHIFT_DAYS - 1)),
         [],
       ),
-      orEmpty("lines", loadTimesheetLines(supabase, organisationId, linesFrom, today), []),
+      orEmpty(
+        "lines",
+        loadTimesheetLines(supabase, organisationId, linesFrom, today, undefined, memberIds),
+        [],
+      ),
       orEmpty(
         "leave",
         loadLeaveRequests(supabase, organisationId, {
@@ -223,7 +240,7 @@ export async function loadTeamBoard(
         [],
       ),
       members.length > 0
-        ? orEmpty("balances", loadBalances(supabase, organisationId, year), [])
+        ? orEmpty("balances", loadBalances(supabase, organisationId, year, memberIds), [])
         : Promise.resolve([]),
       orEmpty(
         "annual",
@@ -238,11 +255,15 @@ export async function loadTeamBoard(
         ).then((r) => r[0]?.id ?? null),
         null,
       ),
-      orEmpty("queries", loadTeamQueries(supabase, organisationId), []),
+      orEmpty(
+        "queries",
+        loadTeamQueries(supabase, organisationId, 100, { workerIds: memberIds, raisedBy: userId }),
+        [],
+      ),
       orEmpty("leave_opens", loadLeaveOpens(supabase, organisationId), new Map()),
     ]);
 
-  const ids = new Set(members.map((m) => m.id));
+  const ids = new Set(memberIds);
   const boardRows = new Map<string, TodayBoardRow>();
   for (const r of board?.rows ?? []) {
     if (!ids.has(r.workerId)) continue;
@@ -258,7 +279,8 @@ export async function loadTeamBoard(
     }
   }
   const onLeaveIds = new Set(onLeave.map((r) => r.workerId));
-  const weekMinutes = minutesByWorker(lines.filter((l) => l.workDate >= weekStart));
+  const teamLines = lines.filter((l) => ids.has(l.workerId));
+  const weekMinutes = minutesByWorker(teamLines.filter((l) => l.workDate >= weekStart));
   const available = new Map<string, number>();
   for (const b of balances) available.set(balanceKey(b.workerId, b.leaveTypeId), b.available);
 
@@ -282,16 +304,19 @@ export async function loadTeamBoard(
   });
 
   const teamLeave = leave.filter((r) => ids.has(r.workerId));
-  const teamQueries = queries;
+  // The reportees' queries, and ones the caller raised (a line manager keeps those after the
+  // worker moves to another manager, as RLS allows).
+  const teamQueries = queries.filter(
+    (q) => ids.has(q.workerId) || (userId !== undefined && q.raisedBy === userId),
+  );
   const summary = summariseMyTeam({
     today: rows.map((r) => r.today.kind),
     minutesThisWeek: [...weekMinutes.values()].reduce((a, b) => a + b, 0),
     leaveToDecide: teamLeave.filter((r) => r.status === "pending_line_manager" && r.canDecideStep1)
       .length,
-    timesheetDaysOpen: lines.filter(
+    timesheetDaysOpen: teamLines.filter(
       (l) =>
         l.workDate >= period.start &&
-        ids.has(l.workerId) &&
         (l.status === "pending" || l.status === "disputed"),
     ).length,
     openQueries: teamQueries.filter((q) => isQueryOpen(q.status)).length,
