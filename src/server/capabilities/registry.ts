@@ -11,6 +11,17 @@ import {
   withdrawCompanyBankSpec,
 } from "@/server/billing/company-bank";
 import { lookupBankAccountSchema } from "@/server/billing/schemas";
+import { loadStatementSummary } from "@/server/business/collections/statements-data";
+import {
+  STATEMENT_EDITORS,
+  STATEMENT_SUMMARY_READERS,
+  ignoreLineSpec,
+  importStatementSpec,
+  previewStatementSchema,
+  resolveDuplicateSpec,
+  startStatementUploadSpec,
+  statementFileSchema,
+} from "@/server/business/collections/statements";
 import { listClients, loadClientsSummary } from "@/server/business/clients-data";
 import {
   CLIENT_READERS,
@@ -57,6 +68,13 @@ import {
   loadHeadcountSummary,
 } from "@/server/business/headcount-data";
 import { contractIdSchema } from "@/server/business/headcount-schemas";
+import { cancelJobSpec, recordJobSpec } from "@/server/business/invoicing/jobs";
+import {
+  loadUnbilledQueue,
+  summariseQueue,
+  UNBILLED_READERS,
+} from "@/server/business/invoicing/unbilled";
+import { defaultUpTo } from "@/lib/billing/unbilled";
 import { activateContractSpec, endContractSpec } from "@/server/business/activation";
 import {
   loadPosts,
@@ -448,6 +466,9 @@ const NO_PAYROLL =
 const TAX_RECORDS_NOTE =
   "Opening balances, reliefs and their proofs change what PAYE withholds: a person enters and verifies them with the documents in hand (docs/PHASE_5.md decision 8).";
 
+const STATEMENT_NOTE =
+  "Statement files and lines carry payers' and workers' names and account details: the owner or Finance imports and decides them on the screen; Lira reads counts only (docs/PHASE_6.md decision 29).";
+
 const REMITTANCE_NOTE =
   "Recording a statutory remittance is a person's step with the bank's receipt in hand; Lira never records payments or moves money (docs/LIRA.md).";
 
@@ -510,6 +531,15 @@ const rosterSummaryInput = z.object({ weekStart: z.iso.date("Choose a week").opt
 const rosterSuggestionsInput = z.object({
   postId: z.uuid("Choose a post"),
   date: z.iso.date("Choose a day"),
+});
+
+const RECORD_JOB =
+  "Recording or cancelling a job adds or takes away billable work (kind money): kept to people, who saw the job done.";
+
+/** The unbilled read: up to a day (the latest month end when left out) and some clients. */
+const unbilledInput = z.object({
+  upTo: z.iso.date("Choose a day").optional(),
+  clientIds: z.array(z.uuid()).max(50).optional(),
 });
 
 /** Posts, roster requirements and required shifts are read by every manager role (slice 2.7). */
@@ -1376,6 +1406,97 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("billing/company-bank-actions", "lookupCompanyBankAccountAction"),
     agent: false,
     agentNote: LOOKUP,
+  },
+
+  // -------------------------------------------------------------------------
+  // Bank statement import (business/collections/statement-actions.ts, slice 6.4)
+  // -------------------------------------------------------------------------
+  {
+    name: "statements.summary",
+    description:
+      "Counts statement imports, lines not yet matched, suspected duplicates waiting and lines ignored.",
+    kind: "read",
+    audience: "manager",
+    roles: STATEMENT_SUMMARY_READERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }) => loadStatementSummary(supabase, organisationId),
+    agent: true,
+  },
+  {
+    name: "statements.start_upload",
+    description:
+      "Prepares the upload of a bank statement file to the private statement store for one account.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startStatementUploadSpec),
+    changes: "none",
+    action: at("business/collections/statement-actions", "startStatementUploadAction"),
+    agent: false,
+    agentNote: STATEMENT_NOTE,
+  },
+  {
+    name: "statements.read_file",
+    description:
+      "Reads an uploaded statement's first rows and suggests which column holds each value.",
+    kind: "read",
+    audience: "manager",
+    roles: STATEMENT_EDITORS,
+    input: statementFileSchema,
+    changes: "none",
+    action: at("business/collections/statement-actions", "readStatementAction"),
+    agent: false,
+    agentNote: STATEMENT_NOTE,
+  },
+  {
+    name: "statements.preview_import",
+    description:
+      "Works out what importing a statement will do: totals, repeats, suspected duplicates and refused rows.",
+    kind: "read",
+    audience: "manager",
+    roles: STATEMENT_EDITORS,
+    input: previewStatementSchema,
+    changes: "none",
+    action: at("business/collections/statement-actions", "previewStatementAction"),
+    agent: false,
+    agentNote: STATEMENT_NOTE,
+  },
+  {
+    name: "statements.import",
+    description:
+      "Imports a bank statement's lines into one company account, once per file, skipping lines already imported.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(importStatementSpec),
+    changes: "many",
+    action: at("business/collections/statement-actions", "importStatementAction"),
+    agent: false,
+    agentNote: `${STATEMENT_NOTE} The confirm step is statements.preview_import.`,
+  },
+  {
+    name: "statements.resolve_duplicate",
+    description:
+      "Keeps a suspected duplicate statement line as its own line, or ignores it as an earlier line again, with a reason.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(resolveDuplicateSpec),
+    changes: "one",
+    action: at("business/collections/statement-actions", "resolveDuplicateAction"),
+    agent: false,
+    agentNote: STATEMENT_NOTE,
+  },
+  {
+    name: "statements.ignore_line",
+    description:
+      "Ignores a statement line that isn't a client payment or a payout, such as a loan, with a reason.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(ignoreLineSpec),
+    changes: "one",
+    action: at("business/collections/statement-actions", "ignoreStatementLineAction"),
+    agent: false,
+    agentNote: STATEMENT_NOTE,
   },
 
   // -------------------------------------------------------------------------
@@ -2402,6 +2523,55 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("business/contract-document-actions", "removeContractDocumentAction"),
     preview: previewRemoveContractDocument,
     agent: true,
+  },
+
+  // -------------------------------------------------------------------------
+  // Unbilled work and recorded jobs (business/invoicing, slice 6.1)
+  // -------------------------------------------------------------------------
+  {
+    name: "unbilled.summary",
+    description:
+      "Totals the work not yet billed up to a day by client, with invoices to create and held-out units.",
+    kind: "read",
+    audience: "manager",
+    roles: UNBILLED_READERS,
+    input: unbilledInput,
+    changes: "none",
+    action: null,
+    read: async ({ supabase, organisationId }, input) => {
+      const { upTo, clientIds } = unbilledInput.parse(input ?? {});
+      const today = await organisationToday(supabase, organisationId);
+      const queue = await loadUnbilledQueue(supabase, organisationId, {
+        upTo: upTo && upTo <= today ? upTo : defaultUpTo(today),
+        billToToday: false,
+        ...(clientIds ? { clientIds } : {}),
+      });
+      return summariseQueue(queue);
+    },
+    agent: true,
+  },
+  {
+    name: "jobs.record",
+    description:
+      "Records a completed job on a live per job contract: day, site, job rate, quantity and description.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(recordJobSpec),
+    changes: "one",
+    action: at("business/invoicing/job-actions", "recordJobAction"),
+    agent: false,
+    agentNote: RECORD_JOB,
+  },
+  {
+    name: "jobs.cancel",
+    description: "Cancels a recorded job that is not on an invoice, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(cancelJobSpec),
+    changes: "one",
+    action: at("business/invoicing/job-actions", "cancelJobAction"),
+    agent: false,
+    agentNote: RECORD_JOB,
   },
 
   // -------------------------------------------------------------------------

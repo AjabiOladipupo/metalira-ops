@@ -10,7 +10,14 @@ A manager at a 50 to 500-person service company gets an answer or a ready-to-con
 
 0. **Groundwork (now, every slice).** A capability registry (`src/server/capabilities/registry.ts`) names every action with its schema, roles, kind and whether the agent may ever offer it. Summary reads give compact, masked answers. Multi-row and money writes have preview functions. `audit_log.channel` records where each change came from. Each area has test questions in `fixtures/lira/<area>.md`.
 1. **Read-only answers.** Lira answers questions from the registry's `read` capabilities and summary reads ("how many clients need details?"), with links to the screen that shows the full answer. No writes.
+   Stage 1 is planned in docs/LIRA_STAGE_1.md (1 Dec 2026).
 2. **Confirmed writes.** Lira proposes a write as a confirmation card (from the capability's preview); nothing changes until the person presses Confirm, which calls the same Server Action the screen uses. Only capabilities marked `agent: true`.
+
+   **Owner's approved decisions for stage 2 (1 Dec 2026).** These widen what Lira may offer as cards. The registry flags are flipped in stage 2's own slices, not before; until then they stay as they are.
+   1. **CSV onboarding.** The file is uploaded to Metalira's server, never sent to the model. Lira calls the same import check the People import screen uses, and the model sees only counts and errors (row numbers and the plain-English problem, no personal data). Committing the import is a confirmation card. Bank-detail changes in an import still need the second approver (rule 10). `imports.check`, `imports.apply_fix` and `imports.commit` become `agent: true` in stage 2.
+   2. **Mapping and bulk people actions.** `people.save_mapping`, `people.bulk_map`, `people.bulk_set_line_manager` and `people.bulk_set_department`, each confirmed from its preview.
+   3. **Roster.** `roster.copy_last_week` and `roster.publish`, with the preview showing who is notified by inbox and email.
+   4. **Invoice drafts and refresh from unbilled work** (Phase 6). Lira may draft an invoice and refresh a draft from unbilled work, each as a card. Posting, sending, credit notes and statement imports stay off (`agent: false`).
 3. **Routines.** Lira suggests recurring checks ("every Monday, list sites with open posts") and drafts end-of-week summaries. Still one confirmation per write.
 
 ## Safety rules
