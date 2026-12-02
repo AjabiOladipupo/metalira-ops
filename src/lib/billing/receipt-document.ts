@@ -104,7 +104,9 @@ export function receiptLineSentence(l: ReceiptDocumentLine): string {
 }
 
 /** What the receipt paid, in one line: each invoice, then credit kept. */
-export function receiptForLine(doc: Pick<ReceiptDocumentInput, "lines" | "creditKeptKobo">): string {
+export function receiptForLine(
+  doc: Pick<ReceiptDocumentInput, "lines" | "creditKeptKobo">,
+): string {
   const parts = doc.lines.map(receiptLineSentence);
   if (doc.creditKeptKobo > 0n) {
     parts.push(

@@ -13,7 +13,13 @@ import {
  * (preview the recipients, then send). Owner or Finance; the server checks the role again.
  */
 
-export function DownloadReceiptButton({ receiptId, number }: { receiptId: string; number: string }) {
+export function DownloadReceiptButton({
+  receiptId,
+  number,
+}: {
+  receiptId: string;
+  number: string;
+}) {
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   return (

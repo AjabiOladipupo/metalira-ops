@@ -73,8 +73,8 @@ export function ReceiptEmail(props: ReceiptEmailProps) {
         Receipt {props.number} for {props.amount}
       </EmailHeading>
       <EmailText>
-        {props.clientName ? `Dear ${props.clientName}, t` : "T"}hank you for your payment.{" "}
-        {company} has received it. The receipt is attached to this email.
+        {props.clientName ? `Dear ${props.clientName}, t` : "T"}hank you for your payment. {company}{" "}
+        has received it. The receipt is attached to this email.
       </EmailText>
       <Section style={box}>
         <Text style={label}>Amount received</Text>
@@ -86,7 +86,9 @@ export function ReceiptEmail(props: ReceiptEmailProps) {
         <Text style={label}>Method</Text>
         <Text style={{ ...value, margin: 0 }}>{props.method}</Text>
       </Section>
-      <EmailText muted>Questions about this receipt go to {company}: reply to this email.</EmailText>
+      <EmailText muted>
+        Questions about this receipt go to {company}: reply to this email.
+      </EmailText>
     </EmailLayout>
   );
 }

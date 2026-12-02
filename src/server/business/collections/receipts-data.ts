@@ -15,12 +15,7 @@ import type { Database } from "@/types/db";
 type Client = SupabaseClient<Database>;
 
 export type ReceiptEmailState =
-  | "sent"
-  | "pending"
-  | "refused_cap"
-  | "failed"
-  | "not_configured"
-  | "not_sent";
+  "sent" | "pending" | "refused_cap" | "failed" | "not_configured" | "not_sent";
 
 export interface ReceiptView {
   id: string;

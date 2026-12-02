@@ -59,10 +59,7 @@ export async function GET(request: Request) {
   try {
     clientReceiptsDelivered = (await retryReceipts()).delivered;
   } catch (error) {
-    console.error(
-      "receipt.retry_failed:",
-      error instanceof Error ? error.name : "unknown error",
-    );
+    console.error("receipt.retry_failed:", error instanceof Error ? error.name : "unknown error");
   }
   return Response.json({
     ...result,

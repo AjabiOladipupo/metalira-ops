@@ -262,7 +262,12 @@ describe("Phase 6 done when", () => {
       [owner.orgId, inv["412"]],
     );
     expect(sends).toHaveLength(1);
-    expect(sends[0]).toMatchObject({ kind: "receipt", sent_by: null, receipt: id, first_invoice: true });
+    expect(sends[0]).toMatchObject({
+      kind: "receipt",
+      sent_by: null,
+      receipt: id,
+      first_invoice: true,
+    });
     expect(["sent", "not_configured"]).toContain(sends[0]!.status);
     // The server never sends the same receipt twice.
     const { issueReceiptDocuments } = await import("@/server/business/collections/receipts");

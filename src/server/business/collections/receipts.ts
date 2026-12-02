@@ -29,7 +29,10 @@ import {
   loadRecipients,
   type SendRecipients,
 } from "@/server/business/invoicing/invoice-sends";
-import { INVOICES_BUCKET, INVOICE_URL_SECONDS } from "@/server/business/invoicing/invoice-documents";
+import {
+  INVOICES_BUCKET,
+  INVOICE_URL_SECONDS,
+} from "@/server/business/invoicing/invoice-documents";
 import { loadLogoPng } from "@/server/pdf/logo";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
@@ -509,7 +512,10 @@ export async function issueReceiptDocuments(
   paymentIds: readonly string[],
 ): Promise<void> {
   try {
-    const ids = z.array(z.uuid()).max(5000).parse([...new Set(paymentIds)]);
+    const ids = z
+      .array(z.uuid())
+      .max(5000)
+      .parse([...new Set(paymentIds)]);
     if (ids.length === 0) return;
     z.uuid().parse(organisationId);
     const admin = createAdminSupabase({ channel: "system" });

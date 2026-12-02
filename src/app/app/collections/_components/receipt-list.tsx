@@ -30,9 +30,7 @@ export function ReceiptList({
             <span className="font-medium" data-testid="receipt-status">
               {receiptStatusText(r)}
             </span>
-            {showAmount ? (
-              <span className="tabular-nums">{formatNaira(r.amountKobo)}</span>
-            ) : null}
+            {showAmount ? <span className="tabular-nums">{formatNaira(r.amountKobo)}</span> : null}
           </div>
           <span className="text-xs text-fg-muted">
             Issued {formatDateTime(r.issuedAt)}

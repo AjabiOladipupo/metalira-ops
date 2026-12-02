@@ -53,9 +53,7 @@ describe("receiptDocumentView", () => {
     expect(v.forLine).toBe("For INV-0412, paid in full");
     expect(v.method).toBe("Bank transfer to GTBank ••••4410");
     expect(v.supplierIds).toBe("RC 1234567 · TIN 12345678-0001");
-    expect(v.rows).toEqual([
-      { label: "INV-0412", value: "₦642,312.50", notes: ["Paid in full"] },
-    ]);
+    expect(v.rows).toEqual([{ label: "INV-0412", value: "₦642,312.50", notes: ["Paid in full"] }]);
     expect(v.creditLine).toBeNull();
     expect(v.unallocatedLine).toBeNull();
   });

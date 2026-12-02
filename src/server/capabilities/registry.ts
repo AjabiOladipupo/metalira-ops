@@ -1715,16 +1715,14 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "receipts.pdf",
-    description:
-      "Opens a receipt's PDF through a 60-second link (owner, Finance) and records it.",
+    description: "Opens a receipt's PDF through a 60-second link (owner, Finance) and records it.",
     kind: "read",
     audience: "manager",
     ...fromSpec(downloadReceiptPdfSpec),
     changes: "none",
     action: at("business/collections/receipt-actions", "downloadReceiptPdfAction"),
     agent: false,
-    agentNote:
-      "The PDF names the client and what it paid; a person downloads it, never Lira.",
+    agentNote: "The PDF names the client and what it paid; a person downloads it, never Lira.",
   },
 
   // -------------------------------------------------------------------------
