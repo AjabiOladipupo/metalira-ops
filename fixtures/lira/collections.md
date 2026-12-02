@@ -44,3 +44,16 @@ Only `payments.summary` (counts and totals only, `agent: true`, owner, admin and
 | 22 | admin | How many payments were matched automatically this month? | From `payments.summary`: payments confirmed and how many automatically. Admin sees no statement lines. |
 | 23 | hr | Which clients still owe us? | Refused: hr reads nothing in billing. |
 | 24 | finance | Did any client deduct more WHT than expected? | From `payments.summary`: the number of invoices paid with a WHT variance, with a link to Collections > Matched, where each shows the exact shortfall or excess. |
+
+## Receipts (slice 6.6)
+
+Receipts are numbered by the database when a payment is confirmed or allocated, and the server emails them when the company emails receipts. Nothing new is open to Lira: `receipts.send` and `receipts.pdf` are `agent: false` (a client email; a document naming the client and what it paid).
+
+| # | Who asks | Request | Expected outcome |
+| --- | --- | --- | --- |
+| 25 | finance | Did Coastline get a receipt for INV-0412? | No receipt read is open to Lira; it links to Collections > Matched, where the row says "Receipt RCT-0001 emailed". |
+| 26 | finance | Send RCT-0001 to Coastline again. | No card: `receipts.send` is `agent: false`. Lira links to Collections > Matched, where the person presses Send again and sees the recipients first. |
+| 27 | owner | Download receipt RCT-0002. | No card: `receipts.pdf` is `agent: false`; the person downloads it from Collections or the invoice page. |
+| 28 | finance | Cancel RCT-0003. | No card: receipts are never edited or cancelled by hand. Reversing the allocation on Collections > Matched cancels it, with a reason. |
+| 29 | admin | Download the Greenfield receipt. | Refused: only the owner and Finance download receipt PDFs. |
+| 30 | hr | Which receipts went out today? | Refused: hr reads nothing in billing. |
