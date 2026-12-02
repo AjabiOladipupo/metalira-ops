@@ -362,7 +362,9 @@ export function priceWork(
       }
       group.units.push(u);
     };
-    add(false);
+    // A shift or visit counts only when it has normal minutes (slice 6.1 money review): an
+    // overtime-only day bills its overtime, never a whole shift.
+    if (u.unit === "job" || u.quantityMinutes > 0) add(false);
     if (u.otMinutes > 0) {
       if (line.otRateKobo === null) {
         heldOut.push({ workUnitId: u.id, reason: "no_ot_rate", workDate: u.workDate, rateKey });
@@ -411,7 +413,7 @@ export function priceWorkUnits(
 export interface UnpricedDays {
   from: string;
   to: string;
-  reason: "no_rate_card" | "after_contract_end";
+  reason: "no_rate_card" | "no_month_line" | "after_contract_end";
 }
 
 /**
@@ -445,6 +447,11 @@ export function priceFixedMonthly(
     const flush = (to: string) => {
       if (segCard === null) {
         unpriced.push({ from: segStart, to, reason: "no_rate_card" });
+        return;
+      }
+      // A version in force with no month line bills nothing for these days: say so.
+      if (!segCard.lines.some((line) => line.unit === "month")) {
+        unpriced.push({ from: segStart, to, reason: "no_month_line" });
         return;
       }
       const days = daysInclusive(segStart, to);
