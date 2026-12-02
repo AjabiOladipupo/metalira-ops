@@ -77,6 +77,76 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"bank_statement_imports": {
+                  Row: {
+                    "balance_check": string,"closing_balance_kobo": number | null,"created_at": string,"credit_count": number,"credit_total_kobo": number,"currency": string,"debit_count": number,"debit_total_kobo": number,"file_ext": string,"file_path": string,"format_id": string,"id": string,"imported_by": string,"inserted_count": number,"lines_read": number,"non_transaction_count": number,"opening_balance_kobo": number | null,"organisation_bank_account_id": string,"organisation_id": string,"period_from": string,"period_to": string,"refused_count": number,"refused_rows": NonNullable<Json>,"sha256": string,"size_bytes": number,"skipped_count": number,"status": string,"suspected_count": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "balance_check": string,"closing_balance_kobo"?: number | null,"created_at"?: string,"credit_count": number,"credit_total_kobo": number,"currency"?: string,"debit_count": number,"debit_total_kobo": number,"file_ext": string,"file_path": string,"format_id": string,"id": string,"imported_by": string,"inserted_count": number,"lines_read": number,"non_transaction_count": number,"opening_balance_kobo"?: number | null,"organisation_bank_account_id": string,"organisation_id": string,"period_from": string,"period_to": string,"refused_count": number,"refused_rows"?: NonNullable<Json>,"sha256": string,"size_bytes": number,"skipped_count": number,"status"?: string,"suspected_count": number
+                  }
+                  Update: {
+                    "balance_check"?: string,"closing_balance_kobo"?: number | null,"created_at"?: string,"credit_count"?: number,"credit_total_kobo"?: number,"currency"?: string,"debit_count"?: number,"debit_total_kobo"?: number,"file_ext"?: string,"file_path"?: string,"format_id"?: string,"id"?: string,"imported_by"?: string,"inserted_count"?: number,"lines_read"?: number,"non_transaction_count"?: number,"opening_balance_kobo"?: number | null,"organisation_bank_account_id"?: string,"organisation_id"?: string,"period_from"?: string,"period_to"?: string,"refused_count"?: number,"refused_rows"?: NonNullable<Json>,"sha256"?: string,"size_bytes"?: number,"skipped_count"?: number,"status"?: string,"suspected_count"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bank_statement_imports_account_fkey"
+      columns: ["organisation_id","organisation_bank_account_id"]
+isOneToOne: false
+      referencedRelation: "organisation_bank_accounts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "bank_statement_imports_format_fkey"
+      columns: ["organisation_id","format_id"]
+isOneToOne: false
+      referencedRelation: "statement_formats"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "bank_statement_imports_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"bank_statement_lines": {
+                  Row: {
+                    "amount_kobo": number,"balance_kobo": number | null,"bank_reference": string | null,"created_at": string,"currency": string,"direction": string,"duplicate_of_line_id": string | null,"id": string,"import_id": string,"line_hash": string,"narration": string,"occurrence": number,"organisation_bank_account_id": string,"organisation_id": string,"position": number,"status": string,"status_at": string | null,"status_by": string | null,"status_reason": string | null,"value_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"balance_kobo"?: number | null,"bank_reference"?: string | null,"created_at"?: string,"currency"?: string,"direction": string,"duplicate_of_line_id"?: string | null,"id"?: string,"import_id": string,"line_hash": string,"narration": string,"occurrence": number,"organisation_bank_account_id": string,"organisation_id": string,"position": number,"status"?: string,"status_at"?: string | null,"status_by"?: string | null,"status_reason"?: string | null,"value_date": string
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"balance_kobo"?: number | null,"bank_reference"?: string | null,"created_at"?: string,"currency"?: string,"direction"?: string,"duplicate_of_line_id"?: string | null,"id"?: string,"import_id"?: string,"line_hash"?: string,"narration"?: string,"occurrence"?: number,"organisation_bank_account_id"?: string,"organisation_id"?: string,"position"?: number,"status"?: string,"status_at"?: string | null,"status_by"?: string | null,"status_reason"?: string | null,"value_date"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bank_statement_lines_account_fkey"
+      columns: ["organisation_id","organisation_bank_account_id"]
+isOneToOne: false
+      referencedRelation: "organisation_bank_accounts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "bank_statement_lines_duplicate_fkey"
+      columns: ["organisation_id","duplicate_of_line_id"]
+isOneToOne: false
+      referencedRelation: "bank_statement_lines"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "bank_statement_lines_import_fkey"
+      columns: ["organisation_id","import_id"]
+isOneToOne: false
+      referencedRelation: "bank_statement_imports"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "bank_statement_lines_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"billing_sequences": {
                   Row: {
                     "created_at": string,"id": string,"kind": string,"next_value": number,"organisation_id": string,"updated_at": string
@@ -2037,6 +2107,32 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"statement_formats": {
+                  Row: {
+                    "column_map": NonNullable<Json>,"created_at": string,"created_by": string,"id": string,"kind": string,"name": string,"organisation_bank_account_id": string,"organisation_id": string,"template_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "column_map": NonNullable<Json>,"created_at"?: string,"created_by": string,"id"?: string,"kind": string,"name": string,"organisation_bank_account_id": string,"organisation_id": string,"template_id"?: string | null
+                  }
+                  Update: {
+                    "column_map"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string,"id"?: string,"kind"?: string,"name"?: string,"organisation_bank_account_id"?: string,"organisation_id"?: string,"template_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "statement_formats_account_fkey"
+      columns: ["organisation_id","organisation_bank_account_id"]
+isOneToOne: false
+      referencedRelation: "organisation_bank_accounts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "statement_formats_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"statutory_payment_resolutions": {
                   Row: {
                     "amount_kobo": number,"created_at": string,"currency": string,"id": string,"kind": string,"note": string | null,"organisation_id": string,"payment_id": string,"receipt_id": string | null,"received_on": string | null,"recorded_by": string,"reference": string | null,"remittance_id": string,"target_remittance_id": string | null
@@ -3008,6 +3104,9 @@ isOneToOne: false
 "finish_bank_account_lookup":
 { Args: { "p_account_name"?: string,"p_id": string,"p_source"?: string,"p_status": Database["public"]['Enums']["bank_lookup_status"] }; Returns: boolean
                            },
+"ignore_statement_line":
+{ Args: { "p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
+                           },
 "import_payroll_opening_balances":
 { Args: { "p_as_of_month": string,"p_organisation_id": string,"p_reason": string,"p_rows": Json,"p_tax_year": number }; Returns: number
                            },
@@ -3107,6 +3206,9 @@ isOneToOne: false
 "orphan_relief_proof_objects":
 { Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
                            },
+"orphan_statement_objects":
+{ Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
+                           },
 "orphan_statutory_receipt_objects":
 { Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
                            },
@@ -3178,6 +3280,9 @@ isOneToOne: false
 "payslip_pdf_views":
 { Args: { "p_organisation_id": string,"p_payslip_ids"?: (string)[],"p_run_id": string }; Returns: Json
                            },
+"preview_statement_import":
+{ Args: { "p_account_id": string,"p_lines": Json,"p_organisation_id": string,"p_sha256": string }; Returns: Json
+                           },
 "preview_timesheet_correction":
 { Args: { "p_corrected_at"?: string,"p_kind": string,"p_line_id": string,"p_minutes"?: number,"p_organisation_id": string,"p_ot_minutes"?: number,"p_punch_id"?: string,"p_reason": string }; Returns: Json
                            },
@@ -3232,6 +3337,9 @@ isOneToOne: false
                            },
 "record_remittance_refund":
 { Args: { "p_amount_kobo": string,"p_organisation_id": string,"p_payment_id": string,"p_receipt_id": string,"p_received_on": string,"p_reference"?: string }; Returns: string
+                           },
+"record_statement_import":
+{ Args: { "p_account_id": string,"p_actor": string,"p_file_ext": string,"p_format": Json,"p_import_id": string,"p_lines": Json,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number,"p_summary": Json }; Returns: Json
                            },
 "record_statutory_payment":
 { Args: { "p_amount_differs"?: boolean,"p_organisation_id": string,"p_paid_amount_kobo": string,"p_paid_on": string,"p_receipt_id": string,"p_reference": string,"p_remittance_id": string }; Returns: string
@@ -3304,6 +3412,9 @@ isOneToOne: false
 { Args: { "p_invite_id": string,"p_organisation_id": string }; Returns: {
               "invite_email": string,"invite_expires_at": string,"invite_role": string,"token": string
             }[]
+                           },
+"resolve_suspected_duplicate":
+{ Args: { "p_decision": string,"p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
 "return_payroll_run":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: string

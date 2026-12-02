@@ -11,6 +11,17 @@ import {
   withdrawCompanyBankSpec,
 } from "@/server/billing/company-bank";
 import { lookupBankAccountSchema } from "@/server/billing/schemas";
+import { loadStatementSummary } from "@/server/business/collections/statements-data";
+import {
+  STATEMENT_EDITORS,
+  STATEMENT_SUMMARY_READERS,
+  ignoreLineSpec,
+  importStatementSpec,
+  previewStatementSchema,
+  resolveDuplicateSpec,
+  startStatementUploadSpec,
+  statementFileSchema,
+} from "@/server/business/collections/statements";
 import { listClients, loadClientsSummary } from "@/server/business/clients-data";
 import {
   CLIENT_READERS,
@@ -453,6 +464,9 @@ const NO_PAYROLL =
 
 const TAX_RECORDS_NOTE =
   "Opening balances, reliefs and their proofs change what PAYE withholds: a person enters and verifies them with the documents in hand (docs/PHASE_5.md decision 8).";
+
+const STATEMENT_NOTE =
+  "Statement files and lines carry payers' and workers' names and account details: the owner or Finance imports and decides them on the screen; Lira reads counts only (docs/PHASE_6.md decision 29).";
 
 const REMITTANCE_NOTE =
   "Recording a statutory remittance is a person's step with the bank's receipt in hand; Lira never records payments or moves money (docs/LIRA.md).";
@@ -1368,6 +1382,97 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("billing/company-bank-actions", "lookupCompanyBankAccountAction"),
     agent: false,
     agentNote: LOOKUP,
+  },
+
+  // -------------------------------------------------------------------------
+  // Bank statement import (business/collections/statement-actions.ts, slice 6.4)
+  // -------------------------------------------------------------------------
+  {
+    name: "statements.summary",
+    description:
+      "Counts statement imports, lines not yet matched, suspected duplicates waiting and lines ignored.",
+    kind: "read",
+    audience: "manager",
+    roles: STATEMENT_SUMMARY_READERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }) => loadStatementSummary(supabase, organisationId),
+    agent: true,
+  },
+  {
+    name: "statements.start_upload",
+    description:
+      "Prepares the upload of a bank statement file to the private statement store for one account.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startStatementUploadSpec),
+    changes: "none",
+    action: at("business/collections/statement-actions", "startStatementUploadAction"),
+    agent: false,
+    agentNote: STATEMENT_NOTE,
+  },
+  {
+    name: "statements.read_file",
+    description:
+      "Reads an uploaded statement's first rows and suggests which column holds each value.",
+    kind: "read",
+    audience: "manager",
+    roles: STATEMENT_EDITORS,
+    input: statementFileSchema,
+    changes: "none",
+    action: at("business/collections/statement-actions", "readStatementAction"),
+    agent: false,
+    agentNote: STATEMENT_NOTE,
+  },
+  {
+    name: "statements.preview_import",
+    description:
+      "Works out what importing a statement will do: totals, repeats, suspected duplicates and refused rows.",
+    kind: "read",
+    audience: "manager",
+    roles: STATEMENT_EDITORS,
+    input: previewStatementSchema,
+    changes: "none",
+    action: at("business/collections/statement-actions", "previewStatementAction"),
+    agent: false,
+    agentNote: STATEMENT_NOTE,
+  },
+  {
+    name: "statements.import",
+    description:
+      "Imports a bank statement's lines into one company account, once per file, skipping lines already imported.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(importStatementSpec),
+    changes: "many",
+    action: at("business/collections/statement-actions", "importStatementAction"),
+    agent: false,
+    agentNote: `${STATEMENT_NOTE} The confirm step is statements.preview_import.`,
+  },
+  {
+    name: "statements.resolve_duplicate",
+    description:
+      "Keeps a suspected duplicate statement line as its own line, or ignores it as an earlier line again, with a reason.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(resolveDuplicateSpec),
+    changes: "one",
+    action: at("business/collections/statement-actions", "resolveDuplicateAction"),
+    agent: false,
+    agentNote: STATEMENT_NOTE,
+  },
+  {
+    name: "statements.ignore_line",
+    description:
+      "Ignores a statement line that isn't a client payment or a payout, such as a loan, with a reason.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(ignoreLineSpec),
+    changes: "one",
+    action: at("business/collections/statement-actions", "ignoreStatementLineAction"),
+    agent: false,
+    agentNote: STATEMENT_NOTE,
   },
 
   // -------------------------------------------------------------------------
