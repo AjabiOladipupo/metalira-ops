@@ -132,7 +132,11 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
 // Client billing email (slice 6.3; docs/PHASE_6.md decisions 19 and 20)
 // ---------------------------------------------------------------------------
 
-/** "Adebayo Facility Services via Metalira Ops": letters, numbers and plain punctuation only. */
+/**
+ * "Adebayo Facility Services via Metalira Ops": letters, numbers and plain punctuation only. A
+ * company name that names Metalira is never used as a sender (security review M2): the email
+ * goes out as "Invoice via Metalira Ops" instead.
+ */
 export function clientSenderName(companyName: string | null): string {
   const clean = (companyName ?? "")
     .normalize("NFKC")
@@ -141,6 +145,9 @@ export function clientSenderName(companyName: string | null): string {
     .trim()
     .slice(0, 64)
     .trim();
+  if (/meta\s*lira/i.test(clean.replace(/[^A-Za-z]/g, " ").replace(/\s+/g, ""))) {
+    return "Invoice via Metalira Ops";
+  }
   return clean ? `${clean} via Metalira Ops` : "Metalira Ops";
 }
 
@@ -183,11 +190,14 @@ const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 /**
  * The local test inbox (Mailpit, the local Supabase stack's) the Playwright build sends client
  * emails to, so a spec can read the email and its attachment. Only from METALIRA_TEST_EMAIL_SINK
- * (tests/e2e/helpers/server-env.ts), only at a loopback address, and never on Vercel.
+ * together with METALIRA_E2E=1 (both set only by tests/e2e/helpers/server-env.ts), only at a
+ * loopback address, and never on Vercel.
  */
-export function testEmailSink(env: NodeJS.ProcessEnv = process.env): string | null {
+export function testEmailSink(
+  env: Record<string, string | undefined> = process.env,
+): string | null {
   const raw = env.METALIRA_TEST_EMAIL_SINK?.trim();
-  if (!raw || env.VERCEL) return null;
+  if (!raw || env.VERCEL || env.METALIRA_E2E !== "1") return null;
   try {
     const url = new URL(raw);
     if (url.protocol !== "http:" || !LOOPBACK.has(url.hostname)) return null;

@@ -21,8 +21,10 @@ export interface InvoiceEmailProps {
   number: string;
   /** "₦642,312.50". */
   amount: string;
-  /** For a client that withholds VAT or deducts WHT as invoiced: what it transfers. */
+  /** For a client that withholds VAT: what it transfers after the VAT (and WHT) withheld. */
   amountToTransfer: string | null;
+  /** "If you deduct WHT: ₦11,950.00; please send the credit note.", as the PDF says. */
+  whtNote?: string | null;
   /** "Due 30 Nov 2026" or "Due on receipt". */
   dueLine: string;
   period: string;
@@ -102,9 +104,14 @@ export function InvoiceEmail(props: InvoiceEmailProps) {
           Please use <strong>{props.number}</strong> as the transfer narration.
         </Text>
       </Section>
+      {props.whtNote ? <EmailText>{props.whtNote}</EmailText> : null}
       <EmailText muted>
         If you have already paid, thank you. Questions about this invoice go to {company}: reply to
         this email.
+      </EmailText>
+      <EmailText muted>
+        Metalira Ops doesn&apos;t check bank details. If the account above isn&apos;t the one you
+        usually pay {company} into, confirm it with them by phone before paying.
       </EmailText>
     </EmailLayout>
   );

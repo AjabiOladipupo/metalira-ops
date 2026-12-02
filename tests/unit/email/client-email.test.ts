@@ -80,6 +80,9 @@ describe("the sender", () => {
     );
     expect(clientSenderName('Evil "Co" <x@y.z>\r\nBcc: a@b.c')).not.toMatch(/["<>\r\n:@]/);
     expect(clientSenderName(null)).toBe("Metalira Ops");
+    // A company named after Metalira never sends as it.
+    expect(clientSenderName("Metalira Ops Billing")).toBe("Invoice via Metalira Ops");
+    expect(clientSenderName("META-LIRA Payments")).toBe("Invoice via Metalira Ops");
     expect(clientSenderName("x".repeat(200)).length).toBeLessThanOrEqual(64 + 17);
   });
 
@@ -150,6 +153,7 @@ describe("sendClientEmail without an email key", () => {
 
   it("sends to the local test inbox in the Playwright build", async () => {
     vi.stubEnv("METALIRA_TEST_EMAIL_SINK", "http://127.0.0.1:54324");
+    vi.stubEnv("METALIRA_E2E", "1");
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response(JSON.stringify({ ID: "abc" }), { status: 200 }));
@@ -168,14 +172,19 @@ describe("sendClientEmail without an email key", () => {
   });
 
   it("never uses the test inbox on Vercel or away from a loopback address", () => {
-    expect(testEmailSink({ METALIRA_TEST_EMAIL_SINK: "http://127.0.0.1:54324" })).toBe(
+    const e2e = { METALIRA_E2E: "1" };
+    expect(testEmailSink({ ...e2e, METALIRA_TEST_EMAIL_SINK: "http://127.0.0.1:54324" })).toBe(
       "http://127.0.0.1:54324",
     );
+    // Without the Playwright build's flag (a self-hosted production build), never.
+    expect(testEmailSink({ METALIRA_TEST_EMAIL_SINK: "http://127.0.0.1:54324" })).toBeNull();
     expect(
-      testEmailSink({ METALIRA_TEST_EMAIL_SINK: "http://127.0.0.1:54324", VERCEL: "1" }),
+      testEmailSink({ ...e2e, METALIRA_TEST_EMAIL_SINK: "http://127.0.0.1:54324", VERCEL: "1" }),
     ).toBeNull();
-    expect(testEmailSink({ METALIRA_TEST_EMAIL_SINK: "https://mail.example.com" })).toBeNull();
-    expect(testEmailSink({ METALIRA_TEST_EMAIL_SINK: "http://10.0.0.5:8025" })).toBeNull();
+    expect(
+      testEmailSink({ ...e2e, METALIRA_TEST_EMAIL_SINK: "https://mail.example.com" }),
+    ).toBeNull();
+    expect(testEmailSink({ ...e2e, METALIRA_TEST_EMAIL_SINK: "http://10.0.0.5:8025" })).toBeNull();
     expect(testEmailSink({})).toBeNull();
   });
 });

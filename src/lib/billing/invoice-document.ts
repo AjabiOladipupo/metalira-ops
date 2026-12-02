@@ -17,7 +17,7 @@
  *
  * Money stays in kobo (bigint) until formatNaira at the edge.
  */
-import { formatPeriod } from "@/lib/billing/pricing";
+import { formatMinutes, formatPeriod } from "@/lib/billing/pricing";
 import { formatVatRate, vatWording, type InvoiceVatTreatment } from "@/lib/billing/vat";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
@@ -26,6 +26,8 @@ export interface InvoiceDocumentLine {
   description: string;
   sourceSummary: string;
   kind: "work" | "overtime" | "fixed" | "job" | "manual";
+  /** The rate's unit (invoice_lines.unit): the rate prints per this unit. */
+  unit: "shift" | "hour" | "visit" | "month" | "job" | "overtime_hour" | "manual";
   quantity: string;
   unitRateKobo: Kobo;
   amountKobo: Kobo;
@@ -135,6 +137,33 @@ export function dueLine(dueDate: string, termsDays: number): string {
   return termsDays === 0 ? "Due on receipt" : `Due ${formatDate(dueDate)}`;
 }
 
+const RATE_UNIT: Partial<Record<InvoiceDocumentLine["unit"], string>> = {
+  shift: "shift",
+  hour: "h",
+  overtime_hour: "h",
+  visit: "visit",
+  month: "month",
+  job: "job",
+};
+
+/**
+ * The quantity as the client reads it against a per-unit rate: hourly lines in hours ("24 h",
+ * "12 h 30 min") so Qty x Rate reads as the amount; others as stored.
+ */
+export function printedQuantity(l: Pick<InvoiceDocumentLine, "unit" | "quantity">): string {
+  if (l.unit === "hour" || l.unit === "overtime_hour") {
+    const minutes = /^([\d,]+) min$/.exec(l.quantity.trim())?.[1];
+    if (minutes) return formatMinutes(Number(minutes.replace(/,/g, "")));
+  }
+  return l.quantity;
+}
+
+/** "₦1,875.00 / h", "₦12,500.00 / shift"; a manual line's rate as it is. */
+export function printedRate(l: Pick<InvoiceDocumentLine, "unit" | "unitRateKobo">): string {
+  const per = RATE_UNIT[l.unit];
+  return per ? `${money(l.unitRateKobo)} / ${per}` : money(l.unitRateKobo);
+}
+
 /** A line's source note, as the invoice screen shows it. */
 function lineSource(l: InvoiceDocumentLine): string {
   if (l.kind === "manual") {
@@ -158,12 +187,11 @@ export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentV
   totals.push({ label: "Total due", value: money(doc.totalKobo), strong: true });
 
   const wording = vatWording(doc.vatTreatment);
-  const vatNote =
-    doc.vatTreatment === "not_charged"
-      ? "VAT not charged on this contract."
-      : wording
-        ? `${wording}${doc.vatReference ? ` Reference ${doc.vatReference}.` : ""}`
-        : null;
+  // A contract with VAT switched off (not_charged) prints no VAT wording: RULES_NIGERIA has none
+  // for it (money review M2, a gap for the accountant); the draft already warns before posting.
+  const vatNote = wording
+    ? `${wording}${doc.vatReference ? ` Reference ${doc.vatReference}.` : ""}`
+    : null;
 
   const whtExpected = doc.clientDeductsWht === "expected" && doc.expectedWhtKobo > 0n;
   const vatWithheld = doc.clientWithholdsVat ? doc.expectedVatWithheldKobo : 0n;
@@ -185,16 +213,15 @@ export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentV
     }
     paymentBreakdown.push({ label: "To transfer", value: money(amountToPayKobo), strong: true });
   }
-  const whtNote =
-    vatWithheld > 0n
-      ? whtExpected
-        ? "Please send the WHT and VAT credit notes for the amounts withheld."
-        : "Please send the VAT credit note for the amount withheld."
-      : whtExpected
-        ? `If you deduct WHT: ${money(doc.expectedWhtKobo)}; please send the credit note.`
-        : doc.clientDeductsWht === "not_deducted"
-          ? "WHT not expected."
-          : null;
+  // Only the WHT credit note is named (the accountant); the proof for VAT withheld isn't in
+  // RULES_NIGERIA yet, so nothing is asked for it.
+  const whtNote = whtExpected
+    ? vatWithheld > 0n
+      ? "Please send the WHT credit note for the WHT deducted."
+      : `If you deduct WHT: ${money(doc.expectedWhtKobo)}; please send the credit note.`
+    : doc.clientDeductsWht === "not_deducted"
+      ? "WHT not expected."
+      : null;
 
   const supplierIds = [
     doc.supplier.rcNumber ? `RC ${doc.supplier.rcNumber}` : null,
@@ -222,8 +249,8 @@ export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentV
     lines: doc.lines.map((l) => ({
       description: l.description,
       source: lineSource(l),
-      quantity: l.quantity,
-      rate: money(l.unitRateKobo),
+      quantity: printedQuantity(l),
+      rate: printedRate(l),
       amount: money(l.amountKobo),
     })),
     totals,

@@ -45,7 +45,7 @@ export const INVOICE_URL_SECONDS = 60;
 export class InvoiceDocumentError extends Error {
   override name = "InvoiceDocumentError";
   constructor(
-    readonly reason: "not_found" | "not_posted" | "bank_unreadable" | "storage",
+    readonly reason: "not_found" | "not_posted" | "bank_unreadable" | "storage" | "inconsistent",
     message: string,
   ) {
     super(message);
@@ -101,6 +101,7 @@ const postedRow = z.object({
 const lineRow = z.object({
   position: z.number().int(),
   kind: z.enum(["work", "overtime", "fixed", "job", "manual"]),
+  unit: z.enum(["shift", "hour", "visit", "month", "job", "overtime_hour", "manual"]),
   description: z.string(),
   source_summary: z.string(),
   quantity: z.string(),
@@ -141,7 +142,7 @@ export async function loadPostedInvoice(
     admin
       .from("invoice_lines")
       .select(
-        "position, kind, description, source_summary, quantity, unit_rate_kobo::text, amount_kobo::text, vatable, disbursement, manual_reason",
+        "position, kind, unit, description, source_summary, quantity, unit_rate_kobo::text, amount_kobo::text, vatable, disbursement, manual_reason",
       )
       .eq("organisation_id", organisationId)
       .eq("invoice_id", invoiceId)
@@ -160,6 +161,12 @@ export async function loadPostedInvoice(
     !r.organisation_bank_account_id
   ) {
     throw new InvoiceDocumentError("not_posted", "A PDF is made once the invoice is posted.");
+  }
+  const parsedLines = (lines.data ?? []).map((raw) => lineRow.parse(raw));
+  // The stored figures must agree before anything prints them (money review L3).
+  const lineSum = parsedLines.reduce((sum, l) => sum + l.amount_kobo, 0n);
+  if (lineSum !== r.subtotal_kobo || r.subtotal_kobo + r.vat_kobo !== r.total_kobo) {
+    throw new InvoiceDocumentError("inconsistent", "The invoice's figures don't agree.");
   }
   return {
     id: r.id,
@@ -189,12 +196,12 @@ export async function loadPostedInvoice(
         tin: r.client_tin,
       },
       contract: { reference: r.contract_reference ?? "", name: r.contract_name ?? "" },
-      lines: (lines.data ?? []).map((raw) => {
-        const l = lineRow.parse(raw);
+      lines: parsedLines.map((l) => {
         return {
           description: l.description,
           sourceSummary: l.source_summary,
           kind: l.kind,
+          unit: l.unit,
           quantity: l.quantity,
           unitRateKobo: l.unit_rate_kobo,
           amountKobo: l.amount_kobo,
@@ -217,7 +224,11 @@ export async function loadPostedInvoice(
   };
 }
 
-/** The decrypted account, held as a buffer the caller zeroes with `release()`. */
+/**
+ * The decrypted account. `release()` zeroes the decrypted Buffer; the strings made from it for
+ * the one render or email (and the PDF and HTML themselves) can't be zeroed, so this narrows how
+ * long a copy lives rather than guaranteeing none remains (security review L4).
+ */
 export interface HeldBankDetails {
   bankName: string;
   accountName: string;

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import type { DraftWarning } from "@/lib/billing/drafts";
+import { printedQuantity, printedRate } from "@/lib/billing/invoice-document";
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { formatPeriod } from "@/lib/billing/pricing";
 import { formatVatRate, vatWording, type InvoiceVatTreatment } from "@/lib/billing/vat";
@@ -88,7 +89,7 @@ interface DocLine {
   description: string;
   source: string;
   quantity: string;
-  rateKobo: Kobo;
+  rate: string;
   amountKobo: Kobo;
   manualIndex: number | null;
   note: string | null;
@@ -229,8 +230,8 @@ async function InvoicePage({
         l.kind === "manual"
           ? `${l.disbursement ? "Disbursement at cost" : "Added by hand"}${l.manualReason ? `: ${l.manualReason}` : ""}`
           : `${l.sourceSummary}${l.sourceCount > 0 && l.kind !== "fixed" ? ` · ${l.sourceCount} Work ${l.sourceCount === 1 ? "Unit" : "Units"}` : ""}`,
-      quantity: l.quantity,
-      rateKobo: l.unitRateKobo,
+      quantity: printedQuantity(l),
+      rate: printedRate(l),
       amountKobo: l.amountKobo,
       manualIndex,
       note: l.kind === "manual" && !l.vatable ? "No VAT, no WHT" : null,
@@ -429,7 +430,7 @@ async function InvoicePage({
                       {l.quantity}
                     </td>
                     <td className="px-3 py-2.5 text-right align-top whitespace-nowrap tabular-nums">
-                      {formatNaira(l.rateKobo)}
+                      {l.rate}
                     </td>
                     <td className="py-2.5 pl-3 text-right align-top whitespace-nowrap tabular-nums">
                       {formatNaira(l.amountKobo)}

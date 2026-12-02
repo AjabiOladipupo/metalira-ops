@@ -207,6 +207,8 @@ export async function postAndSendAction(
 ): Promise<InvoiceFormState> {
   const { state, result } = await twoStep(formData, postAndSendSpec, previewPostAndSend);
   if (!result) return state;
+  // The send makes the PDF; if the send never got that far, make it after the response.
+  after(() => makeInvoiceDocumentQuietly(result.organisationId, result.invoiceId, result.actorId));
   revalidatePath("/app/invoices");
   revalidatePath("/app/unbilled");
   const sent =

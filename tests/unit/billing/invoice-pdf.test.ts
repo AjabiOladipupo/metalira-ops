@@ -15,6 +15,8 @@ import {
   formatAccountNumber,
   invoiceDocumentView,
   invoiceFileName,
+  printedQuantity,
+  printedRate,
   type InvoiceDocumentInput,
 } from "@/lib/billing/invoice-document";
 import { SMALL_BUSINESS_FOOTER } from "@/lib/billing/vat";
@@ -54,6 +56,7 @@ function coastline(overrides: Partial<InvoiceDocumentInput> = {}): InvoiceDocume
         description: "Guard · Day shifts, 1–31 Oct 2026 · Apapa Warehouse 3",
         sourceSummary: "22 approved shifts",
         kind: "work",
+        unit: "shift",
         quantity: "22",
         unitRateKobo: kobo(12500),
         amountKobo: kobo(275000),
@@ -65,6 +68,7 @@ function coastline(overrides: Partial<InvoiceDocumentInput> = {}): InvoiceDocume
         description: "Guard · Night shifts, 1–31 Oct 2026 · Apapa Warehouse 3",
         sourceSummary: "20 approved shifts",
         kind: "work",
+        unit: "shift",
         quantity: "20",
         unitRateKobo: kobo(15000),
         amountKobo: kobo(300000),
@@ -76,6 +80,7 @@ function coastline(overrides: Partial<InvoiceDocumentInput> = {}): InvoiceDocume
         description: "Guard · Night overtime, 1–31 Oct 2026 · Apapa Warehouse 3",
         sourceSummary: "12 h overtime",
         kind: "overtime",
+        unit: "overtime_hour",
         quantity: "720 min",
         unitRateKobo: kobo(1875),
         amountKobo: kobo(22500),
@@ -133,7 +138,9 @@ describe("INV-0412 as a PDF", () => {
     expect(text).toContain("₦642,312.50");
     expect(text).toContain("VAT 7.5%");
     expect(text).toContain("₦275,000.00");
-    expect(text).toContain("₦12,500.00");
+    expect(text).toContain("₦12,500.00 / shift");
+    // Qty x Rate reads as the amount: 12 h x ₦1,875.00 / h = ₦22,500.00.
+    expect(text).toContain("12 h ₦1,875.00 / h ₦22,500.00");
   });
 
   it("prints what NTA s.153 asks for: supplier TIN and RC, number, period, client, VAT apart", () => {
@@ -218,10 +225,10 @@ describe("the invoice's words (accountant's answers, 1 Dec 2026)", () => {
     expect(view.vatNote).toContain("Reference NRS-ZR-77.");
   });
 
-  it("says VAT isn't charged when a standard contract has VAT off", () => {
+  it("prints no VAT line and no unsupported wording when a standard contract has VAT off", () => {
     const view = invoiceDocumentView(coastline({ vatTreatment: "not_charged", vatKobo: 0n }));
     expect(view.totals.map((r) => r.label)).toEqual(["Subtotal", "Total due"]);
-    expect(view.vatNote).toBe("VAT not charged on this contract.");
+    expect(view.vatNote).toBeNull();
   });
 
   it("shows the gross VAT and 'Less: VAT withheld at source' for a VAT-withholding client", () => {
@@ -236,6 +243,45 @@ describe("the invoice's words (accountant's answers, 1 Dec 2026)", () => {
       ["To transfer", "₦585,550.00"],
     ]);
     expect(view.amountToPayKobo).toBe(kobo(585550));
+    expect(view.whtNote).toBe("Please send the WHT credit note for the WHT deducted.");
+  });
+
+  it("leaves WHT out of the breakdown for a VAT-withholding client that doesn't deduct WHT", () => {
+    const view = invoiceDocumentView(
+      coastline({
+        clientWithholdsVat: true,
+        expectedVatWithheldKobo: kobo(inv0412.vat),
+        clientDeductsWht: "not_deducted",
+      }),
+    );
+    expect(view.paymentBreakdown.map((r) => [r.label, r.value])).toEqual([
+      ["Total due", "₦642,312.50"],
+      ["Less: VAT withheld at source", "−₦44,812.50"],
+      ["To transfer", "₦597,500.00"],
+    ]);
+    expect(view.whtNote).toBe("WHT not expected.");
+  });
+
+  it("prints no breakdown for a VAT-withholding client when there is no VAT", () => {
+    const view = invoiceDocumentView(
+      coastline({
+        vatTreatment: "not_registered",
+        vatKobo: 0n,
+        totalKobo: kobo(inv0412.subtotal),
+        clientWithholdsVat: true,
+        expectedVatWithheldKobo: 0n,
+      }),
+    );
+    expect(view.paymentBreakdown).toEqual([]);
+    expect(view.amountToPayKobo).toBe(kobo(inv0412.subtotal));
+  });
+
+  it("prints hourly quantities in hours against a per-hour rate", () => {
+    expect(printedQuantity({ unit: "hour", quantity: "1,440 min" })).toBe("24 h");
+    expect(printedQuantity({ unit: "hour", quantity: "750 min" })).toBe("12 h 30 min");
+    expect(printedQuantity({ unit: "shift", quantity: "22" })).toBe("22");
+    expect(printedRate({ unit: "hour", unitRateKobo: kobo(1500) })).toBe("₦1,500.00 / h");
+    expect(printedRate({ unit: "manual", unitRateKobo: kobo(5000) })).toBe("₦5,000.00");
   });
 
   it("says WHT isn't expected for a client that doesn't deduct it", () => {

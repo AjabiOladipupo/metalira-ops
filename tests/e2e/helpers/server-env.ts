@@ -47,7 +47,7 @@ function localStatus(
 function localMailSink(appSupabaseUrl: string | undefined): Record<string, string> {
   const status = localStatus(appSupabaseUrl);
   const url = status?.MAILPIT_URL ?? status?.INBUCKET_URL;
-  return url ? { METALIRA_TEST_EMAIL_SINK: url } : {};
+  return url ? { METALIRA_TEST_EMAIL_SINK: url, METALIRA_E2E: "1" } : {};
 }
 
 function localSecretKey(appSupabaseUrl: string | undefined): Record<string, string> {

@@ -22,7 +22,8 @@
 -- 4. claim_billing_email (the secret key): the client billing caps, under one lock: per company
 --    p_company_cap a day, per client p_client_cap a day, one reminder per invoice a day, and a
 --    platform ceiling p_platform_cap across all companies, each counted in recipients (to and
---    copy) over the last 24 hours of pending and sent rows. The server passes the caps
+--    copy) over the last 24 hours of sent rows and pending rows under 15 minutes old. The
+--    server passes the caps
 --    (src/server/business/invoicing/invoice-sends.ts). Writes the row either way.
 -- 5. invoice_document_bank_at (the secret key): the moment the invoice's bank account was chosen
 --    at posting (the end of the issue day in the company's time zone, never after posted_at), so
@@ -617,7 +618,11 @@ begin
     coalesce(sum(s.recipients), 0)::integer
   into v_company, v_client, v_platform
   from public.invoice_sends s
-  where s.created_at > now() - interval '24 hours' and s.status in ('pending', 'sent');
+  where s.created_at > now() - interval '24 hours'
+    and (s.status = 'sent'
+      -- A send left pending (a crash before its outcome was written) stops holding the caps
+      -- after 15 minutes.
+      or (s.status = 'pending' and s.created_at > now() - interval '15 minutes'));
 
   if p_kind = 'reminder' and exists (
     select 1 from public.invoice_sends s

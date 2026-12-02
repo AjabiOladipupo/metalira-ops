@@ -124,7 +124,7 @@ const lineRow = z.object({
   kind: z.enum(["work", "overtime", "fixed", "job", "manual"]),
   description: z.string(),
   source_summary: z.string(),
-  unit: z.string(),
+  unit: z.enum(["shift", "hour", "visit", "month", "job", "overtime_hour", "manual"]),
   quantity: z.string(),
   unit_rate_kobo: kobo,
   amount_kobo: kobo,
@@ -183,6 +183,7 @@ export interface InvoiceLineView {
   id: string;
   position: number;
   kind: "work" | "overtime" | "fixed" | "job" | "manual";
+  unit: "shift" | "hour" | "visit" | "month" | "job" | "overtime_hour" | "manual";
   description: string;
   sourceSummary: string;
   quantity: string;
@@ -315,6 +316,7 @@ export async function loadInvoice(
         id: l.id,
         position: l.position,
         kind: l.kind,
+        unit: l.unit,
         description: l.description,
         sourceSummary: l.source_summary,
         quantity: l.quantity,

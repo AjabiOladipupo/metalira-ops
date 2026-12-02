@@ -65,13 +65,24 @@ export const INVOICE_PDF_READERS = [
 export const BILLING_EMAIL_CAPS = { company: 300, client: 20 } as const;
 /** The platform ceiling on Resend Free (100 a day for everything). Raised with Resend Pro. */
 export const DEFAULT_PLATFORM_CAP = 60;
+/** The highest ceiling the environment may set (the Playwright build uses it). */
+export const MAX_PLATFORM_CAP = 100_000;
 
 export const CAP_MESSAGE = "Daily email limit reached. Download the PDF or send tomorrow.";
 
 export function billingPlatformCap(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.BILLING_EMAIL_PLATFORM_CAP?.trim();
   if (!raw || !/^\d{1,6}$/.test(raw)) return DEFAULT_PLATFORM_CAP;
-  return Number(raw);
+  return Math.min(Number(raw), MAX_PLATFORM_CAP);
+}
+
+/**
+ * The per-company cap: decision 20's 300, but never more than half the platform ceiling, so one
+ * company can't use up every company's sending for the day (security review M1). On Resend Free
+ * (ceiling 60) that is 30 a company, as the manager email caps.
+ */
+export function billingCompanyCap(env: NodeJS.ProcessEnv = process.env): number {
+  return Math.min(BILLING_EMAIL_CAPS.company, Math.floor(billingPlatformCap(env) / 2));
 }
 
 const money = (k: Kobo) => formatNaira(k);
@@ -275,26 +286,11 @@ export async function sendInvoiceNow(
     throw documentRefusal(e);
   });
 
+  // Everything the email needs is built before the claim, so a claimed send only waits on the
+  // email itself (security review L1).
+  let message: Parameters<typeof sendClientEmail>[0];
   try {
     const r = plan.recipients;
-    const { data: claimed, error: claimError } = await admin.rpc("claim_billing_email", {
-      p_organisation_id: ctx.organisationId,
-      p_invoice_id: plan.invoiceId,
-      p_kind: "invoice",
-      p_contact_ids: r.contacts.map((c) => c.id),
-      p_cc_invoice_email: r.ccInvoiceEmail !== null,
-      p_actor: ctx.userId,
-      p_company_cap: BILLING_EMAIL_CAPS.company,
-      p_client_cap: BILLING_EMAIL_CAPS.client,
-      p_platform_cap: billingPlatformCap(),
-    });
-    if (claimError) fromInvoiceDbError(claimError);
-    const claim = claimResult.parse(claimed);
-    const recipients = r.contacts.length + (r.ccInvoiceEmail ? 1 : 0);
-    if (claim.status === "refused_cap") {
-      throw new MutationError("invalid", CAP_MESSAGE);
-    }
-
     const companyName = emailDisplayName(
       org.data?.trading_name ?? org.data?.name ?? invoice.document.supplier.legalName,
     );
@@ -307,74 +303,95 @@ export async function sendInvoiceNow(
       },
     });
     const amount = money(invoice.totalKobo);
-    let outcome: "sent" | "not_configured";
-    let messageId: string | null = null;
-    try {
-      const result = await sendClientEmail({
-        to: r.contacts.map((c) => c.email),
-        cc: r.ccInvoiceEmail ? [r.ccInvoiceEmail] : undefined,
-        replyTo: r.ccInvoiceEmail ?? undefined,
+    message = {
+      to: r.contacts.map((c) => c.email),
+      cc: r.ccInvoiceEmail ? [r.ccInvoiceEmail] : undefined,
+      replyTo: r.ccInvoiceEmail ?? undefined,
+      companyName,
+      subject: invoiceEmailSubject(companyName, plan.number, amount),
+      react: createElement(InvoiceEmail, {
+        appUrl: emailAppUrl(),
         companyName,
-        subject: invoiceEmailSubject(companyName, plan.number, amount),
-        react: createElement(InvoiceEmail, {
-          appUrl: emailAppUrl(),
-          companyName,
-          clientName: emailDisplayName(invoice.document.billTo.legalName),
-          number: plan.number,
-          amount,
-          amountToTransfer:
-            view.amountToPayKobo !== invoice.totalKobo ? money(view.amountToPayKobo) : null,
-          dueLine: view.dueLine,
-          period: view.workPeriod,
-          bankName: view.bankName,
-          accountName: view.accountName,
-          accountNumber: view.accountNumber,
-        }),
-        attachments: [
-          {
-            filename: invoiceFileName(plan.number),
-            content: pdf,
-            contentType: "application/pdf",
-          },
-        ],
-        tags: [{ name: "type", value: "invoice" }],
-        idempotencyKey: `invoice-send/${claim.send_id}`,
-      });
-      outcome = result.status;
-      if (result.status === "sent") messageId = result.id;
-    } catch (error) {
-      const name = errorName(error);
-      console.error("invoice.send_failed:", name);
-      await admin.rpc("finish_invoice_send", {
-        p_organisation_id: ctx.organisationId,
-        p_send_id: claim.send_id,
-        p_status: "failed",
-        p_message_id: null as unknown as string,
-        p_error_name: name,
-      });
-      throw new MutationError(
-        "failed",
-        error instanceof EmailConfigError
-          ? "Email isn't set up yet, so the invoice wasn't sent."
-          : "The email didn't go. Try again in a few minutes.",
-        {},
-        { cause: { code: name } },
-      );
-    }
-    const { error: finishError } = await admin.rpc("finish_invoice_send", {
-      p_organisation_id: ctx.organisationId,
-      p_send_id: claim.send_id,
-      p_status: outcome,
-      p_message_id: (messageId && /^[A-Za-z0-9_.:-]{1,120}$/.test(messageId)
-        ? messageId
-        : null) as unknown as string,
-      p_error_name: null as unknown as string,
-    });
-    if (finishError) console.error("invoice.send_record_failed:", `code ${finishError.code}`);
-    return { status: outcome, sendId: claim.send_id, recipients };
+        clientName: emailDisplayName(invoice.document.billTo.legalName),
+        number: plan.number,
+        amount,
+        amountToTransfer:
+          view.amountToPayKobo !== invoice.totalKobo ? money(view.amountToPayKobo) : null,
+        whtNote: view.paymentBreakdown.length === 0 ? view.whtNote : null,
+        dueLine: view.dueLine,
+        period: view.workPeriod,
+        bankName: view.bankName,
+        accountName: view.accountName,
+        accountNumber: view.accountNumber,
+      }),
+      attachments: [
+        { filename: invoiceFileName(plan.number), content: pdf, contentType: "application/pdf" },
+      ],
+      tags: [{ name: "type", value: "invoice" }],
+    };
   } finally {
     bank.release();
   }
+
+  const r = plan.recipients;
+  const { data: claimed, error: claimError } = await admin.rpc("claim_billing_email", {
+    p_organisation_id: ctx.organisationId,
+    p_invoice_id: plan.invoiceId,
+    p_kind: "invoice",
+    p_contact_ids: r.contacts.map((c) => c.id),
+    p_cc_invoice_email: r.ccInvoiceEmail !== null,
+    p_actor: ctx.userId,
+    p_company_cap: billingCompanyCap(),
+    p_client_cap: BILLING_EMAIL_CAPS.client,
+    p_platform_cap: billingPlatformCap(),
+  });
+  if (claimError) fromInvoiceDbError(claimError);
+  const claim = claimResult.parse(claimed);
+  const recipients = r.contacts.length + (r.ccInvoiceEmail ? 1 : 0);
+  if (claim.status === "refused_cap") {
+    throw new MutationError("invalid", CAP_MESSAGE);
+  }
+
+  let outcome: "sent" | "not_configured";
+  let messageId: string | null = null;
+  try {
+    const result = await sendClientEmail({
+      ...message,
+      idempotencyKey: `invoice-send/${claim.send_id}`,
+    });
+    outcome = result.status;
+    if (result.status === "sent") messageId = result.id;
+  } catch (error) {
+    const name = errorName(error);
+    console.error("invoice.send_failed:", name);
+    const { error: finishError } = await admin.rpc("finish_invoice_send", {
+      p_organisation_id: ctx.organisationId,
+      p_send_id: claim.send_id,
+      p_status: "failed",
+      p_message_id: null as unknown as string,
+      p_error_name: name,
+    });
+    if (finishError) console.error("invoice.send_record_failed:", `code ${finishError.code}`);
+    throw new MutationError(
+      "failed",
+      error instanceof EmailConfigError
+        ? "Email isn't set up yet, so the invoice wasn't sent."
+        : "The email didn't go. Try again in a few minutes.",
+      {},
+      { cause: { code: name } },
+    );
+  }
+  const { error: finishError } = await admin.rpc("finish_invoice_send", {
+    p_organisation_id: ctx.organisationId,
+    p_send_id: claim.send_id,
+    p_status: outcome,
+    p_message_id: (messageId && /^[A-Za-z0-9_.:-]{1,120}$/.test(messageId)
+      ? messageId
+      : null) as unknown as string,
+    p_error_name: null as unknown as string,
+  });
+  if (finishError) console.error("invoice.send_record_failed:", `code ${finishError.code}`);
+  return { status: outcome, sendId: claim.send_id, recipients };
 }
 
 /** Maps a PDF or bank refusal to the screen's words. */
