@@ -68,10 +68,17 @@ export async function HrFileLeave({
         <ul className="m-0 flex list-none flex-col p-0">
           {rows.map((r) => {
             const status = isLeaveStatus(r.status) ? r.status : "cancelled";
-            const counting = r.leave_types?.counting === "calendar_days" ? "calendar_days" : "working_days";
+            const counting =
+              r.leave_types?.counting === "calendar_days" ? "calendar_days" : "working_days";
             return (
-              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 last:border-b-0">
-                <Link href={`/app/leave/${r.id}`} className="text-signal no-underline hover:underline">
+              <li
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 last:border-b-0"
+              >
+                <Link
+                  href={`/app/leave/${r.id}`}
+                  className="text-signal no-underline hover:underline"
+                >
                   {r.leave_types?.name ?? "Leave"} · {formatLeaveRange(r.start_date, r.end_date)}
                 </Link>
                 <span className="inline-flex items-center gap-1.5 text-fg-muted">

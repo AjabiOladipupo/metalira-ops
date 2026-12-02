@@ -508,6 +508,9 @@ export async function creditNoteDownloadLink(
     throw new Error(`Could not open the credit note PDF (${error.code})`);
   }
   const doc = openSchema.parse(data);
+  if (doc.storage_path !== creditNoteObjectPath(organisationId, creditNoteId.toLowerCase())) {
+    return { ok: false, reason: "not_found" };
+  }
   const { data: signed, error: signError } = await createAdminSupabase()
     .storage.from(BUCKET)
     .createSignedUrl(doc.storage_path, URL_SECONDS, { download: creditNoteFileName(doc.number) });

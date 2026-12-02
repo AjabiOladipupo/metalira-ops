@@ -75,7 +75,7 @@ function refusal(error: unknown, values?: Record<string, string>): CreditFormSta
 type Preview<S extends z.ZodType> = (
   ctx: Parameters<MutationSpec<S, unknown>["run"]>[0],
   data: z.output<S>,
-) => Promise<CapabilityPreview & { expectedTotal?: string }>;
+) => Promise<CapabilityPreview & { expectedTotal?: string; expectedOutstanding?: string }>;
 
 async function twoStep<S extends z.ZodType, R>(
   fields: Record<string, string>,
@@ -88,13 +88,17 @@ async function twoStep<S extends z.ZodType, R>(
         { schema: spec.schema, roles: spec.roles, run: (ctx) => preview(ctx, ctx.data) },
         fields,
       );
-      const { expectedTotal, ...shown } = p;
+      const { expectedTotal, expectedOutstanding, ...shown } = p;
       return {
         state: {
           ok: true,
           status: 200,
           preview: shown,
-          values: expectedTotal ? { ...fields, expectedTotal } : fields,
+          values: {
+            ...fields,
+            ...(expectedTotal ? { expectedTotal } : {}),
+            ...(expectedOutstanding ? { expectedOutstanding } : {}),
+          },
         },
       };
     } catch (error) {

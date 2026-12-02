@@ -227,7 +227,8 @@ export function fromPaymentDbError(error: Pick<PostgrestError, "code" | "message
     );
   }
   if (error.code === "P0002") throw new MutationError("invalid", `${error.message} ${reload}.`);
-  if (/^MLMA[1-9A-D]$/.test(error.code) || error.code === "22023") {
+  // MLCXB: a reversal that would undo what a credit note released (slice 6.7).
+  if (/^MLMA[1-9A-D]$/.test(error.code) || error.code === "MLCXB" || error.code === "22023") {
     // The code rides on the cause (tests and logs read it); the message is plain English.
     throw new MutationError("invalid", error.message, {}, { cause: { code: error.code } });
   }

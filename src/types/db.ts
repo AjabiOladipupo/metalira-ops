@@ -4004,7 +4004,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_payslip_ids"?: (string)[],"p_run_id": string }; Returns: Json
                            },
 "post_credit_note":
-{ Args: { "p_expected_total_kobo": string,"p_invoice_id": string,"p_lines": Json,"p_organisation_id": string,"p_reason": string }; Returns: string
+{ Args: { "p_expected_outstanding_kobo": string,"p_expected_total_kobo": string,"p_invoice_id": string,"p_lines": Json,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
 "post_invoice":
 { Args: { "p_actor": string,"p_inputs_sha256": string,"p_invoice_id": string,"p_issue_date": string,"p_organisation_id": string }; Returns: Json

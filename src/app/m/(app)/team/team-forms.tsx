@@ -28,7 +28,10 @@ function Done({ message, testId }: { message: string; testId: string }) {
 
 /** Approve, or Reject with a reason, under one crew day on /m/team. */
 export function CrewDayActions({ lineId, running }: { lineId: string; running: boolean }) {
-  const [approved, approve] = useActionState<WorkerActionState, FormData>(approveCrewDayAction, null);
+  const [approved, approve] = useActionState<WorkerActionState, FormData>(
+    approveCrewDayAction,
+    null,
+  );
   const [rejected, reject] = useActionState<WorkerActionState, FormData>(rejectCrewDayAction, null);
   const [rejecting, setRejecting] = useState(false);
   const id = useId();
@@ -36,7 +39,9 @@ export function CrewDayActions({ lineId, running }: { lineId: string; running: b
   if (done) return <Done message={done.message} testId="crew-day-done" />;
   if (running) {
     return (
-      <p className="m-0 text-sm text-fg-muted">This shift hasn&apos;t finished yet. Decide it once it ends.</p>
+      <p className="m-0 text-sm text-fg-muted">
+        This shift hasn&apos;t finished yet. Decide it once it ends.
+      </p>
     );
   }
   if (rejecting) {
@@ -119,7 +124,14 @@ export function CrewLeaveActions({
           <label htmlFor={noteId} className="text-sm font-medium">
             Why are you declining?
           </label>
-          <textarea id={noteId} name="note" rows={3} required maxLength={500} className={TEXTAREA} />
+          <textarea
+            id={noteId}
+            name="note"
+            rows={3}
+            required
+            maxLength={500}
+            className={TEXTAREA}
+          />
           <p className="m-0 text-xs text-fg-muted">The worker sees this note.</p>
         </div>
       ) : null}

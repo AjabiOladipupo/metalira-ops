@@ -106,7 +106,7 @@ describe("composeCreditNote", () => {
     // Odd amounts so each partial VAT rounds; the clearing note takes exactly what is left.
     for (const split of [1n, 333n, 12_345n, 1_000_001n]) {
       let inv: CreditableInvoice = INV_0412;
-      const notes = [];
+      const notes: ReturnType<typeof composeCreditNote>[] = [];
       const first = composeCreditNote(inv, [
         { lineId: "day", amountKobo: split, billAgain: false },
         { lineId: "ot", amountKobo: 777n, billAgain: false },
@@ -195,8 +195,8 @@ describe("creditRelease (the accountant: before and after payment)", () => {
       creditRelease({
         creditKobo: 29_562_500n,
         outstandingKobo: 64_231_250n,
-        whtReversedKobo: 550_000n,
-        vatReversedKobo: 2_062_500n,
+        whtLeftExpectedKobo: 645_000n,
+        vatLeftExpectedKobo: 0n,
         whtRecordedKobo: 0n,
         whtKeptSoFarKobo: 0n,
         vatWithheldKobo: 0n,
@@ -209,8 +209,8 @@ describe("creditRelease (the accountant: before and after payment)", () => {
     const r = creditRelease({
       creditKobo: 10_750_000n,
       outstandingKobo: 0n,
-      whtReversedKobo: 200_000n,
-      vatReversedKobo: 750_000n,
+      whtLeftExpectedKobo: 592_000n,
+      vatLeftExpectedKobo: 0n,
       whtRecordedKobo: 792_000n,
       whtKeptSoFarKobo: 0n,
       vatWithheldKobo: 0n,
@@ -244,8 +244,8 @@ describe("creditRelease (the accountant: before and after payment)", () => {
     const r = creditRelease({
       creditKobo: 42_570_000n,
       outstandingKobo: 0n,
-      whtReversedKobo: 792_000n,
-      vatReversedKobo: 2_970_000n,
+      whtLeftExpectedKobo: 0n,
+      vatLeftExpectedKobo: 0n,
       whtRecordedKobo: 792_000n,
       whtKeptSoFarKobo: 0n,
       vatWithheldKobo: 0n,
@@ -274,8 +274,8 @@ describe("creditRelease (the accountant: before and after payment)", () => {
     const r = creditRelease({
       creditKobo: 30_000_000n,
       outstandingKobo: 24_935_000n,
-      whtReversedKobo: 0n,
-      vatReversedKobo: 2_000_000n,
+      whtLeftExpectedKobo: 0n,
+      vatLeftExpectedKobo: 0n,
       whtRecordedKobo: 0n,
       whtKeptSoFarKobo: 0n,
       vatWithheldKobo: 1_000_000n,
@@ -287,6 +287,47 @@ describe("creditRelease (the accountant: before and after payment)", () => {
       vatKeptKobo: 1_000_000n,
       toCreditKobo: 4_065_000n,
     });
+  });
+});
+
+describe("creditRelease: WHT over, under and not expected (money review H1)", () => {
+  // Invoice ₦107,500 (₦100,000 + ₦7,500 VAT), expected WHT ₦2,000.
+  const base = {
+    outstandingKobo: 0n,
+    whtKeptSoFarKobo: 0n,
+    vatWithheldKobo: 0n,
+    vatKeptSoFarKobo: 0n,
+    vatLeftExpectedKobo: 0n,
+  };
+
+  it("over-deducted (₦3,000 WHT): a full credit keeps all of it and credits only the cash", () => {
+    const r = creditRelease({
+      ...base,
+      creditKobo: 10_750_000n,
+      whtRecordedKobo: 300_000n,
+      whtLeftExpectedKobo: 0n,
+    });
+    expect(r).toMatchObject({ whtKeptKobo: 300_000n, toCreditKobo: 10_450_000n });
+  });
+
+  it("a client marked not to deduct that deducted ₦2,000 anyway gets only its cash back", () => {
+    const r = creditRelease({
+      ...base,
+      creditKobo: 10_750_000n,
+      whtRecordedKobo: 200_000n,
+      whtLeftExpectedKobo: 0n,
+    });
+    expect(r).toMatchObject({ whtKeptKobo: 200_000n, toCreditKobo: 10_550_000n });
+  });
+
+  it("under-deducted (₦1,000 WHT): crediting half keeps none, as the half left expects ₦1,000", () => {
+    const r = creditRelease({
+      ...base,
+      creditKobo: 5_375_000n,
+      whtRecordedKobo: 100_000n,
+      whtLeftExpectedKobo: 100_000n,
+    });
+    expect(r).toMatchObject({ whtKeptKobo: 0n, toCreditKobo: 5_375_000n });
   });
 });
 

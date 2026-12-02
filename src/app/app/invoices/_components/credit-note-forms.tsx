@@ -58,6 +58,13 @@ export function CreditInvoiceForm({
         {confirming && state?.values?.expectedTotal ? (
           <input type="hidden" name="expectedTotal" value={state.values.expectedTotal} />
         ) : null}
+        {confirming && state?.values?.expectedOutstanding ? (
+          <input
+            type="hidden"
+            name="expectedOutstanding"
+            value={state.values.expectedOutstanding}
+          />
+        ) : null}
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" name="whole" defaultChecked={whole} className="size-4" />
           Credit the whole invoice

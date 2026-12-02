@@ -55,7 +55,9 @@
 --    invoice_sends, keyed on the invoice.
 --
 -- Reads: owner, admin and Finance read credit notes, refunds and the WHT tracker (RLS). Nobody has
--- a write grant: the functions write. Reasons and references refuse 10 digits in a row (rule 9).
+-- a write grant: the functions write. Reasons refuse 10 digits in a row; references refuse a
+-- run of 10 or 11 digits and any 10 digits once separators are removed, except one unbroken run
+-- of 12 or more (a bank session id) (rule 9).
 --
 -- Refusals (SQLSTATE), mapped in src/server/business/collections/credit-notes.ts:
 --   MLCX1 not a posted invoice, or a line that isn't the invoice's     MLCX2 more than is left
@@ -119,8 +121,6 @@ create table public.credit_notes (
       else lpad(number_value::text, 4, '0') end
     and wht_kept_kobo + vat_kept_kobo + to_credit_kobo
       = greatest(0, -total_kobo - outstanding_before_kobo)
-    and wht_kept_kobo <= -expected_wht_kobo
-    and vat_kept_kobo <= -vat_kobo
   )
 );
 
@@ -197,7 +197,11 @@ create table public.client_credit_refunds (
     constraint client_credit_refunds_reference_text check (
       char_length(reference) between 1 and 100
       and reference !~ '[\x01-\x1f\x7f-\x9f<>]'
-      and regexp_replace(reference, '[[:space:].\-/]', '', 'g') !~ '(^|[^0-9])[0-9]{10}($|[^0-9])'
+      -- Never an account number, BVN or NIN (10 or 11 digits), alone or joined to other digits;
+      -- only a single unbroken run of 12 or more digits (a NIP session id) may be longer.
+      and reference !~ '(^|[^0-9])[0-9]{10,11}($|[^0-9])'
+      and (regexp_replace(reference, '[[:space:].\-/]', '', 'g') !~ '[0-9]{10}'
+        or reference ~ '^[0-9]{12,40}$')
     ),
   reason text
     constraint client_credit_refunds_reason_text check (
@@ -278,7 +282,11 @@ create table public.wht_credit_notes (
     constraint wht_credit_notes_reference_text check (
       char_length(reference) between 1 and 100
       and reference !~ '[\x01-\x1f\x7f-\x9f<>]'
-      and regexp_replace(reference, '[[:space:].\-/]', '', 'g') !~ '(^|[^0-9])[0-9]{10}($|[^0-9])'
+      -- Never an account number, BVN or NIN (10 or 11 digits), alone or joined to other digits;
+      -- only a single unbroken run of 12 or more digits (a NIP session id) may be longer.
+      and reference !~ '(^|[^0-9])[0-9]{10,11}($|[^0-9])'
+      and (regexp_replace(reference, '[[:space:].\-/]', '', 'g') !~ '[0-9]{10}'
+        or reference ~ '^[0-9]{12,40}$')
     ),
   issued_on date not null,
   amount_kobo bigint not null
@@ -426,7 +434,8 @@ set search_path = ''
 as $$
 declare
   v_lifecycle text;
-  v_note text := coalesce(current_setting('metalira.credit_note_write', true), '');
+  -- Set by post_credit_note only around its one UPDATE of these sources, then cleared.
+  v_note text := coalesce(current_setting('metalira.credit_note_bill_again', true), '');
 begin
   select i.lifecycle into v_lifecycle
   from public.invoices i
@@ -841,8 +850,9 @@ begin
     return null;
   end if;
   if char_length(v) < p_min or char_length(v) > p_max or v ~ '[\x01-\x1f\x7f-\x9f<>]'
-    or regexp_replace(v, '[[:space:].\-/]', '', 'g') ~ '(^|[^0-9])[0-9]{10}($|[^0-9])'
-    or (p_max > 100 and regexp_replace(v, '[[:space:].\-/]', '', 'g') ~ '[0-9]{10}') then
+    or v ~ '(^|[^0-9])[0-9]{10,11}($|[^0-9])'
+    or (regexp_replace(v, '[[:space:].\-/]', '', 'g') ~ '[0-9]{10}'
+      and (p_max > 100 or v !~ '^[0-9]{12,40}$')) then
     raise exception 'Use % to % characters, without an account number.', p_min, p_max
       using errcode = 'MLCX5';
   end if;
@@ -872,13 +882,15 @@ revoke all on function private.billing_div_half_away(numeric, numeric) from publ
 
 -- p_lines: [{line_id, amount_kobo (digits, above 0; the amount to credit), bill_again}], each
 -- invoice line once. p_expected_total_kobo: the credit note's total the person saw (digits, the
--- positive size); refused when the database works out another (MLCX4). Returns the credit note.
+-- positive size), and p_expected_outstanding_kobo what the invoice owed then; the database
+-- refuses either changing (MLCX4). Returns the credit note.
 create function private.post_credit_note(
   p_organisation_id uuid,
   p_invoice_id uuid,
   p_lines jsonb,
   p_reason text,
-  p_expected_total_kobo text
+  p_expected_total_kobo text,
+  p_expected_outstanding_kobo text
 )
 returns uuid
 language plpgsql
@@ -918,6 +930,8 @@ declare
   v_vat_kept_so_far bigint;
   v_wht_kept bigint;
   v_vat_kept bigint;
+  v_wht_left_expected bigint;
+  v_vat_left_expected bigint;
   v_to_credit bigint;
   v_freed integer := 0;
   v_rows jsonb := '[]'::jsonb;
@@ -1041,9 +1055,19 @@ begin
     or p_expected_total_kobo::bigint <> -v_total then
     raise exception 'The credit note''s figures changed. Review it again.' using errcode = 'MLCX4';
   end if;
+  -- What the invoice owed when the person looked: a payment or credit applied since changes how
+  -- the credit note is released (to the client's credit or not), so it is shown again first.
+  if p_expected_outstanding_kobo is null or p_expected_outstanding_kobo !~ '^[0-9]{1,15}$'
+    or p_expected_outstanding_kobo::bigint <> v_outstanding then
+    raise exception 'The invoice was paid or credited since you looked. Review it again.'
+      using errcode = 'MLCX4';
+  end if;
 
-  -- Beyond what the invoice still owed (the accountant): the WHT the client deducted on these
-  -- lines is kept, the VAT it withheld on them too, and the rest goes to the client's credit.
+  -- Beyond what the invoice still owed (the accountant): WHT the client deducted is kept, VAT it
+  -- withheld too, and the rest (net cash plus the VAT adjustment) goes to the client's credit.
+  -- Recorded WHT (and VAT withheld) belongs first to what the invoice still stands for after this
+  -- note; only the part beyond that is kept here (money review H1), so the client never gets cash
+  -- credit for WHT it never paid in cash, and the invoice left shows no false variance.
   v_release := greatest(0, -v_total - v_outstanding);
   v_wht_kept := 0;
   v_vat_kept := 0;
@@ -1056,8 +1080,22 @@ begin
     into v_wht_kept_so_far, v_vat_kept_so_far
     from public.credit_notes cn
     where cn.organisation_id = p_organisation_id and cn.invoice_id = p_invoice_id;
-    v_wht_kept := greatest(0, least(v_release, -v_exp_wht, v_wht_recorded - v_wht_kept_so_far));
-    v_vat_kept := greatest(0, least(v_release - v_wht_kept, -v_vat, v_vat_recorded - v_vat_kept_so_far));
+    select case when v_inv.client_deducts_wht = 'expected'
+             then v_inv.expected_wht_kobo + coalesce(sum(cn.expected_wht_kobo), 0) + v_exp_wht
+             else 0 end,
+           case when v_inv.client_withholds_vat
+             then v_inv.expected_vat_withheld_kobo + coalesce(sum(cn.expected_vat_withheld_kobo), 0)
+               + v_exp_vat_withheld
+             else 0 end
+    into v_wht_left_expected, v_vat_left_expected
+    from public.credit_notes cn
+    where cn.organisation_id = p_organisation_id and cn.invoice_id = p_invoice_id;
+    v_wht_kept := greatest(0, least(
+      v_release, v_wht_recorded - v_wht_kept_so_far - greatest(0, v_wht_left_expected)
+    ));
+    v_vat_kept := greatest(0, least(
+      v_release - v_wht_kept, v_vat_recorded - v_vat_kept_so_far - greatest(0, v_vat_left_expected)
+    ));
   end if;
   v_to_credit := v_release - v_wht_kept - v_vat_kept;
 
@@ -1082,7 +1120,9 @@ begin
          (r ->> 'bill_again')::boolean
   from jsonb_array_elements(v_rows) r;
 
-  -- Bill again: the lines' sources stop standing (the sources guard checks this credit note).
+  -- Bill again: the lines' sources stop standing (the sources guard checks this credit note, and
+  -- its flag is set only around this one statement).
+  perform set_config('metalira.credit_note_bill_again', v_id::text, true);
   with freed as (
     update public.invoice_line_sources s
     set stands = false
@@ -1094,6 +1134,7 @@ begin
     returning 1
   )
   select count(*) into v_freed from freed;
+  perform set_config('metalira.credit_note_bill_again', '', true);
 
   if v_to_credit > 0 then
     perform set_config('metalira.payment_write', 'on', true);
@@ -1123,15 +1164,16 @@ begin
 end;
 $$;
 
-revoke all on function private.post_credit_note(uuid, uuid, jsonb, text, text) from public, anon;
-grant execute on function private.post_credit_note(uuid, uuid, jsonb, text, text) to authenticated;
+revoke all on function private.post_credit_note(uuid, uuid, jsonb, text, text, text) from public, anon;
+grant execute on function private.post_credit_note(uuid, uuid, jsonb, text, text, text) to authenticated;
 
 create function public.post_credit_note(
   p_organisation_id uuid,
   p_invoice_id uuid,
   p_lines jsonb,
   p_reason text,
-  p_expected_total_kobo text
+  p_expected_total_kobo text,
+  p_expected_outstanding_kobo text
 )
 returns uuid
 language sql
@@ -1139,11 +1181,14 @@ volatile
 security invoker
 set search_path = ''
 as $$
-  select private.post_credit_note(p_organisation_id, p_invoice_id, p_lines, p_reason, p_expected_total_kobo)
+  select private.post_credit_note(
+    p_organisation_id, p_invoice_id, p_lines, p_reason, p_expected_total_kobo,
+    p_expected_outstanding_kobo
+  )
 $$;
 
-revoke all on function public.post_credit_note(uuid, uuid, jsonb, text, text) from public, anon;
-grant execute on function public.post_credit_note(uuid, uuid, jsonb, text, text) to authenticated;
+revoke all on function public.post_credit_note(uuid, uuid, jsonb, text, text, text) from public, anon;
+grant execute on function public.post_credit_note(uuid, uuid, jsonb, text, text, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 7. Refunds of client credit
@@ -1400,6 +1445,12 @@ begin
     );
   if v_count <> cardinality(p_allocation_ids) then
     raise exception 'Each payment must be this client''s, with WHT recorded, not reversed and not covered by another WHT credit note.'
+      using errcode = 'MLCX8';
+  end if;
+  -- The client's certificate covers exactly the WHT recorded on those payments (money review
+  -- M2): a shortfall stays awaited until the rest arrives.
+  if v_amount <> v_wht then
+    raise exception 'The credit note''s amount must equal the WHT recorded on the payments it covers.'
       using errcode = 'MLCX8';
   end if;
   if p_scan_type is not null then

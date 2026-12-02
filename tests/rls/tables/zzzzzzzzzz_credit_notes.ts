@@ -92,8 +92,8 @@ async function seedCredits(orgId: string): Promise<Seeded> {
     await db.query(
       `insert into public.credit_note_documents (id, organisation_id, credit_note_id, storage_path,
          sha256, size_bytes)
-       values ($1, $2, $3, $2::text || '/credit-notes/' || $3::text || '.pdf', $4, 1)`,
-      [ids.document, orgId, ids.note, "d".repeat(64)],
+       values ($1, $2, $3, $4, $5, 1)`,
+      [ids.document, orgId, ids.note, `${orgId}/credit-notes/${ids.note}.pdf`, "d".repeat(64)],
     );
     await db.query(
       `insert into public.client_credit_refunds (id, organisation_id, client_id, amount_kobo,

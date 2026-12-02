@@ -383,7 +383,9 @@ export async function loadMyLeave(
   }));
 
   const cal = asObject(calendarResult.data);
-  const holidays = Array.isArray(cal.holidays) ? (cal.holidays as { date: string; name: string }[]) : [];
+  const holidays = Array.isArray(cal.holidays)
+    ? (cal.holidays as { date: string; name: string }[])
+    : [];
   const shifts = Array.isArray(cal.shifts) ? (cal.shifts as { date: string; site: string }[]) : [];
   const workDays = Array.isArray(cal.work_days) ? (cal.work_days as number[]) : [1, 2, 3, 4, 5];
 
@@ -475,7 +477,12 @@ export function toHrDecisionResult(value: Json | null): HrDecisionResult {
 export async function previewHrDecision(
   supabase: Client,
   organisationId: string,
-  input: { requestId: string; decision: "approved" | "declined"; note: string | null; certificateSeen: boolean },
+  input: {
+    requestId: string;
+    decision: "approved" | "declined";
+    note: string | null;
+    certificateSeen: boolean;
+  },
 ): Promise<HrDecisionResult> {
   const { data, error } = await supabase.rpc("decide_leave_hr", {
     p_organisation_id: organisationId,

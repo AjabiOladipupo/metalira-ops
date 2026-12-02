@@ -17,7 +17,8 @@
  *   WHT falls with it). Whatever it takes beyond what the invoice still owes is released: the WHT
  *   the client already deducted on the credited lines is kept (the company keeps the WHT credit,
  *   the accountant), the VAT it already withheld on them too, and the rest (net cash plus the VAT
- *   adjustment) becomes the client's credit, to apply or refund.
+ *   adjustment) becomes the client's credit, to apply or refund. Recorded WHT is attributed first
+ *   to what the invoice still stands for, so over- and under-deductions come out right.
  */
 
 import type { Kobo } from "@/lib/money";
@@ -200,9 +201,12 @@ export interface ReleaseInput {
   creditKobo: Kobo;
   /** What the invoice still owes just before. */
   outstandingKobo: Kobo;
-  /** The credit note's expected WHT and VAT reversed, as positive figures. */
-  whtReversedKobo: Kobo;
-  vatReversedKobo: Kobo;
+  /**
+   * The WHT and VAT withheld still expected on what the invoice stands for after this credit note
+   * (0 for a client that doesn't deduct or withhold). Recorded WHT belongs to that first.
+   */
+  whtLeftExpectedKobo: Kobo;
+  vatLeftExpectedKobo: Kobo;
   /** WHT and VAT withheld recorded on the invoice's allocations, and what earlier credit notes kept. */
   whtRecordedKobo: Kobo;
   whtKeptSoFarKobo: Kobo;
@@ -213,9 +217,9 @@ export interface ReleaseInput {
 export interface Release {
   /** What the credit note takes beyond what the invoice still owed. */
   releasedKobo: Kobo;
-  /** WHT the client already deducted on the credited lines: the company keeps the WHT credit. */
+  /** WHT the client deducted beyond what the rest of the invoice expects: the company keeps it. */
   whtKeptKobo: Kobo;
-  /** VAT the client already withheld on the credited lines: never paid to the company in cash. */
+  /** VAT withheld beyond what the rest of the invoice expects: never paid to the company in cash. */
   vatKeptKobo: Kobo;
   /** Net cash plus the VAT adjustment: the client's credit. */
   toCreditKobo: Kobo;
@@ -230,11 +234,16 @@ export function creditRelease(r: ReleaseInput): Release {
   if (releasedKobo === 0n) {
     return { releasedKobo, whtKeptKobo: 0n, vatKeptKobo: 0n, toCreditKobo: 0n };
   }
+  // Recorded WHT (and VAT withheld) covers the part of the invoice still standing first; only
+  // the rest is kept here, so no cash credit is ever given for WHT the client didn't pay in cash.
   const whtKeptKobo = max0(
-    min(releasedKobo, r.whtReversedKobo, r.whtRecordedKobo - r.whtKeptSoFarKobo),
+    min(releasedKobo, r.whtRecordedKobo - r.whtKeptSoFarKobo - max0(r.whtLeftExpectedKobo)),
   );
   const vatKeptKobo = max0(
-    min(releasedKobo - whtKeptKobo, r.vatReversedKobo, r.vatWithheldKobo - r.vatKeptSoFarKobo),
+    min(
+      releasedKobo - whtKeptKobo,
+      r.vatWithheldKobo - r.vatKeptSoFarKobo - max0(r.vatLeftExpectedKobo),
+    ),
   );
   return {
     releasedKobo,
@@ -264,6 +273,7 @@ export function whtNoteLabel(state: WhtNoteState): string {
  */
 export function allocationExpectedWht(a: {
   settledKobo: Kobo;
+  /** What the invoice stands for: its total less credit notes, plus what they released. */
   invoiceTotalKobo: Kobo;
   expectedWhtKobo: Kobo;
 }): Kobo | null {

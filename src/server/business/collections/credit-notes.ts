@@ -79,14 +79,19 @@ const textOf = (min: number, max: number, what: string) =>
         .min(min, min > 1 ? `${what} needs at least ${min} characters` : `Enter ${what}`)
         .max(max, `${what} is at most ${max} characters`)
         .refine((v) => !/[\u0000-\u001f\u007f-\u009f<>]/.test(v), "Use letters, numbers and spaces")
-        .refine(
-          (v) =>
-            max <= 100
-              ? !/(^|[^0-9])[0-9]{10}($|[^0-9])/.test(v.replace(/[\s.\-/]/g, ""))
-              : !/[0-9]{10}/.test(v.replace(/[\s.\-/]/g, "")),
-          "Leave account numbers out",
-        ),
+        .refine((v) => referenceSafe(v, max > 100), "Leave account numbers out"),
     );
+
+/**
+ * No account number, BVN or NIN (rule 9): never a run of 10 or 11 digits, nor 10 digits once
+ * spaces, dots, dashes and slashes are removed. A reference may still be one unbroken run of 12 or
+ * more digits (a bank session id); a reason may not. The SQL twin is private.credit_text.
+ */
+export function referenceSafe(v: string, strict: boolean): boolean {
+  if (/(^|[^0-9])[0-9]{10,11}($|[^0-9])/.test(v)) return false;
+  if (/[0-9]{10}/.test(v.replace(/[\s.\-/]/g, ""))) return !strict && /^[0-9]{12,40}$/.test(v);
+  return true;
+}
 
 const reasonText = textOf(3, 500, "The reason");
 const optionalReason = z
@@ -131,6 +136,10 @@ export const postCreditNoteSchema = z
       .string()
       .regex(/^\d{1,15}$/)
       .optional(),
+    expectedOutstanding: z
+      .string()
+      .regex(/^\d{1,15}$/)
+      .optional(),
   })
   .catchall(z.string())
   .transform((v, ctx) => {
@@ -169,6 +178,7 @@ export const postCreditNoteSchema = z
       whole: v.whole === "on",
       send: v.send === "on",
       expectedTotal: v.expectedTotal ?? null,
+      expectedOutstanding: v.expectedOutstanding ?? null,
       picks,
       againAll,
     };
@@ -272,14 +282,21 @@ export async function planCreditNote(
     .filter((l) => l.billAgain)
     .reduce((n, l) => n + (view.standingSources.get(l.lineId) ?? 0), 0);
   const b = view.balance;
+  if (!b) throw new MutationError("invalid", `That invoice's balance couldn't be read. ${reload}.`);
+  const inv = view.invoice;
   const release = creditRelease({
     creditKobo: -composed.totalKobo,
-    outstandingKobo: b?.outstandingKobo ?? 0n,
-    whtReversedKobo: -composed.expectedWhtKobo,
-    vatReversedKobo: -composed.vatKobo,
-    whtRecordedKobo: b?.whtRecordedKobo ?? 0n,
+    outstandingKobo: b.outstandingKobo,
+    whtLeftExpectedKobo:
+      inv.clientDeductsWht === "expected"
+        ? inv.expectedWhtKobo - inv.creditedWhtKobo + composed.expectedWhtKobo
+        : 0n,
+    vatLeftExpectedKobo: inv.clientWithholdsVat
+      ? inv.vatKobo - inv.creditedVatKobo + composed.vatKobo
+      : 0n,
+    whtRecordedKobo: b.whtRecordedKobo,
     whtKeptSoFarKobo: view.whtKeptKobo,
-    vatWithheldKobo: b?.vatWithheldKobo ?? 0n,
+    vatWithheldKobo: b.vatWithheldKobo,
     vatKeptSoFarKobo: view.vatKeptKobo,
   });
   return { view, composed, picks, freed, release };
@@ -288,7 +305,7 @@ export async function planCreditNote(
 export async function previewPostCreditNote(
   ctx: Ctx,
   data: z.output<typeof postCreditNoteSchema>,
-): Promise<CapabilityPreview & { expectedTotal: string }> {
+): Promise<CapabilityPreview & { expectedTotal: string; expectedOutstanding: string }> {
   const today = lagosToday();
   const { view, composed, freed, release } = await planCreditNote(ctx, data);
   const b = view.balance;
@@ -361,6 +378,7 @@ export async function previewPostCreditNote(
     summary: `Issues a credit note today for ${formatNaira(-composed.totalKobo)} against ${view.number} (${view.clientName}), numbered when it posts.${data.send ? " It is then emailed to the client's billing contacts." : ""}`,
     changes,
     expectedTotal: (-composed.totalKobo).toString(),
+    expectedOutstanding: (b?.outstandingKobo ?? 0n).toString(),
   };
 }
 
@@ -378,6 +396,10 @@ export const postCreditNoteSpec: MutationSpec<
   roles: CREDIT_EDITORS,
   run: async (ctx) => {
     const { supabase, organisationId, data } = ctx;
+    // Posted only as previewed: the total and what the invoice owed (money review M1).
+    if (!data.expectedTotal || !data.expectedOutstanding) {
+      throw new MutationError("invalid", "Preview the credit note first.");
+    }
     const plan = await planCreditNote(ctx, data);
     const { data: id, error } = await supabase.rpc("post_credit_note", {
       p_organisation_id: organisationId,
@@ -388,8 +410,8 @@ export const postCreditNoteSpec: MutationSpec<
         bill_again: l.billAgain,
       })),
       p_reason: data.reason,
-      // The total the person saw; without one (another caller), the one worked out now.
-      p_expected_total_kobo: data.expectedTotal ?? (-plan.composed.totalKobo).toString(),
+      p_expected_total_kobo: data.expectedTotal,
+      p_expected_outstanding_kobo: data.expectedOutstanding,
     });
     if (error) fromCreditDbError(error);
     return {
@@ -553,7 +575,12 @@ export async function previewRecordWhtCreditNote(
   }
   const recorded = rows.reduce((s, r) => s + r!.whtKobo, 0n);
   const amount = data.amount!;
-  const diff = amount - recorded;
+  if (amount !== recorded) {
+    throw new MutationError(
+      "invalid",
+      `The credit note's amount must equal the ${formatNaira(recorded)} WHT recorded on the payments it covers. Leave out a payment it doesn't cover.`,
+    );
+  }
   return {
     summary: `Records the client's WHT credit note ${data.reference} of ${formatDate(data.issuedOn)} for ${formatNaira(amount)}, covering ${rows.length} ${rows.length === 1 ? "payment" : "payments"}${hasScan ? ", with the scan" : ""}.`,
     changes: [
@@ -562,14 +589,6 @@ export async function previewRecordWhtCreditNote(
         before: `Awaiting · ${formatNaira(r!.whtKobo)}`,
         after: "Received",
       })),
-      ...(diff !== 0n
-        ? [
-            {
-              label: "Difference",
-              after: `${formatNaira(diff < 0n ? -diff : diff)} ${diff < 0n ? "less" : "more"} than the WHT recorded`,
-            },
-          ]
-        : []),
     ],
   };
 }
@@ -693,6 +712,10 @@ export async function whtScanLink(
       scan_type: z.enum(["pdf", "png", "jpg"]),
     })
     .parse(data);
+  // The path the database gave must be this company's and this record's (security review L3).
+  if (!parsed.storage_path.startsWith(`${organisationId}/wht/${id.toLowerCase()}.`)) {
+    return { ok: false, message: "That scan wasn't found." };
+  }
   const { data: signed, error: signError } = await createAdminSupabase()
     .storage.from(WHT_EVIDENCE_BUCKET)
     .createSignedUrl(parsed.storage_path, 60, { download: `wht-credit-note.${parsed.scan_type}` });

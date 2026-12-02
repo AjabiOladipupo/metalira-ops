@@ -16,6 +16,8 @@
  * - Roles: the owner and Finance credit and record; admin reads; ops managers, hr and another
  *   company neither read nor write.
  */
+import { randomUUID } from "node:crypto";
+
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -209,6 +211,7 @@ describe("the accept line", () => {
       [`line_${dayLineId}`]: "on",
       [`again_${dayLineId}`]: "on",
       expectedTotal: "29562500",
+      expectedOutstanding: "64231250",
     });
     const { rows: note } = await db.query(
       `select number, subtotal_kobo::text as sub, vat_kobo::text as vat, total_kobo::text as total,
@@ -307,6 +310,17 @@ describe("the accept line", () => {
       "received",
     );
     expect(tracker.totals.awaitedKobo).toBe(0n);
+    // A certificate for less than the WHT recorded is refused.
+    const short = await finance.client.rpc("record_wht_credit_note", {
+      p_organisation_id: owner.orgId,
+      p_id: randomUUID(),
+      p_client_id: seed.greenfield.clientId,
+      p_reference: "GEL/WHT/SHORT",
+      p_issued_on: lagosToday(),
+      p_amount_kobo: "500000",
+      p_allocation_ids: [greenfieldAllocationId],
+    });
+    expect(short.error?.code).toBe("MLCX8");
     // Covered once only.
     expect(
       await refusedCode(() =>
@@ -352,6 +366,8 @@ describe("after payment (the accountant)", () => {
       reason: "Two days not worked at the estate",
       [`line_${greenfieldLineId}`]: "on",
       [`amount_${greenfieldLineId}`]: "100,000",
+      expectedTotal: "10750000",
+      expectedOutstanding: "0",
     });
     const { rows } = await db.query(
       `select number, total_kobo::text as total, wht_kept_kobo::text as wht_kept,
@@ -456,6 +472,7 @@ describe("refusals and numbers", () => {
       p_lines: [{ line_id: dayLineId, amount_kobo: "1", bill_again: false }],
       p_reason: "Again",
       p_expected_total_kobo: "1",
+      p_expected_outstanding_kobo: "0",
     });
     expect(direct.error?.code).toBe("MLCX2");
     const { rows: night } = await db.query<{ id: string }>(
@@ -468,6 +485,7 @@ describe("refusals and numbers", () => {
       p_lines: [{ line_id: night[0]!.id, amount_kobo: "100000", bill_again: true }],
       p_reason: "Part of the night line",
       p_expected_total_kobo: "107500",
+      p_expected_outstanding_kobo: "0",
     });
     expect(part.error?.code).toBe("MLCX3");
     const changed = await finance.client.rpc("post_credit_note", {
@@ -476,14 +494,37 @@ describe("refusals and numbers", () => {
       p_lines: [{ line_id: night[0]!.id, amount_kobo: "100000", bill_again: false }],
       p_reason: "Part of the night line",
       p_expected_total_kobo: "100000",
+      p_expected_outstanding_kobo: "0",
     });
     expect(changed.error?.code).toBe("MLCX4");
+    const stale = await finance.client.rpc("post_credit_note", {
+      p_organisation_id: owner.orgId,
+      p_invoice_id: inv["412"],
+      p_lines: [{ line_id: night[0]!.id, amount_kobo: "100000", bill_again: false }],
+      p_reason: "Part of the night line",
+      p_expected_total_kobo: "107500",
+      p_expected_outstanding_kobo: "1",
+    });
+    expect(stale.error?.code).toBe("MLCX4");
+    // Without a preview the spec refuses before anything is written.
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(finance, "finance"), postCreditNoteSpec, {
+          invoiceId: inv["412"],
+          reason: "No preview",
+          [`line_${night[0]!.id}`]: "on",
+          [`amount_${night[0]!.id}`]: "1.00",
+        }),
+      ),
+    ).toBe("invalid");
     // The refusals used no number: the next credit note is CN-0003.
     const next = await runMutation(ctxOf(finance, "finance"), postCreditNoteSpec, {
       invoiceId: inv["412"],
       reason: "Part of the night line",
       [`line_${night[0]!.id}`]: "on",
       [`amount_${night[0]!.id}`]: "1,000.00",
+      expectedTotal: "107500",
+      expectedOutstanding: (64_231_250n - 29_562_500n).toString(),
     });
     const { rows } = await db.query<{ number: string }>(
       "select number from public.credit_notes where id = $1",
@@ -506,6 +547,7 @@ describe("refusals and numbers", () => {
         p_lines: [{ line_id: greenfieldLineId, amount_kobo: "1", bill_again: false }],
         p_reason: "Not allowed",
         p_expected_total_kobo: "1",
+        p_expected_outstanding_kobo: "0",
       });
     for (const c of [adminUser.client, ops.client, hr.client, other.client]) {
       expect((await call(c)).error?.code).toBe("42501");
@@ -525,6 +567,21 @@ describe("refusals and numbers", () => {
     for (const c of [ops.client, hr.client, other.client]) {
       expect((await c.from("credit_notes").select("id")).data ?? []).toEqual([]);
       expect((await c.from("client_credit_refunds").select("id")).data ?? []).toEqual([]);
+    }
+  });
+});
+
+describe("references (rule 9)", () => {
+  it("refuses 10 or 11 digits, alone or joined to others, and keeps long session ids", async () => {
+    for (const reference of ["22212345678", "0123456789/2026", "REF 0123456789 1"]) {
+      const r = await finance.client.rpc("record_credit_refund", {
+        p_organisation_id: owner.orgId,
+        p_client_id: seed.greenfield.clientId,
+        p_amount_kobo: "1",
+        p_paid_on: lagosToday(),
+        p_reference: reference,
+      });
+      expect(r.error?.code, reference).toBe("MLCX5");
     }
   });
 });

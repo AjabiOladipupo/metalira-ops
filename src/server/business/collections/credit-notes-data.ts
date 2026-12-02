@@ -571,7 +571,7 @@ export async function loadWhtTracker(
       expectedWhtKobo: b
         ? allocationExpectedWht({
             settledKobo: a.amount_kobo + a.wht_kobo + a.vat_withheld_kobo,
-            invoiceTotalKobo: b.totalKobo,
+            invoiceTotalKobo: b.totalKobo - b.creditedKobo + b.releasedKobo,
             expectedWhtKobo: b.expectedWhtKobo,
           })
         : null,

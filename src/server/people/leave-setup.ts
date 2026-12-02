@@ -52,7 +52,10 @@ export function canEditLeaveSetup(role: ManagerRole): boolean {
 /** Database refusals in plain English. */
 export function fromLeaveDbError(error: PostgrestError): never {
   if (error.code === "42501") {
-    throw new MutationError("forbidden", "Only an owner, an admin or HR can change leave settings.");
+    throw new MutationError(
+      "forbidden",
+      "Only an owner, an admin or HR can change leave settings.",
+    );
   }
   if (error.code === "P0002") {
     throw new MutationError("invalid", `${error.message} Reload the page.`);
@@ -70,7 +73,10 @@ export function fromLeaveDbError(error: PostgrestError): never {
     throw new MutationError("invalid", error.message);
   }
   if (error.code === "23P01") {
-    throw new MutationError("invalid", "Someone changed these days at the same time. Reload and try again.");
+    throw new MutationError(
+      "invalid",
+      "Someone changed these days at the same time. Reload and try again.",
+    );
   }
   if (error.code === "23505") {
     throw new MutationError("invalid", "That already exists. Reload the page.");

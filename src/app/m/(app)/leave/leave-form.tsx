@@ -3,12 +3,7 @@
 import { useActionState, useMemo, useState } from "react";
 
 import { FormAlert, SubmitButton } from "@/components/form";
-import {
-  countLeaveDays,
-  formatDayCount,
-  formatShiftCover,
-  spanDays,
-} from "@/lib/leave/days";
+import { countLeaveDays, formatDayCount, formatShiftCover, spanDays } from "@/lib/leave/days";
 import type { LeaveCounting } from "@/lib/leave/presets";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { cn } from "@/lib/utils";
@@ -86,7 +81,10 @@ export function LeaveRequestForm({
         </h2>
         <ol className="m-0 flex list-none flex-col gap-2.5 p-0 text-[15px]">
           <li className="flex items-center gap-2.5">
-            <span aria-hidden className="size-2 rounded-full border-[1.5px] border-foreground bg-foreground" />
+            <span
+              aria-hidden
+              className="size-2 rounded-full border-[1.5px] border-foreground bg-foreground"
+            />
             Sent
           </li>
           <li className="flex items-center gap-2.5 font-semibold">
@@ -186,7 +184,9 @@ export function LeaveRequestForm({
           )}
         </p>
         {type.opensOn ? (
-          <p className="m-0 text-sm text-fg-muted">{type.name} leave opens {type.opensOn}.</p>
+          <p className="m-0 text-sm text-fg-muted">
+            {type.name} leave opens {type.opensOn}.
+          </p>
         ) : null}
         {type.needsCertificate ? (
           <p className="m-0 text-sm text-fg-muted">
