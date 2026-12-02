@@ -469,7 +469,11 @@ describe("stale drafts, refresh and discard", () => {
       upTo: "2026-11-30",
       billToToday: false,
     });
-    expect(queue.clients.map((c) => c.clientName)).toEqual(["Coastline Logistics"]);
+    // Coastline's November day is unbilled again; Greenfield shows only its held-out nights.
+    expect(queue.clients.filter((c) => c.invoiceCount > 0).map((c) => c.clientName)).toEqual([
+      "Coastline Logistics",
+    ]);
+    expect(queue.subtotalKobo).toBe(1_250_000n);
   });
 });
 
