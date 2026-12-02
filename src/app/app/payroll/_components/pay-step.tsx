@@ -196,7 +196,10 @@ export async function PayStep({ d, canMake }: { d: RunDetail; canMake: boolean }
                     <td className={TDN}>
                       {naira(i.amountKobo)}
                       {itemMatch.get(i.id) ? (
-                        <span className="block text-xs font-normal text-fg-muted" data-testid="item-matched">
+                        <span
+                          className="block text-xs font-normal text-fg-muted"
+                          data-testid="item-matched"
+                        >
                           Matched · {formatDate(itemMatch.get(i.id)!.valueDate)}
                         </span>
                       ) : null}

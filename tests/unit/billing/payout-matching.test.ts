@@ -149,7 +149,8 @@ describe("ambiguity is never automatic", () => {
     const two = [batch(), batch({ targetId: "batch-x", fileId: "batch-x", runId: "run-x" })];
     const p = scorePayoutDebit(debit(), two);
     expect(p.level).toBe("suggested");
-    if (p.level === "suggested") expect(p.candidates.map((c) => c.targetId)).toEqual(["batch-oct", "batch-x"]);
+    if (p.level === "suggested")
+      expect(p.candidates.map((c) => c.targetId)).toEqual(["batch-oct", "batch-x"]);
   });
 
   it("suggests a bank file and a supplementary file with the same total", () => {

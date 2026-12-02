@@ -277,7 +277,11 @@ export async function loadMoneyOut(supabase: Client, organisationId: string): Pr
     else if (p.level === "suggested") suggested.push({ line, proposal: p });
     // An exact proposal still waiting (a statement imported before its file was released, or
     // the automatic step didn't run) is offered to a person like any suggestion.
-    else suggested.push({ line, proposal: { level: "suggested", candidates: [p.target], reason: p.reason } });
+    else
+      suggested.push({
+        line,
+        proposal: { level: "suggested", candidates: [p.target], reason: p.reason },
+      });
   }
 
   const groups =

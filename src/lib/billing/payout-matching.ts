@@ -176,7 +176,8 @@ const daysAfter = (from: string, to: string) =>
 
 function windowNote(debit: PayoutDebit, c: PayoutCandidate): string {
   const days = daysAfter(c.madeOn, debit.valueDate);
-  if (days < 0) return `the debit is ${-days} ${-days === 1 ? "day" : "days"} before the file was made`;
+  if (days < 0)
+    return `the debit is ${-days} ${-days === 1 ? "day" : "days"} before the file was made`;
   return `the debit is ${days} ${days === 1 ? "day" : "days"} after the file was made`;
 }
 

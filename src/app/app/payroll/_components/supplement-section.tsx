@@ -77,7 +77,7 @@ export async function SupplementSection({
     detail.items
       .filter(
         (i) =>
-          i.status === "pending" &&
+          (i.status === "pending" || i.status === "matched") &&
           detail.files.some((f) => f.id === i.supplementId && f.status === "confirmed"),
       )
       .map((i) => i.payslipId),
@@ -196,10 +196,11 @@ export async function SupplementSection({
               <li key={i.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                 <Status tone="done">Paid outside the file</Status>
                 <span>
-                  <span className="font-semibold">{i.workerName}</span> ·{" "}
-                  {naira(g.totalKobo)} on {formatDate(g.valueDate)}
+                  <span className="font-semibold">{i.workerName}</span> · {naira(g.totalKobo)} on{" "}
+                  {formatDate(g.valueDate)}
                 </span>
-                <span className="text-fg-muted">{g.reason}</span>
+                {/* Finance's free text: owner and Finance only (security review L2). */}
+                {canMake ? <span className="text-fg-muted">{g.reason}</span> : null}
               </li>
             );
           })}

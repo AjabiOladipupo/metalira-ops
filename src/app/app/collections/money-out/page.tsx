@@ -273,9 +273,7 @@ async function MoneyOutPage({
                         : `Matched by ${person(group.actorId)}: ${group.reason}`}
                     </p>
                     <details className="text-sm">
-                      <summary className="cursor-pointer font-medium text-signal">
-                        Reverse
-                      </summary>
+                      <summary className="cursor-pointer font-medium text-signal">Reverse</summary>
                       <div className="mt-2">
                         <ReversePayoutMatchForm groupId={group.groupId} runId={group.runId} />
                       </div>

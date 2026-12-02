@@ -160,7 +160,9 @@ describe("an exact salary debit, matched with nobody touching it", () => {
 
     const { data: rows } = await admin
       .from("payout_item_matches")
-      .select("basis, entry, confirmation, actor_id, rule_version, amount_kobo, value_date, batch_id")
+      .select(
+        "basis, entry, confirmation, actor_id, rule_version, amount_kobo, value_date, batch_id",
+      )
       .eq("statement_line_id", salaryLine);
     expect(rows).toHaveLength(2);
     for (const row of rows ?? []) {
@@ -196,10 +198,16 @@ describe("an exact salary debit, matched with nobody touching it", () => {
   });
 
   it("lets hr read the matches but not the lines, and never confirm or reverse", async () => {
-    const m = await hr.client.from("payout_item_matches").select("id").eq("organisation_id", owner.orgId);
+    const m = await hr.client
+      .from("payout_item_matches")
+      .select("id")
+      .eq("organisation_id", owner.orgId);
     expect(m.error).toBeNull();
     expect(m.data).toHaveLength(2);
-    const l = await hr.client.from("bank_statement_lines").select("id").eq("organisation_id", owner.orgId);
+    const l = await hr.client
+      .from("bank_statement_lines")
+      .select("id")
+      .eq("organisation_id", owner.orgId);
     expect(l.data).toEqual([]);
     const c = await hr.client.rpc("confirm_payout_match", {
       p_organisation_id: owner.orgId,
@@ -209,7 +217,9 @@ describe("an exact salary debit, matched with nobody touching it", () => {
       p_reason: "hr tries",
     });
     expect(c.error?.code).toBe(DENIED);
-    const cands = await hr.client.rpc("payout_match_candidates", { p_organisation_id: owner.orgId });
+    const cands = await hr.client.rpc("payout_match_candidates", {
+      p_organisation_id: owner.orgId,
+    });
     expect(cands.error?.code).toBe(DENIED);
   });
 
@@ -279,7 +289,10 @@ describe("an exact salary debit, matched with nobody touching it", () => {
     });
     expect(again.error?.code).toBe("MLPM8");
 
-    const { data: items } = await admin.from("payout_items").select("status").eq("batch_id", run.batchId);
+    const { data: items } = await admin
+      .from("payout_items")
+      .select("status")
+      .eq("batch_id", run.batchId);
     expect((items ?? []).every((i) => i.status === "pending")).toBe(true);
     const { data: line } = await admin
       .from("bank_statement_lines")
@@ -307,7 +320,10 @@ describe("an exact salary debit, matched with nobody touching it", () => {
       p_reason: "Checked with the bank",
     });
     expect(person.error).toBeNull();
-    const { data: after } = await admin.from("payout_items").select("status").eq("batch_id", run.batchId);
+    const { data: after } = await admin
+      .from("payout_items")
+      .select("status")
+      .eq("batch_id", run.batchId);
     expect((after ?? []).every((i) => i.status === "matched")).toBe(true);
   });
 
@@ -325,7 +341,11 @@ describe("an exact salary debit, matched with nobody touching it", () => {
         replica,
       );
       expect(upd.error?.code).toBe("MLPM4");
-      const del = await asDbOwner("delete from public.payout_item_matches where id = $1", [data!.id], replica);
+      const del = await asDbOwner(
+        "delete from public.payout_item_matches where id = $1",
+        [data!.id],
+        replica,
+      );
       expect(del.error?.code).toBe("MLPM4");
     }
     const trunc = await asDbOwner("truncate public.payout_item_matches", []);
@@ -363,7 +383,9 @@ describe("a debit equal to two files waits for a person", () => {
     const run = await seedSubmittedRun(admin, owner, {
       count: 2,
       names: ["Musa Ibrahim", "Ada Obi"],
-      anomalies: (ids) => [{ worker_id: ids[1], code: "bank_missing", severity: "warning", detail: {} }],
+      anomalies: (ids) => [
+        { worker_id: ids[1], code: "bank_missing", severity: "warning", detail: {} },
+      ],
     });
     const ada = run.workers[1]!;
     await giveBankDetails(admin, owner.orgId, ada.workerId, {
@@ -394,9 +416,15 @@ describe("a debit equal to two files waits for a person", () => {
     expect((await release(finance.client, owner.orgId, run.runId, made.batchId)).error).toBeNull();
 
     // Ada is owed: a left-out payslip is a candidate for "paid outside the file".
-    const before = await finance.client.rpc("payout_match_candidates", { p_organisation_id: owner.orgId });
+    const before = await finance.client.rpc("payout_match_candidates", {
+      p_organisation_id: owner.orgId,
+    });
     expect(before.error).toBeNull();
-    expect((before.data ?? []).map((c) => c.basis).sort()).toEqual(["batch_total", "item", "outside_file"]);
+    expect((before.data ?? []).map((c) => c.basis).sort()).toEqual([
+      "batch_total",
+      "item",
+      "outside_file",
+    ]);
 
     await giveBankDetails(admin, owner.orgId, ada.workerId, { account_name: "ADA OBI" });
     const plan = await finance.client.rpc("payout_supplement_plan", {
@@ -457,7 +485,9 @@ describe("a debit equal to two files waits for a person", () => {
     ]);
     const r = await autoMatch(admin, owner.orgId, importId);
     expect(r.data).toEqual({ checked: 1, matched: 0 });
-    const cands = await finance.client.rpc("payout_match_candidates", { p_organisation_id: owner.orgId });
+    const cands = await finance.client.rpc("payout_match_candidates", {
+      p_organisation_id: owner.orgId,
+    });
     const totals = (cands.data ?? []).filter(
       (c) => c.basis === "batch_total" || c.basis === "supplement_total",
     );
@@ -497,7 +527,9 @@ describe("paid outside the file", () => {
     const run = await seedSubmittedRun(admin, owner, {
       count: 2,
       names: ["Musa Ibrahim", "Ada Obi"],
-      anomalies: (ids) => [{ worker_id: ids[1], code: "bank_missing", severity: "warning", detail: {} }],
+      anomalies: (ids) => [
+        { worker_id: ids[1], code: "bank_missing", severity: "warning", detail: {} },
+      ],
     });
     const [musa, ada] = run.workers as [(typeof run.workers)[number], (typeof run.workers)[number]];
     await giveBankDetails(admin, owner.orgId, ada.workerId, {
@@ -544,9 +576,9 @@ describe("paid outside the file", () => {
     // Only a left-out payslip; never in the future; an account number never in the reason.
     expect((await mark(finance.client, musaItem.id, lagosToday())).error?.code).toBe("MLPM7");
     expect((await mark(finance.client, adaItem.id, "2099-01-01")).error?.code).toBe("22023");
-    expect((await mark(finance.client, adaItem.id, lagosToday(), "to 0123456789")).error?.code).toBe(
-      "MLPM6",
-    );
+    expect(
+      (await mark(finance.client, adaItem.id, lagosToday(), "to 0123456789")).error?.code,
+    ).toBe("MLPM6");
     const done = await mark(finance.client, adaItem.id, lagosToday());
     expect(done.error).toBeNull();
     expect((await mark(finance.client, adaItem.id, lagosToday())).error?.code).toBe("MLPM7");
@@ -559,7 +591,11 @@ describe("paid outside the file", () => {
       p_with_ciphertext: false,
     });
     expect(plan.data).toEqual([]);
-    const { data: still } = await admin.from("payout_items").select("status").eq("id", adaItem.id).single();
+    const { data: still } = await admin
+      .from("payout_items")
+      .select("status")
+      .eq("id", adaItem.id)
+      .single();
     expect(still!.status).toBe("left_out");
 
     const reversed = await finance.client.rpc("reverse_payout_match", {
@@ -573,8 +609,171 @@ describe("paid outside the file", () => {
       p_run_id: run.runId,
       p_with_ciphertext: false,
     });
-    expect(((owed.data ?? []) as unknown as { payslip_id: string }[]).map((r) => r.payslip_id)).toEqual([
-      ada.payslipId,
+    expect(
+      ((owed.data ?? []) as unknown as { payslip_id: string }[]).map((r) => r.payslip_id),
+    ).toEqual([ada.payslipId]);
+  });
+});
+
+describe("the SQL rule, edge by edge (money review M2)", () => {
+  let owner: TenantUser;
+  let finance: TestUser;
+  let accountId: string;
+  let run: Awaited<ReturnType<typeof releasedRun>>;
+  let staffIds: string[];
+  let itemIds: string[];
+
+  beforeAll(async () => {
+    owner = await createTenantUser("pmatch4-owner", "Payout Edges Org");
+    finance = await createTestUser("pmatch4-fin");
+    await addMember(finance, "finance", owner.orgId);
+    accountId = await addActiveAccount(admin, owner);
+    run = await releasedRun(admin, owner, finance, { count: 2 });
+    const { data: items } = await admin
+      .from("payout_items")
+      .select("id, worker_id, position")
+      .eq("batch_id", run.batchId)
+      .order("position");
+    itemIds = (items ?? []).map((i) => i.id);
+    const { data: workers } = await admin
+      .from("workers")
+      .select("id, staff_id")
+      .in(
+        "id",
+        (items ?? []).map((i) => i.worker_id),
+      );
+    const staffOf = new Map((workers ?? []).map((w) => [w.id, w.staff_id]));
+    staffIds = (items ?? []).map((i) => staffOf.get(i.worker_id)!);
+  });
+
+  it("never matches a debit dated before the file, nor two debits of one import on one file", async () => {
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const { importId, lines } = await importRows(owner, accountId, [
+      { date: yesterday, narration: "BULK TRF SALARY OCT 2026", debitKobo: BigInt(NET * 2) },
+      { narration: "BULK TRF SALARY OCT 2026 A", debitKobo: BigInt(NET * 2) },
+      { narration: "BULK TRF SALARY OCT 2026 B", debitKobo: BigInt(NET * 2) },
     ]);
+    const r = await autoMatch(admin, owner.orgId, importId);
+    expect(r.data).toEqual({ checked: 3, matched: 0 });
+    // A person can't say the earlier debit paid a file made after it.
+    const early = await finance.client.rpc("confirm_payout_match", {
+      p_organisation_id: owner.orgId,
+      p_line_id: lines[0]!.id,
+      p_basis: "batch_total",
+      p_target_id: run.batchId,
+      p_reason: "Looks right",
+    });
+    // Lagos midnight can make "yesterday" today; then the debit is in time and may be confirmed.
+    if (yesterday < lagosToday()) expect(early.error?.code).toBe("MLPM3");
+  });
+
+  it("refuses a reason holding a spaced account number", async () => {
+    const { data: line } = await admin
+      .from("bank_statement_lines")
+      .select("id")
+      .eq("organisation_id", owner.orgId)
+      .eq("status", "new")
+      .limit(1)
+      .single();
+    const r = await finance.client.rpc("confirm_payout_match", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line!.id,
+      p_basis: "batch_total",
+      p_target_id: run.batchId,
+      p_reason: "Paid to 0123 456 789 0",
+    });
+    expect(r.error?.code).toBe("MLPM6");
+  });
+
+  it("matches one worker's item by staff ID, with nobody touching it", async () => {
+    const { importId, lines } = await importRows(owner, accountId, [
+      { narration: `SALARY OCT 2026 ${staffIds[0]}`, debitKobo: BigInt(NET) },
+    ]);
+    const r = await autoMatch(admin, owner.orgId, importId);
+    expect(r.data).toEqual({ checked: 1, matched: 1 });
+    const { data: rows } = await admin
+      .from("payout_item_matches")
+      .select("basis, payout_item_id, confirmation")
+      .eq("statement_line_id", lines[0]!.id);
+    expect(rows).toEqual([{ basis: "item", payout_item_id: itemIds[0], confirmation: "auto" }]);
+  });
+
+  it("lets only one of two concurrent confirmations pay the same item", async () => {
+    const { importId, lines } = await importRows(owner, accountId, [
+      { narration: "TRANSFER ONE", debitKobo: BigInt(NET) },
+      { narration: "TRANSFER TWO", debitKobo: BigInt(NET) },
+    ]);
+    expect((await autoMatch(admin, owner.orgId, importId)).data).toEqual({
+      checked: 2,
+      matched: 0,
+    });
+    const results = await Promise.all(
+      lines.map((l) =>
+        finance.client.rpc("confirm_payout_match", {
+          p_organisation_id: owner.orgId,
+          p_line_id: l.id,
+          p_basis: "item",
+          p_target_id: itemIds[1]!,
+          p_reason: "The bank shows the transfer",
+        }),
+      ),
+    );
+    expect(results.filter((r) => r.error === null)).toHaveLength(1);
+    expect(results.filter((r) => r.error?.code === "MLPM2")).toHaveLength(1);
+    const { data: items } = await admin
+      .from("payout_items")
+      .select("status")
+      .eq("batch_id", run.batchId);
+    expect((items ?? []).map((i) => i.status)).toEqual(["matched", "matched"]);
+  });
+
+  it("refuses another company's owner, with either company's id", async () => {
+    const other = await createTenantUser("pmatch4-other", "Payout Other Org");
+    const { data: line } = await admin
+      .from("bank_statement_lines")
+      .select("id")
+      .eq("organisation_id", owner.orgId)
+      .eq("status", "new")
+      .limit(1)
+      .single();
+    const theirs = await other.client.rpc("confirm_payout_match", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line!.id,
+      p_basis: "batch_total",
+      p_target_id: run.batchId,
+      p_reason: "Not mine",
+    });
+    expect(theirs.error?.code).toBe(DENIED);
+    const own = await other.client.rpc("confirm_payout_match", {
+      p_organisation_id: other.orgId,
+      p_line_id: line!.id,
+      p_basis: "batch_total",
+      p_target_id: run.batchId,
+      p_reason: "Not mine",
+    });
+    expect(own.error?.code).toBe("P0002");
+    const cands = await other.client.rpc("payout_match_candidates", {
+      p_organisation_id: owner.orgId,
+    });
+    expect(cands.error?.code).toBe(DENIED);
+    const { data: group } = await admin
+      .from("payout_item_matches")
+      .select("group_id")
+      .eq("organisation_id", owner.orgId)
+      .limit(1)
+      .single();
+    const rev = await other.client.rpc("reverse_payout_match", {
+      p_organisation_id: other.orgId,
+      p_group_id: group!.group_id,
+      p_reason: "Not mine",
+    });
+    expect(rev.error?.code).toBe("P0002");
+    const mark = await other.client.rpc("mark_paid_outside_file", {
+      p_organisation_id: other.orgId,
+      p_item_id: itemIds[0]!,
+      p_reason: "Not mine",
+      p_paid_on: lagosToday(),
+    });
+    expect(mark.error?.code).toBe("P0002");
   });
 });

@@ -11,11 +11,7 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { ManagerRole } from "@/lib/roles";
 
-import {
-  loadDebitLine,
-  loadPayoutCandidates,
-  loadPayoutMatchGroup,
-} from "./payout-matches-data";
+import { loadDebitLine, loadPayoutCandidates, loadPayoutMatchGroup } from "./payout-matches-data";
 
 /**
  * Payroll payout debits (slice 6.9; docs/PHASE_6.md decision 26). A bank statement's salary debit
@@ -46,7 +42,10 @@ const reason = z
   .min(1, "Say why")
   .max(500, "Say why in up to 500 characters")
   .refine((v) => !/[\u0000-\u001f\u007f-\u009f<>]/.test(v), "Use letters, numbers and spaces")
-  .refine((v) => !/[0-9]{10}/.test(v), "Leave account numbers out of the reason");
+  .refine(
+    (v) => !/[0-9]{10}/.test(v.replace(/[\s.\-/]/g, "")),
+    "Leave account numbers out of the reason",
+  );
 
 export const CONFIRMABLE_BASES = [
   "batch_total",
@@ -140,7 +139,10 @@ export async function previewConfirmPayoutMatch(
   const candidates = await loadPayoutCandidates(ctx.supabase, ctx.organisationId);
   const target = candidates.find((c) => c.basis === data.basis && c.targetId === data.targetId);
   if (!target) {
-    throw new MutationError("invalid", `That payment isn't waiting for a match any more. ${reload}.`);
+    throw new MutationError(
+      "invalid",
+      `That payment isn't waiting for a match any more. ${reload}.`,
+    );
   }
   if (target.amountKobo !== line.amountKobo) {
     throw new MutationError(
@@ -199,7 +201,10 @@ export async function previewMarkPaidOutside(
   if (data.lineId) {
     const line = await debitOrRefuse(ctx, data.lineId);
     if (line.amountKobo !== item.amountKobo) {
-      throw new MutationError("invalid", "The debit is a different amount from the payslip's net pay.");
+      throw new MutationError(
+        "invalid",
+        "The debit is a different amount from the payslip's net pay.",
+      );
     }
     on = formatDate(line.valueDate);
   }

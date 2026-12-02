@@ -43,7 +43,10 @@ export const tables: TableSpec[] = [
         .select("id, total_kobo, run_id")
         .eq("organisation_id", side.orgId)
         .eq("status", "active")
-        .in("run_id", (runs ?? []).map((r) => r.id))
+        .in(
+          "run_id",
+          (runs ?? []).map((r) => r.id),
+        )
         .limit(1);
       if (error) throw new Error(`payout batch: ${error.message}`);
       const batch = batches?.[0];
@@ -61,9 +64,7 @@ export const tables: TableSpec[] = [
         side.orgId,
         account.id,
         side.id,
-        statementCsv([
-          { narration: "BULK TRF SALARY RLS", debitKobo: BigInt(batch.total_kobo) },
-        ]),
+        statementCsv([{ narration: "BULK TRF SALARY RLS", debitKobo: BigInt(batch.total_kobo) }]),
       );
       if (made.error) throw new Error(`statement import: ${made.error.message}`);
       const { data: line } = await admin

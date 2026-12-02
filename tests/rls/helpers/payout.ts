@@ -11,10 +11,9 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 
-import { expect } from "vitest";
-
 import type { Json } from "@/types/db";
 
+import { noError } from "./no-error";
 import { addPayrollWorker, resultsFor, saveResults, SHA } from "./payroll";
 import type { Client, TenantUser, TestUser } from "./supabase";
 
@@ -81,7 +80,7 @@ export async function seedSubmittedRun(
     p_organisation_id: owner.orgId,
     p_period_start: "2026-09-20",
   });
-  expect(created.error).toBeNull();
+  noError(created.error, "created");
   const runId = created.data!;
 
   const docs = workers.map((w) => resultsFor({ ...w, adjustmentId: null }, { anomalies: [] })) as {
@@ -106,7 +105,7 @@ export async function seedSubmittedRun(
         detail: { no_pfa: true, no_rsa_pin: true },
       }));
   const saved = await saveResults(admin, owner, runId, doc);
-  expect(saved.error).toBeNull();
+  noError(saved.error, "saved");
 
   const { data: anomalies } = await admin
     .from("payroll_anomalies")
@@ -118,13 +117,13 @@ export async function seedSubmittedRun(
       p_run_id: runId,
       p_anomaly_ids: (anomalies ?? []).map((a) => a.id),
     });
-    expect(ack.error).toBeNull();
+    noError(ack.error, "ack");
   }
   const submitted = await owner.client.rpc("submit_payroll_run", {
     p_organisation_id: owner.orgId,
     p_run_id: runId,
   });
-  expect(submitted.error).toBeNull();
+  noError(submitted.error, "submitted");
 
   const { data: slips } = await admin.from("payslips").select("id, worker_id").eq("run_id", runId);
   return {
@@ -144,7 +143,7 @@ export async function approveRun(
   approver: TestUser,
 ): Promise<void> {
   const clock = await admin.rpc("payroll_clock");
-  expect(clock.error).toBeNull();
+  noError(clock.error, "clock");
   const check = await admin.rpc("record_payroll_approval_check", {
     p_organisation_id: orgId,
     p_run_id: runId,
@@ -152,12 +151,12 @@ export async function approveRun(
     p_inputs_sha256: SHA,
     p_read_started_at: clock.data!,
   });
-  expect(check.error).toBeNull();
+  noError(check.error, "check");
   const approved = await approver.client.rpc("approve_payroll_run", {
     p_organisation_id: orgId,
     p_run_id: runId,
   });
-  expect(approved.error).toBeNull();
+  noError(approved.error, "approved");
 }
 
 export interface PlanRow {
@@ -235,7 +234,7 @@ export async function makeBatch(
 ) {
   const batchId = randomUUID();
   const plan = await readPlan(admin, orgId, runId, false);
-  expect(plan.error).toBeNull();
+  noError(plan.error, "plan");
   const rows = (plan.data ?? []) as unknown as PlanRow[];
   const stored =
     options.store === false

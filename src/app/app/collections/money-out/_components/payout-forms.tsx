@@ -136,7 +136,11 @@ export function MarkPaidOutsideForm({
   const dateId = useId();
   if (state?.ok) return <Done message={state.message} />;
   return (
-    <form action={action} aria-label="Record as paid outside the file" className="flex flex-col gap-3">
+    <form
+      action={action}
+      aria-label="Record as paid outside the file"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="itemId" value={itemId} />
       <input type="hidden" name="runId" value={runId} />
       {lineId ? (

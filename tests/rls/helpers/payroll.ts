@@ -10,10 +10,9 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { expect } from "vitest";
-
 import type { Json } from "@/types/db";
 
+import { noError } from "./no-error";
 import type { Client, TenantUser } from "./supabase";
 
 export const OCT_START = "2026-09-20";
@@ -250,7 +249,7 @@ export async function seedPayrollRun(
     p_organisation_id: owner.orgId,
     p_period_start: options.periodStart ?? OCT_START,
   });
-  expect(created.error).toBeNull();
+  noError(created.error, "created");
   const runId = created.data!;
   const adj = await owner.client.rpc("add_payroll_adjustment", {
     p_organisation_id: owner.orgId,
@@ -264,7 +263,7 @@ export async function seedPayrollRun(
     p_instalments: 1,
     p_reason: "Acting supervisor at Lekki",
   });
-  expect(adj.error).toBeNull();
+  noError(adj.error, "adj");
   const adjustmentId = adj.data!;
   const saved = await saveResults(
     admin,
@@ -272,7 +271,7 @@ export async function seedPayrollRun(
     runId,
     resultsFor({ workerId, payRateId, adjustmentId }),
   );
-  expect(saved.error).toBeNull();
+  noError(saved.error, "saved");
   if (options.submit) {
     const { data: anomalies } = await admin
       .from("payroll_anomalies")
@@ -283,12 +282,12 @@ export async function seedPayrollRun(
       p_run_id: runId,
       p_anomaly_ids: (anomalies ?? []).map((a) => a.id),
     });
-    expect(ack.error).toBeNull();
+    noError(ack.error, "ack");
     const submitted = await owner.client.rpc("submit_payroll_run", {
       p_organisation_id: owner.orgId,
       p_run_id: runId,
     });
-    expect(submitted.error).toBeNull();
+    noError(submitted.error, "submitted");
   }
   return { runId, workerId, payRateId, adjustmentId };
 }
