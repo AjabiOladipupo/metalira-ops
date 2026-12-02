@@ -31,6 +31,9 @@ import type { OwnContext } from "./own-requests";
 export const STEP1_ROLES = [
   "owner",
   "admin",
+  // Slice U.5: hr and finance decide step 1 when named as the worker's line manager.
+  "hr",
+  "finance",
   "ops_manager",
   "line_manager",
 ] as const satisfies readonly ManagerRole[];

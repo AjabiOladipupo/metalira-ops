@@ -96,7 +96,7 @@ async function recipients(
     .from("memberships")
     .select("id, user_id, role, worker_id")
     .eq("organisation_id", organisationId)
-    .in("role", ["owner", "admin", "hr", "ops_manager", "line_manager"]);
+    .in("role", ["owner", "admin", "hr", "finance", "ops_manager", "line_manager"]);
   if (error) throw new Error(`Could not read managers (${error.code})`);
   const members = (data ?? []).filter((m) => m.worker_id !== facts.workerId);
   const byRole = (...roles: string[]) =>
@@ -104,9 +104,9 @@ async function recipients(
   let users: string[];
   if (step === "line_manager") {
     const managers = members
+      // Any manager role named as the line manager (slice U.5), as the database decides step 1.
       .filter(
         (m) =>
-          m.role === "line_manager" &&
           (m.id === facts.lineManagerMembershipId ||
             (m.worker_id !== null && m.worker_id === facts.lineManagerWorkerId)),
       )

@@ -118,15 +118,20 @@ export async function loadTimesheetLines(
   from: string,
   to: string,
   cap = 20_000,
+  /** Only these workers' days (My team's reportees); every day the caller may read when absent. */
+  workerIds?: readonly string[],
 ): Promise<TimesheetLine[]> {
   const out: TimesheetLine[] = [];
+  if (workerIds && workerIds.length === 0) return out;
   for (let start = 0; start < cap; start += PAGE) {
-    const { data, error } = await supabase
+    let query = supabase
       .from("timesheet_lines")
       .select(LINE_COLUMNS)
       .eq("organisation_id", organisationId)
       .gte("work_date", from)
-      .lte("work_date", to)
+      .lte("work_date", to);
+    if (workerIds) query = query.in("worker_id", [...workerIds]);
+    const { data, error } = await query
       .order("work_date")
       .order("worker_id")
       .order("id")

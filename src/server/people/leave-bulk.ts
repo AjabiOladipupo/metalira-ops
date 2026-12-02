@@ -50,6 +50,8 @@ export const LEAVE_BULK_DECIDERS = [
   "owner",
   "admin",
   "hr",
+  // Slice U.5: finance decides step 1 for their reportees (the database skips anything else).
+  "finance",
   "ops_manager",
   "line_manager",
 ] as const satisfies readonly ManagerRole[];
