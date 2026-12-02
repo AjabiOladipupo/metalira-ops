@@ -18,6 +18,8 @@
 --      login, or any manager role someone reports to. A role that already took a wider branch is
 --      unaffected, and a manager role nobody reports to is refused exactly as before.
 --   3. Staff queries: finance and ops_manager raise and act on queries for their reportees only.
+--   4. Punch rows and selfies stay closed to a finance line manager (the app never shows finance
+--      a selfie); their reportees' hours reach them through the definer reads.
 --
 -- What does not change:
 --   * Role-only rules: a line_manager login's restricted menu and People scope, the crew and
@@ -583,6 +585,13 @@ begin
   );
 end;
 $$;
+
+revoke all on function private.add_timesheet_correction(
+  uuid, uuid, text, timestamptz, integer, integer, uuid, text
+) from public, anon;
+grant execute on function private.add_timesheet_correction(
+  uuid, uuid, text, timestamptz, integer, integer, uuid, text
+) to authenticated;
 
 -- finance (the one manager role without a wider branch) refreshes their reportees and themselves.
 create or replace function private.refresh_timesheet_lines(
@@ -1945,3 +1954,39 @@ alter policy staff_queries_select on public.staff_queries
 
 comment on policy staff_queries_select on public.staff_queries is
   'Owner, admin and hr read every query; the worker''s current line manager (any manager role) reads their reportees'' queries; the raiser reads theirs while still a manager in the company; the worker reads their own (slices 4.6, U.5).';
+
+-- ---------------------------------------------------------------------------
+-- 4. Punches and selfies: not for a finance line manager (security review M1)
+-- ---------------------------------------------------------------------------
+-- The reportee branch of these two policies would now admit a finance line manager, though the
+-- app never shows finance a selfie (SELFIE_READERS) and the selfie notice names managers who run
+-- the work and HR. Finance keeps reading their own punches; their reportees' hours reach them
+-- through the definer reads (timesheet days, the live board), which never return a location or
+-- a selfie. Everything else is as 20261120190000_punches.sql has it.
+
+alter policy punches_select on public.punches
+  using (
+    worker_id in (select private.my_worker_ids())
+    or organisation_id in (select private.role_org_ids(array['owner', 'admin', 'ops_manager', 'hr']))
+    or (
+      worker_id in (select private.my_reportee_ids())
+      and organisation_id not in (select private.role_org_ids(array['finance']))
+    )
+  );
+
+alter policy punch_photos_select on storage.objects
+  using (
+    bucket_id = 'punch-photos'
+    and exists (
+      select 1
+      from public.punches p
+      where p.selfie_path = objects.name
+        and (
+          p.organisation_id in (select private.role_org_ids(array['owner', 'admin', 'ops_manager', 'hr']))
+          or (
+            p.worker_id in (select private.my_reportee_ids())
+            and p.organisation_id not in (select private.role_org_ids(array['finance']))
+          )
+        )
+    )
+  );
