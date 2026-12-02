@@ -20,6 +20,13 @@ Ten phases, about 24 weeks for one person building with Claude Code. Do not star
 - Illustrations: every phase's empty states and onboarding use their illustration slot from the slot table in `docs/DESIGN_SYSTEM.md` ("Illustrations"), rendered with `<Illustration name>` at the slot size and beside a sentence of copy. When a phase needs a screen that has no slot, add the slot to that table and draw the scene in `src/components/illustrations/` in the same pull request.
 - Lira groundwork (docs/LIRA.md, from Phase 2): register every new Server Action in `src/server/capabilities/registry.ts`; give each area's main reads a compact summary (counts, masked values only); give every write that changes several rows or money a preview; set the audit channel on new server paths; add 5–10 manager requests with expected outcomes to `fixtures/lira/<area>.md`. No AI calls or API keys until the owner decides.
 
+## Beside the phases
+
+- **Lira stage 2** (owner decisions 1 to 42, 2 Dec 2026): slices L2.1 to L2.9 in docs/LIRA.md.
+- **Freelancer pack** (owner decisions 2 Dec 2026): solo bank-account change, jobs without a site, quotes, deposits and a consultancy WHT default, for services companies. Plan and slices in docs/FREELANCER_PACK.md; quotes and deposits wait for Phase 6 sign-off (6.10).
+- **POS integration** (cash and POS takings through a POS platform): later, not planned yet.
+- **Phase 7** includes Lira business analysis: margins, trends, and which clients and sites make or lose money, built on the Revenue Layer.
+
 ## Running costs
 
 - Build: free tiers (Supabase Free, Vercel Hobby, Resend Free, Sentry Free, Monnify sandbox).
