@@ -50,7 +50,7 @@
 -- MLMA3 the allocations and credit don't add up to the payment, MLMA4 not a posted invoice,
 -- MLMA5 another client's invoice, MLMA6 VAT withheld not allowed, MLMA7 more than the invoice
 -- owes, MLMA8 not enough credit or unallocated money, MLMA9 not an exact match any more, MLMAA a
--- reason, MLMAB rows are kept as written, MLMAC nothing standing to reverse, MLMAD WHT above 10% of
+-- reason, MLMAB rows are kept as written, MLMAC nothing standing to reverse, MLMAD WHT above 20% of
 -- the invoice's amount before VAT.
 
 -- ---------------------------------------------------------------------------
@@ -937,15 +937,18 @@ begin
           using errcode = 'MLMA6';
       end if;
     end if;
-    -- WHT never blocks a match when it differs from the expected WHT (the accountant), but it is
-    -- worked out on the amount before VAT and the highest rate is 10% (RULES_NIGERIA: 5% doubled
-    -- without a TIN), so more than 10% of the subtotal is a typo, not a deduction (money review M2).
+    -- WHT never blocks a match when it differs from the expected WHT (the accountant), and the
+    -- invoice's own expected WHT is always allowed. Beyond that, WHT is worked out on the amount
+    -- before VAT at most at 20% (RULES_NIGERIA: a payee without a TIN is charged twice the rate,
+    -- up to 20%; rate lines allow 0 to 2000 bps), so more than that is a typo (money review M2).
     if v_wht > 0 then
       select coalesce(sum(pa.wht_kobo), 0) into v_wht_so_far
       from public.payment_allocations pa
       where pa.organisation_id = p_organisation_id and pa.invoice_id = v_inv.id;
-      if (v_wht_so_far + v_wht) * 10 > v_inv.subtotal_kobo then
-        raise exception 'WHT on % can''t be more than 10%% of its amount before VAT.', v_inv.number
+      if v_wht_so_far + v_wht > greatest(
+        v_inv.expected_wht_kobo, (v_inv.subtotal_kobo * 2000 + 9999) / 10000
+      ) then
+        raise exception 'WHT on % can''t be more than 20%% of its amount before VAT.', v_inv.number
           using errcode = 'MLMAD';
       end if;
     end if;

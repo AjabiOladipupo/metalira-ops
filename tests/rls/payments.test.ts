@@ -570,19 +570,19 @@ describe("review follow-ups", () => {
     expect((await latestProposal(line.id))?.level).not.toBe("exact");
   });
 
-  it("refuses WHT above 10% of the amount before VAT, whatever was expected", async () => {
+  it("refuses WHT above 20% of the amount before VAT, whatever was expected", async () => {
     const { importId: imp } = await importAndMatch(
       statementCsv([{ narration: "COASTLINE PART PAYMENT", creditKobo: 1_000_000n }]),
     );
     const line = await lineByNarration("COASTLINE PART PAYMENT", imp);
-    // INV-0412's subtotal is ₦597,500: at most ₦59,750 of WHT.
+    // INV-0412's subtotal is ₦597,500: at most ₦119,500 of WHT.
     expect(
       await refusedCode(() =>
         runMutation(ctxOf(finance, "finance"), confirmPaymentSpec, {
           lineId: line.id,
           invoice1: inv["412"],
           amount1: "10,000",
-          wht1: "59,750.01",
+          wht1: "119,500.01",
         }),
       ),
     ).toBe("MLMAD");
