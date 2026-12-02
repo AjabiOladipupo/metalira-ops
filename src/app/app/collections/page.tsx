@@ -21,6 +21,16 @@ export default function Page() {
           Import your bank statement and see every line read.
         </span>
       </Link>
+      {/* Slice 6.9: salary debits matched to payroll bank files. */}
+      <Link
+        href="/app/collections/money-out"
+        className="flex flex-col gap-1 self-start rounded-xl border border-line p-4 text-foreground no-underline hover:border-foreground"
+      >
+        <span className="text-base font-semibold">Money out</span>
+        <span className="text-sm text-fg-muted">
+          Salary debits matched to the payroll bank files they paid.
+        </span>
+      </Link>
     </RouteGate>
   );
 }

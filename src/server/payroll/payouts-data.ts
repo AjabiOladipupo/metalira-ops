@@ -37,7 +37,7 @@ export interface PayoutItemRow {
   workerId: string;
   workerName: string;
   position: number;
-  status: "pending" | "left_out" | "voided";
+  status: "pending" | "left_out" | "voided" | "matched";
   leftOutReason: LeftOutReason | null;
   bankName: string | null;
   bankCode: string | null;

@@ -199,7 +199,7 @@ export interface SupplementItem {
   payslipId: string;
   workerId: string;
   position: number;
-  status: "pending" | "voided";
+  status: "pending" | "voided" | "matched";
   bankName: string;
   bankCode: string;
   accountName: string;
@@ -299,7 +299,7 @@ export async function loadSupplements(
       payslipId: i.payslip_id,
       workerId: i.worker_id,
       position: i.position,
-      status: i.status === "voided" ? "voided" : "pending",
+      status: i.status === "voided" ? "voided" : i.status === "matched" ? "matched" : "pending",
       bankName: i.bank_name,
       bankCode: i.bank_code,
       accountName: i.account_name,

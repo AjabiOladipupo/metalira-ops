@@ -1,8 +1,10 @@
 import { Status } from "@/components/status";
-import { formatDateTime } from "@/lib/dates";
+import { matchedNote } from "@/lib/billing/payout-matching";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
 import { LEFT_OUT_LABEL, maskedLast4 } from "@/lib/payroll/payout";
 import { cn } from "@/lib/utils";
+import { loadRunPayoutMatches } from "@/server/business/collections/payout-matches-data";
 import { bankFormat, bankFormatOptions } from "@/server/payroll/bank-formats";
 import { loadFileDownloads } from "@/server/payroll/payouts";
 import { loadPayoutDetail } from "@/server/payroll/payouts-data";
@@ -64,7 +66,20 @@ export async function PayStep({ d, canMake }: { d: RunDetail; canMake: boolean }
   ]);
   const { active } = payout;
   const voided = payout.batches.filter((b) => b.status === "voided");
-  const paid = payout.items.filter((i) => i.status === "pending");
+  const paid = payout.items.filter((i) => i.status === "pending" || i.status === "matched");
+  // Slice 6.9: which bank statement debits paid this run's files.
+  const matches =
+    run.status === "released"
+      ? await loadRunPayoutMatches(ctx.supabase, ctx.organisationId, run.id)
+      : [];
+  const batchMatch = active
+    ? (matches.find((g) => g.batchId === active.id && g.basis === "batch_total") ?? null)
+    : null;
+  const itemMatch = new Map(
+    matches
+      .filter((g) => g.basis === "item" || g.basis === "batch_total")
+      .flatMap((g) => g.itemIds.map((id) => [id, g] as const)),
+  );
   const leftOut = payout.items.filter((i) => i.status === "left_out");
   const person = (id: string | null) =>
     (id && (payout.people.get(id) ?? d.names.get(id))) || "a manager";
@@ -132,6 +147,21 @@ export async function PayStep({ d, canMake }: { d: RunDetail; canMake: boolean }
               by {person(active.madeBy)} · {formatDateTime(active.createdAt)}
             </dd>
           </dl>
+          {batchMatch ? (
+            <p
+              role="status"
+              className="m-0 flex flex-wrap items-center gap-2 rounded-xl border border-line p-4 text-sm"
+              data-testid="bank-file-matched"
+            >
+              <Status tone="done">Seen at the bank</Status>
+              <span>
+                {matchedNote(batchMatch.valueDate)}:{" "}
+                {batchMatch.confirmation === "auto"
+                  ? "the debit equals the file's total."
+                  : "confirmed by a person."}
+              </span>
+            </p>
+          ) : null}
           {downloadedNote ? (
             <p className="m-0 text-sm" data-testid="bank-file-downloaded">
               {downloadedNote}
@@ -163,7 +193,17 @@ export async function PayStep({ d, canMake }: { d: RunDetail; canMake: boolean }
                       <span className="block text-xs text-fg-muted">Code {i.bankCode}</span>
                     </td>
                     <td className={cn(TD, "tabular-nums")}>{maskedLast4(i.bankAccountLast4)}</td>
-                    <td className={TDN}>{naira(i.amountKobo)}</td>
+                    <td className={TDN}>
+                      {naira(i.amountKobo)}
+                      {itemMatch.get(i.id) ? (
+                        <span
+                          className="block text-xs font-normal text-fg-muted"
+                          data-testid="item-matched"
+                        >
+                          Matched · {formatDate(itemMatch.get(i.id)!.valueDate)}
+                        </span>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
                 {leftOut.map((i) => (
@@ -211,6 +251,9 @@ export async function PayStep({ d, canMake }: { d: RunDetail; canMake: boolean }
           netOf={netOf}
           canMake={canMake}
           names={new Map([...d.names, ...payout.people])}
+          matches={matches}
+          today={ctx.today}
+          periodStart={run.periodStart}
         />
       ) : null}
 
