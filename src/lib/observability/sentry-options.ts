@@ -11,5 +11,11 @@ export function sharedSentryOptions(environment: string | undefined) {
     sendDefaultPii: false,
     beforeSend: scrubEvent,
     beforeSendTransaction: scrubEvent,
+    // Lira (docs/LIRA_STAGE_1.md decision 5): the AI SDK traces model calls by default, and
+    // Sentry would record their prompts, tool results and answers. Never.
+    dataCollection: {
+      genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
+    },
   };
 }
