@@ -91,8 +91,8 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <LiraFab position={position} onPlace={place} />
-      {/* Moves of the button, read out by screen readers. */}
-      <span role="status" aria-live="polite" className="sr-only" data-testid="lira-fab-status">
+      {/* Moves of the button, read out by screen readers. A bare live region (no status role), so it never clashes with a page's own status messages. */}
+      <span aria-live="polite" aria-atomic="true" className="sr-only" data-testid="lira-fab-status">
         {announcement}
       </span>
       <SheetContent
