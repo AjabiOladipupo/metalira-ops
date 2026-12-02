@@ -424,6 +424,11 @@ export interface StatementPreview {
   openingBalance: string | null;
   closingBalance: string | null;
   balanceCheck: ParsedStatement["balanceCheck"];
+  balanceMode: ParsedStatement["balanceMode"];
+  /** Rows whose own balance before and after don't agree with their amount (first 20). */
+  balanceFailedRows: number[];
+  /** The file's own totals against the lines read (bank templates); never a refusal. */
+  warnings: string[];
   refused: ParsedStatement["refused"];
   refusedCount: number;
   nonTransactionRows: number[];
@@ -447,6 +452,11 @@ export async function previewStatement(
   const statement = parse(file, data.columnMap);
   fileAccountLast4(file, statement, account);
   savedMap(file, data.columnMap);
+  const template = data.templateId ? templateById(data.templateId) : null;
+  const warnings =
+    template?.checkSummary && template.detect(file.rows)
+      ? template.checkSummary(file.rows, file.numeric, statement)
+      : [];
   const { data: db, error } = await ctx.supabase.rpc("preview_statement_import", {
     p_organisation_id: ctx.organisationId,
     p_account_id: account.id,
@@ -473,6 +483,9 @@ export async function previewStatement(
     closingBalance:
       statement.closingBalanceKobo === null ? null : money(statement.closingBalanceKobo),
     balanceCheck: statement.balanceCheck,
+    balanceMode: statement.balanceMode,
+    balanceFailedRows: statement.balanceFailedRows.slice(0, 20),
+    warnings: warnings.slice(0, 10),
     refused: statement.refused.slice(0, 50),
     refusedCount: statement.refusedCount,
     nonTransactionRows: statement.nonTransactionRows.slice(0, 50),

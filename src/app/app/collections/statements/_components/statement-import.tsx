@@ -58,6 +58,8 @@ interface Draft {
   amountColumn: string;
   drcrColumn: string;
   balanceColumn: string;
+  /** Slice 6.4b: the balance before each row, for layouts that show it. */
+  balanceBeforeColumn: string;
   referenceColumn: string;
 }
 
@@ -76,6 +78,7 @@ function draftOf(map: StatementColumnMap | null): Draft {
       amountColumn: "",
       drcrColumn: "",
       balanceColumn: "",
+      balanceBeforeColumn: "",
       referenceColumn: "",
     };
   }
@@ -91,6 +94,7 @@ function draftOf(map: StatementColumnMap | null): Draft {
     amountColumn: map.amount.mode !== "split" ? s(map.amount.amountColumn) : "",
     drcrColumn: map.amount.mode === "drcr" ? s(map.amount.drcrColumn) : "",
     balanceColumn: s(map.balanceColumn),
+    balanceBeforeColumn: s(map.balanceBeforeColumn),
     referenceColumn: s(map.referenceColumn),
   };
 }
@@ -131,6 +135,9 @@ function mapOf(
       narrationColumn: need(draft.narrationColumn, "narration"),
       amount,
       balanceColumn: draft.balanceColumn === "" ? null : Number(draft.balanceColumn),
+      ...(draft.balanceColumn !== "" && draft.balanceBeforeColumn !== ""
+        ? { balanceBeforeColumn: Number(draft.balanceBeforeColumn) }
+        : {}),
       referenceColumn: draft.referenceColumn === "" ? null : Number(draft.referenceColumn),
       headers: headerCells(rows, draft.headerRow),
     };
@@ -193,9 +200,22 @@ function PreviewCard({ preview }: { preview: StatementPreview }) {
           <Stat label="Closing balance" value={preview.closingBalance} />
         ) : null}
       </dl>
-      {preview.balanceCheck === "ok" ? (
+      {preview.balanceCheck === "ok" && preview.balanceMode === "before_after" ? (
+        <p className="m-0 text-sm" data-testid="preview-balance">
+          The balances add up: on every line the balance before, less the debit or plus the credit,
+          is the balance after, and opening plus credits less debits is the closing balance.
+        </p>
+      ) : preview.balanceCheck === "ok" ? (
         <p className="m-0 text-sm" data-testid="preview-balance">
           The balances add up: opening plus credits less debits is the closing balance.
+        </p>
+      ) : preview.balanceCheck === "failed" && preview.balanceFailedRows.length > 0 ? (
+        <p className="m-0 text-sm font-medium" data-testid="preview-balance">
+          The balances don&apos;t add up on {plural(preview.balanceFailedRows.length, "line")}: the
+          balance before, less the debit or plus the credit, isn&apos;t the balance after (row
+          {preview.balanceFailedRows.length === 1 ? "" : "s"}{" "}
+          {preview.balanceFailedRows.slice(0, 12).join(", ")}
+          {preview.balanceFailedRows.length > 12 ? " and more" : ""}). You can still import it.
         </p>
       ) : preview.balanceCheck === "failed" ? (
         <p className="m-0 text-sm font-medium" data-testid="preview-balance">
@@ -207,6 +227,19 @@ function PreviewCard({ preview }: { preview: StatementPreview }) {
           No running balance on every line, so the balances aren&apos;t checked.
         </p>
       )}
+      {preview.warnings.length > 0 ? (
+        <div className="flex flex-col gap-1.5" data-testid="preview-warnings">
+          <p className="m-0 text-sm font-medium">
+            The file&apos;s own account summary, checked against the lines read. You can still
+            import it:
+          </p>
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-sm">
+            {preview.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {preview.skipped > 0 ? (
         <p className="m-0 text-sm" data-testid="preview-skipped-note">
           {plural(preview.skipped, "line was", "lines were")} already imported
@@ -577,9 +610,11 @@ export function StatementImport({
             <p className="m-0 text-sm text-fg-muted">
               {view.start.savedFormatId
                 ? "This file fits the format saved for this account. Check it, then check the lines."
-                : view.start.columnMap
-                  ? "We guessed each column from its title. Check them, then check the lines. The mapping is saved for this account."
-                  : "Say which column holds each value. The mapping is saved for this account."}
+                : view.start.templateId && view.suggestion.templateId === view.start.templateId
+                  ? `We recognised this file as a ${view.suggestion.label} export and mapped its columns. Check them, then check the lines.`
+                  : view.start.columnMap
+                    ? "We guessed each column from its title. Check them, then check the lines. The mapping is saved for this account."
+                    : "Say which column holds each value. The mapping is saved for this account."}
             </p>
           </div>
           {view.savedFormats.length > 0 ? (
@@ -714,6 +749,17 @@ export function StatementImport({
               onChange={(e) => setField("balanceColumn", e.target.value)}
               disabled={busy}
             />
+            {draft.balanceColumn !== "" ? (
+              <SelectField
+                label="Balance before (optional)"
+                hint="When each row shows its balance before and after, each row is checked on its own."
+                value={draft.balanceBeforeColumn}
+                placeholder="None"
+                options={columnOptions}
+                onChange={(e) => setField("balanceBeforeColumn", e.target.value)}
+                disabled={busy}
+              />
+            ) : null}
             <SelectField
               label="Bank reference (optional)"
               value={draft.referenceColumn}

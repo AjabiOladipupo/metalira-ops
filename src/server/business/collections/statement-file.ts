@@ -65,7 +65,7 @@ export async function readStatementFile(
   const sha256 = createHash("sha256").update(bytes).digest("hex");
 
   if (ext === "xlsx") {
-    const read = await readXlsxRows(bytes);
+    const read = await readXlsxRows(bytes, { keepTime: true });
     if (!read.ok) {
       return {
         ok: false,

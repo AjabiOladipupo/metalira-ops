@@ -36,6 +36,10 @@ export interface ParsedLine {
   amountKobo: bigint;
   balanceKobo: bigint | null;
   bankReference: string | null;
+  /** The time of day as written in the file (`HH:MM:SS`), when it has one. Not stored. */
+  valueTime?: string;
+  /** The balance before the line, for layouts that show it (slice 6.4b). Not stored. */
+  balanceBeforeKobo?: bigint | null;
 }
 
 export interface RowProblem {
@@ -63,6 +67,13 @@ export interface ParsedStatement {
   closingBalanceKobo: bigint | null;
   /** ok: opening + credits − debits = closing; failed: it doesn't; none: no balances to check. */
   balanceCheck: "ok" | "failed" | "none";
+  /**
+   * running: one running balance, each line following from the one before. before_after (slice
+   * 6.4b): a balance before and after on every row, each row checked on its own.
+   */
+  balanceMode: "running" | "before_after";
+  /** before_after only: rows whose balance before − debit + credit isn't their balance after. */
+  balanceFailedRows: number[];
 }
 
 export type ParseOutcome =
@@ -95,14 +106,68 @@ function isoDate(year: number, month: number, day: number): string | null {
   return `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
 }
 
-/** Days from 1899-12-30 (Excel's 1900 date system, past its 1900 leap-year bug). */
-function excelSerialDate(stored: string): string | null {
-  const match = /^([0-9]{5})(\.[0-9]+)?$/.exec(stored.trim());
+export interface StatementDateTime {
+  date: string;
+  /** `HH:MM:SS` when the cell has a time of day. */
+  time: string | null;
+}
+
+/**
+ * Days from 1899-12-30 (Excel's 1900 date system, past its 1900 leap-year bug), with the time of
+ * day from the fraction rounded to the second. Excel stores wall-clock time with no time zone; a
+ * Nigerian bank's export is Lagos time (Africa/Lagos, UTC+1, no daylight saving), so the date is
+ * read as written, never shifted.
+ */
+function excelSerialDateTime(stored: string): StatementDateTime | null {
+  const match = /^([0-9]{5})(\.[0-9]{1,20})?$/.exec(stored.trim());
   if (!match) return null;
-  const serial = Number(match[1]);
-  if (serial < 36526 || serial > 73050) return null; // 2000-01-01 to 2099-12-31
-  const at = new Date(Date.UTC(1899, 11, 30) + serial * 86_400_000);
-  return isoDate(at.getUTCFullYear(), at.getUTCMonth() + 1, at.getUTCDate());
+  let day = Number(match[1]);
+  let seconds = 0;
+  if (match[2]) {
+    // Time of day only, never money: a float is fine here.
+    seconds = Math.round(Number(`0${match[2]}`) * 86_400);
+    if (seconds >= 86_400) {
+      day += 1;
+      seconds -= 86_400;
+    }
+  }
+  if (day < 36526 || day > 73050) return null; // 2000-01-01 to 2099-12-31
+  const at = new Date(Date.UTC(1899, 11, 30) + day * 86_400_000);
+  const date = isoDate(at.getUTCFullYear(), at.getUTCMonth() + 1, at.getUTCDate());
+  if (!date) return null;
+  if (!match[2]) return { date, time: null };
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return { date, time: `${pad(h)}:${pad(m)}:${pad(seconds % 60)}` };
+}
+
+const TIME_SUFFIX = /[ T]([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]+)?)?(?:\s?([AaPp])[Mm])?$/;
+
+/** The time of day at the end of a date text, or null when there is none or it isn't a time. */
+function timeOfText(text: string): string | null {
+  const match = TIME_SUFFIX.exec(text.trim());
+  if (!match) return null;
+  let h = Number(match[1]);
+  const m = Number(match[2]);
+  const sec = Number(match[3] ?? "0");
+  const half = match[4]?.toLowerCase();
+  if (half) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (half === "p" ? 12 : 0);
+  }
+  if (h > 23 || m > 59 || sec > 59) return null;
+  return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+}
+
+/** A statement date and, when the cell has one, its time of day. */
+export function parseStatementDateTime(
+  text: string,
+  order: DateOrder,
+  numberCell = false,
+): StatementDateTime | null {
+  if (numberCell) return excelSerialDateTime(text);
+  const date = parseStatementDate(text, order);
+  return date ? { date, time: timeOfText(text) } : null;
 }
 
 /**
@@ -115,7 +180,7 @@ export function parseStatementDate(
   order: DateOrder,
   numberCell = false,
 ): string | null {
-  if (numberCell) return excelSerialDate(text);
+  if (numberCell) return excelSerialDateTime(text)?.date ?? null;
   const value = text
     .trim()
     .replace(/[ T][0-9]{1,2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(\s?[AaPp][Mm])?$/, "")
@@ -255,8 +320,8 @@ export function parseStatementRows(
       continue;
     }
 
-    const valueDate = parseStatementDate(dateText, map.dateOrder, isNumber(map.dateColumn));
-    if (!valueDate) {
+    const when = parseStatementDateTime(dateText, map.dateOrder, isNumber(map.dateColumn));
+    if (!when) {
       refuse(
         rowNumber,
         titleOf(map.dateColumn),
@@ -266,6 +331,7 @@ export function parseStatementRows(
       );
       continue;
     }
+    const valueDate = when.date;
 
     let direction: Direction;
     let amountKobo: bigint;
@@ -357,6 +423,18 @@ export function parseStatementRows(
       balanceKobo = parsed.kobo;
     }
 
+    let balanceBeforeKobo: bigint | null = null;
+    const beforeColumn = map.balanceBeforeColumn ?? null;
+    if (beforeColumn !== null && cell(beforeColumn).trim() !== "") {
+      const parsed = amountOf(cell(beforeColumn), isNumber(beforeColumn));
+      if (!parsed.ok) {
+        const title = titleOf(beforeColumn);
+        refuse(rowNumber, title, amountMessage(parsed, rowNumber, title));
+        continue;
+      }
+      balanceBeforeKobo = parsed.kobo;
+    }
+
     let bankReference: string | null = null;
     if (map.referenceColumn !== null) {
       const ref = cell(map.referenceColumn)
@@ -381,6 +459,8 @@ export function parseStatementRows(
       amountKobo,
       balanceKobo,
       bankReference,
+      ...(when.time ? { valueTime: when.time } : {}),
+      ...(beforeColumn !== null ? { balanceBeforeKobo } : {}),
     });
     if (lines.length > MAX_STATEMENT_LINES) {
       return {
@@ -409,7 +489,31 @@ export function parseStatementRows(
   let openingBalanceKobo: bigint | null = null;
   let closingBalanceKobo: bigint | null = null;
   let balanceCheck: ParsedStatement["balanceCheck"] = "none";
-  if (lines.length > 0 && lines.every((l) => l.balanceKobo !== null)) {
+  const balanceMode: ParsedStatement["balanceMode"] =
+    (map.balanceBeforeColumn ?? null) === null ? "running" : "before_after";
+  let balanceFailedRows: number[] = [];
+  if (balanceMode === "before_after") {
+    if (
+      lines.length > 0 &&
+      lines.every((l) => l.balanceKobo !== null && l.balanceKobo !== undefined) &&
+      lines.every((l) => l.balanceBeforeKobo !== null && l.balanceBeforeKobo !== undefined)
+    ) {
+      // Slice 6.4b: each row on its own, exact to the kobo. Rows sharing a time can come out of
+      // order, so the rows aren't required to follow each other in the file.
+      balanceFailedRows = lines
+        .filter((l) => l.balanceBeforeKobo! + signed(l) !== l.balanceKobo)
+        .map((l) => l.row);
+      const ends = chainEnds(lines) ?? endsByTime(lines);
+      openingBalanceKobo = ends.opening;
+      closingBalanceKobo = ends.closing;
+      balanceCheck =
+        refusedCount === 0 &&
+        balanceFailedRows.length === 0 &&
+        openingBalanceKobo + credits.totalKobo - debits.totalKobo === closingBalanceKobo
+          ? "ok"
+          : "failed";
+    }
+  } else if (lines.length > 0 && lines.every((l) => l.balanceKobo !== null)) {
     const continuous = (order: readonly ParsedLine[]) =>
       order.every(
         (line, i) => i === 0 || order[i - 1]!.balanceKobo! + signed(line) === line.balanceKobo,
@@ -446,6 +550,59 @@ export function parseStatementRows(
       openingBalanceKobo,
       closingBalanceKobo,
       balanceCheck,
+      balanceMode,
+      balanceFailedRows: balanceFailedRows.slice(0, MAX_REFUSED_KEPT),
     },
   };
+}
+
+const timestampOf = (line: ParsedLine) => `${line.valueDate} ${line.valueTime ?? ""}`;
+
+/**
+ * The balance before the oldest line and after the newest, by date and time of day. Among lines
+ * sharing the oldest (or newest) time, the one whose balance before (after) follows from none of
+ * the others (leads to none of the others); the first (last) in the file when that isn't one line.
+ */
+function endsByTime(lines: readonly ParsedLine[]): { opening: bigint; closing: bigint } {
+  let first = timestampOf(lines[0]!);
+  let last = first;
+  for (const line of lines) {
+    const at = timestampOf(line);
+    if (at < first) first = at;
+    if (at > last) last = at;
+  }
+  const oldest = lines.filter((l) => timestampOf(l) === first);
+  const newest = lines.filter((l) => timestampOf(l) === last);
+  const starts = oldest.filter((l) => !oldest.some((o) => o.balanceKobo === l.balanceBeforeKobo));
+  const finishes = newest.filter((l) => !newest.some((n) => n.balanceBeforeKobo === l.balanceKobo));
+  const opening = (starts.length === 1 ? starts[0]! : oldest[0]!).balanceBeforeKobo!;
+  const closing = (finishes.length === 1 ? finishes[0]! : newest[newest.length - 1]!).balanceKobo!;
+  return { opening, closing };
+}
+
+/**
+ * The opening and closing balances of rows that each carry a balance before and after, whatever
+ * order they sit in (slice 6.4b). When the rows form one unbroken run, every balance after but
+ * the last is some row's balance before; so the one balance before that is no row's balance
+ * after is the opening, and the one balance after that is no row's balance before is the
+ * closing. Null when that isn't exactly one of each (a gap in the run, or a run that ends at the
+ * balance it began with); the caller then takes the oldest and newest rows by time.
+ */
+function chainEnds(lines: readonly ParsedLine[]): { opening: bigint; closing: bigint } | null {
+  const count = new Map<bigint, number>();
+  for (const line of lines) {
+    const before = line.balanceBeforeKobo!;
+    const after = line.balanceKobo!;
+    count.set(before, (count.get(before) ?? 0) + 1);
+    count.set(after, (count.get(after) ?? 0) - 1);
+  }
+  const starts: bigint[] = [];
+  const finishes: bigint[] = [];
+  for (const [balance, n] of count) {
+    if (n === 1) starts.push(balance);
+    else if (n === -1) finishes.push(balance);
+    else if (n !== 0) return null;
+  }
+  if (starts.length !== 1 || finishes.length !== 1) return null;
+  return { opening: starts[0]!, closing: finishes[0]! };
 }
