@@ -62,6 +62,21 @@ describe("the narration number finder", () => {
     expect(narrationNamesOnly("INV-0412 INV-0413", 412)).toBe(false);
   });
 
+  it("reads a list after one INV as several numbers (slice 6.5)", () => {
+    expect(findInvoiceNumbers("INV 0412/0413")).toEqual([412, 413]);
+    expect(findInvoiceNumbers("inv-0412 / 0413")).toEqual([412, 413]);
+    expect(findInvoiceNumbers("INV-0412, 0413")).toEqual([412, 413]);
+    expect(findInvoiceNumbers("INV0412 & INV0413")).toEqual([412, 413]);
+    expect(findInvoiceNumbers("INV 0412 AND 0413")).toEqual([412, 413]);
+    expect(findInvoiceNumbers("INV 0412+0413 OCT")).toEqual([412, 413]);
+    expect(narrationNamesOnly("INV 0412/0413", 412)).toBe(false);
+    // A number after a plain space is not part of the list; the slash before INV is no list.
+    expect(findInvoiceNumbers("INV 0412 30 OCT")).toEqual([412]);
+    expect(findInvoiceNumbers("TRF/COASTLINE LOGISTICS NIG LTD/INV-0412")).toEqual([412]);
+    expect(findInvoiceNumbers("GREENFIELD ESTATES LTD INV 0414 OCT")).toEqual([414]);
+    expect(findInvoiceNumbers("INV/0412/04125")).toEqual([412, 4125]);
+  });
+
   it("normalises case, spaces, slashes and dashes", () => {
     expect(normaliseNarration("  inv/0412 -- Coastline   Ltd ")).toBe("INV 0412 COASTLINE LTD");
   });

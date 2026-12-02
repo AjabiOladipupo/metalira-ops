@@ -213,6 +213,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"client_credit_entries": {
+                  Row: {
+                    "actor_id": string | null,"allocation_id": string | null,"amount_kobo": number,"client_id": string,"created_at": string,"currency": string,"id": string,"kind": string,"organisation_id": string,"payment_id": string | null,"reason": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"allocation_id"?: string | null,"amount_kobo": number,"client_id": string,"created_at"?: string,"currency"?: string,"id"?: string,"kind": string,"organisation_id": string,"payment_id"?: string | null,"reason"?: string | null
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"allocation_id"?: string | null,"amount_kobo"?: number,"client_id"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"kind"?: string,"organisation_id"?: string,"payment_id"?: string | null,"reason"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "client_credit_entries_allocation_fkey"
+      columns: ["organisation_id","allocation_id"]
+isOneToOne: false
+      referencedRelation: "payment_allocations"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "client_credit_entries_client_fkey"
+      columns: ["organisation_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "client_credit_entries_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_credit_entries_payment_fkey"
+      columns: ["organisation_id","payment_id","client_id"]
+isOneToOne: false
+      referencedRelation: "payments"
+      referencedColumns: ["organisation_id","id","client_id"]
+    }
+                  ]
                 },"clients": {
                   Row: {
                     "billing_address": string | null,"billing_terms_days": number | null,"created_at": string,"created_by": string | null,"deducts_wht": string,"id": string,"legal_name": string | null,"name": string,"notes": string | null,"organisation_id": string,"rc_number": string | null,"state": string | null,"status": string,"tin": string | null,"updated_at": string,"withholds_vat": boolean
@@ -881,6 +919,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"match_proposals": {
+                  Row: {
+                    "allocations": Json | null,"candidates": Json,"client_id": string | null,"credit_kept_kobo": number,"id": string,"level": string,"made_at": string,"organisation_id": string,"reason": string,"rule_version": string,"statement_line_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "allocations"?: Json | null,"candidates": Json,"client_id"?: string | null,"credit_kept_kobo"?: number,"id"?: string,"level": string,"made_at"?: string,"organisation_id": string,"reason": string,"rule_version": string,"statement_line_id": string
+                  }
+                  Update: {
+                    "allocations"?: Json | null,"candidates"?: Json,"client_id"?: string | null,"credit_kept_kobo"?: number,"id"?: string,"level"?: string,"made_at"?: string,"organisation_id"?: string,"reason"?: string,"rule_version"?: string,"statement_line_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "match_proposals_client_fkey"
+      columns: ["organisation_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "match_proposals_line_fkey"
+      columns: ["organisation_id","statement_line_id"]
+isOneToOne: false
+      referencedRelation: "bank_statement_lines"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "match_proposals_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"membership_invites": {
                   Row: {
                     "accepted_at": string | null,"accepted_by": string | null,"created_at": string,"created_by": string | null,"email": string,"expires_at": string,"id": string,"organisation_id": string,"owner_change_id": string | null,"revoked_at": string | null,"revoked_by": string | null,"role": Database["public"]['Enums']["membership_role"],"sent_at": string,"token_hash": string
@@ -1075,6 +1145,82 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "workers"
       referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"payment_allocations": {
+                  Row: {
+                    "actor_id": string | null,"amount_kobo": number,"client_id": string,"confirmation": string,"created_at": string,"currency": string,"entry": string,"id": string,"invoice_id": string,"organisation_id": string,"payment_id": string | null,"reason": string | null,"reverses_id": string | null,"source": string,"vat_withheld_kobo": number,"wht_kobo": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"amount_kobo": number,"client_id": string,"confirmation": string,"created_at"?: string,"currency"?: string,"entry": string,"id"?: string,"invoice_id": string,"organisation_id": string,"payment_id"?: string | null,"reason"?: string | null,"reverses_id"?: string | null,"source": string,"vat_withheld_kobo"?: number,"wht_kobo"?: number
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"amount_kobo"?: number,"client_id"?: string,"confirmation"?: string,"created_at"?: string,"currency"?: string,"entry"?: string,"id"?: string,"invoice_id"?: string,"organisation_id"?: string,"payment_id"?: string | null,"reason"?: string | null,"reverses_id"?: string | null,"source"?: string,"vat_withheld_kobo"?: number,"wht_kobo"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payment_allocations_invoice_fkey"
+      columns: ["organisation_id","invoice_id","client_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["organisation_id","id","client_id"]
+    },{
+      foreignKeyName: "payment_allocations_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payment_allocations_payment_fkey"
+      columns: ["organisation_id","payment_id","client_id"]
+isOneToOne: false
+      referencedRelation: "payments"
+      referencedColumns: ["organisation_id","id","client_id"]
+    },{
+      foreignKeyName: "payment_allocations_reverses_fkey"
+      columns: ["organisation_id","reverses_id"]
+isOneToOne: false
+      referencedRelation: "payment_allocations"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"payments": {
+                  Row: {
+                    "amount_kobo": number,"client_id": string,"confirmation": string,"confirmed_by": string | null,"created_at": string,"currency": string,"id": string,"organisation_bank_account_id": string,"organisation_id": string,"reason": string | null,"rule_version": string | null,"statement_line_id": string,"value_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"client_id": string,"confirmation": string,"confirmed_by"?: string | null,"created_at"?: string,"currency"?: string,"id"?: string,"organisation_bank_account_id": string,"organisation_id": string,"reason"?: string | null,"rule_version"?: string | null,"statement_line_id": string,"value_date": string
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"client_id"?: string,"confirmation"?: string,"confirmed_by"?: string | null,"created_at"?: string,"currency"?: string,"id"?: string,"organisation_bank_account_id"?: string,"organisation_id"?: string,"reason"?: string | null,"rule_version"?: string | null,"statement_line_id"?: string,"value_date"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payments_account_fkey"
+      columns: ["organisation_id","organisation_bank_account_id"]
+isOneToOne: false
+      referencedRelation: "organisation_bank_accounts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "payments_client_fkey"
+      columns: ["organisation_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "payments_line_fkey"
+      columns: ["organisation_id","statement_line_id"]
+isOneToOne: false
+      referencedRelation: "bank_statement_lines"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "payments_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
     }
                   ]
                 },"payout_batches": {
@@ -2986,7 +3132,12 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "invoice_balances": {
+                  Row: {
+                    "client_deducts_wht": string | null,"client_id": string | null,"client_withholds_vat": boolean | null,"credited_kobo": number | null,"currency": string | null,"due_date": string | null,"expected_vat_withheld_kobo": number | null,"expected_wht_kobo": number | null,"invoice_id": string | null,"issue_date": string | null,"number": string | null,"number_value": number | null,"organisation_id": string | null,"outstanding_kobo": number | null,"paid_kobo": number | null,"total_kobo": number | null,"vat_withheld_kobo": number | null,"wht_recorded_kobo": number | null
+                  }
+                  Relationships: []
+                }
           }
           Functions: {
             "accept_membership_invite":
@@ -3045,6 +3196,12 @@ isOneToOne: false
 "adjust_leave_balance":
 { Args: { "p_days": number,"p_leave_type_id": string,"p_organisation_id": string,"p_reason": string,"p_worker_id": string,"p_year": number }; Returns: Json
                            },
+"allocate_payment":
+{ Args: { "p_allocations": Json,"p_credit_kept_kobo": string,"p_organisation_id": string,"p_payment_id": string,"p_reason"?: string }; Returns: string
+                           },
+"apply_client_credit":
+{ Args: { "p_amount_kobo": string,"p_client_id": string,"p_invoice_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
+                           },
 "apply_due_bank_detail_changes":
 { Args: { "p_organisation_id": string }; Returns: number
                            },
@@ -3084,6 +3241,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "assignment_id": string,"board_at": string,"by_supervisor": boolean,"ends_at": string,"first_in_at": string,"last_punch_at": string,"last_punch_kind": string,"late_grace_minutes": number,"late_minutes": number,"no_show_after_minutes": number,"phone": string,"phone_last4": string,"post_id": string,"post_name": string,"published": boolean,"punch_flags": (string)[],"shift_date": string,"site_id": string,"site_last_sync_at": string,"site_late_syncs": number,"site_name": string,"staff_id": string,"starts_at": string,"status": string,"time_zone": string,"worker_id": string,"worker_name": string
             }[]
+                           },
+"auto_confirm_payments":
+{ Args: { "p_import_id": string,"p_organisation_id": string }; Returns: Json
                            },
 "auto_match_payout_debits":
 { Args: { "p_import_id": string,"p_organisation_id": string }; Returns: Json
@@ -3195,6 +3355,9 @@ isOneToOne: false
                            },
 "confirm_contract_document":
 { Args: { "p_actor": string,"p_document_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: undefined
+                           },
+"confirm_payment":
+{ Args: { "p_allocations": Json,"p_client_id": string,"p_credit_kept_kobo": string,"p_line_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
                            },
 "confirm_payout_match":
 { Args: { "p_basis": string,"p_line_id": string,"p_organisation_id": string,"p_reason": string,"p_target_id": string }; Returns: string
@@ -3332,6 +3495,9 @@ isOneToOne: false
                            },
 "invoice_draft_inputs":
 { Args: { "p_contract_id": string,"p_invoice_id"?: string,"p_issue_date": string,"p_organisation_id": string,"p_period_from": string,"p_period_to": string }; Returns: Json
+                           },
+"keep_as_credit":
+{ Args: { "p_client_id": string,"p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
 "leave_balances":
 { Args: { "p_organisation_id": string,"p_worker_ids"?: (string)[],"p_year": number }; Returns: {
@@ -3557,6 +3723,9 @@ isOneToOne: false
 "record_job":
 { Args: { "p_band": string,"p_contract_id": string,"p_description": string,"p_organisation_id": string,"p_quantity": number,"p_role": string,"p_site_id": string,"p_work_date": string,"p_worker_id"?: string }; Returns: Json
                            },
+"record_match_proposals":
+{ Args: { "p_organisation_id": string,"p_proposals": Json }; Returns: number
+                           },
 "record_payroll_approval_check":
 { Args: { "p_actor": string,"p_inputs_sha256": string,"p_organisation_id": string,"p_read_started_at": string,"p_run_id": string }; Returns: Json
                            },
@@ -3664,6 +3833,9 @@ isOneToOne: false
                            },
 "return_payroll_run":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: string
+                           },
+"reverse_allocation":
+{ Args: { "p_allocation_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
 "reverse_payout_match":
 { Args: { "p_group_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
