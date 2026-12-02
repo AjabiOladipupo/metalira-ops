@@ -1,13 +1,17 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import {
   addManualLineAction,
   discardDraftAction,
+  downloadInvoicePdfAction,
+  makeInvoicePdfAction,
+  postAndSendAction,
   postInvoiceAction,
+  sendInvoiceAction,
   refreshDraftAction,
   removeManualLineAction,
   type InvoiceFormState,
@@ -144,6 +148,122 @@ export function PostInvoiceForm({
         />
       )}
     </TwoStepForm>
+  );
+}
+
+/**
+ * "Post and send" (slice 6.3): one preview for both (the number, dates and total, then who it goes
+ * to), then posts, makes the PDF and emails it.
+ */
+export function PostAndSendForm({
+  invoiceId,
+  expectedSha,
+  today,
+  earliest,
+}: {
+  invoiceId: string;
+  expectedSha: string;
+  today: string;
+  earliest: string;
+}) {
+  return (
+    <TwoStepForm
+      action={postAndSendAction}
+      hidden={{ invoiceId, expectedSha }}
+      label="Post and send"
+      previewLabel="Post and send"
+      confirmLabel="Post and send it"
+      pendingLabel="Posting and sending…"
+    >
+      {(state) => (
+        <Field
+          label="Issue date"
+          name="issueDate"
+          type="date"
+          required
+          min={earliest}
+          max={today}
+          defaultValue={valueOf(state, "issueDate", today)}
+          hint="Today, or up to 7 days back."
+          error={state && !state.ok ? state.fieldErrors?.issueDate : undefined}
+        />
+      )}
+    </TwoStepForm>
+  );
+}
+
+/** "Send to Coastline (2 billing contacts)", or "Send again" once sent. */
+export function SendInvoiceForm({
+  invoiceId,
+  label,
+  again,
+}: {
+  invoiceId: string;
+  /** "Send to Coastline Logistics (2 billing contacts)". */
+  label: string;
+  again: boolean;
+}) {
+  return (
+    <TwoStepForm
+      action={sendInvoiceAction}
+      hidden={{ invoiceId }}
+      label="Send invoice"
+      previewLabel={again ? "Send again" : label}
+      confirmLabel="Send it"
+      pendingLabel="Sending…"
+      buttonClass="h-auto min-h-11 whitespace-normal py-2 sm:w-auto sm:self-start sm:px-5"
+    />
+  );
+}
+
+/** "Make the PDF", when making it after posting failed. Safe to press again. */
+export function MakePdfForm({ invoiceId }: { invoiceId: string }) {
+  const [state, action] = useActionState<InvoiceFormState, FormData>(makeInvoicePdfAction, null);
+  return (
+    <form action={action} aria-label="Make the PDF" className="flex flex-col gap-2">
+      <input type="hidden" name="invoiceId" value={invoiceId} />
+      <FormAlert message={state && !state.ok ? state.formError : undefined} />
+      {state?.ok && state.message ? (
+        <p role="status" className="m-0 text-sm font-medium">
+          {state.message}
+        </p>
+      ) : null}
+      <SubmitButton pendingLabel="Making the PDF…" className="sm:w-auto sm:self-start sm:px-5">
+        Make the PDF
+      </SubmitButton>
+    </form>
+  );
+}
+
+/** "Download PDF": a 60-second link (audited), opened as a download. */
+export function DownloadPdfButton({ invoiceId, number }: { invoiceId: string; number: string }) {
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
+  return (
+    <span className="inline-flex flex-col gap-1">
+      <button
+        type="button"
+        className="inline-flex h-11 items-center justify-center rounded-lg border border-line px-4 text-sm font-medium text-foreground hover:bg-surface disabled:opacity-60"
+        disabled={pending}
+        aria-label={`Download ${number} as a PDF`}
+        data-testid="invoice-pdf"
+        onClick={() =>
+          start(async () => {
+            setMessage(null);
+            const link = await downloadInvoicePdfAction({ invoiceId });
+            if (link.ok) window.location.assign(link.url);
+            else setMessage(link.message);
+          })
+        }
+      >
+        {pending ? "Opening…" : "Download PDF"}
+      </button>
+      {message ? (
+        <span role="alert" className="text-xs text-fg-muted">
+          {message}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

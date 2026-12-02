@@ -201,6 +201,19 @@ function toBuffer(value: PiiCiphertext): Buffer {
  * was altered or was written for another organisation, table, column or row.
  */
 export function decryptPii(value: PiiCiphertext, ctx: PiiContext): string {
+  const bytes = decryptPiiBytes(value, ctx);
+  try {
+    return bytes.toString("utf8");
+  } finally {
+    bytes.fill(0);
+  }
+}
+
+/**
+ * `decryptPii` as raw UTF-8 bytes, for a caller that holds the value only briefly and zeroes the
+ * buffer when done (`bytes.fill(0)`): the invoice PDF and email (slice 6.3).
+ */
+export function decryptPiiBytes(value: PiiCiphertext, ctx: PiiContext): Buffer {
   const data = toBuffer(value);
   if (data.length <= HEADER_BYTES) {
     throw new PiiDecryptError("Encrypted value is too short.");
@@ -215,7 +228,7 @@ export function decryptPii(value: PiiCiphertext, ctx: PiiContext): string {
     const decipher = createDecipheriv(ALGORITHM, key, iv, { authTagLength: TAG_BYTES });
     decipher.setAAD(aad);
     decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   } catch (cause) {
     throw new PiiDecryptError("Encrypted value failed its integrity check.", { cause });
   }

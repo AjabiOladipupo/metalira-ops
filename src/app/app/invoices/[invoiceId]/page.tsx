@@ -4,10 +4,11 @@ import { notFound, redirect } from "next/navigation";
 
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import type { DraftWarning } from "@/lib/billing/drafts";
+import { printedQuantity, printedRate } from "@/lib/billing/invoice-document";
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { formatPeriod } from "@/lib/billing/pricing";
 import { formatVatRate, vatWording, type InvoiceVatTreatment } from "@/lib/billing/vat";
-import { addDays, formatDate } from "@/lib/dates";
+import { addDays, formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
 import { SERVICE_TYPE_LABELS, SERVICE_TYPES } from "@/lib/rate-cards";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -17,11 +18,15 @@ import {
   INVOICE_POSTERS,
   INVOICE_READERS,
 } from "@/server/business/invoicing/invoices";
+import { INVOICE_PDF_READERS, contactsLabel } from "@/server/business/invoicing/invoice-sends";
 import {
   checkDraft,
   invoiceStatus,
   loadInvoice,
+  loadInvoiceSending,
   type DraftCheck,
+  type InvoiceSending,
+  type InvoiceSendView,
 } from "@/server/business/invoicing/invoices-data";
 import { getPageSession } from "@/server/identity/session";
 
@@ -29,9 +34,13 @@ import { RouteGate } from "../../_shell/slots";
 import {
   AddLineForm,
   DiscardDraftForm,
+  DownloadPdfButton,
+  MakePdfForm,
+  PostAndSendForm,
   PostInvoiceForm,
   RefreshDraftForm,
   RemoveLineForm,
+  SendInvoiceForm,
 } from "../_components/invoice-forms";
 import { StatusChip } from "../_components/status-chip";
 
@@ -60,12 +69,27 @@ function initials(name: string): string {
   );
 }
 
+const SEND_STATUS: Record<InvoiceSendView["status"], string> = {
+  pending: "Sending",
+  sent: "Sent",
+  failed: "Didn't go",
+  not_configured: "Not sent: email isn't set up",
+  refused_cap: "Refused: daily email limit",
+};
+
+const SEND_KIND: Record<InvoiceSendView["kind"], string> = {
+  invoice: "Invoice",
+  credit_note: "Credit note",
+  receipt: "Receipt",
+  reminder: "Reminder",
+};
+
 interface DocLine {
   key: string;
   description: string;
   source: string;
   quantity: string;
-  rateKobo: Kobo;
+  rate: string;
   amountKobo: Kobo;
   manualIndex: number | null;
   note: string | null;
@@ -101,7 +125,18 @@ async function InvoicePage({
   if (!invoice) notFound();
   const canDraft = (INVOICE_DRAFTERS as readonly string[]).includes(role);
   const canPost = (INVOICE_POSTERS as readonly string[]).includes(role);
+  const canDownload = (INVOICE_PDF_READERS as readonly string[]).includes(role);
   const isDraft = invoice.lifecycle === "draft";
+  const isPosted = invoice.lifecycle === "posted";
+
+  let sending: InvoiceSending | null = null;
+  if (isPosted) {
+    try {
+      sending = await loadInvoiceSending(supabase, organisationId, invoice);
+    } catch {
+      sending = null;
+    }
+  }
 
   let check: DraftCheck | null = null;
   let checkError = false;
@@ -195,8 +230,8 @@ async function InvoicePage({
         l.kind === "manual"
           ? `${l.disbursement ? "Disbursement at cost" : "Added by hand"}${l.manualReason ? `: ${l.manualReason}` : ""}`
           : `${l.sourceSummary}${l.sourceCount > 0 && l.kind !== "fixed" ? ` · ${l.sourceCount} Work ${l.sourceCount === 1 ? "Unit" : "Units"}` : ""}`,
-      quantity: l.quantity,
-      rateKobo: l.unitRateKobo,
+      quantity: printedQuantity(l),
+      rate: printedRate(l),
       amountKobo: l.amountKobo,
       manualIndex,
       note: l.kind === "manual" && !l.vatable ? "No VAT, no WHT" : null,
@@ -216,6 +251,16 @@ async function InvoicePage({
   // The notice prints the invoice's own number, never the query text (security review L1).
   const posted =
     invoice.lifecycle === "posted" && one(query.posted) === invoice.number ? invoice.number : "";
+  const sentFlag = one(query.sent);
+  const postedNotice = !posted
+    ? ""
+    : sentFlag === "sent"
+      ? `${posted} is posted and sent. It never changes: a correction is a credit note.`
+      : sentFlag === "refused"
+        ? `${posted} is posted, but the email didn't go. Send it from here when you're ready.`
+        : sentFlag === "off"
+          ? `${posted} is posted. Email isn't set up here, so nothing went out.`
+          : `${posted} is posted. It never changes: a correction is a credit note.`;
   const status = invoiceStatus(invoice, today);
 
   return (
@@ -238,9 +283,9 @@ async function InvoicePage({
         </div>
       </header>
 
-      {posted ? (
+      {postedNotice ? (
         <p role="status" className="m-0 text-sm font-medium" data-testid="posted-notice">
-          {posted} is posted. It never changes: a correction is a credit note.
+          {postedNotice}
         </p>
       ) : null}
       {invoice.lifecycle === "discarded" ? (
@@ -385,7 +430,7 @@ async function InvoicePage({
                       {l.quantity}
                     </td>
                     <td className="px-3 py-2.5 text-right align-top whitespace-nowrap tabular-nums">
-                      {formatNaira(l.rateKobo)}
+                      {l.rate}
                     </td>
                     <td className="py-2.5 pl-3 text-right align-top whitespace-nowrap tabular-nums">
                       {formatNaira(l.amountKobo)}
@@ -477,6 +522,23 @@ async function InvoicePage({
                   earliest={earliestIssue}
                 />
               </section>
+            ) : null}
+            {canPost ? (
+              <section className="flex flex-col gap-2" aria-labelledby="post-send-heading">
+                <h2 id="post-send-heading" className="m-0 type-h3">
+                  Post and send
+                </h2>
+                <p className="m-0 text-[13px] text-fg-muted">
+                  Posts it, then emails the PDF to the client&apos;s billing contacts with a copy to
+                  your invoice email.
+                </p>
+                <PostAndSendForm
+                  invoiceId={invoice.id}
+                  expectedSha={invoice.inputsSha256}
+                  today={today}
+                  earliest={earliestIssue}
+                />
+              </section>
             ) : (
               <p className="m-0 text-[13px] text-fg-muted">An owner or Finance posts this draft.</p>
             )}
@@ -514,7 +576,87 @@ async function InvoicePage({
             ) : null}
           </aside>
         ) : null}
+
+        {isPosted ? (
+          <aside
+            aria-label="Send and download"
+            className="flex flex-[1_1_300px] flex-col gap-5 rounded-xl border border-line p-5"
+          >
+            <section className="flex flex-col gap-2" aria-labelledby="pdf-heading">
+              <h2 id="pdf-heading" className="m-0 type-h3">
+                PDF
+              </h2>
+              {sending?.hasPdf ? (
+                canDownload ? (
+                  <DownloadPdfButton invoiceId={invoice.id} number={invoice.number!} />
+                ) : (
+                  <p className="m-0 text-[13px] text-fg-muted">
+                    Owners, Finance and operations managers download the PDF.
+                  </p>
+                )
+              ) : (
+                <>
+                  <p className="m-0 text-[13px] text-fg-muted" data-testid="pdf-missing">
+                    The PDF isn&apos;t made yet. It is made right after posting; if it doesn&apos;t
+                    appear, make it here.
+                  </p>
+                  {canPost ? <MakePdfForm invoiceId={invoice.id} /> : null}
+                </>
+              )}
+            </section>
+            {canPost ? (
+              <section className="flex flex-col gap-2" aria-labelledby="send-heading">
+                <h2 id="send-heading" className="m-0 type-h3">
+                  Send
+                </h2>
+                {sending?.recipients ? (
+                  <>
+                    <p className="m-0 text-[13px] text-fg-muted">
+                      {sending.recipients.role === "ops"
+                        ? "The client has no billing contact, so it goes to its operations contact. "
+                        : ""}
+                      From Metalira with your company&apos;s name, replies to your invoice email and
+                      a copy to it. The PDF and your bank details go with it.
+                    </p>
+                    <SendInvoiceForm
+                      invoiceId={invoice.id}
+                      label={`Send to ${invoice.clientName} (${contactsLabel(sending.recipients.count, sending.recipients.role)})`}
+                      again={sending.sends.some((x) => x.kind === "invoice" && x.status === "sent")}
+                    />
+                  </>
+                ) : (
+                  <p className="m-0 text-[13px] text-fg-muted">
+                    Add a billing contact for this client to send it.
+                  </p>
+                )}
+              </section>
+            ) : null}
+          </aside>
+        ) : null}
       </div>
+
+      {sending && sending.sends.length > 0 ? (
+        <section aria-labelledby="sends-heading" className="flex flex-col gap-2">
+          <h2 id="sends-heading" className="m-0 type-h3">
+            Sent
+          </h2>
+          <ul
+            className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]"
+            data-testid="invoice-sends"
+          >
+            {sending.sends.map((x) => (
+              <li key={x.id} data-testid="invoice-send" className="flex flex-wrap gap-x-2">
+                <span className="font-medium">{SEND_STATUS[x.status]}</span>
+                <span className="text-fg-muted">
+                  {SEND_KIND[x.kind]} to {x.to}
+                  {x.ccInvoiceEmail ? ", copy to your invoice email" : ""} ·{" "}
+                  {formatDateTime(x.createdAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {check && (check.draft.heldOut.length > 0 || check.draft.overtimeNotBilled.length > 0) ? (
         <section aria-labelledby="held-heading" className="flex flex-col gap-2">

@@ -1,0 +1,271 @@
+/**
+ * What a posted invoice prints (slice 6.3; docs/PHASE_6.md "Choices made" on the invoice PDF,
+ * decision 19 and the accountant's answers of 1 Dec 2026). Pure: the PDF
+ * (src/server/business/invoicing/invoice-pdf.tsx) and the invoice email both read their words and
+ * figures from here, so they never disagree.
+ *
+ * - NTA s.153: the supplier's TIN and RC number, the sequential number, the supply date (the
+ *   work period), the client's name, the gross amount, and the VAT rate and amount shown apart.
+ * - VAT line: "VAT 7.5%" (standard) or "VAT 0.00%" (zero-rated); none at all for an exempt
+ *   supply, a company that isn't VAT registered (the small-business footer) or a contract with
+ *   VAT off. The exempt, zero-rated and small-business wording prints with its reference.
+ * - A client that withholds VAT (MDAs and appointed agents) sees the gross VAT line and a payment
+ *   breakdown: "Less: VAT withheld at source", then the WHT it is expected to deduct, then what
+ *   to transfer. Any other client that is expected to deduct WHT sees "If you deduct WHT: …".
+ * - "Pay by bank transfer": the company's own bank, account name and full account number (the
+ *   one place it is printed in full) and "Use INV-0412 as the transfer narration".
+ *
+ * Money stays in kobo (bigint) until formatNaira at the edge.
+ */
+import { formatMinutes, formatPeriod } from "@/lib/billing/pricing";
+import { formatVatRate, vatWording, type InvoiceVatTreatment } from "@/lib/billing/vat";
+import { formatDate } from "@/lib/dates";
+import { formatNaira, type Kobo } from "@/lib/money";
+
+export interface InvoiceDocumentLine {
+  description: string;
+  sourceSummary: string;
+  kind: "work" | "overtime" | "fixed" | "job" | "manual";
+  /** The rate's unit (invoice_lines.unit): the rate prints per this unit. */
+  unit: "shift" | "hour" | "visit" | "month" | "job" | "overtime_hour" | "manual";
+  quantity: string;
+  unitRateKobo: Kobo;
+  amountKobo: Kobo;
+  vatable: boolean;
+  disbursement: boolean;
+  manualReason: string | null;
+}
+
+/** The company's own collection account, decrypted on the server for this document only. */
+export interface InvoiceBankDetails {
+  bankName: string;
+  accountName: string;
+  /** The full account number. Never logged, never in audit_log. */
+  accountNumber: string;
+}
+
+export interface InvoiceDocumentInput {
+  number: string;
+  issueDate: string;
+  dueDate: string;
+  termsDays: number;
+  periodFrom: string;
+  periodTo: string;
+  supplier: {
+    legalName: string;
+    tradingName: string | null;
+    rcNumber: string | null;
+    tin: string | null;
+    address: string | null;
+  };
+  billTo: { legalName: string; address: string | null; tin: string | null };
+  contract: { reference: string; name: string };
+  lines: InvoiceDocumentLine[];
+  vatTreatment: InvoiceVatTreatment;
+  vatRateBps: number;
+  vatReference: string | null;
+  subtotalKobo: Kobo;
+  vatKobo: Kobo;
+  totalKobo: Kobo;
+  expectedWhtKobo: Kobo;
+  expectedVatWithheldKobo: Kobo;
+  clientDeductsWht: "expected" | "not_deducted";
+  clientWithholdsVat: boolean;
+  bank: InvoiceBankDetails;
+}
+
+export interface InvoiceDocumentRow {
+  label: string;
+  value: string;
+  strong?: boolean;
+}
+
+export interface InvoiceDocumentView {
+  title: string;
+  numberLine: string;
+  dueLine: string;
+  supplierName: string;
+  /** The trading name when it differs from the legal name. */
+  supplierTradingName: string | null;
+  /** "RC 1234567 · TIN 12345678-0001". */
+  supplierIds: string;
+  supplierAddress: string | null;
+  billToName: string;
+  billToAddress: string | null;
+  billToTin: string | null;
+  workName: string;
+  workPeriod: string;
+  lines: {
+    description: string;
+    source: string;
+    quantity: string;
+    rate: string;
+    amount: string;
+  }[];
+  /** Subtotal, the VAT line when there is one, and Total due (strong). */
+  totals: InvoiceDocumentRow[];
+  /** The exempt, zero-rated, small-business or VAT-not-charged wording, or null. */
+  vatNote: string | null;
+  /** For a VAT-withholding client: what it withholds and what it transfers. Else empty. */
+  paymentBreakdown: InvoiceDocumentRow[];
+  /** "If you deduct WHT: ₦11,950.00; please send the credit note." or "WHT not expected." */
+  whtNote: string | null;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  narration: string;
+  /** The amount the client transfers when it pays as invoiced (after VAT withheld and WHT). */
+  amountToPayKobo: Kobo;
+}
+
+const money = (k: Kobo) => formatNaira(k);
+
+/** "VAT 7.5%", "VAT 0.00%", or null when the invoice prints no VAT line. */
+export function invoiceVatRowLabel(treatment: InvoiceVatTreatment, bps: number): string | null {
+  if (treatment === "standard") return `VAT ${formatVatRate(bps)}`;
+  if (treatment === "zero_rated") return "VAT 0.00%";
+  return null;
+}
+
+/** The transfer narration line, printed on the PDF and in the email. */
+export function narrationLine(number: string): string {
+  return `Use ${number} as the transfer narration`;
+}
+
+/** "Due 30 Nov 2026" or "Due on receipt". */
+export function dueLine(dueDate: string, termsDays: number): string {
+  return termsDays === 0 ? "Due on receipt" : `Due ${formatDate(dueDate)}`;
+}
+
+const RATE_UNIT: Partial<Record<InvoiceDocumentLine["unit"], string>> = {
+  shift: "shift",
+  hour: "h",
+  overtime_hour: "h",
+  visit: "visit",
+  month: "month",
+  job: "job",
+};
+
+/**
+ * The quantity as the client reads it against a per-unit rate: hourly lines in hours ("24 h",
+ * "12 h 30 min") so Qty x Rate reads as the amount; others as stored.
+ */
+export function printedQuantity(l: Pick<InvoiceDocumentLine, "unit" | "quantity">): string {
+  if (l.unit === "hour" || l.unit === "overtime_hour") {
+    const minutes = /^([\d,]+) min$/.exec(l.quantity.trim())?.[1];
+    if (minutes) return formatMinutes(Number(minutes.replace(/,/g, "")));
+  }
+  return l.quantity;
+}
+
+/** "₦1,875.00 / h", "₦12,500.00 / shift"; a manual line's rate as it is. */
+export function printedRate(l: Pick<InvoiceDocumentLine, "unit" | "unitRateKobo">): string {
+  const per = RATE_UNIT[l.unit];
+  return per ? `${money(l.unitRateKobo)} / ${per}` : money(l.unitRateKobo);
+}
+
+/** A line's source note, as the invoice screen shows it. */
+function lineSource(l: InvoiceDocumentLine): string {
+  if (l.kind === "manual") {
+    const base = l.disbursement ? "Disbursement at cost, no VAT" : "Added by hand";
+    return l.manualReason ? `${base}: ${l.manualReason}` : base;
+  }
+  return l.sourceSummary;
+}
+
+/** Account numbers print in groups of 4, 3 and 3 (NUBAN): "0123 456 789". */
+export function formatAccountNumber(accountNumber: string): string {
+  const d = accountNumber.replace(/\D/g, "");
+  if (d.length !== 10) return d;
+  return `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}`;
+}
+
+export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentView {
+  const vatLabel = invoiceVatRowLabel(doc.vatTreatment, doc.vatRateBps);
+  const totals: InvoiceDocumentRow[] = [{ label: "Subtotal", value: money(doc.subtotalKobo) }];
+  if (vatLabel) totals.push({ label: vatLabel, value: money(doc.vatKobo) });
+  totals.push({ label: "Total due", value: money(doc.totalKobo), strong: true });
+
+  const wording = vatWording(doc.vatTreatment);
+  // A contract with VAT switched off (not_charged) prints no VAT wording: RULES_NIGERIA has none
+  // for it (money review M2, a gap for the accountant); the draft already warns before posting.
+  const vatNote = wording
+    ? `${wording}${doc.vatReference ? ` Reference ${doc.vatReference}.` : ""}`
+    : null;
+
+  const whtExpected = doc.clientDeductsWht === "expected" && doc.expectedWhtKobo > 0n;
+  const vatWithheld = doc.clientWithholdsVat ? doc.expectedVatWithheldKobo : 0n;
+  const paymentBreakdown: InvoiceDocumentRow[] = [];
+  let amountToPayKobo = doc.totalKobo;
+  if (vatWithheld > 0n) {
+    amountToPayKobo -= vatWithheld;
+    paymentBreakdown.push({ label: "Total due", value: money(doc.totalKobo) });
+    paymentBreakdown.push({
+      label: "Less: VAT withheld at source",
+      value: `−${money(vatWithheld)}`,
+    });
+    if (whtExpected) {
+      amountToPayKobo -= doc.expectedWhtKobo;
+      paymentBreakdown.push({
+        label: "Less: WHT deducted at source",
+        value: `−${money(doc.expectedWhtKobo)}`,
+      });
+    }
+    paymentBreakdown.push({ label: "To transfer", value: money(amountToPayKobo), strong: true });
+  }
+  // Only the WHT credit note is named (the accountant); the proof for VAT withheld isn't in
+  // RULES_NIGERIA yet, so nothing is asked for it.
+  const whtNote = whtExpected
+    ? vatWithheld > 0n
+      ? "Please send the WHT credit note for the WHT deducted."
+      : `If you deduct WHT: ${money(doc.expectedWhtKobo)}; please send the credit note.`
+    : doc.clientDeductsWht === "not_deducted"
+      ? "WHT not expected."
+      : null;
+
+  const supplierIds = [
+    doc.supplier.rcNumber ? `RC ${doc.supplier.rcNumber}` : null,
+    doc.supplier.tin ? `TIN ${doc.supplier.tin}` : null,
+  ]
+    .filter((v): v is string => v !== null)
+    .join(" · ");
+
+  return {
+    title: "Invoice",
+    numberLine: `${doc.number} · ${formatDate(doc.issueDate)}`,
+    dueLine: dueLine(doc.dueDate, doc.termsDays),
+    supplierName: doc.supplier.legalName,
+    supplierTradingName:
+      doc.supplier.tradingName && doc.supplier.tradingName !== doc.supplier.legalName
+        ? doc.supplier.tradingName
+        : null,
+    supplierIds,
+    supplierAddress: doc.supplier.address,
+    billToName: doc.billTo.legalName,
+    billToAddress: doc.billTo.address,
+    billToTin: doc.billTo.tin,
+    workName: [doc.contract.name, doc.contract.reference].filter(Boolean).join(" · "),
+    workPeriod: formatPeriod({ from: doc.periodFrom, to: doc.periodTo }),
+    lines: doc.lines.map((l) => ({
+      description: l.description,
+      source: lineSource(l),
+      quantity: printedQuantity(l),
+      rate: printedRate(l),
+      amount: money(l.amountKobo),
+    })),
+    totals,
+    vatNote,
+    paymentBreakdown,
+    whtNote,
+    bankName: doc.bank.bankName,
+    accountName: doc.bank.accountName,
+    accountNumber: formatAccountNumber(doc.bank.accountNumber),
+    narration: narrationLine(doc.number),
+    amountToPayKobo,
+  };
+}
+
+/** The PDF's file name: "INV-0412.pdf". */
+export function invoiceFileName(number: string): string {
+  return `${number.replace(/[^A-Za-z0-9-]/g, "")}.pdf`;
+}

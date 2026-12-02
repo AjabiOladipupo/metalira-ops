@@ -17,10 +17,14 @@ const nextConfig: NextConfig = {
   // publishPayslips runs. Its only callers are server actions on the payroll pages ("Finish
   // publishing" and 5.4's release), which run inside those routes, so only they trace the fonts
   // (about 1 MB). Tracing them for every route bloated every deployment's function storage.
-  // A new caller outside /app/payroll must add its route here.
+  // Invoice PDFs (slice 6.3) use the same fonts (src/server/pdf/fonts.ts); they are made by
+  // server actions on /app/invoices/[id] (posting, "Post and send", "Send", "Make the PDF"), so
+  // those routes trace them too. A new caller outside these routes must add its route here.
   outputFileTracingIncludes: {
     "/app/payroll": ["src/server/payroll/fonts/*.ttf"],
     "/app/payroll/**": ["src/server/payroll/fonts/*.ttf"],
+    "/app/invoices": ["src/server/payroll/fonts/*.ttf"],
+    "/app/invoices/**": ["src/server/payroll/fonts/*.ttf"],
   },
   async headers() {
     return [

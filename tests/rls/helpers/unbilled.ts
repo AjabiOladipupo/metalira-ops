@@ -11,9 +11,28 @@
  * decision without building a whole roster (as tests/rls/tables/timesheet_approval.ts does). The
  * ENABLE ALWAYS guards (office sites) still run. Test-only.
  */
-import { randomUUID } from "node:crypto";
+import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
 
 import { pgClient } from "./supabase";
+
+/**
+ * An account number as src/server/crypto/pii.ts stores it for organisation_bank_accounts.
+ * bank_account_enc of that row (version 1, IV, tag, ciphertext; the place bound in the AAD), with
+ * PII_ENCRYPTION_KEY. Slice 6.3's PDF and email decrypt it.
+ */
+export function encryptCompanyAccount(number: string, orgId: string, accountId: string): string {
+  const key = Buffer.from(process.env.PII_ENCRYPTION_KEY!, "base64");
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
+  cipher.setAAD(
+    Buffer.concat([
+      Buffer.from([1]),
+      Buffer.from(`${orgId}|organisation_bank_accounts|bank_account_enc|${accountId}`, "utf8"),
+    ]),
+  );
+  const body = Buffer.concat([cipher.update(number, "utf8"), cipher.final()]);
+  return `\\x${Buffer.concat([Buffer.from([1]), iv, cipher.getAuthTag(), body]).toString("hex")}`;
+}
 
 export interface GoldenUnbilled {
   coastline: {
@@ -51,7 +70,15 @@ export async function seedGoldenUnbilled(
      * approved timesheet day (to show reopening it is refused once billed). `ownerId` names who
      * set up the account.
      */
-    forPosting?: { ownerId: string };
+    forPosting?: {
+      ownerId: string;
+      /**
+       * Slice 6.3: the account's real number, stored encrypted with PII_ENCRYPTION_KEY (which
+       * must be set), and the company's invoice email. Without it the ciphertext is a dummy.
+       */
+      accountNumber?: string;
+      invoiceEmail?: string;
+    };
   } = {},
 ): Promise<GoldenUnbilled> {
   const db = await pgClient();
@@ -70,14 +97,29 @@ export async function seedGoldenUnbilled(
          where id = $1`,
         [orgId],
       );
+      const accountId = randomUUID();
+      const number = options.forPosting.accountNumber;
       await db.query(
         `insert into public.organisation_bank_accounts (
-           organisation_id, requested_by, bank_name, account_name, bank_account_enc,
+           id, organisation_id, requested_by, bank_name, account_name, bank_account_enc,
            bank_account_last4, single_approver, status, decided_at, applies_after, activated_at
-         ) values ($1, $2, 'GTBank', 'Adebayo Facility Services Ltd', decode('00', 'hex'), '4410',
+         ) values ($1, $2, $3, 'GTBank', 'Adebayo Facility Services Ltd',
+           ${number ? "$5::text::bytea" : "decode('00', 'hex')"}, $4,
            true, 'active', '2026-01-01', '2026-01-01', '2026-01-01')`,
-        [orgId, options.forPosting.ownerId],
+        [
+          accountId,
+          orgId,
+          options.forPosting.ownerId,
+          number ? number.slice(-4) : "4410",
+          ...(number ? [encryptCompanyAccount(number, orgId, accountId)] : []),
+        ],
       );
+      if (options.forPosting.invoiceEmail) {
+        await db.query("update public.organisations set invoice_email = $2 where id = $1", [
+          orgId,
+          options.forPosting.invoiceEmail,
+        ]);
+      }
     }
 
     async function client(name: string, siteName: string) {

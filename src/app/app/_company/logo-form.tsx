@@ -9,13 +9,23 @@ import { uploadLogo } from "@/server/identity/company-actions";
  * Logo upload, as on the Setup board: preview, the rules, and one button. Choosing a file
  * uploads it straight away. The server checks the bytes (PNG or plain SVG, under 1 MB) whatever
  * the browser says the file is.
+ *
+ * With `printPreview` (Settings > Company, slice 6.3) it also shows how the logo prints on
+ * invoices and payslips: PDFs print a PNG only, so an SVG logo is left out there and the card
+ * says "Upload a PNG to show your logo on invoices".
  */
 export function LogoForm({
   logoUrl,
   companyName,
+  logoKind = null,
+  printPreview,
 }: {
   logoUrl: string | null;
   companyName: string;
+  /** The stored logo's kind, from its path. */
+  logoKind?: "png" | "svg" | null;
+  /** The name as it prints on invoices (the legal name). */
+  printPreview?: { name: string };
 }) {
   const [state, action, pending] = useActionState(uploadLogo, null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -25,6 +35,7 @@ export function LogoForm({
   const note = pending
     ? "Uploading…"
     : (error ?? (state?.ok ? state.message : "PNG or SVG, square works best, under 1 MB."));
+  const svgOnly = logoKind === "svg";
 
   return (
     <form
@@ -76,6 +87,29 @@ export function LogoForm({
           }}
         />
       </label>
+      {printPreview ? (
+        <div className="flex w-full flex-col gap-2" data-testid="logo-print-preview">
+          <span className="text-[13px] font-medium">How it prints on invoices and payslips</span>
+          <div className="flex min-w-0 items-center gap-3 rounded-lg border border-line bg-background p-3 text-foreground">
+            {logoUrl && !svgOnly ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logoUrl}
+                alt=""
+                className="size-11 shrink-0 object-contain"
+                data-testid="logo-print-image"
+              />
+            ) : null}
+            <span className="min-w-0 text-sm font-semibold break-words">{printPreview.name}</span>
+          </div>
+          {svgOnly ? (
+            <span className="text-xs font-medium" role="note" data-testid="logo-png-needed">
+              Upload a PNG to show your logo on invoices. Invoices and payslips print a PNG only, so
+              for now they show your name alone.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </form>
   );
 }
