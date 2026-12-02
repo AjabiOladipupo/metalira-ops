@@ -2407,6 +2407,76 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"reminder_pauses": {
+                  Row: {
+                    "action": string,"actor_id": string,"client_id": string,"created_at": string,"id": string,"invoice_id": string | null,"organisation_id": string,"reason": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"actor_id": string,"client_id": string,"created_at"?: string,"id"?: string,"invoice_id"?: string | null,"organisation_id": string,"reason"?: string | null
+                  }
+                  Update: {
+                    "action"?: string,"actor_id"?: string,"client_id"?: string,"created_at"?: string,"id"?: string,"invoice_id"?: string | null,"organisation_id"?: string,"reason"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reminder_pauses_client_fkey"
+      columns: ["organisation_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "reminder_pauses_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "reminder_pauses_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"reminder_send_invoices": {
+                  Row: {
+                    "client_id": string,"created_at": string,"currency": string,"id": string,"invoice_id": string,"organisation_id": string,"outstanding_kobo": number,"send_id": string,"step_on": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id": string,"created_at"?: string,"currency"?: string,"id"?: string,"invoice_id": string,"organisation_id": string,"outstanding_kobo": number,"send_id": string,"step_on": string
+                  }
+                  Update: {
+                    "client_id"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"invoice_id"?: string,"organisation_id"?: string,"outstanding_kobo"?: number,"send_id"?: string,"step_on"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reminder_send_invoices_client_fkey"
+      columns: ["organisation_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "reminder_send_invoices_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "reminder_send_invoices_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reminder_send_invoices_send_fkey"
+      columns: ["organisation_id","send_id"]
+isOneToOne: false
+      referencedRelation: "invoice_sends"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"roster_publications": {
                   Row: {
                     "assigned_count": number,"id": string,"open_count": number,"organisation_id": string,"published_at": string,"published_by": string | null,"site_id": string,"snapshot": NonNullable<Json>,"version": number,"week_start": string
@@ -3520,6 +3590,9 @@ isOneToOne: false
 "claim_receipt_email":
 { Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_organisation_id": string,"p_platform_cap": number,"p_receipt_id": string }; Returns: Json
                            },
+"claim_reminder_email":
+{ Args: { "p_cc_invoice_email": boolean,"p_client_cap": number,"p_client_id": string,"p_company_cap": number,"p_contact_ids": (string)[],"p_invoice_ids": (string)[],"p_organisation_id": string,"p_outstanding": (string)[],"p_platform_cap": number,"p_steps": (string)[] }; Returns: Json
+                           },
 "claim_staff_query_reminders":
 { Args: { "p_limit": number }; Returns: {
               "organisation_id": string,"query_id": string,"reply_by": string,"subject": string,"worker_id": string
@@ -3996,6 +4069,11 @@ isOneToOne: false
 "release_payroll_run":
 { Args: { "p_batch_id": string,"p_file_sha256": string,"p_organisation_id": string,"p_run_id": string,"p_uploaded_on"?: string }; Returns: string
                            },
+"reminder_candidates":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "client_id": string,"client_paused": boolean,"currency": string,"due_date": string,"invoice_id": string,"invoice_paused": boolean,"issue_date": string,"number": string,"number_value": number,"organisation_id": string,"outstanding_kobo": string,"reminder_cap": number,"reminder_days_after_due": (number)[],"reminder_days_before_due": number,"reminder_repeat_days": number,"reminders_enabled": boolean,"steps_answered": (string)[],"terms_days": number,"timezone": string,"total_kobo": string
+            }[]
+                           },
 "remove_assignment":
 { Args: { "p_assignment_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: Json
                            },
@@ -4140,6 +4218,9 @@ isOneToOne: false
                            },
 "set_payroll_nhf_number":
 { Args: { "p_id": string,"p_last4": string,"p_nhf_number_enc": string,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: string
+                           },
+"set_reminder_pause":
+{ Args: { "p_client_id": string,"p_invoice_id": string,"p_organisation_id": string,"p_pause": boolean,"p_reason": string }; Returns: Json
                            },
 "set_remittance_due_days":
 { Args: { "p_itf"?: number,"p_nhf"?: number,"p_nsitf"?: number,"p_organisation_id": string,"p_paye"?: number }; Returns: undefined
