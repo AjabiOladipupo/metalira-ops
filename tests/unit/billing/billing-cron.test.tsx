@@ -105,7 +105,7 @@ describe("the reminder email", () => {
     );
     expect(text).toContain("Dear Marina Holdings Ltd,");
     expect(text).toContain(
-      "INV-0413 for ₦249,350.00 (the balance of ₦449,350.00) was due on 30 Nov 2026.",
+      "INV-0413 for ₦249,350.00 (still owed of ₦449,350.00 invoiced) was due on 30 Nov 2026.",
     );
     expect(text).toContain(
       "If you have paid, thank you and please ignore this. Otherwise please pay into GTBank 0123454410 (Adebayo Facility Services Ltd) with INV-0413 as the narration.",

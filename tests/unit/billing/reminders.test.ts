@@ -104,6 +104,8 @@ describe("the cadence", () => {
     expect(reminderSteps(seven, P, "2026-11-30")).toEqual([]);
     expect(remindersDue(seven, [], "2026-11-30", P)).toEqual({ due: false, reason: "not_yet" });
     expect(remindersDue(seven, [], "2026-12-01", P)).toMatchObject({ stepOn: "2026-12-01" });
+    // Never before the issue date: 20 days before due on 14-day terms is left out.
+    expect(reminderSteps(fourteen, { ...P, daysBeforeDue: 20 }, "2026-11-30")).toEqual([]);
     const onReceipt = { ...INV_0413, termsDays: 0 };
     expect(reminderSteps(onReceipt, P, "2026-12-02")).toEqual(["2026-12-01"]);
   });
@@ -232,7 +234,7 @@ describe("wording (open question 13, the default)", () => {
         },
         "2026-12-15",
       ),
-    ).toBe("INV-0413 for ₦249,350.00 (the balance of ₦449,350.00) was due on 30 Nov 2026.");
+    ).toBe("INV-0413 for ₦249,350.00 (still owed of ₦449,350.00 invoiced) was due on 30 Nov 2026.");
     expect(
       reminderLine(
         { number: "INV-0413", outstandingKobo: 1n, totalKobo: 1n, dueDate: "2026-11-30" },

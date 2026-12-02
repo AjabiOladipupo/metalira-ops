@@ -82,7 +82,12 @@ export function reminderSteps(
 ): string[] {
   checkPolicy(policy);
   const steps = new Set<string>();
-  if (policy.daysBeforeDue > 0 && invoice.termsDays >= BEFORE_DUE_MIN_TERMS) {
+  // Never before the issue date (money review L5): only when the terms cover the days before.
+  if (
+    policy.daysBeforeDue > 0 &&
+    invoice.termsDays >= BEFORE_DUE_MIN_TERMS &&
+    policy.daysBeforeDue <= invoice.termsDays
+  ) {
     steps.add(addDays(invoice.dueDate, -policy.daysBeforeDue));
   }
   const after = [...new Set(policy.daysAfterDue)].sort((a, b) => a - b);
@@ -160,13 +165,13 @@ export interface ReminderLineInput {
 
 /**
  * "INV-0412 for ₦642,312.50 was due on 30 Nov 2026." A part-paid invoice states the balance:
- * "INV-0413 for ₦249,350.00 (the balance of ₦449,350.00) was due on 30 Nov 2026."
+ * "INV-0413 for ₦249,350.00 (still owed of ₦449,350.00 invoiced) was due on 30 Nov 2026."
  */
 export function reminderLine(item: ReminderLineInput, today: string): string {
   const days = daysPastDue(item.dueDate, today);
   const amount =
     item.outstandingKobo < item.totalKobo
-      ? `${formatNaira(item.outstandingKobo)} (the balance of ${formatNaira(item.totalKobo)})`
+      ? `${formatNaira(item.outstandingKobo)} (still owed of ${formatNaira(item.totalKobo)} invoiced)`
       : formatNaira(item.outstandingKobo);
   const when =
     days > 0

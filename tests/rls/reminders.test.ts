@@ -386,6 +386,7 @@ describe("the accept line", () => {
       p_client_id: seed.marina.clientId,
       p_invoice_ids: [inv["413"]],
       p_steps: [addDays(dueDate, 90)],
+      p_outstanding: ["24935000"],
       p_contact_ids: [contact.id],
       p_cc_invoice_email: false,
       p_company_cap: 30,
@@ -397,12 +398,13 @@ describe("the accept line", () => {
 
   it("the database refuses a reminder for a paused client, a settled or another client's invoice", async () => {
     const contact = (await billingContact(seed.greenfield.clientId))[0]!;
-    const claim = (clientId: string, invoiceId: string) =>
+    const claim = (clientId: string, invoiceId: string, outstanding = "42570000") =>
       admin.rpc("claim_reminder_email", {
         p_organisation_id: owner.orgId,
         p_client_id: clientId,
         p_invoice_ids: [invoiceId],
         p_steps: [addDays(dueDate, 14)],
+        p_outstanding: [outstanding],
         p_contact_ids: [contact.id],
         p_cc_invoice_email: false,
         p_company_cap: 30,
@@ -412,6 +414,17 @@ describe("the accept line", () => {
     expect((await claim(seed.greenfield.clientId, inv["414"])).error?.code).toBe("MLRM6");
     expect((await claim(seed.coastline.clientId, inv["412"])).error?.code).toBe("MLRM6");
     expect((await claim(seed.coastline.clientId, inv["414"])).error?.code).toBe("MLRM2");
+    // A balance that moved since the job read it (money review M1).
+    await runMutation(ctxOf(owner, "owner"), resumeRemindersSpec, {
+      clientId: seed.greenfield.clientId,
+    });
+    expect((await claim(seed.greenfield.clientId, inv["414"], "42570001")).error?.code).toBe(
+      "MLRM7",
+    );
+    await runMutation(ctxOf(finance, "finance"), pauseRemindersSpec, {
+      clientId: seed.greenfield.clientId,
+      reason: "In dispute",
+    });
   });
 
   it("resuming Greenfield lets the next run remind it", async () => {
@@ -430,6 +443,21 @@ describe("the accept line", () => {
     const rows = (await reminderRows()).filter((r) => r.invoice_id === inv["414"]);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ client_id: seed.greenfield.clientId, outstanding: "42570000" });
+    // One reminder email per client a day: a second claim for Greenfield is refused (MLRM5).
+    const contact = (await billingContact(seed.greenfield.clientId))[0]!;
+    const again = await admin.rpc("claim_reminder_email", {
+      p_organisation_id: owner.orgId,
+      p_client_id: seed.greenfield.clientId,
+      p_invoice_ids: [inv["414"]],
+      p_steps: [addDays(dueDate, 30)],
+      p_outstanding: ["42570000"],
+      p_contact_ids: [contact.id],
+      p_cc_invoice_email: false,
+      p_company_cap: 30,
+      p_client_cap: 20,
+      p_platform_cap: 60,
+    });
+    expect(again.error?.code).toBe("MLRM5");
   });
 });
 
@@ -442,7 +470,7 @@ describe("roles and reads", () => {
         .eq("organisation_id", owner.orgId)
         .order("created_at");
       expect(error).toBeNull();
-      expect((data ?? []).map((r) => r.action)).toEqual(["pause", "resume"]);
+      expect((data ?? []).map((r) => r.action)).toEqual(["pause", "resume", "pause", "resume"]);
     }
     for (const user of [ops, hr, other]) {
       const { data } = await user.client
@@ -473,6 +501,7 @@ describe("roles and reads", () => {
       p_client_id: seed.marina.clientId,
       p_invoice_ids: [inv["413"]],
       p_steps: [runDay],
+      p_outstanding: ["24935000"],
       p_contact_ids: [],
       p_cc_invoice_email: false,
       p_company_cap: 30,

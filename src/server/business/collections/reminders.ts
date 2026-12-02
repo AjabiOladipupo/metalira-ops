@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { createElement } from "react";
 import { z } from "zod";
@@ -332,7 +334,7 @@ export async function runBillingReminders(
   options: ReminderRunOptions = {},
 ): Promise<ReminderRunResult> {
   const admin = createAdminSupabase({ channel: "system" });
-  const deadline = options.deadline ?? Date.now() + 45_000;
+  const deadline = options.deadline ?? Date.now() + 30_000;
   const result: ReminderRunResult = {
     companies: 0,
     invoicesDue: 0,
@@ -343,35 +345,61 @@ export async function runBillingReminders(
   });
   if (error) throw new Error(`Could not read reminder candidates (${error.code})`);
   const byOrg = new Map<string, Candidate[]>();
+  let unreadable = 0;
   for (const raw of data ?? []) {
-    const c = candidateRow.parse(raw);
+    // One unreadable row never stops anyone's reminders (security review M2): it is counted.
+    const parsed = candidateRow.safeParse(raw);
+    if (!parsed.success) {
+      unreadable += 1;
+      continue;
+    }
+    const c = parsed.data;
     const list = byOrg.get(c.organisation_id) ?? [];
     list.push(c);
     byOrg.set(c.organisation_id, list);
   }
 
+  if (unreadable > 0) logCount("reminder_rows_unreadable", String(unreadable));
+  if ((data ?? []).length >= 20_000) logCount("reminder_candidates_truncated", "20000");
+
+  // A different company order each day, so the platform ceiling never starves the same
+  // companies (security review L1).
+  const day = new Date().toISOString().slice(0, 10);
+  const order = [...byOrg.keys()].sort((a, b) => {
+    const ha = createHash("sha256").update(`${day}:${a}`).digest("hex");
+    const hb = createHash("sha256").update(`${day}:${b}`).digest("hex");
+    return ha < hb ? -1 : ha > hb ? 1 : 0;
+  });
+
   let platformFull = false;
-  for (const [organisationId, rows] of byOrg) {
+  for (const organisationId of order) {
+    const rows = byOrg.get(organisationId) ?? [];
     if (platformFull) break;
     const first = rows[0];
     if (!first) continue;
     const today = options.today ?? todayIn(first.timezone ?? "Africa/Lagos");
     const due: DueItem[] = [];
     for (const c of rows) {
-      const decision = remindersDue(
-        {
-          invoiceId: c.invoice_id,
-          clientId: c.client_id,
-          outstandingKobo: c.outstanding_kobo,
-          dueDate: c.due_date,
-          termsDays: c.terms_days,
-          clientPaused: c.client_paused,
-          invoicePaused: c.invoice_paused,
-        },
-        c.steps_answered,
-        today,
-        policyOf(c),
-      );
+      let decision: ReturnType<typeof remindersDue>;
+      try {
+        decision = remindersDue(
+          {
+            invoiceId: c.invoice_id,
+            clientId: c.client_id,
+            outstandingKobo: c.outstanding_kobo,
+            dueDate: c.due_date,
+            termsDays: c.terms_days,
+            clientPaused: c.client_paused,
+            invoicePaused: c.invoice_paused,
+          },
+          c.steps_answered,
+          today,
+          policyOf(c),
+        );
+      } catch (error) {
+        logCount("reminder_row_skipped", errorName(error));
+        continue;
+      }
       if (decision.due) {
         due.push({
           invoiceId: c.invoice_id,
@@ -402,13 +430,20 @@ export async function runBillingReminders(
         result.emails.skipped += 1;
         continue;
       }
-      const outcome = await sendClientReminder(admin, {
-        organisationId,
-        clientId,
-        items,
-        today,
-        companyName,
-      });
+      let outcome: SendOutcome;
+      try {
+        outcome = await sendClientReminder(admin, {
+          organisationId,
+          clientId,
+          items,
+          today,
+          companyName,
+        });
+      } catch (error) {
+        // One client's failure never stops the others (security review M2).
+        logCount("reminder_skipped", errorName(error));
+        outcome = "skipped";
+      }
       if (outcome === "refused_company") {
         result.emails.refused += 1;
         break;
@@ -575,6 +610,8 @@ async function sendClientReminder(
     p_client_id: clientId,
     p_invoice_ids: items.map((i) => i.invoiceId),
     p_steps: items.map((i) => i.stepOn),
+    // The balances the email states: the claim refuses when one moved (MLRM7, money review M1).
+    p_outstanding: items.map((i) => i.outstandingKobo.toString()),
     p_contact_ids: recipients.contacts.map((c) => c.id),
     p_cc_invoice_email: recipients.ccInvoiceEmail !== null,
     p_company_cap: billingCompanyCap(),

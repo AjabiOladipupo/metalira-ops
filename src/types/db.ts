@@ -3454,7 +3454,7 @@ isOneToOne: false
 { Args: { "p_global_cap": number,"p_kind": string,"p_org_cap": number,"p_organisation_id": string,"p_recipients": number,"p_ref_id": string }; Returns: boolean
                            },
 "claim_reminder_email":
-{ Args: { "p_cc_invoice_email": boolean,"p_client_cap": number,"p_client_id": string,"p_company_cap": number,"p_contact_ids": (string)[],"p_invoice_ids": (string)[],"p_organisation_id": string,"p_platform_cap": number,"p_steps": (string)[] }; Returns: Json
+{ Args: { "p_cc_invoice_email": boolean,"p_client_cap": number,"p_client_id": string,"p_company_cap": number,"p_contact_ids": (string)[],"p_invoice_ids": (string)[],"p_organisation_id": string,"p_outstanding": (string)[],"p_platform_cap": number,"p_steps": (string)[] }; Returns: Json
                            },
 "claim_staff_query_reminders":
 { Args: { "p_limit": number }; Returns: {

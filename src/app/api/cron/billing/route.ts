@@ -8,7 +8,7 @@ import { isCronRequest } from "@/server/people/imports/sweep";
 // configured secret, or with the wrong one, every request gets an empty 404, so the route is not
 // revealed. The response carries counts only.
 
-/** Seconds the run may take; new emails stop starting after 45 (the rest go tomorrow). */
+/** Seconds the run may take; new emails stop starting after 30 (the rest go tomorrow). */
 export const maxDuration = 60;
 
 function notFound() {
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     return notFound();
   }
   try {
-    const result = await runBillingReminders({ deadline: Date.now() + 45_000 });
+    const result = await runBillingReminders({ deadline: Date.now() + 30_000 });
     return Response.json(result);
   } catch (error) {
     // By name only: a message could carry a value.

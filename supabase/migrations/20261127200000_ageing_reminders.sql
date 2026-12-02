@@ -35,6 +35,7 @@
 --   MLRM1 already paused / already on             MLRM2 not a posted invoice of that client
 --   MLRM3 reminders are kept as written           MLRM4 the invoice has had its reminders (cap)
 --   MLRM5 a reminder went in the last 24 hours    MLRM6 settled, paused or reminders off
+--   MLRM7 the balance changed since the job read it
 --   42501 the wrong role or caller; P0002 not found; 22023 an invalid input
 
 -- ---------------------------------------------------------------------------
@@ -123,7 +124,8 @@ begin
   ) then
     raise exception 'Pause reminders on a posted invoice of that client.' using errcode = 'MLRM2';
   end if;
-  new.created_at := now();
+  -- clock_timestamp, so two rows in one transaction keep their order (security review L4).
+  new.created_at := clock_timestamp();
   return new;
 end;
 $$;
@@ -342,9 +344,10 @@ grant execute on function public.set_reminder_pause(uuid, uuid, uuid, boolean, t
 -- 4. What the daily job reads
 -- ---------------------------------------------------------------------------
 
--- The steps already answered for an invoice: reminders sent, sending (pending, of any age: it
--- may have gone before its outcome was written) or recorded as sent without an email key
--- outside production. Refused and failed sends answer nothing, so the next run tries again.
+-- The steps already answered for an invoice: reminders sent, sending (pending for under 15
+-- minutes, the window claim_billing_email holds the caps for; a send left pending by a crash
+-- answers nothing, so the next day's run tries again: security review L2) or recorded as sent
+-- without an email key outside production. Refused and failed sends answer nothing either.
 create function private.reminder_steps_answered(p_organisation_id uuid, p_invoice_id uuid)
 returns date[]
 language sql
@@ -356,7 +359,8 @@ as $$
   from public.reminder_send_invoices r
   join public.invoice_sends s on s.organisation_id = r.organisation_id and s.id = r.send_id
   where r.organisation_id = p_organisation_id and r.invoice_id = p_invoice_id
-    and s.status in ('pending', 'sent', 'not_configured')
+    and (s.status in ('sent', 'not_configured')
+      or (s.status = 'pending' and s.created_at > now() - interval '15 minutes'))
 $$;
 
 revoke all on function private.reminder_steps_answered(uuid, uuid) from public, anon, authenticated;
@@ -479,6 +483,7 @@ create function private.claim_reminder_email(
   p_client_id uuid,
   p_invoice_ids uuid[],
   p_steps date[],
+  p_outstanding text[],
   p_contact_ids uuid[],
   p_cc_invoice_email boolean,
   p_company_cap integer,
@@ -504,10 +509,13 @@ begin
   v_n := coalesce(cardinality(p_invoice_ids), 0);
   if p_organisation_id is null or p_client_id is null or v_n not between 1 and 20
     or cardinality(p_steps) is distinct from v_n
+    or cardinality(p_outstanding) is distinct from v_n
+    or array_position(p_outstanding, null) is not null
+    or exists (select 1 from unnest(p_outstanding) as o(v) where v !~ '^[1-9][0-9]{0,14}$')
     or v_n <> (select count(distinct x) from unnest(p_invoice_ids) as t(x))
     or array_position(p_invoice_ids, null) is not null
     or array_position(p_steps, null) is not null then
-    raise exception 'A reminder names 1 to 20 invoices, each once, with its step.'
+    raise exception 'A reminder names 1 to 20 invoices, each once, with its step and balance.'
       using errcode = '22023';
   end if;
 
@@ -543,6 +551,12 @@ begin
     if v_outstanding is null or v_outstanding <= 0 then
       raise exception 'That invoice is settled.' using errcode = 'MLRM6';
     end if;
+    -- The email states p_outstanding[i]: refuse when the balance moved since the job read it, so
+    -- a client is never asked for money already matched (money review M1). The next run retries.
+    if v_outstanding <> p_outstanding[i]::bigint then
+      raise exception 'That invoice''s balance changed. It is reminded on the next run.'
+        using errcode = 'MLRM7';
+    end if;
     if private.reminder_target_paused(p_organisation_id, p_client_id, p_invoice_ids[i]) then
       raise exception 'Reminders are paused for that invoice.' using errcode = 'MLRM6';
     end if;
@@ -560,6 +574,19 @@ begin
     end if;
   end loop;
 
+  -- One reminder email per client a day (decision 21; security review M1), whichever invoices
+  -- it named: a second run, or invoices past the first 20, wait for tomorrow.
+  if exists (
+    select 1 from public.invoice_sends s
+    where s.organisation_id = p_organisation_id and s.client_id = p_client_id
+      and s.kind = 'reminder'
+      and (s.status in ('sent', 'not_configured')
+        or (s.status = 'pending' and s.created_at > now() - interval '15 minutes'))
+      and s.created_at > now() - interval '24 hours'
+  ) then
+    raise exception 'This client had a reminder in the last 24 hours.' using errcode = 'MLRM5';
+  end if;
+
   v_claim := private.claim_billing_email(
     p_organisation_id, p_invoice_ids[1], 'reminder', p_contact_ids, p_cc_invoice_email, null,
     p_company_cap, p_client_cap, p_platform_cap
@@ -572,7 +599,7 @@ begin
     )
     values (
       p_organisation_id, v_send, p_invoice_ids[i], p_client_id, p_steps[i],
-      private.invoice_outstanding(p_organisation_id, p_invoice_ids[i])
+      p_outstanding[i]::bigint
     );
   end loop;
 
@@ -589,9 +616,9 @@ begin
 end;
 $$;
 
-revoke all on function private.claim_reminder_email(uuid, uuid, uuid[], date[], uuid[], boolean, integer, integer, integer)
+revoke all on function private.claim_reminder_email(uuid, uuid, uuid[], date[], text[], uuid[], boolean, integer, integer, integer)
   from public, anon, authenticated;
-grant execute on function private.claim_reminder_email(uuid, uuid, uuid[], date[], uuid[], boolean, integer, integer, integer)
+grant execute on function private.claim_reminder_email(uuid, uuid, uuid[], date[], text[], uuid[], boolean, integer, integer, integer)
   to service_role;
 
 create function public.claim_reminder_email(
@@ -599,6 +626,7 @@ create function public.claim_reminder_email(
   p_client_id uuid,
   p_invoice_ids uuid[],
   p_steps date[],
+  p_outstanding text[],
   p_contact_ids uuid[],
   p_cc_invoice_email boolean,
   p_company_cap integer,
@@ -612,12 +640,22 @@ security invoker
 set search_path = ''
 as $$
   select private.claim_reminder_email(
-    p_organisation_id, p_client_id, p_invoice_ids, p_steps, p_contact_ids, p_cc_invoice_email,
+    p_organisation_id, p_client_id, p_invoice_ids, p_steps, p_outstanding, p_contact_ids,
+    p_cc_invoice_email,
     p_company_cap, p_client_cap, p_platform_cap
   )
 $$;
 
-revoke all on function public.claim_reminder_email(uuid, uuid, uuid[], date[], uuid[], boolean, integer, integer, integer)
+revoke all on function public.claim_reminder_email(uuid, uuid, uuid[], date[], text[], uuid[], boolean, integer, integer, integer)
   from public, anon, authenticated;
-grant execute on function public.claim_reminder_email(uuid, uuid, uuid[], date[], uuid[], boolean, integer, integer, integer)
+grant execute on function public.claim_reminder_email(uuid, uuid, uuid[], date[], text[], uuid[], boolean, integer, integer, integer)
   to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 6. The reminder cadence never holds a null day (security review M2): `1 <= all(...)` passes an
+--    array with a null element, which the daily job can't read.
+-- ---------------------------------------------------------------------------
+
+alter table public.billing_settings
+  add constraint billing_settings_after_due_no_null
+  check (array_position(reminder_days_after_due, null) is null);
