@@ -149,7 +149,7 @@ describe("the accept line", () => {
     // The ops manager can't post.
     const coastline = (await invoiceOf(seed.coastline.contractId))!;
     expect(
-      await refusedCode(() =>
+      await refusedCode(async () =>
         runMutation(ctxOf(ops, "ops_manager"), postInvoiceSpec, {
           invoiceId: coastline.id,
           expectedSha: await shaOf(coastline.id),
@@ -281,7 +281,7 @@ describe("posted is final", () => {
 describe("billed once", () => {
   it("refuses a Work Unit on two standing drafts and a second draft for a period", async () => {
     // Marina is a draft: drafting it again is refused (nothing left unbilled for it).
-    const again = await refusedCode(() =>
+    const again = await refusedCode(async () =>
       runMutation(ctxOf(finance, "finance"), createDraftsSpec, {
         upTo: "2026-10-31",
         clientIds: seed.marina.clientId,
@@ -319,7 +319,7 @@ describe("stale drafts, refresh and discard", () => {
     await db.query("update public.clients set withholds_vat = true where id = $1", [
       seed.marina.clientId,
     ]);
-    const stale = await refusedCode(() =>
+    const stale = await refusedCode(async () =>
       runMutation(ctxOf(finance, "finance"), postInvoiceSpec, {
         invoiceId: marina.id,
         expectedSha: await shaOf(marina.id),
@@ -355,7 +355,7 @@ describe("stale drafts, refresh and discard", () => {
   it("gives no number to a refused posting, then the next posting takes the next number", async () => {
     const marina = (await invoiceOf(seed.marina.contractId))!;
     await db.query("update public.organisations set tin = null where id = $1", [owner.orgId]);
-    const refused = await refusedCode(() =>
+    const refused = await refusedCode(async () =>
       runMutation(ctxOf(finance, "finance"), postInvoiceSpec, {
         invoiceId: marina.id,
         expectedSha: await shaOf(marina.id),
@@ -367,7 +367,7 @@ describe("stale drafts, refresh and discard", () => {
       owner.orgId,
     ]);
     // Never before the latest posted invoice's issue date.
-    const early = await refusedCode(() =>
+    const early = await refusedCode(async () =>
       runMutation(ctxOf(finance, "finance"), postInvoiceSpec, {
         invoiceId: marina.id,
         expectedSha: await shaOf(marina.id),
@@ -440,7 +440,7 @@ describe("stale drafts, refresh and discard", () => {
     expect(drafted.invoiceIds).toHaveLength(1);
     const id = drafted.invoiceIds[0]!;
     expect(
-      await refusedCode(() =>
+      await refusedCode(async () =>
         runMutation(ctxOf(hr, "hr"), discardDraftSpec, {
           invoiceId: id,
           expectedSha: await shaOf(id),
@@ -604,7 +604,7 @@ describe("review follow-ups", () => {
     expect(rows[0]).toEqual({ sub: "100000000", vat: "7500000", wht: "2300000", lines: 2 });
     // The days are billed: drafting again finds nothing.
     expect(
-      await refusedCode(() =>
+      await refusedCode(async () =>
         runMutation(ctxOf(finance, "finance"), createDraftsSpec, {
           upTo: "2026-10-31",
           clientIds: ids.client,
