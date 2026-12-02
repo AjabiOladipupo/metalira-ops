@@ -115,6 +115,7 @@ const inputsSchema = z.object({
   rate_cards: z.array(rateCardSchema),
   units: z.array(unitSchema),
   pending: z.array(pendingSchema),
+  open_drafts: z.number().int().min(0).optional(),
 });
 
 /** The read's JSON as the queue's inputs. Throws on anything unexpected. */
@@ -175,6 +176,7 @@ export function parseUnbilledInputs(raw: unknown): UnbilledInputs {
       role: u.role,
       band: u.band,
     })),
+    ...(data.open_drafts !== undefined ? { openDrafts: data.open_drafts } : {}),
     pending: data.pending.map((p) => ({
       contractId: p.contract_id,
       siteId: p.site_id,

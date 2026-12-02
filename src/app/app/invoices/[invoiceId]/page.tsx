@@ -1,0 +1,511 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+
+import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import type { DraftWarning } from "@/lib/billing/drafts";
+import { formatInvoiceNumber } from "@/lib/billing/numbers";
+import { formatPeriod } from "@/lib/billing/pricing";
+import { formatVatRate, vatWording, type InvoiceVatTreatment } from "@/lib/billing/vat";
+import { addDays, formatDate } from "@/lib/dates";
+import { formatNaira, type Kobo } from "@/lib/money";
+import { SERVICE_TYPE_LABELS, SERVICE_TYPES } from "@/lib/rate-cards";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { organisationToday } from "@/server/business/contracts-data";
+import {
+  INVOICE_DRAFTERS,
+  INVOICE_POSTERS,
+  INVOICE_READERS,
+} from "@/server/business/invoicing/invoices";
+import {
+  checkDraft,
+  invoiceStatus,
+  loadInvoice,
+  type DraftCheck,
+} from "@/server/business/invoicing/invoices-data";
+import { getPageSession } from "@/server/identity/session";
+
+import { RouteGate } from "../../_shell/slots";
+import {
+  AddLineForm,
+  DiscardDraftForm,
+  PostInvoiceForm,
+  RefreshDraftForm,
+  RemoveLineForm,
+} from "../_components/invoice-forms";
+import { StatusChip } from "../_components/status-chip";
+
+export const metadata: Metadata = { title: "Invoice" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function one(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
+function vatRowLabel(treatment: InvoiceVatTreatment, bps: number): string | null {
+  if (treatment === "standard") return `VAT ${formatVatRate(bps)}`;
+  if (treatment === "zero_rated") return "VAT 0.00%";
+  return null;
+}
+
+function initials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter((w) => /^[A-Za-z]/.test(w) && !/^(ltd|limited|plc|nig)$/i.test(w))
+      .slice(0, 3)
+      .map((w) => w[0]!.toUpperCase())
+      .join("") || "Co"
+  );
+}
+
+interface DocLine {
+  key: string;
+  description: string;
+  source: string;
+  quantity: string;
+  rateKobo: Kobo;
+  amountKobo: Kobo;
+  manualIndex: number | null;
+  note: string | null;
+}
+
+/**
+ * One invoice (slice 6.2), laid out as on the Simulate board: the company, "Invoice INV-0412 ·
+ * date", "Due …", Bill to, Work, the lines with their source, Subtotal, VAT and Total due, and
+ * "Pay by bank transfer". A draft is priced again on every view, so a stale draft says so and
+ * can be refreshed; it lists held-out work and the warnings that stop posting. A posted invoice
+ * shows only what was posted: it never changes.
+ */
+async function InvoicePage({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/app/invoices/[invoiceId]">["params"];
+  searchParams: PageProps<"/app/invoices/[invoiceId]">["searchParams"];
+}) {
+  const { invoiceId } = await params;
+  const query = await searchParams;
+  if (!UUID.test(invoiceId)) notFound();
+  const session = await getPageSession();
+  if (!session?.active || !(INVOICE_READERS as readonly string[]).includes(session.active.role)) {
+    redirect(NO_ACCESS_PATH);
+  }
+  const { organisationId, role } = session.active;
+  const supabase = await createServerSupabase();
+  const [invoice, today] = await Promise.all([
+    loadInvoice(supabase, organisationId, invoiceId),
+    organisationToday(supabase, organisationId),
+  ]);
+  if (!invoice) notFound();
+  const canDraft = (INVOICE_DRAFTERS as readonly string[]).includes(role);
+  const canPost = (INVOICE_POSTERS as readonly string[]).includes(role);
+  const isDraft = invoice.lifecycle === "draft";
+
+  let check: DraftCheck | null = null;
+  let checkError = false;
+  if (isDraft) {
+    try {
+      check = await checkDraft(supabase, organisationId, invoice, today);
+    } catch {
+      checkError = true;
+    }
+  }
+
+  // The company and the client: as posted, or as they are now for a draft.
+  const [org, billing, bank] = await Promise.all([
+    isDraft
+      ? supabase
+          .from("organisations")
+          .select("name, legal_name, trading_name, rc_number, tin, address")
+          .eq("id", organisationId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    isDraft
+      ? supabase.rpc("client_billing", {
+          p_organisation_id: organisationId,
+          p_client_id: invoice.clientId,
+        })
+      : Promise.resolve({ data: null }),
+    !isDraft && invoice.lifecycle === "posted"
+      ? supabase.from("invoices").select("organisation_bank_accounts(bank_name, bank_account_last4)").eq("id", invoice.id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const o = org.data as {
+    name: string;
+    legal_name: string | null;
+    trading_name: string | null;
+    rc_number: string | null;
+    tin: string | null;
+    address: string | null;
+  } | null;
+  const b = (billing.data as { legal_name: string | null; billing_address: string | null; tin: string | null }[] | null)?.[0];
+  const supplier = isDraft
+    ? {
+        legalName: o?.legal_name ?? o?.name ?? "",
+        rcNumber: o?.rc_number ?? null,
+        tin: o?.tin ?? null,
+        address: o?.address ?? null,
+      }
+    : {
+        legalName: invoice.supplier.legalName ?? "",
+        rcNumber: invoice.supplier.rcNumber,
+        tin: invoice.supplier.tin,
+        address: invoice.supplier.address,
+      };
+  const billTo = isDraft
+    ? { name: b?.legal_name ?? invoice.clientName, address: b?.billing_address ?? null, tin: b?.tin ?? null }
+    : { name: invoice.billTo.legalName ?? invoice.clientName, address: invoice.billTo.address, tin: invoice.billTo.tin };
+  const postedBank = (bank.data as { organisation_bank_accounts: { bank_name: string; bank_account_last4: string } | null } | null)
+    ?.organisation_bank_accounts;
+  const payTo = isDraft
+    ? check?.bank ?? null
+    : postedBank
+      ? { name: postedBank.bank_name, last4: postedBank.bank_account_last4 }
+      : null;
+
+  // Lines: a draft shows the figures priced now when it isn't stale, else what was stored.
+  let manualCount = 0;
+  const lines: DocLine[] = invoice.lines.map((l) => {
+    const manualIndex = l.kind === "manual" ? ++manualCount : null;
+    return {
+      key: l.id,
+      description: l.description,
+      source:
+        l.kind === "manual"
+          ? `${l.disbursement ? "Disbursement at cost" : "Added by hand"}${l.manualReason ? `: ${l.manualReason}` : ""}`
+          : `${l.sourceSummary}${l.sourceCount > 0 && l.kind !== "fixed" ? ` · ${l.sourceCount} Work ${l.sourceCount === 1 ? "Unit" : "Units"}` : ""}`,
+      quantity: l.quantity,
+      rateKobo: l.unitRateKobo,
+      amountKobo: l.amountKobo,
+      manualIndex,
+      note: l.kind === "manual" && !l.vatable ? "No VAT, no WHT" : null,
+    };
+  });
+  const number = invoice.number ?? (check ? formatInvoiceNumber(check.nextNumber) : null);
+  const vatLabel = vatRowLabel(invoice.vatTreatment, invoice.vatRateBps);
+  const wording = vatWording(invoice.vatTreatment);
+  const warnings: DraftWarning[] = check?.draft.warnings ?? [];
+  const blocking = warnings.filter((w) => w.blocksPosting);
+  const earliestIssue = (() => {
+    const week = addDays(today, -7);
+    const latest = check?.latestIssueDate ?? null;
+    return latest !== null && latest > week ? latest : week;
+  })();
+  const posted = one(query.posted);
+  const status = invoiceStatus(invoice, today);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <Link href="/app/invoices" className="text-[13px] text-fg-muted">
+            Invoices
+          </Link>
+          <h1 className="m-0 type-h1 break-words" data-testid="invoice-title">
+            {invoice.number ?? "Draft invoice"} · {invoice.clientName}
+          </h1>
+          <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 type-body-lg text-fg-muted">
+            <span>
+              {invoice.contractReference} · {formatPeriod({ from: invoice.periodFrom, to: invoice.periodTo })}
+            </span>
+            <StatusChip status={status} />
+          </p>
+        </div>
+      </header>
+
+      {posted ? (
+        <p role="status" className="m-0 text-sm font-medium" data-testid="posted-notice">
+          {posted} is posted. It never changes: a correction is a credit note.
+        </p>
+      ) : null}
+      {invoice.lifecycle === "discarded" ? (
+        <p role="status" className="m-0 text-sm">
+          Discarded on {formatDate(invoice.discardedAt!.slice(0, 10))}: {invoice.discardReason}. Its
+          work went back to the unbilled queue.
+        </p>
+      ) : null}
+      {invoice.billedEarlyReason ? (
+        <p className="m-0 text-sm text-fg-muted">
+          Billed before the period ended: {invoice.billedEarlyReason}.
+        </p>
+      ) : null}
+
+      {isDraft && (check?.stale || checkError) ? (
+        <div
+          role="alert"
+          data-testid="draft-stale"
+          className="rounded-xl border border-foreground bg-surface p-4 text-sm"
+        >
+          {checkError
+            ? "This draft can't be priced right now. Reload the page, or refresh the draft."
+            : "Something changed since this draft was made: refresh it before posting. The figures below are the draft's."}
+        </div>
+      ) : null}
+      {warnings.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm" aria-label="Warnings">
+          {warnings.map((w) => (
+            <li key={w.code} data-testid={`draft-warning-${w.code}`}>
+              <span className="font-medium">{w.blocksPosting ? "Before posting: " : "Note: "}</span>
+              {w.message}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="flex flex-wrap items-start gap-5">
+        <article
+          aria-label="Invoice"
+          data-testid="invoice-document"
+          className="flex min-w-0 flex-[999_1_560px] flex-col gap-5 rounded-xl border border-line p-4 sm:p-8"
+        >
+          <div className="flex flex-wrap justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="flex size-[52px] shrink-0 items-center justify-center rounded-lg bg-foreground font-heading text-[17px] font-bold text-background"
+              >
+                {initials(supplier.legalName)}
+              </span>
+              <span className="flex min-w-0 flex-col text-[13px] text-fg-muted">
+                <span className="text-[15px] font-semibold break-words text-foreground">
+                  {supplier.legalName}
+                </span>
+                <span>
+                  {[supplier.rcNumber ? `RC ${supplier.rcNumber}` : null, supplier.tin ? `TIN ${supplier.tin}` : "No TIN yet"]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                {supplier.address ? <span className="break-words">{supplier.address}</span> : null}
+              </span>
+            </div>
+            <div className="flex flex-col gap-0.5 text-right">
+              <span className="font-heading text-[28px] font-bold">Invoice</span>
+              <span className="text-sm" data-testid="invoice-number">
+                {invoice.number
+                  ? `${invoice.number} · ${formatDate(invoice.issueDate!)}`
+                  : `Draft${number ? ` (next number ${number})` : ""}`}
+              </span>
+              <span className="text-sm text-fg-muted">
+                {invoice.dueDate
+                  ? invoice.termsDays === 0
+                    ? "Due on receipt"
+                    : `Due ${formatDate(invoice.dueDate)}`
+                  : check
+                    ? `Due ${check.draft.termsDays === 0 ? "on receipt" : `${check.draft.termsDays} days after issue`}`
+                    : ""}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-6 text-sm">
+            <div className="flex-[1_1_200px]">
+              <div className="type-label text-fg-muted">Bill to</div>
+              <div className="mt-1 font-semibold break-words">{billTo.name}</div>
+              {billTo.address ? <div className="break-words text-fg-muted">{billTo.address}</div> : null}
+              {billTo.tin ? <div className="text-fg-muted">TIN {billTo.tin}</div> : null}
+            </div>
+            <div className="flex-[1_1_200px]">
+              <div className="type-label text-fg-muted">Work</div>
+              <div className="mt-1 break-words">{invoice.contractName}</div>
+              <div className="text-fg-muted">
+                {formatPeriod({ from: invoice.periodFrom, to: invoice.periodTo })}
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-sm" data-testid="invoice-lines">
+              <thead className="text-left text-[13px] text-fg-muted">
+                <tr className="border-b border-line">
+                  <th scope="col" className="py-2 pr-3 font-medium">
+                    Description
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                    Qty
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                    Rate
+                  </th>
+                  <th scope="col" className="py-2 pl-3 text-right font-medium">
+                    Amount
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l) => (
+                  <tr key={l.key} className="border-b border-surface" data-testid="invoice-line">
+                    <td className="py-2.5 pr-3 align-top">
+                      <span className="flex min-w-[12rem] flex-col">
+                        <span>{l.description}</span>
+                        <span className="text-xs text-fg-muted">{l.source}</span>
+                        {l.note ? <span className="text-xs text-fg-muted">{l.note}</span> : null}
+                        {isDraft && canDraft && l.manualIndex !== null ? (
+                          <span className="mt-1">
+                            <RemoveLineForm
+                              invoiceId={invoice.id}
+                              manualIndex={l.manualIndex}
+                              description={l.description}
+                            />
+                          </span>
+                        ) : null}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right align-top whitespace-nowrap">{l.quantity}</td>
+                    <td className="px-3 py-2.5 text-right align-top whitespace-nowrap tabular-nums">
+                      {formatNaira(l.rateKobo)}
+                    </td>
+                    <td className="py-2.5 pl-3 text-right align-top whitespace-nowrap tabular-nums">
+                      {formatNaira(l.amountKobo)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <dl className="m-0 ml-auto grid w-full max-w-[320px] grid-cols-[1fr_auto] gap-x-8 gap-y-2 text-[15px]">
+            <dt>Subtotal</dt>
+            <dd className="m-0 text-right tabular-nums" data-testid="invoice-subtotal">
+              {formatNaira(invoice.subtotalKobo)}
+            </dd>
+            {vatLabel ? (
+              <>
+                <dt>{vatLabel}</dt>
+                <dd className="m-0 text-right tabular-nums" data-testid="invoice-vat">
+                  {formatNaira(invoice.vatKobo)}
+                </dd>
+              </>
+            ) : null}
+            <dt className="border-t border-line pt-2 font-semibold">Total due</dt>
+            <dd
+              className="m-0 border-t border-line pt-2 text-right font-bold tabular-nums"
+              data-testid="invoice-total"
+            >
+              {formatNaira(invoice.totalKobo)}
+            </dd>
+          </dl>
+          {wording ? (
+            <p className="m-0 text-[13px] text-fg-muted">
+              {wording}
+              {invoice.vatReference ? ` Reference ${invoice.vatReference}.` : ""}
+            </p>
+          ) : null}
+          {invoice.vatTreatment === "not_charged" ? (
+            <p className="m-0 text-[13px] text-fg-muted">VAT not charged on this contract.</p>
+          ) : null}
+          {invoice.clientDeductsWht === "expected" && invoice.expectedWhtKobo > 0n ? (
+            <p className="m-0 text-[13px] text-fg-muted">
+              If you deduct WHT: {formatNaira(invoice.expectedWhtKobo)}; please send the credit note.
+            </p>
+          ) : invoice.clientDeductsWht === "not_deducted" ? (
+            <p className="m-0 text-[13px] text-fg-muted">WHT not expected.</p>
+          ) : null}
+
+          <div className="flex flex-wrap gap-4 rounded-lg bg-surface p-4 text-sm">
+            <div className="flex-[1_1_220px]">
+              <div className="type-label text-fg-muted">Pay by bank transfer</div>
+              <div className="mt-1 font-semibold">
+                {payTo ? `${payTo.name} ••••${payTo.last4}` : "No bank account in force"}
+              </div>
+              <div className="text-fg-muted">
+                {number
+                  ? `Use ${number} as the transfer narration`
+                  : "The invoice number is the transfer narration"}
+              </div>
+            </div>
+          </div>
+        </article>
+
+        {isDraft && (canDraft || canPost) ? (
+          <aside
+            aria-label="Draft actions"
+            className="flex flex-[1_1_300px] flex-col gap-5 rounded-xl border border-line p-5"
+          >
+            {canPost ? (
+              <section className="flex flex-col gap-2" aria-labelledby="post-heading">
+                <h2 id="post-heading" className="m-0 type-h3">
+                  Post
+                </h2>
+                {blocking.length > 0 ? (
+                  <p className="m-0 text-[13px] text-fg-muted">
+                    Fix the points above before posting.
+                  </p>
+                ) : null}
+                <PostInvoiceForm invoiceId={invoice.id} today={today} earliest={earliestIssue} />
+              </section>
+            ) : (
+              <p className="m-0 text-[13px] text-fg-muted">
+                An owner or Finance posts this draft.
+              </p>
+            )}
+            {canDraft ? (
+              <>
+                <section className="flex flex-col gap-2" aria-labelledby="refresh-heading">
+                  <h2 id="refresh-heading" className="m-0 type-h3">
+                    Refresh
+                  </h2>
+                  <p className="m-0 text-[13px] text-fg-muted">
+                    Re-prices it from today&apos;s approved work, rates and VAT.
+                  </p>
+                  <RefreshDraftForm invoiceId={invoice.id} />
+                </section>
+                <section className="flex flex-col gap-2" aria-labelledby="add-heading">
+                  <h2 id="add-heading" className="m-0 type-h3">
+                    Add a line
+                  </h2>
+                  <AddLineForm
+                    invoiceId={invoice.id}
+                    serviceTypes={SERVICE_TYPES.map((t) => ({ value: t, label: SERVICE_TYPE_LABELS[t] }))}
+                  />
+                </section>
+                <section className="flex flex-col gap-2" aria-labelledby="discard-heading">
+                  <h2 id="discard-heading" className="m-0 type-h3">
+                    Discard
+                  </h2>
+                  <DiscardDraftForm invoiceId={invoice.id} />
+                </section>
+              </>
+            ) : null}
+          </aside>
+        ) : null}
+      </div>
+
+      {check && (check.draft.heldOut.length > 0 || check.draft.overtimeNotBilled.length > 0) ? (
+        <section aria-labelledby="held-heading" className="flex flex-col gap-2">
+          <h2 id="held-heading" className="m-0 type-h3">
+            Not on this invoice
+          </h2>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]">
+            {check.draft.heldOut.map((g) => (
+              <li key={`h:${g.reason}:${g.label}:${g.unit}`} data-testid="draft-held-out">
+                Held out: {g.label}, {g.count} {g.count === 1 ? g.unit : `${g.unit}s`} (
+                {g.reason === "no_rate_line" ? "no rate line" : g.reason.replace(/_/g, " ")})
+              </li>
+            ))}
+            {check.draft.overtimeNotBilled.map((g) => (
+              <li key={`o:${g.label}:${g.unit}`}>
+                Overtime not billed for {g.label}: no overtime rate
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+export default function Page({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/app/invoices/[invoiceId]">["params"];
+  searchParams: PageProps<"/app/invoices/[invoiceId]">["searchParams"];
+}) {
+  return (
+    <RouteGate href="/app/invoices">
+      <InvoicePage params={params} searchParams={searchParams} />
+    </RouteGate>
+  );
+}

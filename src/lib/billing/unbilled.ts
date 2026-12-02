@@ -100,6 +100,8 @@ export interface UnbilledInputs {
   rateCards: UnbilledRateCard[];
   units: UnbilledUnit[];
   pending: PendingGroup[];
+  /** Slice 6.2: draft invoices waiting to be posted. */
+  openDrafts?: number;
 }
 
 export interface QueueOptions {
@@ -195,6 +197,8 @@ export interface UnbilledQueue {
   /** The VAT rate in force today, for the summary's label. */
   vatRateBps: number;
   pending: PendingEstimate;
+  /** Slice 6.2: draft invoices waiting to be posted. */
+  openDrafts: number;
 }
 
 /** A card waiting longer than this many days gets the filled age dot. */
@@ -516,6 +520,7 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
     heldOutCount,
     vatRateBps: inputs.vat.rateBps,
     pending: estimatePending(inputs),
+    openDrafts: inputs.openDrafts ?? 0,
   };
 }
 
