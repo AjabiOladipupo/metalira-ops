@@ -1,18 +1,23 @@
 "use client";
 
-import { SendHorizontal } from "lucide-react";
+import { Ellipsis, SendHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 
 import { LiraAvatar } from "@/components/lira-avatar";
 import { Button } from "@/components/ui/button";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from "@/components/ui/sheet";
 import {
   isSafeLiraHref,
@@ -24,10 +29,14 @@ import {
 } from "@/lib/lira";
 import { askLiraAction } from "@/server/lira/actions";
 
+import { LiraFab, useLiraPosition } from "./lira-fab";
+
 /**
  * The "Ask Lira" panel in the manager shell (docs/LIRA_STAGE_1.md), opened from Lira's floating
- * avatar button in the bottom-left corner (slice L1.3). The panel slides in from the left, the
- * side the button sits on, on wide screens and fills the screen on a phone. The conversation lives only in this component's memory:
+ * avatar button (slice L1.3), which starts bottom-left and can be dragged to either edge (slice
+ * L1.4, ./lira-fab.tsx). On wide screens the panel slides in from the side the button is on; on a
+ * phone it fills the screen. The header's menu moves the button back to its corner. The
+ * conversation lives only in this component's memory:
  * nothing is stored on the server, and a reload starts afresh. Lira's words are shown as plain
  * text. Links come from the server (the screens behind the tools Lira used), never from the
  * model's text, and only links to the app's own screens are shown.
@@ -53,6 +62,9 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
   const [draft, setDraft] = useState("");
   const [pending, startTransition] = useTransition();
   const endRef = useRef<HTMLDivElement>(null);
+  const { position, announcement, place, reset } = useLiraPosition();
+  // The panel opens on the side the button is on; on a phone it fills the screen either way.
+  const side = position?.edge ?? "left";
 
   function ask(question: string) {
     const text = question.trim();
@@ -78,38 +90,17 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      {/* Fixed to the bottom-left corner: of the screen on phones and tablets, of the content
-          area beside the 240px sidebar on wide screens (so it never covers the plan card). Lifted
-          clear of the iPhone home indicator and notch. Hidden on phones while a list's selection
-          bar is showing (globals.css), so it never covers bulk actions. */}
-      <div
-        className="lira-fab fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-[calc(1rem+env(safe-area-inset-left))] z-40 flex items-center lg:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] lg:left-[calc(15rem+1.5rem+env(safe-area-inset-left))]"
-        data-testid="lira-fab"
-      >
-        <SheetTrigger asChild>
-          <button
-            type="button"
-            aria-label="Ask Lira"
-            className="peer flex size-12 items-center justify-center overflow-hidden rounded-full border-2 border-foreground bg-background text-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-signal motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 lg:size-14"
-          >
-            <LiraAvatar size={48} className="size-full" />
-          </button>
-        </SheetTrigger>
-        {/* The tooltip repeats the button's accessible name, so screen readers skip it. */}
-        <span
-          aria-hidden
-          data-testid="lira-fab-tip"
-          className="pointer-events-none ml-2 rounded-lg bg-foreground px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap text-background opacity-0 peer-hover:opacity-100 peer-focus-visible:opacity-100 motion-safe:transition-opacity motion-safe:duration-150"
-        >
-          Ask Lira
-        </span>
-      </div>
+      <LiraFab position={position} onPlace={place} />
+      {/* Moves of the button, read out by screen readers. A bare live region (no status role), so it never clashes with a page's own status messages. */}
+      <span aria-live="polite" aria-atomic="true" className="sr-only" data-testid="lira-fab-status">
+        {announcement}
+      </span>
       <SheetContent
-        side="left"
-        className="w-full gap-0 p-0 data-[side=left]:w-full data-[side=left]:sm:max-w-md"
+        side={side}
+        className="w-full gap-0 p-0 data-[side=left]:w-full data-[side=right]:w-full data-[side=left]:sm:max-w-md data-[side=right]:sm:max-w-md"
         data-testid="lira-panel"
       >
-        <SheetHeader className="flex-row items-center gap-3 border-b border-line px-5 py-4 pr-12">
+        <SheetHeader className="flex-row items-center gap-3 border-b border-line px-5 py-4 pr-24">
           <span className="size-10 shrink-0 overflow-hidden rounded-full border border-line">
             <LiraAvatar size={40} className="size-full" />
           </span>
@@ -119,6 +110,29 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
               Answers from your company&apos;s records. Lira can&apos;t make changes yet.
             </SheetDescription>
           </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="More options"
+                className="absolute top-3 right-12"
+              >
+                <Ellipsis strokeWidth={1.75} aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto min-w-56 p-1.5">
+              <DropdownMenuItem
+                className="px-2.5 py-2 text-[15px]"
+                onSelect={() => {
+                  reset();
+                  setOpen(false);
+                }}
+              >
+                Move Lira back to the corner
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </SheetHeader>
 
         {status === "ready" ? (
