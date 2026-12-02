@@ -58,6 +58,16 @@ A manager types "how many clients still need billing details?" in a panel on any
 - The sheet opens from the left, the side the button is on, at 1440px; full screen at 390px.
 - Gating unchanged, now one tested function (`liraButtonStatus` in `src/lib/lira.ts`): a manager of the active company while Lira is on; only the owner while it is off.
 
+### L1.4 Moving Lira's button
+
+- The owner asked for the avatar to float and move (2 Dec 2026). The button can be dragged anywhere with a mouse, finger or pen (Pointer Events with pointer capture, no new package). `touch-action: none` is on the button only, so the page scrolls everywhere else. A press that travels under 6px is a tap and opens the panel; past 6px it is a drag and the panel stays shut.
+- On release it snaps to the nearer left or right edge and keeps its height: 16px from the edge plus the safe-area insets, beside the 240px sidebar on wide screens, and never under the top bar (80px clear). The snap is a 320ms spring with a small overshoot, instant with reduced motion.
+- The place is saved per viewer in localStorage (`metalira-lira-position`) as an edge and a vertical fraction, so it survives resizes and turning a phone round; reads and writes are wrapped and fall back to the default bottom-left corner. Pure logic in `src/lib/lira-position.ts`; the button is `src/app/app/_shell/lira-fab.tsx`.
+- The panel opens on the button's side (a left or right sheet); a phone keeps the full-screen panel.
+- Keyboard: it stays a button named "Ask Lira" (Enter or Space opens the panel). With it focused, Alt+Left and Alt+Right switch edges and Alt+Up and Alt+Down step it 64px; each move is announced in a polite live region ("Lira moved to the right edge"). The tooltip adds "Drag to move". The focus ring stays on while dragging.
+- Reset: "Move Lira back to the corner" in the panel header's "More options" menu (a double-click would clash with the click that opens the panel).
+- Unchanged: hidden on phones while a list's selection bar shows, default bottom-left (never over the bottom-right primary actions on load), never on /m or public pages, same gating. Page bottom padding unchanged.
+
 ## Tables
 
 | Table | Columns | RLS |
