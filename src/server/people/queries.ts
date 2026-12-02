@@ -35,11 +35,22 @@ export const QUERY_RAISERS = [
   "owner",
   "admin",
   "hr",
+  // Slice U.5: finance and ops_manager raise and act on queries for their reportees only.
+  "finance",
+  "ops_manager",
   "line_manager",
 ] as const satisfies readonly ManagerRole[];
 
-/** Who sees the HR file section on the person page (line managers: their reportees only). */
-export const HR_FILE_READERS = QUERY_RAISERS;
+/**
+ * Who sees the HR file section on the person page (line managers: their reportees only). Not
+ * widened with QUERY_RAISERS: finance and ops_manager read the person page for everyone.
+ */
+export const HR_FILE_READERS = [
+  "owner",
+  "admin",
+  "hr",
+  "line_manager",
+] as const satisfies readonly ManagerRole[];
 
 export interface QueryReplyView {
   id: string;
@@ -138,19 +149,32 @@ export async function loadWorkerQueries(
 
 /**
  * The queries a line manager may read about their team (My team, slice 4.7): RLS returns their
- * current reportees' queries and the ones they raised. Open first, then the rest.
+ * current reportees' queries and the ones they raised. Open first, then the rest. Slice U.5: a
+ * manager role that reads every query (owner, admin, hr) passes `scope` to keep to their
+ * reportees' queries and the ones they raised.
  */
 export async function loadTeamQueries(
   supabase: Client,
   organisationId: string,
   limit = 100,
+  scope?: { workerIds: readonly string[]; raisedBy?: string },
 ): Promise<QueryView[]> {
-  const { data, error } = await supabase
+  const uuid = z.uuid();
+  let query = supabase
     .from("staff_queries")
     .select(QUERY_COLUMNS)
-    .eq("organisation_id", organisationId)
-    .order("raised_at", { ascending: false })
-    .limit(limit);
+    .eq("organisation_id", organisationId);
+  if (scope) {
+    const ids = scope.workerIds.filter((id) => uuid.safeParse(id).success);
+    const raiser = scope.raisedBy && uuid.safeParse(scope.raisedBy).success ? scope.raisedBy : null;
+    const parts = [
+      ...(ids.length > 0 ? [`worker_id.in.(${ids.join(",")})`] : []),
+      ...(raiser ? [`raised_by.eq.${raiser}`] : []),
+    ];
+    if (parts.length === 0) return [];
+    query = query.or(parts.join(","));
+  }
+  const { data, error } = await query.order("raised_at", { ascending: false }).limit(limit);
   if (error) throw new Error(`Could not read queries (${error.code})`);
   return sortQueries(((data ?? []) as QueryRow[]).map(toView));
 }

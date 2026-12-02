@@ -20,7 +20,13 @@ import {
  * ops_manager) in roster.ts.
  */
 
-export const TEAM_ASSIGNERS: readonly ManagerRole[] = [...ROSTER_EDITORS, "line_manager"];
+// Slice U.5: hr and finance assign their own reportees when named as line manager.
+export const TEAM_ASSIGNERS: readonly ManagerRole[] = [
+  ...ROSTER_EDITORS,
+  "hr",
+  "finance",
+  "line_manager",
+];
 
 /** The line manager's own refusal text; anything else as the roster says it. */
 function fromTeamDbError(error: PostgrestError): never {

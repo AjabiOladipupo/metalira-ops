@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
+import { loadTeamMembers } from "@/server/people/team";
 import { SELFIE_READERS } from "@/server/workforce/punch-selfie-link";
 import { TIMESHEET_REOPENERS } from "@/server/workforce/timesheet-approval";
 import { loadTimesheetReview, recentPeriods } from "@/server/workforce/timesheet-review-data";
@@ -32,11 +33,15 @@ async function TimesheetsPage({
   const raw = typeof query.period === "string" ? query.period : undefined;
   const period = raw && ISO_DATE.test(raw) ? raw : undefined;
   const session = await getPageSession();
-  if (!session?.active || !TIMESHEET_READERS.includes(session.active.role)) {
-    redirect(NO_ACCESS_PATH);
-  }
+  if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, role } = session.active;
   const supabase = await createServerSupabase();
+  // Slice U.5: finance opens timesheets only as someone's line manager, and then sees their
+  // reportees' days only (public.timesheet_review_days).
+  const reader =
+    TIMESHEET_READERS.includes(role) ||
+    (role === "finance" && (await loadTeamMembers(supabase, organisationId)).length > 0);
+  if (!reader) redirect(NO_ACCESS_PATH);
   const [review, settings] = await Promise.all([
     loadTimesheetReview(supabase, organisationId, period),
     loadTimesheetSettings(supabase, organisationId),

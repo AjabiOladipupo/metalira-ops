@@ -32,6 +32,9 @@ type Client = SupabaseClient<Database>;
 export const TIMESHEET_DECIDERS: readonly ManagerRole[] = [
   "owner",
   "admin",
+  // Slice U.5: hr and finance decide their reportees' days when named as line manager.
+  "hr",
+  "finance",
   "ops_manager",
   "line_manager",
 ];
