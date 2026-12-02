@@ -55,7 +55,7 @@ export function LiraForm({
           </span>
           <span className="text-sm text-fg-muted">
             {connected
-              ? "Every manager sees Ask Lira at the top of the screen while it is on."
+              ? "Every manager sees Lira in the bottom-left corner of the screen while it is on."
               : "Lira isn't connected yet. Turning it on now lets managers use it as soon as it is."}
           </span>
         </span>

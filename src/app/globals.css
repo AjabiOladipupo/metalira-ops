@@ -271,3 +271,11 @@
     break-inside: avoid;
   }
 }
+
+/* Lira's floating button (slice L1.3): on phones and tablets a list's selection bar is fixed to
+   the bottom edge, so the button steps aside while the bar is showing. */
+@media (width < 64rem) {
+  body:has([data-testid="selection-bar"]) .lira-fab {
+    display: none;
+  }
+}

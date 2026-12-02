@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { isManagerRole, type Role } from "@/lib/roles";
+
 /**
  * Lira's shared shapes (docs/LIRA_STAGE_1.md), safe for the browser: the conversation the panel
  * keeps in memory and what a question returns. No conversation text is stored on the server.
@@ -41,6 +43,27 @@ export type AskLiraResult =
       code: "off" | "not_connected" | "capped" | "forbidden" | "invalid" | "failed";
       message: string;
     };
+
+/**
+ * Whether the manager shell shows the Lira button, and in which state (docs/LIRA.md). Only a
+ * manager of the active company sees it. While Lira is off for the company only the owner sees it,
+ * and the panel says how to turn it on; everyone else sees nothing. `null` means no button.
+ */
+export function liraButtonStatus({
+  role,
+  hasCompany,
+  liraEnabled,
+  connected,
+}: {
+  role: Role | null | undefined;
+  hasCompany: boolean;
+  liraEnabled: boolean;
+  connected: boolean;
+}): LiraStatus | null {
+  if (!role || !isManagerRole(role) || !hasCompany) return null;
+  if (!liraEnabled) return role === "owner" ? "off" : null;
+  return connected ? "ready" : "not_connected";
+}
 
 /** Only links to the app's own screens are ever shown. */
 export function isSafeLiraHref(href: string): boolean {
