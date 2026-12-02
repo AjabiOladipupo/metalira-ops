@@ -170,7 +170,10 @@ export function AdjustBalanceForm({
   year: number;
   types: { id: string; name: string }[];
 }) {
-  const [state, action] = useActionState<CompanyFormState, FormData>(adjustLeaveBalanceAction, null);
+  const [state, action] = useActionState<CompanyFormState, FormData>(
+    adjustLeaveBalanceAction,
+    null,
+  );
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
     <form action={action} aria-label="Adjust balance" className="flex flex-col gap-3">

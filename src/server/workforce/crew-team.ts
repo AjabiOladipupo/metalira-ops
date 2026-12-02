@@ -240,7 +240,9 @@ export async function loadCrewQueue(session: CrewSession): Promise<CrewQueue> {
     } catch (error) {
       refreshed = false;
       const code =
-        error instanceof Error ? (/\(([0-9A-Z]{5})\)/.exec(error.message)?.[1] ?? error.name) : "unknown";
+        error instanceof Error
+          ? (/\(([0-9A-Z]{5})\)/.exec(error.message)?.[1] ?? error.name)
+          : "unknown";
       console.error("crew_team.refresh_failed:", code);
     }
   }
@@ -293,9 +295,7 @@ export interface CrewQueueSummary {
 }
 
 /** Counts only (Lira's compact read): no names, ids or personal data. */
-export function summariseCrewQueue(
-  queue: Pick<CrewQueue, "days" | "leave">,
-): CrewQueueSummary {
+export function summariseCrewQueue(queue: Pick<CrewQueue, "days" | "leave">): CrewQueueSummary {
   return {
     daysToDecide: queue.days.filter((d) => !d.running).length,
     daysRunning: queue.days.filter((d) => d.running).length,

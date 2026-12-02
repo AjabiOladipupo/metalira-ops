@@ -18,6 +18,7 @@ const INV_0414: SettlementInput = {
   whtRecordedKobo: 0n,
   vatWithheldKobo: 0n,
   creditedKobo: 0n,
+  releasedKobo: 0n,
   expectedWhtKobo: 792_000n,
   clientDeductsWht: "expected",
   dueDate: "2026-12-31",

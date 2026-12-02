@@ -10,6 +10,7 @@ import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { listCreditNotes } from "@/server/business/collections/credit-notes-data";
 import { organisationToday } from "@/server/business/contracts-data";
 import { INVOICE_READERS } from "@/server/business/invoicing/invoices";
 import {
@@ -53,7 +54,7 @@ async function InvoicesPage({
   if (!session?.active || !(INVOICE_READERS as readonly string[]).includes(session.active.role)) {
     redirect(NO_ACCESS_PATH);
   }
-  const { organisationId } = session.active;
+  const { organisationId, role } = session.active;
   const supabase = await createServerSupabase();
   const today = await organisationToday(supabase, organisationId);
   const rawFilter = one(query.filter);
@@ -61,6 +62,10 @@ async function InvoicesPage({
     ? (rawFilter as InvoiceFilter)
     : "all";
   const rows = await listInvoices(supabase, organisationId, { filter, today });
+  // Credit notes (slice 6.7): owner, admin and Finance read them.
+  const creditNotes = ["owner", "admin", "finance"].includes(role)
+    ? await listCreditNotes(supabase, organisationId, { limit: 20 })
+    : [];
   const drafted = Number(one(query.drafted));
 
   return (
@@ -176,6 +181,31 @@ async function InvoicesPage({
           <InvoiceExportButton ids={rows.map((r) => r.id)} />
         </>
       )}
+      {creditNotes.length > 0 ? (
+        <section aria-labelledby="credit-notes-heading" className="flex flex-col gap-2">
+          <h2 id="credit-notes-heading" className="m-0 type-h3">
+            Credit notes
+          </h2>
+          <ul
+            className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm"
+            data-testid="credit-note-list"
+          >
+            {creditNotes.map((n) => (
+              <li key={n.id} className="flex flex-wrap items-baseline justify-between gap-x-4">
+                <span>
+                  <Link href={`/app/invoices/${n.invoiceId}`} className="font-medium">
+                    {n.number}
+                  </Link>{" "}
+                  <span className="text-fg-muted">
+                    credits {n.invoiceNumber} · {n.clientName} · {formatDate(n.issueDate)}
+                  </span>
+                </span>
+                <span className="tabular-nums">{formatNaira(n.totalKobo)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
