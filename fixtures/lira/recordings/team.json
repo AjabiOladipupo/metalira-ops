@@ -1,0 +1,29 @@
+{
+  "team#1": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "How many people report to me?",
+    "toolResults": {
+      "team.summary": {
+        "active": 8,
+        "ended": 1,
+        "total": 9,
+        "supervisorClockIn": 2,
+        "noSite": 1
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "team.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "9 people report to you: 8 active, 1 ended."
+      }
+    ]
+  }
+}

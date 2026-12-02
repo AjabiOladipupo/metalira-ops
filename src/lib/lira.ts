@@ -1,0 +1,54 @@
+import { z } from "zod";
+
+/**
+ * Lira's shared shapes (docs/LIRA_STAGE_1.md), safe for the browser: the conversation the panel
+ * keeps in memory and what a question returns. No conversation text is stored on the server.
+ */
+
+/** Messages kept as context per question, and the most characters per message. */
+export const LIRA_MAX_TURNS = 10;
+export const LIRA_MAX_CHARS = 2000;
+
+export const liraTurnSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().trim().min(1).max(LIRA_MAX_CHARS),
+});
+
+export type LiraTurn = z.infer<typeof liraTurnSchema>;
+
+/** The panel sends the last turns; the newest must be the person's question. */
+export const askLiraSchema = z.object({
+  messages: z
+    .array(liraTurnSchema)
+    .min(1)
+    .max(LIRA_MAX_TURNS)
+    .refine((turns) => turns.at(-1)?.role === "user", "Type a question."),
+});
+
+/** A link under Lira's answer to the screen that shows the full answer. */
+export interface LiraLink {
+  href: string;
+  label: string;
+}
+
+/** What the panel shows before anyone asks: off for the company, no model yet, or ready. */
+export type LiraStatus = "off" | "not_connected" | "ready";
+
+export type AskLiraResult =
+  | { ok: true; answer: string; links: LiraLink[] }
+  | {
+      ok: false;
+      code: "off" | "not_connected" | "capped" | "forbidden" | "invalid" | "failed";
+      message: string;
+    };
+
+/** Only links to the app's own screens are ever shown. */
+export function isSafeLiraHref(href: string): boolean {
+  return /^\/app(\/[a-z0-9\-/]*)?(\?[a-zA-Z0-9=&_\-]*)?$/.test(href) && !href.includes("//");
+}
+
+export const LIRA_COPY = {
+  off: "Lira is off for your company. The owner can turn it on in Settings > Company.",
+  notConnected: "Lira isn't connected yet. Your company can keep using every screen as usual.",
+  failed: "Lira couldn't answer just now. Try again in a minute.",
+} as const;

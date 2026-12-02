@@ -15,6 +15,7 @@
     "test:rls": "vitest run --project rls",
     "test:watch": "vitest --project unit",
     "test:e2e": "playwright test",
+    "lira:eval:live": "node scripts/lira-eval-live.mjs",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
@@ -23,6 +24,7 @@
     "fixtures:people": "tsx scripts/generate-people-import-fixture.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.93",
     "@dicebear/collection": "9.4.3",
     "@dicebear/core": "9.4.3",
     "@react-email/components": "^1.0.12",
@@ -31,6 +33,7 @@
     "@sentry/nextjs": "^11.12.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
+    "ai": "7.0.176",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dexie": "4.4.7",

@@ -12,6 +12,9 @@ import { ROLE_LABELS } from "@/lib/roles";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
+import { liraConnected } from "@/server/lira/config";
+
+import { LiraPanel } from "./lira-panel";
 
 /**
  * Session-dependent parts of the manager shell. Each reads the session (cookies), so each sits
@@ -91,6 +94,24 @@ export function UserMenuSlot() {
   return (
     <Suspense fallback={<UserMenuFallback />}>
       <UserMenuInner />
+    </Suspense>
+  );
+}
+
+async function LiraSlotInner() {
+  const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
+  const role = session?.active?.role;
+  if (!role || !company) return null;
+  // Off for the company: only the owner sees the button, which says how to turn it on.
+  if (!company.liraEnabled) return role === "owner" ? <LiraPanel status="off" /> : null;
+  return <LiraPanel status={liraConnected() ? "ready" : "not_connected"} />;
+}
+
+/** The "Ask Lira" button and panel (docs/LIRA_STAGE_1.md), for managers of the active company. */
+export function LiraSlot() {
+  return (
+    <Suspense fallback={null}>
+      <LiraSlotInner />
     </Suspense>
   );
 }
