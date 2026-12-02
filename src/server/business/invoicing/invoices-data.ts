@@ -175,7 +175,7 @@ const detailRow = z.object({
   posted_at: z.string().nullable(),
   discarded_at: z.string().nullable(),
   discard_reason: z.string().nullable(),
-  clients: z.object({ name: z.string(), legal_name: z.string().nullable() }).nullable(),
+  clients: z.object({ name: z.string() }).nullable(),
   contracts: z.object({ reference: z.string(), name: z.string() }).nullable(),
 });
 
@@ -247,7 +247,7 @@ export async function loadInvoice(
     supabase
       .from("invoices")
       .select(
-        "id, lifecycle, number, client_id, contract_id, period_from, period_to, billed_early_reason, priced_on, issue_date, due_date, terms_days, vat_treatment, vat_rate_bps, vat_reference, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vatable_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, inputs_sha256, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, created_at, posted_at, discarded_at, discard_reason, clients(name, legal_name), contracts(reference, name)",
+        "id, lifecycle, number, client_id, contract_id, period_from, period_to, billed_early_reason, priced_on, issue_date, due_date, terms_days, vat_treatment, vat_rate_bps, vat_reference, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vatable_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, inputs_sha256, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, created_at, posted_at, discarded_at, discard_reason, clients(name), contracts(reference, name)",
       )
       .eq("organisation_id", organisationId)
       .eq("id", invoiceId)
@@ -300,7 +300,8 @@ export async function loadInvoice(
       address: r.supplier_address,
     },
     billTo: {
-      legalName: r.client_legal_name ?? r.clients?.legal_name ?? r.clients?.name ?? null,
+      // A draft reads the legal name through client_billing (the page); clients grants no billing column.
+      legalName: r.client_legal_name ?? null,
       address: r.client_address,
       tin: r.client_tin,
     },
