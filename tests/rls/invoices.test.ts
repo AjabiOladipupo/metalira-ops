@@ -16,6 +16,8 @@
  * - A stale draft is refused; refresh makes it postable again. Discard frees its work.
  * - Rate cards: backdated into a posted period refused; after it, allowed.
  */
+import crypto from "node:crypto";
+
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -118,7 +120,9 @@ describe("the accept line", () => {
     // An ops manager can draft; here Finance drafts all three from the queue.
     const drafted = await runMutation(ctxOf(finance, "finance"), createDraftsSpec, {
       upTo: "2026-10-31",
-      clientIds: [seed.coastline.clientId, seed.marina.clientId, seed.greenfield.clientId].join(","),
+      clientIds: [seed.coastline.clientId, seed.marina.clientId, seed.greenfield.clientId].join(
+        ",",
+      ),
     });
     expect(drafted.invoiceIds).toHaveLength(3);
     expect((await invoiceOf(seed.coastline.contractId))!.total).toBe("64231250");
@@ -184,12 +188,21 @@ describe("the accept line", () => {
 describe("roles and grants", () => {
   it("hr, line managers and another company read no invoices", async () => {
     for (const user of [hr, lineManager, other]) {
-      const { data } = await user.client.from("invoices").select("id").eq("organisation_id", owner.orgId);
+      const { data } = await user.client
+        .from("invoices")
+        .select("id")
+        .eq("organisation_id", owner.orgId);
       expect(data ?? []).toEqual([]);
-      const lines = await user.client.from("invoice_lines").select("id").eq("organisation_id", owner.orgId);
+      const lines = await user.client
+        .from("invoice_lines")
+        .select("id")
+        .eq("organisation_id", owner.orgId);
       expect(lines.data ?? []).toEqual([]);
     }
-    const { data } = await ops.client.from("invoices").select("id").eq("organisation_id", owner.orgId);
+    const { data } = await ops.client
+      .from("invoices")
+      .select("id")
+      .eq("organisation_id", owner.orgId);
     expect((data ?? []).length).toBeGreaterThan(0);
   });
 
@@ -435,7 +448,14 @@ describe("backdated rate cards (decision 27)", () => {
   it("starts no earlier than the day after the latest posted period", async () => {
     const line = [
       { role: "Guard", band: "Day", unit: "shift", rate_kobo: "1300000", service_type: "services" },
-      { role: "Guard", band: "Night", unit: "shift", rate_kobo: "1500000", ot_rate_kobo: "187500", service_type: "services" },
+      {
+        role: "Guard",
+        band: "Night",
+        unit: "shift",
+        rate_kobo: "1500000",
+        ot_rate_kobo: "187500",
+        service_type: "services",
+      },
     ];
     const into = await owner.client.rpc("add_rate_card_version", {
       p_organisation_id: owner.orgId,
@@ -456,5 +476,108 @@ describe("backdated rate cards (decision 27)", () => {
       p_lines: line,
     });
     expect(after.error).toBeNull();
+  });
+});
+
+describe("review follow-ups", () => {
+  it("keeps the private invoice functions away from signed-in users", async () => {
+    for (const fn of [
+      "private.create_invoice_drafts(uuid, uuid, jsonb)",
+      "private.refresh_invoice_draft(uuid, uuid, uuid, text, jsonb, text)",
+      "private.post_invoice(uuid, uuid, uuid, date, text)",
+      "private.invoice_server_actor(uuid, uuid, text[], text)",
+      "private.write_invoice_draft_lines(uuid, uuid, jsonb)",
+      "private.invoice_draft_header(uuid, jsonb)",
+      "private.work_unit_billed(uuid, uuid)",
+      "private.work_unit_on_invoice(uuid, uuid)",
+      "private.fixed_period_billed_ranges(uuid, uuid)",
+      "private.rate_card_earliest_start(uuid, uuid)",
+    ]) {
+      const { rows } = await db.query<{ ok: boolean }>(
+        `select has_function_privilege('authenticated', '${fn}', 'execute') as ok`,
+      );
+      expect(rows[0]!.ok, fn).toBe(false);
+    }
+    // A signed-in user's own call is refused even where a grant would exist.
+    const own = await finance.client.rpc("post_invoice", {
+      p_organisation_id: owner.orgId,
+      p_actor: finance.id,
+      p_invoice_id: (await invoiceOf(seed.coastline.contractId, "posted"))!.id,
+      p_issue_date: today,
+      p_inputs_sha256: "0".repeat(64),
+    });
+    expect(own.error).not.toBeNull();
+  });
+
+  it("drafts a fixed-monthly contract with a services and a management-fee month line", async () => {
+    const ids = {
+      client: crypto.randomUUID(),
+      site: crypto.randomUUID(),
+      contract: crypto.randomUUID(),
+      card: crypto.randomUUID(),
+    };
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        `insert into public.clients (id, organisation_id, name, legal_name, deducts_wht, withholds_vat)
+         values ($1, $2, 'Harbour FM Client', 'Harbour FM Client Ltd', 'expected', false)`,
+        [ids.client, owner.orgId],
+      );
+      await db.query(
+        `insert into public.sites (id, organisation_id, client_id, kind, name)
+         values ($1, $2, $3, 'client', 'Harbour Tower')`,
+        [ids.site, owner.orgId, ids.client],
+      );
+      await db.query(
+        `insert into public.contracts (id, organisation_id, client_id, reference, name, type,
+           start_date, go_live_date, billing_frequency, vat_applies, status, activated_at)
+         values ($1, $2, $3, 'CTR-FM-1', 'Harbour facility management', 'fixed_monthly',
+           '2026-10-01', '2026-10-01', 'monthly', true, 'active', now())`,
+        [ids.contract, owner.orgId, ids.client],
+      );
+      await db.query(
+        `insert into public.contract_sites (organisation_id, contract_id, site_id) values ($1, $2, $3)`,
+        [owner.orgId, ids.contract, ids.site],
+      );
+      await db.query(
+        `insert into public.rate_cards (id, organisation_id, contract_id, effective_from)
+         values ($1, $2, $3, '2026-10-01')`,
+        [ids.card, owner.orgId, ids.contract],
+      );
+      await db.query(
+        `insert into public.rate_card_lines (organisation_id, rate_card_id, role, band, unit,
+           rate_kobo, service_type, wht_rate_bps, sort_order)
+         values ($1, $2, 'Facility services', 'standard', 'month', 90000000, 'services', 200, 0),
+                ($1, $2, 'Management fee', 'standard', 'month', 10000000, 'management_fee', 500, 1)`,
+        [owner.orgId, ids.card],
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    const drafted = await runMutation(ctxOf(finance, "finance"), createDraftsSpec, {
+      upTo: "2026-10-31",
+      clientIds: ids.client,
+    });
+    expect(drafted.invoiceIds).toHaveLength(1);
+    const { rows } = await db.query(
+      `select subtotal_kobo::text as sub, vat_kobo::text as vat, expected_wht_kobo::text as wht,
+         (select count(*)::int from public.invoice_lines l where l.invoice_id = i.id) as lines
+       from public.invoices i where i.id = $1`,
+      [drafted.invoiceIds[0]],
+    );
+    // ₦900,000 at 2% plus ₦100,000 at 5% = ₦23,000 WHT (RULES_NIGERIA: always split).
+    expect(rows[0]).toEqual({ sub: "100000000", vat: "7500000", wht: "2300000", lines: 2 });
+    // The days are billed: drafting again finds nothing.
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(finance, "finance"), createDraftsSpec, {
+          upTo: "2026-10-31",
+          clientIds: ids.client,
+        }),
+      ),
+    ).toMatch(/^invalid/);
   });
 });

@@ -130,7 +130,10 @@ async function InvoicesPage({
                   <th scope="col" className="px-3 py-2.5 text-right font-medium">
                     Total
                   </th>
-                  <th scope="col" className="hidden px-3 py-2.5 text-right font-medium md:table-cell">
+                  <th
+                    scope="col"
+                    className="hidden px-3 py-2.5 text-right font-medium md:table-cell"
+                  >
                     Outstanding
                   </th>
                   <th scope="col" className="hidden px-3 py-2.5 font-medium sm:table-cell">

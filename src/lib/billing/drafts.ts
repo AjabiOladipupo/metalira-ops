@@ -17,12 +17,7 @@ import { applyBps, type Kobo } from "@/lib/money";
 import { DEFAULT_WHT_BPS, type ServiceType } from "@/lib/rate-cards";
 
 import type { BillingPeriod } from "./periods";
-import {
-  formatPeriod,
-  manualLine,
-  type PricedLine,
-  type PricedLineUnit,
-} from "./pricing";
+import { formatPeriod, manualLine, type PricedLine, type PricedLineUnit } from "./pricing";
 import { dueDate, invoiceTotals, type InvoiceTotals } from "./totals";
 import {
   groupHeldOut,
@@ -72,7 +67,9 @@ export interface PostingFacts {
   billingContacts: number;
   opsContacts: number;
   termsDays: number;
-  /** The company's account in force on the issue date, masked; null when none. */
+  /** Whether the company has an account in force on the issue date. */
+  bankKnown: boolean;
+  /** That account, masked, for owner, admin and finance; null otherwise or when none. */
   bankName: string | null;
   bankLast4: string | null;
   /** The latest posted invoice's issue date; null before the first. */
@@ -158,7 +155,10 @@ export function manualPricedLine(record: ManualLineRecord): PricedLine {
 
 /** A manual line's WHT, rounded once (the same rule as every line). */
 export function manualLineWht(record: ManualLineRecord): Kobo {
-  return applyBps(BigInt(record.quantity) * record.unitRateKobo, record.disbursement ? 0 : record.whtRateBps);
+  return applyBps(
+    BigInt(record.quantity) * record.unitRateKobo,
+    record.disbursement ? 0 : record.whtRateBps,
+  );
 }
 
 /** The WHT rate a manual line starts with for its service type (the accountant's defaults). */
@@ -185,7 +185,9 @@ export function draftCanonicalInputs(
   const contract = inputs.contracts.find((c) => c.id === contractId);
   if (!contract) throw new DraftError("The contract isn't in the inputs");
   const units = inputs.units
-    .filter((u) => u.contractId === contractId && u.workDate >= period.from && u.workDate <= period.to)
+    .filter(
+      (u) => u.contractId === contractId && u.workDate >= period.from && u.workDate <= period.to,
+    )
     .map((u: UnbilledUnit) => ({
       id: u.id,
       siteId: u.siteId,
@@ -234,7 +236,10 @@ export function draftCanonicalInputs(
         .map((r) => ({ from: r.from, to: r.to }))
         .sort((a, b) => (a.from < b.from ? -1 : 1)),
     },
-    client: { deductsWht: contract.clientTax.deductsWht, withholdsVat: contract.clientTax.withholdsVat },
+    client: {
+      deductsWht: contract.clientTax.deductsWht,
+      withholdsVat: contract.clientTax.withholdsVat,
+    },
     period: { from: period.from, to: period.to },
     vat: { treatment: vat.treatment, rateBps: vat.rateBps },
     units,
@@ -278,7 +283,10 @@ export function computeDraft(
   const siteNames = new Map(contract.sites.map((s) => [s.id, s.name]));
   const all = inputs.units.filter((u) => u.contractId === contractId);
   const unitsById = new Map(all.map((u) => [u.id, u]));
-  const held: { workUnitId: string; reason: Parameters<typeof groupHeldOut>[0][number]["reason"] }[] = [];
+  const held: {
+    workUnitId: string;
+    reason: Parameters<typeof groupHeldOut>[0][number]["reason"];
+  }[] = [];
   const priceable: UnbilledUnit[] = [];
   for (const unit of all) {
     if (unit.workDate < period.from || unit.workDate > period.to) continue;
@@ -291,7 +299,13 @@ export function computeDraft(
       held.push({ workUnitId: unit.id, reason: "after_contract_end" });
     }
   }
-  const priced = priceContractPeriod(contract, cards, priceable, period, (id) => siteNames.get(id) ?? "Site");
+  const priced = priceContractPeriod(
+    contract,
+    cards,
+    priceable,
+    period,
+    (id) => siteNames.get(id) ?? "Site",
+  );
   held.push(...priced.held);
 
   const treatment = resolveVatTreatment({
@@ -341,7 +355,8 @@ export function computeDraft(
     warnings.push({
       code: "no_tin",
       blocksPosting: true,
-      message: "Your company has no TIN. Every invoice must print it: add it in Settings > Company before posting.",
+      message:
+        "Your company has no TIN. Every invoice must print it: add it in Settings > Company before posting.",
     });
   }
   if (p.billingContacts === 0 && p.opsContacts === 0) {
@@ -357,11 +372,12 @@ export function computeDraft(
       message: "This client has no billing contact, so the invoice goes to its operations contact.",
     });
   }
-  if (p.bankName === null) {
+  if (!p.bankKnown) {
     warnings.push({
       code: "no_bank_account",
       blocksPosting: true,
-      message: "Your company has no bank account in force on the issue date. Add it in Settings before posting.",
+      message:
+        "Your company has no bank account in force on the issue date. Add it in Settings before posting.",
     });
   }
   const heldCount = heldOut.reduce((s, g) => s + g.workUnitIds.length, 0);
@@ -446,7 +462,7 @@ export function draftPayload(
         expected_wht_kobo: l.expectedWhtKobo.toString(),
         manual_reason: manual && manual.kind === "manual" ? manual.reason : null,
         disbursement: manual && manual.kind === "manual" ? manual.disbursement === true : false,
-        sources: l.sources.flatMap((s) => {
+        sources: l.sources.flatMap((s): Record<string, string>[] => {
           if (s.kind === "work_unit") {
             return [
               {

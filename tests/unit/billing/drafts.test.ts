@@ -41,6 +41,7 @@ function draftInputs(over: Partial<DraftInputs> = {}): DraftInputs {
       billingContacts: 1,
       opsContacts: 0,
       termsDays: 30,
+      bankKnown: true,
       bankName: "GTBank",
       bankLast4: "4410",
       latestIssueDate: null,
@@ -76,13 +77,22 @@ describe("the golden Coastline draft", () => {
   });
 
   it("repeats overtime Work Units with minutes 0 on the overtime line", () => {
-    const d = computeDraft(draftInputs(), { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE });
+    const d = computeDraft(draftInputs(), {
+      contractId: IDS.cContract,
+      period: OCTOBER,
+      issueDate: ISSUE,
+    });
     const ot = d.lines.find((l) => l.kind === "overtime")!;
     expect(ot.sources).toHaveLength(6);
-    for (const s of ot.sources) expect(s).toMatchObject({ kind: "work_unit", minutes: 0, otMinutes: 120 });
+    for (const s of ot.sources)
+      expect(s).toMatchObject({ kind: "work_unit", minutes: 0, otMinutes: 120 });
     const payload = draftPayload(d, draftInputs(), "a".repeat(64), null);
     expect(payload.totals.total_kobo).toBe("64231250");
-    expect(payload.lines[2]!.sources[0]).toMatchObject({ kind: "work_unit", minutes: "0", ot_minutes: "120" });
+    expect(payload.lines[2]!.sources[0]).toMatchObject({
+      kind: "work_unit",
+      minutes: "0",
+      ot_minutes: "120",
+    });
   });
 });
 
@@ -91,27 +101,42 @@ describe("the canonical inputs", () => {
     const a = { b: 1, a: { d: [1, 2], c: "x" } };
     const b = { a: { c: "x", d: [1, 2] }, b: 1 };
     expect(canonicalJson(a)).toBe(canonicalJson(b));
-    const d1 = computeDraft(draftInputs(), { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE });
+    const d1 = computeDraft(draftInputs(), {
+      contractId: IDS.cContract,
+      period: OCTOBER,
+      issueDate: ISSUE,
+    });
     const shuffled = draftInputs();
     shuffled.units = [...shuffled.units].reverse();
-    const d2 = computeDraft(shuffled, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE });
+    const d2 = computeDraft(shuffled, {
+      contractId: IDS.cContract,
+      period: OCTOBER,
+      issueDate: ISSUE,
+    });
     expect(sha(d1.canonical)).toBe(sha(d2.canonical));
   });
 
   it("change when a unit's minutes, the VAT treatment or a manual line change", () => {
     const base = sha(
-      computeDraft(draftInputs(), { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE }).canonical,
+      computeDraft(draftInputs(), { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE })
+        .canonical,
     );
     const moreOt = draftInputs();
     const unit = moreOt.units.find((u) => u.contractId === IDS.cContract && u.otMinutes > 0)!;
     unit.otMinutes = 180;
     expect(
-      sha(computeDraft(moreOt, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE }).canonical),
+      sha(
+        computeDraft(moreOt, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE })
+          .canonical,
+      ),
     ).not.toBe(base);
     const noVat = draftInputs();
     noVat.contracts = noVat.contracts.map((c) => ({ ...c, vatApplies: false }));
     expect(
-      sha(computeDraft(noVat, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE }).canonical),
+      sha(
+        computeDraft(noVat, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE })
+          .canonical,
+      ),
     ).not.toBe(base);
     const withManual = computeDraft(draftInputs(), {
       contractId: IDS.cContract,
@@ -124,19 +149,28 @@ describe("the canonical inputs", () => {
 
   it("don't change when a later rate card version is scheduled after the period", () => {
     const base = sha(
-      computeDraft(draftInputs(), { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE }).canonical,
+      computeDraft(draftInputs(), { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE })
+        .canonical,
     );
     const later = draftInputs();
     later.rateCards = later.rateCards.flatMap((c) =>
       c.contractId === IDS.cContract
         ? [
             { ...c, effectiveTo: "2026-12-31" },
-            { ...c, id: "00000000-0000-4000-8000-000000009999", effectiveFrom: "2027-01-01", effectiveTo: null },
+            {
+              ...c,
+              id: "00000000-0000-4000-8000-000000009999",
+              effectiveFrom: "2027-01-01",
+              effectiveTo: null,
+            },
           ]
         : [c],
     );
     expect(
-      sha(computeDraft(later, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE }).canonical),
+      sha(
+        computeDraft(later, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE })
+          .canonical,
+      ),
     ).toBe(base);
   });
 });
@@ -187,7 +221,11 @@ describe("manual lines", () => {
     expect(line.serviceType).toBe("reimbursed_cost");
     expect(d.totals.vatKobo).toBe(4_481_250n);
     const payload = draftPayload(d, draftInputs(), "b".repeat(64), null);
-    expect(payload.lines[3]).toMatchObject({ kind: "manual", manual_quantity: "3", disbursement: true });
+    expect(payload.lines[3]).toMatchObject({
+      kind: "manual",
+      manual_quantity: "3",
+      disbursement: true,
+    });
   });
 });
 
@@ -195,7 +233,11 @@ describe("VAT on the issue date", () => {
   it("is not charged before the company registered", () => {
     const inputs = draftInputs();
     inputs.vat = { ...inputs.vat, registered: true, registeredFrom: "2026-11-01" };
-    const d = computeDraft(inputs, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE });
+    const d = computeDraft(inputs, {
+      contractId: IDS.cContract,
+      period: OCTOBER,
+      issueDate: ISSUE,
+    });
     expect(d.vatTreatment).toBe("not_registered");
     expect(d.totals.vatKobo).toBe(0n);
     const after = computeDraft(inputs, {
@@ -210,7 +252,11 @@ describe("VAT on the issue date", () => {
     const inputs = draftInputs();
     inputs.contracts = inputs.contracts.map((c) => ({ ...c, vatApplies: false }));
     inputs.vat = { ...inputs.vat, registered: true, registeredFrom: null };
-    const d = computeDraft(inputs, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE });
+    const d = computeDraft(inputs, {
+      contractId: IDS.cContract,
+      period: OCTOBER,
+      issueDate: ISSUE,
+    });
     expect(d.vatTreatment).toBe("not_charged");
     expect(d.warnings.map((w) => w.code)).toEqual(
       expect.arrayContaining(["vat_not_charged", "vat_registered_no_date"]),
@@ -226,24 +272,34 @@ describe("VAT on the issue date", () => {
         billingContacts: 0,
         opsContacts: 0,
         termsDays: 30,
+        bankKnown: false,
         bankName: null,
         bankLast4: null,
         latestIssueDate: null,
         nextNumber: 1,
       },
     });
-    const d = computeDraft(inputs, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE });
-    expect(d.warnings.filter((w) => w.blocksPosting).map((w) => w.code).sort()).toEqual([
-      "no_bank_account",
-      "no_billing_contact",
-      "no_tin",
-    ]);
+    const d = computeDraft(inputs, {
+      contractId: IDS.cContract,
+      period: OCTOBER,
+      issueDate: ISSUE,
+    });
+    expect(
+      d.warnings
+        .filter((w) => w.blocksPosting)
+        .map((w) => w.code)
+        .sort(),
+    ).toEqual(["no_bank_account", "no_billing_contact", "no_tin"]);
   });
 });
 
 describe("held-out work", () => {
   it("leaves Greenfield's night shifts with no rate line off the draft", () => {
-    const d = computeDraft(draftInputs(), { contractId: IDS.gContract, period: OCTOBER, issueDate: ISSUE });
+    const d = computeDraft(draftInputs(), {
+      contractId: IDS.gContract,
+      period: OCTOBER,
+      issueDate: ISSUE,
+    });
     expect(d.totals.subtotalKobo).toBe(39_600_000n);
     expect(d.totals.totalKobo).toBe(42_570_000n);
     expect(d.heldOut).toHaveLength(1);

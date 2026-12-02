@@ -129,7 +129,12 @@ async function InvoicePage({
         })
       : Promise.resolve({ data: null }),
     !isDraft && invoice.lifecycle === "posted"
-      ? supabase.from("invoices").select("organisation_bank_accounts(bank_name, bank_account_last4)").eq("id", invoice.id).maybeSingle()
+      ? supabase
+          .from("invoices")
+          .select("organisation_bank_accounts(bank_name, bank_account_last4)")
+          .eq("organisation_id", organisationId)
+          .eq("id", invoice.id)
+          .maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
   const o = org.data as {
@@ -140,7 +145,10 @@ async function InvoicePage({
     tin: string | null;
     address: string | null;
   } | null;
-  const b = (billing.data as { legal_name: string | null; billing_address: string | null; tin: string | null }[] | null)?.[0];
+  const b = (
+    billing.data as
+      { legal_name: string | null; billing_address: string | null; tin: string | null }[] | null
+  )?.[0];
   const supplier = isDraft
     ? {
         legalName: o?.legal_name ?? o?.name ?? "",
@@ -155,12 +163,23 @@ async function InvoicePage({
         address: invoice.supplier.address,
       };
   const billTo = isDraft
-    ? { name: b?.legal_name ?? invoice.clientName, address: b?.billing_address ?? null, tin: b?.tin ?? null }
-    : { name: invoice.billTo.legalName ?? invoice.clientName, address: invoice.billTo.address, tin: invoice.billTo.tin };
-  const postedBank = (bank.data as { organisation_bank_accounts: { bank_name: string; bank_account_last4: string } | null } | null)
-    ?.organisation_bank_accounts;
+    ? {
+        name: b?.legal_name ?? invoice.clientName,
+        address: b?.billing_address ?? null,
+        tin: b?.tin ?? null,
+      }
+    : {
+        name: invoice.billTo.legalName ?? invoice.clientName,
+        address: invoice.billTo.address,
+        tin: invoice.billTo.tin,
+      };
+  const postedBank = (
+    bank.data as {
+      organisation_bank_accounts: { bank_name: string; bank_account_last4: string } | null;
+    } | null
+  )?.organisation_bank_accounts;
   const payTo = isDraft
-    ? check?.bank ?? null
+    ? (check?.bank ?? null)
     : postedBank
       ? { name: postedBank.bank_name, last4: postedBank.bank_account_last4 }
       : null;
@@ -191,9 +210,12 @@ async function InvoicePage({
   const earliestIssue = (() => {
     const week = addDays(today, -7);
     const latest = check?.latestIssueDate ?? null;
-    return latest !== null && latest > week ? latest : week;
+    // Never before the latest posted invoice, nor before the period ends.
+    return [week, latest ?? week, invoice.periodTo].sort().at(-1)!;
   })();
-  const posted = one(query.posted);
+  // The notice prints the invoice's own number, never the query text (security review L1).
+  const posted =
+    invoice.lifecycle === "posted" && one(query.posted) === invoice.number ? invoice.number : "";
   const status = invoiceStatus(invoice, today);
 
   return (
@@ -208,7 +230,8 @@ async function InvoicePage({
           </h1>
           <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 type-body-lg text-fg-muted">
             <span>
-              {invoice.contractReference} · {formatPeriod({ from: invoice.periodFrom, to: invoice.periodTo })}
+              {invoice.contractReference} ·{" "}
+              {formatPeriod({ from: invoice.periodFrom, to: invoice.periodTo })}
             </span>
             <StatusChip status={status} />
           </p>
@@ -273,7 +296,10 @@ async function InvoicePage({
                   {supplier.legalName}
                 </span>
                 <span>
-                  {[supplier.rcNumber ? `RC ${supplier.rcNumber}` : null, supplier.tin ? `TIN ${supplier.tin}` : "No TIN yet"]
+                  {[
+                    supplier.rcNumber ? `RC ${supplier.rcNumber}` : null,
+                    supplier.tin ? `TIN ${supplier.tin}` : "No TIN yet",
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
@@ -303,7 +329,9 @@ async function InvoicePage({
             <div className="flex-[1_1_200px]">
               <div className="type-label text-fg-muted">Bill to</div>
               <div className="mt-1 font-semibold break-words">{billTo.name}</div>
-              {billTo.address ? <div className="break-words text-fg-muted">{billTo.address}</div> : null}
+              {billTo.address ? (
+                <div className="break-words text-fg-muted">{billTo.address}</div>
+              ) : null}
               {billTo.tin ? <div className="text-fg-muted">TIN {billTo.tin}</div> : null}
             </div>
             <div className="flex-[1_1_200px]">
@@ -345,6 +373,7 @@ async function InvoicePage({
                           <span className="mt-1">
                             <RemoveLineForm
                               invoiceId={invoice.id}
+                              expectedSha={invoice.inputsSha256}
                               manualIndex={l.manualIndex}
                               description={l.description}
                             />
@@ -352,7 +381,9 @@ async function InvoicePage({
                         ) : null}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 text-right align-top whitespace-nowrap">{l.quantity}</td>
+                    <td className="px-3 py-2.5 text-right align-top whitespace-nowrap">
+                      {l.quantity}
+                    </td>
                     <td className="px-3 py-2.5 text-right align-top whitespace-nowrap tabular-nums">
                       {formatNaira(l.rateKobo)}
                     </td>
@@ -397,7 +428,8 @@ async function InvoicePage({
           ) : null}
           {invoice.clientDeductsWht === "expected" && invoice.expectedWhtKobo > 0n ? (
             <p className="m-0 text-[13px] text-fg-muted">
-              If you deduct WHT: {formatNaira(invoice.expectedWhtKobo)}; please send the credit note.
+              If you deduct WHT: {formatNaira(invoice.expectedWhtKobo)}; please send the credit
+              note.
             </p>
           ) : invoice.clientDeductsWht === "not_deducted" ? (
             <p className="m-0 text-[13px] text-fg-muted">WHT not expected.</p>
@@ -433,12 +465,15 @@ async function InvoicePage({
                     Fix the points above before posting.
                   </p>
                 ) : null}
-                <PostInvoiceForm invoiceId={invoice.id} today={today} earliest={earliestIssue} />
+                <PostInvoiceForm
+                  invoiceId={invoice.id}
+                  expectedSha={invoice.inputsSha256}
+                  today={today}
+                  earliest={earliestIssue}
+                />
               </section>
             ) : (
-              <p className="m-0 text-[13px] text-fg-muted">
-                An owner or Finance posts this draft.
-              </p>
+              <p className="m-0 text-[13px] text-fg-muted">An owner or Finance posts this draft.</p>
             )}
             {canDraft ? (
               <>
@@ -449,7 +484,7 @@ async function InvoicePage({
                   <p className="m-0 text-[13px] text-fg-muted">
                     Re-prices it from today&apos;s approved work, rates and VAT.
                   </p>
-                  <RefreshDraftForm invoiceId={invoice.id} />
+                  <RefreshDraftForm invoiceId={invoice.id} expectedSha={invoice.inputsSha256} />
                 </section>
                 <section className="flex flex-col gap-2" aria-labelledby="add-heading">
                   <h2 id="add-heading" className="m-0 type-h3">
@@ -457,14 +492,18 @@ async function InvoicePage({
                   </h2>
                   <AddLineForm
                     invoiceId={invoice.id}
-                    serviceTypes={SERVICE_TYPES.map((t) => ({ value: t, label: SERVICE_TYPE_LABELS[t] }))}
+                    expectedSha={invoice.inputsSha256}
+                    serviceTypes={SERVICE_TYPES.map((t) => ({
+                      value: t,
+                      label: SERVICE_TYPE_LABELS[t],
+                    }))}
                   />
                 </section>
                 <section className="flex flex-col gap-2" aria-labelledby="discard-heading">
                   <h2 id="discard-heading" className="m-0 type-h3">
                     Discard
                   </h2>
-                  <DiscardDraftForm invoiceId={invoice.id} />
+                  <DiscardDraftForm invoiceId={invoice.id} expectedSha={invoice.inputsSha256} />
                 </section>
               </>
             ) : null}

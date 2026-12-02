@@ -111,10 +111,12 @@ const valueOf = (state: InvoiceFormState, name: string, fallback = "") =>
 
 export function PostInvoiceForm({
   invoiceId,
+  expectedSha,
   today,
   earliest,
 }: {
   invoiceId: string;
+  expectedSha: string;
   today: string;
   /** The earliest issue date allowed: 7 days back, never before the latest posted invoice. */
   earliest: string;
@@ -122,7 +124,7 @@ export function PostInvoiceForm({
   return (
     <TwoStepForm
       action={postInvoiceAction}
-      hidden={{ invoiceId }}
+      hidden={{ invoiceId, expectedSha }}
       label="Post invoice"
       previewLabel="Post invoice"
       confirmLabel="Post it"
@@ -145,11 +147,17 @@ export function PostInvoiceForm({
   );
 }
 
-export function RefreshDraftForm({ invoiceId }: { invoiceId: string }) {
+export function RefreshDraftForm({
+  invoiceId,
+  expectedSha,
+}: {
+  invoiceId: string;
+  expectedSha: string;
+}) {
   return (
     <TwoStepForm
       action={refreshDraftAction}
-      hidden={{ invoiceId }}
+      hidden={{ invoiceId, expectedSha }}
       label="Refresh draft"
       previewLabel="Refresh draft"
       confirmLabel="Save the new figures"
@@ -158,11 +166,17 @@ export function RefreshDraftForm({ invoiceId }: { invoiceId: string }) {
   );
 }
 
-export function DiscardDraftForm({ invoiceId }: { invoiceId: string }) {
+export function DiscardDraftForm({
+  invoiceId,
+  expectedSha,
+}: {
+  invoiceId: string;
+  expectedSha: string;
+}) {
   return (
     <TwoStepForm
       action={discardDraftAction}
-      hidden={{ invoiceId }}
+      hidden={{ invoiceId, expectedSha }}
       label="Discard draft"
       previewLabel="Discard"
       confirmLabel="Discard the draft"
@@ -184,17 +198,19 @@ export function DiscardDraftForm({ invoiceId }: { invoiceId: string }) {
 
 export function RemoveLineForm({
   invoiceId,
+  expectedSha,
   manualIndex,
   description,
 }: {
   invoiceId: string;
+  expectedSha: string;
   manualIndex: number;
   description: string;
 }) {
   return (
     <TwoStepForm
       action={removeManualLineAction}
-      hidden={{ invoiceId, manualIndex: String(manualIndex) }}
+      hidden={{ invoiceId, expectedSha, manualIndex: String(manualIndex) }}
       label={`Remove ${description}`}
       previewLabel="Remove"
       confirmLabel="Remove the line"
@@ -213,15 +229,17 @@ const CONDITIONS: { name: string; label: string }[] = [
 
 export function AddLineForm({
   invoiceId,
+  expectedSha,
   serviceTypes,
 }: {
   invoiceId: string;
+  expectedSha: string;
   serviceTypes: { value: string; label: string }[];
 }) {
   return (
     <TwoStepForm
       action={addManualLineAction}
-      hidden={{ invoiceId }}
+      hidden={{ invoiceId, expectedSha }}
       label="Add a line"
       previewLabel="Preview the line"
       confirmLabel="Add the line"
@@ -282,7 +300,9 @@ export function AddLineForm({
               error={errors?.reason}
             />
             <fieldset className="m-0 flex flex-col gap-2 rounded-xl border border-line p-4">
-              <legend className="px-1 text-[13px] font-medium">Disbursement (no VAT, no WHT)</legend>
+              <legend className="px-1 text-[13px] font-medium">
+                Disbursement (no VAT, no WHT)
+              </legend>
               <label className="flex items-start gap-2 text-sm">
                 <input
                   type="checkbox"

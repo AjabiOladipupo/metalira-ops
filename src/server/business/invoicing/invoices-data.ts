@@ -89,7 +89,8 @@ export async function listInvoices(
   if (filter === "draft") query = query.eq("lifecycle", "draft");
   else if (filter === "posted") query = query.eq("lifecycle", "posted");
   else if (filter === "discarded") query = query.eq("lifecycle", "discarded");
-  else if (filter === "overdue") query = query.eq("lifecycle", "posted").lt("due_date", options.today);
+  else if (filter === "overdue")
+    query = query.eq("lifecycle", "posted").lt("due_date", options.today);
   else query = query.neq("lifecycle", "discarded");
   if (options.clientId) query = query.eq("client_id", options.clientId);
   const { data, error } = await query
@@ -367,11 +368,7 @@ export async function checkDraft(
  * The summary the ops agent reads (Lira groundwork): counts and totals only, no client contact
  * details, no account numbers, no line descriptions.
  */
-export async function loadInvoiceSummary(
-  supabase: Client,
-  organisationId: string,
-  today: string,
-) {
+export async function loadInvoiceSummary(supabase: Client, organisationId: string, today: string) {
   const rows = await listInvoices(supabase, organisationId, { filter: "all", today, limit: 2000 });
   const drafts = rows.filter((r) => r.lifecycle === "draft");
   const posted = rows.filter((r) => r.lifecycle === "posted");

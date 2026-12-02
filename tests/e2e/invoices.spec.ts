@@ -52,7 +52,11 @@ test("Finance drafts the October invoices and posts INV-0412", async ({ page }) 
   await expect(page.getByTestId("invoice-row")).toHaveCount(3);
 
   // Marina: add a manual line.
-  await page.getByTestId("invoice-row").filter({ hasText: "Marina Towers" }).getByRole("link").click();
+  await page
+    .getByTestId("invoice-row")
+    .filter({ hasText: "Marina Towers" })
+    .getByRole("link")
+    .click();
   await expect(page.getByTestId("invoice-total")).toHaveText("₦449,350.00", NAV);
   const add = page.getByRole("form", { name: "Add a line" });
   await add.getByLabel("Description").fill("Window cleaning, floor 12");
@@ -66,7 +70,11 @@ test("Finance drafts the October invoices and posts INV-0412", async ({ page }) 
 
   // Coastline: post it.
   await page.goto("/app/invoices");
-  await page.getByTestId("invoice-row").filter({ hasText: "Coastline Logistics" }).getByRole("link").click();
+  await page
+    .getByTestId("invoice-row")
+    .filter({ hasText: "Coastline Logistics" })
+    .getByRole("link")
+    .click();
   await expect(page.getByTestId("invoice-total")).toHaveText("₦642,312.50", NAV);
   await expect(page.getByTestId("invoice-vat")).toHaveText("₦44,812.50");
   const post = page.getByRole("form", { name: "Post invoice" });

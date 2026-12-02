@@ -35,13 +35,13 @@ import {
 const FAILED = "That was not saved. Try again in a minute.";
 
 export type InvoiceFormState =
-  | (NonNullable<CompanyFormState> & { preview?: CapabilityPreview })
-  | null;
+  (NonNullable<CompanyFormState> & { preview?: CapabilityPreview }) | null;
 
 function refusal(error: unknown, values?: Record<string, string>): InvoiceFormState {
   if (error instanceof MutationError) {
     if (error.code === "unauthenticated") redirect(SIGN_IN_PATH);
-    if (error.code === "forbidden") return { ok: false, status: 403, formError: error.message, values };
+    if (error.code === "forbidden")
+      return { ok: false, status: 403, formError: error.message, values };
     if (error.code === "invalid") {
       return {
         ok: false,

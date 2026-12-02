@@ -8,10 +8,10 @@ import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { formatVatRate } from "@/lib/billing/vat";
 import { addDays, formatDate } from "@/lib/dates";
 import { formatNaira, parseNairaToKobo, sumKobo, type Kobo } from "@/lib/money";
-import { SERVICE_TYPES, type ServiceType } from "@/lib/rate-cards";
+import { DEFAULT_WHT_BPS, SERVICE_TYPES, type ServiceType } from "@/lib/rate-cards";
 import type { ManagerRole } from "@/lib/roles";
 import { organisationToday } from "@/server/business/contracts-data";
-import type { CapabilityPreview } from "@/server/capabilities/types";
+import type { CapabilityPreview, PreviewFn } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Json } from "@/types/db";
@@ -78,9 +78,18 @@ export function fromInvoiceDbError(error: Pick<PostgrestError, "code" | "message
     throw new MutationError("invalid", error.message);
   }
   if (error.code === "23505" || error.code === "23P01") {
-    throw new MutationError("invalid", "Some of this work is already on another invoice. Reload the queue.");
+    throw new MutationError(
+      "invalid",
+      "Some of this work is already on another invoice. Reload the queue.",
+    );
   }
-  throw new MutationError("failed", "The change was not saved.", {}, { cause: error });
+  // The code only: a constraint's details can carry row values (security review L7).
+  throw new MutationError(
+    "failed",
+    "The change was not saved.",
+    {},
+    { cause: { code: error.code } },
+  );
 }
 
 function fromReadError(error: unknown): never {
@@ -156,6 +165,8 @@ async function readHead(
 async function draftHead(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   invoiceId: string,
+  /** The draft as the person saw it (its inputs hash): a draft changed since is refused. */
+  expectedSha?: string,
 ): Promise<InvoiceHead> {
   const head = await readHead(ctx, invoiceId);
   if (head.lifecycle !== "draft") {
@@ -164,6 +175,12 @@ async function draftHead(
       head.lifecycle === "posted"
         ? "This invoice is posted and never changes. Credit it instead."
         : "This draft was discarded.",
+    );
+  }
+  if (expectedSha !== undefined && expectedSha !== head.inputsSha256) {
+    throw new MutationError(
+      "invalid",
+      "Someone changed this draft while you were looking at it. Reload it and check again.",
     );
   }
   return head;
@@ -279,7 +296,12 @@ export const createDraftsSchema = z
     reason: z.string().max(400).optional(),
     clientIds: z
       .string()
-      .transform((v) => v.split(",").map((s) => s.trim()).filter(Boolean))
+      .transform((v) =>
+        v
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      )
       .pipe(z.array(uuid).min(1, "Pick at least one client.").max(200)),
   })
   .transform((v, ctx) => {
@@ -320,9 +342,31 @@ export async function planDrafts(
   } catch (error) {
     fromReadError(error);
   }
-  const picks = queue.clients.flatMap((c) =>
+  const all = queue.clients.flatMap((c) =>
     c.contracts.flatMap((k) => k.drafts.map((d) => ({ contractId: k.id, period: d.period }))),
   );
+  // Work approved late into a period that already has a draft is billed by refreshing that draft.
+  const { data: open, error: openError } = await ctx.supabase
+    .from("invoices")
+    .select("contract_id, period_from, period_to")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("lifecycle", "draft")
+    .in("contract_id", [...new Set(all.map((p) => p.contractId))]);
+  if (openError) fromInvoiceDbError(openError);
+  const hasDraft = (p: (typeof all)[number]) =>
+    (open ?? []).some(
+      (o) =>
+        o.contract_id === p.contractId &&
+        o.period_from <= p.period.to &&
+        o.period_to >= p.period.from,
+    );
+  const picks = all.filter((p) => !hasDraft(p));
+  if (picks.length === 0 && all.length > 0) {
+    throw new MutationError(
+      "invalid",
+      "These periods already have drafts. Open them on Invoices and refresh them to add late work.",
+    );
+  }
   if (picks.length === 0) {
     throw new MutationError("invalid", "Nothing is waiting to be billed for these clients.");
   }
@@ -382,10 +426,7 @@ export async function previewCreateDrafts(
 }
 
 /** "Draft N invoices" on the unbilled queue. */
-export const createDraftsSpec: MutationSpec<
-  typeof createDraftsSchema,
-  { invoiceIds: string[] }
-> = {
+export const createDraftsSpec: MutationSpec<typeof createDraftsSchema, { invoiceIds: string[] }> = {
   schema: createDraftsSchema,
   roles: INVOICE_DRAFTERS,
   run: async (ctx) => {
@@ -416,13 +457,20 @@ export const createDraftsSpec: MutationSpec<
 // Refresh
 // ---------------------------------------------------------------------------
 
-export const invoiceIdSchema = z.object({ invoiceId: uuid });
+/** The draft's inputs hash as the screen showed it (the confirm press changes that draft only). */
+const expectedSha = z
+  .string()
+  .regex(/^[0-9a-f]{64}$/, "Reload the page and try again.")
+  .optional();
+
+export const invoiceIdSchema = z.object({ invoiceId: uuid, expectedSha });
 
 async function refreshPlan(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   invoiceId: string,
+  sha?: string,
 ) {
-  const head = await draftHead(ctx, invoiceId);
+  const head = await draftHead(ctx, invoiceId, sha);
   const today = await organisationToday(ctx.supabase, ctx.organisationId);
   const manual = await loadManualLines(ctx.supabase, ctx.organisationId, head.id).catch(
     fromReadError,
@@ -435,7 +483,7 @@ export async function previewRefreshDraft(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   data: z.output<typeof invoiceIdSchema>,
 ): Promise<CapabilityPreview> {
-  const { head, priced } = await refreshPlan(ctx, data.invoiceId);
+  const { head, priced } = await refreshPlan(ctx, data.invoiceId, data.expectedSha);
   const same = priced.inputsSha256 === head.inputsSha256;
   const d = priced.draft.totals.totalKobo - head.totalKobo;
   return {
@@ -459,7 +507,7 @@ export const refreshDraftSpec: MutationSpec<typeof invoiceIdSchema, { invoiceId:
   schema: invoiceIdSchema,
   roles: INVOICE_DRAFTERS,
   run: async (ctx) => {
-    const { head, priced } = await refreshPlan(ctx, ctx.data.invoiceId);
+    const { head, priced } = await refreshPlan(ctx, ctx.data.invoiceId, ctx.data.expectedSha);
     return writeRefresh(ctx, head, priced, "refreshed");
   },
 };
@@ -483,6 +531,7 @@ const ticked = z
 export const addManualLineSchema = z
   .object({
     invoiceId: uuid,
+    expectedSha,
     description: plainReason(1, 300, "Describe the line in plain text, up to 300 characters."),
     quantity: z
       .string()
@@ -520,6 +569,10 @@ export const addManualLineSchema = z
     onClientInstruction: ticked,
   })
   .transform((v, ctx) => {
+    if (BigInt(v.quantity) * v.unitRate > 100_000_000_000_000n) {
+      ctx.addIssue({ code: "custom", path: ["unitRate"], message: "That line is too large." });
+      return z.NEVER;
+    }
     const all = v.clientNamedInvoice && v.clientLiable && v.atCost && v.onClientInstruction;
     if (v.disbursement && !all) {
       ctx.addIssue({
@@ -547,17 +600,7 @@ function manualRecord(data: z.output<typeof addManualLineSchema>): ManualLineRec
 }
 
 function defaultWht(serviceType: ServiceType): number {
-  switch (serviceType) {
-    case "management_fee":
-    case "recruitment_fee":
-      return 500;
-    case "rent_hire":
-      return 1000;
-    case "reimbursed_cost":
-      return 0;
-    default:
-      return 200;
-  }
+  return DEFAULT_WHT_BPS[serviceType];
 }
 
 /** The draft as it is now (refused when it is stale) and with `manual` instead. */
@@ -565,8 +608,9 @@ async function manualPlan(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   invoiceId: string,
   change: (manual: ManualLineRecord[]) => ManualLineRecord[],
+  sha?: string,
 ) {
-  const head = await draftHead(ctx, invoiceId);
+  const head = await draftHead(ctx, invoiceId, sha);
   const today = await organisationToday(ctx.supabase, ctx.organisationId);
   const manual = await loadManualLines(ctx.supabase, ctx.organisationId, head.id).catch(
     fromReadError,
@@ -587,7 +631,12 @@ export async function previewAddManualLine(
   data: z.output<typeof addManualLineSchema>,
 ): Promise<CapabilityPreview> {
   const record = manualRecord(data);
-  const { current, next } = await manualPlan(ctx, data.invoiceId, (m) => [...m, record]);
+  const { current, next } = await manualPlan(
+    ctx,
+    data.invoiceId,
+    (m) => [...m, record],
+    data.expectedSha,
+  );
   const line = next.draft.lines[next.draft.lines.length - 1];
   return {
     summary: `Adds "${record.description}", ${record.quantity} × ${money(record.unitRateKobo)} = ${money(line?.amountKobo ?? 0n)}${record.disbursement ? ", a disbursement with no VAT and no WHT" : ""}: the total becomes ${money(next.draft.totals.totalKobo)}.`,
@@ -609,16 +658,24 @@ export const addManualLineSpec: MutationSpec<typeof addManualLineSchema, { invoi
   roles: INVOICE_DRAFTERS,
   run: async (ctx) => {
     const record = manualRecord(ctx.data);
-    const { head, next } = await manualPlan(ctx, ctx.data.invoiceId, (m) => {
-      if (m.length >= 50) throw new MutationError("invalid", "A draft has at most 50 manual lines.");
-      return [...m, record];
-    });
+    const { head, next } = await manualPlan(
+      ctx,
+      ctx.data.invoiceId,
+      (m) => {
+        if (m.length >= 50) {
+          throw new MutationError("invalid", "A draft has at most 50 manual lines.");
+        }
+        return [...m, record];
+      },
+      ctx.data.expectedSha,
+    );
     return writeRefresh(ctx, head, next, "manual_line_added");
   },
 };
 
 export const removeManualLineSchema = z.object({
   invoiceId: uuid,
+  expectedSha,
   /** The manual line's place among the draft's manual lines, from 1. */
   manualIndex: z.coerce.number().int().min(1).max(50),
 });
@@ -635,10 +692,15 @@ export async function previewRemoveManualLine(
   data: z.output<typeof removeManualLineSchema>,
 ): Promise<CapabilityPreview> {
   let removed: ManualLineRecord | undefined;
-  const { current, next } = await manualPlan(ctx, data.invoiceId, (m) => {
-    removed = m[data.manualIndex - 1];
-    return withoutLine(m, data.manualIndex);
-  });
+  const { current, next } = await manualPlan(
+    ctx,
+    data.invoiceId,
+    (m) => {
+      removed = m[data.manualIndex - 1];
+      return withoutLine(m, data.manualIndex);
+    },
+    data.expectedSha,
+  );
   return {
     summary: `Removes "${removed?.description ?? "the line"}": the total becomes ${money(next.draft.totals.totalKobo)}.`,
     changes: totalsChanges(
@@ -661,8 +723,11 @@ export const removeManualLineSpec: MutationSpec<
   schema: removeManualLineSchema,
   roles: INVOICE_DRAFTERS,
   run: async (ctx) => {
-    const { head, next } = await manualPlan(ctx, ctx.data.invoiceId, (m) =>
-      withoutLine(m, ctx.data.manualIndex),
+    const { head, next } = await manualPlan(
+      ctx,
+      ctx.data.invoiceId,
+      (m) => withoutLine(m, ctx.data.manualIndex),
+      ctx.data.expectedSha,
     );
     return writeRefresh(ctx, head, next, "manual_line_removed");
   },
@@ -674,6 +739,7 @@ export const removeManualLineSpec: MutationSpec<
 
 export const discardDraftSchema = z.object({
   invoiceId: uuid,
+  expectedSha,
   reason: plainReason(3, 500, "Say why, in plain text of 3 to 500 characters."),
 });
 
@@ -681,7 +747,7 @@ export async function previewDiscardDraft(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   data: z.output<typeof discardDraftSchema>,
 ): Promise<CapabilityPreview> {
-  const head = await draftHead(ctx, data.invoiceId);
+  const head = await draftHead(ctx, data.invoiceId, data.expectedSha);
   return {
     summary: `Discards this draft of ${money(head.totalKobo)}. It has no number, so none is used; its work goes back to the unbilled queue.`,
     changes: [{ label: "Draft", before: money(head.totalKobo), after: "Discarded" }],
@@ -693,6 +759,7 @@ export const discardDraftSpec: MutationSpec<typeof discardDraftSchema, { invoice
   schema: discardDraftSchema,
   roles: INVOICE_DRAFTERS,
   run: async (ctx) => {
+    await draftHead(ctx, ctx.data.invoiceId, ctx.data.expectedSha);
     const { error } = await ctx.supabase.rpc("discard_invoice_draft", {
       p_organisation_id: ctx.organisationId,
       p_invoice_id: ctx.data.invoiceId,
@@ -709,6 +776,7 @@ export const discardDraftSpec: MutationSpec<typeof discardDraftSchema, { invoice
 
 export const postInvoiceSchema = z.object({
   invoiceId: uuid,
+  expectedSha,
   issueDate: isoDate("Choose the issue date."),
 });
 
@@ -725,10 +793,16 @@ export async function planPost(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   data: z.output<typeof postInvoiceSchema>,
 ): Promise<PostPlan> {
-  const head = await draftHead(ctx, data.invoiceId);
+  const head = await draftHead(ctx, data.invoiceId, data.expectedSha);
   const today = await organisationToday(ctx.supabase, ctx.organisationId);
   if (data.issueDate > today || data.issueDate < addDays(today, -7)) {
     throw new MutationError("invalid", "The issue date is today or up to 7 days back.");
+  }
+  if (data.issueDate < head.periodTo) {
+    throw new MutationError(
+      "invalid",
+      `The issue date can't be before the period ends (${formatDate(head.periodTo)}).`,
+    );
   }
   const manual = await loadManualLines(ctx.supabase, ctx.organisationId, head.id).catch(
     fromReadError,
@@ -803,3 +877,20 @@ export const postInvoiceSpec: MutationSpec<
     return { invoiceId: plan.head.id, number };
   },
 };
+
+// ---------------------------------------------------------------------------
+// Previews in the registry's shape
+// ---------------------------------------------------------------------------
+
+export const createDraftsPreview: PreviewFn<typeof createDraftsSchema> = (ctx) =>
+  previewCreateDrafts(ctx, ctx.data);
+export const refreshDraftPreview: PreviewFn<typeof invoiceIdSchema> = (ctx) =>
+  previewRefreshDraft(ctx, ctx.data);
+export const addManualLinePreview: PreviewFn<typeof addManualLineSchema> = (ctx) =>
+  previewAddManualLine(ctx, ctx.data);
+export const removeManualLinePreview: PreviewFn<typeof removeManualLineSchema> = (ctx) =>
+  previewRemoveManualLine(ctx, ctx.data);
+export const discardDraftPreview: PreviewFn<typeof discardDraftSchema> = (ctx) =>
+  previewDiscardDraft(ctx, ctx.data);
+export const postInvoicePreview: PreviewFn<typeof postInvoiceSchema> = (ctx) =>
+  previewPostInvoice(ctx, ctx.data);

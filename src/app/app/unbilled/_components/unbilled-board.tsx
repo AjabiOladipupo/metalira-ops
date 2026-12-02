@@ -139,7 +139,8 @@ function DraftForm({
   const picked = clientIds.join(",");
   // A preview stands for the clients it was made for; changing the ticks asks for a new one.
   const preview = state?.ok && state.values?.clientIds === picked ? state.preview : undefined;
-  const label = count === 0 ? "Pick a client" : `Draft ${count} ${count === 1 ? "invoice" : "invoices"}`;
+  const label =
+    count === 0 ? "Pick a client" : `Draft ${count} ${count === 1 ? "invoice" : "invoices"}`;
   return (
     <form action={formAction} aria-label="Draft invoices" className="flex flex-col gap-3">
       <input type="hidden" name="upTo" value={upTo} />
@@ -165,11 +166,7 @@ function DraftForm({
       ) : null}
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       {canDraft ? (
-        <SubmitButton
-          pendingLabel="Working it out…"
-          className="h-11 w-full"
-          disabled={count === 0}
-        >
+        <SubmitButton pendingLabel="Working it out…" className="h-11 w-full" disabled={count === 0}>
           {preview ? `Confirm: ${label.toLowerCase()}` : label}
         </SubmitButton>
       ) : (

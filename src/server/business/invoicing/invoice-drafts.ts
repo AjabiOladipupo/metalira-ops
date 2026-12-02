@@ -37,6 +37,7 @@ const postingSchema = z.object({
   billing_contacts: z.number().int().min(0),
   ops_contacts: z.number().int().min(0),
   terms_days: z.number().int().min(0).max(365),
+  bank_known: z.boolean(),
   bank_name: z.string().max(200).nullable(),
   bank_last4: z
     .string()
@@ -67,6 +68,7 @@ export function parseDraftInputs(raw: unknown): DraftInputs {
       billingContacts: p.billing_contacts,
       opsContacts: p.ops_contacts,
       termsDays: p.terms_days,
+      bankKnown: p.bank_known,
       bankName: p.bank_name,
       bankLast4: p.bank_last4,
       latestIssueDate: p.latest_issue_date,

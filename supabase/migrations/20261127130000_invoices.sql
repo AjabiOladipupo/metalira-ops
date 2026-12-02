@@ -67,6 +67,10 @@
 -- 1. Tables
 -- ---------------------------------------------------------------------------
 
+-- An invoice's client is its contract's client (composite foreign key below).
+alter table public.contracts
+  add constraint contracts_organisation_id_id_client_key unique (organisation_id, id, client_id);
+
 create table public.invoices (
   id uuid primary key default gen_random_uuid(),
   organisation_id uuid not null references public.organisations (id),
@@ -150,8 +154,8 @@ create table public.invoices (
   constraint invoices_organisation_id_id_key unique (organisation_id, id),
   constraint invoices_client_fkey foreign key (organisation_id, client_id)
     references public.clients (organisation_id, id),
-  constraint invoices_contract_fkey foreign key (organisation_id, contract_id)
-    references public.contracts (organisation_id, id),
+  constraint invoices_contract_fkey foreign key (organisation_id, contract_id, client_id)
+    references public.contracts (organisation_id, id, client_id),
   constraint invoices_bank_account_fkey foreign key (organisation_id, organisation_bank_account_id)
     references public.organisation_bank_accounts (organisation_id, id),
   constraint invoices_vat_rate_fkey foreign key (organisation_id, vat_rate_id)
@@ -269,6 +273,7 @@ create table public.invoice_lines (
   constraint invoice_lines_site_fkey foreign key (organisation_id, site_id)
     references public.sites (organisation_id, id),
   constraint invoice_lines_position_key unique (invoice_id, position),
+  constraint invoice_lines_invoice_id_key unique (organisation_id, invoice_id, id),
   constraint invoice_lines_manual_shape check (
     case
       when kind = 'manual' then
@@ -323,8 +328,8 @@ create table public.invoice_line_sources (
   constraint invoice_line_sources_organisation_id_id_key unique (organisation_id, id),
   constraint invoice_line_sources_invoice_fkey foreign key (organisation_id, invoice_id)
     references public.invoices (organisation_id, id),
-  constraint invoice_line_sources_line_fkey foreign key (organisation_id, line_id)
-    references public.invoice_lines (organisation_id, id),
+  constraint invoice_line_sources_line_fkey foreign key (organisation_id, invoice_id, line_id)
+    references public.invoice_lines (organisation_id, invoice_id, id),
   constraint invoice_line_sources_contract_fkey foreign key (organisation_id, contract_id)
     references public.contracts (organisation_id, id),
   constraint invoice_line_sources_work_unit_fkey foreign key (organisation_id, work_unit_id)
@@ -340,9 +345,12 @@ create table public.invoice_line_sources (
     end
   ),
   -- A fixed-monthly day range is on one standing line at most (decision 6).
+  -- Several month lines of one invoice (a services line and a management-fee line) bill the same
+  -- days; write_invoice_draft_lines refuses one rate line billing a day twice.
   constraint invoice_line_sources_fixed_once exclude using gist (
     organisation_id with =,
     contract_id with =,
+    invoice_id with <>,
     daterange(period_from, period_to, '[]') with &&
   ) where (stands and kind = 'fixed_period')
 );
@@ -608,7 +616,7 @@ begin
   end if;
   if p_organisation_id is null or p_actor is null or not exists (
     select 1 from public.memberships m
-    where m.organisation_id = p_organisation_id and m.user_id = p_actor and m.role = any (p_roles)
+    where m.organisation_id = p_organisation_id and m.user_id = p_actor and m.role::text = any (p_roles)
   ) then
     raise exception '%', p_message using errcode = '42501';
   end if;
@@ -1067,8 +1075,8 @@ begin
     or p_period_to > v_today or p_period_to - p_period_from > 400 then
     raise exception 'Choose a period that has started, up to today.' using errcode = '22023';
   end if;
-  if p_issue_date is null or p_issue_date > v_today or p_issue_date < v_today - 30 then
-    raise exception 'Choose an issue date up to today.' using errcode = '22023';
+  if p_issue_date is null or p_issue_date > v_today or p_issue_date < v_today - 7 then
+    raise exception 'Choose an issue date from 7 days back up to today.' using errcode = '22023';
   end if;
   select c.* into v_contract
   from public.contracts c
@@ -1213,8 +1221,12 @@ begin
           and cc.status = 'active' and cc.role = 'ops'
       ),
       'terms_days', coalesce(v_contract.billing_terms_days, cl.billing_terms_days, o.payment_terms_days),
-      'bank_name', v_bank.bank_name,
-      'bank_last4', v_bank.bank_account_last4,
+      -- The account itself, masked, only for those who may read it (2.3: owner, admin, finance).
+      'bank_known', v_bank.bank_name is not null,
+      'bank_name', case when private.has_role(p_organisation_id, array['owner', 'admin', 'finance'])
+        then v_bank.bank_name end,
+      'bank_last4', case when private.has_role(p_organisation_id, array['owner', 'admin', 'finance'])
+        then v_bank.bank_account_last4 end,
       'latest_issue_date', (
         select max(i.issue_date) from public.invoices i
         where i.organisation_id = p_organisation_id and i.lifecycle = 'posted'
@@ -1463,6 +1475,15 @@ begin
         ) then
           raise exception 'A monthly line''s amount isn''t its share of the month.' using errcode = 'MLIN7';
         end if;
+        if exists (
+          select 1 from public.invoice_line_sources x
+          join public.invoice_lines xl on xl.organisation_id = x.organisation_id and xl.id = x.line_id
+          where x.organisation_id = p_organisation_id and x.invoice_id = p_invoice_id
+            and x.kind = 'fixed_period' and xl.rate_line_id = v_rl.id
+            and daterange(x.period_from, x.period_to, '[]') && daterange(v_from, v_to, '[]')
+        ) then
+          raise exception 'A monthly rate bills a day once.' using errcode = 'MLIN7';
+        end if;
         insert into public.invoice_line_sources (
           organisation_id, invoice_id, line_id, contract_id, kind, period_from, period_to
         ) values (
@@ -1655,6 +1676,10 @@ begin
     or (p_draft ->> 'client_withholds_vat') is distinct from v_client.withholds_vat::text then
     raise exception 'The VAT or the client''s tax settings changed. Refresh and try again.'
       using errcode = 'MLIN9';
+  end if;
+  if v_treatment in ('exempt', 'zero_rated') and v_contract.vat_reference is null then
+    raise exception 'This contract''s VAT exemption has no reference. Add it on the contract first.'
+      using errcode = 'MLIN7';
   end if;
   if nullif(btrim(coalesce(p_draft ->> 'billed_early_reason', '')), '') is not null then
     v_reason := private.invoice_text(p_draft ->> 'billed_early_reason', 3, 300,
@@ -2002,7 +2027,11 @@ begin
   if v_inv.lifecycle <> 'draft' then
     raise exception 'This invoice is already %.', v_inv.lifecycle using errcode = 'MLINF';
   end if;
-  -- One posting or backdated rate change per contract at a time (add_rate_card_version takes it).
+  -- The contract row first, then the advisory lock, in the order add_rate_card_version takes them
+  -- (contract FOR UPDATE, then the lock): one posting or backdated rate change at a time.
+  select c.* into v_contract from public.contracts c
+  where c.organisation_id = p_organisation_id and c.id = v_inv.contract_id
+  for share;
   perform pg_advisory_xact_lock(hashtextextended('invoice_contract:' || v_inv.contract_id::text, 0));
   if p_inputs_sha256 is null or p_inputs_sha256 <> v_inv.inputs_sha256 then
     raise exception 'Something changed since this draft was made: refresh it.' using errcode = 'MLIN9';
@@ -2011,10 +2040,11 @@ begin
   if p_issue_date is null or p_issue_date > v_today or p_issue_date < v_today - 7 then
     raise exception 'The issue date is today or up to 7 days back.' using errcode = 'MLINA';
   end if;
+  if p_issue_date < v_inv.period_to then
+    raise exception 'The issue date can''t be before the period ends (%).',
+      to_char(v_inv.period_to, 'FMDD Mon YYYY') using errcode = 'MLINA';
+  end if;
 
-  select c.* into v_contract from public.contracts c
-  where c.organisation_id = p_organisation_id and c.id = v_inv.contract_id
-  for share;
   select cl.* into v_client from public.clients cl
   where cl.organisation_id = p_organisation_id and cl.id = v_inv.client_id
   for share;
@@ -2043,10 +2073,12 @@ begin
         or (s.part = 'overtime' and s.ot_minutes <> u.ot_minutes)
         or rc.effective_from > u.work_date
         or (rc.effective_to is not null and rc.effective_to < u.work_date)
+        or (v_contract.end_date is not null and u.work_date > v_contract.end_date)
       ))
       or (s.kind = 'fixed_period' and (
         rc.effective_from > s.period_from
         or (rc.effective_to is not null and rc.effective_to < s.period_to)
+        or (v_contract.end_date is not null and s.period_to > v_contract.end_date)
       ))
     );
   if v_bad > 0 then
@@ -2191,9 +2223,11 @@ as $$
 $$;
 
 revoke all on function private.rate_card_earliest_start(uuid, uuid) from public, anon, authenticated;
+-- The rate card guard runs as the caller: the secret key's writes need it too.
+grant execute on function private.rate_card_earliest_start(uuid, uuid) to service_role;
 
 -- For the rate card form: the earliest start (owner, admin, finance, ops_manager).
-create function public.rate_card_earliest_start(p_organisation_id uuid, p_contract_id uuid)
+create function private.rate_card_earliest_start_for_user(p_organisation_id uuid, p_contract_id uuid)
 returns date
 language plpgsql
 stable
@@ -2214,6 +2248,17 @@ begin
   return private.rate_card_earliest_start(p_organisation_id, p_contract_id);
 end;
 $$;
+
+revoke all on function private.rate_card_earliest_start_for_user(uuid, uuid) from public, anon;
+grant execute on function private.rate_card_earliest_start_for_user(uuid, uuid) to authenticated;
+
+create function public.rate_card_earliest_start(p_organisation_id uuid, p_contract_id uuid)
+returns date
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select private.rate_card_earliest_start_for_user(p_organisation_id, p_contract_id) $$;
 
 revoke all on function public.rate_card_earliest_start(uuid, uuid) from public, anon;
 grant execute on function public.rate_card_earliest_start(uuid, uuid) to authenticated;

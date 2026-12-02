@@ -104,6 +104,7 @@ describe("nav by role", () => {
       "Payroll run",
       "Clients",
       "Unbilled work",
+      "Invoices",
       "Collections",
       "Revenue",
       "Settings",
@@ -119,6 +120,7 @@ describe("nav by role", () => {
       "Clients",
       "Projects",
       "Unbilled work",
+      "Invoices",
     ]);
     expect(labels("line_manager")).toEqual([
       "Home",
@@ -160,7 +162,9 @@ describe("nav by role", () => {
     expect(canAccessHref("line_manager", "/app/payroll")).toBe(false);
     expect(canAccessHref("admin", "/app/payroll")).toBe(false);
     expect(canAccessHref("admin", "/app/payroll/b0000000-0000-4000-8000-000000000002")).toBe(false);
-    expect(canAccessHref("finance", "/app/payroll/b0000000-0000-4000-8000-000000000002")).toBe(true);
+    expect(canAccessHref("finance", "/app/payroll/b0000000-0000-4000-8000-000000000002")).toBe(
+      true,
+    );
     expect(canAccessHref("line_manager", "/app/timesheets")).toBe(true);
     expect(canAccessHref("finance", "/app/roster")).toBe(false);
     expect(canAccessHref("finance", "/app/collections/inv-0001")).toBe(true);

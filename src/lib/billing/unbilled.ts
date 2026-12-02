@@ -225,8 +225,13 @@ export function groupHeldOut(
   reasons: readonly HeldOutReason[],
 ): HeldOutGroup[] {
   const groups = new Map<string, HeldOutGroup>();
+  const seen = new Set<string>();
   for (const h of held) {
     if (!reasons.includes(h.reason)) continue;
+    // A unit held out twice for one reason (outside the contract, then by the engine) counts once.
+    const once = `${h.reason}|${h.workUnitId}`;
+    if (seen.has(once)) continue;
+    seen.add(once);
     const unit = unitsById.get(h.workUnitId);
     if (!unit) continue;
     const band = normaliseKeyPart(unit.band) || STANDARD_BAND;
@@ -389,8 +394,12 @@ export function priceContractPeriod(
   for (const h of priced.heldOut) {
     const unit = byId.get(h.workUnitId);
     // Overtime only, with no overtime rate: nothing of the day bills, so it is held out.
-    const overtimeOnly = h.reason === "no_ot_rate" && unit !== undefined && unit.quantityMinutes === 0;
-    held.push({ workUnitId: h.workUnitId, reason: overtimeOnly ? "overtime_only_no_rate" : h.reason });
+    const overtimeOnly =
+      h.reason === "no_ot_rate" && unit !== undefined && unit.quantityMinutes === 0;
+    held.push({
+      workUnitId: h.workUnitId,
+      reason: overtimeOnly ? "overtime_only_no_rate" : h.reason,
+    });
   }
   return { lines, held, rateGaps, oldestWork };
 }

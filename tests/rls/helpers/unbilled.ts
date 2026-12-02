@@ -247,10 +247,10 @@ export async function seedGoldenUnbilled(
           workUnitId,
         ],
       );
-      await db.query(
-        "update public.work_units set timesheet_line_id = $2 where id = $1",
-        [workUnitId, timesheetLineId],
-      );
+      await db.query("update public.work_units set timesheet_line_id = $2 where id = $1", [
+        workUnitId,
+        timesheetLineId,
+      ]);
     }
     await units(cContract, c.siteId, cNight, 20, "shift", 720, (i) => (i < 6 ? 120 : 0));
 

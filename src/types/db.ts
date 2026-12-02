@@ -548,11 +548,11 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "invoice_line_sources_organisation_id_fkey"
-      columns: ["organisation_id"]
+      foreignKeyName: "invoice_line_sources_contract_fkey"
+      columns: ["organisation_id","contract_id"]
 isOneToOne: false
-      referencedRelation: "organisations"
-      referencedColumns: ["id"]
+      referencedRelation: "contracts"
+      referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "invoice_line_sources_invoice_fkey"
       columns: ["organisation_id","invoice_id"]
@@ -561,16 +561,16 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "invoice_line_sources_line_fkey"
-      columns: ["organisation_id","line_id"]
+      columns: ["organisation_id","invoice_id","line_id"]
 isOneToOne: false
       referencedRelation: "invoice_lines"
-      referencedColumns: ["organisation_id","id"]
+      referencedColumns: ["organisation_id","invoice_id","id"]
     },{
-      foreignKeyName: "invoice_line_sources_contract_fkey"
-      columns: ["organisation_id","contract_id"]
+      foreignKeyName: "invoice_line_sources_organisation_id_fkey"
+      columns: ["organisation_id"]
 isOneToOne: false
-      referencedRelation: "contracts"
-      referencedColumns: ["organisation_id","id"]
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
     },{
       foreignKeyName: "invoice_line_sources_work_unit_fkey"
       columns: ["organisation_id","work_unit_id"]
@@ -592,28 +592,28 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "invoice_lines_organisation_id_fkey"
-      columns: ["organisation_id"]
-isOneToOne: false
-      referencedRelation: "organisations"
-      referencedColumns: ["id"]
-    },{
       foreignKeyName: "invoice_lines_invoice_fkey"
       columns: ["organisation_id","invoice_id"]
 isOneToOne: false
       referencedRelation: "invoices"
       referencedColumns: ["organisation_id","id"]
     },{
-      foreignKeyName: "invoice_lines_rate_line_fkey"
-      columns: ["organisation_id","rate_line_id"]
+      foreignKeyName: "invoice_lines_organisation_id_fkey"
+      columns: ["organisation_id"]
 isOneToOne: false
-      referencedRelation: "rate_card_lines"
-      referencedColumns: ["organisation_id","id"]
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
     },{
       foreignKeyName: "invoice_lines_rate_card_fkey"
       columns: ["organisation_id","rate_card_id"]
 isOneToOne: false
       referencedRelation: "rate_cards"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "invoice_lines_rate_line_fkey"
+      columns: ["organisation_id","rate_line_id"]
+isOneToOne: false
+      referencedRelation: "rate_card_lines"
       referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "invoice_lines_site_fkey"
@@ -636,11 +636,11 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "invoices_organisation_id_fkey"
-      columns: ["organisation_id"]
+      foreignKeyName: "invoices_bank_account_fkey"
+      columns: ["organisation_id","organisation_bank_account_id"]
 isOneToOne: false
-      referencedRelation: "organisations"
-      referencedColumns: ["id"]
+      referencedRelation: "organisation_bank_accounts"
+      referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "invoices_client_fkey"
       columns: ["organisation_id","client_id"]
@@ -649,16 +649,16 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "invoices_contract_fkey"
-      columns: ["organisation_id","contract_id"]
+      columns: ["organisation_id","contract_id","client_id"]
 isOneToOne: false
       referencedRelation: "contracts"
-      referencedColumns: ["organisation_id","id"]
+      referencedColumns: ["organisation_id","id","client_id"]
     },{
-      foreignKeyName: "invoices_bank_account_fkey"
-      columns: ["organisation_id","organisation_bank_account_id"]
+      foreignKeyName: "invoices_organisation_id_fkey"
+      columns: ["organisation_id"]
 isOneToOne: false
-      referencedRelation: "organisation_bank_accounts"
-      referencedColumns: ["organisation_id","id"]
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
     },{
       foreignKeyName: "invoices_vat_rate_fkey"
       columns: ["organisation_id","vat_rate_id"]

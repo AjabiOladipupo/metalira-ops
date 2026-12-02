@@ -1,8 +1,8 @@
 /**
  * Isolation registry for slice 6.2 (invoices, lines and sources). Signed-in roles have no write
  * grants on these tables (the server writes figures with the secret key through the drafting and
- * posting functions), so every attack is refused. Seeds: one draft per company with one manual
- * line and one fixed-monthly source, written as the database owner inside the drafting flag on a
+ * posting functions), so every attack is refused. Seeds: one draft per company with one fixed-monthly
+ * line and its day-range source, written as the database owner inside the drafting flag on a
  * fixed-monthly contract seeded with ordinary triggers off (the ENABLE ALWAYS guards still run).
  */
 import { randomUUID } from "node:crypto";
