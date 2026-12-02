@@ -1,7 +1,14 @@
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { TopBar } from "@/components/shell/top-bar";
 
-import { AccessGate, OrgSwitcherSlot, PlanCardSlot, RoleNav, UserMenuSlot } from "./_shell/slots";
+import {
+  AccessGate,
+  LiraSlot,
+  OrgSwitcherSlot,
+  PlanCardSlot,
+  RoleNav,
+  UserMenuSlot,
+} from "./_shell/slots";
 
 /**
  * Manager shell. The frame is static; the role-filtered nav, company switcher and user menu
@@ -19,6 +26,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
           orgSwitcher={<OrgSwitcherSlot />}
           userMenu={<UserMenuSlot />}
           planCard={<PlanCardSlot />}
+          lira={<LiraSlot />}
         />
         <main className="mx-auto flex w-full max-w-[1240px] flex-col gap-7 px-4 pt-7 pb-12 lg:px-8">
           {children}

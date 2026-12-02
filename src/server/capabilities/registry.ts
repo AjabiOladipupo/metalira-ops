@@ -114,6 +114,7 @@ import {
   resendSpec,
 } from "@/server/identity/team";
 import { workerSignInSchema } from "@/server/identity/worker-sign-in";
+import { makeAskLiraSpec, setLiraSpec } from "@/server/lira/specs";
 import { createInvitesSpec } from "@/server/identity/worker-invites";
 import { inviteBulkSpec, previewInviteBulkSpec } from "@/server/identity/worker-invite-bulk";
 import { bulkApproveLeaveSpec, previewBulkLeaveSpec } from "@/server/people/leave-bulk";
@@ -679,6 +680,29 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("identity/company-actions", "saveModules"),
     preview: previewSetModules,
     agent: true,
+  },
+  // Lira stage 1 (docs/LIRA_STAGE_1.md, lira/actions.ts)
+  {
+    name: "company.set_lira",
+    description: "Turns Lira, the ops assistant, on or off for the company (owner only).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setLiraSpec),
+    changes: "one",
+    action: at("lira/actions", "setCompanyLiraAction"),
+    agent: false,
+    agentNote: "Turning Lira on or off stays with the owner.",
+  },
+  {
+    name: "lira.ask",
+    description: "Asks Lira a question; it answers from the read capabilities and stores no text.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(makeAskLiraSpec()),
+    changes: "one",
+    action: at("lira/actions", "askLiraAction"),
+    agent: false,
+    agentNote: "The panel's own question box: Lira never calls itself.",
   },
   {
     name: "setup.continue_from_clients",

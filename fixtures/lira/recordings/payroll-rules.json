@@ -1,0 +1,28 @@
+{
+  "payroll-rules#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Which tax rules are we using?",
+    "toolResults": {
+      "payroll.rules_summary": {
+        "name": "NTA 2025 v1",
+        "effectiveFrom": "2026-01-01",
+        "adviserConfirmed": false,
+        "scheduled": []
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.rules_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "NTA 2025 v1, in force since 1 Jan 2026, not yet confirmed by your tax adviser."
+      }
+    ]
+  }
+}

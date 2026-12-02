@@ -10,6 +10,8 @@ if (process.env.VERCEL && process.env.NEXT_PUBLIC_OFFLINE_TEST_SENDER) {
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // Never print Server Function arguments in dev logs: Lira questions, PINs and bank details.
+  logging: { serverFunctions: false },
   partialPrefetching: true,
   // Payslip PDFs (slice 5.5) embed Inter from src/server/payroll/fonts, read from disk wherever
   // publishPayslips runs. Its only callers are server actions on the payroll pages ("Finish

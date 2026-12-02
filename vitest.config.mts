@@ -34,6 +34,17 @@ export default defineConfig({
           hookTimeout: 60_000,
         },
       },
+      {
+        extends: true,
+        test: {
+          // Live Lira eval (docs/LIRA_STAGE_1.md): calls the real model. Never in CI. Run with
+          // `pnpm lira:eval:live` and the three LIRA_MODEL_* variables set in the shell.
+          name: "lira-live",
+          include: ["tests/lira-live/**/*.test.ts"],
+          testTimeout: 120_000,
+          fileParallelism: false,
+        },
+      },
     ],
   },
 });
