@@ -21,13 +21,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { lagosToday } from "@/lib/dates";
 import { hashStatementLines } from "@/lib/billing/statement-dedupe";
 import { statementColumnMapSchema, type StatementColumnMap } from "@/lib/billing/statement-format";
-import { parseStatementRows } from "@/lib/billing/statement-parse";
+import { parseStatementRows, statementLinesPayload } from "@/lib/billing/statement-parse";
 import { matchStatementCredits } from "@/server/business/collections/payments";
 import { loadDebitLine, loadMoneyOut } from "@/server/business/collections/payout-matches-data";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { runMutation } from "@/server/identity/mutate";
 import { decodeCsvBytes, parseCsv } from "@/server/people/import/csv";
-import type { Database } from "@/types/db";
+import type { Database, Json } from "@/types/db";
 
 import { NET } from "./helpers/payout";
 import { releasedRun } from "./helpers/payout-matches";
@@ -347,6 +347,67 @@ describe("a payroll debit with a ₦50 charge", () => {
       expect(r.error?.code).toBe("MLBS6");
       expect(r.error?.message).toBe("Row 4 of the statement isn't a valid line.");
     }
+  });
+});
+
+describe("an overlap across 6.4c", () => {
+  it("skips both parts of a row a 6.4b import stored whole, so it is never counted twice", async () => {
+    const owner = await createTenantUser("charge-old", "Charge Overlap Org");
+    const accountId = await addActiveAccount(admin, owner);
+    const rows: Row[] = [
+      {
+        ref: "OLD1",
+        narration: "TRANSFER OUT",
+        direction: "debit",
+        amountKobo: 900_000n,
+        chargeKobo: 5_000n,
+      },
+      { ref: "OLD2", narration: "PLAIN DEBIT", direction: "debit", amountKobo: 10_000n },
+      {
+        ref: "OLD3",
+        narration: "MONEY IN",
+        direction: "credit",
+        amountKobo: 700_000n,
+        chargeKobo: 5_000n,
+      },
+    ];
+    // As 6.4b read it: no charge columns, each row one line at its settlement amount.
+    const before64c: StatementColumnMap = {
+      ...MAP,
+      transactionAmountColumn: null,
+      chargeColumn: null,
+    };
+    const first = await recordImport(admin, owner.orgId, accountId, owner.id, chargedCsv(rows), {
+      map: before64c,
+    });
+    expect(first.error).toBeNull();
+    expect(first.data).toMatchObject({ lines_read: 3, inserted: 3 });
+
+    const overlap = chargedCsv([
+      ...rows,
+      {
+        ref: "NEW1",
+        narration: "TRANSFER ON",
+        direction: "debit",
+        amountKobo: 50_000n,
+        chargeKobo: 1_000n,
+      },
+    ]);
+    const { data: preview } = await owner.client.rpc("preview_statement_import", {
+      p_organisation_id: owner.orgId,
+      p_account_id: accountId,
+      p_sha256: "d".repeat(64),
+      p_lines: statementLinesPayload(parsed(overlap)) as unknown as Json,
+    });
+    expect(preview).toMatchObject({ skipped: 5, suspected: 0 });
+    const made = await recordImport(admin, owner.orgId, accountId, owner.id, overlap, { map: MAP });
+    expect(made.error).toBeNull();
+    expect(made.data).toMatchObject({ lines_read: 7, skipped: 5, inserted: 2, suspected: 0 });
+    const lines = await linesOf(made.importId);
+    expect(lines.map((l) => [l.position, l.part])).toEqual([
+      [7, "main"],
+      [7, "charge"],
+    ]);
   });
 });
 

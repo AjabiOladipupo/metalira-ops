@@ -28,6 +28,11 @@ import type { ParsedLine } from "./statement-parse";
 export interface HashedLine extends ParsedLine {
   occurrence: number;
   lineHash: string;
+  /**
+   * The hash of the row the line came from (its own hash for a whole line). A split part counts
+   * as already imported when a whole line with this hash exists: the row stored by 6.4b.
+   */
+  rowHash: string;
 }
 
 function signedKobo(line: Pick<ParsedLine, "direction" | "amountKobo">): bigint {
@@ -84,6 +89,7 @@ export function hashStatementLines(accountId: string, lines: readonly ParsedLine
       return parts.map((line) => ({
         ...line,
         occurrence,
+        rowHash,
         lineHash:
           line.part === "main" || line.part === "charge" ? partHash(rowHash, line.part) : rowHash,
       }));

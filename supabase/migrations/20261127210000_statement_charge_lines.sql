@@ -24,7 +24,9 @@
 --    its signed settlement amount (the sum of its lines) and its balance after (the charge
 --    line's), its occurrence counted among rows; a 'whole' line hashes exactly as in 6.4, and a
 --    part hashes as SHA-256(row hash || '|' || part). So re-importing a file is refused as before
---    (its SHA-256), and an overlapping file skips both parts of a row it repeats.
+--    (its SHA-256), and an overlapping file skips both parts of a row it repeats. A row that a
+--    6.4b import stored whole (at its settlement amount, under the row's hash) counts as already
+--    imported for both its parts, so an overlap across the change never counts it twice.
 --    src/lib/billing/statement-dedupe.ts is the twin.
 -- 3. preview_statement_import and record_statement_import (6.4's, every check kept) key lines by
 --    position and part. record_statement_import also takes the server's own balance check in
@@ -132,7 +134,8 @@ returns table (
   balance_kobo bigint,
   bank_reference text,
   occurrence integer,
-  line_hash text
+  line_hash text,
+  row_hash text
 )
 language plpgsql
 stable
@@ -269,7 +272,8 @@ begin
          s.balance_kobo, s.bank_reference, h.occurrence,
          case when s.part = 'whole' then h.row_hash
               else encode(sha256(convert_to(h.row_hash || '|' || s.part, 'UTF8')), 'hex')
-         end
+         end,
+         h.row_hash
   from src s
   join hashed h on h."position" = s."position";
 end;
@@ -312,11 +316,25 @@ begin
   with given as (
     select g.* from private.statement_lines_from_json(p_account_id, p_lines) g
   ), existing as (
-    select g."position", g.part, l.import_id
+    -- Already imported: the line's own hash, or (a split part) its row stored whole by a 6.4b
+    -- import, whose hash is the row's.
+    select g."position", g.part, (
+             select l.import_id from public.bank_statement_lines l
+             where l.organisation_id = p_organisation_id
+               and l.organisation_bank_account_id = p_account_id
+               and (l.line_hash = g.line_hash
+               or (g.part <> 'whole' and l.part = 'whole' and l.line_hash = g.row_hash))
+             order by l.created_at
+             limit 1
+           ) as import_id
     from given g
-    join public.bank_statement_lines l
-      on l.organisation_id = p_organisation_id and l.organisation_bank_account_id = p_account_id
-      and l.line_hash = g.line_hash
+    where exists (
+      select 1 from public.bank_statement_lines l
+      where l.organisation_id = p_organisation_id
+        and l.organisation_bank_account_id = p_account_id
+        and (l.line_hash = g.line_hash
+               or (g.part <> 'whole' and l.part = 'whole' and l.line_hash = g.row_hash))
+    )
   ), lookalike as (
     select g."position"
     from given g
@@ -480,11 +498,14 @@ begin
     or coalesce(p_summary ->> 'refused_count', '') !~ '^[0-9]{1,6}$'
     or coalesce(p_summary ->> 'non_transaction_count', '') !~ '^[0-9]{1,7}$'
     or (v_server_check is not null and v_server_check not in ('ok', 'failed', 'none'))
-    or jsonb_typeof(v_failed_json) <> 'array' or jsonb_array_length(v_failed_json) > 200
-    or exists (
-      select 1 from jsonb_array_elements(v_failed_json) e
-      where jsonb_typeof(e) <> 'number' or e::text !~ '^[1-9][0-9]{0,6}$'
-    ) then
+    or jsonb_typeof(v_failed_json) <> 'array' then
+    raise exception 'The statement''s summary isn''t valid.' using errcode = 'MLBS6';
+  end if;
+  -- Only once it is known to be an array (OR doesn't promise to test the type first).
+  if jsonb_array_length(v_failed_json) > 200 or exists (
+    select 1 from jsonb_array_elements(v_failed_json) e
+    where jsonb_typeof(e) <> 'number' or e::text !~ '^[1-9][0-9]{0,6}$'
+  ) then
     raise exception 'The statement''s summary isn''t valid.' using errcode = 'MLBS6';
   end if;
   v_refused_count := (p_summary ->> 'refused_count')::integer;
@@ -542,7 +563,9 @@ begin
            exists (
              select 1 from public.bank_statement_lines l
              where l.organisation_id = p_organisation_id
-               and l.organisation_bank_account_id = p_account_id and l.line_hash = g.line_hash
+               and l.organisation_bank_account_id = p_account_id
+               and (l.line_hash = g.line_hash
+               or (g.part <> 'whole' and l.part = 'whole' and l.line_hash = g.row_hash))
            ) as skipped,
            exists (
              select 1 from public.bank_statement_lines l
@@ -569,7 +592,8 @@ begin
   -- The database's check, made worse (never better) by the server's per-row check.
   v_check := case
     when v_opening is null then
-      case when v_server_check = 'failed' then 'failed' else 'none' end
+      case when v_server_check = 'failed' or cardinality(v_failed_rows) > 0 then 'failed'
+        else 'none' end
     when v_opening::bigint + v_stats.credit_total - v_stats.debit_total = v_closing::bigint
       and coalesce(v_server_check, 'ok') <> 'failed'
       and cardinality(v_failed_rows) = 0 then 'ok'
@@ -600,7 +624,9 @@ begin
     where not exists (
       select 1 from public.bank_statement_lines l
       where l.organisation_id = p_organisation_id
-        and l.organisation_bank_account_id = p_account_id and l.line_hash = g.line_hash
+        and l.organisation_bank_account_id = p_account_id
+        and (l.line_hash = g.line_hash
+               or (g.part <> 'whole' and l.part = 'whole' and l.line_hash = g.row_hash))
     )
   )
   insert into public.bank_statement_lines (

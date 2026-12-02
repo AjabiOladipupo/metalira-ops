@@ -513,7 +513,8 @@ export function parseStatementRows(
         }
         chargeKobo = charge.kobo;
       }
-      if (chargeKobo > 0n) {
+      // The amount is checked against the settlement whenever it is shown, charge or not.
+      if (chargeKobo > 0n || !isBlankAmount(cell(transactionColumn))) {
         const title = titleOf(transactionColumn);
         const read = isBlankAmount(cell(transactionColumn))
           ? ({ ok: true, kobo: 0n } as const)
@@ -632,8 +633,9 @@ export function parseStatementRows(
     ) {
       // Slice 6.4b: each row on its own, exact to the kobo. Rows sharing a time can come out of
       // order, so the rows aren't required to follow each other in the file.
-      // A split row's transaction line holds by construction; its charge line holds exactly
-      // when the row in the file does (before − settlement debit + settlement credit = after).
+      // A split row's charge line holds by construction (its balance before is the row's after
+      // + the charge); its transaction line holds exactly when the row in the file does
+      // (before − settlement debit + settlement credit = after).
       balanceFailedRows = [
         ...new Set(
           lines.filter((l) => l.balanceBeforeKobo! + signed(l) !== l.balanceKobo).map((l) => l.row),

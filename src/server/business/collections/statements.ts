@@ -253,6 +253,21 @@ function savedMap(file: StatementFile, map: StatementColumnMap): StatementColumn
   return { ...map, headers };
 }
 
+/**
+ * The map a file is read with: a bank template's own map when the import names a template that
+ * recognises the file (money review M1: a stale or edited map from the browser could otherwise
+ * skip 6.4c's charge split under the template's name), else the person's.
+ */
+function mapFor(
+  file: StatementFile,
+  map: StatementColumnMap,
+  templateId: string | null,
+): StatementColumnMap {
+  const template = templateId ? templateById(templateId) : null;
+  if (!template?.detect(file.rows)) return map;
+  return template.columnMap(file.rows) ?? map;
+}
+
 function parse(file: StatementFile, map: StatementColumnMap): ParsedStatement {
   const outcome = parseStatementRows(file.rows, map, file.numeric);
   if (!outcome.ok) throw new MutationError("invalid", outcome.message);
@@ -456,9 +471,10 @@ export async function previewStatement(
 ): Promise<StatementPreview> {
   const account = await readAccount(ctx.supabase, ctx.organisationId, data.accountId);
   const { file } = await readUpload(ctx.organisationId, data);
-  const statement = parse(file, data.columnMap);
+  const map = mapFor(file, data.columnMap, data.templateId);
+  const statement = parse(file, map);
   fileAccountLast4(file, statement, account);
-  savedMap(file, data.columnMap);
+  savedMap(file, map);
   const template = data.templateId ? templateById(data.templateId) : null;
   const warnings =
     template?.checkSummary && template.detect(file.rows)
@@ -545,12 +561,13 @@ export const importStatementSpec: MutationSpec<typeof importStatementSchema, Imp
   run: async ({ supabase, organisationId, userId, data }) => {
     const account = await readAccount(supabase, organisationId, data.accountId);
     const { path, file } = await readUpload(organisationId, data);
-    const statement = parse(file, data.columnMap);
+    const map = mapFor(file, data.columnMap, data.templateId);
+    const statement = parse(file, map);
     if (statement.lines.length > MAX_STATEMENT_LINES) {
       throw new MutationError("invalid", "A statement has at most 20,000 lines.");
     }
     const last4 = fileAccountLast4(file, statement, account);
-    const columnMap = savedMap(file, data.columnMap);
+    const columnMap = savedMap(file, map);
     const template = data.templateId ? templateById(data.templateId) : null;
     const { data: result, error } = await createAdminSupabase().rpc("record_statement_import", {
       p_organisation_id: organisationId,

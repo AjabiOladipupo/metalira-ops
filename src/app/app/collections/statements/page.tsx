@@ -204,7 +204,7 @@ function LinesTable({ lines, canEdit }: { lines: StatementLine[]; canEdit: boole
             </span>
             <span className="flex shrink-0 flex-col gap-2 sm:w-44">
               <Status tone={status.tone}>{status.label}</Status>
-              {canEdit && line.status === "new" && !charge ? (
+              {canEdit && line.status === "new" ? (
                 <details className="text-sm">
                   <summary className="cursor-pointer font-medium text-signal">Ignore</summary>
                   <div className="mt-2">

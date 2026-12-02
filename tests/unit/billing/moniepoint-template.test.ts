@@ -356,6 +356,32 @@ describe("slice 6.4c: a charge is a line of its own", () => {
     expect(new Set(hashed.map((l) => l.lineHash)).size).toBe(hashed.length);
   });
 
+  it("gives both parts of a split row the hash a 6.4b import stored the whole row under", async () => {
+    const { s, file, map } = await sample();
+    const old = parse(file.rows, file.numeric, {
+      ...map,
+      transactionAmountColumn: null,
+      chargeColumn: null,
+    });
+    const wholeHashes = new Map(
+      hashStatementLines(ACCOUNT, old.lines).map((l) => [l.row, l.lineHash] as const),
+    );
+    for (const line of hashStatementLines(ACCOUNT, s.lines)) {
+      expect(line.rowHash).toBe(wholeHashes.get(line.row));
+    }
+  });
+
+  it("refuses a row with no charge whose amount isn't its settlement amount", async () => {
+    const { file, map } = await sample();
+    const row = expected.lines.find((l) => l.part === "whole" && l.direction === "debit")!.row;
+    const rows = withCell(file.rows, row, 11, "1");
+    const numeric = file.numeric.map((r, i) =>
+      i === row - 1 ? r.map((c, j) => (j === 11 ? true : c)) : r,
+    );
+    const s = parse(rows, numeric, map);
+    expect(s.refused.map((r) => [r.row, r.column])).toEqual([[row, "L"]]);
+  });
+
   it("sends part and kind to the database for every line", async () => {
     const { s } = await sample();
     const payload = statementLinesPayload(s).filter((l) => l.bank_reference === SALARY);
