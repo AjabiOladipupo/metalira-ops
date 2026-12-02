@@ -1,0 +1,33 @@
+{
+  "attendance#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "How many people have clocked in today?",
+    "toolResults": {
+      "attendance.today_summary": {
+        "clockIns": 38,
+        "clockOuts": 12,
+        "people": 40,
+        "byFlag": {
+          "outside": 4,
+          "near": 2,
+          "late": 3,
+          "noSelfie": 1
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "attendance.today_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "38 clock-ins and 12 clock-outs today, from 40 people."
+      }
+    ]
+  }
+}

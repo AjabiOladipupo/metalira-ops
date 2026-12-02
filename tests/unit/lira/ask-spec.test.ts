@@ -10,6 +10,9 @@ import { makeAskLiraSpec, setLiraSpec } from "@/server/lira/specs";
 
 import { sourceFiles } from "../helpers/source-files";
 
+// The first test loads the whole capability registry; source scans read every file.
+vi.setConfig({ testTimeout: 60_000 });
+
 const usage = {
   inputTokens: { total: 120, noCache: 120, cacheRead: undefined, cacheWrite: undefined },
   outputTokens: { total: 30, text: 30, reasoning: undefined },
@@ -38,7 +41,15 @@ function fakeSupabase(rpc: (name: string) => RpcResult) {
     from: () => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({ data: { name: "Coastline Security" }, error: null }),
+          maybeSingle: async () => ({
+            data: {
+              name: "Coastline Security",
+              shifts_enabled: true,
+              people_enabled: true,
+              payroll_enabled: true,
+            },
+            error: null,
+          }),
         }),
       }),
     }),
