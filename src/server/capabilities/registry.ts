@@ -22,6 +22,13 @@ import {
   startStatementUploadSpec,
   statementFileSchema,
 } from "@/server/business/collections/statements";
+import { loadPayoutMatchSummary } from "@/server/business/collections/payout-matches-data";
+import {
+  PAYOUT_MATCHERS,
+  confirmPayoutMatchSpec,
+  markPaidOutsideSpec,
+  reversePayoutMatchSpec,
+} from "@/server/business/collections/payout-matches";
 import { listClients, loadClientsSummary } from "@/server/business/clients-data";
 import {
   CLIENT_READERS,
@@ -178,7 +185,12 @@ import {
   setRemindersSpec,
 } from "@/server/business/invoicing/billing-settings";
 import { loadBillingSettingsSummary } from "@/server/business/invoicing/billing-settings-data";
-import { previewAddVatVersion } from "./billing-previews";
+import {
+  previewAddVatVersion,
+  previewConfirmPayoutMatchCapability,
+  previewMarkPaidOutsideCapability,
+  previewReversePayoutMatchCapability,
+} from "./billing-previews";
 import { holidayYearSchema } from "@/server/people/leave-setup-schemas";
 import { loadBalances, loadLeaveRequests, loadLeaveSummary } from "@/server/people/leave-data";
 import {
@@ -484,6 +496,9 @@ const TAX_RECORDS_NOTE =
 
 const STATEMENT_NOTE =
   "Statement files and lines carry payers' and workers' names and account details: the owner or Finance imports and decides them on the screen; Lira reads counts only (docs/PHASE_6.md decision 29).";
+
+const PAYOUT_MATCH_NOTE =
+  "Saying which bank debit paid which payroll file, or that a worker was paid outside it, is the owner's or Finance's decision on the screen; Lira never confirms payments or moves money (docs/PHASE_6.md decision 29).";
 
 const REMITTANCE_NOTE =
   "Recording a statutory remittance is a person's step with the bank's receipt in hand; Lira never records payments or moves money (docs/LIRA.md).";
@@ -1513,6 +1528,62 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("business/collections/statement-actions", "ignoreStatementLineAction"),
     agent: false,
     agentNote: STATEMENT_NOTE,
+  },
+
+  // -------------------------------------------------------------------------
+  // Payroll payout debits (business/collections/payout-match-actions.ts, slice 6.9)
+  // -------------------------------------------------------------------------
+  {
+    name: "payout_matches.summary",
+    description:
+      "Counts salary debits matched to payroll bank files, debits not matched yet and payslips paid outside the file.",
+    kind: "read",
+    audience: "manager",
+    roles: PAYOUT_MATCHERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }) => loadPayoutMatchSummary(supabase, organisationId),
+    agent: true,
+  },
+  {
+    name: "payout_matches.confirm",
+    description:
+      "Confirms that a bank statement debit paid a payroll bank file or one worker in it, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(confirmPayoutMatchSpec),
+    changes: "many",
+    action: at("business/collections/payout-match-actions", "confirmPayoutMatchAction"),
+    preview: previewConfirmPayoutMatchCapability,
+    agent: false,
+    agentNote: PAYOUT_MATCH_NOTE,
+  },
+  {
+    name: "payout_matches.reverse",
+    description:
+      "Reverses a payroll payout match with a reason: the workers wait for the statement again.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(reversePayoutMatchSpec),
+    changes: "many",
+    action: at("business/collections/payout-match-actions", "reversePayoutMatchAction"),
+    preview: previewReversePayoutMatchCapability,
+    agent: false,
+    agentNote: PAYOUT_MATCH_NOTE,
+  },
+  {
+    name: "payout_matches.mark_paid_outside_file",
+    description:
+      "Records a payslip left out of a released run's bank file as paid by the company's own transfer, so no other file pays it.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(markPaidOutsideSpec),
+    changes: "many",
+    action: at("business/collections/payout-match-actions", "markPaidOutsideAction"),
+    preview: previewMarkPaidOutsideCapability,
+    agent: false,
+    agentNote: PAYOUT_MATCH_NOTE,
   },
 
   // -------------------------------------------------------------------------

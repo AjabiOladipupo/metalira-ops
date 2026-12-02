@@ -36,6 +36,7 @@ import {
   statementPath,
   type StatementFile,
 } from "./statement-file";
+import { autoMatchPayoutDebits } from "./payout-matches";
 import { generic } from "./statement-formats/generic";
 import { suggestFormat, templateById, type FormatSuggestion } from "./statement-formats";
 
@@ -509,6 +510,8 @@ export interface ImportedStatement {
   skipped: number;
   suspected: number;
   balanceCheck: "ok" | "failed" | "none";
+  /** Salary debits matched to their bank files by the exact rule (slice 6.9). */
+  payoutsMatched: number;
 }
 
 export const importStatementSpec: MutationSpec<typeof importStatementSchema, ImportedStatement> = {
@@ -565,8 +568,11 @@ export const importStatementSpec: MutationSpec<typeof importStatementSchema, Imp
       suspected: number;
       balance_check: "ok" | "failed" | "none";
     };
+    // Slice 6.9: exact salary debits are matched to their bank files with nobody touching them.
+    const payouts = await autoMatchPayoutDebits(organisationId, r.import_id);
     return {
       importId: r.import_id,
+      payoutsMatched: payouts.matched,
       linesRead: r.lines_read,
       inserted: r.inserted,
       skipped: r.skipped,

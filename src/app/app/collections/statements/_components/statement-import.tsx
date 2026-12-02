@@ -490,6 +490,19 @@ export function StatementImport({
           {r.skipped} already imported and skipped · {r.suspected} held as suspected duplicates
           {r.balanceCheck === "failed" ? " · the balances don't add up" : ""}
         </p>
+        {r.payoutsMatched > 0 ? (
+          <p className="m-0 text-sm" data-testid="payouts-matched">
+            {plural(r.payoutsMatched, "salary debit")} matched to{" "}
+            {r.payoutsMatched === 1 ? "its" : "their"} payroll bank{" "}
+            {r.payoutsMatched === 1 ? "file" : "files"}.{" "}
+            <Link
+              href="/app/collections/money-out"
+              className="font-semibold text-signal underline-offset-2 hover:underline"
+            >
+              See money out
+            </Link>
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href={`/app/collections/statements?import=${r.importId}`}

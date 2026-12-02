@@ -1,5 +1,13 @@
 import { formatDate } from "@/lib/dates";
 import { ACCOUNTANT_LINE, formatVatRate } from "@/lib/billing/vat";
+import {
+  previewConfirmPayoutMatch,
+  previewMarkPaidOutside,
+  previewReversePayoutMatch,
+  type confirmPayoutMatchSchema,
+  type markPaidOutsideSchema,
+  type reversePayoutMatchSchema,
+} from "@/server/business/collections/payout-matches";
 import type { VatVersionPreview } from "@/server/business/invoicing/billing-settings-data";
 import {
   previewVatVersionSpec,
@@ -41,3 +49,16 @@ export function describeVatVersion(result: VatVersionPreview): CapabilityPreview
 
 export const previewAddVatVersion: PreviewFn<typeof vatVersionSchema> = async (ctx) =>
   describeVatVersion(await previewVatVersionSpec.run(ctx));
+
+// ---------------------------------------------------------------------------
+// Payroll payout debits (slice 6.9): the debit, what it pays, the workers marked paid
+// ---------------------------------------------------------------------------
+
+export const previewConfirmPayoutMatchCapability: PreviewFn<typeof confirmPayoutMatchSchema> = (
+  ctx,
+) => previewConfirmPayoutMatch(ctx, ctx.data);
+export const previewReversePayoutMatchCapability: PreviewFn<typeof reversePayoutMatchSchema> = (
+  ctx,
+) => previewReversePayoutMatch(ctx, ctx.data);
+export const previewMarkPaidOutsideCapability: PreviewFn<typeof markPaidOutsideSchema> = (ctx) =>
+  previewMarkPaidOutside(ctx, ctx.data);
