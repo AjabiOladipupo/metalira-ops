@@ -439,7 +439,12 @@ async function InvoicePage({
             <div className="flex-[1_1_220px]">
               <div className="type-label text-fg-muted">Pay by bank transfer</div>
               <div className="mt-1 font-semibold">
-                {payTo ? `${payTo.name} ••••${payTo.last4}` : "No bank account in force"}
+                {payTo
+                  ? `${payTo.name} ••••${payTo.last4}`
+                  : (isDraft ? check?.bankKnown : invoice.lifecycle === "posted") &&
+                      !["owner", "admin", "finance"].includes(role)
+                    ? "Your company's account (shown to owners, admins and Finance)"
+                    : "No bank account in force"}
               </div>
               <div className="text-fg-muted">
                 {number

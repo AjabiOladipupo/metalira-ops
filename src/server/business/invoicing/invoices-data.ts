@@ -336,7 +336,10 @@ export interface DraftCheck {
   stale: boolean;
   nextNumber: number;
   latestIssueDate: string | null;
+  /** The account in force, masked, for owner, admin and Finance; null for others or none. */
   bank: { name: string; last4: string } | null;
+  /** Whether the company has an account in force on the issue date (every reader). */
+  bankKnown: boolean;
 }
 
 /** A draft priced again as of `issueDate`: whether it is stale, its warnings and held-out units. */
@@ -361,6 +364,7 @@ export async function checkDraft(
     nextNumber: p.nextNumber,
     latestIssueDate: p.latestIssueDate,
     bank: p.bankName && p.bankLast4 ? { name: p.bankName, last4: p.bankLast4 } : null,
+    bankKnown: p.bankKnown,
   };
 }
 

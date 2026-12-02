@@ -158,8 +158,9 @@ create table public.invoices (
     references public.contracts (organisation_id, id, client_id),
   constraint invoices_bank_account_fkey foreign key (organisation_id, organisation_bank_account_id)
     references public.organisation_bank_accounts (organisation_id, id),
-  constraint invoices_vat_rate_fkey foreign key (organisation_id, vat_rate_id)
-    references public.vat_rates (organisation_id, id),
+  -- vat_rate_id names the version in force on the issue date (post_invoice sets it from
+  -- vat_rates). No foreign key: vat_rates keeps its own truncate guard (6.0), which a reference
+  -- would pre-empt; versions are never deleted once in force.
   constraint invoices_number_key unique (organisation_id, number_value),
   constraint invoices_period check (period_from <= period_to),
   constraint invoices_totals check (
@@ -2381,8 +2382,12 @@ begin
         raise exception 'This rate card has ended and can''t be changed.' using errcode = 'MLRC1';
       end if;
       if new.effective_to is not null and new.effective_to < least(v_today - 1, v_floor - 1) then
+        if least(v_today - 1, v_floor - 1) = v_today - 1 then
+          raise exception 'A rate card in force can be closed from yesterday at the earliest.'
+            using errcode = 'MLRC1';
+        end if;
         raise exception 'A rate card in force can be closed from % at the earliest.',
-          to_char(least(v_today - 1, v_floor - 1), 'FMDD Mon YYYY') using errcode = 'MLRC1';
+          to_char(v_floor - 1, 'FMDD Mon YYYY') using errcode = 'MLRC1';
       end if;
     end if;
   end if;

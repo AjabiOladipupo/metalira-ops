@@ -74,7 +74,7 @@ export async function seedGoldenUnbilled(
         `insert into public.organisation_bank_accounts (
            organisation_id, requested_by, bank_name, account_name, bank_account_enc,
            bank_account_last4, single_approver, status, decided_at, applies_after, activated_at
-         ) values ($1, $2, 'GTBank', 'Adebayo Facility Services Ltd', '\x00'::bytea, '4410',
+         ) values ($1, $2, 'GTBank', 'Adebayo Facility Services Ltd', decode('00', 'hex'), '4410',
            true, 'active', '2026-01-01', '2026-01-01', '2026-01-01')`,
         [orgId, options.forPosting.ownerId],
       );

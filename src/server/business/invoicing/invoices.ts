@@ -458,10 +458,9 @@ export const createDraftsSpec: MutationSpec<typeof createDraftsSchema, { invoice
 // ---------------------------------------------------------------------------
 
 /** The draft's inputs hash as the screen showed it (the confirm press changes that draft only). */
-const expectedSha = z
-  .string()
-  .regex(/^[0-9a-f]{64}$/, "Reload the page and try again.")
-  .optional();
+const requiredSha = z.string().regex(/^[0-9a-f]{64}$/, "Reload the page and try again.");
+/** Optional only on "Refresh draft", which Lira may offer (it re-prices whatever is there). */
+const expectedSha = requiredSha.optional();
 
 export const invoiceIdSchema = z.object({ invoiceId: uuid, expectedSha });
 
@@ -531,7 +530,7 @@ const ticked = z
 export const addManualLineSchema = z
   .object({
     invoiceId: uuid,
-    expectedSha,
+    expectedSha: requiredSha,
     description: plainReason(1, 300, "Describe the line in plain text, up to 300 characters."),
     quantity: z
       .string()
@@ -675,7 +674,7 @@ export const addManualLineSpec: MutationSpec<typeof addManualLineSchema, { invoi
 
 export const removeManualLineSchema = z.object({
   invoiceId: uuid,
-  expectedSha,
+  expectedSha: requiredSha,
   /** The manual line's place among the draft's manual lines, from 1. */
   manualIndex: z.coerce.number().int().min(1).max(50),
 });
@@ -739,7 +738,7 @@ export const removeManualLineSpec: MutationSpec<
 
 export const discardDraftSchema = z.object({
   invoiceId: uuid,
-  expectedSha,
+  expectedSha: requiredSha,
   reason: plainReason(3, 500, "Say why, in plain text of 3 to 500 characters."),
 });
 
@@ -776,7 +775,7 @@ export const discardDraftSpec: MutationSpec<typeof discardDraftSchema, { invoice
 
 export const postInvoiceSchema = z.object({
   invoiceId: uuid,
-  expectedSha,
+  expectedSha: requiredSha,
   issueDate: isoDate("Choose the issue date."),
 });
 

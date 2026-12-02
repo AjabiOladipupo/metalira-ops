@@ -659,12 +659,6 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
-    },{
-      foreignKeyName: "invoices_vat_rate_fkey"
-      columns: ["organisation_id","vat_rate_id"]
-isOneToOne: false
-      referencedRelation: "vat_rates"
-      referencedColumns: ["organisation_id","id"]
     }
                   ]
                 },"leave_decisions": {

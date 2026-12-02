@@ -81,6 +81,15 @@ async function invoiceOf(contractId: string, lifecycle = "draft") {
   return rows[0];
 }
 
+/** The draft's inputs hash as a screen would show it (every draft and post form sends it). */
+async function shaOf(invoiceId: string): Promise<string> {
+  const { rows } = await db.query<{ sha: string }>(
+    "select inputs_sha256 as sha from public.invoices where id = $1",
+    [invoiceId],
+  );
+  return rows[0]!.sha;
+}
+
 async function refusedCode(run: () => Promise<unknown>): Promise<string | undefined> {
   try {
     await run();
@@ -143,6 +152,7 @@ describe("the accept line", () => {
       await refusedCode(() =>
         runMutation(ctxOf(ops, "ops_manager"), postInvoiceSpec, {
           invoiceId: coastline.id,
+          expectedSha: await shaOf(coastline.id),
           issueDate: today,
         }),
       ),
@@ -150,6 +160,7 @@ describe("the accept line", () => {
 
     const posted = await runMutation(ctxOf(finance, "finance"), postInvoiceSpec, {
       invoiceId: coastline.id,
+      expectedSha: await shaOf(coastline.id),
       issueDate: today,
     });
     expect(posted.number).toBe("INV-0412");
@@ -227,9 +238,9 @@ describe("roles and grants", () => {
     expect(forged.error?.code).toBe("42501");
     for (const table of ["invoices", "invoice_lines", "invoice_line_sources"]) {
       const { rows } = await db.query<{ ok: boolean }>(
-        `select has_table_privilege('authenticated', 'public.${table}', 'insert')
-           or has_table_privilege('authenticated', 'public.${table}', 'update')
-           or has_table_privilege('service_role', 'public.${table}', 'delete') as ok`,
+        `select bool_or(has_table_privilege(r, 'public.${table}', p)) as ok
+         from unnest(array['authenticated', 'service_role']) r,
+           unnest(array['insert', 'update', 'delete', 'truncate']) p`,
       );
       expect(rows[0]!.ok, table).toBe(false);
     }
@@ -311,6 +322,7 @@ describe("stale drafts, refresh and discard", () => {
     const stale = await refusedCode(() =>
       runMutation(ctxOf(finance, "finance"), postInvoiceSpec, {
         invoiceId: marina.id,
+        expectedSha: await shaOf(marina.id),
         issueDate: today,
       }),
     );
@@ -318,6 +330,7 @@ describe("stale drafts, refresh and discard", () => {
     await runMutation(ctxOf(ops, "ops_manager"), refreshDraftSpec, { invoiceId: marina.id });
     await runMutation(ctxOf(ops, "ops_manager"), addManualLineSpec, {
       invoiceId: marina.id,
+      expectedSha: await shaOf(marina.id),
       description: "Window cleaning, floor 12",
       quantity: "3",
       unitRate: "3,333.33",
@@ -345,6 +358,7 @@ describe("stale drafts, refresh and discard", () => {
     const refused = await refusedCode(() =>
       runMutation(ctxOf(finance, "finance"), postInvoiceSpec, {
         invoiceId: marina.id,
+        expectedSha: await shaOf(marina.id),
         issueDate: today,
       }),
     );
@@ -356,12 +370,14 @@ describe("stale drafts, refresh and discard", () => {
     const early = await refusedCode(() =>
       runMutation(ctxOf(finance, "finance"), postInvoiceSpec, {
         invoiceId: marina.id,
+        expectedSha: await shaOf(marina.id),
         issueDate: addDays(today, -1),
       }),
     );
     expect(early).toMatch(/^invalid/);
     const posted = await runMutation(ctxOf(owner, "owner"), postInvoiceSpec, {
       invoiceId: marina.id,
+      expectedSha: await shaOf(marina.id),
       issueDate: today,
     });
     expect(posted.number).toBe("INV-0413");
@@ -373,10 +389,12 @@ describe("stale drafts, refresh and discard", () => {
     const results = await Promise.allSettled([
       runMutation(ctxOf(finance, "finance"), postInvoiceSpec, {
         invoiceId: greenfield.id,
+        expectedSha: await shaOf(greenfield.id),
         issueDate: today,
       }),
       runMutation(ctxOf(owner, "owner"), postInvoiceSpec, {
         invoiceId: greenfield.id,
+        expectedSha: await shaOf(greenfield.id),
         issueDate: today,
       }),
     ]);
@@ -423,11 +441,16 @@ describe("stale drafts, refresh and discard", () => {
     const id = drafted.invoiceIds[0]!;
     expect(
       await refusedCode(() =>
-        runMutation(ctxOf(hr, "hr"), discardDraftSpec, { invoiceId: id, reason: "Not needed" }),
+        runMutation(ctxOf(hr, "hr"), discardDraftSpec, {
+          invoiceId: id,
+          expectedSha: await shaOf(id),
+          reason: "Not needed",
+        }),
       ),
     ).toMatch(/^forbidden/);
     await runMutation(ctxOf(ops, "ops_manager"), discardDraftSpec, {
       invoiceId: id,
+      expectedSha: await shaOf(id),
       reason: "Client wants one invoice for Nov and Dec",
     });
     const { rows } = await db.query(
@@ -506,7 +529,16 @@ describe("review follow-ups", () => {
       p_issue_date: today,
       p_inputs_sha256: "0".repeat(64),
     });
-    expect(own.error).not.toBeNull();
+    expect(own.error?.code).toBe("42501");
+    // The database checks the actor's role too: an ops manager can't post.
+    const opsActor = await admin.rpc("post_invoice", {
+      p_organisation_id: owner.orgId,
+      p_actor: ops.id,
+      p_invoice_id: (await invoiceOf(seed.coastline.contractId, "posted"))!.id,
+      p_issue_date: today,
+      p_inputs_sha256: "0".repeat(64),
+    });
+    expect(opsActor.error?.code).toBe("42501");
   });
 
   it("drafts a fixed-monthly contract with a services and a management-fee month line", async () => {
