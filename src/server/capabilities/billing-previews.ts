@@ -8,6 +8,18 @@ import {
   type markPaidOutsideSchema,
   type reversePayoutMatchSchema,
 } from "@/server/business/collections/payout-matches";
+import {
+  previewAllocatePayment,
+  previewApplyCredit,
+  previewConfirmPayment,
+  previewKeepAsCredit,
+  previewReverseAllocation,
+  type allocatePaymentSchema,
+  type applyCreditSchema,
+  type confirmPaymentSchema,
+  type keepAsCreditSchema,
+  type reverseAllocationSchema,
+} from "@/server/business/collections/payments";
 import type { VatVersionPreview } from "@/server/business/invoicing/billing-settings-data";
 import {
   previewVatVersionSpec,
@@ -62,3 +74,19 @@ export const previewReversePayoutMatchCapability: PreviewFn<typeof reversePayout
 ) => previewReversePayoutMatch(ctx, ctx.data);
 export const previewMarkPaidOutsideCapability: PreviewFn<typeof markPaidOutsideSchema> = (ctx) =>
   previewMarkPaidOutside(ctx, ctx.data);
+
+// ---------------------------------------------------------------------------
+// Matching and payments (slice 6.5): the invoice balances before and after
+// ---------------------------------------------------------------------------
+
+export const previewConfirmPaymentCapability: PreviewFn<typeof confirmPaymentSchema> = (ctx) =>
+  previewConfirmPayment(ctx, ctx.data);
+export const previewKeepAsCreditCapability: PreviewFn<typeof keepAsCreditSchema> = (ctx) =>
+  previewKeepAsCredit(ctx, ctx.data);
+export const previewAllocatePaymentCapability: PreviewFn<typeof allocatePaymentSchema> = (ctx) =>
+  previewAllocatePayment(ctx, ctx.data);
+export const previewReverseAllocationCapability: PreviewFn<typeof reverseAllocationSchema> = (
+  ctx,
+) => previewReverseAllocation(ctx, ctx.data);
+export const previewApplyCreditCapability: PreviewFn<typeof applyCreditSchema> = (ctx) =>
+  previewApplyCredit(ctx, ctx.data);

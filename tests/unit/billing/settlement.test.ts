@@ -35,7 +35,10 @@ describe("settle", () => {
   });
 
   it("accepting INV-0414 with ₦7,920 WHT leaves it Paid with no variance", () => {
-    const s = settle({ ...INV_0414, paidKobo: 41_778_000n, whtRecordedKobo: 792_000n }, "2026-12-02");
+    const s = settle(
+      { ...INV_0414, paidKobo: 41_778_000n, whtRecordedKobo: 792_000n },
+      "2026-12-02",
+    );
     expect(s).toMatchObject({
       outstandingKobo: 0n,
       status: "paid",
@@ -104,7 +107,13 @@ describe("settle", () => {
       const wht = (total * BigInt(i % 3)) / 100n;
       const vat = paid + wht < total ? (total - paid - wht) / BigInt(2 + (i % 5)) : 0n;
       const s = settle(
-        { ...INV_0414, totalKobo: total, paidKobo: paid, whtRecordedKobo: wht, vatWithheldKobo: vat },
+        {
+          ...INV_0414,
+          totalKobo: total,
+          paidKobo: paid,
+          whtRecordedKobo: wht,
+          vatWithheldKobo: vat,
+        },
         "2026-12-02",
       );
       expect(s.outstandingKobo + paid + wht + vat).toBe(total);

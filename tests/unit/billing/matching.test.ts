@@ -29,7 +29,9 @@ interface ExpectedLine {
 
 const expected = JSON.parse(readFileSync(FIXTURE, "utf8")) as { lines: ExpectedLine[] };
 
-function invoice(over: Partial<OpenInvoice> & Pick<OpenInvoice, "id" | "numberValue">): OpenInvoice {
+function invoice(
+  over: Partial<OpenInvoice> & Pick<OpenInvoice, "id" | "numberValue">,
+): OpenInvoice {
   return {
     clientId: `client-${over.numberValue}`,
     clientName: "Client",
