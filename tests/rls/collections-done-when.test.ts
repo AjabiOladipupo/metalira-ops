@@ -24,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   allocatePaymentSpec,
   confirmPaymentSpec,
+  keepAsCreditSpec,
   matchStatementCredits,
   reverseAllocationSpec,
 } from "@/server/business/collections/payments";
@@ -32,6 +33,7 @@ import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/i
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
+import { statementCsv } from "./helpers/payout-matches";
 import { fixtureBytes, recordImport } from "./helpers/statements";
 import { seedGoldenUnbilled, type GoldenUnbilled } from "./helpers/unbilled";
 import {
@@ -56,6 +58,7 @@ let ops: TestUser;
 let hr: TestUser;
 let seed: GoldenUnbilled;
 let importId: string;
+let accountId: string;
 const inv: Record<"412" | "413" | "414", string> = { "412": "", "413": "", "414": "" };
 
 async function addMember(user: TestUser, role: Role) {
@@ -84,13 +87,21 @@ async function refusedCode(run: () => Promise<unknown>): Promise<string | undefi
   }
 }
 
-async function lineByNarration(narration: string) {
+async function lineByNarration(narration: string, importOf = importId) {
   const { rows } = await db.query<{ id: string; status: string }>(
     `select id::text, status from public.bank_statement_lines
      where organisation_id = $1 and import_id = $2 and narration = $3 order by position limit 1`,
-    [owner.orgId, importId, narration],
+    [owner.orgId, importOf, narration],
   );
   return rows[0]!;
+}
+
+/** Imports CSV bytes for the company and runs the server's matching step. */
+async function importAndMatch(bytes: Buffer): Promise<string> {
+  const made = await recordImport(admin, owner.orgId, accountId, finance.id, bytes);
+  if (made.error) throw new Error(`import: ${made.error.message}`);
+  await matchStatementCredits(finance.client, owner.orgId, made.importId);
+  return made.importId;
 }
 
 async function latestLevel(lineId: string) {
@@ -179,11 +190,12 @@ beforeAll(async () => {
      where organisation_id = $1 and status = 'active' limit 1`,
     [owner.orgId],
   );
+  accountId = acct[0]!.id;
   // Finance imports the October statement; the server's step runs with nobody touching it.
   const made = await recordImport(
     admin,
     owner.orgId,
-    acct[0]!.id,
+    accountId,
     finance.id,
     fixtureBytes("generic-october-2026.csv"),
   );
@@ -272,13 +284,11 @@ describe("Phase 6 done when", () => {
     // The server never sends the same receipt twice.
     const { issueReceiptDocuments } = await import("@/server/business/collections/receipts");
     await issueReceiptDocuments(owner.orgId, [(await receipts())[0]!.payment_id]);
-    if (sends[0]!.status === "sent") {
-      const { rows: again } = await db.query(
-        `select count(*)::int as n from public.invoice_sends where receipt_id = $1`,
-        [id],
-      );
-      expect(again[0]!.n).toBe(1);
-    }
+    const { rows: again } = await db.query(
+      `select count(*)::int as n from public.invoice_sends where receipt_id = $1`,
+      [id],
+    );
+    expect(again[0]!.n).toBe(1);
   });
 
   it("leaves the net-of-WHT and part payments waiting in Suggested", async () => {
@@ -386,6 +396,87 @@ describe("receipts for people's decisions", () => {
     // Numbers have no gaps, the refused confirmation's included.
     expect(all.map((x) => x.number)).toEqual(["RCT-0001", "RCT-0002", "RCT-0003", "RCT-0004"]);
   });
+
+  it("reversing part of a payment issues a replacement for what still stands", async () => {
+    const imp = await importAndMatch(
+      statementCsv([{ narration: "MARINA TOWERS BAL INV0413", creditKobo: 30_000_000n }]),
+    );
+    const line = await lineByNarration("MARINA TOWERS BAL INV0413", imp);
+    const paid = await runMutation(ctxOf(finance, "finance"), confirmPaymentSpec, {
+      lineId: line.id,
+      invoice1: inv["413"],
+      amount1: "249,350",
+      creditKept: "50,650",
+    });
+    const r5 = (await receipts()).find((x) => x.number === "RCT-0005")!;
+    expect(r5.payment_id).toBe(paid.paymentId);
+    const { rows: alloc } = await db.query<{ id: string }>(
+      `select id::text from public.payment_allocations where payment_id = $1 and entry = 'allocation'`,
+      [paid.paymentId],
+    );
+    await runMutation(ctxOf(finance, "finance"), reverseAllocationSpec, {
+      allocationId: alloc[0]!.id,
+      reason: "Paid twice by mistake",
+    });
+    const all = await receipts();
+    expect(all.find((x) => x.number === "RCT-0005")!.cancelled).toBe(true);
+    const r6 = all.find((x) => x.number === "RCT-0006")!;
+    expect(r6).toMatchObject({ replaces_receipt_id: r5.id, cancelled: false });
+    expect(await linesOf(r6.id)).toEqual([]);
+    const { rows } = await db.query(
+      `select allocated_kobo::text as allocated, credit_kept_kobo::text as credit
+       from public.receipts where id = $1`,
+      [r6.id],
+    );
+    expect(rows[0]).toEqual({ allocated: "0", credit: "5065000" });
+  });
+
+  it("a confirmation rolled back after numbering gives the number back", async () => {
+    const imp = await importAndMatch(
+      statementCsv([{ narration: "TRANSFER 5555 MARINA", creditKobo: 1_000_000n }]),
+    );
+    const line = await lineByNarration("TRANSFER 5555 MARINA", imp);
+    await db.query("begin");
+    await db.query(
+      `select private.apply_payment($1, $2, $3, '[]'::jsonb, '1000000', $4, 'Rolled back')`,
+      [owner.orgId, line.id, seed.marina.clientId, finance.id],
+    );
+    const { rows: inside } = await db.query<{ number: string }>(
+      `select number from public.receipts where organisation_id = $1 order by number_value desc limit 1`,
+      [owner.orgId],
+    );
+    expect(inside[0]!.number).toBe("RCT-0007");
+    await db.query("rollback");
+
+    // Keep as credit: the same number again; a receipt that pays no invoice isn't emailed.
+    const kept = await runMutation(ctxOf(finance, "finance"), keepAsCreditSpec, {
+      lineId: line.id,
+      clientId: seed.marina.clientId,
+      reason: "Advance for November",
+    });
+    const r7 = (await receipts()).find((x) => x.number === "RCT-0007")!;
+    expect(r7.payment_id).toBe(kept.paymentId);
+    expect(await linesOf(r7.id)).toEqual([]);
+    const { rows: sends } = await db.query(
+      `select count(*)::int as n from public.invoice_sends where receipt_id = $1`,
+      [r7.id],
+    );
+    expect(sends[0]!.n).toBe(0);
+    const { rows: docs } = await db.query(
+      `select count(*)::int as n from public.receipt_documents where receipt_id = $1`,
+      [r7.id],
+    );
+    expect(docs[0]!.n).toBe(1);
+    expect((await receipts()).map((x) => x.number)).toEqual([
+      "RCT-0001",
+      "RCT-0002",
+      "RCT-0003",
+      "RCT-0004",
+      "RCT-0005",
+      "RCT-0006",
+      "RCT-0007",
+    ]);
+  });
 });
 
 describe("kept as written", () => {
@@ -475,9 +566,9 @@ describe("kept as written", () => {
 describe("who reads receipts", () => {
   it("owner, admin and Finance read them; others read none", async () => {
     for (const [user, n] of [
-      [owner, 4],
-      [adminUser, 4],
-      [finance, 4],
+      [owner, 7],
+      [adminUser, 7],
+      [finance, 7],
       [ops, 0],
       [hr, 0],
     ] as const) {

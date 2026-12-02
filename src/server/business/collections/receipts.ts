@@ -335,7 +335,7 @@ export type ReceiptSendOutcome =
   | { status: "refused_cap"; sendId: string }
   | {
       status: "skipped";
-      reason: "off" | "already" | "cancelled" | "no_invoice" | "no_contact";
+      reason: "off" | "already" | "cancelled" | "no_invoice" | "no_contact" | "sending";
     };
 
 const claimResult = z.union([
@@ -430,6 +430,7 @@ export async function sendReceipt(
   if (claimError) {
     if (claimError.code === "MLRT3") return { status: "skipped", reason: "cancelled" };
     if (claimError.code === "MLRT4") return { status: "skipped", reason: "no_invoice" };
+    if (claimError.code === "MLRT6") return { status: "skipped", reason: "sending" };
     throw new Error(`Could not claim the receipt email (${claimError.code})`);
   }
   const claim = claimResult.parse(claimed);
@@ -487,18 +488,24 @@ function logFailure(event: string, error: unknown) {
   );
 }
 
-/** Makes the PDF and, when the company emails receipts, sends it. Never throws. */
-async function deliverReceipt(organisationId: string, receiptId: string): Promise<void> {
+/**
+ * Makes the PDF and, when the company emails receipts, sends it. Never throws. True when a PDF
+ * was made or an email went out.
+ */
+async function deliverReceipt(organisationId: string, receiptId: string): Promise<boolean> {
+  let made: boolean;
   try {
-    await makeReceiptDocument(organisationId, receiptId);
+    made = (await makeReceiptDocument(organisationId, receiptId)).made;
   } catch (error) {
     logFailure("receipt.pdf_failed:", error);
-    return;
+    return false;
   }
   try {
-    await sendReceipt(organisationId, receiptId, null);
+    const sent = await sendReceipt(organisationId, receiptId, null);
+    return made || sent.status === "sent";
   } catch (error) {
     logFailure("receipt.send_failed:", error);
+    return made;
   }
 }
 
@@ -539,39 +546,48 @@ export async function issueReceiptDocuments(
 }
 
 /**
- * The daily job's step: recent standing receipts without a PDF, or (with emailing on) without a
- * sent email, are made and sent. A send over yesterday's cap goes today. Returns what it did.
+ * The daily job's step: recent standing receipts without a PDF, or (with emailing on, paying an
+ * invoice) without an email that went or was recorded as email being off, are made and sent. A
+ * send over yesterday's cap goes today. Reads newest first, page by page, so receipts already done
+ * never crowd out the ones that still need it (money review M4).
  */
 export async function retryReceipts(
   now: Date = new Date(),
 ): Promise<{ checked: number; delivered: number }> {
   const admin = createAdminSupabase({ channel: "system" });
   const since = new Date(now.getTime() - RECEIPT_RETRY_DAYS * 86_400_000).toISOString();
-  const { data, error } = await admin
-    .from("receipts")
-    .select(
-      "id, organisation_id, receipt_cancellations(id), receipt_documents(id), invoice_sends(status), organisations(auto_email_receipts)",
-    )
-    .gte("issued_at", since)
-    .order("issued_at", { ascending: true })
-    .limit(500);
-  if (error) throw new Error(`Could not read the receipts (${error.code})`);
+  const PAGE = 500;
+  const MAX_PAGES = 20;
+  let checked = 0;
   let delivered = 0;
-  const rows = data ?? [];
-  for (const r of rows) {
-    const cancelled = ((r.receipt_cancellations as unknown[] | null) ?? []).length > 0;
-    if (cancelled) continue;
-    const hasPdf = ((r.receipt_documents as unknown[] | null) ?? []).length > 0;
-    const sent = ((r.invoice_sends as { status: string }[] | null) ?? []).some(
-      (s) => s.status === "sent",
-    );
-    const emails =
-      (r.organisations as { auto_email_receipts: boolean } | null)?.auto_email_receipts ?? false;
-    if (hasPdf && (sent || !emails)) continue;
-    await deliverReceipt(r.organisation_id, r.id);
-    delivered += 1;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const { data, error } = await admin
+      .from("receipts")
+      .select(
+        "id, organisation_id, receipt_cancellations(id), receipt_documents(id), receipt_lines(id), invoice_sends(status, created_at), organisations(auto_email_receipts)",
+      )
+      .gte("issued_at", since)
+      .order("issued_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(page * PAGE, page * PAGE + PAGE - 1);
+    if (error) throw new Error(`Could not read the receipts (${error.code})`);
+    const rows = data ?? [];
+    checked += rows.length;
+    for (const r of rows) {
+      if (((r.receipt_cancellations as unknown[] | null) ?? []).length > 0) continue;
+      const hasPdf = ((r.receipt_documents as unknown[] | null) ?? []).length > 0;
+      const paysInvoice = ((r.receipt_lines as unknown[] | null) ?? []).length > 0;
+      const emails =
+        (r.organisations as { auto_email_receipts: boolean } | null)?.auto_email_receipts ?? false;
+      const done = ((r.invoice_sends as { status: string }[] | null) ?? []).some((x) =>
+        ["sent", "not_configured", "pending"].includes(x.status),
+      );
+      if (hasPdf && (!emails || !paysInvoice || done)) continue;
+      if (await deliverReceipt(r.organisation_id, r.id)) delivered += 1;
+    }
+    if (rows.length < PAGE) break;
   }
-  return { checked: rows.length, delivered };
+  return { checked, delivered };
 }
 
 // ---------------------------------------------------------------------------
@@ -687,11 +703,13 @@ export const sendReceiptSpec: MutationSpec<typeof receiptSchema, SendReceiptResu
       default:
         throw new MutationError(
           "invalid",
-          outcome.reason === "cancelled"
-            ? `${plan.number} was cancelled, so it isn't sent again.`
-            : outcome.reason === "no_contact"
-              ? "Add a billing contact with an email address for this client first."
-              : `${plan.number} pays no invoice, so it isn't emailed. Download it instead.`,
+          outcome.reason === "sending"
+            ? `${plan.number} is being sent now. Try again in a few minutes.`
+            : outcome.reason === "cancelled"
+              ? `${plan.number} was cancelled, so it isn't sent again.`
+              : outcome.reason === "no_contact"
+                ? "Add a billing contact with an email address for this client first."
+                : `${plan.number} pays no invoice, so it isn't emailed. Download it instead.`,
         );
     }
   },
@@ -741,6 +759,10 @@ export const downloadReceiptPdfSpec: MutationSpec<typeof receiptSchema, ReceiptL
       throw new Error(`Could not open the receipt PDF (${error.code})`);
     }
     const doc = openSchema.parse(opened);
+    // Sign only this company's object for this receipt (security review L1).
+    if (doc.storage_path !== receiptObjectPath(organisationId, row.id)) {
+      return { ok: false, reason: "not_found" };
+    }
     const { data: signed, error: signError } = await createAdminSupabase()
       .storage.from(INVOICES_BUCKET)
       .createSignedUrl(doc.storage_path, INVOICE_URL_SECONDS, {

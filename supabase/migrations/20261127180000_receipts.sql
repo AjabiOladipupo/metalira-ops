@@ -16,7 +16,8 @@
 --    what the invoice still owed right after ("Part payment of INV-0413; ₦249,350 still due").
 --    Insert-only.
 -- 3. receipt_cancellations: a reversed allocation (reverse_allocation) cancels the payment's
---    standing receipt with the reversal's reason and actor; allocating the payment again
+--    standing receipt with the reversal's reason and actor (and, when the payment still pays
+--    something, issues a replacement for what stands); allocating the payment again
 --    (allocate_payment) cancels any standing receipt and issues a new one that names the receipt
 --    it replaces (receipts.replaces_receipt_id, unique: the doc's "replaced_by" lives on the new
 --    receipt, so every row stays insert-only). A cancelled receipt is never edited or deleted; its
@@ -41,7 +42,7 @@
 -- Refusals (SQLSTATE), mapped in src/server/business/collections/receipts.ts:
 --   MLRT1 receipts are kept as written           MLRT2 a document that doesn't match its receipt
 --   MLRT3 the receipt is cancelled                MLRT4 the receipt pays no invoice to email
---   MLRT5 the PDF isn't made yet
+--   MLRT5 the PDF isn't made yet                 MLRT6 the receipt is being sent right now
 --   42501 the wrong role or caller; P0002 not found; 22023 an invalid input
 
 -- ---------------------------------------------------------------------------
@@ -777,8 +778,9 @@ end;
 $$;
 
 -- 6.5's reverse_allocation, unchanged except that reversing a payment's allocation cancels the
--- payment's standing receipt with the reversal's reason (decision 17); the next allocation of the
--- money issues a new one. Credit applied (no payment) has no receipt.
+-- payment's standing receipt with the reversal's reason (decision 17) and, when the payment still
+-- pays something, issues a replacement for what stands; allocating the freed money again issues
+-- the next one. Credit applied (no payment) has no receipt.
 create or replace function private.reverse_allocation(
   p_organisation_id uuid,
   p_allocation_id uuid,
@@ -795,6 +797,7 @@ declare
   v_reason text := private.payment_reason(p_reason, true);
   v_orig public.payment_allocations%rowtype;
   v_id uuid := gen_random_uuid();
+  v_cancelled uuid;
 begin
   if p_allocation_id is null then
     raise exception 'Choose the allocation to reverse.' using errcode = '22023';
@@ -847,11 +850,28 @@ begin
     v_reason
   );
 
-  -- Slice 6.6: the payment's receipt no longer says what it paid.
+  -- Slice 6.6: the payment's receipt no longer says what it paid. When the payment still pays
+  -- other invoices or kept credit, a new receipt that replaces it says what still stands (money
+  -- review M1); the money the reversal freed gets its receipt when it is allocated again.
   if v_orig.source = 'payment' then
-    perform private.cancel_payment_receipt(
+    v_cancelled := private.cancel_payment_receipt(
       p_organisation_id, v_orig.payment_id, v_uid, v_reason, v_id
     );
+    if v_cancelled is not null and (
+      exists (
+        select 1 from public.payment_allocations pa
+        where pa.organisation_id = p_organisation_id and pa.payment_id = v_orig.payment_id
+        group by pa.invoice_id
+        having sum(pa.amount_kobo) > 0
+      )
+      or exists (
+        select 1 from public.client_credit_entries ce
+        where ce.organisation_id = p_organisation_id and ce.payment_id = v_orig.payment_id
+          and ce.kind = 'overpayment'
+      )
+    ) then
+      perform private.issue_receipt(p_organisation_id, v_orig.payment_id, v_uid, v_cancelled);
+    end if;
   end if;
   return v_id;
 end;
@@ -1081,11 +1101,21 @@ begin
     if exists (
       select 1 from public.invoice_sends s
       where s.organisation_id = p_organisation_id and s.receipt_id = p_receipt_id
-        and (s.status = 'sent'
+        -- not_configured: email was off when it went; switching email on later never sends
+        -- old receipts in a burst (money review M3).
+        and (s.status in ('sent', 'not_configured')
           or (s.status = 'pending' and s.created_at > now() - interval '15 minutes'))
     ) then
       return jsonb_build_object('status', 'skipped', 'reason', 'already');
     end if;
+  elsif exists (
+    select 1 from public.invoice_sends s
+    where s.organisation_id = p_organisation_id and s.receipt_id = p_receipt_id
+      and s.status = 'pending' and s.created_at > now() - interval '15 minutes'
+  ) then
+    -- A person's "Send again" waits for a send still going (money review L5).
+    raise exception 'That receipt is being sent now. Try again in a few minutes.'
+      using errcode = 'MLRT6';
   end if;
   perform set_config('metalira.receipt_send', p_receipt_id::text, true);
   v_result := private.claim_billing_email(
