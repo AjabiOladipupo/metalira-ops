@@ -10,3 +10,4 @@ supabase/.temp/
 *.md
 src/types/db.ts
 public/sw.js
+marketing/
