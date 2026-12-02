@@ -108,7 +108,8 @@ export function contactsLabel(count: number, role: "billing" | "ops"): string {
 
 const contactRow = z.object({ id: z.uuid(), email: z.string(), role: z.string() });
 
-async function loadRecipients(
+/** Active billing contacts (up to 10), else ops contacts; the invoice email as copy and reply-to. */
+export async function loadRecipients(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   clientId: string,
 ): Promise<SendRecipients> {
