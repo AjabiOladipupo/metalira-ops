@@ -93,7 +93,9 @@ test("the October statement pays INV-0412 by itself; INV-0414 is accepted with �
 
   // Accept INV-0414: ₦417,780 cash and ₦7,920 WHT settle ₦425,700.
   await greenfield.getByRole("button", { name: "Accept match" }).click();
-  await expect(greenfield.getByTestId("accepted")).toHaveText("Payment recorded.", NAV);
+  // The page refreshes: the credit leaves Suggested for Matched.
+  await expect(page.getByTestId("tab-suggested")).toHaveText("Suggested · 1", NAV);
+  await expect(page.getByTestId("tab-matched")).toHaveText("Matched · 2");
 
   await page.goto("/app/collections?tab=matched");
   const matched = page.getByTestId("matched-payment");
