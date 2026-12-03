@@ -153,6 +153,48 @@ describe("mixed-sector fixture companies (L2.1)", () => {
   });
 });
 
+describe("composite reads (L2.3)", () => {
+  it("answers decisions 7, 8, 9, 10, 20, 22, 27 and 40 from fixture rows with recordings", () => {
+    const rows = cases.filter((c) => c.file === "composite.md");
+    const named = new Set(rows.filter((c) => c.kind === "answer").map((c) => c.capability));
+    for (const read of [
+      "lira.brief",
+      "lira.approvals_waiting",
+      "billing.cash_pipeline",
+      "billing.readiness",
+      "invoices.readiness",
+      "collections.call_list",
+      "coverage.vs_contract",
+    ]) {
+      expect(named.has(read), read).toBe(true);
+    }
+    // Refusals for a role that can't see a part, and for contact details.
+    expect(rows.filter((c) => c.kind === "decline").length).toBeGreaterThanOrEqual(4);
+    for (const row of rows) expect(recordings.get(row.id), row.id).toBeDefined();
+  });
+
+  it("never gives the model a contact detail or an account number from a composite read", () => {
+    const CONTACT = /(^|_)(email|phone|address|account_?number|last4|bvn|nin)$/i;
+    for (const [id, rec] of recordings) {
+      if (!id.startsWith("composite#")) continue;
+      for (const result of Object.values(rec.toolResults ?? {})) {
+        const found: string[] = [];
+        const walk = (v: unknown): void => {
+          if (Array.isArray(v)) v.forEach(walk);
+          else if (v && typeof v === "object") {
+            for (const [k, x] of Object.entries(v)) {
+              if (CONTACT.test(k)) found.push(k);
+              walk(x);
+            }
+          }
+        };
+        walk(result);
+        expect(found, id).toEqual([]);
+      }
+    }
+  });
+});
+
 describe("recorded conversations", () => {
   it("has recordings only for rows that exist, asked by the same role", () => {
     const byId = new Map(cases.map((c) => [c.id, c]));

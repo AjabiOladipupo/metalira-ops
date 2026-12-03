@@ -1,0 +1,135 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { listRuns } from "@/server/payroll/run-data";
+import type { Database } from "@/types/db";
+
+/**
+ * The few counts Lira's composite reads need that no existing read gives (L2.3), each with the
+ * person's own client under RLS. Counts and yes/no only: never a name, a number or an account.
+ */
+
+type Client = SupabaseClient<Database>;
+
+/** Two-person requests a second person decides (docs/LIRA.md decision 8). */
+export type PendingRequestKind = "bank_detail_change" | "company_bank" | "staff_id" | "owner_change";
+
+export class LiraCountError extends Error {
+  override name = "LiraCountError";
+}
+
+function count(result: { count: number | null; error: { code: string } | null }): number {
+  if (result.error) throw new LiraCountError(`Could not count (${result.error.code})`);
+  return result.count ?? 0;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A PostgREST `in` list of ids, or null when there are none to leave out. */
+export function notInFilter(ids: readonly string[]): string | null {
+  const safe = ids.filter((id) => UUID.test(id));
+  return safe.length > 0 ? `(${safe.join(",")})` : null;
+}
+
+/** The person's own worker records here, read as bank-changes.ts loadBankChangeViewer does. */
+async function ownWorkerIds(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("memberships")
+    .select("worker_id")
+    .eq("organisation_id", organisationId)
+    .eq("user_id", userId);
+  if (error) throw new LiraCountError(`Could not read your own records (${error.code})`);
+  return (data ?? []).flatMap((m) => (m.worker_id ? [m.worker_id] : []));
+}
+
+/**
+ * Requests of one kind still waiting for a second person that this person didn't raise (nobody
+ * decides their own). RLS limits the rows to the roles that may see them.
+ */
+export async function countPendingRequests(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+  kind: PendingRequestKind,
+): Promise<number> {
+  const opts = { count: "exact" as const, head: true };
+  switch (kind) {
+    case "bank_detail_change": {
+      // Nobody decides a change to their own bank details either (bank-changes.ts
+      // loadBankChangeViewer), so leave out the person's own worker records.
+      const own = await ownWorkerIds(supabase, organisationId, userId);
+      const query = supabase
+        .from("bank_detail_changes")
+        .select("id", opts)
+        .eq("organisation_id", organisationId)
+        .eq("status", "pending")
+        .neq("requested_by", userId);
+      const filter = notInFilter(own);
+      return count(await (filter ? query.not("worker_id", "in", filter) : query));
+    }
+    case "company_bank":
+      return count(
+        await supabase
+          .from("organisation_bank_accounts")
+          .select("id", opts)
+          .eq("organisation_id", organisationId)
+          .eq("status", "pending")
+          .neq("requested_by", userId),
+      );
+    case "staff_id":
+      return count(
+        await supabase
+          .from("staff_id_corrections")
+          .select("id", opts)
+          .eq("organisation_id", organisationId)
+          .eq("status", "pending")
+          .neq("requested_by", userId),
+      );
+    case "owner_change":
+      return count(
+        await supabase
+          .from("owner_changes")
+          .select("id", opts)
+          .eq("organisation_id", organisationId)
+          .eq("status", "pending")
+          .neq("requested_by", userId),
+      );
+  }
+}
+
+/**
+ * Pay runs submitted for approval that this person may decide: not prepared, worked out or
+ * submitted by them (the screen also refuses someone who changed the run in review).
+ */
+export async function countPayRunsWaiting(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+): Promise<number> {
+  const runs = await listRuns(supabase, organisationId);
+  return runs.filter(
+    (r) =>
+      r.status === "review" &&
+      r.discardedAt === null &&
+      r.preparedBy !== userId &&
+      r.calculatedBy !== userId &&
+      r.submittedBy !== userId,
+  ).length;
+}
+
+/** Whether the company has a bank account in force for clients to pay into. Never its number. */
+export async function hasCompanyBankInForce(
+  supabase: Client,
+  organisationId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc("org_bank_account_masked", {
+    p_organisation_id: organisationId,
+  });
+  if (error) throw new LiraCountError(`Could not read the company bank account (${error.code})`);
+  return (data ?? []).length > 0;
+}

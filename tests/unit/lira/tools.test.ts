@@ -129,6 +129,14 @@ describe("every agent read has a screen", () => {
       "sites.summary",
       "statements.summary",
       "unbilled.summary",
+      // L2.3 composite reads: each of their sections checks its own read's part instead
+      // (src/server/lira/reads/context.ts, tests/unit/lira/composite-reads.test.ts).
+      "billing.cash_pipeline",
+      "billing.readiness",
+      "collections.call_list",
+      "invoices.readiness",
+      "lira.approvals_waiting",
+      "lira.brief",
     ]);
     const unclassified = liraCapabilities()
       .map((c) => c.name)
