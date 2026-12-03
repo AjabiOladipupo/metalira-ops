@@ -6,16 +6,10 @@ import { bulkSummary, INVITE_SKIP_TEXT, NOT_IN_PREVIEW } from "@/lib/bulk-approv
 import { createServerSupabase } from "@/lib/supabase/server";
 
 import { listBulkRefusal, type ListBulkResult } from "./bulk-action-result";
-import { getCompany } from "./company-data";
 import { mutate } from "./mutate";
 import { getSession } from "./session";
-import {
-  inviteBulkSpec,
-  previewInviteBulkSpec,
-  sendAndCommitResends,
-  type InviteBulkPreview,
-} from "./worker-invite-bulk";
-import { inviteOrigin, loadRecipients } from "./worker-invites";
+import { inviteBulkSpec, previewInviteBulkSpec, type InviteBulkPreview } from "./worker-invite-bulk";
+import { finishResends } from "./worker-invite-bulk-send";
 
 /**
  * Server Actions for "Resend invites" and "Cancel invites" on /app/people/invites (slice U.2).
@@ -46,28 +40,8 @@ export async function inviteBulkAction(input: unknown): Promise<ListBulkResult<I
   }
   try {
     if (result.action === "resend" && result.done.length > 0) {
-      const organisationId = (await getSession())?.active?.organisationId;
-      const company = organisationId ? await getCompany(organisationId) : null;
-      const supabase = await createServerSupabase();
-      const outcome = company
-        ? await sendAndCommitResends(
-            supabase,
-            company.id,
-            result.done,
-            await loadRecipients(
-              supabase,
-              company.id,
-              result.done.map((w) => w.workerId),
-            ),
-            company,
-            await inviteOrigin(),
-          )
-        : { resent: [], notSent: [] };
-      result = {
-        ...result,
-        done: outcome.resent,
-        skipped: [...result.skipped, ...outcome.notSent],
-      };
+      const organisationId = (await getSession())?.active?.organisationId ?? null;
+      result = await finishResends(await createServerSupabase(), organisationId, result);
     }
   } catch (error) {
     console.error(

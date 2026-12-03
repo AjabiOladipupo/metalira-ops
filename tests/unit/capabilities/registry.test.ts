@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { MANAGER_ROLES } from "@/lib/roles";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
+import { LIRA_MONEY_CARDS } from "@/server/lira/invite-payroll-cards";
 
 import { sourceFiles } from "../helpers/source-files";
 
@@ -108,7 +109,39 @@ describe("capability registry", () => {
     for (const c of CAPABILITIES) {
       if (c.audience !== "manager") expect(c.agent, c.name).toBe(false);
       if (/reveal|decide|^auth\.|^account\./.test(c.name)) expect(c.agent, c.name).toBe(false);
-      if (c.kind === "money") expect(c.agent, c.name).toBe(false);
+      // Money writes stay with people, except the two payroll steps the owner approved for Lira
+      // (docs/LIRA.md stage 2 decision 6): preparing a run and submitting it for approval.
+      if (c.kind === "money") expect(c.agent, c.name).toBe(LIRA_MONEY_CARDS.has(c.name));
+    }
+    expect([...LIRA_MONEY_CARDS].sort()).toEqual(["payroll.create_run", "payroll.submit_run"]);
+  });
+
+  it("keeps approving, the bank file, release and mark-paid with people (rule 10, decision 6)", () => {
+    // Every payroll step after submitting, except the counts-only summary reads.
+    const people = CAPABILITIES.filter(
+      (c) =>
+        c.name.startsWith("payroll.") &&
+        !c.name.endsWith("_summary") &&
+        /approve|release|bank_file|supplementary_file|reverse|return_run|publish_payslips|payslip_pdf/.test(
+          c.name,
+        ),
+    ).map((c) => c.name);
+    for (const name of [
+      "payroll.approve_run",
+      "payroll.approve_reversal",
+      "payroll.return_run",
+      "payroll.reverse_run",
+      "payroll.make_bank_file",
+      "payroll.download_bank_file",
+      "payroll.release_run",
+      "payroll.make_supplementary_file",
+      "payroll.download_supplementary_file",
+      "payroll.confirm_supplementary_file",
+    ]) {
+      expect(people, name).toContain(name);
+    }
+    for (const name of [...people, "payout_matches.mark_paid_outside_file", "payout_matches.confirm"]) {
+      expect(findCapability(name)?.agent, name).toBe(false);
     }
   });
 

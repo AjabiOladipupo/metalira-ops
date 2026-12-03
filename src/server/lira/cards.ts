@@ -33,6 +33,7 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
+import { INVITE_PAYROLL_CARDS, LIRA_MONEY_CARDS } from "./invite-payroll-cards";
 import type { LiraToolContext, ToolOutput } from "./tools";
 
 /**
@@ -50,8 +51,10 @@ import type { LiraToolContext, ToolOutput } from "./tools";
  * `mutate()` spec the screen uses, as the person, under their own row-level security, with the
  * card's arm token on every request so the audit rows say `lira`. The model has no confirm tool.
  *
- * Only writes the registry marks `agent: true`, of kind `write` (never `money`), for managers,
- * with a preview and a spec listed below. Card inputs are never logged.
+ * Only writes the registry marks `agent: true`, of kind `write`, for managers, with a preview and
+ * a spec listed below. Never `money`, except the two payroll steps the owner approved (decision 6,
+ * `LIRA_MONEY_CARDS`): preparing a regular run and submitting a draft for approval. Card inputs
+ * are never logged.
  */
 
 /** Cards Lira may offer in one answer. */
@@ -121,6 +124,13 @@ export interface CardConfig {
    */
   prepare?: (ctx: Ctx, raw: Raw) => Promise<Raw | string>;
   /** What the panel says once the change is made, and the screen to open. */
+  /**
+   * The sentence the model gets in place of the card's, when the card's names a person's contact
+   * details or lists people (worker invites): the person sees the card in full, the model the
+   * role or the counts.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  forModel?: (data: any, shown: CapabilityPreview) => string;
   done: (result: unknown, input: Raw) => { message: string; link: LiraLink | null };
   /** Pages the screen's own action refreshes after this change. */
   revalidate: readonly { path: string; type?: "layout" | "page" }[];
@@ -489,6 +499,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     },
     revalidate: [{ path: "/app/invoices", type: "layout" }],
   },
+  // Worker invites and payroll prepare and submit (slice L2.6).
+  ...INVITE_PAYROLL_CARDS,
 };
 
 /** Whether Lira may ever offer this capability as a card. */
@@ -497,7 +509,7 @@ export function isCardCapability(c: Capability): boolean {
   return (
     config !== undefined &&
     c.agent &&
-    c.kind === "write" &&
+    (c.kind === "write" || (c.kind === "money" && LIRA_MONEY_CARDS.has(c.name))) &&
     c.audience === "manager" &&
     c.action !== null &&
     typeof c.preview === "function" &&
@@ -765,7 +777,8 @@ export async function proposeCard(
     const summary = clip(shown.summary);
     return {
       ok: true,
-      summary,
+      // The model's sentence: the card's, unless it names a person's contact details or people.
+      summary: config.forModel ? clip(config.forModel(parsed.data, shown)) : summary,
       card: {
         token: `${issued.id}.${secret}`,
         title: config.title,
