@@ -100,6 +100,20 @@ export interface NamedList<T extends PersonRef = PersonRef> {
   more: number;
 }
 
+/** The lists the summary reads the daily brief reuses carry (team, leave, timesheets). */
+export const SUMMARY_LIST_CAP = 10;
+
+/** People already cleaned with `liraPerson`, sorted by name unless `keepOrder`, capped. */
+export function peopleList<T extends PersonRef>(
+  people: readonly T[],
+  cap: number = NAME_LIST_CAP,
+  keepOrder = false,
+): NamedList<T> {
+  const all = [...people];
+  if (!keepOrder) all.sort(byName);
+  return { people: all.slice(0, cap), more: Math.max(0, all.length - cap) };
+}
+
 /** Shown for a worker the reader's row-level security doesn't return (it never should here). */
 export const NOT_VISIBLE: PersonRef = { name: "A worker not visible to you", staffId: "" };
 
@@ -493,6 +507,13 @@ export interface IntegrityPeople {
    */
   sharedAccountGroups: { groups: SharedGroup[]; more: number };
   withoutLineManager: NamedList;
+  /**
+   * Paid workers with no worker-app sign-in on record, by name (owner, 3 Dec 2026), from
+   * public.lira_run_never_signed_in; `more` comes from its exact count. Null when that read failed,
+   * the reader's role may not read sign-ins, or no paid worker ever signed in (`workerAppUnused`:
+   * the count says it all).
+   */
+  neverSignedIn: NamedList | null;
 }
 
 export interface SharedGroup {
@@ -528,6 +549,42 @@ export function sharedAccountGroups(
     groups.push({ size: g.length, people, more: g.length - people.length });
   }
   return { groups, more: sorted.length - groups.length };
+}
+
+/**
+ * At most this many names across the integrity check's four lists (money review M1 on #137): with
+ * every list full of the longest names the answer must stay inside `MAX_RESULT_CHARS`.
+ */
+export const INTEGRITY_TOTAL_CAP = 60;
+
+/** The roles that may read worker-app sign-ins for Lira (as `private.require_payroll_reader`). */
+export const SIGN_IN_NAME_READERS = ["owner", "hr", "finance"] as const;
+
+/**
+ * The integrity check's lists cut to `INTEGRITY_TOTAL_CAP` names in all, filled in order (no
+ * approved day, shared accounts, no line manager, never signed in); everyone cut is counted in
+ * that list's (or group's) `more`.
+ */
+export function capIntegrityPeople(people: IntegrityPeople): IntegrityPeople {
+  let left = INTEGRITY_TOTAL_CAP;
+  const cut = <T extends PersonRef>(list: NamedList<T>): NamedList<T> => {
+    const take = Math.max(0, Math.min(left, list.people.length));
+    left -= take;
+    return { people: list.people.slice(0, take), more: list.more + list.people.length - take };
+  };
+  const paidWithZeroApprovedDays = cut(people.paidWithZeroApprovedDays);
+  const groups = people.sharedAccountGroups.groups.map((g) => {
+    const { people: kept, more } = cut({ people: g.people, more: g.more });
+    return { size: g.size, people: kept, more };
+  });
+  const withoutLineManager = cut(people.withoutLineManager);
+  const neverSignedIn = people.neverSignedIn === null ? null : cut(people.neverSignedIn);
+  return {
+    paidWithZeroApprovedDays,
+    sharedAccountGroups: { groups, more: people.sharedAccountGroups.more },
+    withoutLineManager,
+    neverSignedIn,
+  };
 }
 
 /** Paid workers with no approved timesheet day in the period, by id (server-side). */

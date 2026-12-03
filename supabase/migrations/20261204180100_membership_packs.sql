@@ -29,12 +29,13 @@
 alter table public.memberships
   add column packs public.membership_role[] not null default '{}';
 
--- The backfill changes no kind, so no trigger needs to run (and no audit row per member).
-alter table public.memberships disable trigger user;
+-- A schema backfill, not a change by anyone, so only the row audit trigger is paused for it (as
+-- 20261203130000_solo_bank_change.sql did). The approver triggers are ENABLE ALWAYS and stay
+-- that way: the backfill changes no kind, so memberships_set_approver_since keeps every
+-- approver_since, and the departure and solo-revert triggers don't fire on packs yet.
+alter table public.memberships disable trigger memberships_audit;
 update public.memberships m set packs = array[m.role];
-alter table public.memberships enable trigger user;
--- Two tests switch memberships_set_approver_since to "always" for themselves; nothing in the
--- migrations does, so re-enabling the user triggers restores every one as it was.
+alter table public.memberships enable trigger memberships_audit;
 
 comment on column public.memberships.packs is
   'The built-in roles this member holds (CR.1). Set by the memberships_packs trigger from the '
@@ -295,6 +296,8 @@ revoke all on function private.memberships_packs() from public, anon, authentica
 create trigger memberships_packs
   before insert or update on public.memberships
   for each row execute function private.memberships_packs();
+-- Like the approver triggers it feeds: it runs for the secret key and with replication off too.
+alter table public.memberships enable always trigger memberships_packs;
 
 -- A custom role's packs change: every member holding it follows, so the approver triggers see the
 -- change (packs is in their column lists).
@@ -321,16 +324,25 @@ create trigger custom_roles_propagate_packs
   after update of packs on public.custom_roles
   for each row execute function private.custom_roles_propagate_packs();
 
--- The approver triggers also follow a change of packs alone (a custom role's edit).
+-- The approver triggers also follow a change of packs: a custom role's edit (packs written by
+-- custom_roles_propagate_packs) or a member moved to another custom role (custom_role_id; packs
+-- then change in the BEFORE trigger, which an UPDATE OF list doesn't see). Recreated ENABLE
+-- ALWAYS, as 20261203130000_solo_bank_change.sql made them.
 drop trigger memberships_record_approver_departure on public.memberships;
 create trigger memberships_record_approver_departure
-  after delete or update of role, packs, user_id, organisation_id on public.memberships
+  after delete or update of role, packs, custom_role_id, user_id, organisation_id
+  on public.memberships
   for each row execute function private.memberships_record_approver_departure();
+alter table public.memberships enable always trigger memberships_record_approver_departure;
 
 drop trigger memberships_solo_bank_revert on public.memberships;
 create trigger memberships_solo_bank_revert
-  after insert or update of role, packs on public.memberships
+  after insert or update of role, packs, custom_role_id on public.memberships
   for each row execute function private.memberships_solo_bank_revert();
+alter table public.memberships enable always trigger memberships_solo_bank_revert;
+
+-- Restated, though nothing above changes it: the approver clock always runs.
+alter table public.memberships enable always trigger memberships_set_approver_since;
 
 -- Departures: any kind that held an approver pack, and what it held.
 alter table private.company_bank_approver_departures
@@ -3374,3 +3386,269 @@ revoke all on function public.team_members(uuid) from public, anon;
 grant execute on function private.team_members_impl(uuid) to authenticated;
 grant execute on function public.team_members(uuid) to authenticated;
 
+-- ---------------------------------------------------------------------------------------------
+-- 9. The secret key never makes or changes a super admin; owner-only checks name the owner
+-- ---------------------------------------------------------------------------------------------
+
+-- Was 20261118120000_owners.sql: the secret key can't write owners, nor (default pending the
+-- owner, docs/ROLES.md) super admins. The definer functions that grant either (invite accept,
+-- role change, owner changes, create_organisation) run as their owner, never as service_role,
+-- so they pass; the secret key calling them has no auth.uid() and is refused there.
+CREATE OR REPLACE FUNCTION private.memberships_owner_not_service_role()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  if current_user = 'service_role' and (
+    (tg_op in ('INSERT', 'UPDATE') and new.role::text in ('owner', 'super_admin'))
+    or (tg_op in ('UPDATE', 'DELETE') and old.role::text in ('owner', 'super_admin'))
+  ) then
+    raise exception 'owners and super admins change only through the team and owner screens, never with the secret key'
+      using errcode = '42501';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end;
+$function$;
+
+-- Was 20261118120000_owners.sql: no worker sign-in is an owner, nor a super admin.
+CREATE OR REPLACE FUNCTION private.memberships_owner_not_worker()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if new.role::text in ('owner', 'super_admin')
+    and (new.worker_id is not null or private.is_worker_login(new.user_id)) then
+    raise exception 'a worker can''t be an owner or a super admin' using errcode = 'MLOW3';
+  end if;
+  return new;
+end;
+$function$;
+
+-- Owner-only checks read the strict owner (private.is_owner), not has_role(org, array['owner']),
+-- so the intent is plain (review L3). Each from its latest definition; nothing else changes.
+CREATE OR REPLACE FUNCTION private.set_company_lira(p_organisation_id uuid, p_enabled boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_before boolean;
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.is_owner(p_organisation_id) then
+    raise exception 'Only an owner can turn Lira on or off.' using errcode = '42501';
+  end if;
+  if p_enabled is null then
+    raise exception 'Choose on or off.' using errcode = '22023';
+  end if;
+
+  select o.lira_enabled into v_before
+  from public.organisations o
+  where o.id = p_organisation_id
+  for update;
+
+  if v_before = p_enabled then
+    return jsonb_build_object('lira_enabled', p_enabled, 'changed', false);
+  end if;
+
+  update public.organisations o set lira_enabled = p_enabled where o.id = p_organisation_id;
+
+  perform private.log_audit_impl(
+    p_organisation_id, 'company.lira_changed', 'organisations', p_organisation_id,
+    jsonb_build_object('lira_enabled', v_before), jsonb_build_object('lira_enabled', p_enabled),
+    null
+  );
+  return jsonb_build_object('lira_enabled', p_enabled, 'changed', true);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.assert_team_manager(org uuid, needs_owner boolean)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid() is null then
+    raise exception 'sign in to manage your team' using errcode = '42501';
+  end if;
+  perform 1
+  from public.memberships m
+  where m.organisation_id = org
+    and m.user_id = auth.uid()
+  for share;
+  if org is null or not private.has_role(org, array['owner', 'admin']) then
+    raise exception 'only an owner or an admin can manage the team' using errcode = '42501';
+  end if;
+  if needs_owner and not private.is_owner(org) then
+    raise exception 'only an owner can give, change or remove the admin, finance or HR role, or change an owner'
+      using errcode = '42501';
+  end if;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.approve_self_onboarding(p_organisation_id uuid, p_invite_id uuid, p_worker jsonb, p_pay_rate jsonb, p_bank_account_enc bytea, p_nhf_id uuid, p_nhf_enc bytea)
+ RETURNS TABLE(worker_id uuid, membership_id uuid)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.onboarding_assert_staff(p_organisation_id);
+  inv public.onboarding_invites%rowtype;
+  v_worker uuid;
+  v_membership uuid;
+  v_login text;
+  v_email text;
+  v_confirmed timestamptz;
+  v_supervisor boolean;
+begin
+  select * into inv
+  from public.onboarding_invites i
+  where i.organisation_id = p_organisation_id and i.id = p_invite_id
+  for update;
+  if not found then
+    raise exception 'That invite wasn''t found.' using errcode = 'P0002';
+  end if;
+  if inv.status <> 'submitted' then
+    raise exception 'Only details that were sent and not yet decided can be approved.'
+      using errcode = 'MLSO6';
+  end if;
+
+  -- The membership, with the invite's role.
+  -- Security review H1, checked again here: the approver may not be who sent the invite.
+  if private.onboarding_is_manager_role(inv.role)
+    and not private.is_owner(p_organisation_id) then
+    raise exception 'Only the owner can approve a manager.' using errcode = '42501';
+  end if;
+
+  if private.onboarding_is_manager_role(inv.role) then
+    -- Security review L3: still the invited, confirmed address and no worker's sign-in.
+    select u.raw_app_meta_data ->> 'login', lower(u.email), u.email_confirmed_at
+    into v_login, v_email, v_confirmed
+    from auth.users u where u.id = inv.user_id;
+    if inv.user_id is null or not found or v_login = 'worker'
+      or v_email is distinct from inv.email or v_confirmed is null then
+      raise exception 'This person''s account is no longer valid. Cancel the invite and send a new one.'
+        using errcode = 'MLSO7';
+    end if;
+    if exists (
+      select 1 from public.memberships m
+      where m.organisation_id = p_organisation_id and m.user_id = inv.user_id
+    ) then
+      raise exception 'This person is already a member of your company.' using errcode = 'MLSO1';
+    end if;
+    insert into public.memberships (organisation_id, user_id, role, created_by)
+    values (p_organisation_id, inv.user_id, inv.role::public.membership_role, v_uid)
+    returning id into v_membership;
+  end if;
+
+  -- The worker, when the role pays them through payroll.
+  if inv.on_payroll then
+    if p_worker is null or jsonb_typeof(p_worker) <> 'object'
+      or nullif(p_worker ->> 'id', '') is null then
+      raise exception 'Give the employee''s start date and employment type.' using errcode = '22023';
+    end if;
+    if (inv.nin_enc is null) <> (nullif(p_worker ->> 'nin_enc', '') is null)
+      or (inv.rsa_pin_enc is null) <> (nullif(p_worker ->> 'rsa_pin_enc', '') is null)
+      or (inv.bank_account_enc is null) <> (p_bank_account_enc is null)
+      -- Security review L1: the number re-encrypted is the one the invitee sent.
+      or (inv.bank_account_enc is not null
+        and (p_worker ->> 'bank_account_digest') is distinct from inv.bank_account_digest)
+      or (inv.nhf_number_enc is null) <> (p_nhf_enc is null)
+      or (p_nhf_enc is null) <> (p_nhf_id is null) then
+      raise exception 'The personal numbers sent don''t match the details. Reload and try again.'
+        using errcode = '22023';
+    end if;
+    v_supervisor := exists (
+      select 1 from public.workers w
+      where w.organisation_id = p_organisation_id and w.status = 'active' and w.phone = inv.phone
+    );
+    v_worker := public.create_worker(
+      jsonb_build_object(
+        'id', p_worker ->> 'id',
+        'organisation_id', p_organisation_id,
+        'staff_id', p_worker ->> 'staff_id',
+        'first_name', inv.first_name,
+        'last_name', inv.last_name,
+        'phone', inv.phone,
+        'email', inv.email,
+        'job_title', private.onboarding_job_title(inv.role),
+        'department_id', inv.department_id,
+        'line_manager_worker_id', inv.line_manager_worker_id,
+        'line_manager_membership_id', inv.line_manager_membership_id,
+        'employment_type', p_worker ->> 'employment_type',
+        'start_date', p_worker ->> 'start_date',
+        'nin_enc', nullif(p_worker ->> 'nin_enc', ''),
+        'tax_state', inv.tax_state,
+        'pfa_name', inv.pfa_name,
+        'rsa_pin_enc', nullif(p_worker ->> 'rsa_pin_enc', ''),
+        'rsa_pin_last4', inv.rsa_pin_last4,
+        'nhf_opt_in', inv.nhf_opt_in,
+        'annual_rent_declared_kobo', inv.annual_rent_declared_kobo,
+        'next_of_kin_name', inv.next_of_kin_name,
+        'next_of_kin_phone', inv.next_of_kin_phone,
+        'supervisor_clock_in', v_supervisor
+      ),
+      p_pay_rate
+    );
+    update public.workers w
+    set date_of_birth = inv.date_of_birth, home_address = inv.home_address
+    where w.id = v_worker and w.organisation_id = p_organisation_id;
+
+    -- Rule 10: a pending, unchecked request raised by the approver, so a second person decides it.
+    if inv.bank_account_enc is not null then
+      insert into public.bank_detail_changes (
+        organisation_id, worker_id, bank_name, account_name, bank_account_enc,
+        bank_account_last4, reason, bank_code
+      )
+      values (
+        p_organisation_id, v_worker, inv.bank_name, inv.account_name, p_bank_account_enc,
+        inv.bank_account_last4, 'Bank details the employee gave at self-onboarding', inv.bank_code
+      );
+    end if;
+
+    if inv.nhf_number_enc is not null then
+      perform private.set_payroll_nhf_number(
+        p_organisation_id, v_worker, p_nhf_id, p_nhf_enc, inv.nhf_number_last4,
+        'Given by the employee at self-onboarding'
+      );
+    end if;
+
+    if inv.location_consent_version is not null then
+      insert into public.worker_consents (
+        organisation_id, worker_id, kind, notice_version, accepted_at, channel, created_by
+      )
+      values (
+        p_organisation_id, v_worker, 'location', inv.location_consent_version,
+        inv.location_consent_at, 'onboarding', null
+      );
+    end if;
+    if inv.selfie_consent_version is not null then
+      insert into public.worker_consents (
+        organisation_id, worker_id, kind, notice_version, accepted_at, channel, created_by
+      )
+      values (
+        p_organisation_id, v_worker, 'selfie', inv.selfie_consent_version,
+        inv.selfie_consent_at, 'onboarding', null
+      );
+    end if;
+  end if;
+
+  perform private.onboarding_clear_personal(inv.id);
+  update public.onboarding_invites i
+  set status = 'approved', decided_at = now(), decided_by = v_uid,
+      worker_id = v_worker, membership_id = v_membership
+  where i.id = inv.id;
+
+  perform private.onboarding_audit(
+    p_organisation_id, v_uid, 'onboarding.approved', inv.id,
+    jsonb_build_object('role', inv.role, 'worker_id', v_worker, 'membership_id', v_membership)
+  );
+  return query select v_worker, v_membership;
+end;
+$function$;

@@ -206,3 +206,121 @@ describe("role packs (CR.1)", () => {
     ).rejects.toMatchObject({ code: "23514" });
   });
 });
+
+describe("the approver triggers (CR.1 review)", () => {
+  it("run ENABLE ALWAYS, so the secret key and replication can't skip them", async () => {
+    const { rows } = await db.query<{ tgname: string; tgenabled: string }>(
+      `select tgname, tgenabled from pg_trigger
+       where tgrelid = 'public.memberships'::regclass
+         and tgname in ('memberships_packs', 'memberships_set_approver_since',
+                        'memberships_record_approver_departure', 'memberships_solo_bank_revert')
+       order by tgname`,
+    );
+    expect(rows).toEqual([
+      { tgname: "memberships_packs", tgenabled: "A" },
+      { tgname: "memberships_record_approver_departure", tgenabled: "A" },
+      { tgname: "memberships_set_approver_since", tgenabled: "A" },
+      { tgname: "memberships_solo_bank_revert", tgenabled: "A" },
+    ]);
+  });
+
+  it("follow a member moved between custom roles, with and without the finance pack", async () => {
+    const owner = await createTenantUser("packs-move", `Packs ${randomUUID().slice(0, 6)}`);
+    const user = await createTestUser("packs-move");
+    const role = async (name: string, packs: string) =>
+      (
+        await db.query<{ id: string }>(
+          "insert into public.custom_roles (organisation_id, name, packs) values ($1, $2, $3) returning id",
+          [owner.orgId, name, packs],
+        )
+      ).rows[0]!.id;
+    const withFinance = await role("Accounts lead", "{finance,hr}");
+    const without = await role("People lead", "{hr}");
+    const state = async () =>
+      (
+        await db.query<{ packs: string; approver: boolean; departures: number }>(
+          `select m.packs::text as packs, m.approver_since is not null as approver,
+             (select count(*)::int from private.company_bank_approver_departures d
+              where d.organisation_id = m.organisation_id and d.user_id = m.user_id) as departures
+           from public.memberships m where m.organisation_id = $1 and m.user_id = $2`,
+          [owner.orgId, user.id],
+        )
+      ).rows[0]!;
+    await db.query(
+      "insert into public.memberships (organisation_id, user_id, role, custom_role_id) values ($1, $2, 'custom', $3)",
+      [owner.orgId, user.id, withFinance],
+    );
+    expect(await state()).toEqual({ packs: "{finance,hr}", approver: true, departures: 0 });
+
+    // Out of the finance pack by changing only custom_role_id: a departure, no approver clock.
+    await db.query(
+      "update public.memberships set custom_role_id = $3 where organisation_id = $1 and user_id = $2",
+      [owner.orgId, user.id, without],
+    );
+    expect(await state()).toEqual({ packs: "{hr}", approver: false, departures: 1 });
+
+    // Back in: the approver clock starts again.
+    await db.query(
+      "update public.memberships set custom_role_id = $3 where organisation_id = $1 and user_id = $2",
+      [owner.orgId, user.id, withFinance],
+    );
+    expect(await state()).toEqual({ packs: "{finance,hr}", approver: true, departures: 1 });
+
+    const { rows } = await db.query<{ def: string }>(
+      `select pg_get_triggerdef(oid) as def from pg_trigger
+       where tgrelid = 'public.memberships'::regclass
+         and tgname in ('memberships_record_approver_departure', 'memberships_solo_bank_revert')`,
+    );
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.def).toContain("custom_role_id");
+  });
+});
+
+describe("the secret key and super admins (CR.1 review, default pending the owner)", () => {
+  it("can't add, make, change or remove a super admin", async () => {
+    const admin = adminClient();
+    const owner = await createTenantUser("packs-sk", `Packs ${randomUUID().slice(0, 6)}`);
+    const user = await createTestUser("packs-sk");
+    const added = await admin
+      .from("memberships")
+      .insert({ organisation_id: owner.orgId, user_id: user.id, role: "super_admin" });
+    expect(added.error?.code).toBe("42501");
+
+    expect(
+      (
+        await admin
+          .from("memberships")
+          .insert({ organisation_id: owner.orgId, user_id: user.id, role: "hr" })
+      ).error,
+    ).toBeNull();
+    const made = await admin
+      .from("memberships")
+      .update({ role: "super_admin" })
+      .eq("organisation_id", owner.orgId)
+      .eq("user_id", user.id);
+    expect(made.error?.code).toBe("42501");
+
+    // One made by the table owner (as the definer paths are) can't be changed or removed with it.
+    await db.query(
+      "update public.memberships set role = 'super_admin' where organisation_id = $1 and user_id = $2",
+      [owner.orgId, user.id],
+    );
+    const changed = await admin
+      .from("memberships")
+      .update({ role: "hr" })
+      .eq("organisation_id", owner.orgId)
+      .eq("user_id", user.id);
+    expect(changed.error?.code).toBe("42501");
+    const removed = await admin
+      .from("memberships")
+      .delete()
+      .eq("organisation_id", owner.orgId)
+      .eq("user_id", user.id);
+    expect(removed.error?.code).toBe("42501");
+    const { rows } = await db.query<{ role: string }>(
+      "select role::text from public.memberships where organisation_id = $1 and user_id = $2",
+      [owner.orgId, user.id],
+    );
+    expect(rows[0]?.role).toBe("super_admin");
+  });
+});
