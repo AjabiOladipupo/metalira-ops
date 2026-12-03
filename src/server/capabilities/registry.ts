@@ -2378,7 +2378,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "team.board_summary",
     description:
-      "Counts My team today: on site, late, no-show, on leave, hours, leave and days to decide, queries and open shifts.",
+      "Counts My team today and names who is late, a no-show, has leave to decide or open days; hours, queries, open shifts.",
     kind: "read",
     audience: "manager",
     roles: TEAM_READERS,
@@ -4065,7 +4065,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "timesheets.summary",
     description:
-      "Counts a pay period's timesheet days: pending, approved, flagged, no clock-out, no-show, minutes worked and overtime.",
+      "Counts a pay period's timesheet days (pending, flagged, no-show, minutes) and names the workers with the most open days.",
     kind: "read",
     audience: "manager",
     roles: TIMESHEET_READERS,
@@ -5034,7 +5034,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "leave.summary",
     description:
-      "Counts who is on leave today, requests waiting for line managers and HR, and leave starting in 14 days.",
+      "Counts leave today, waiting and starting in 14 days, and names who is on leave today and whose requests wait for you.",
     kind: "read",
     audience: "manager",
     roles: LEAVE_READERS,

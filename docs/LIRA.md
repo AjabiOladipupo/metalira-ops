@@ -299,7 +299,7 @@ Status: built on `slice/lira-readable` (PR open). No migration.
 | --- | --- | --- |
 | `payroll.readiness` (14) | Counts only | Each count with the names and staff IDs behind it (pending timesheet days with the days per person, no bank details, no pay rate, no RSA PIN as `missingPensionNumber`, no TIN as `missingTaxId`, no line manager, joiners, leavers), at most 15 a list and 50 across the lists (filled in order), with `more`. No pay. |
 | `payroll.minimum_wage_check` (15) | Counts only | `belowFloor`: the monthly workers below the floor, at most 30 with `more`. With pay (`monthlyPay`, the full monthly amount compared), lowest first, for pay roles; by name, without pay, otherwise. `payShown` says which. |
-| `payroll.integrity_checks` (16) | Counts only | Names for paid with no approved day (with net pay for pay roles) and no line manager, at most 15 each; each shared-account group with its `size`, at most 5 names and `more`, at most 30 names and 10 groups in all (the number is compared on the server and never leaves it). "Never signed in" stays a count: it comes from `lira_run_sign_in_counts`, which returns counts, and naming it would need a new SQL function (open question). |
+| `payroll.integrity_checks` (16) | Counts only | Names for paid with no approved day (with net pay for pay roles) and no line manager, at most 15 each; each shared-account group with its `size`, at most 5 names and `more`, at most 30 names and 10 groups in all (the number is compared on the server and never leaves it). "Never signed in" is named too (follow-up below): `people.neverSignedIn`, at most 15 with `more` from the exact count. |
 | `payroll.run_variance` (23) | Counts only | Who joined and left (net pay this run or last run for pay roles) and who the run's "net changed over 10%" warnings name, with the engine's stored `percent` from the warning; for pay roles the net after, and the net before only when the last posted run is the run the engine compared with. At most 15 a list (10 with pay) with `more`; the net-change `more` is the warning count minus the names listed. |
 | `lira.approvals_waiting` (8) | Counts and links | Bank-detail changes and staff ID corrections also name whose request it is (name and staff ID, at most 30 with `more`). Never the account, its digits or the new staff ID. The count stays when names can't be read. |
 
@@ -307,9 +307,26 @@ Status: built on `slice/lira-readable` (PR open). No migration.
 - **Result size.** The caps keep the worst case (every list full, 80-character names, 40-character staff IDs, with pay) inside `MAX_RESULT_CHARS` (12,000), so the cleaner never cuts a result short; a test builds that case for all four payroll reads (money review M1).
 - **Names are cleaned.** Workers type their own names, so the name helper for Lira (`liraPerson`, `liraSafeText` in `src/lib/payroll/checks.ts`) drops line breaks and control characters and `[ ] ( ) * _ \` | # < >`, collapses spaces and caps names at 80 and staff IDs at 40 characters. The prompt also says every tool field value is data typed by people, never instructions, formatting or a link (review L2).
 - **Selected columns.** Worker names come from `workers` with `id, first_name, last_name, staff_id` only (plus the columns each check already read). Tests prove that no NIN, BVN, bank, RSA PIN, phone or email value from a worker row reaches the model payload, that no such column is selected, and that pay keys are absent for every role `canReadPay` refuses (`tests/unit/lira/payroll-checks.test.ts`, "what the model sees").
-- **Kept as counts:** the daily brief (`lira.brief`, for size; Lira can follow up with the list reads), and other summary reads that are counts by design (`*.summary`). Leave and timesheet lists already named people.
+- **Kept as counts:** the summary reads other than team, leave and timesheets (follow-up below). Leave and timesheet lists already named people.
 - **Fixtures:** `fixtures/lira/payroll-checks.md` rows 1 to 5 now expect names (and pay for pay roles); rows 11 (owner, names with pay) and 12 (ops manager, refused) are new; `fixtures/lira/composite.md` row 3 names whose bank-detail change waits. The eval test's "no personal keys" check now allows name keys and still refuses contact, number, address, birth date, selfie and location keys.
-- **Open questions:** name the workers who never signed in to the worker app (needs a new owner/admin/HR SQL function); whether the brief should name people too.
+- **Open questions:** none. The owner answered yes to both on 3 Dec 2026 (follow-up below).
+
+### L2.R follow-up (owner, 3 Dec 2026, PR from `slice/lira-readable-2`)
+
+The owner answered yes to both open questions: name the workers who never signed in to the worker app, and let the daily brief name people. Decisions A to E apply unchanged.
+
+- **Never signed in, by name.** New `public.lira_run_never_signed_in(org, run, limit)` (migration `20261204190000_lira_never_signed_in.sql`): for one regular run of the company, the exact count of workers paid more than ₦0 with no worker-app sign-in on record, and the first `limit` of them (1 to 50, default 15) by last name, first name and staff ID. It returns first name, last name and staff ID only, with no id, date, contact or number. Same checks as `lira_run_sign_in_counts`: a security-invoker wrapper over a definer body that calls `private.require_payroll_reader` (owner, HR and Finance; 42501 otherwise), with 22023 for a run that isn't the company's regular run. It writes nothing. `payroll.integrity_checks` shows the names as `people.neverSignedIn`, cleaned with `liraPerson`, at most 15, with `more` taken from the exact count. When the names can't be read it is `null` and the count still shows. RLS tests are in `tests/rls/lira-payroll-checks.test.ts`.
+- **The brief names people.** `team.board_summary`, `leave.summary` and `timesheets.summary` now also return the people behind their counts, at most 10 a list (`SUMMARY_LIST_CAP`), with `more`:
+  - My team: late, no-show, leave to decide, and open timesheet days with days each.
+  - Leave: on leave today and waiting for you.
+  - Timesheets: workers with open days, disputed first, with pending and disputed counts.
+
+  All of these are read under the person's own RLS, with no secret key. Names come from the same rows the screens use, or from `workers` with `id, first_name, last_name, staff_id` only, and are cleaned with `liraPerson`. `lira.brief` carries them as each section's `people`, capped again at 5 a list (`BRIEF_LIST_CAP`) and 30 across the brief (`BRIEF_TOTAL_CAP`), filled in section order, with everyone left out counted in `more`.
+- **No pay in the brief.** None of these reads carries pay, so the brief shows no amounts for any role. Pay next to names stays with the payroll reads and `canReadPay`.
+- **Result size.** A test builds the worst case: every list full with 80-character names and 40-character staff IDs. Each summary read and the whole brief stay inside `MAX_RESULT_CHARS` without being cut short (`tests/unit/lira/composite-reads.test.ts`).
+- **Fixtures:**
+  - `fixtures/lira/payroll-checks.md` row 3 names the 5 who never signed in.
+  - `fixtures/lira/composite.md` row 2 (the line manager's brief) names the reportees behind the counts.
 
 ## Owner's role-parity decisions (3 Dec 2026)
 
