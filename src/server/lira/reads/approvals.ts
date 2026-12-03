@@ -102,6 +102,9 @@ const REQUESTS: readonly {
   },
 ];
 
+/** Open days (pending or disputed) the person can read; the screen says which they may decide. */
+export const TIMESHEET_DAYS_LABEL = "Timesheet days open";
+
 export const APPROVALS_NOTE =
   "Lira never approves. Open each screen to decide; nobody decides a request they raised.";
 
@@ -126,7 +129,9 @@ export async function approvalsWaiting(
 
   const jobs: Promise<{ item: ApprovalItem; link: LiraLink | null } | null>[] = [];
 
-  // Timesheet days: the people who approve them, from the timesheets read they can run.
+  // Timesheet days: the people who approve them, from the timesheets read they can run. The
+  // summary counts every open day the person can read, their own included, not only the days
+  // they may decide, so it is labelled "open", never "to approve".
   const approve = lookup("timesheets.approve");
   if (approve?.roles.includes(ctx.viewer.role)) {
     jobs.push(
@@ -138,10 +143,10 @@ export async function approvalsWaiting(
                 r.status === "ok"
                   ? {
                       key: "timesheetDays",
-                      label: "Timesheet days to approve",
+                      label: TIMESHEET_DAYS_LABEL,
                       count: r.data.pending + r.data.disputed,
                     }
-                  : { key: "timesheetDays", label: "Timesheet days to approve", count: null, unavailable: true },
+                  : { key: "timesheetDays", label: TIMESHEET_DAYS_LABEL, count: null, unavailable: true },
               link: screenFor(ctx, "timesheets.summary"),
             },
       ),

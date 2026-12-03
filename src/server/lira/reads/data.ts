@@ -24,6 +24,29 @@ function count(result: { count: number | null; error: { code: string } | null })
   return result.count ?? 0;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A PostgREST `in` list of ids, or null when there are none to leave out. */
+export function notInFilter(ids: readonly string[]): string | null {
+  const safe = ids.filter((id) => UUID.test(id));
+  return safe.length > 0 ? `(${safe.join(",")})` : null;
+}
+
+/** The person's own worker records here, read as bank-changes.ts loadBankChangeViewer does. */
+async function ownWorkerIds(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("memberships")
+    .select("worker_id")
+    .eq("organisation_id", organisationId)
+    .eq("user_id", userId);
+  if (error) throw new LiraCountError(`Could not read your own records (${error.code})`);
+  return (data ?? []).flatMap((m) => (m.worker_id ? [m.worker_id] : []));
+}
+
 /**
  * Requests of one kind still waiting for a second person that this person didn't raise (nobody
  * decides their own). RLS limits the rows to the roles that may see them.
@@ -36,15 +59,19 @@ export async function countPendingRequests(
 ): Promise<number> {
   const opts = { count: "exact" as const, head: true };
   switch (kind) {
-    case "bank_detail_change":
-      return count(
-        await supabase
-          .from("bank_detail_changes")
-          .select("id", opts)
-          .eq("organisation_id", organisationId)
-          .eq("status", "pending")
-          .neq("requested_by", userId),
-      );
+    case "bank_detail_change": {
+      // Nobody decides a change to their own bank details either (bank-changes.ts
+      // loadBankChangeViewer), so leave out the person's own worker records.
+      const own = await ownWorkerIds(supabase, organisationId, userId);
+      const query = supabase
+        .from("bank_detail_changes")
+        .select("id", opts)
+        .eq("organisation_id", organisationId)
+        .eq("status", "pending")
+        .neq("requested_by", userId);
+      const filter = notInFilter(own);
+      return count(await (filter ? query.not("worker_id", "in", filter) : query));
+    }
     case "company_bank":
       return count(
         await supabase

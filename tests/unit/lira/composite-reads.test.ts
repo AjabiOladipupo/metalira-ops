@@ -58,13 +58,15 @@ function readCtx(
  */
 function fakeRegistry(results: Record<string, unknown>) {
   const calls: { name: string; input: unknown }[] = [];
+  const toldWho: string[] = [];
   const lookup = (name: string): Capability | undefined => {
     const c = findCapability(name);
     if (!c || c.kind !== "read") return c;
     return {
       ...c,
-      read: async (_ctx: unknown, input: unknown) => {
+      read: async (ctx: ReadContext, input: unknown) => {
         calls.push({ name, input });
+        if (ctx.viewer !== undefined) toldWho.push(name);
         const r = results[name];
         if (r instanceof Error) throw r;
         if (r === undefined) throw new Error(`no fixture for ${name}`);
@@ -72,7 +74,7 @@ function fakeRegistry(results: Record<string, unknown>) {
       },
     };
   };
-  return { lookup, calls, called: () => calls.map((c) => c.name) };
+  return { lookup, calls, toldWho, called: () => calls.map((c) => c.name) };
 }
 
 const NO_FLAGS = {
@@ -373,6 +375,9 @@ describe("lira.brief (decision 7)", () => {
       "settings",
     ]);
     expect(brief.needingAttention).toBe(10);
+    // The reads it reuses are never told who is asking: only composite reads are.
+    expect(reg.calls.length).toBeGreaterThan(0);
+    expect(reg.toldWho.filter((n) => !COMPOSITE_READS.has(n))).toEqual([]);
     const collections = brief.sections.find((s) => s.key === "collections");
     expect(collections).toMatchObject({ counts: { paymentsWaitingToMatch: 3, overdueInvoices: 3 } });
     expect(brief.links.map((l) => l.href)).toContain("/app/timesheets");
@@ -477,7 +482,11 @@ describe("lira.approvals_waiting (decision 8)", () => {
         "timesheetDays",
       ].sort(),
     );
-    expect(out.items.find((i) => i.key === "timesheetDays")?.count).toBe(40);
+    expect(out.items.find((i) => i.key === "timesheetDays")).toMatchObject({
+      count: 40,
+      // Open days the person can read, their own included: never "to approve".
+      label: "Timesheet days open",
+    });
     expect(out.items.find((i) => i.key === "leave")?.count).toBe(2);
     // Every count is asked as this person, so their own requests are left out.
     expect(d.asked.every((a) => a.userId === USER)).toBe(true);
@@ -814,14 +823,26 @@ describe("collections.call_list (decision 22)", () => {
       outstandingKobo: "35000000",
       oldestDaysPastDue: 12,
       oldestInvoice: "AO-0017",
+      remindersPaused: false,
     });
     // A client with nothing overdue isn't on the list.
     expect(out.more).toBe(0);
     expect(out.clients).toHaveLength(3);
   });
 
+  it("lists clients whose reminders are paused last, whatever they owe", () => {
+    const out = callList(ageing, (id) => names[id] ?? "Client", () => null, {
+      paused: (id) => id === "b",
+    });
+    expect(out.clients.map((c) => [c.client, c.remindersPaused])).toEqual([
+      ["Ade Farms", false],
+      ["Kola Ventures", false],
+      ["Tasty Bites", true],
+    ]);
+  });
+
   it("cuts the list and counts the rest", () => {
-    expect(callList(ageing, () => "C", () => null, 1)).toMatchObject({ more: 2 });
+    expect(callList(ageing, () => "C", () => null, { limit: 1 })).toMatchObject({ more: 2 });
   });
 
   it("gives the model no contact details, and only for the ageing readers", async () => {
@@ -831,8 +852,21 @@ describe("collections.call_list (decision 22)", () => {
       today: async () => "2026-12-02",
       ageing: async () => ({ ageing, balances: new Map() }) as never,
       names: async () => new Map(Object.entries(names)),
+      pauses: async (_s, _o, options) => {
+        // Finance reads pauses, as on the Ageing screen.
+        expect(options.readable).toBe(true);
+        const state = (paused: boolean) => ({ paused, reason: null, since: null, actorId: null });
+        return {
+          client: (id: string) => state(id === "b"),
+          invoice: () => state(false),
+          readable: true,
+        };
+      },
     });
     expect(out.clients).toHaveLength(3);
+    expect(out.clients.at(-1)).toMatchObject({ client: "Tasty Bites", remindersPaused: true });
+    // Paused yes or no only: never the reason or who paused it.
+    expect(JSON.stringify(out)).not.toMatch(/reason|actorId|since/);
     expect(out.links).toEqual([{ href: "/app/collections/ageing", label: "Ageing" }]);
     expect(keys(out).filter((k) => PERSONAL_KEY.test(k))).toEqual([]);
     await expect(
