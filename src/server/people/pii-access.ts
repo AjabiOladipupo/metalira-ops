@@ -14,13 +14,15 @@ import { getSession } from "@/server/identity/session";
 export { PII_FIELDS, type PiiField };
 
 /**
- * Who may see personal data unmasked (owner decision 7): owner and hr see every field, finance
- * sees bank account numbers only, and every other role (admin, ops_manager, line_manager,
- * worker, client_approver) sees masked values. Unlisted roles see nothing, so a role added to
+ * Who may see personal data unmasked (owner decision 7): owner, super admin (CR.2: everything an
+ * owner can) and hr see every field, finance sees bank account numbers only, and every other role
+ * (admin, ops_manager, line_manager, worker, client_approver) sees masked values. Custom roles
+ * read their packs from CR.3. Unlisted roles see nothing, so a role added to
  * the enum later is masked until it is added here on purpose.
  */
 const UNMASKED: Readonly<Partial<Record<Role, readonly PiiField[]>>> = {
   owner: PII_FIELDS,
+  super_admin: PII_FIELDS,
   hr: PII_FIELDS,
   finance: ["bank_account"],
 };

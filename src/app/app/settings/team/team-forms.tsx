@@ -223,8 +223,12 @@ export function MemberRow({
       : refusal === "owner_protected"
         ? "Only an owner can ask to change an owner."
         : refusal === "owner_only"
-          ? "Only an owner can change an admin."
-          : null;
+          ? "Only an owner or a super admin can change this role."
+          : refusal === "owner_only_super_admin"
+            ? "Only an owner can change a super admin."
+            : refusal === "super_admin_protected"
+              ? "Super admins can't change each other. Ask an owner."
+              : null;
   return (
     <li aria-label={name} data-testid="team-member" className={ROW}>
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -332,7 +336,8 @@ export function InviteRow({
         </div>
       ) : (
         <p className="m-0 text-sm text-fg-muted">
-          Only an owner can change an admin or owner invite.
+          Only an owner can change an owner or super admin invite, and only an owner or super admin
+          an admin, HR or finance invite.
         </p>
       )}
     </li>

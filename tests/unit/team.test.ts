@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { proxyDecision, safeNextPath } from "@/lib/auth/routes";
 import { canAccessHref } from "@/lib/nav";
 import {
+  canManageInvite,
   grantableRoles,
   inviteRefusal,
   inviteState,
@@ -20,8 +21,15 @@ const admin = { userId: "u-admin", role: "admin" as const };
 const hr = { userId: "u-hr", role: "hr" as const };
 
 describe("who may grant which role", () => {
-  it("offers the five manager roles, never owner, worker or client approver", () => {
-    expect(TEAM_ROLES).toEqual(["admin", "hr", "finance", "ops_manager", "line_manager"]);
+  it("offers the five manager roles and super admin, never owner, worker or client approver", () => {
+    expect(TEAM_ROLES).toEqual([
+      "admin",
+      "hr",
+      "finance",
+      "ops_manager",
+      "line_manager",
+      "super_admin",
+    ]);
     expect(grantableRoles("owner")).toEqual([...TEAM_ROLES]);
   });
 
@@ -43,6 +51,53 @@ describe("who may grant which role", () => {
     expect(inviteRefusal("owner", "owner")).toBe("bad_role");
     expect(inviteRefusal("owner", "worker")).toBe("bad_role");
     expect(inviteRefusal("owner", "client_approver")).toBe("bad_role");
+  });
+});
+
+describe("the super admin (CR.2)", () => {
+  const superAdmin = { userId: "u-sa", role: "super_admin" as const };
+
+  it("is given, changed and taken away by an owner only", () => {
+    expect(inviteRefusal("owner", "super_admin")).toBeNull();
+    for (const actor of ["super_admin", "admin"] as const) {
+      expect(inviteRefusal(actor, "super_admin")).toBe("owner_only_super_admin");
+      expect(grantableRoles(actor)).not.toContain("super_admin");
+    }
+    const other = { userId: "u-sa2", role: "super_admin" as const };
+    expect(memberRefusal(owner, other)).toBeNull();
+    expect(memberRefusal(superAdmin, other)).toBe("super_admin_protected");
+    expect(memberRefusal(admin, other)).toBe("owner_only_super_admin");
+    expect(memberRefusal(superAdmin, superAdmin)).toBe("own_membership");
+    expect(
+      roleChangeRefusal(superAdmin, { userId: "u-o", role: "ops_manager" }, "super_admin"),
+    ).toBe("owner_only_super_admin");
+  });
+
+  it("gives, changes and takes away admin, finance and HR as an owner does", () => {
+    expect(grantableRoles("super_admin")).toEqual([
+      "admin",
+      "hr",
+      "finance",
+      "ops_manager",
+      "line_manager",
+    ]);
+    for (const role of ["admin", "finance", "hr"] as const) {
+      expect(inviteRefusal("super_admin", role)).toBeNull();
+      expect(memberRefusal(superAdmin, { userId: "u-x", role })).toBeNull();
+      expect(
+        roleChangeRefusal(superAdmin, { userId: "u-o", role: "ops_manager" }, role),
+      ).toBeNull();
+    }
+  });
+
+  it("manages invites at the database's levels", () => {
+    expect(canManageInvite("owner", "super_admin")).toBe(true);
+    expect(canManageInvite("super_admin", "super_admin")).toBe(false);
+    expect(canManageInvite("super_admin", "owner")).toBe(false);
+    expect(canManageInvite("super_admin", "finance")).toBe(true);
+    expect(canManageInvite("admin", "finance")).toBe(false);
+    expect(canManageInvite("admin", "line_manager")).toBe(true);
+    expect(canManageInvite("hr", "line_manager")).toBe(false);
   });
 });
 

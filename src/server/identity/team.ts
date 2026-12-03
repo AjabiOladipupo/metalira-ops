@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { isRole, ROLE_LABELS, type Role } from "@/lib/roles";
 import {
+  grantRefusal,
   inviteRefusal,
   isTeamRole,
   TEAM_MANAGERS,
@@ -288,10 +289,10 @@ export const changeRoleSpec: MutationSpec<typeof changeRoleSchema, ChangedMember
   schema: changeRoleSchema,
   roles: TEAM_MANAGERS,
   run: async ({ supabase, organisationId, role, data }) => {
-    // eslint-disable-next-line no-restricted-syntax -- the target's new kind (CR.2 rewrites team changes)
-    if (data.role === "admin" && role !== "owner") {
-      throw new MutationError("forbidden", TEAM_REFUSAL_MESSAGES.owner_only);
-    }
+    // The database checks the target's level too (private.team_target); this explains the
+    // refusal for the new role first.
+    const refusal = grantRefusal(role, data.role);
+    if (refusal) throw new MutationError("forbidden", TEAM_REFUSAL_MESSAGES[refusal]);
     const { data: rows, error } = await supabase.rpc("change_member_role", {
       p_organisation_id: organisationId,
       p_membership_id: data.membershipId,

@@ -228,6 +228,12 @@ describe("two people approve (rule 10)", () => {
     expect((await check(o.orgId, run.runId, o.id)).error).toBeNull();
     expect((await approve(o.client, o.orgId, run.runId)).error?.code).toBe("MLPRE");
 
+    // A super admin who touched nothing could approve too (CR.2; super-admin.test.ts approves
+    // with one); hr's submit doesn't make them the preparer.
+    const sa = await createTestUser("pappr-ack-sa");
+    await addMember(sa, "super_admin", o.orgId);
+    expect((await check(o.orgId, run.runId, sa.id)).error).toBeNull();
+
     // Finance touched nothing: approved.
     await approveSeeded(o, run, fin);
     const { data: done } = await admin

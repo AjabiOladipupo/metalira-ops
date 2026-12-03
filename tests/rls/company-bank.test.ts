@@ -235,6 +235,40 @@ describe("the first account during setup (owner decision, 19 Nov 2026)", () => {
   });
 });
 
+describe("a super admin (CR.2)", () => {
+  it("is not the first-account exception, and approves someone else's request", async () => {
+    const c = await company("super", false);
+    const sa = await createTestUser("ob-super-sa", "Sade Super");
+    const { error } = await admin
+      .from("memberships")
+      .insert({ organisation_id: c.owner.orgId, user_id: sa.id, role: "super_admin" });
+    expect(error).toBeNull();
+    // During setup, from a super admin: waits for a second person.
+    const theirs = await mustRequest(c, sa.client);
+    expect(theirs).toMatchObject({ status: "pending", single_approver: false });
+    for (const decision of ["approve", "reject"]) {
+      expect((await decide(c, theirs.id, decision, sa.client)).error?.code).toBe("MLOB1");
+    }
+    expect(
+      (
+        await sa.client.rpc("withdraw_org_bank_account", {
+          p_organisation_id: c.owner.orgId,
+          p_id: theirs.id,
+        })
+      ).error,
+    ).toBeNull();
+    // After setup, the owner's request: the super admin is the second approver.
+    await db.query("update public.organisations set setup_completed_at = now() where id = $1", [
+      c.owner.orgId,
+    ]);
+    const owners = await mustRequest(c, c.owner.client, "6622");
+    const { data, error: decided } = await decide(c, owners.id, "approve", sa.client);
+    expect(decided).toBeNull();
+    expect(data![0]!.status).toBe("approved");
+    expect((await row(owners.id)).approved_by).toBe(sa.id);
+  });
+});
+
 describe("two people, then 72 hours", () => {
   let c: Company;
   beforeAll(async () => {

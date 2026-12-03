@@ -1,0 +1,1071 @@
+-- Slice CR.2 (docs/ROLES.md): super admin.
+--
+-- A super admin (kind super_admin, packs {super_admin, admin, hr, finance, ops_manager,
+-- line_manager} from CR.1) does everything an owner can, except what stays strictly owner-only:
+-- owners and super admins themselves (granting, changing or removing either), the solo
+-- company-bank path, the company Lira switch (set_company_lira), the subscription plan
+-- (Phase 9, private.is_owner), the first bank account added during setup, and the owner's
+-- single-approver import. A super admin counts as a second approver for payroll and the company
+-- bank account (through the finance pack and private.company_bank_approver_packs()), which closes
+-- the solo path; every same-person check stays.
+--
+-- Team management has three levels now:
+--   team       owner, super_admin or admin: open the team, invite and change ops_manager and
+--              line_manager;
+--   sensitive  owner or super_admin: give, change or take away admin, hr, finance or a custom
+--              role (private.sensitive_grant);
+--   owner      the strict owner (private.is_owner): give, change or take away super_admin, and
+--              owner invites.
+-- A super admin can't change themselves (MLTM6, as before) or another super admin (owner level).
+-- Any single owner may make a super admin alone; the app emails every owner (owner-notices.ts).
+--
+-- Functions that change a member's kind take p_custom_role_id (default null), so the app's
+-- current calls still resolve; custom roles have no rows until CR.3.
+
+-- ---------------------------------------------------------------------------------------------
+-- 1. Levels and grants
+-- ---------------------------------------------------------------------------------------------
+
+-- The kinds a team invite or role change may give (custom is given with its role's id).
+create or replace function private.team_roles()
+returns public.membership_role[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select array['admin', 'hr', 'finance', 'ops_manager', 'line_manager', 'super_admin']::public.membership_role[]
+$$;
+
+-- True for a grant that only an owner or a super admin may give, change or take away: the roles
+-- that approve bank account and bank-detail changes or see pay (admin, hr, finance), and every
+-- custom role (it may hold any of them). Replaces private.owner_only_role.
+create function private.sensitive_grant(p_kind public.membership_role, p_custom_role_id uuid default null)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p_kind in ('admin', 'hr', 'finance', 'custom')
+$$;
+
+revoke all on function private.sensitive_grant(public.membership_role, uuid) from public, anon;
+grant execute on function private.sensitive_grant(public.membership_role, uuid) to authenticated, service_role;
+
+-- The caller's team level in `org`, or refuses (42501). Locks the caller's membership for share,
+-- so a concurrent change of their own role waits.
+create function private.assert_team_level(org uuid, p_level text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'sign in to manage your team' using errcode = '42501';
+  end if;
+  perform 1
+  from public.memberships m
+  where m.organisation_id = org
+    and m.user_id = auth.uid()
+  for share;
+  if org is null or not private.has_role(org, array['owner', 'super_admin', 'admin']) then
+    raise exception 'only an owner, a super admin or an admin can manage the team' using errcode = '42501';
+  end if;
+  if p_level = 'sensitive' and not private.has_role(org, array['owner', 'super_admin']) then
+    raise exception 'only an owner or a super admin can give, change or remove the admin, finance, HR or a custom role'
+      using errcode = '42501';
+  end if;
+  if p_level = 'owner' and not private.is_owner(org) then
+    raise exception 'only an owner can give, change or remove the super admin role, or change an owner'
+      using errcode = '42501';
+  end if;
+  if p_level not in ('team', 'sensitive', 'owner') then
+    raise exception 'unknown team level' using errcode = '22023';
+  end if;
+end;
+$$;
+
+revoke all on function private.assert_team_level(uuid, text) from public, anon;
+grant execute on function private.assert_team_level(uuid, text) to authenticated;
+
+-- Was 20261119110100_owner_only_sensitive_roles.sql: needs_owner now means the sensitive level
+-- (owner or super admin). The strict owner is private.assert_team_level(org, 'owner').
+create or replace function private.assert_team_manager(org uuid, needs_owner boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.assert_team_level(org, case when needs_owner then 'sensitive' else 'team' end);
+end;
+$$;
+
+-- The level a grant of `p_kind` needs.
+create function private.grant_level(p_kind public.membership_role)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_kind in ('owner', 'super_admin') then 'owner'
+    when private.sensitive_grant(p_kind) then 'sensitive'
+    else 'team'
+  end
+$$;
+
+revoke all on function private.grant_level(public.membership_role) from public, anon;
+grant execute on function private.grant_level(public.membership_role) to authenticated;
+
+-- A custom role of this company that may be given: found and not archived.
+create function private.assert_custom_role_grantable(org uuid, p_custom_role_id uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_custom_role_id is null or not exists (
+    select 1 from public.custom_roles r
+    where r.organisation_id = org and r.id = p_custom_role_id and r.archived_at is null
+  ) then
+    raise exception 'choose one of your company''s roles' using errcode = '22023';
+  end if;
+end;
+$$;
+
+revoke all on function private.assert_custom_role_grantable(uuid, uuid) from public, anon;
+grant execute on function private.assert_custom_role_grantable(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 2. Invites carry a custom role's id (CR.3), and may be for a super admin
+-- ---------------------------------------------------------------------------------------------
+
+alter table public.membership_invites
+  add column custom_role_id uuid,
+  add constraint membership_invites_custom_role_fk
+    foreign key (organisation_id, custom_role_id)
+    references public.custom_roles (organisation_id, id),
+  add constraint membership_invites_custom_role_kind
+    check ((role = 'custom') = (custom_role_id is not null));
+
+alter table public.membership_invites
+  drop constraint membership_invites_manager_role,
+  add constraint membership_invites_manager_role
+    check (
+      accepted_at is not null
+      or revoked_at is not null
+      or (
+        role in ('admin', 'hr', 'finance', 'ops_manager', 'line_manager', 'super_admin', 'custom')
+        and owner_change_id is null
+      )
+      or (role = 'owner' and owner_change_id is not null)
+    );
+
+-- ---------------------------------------------------------------------------------------------
+-- 3. Team functions (each from its latest definition)
+-- ---------------------------------------------------------------------------------------------
+
+drop function public.create_membership_invite(uuid, text, public.membership_role);
+drop function private.create_membership_invite_impl(uuid, text, public.membership_role);
+
+-- Team level to invite; the grant's level for the role (super admin: a strict owner).
+CREATE FUNCTION private.create_membership_invite_impl(p_organisation_id uuid, p_email text, p_role membership_role, p_custom_role_id uuid DEFAULT NULL::uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  uid uuid := auth.uid();
+  v_email text := lower(btrim(p_email));
+  v_token text;
+  v_existing public.membership_role;
+  v_pending_id uuid;
+  v_pending_role public.membership_role;
+begin
+  perform private.assert_team_level(p_organisation_id, 'team');
+  if p_role is null or not (p_role = any (private.team_roles()) or p_role = 'custom') then
+    raise exception 'choose admin, HR, finance, operations manager, line manager or super admin'
+      using errcode = '22023';
+  end if;
+  -- CR.2: super admin needs a strict owner; admin, hr, finance and custom roles an owner or a
+  -- super admin.
+  perform private.assert_team_level(p_organisation_id, private.grant_level(p_role));
+  if p_role = 'custom' then
+    perform private.assert_custom_role_grantable(p_organisation_id, p_custom_role_id);
+  elsif p_custom_role_id is not null then
+    raise exception 'only a custom role takes a role id' using errcode = '22023';
+  end if;
+  if v_email is null
+    or char_length(v_email) not between 3 and 320
+    or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+$' then
+    raise exception 'enter a valid email address' using errcode = '22023';
+  end if;
+
+  if v_email like '%.invalid' or exists (
+    select 1
+    from auth.users u
+    where lower(u.email) = v_email
+      and u.raw_app_meta_data ->> 'login' = 'worker'
+  ) then
+    raise exception 'this address can''t be invited as a manager' using errcode = 'MLTM2';
+  end if;
+
+  select m.role
+  into v_existing
+  from public.memberships m
+  join auth.users u on u.id = m.user_id
+  where m.organisation_id = p_organisation_id
+    and lower(u.email) = v_email
+  limit 1;
+  if v_existing = 'worker' then
+    raise exception 'this address can''t be invited as a manager' using errcode = 'MLTM2';
+  elsif v_existing is not null then
+    raise exception 'this person is already a member' using errcode = 'MLTM1';
+  end if;
+
+  select i.id, i.role
+  into v_pending_id, v_pending_role
+  from public.membership_invites i
+  where i.organisation_id = p_organisation_id
+    and i.email = v_email
+    and i.accepted_at is null
+    and i.revoked_at is null
+  for update;
+  if v_pending_role is not null then
+    perform private.assert_team_level(p_organisation_id, private.grant_level(v_pending_role));
+  end if;
+
+  perform private.record_team_invite_send(p_organisation_id);
+
+  if v_pending_id is not null then
+    update public.membership_invites i
+    set revoked_at = now(),
+        revoked_by = uid
+    where i.id = v_pending_id;
+  end if;
+
+  v_token := encode(extensions.gen_random_bytes(32), 'hex');
+
+  insert into public.membership_invites (
+    organisation_id, email, role, token_hash, created_by, custom_role_id
+  )
+  values (
+    p_organisation_id,
+    v_email,
+    p_role,
+    encode(extensions.digest(v_token, 'sha256'), 'hex'),
+    uid,
+    case when p_role = 'custom' then p_custom_role_id end
+  );
+
+  return v_token;
+end;
+$function$;
+
+create function public.create_membership_invite(
+  p_organisation_id uuid,
+  p_email text,
+  p_role public.membership_role,
+  p_custom_role_id uuid default null
+)
+returns text
+language sql
+set search_path = ''
+as $$
+  select private.create_membership_invite_impl(p_organisation_id, p_email, p_role, p_custom_role_id)
+$$;
+
+revoke all on function private.create_membership_invite_impl(uuid, text, public.membership_role, uuid) from public, anon;
+revoke all on function public.create_membership_invite(uuid, text, public.membership_role, uuid) from public, anon;
+grant execute on function private.create_membership_invite_impl(uuid, text, public.membership_role, uuid) to authenticated;
+grant execute on function public.create_membership_invite(uuid, text, public.membership_role, uuid) to authenticated;
+
+-- The grant's level for the invite's role.
+CREATE OR REPLACE FUNCTION private.resend_membership_invite_impl(p_organisation_id uuid, p_invite_id uuid)
+ RETURNS TABLE(token text, invite_email text, invite_role membership_role, invite_expires_at timestamp with time zone)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  uid uuid := auth.uid();
+  inv public.membership_invites%rowtype;
+  v_token text;
+  v_expires_at timestamptz;
+begin
+  -- Owner invites: the organisation lock first, then memberships, then the invite row (the
+  -- order every owner change takes), so a resend and an acceptance can't deadlock.
+  if p_organisation_id in (select private.user_org_ids()) and exists (
+    select 1 from public.membership_invites i
+    where i.id = p_invite_id and i.organisation_id = p_organisation_id and i.role = 'owner'
+  ) then
+    perform private.lock_owners(p_organisation_id);
+  end if;
+  perform private.assert_team_level(p_organisation_id, 'team');
+
+  select *
+  into inv
+  from public.membership_invites i
+  where i.id = p_invite_id
+    and i.organisation_id = p_organisation_id
+  for update;
+  if not found then
+    raise exception 'invite not found' using errcode = 'P0002';
+  end if;
+  if inv.accepted_at is not null then
+    raise exception 'this invite has already been used' using errcode = 'MLTM3';
+  end if;
+  if inv.revoked_at is not null then
+    raise exception 'this invite was cancelled' using errcode = 'MLTM5';
+  end if;
+  if not (inv.role = any (private.team_roles()) or inv.role in ('owner', 'custom')) then
+    raise exception 'this invite is from before team invites and can''t be sent again'
+      using errcode = '22023';
+  end if;
+  -- CR.2: owner and super admin invites need a strict owner; sensitive ones an owner or a super
+  -- admin.
+  perform private.assert_team_level(p_organisation_id, private.grant_level(inv.role));
+  if inv.role = 'owner' then
+    perform private.lock_owners(p_organisation_id);
+    if private.owner_invite_usable(inv) = 'invalid' then
+      raise exception 'this owner invite is no longer valid: cancel it and ask again'
+        using errcode = '42501';
+    end if;
+    if private.owner_invite_usable(inv) = 'needs_approval' then
+      raise exception 'the company has two or more owners now, so this owner invite needs another owner''s approval: cancel it and ask again'
+        using errcode = 'MLOW6';
+    end if;
+  end if;
+  if exists (
+    select 1
+    from public.memberships m
+    join auth.users u on u.id = m.user_id
+    where m.organisation_id = p_organisation_id
+      and lower(u.email) = inv.email
+  ) then
+    raise exception 'this person is already a member' using errcode = 'MLTM1';
+  end if;
+
+  perform private.record_team_invite_send(p_organisation_id);
+
+  v_token := encode(extensions.gen_random_bytes(32), 'hex');
+
+  update public.membership_invites i
+  set token_hash = encode(extensions.digest(v_token, 'sha256'), 'hex'),
+      expires_at = now() + interval '7 days',
+      sent_at = now(),
+      -- An owner invite keeps the owner who asked for it as its inviter.
+      created_by = case when inv.role = 'owner' then inv.created_by else uid end
+  where i.id = inv.id
+  returning i.expires_at into v_expires_at;
+
+  return query select v_token, inv.email, inv.role, v_expires_at;
+end;
+$function$;
+
+-- Owner and super admin invites: a strict owner.
+CREATE OR REPLACE FUNCTION private.revoke_membership_invite_impl(p_organisation_id uuid, p_invite_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  inv public.membership_invites%rowtype;
+begin
+  perform private.assert_team_level(p_organisation_id, 'team');
+
+  select *
+  into inv
+  from public.membership_invites i
+  where i.id = p_invite_id
+    and i.organisation_id = p_organisation_id
+  for update;
+  if not found then
+    raise exception 'invite not found' using errcode = 'P0002';
+  end if;
+  if inv.accepted_at is not null then
+    raise exception 'this invite has already been used' using errcode = 'MLTM3';
+  end if;
+  if inv.revoked_at is not null then
+    raise exception 'this invite was cancelled' using errcode = 'MLTM5';
+  end if;
+  if not (inv.role = any (private.team_roles()) or inv.role in ('owner', 'custom')) then
+    raise exception 'this invite is from before team invites' using errcode = '22023';
+  end if;
+  -- As before, HR and finance invites may be cancelled by any team manager. CR.2: owner and super
+  -- admin invites need a strict owner, admin and custom ones an owner or a super admin.
+  if inv.role in ('owner', 'super_admin') then
+    perform private.assert_team_level(p_organisation_id, 'owner');
+  elsif inv.role in ('admin', 'custom') then
+    perform private.assert_team_level(p_organisation_id, 'sensitive');
+  end if;
+
+  update public.membership_invites i
+  set revoked_at = now(),
+      revoked_by = auth.uid()
+  where i.id = inv.id;
+end;
+$function$;
+
+-- The inviter re-check by level; a custom invite brings its role.
+CREATE OR REPLACE FUNCTION private.accept_membership_invite_impl(p_token text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  uid uuid := auth.uid();
+  inv public.membership_invites%rowtype;
+  v_email text;
+  v_confirmed_at timestamptz;
+  v_login text;
+  v_existing public.membership_role;
+  v_inviter_role public.membership_role;
+  v_inviter_packs public.membership_role[];
+  v_usable text;
+  v_org uuid;
+  v_password_set_at text;
+begin
+  if uid is null then
+    raise exception 'sign in to accept the invite' using errcode = '42501';
+  end if;
+  if p_token is null or p_token !~ '^[0-9a-f]{64}$' then
+    raise exception 'this invite link is not valid' using errcode = '22023';
+  end if;
+
+  -- Owner invites: the organisation lock first, then the invite row (the order every owner
+  -- change takes).
+  select i.organisation_id into v_org
+  from public.membership_invites i
+  where i.token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex')
+    and i.role = 'owner';
+  if v_org is not null then
+    perform private.lock_owners(v_org);
+  end if;
+
+  select *
+  into inv
+  from public.membership_invites i
+  where i.token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex')
+  for update;
+
+  if not found then
+    raise exception 'this invite link is not valid' using errcode = '22023';
+  end if;
+  if inv.accepted_at is not null then
+    raise exception 'this invite has already been used' using errcode = 'MLTM3';
+  end if;
+  if inv.revoked_at is not null then
+    raise exception 'this invite was cancelled' using errcode = 'MLTM5';
+  end if;
+  if inv.expires_at <= now() then
+    raise exception 'this invite has expired' using errcode = 'MLTM4';
+  end if;
+  if not (inv.role = any (private.team_roles()) or inv.role in ('owner', 'custom')) then
+    raise exception 'this invite is no longer valid' using errcode = '42501';
+  end if;
+  if inv.role = 'custom' and not exists (
+    select 1 from public.custom_roles r
+    where r.organisation_id = inv.organisation_id and r.id = inv.custom_role_id
+      and r.archived_at is null
+  ) then
+    raise exception 'this invite is no longer valid' using errcode = '42501';
+  end if;
+
+  select lower(u.email), u.email_confirmed_at, u.raw_app_meta_data ->> 'login',
+    u.raw_app_meta_data ->> 'password_set_at'
+  into v_email, v_confirmed_at, v_login, v_password_set_at
+  from auth.users u
+  where u.id = uid;
+
+  if v_login = 'worker' then
+    raise exception 'a worker''s sign-in can''t join as a manager' using errcode = 'MLTM2';
+  end if;
+
+  if v_email is distinct from inv.email or v_confirmed_at is null then
+    raise exception 'this invite is for a different email address' using errcode = '42501';
+  end if;
+
+  -- Slice 1.13: an account's password is trusted only once it was chosen after the address was
+  -- confirmed, from an email-link session (app_metadata.password_set_at, written by the server
+  -- with the secret key; backfilled for accounts confirmed before this migration). Otherwise
+  -- it may be a password someone else chose by signing the address up first.
+  if not private.password_trusted(v_password_set_at, v_confirmed_at) then
+    raise exception 'choose your password from the link we emailed you, then accept'
+      using errcode = 'MLPW1';
+  end if;
+
+  -- The inviter must still be able to give this role (CR.2): an owner anything; a super admin
+  -- anything but owner and super admin; anyone with the admin pack ops_manager or line_manager.
+  select m.role, m.packs
+  into v_inviter_role, v_inviter_packs
+  from public.memberships m
+  where m.organisation_id = inv.organisation_id
+    and m.user_id = inv.created_by
+  for share;
+  if inv.created_by is null
+    or v_inviter_role is null
+    or not (
+      v_inviter_role = 'owner'
+      or (v_inviter_role = 'super_admin' and inv.role not in ('owner', 'super_admin'))
+      or ('admin' = any (v_inviter_packs) and inv.role in ('ops_manager', 'line_manager'))
+    ) then
+    raise exception 'this invite is no longer valid' using errcode = '42501';
+  end if;
+
+  if inv.role = 'owner' then
+    v_usable := private.owner_invite_usable(inv);
+    if v_usable = 'needs_approval' then
+      raise exception 'this owner invite now needs a second owner''s approval' using errcode = 'MLOW6';
+    elsif v_usable <> 'ok' then
+      raise exception 'this invite is no longer valid' using errcode = '42501';
+    end if;
+  end if;
+
+  select m.role
+  into v_existing
+  from public.memberships m
+  where m.organisation_id = inv.organisation_id
+    and m.user_id = uid;
+  if v_existing = 'worker' then
+    raise exception 'your sign-in is a worker''s at this company' using errcode = 'MLTM2';
+  elsif v_existing is not null then
+    raise exception 'you are already a member of this organisation' using errcode = 'MLTM1';
+  end if;
+
+  insert into public.memberships (organisation_id, user_id, role, created_by, custom_role_id)
+  values (inv.organisation_id, uid, inv.role, inv.created_by, inv.custom_role_id);
+
+  update public.membership_invites i
+  set accepted_at = now(),
+      accepted_by = uid
+  where i.id = inv.id;
+
+  return inv.organisation_id;
+end;
+$function$;
+
+-- The target's level: super admins by a strict owner only.
+CREATE OR REPLACE FUNCTION private.team_target(p_organisation_id uuid, p_membership_id uuid)
+ RETURNS memberships
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  target public.memberships%rowtype;
+begin
+  perform private.assert_team_level(p_organisation_id, 'team');
+
+  select *
+  into target
+  from public.memberships m
+  where m.id = p_membership_id
+    and m.organisation_id = p_organisation_id
+  for update;
+  if not found then
+    raise exception 'member not found' using errcode = 'P0002';
+  end if;
+  if target.user_id = auth.uid() then
+    raise exception 'you can''t change your own role or remove yourself' using errcode = 'MLTM6';
+  end if;
+  if target.role = 'owner' then
+    raise exception 'owners are changed with an owner request, which another owner approves'
+      using errcode = 'MLTM7';
+  end if;
+  if not (target.role = any (private.team_roles()) or target.role = 'custom') then
+    raise exception 'workers and client approvers are managed from People' using errcode = 'MLTM8';
+  end if;
+  -- CR.2: a super admin is changed or removed by a strict owner only (so never by themselves or
+  -- another super admin); admin, hr, finance and custom members by an owner or a super admin.
+  perform private.assert_team_level(p_organisation_id, private.grant_level(target.role));
+  return target;
+end;
+$function$;
+
+drop function public.change_member_role(uuid, uuid, public.membership_role);
+drop function private.change_member_role_impl(uuid, uuid, public.membership_role);
+
+-- The new role's level (super admin: a strict owner) and the target's.
+CREATE FUNCTION private.change_member_role_impl(p_organisation_id uuid, p_membership_id uuid, p_role membership_role, p_custom_role_id uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(member_user_id uuid, member_email text, member_name text, old_role membership_role, new_role membership_role)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  target public.memberships%rowtype;
+begin
+  if p_role is null or not (p_role = any (private.team_roles()) or p_role = 'custom') then
+    raise exception 'choose admin, HR, finance, operations manager, line manager or super admin'
+      using errcode = '22023';
+  end if;
+  target := private.team_target(p_organisation_id, p_membership_id);
+  perform private.assert_team_level(p_organisation_id, private.grant_level(p_role));
+  if p_role = 'custom' then
+    perform private.assert_custom_role_grantable(p_organisation_id, p_custom_role_id);
+  elsif p_custom_role_id is not null then
+    raise exception 'only a custom role takes a role id' using errcode = '22023';
+  end if;
+  if p_role = target.role and p_custom_role_id is not distinct from target.custom_role_id then
+    raise exception 'they already have that role' using errcode = '22023';
+  end if;
+
+  update public.memberships m
+  set role = p_role,
+      custom_role_id = case when p_role = 'custom' then p_custom_role_id end
+  where m.id = target.id;
+
+  return query
+    select target.user_id, lower(u.email)::text, p.full_name, target.role, p_role
+    from auth.users u
+    left join public.profiles p on p.user_id = u.id
+    where u.id = target.user_id;
+end;
+$function$;
+
+create function public.change_member_role(
+  p_organisation_id uuid,
+  p_membership_id uuid,
+  p_role public.membership_role,
+  p_custom_role_id uuid default null
+)
+returns table (
+  member_user_id uuid,
+  member_email text,
+  member_name text,
+  old_role public.membership_role,
+  new_role public.membership_role
+)
+language sql
+set search_path = ''
+as $$
+  select * from private.change_member_role_impl(p_organisation_id, p_membership_id, p_role, p_custom_role_id)
+$$;
+
+revoke all on function private.change_member_role_impl(uuid, uuid, public.membership_role, uuid) from public, anon;
+revoke all on function public.change_member_role(uuid, uuid, public.membership_role, uuid) from public, anon;
+grant execute on function private.change_member_role_impl(uuid, uuid, public.membership_role, uuid) to authenticated;
+grant execute on function public.change_member_role(uuid, uuid, public.membership_role, uuid) to authenticated;
+
+-- Every caller now uses private.sensitive_grant and private.grant_level.
+drop function private.owner_only_role(public.membership_role);
+
+-- ---------------------------------------------------------------------------------------------
+-- 4. Owner-only checks that admit a super admin (each from its latest definition)
+-- ---------------------------------------------------------------------------------------------
+
+-- The tax adviser's confirmation: an owner or a super admin.
+CREATE OR REPLACE FUNCTION private.confirm_tax_rule_set(p_organisation_id uuid, p_rule_set_id uuid, p_note text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_note text := private.tax_clean_text(p_note, 500);
+  v_row public.tax_rule_sets%rowtype;
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'super_admin']) then
+    raise exception 'Only an owner or a super admin can record the tax adviser''s confirmation.' using errcode = '42501';
+  end if;
+  if v_note is null then
+    raise exception 'Say who confirmed the figures and when, in up to 500 characters.'
+      using errcode = '22023';
+  end if;
+  select t.* into v_row
+  from public.tax_rule_sets t
+  where t.id = p_rule_set_id and t.organisation_id = p_organisation_id
+  for update;
+  if v_row.id is null then
+    raise exception 'That version of the payroll rules wasn''t found.' using errcode = 'P0002';
+  end if;
+  if v_row.adviser_confirmed_at is not null then
+    raise exception 'The adviser''s confirmation of this version is already recorded.'
+      using errcode = 'MLPR9';
+  end if;
+  update public.tax_rule_sets t
+  set adviser_confirmed_at = now(),
+      adviser_confirmed_by = private.session_uid(),
+      adviser_note = v_note
+  where t.id = v_row.id;
+  perform private.log_audit_impl(
+    p_organisation_id, 'payroll.rule_set_confirmed', 'tax_rule_sets', v_row.id, null,
+    jsonb_build_object('name', v_row.name, 'effective_from', v_row.effective_from),
+    v_note
+  );
+end;
+$function$;
+
+-- The accountant's confirmation: an owner or a super admin.
+CREATE OR REPLACE FUNCTION private.confirm_billing_accountant(p_organisation_id uuid, p_note text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_note text := private.tax_clean_text(p_note, 500);
+  v_row public.billing_settings%rowtype;
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'super_admin']) then
+    raise exception 'Only an owner or a super admin can record the accountant''s confirmation.' using errcode = '42501';
+  end if;
+  if v_note is null then
+    raise exception 'Say who confirmed and when, in up to 500 characters.' using errcode = '22023';
+  end if;
+  insert into public.billing_settings (organisation_id)
+  values (p_organisation_id)
+  on conflict (organisation_id) do nothing;
+  select s.* into v_row
+  from public.billing_settings s
+  where s.organisation_id = p_organisation_id
+  for update;
+  if v_row.accountant_confirmed_at is not null then
+    raise exception 'The accountant''s confirmation is already recorded.' using errcode = 'MLIN5';
+  end if;
+  update public.billing_settings s
+  set accountant_confirmed_at = now(),
+      accountant_confirmed_by = private.session_uid(),
+      accountant_note = v_note
+  where s.id = v_row.id;
+  perform private.log_audit_impl(
+    p_organisation_id, 'billing.accountant_confirmed', 'billing_settings', v_row.id, null,
+    jsonb_build_object('confirmed', true), v_note
+  );
+end;
+$function$;
+
+-- A manager self-onboarding invite: an owner or a super admin.
+CREATE OR REPLACE FUNCTION private.create_self_onboarding_invite(p_organisation_id uuid, p_email text, p_role text, p_on_payroll boolean, p_department_id uuid, p_line_manager_worker_id uuid, p_line_manager_membership_id uuid)
+ RETURNS TABLE(invite_id uuid, token text, invite_expires_at timestamp with time zone)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.onboarding_assert_staff(p_organisation_id);
+  v_email text := lower(btrim(p_email));
+  v_token text;
+  v_id uuid;
+  v_expires timestamptz;
+begin
+  if p_role is null or p_role not in (
+    'hr', 'finance', 'ops_manager', 'line_manager', 'supervisor', 'guard', 'cleaner'
+  ) then
+    raise exception 'Choose HR, finance, operations manager, line manager, supervisor, guard or cleaner.'
+      using errcode = '22023';
+  end if;
+  -- Security review H1: manager roles are the owner's to grant (HR and finance are owner-only
+  -- roles since 20261119110100, and HR can't make managers today). HR onboards worker roles only.
+  if private.onboarding_is_manager_role(p_role)
+    and not private.has_role(p_organisation_id, array['owner', 'super_admin']) then
+    raise exception 'Only the owner can invite managers. HR invites supervisors, guards and cleaners.'
+      using errcode = '42501';
+  end if;
+  if v_email is null or char_length(v_email) not between 3 and 320
+    or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+$' then
+    raise exception 'Enter a valid email address.' using errcode = '22023';
+  end if;
+  if p_line_manager_worker_id is not null and p_line_manager_membership_id is not null then
+    raise exception 'Choose one line manager.' using errcode = '22023';
+  end if;
+  if p_department_id is not null and not exists (
+    select 1 from public.departments d
+    where d.organisation_id = p_organisation_id and d.id = p_department_id
+  ) then
+    raise exception 'That department wasn''t found.' using errcode = 'P0002';
+  end if;
+  if p_line_manager_worker_id is not null and not exists (
+    select 1 from public.workers w
+    where w.organisation_id = p_organisation_id and w.id = p_line_manager_worker_id
+      and w.status = 'active'
+  ) then
+    raise exception 'That line manager wasn''t found.' using errcode = 'P0002';
+  end if;
+  if p_line_manager_membership_id is not null and not exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.id = p_line_manager_membership_id
+      and m.packs && private.manager_packs()
+  ) then
+    raise exception 'That line manager wasn''t found.' using errcode = 'P0002';
+  end if;
+
+  perform private.onboarding_assert_address(p_organisation_id, v_email);
+
+  -- One company's sends queue here, so the daily count holds.
+  perform pg_advisory_xact_lock(hashtextextended('onboarding_invites:' || p_organisation_id::text, 0));
+  if (
+    select count(*) from public.onboarding_invites i
+    where i.organisation_id = p_organisation_id and i.sent_at > now() - interval '24 hours'
+  ) >= 50 then
+    raise exception 'Your company has sent 50 onboarding invites in 24 hours. Try again tomorrow.'
+      using errcode = 'MLSO9';
+  end if;
+  if exists (
+    select 1 from public.onboarding_invites i
+    where i.organisation_id = p_organisation_id and i.email = v_email
+      and i.status in ('sent', 'opened', 'submitted')
+  ) then
+    raise exception 'An invite for this address is already open. Resend or cancel it.'
+      using errcode = 'MLSO2';
+  end if;
+
+  v_token := encode(extensions.gen_random_bytes(32), 'hex');
+  insert into public.onboarding_invites (
+    organisation_id, email, role, on_payroll, department_id, line_manager_worker_id,
+    line_manager_membership_id, token_hash, created_by
+  )
+  values (
+    p_organisation_id, v_email, p_role,
+    coalesce(p_on_payroll, false) or not private.onboarding_is_manager_role(p_role),
+    p_department_id, p_line_manager_worker_id, p_line_manager_membership_id,
+    encode(extensions.digest(v_token, 'sha256'), 'hex'), v_uid
+  )
+  returning id, expires_at into v_id, v_expires;
+
+  perform private.onboarding_audit(
+    p_organisation_id, v_uid, 'onboarding.invited', v_id, jsonb_build_object('role', p_role)
+  );
+  return query select v_id, v_token, v_expires;
+end;
+$function$;
+
+-- As create_self_onboarding_invite.
+CREATE OR REPLACE FUNCTION private.resend_self_onboarding_invite(p_organisation_id uuid, p_invite_id uuid)
+ RETURNS TABLE(token text, invite_email text, invite_role text, invite_expires_at timestamp with time zone)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.onboarding_assert_staff(p_organisation_id);
+  inv public.onboarding_invites%rowtype;
+  v_token text;
+  v_expires timestamptz;
+begin
+  select * into inv
+  from public.onboarding_invites i
+  where i.organisation_id = p_organisation_id and i.id = p_invite_id
+  for update;
+  if not found then
+    raise exception 'That invite wasn''t found.' using errcode = 'P0002';
+  end if;
+  if inv.status not in ('sent', 'opened') then
+    raise exception 'Only an invite nobody has sent details for can be sent again.' using errcode = 'MLSO6';
+  end if;
+  if private.onboarding_is_manager_role(inv.role)
+    and not private.has_role(p_organisation_id, array['owner', 'super_admin']) then
+    raise exception 'Only the owner can send a manager invite.' using errcode = '42501';
+  end if;
+  perform private.onboarding_assert_address(p_organisation_id, inv.email);
+
+  v_token := encode(extensions.gen_random_bytes(32), 'hex');
+  update public.onboarding_invites i
+  set token_hash = encode(extensions.digest(v_token, 'sha256'), 'hex'),
+      status = 'sent',
+      sent_at = now(),
+      opened_at = null,
+      expires_at = now() + interval '7 days'
+  where i.id = inv.id
+  returning i.expires_at into v_expires;
+
+  perform private.onboarding_audit(
+    p_organisation_id, v_uid, 'onboarding.resent', inv.id, jsonb_build_object('role', inv.role)
+  );
+  return query select v_token, inv.email, inv.role, v_expires;
+end;
+$function$;
+
+-- Approving a manager's self-onboarding: an owner or a super admin.
+CREATE OR REPLACE FUNCTION private.approve_self_onboarding(p_organisation_id uuid, p_invite_id uuid, p_worker jsonb, p_pay_rate jsonb, p_bank_account_enc bytea, p_nhf_id uuid, p_nhf_enc bytea)
+ RETURNS TABLE(worker_id uuid, membership_id uuid)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.onboarding_assert_staff(p_organisation_id);
+  inv public.onboarding_invites%rowtype;
+  v_worker uuid;
+  v_membership uuid;
+  v_login text;
+  v_email text;
+  v_confirmed timestamptz;
+  v_supervisor boolean;
+begin
+  select * into inv
+  from public.onboarding_invites i
+  where i.organisation_id = p_organisation_id and i.id = p_invite_id
+  for update;
+  if not found then
+    raise exception 'That invite wasn''t found.' using errcode = 'P0002';
+  end if;
+  if inv.status <> 'submitted' then
+    raise exception 'Only details that were sent and not yet decided can be approved.'
+      using errcode = 'MLSO6';
+  end if;
+
+  -- The membership, with the invite's role.
+  -- Security review H1, checked again here: the approver may not be who sent the invite.
+  if private.onboarding_is_manager_role(inv.role)
+    and not private.has_role(p_organisation_id, array['owner', 'super_admin']) then
+    raise exception 'Only the owner can approve a manager.' using errcode = '42501';
+  end if;
+
+  if private.onboarding_is_manager_role(inv.role) then
+    -- Security review L3: still the invited, confirmed address and no worker's sign-in.
+    select u.raw_app_meta_data ->> 'login', lower(u.email), u.email_confirmed_at
+    into v_login, v_email, v_confirmed
+    from auth.users u where u.id = inv.user_id;
+    if inv.user_id is null or not found or v_login = 'worker'
+      or v_email is distinct from inv.email or v_confirmed is null then
+      raise exception 'This person''s account is no longer valid. Cancel the invite and send a new one.'
+        using errcode = 'MLSO7';
+    end if;
+    if exists (
+      select 1 from public.memberships m
+      where m.organisation_id = p_organisation_id and m.user_id = inv.user_id
+    ) then
+      raise exception 'This person is already a member of your company.' using errcode = 'MLSO1';
+    end if;
+    insert into public.memberships (organisation_id, user_id, role, created_by)
+    values (p_organisation_id, inv.user_id, inv.role::public.membership_role, v_uid)
+    returning id into v_membership;
+  end if;
+
+  -- The worker, when the role pays them through payroll.
+  if inv.on_payroll then
+    if p_worker is null or jsonb_typeof(p_worker) <> 'object'
+      or nullif(p_worker ->> 'id', '') is null then
+      raise exception 'Give the employee''s start date and employment type.' using errcode = '22023';
+    end if;
+    if (inv.nin_enc is null) <> (nullif(p_worker ->> 'nin_enc', '') is null)
+      or (inv.rsa_pin_enc is null) <> (nullif(p_worker ->> 'rsa_pin_enc', '') is null)
+      or (inv.bank_account_enc is null) <> (p_bank_account_enc is null)
+      -- Security review L1: the number re-encrypted is the one the invitee sent.
+      or (inv.bank_account_enc is not null
+        and (p_worker ->> 'bank_account_digest') is distinct from inv.bank_account_digest)
+      or (inv.nhf_number_enc is null) <> (p_nhf_enc is null)
+      or (p_nhf_enc is null) <> (p_nhf_id is null) then
+      raise exception 'The personal numbers sent don''t match the details. Reload and try again.'
+        using errcode = '22023';
+    end if;
+    v_supervisor := exists (
+      select 1 from public.workers w
+      where w.organisation_id = p_organisation_id and w.status = 'active' and w.phone = inv.phone
+    );
+    v_worker := public.create_worker(
+      jsonb_build_object(
+        'id', p_worker ->> 'id',
+        'organisation_id', p_organisation_id,
+        'staff_id', p_worker ->> 'staff_id',
+        'first_name', inv.first_name,
+        'last_name', inv.last_name,
+        'phone', inv.phone,
+        'email', inv.email,
+        'job_title', private.onboarding_job_title(inv.role),
+        'department_id', inv.department_id,
+        'line_manager_worker_id', inv.line_manager_worker_id,
+        'line_manager_membership_id', inv.line_manager_membership_id,
+        'employment_type', p_worker ->> 'employment_type',
+        'start_date', p_worker ->> 'start_date',
+        'nin_enc', nullif(p_worker ->> 'nin_enc', ''),
+        'tax_state', inv.tax_state,
+        'pfa_name', inv.pfa_name,
+        'rsa_pin_enc', nullif(p_worker ->> 'rsa_pin_enc', ''),
+        'rsa_pin_last4', inv.rsa_pin_last4,
+        'nhf_opt_in', inv.nhf_opt_in,
+        'annual_rent_declared_kobo', inv.annual_rent_declared_kobo,
+        'next_of_kin_name', inv.next_of_kin_name,
+        'next_of_kin_phone', inv.next_of_kin_phone,
+        'supervisor_clock_in', v_supervisor
+      ),
+      p_pay_rate
+    );
+    update public.workers w
+    set date_of_birth = inv.date_of_birth, home_address = inv.home_address
+    where w.id = v_worker and w.organisation_id = p_organisation_id;
+
+    -- Rule 10: a pending, unchecked request raised by the approver, so a second person decides it.
+    if inv.bank_account_enc is not null then
+      insert into public.bank_detail_changes (
+        organisation_id, worker_id, bank_name, account_name, bank_account_enc,
+        bank_account_last4, reason, bank_code
+      )
+      values (
+        p_organisation_id, v_worker, inv.bank_name, inv.account_name, p_bank_account_enc,
+        inv.bank_account_last4, 'Bank details the employee gave at self-onboarding', inv.bank_code
+      );
+    end if;
+
+    if inv.nhf_number_enc is not null then
+      perform private.set_payroll_nhf_number(
+        p_organisation_id, v_worker, p_nhf_id, p_nhf_enc, inv.nhf_number_last4,
+        'Given by the employee at self-onboarding'
+      );
+    end if;
+
+    if inv.location_consent_version is not null then
+      insert into public.worker_consents (
+        organisation_id, worker_id, kind, notice_version, accepted_at, channel, created_by
+      )
+      values (
+        p_organisation_id, v_worker, 'location', inv.location_consent_version,
+        inv.location_consent_at, 'onboarding', null
+      );
+    end if;
+    if inv.selfie_consent_version is not null then
+      insert into public.worker_consents (
+        organisation_id, worker_id, kind, notice_version, accepted_at, channel, created_by
+      )
+      values (
+        p_organisation_id, v_worker, 'selfie', inv.selfie_consent_version,
+        inv.selfie_consent_at, 'onboarding', null
+      );
+    end if;
+  end if;
+
+  perform private.onboarding_clear_personal(inv.id);
+  update public.onboarding_invites i
+  set status = 'approved', decided_at = now(), decided_by = v_uid,
+      worker_id = v_worker, membership_id = v_membership
+  where i.id = inv.id;
+
+  perform private.onboarding_audit(
+    p_organisation_id, v_uid, 'onboarding.approved', inv.id,
+    jsonb_build_object('role', inv.role, 'worker_id', v_worker, 'membership_id', v_membership)
+  );
+  return query select v_worker, v_membership;
+end;
+$function$;
+
+-- The whole audit log: owners and super admins (owner decision, 3 Dec 2026). Admins keep the
+-- non-payroll part. Was 20261122210000_payroll_fixup.sql.
+alter policy audit_log_select on public.audit_log
+  using (
+    organisation_id in (select private.role_org_ids(array['owner', 'super_admin']))
+    or (
+      organisation_id in (select private.role_org_ids(array['admin']))
+      and entity not in ('pay_rates', 'tax_rule_sets')
+      and entity not like 'payroll\_%'
+      and entity not like 'payslip%'
+      and entity not like 'payout\_%'
+      and entity not like 'statutory\_%'
+      and action not like 'payroll.%'
+      and action not like 'statutory.%'
+    )
+  );
+
+-- Strictly owner-only, unchanged: private.assert_owner (owner changes), the first company bank
+-- account during setup (organisation_bank_accounts_before_insert), private.set_company_lira,
+-- private.import_single_approver, the solo bank path (solo_bank_change_blocker,
+-- issue_solo_bank_cancel_token), and owner invites.

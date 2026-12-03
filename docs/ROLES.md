@@ -131,6 +131,67 @@ packs equal their role.
   `tests/rls/role-reads.test.ts`, `tests/unit/access.test.ts`. Unit tests that list a role set
   exactly now include `super_admin` where the codemod added it.
 
-Left for later slices: the People filter's app roles, `canSeePii` (a super admin sees masked
-values until CR.2), notice recipients chosen by kind (`.in("role", ...)`), which read packs from
-CR.3.
+Left for later slices: the People filter's app roles, `canSeePii` (done in CR.2), notice
+recipients chosen by kind (`.in("role", ...)`), which read packs from CR.3.
+
+## What CR.2 built
+
+Super admins exist from here: an owner makes one from Settings > Team.
+
+- Migration `20261204180200_super_admin.sql`.
+  - `private.team_roles()` includes `super_admin`. Team management has three levels,
+    `private.assert_team_level(org, level)`: **team** (owner, super admin or admin: open the team,
+    give ops_manager and line_manager), **sensitive** (owner or super admin: admin, hr, finance and
+    custom roles, `private.sensitive_grant(kind, custom_role_id)`, which replaces
+    `private.owner_only_role`) and **owner** (`private.is_owner`: super admins, and owner invites).
+    `private.grant_level(kind)` names the level a grant needs; `private.assert_team_manager` maps
+    onto it.
+  - `create_membership_invite` and `change_member_role` (and their `_impl`s) were dropped and
+    recreated with `p_custom_role_id uuid default null` and the same grants, so today's calls
+    still resolve. A custom role must be one of the company's roles, not archived
+    (`private.assert_custom_role_grantable`). `membership_invites.custom_role_id` (composite
+    foreign key, check `(role = 'custom') = (custom_role_id is not null)`); the
+    `membership_invites_manager_role` check admits super_admin and custom.
+  - Resend and `team_target` (change, remove) ask the level of the invite's or member's kind, so
+    a super admin can't change, remove or resend for another super admin; nobody changes
+    themselves (MLTM6, as before). Cancelling an owner or super admin invite needs an owner.
+    Accepting re-checks the inviter: an owner anything, a super admin anything but owner and super
+    admin, the admin pack only ops_manager and line_manager.
+  - Admitted for a super admin: the tax adviser's confirmation (`confirm_tax_rule_set`), the
+    accountant's (`confirm_billing_accountant`), manager self-onboarding (create, resend,
+    approve), and the whole audit log (`audit_log_select`; admins keep the non-payroll part).
+    Everything else an owner does a super admin already reached through their packs.
+  - Strictly owner-only, unchanged: owner changes (`private.assert_owner`), the first company
+    bank account during setup, `set_company_lira`, `private.import_single_approver`, and the solo
+    company-bank path. A super admin counts as another approver
+    (`private.company_bank_approver_packs()`), so their presence closes the solo path.
+- App.
+  - `src/lib/team.ts`: `TEAM_ROLES` ends with `super_admin`; `grantableRoles` gives an owner
+    everything, a super admin everything but super admin, an admin ops_manager and line_manager;
+    refusals `owner_only_super_admin` and `super_admin_protected`; `grantRefusal` and
+    `canManageInvite` mirror the database's levels.
+  - Team page: the role picker lists the built-in roles, then Owner and Super admin (owners
+    only); member rows explain why a super admin can't be changed.
+  - `owner-notices.ts`: every owner (only owners) is emailed when someone becomes a super admin,
+    as for admin, hr and finance; key `role-given/<eventId>/<pack>/<recipient>`.
+  - `pii-access.ts`: a super admin sees personal data unmasked, as an owner does.
+- CLAUDE.md rule 10 names the super admin as a possible second approver; the solo path stays
+  owner-only.
+- Tests: `tests/rls/super-admin.test.ts`, super admin cases in `owner-only-roles`,
+  `company-bank` and `payroll-approval`, `tests/e2e/super-admin.spec.ts`, and unit tests for the
+  team rules and the notice.
+
+Left for CR.3 to CR.5:
+
+- The session reads `packs` and the custom role (`accessFromRole(kind, custom)`), so custom
+  members get their packs in the app; until then a `custom` kind has no packs in the app.
+- Creating, editing and archiving custom roles (owners and super admins), the 20-role cap, the
+  owners' emails on sensitive packs gained through a role edit, and refusing an edit that leaves
+  a payroll run in review with no approver other than the preparer.
+- Resend, cancel and accept carry the invite's `custom_role_id` already; the app passes
+  `p_custom_role_id` from CR.3.
+- Notice recipients still chosen by kind (`.in("role", ...)`), the People filter's app roles.
+- Areas (CR.4, including "finance with the payroll area hidden can't approve payroll") and Lira
+  per role (CR.5).
+- Open: whether the secret key should be refused when it inserts a super admin membership (it
+  can today, as for other non-owner kinds).

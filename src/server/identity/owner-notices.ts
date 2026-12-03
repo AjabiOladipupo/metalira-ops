@@ -175,13 +175,17 @@ export async function notifyOwnerJoined(
   }
 }
 
-/** Roles only an owner may give or change (owner decision, 19 Nov 2026). */
-const OWNER_GRANTED = new Set(["admin", "finance", "hr"]);
+/**
+ * Sensitive grants every owner hears about: admin, finance and HR (owner decision, 19 Nov 2026)
+ * and super admin (CR.2, 3 Dec 2026). Super admins are not emailed; only owners are.
+ */
+const OWNER_GRANTED = new Set(["super_admin", "admin", "finance", "hr"]);
 
 /**
- * Emails every owner that a member now has the admin, finance or HR role (an invite accepted,
- * or a role change), since those roles approve bank account and bank-detail changes. Only for
- * those roles; never throws. `eventId` keys the send (one notice per grant and recipient).
+ * Emails every owner that a member is now a super admin or has the admin, finance or HR role
+ * (an invite accepted, or a role change), since those roles approve bank account and
+ * bank-detail changes. Only for those grants; never throws. `eventId` keys the send as
+ * role-given/<eventId>/<pack>/<recipient> (one notice per grant, pack and recipient).
  */
 export async function notifyOwnerGrantedRole(
   organisationId: string,

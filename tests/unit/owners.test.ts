@@ -95,10 +95,10 @@ describe("1.12 team rules now say 'an owner'", () => {
     expect(inviteRefusal("owner", "admin")).toBeNull();
     expect(memberRefusal(ownerA, ownerB)).toBe("owner_protected");
     expect(TEAM_REFUSAL_MESSAGES.owner_only).toBe(
-      "Only an owner can give, change or remove the admin, finance or HR role.",
+      "Only an owner or a super admin can give, change or remove the admin, finance or HR role.",
     );
     expect(TEAM_REFUSAL_MESSAGES.not_allowed).toBe(
-      "Only an owner or an admin can manage the team.",
+      "Only an owner, a super admin or an admin can manage the team.",
     );
   });
 });
