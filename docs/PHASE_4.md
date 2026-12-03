@@ -354,6 +354,13 @@ All 12 Phase 4 pull requests are merged. Each "done when" item was checked again
 - **Line managers get the People list showing only their reportees** (4.0b).
 - **Worker-supervisors get `/m/team`** with their crew's timesheet approval and leave step 1, and no HR queries (4.7b, open question 4).
 - **My team (`/app/team`) is for owner, admin and line_manager** (4.7).
+- **Later change (owner, 3 Dec 2026): Lira may propose approving clean days.** This reverses the rule above (Lira groundwork) that keeps timesheet approval away from the agent. Lira may offer one card that approves a group of days, but only days with no flags at all. Such a day:
+  - matches a rostered shift;
+  - has a clock-in and a clock-out both inside the geofence;
+  - has no late, early, missing-punch or overtime flag;
+  - has no device-time warning.
+
+  This is stricter than this phase's "Approve N clean", which sets aside `supervisor` and the supervisor-punch `no_location` and `no_selfie`. Any flagged day stays on the screen for a person. A person still presses Confirm, and the approver rules don't change. Planned in docs/LIRA.md, slice L2.15 (decision 44).
 
 ### Coordinator defaults the owner may change
 - Preset A's maternity leave is unpaid for a worker below 6 months' service (`leave_request_pay.pay_below_service`).
