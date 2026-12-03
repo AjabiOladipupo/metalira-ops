@@ -416,6 +416,38 @@ const signInCounts = z.object({
   never_signed_in: z.number().int().min(0),
 });
 
+/** public.lira_run_never_signed_in (L2.R follow-up): the exact count and the first names. */
+const neverSignedInNames = z.object({
+  never_signed_in: z.number().int().min(0),
+  people: z
+    .array(
+      z.object({
+        first_name: z.string().nullable(),
+        last_name: z.string().nullable(),
+        staff_id: z.string().nullable(),
+      }),
+    )
+    .max(50),
+});
+
+/**
+ * Who never signed in, cleaned like every other name (owner, 3 Dec 2026). Null when the database
+ * refused the read or gave something unexpected: the count still shows.
+ */
+function neverSignedInList(result: { data: unknown; error: unknown }): NamedList | null {
+  if (result.error) return null;
+  const parsed = neverSignedInNames.safeParse(result.data);
+  if (!parsed.success) return null;
+  const people = parsed.data.people.slice(0, INTEGRITY_LIST_CAP).map((p) =>
+    liraPerson({
+      firstName: p.first_name ?? "",
+      lastName: p.last_name ?? "",
+      staffId: p.staff_id ?? "",
+    }),
+  );
+  return { people, more: Math.max(0, parsed.data.never_signed_in - people.length) };
+}
+
 export async function loadIntegrityChecks(
   supabase: Client,
   organisationId: string,
@@ -438,7 +470,7 @@ export async function loadIntegrityChecks(
   const paidNet = await paidWorkers(supabase, organisationId, run.id);
   const paid = [...paidNet.keys()];
 
-  const [inputs, accounts, signIns] = await Promise.all([
+  const [inputs, accounts, signIns, unsignedNames] = await Promise.all([
     paid.length > 0
       ? loadPayInputs(supabase, organisationId, run.periodStart, paid.slice(0, 2000))
       : null,
@@ -446,6 +478,11 @@ export async function loadIntegrityChecks(
     supabase.rpc("lira_run_sign_in_counts", {
       p_organisation_id: organisationId,
       p_run_id: run.id,
+    }),
+    supabase.rpc("lira_run_never_signed_in", {
+      p_organisation_id: organisationId,
+      p_run_id: run.id,
+      p_limit: INTEGRITY_LIST_CAP,
     }),
   ]);
 
@@ -487,6 +524,7 @@ export async function loadIntegrityChecks(
       ),
       sharedAccountGroups: sharedAccountGroups(accounts.sharedIds, names),
       withoutLineManager: namedList(accounts.withoutLineManagerIds, names, INTEGRITY_LIST_CAP),
+      neverSignedIn: never === null ? null : neverSignedInList(unsignedNames),
     },
     payShown: seePay,
   };

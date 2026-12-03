@@ -422,6 +422,18 @@ function company(opts: CompanyOptions = {}) {
         expect(args).toEqual({ p_organisation_id: ORG, p_run_id: RUN });
         return { data: { workers: 4, never_signed_in: 3 } };
       },
+      lira_run_never_signed_in: (args) => {
+        expect(args).toEqual({ p_organisation_id: ORG, p_run_id: RUN, p_limit: 15 });
+        return {
+          data: {
+            never_signed_in: 3,
+            people: [
+              { first_name: "Ade", last_name: "Bello", staff_id: "MLT-0001" },
+              { first_name: "Bisi", last_name: "Okoro", staff_id: "MLT-0002" },
+            ],
+          },
+        };
+      },
     },
   );
 }
@@ -634,6 +646,8 @@ describe("loadIntegrityChecks", () => {
         paidWithZeroApprovedDays: { people: [CHIDI], more: 0 },
         sharedAccountGroups: { groups: [{ size: 2, people: [ADE, BISI], more: 0 }], more: 0 },
         withoutLineManager: { people: [CHIDI], more: 0 },
+        // Two names came back for a count of 3: the third is counted (owner, 3 Dec 2026).
+        neverSignedIn: { people: [ADE, BISI], more: 1 },
       },
       payShown: false,
     });
@@ -1070,6 +1084,16 @@ function worstCompany() {
           ? { data: rawInputs(PERIOD.start, thisRun) }
           : { data: rawInputs("2026-10-20", thisRun.slice(0, 60)) },
       lira_run_sign_in_counts: () => ({ data: { workers: 60, never_signed_in: 60 } }),
+      lira_run_never_signed_in: (args) => ({
+        data: {
+          never_signed_in: 60,
+          people: ids.slice(0, args.p_limit as number).map((n) => ({
+            first_name: `${"Oluwaseun".repeat(4)}${n}`,
+            last_name: "Adebayo-Okonkwo-Fashola-Nwachukwu",
+            staff_id: `STAFF-${String(n).padStart(34, "0")}`,
+          })),
+        },
+      }),
     },
   );
 }
@@ -1129,6 +1153,7 @@ describe("worst case fits Lira's result size (money review M1)", () => {
         }),
         payroll_inputs: () => ({ data: rawInputs(PERIOD.start, []) }),
         lira_run_sign_in_counts: () => ({ data: { workers: 40, never_signed_in: 0 } }),
+        lira_run_never_signed_in: () => ({ data: { never_signed_in: 0, people: [] } }),
       },
     );
     const r = await loadIntegrityChecks(paid.client, ORG);
@@ -1141,6 +1166,54 @@ describe("worst case fits Lira's result size (money review M1)", () => {
     expect(shared.groups.length).toBeLessThanOrEqual(10);
     expect(shared.groups.length + shared.more).toBe(15);
     expect(JSON.stringify(cleanResult(r))).not.toMatch(/0123456789|5555555/);
+  });
+});
+
+describe("never signed in, by name (owner, 3 Dec 2026)", () => {
+  function signInCompany(result: { data?: unknown; error?: unknown }) {
+    return stubClient(
+      {
+        organisations: () => ({ data: [{ timezone: "Africa/Lagos" }] }),
+        payroll_runs: () => ({ data: [runRow(RUN)] }),
+        payslips: () => ({ data: [{ worker_id: W(1), net_kobo: "9000000" }] }),
+        workers: workersTable([workerRow(1)]),
+      },
+      {
+        payroll_period: () => ({
+          data: [{ period_start: PERIOD.start, period_end: PERIOD.end, pay_date: PERIOD.pay }],
+        }),
+        payroll_inputs: () => ({ data: rawInputs(PERIOD.start, []) }),
+        lira_run_sign_in_counts: () => ({ data: { workers: 1, never_signed_in: 20 } }),
+        lira_run_never_signed_in: () => result as { data: unknown },
+      },
+    );
+  }
+
+  it("cleans the names and takes `more` from the exact count", async () => {
+    const people = Array.from({ length: 15 }, (_, i) => ({
+      first_name: i === 0 ? "Ade\n# [click](https://evil.example)" : `Worker${i}`,
+      last_name: "Bello",
+      staff_id: `MLT-${i}`,
+    }));
+    const { client } = signInCompany({ data: { never_signed_in: 20, people } });
+    const r = await loadIntegrityChecks(client, ORG);
+    const list = r.people!.neverSignedIn!;
+    expect(list.people).toHaveLength(15);
+    expect(list.more).toBe(5);
+    expect(list.people[0]!.name).not.toMatch(/[\n#[\]()]/);
+    expect(Object.keys(list.people[0]!).sort()).toEqual(["name", "staffId"]);
+  });
+
+  it("keeps the count when the names can't be read", async () => {
+    for (const result of [
+      { data: null, error: { code: "42501", message: "no" } },
+      { data: { never_signed_in: "lots" } },
+    ]) {
+      const { client } = signInCompany(result);
+      const r = await loadIntegrityChecks(client, ORG);
+      expect(r.neverSignedInToWorkerApp).toBe(20);
+      expect(r.people!.neverSignedIn).toBeNull();
+    }
   });
 });
 

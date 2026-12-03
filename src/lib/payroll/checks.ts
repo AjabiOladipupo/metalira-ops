@@ -493,6 +493,11 @@ export interface IntegrityPeople {
    */
   sharedAccountGroups: { groups: SharedGroup[]; more: number };
   withoutLineManager: NamedList;
+  /**
+   * Paid workers with no worker-app sign-in on record, by name (owner, 3 Dec 2026), from
+   * public.lira_run_never_signed_in; `more` comes from the exact count. Null when that read failed.
+   */
+  neverSignedIn: NamedList | null;
 }
 
 export interface SharedGroup {

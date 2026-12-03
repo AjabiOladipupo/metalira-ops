@@ -7,6 +7,8 @@
  *   they sign in. Finance can't read worker_credentials, so this is how finance gets the count.
  * - admin, ops_manager and line_manager are refused (42501), as is anyone outside the company;
  *   another company's run, or no run, is refused (22023). The anonymous key can't call it.
+ * - public.lira_run_never_signed_in (slice L2.R follow-up) gives the same roles the exact count and
+ *   the first names (first name, last name and staff ID only) of those workers, refused alike.
  * - The shared-account check reads workers.bank_account_enc with the member's own client:
  *   owner, hr and finance read the ciphertext under RLS (the server decrypts it in memory,
  *   src/server/payroll/checks.ts), and a line manager reads no worker rows at all.
@@ -131,6 +133,59 @@ describe("lira_run_sign_in_counts", () => {
     const { data, error } = await counts(anonClient(), owner.orgId, run.runId);
     expect(data).toBeNull();
     expect(error).not.toBeNull();
+  });
+});
+
+describe("lira_run_never_signed_in (L2.R follow-up)", () => {
+  const names = (client: Client, orgId: string, runId: string, limit?: number) =>
+    client.rpc("lira_run_never_signed_in", {
+      p_organisation_id: orgId,
+      p_run_id: runId,
+      ...(limit === undefined ? {} : { p_limit: limit }),
+    });
+
+  it("names the paid workers with no sign-in, name and staff ID only, with the exact count", async () => {
+    // The tests above left the run's worker signed in: nobody to name.
+    const signedIn = await names(staff.finance.client, owner.orgId, run.runId);
+    expect(signedIn.error).toBeNull();
+    expect(signedIn.data).toEqual({ never_signed_in: 0, people: [] });
+
+    await db.query(
+      "update public.worker_credentials set last_sign_in_at = null where worker_id = $1",
+      [run.workerId],
+    );
+    for (const client of [owner.client, staff.hr.client, staff.finance.client]) {
+      const { data, error } = await names(client, owner.orgId, run.runId);
+      expect(error).toBeNull();
+      const out = data as { never_signed_in: number; people: Record<string, unknown>[] };
+      expect(out.never_signed_in).toBe(1);
+      expect(out.people).toHaveLength(1);
+      expect(Object.keys(out.people[0]!).sort()).toEqual(["first_name", "last_name", "staff_id"]);
+      expect(out.people[0]).toMatchObject({ first_name: "Musa", last_name: "Ibrahim" });
+    }
+  });
+
+  it("keeps the count exact whatever the limit, and clamps the limit", async () => {
+    for (const limit of [0, 1, 500]) {
+      const { data, error } = await names(owner.client, owner.orgId, run.runId, limit);
+      expect(error, String(limit)).toBeNull();
+      expect((data as { never_signed_in: number }).never_signed_in).toBe(1);
+      expect((data as { people: unknown[] }).people).toHaveLength(1);
+    }
+  });
+
+  it("refuses admin, ops manager, line manager, other companies and the anonymous key", async () => {
+    for (const role of ["admin", "ops_manager", "line_manager"] as const) {
+      const { data, error } = await names(staff[role].client, owner.orgId, run.runId);
+      expect(data, role).toBeNull();
+      expect(error?.code, role).toBe("42501");
+    }
+    expect((await names(outsider.client, owner.orgId, run.runId)).error?.code).toBe("42501");
+    expect((await names(owner.client, owner.orgId, outsiderRun.runId)).error?.code).toBe("22023");
+    expect((await names(owner.client, owner.orgId, randomUUID())).error?.code).toBe("22023");
+    const anon = await names(anonClient(), owner.orgId, run.runId);
+    expect(anon.data).toBeNull();
+    expect(anon.error).not.toBeNull();
   });
 });
 

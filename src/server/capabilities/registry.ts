@@ -4345,7 +4345,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.integrity_checks",
     description:
-      "Names items to check in a run: paid with no approved day, a shared bank account, no line manager; counts never signed in.",
+      "Names items to check in a run: paid with no approved day, a shared bank account, never signed in, no line manager.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,
