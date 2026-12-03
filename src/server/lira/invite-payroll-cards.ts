@@ -268,14 +268,17 @@ async function stillWorkerTitles(ctx: ReadCtx, ids: readonly string[]): Promise<
 
 type DryRunCtx = Parameters<typeof previewInviteBulkSpec.run>[0];
 
+/** The person's own context for the screen's dry run: its digest is bound to them. */
 function dryRunCtx(ctx: ReadCtx & Partial<MutationContext>, workerIds: string[]): DryRunCtx {
+  const { userId, role } = ctx;
+  if (!userId || !role) throw new MutationError("unauthenticated", "Sign in again.");
   return {
     supabase: ctx.supabase,
     organisationId: ctx.organisationId,
-    userId: ctx.userId ?? "",
-    role: ctx.role ?? "hr",
+    userId,
+    role,
     data: { action: "resend", workerIds },
-  } as DryRunCtx;
+  };
 }
 
 /**
