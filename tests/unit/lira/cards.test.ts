@@ -32,6 +32,82 @@ vi.mock("@/server/workforce/timesheet-fill", async (original) => ({
   planFillApprove: fill.planFillApprove,
 }));
 
+// The roster cards' previews (slice L2.7, decisions 29 and 35) read shifts through loaders that
+// call SQL functions; fixed rows stand in here. The previews themselves are tested in
+// tests/unit/lira/roster-cards.test.ts.
+const roster = vi.hoisted(() => {
+  const ids = {
+    post: "00000000-0000-4000-8000-0000000000a1",
+    site: "00000000-0000-4000-8000-0000000000a2",
+    shift: "00000000-0000-4000-8000-0000000000a3",
+    assignment: "00000000-0000-4000-8000-0000000000a4",
+    bisi: "00000000-0000-4000-8000-0000000000a5",
+    musa: "00000000-0000-4000-8000-0000000000a6",
+  };
+  const shift = {
+    postId: ids.post,
+    postName: "Gate A · Day",
+    siteId: ids.site,
+    siteName: "Apapa Warehouse 3",
+    shiftDate: "2026-12-04",
+    startsAt: "2026-12-04T06:00:00Z",
+    endsAt: "2026-12-04T18:00:00Z",
+  };
+  const member = (id: string, firstName: string, lastName: string, staffId: string) => ({
+    id,
+    firstName,
+    lastName,
+    staffId,
+  });
+  return {
+    ids,
+    loadRequiredShifts: vi.fn(async () => [
+      {
+        requirementId: ids.post,
+        postId: ids.post,
+        siteId: ids.site,
+        contractId: ids.post,
+        postName: shift.postName,
+        role: "Guard",
+        band: "Day",
+        date: shift.shiftDate,
+        startsAt: "2026-12-04T07:00",
+        endsAt: "2026-12-04T19:00",
+        requiredCount: 1,
+      },
+    ]),
+    loadRosterSettings: vi.fn(async () => ({
+      timeZone: "Africa/Lagos",
+      weeklyStandardMinutes: 2400,
+    })),
+    loadOpenShifts: vi.fn(async () => [{ ...shift, required: 1, assigned: 0 }]),
+    loadTeamShifts: vi.fn(async () => [
+      { ...shift, assignmentId: ids.assignment, workerId: ids.musa, canRemove: true },
+    ]),
+    loadTeamMembers: vi.fn(async () => [
+      member(ids.bisi, "Bisi", "Ade", "EMP-7"),
+      member(ids.musa, "Musa", "Bello", "EMP-1"),
+    ]),
+  };
+});
+vi.mock("@/server/business/activation-data", async (original) => ({
+  ...(await original<typeof import("@/server/business/activation-data")>()),
+  loadRequiredShifts: roster.loadRequiredShifts,
+}));
+vi.mock("@/server/workforce/roster-data", async (original) => ({
+  ...(await original<typeof import("@/server/workforce/roster-data")>()),
+  loadRosterSettings: roster.loadRosterSettings,
+}));
+vi.mock("@/server/people/team-board", async (original) => ({
+  ...(await original<typeof import("@/server/people/team-board")>()),
+  loadOpenShifts: roster.loadOpenShifts,
+  loadTeamShifts: roster.loadTeamShifts,
+}));
+vi.mock("@/server/people/team", async (original) => ({
+  ...(await original<typeof import("@/server/people/team")>()),
+  loadTeamMembers: roster.loadTeamMembers,
+}));
+
 import { selectFillDays } from "@/lib/timesheets/fill";
 import { LIRA_CARD_TOKEN } from "@/lib/lira";
 import { ALL_MODULES_ON } from "@/lib/modules";
@@ -118,6 +194,10 @@ describe("which capabilities can be cards", () => {
         "invoices.refresh_draft",
         "sites.create",
         // Slice L2.7.
+        "roster.assign",
+        "roster.remove_assignment",
+        "team.assign_shift",
+        "team.remove_shift",
         "timesheets.fill_and_approve",
       ].sort(),
     );
@@ -1013,6 +1093,23 @@ const SHOWN: Record<string, { input: Row; texts: Record<string, string> }> = {
       team: "Night guards",
     },
   },
+  // Slice L2.7: the card names the person, post, site and day, never the ids.
+  "roster.assign": {
+    input: { postId: roster.ids.post, date: "2026-12-04", workerId: roster.ids.bisi },
+    texts: { postId: "Gate A · Day", date: "Fri 4 Dec", workerId: "Bisi Ade (EMP-7)" },
+  },
+  "roster.remove_assignment": {
+    input: { assignmentId: roster.ids.assignment, reason: "Sick" },
+    texts: { assignmentId: "Musa Bello (EMP-1)", reason: "Sick" },
+  },
+  "team.assign_shift": {
+    input: { postId: roster.ids.post, date: "2026-12-04", workerId: roster.ids.bisi },
+    texts: { postId: "Gate A · Day", date: "Fri 4 Dec", workerId: "Bisi Ade (EMP-7)" },
+  },
+  "team.remove_shift": {
+    input: { assignmentId: roster.ids.assignment, reason: "Sick" },
+    texts: { assignmentId: "Musa Bello (EMP-1)", reason: "Sick" },
+  },
 };
 
 /** A plan with one filled day, as planFillApprove would return it for the sample above. */
@@ -1080,6 +1177,26 @@ describe("every value a card leaves to its preview is on the card", () => {
         invoices: [{ inputs_sha256: SHA_STORED }],
         organisations: [
           { id: ORG, shifts_enabled: false, people_enabled: false, payroll_enabled: false },
+        ],
+        // The roster cards' rows (slice L2.7).
+        workers: [
+          { id: roster.ids.bisi, first_name: "Bisi", last_name: "Ade", staff_id: "EMP-7" },
+          { id: roster.ids.musa, first_name: "Musa", last_name: "Bello", staff_id: "EMP-1" },
+        ],
+        sites: [{ id: roster.ids.site, name: "Apapa Warehouse 3" }],
+        posts: [{ id: roster.ids.post, name: "Gate A · Day" }],
+        shifts: [{ id: roster.ids.shift, post_id: roster.ids.post, shift_date: "2026-12-04" }],
+        shift_assignments: [
+          {
+            id: roster.ids.assignment,
+            worker_id: roster.ids.musa,
+            shift_id: roster.ids.shift,
+            site_id: roster.ids.site,
+            shift_date: "2026-12-04",
+            starts_at: "2026-12-04T06:00:00Z",
+            ends_at: "2026-12-04T18:00:00Z",
+            status: "assigned",
+          },
         ],
       });
       const { store } = fakeStore();

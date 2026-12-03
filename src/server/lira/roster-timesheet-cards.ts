@@ -1,6 +1,8 @@
 import "server-only";
 
 import { days as dayCount } from "@/lib/timesheets/fill";
+import { teamAssignShiftSpec, teamRemoveAssignmentSpec } from "@/server/people/team-roster";
+import { assignShiftSpec, removeAssignmentSpec } from "@/server/workforce/roster";
 import {
   fillApproveSpec,
   fillPlanPin,
@@ -18,6 +20,13 @@ import type { CardConfig, CardPlan } from "./cards";
  * Slice L2.7's cards (docs/LIRA.md decisions 28, 29, 35, 36 and the owner's timesheet
  * fill-and-approve request of 3 Dec 2026). Kept in their own file so cards.ts only spreads them.
  */
+
+const ROSTER_PAGES = [{ path: "/app/roster" }] as const;
+const TEAM_PAGES = [{ path: "/app/team" }, { path: "/app/roster" }] as const;
+
+/** One person onto one post-day, or off one shift: the preview names both, so no extra rows. */
+const ASSIGN_FIELDS = { postId: null, date: null, workerId: null } as const;
+const REMOVE_FIELDS = { assignmentId: null, reason: null } as const;
 
 const FILL_PLAN: CardPlan<FillPlan> = {
   make: (ctx, data: FillApproveInput) => planFillApprove(ctx, data),
@@ -48,5 +57,49 @@ export const ROSTER_TIMESHEET_CARDS: Readonly<Record<string, CardConfig>> = {
       };
     },
     revalidate: [{ path: "/app/timesheets" }, { path: "/app/unbilled" }],
+  },
+
+  // Decision 29 (sick call): two cards, one per write. Take the person off with the reason, then
+  // assign the cover the person picks from roster.suggestions.
+  "roster.remove_assignment": {
+    spec: removeAssignmentSpec,
+    title: "Take someone off a shift",
+    fields: REMOVE_FIELDS,
+    done: () => ({
+      message: "Taken off the shift. It shows as uncovered on the roster.",
+      link: { href: "/app/roster", label: "Open the roster" },
+    }),
+    revalidate: ROSTER_PAGES,
+  },
+  "roster.assign": {
+    spec: assignShiftSpec,
+    title: "Assign someone to a shift",
+    fields: ASSIGN_FIELDS,
+    done: () => ({
+      message: "Assigned. The roster shows the change.",
+      link: { href: "/app/roster", label: "Open the roster" },
+    }),
+    revalidate: ROSTER_PAGES,
+  },
+  // Decision 35: a line manager's own team, at their team's sites (the database checks both).
+  "team.assign_shift": {
+    spec: teamAssignShiftSpec,
+    title: "Assign a team member to a shift",
+    fields: ASSIGN_FIELDS,
+    done: () => ({
+      message: "Assigned. My team shows the change.",
+      link: { href: "/app/team", label: "Open My team" },
+    }),
+    revalidate: TEAM_PAGES,
+  },
+  "team.remove_shift": {
+    spec: teamRemoveAssignmentSpec,
+    title: "Take a team member off a shift",
+    fields: REMOVE_FIELDS,
+    done: () => ({
+      message: "Taken off the shift. It shows as open on My team.",
+      link: { href: "/app/team", label: "Open My team" },
+    }),
+    revalidate: TEAM_PAGES,
   },
 };

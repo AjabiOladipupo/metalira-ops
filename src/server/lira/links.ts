@@ -12,6 +12,7 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "team.members": { href: "/app/team", label: "My team" },
   "team.summary": { href: "/app/team", label: "My team" },
   "team.board_summary": { href: "/app/team", label: "My team" },
+  "team.shifts": { href: "/app/team", label: "My team" },
   "queries.summary": { href: "/app/people", label: "People" },
   "attendance.today_summary": { href: "/app/attendance", label: "Live attendance" },
   "attendance.crew_summary": { href: "/app/attendance", label: "Live attendance" },

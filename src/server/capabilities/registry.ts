@@ -299,6 +299,7 @@ import {
 import { unlockSignInSpec } from "@/server/people/sign-in-status";
 import { TEAM_READERS, loadTeamMembers, loadTeamSummary } from "@/server/people/team";
 import { loadMyTeamSummary } from "@/server/people/team-board";
+import { loadTeamRosterForLira, teamRosterInput } from "@/server/people/team-roster-read";
 import { teamAssignShiftSpec, teamRemoveAssignmentSpec } from "@/server/people/team-roster";
 import {
   HR_FILE_READERS,
@@ -548,6 +549,12 @@ import {
 } from "./people-bulk-previews";
 import { previewBulkLeave, previewBulkTimesheet, previewInviteBulk } from "./list-bulk-previews";
 import { previewCopyWeek, previewPublishWeek } from "./roster-previews";
+import {
+  previewRosterAssign,
+  previewRosterRemove,
+  previewTeamAssign,
+  previewTeamRemove,
+} from "./roster-card-previews";
 import { previewApproveClean, previewCorrection } from "./timesheet-previews";
 import { fromSpec, type ActionRef, type Capability } from "./types";
 
@@ -2286,8 +2293,9 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(teamAssignShiftSpec),
     changes: "one",
     action: at("people/team-actions", "assignTeamShiftAction"),
-    agent: false,
-    agentNote: "Changes a person's roster: the line manager picks the shift.",
+    // Slice L2.7 (decision 35): a one-row card; the line manager confirms each change.
+    preview: previewTeamAssign,
+    agent: true,
   },
   {
     name: "team.remove_shift",
@@ -2298,8 +2306,24 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(teamRemoveAssignmentSpec),
     changes: "one",
     action: at("people/team-actions", "removeTeamShiftAction"),
-    agent: false,
-    agentNote: "Changes a person's roster: the line manager decides.",
+    // Slice L2.7 (decision 35): a one-row card; the line manager confirms each change.
+    preview: previewTeamRemove,
+    agent: true,
+  },
+  {
+    name: "team.shifts",
+    description:
+      "Lists the reportees' coming shifts and the open shifts at the team's sites, up to 14 days ahead.",
+    kind: "read",
+    audience: "manager",
+    roles: TEAM_READERS,
+    input: teamRosterInput,
+    changes: "none",
+    action: null,
+    // Names, posts, sites and hours with the ids the team shift cards take; no contact details.
+    read: ({ supabase, organisationId }, input) =>
+      loadTeamRosterForLira(supabase, organisationId, teamRosterInput.parse(input ?? {})),
+    agent: true,
   },
   {
     name: "team.board_summary",
@@ -3487,6 +3511,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(assignShiftSpec),
     changes: "one",
     action: at("workforce/roster-actions", "assignShiftAction"),
+    // Slice L2.7 (decision 29): a one-row card.
+    preview: previewRosterAssign,
     agent: true,
   },
   {
@@ -3498,6 +3524,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(removeAssignmentSpec),
     changes: "one",
     action: at("workforce/roster-actions", "removeAssignmentAction"),
+    // Slice L2.7 (decision 29): a one-row card, with the reason ("Sick") on it.
+    preview: previewRosterRemove,
     agent: true,
   },
   {
