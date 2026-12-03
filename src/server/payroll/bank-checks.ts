@@ -9,8 +9,10 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 
 /**
  * The payroll run's bank-detail checks (slice 5.2, docs/PHASE_5.md 5.2 anomalies, decision 11).
- * Server only, with the secret key: bank account numbers are encrypted at the column level and
- * no signed-in role reads the ciphertext.
+ * Server only, with the secret key: bank account numbers are encrypted at the column level. Under
+ * RLS the ciphertext column is also selectable by owner, admin, hr, finance and ops_manager
+ * (`workers_select`), but none of them can decrypt it in the browser; this check reads it with the
+ * secret key so it covers every worker in the run.
  *
  * - Missing details, a change waiting for its second approver or inside the 72-hour hold, and
  *   details nobody checked against the bank ("Not checked", the first import) come from flags

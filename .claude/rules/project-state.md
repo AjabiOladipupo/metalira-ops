@@ -95,6 +95,14 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   - Rotations: cycle 20th–19th, 5 on and 2 off per 7 days, off days can move. Approved off days and leave are paid; unapproved off days are deducted at monthly gross × days ÷ rostered working days in the cycle (owner confirmed the base; adviser).
   - Worker Lira is English only, with the proposed caps.
   - The four product features come before the cards.
+- L2.4 (payroll checks: readiness, minimum wage, integrity, variance) built 3 Dec 2026 on
+  `slice/lira-2-4-payroll`, PR #124 open; money and security review fixes done 3 Dec, waiting for merge.
+  Three questions are on defaults pending the owner's answer (docs/LIRA.md "What L2.4 built"): keep the
+  minimum-wage check with its caveat, no audit row for these reads, small counts accepted for payroll
+  roles. Shared bank accounts are
+  compared by decrypting in `src/server/` from rows read under the member's own RLS (no secret key, no new
+  column). The minimum-wage check compares monthly workers' full monthly pay only (product reading 16 in
+  `docs/RULES_NIGERIA.md`, pending the employment lawyer); daily and hourly workers are not compared.
 
 ## Freelancer pack (services companies)
 
