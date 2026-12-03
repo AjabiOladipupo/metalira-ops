@@ -25,6 +25,7 @@ import {
   writeRefresh,
   type DraftPlan,
 } from "@/server/business/invoicing/invoices";
+import { readClientDetails } from "@/server/capabilities/client-site-previews";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
 import type { Capability, CapabilityPreview } from "@/server/capabilities/types";
 import { setModulesSpec } from "@/server/identity/company-mutations";
@@ -156,12 +157,7 @@ const CLIENTS_PAGES = [{ path: "/app/clients", type: "layout" }] as const;
 async function keepClientFields(ctx: Ctx, raw: Raw): Promise<Raw> {
   const clientId = typeof raw.clientId === "string" ? raw.clientId : "";
   if (!UUID.test(clientId)) return raw;
-  const { data: row } = await ctx.supabase
-    .from("clients")
-    .select("name, legal_name, rc_number, tin, billing_address, state, billing_terms_days, notes")
-    .eq("organisation_id", ctx.organisationId)
-    .eq("id", clientId)
-    .maybeSingle();
+  const row = await readClientDetails(ctx, clientId);
   if (!row) return raw;
   const current: Raw = {
     name: row.name,
@@ -285,16 +281,11 @@ function nameKey(name: string): string {
 /**
  * The card's "Client" row, read as the person. Names are unique per company (ignoring case),
  * but two can still look alike ("Coastline Logistics", "Coastline-Logistics"): then the row adds
- * the client's TIN, else its state, else its billing address, so the person can tell them apart.
+ * the client's TIN, else its state, else its billing address, so the person can tell them apart
+ * (for roles shown the billing details; others see the name only).
  */
 async function clientRow(ctx: ReadCtx, clientId: string): Promise<LiraCard["changes"][number]> {
-  const { data: row, error } = await ctx.supabase
-    .from("clients")
-    .select("id, name, tin, state, billing_address")
-    .eq("organisation_id", ctx.organisationId)
-    .eq("id", clientId)
-    .maybeSingle();
-  if (error) throw new MutationError("failed", "Could not read the client.", {}, { cause: error });
+  const row = await readClientDetails(ctx, clientId);
   if (!row) throw new MutationError("invalid", "That client wasn't found.");
   const { data: all, error: listError } = await ctx.supabase
     .from("clients")
@@ -342,15 +333,7 @@ async function pinContact(ctx: ReadCtx, data: unknown): Promise<string> {
 /** The client's details as the preview compared them. */
 async function pinClient(ctx: ReadCtx, data: unknown): Promise<string> {
   const { clientId } = data as { clientId: string };
-  const { data: row, error } = await ctx.supabase
-    .from("clients")
-    .select(
-      "name, legal_name, rc_number, tin, billing_address, state, billing_terms_days, notes, status",
-    )
-    .eq("organisation_id", ctx.organisationId)
-    .eq("id", clientId)
-    .maybeSingle();
-  if (error) throw new MutationError("failed", "Could not read the client.", {}, { cause: error });
+  const row = await readClientDetails(ctx, clientId);
   if (!row) throw new MutationError("invalid", "That client wasn't found.");
   return sha256Hex(canonicalJson(row));
 }

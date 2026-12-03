@@ -410,6 +410,14 @@ type Row = Record<string, unknown>;
  */
 function fakeDb(tables: Record<string, Row[]>) {
   return {
+    // The billing columns come only through client_billing (they aren't granted on clients).
+    rpc: async (fn: string, args: { p_client_id?: string }) => {
+      if (fn !== "client_billing") return { data: null, error: { code: "42883" } };
+      const rows = (tables.clients ?? []).filter(
+        (r) => args.p_client_id === undefined || r.id === args.p_client_id,
+      );
+      return { data: rows.map((r) => ({ ...r, client_id: r.id })), error: null };
+    },
     from(table: string) {
       let rows = tables[table] ?? [];
       const builder: Record<string, unknown> = {};
@@ -826,17 +834,23 @@ describe("invoice draft cards", () => {
 
 describe("client update cards", () => {
   it("Confirm refuses when the client changed after the card was made", async () => {
-    const row = { name: "Coastline", legal_name: null, tin: null, status: "active" };
-    const input = {
-      clientId: CLIENT_ID,
-      name: "Coastline Logistics",
-      [PIN_KEY]: sha256Hex(canonicalJson(row)),
-    };
+    const { store, calls } = fakeStore();
+    const made = await proposeCard(
+      ctx("owner", fakeDb({ clients: [CLIENT_ROW] })),
+      findCapability("clients.update")!,
+      { clientId: CLIENT_ROW.id, name: "Greenfield Foods Ltd" },
+      store,
+    );
+    expect(made.ok).toBe(true);
+    const input = (calls[0]!.args as { input: Row }).input;
     const taken = takes("clients.update", input);
     const out = await confirmCard(
       { userId: USER, organisationId: ORG, role: "owner" },
       `${CARD}.${"s".repeat(43)}`,
-      { store: taken.store, run: runSpec(oneRow({ ...row, tin: "12345678-0001" })) },
+      {
+        store: taken.store,
+        run: runSpec(fakeDb({ clients: [{ ...CLIENT_ROW, tin: "12345678-0001" }] })),
+      },
     );
     expect(out).toEqual({
       ok: false,

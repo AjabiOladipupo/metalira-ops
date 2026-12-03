@@ -165,7 +165,12 @@ function recordedRows(rows: Recording["rows"] = {}): MutationContext["supabase"]
     builder.maybeSingle = async () => result;
     return builder;
   };
-  return { from: query } as unknown as MutationContext["supabase"];
+  // A function's recorded rows sit under its name (client_billing for a client's details).
+  const rpc = async (fn: string) => {
+    const data = Object.hasOwn(rows, fn) ? rows[fn] : null;
+    return { data: data === null ? [] : Array.isArray(data) ? data : [data], error: null };
+  };
+  return { from: query, rpc } as unknown as MutationContext["supabase"];
 }
 
 /** Cards issued in a replay: kept nowhere, never confirmable. */

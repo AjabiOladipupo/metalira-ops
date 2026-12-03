@@ -3,6 +3,8 @@ import "server-only";
 import type { updateClientSchema } from "@/server/business/schemas";
 import type { createSiteSchema } from "@/server/sites/schemas";
 
+import type { MutationContext } from "@/server/identity/mutate";
+
 import type { CapabilityPreview, PreviewFn } from "./types";
 
 /**
@@ -11,6 +13,56 @@ import type { CapabilityPreview, PreviewFn } from "./types";
  */
 
 const NONE = "None";
+
+/** A client as the caller may see it: the billing fields are null for roles not shown them. */
+export interface ClientDetails {
+  id: string;
+  name: string;
+  status: string;
+  legal_name: string | null;
+  rc_number: string | null;
+  tin: string | null;
+  billing_address: string | null;
+  state: string | null;
+  billing_terms_days: number | null;
+  notes: string | null;
+}
+
+/**
+ * One client, read with the caller's own client. The billing columns are not granted on
+ * `clients`; `public.client_billing` returns them to owner, admin, finance and ops_manager only.
+ */
+export async function readClientDetails(
+  ctx: Pick<MutationContext, "supabase" | "organisationId">,
+  clientId: string,
+): Promise<ClientDetails | null> {
+  const { data: row, error } = await ctx.supabase
+    .from("clients")
+    .select("id, name, status")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("id", clientId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not read the client: ${error.code}`);
+  if (!row) return null;
+  const { data: billing, error: billingError } = await ctx.supabase.rpc("client_billing", {
+    p_organisation_id: ctx.organisationId,
+    p_client_id: clientId,
+  });
+  if (billingError) throw new Error(`Could not read the client: ${billingError.code}`);
+  const b = (billing ?? [])[0];
+  return {
+    id: row.id,
+    name: row.name,
+    status: row.status,
+    legal_name: b?.legal_name ?? null,
+    rc_number: b?.rc_number ?? null,
+    tin: b?.tin ?? null,
+    billing_address: b?.billing_address ?? null,
+    state: b?.state ?? null,
+    billing_terms_days: b?.billing_terms_days ?? null,
+    notes: b?.notes ?? null,
+  };
+}
 
 function termsLabel(days: number | null): string {
   if (days === null) return "Company terms";
@@ -23,13 +75,7 @@ export const previewUpdateClient: PreviewFn<typeof updateClientSchema> = async (
   organisationId,
   data,
 }) => {
-  const { data: row, error } = await supabase
-    .from("clients")
-    .select("name, legal_name, rc_number, tin, billing_address, state, billing_terms_days, notes")
-    .eq("organisation_id", organisationId)
-    .eq("id", data.clientId)
-    .maybeSingle();
-  if (error) throw new Error(`Could not read the client: ${error.code}`);
+  const row = await readClientDetails({ supabase, organisationId }, data.clientId);
   if (!row) return { summary: "That client wasn't found.", changes: [] };
 
   const fields: { label: string; before: string | null; after: string | null }[] = [
