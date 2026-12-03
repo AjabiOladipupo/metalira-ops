@@ -4,13 +4,21 @@ import { days as dayCount } from "@/lib/timesheets/fill";
 import { teamAssignShiftSpec, teamRemoveAssignmentSpec } from "@/server/people/team-roster";
 import { assignShiftSpec, removeAssignmentSpec } from "@/server/workforce/roster";
 import {
+  adjustDaySpec,
+  adjustPlanPin,
+  adjustPreviewOf,
+  planAdjustDay,
+  writeAdjustDay,
   fillApproveSpec,
   fillPlanPin,
   fillPreviewOf,
   planFillApprove,
   writeFillApprove,
+  type AdjustDayInput,
+  type AdjustPlan,
   type FillApproveInput,
   type FillApproveResult,
+  type FillDayResult,
   type FillPlan,
 } from "@/server/workforce/timesheet-fill";
 
@@ -35,7 +43,38 @@ const FILL_PLAN: CardPlan<FillPlan> = {
   write: (ctx, plan) => writeFillApprove(ctx, plan),
 };
 
+const ADJUST_PLAN: CardPlan<AdjustPlan> = {
+  make: (ctx, data: AdjustDayInput) => planAdjustDay(ctx, data),
+  preview: async (_ctx, _data, plan) => adjustPreviewOf(plan),
+  pin: adjustPlanPin,
+  write: (ctx, plan) => writeAdjustDay(ctx, plan),
+};
+
 export const ROSTER_TIMESHEET_CARDS: Readonly<Record<string, CardConfig>> = {
+  // Owner's decision of 3 Dec 2026: a no-show (no clock-in) stays for a person, who may ask Lira
+  // to adjust that one day. The person's reason and "approve too" are shown on the card.
+  "timesheets.adjust_day": {
+    spec: adjustDaySpec,
+    title: "Adjust a timesheet day",
+    // worker and date in the day's row, reason and approve in their own rows.
+    fields: { worker: null, date: null, reason: null, approve: null },
+    plan: ADJUST_PLAN,
+    pinMessage: "That timesheet day changed since the card was made. Ask Lira again.",
+    // The model gets the sentence (counts only), never the worker's name or hours.
+    forModel: (_data: unknown, shown) =>
+      `${shown.summary} The person sees the day, the reason and whether it is approved on the card.`,
+    done: (result) => {
+      const r = result as Partial<FillDayResult> | null;
+      return {
+        message: r?.approved
+          ? "The day is set to its rostered hours and approved."
+          : "The day is set to its rostered hours. It is still waiting for approval on Timesheets.",
+        link: { href: "/app/timesheets", label: "Open timesheets" },
+      };
+    },
+    revalidate: [{ path: "/app/timesheets" }, { path: "/app/unbilled" }],
+  },
+
   "timesheets.fill_and_approve": {
     spec: fillApproveSpec,
     title: "Fill and approve timesheet days",

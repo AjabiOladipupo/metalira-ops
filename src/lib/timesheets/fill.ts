@@ -3,11 +3,13 @@
  * docs/LIRA.md "Timesheet fill-and-approve"). Pure: which pending days are filled to their
  * rostered hours, which are approved as clean, and which stay for a person, with why.
  *
- * - **Incomplete** (filled): a pending day on a rostered shift with a punch missing (a clock-in
- *   with no clock-out, or a clock-out with no clock-in) or with fewer minutes worked than the
- *   shift (late or left early). It is brought up to the shift's scheduled minutes and never
- *   past them: overtime is never added, and a day that already has overtime stays for a person.
- *   A day with no punches at all (a no-show) is never filled.
+ * - **Incomplete** (filled): a pending day on a rostered shift with a clock-in and no clock-out,
+ *   or with fewer minutes worked than the shift (late or left early). It is brought up to the
+ *   shift's scheduled minutes and never past them: overtime is never added, and a day that
+ *   already has overtime stays for a person.
+ * - **No clock-in** (owner, 3 Dec 2026): a day with no clock-in, a clock-out only or no punches
+ *   at all, is a no-show. This card never fills or approves it; it stays for the line manager to
+ *   check and adjust on the screen, or to ask Lira to adjust that one day (the adjust-day card).
  * - **Clean** (decision 44, stricter than the screen's "Approve N clean"): a pending day on a
  *   rostered shift that has finished, with a clock-in and a clock-out both inside the geofence,
  *   made on the worker's own phone, and no exception at all (no late, early, missing-punch,
@@ -39,6 +41,8 @@ export interface FillDay {
   hasShift: boolean;
   siteId: string | null;
   siteName: string | null;
+  /** The site's client: billing is grouped by this id (two clients can share a name). */
+  clientId: string | null;
   clientName: string | null;
   contractType: string | null;
   postUnit: string | null;
@@ -87,19 +91,14 @@ export const LEFT_REASON_TEXT: Record<LeftReason, string> = {
   corrected: "already corrected",
   geofence: "outside or near the site, or no location",
   overtime: "overtime",
-  no_show: "no-show, no punches",
+  no_show: "no clock-in (no-show)",
   other: "other flags",
 };
 
 /** The flags a filled day may carry: the ones filling answers, nothing else. */
-const FILLABLE_FLAGS: ReadonlySet<string> = new Set([
-  "late",
-  "early_out",
-  "no_clock_out",
-  "out_without_in",
-  // A clock-out with no clock-in also reads as a no-show; the punch it has is what counts.
-  "no_show",
-]);
+// A day with no clock-in is a no-show and is never filled (owner, 3 Dec 2026), so neither
+// "out_without_in" nor "no_show" is here.
+const FILLABLE_FLAGS: ReadonlySet<string> = new Set(["late", "early_out", "no_clock_out"]);
 
 const DEVICE_FLAGS = ["clock_drift", "delayed", "late_sync", "time_unverified"];
 const PLACE_FLAGS = ["outside", "near", "no_location"];
@@ -138,7 +137,8 @@ export function classifyFillDay(d: FillDay): DayOutcome {
     return left("geofence");
   }
   if (d.exceptions.includes("overtime") || d.otMinutes > 0) return left("overtime");
-  if (present.length === 0) return left("no_show");
+  // No clock-in (a clock-out only, or no punches at all) is a no-show: never filled here.
+  if (d.inPunch === null) return left("no_show");
   if (d.exceptions.some((e) => !FILLABLE_FLAGS.has(e))) return left("other");
   if (d.scheduledMinutes <= 0 || d.scheduledMinutes > 1440) return left("other");
 
@@ -159,6 +159,9 @@ export interface PlannedDay {
 }
 
 export interface ClientBilling {
+  /** The client's id (null: a day with no client); rows are grouped by it, never by name. */
+  clientId: string | null;
+  /** For display only. */
   clientName: string;
   /** Filled days whose Work Unit is billable (manned post or per visit). */
   billedDays: number;
@@ -180,7 +183,7 @@ export interface FillSelection {
   /** Filled days, the minutes they add and the minutes they carry once filled. */
   filled: { days: number; addedMinutes: number; afterMinutes: number };
   approved: { days: number; minutes: number };
-  /** Per client, for filled days only, sorted by name. */
+  /** Per client (by id, never by name), for filled days only, sorted by name. */
   billing: ClientBilling[];
 }
 
@@ -205,11 +208,14 @@ export function selectFillDays(days: readonly FillDay[]): FillSelection {
   fills.sort(order);
   cleans.sort(order);
 
+  // Keyed by the client's id: two clients with the same name stay two rows (review, 3 Dec 2026).
   const billing = new Map<string, ClientBilling>();
   for (const f of fills) {
-    const name = f.day.clientName ?? "No client";
-    const row = billing.get(name) ?? {
-      clientName: name,
+    const clientId = f.day.clientId;
+    const key = clientId ?? "";
+    const row = billing.get(key) ?? {
+      clientId,
+      clientName: (clientId ? f.day.clientName : null) ?? "No client",
       billedDays: 0,
       billedMinutes: 0,
       addedMinutes: 0,
@@ -230,7 +236,7 @@ export function selectFillDays(days: readonly FillDay[]): FillSelection {
     } else {
       row.notBilledDays += 1;
     }
-    billing.set(name, row);
+    billing.set(key, row);
   }
 
   const sum = (list: PlannedDay[], fn: (p: PlannedDay) => number) =>
@@ -249,11 +255,15 @@ export function selectFillDays(days: readonly FillDay[]): FillSelection {
       days: fills.length + cleans.length,
       minutes: sum(fills, (p) => p.afterMinutes) + sum(cleans, (p) => p.day.workedMinutes),
     },
-    billing: [...billing.values()].sort((a, b) => a.clientName.localeCompare(b.clientName)),
+    billing: [...billing.values()].sort(
+      (a, b) =>
+        a.clientName.localeCompare(b.clientName) ||
+        (a.clientId ?? "").localeCompare(b.clientId ?? ""),
+    ),
   };
 }
 
-/** "no-show, no punches 4 · outside or near the site, or no location 2", most decisive first. */
+/** "no clock-in (no-show) 4 · outside or near the site, or no location 2", most decisive first. */
 export function leftText(left: FillSelection["left"]): string {
   return LEFT_REASONS.filter((r) => (left[r] ?? 0) > 0)
     .map((r) => `${LEFT_REASON_TEXT[r]} ${left[r]}`)
@@ -287,7 +297,10 @@ export function days(n: number): string {
   return `${n} ${n === 1 ? "day" : "days"}`;
 }
 
-/** The pin: the exact days, their punches, status and minutes, and what the card does to each. */
+/**
+ * The pin: the exact days, their punches, status and minutes, what the card does to each, and
+ * what decides their billing (contract type, the post's unit, client and site).
+ */
 export function fillPinText(selection: Pick<FillSelection, "fills" | "cleans">): string {
   const rows = [...selection.fills, ...selection.cleans]
     .map((p) => ({
@@ -302,7 +315,39 @@ export function fillPinText(selection: Pick<FillSelection, "fills" | "cleans">):
       review: p.day.needsReview,
       in: p.day.inPunch,
       out: p.day.outPunch,
+      contractType: p.day.contractType,
+      postUnit: p.day.postUnit,
+      clientId: p.day.clientId,
+      siteId: p.day.siteId,
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
   return JSON.stringify(rows);
+}
+
+/**
+ * What the card showed for one day, as the database compares it immediately before writing it
+ * (public.lira_fill_approve_day, under the worker's lock): any difference refuses the day.
+ */
+export interface PinnedDay {
+  status: string;
+  scheduled_minutes: number;
+  worked_minutes: number;
+  ot_minutes: number;
+  needs_review: boolean;
+  exceptions: string[];
+  in_punch_id: string | null;
+  out_punch_id: string | null;
+}
+
+export function pinnedDayOf(day: FillDay): PinnedDay {
+  return {
+    status: day.status,
+    scheduled_minutes: day.scheduledMinutes,
+    worked_minutes: day.workedMinutes,
+    ot_minutes: day.otMinutes,
+    needs_review: day.needsReview,
+    exceptions: [...day.exceptions].sort(),
+    in_punch_id: day.inPunch?.id ?? null,
+    out_punch_id: day.outPunch?.id ?? null,
+  };
 }

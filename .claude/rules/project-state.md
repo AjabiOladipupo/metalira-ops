@@ -116,6 +116,10 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
 - L2.7 built 3 Dec 2026 on `slice/lira-2-7-roster-timesheets` (PR open, waiting for the reviews): the
   fill-and-approve card, decisions 29 and 35 as one-row cards, and a `team.shifts` read. Decision 28 (untickable
   rows) and 36 (needs a named exception to the registry test's "decide" rule) wait for the owner.
+- **No clock-in is a no-show (owner, 3 Dec 2026):** "a day with no clock-in count as a no-show and stay for the
+  line manager to check and adjust, or the line manager can also prompt lira to adjust it." Lira's bulk
+  fill-and-approve card never fills it; the `timesheets.adjust_day` card sets one named day to its rostered
+  hours with the person's reason "(via Lira)", approving only if asked (timesheet correctors, reportees only).
 
 ## Freelancer pack (services companies)
 

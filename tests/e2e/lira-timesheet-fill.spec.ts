@@ -150,7 +150,7 @@ test("fill and approve timesheet days from one card, audited as lira", async ({ 
     "Fills 1 day to their rostered hours (12 h added, no overtime), then approves 3 days (1 filled, 2 clean)",
   );
   await expect(card).toContainText(
-    "1 day left for a person on the Timesheets screen: no-show, no punches 1.",
+    "1 day left for a person on the Timesheets screen: no clock-in (no-show) 1.",
   );
   await expect(card).toContainText("Ngozi Eze (EMP-202)");
   await expect(card).toContainText("0 min, no clock-out, pending");

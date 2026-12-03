@@ -20,7 +20,7 @@ import {
   runDisputeLine,
   type CleanResult,
 } from "./timesheet-approval";
-import { fillApproveSpec } from "./timesheet-fill";
+import { adjustDaySpec, fillApproveSpec } from "./timesheet-fill";
 
 /**
  * Server Actions for timesheet approval (slice 4.3). Manager actions go through `mutate()` (role,
@@ -194,6 +194,20 @@ export async function disputeTimesheetLineAction(
 export async function fillAndApproveTimesheetsAction(input: unknown): Promise<CompanyFormState> {
   try {
     await mutate(fillApproveSpec, input);
+  } catch (error) {
+    return refusal(error);
+  }
+  return { ok: true, status: 200, message: "Saved" };
+}
+
+/**
+ * Adjust one day (owner's decision of 3 Dec 2026): only Lira's confirmation card runs this change,
+ * after showing the day; the spec itself refuses any other caller. The action exists so the
+ * capability registry names it.
+ */
+export async function adjustTimesheetDayAction(input: unknown): Promise<CompanyFormState> {
+  try {
+    await mutate(adjustDaySpec, input);
   } catch (error) {
     return refusal(error);
   }

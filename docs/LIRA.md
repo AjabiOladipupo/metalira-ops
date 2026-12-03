@@ -186,9 +186,19 @@ The owner asked for one card that fills incomplete days to the rostered hours an
 
 Like decision 44, this reverses the Phase 4 rule that kept timesheet approval away from the agent (docs/PHASE_4.md), and it goes further: Lira also proposes corrections. A person still checks every day on the card and presses Confirm.
 
+**No clock-in is a no-show (owner, 3 Dec 2026).** The owner's words: "a day with no clock-in count as a no-show and stay for the line manager to check and adjust, or the line manager can also prompt lira to adjust it." This replaces "or out without in" in answer 1: a day with a clock-out but no clock-in is a no-show, and the fill-and-approve card never fills or approves it (shown as left, "no clock-in (no-show)"). A day with a clock-in and no clock-out is still filled. The person may ask Lira to adjust one named day instead (the adjust-day card, below).
+
 ### What L2.7 built (3 Dec 2026, PR from `slice/lira-2-7-roster-timesheets`)
 
-Status: built, waiting for the security and money reviews.
+Status: built; money and security review findings fixed (3 Dec 2026, below); waiting for CI.
+
+**Review fixes and the owner's no-show decision (3 Dec 2026)** (these replace the older wording in the list below where they differ):
+- **One day at a time, in one transaction.** New `public.lira_fill_approve_day` (security invoker wrapper over a `private` definer, migration `20261204140000`). Per day: the screen's own `add_timesheet_correction` (a `set_minutes` row with reason and actor, rule 4) and `approve_timesheet_line`, run as the person, so every role, reportee, own-day, running and lock check still applies, and audit rows keep the `lira` channel. A refused day saves nothing; the card stops and says how many days were done; the rest are untouched. The worker's "hours corrected" notice goes only for a day whose fill and approval both succeeded.
+- **Checked against the card at write time.** Under the worker's timesheet lock, after the day is rebuilt from its punches, the function compares status, rostered, worked and overtime minutes, flags, the review mark and both punch ids with what the card showed, and refuses any difference (MLTF1): an offline punch that syncs after Confirm is never overwritten. It also refuses a posted pay period with `private.timesheet_period_posted` (MLTF2), a fill past the rostered minutes or on a day with overtime (MLTF3), and checks the person may decide the day before saying anything about it.
+- **Pin** now also carries each day's contract type, post unit, client id and site id. **Billing rows** are grouped by client id (two clients with one name stay two rows; the name is for display).
+- **Regression test** for `classifyFillDay`'s order: no flag outside the fillable list (`late`, `early_out`, `no_clock_out`) can make a day clean or filled.
+- **No clock-in is a no-show** (owner, 3 Dec 2026): never filled or approved by this card.
+- **Adjust-day card** `timesheets.adjust_day` (owner, 3 Dec 2026). No timesheet correction card existed (the screen's `timesheets.correct` takes ids and free minutes, and had no card), so this is a new card on the same per-day function. The person names the worker (name or staff ID) and the date; the card sets that one day to its rostered minutes with 0 overtime, with the person's own reason plus "(via Lira)", and approves it too only when the person asked (the card shows "Also approves the day: Yes/No"; the card panel has no tick box yet, so the person asks and sees it before Confirm). Same pin and write-time check (kinds `adjust`, `adjust_approve`). Roles: `TIMESHEET_CORRECTORS`; the database narrows everyone but owner, admin and ops_manager to their reportees, so line managers adjust their own reportees' days. Never one's own day (MLTS1), never a posted period (MLTF2), never a day with overtime, a running day or a day without a rostered shift. `lira_timesheet_posted_days` now also answers line managers (dates only). Tests: `tests/unit/lira/fill-approve.test.ts`, `tests/rls/lira-roster-timesheets.test.ts`.
 
 - **`timesheets.fill_and_approve`** (write, many, `agent: true`, owner, HR and ops_manager), one card.
   - **Selection** (`src/lib/timesheets/fill.ts`, pure): `classifyFillDay` sorts each pending day into fill, clean or left with one reason (own day, doesn't report to you, posted pay period, disputed, shift not finished, no rostered shift, crew clock-in, phone time to check, already corrected, outside or near the site or no location, overtime, no-show, other flags). A day is filled only when its only flags are `late`, `early_out`, `no_clock_out`, `out_without_in` (or `no_show` with one punch), its rostered minutes are 1 to 1440, and it has one punch or is short of the shift. Days with any overtime are left for a person (filling would mean deciding about the overtime). A day already corrected is left.
@@ -703,6 +713,7 @@ The owner answered the open questions above on 3 Dec 2026. Where an answer diffe
     - End-of-season leavers now follow preset A's notice unless HR changes it with a reason.
 15. **Worker Lira:** English only. The proposed per-worker and per-company caps apply.
 16. **Order:** the four product features (certificates, incidents, probation, rotations) are built before the cards (L2.13–L2.15). The waves below are updated.
+17. **No clock-in (L2.7, 3 Dec 2026):** "a day with no clock-in count as a no-show and stay for the line manager to check and adjust, or the line manager can also prompt lira to adjust it." The fill-and-approve card never fills it; the adjust-day card adjusts one named day on request (see "What L2.7 built").
 
 ## Safety rules
 

@@ -11,6 +11,7 @@ import {
   days as dayCount,
   fillPinText,
   leftText,
+  pinnedDayOf,
   selectFillDays,
   type FillDay,
   type FillSelection,
@@ -24,9 +25,10 @@ import {
   type MutationContext,
   type MutationSpec,
 } from "@/server/identity/mutate";
+import type { PostgrestError } from "@supabase/supabase-js";
 
-import { addCorrectionSpec } from "./timesheets";
-import { approveLineSpec } from "./timesheet-approval";
+import { TIMESHEET_CORRECTORS } from "./timesheets";
+import { adjustedNotice, fromApprovalDbError, tellWorker } from "./timesheet-approval";
 import { toReviewDay, type ReviewDay } from "./timesheet-review-data";
 import { loadTimesheetSettings, refreshTimesheetRange } from "./timesheets-data";
 
@@ -42,11 +44,15 @@ import { loadTimesheetSettings, refreshTimesheetRange } from "./timesheets-data"
  *   pure, tested `selectFillDays`.
  * - **Pin**: the exact days, their punches, status and minutes, and what the card does to each.
  *   Confirm plans again as the person and refuses if the pin moved.
- * - **Write** (`writeFillApprove`): every correction first, then every approval, each through the
- *   screen's own spec (`addCorrectionSpec`, a `set_minutes` correction to the rostered minutes
- *   with 0 overtime; `approveLineSpec`), so the database checks the person again on each day
- *   (never their own day, their reportees only unless owner or ops_manager, the shift finished,
- *   the day unchanged since it was read). Punches are never touched (rule 4).
+ * - **Write** (`writeFillApprove`): one day at a time, each in one database transaction
+ *   (`lira_fill_approve_day`, migration 20261204140000; review of PR #129, 3 Dec 2026). Under the
+ *   worker's lock it refuses a day in a posted pay period or a day that is not exactly what the
+ *   card showed (status, minutes, flags, punch ids), then runs the screen's own correction (a
+ *   `set_minutes` row to the rostered minutes with 0 overtime, reason and actor) and approval as
+ *   the person, so the database checks them again on each day (never their own day, their
+ *   reportees only unless owner or ops_manager, the shift finished). A refused day saves nothing
+ *   and stops the card. Punches are never touched (rule 4). The worker hears "hours corrected"
+ *   only once their day is both filled and approved.
  *
  * Who: owner, hr and ops_manager (the owner's answer 4). The database still narrows hr to their
  * reportees, as on the screen; line managers keep approving on the screen.
@@ -203,9 +209,12 @@ async function resolveScope(ctx: ReadCtx, data: FillApproveInput): Promise<Scope
   return { siteIds, workerIds, site: siteLabel, client: clientLabel, team: teamLabel };
 }
 
-/** The client of each site, read as the person (names only). */
-async function clientNames(ctx: ReadCtx, siteIds: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+/** The client of each site (id and name), read as the person. */
+async function clientsOf(
+  ctx: ReadCtx,
+  siteIds: string[],
+): Promise<Map<string, { id: string; name: string }>> {
+  const out = new Map<string, { id: string; name: string }>();
   if (siteIds.length === 0) return out;
   const { data: sites, error } = await ctx.supabase
     .from("sites")
@@ -226,14 +235,20 @@ async function clientNames(ctx: ReadCtx, siteIds: string[]): Promise<Map<string,
   const byId = new Map((clients ?? []).map((c) => [c.id, c.name]));
   for (const s of sites ?? []) {
     const n = s.client_id ? byId.get(s.client_id) : undefined;
-    if (n) out.set(s.id, n);
+    if (s.client_id && n !== undefined) out.set(s.id, { id: s.client_id, name: n });
   }
   return out;
 }
 
 export function toFillDay(
   day: ReviewDay,
-  extra: { clientName: string | null; own: boolean; posted: boolean },
+  extra: {
+    siteId: string | null;
+    clientId: string | null;
+    clientName: string | null;
+    own: boolean;
+    posted: boolean;
+  },
 ): FillDay {
   const punch = (p: ReviewDay["inPunch"]) =>
     p ? { id: p.id, geofence: p.geofence, source: p.source } : null;
@@ -245,8 +260,9 @@ export function toFillDay(
     workDate: day.workDate,
     status: day.status,
     hasShift: day.hasShift,
-    siteId: null,
+    siteId: extra.siteId,
     siteName: day.siteName,
+    clientId: extra.clientId,
     clientName: extra.clientName,
     contractType: day.contractType,
     postUnit: day.postUnit,
@@ -326,16 +342,19 @@ export async function planFillApprove(ctx: ReadCtx, data: FillApproveInput): Pro
       (!scope.siteIds || (r.site_id !== null && scope.siteIds.has(r.site_id))) &&
       (!scope.workerIds || scope.workerIds.has(r.worker_id)),
   );
-  const clients = await clientNames(ctx, [
+  const clients = await clientsOf(ctx, [
     ...new Set(rows.map((r) => r.site_id).filter((s): s is string => Boolean(s))),
   ]);
-  const days = rows.map((r) =>
-    toFillDay(toReviewDay(r), {
-      clientName: r.site_id ? (clients.get(r.site_id) ?? null) : null,
+  const days = rows.map((r) => {
+    const client = r.site_id ? clients.get(r.site_id) : undefined;
+    return toFillDay(toReviewDay(r), {
+      siteId: r.site_id,
+      clientId: client?.id ?? null,
+      clientName: client?.name ?? null,
       own: ownIds.has(r.worker_id),
       posted: postedDays.has(r.work_date),
-    }),
-  );
+    });
+  });
   const reasons = fillReasons(person);
   return {
     range: { from, to },
@@ -450,23 +469,119 @@ export interface FillApproveResult {
   approved: number;
 }
 
+const pinnedSchema = z.object({
+  status: z.string().min(1).max(20),
+  scheduled_minutes: z.number().int().min(0).max(1440),
+  worked_minutes: z.number().int().min(0).max(1440),
+  ot_minutes: z.number().int().min(0).max(1440),
+  needs_review: z.boolean(),
+  exceptions: z.array(z.string().min(1).max(40)).max(40),
+  in_punch_id: z.uuid().nullable(),
+  out_punch_id: z.uuid().nullable(),
+});
+
+/** One day of the card: what it does, and what the card showed of it. */
+export const fillDaySchema = z.object({
+  lineId: z.uuid("Choose a day"),
+  kind: z.enum(["fill", "clean"]),
+  /** The day's minutes after the card: the rostered minutes for a fill, its own for a clean day. */
+  minutes: z.number().int().min(0).max(1440),
+  pinned: pinnedSchema,
+  reason: z.string().trim().min(1).max(500),
+  approveReason: z.string().trim().min(1).max(500),
+});
+
+export interface FillDayResult {
+  lineId: string;
+  filled: boolean;
+  approved: boolean;
+}
+
+/** The per-day function's own refusals, then the screens' (correction and approval). */
+export function fromFillDbError(error: PostgrestError): never {
+  if (/^MLTF[1-3]$/.test(error.code)) throw new MutationError("invalid", error.message);
+  fromApprovalDbError(error);
+}
+
+const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+
+type DayInput = {
+  lineId: string;
+  kind: "fill" | "clean" | "adjust" | "adjust_approve";
+  minutes: number;
+  pinned: z.output<typeof pinnedSchema>;
+  reason: string;
+  approveReason: string;
+};
+
 /**
- * Confirm: every correction, then every approval, through the screen's own specs as the person.
- * Stops at the first refusal and says what was saved: the days before it keep their change (each
- * is a complete, audited change of its own) and the rest are untouched.
+ * One day, in one database transaction, as the person (lira_fill_approve_day): its correction
+ * and approval as the kind says, or nothing. The worker is told their hours were corrected only
+ * after every step of the day is saved; the worker and the day come from the database's answer,
+ * never from the plan.
+ */
+async function runDay({
+  supabase,
+  organisationId,
+  data,
+}: MutationContext & { data: DayInput }): Promise<FillDayResult> {
+  const { data: result, error } = await supabase.rpc("lira_fill_approve_day", {
+    p_organisation_id: organisationId,
+    p_line_id: data.lineId,
+    p_kind: data.kind,
+    p_minutes: data.minutes,
+    p_pinned: data.pinned,
+    p_reason: data.reason,
+    p_approve_reason: data.approveReason,
+  });
+  if (error) fromFillDbError(error);
+  const r =
+    typeof result === "object" && result !== null ? (result as Record<string, unknown>) : {};
+  const filled = r.filled === true;
+  const workerId = text(r.worker_id);
+  const workDate = text(r.work_date);
+  if (filled && workerId && workDate) {
+    await tellWorker(
+      organisationId,
+      workerId,
+      adjustedNotice(
+        workDate,
+        Number(r.worked_minutes ?? 0),
+        Number(r.ot_minutes ?? 0),
+        data.reason,
+      ),
+    );
+  }
+  return { lineId: text(r.line_id) ?? data.lineId, filled, approved: r.approved === true };
+}
+
+/** One day of the fill-and-approve card. */
+export const fillDaySpec: MutationSpec<typeof fillDaySchema, FillDayResult> = {
+  module: "shifts",
+  schema: fillDaySchema,
+  roles: FILL_APPROVERS,
+  run: runDay,
+};
+
+/**
+ * Confirm: one day at a time (the filled days, then the clean ones, as the card lists them), each
+ * in one transaction through `fillDaySpec`. Stops at the first refusal and says what was saved:
+ * the days before it are complete (filled and approved, or approved), the refused day and the
+ * rest are untouched.
  */
 export async function writeFillApprove(
   ctx: MutationContext,
   plan: FillPlan,
 ): Promise<FillApproveResult> {
   const s = plan.selection;
+  const all = [...s.fills, ...s.cleans];
   let filled = 0;
   let approved = 0;
   const stop = (error: unknown): never => {
     const why =
       error instanceof MutationError && error.code !== "failed"
         ? (Object.values(error.fieldErrors).find(Boolean) ?? error.message)
-        : "a day couldn't be saved";
+        : "a day couldn't be saved.";
     if (!(error instanceof MutationError) || error.code === "failed") {
       const cause = error instanceof MutationError ? error.cause : error;
       const code =
@@ -475,26 +590,20 @@ export async function writeFillApprove(
     }
     throw new MutationError(
       "invalid",
-      `Stopped after ${filled} of ${s.fills.length} fills and ${approved} of ${s.approved.days} approvals: ${why} The days done are saved; open Timesheets for the rest.`,
+      `Stopped after ${approved} of ${all.length} days (${filled} filled, ${approved - filled} clean): ${why} The days done are saved; the rest are untouched. Open Timesheets for them.`,
     );
   };
-  for (const p of s.fills) {
+  for (const p of all) {
     try {
-      await runMutation(ctx, addCorrectionSpec, {
+      const done = await runMutation(ctx, fillDaySpec, {
         lineId: p.day.id,
-        kind: "set_minutes",
-        minutes: String(p.afterMinutes),
-        otMinutes: "0",
+        kind: p.kind,
+        minutes: p.afterMinutes,
+        pinned: pinnedDayOf(p.day),
         reason: plan.reason,
+        approveReason: plan.approveReason,
       });
-      filled += 1;
-    } catch (error) {
-      stop(error);
-    }
-  }
-  for (const p of [...s.fills, ...s.cleans]) {
-    try {
-      await runMutation(ctx, approveLineSpec, { lineId: p.day.id, reason: plan.approveReason });
+      if (done.filled) filled += 1;
       approved += 1;
     } catch (error) {
       stop(error);
@@ -523,3 +632,258 @@ export const fillApproveSpec: MutationSpec<typeof fillApproveSchema, FillApprove
 /** The registry's preview: the plan as the person, shown, nothing saved but the screen's refresh. */
 export const previewFillApprove: PreviewFn<typeof fillApproveSchema> = async (ctx) =>
   fillPreviewOf(await planFillApprove(ctx, ctx.data));
+
+// ---------------------------------------------------------------------------
+// The adjust-day card (owner's decision of 3 Dec 2026)
+// ---------------------------------------------------------------------------
+//
+// "A day with no clock-in counts as a no-show and stays for the line manager to check and adjust,
+// or the line manager can also prompt Lira to adjust it." The person names the worker and the
+// date; the card sets that one day to its rostered minutes with 0 overtime, with the person's own
+// reason and "(via Lira)", and approves it too only when the person asked for that (shown on the
+// card). Same pin and the same write-time check as the fill-and-approve card
+// (lira_fill_approve_day, kinds 'adjust' and 'adjust_approve'). Roles: whoever may correct a day
+// on the screen (TIMESHEET_CORRECTORS); the database narrows everyone but owner, admin and
+// ops_manager to their reportees. Never the person's own day, never a posted pay period.
+
+// The card path sends a ticked box as "on" and an unticked one as "" (src/server/lira/cards.ts).
+const yes = (v: unknown) =>
+  v === "on" || v === "true" || v === "yes"
+    ? true
+    : v === "" || v === "false" || v === "no" || v === undefined || v === null
+      ? false
+      : v;
+
+/** What the model may send: the worker's name or staff ID, the date, the reason, and approve. */
+export const adjustDaySchema = z.object({
+  worker: z.preprocess(
+    blank,
+    z.string().trim().min(1, "Name the employee").max(120, "120 characters or fewer"),
+  ),
+  date: z.preprocess(blank, z.iso.date("Give a date as YYYY-MM-DD")),
+  reason: z.preprocess(
+    blank,
+    z
+      .string()
+      .trim()
+      .min(3, "Give the reason in a few words")
+      .max(300, "300 characters or fewer")
+      .refine(
+        correctionReasonOk,
+        "Give a reason in plain text, without web addresses or long numbers",
+      ),
+  ),
+  /** Approve the day too: only when the person asked for it; shown on the card. */
+  approve: z.preprocess(yes, z.boolean().default(false)),
+});
+export type AdjustDayInput = z.output<typeof adjustDaySchema>;
+
+export interface AdjustPlan {
+  day: FillDay;
+  approve: boolean;
+  /** The person's reason with "(via Lira)": what the correction records. */
+  reason: string;
+  approveReason: string;
+}
+
+/** The person's own reason, recorded with "via Lira". */
+export function adjustReason(reason: string): string {
+  return `${reason.replace(/\s+/g, " ").trim()} (via Lira)`;
+}
+
+/** Finds one worker by full name or staff ID, as the person. */
+async function resolveWorker(ctx: ReadCtx, given: string): Promise<{ id: string }> {
+  const { data: rows, error } = await ctx.supabase
+    .from("workers")
+    .select("id, first_name, last_name, staff_id")
+    .eq("organisation_id", ctx.organisationId)
+    .limit(5000);
+  if (error)
+    throw new MutationError("failed", "Could not read the employees.", {}, { cause: error });
+  const key = keyOf(given);
+  const byStaffId = (rows ?? []).filter((w) => w.staff_id && keyOf(w.staff_id) === key);
+  const found =
+    byStaffId.length > 0
+      ? byStaffId
+      : (rows ?? []).filter(
+          (w) => keyOf([w.first_name, w.last_name].filter(Boolean).join(" ")) === key,
+        );
+  if (found.length === 0) refuse(`No employee is called "${given}".`);
+  if (found.length > 1) refuse(`More than one employee is called "${given}". Say their staff ID.`);
+  return { id: found[0]!.id };
+}
+
+/** Plans the adjust-day card as the person: the one day, as the screen shows it, and its checks. */
+export async function planAdjustDay(ctx: ReadCtx, data: AdjustDayInput): Promise<AdjustPlan> {
+  if (!ctx.userId) refuse("Sign in again to do this.");
+  const org = ctx.organisationId;
+  const settings = await loadTimesheetSettings(ctx.supabase, org);
+  if (data.date > todayIn(settings.timeZone)) refuse("Choose a day up to today.");
+  const reason = adjustReason(data.reason);
+  if (!correctionReasonOk(reason)) {
+    refuse("Give a reason in plain text, without web addresses or long numbers.");
+  }
+  const worker = await resolveWorker(ctx, data.worker);
+  try {
+    await refreshTimesheetRange(ctx.supabase, org, data.date, data.date);
+  } catch {
+    refuse("The timesheet days couldn't be brought up to date just now. Try again in a minute.");
+  }
+  const [review, own, posted, person] = await Promise.all([
+    ctx.supabase.rpc("timesheet_review_days", {
+      p_organisation_id: org,
+      p_from: data.date,
+      p_to: data.date,
+    }),
+    ctx.supabase
+      .from("memberships")
+      .select("worker_id")
+      .eq("organisation_id", org)
+      .eq("user_id", ctx.userId),
+    ctx.supabase.rpc("lira_timesheet_posted_days", {
+      p_organisation_id: org,
+      p_from: data.date,
+      p_to: data.date,
+    }),
+    personName(ctx),
+  ]);
+  if (review.error) {
+    if (review.error.code === "42501") refuse("Your role can't see that employee's timesheets.");
+    throw new MutationError(
+      "failed",
+      "Could not read the timesheet days.",
+      {},
+      { cause: review.error },
+    );
+  }
+  if (own.error) {
+    throw new MutationError("failed", "Could not read your membership.", {}, { cause: own.error });
+  }
+  if (posted.error) {
+    if (posted.error.code === "42501") refuse("Your role can't see that employee's timesheets.");
+    throw new MutationError(
+      "failed",
+      "Could not read the pay periods.",
+      {},
+      { cause: posted.error },
+    );
+  }
+  if ((own.data ?? []).some((m) => m.worker_id === worker.id)) {
+    refuse("You can't adjust your own timesheet. Ask your manager.");
+  }
+  const rows = (review.data ?? []).filter((r) => r.worker_id === worker.id);
+  if (rows.length === 0)
+    refuse(`There is no timesheet day for "${data.worker}" on ${formatDate(data.date)}.`);
+  if (rows.length > 1)
+    refuse("That employee has more than one day on that date. Adjust it on the Timesheets screen.");
+  const row = rows[0]!;
+  if ((posted.data ?? []).map(String).includes(row.work_date)) {
+    refuse("That day is in a posted pay period. It can't be adjusted.");
+  }
+  const clients = row.site_id ? await clientsOf(ctx, [row.site_id]) : new Map();
+  const client = row.site_id ? clients.get(row.site_id) : undefined;
+  const day = toFillDay(toReviewDay(row), {
+    siteId: row.site_id,
+    clientId: client?.id ?? null,
+    clientName: client?.name ?? null,
+    own: false,
+    posted: false,
+  });
+  if (day.status !== "pending" && day.status !== "disputed") {
+    refuse("That day is already decided. Reopen it on the Timesheets screen to change it.");
+  }
+  if (day.running) refuse("That shift hasn't finished yet.");
+  if (!day.hasShift || day.scheduledMinutes <= 0 || day.scheduledMinutes > 1440) {
+    refuse("That day has no rostered shift to adjust it to. Adjust it on the Timesheets screen.");
+  }
+  if (day.otMinutes > 0) {
+    refuse("That day has overtime. Adjust it on the Timesheets screen so the overtime is checked.");
+  }
+  if (data.approve && !day.canDecide) refuse("You can't approve that employee's days.");
+  return { day, approve: data.approve, reason, approveReason: fillReasons(person).approveReason };
+}
+
+/** The pin: the day as shown, what decides its billing, and what the card writes. */
+export function adjustPlanPin(plan: AdjustPlan): string {
+  const text = JSON.stringify({
+    id: plan.day.id,
+    day: pinnedDayOf(plan.day),
+    contractType: plan.day.contractType,
+    postUnit: plan.day.postUnit,
+    clientId: plan.day.clientId,
+    siteId: plan.day.siteId,
+    after: plan.day.scheduledMinutes,
+    approve: plan.approve,
+    reason: plan.reason,
+  });
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+/** The card: the day, before and after, the reason, and whether it is approved too. */
+export function adjustPreviewOf(plan: AdjustPlan): CapabilityPreview {
+  const p: PlannedDay = { day: plan.day, kind: "fill", afterMinutes: plan.day.scheduledMinutes };
+  const after = formatMinutes(plan.day.scheduledMinutes);
+  return {
+    summary: `Sets ${dayCount(1)} to its rostered ${after}, no overtime${plan.approve ? ", then approves it" : ", and leaves it pending"}.`,
+    changes: [
+      {
+        label: dayLabel(p),
+        before: beforeText(p).replace(/, pending$/, `, ${plan.day.status}`),
+        after: plan.approve
+          ? `${after}, adjusted and approved`
+          : `${after}, adjusted, ${plan.day.status}`,
+      },
+      { label: "Reason on the correction", after: plan.reason },
+      {
+        label: "Also approves the day",
+        after: plan.approve ? "Yes, as you asked" : "No: approve it on the Timesheets screen",
+      },
+      {
+        label: "Worker told",
+        after: "The usual hours-corrected message, as from the screen",
+      },
+    ],
+  };
+}
+
+/** One day of the adjust-day card. */
+export const adjustDayWriteSchema = fillDaySchema.extend({
+  kind: z.enum(["adjust", "adjust_approve"]),
+});
+
+export const adjustDayWriteSpec: MutationSpec<typeof adjustDayWriteSchema, FillDayResult> = {
+  module: "shifts",
+  schema: adjustDayWriteSchema,
+  roles: TIMESHEET_CORRECTORS,
+  run: runDay,
+};
+
+export async function writeAdjustDay(
+  ctx: MutationContext,
+  plan: AdjustPlan,
+): Promise<FillDayResult> {
+  return runMutation(ctx, adjustDayWriteSpec, {
+    lineId: plan.day.id,
+    kind: plan.approve ? "adjust_approve" : "adjust",
+    minutes: plan.day.scheduledMinutes,
+    pinned: pinnedDayOf(plan.day),
+    reason: plan.reason,
+    approveReason: plan.approveReason,
+  });
+}
+
+/** The spec the card runs; called any other way it refuses (the card shows the day first). */
+export const adjustDaySpec: MutationSpec<typeof adjustDaySchema, FillDayResult> = {
+  module: "shifts",
+  schema: adjustDaySchema,
+  roles: TIMESHEET_CORRECTORS,
+  run: async () => {
+    throw new MutationError(
+      "forbidden",
+      "Ask Lira to adjust the day: it shows the day before you confirm.",
+    );
+  },
+};
+
+export const previewAdjustDay: PreviewFn<typeof adjustDaySchema> = async (ctx) =>
+  adjustPreviewOf(await planAdjustDay(ctx, ctx.data));

@@ -26,10 +26,11 @@ vi.mock("@/server/business/invoicing/invoices", async (original) => ({
 
 // The timesheet fill-and-approve plan (slice L2.7) reads the database; its selection and card are
 // tested in tests/unit/lira/fill-approve.test.ts. Here a fixed plan stands in.
-const fill = vi.hoisted(() => ({ planFillApprove: vi.fn() }));
+const fill = vi.hoisted(() => ({ planFillApprove: vi.fn(), planAdjustDay: vi.fn() }));
 vi.mock("@/server/workforce/timesheet-fill", async (original) => ({
   ...(await original<typeof import("@/server/workforce/timesheet-fill")>()),
   planFillApprove: fill.planFillApprove,
+  planAdjustDay: fill.planAdjustDay,
 }));
 
 // The roster cards' previews (slice L2.7, decisions 29 and 35) read shifts through loaders that
@@ -199,6 +200,8 @@ describe("which capabilities can be cards", () => {
         "team.assign_shift",
         "team.remove_shift",
         "timesheets.fill_and_approve",
+        // Owner's decision of 3 Dec 2026.
+        "timesheets.adjust_day",
       ].sort(),
     );
   });
@@ -1093,6 +1096,20 @@ const SHOWN: Record<string, { input: Row; texts: Record<string, string> }> = {
       team: "Night guards",
     },
   },
+  "timesheets.adjust_day": {
+    input: {
+      worker: "Musa Bello",
+      date: "2026-11-20",
+      reason: "Was on post, phone battery was flat",
+      approve: true,
+    },
+    texts: {
+      worker: "Musa Bello (EMP-1)",
+      date: "20 Nov 2026",
+      reason: "Was on post, phone battery was flat (via Lira)",
+      approve: "Yes, as you asked",
+    },
+  },
   // Slice L2.7: the card names the person, post, site and day, never the ids.
   "roster.assign": {
     input: { postId: roster.ids.post, date: "2026-12-04", workerId: roster.ids.bisi },
@@ -1130,6 +1147,7 @@ function fillPlanSample() {
         hasShift: true,
         siteId: null,
         siteName: "Apapa Warehouse 1",
+        clientId: "00000000-0000-4000-8000-0000000000f4",
         clientName: "Greenfield Foods",
         contractType: "manned_post",
         postUnit: "shift",
@@ -1149,6 +1167,17 @@ function fillPlanSample() {
   };
 }
 
+/** The adjust-day card's plan for Musa's no-show on 20 Nov (a clock-out only). */
+function adjustPlanSample() {
+  const day = fillPlanSample().selection.fills[0]!.day;
+  return {
+    day: { ...day, exceptions: ["no_show", "out_without_in"], inPunch: null },
+    approve: true,
+    reason: "Was on post, phone battery was flat (via Lira)",
+    approveReason: "Approved via Lira on request of Ada Obi",
+  };
+}
+
 describe("every value a card leaves to its preview is on the card", () => {
   beforeEach(() => {
     for (const fn of Object.values(plans)) fn.mockReset();
@@ -1156,6 +1185,8 @@ describe("every value a card leaves to its preview is on the card", () => {
     plans.refreshPlan.mockResolvedValue(refreshPlanOf(PIN_1));
     fill.planFillApprove.mockReset();
     fill.planFillApprove.mockResolvedValue(fillPlanSample());
+    fill.planAdjustDay.mockReset();
+    fill.planAdjustDay.mockResolvedValue(adjustPlanSample());
   });
 
   it("has a sample for exactly the fields marked null", () => {

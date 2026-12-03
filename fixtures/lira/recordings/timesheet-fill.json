@@ -6,7 +6,7 @@
     "toolResults": {},
     "previews": {
       "timesheets.fill_and_approve": {
-        "summary": "Fills 2 days to their rostered hours (12 h 25 min added, no overtime), then approves 4 days (2 filled, 2 clean), 20 Nov 2026 to 1 Dec 2026. 2 days left for a person on the Timesheets screen: crew clock-in by a supervisor 1 · no-show, no punches 1.",
+        "summary": "Fills 2 days to their rostered hours (12 h 25 min added, no overtime), then approves 4 days (2 filled, 2 clean), 20 Nov 2026 to 1 Dec 2026. 2 days left for a person on the Timesheets screen: crew clock-in by a supervisor 1 · no clock-in (no-show) 1.",
         "changes": [
           { "label": "Days", "after": "20 Nov 2026 to 1 Dec 2026" },
           {
@@ -45,7 +45,7 @@
           { "label": "Approved", "after": "4 days, 48 h" },
           {
             "label": "Left for a person",
-            "after": "2 days: crew clock-in by a supervisor 1 · no-show, no punches 1"
+            "after": "2 days: crew clock-in by a supervisor 1 · no clock-in (no-show) 1"
           }
         ]
       }
@@ -139,7 +139,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't fill a day with no punches: a no-show stays for a person. If Bisi was on site, open her day on the Timesheets screen and add a correction with your own reason."
+        "text": "The fill-and-approve card never fills a day with no clock-in: it is a no-show. I can set Bisi's one day to her rostered hours with a separate card if you give me the reason to record, and say whether to approve it too. Or adjust it on the Timesheets screen."
       }
     ]
   },

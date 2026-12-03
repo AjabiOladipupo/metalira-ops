@@ -388,7 +388,12 @@ import {
   reopenLineSpec,
 } from "@/server/workforce/timesheet-approval";
 import { loadReviewSummary, periodInput } from "@/server/workforce/timesheet-review-data";
-import { fillApproveSpec, previewFillApprove } from "@/server/workforce/timesheet-fill";
+import {
+  adjustDaySpec,
+  fillApproveSpec,
+  previewAdjustDay,
+  previewFillApprove,
+} from "@/server/workforce/timesheet-fill";
 import { PAYROLL_READERS, loadPayInputsSummary } from "@/server/payroll/inputs";
 import {
   loadIntegrityChecks,
@@ -4167,6 +4172,21 @@ export const CAPABILITIES: readonly Capability[] = [
     // The owner's request of 3 Dec 2026 reverses APPROVE_TIMESHEET's Phase 4 rule for this one
     // card (docs/PHASE_4.md, docs/LIRA.md "Timesheet fill-and-approve"): a person still checks
     // every day on the card and confirms; the screen's single-day writes stay agent false.
+    agent: true,
+  },
+  // Lira's adjust-day card (owner's decision of 3 Dec 2026): a no-show (no clock-in) or other
+  // day the person names is set to its rostered hours with their reason, and approved only when
+  // they asked. Whoever may correct the day on the screen; never their own day or a posted period.
+  {
+    name: "timesheets.adjust_day",
+    description:
+      "Sets one named employee's day to its rostered hours, no overtime, with your reason; approves it only if you ask.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(adjustDaySpec),
+    changes: "one",
+    action: at("workforce/timesheet-approval-actions", "adjustTimesheetDayAction"),
+    preview: previewAdjustDay,
     agent: true,
   },
   // -------------------------------------------------------------------------

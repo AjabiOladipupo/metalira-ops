@@ -7,14 +7,18 @@
  *   pay period are never touched, crew days are never clean;
  * - the card shows every day with before and after hours, the hours billed per client and the
  *   totals; the model gets counts only; more than 30 rows refuses with "narrow it";
- * - Confirm writes the corrections, then the approvals, through the screens' own specs, and
- *   refuses when the days changed since the card was made.
- * The database side (posted days, the screens' functions refusing) is in
- * tests/rls/lira-roster-timesheets.test.ts.
+ * - Confirm does one day at a time, each in one database call (lira_fill_approve_day: fill and
+ *   approve, or nothing), sends each day what the card showed of it, stops at the first refusal,
+ *   tells a worker only once their day is filled and approved, and refuses when the days changed
+ *   since the card was made (review of PR #129, 3 Dec 2026).
+ * The database side (posted days, a day changed since the card, roles, another company's day,
+ * the screens' functions refusing) is in tests/rls/lira-roster-timesheets.test.ts.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fill = vi.hoisted(() => ({ planFillApprove: vi.fn() }));
+const notify = vi.hoisted(() => ({ notifyWorker: vi.fn(async () => ({})) }));
+vi.mock("@/server/workforce/notify", () => ({ notifyWorker: notify.notifyWorker }));
 vi.mock("@/server/workforce/timesheet-fill", async (original) => ({
   ...(await original<typeof import("@/server/workforce/timesheet-fill")>()),
   planFillApprove: fill.planFillApprove,
@@ -22,7 +26,15 @@ vi.mock("@/server/workforce/timesheet-fill", async (original) => ({
 
 import { ALL_MODULES_ON } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
-import { classifyFillDay, fillPinText, selectFillDays, type FillDay } from "@/lib/timesheets/fill";
+import {
+  classifyFillDay,
+  fillPinText,
+  leftText,
+  pinnedDayOf,
+  selectFillDays,
+  type FillDay,
+} from "@/lib/timesheets/fill";
+import { TIMESHEET_EXCEPTIONS } from "@/lib/timesheets/minutes";
 import { findCapability } from "@/server/capabilities/registry";
 import { runMutation, type MutationContext } from "@/server/identity/mutate";
 import {
@@ -36,12 +48,21 @@ import {
 } from "@/server/lira/cards";
 import type { LiraToolContext } from "@/server/lira/tools";
 import type { CardStore } from "@/server/supabase/lira-cards";
+import { TIMESHEET_CORRECTORS } from "@/server/workforce/timesheets";
 import {
   FILL_APPROVERS,
+  adjustDaySchema,
+  adjustPlanPin,
+  adjustPreviewOf,
+  adjustReason,
+  planAdjustDay,
+  writeAdjustDay,
+  type AdjustPlan,
   fillApproveSchema,
   fillApproveSpec,
   fillPlanPin,
   fillPreviewOf,
+  fillDaySpec,
   fillReasons,
   writeFillApprove,
   type FillPlan,
@@ -53,6 +74,8 @@ const ORG = "00000000-0000-4000-8000-0000000000aa";
 const USER = "00000000-0000-4000-8000-000000000001";
 const CARD = "00000000-0000-4000-8000-0000000000cc";
 const CAP = "timesheets.fill_and_approve";
+const COASTLINE = "00000000-0000-4000-8000-0000000000c1";
+const GREENFIELD = "00000000-0000-4000-8000-0000000000c2";
 
 let seq = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
@@ -69,6 +92,7 @@ function day(over: Partial<FillDay> = {}): FillDay {
     hasShift: true,
     siteId: null,
     siteName: "Apapa Warehouse 3",
+    clientId: COASTLINE,
     clientName: "Coastline Logistics",
     contractType: "manned_post",
     postUnit: "shift",
@@ -95,13 +119,29 @@ describe("which days are filled, approved or left (owner's answers 1 and 2)", ()
     expect(classifyFillDay(noClockOut())).toEqual({ kind: "fill", afterMinutes: 720 });
   });
 
-  it("fills a clock-out with no clock-in (the other way round)", () => {
-    const d = day({
+  it("never fills or approves a clock-out with no clock-in: a no-show (owner, 3 Dec 2026)", () => {
+    const outOnly = day({
       workedMinutes: 0,
       exceptions: ["no_show", "out_without_in"],
       inPunch: null,
     });
-    expect(classifyFillDay(d)).toEqual({ kind: "fill", afterMinutes: 720 });
+    expect(classifyFillDay(outOnly)).toEqual({ kind: "left", reason: "no_show" });
+    // Whatever its flags say, no clock-in is never filled or approved.
+    for (const exceptions of [[], ["out_without_in"], ["no_show"], ["early_out"]]) {
+      expect(classifyFillDay(day({ inPunch: null, exceptions })), exceptions.join()).toEqual({
+        kind: "left",
+        reason: "no_show",
+      });
+    }
+    const s = selectFillDays([outOnly]);
+    expect(s.fills).toEqual([]);
+    expect(s.cleans).toEqual([]);
+    expect(s.approved.days).toBe(0);
+    expect(leftText(s.left)).toBe("no clock-in (no-show) 1");
+  });
+
+  it("still fills a clock-in with no clock-out", () => {
+    expect(classifyFillDay(noClockOut())).toEqual({ kind: "fill", afterMinutes: 720 });
   });
 
   it("fills a late arrival and an early leave up to the shift, never past it", () => {
@@ -230,11 +270,21 @@ describe("the selection's totals and billing per client (owner's answer 3)", () 
     const s = selectFillDays([
       noClockOut({ clientName: "Coastline Logistics" }),
       noClockOut({ clientName: "Coastline Logistics", postUnit: "hour", workedMinutes: 0 }),
-      day({ workedMinutes: 600, exceptions: ["early_out"], clientName: "Greenfield Foods" }),
-      noClockOut({ clientName: "Greenfield Foods", contractType: "fixed_monthly" }),
+      day({
+        workedMinutes: 600,
+        exceptions: ["early_out"],
+        clientId: GREENFIELD,
+        clientName: "Greenfield Foods",
+      }),
+      noClockOut({
+        clientId: GREENFIELD,
+        clientName: "Greenfield Foods",
+        contractType: "fixed_monthly",
+      }),
     ]);
     expect(s.billing).toEqual([
       {
+        clientId: COASTLINE,
         clientName: "Coastline Logistics",
         billedDays: 2,
         billedMinutes: 1440,
@@ -243,6 +293,7 @@ describe("the selection's totals and billing per client (owner's answer 3)", () 
         notBilledDays: 0,
       },
       {
+        clientId: GREENFIELD,
         clientName: "Greenfield Foods",
         billedDays: 1,
         billedMinutes: 720,
@@ -265,6 +316,93 @@ describe("the selection's totals and billing per client (owner's answer 3)", () 
     ).not.toBe(a);
     // A new clean day joining the set moves the pin too.
     expect(fillPinText(selectFillDays([d, day()]))).not.toBe(a);
+  });
+
+  it("pins what decides billing: contract type, the post's unit, client and site (review 4)", () => {
+    const d = noClockOut({ siteId: "00000000-0000-4000-8000-0000000000d1" });
+    const a = fillPinText(selectFillDays([d]));
+    for (const change of [
+      { contractType: "fixed_monthly" },
+      { postUnit: "hour" },
+      { clientId: GREENFIELD },
+      { siteId: "00000000-0000-4000-8000-0000000000d2" },
+    ] satisfies Partial<FillDay>[]) {
+      expect(fillPinText(selectFillDays([{ ...d, ...change }])), JSON.stringify(change)).not.toBe(
+        a,
+      );
+    }
+    const row = JSON.parse(a)[0];
+    expect(row).toMatchObject({
+      contractType: "manned_post",
+      postUnit: "shift",
+      clientId: COASTLINE,
+      siteId: "00000000-0000-4000-8000-0000000000d1",
+    });
+  });
+
+  it("keeps two clients with the same name as two billing rows, by id (review 5)", () => {
+    const s = selectFillDays([
+      noClockOut({ clientId: COASTLINE, clientName: "Apapa Foods" }),
+      noClockOut({ clientId: GREENFIELD, clientName: "Apapa Foods" }),
+      noClockOut({ clientId: GREENFIELD, clientName: "Apapa Foods" }),
+    ]);
+    expect(s.billing.map((b) => [b.clientId, b.clientName, b.billedDays])).toEqual([
+      [COASTLINE, "Apapa Foods", 1],
+      [GREENFIELD, "Apapa Foods", 2],
+    ]);
+    const rows = fillPreviewOf(planOf(s.fills.map((f) => f.day))).changes.filter((c) =>
+      c.label.startsWith("Filled hours billed"),
+    );
+    expect(rows.map((r) => r.label)).toEqual([
+      "Filled hours billed: Apapa Foods",
+      "Filled hours billed: Apapa Foods",
+    ]);
+    // A day with no client is its own row.
+    expect(
+      selectFillDays([noClockOut({ clientId: null, clientName: null })]).billing[0],
+    ).toMatchObject({ clientId: null, clientName: "No client" });
+  });
+});
+
+describe("the clean-day check order (review 6, fill.ts classifyFillDay)", () => {
+  // The only flags a filled day may carry. Adding one here is a decision, not a refactor.
+  const FILLABLE = ["late", "early_out", "no_clock_out"];
+  const others = [
+    ...TIMESHEET_EXCEPTIONS.filter((e) => !FILLABLE.includes(e)),
+    "a_flag_added_later",
+  ];
+
+  it("never makes a day with any other flag clean or filled", () => {
+    const shapes: [string, (over: Partial<FillDay>) => FillDay][] = [
+      ["complete", (over) => day(over)],
+      ["short", (over) => day({ workedMinutes: 600, ...over })],
+      ["no clock-out", (over) => noClockOut(over)],
+      ["no clock-in", (over) => day({ workedMinutes: 0, inPunch: null, ...over })],
+    ];
+    for (const flag of others) {
+      for (const [shape, make] of shapes) {
+        for (const extra of [[], ["late"], ["no_clock_out"], ["early_out", "out_without_in"]]) {
+          const d = make({ exceptions: [...extra, flag] });
+          const outcome = classifyFillDay(d);
+          expect(outcome.kind, `${flag} on a ${shape} day with ${extra.join(",")}`).toBe("left");
+        }
+      }
+    }
+  });
+
+  it("fills only days whose every flag is a fillable one", () => {
+    for (const flag of FILLABLE) {
+      expect(classifyFillDay(day({ workedMinutes: 600, exceptions: [flag] })).kind, flag).toBe(
+        "fill",
+      );
+    }
+  });
+
+  it("approves as clean only a day with no flag at all", () => {
+    for (const flag of [...FILLABLE, ...others]) {
+      expect(classifyFillDay(day({ exceptions: [flag] })).kind, flag).not.toBe("clean");
+    }
+    expect(classifyFillDay(day()).kind).toBe("clean");
   });
 });
 
@@ -321,7 +459,7 @@ describe("the card (what the person sees)", () => {
       planOf([day({ workedMinutes: 0, exceptions: ["no_show"], inPunch: null, outPunch: null })]),
     );
     expect(preview.changes).toEqual([]);
-    expect(preview.summary).toContain("1 day need a person: no-show, no punches 1.");
+    expect(preview.summary).toContain("1 day need a person: no clock-in (no-show) 1.");
   });
 
   it("refuses more than 30 rows and asks to narrow by site, team or dates", () => {
@@ -469,11 +607,8 @@ describe("propose and confirm", () => {
       }),
     });
     fill.planFillApprove.mockResolvedValue(planAtConfirm);
-    const rpc = vi.fn(async (fn: string, args: Record<string, unknown>) => ({
-      data:
-        fn === "add_timesheet_correction"
-          ? { line_id: args.p_line_id, worked_minutes: args.p_minutes, ot_minutes: 0 }
-          : { line_id: args.p_line_id },
+    const rpc = vi.fn(async (_fn: string, args: Record<string, unknown>) => ({
+      data: dayResult(args),
       error: null,
     }));
     const chain: Record<string, unknown> = {};
@@ -496,7 +631,7 @@ describe("propose and confirm", () => {
     return { out, rpc, calls };
   }
 
-  it("Confirm writes every correction, then every approval, through the screens' own specs", async () => {
+  it("Confirm does one day at a time, each fill and approval in one database call", async () => {
     const filled = noClockOut();
     const clean = day();
     const plan = planOf([filled, clean]);
@@ -505,17 +640,30 @@ describe("propose and confirm", () => {
       ok: true,
       message: expect.stringContaining("1 day filled and 2 days approved"),
     });
-    expect(rpc.mock.calls.map(([fn, args]) => [fn, args.p_line_id])).toEqual([
-      ["add_timesheet_correction", filled.id],
-      ["approve_timesheet_line", filled.id],
-      ["approve_timesheet_line", clean.id],
+    expect(rpc.mock.calls.map(([fn, args]) => [fn, args.p_line_id, args.p_kind])).toEqual([
+      ["lira_fill_approve_day", filled.id, "fill"],
+      ["lira_fill_approve_day", clean.id, "clean"],
     ]);
-    expect(rpc.mock.calls[0]![1]).toMatchObject({
-      p_kind: "set_minutes",
+    expect(rpc.mock.calls[0]![1]).toEqual({
+      p_organisation_id: ORG,
+      p_line_id: filled.id,
+      p_kind: "fill",
       p_minutes: 720,
-      p_ot_minutes: 0,
+      p_pinned: {
+        status: "pending",
+        scheduled_minutes: 720,
+        worked_minutes: 0,
+        ot_minutes: 0,
+        needs_review: false,
+        exceptions: ["no_clock_out"],
+        in_punch_id: filled.inPunch!.id,
+        out_punch_id: null,
+      },
       p_reason: "Filled to rostered hours via Lira on request of Ada Obi",
+      p_approve_reason: "Approved via Lira on request of Ada Obi",
     });
+    // A clean day is approved as it is: its own minutes.
+    expect(rpc.mock.calls[1]![1]).toMatchObject({ p_kind: "clean", p_minutes: 720 });
   });
 
   it("Confirm refuses and writes nothing when the days changed since the card was made", async () => {
@@ -530,40 +678,137 @@ describe("propose and confirm", () => {
     expect(rpc).not.toHaveBeenCalled();
     expect(calls.at(-1)).toEqual({ op: "finish", args: { cardId: CARD, outcome: "refused" } });
   });
+});
 
-  it("stops at the first refusal and says what was saved", async () => {
-    const a = noClockOut();
-    const b = noClockOut();
-    const plan = planOf([a, b]);
-    let n = 0;
-    const supabase = {
-      rpc: vi.fn(async () => {
-        n += 1;
-        return n === 2
-          ? { data: null, error: { code: "MLTS2", message: "This day is already decided." } }
-          : { data: { worked_minutes: 720 }, error: null };
-      }),
-      from: () => {
-        const chain: Record<string, unknown> = {};
-        for (const m of ["select", "eq"]) chain[m] = () => chain;
-        chain.maybeSingle = async () => ({ data: null, error: null });
-        return chain;
-      },
-    };
-    await expect(
-      writeFillApprove(
-        {
-          supabase: supabase as unknown as MutationContext["supabase"],
-          userId: USER,
-          organisationId: ORG,
-          role: "hr",
-        },
-        plan,
-      ),
-    ).rejects.toThrow(
-      "Stopped after 1 of 2 fills and 0 of 2 approvals: This day is already decided. The days done are saved; open Timesheets for the rest.",
+/** What lira_fill_approve_day answers for a day that was saved. */
+function dayResult(args: Record<string, unknown>) {
+  return {
+    line_id: args.p_line_id,
+    worker_id: `worker-of-${String(args.p_line_id)}`,
+    work_date: "2026-11-20",
+    kind: args.p_kind,
+    filled: args.p_kind === "fill",
+    worked_minutes: args.p_minutes,
+    ot_minutes: 0,
+  };
+}
+
+/** A client whose nth call (1-based) to lira_fill_approve_day is refused with `error`. */
+function refusingDb(refuseAt: number, error: { code: string; message: string }) {
+  let n = 0;
+  const rpc = vi.fn(async (_fn: string, args: Record<string, unknown>) => {
+    n += 1;
+    return n === refuseAt ? { data: null, error } : { data: dayResult(args), error: null };
+  });
+  return {
+    rpc,
+    ctx: {
+      supabase: { rpc } as unknown as MutationContext["supabase"],
+      userId: USER,
+      organisationId: ORG,
+      role: "hr" as const,
+    },
+  };
+}
+
+describe("writing the days (review 1 to 3)", () => {
+  beforeEach(() => notify.notifyWorker.mockClear());
+
+  it("stops at the first refused day, says how many were done, and leaves the rest untouched", async () => {
+    const a = noClockOut({ workDate: "2026-11-20" });
+    const b = noClockOut({ workDate: "2026-11-21" });
+    const c = day({ workDate: "2026-11-22" });
+    const { rpc, ctx } = refusingDb(2, {
+      code: "MLTF1",
+      message: "This day changed since the card was made. Ask Lira again.",
+    });
+    await expect(writeFillApprove(ctx, planOf([a, b, c]))).rejects.toThrow(
+      "Stopped after 1 of 3 days (1 filled, 0 clean): This day changed since the card was made. Ask Lira again. The days done are saved; the rest are untouched. Open Timesheets for them.",
     );
-    expect(supabase.rpc).toHaveBeenCalledTimes(2);
+    expect(rpc.mock.calls.map(([, args]) => args.p_line_id)).toEqual([a.id, b.id]);
+  });
+
+  it("tells a worker their hours were corrected only once their day is filled and approved", async () => {
+    const a = noClockOut({ workDate: "2026-11-20" });
+    const b = noClockOut({ workDate: "2026-11-21" });
+    const c = day({ workDate: "2026-11-22" });
+    const { ctx } = refusingDb(2, {
+      code: "MLTA3",
+      message: "This shift hasn't finished yet. Approve it once it ends.",
+    });
+    await expect(writeFillApprove(ctx, planOf([a, b, c]))).rejects.toThrow("Stopped after 1 of 3");
+    // a: filled and approved, told. b: refused, nothing saved, not told. c: never reached.
+    expect(notify.notifyWorker).toHaveBeenCalledTimes(1);
+    expect(notify.notifyWorker).toHaveBeenCalledWith(
+      ORG,
+      `worker-of-${a.id}`,
+      expect.objectContaining({
+        kind: "timesheet_adjusted",
+        body: expect.stringContaining("Now 12 h worked. Reason: Filled to rostered hours via Lira"),
+      }),
+    );
+  });
+
+  it("doesn't tell the worker of a clean day (nothing was corrected)", async () => {
+    const { ctx } = refusingDb(0, { code: "", message: "" });
+    await expect(writeFillApprove(ctx, planOf([day()]))).resolves.toEqual({
+      filled: 0,
+      approved: 1,
+    });
+    expect(notify.notifyWorker).not.toHaveBeenCalled();
+  });
+
+  it("stops on a day in a posted pay period, refused by the database at write time", async () => {
+    const { rpc, ctx } = refusingDb(1, {
+      code: "MLTF2",
+      message: "This day is in a posted pay period. It can't be filled or approved.",
+    });
+    await expect(writeFillApprove(ctx, planOf([noClockOut(), day()]))).rejects.toThrow(
+      "Stopped after 0 of 2 days (0 filled, 0 clean): This day is in a posted pay period. It can't be filled or approved.",
+    );
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(notify.notifyWorker).not.toHaveBeenCalled();
+  });
+
+  it("sends each day exactly what the card showed of it, flags sorted", () => {
+    const d = day({
+      workedMinutes: 600,
+      exceptions: ["late", "early_out"],
+      needsReview: false,
+    });
+    expect(pinnedDayOf(d)).toEqual({
+      status: "pending",
+      scheduled_minutes: 720,
+      worked_minutes: 600,
+      ot_minutes: 0,
+      needs_review: false,
+      exceptions: ["early_out", "late"],
+      in_punch_id: d.inPunch!.id,
+      out_punch_id: d.outPunch!.id,
+    });
+  });
+
+  it("is a change for owner, hr and ops_manager only, through mutate's checks", async () => {
+    const d = noClockOut();
+    const input = {
+      lineId: d.id,
+      kind: "fill",
+      minutes: 720,
+      pinned: pinnedDayOf(d),
+      reason: "Filled to rostered hours via Lira on request of Ada Obi",
+      approveReason: "Approved via Lira on request of Ada Obi",
+    };
+    for (const role of ["admin", "finance", "line_manager"] as const) {
+      const { rpc, ctx } = refusingDb(0, { code: "", message: "" });
+      await expect(runMutation({ ...ctx, role }, fillDaySpec, input), role).rejects.toThrow(
+        "Your role can't make this change.",
+      );
+      expect(rpc).not.toHaveBeenCalled();
+    }
+    const { ctx } = refusingDb(0, { code: "", message: "" });
+    await expect(
+      runMutation(ctx, fillDaySpec, { ...input, pinned: { ...input.pinned, in_punch_id: "x" } }),
+    ).rejects.toThrow("Check the highlighted fields.");
   });
 });
 
@@ -573,5 +818,407 @@ describe("the card config", () => {
     expect(Object.keys(config.fields).sort()).toEqual(["client", "from", "site", "team", "to"]);
     expect(config.plan).toBeDefined();
     expect(config.spec).toBe(fillApproveSpec);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The adjust-day card (owner's decision of 3 Dec 2026)
+// ---------------------------------------------------------------------------
+
+const ADJ = "timesheets.adjust_day";
+const MUSA = "00000000-0000-4000-8000-0000000000e1";
+const LINE = "00000000-0000-4000-8000-0000000000e2";
+const OUT_PUNCH = "00000000-0000-4000-8000-0000000000e3";
+const SITE = "00000000-0000-4000-8000-0000000000e4";
+
+interface FakeDb {
+  workers?: Record<string, unknown>[];
+  memberships?: Record<string, unknown>[];
+  review?: Record<string, unknown>[];
+  posted?: string[];
+  reviewError?: { code: string; message: string };
+  dayRpc?: (args: Record<string, unknown>) => { data: unknown; error: unknown };
+}
+
+/** A no-show on 20 Nov 2026: a clock-out at the site and no clock-in, rostered 12 h. */
+function noShowRow(over: Record<string, unknown> = {}) {
+  return {
+    line_id: LINE,
+    worker_id: MUSA,
+    worker_name: "Musa Bello",
+    staff_id: "EMP-1",
+    work_date: "2026-11-20",
+    status: "pending",
+    shift_assignment_id: "00000000-0000-4000-8000-0000000000e5",
+    site_id: SITE,
+    site_name: "Apapa Warehouse 1",
+    post_unit: "shift",
+    contract_type: "manned_post",
+    scheduled_minutes: 720,
+    worked_minutes: 0,
+    ot_minutes: 0,
+    exceptions: ["no_show", "out_without_in"],
+    needs_review: false,
+    running: false,
+    can_decide: true,
+    in_punch_id: null,
+    out_punch_id: OUT_PUNCH,
+    out_geofence: "inside",
+    out_source: "self",
+    ...over,
+  };
+}
+
+function fakeDb(db: FakeDb = {}) {
+  const tables: Record<string, Record<string, unknown>[]> = {
+    organisations: [{ timezone: "Africa/Lagos", pay_cycle_start_day: 20 }],
+    workers: db.workers ?? [
+      { id: MUSA, first_name: "Musa", last_name: "Bello", staff_id: "EMP-1" },
+      {
+        id: "00000000-0000-4000-8000-0000000000e9",
+        first_name: "Bisi",
+        last_name: "Ade",
+        staff_id: "EMP-7",
+      },
+    ],
+    memberships: db.memberships ?? [{ worker_id: null }],
+    profiles: [{ full_name: "Ada Obi" }],
+    sites: [{ id: SITE, client_id: GREENFIELD }],
+    clients: [{ id: GREENFIELD, name: "Greenfield Foods" }],
+  };
+  const rpc = vi.fn(async (fn: string, args: Record<string, unknown>) => {
+    if (fn === "refresh_timesheet_lines") return { data: {}, error: null };
+    if (fn === "timesheet_review_days") {
+      return db.reviewError
+        ? { data: null, error: db.reviewError }
+        : { data: db.review ?? [noShowRow()], error: null };
+    }
+    if (fn === "lira_timesheet_posted_days") return { data: db.posted ?? [], error: null };
+    if (fn === "lira_fill_approve_day") {
+      return (
+        db.dayRpc?.(args) ?? {
+          data: {
+            line_id: args.p_line_id,
+            worker_id: MUSA,
+            work_date: "2026-11-20",
+            kind: args.p_kind,
+            filled: true,
+            approved: args.p_kind === "adjust_approve",
+            worked_minutes: args.p_minutes,
+            ot_minutes: 0,
+          },
+          error: null,
+        }
+      );
+    }
+    return { data: null, error: { code: "XX000", message: `unexpected ${fn}` } };
+  });
+  const from = (table: string) => {
+    const rows = tables[table] ?? [];
+    const chain: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "in", "limit", "order"]) chain[m] = () => chain;
+    chain.maybeSingle = async () => ({ data: rows[0] ?? null, error: null });
+    chain.then = (resolve: (v: unknown) => unknown) => resolve({ data: rows, error: null });
+    return chain;
+  };
+  return { supabase: { rpc, from } as unknown as MutationContext["supabase"], rpc };
+}
+
+const adjustInput = (over: Record<string, unknown> = {}) => ({
+  worker: "Musa Bello",
+  date: "2026-11-20",
+  reason: "Was on post, phone battery was flat",
+  ...over,
+});
+
+const readCtx = (supabase: MutationContext["supabase"]) => ({
+  supabase,
+  organisationId: ORG,
+  userId: USER,
+});
+
+async function planned(db: FakeDb = {}, over: Record<string, unknown> = {}) {
+  const { supabase } = fakeDb(db);
+  return planAdjustDay(readCtx(supabase), adjustDaySchema.parse(adjustInput(over)));
+}
+
+describe("the adjust-day card: input and who (owner, 3 Dec 2026)", () => {
+  it("takes the worker's name or staff ID, a date and the person's reason; approve is off unless asked", () => {
+    expect(adjustDaySchema.parse(adjustInput())).toEqual({
+      worker: "Musa Bello",
+      date: "2026-11-20",
+      reason: "Was on post, phone battery was flat",
+      approve: false,
+    });
+    expect(adjustDaySchema.parse(adjustInput({ approve: "true" })).approve).toBe(true);
+    expect(adjustDaySchema.parse(adjustInput({ approve: "on" })).approve).toBe(true);
+    expect(adjustDaySchema.parse(adjustInput({ approve: "" })).approve).toBe(false);
+    expect(adjustDaySchema.safeParse(adjustInput({ reason: "" })).success).toBe(false);
+    expect(adjustDaySchema.safeParse(adjustInput({ reason: "see www.example.com" })).success).toBe(
+      false,
+    );
+    expect(adjustDaySchema.safeParse(adjustInput({ date: "20/11/2026" })).success).toBe(false);
+    expect(adjustReason("Was on post,  phone flat")).toBe("Was on post, phone flat (via Lira)");
+  });
+
+  it("is for whoever may correct a day on the screen, line managers included", () => {
+    expect(findCapability(ADJ)!.roles).toEqual([...TIMESHEET_CORRECTORS]);
+    expect(findCapability(ADJ)!.agent).toBe(true);
+    const { store } = fakeStore();
+    for (const role of TIMESHEET_CORRECTORS) {
+      expect(Object.keys(createProposeTools(ctx(role), store).tools), role).toContain(
+        "propose__timesheets__adjust_day",
+      );
+    }
+  });
+
+  it("refuses ids or any other key on the card", async () => {
+    const { store } = fakeStore();
+    const out = await proposeCard(
+      ctx("line_manager"),
+      findCapability(ADJ)!,
+      { ...adjustInput(), lineId: LINE },
+      store,
+    );
+    expect(out).toMatchObject({ ok: false });
+  });
+});
+
+describe("the adjust-day card: the plan", () => {
+  it("finds the named day, a no-show, and plans it to the rostered minutes", async () => {
+    const plan = await planned();
+    expect(plan.day).toMatchObject({
+      id: LINE,
+      workerId: MUSA,
+      inPunch: null,
+      scheduledMinutes: 720,
+      clientId: GREENFIELD,
+      siteId: SITE,
+    });
+    expect(plan.reason).toBe("Was on post, phone battery was flat (via Lira)");
+    expect(plan.approve).toBe(false);
+    // By staff ID too.
+    expect((await planned({}, { worker: "emp-1" })).day.id).toBe(LINE);
+  });
+
+  it("never the person's own day", async () => {
+    await expect(planned({ memberships: [{ worker_id: MUSA }] })).rejects.toThrow(
+      "You can't adjust your own timesheet.",
+    );
+  });
+
+  it("never a day in a posted pay period", async () => {
+    await expect(planned({ posted: ["2026-11-20"] })).rejects.toThrow("posted pay period");
+  });
+
+  it("refuses a day already decided, running, without a shift, or with overtime", async () => {
+    await expect(planned({ review: [noShowRow({ status: "approved" })] })).rejects.toThrow(
+      "already decided",
+    );
+    await expect(planned({ review: [noShowRow({ running: true })] })).rejects.toThrow(
+      "hasn't finished",
+    );
+    await expect(
+      planned({ review: [noShowRow({ shift_assignment_id: null, scheduled_minutes: 0 })] }),
+    ).rejects.toThrow("no rostered shift");
+    await expect(planned({ review: [noShowRow({ ot_minutes: 30 })] })).rejects.toThrow(
+      "has overtime",
+    );
+  });
+
+  it("approves too only for someone who may decide the day", async () => {
+    await expect(
+      planned({ review: [noShowRow({ can_decide: false })] }, { approve: true }),
+    ).rejects.toThrow("You can't approve");
+    expect((await planned({}, { approve: true })).approve).toBe(true);
+  });
+
+  it("refuses an unknown or ambiguous name, and a day that isn't there", async () => {
+    await expect(planned({}, { worker: "Tunde Bakare" })).rejects.toThrow(
+      'No employee is called "Tunde Bakare".',
+    );
+    await expect(
+      planned({
+        workers: [
+          { id: MUSA, first_name: "Musa", last_name: "Bello", staff_id: "EMP-1" },
+          { id: uuid(), first_name: "Musa", last_name: "Bello", staff_id: "EMP-2" },
+        ],
+      }),
+    ).rejects.toThrow("Say their staff ID.");
+    await expect(planned({ review: [] })).rejects.toThrow("There is no timesheet day");
+  });
+});
+
+function adjustPlanOf(over: Partial<AdjustPlan> = {}): AdjustPlan {
+  return {
+    day: day({
+      id: LINE,
+      workerId: MUSA,
+      workedMinutes: 0,
+      exceptions: ["no_show", "out_without_in"],
+      inPunch: null,
+      outPunch: { id: OUT_PUNCH, geofence: "inside", source: "self" },
+      siteId: SITE,
+    }),
+    approve: false,
+    reason: "Was on post, phone battery was flat (via Lira)",
+    approveReason: "Approved via Lira on request of Ada Obi",
+    ...over,
+  };
+}
+
+describe("the adjust-day card: what the person sees and the pin", () => {
+  it("shows the day before and after, the reason, and whether it is approved too", () => {
+    const rows = (p: AdjustPlan) =>
+      adjustPreviewOf(p).changes.map((c) => [c.label, c.before ?? "", c.after].join(" | "));
+    expect(rows(adjustPlanOf())).toEqual([
+      "Musa Bello (EMP-101), 20 Nov 2026, Apapa Warehouse 3 | 0 min, no clock-in, pending | 12 h, adjusted, pending",
+      "Reason on the correction |  | Was on post, phone battery was flat (via Lira)",
+      "Also approves the day |  | No: approve it on the Timesheets screen",
+      "Worker told |  | The usual hours-corrected message, as from the screen",
+    ]);
+    expect(rows(adjustPlanOf({ approve: true }))).toContain(
+      "Also approves the day |  | Yes, as you asked",
+    );
+    expect(adjustPreviewOf(adjustPlanOf()).summary).not.toContain("Musa");
+  });
+
+  it("pins the day, its billing inputs, the reason and approve", () => {
+    const a = adjustPlanPin(adjustPlanOf());
+    expect(adjustPlanPin(adjustPlanOf())).toBe(a);
+    const base = adjustPlanOf();
+    for (const changed of [
+      adjustPlanOf({ approve: true }),
+      adjustPlanOf({ reason: "Other reason (via Lira)" }),
+      adjustPlanOf({ day: { ...base.day, workedMinutes: 30 } }),
+      adjustPlanOf({
+        day: { ...base.day, inPunch: { id: uuid(), geofence: "inside", source: "self" } },
+      }),
+      adjustPlanOf({ day: { ...base.day, contractType: "fixed_monthly" } }),
+      adjustPlanOf({
+        day: { ...base.day, clientId: COASTLINE === base.day.clientId ? GREENFIELD : COASTLINE },
+      }),
+    ]) {
+      expect(adjustPlanPin(changed)).not.toBe(a);
+    }
+  });
+});
+
+describe("the adjust-day card: the write", () => {
+  beforeEach(() => notify.notifyWorker.mockClear());
+
+  const mctx = (supabase: MutationContext["supabase"], role: ManagerRole = "line_manager") => ({
+    supabase,
+    userId: USER,
+    organisationId: ORG,
+    role,
+  });
+
+  it("sets the day to its rostered minutes in one database call, approving only when asked", async () => {
+    const { supabase, rpc } = fakeDb();
+    await expect(writeAdjustDay(mctx(supabase), adjustPlanOf())).resolves.toMatchObject({
+      filled: true,
+      approved: false,
+    });
+    expect(rpc.mock.calls[0]).toEqual([
+      "lira_fill_approve_day",
+      {
+        p_organisation_id: ORG,
+        p_line_id: LINE,
+        p_kind: "adjust",
+        p_minutes: 720,
+        p_pinned: {
+          status: "pending",
+          scheduled_minutes: 720,
+          worked_minutes: 0,
+          ot_minutes: 0,
+          needs_review: false,
+          exceptions: ["no_show", "out_without_in"],
+          in_punch_id: null,
+          out_punch_id: OUT_PUNCH,
+        },
+        p_reason: "Was on post, phone battery was flat (via Lira)",
+        p_approve_reason: "Approved via Lira on request of Ada Obi",
+      },
+    ]);
+    await writeAdjustDay(mctx(supabase), adjustPlanOf({ approve: true }));
+    expect(rpc.mock.calls[1]![1]).toMatchObject({ p_kind: "adjust_approve" });
+    expect(notify.notifyWorker).toHaveBeenCalledTimes(2);
+    expect(notify.notifyWorker).toHaveBeenCalledWith(
+      ORG,
+      MUSA,
+      expect.objectContaining({ kind: "timesheet_adjusted" }),
+    );
+  });
+
+  it("is refused and tells no one when the day changed since the card", async () => {
+    const { supabase } = fakeDb({
+      dayRpc: () => ({
+        data: null,
+        error: {
+          code: "MLTF1",
+          message: "This day changed since the card was made. Ask Lira again.",
+        },
+      }),
+    });
+    await expect(writeAdjustDay(mctx(supabase), adjustPlanOf())).rejects.toThrow(
+      "This day changed since the card was made. Ask Lira again.",
+    );
+    expect(notify.notifyWorker).not.toHaveBeenCalled();
+  });
+
+  it("goes card to Confirm as the person, and refuses if the day moved", async () => {
+    const { supabase, rpc } = fakeDb();
+    const issued: Record<string, unknown>[] = [];
+    const { store } = fakeStore({
+      issue: async (card) => {
+        issued.push((card as { input: Record<string, unknown> }).input);
+        return { ok: true, id: CARD };
+      },
+    });
+    const lm = { ...ctx("line_manager"), supabase: supabase as LiraToolContext["supabase"] };
+    const out = await proposeCard(lm, findCapability(ADJ)!, adjustInput({ approve: true }), store);
+    expect(out).toMatchObject({ ok: true });
+    if (!out.ok) return;
+    expect(out.summary).not.toContain("Musa");
+    expect(out.card.changes.map((c) => c.after)).toContain("Yes, as you asked");
+
+    const confirm = async (db: FakeDb) => {
+      const now = fakeDb(db);
+      const input = issued[0]!;
+      const { store: s2 } = fakeStore({
+        take: async () => ({
+          ok: true,
+          capability: ADJ,
+          input,
+          inputSha256: sha256Hex(canonicalJson(input)),
+        }),
+      });
+      const result = await confirmCard(
+        { userId: USER, organisationId: ORG, role: "line_manager" },
+        `${CARD}.${"s".repeat(43)}`,
+        {
+          store: s2,
+          run: (spec, stored) =>
+            runMutation(mctx(now.supabase), spec as typeof fillApproveSpec, stored),
+        },
+      );
+      return { result, rpc: now.rpc };
+    };
+    const same = await confirm({});
+    expect(same.result).toMatchObject({ ok: true, message: expect.stringContaining("approved") });
+    expect(
+      same.rpc.mock.calls.filter(([fn]) => fn === "lira_fill_approve_day").map(([, a]) => a.p_kind),
+    ).toEqual(["adjust_approve"]);
+    // A clock-in synced since the card: refused before anything is written.
+    const moved = await confirm({
+      review: [noShowRow({ in_punch_id: uuid(), in_geofence: "inside", in_source: "self" })],
+    });
+    expect(moved.result).toEqual({
+      ok: false,
+      message: "That timesheet day changed since the card was made. Ask Lira again.",
+    });
+    expect(moved.rpc.mock.calls.some(([fn]) => fn === "lira_fill_approve_day")).toBe(false);
+    expect(rpc).not.toHaveBeenCalledWith("lira_fill_approve_day", expect.anything());
   });
 });
