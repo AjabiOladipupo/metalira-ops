@@ -10,6 +10,7 @@ import { APP_HOME_PATH, CHECK_EMAIL_PATH, NEXT_PATH_KEY, SIGN_IN_PATH } from "@/
 import { createServerSupabase } from "@/lib/supabase/server";
 import { ROLE_LABELS } from "@/lib/roles";
 import { isInviteToken, teamInvitePath } from "@/lib/team";
+import { sendApproverLeftNotices } from "@/server/billing/company-bank-notices";
 import {
   sendTeamInviteEmail,
   sendTeamRemovedEmail,
@@ -353,6 +354,9 @@ export async function changeRoleAction(
   const session = await getSession();
   if (session?.active) {
     noticeAfter(member, session.active.organisationId, session.user.fullName);
+    // FP.3 (security review H2): an approver who lost the role, leaving one or none, hears at once.
+    const departedFrom = session.active.organisationId;
+    after(() => sendApproverLeftNotices(departedFrom).then(() => undefined));
     // Every owner hears when someone is given admin, finance or HR (owner decision, 19 Nov 2026).
     const organisationId = session.active.organisationId;
     const actorId = session.user.id;
@@ -388,6 +392,9 @@ export async function removeMemberAction(
   const session = await getSession();
   if (session?.active) {
     noticeAfter(member, session.active.organisationId, session.user.fullName);
+    // FP.3 (security review H2): an approver removed, leaving one or none, hears at once.
+    const departedFrom = session.active.organisationId;
+    after(() => sendApproverLeftNotices(departedFrom).then(() => undefined));
   }
   revalidatePath(TEAM_PATH);
   return { ok: true, status: 200, message: `${memberName(member)} no longer has access.` };

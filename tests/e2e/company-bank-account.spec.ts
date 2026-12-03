@@ -77,10 +77,40 @@ async function endHold(orgId: string) {
       [orgId],
     );
     await db.query(
-      "alter table public.organisation_bank_accounts enable trigger organisation_bank_accounts_before_update",
+      "alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_before_update",
     );
     await db.query("commit");
     expect(rowCount).toBe(1);
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  } finally {
+    await db.end();
+  }
+}
+
+/**
+ * Makes the company's team long-standing (joined 8 days ago), so an approval gets the 72-hour
+ * hold rather than FP.3's 7-day new-member hold. approver_since is kept by an ENABLE ALWAYS
+ * trigger, paused here only to backdate it.
+ */
+async function longStandingTeam(orgId: string) {
+  const db = await pgClient();
+  try {
+    await db.query("begin");
+    await db.query("alter table public.memberships disable trigger memberships_set_approver_since");
+    await db.query(
+      `update public.memberships
+       set created_at = now() - interval '8 days',
+         approver_since = case when role::text in ('owner', 'finance')
+           then now() - interval '8 days' end
+       where organisation_id = $1`,
+      [orgId],
+    );
+    await db.query(
+      "alter table public.memberships enable always trigger memberships_set_approver_since",
+    );
+    await db.query("commit");
   } catch (error) {
     await db.query("rollback");
     throw error;
@@ -102,6 +132,7 @@ test("the owner asks, finance approves, and the account shows masked after the h
   await setLegalName(owner.orgId, `Coastline Guards ${suffix}`);
   const finance = await createAccount("cb-finance", "Femi Adeyemi");
   await addMembership(owner.orgId, finance.userId, "finance");
+  await longStandingTeam(owner.orgId);
 
   // --- The owner raises the request ----------------------------------------------------
   const ownerPage = await signedInPage(browser, owner);

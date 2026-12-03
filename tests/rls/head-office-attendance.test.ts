@@ -204,17 +204,28 @@ async function insertLegacyAssignment(values: {
   date: string;
   startsAt: string;
   endsAt: string;
+  /** Also writes the shift row (a punch that matches the assignment references it). */
+  withShift?: boolean;
 }) {
+  const shiftId = randomUUID();
   await db.query("begin");
   try {
     await db.query("set local session_replication_role = replica");
+    if (values.withShift) {
+      await db.query(
+        `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date,
+           starts_at, ends_at, required_count)
+         values ($1, $2, gen_random_uuid(), gen_random_uuid(), $3, $4::date, $5, $6, 1)`,
+        [shiftId, owner.orgId, clientSite, values.date, values.startsAt, values.endsAt],
+      );
+    }
     await db.query(
       "alter table public.shift_assignments disable trigger shift_assignments_00_office_guard",
     );
     await db.query(
       `insert into public.shift_assignments
          (id, organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at)
-       values ($1, $2, gen_random_uuid(), $3, $4::date, $5, $6, $7)`,
+       values ($1, $2, $8, $3, $4::date, $5, $6, $7)`,
       [
         values.id,
         owner.orgId,
@@ -223,6 +234,7 @@ async function insertLegacyAssignment(values: {
         values.worker,
         values.startsAt,
         values.endsAt,
+        shiftId,
       ],
     );
     await db.query(
@@ -583,6 +595,7 @@ describe("the office check's day (6.10 follow-up, security review L4)", () => {
       date: day,
       startsAt: new Date(noon - HOUR).toISOString(),
       endsAt: new Date(noon + 7 * HOUR).toISOString(),
+      withShift: true,
     });
     return id;
   }

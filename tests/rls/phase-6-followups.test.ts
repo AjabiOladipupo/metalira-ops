@@ -1,8 +1,8 @@
 /**
  * Slice 6.10 follow-up (PR #121's review lows) against the real database:
- * - Receipts (MLRT7): a payment allocated to more than 50 invoices is refused in plain words
- *   when it is confirmed, nothing is written and no receipt number is used: the next receipt the
- *   company issues is RCT-0001.
+ * - Receipts (MLRT7): a payment that would stand on a 51st invoice is refused in plain words when
+ *   it is allocated again (one call allocates at most 50), nothing is written and no receipt
+ *   number is used: the next receipt takes the next number.
  * - Timesheet corrections: timesheet_corrections_day_total refuses 1,000 worked plus 441
  *   overtime minutes (23514) and takes 1,000 plus 440.
  * The record_punch day rule is in head-office-attendance.test.ts and the payment terms check on
@@ -119,72 +119,121 @@ afterAll(async () => {
 });
 
 describe("a receipt lists at most 50 invoices (MLRT7)", () => {
-  it("refuses a payment to 51 invoices with no receipt number used, then numbers the next RCT-0001", async () => {
-    const today = lagosToday();
+  /** The company's receipts in number order, with their line counts and whether cancelled. */
+  async function receipts() {
+    const { rows } = await db.query<{ number: string; lines: number; cancelled: boolean }>(
+      `select r.number,
+         (select count(*)::int from public.receipt_lines l where l.receipt_id = r.id) as lines,
+         exists (select 1 from public.receipt_cancellations c where c.receipt_id = r.id)
+           as cancelled
+       from public.receipts r where r.organisation_id = $1 order by r.number_value`,
+      [owner.orgId],
+    );
+    return rows;
+  }
+
+  async function standingAllocations(): Promise<number> {
+    const { rows } = await db.query<{ n: number }>(
+      `select count(*)::int as n from (
+         select invoice_id from public.payment_allocations where organisation_id = $1
+         group by invoice_id having sum(amount_kobo) > 0) s`,
+      [owner.orgId],
+    );
+    return rows[0]!.n;
+  }
+
+  async function receiptNextValue(): Promise<string | undefined> {
+    const { rows } = await db.query<{ v: string }>(
+      `select next_value::text as v from public.billing_sequences
+       where organisation_id = $1 and kind = 'receipt'`,
+      [owner.orgId],
+    );
+    return rows[0]?.v;
+  }
+
+  it("refuses a 51st invoice on one payment's receipt, using no receipt number", async () => {
+    // One call allocates at most 50 invoices, so a payment reaches 51 by allocating again after a
+    // reversal: 50 paid in full, #1 reversed, then #1 and #51 half each.
     const made = await recordImport(
       admin,
       owner.orgId,
       accountId,
       owner.id,
       statementCsv([
-        { date: today, narration: "RECEIPT LIMIT BULK PAYMENT", creditKobo: INVOICE_KOBO * 51n },
-        { date: today, narration: "RECEIPT LIMIT TWO INVOICES", creditKobo: INVOICE_KOBO * 2n },
+        {
+          date: lagosToday(),
+          narration: "RECEIPT LIMIT BULK PAYMENT",
+          creditKobo: INVOICE_KOBO * 50n,
+        },
       ]),
     );
     expect(made.error).toBeNull();
-    const { rows: lines } = await db.query<{ id: string; narration: string }>(
-      `select id::text, narration from public.bank_statement_lines
-       where organisation_id = $1 and direction = 'credit' order by position`,
+    const { rows: lines } = await db.query<{ id: string }>(
+      `select id::text from public.bank_statement_lines
+       where organisation_id = $1 and narration = 'RECEIPT LIMIT BULK PAYMENT'`,
       [owner.orgId],
     );
-    const bulk = lines.find((l) => l.narration === "RECEIPT LIMIT BULK PAYMENT")!.id;
-    const two = lines.find((l) => l.narration === "RECEIPT LIMIT TWO INVOICES")!.id;
-
-    const refused = await owner.client.rpc("confirm_payment", {
+    const confirmed = await owner.client.rpc("confirm_payment", {
       p_organisation_id: owner.orgId,
-      p_line_id: bulk,
+      p_line_id: lines[0]!.id,
       p_client_id: clientId,
-      p_allocations: allocations(invoiceIds),
+      p_allocations: allocations(invoiceIds.slice(0, 50)),
+      p_credit_kept_kobo: "0",
+    });
+    expect(confirmed.error).toBeNull();
+    const paymentId = confirmed.data!;
+    expect(await receipts()).toEqual([{ number: "RCT-0001", lines: 50, cancelled: false }]);
+
+    const { rows: first } = await db.query<{ id: string }>(
+      `select id::text from public.payment_allocations
+       where organisation_id = $1 and payment_id = $2 and invoice_id = $3 and entry = 'allocation'`,
+      [owner.orgId, paymentId, invoiceIds[0]],
+    );
+    const reversed = await owner.client.rpc("reverse_allocation", {
+      p_organisation_id: owner.orgId,
+      p_allocation_id: first[0]!.id,
+      p_reason: "Allocated to the wrong invoice",
+    });
+    expect(reversed.error).toBeNull();
+    // RCT-0001 is cancelled and RCT-0002 lists the 49 that stand.
+    expect(await receipts()).toEqual([
+      { number: "RCT-0001", lines: 50, cancelled: true },
+      { number: "RCT-0002", lines: 49, cancelled: false },
+    ]);
+    expect(await receiptNextValue()).toBe("3");
+
+    const half = (INVOICE_KOBO / 2n).toString();
+    const refused = await owner.client.rpc("allocate_payment", {
+      p_organisation_id: owner.orgId,
+      p_payment_id: paymentId,
+      p_allocations: [invoiceIds[0]!, invoiceIds[50]!].map((id) => ({
+        invoice_id: id,
+        amount_kobo: half,
+        wht_kobo: "0",
+        vat_withheld_kobo: "0",
+      })),
       p_credit_kept_kobo: "0",
     });
     expect(refused.error?.code).toBe("MLRT7");
     expect(refused.error?.message).toMatch(/^One payment can pay at most 50 invoices/);
 
-    // Nothing was written: no payment, no allocation, the line still waits, no receipt number.
-    const { rows: written } = await db.query<{ payments: number; allocations: number }>(
-      `select (select count(*)::int from public.payments where organisation_id = $1) as payments,
-         (select count(*)::int from public.payment_allocations where organisation_id = $1)
-           as allocations`,
-      [owner.orgId],
-    );
-    expect(written).toEqual([{ payments: 0, allocations: 0 }]);
-    const { rows: status } = await db.query<{ status: string }>(
-      "select status from public.bank_statement_lines where id = $1",
-      [bulk],
-    );
-    expect(status).toEqual([{ status: "new" }]);
-    const { rows: seq } = await db.query(
-      `select next_value from public.billing_sequences
-       where organisation_id = $1 and kind = 'receipt'`,
-      [owner.orgId],
-    );
-    expect(seq).toEqual([]);
+    // Nothing was written: still 49 invoices, RCT-0002 stands, and no receipt number was used.
+    expect(await standingAllocations()).toBe(49);
+    expect(await receipts()).toEqual([
+      { number: "RCT-0001", lines: 50, cancelled: true },
+      { number: "RCT-0002", lines: 49, cancelled: false },
+    ]);
+    expect(await receiptNextValue()).toBe("3");
 
-    const paid = await owner.client.rpc("confirm_payment", {
+    // Allocating the freed money to one invoice works and takes the next number, RCT-0003.
+    const allocated = await owner.client.rpc("allocate_payment", {
       p_organisation_id: owner.orgId,
-      p_line_id: two,
-      p_client_id: clientId,
-      p_allocations: allocations(invoiceIds.slice(0, 2)),
+      p_payment_id: paymentId,
+      p_allocations: allocations([invoiceIds[50]!]),
       p_credit_kept_kobo: "0",
     });
-    expect(paid.error).toBeNull();
-    const { rows: receipts } = await db.query<{ number: string; lines: number }>(
-      `select r.number,
-         (select count(*)::int from public.receipt_lines l where l.receipt_id = r.id) as lines
-       from public.receipts r where r.organisation_id = $1`,
-      [owner.orgId],
-    );
-    expect(receipts).toEqual([{ number: "RCT-0001", lines: 2 }]);
+    expect(allocated.error).toBeNull();
+    expect((await receipts()).at(-1)).toEqual({ number: "RCT-0003", lines: 50, cancelled: false });
   });
 });
 
