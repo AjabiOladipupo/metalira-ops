@@ -31,10 +31,10 @@ import {
 } from "@/lib/lira";
 import { IMPORTS_BUCKET } from "@/lib/people-import";
 import { createBrowserSupabase } from "@/lib/supabase/client";
-import { askLiraAction } from "@/server/lira/actions";
+import { LiraCardView } from "@/components/lira/lira-card";
+import { askLiraAction, confirmLiraCardAction } from "@/server/lira/actions";
 import { checkImportUpload, startImportUpload } from "@/server/people/imports/actions";
 
-import { LiraCardView } from "./lira-card";
 import { LiraFab, useLiraPosition } from "./lira-fab";
 
 /**
@@ -46,7 +46,7 @@ import { LiraFab, useLiraPosition } from "./lira-fab";
  * nothing is stored on the server, and a reload starts afresh. Lira's answers are read as a small,
  * safe Markdown (lists, bold, short tables; no HTML, no images, links only to `/app/` screens,
  * src/components/lira-markdown.tsx, slice L2.R); the person's words and the app's notices stay
- * plain text. Lira's proposed changes show as confirmation cards (./lira-card.tsx, slice L2.2): nothing
+ * plain text. Lira's proposed changes show as confirmation cards (src/components/lira/lira-card.tsx, slice L2.2): nothing
  * changes until the person presses Confirm on one. The links under an answer come from the server
  * (the screens behind the tools Lira used); a link inside the answer's own text is drawn only when
  * it is exactly one of those, with no query string, and any other target shows as its label.
@@ -294,6 +294,7 @@ export function LiraPanel({
                         key={card.token}
                         card={card}
                         onNavigate={() => setOpen(false)}
+                        onConfirm={(c) => confirmLiraCardAction({ token: c.token })}
                       />
                     ))}
                   </li>

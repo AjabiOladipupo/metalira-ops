@@ -355,6 +355,36 @@ Recorded for planning only; none of this is built yet.
 5. **Order.** Readable answers and names (L2.R), then head office rosters, then supervisors (Lira in the worker phone app for supervisors: crew clock-in with the supervisor's location at Confirm under the same consent and geofence rules, approve or reject crew days, leave step 1), then HR, ops manager, Finance, and owner and admin.
 6. **Planned: custom roles and super admin.** Approach A, role packs: a custom role is a name plus built-in packs, with per-role module visibility and a per-role Lira on/off switch. Only an owner or a super admin creates them. A super admin can do everything an owner can except manage owners and super admins, the solo company-bank path and the subscription plan. One person holding both prepare and approve still needs a different second approver. Some details are still pending the owner.
 
+### What L2.21 built (3 Dec 2026, Lira for crew supervisors)
+Status: S.1 (access, migration, reads and the worker-app sheet) on `slice/lira-sup-1`, PR open. S.2 (the four cards) follows on `slice/lira-sup-2`. A crew supervisor is a worker login (role `worker`) who is the line manager of at least one worker (`private.my_supervised_crew_ids`). Code is in `src/server/lira/supervisor/`; questions in `fixtures/lira/supervisor.md` with recorded replays (`audience: "supervisor"`).
+
+**Owner decisions (3 Dec 2026).**
+1. Lira's crew clock-in counts only "inside" the geofence, with an accuracy of 100 m or better. A site with no geofence is refused (MLCR5, "This site has no geofence. Use Crew clock-in.").
+2. On by default (owner, 3 Dec 2026), with the server-only flag `LIRA_SUPERVISORS=0` as a kill switch. The company's Lira switch must be on as well.
+3. Caps: 10 questions an hour and 30 a day per supervisor, inside the company's 300 a day.
+4. Bulk approval (S.2) leaves disputed, needs-review, running, no-location and outside days for the screen.
+5. Merge when ready, with the flag off.
+6. Crew names may go to the model; location never does.
+
+**Access.** Two server actions in `src/server/lira/supervisor/actions.ts`, `lira.ask_supervisor` and `lira.confirm_supervisor_card` (worker audience, `agent: false`). Each takes the crew session verified with the Auth server and accepts a worker login only (a `line_manager` login uses the manager app's Lira), and runs through `runMutation()` with role `worker` on the supervisor's own client, audit channel `worker_app`. The flag is checked first. The database decides who is a supervisor: `lira_begin_supervisor_question` refuses anyone else (42501). The manager and supervisor sets never overlap: `isLiraTool` and `isCardCapability` are false for every supervisor capability, and the reverse.
+
+**Migration `20261204170000_lira_supervisors.sql`.**
+- `lira_usage.audience` and `private.lira_cards.audience` (`manager` or `supervisor`, default `manager`).
+- `lira_begin_supervisor_question`: the manager version's locks; MLLI1 with Lira off; MLLI2 at 10 an hour and MLLI3 at 30 a day, counting only the person's supervisor questions; MLLI4 when the company's supervisors have asked 150 today (their share, so the crew can't use up the office's Lira; security review L4) or the company has asked 300 across both audiences.
+- `lira_supervisor_card_issue` and `lira_supervisor_card_take` (secret key only). A supervisor's card is never taken as a manager's, nor a manager's as a supervisor's (MLLC1); `private.lira_card_take` now refuses a card whose audience isn't `manager`.
+- `crew_today` (the supervisor's own crew today: names, staff IDs, shift with site and client, last punch, late and not in; the ids stay on the server for the card pin) and `crew_day_clients` (for each crew day in the last 35 days, its client, null without a site, and `posted`: whether it is in an approved or released run's pay period, which S.2's bulk approve leaves for My team). Both refuse anyone but a supervisor, including a worker login with no crew (MLCR1).
+- `record_crew_punch_on_site` (for S.2's clock-in card): their own crew, 1 to 30 people, never themselves (MLCR1); a point with accuracy 100 m or better (MLPU5); the supervisor's own location consent (MLPU6); the company's site (MLPU7); a geofence (MLCR5); inside it (MLCR4, "You are N m outside the site."); then the existing crew punch with all of its checks (source `supervisor`, append-only). The worker profile's correction requests also use MLCR2 to MLCR5; the codes are read per flow, so they don't clash.
+
+**Reads** (`src/server/lira/supervisor/reads.ts`), each with the supervisor's own client: `crew.today`, `crew_team.summary` (now `agent: true`), `crew_team.days` (after the 35-day refresh, at most 30 rows and "and N more") and `crew_team.leave` (step 1 only, no reason text). A disputed day says only `hasWorkerNote: true`: the worker's own words stay on My team and never reach the model (security review L2). The model gets names and staff IDs; never ids, pay, bank, tax, phone or location. Every site is named with its client. Shifts off hides `crew.today` and `crew_team.days`; People off hides `crew_team.leave`. Links go only to `/m/crew` and `/m/team` (`isSafeWorkerLiraHref`).
+
+**Model limits.** English only, own crew only (`supervisorInstructions`), at most 4 tool steps and 500 output tokens.
+
+**Screens.** An Ask Lira row on the worker home above Approvals, and a button in the My team and Clock in crew headers, open a full-height sheet (390px first, 52px buttons). Shown only when the server says so: a crew, Lira on, the flag on and a model connected. Offline the sheet says "Lira needs a connection." and links to Clock in crew; questions are never queued. A card that needs the phone's location (S.2) takes it at Confirm (high accuracy, no cached fix, 20 seconds, at most 2 minutes old); if the person refuses, nothing is sent. The server refuses a fix whose phone clock is more than 5 minutes from its own (security review L3). The location is bound into the card's input only after the pin check, and never stored, hashed or logged. The card view moved to `src/components/lira/lira-card.tsx`, shared by both apps. Answers are read with L2.R's safe Markdown (`src/components/lira-markdown.tsx`) with no links inside the text (the worker app's links are the server's links below the answer), and the prompt asks for bullet lists of people, no tables or headings.
+
+**Tests.** `tests/unit/lira/supervisor-access.test.ts`, the supervisor replays in `tests/unit/lira/eval.test.ts`, `tests/rls/lira-supervisor.test.ts` and `tests/e2e/lira-supervisor.spec.ts` (the test build sets `LIRA_SUPERVISORS=1`).
+
+**Default on (owner, 3 Dec 2026).** Supervisor Lira is on by default; set the Vercel variable `LIRA_SUPERVISORS=0` to turn it off. The company's Lira switch (off by default) still decides whether any supervisor sees it.
+
 ### Stage 2 done when
 - A services company with only invoicing on sees no roster, people or payroll tools.
 - Every approved decision above has fixture rows, and the recorded replays pass in CI.
