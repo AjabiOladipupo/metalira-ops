@@ -79,6 +79,12 @@ Plan in `docs/FREELANCER_PACK.md`. Owner answers (2 Dec 2026):
 - Deposits / billing in advance for services companies: blocked until the accountant answers the deposit
   questions in `docs/FREELANCER_PACK.md`.
 - Consultancy WHT default: 5% (matches the accountant), editable per line.
+- FP.2 review lows accepted as they are (owner, 3 Dec 2026): L2 (invoice lines filter the placeholder by
+  name, so a pre-existing real site named exactly "No fixed site" would lose its name there) and L5 (a
+  Finance user recording a job can create and link the hidden placeholder; it is audited).
+- Later, not now (owner, 3 Dec 2026): in `tests/rls/bank-changes.test.ts`, make "never the account number"
+  check a longer, rarer account-number fragment; "9031" can turn up by chance in random IDs and timestamps
+  and made CI flaky once.
 
 ## Simulation pilot
 
