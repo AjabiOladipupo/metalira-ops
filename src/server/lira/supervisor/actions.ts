@@ -115,3 +115,23 @@ export async function confirmSupervisorCardAction(input: unknown): Promise<Confi
     return { ok: false, message: "That wasn't saved. Try again in a minute." };
   }
 }
+
+/**
+ * `crew.lira_clock_in` called directly: refused. Lira's card is the only way, so the person
+ * sees everyone first and Confirm takes the phone's location (owner decision 1, 3 Dec 2026).
+ */
+export async function liraClockInAction(_input: unknown): Promise<ConfirmLiraCardResult> {
+  return {
+    ok: false,
+    message:
+      "Ask Lira to clock in your crew: the card shows everyone, and Confirm takes your location.",
+  };
+}
+
+/** `crew_team.approve_days` called directly: refused. Lira's card shows every day first. */
+export async function approveCrewDaysAction(_input: unknown): Promise<ConfirmLiraCardResult> {
+  return {
+    ok: false,
+    message: "Ask Lira to approve your crew's days: it shows every day before you confirm.",
+  };
+}

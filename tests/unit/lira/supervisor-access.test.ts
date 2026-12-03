@@ -75,9 +75,19 @@ describe("the supervisor's capabilities", () => {
     expect(isSupervisorTool({ ...summary, audience: "manager" })).toBe(false);
   });
 
-  it("has no cards and no decision cards before S.2", () => {
-    expect([...LIRA_SUPERVISOR_CARDS]).toEqual([]);
-    expect([...LIRA_DECISION_CARDS]).toEqual([]);
+  it("has four cards (S.2), three of them a supervisor's own decisions", () => {
+    expect([...LIRA_SUPERVISOR_CARDS].sort()).toEqual([
+      "crew.lira_clock_in",
+      "crew_team.approve_days",
+      "crew_team.decide_leave",
+      "crew_team.reject_day",
+    ]);
+    expect([...LIRA_DECISION_CARDS].every((n) => LIRA_SUPERVISOR_CARDS.has(n))).toBe(true);
+    for (const name of LIRA_SUPERVISOR_CARDS) {
+      const c = findCapability(name)!;
+      expect(isSupervisorCardCapability(c), name).toBe(true);
+      expect(c.kind, name).toBe("write");
+    }
   });
 });
 
