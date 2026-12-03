@@ -138,7 +138,9 @@ create table private.solo_bank_cancel_tokens (
   constraint solo_bank_cancel_tokens_account_fkey
     foreign key (organisation_id, account_id)
     references public.organisation_bank_accounts (organisation_id, id),
-  constraint solo_bank_cancel_tokens_one_per_owner unique (account_id, user_id),
+  -- One link per change, owner and hold: expires_at is the hold's end (applies_after when it was
+  -- issued), so a link from an earlier hold of the same request never cancels a later one.
+  constraint solo_bank_cancel_tokens_one_per_hold unique (account_id, user_id, expires_at),
   constraint solo_bank_cancel_tokens_used_in_time check (used_at is null or used_at < expires_at)
 );
 
@@ -178,6 +180,404 @@ create trigger solo_bank_cancel_tokens_no_truncate
   for each statement execute function private.solo_bank_cancel_tokens_guard();
 alter table private.solo_bank_cancel_tokens enable always trigger solo_bank_cancel_tokens_guard;
 alter table private.solo_bank_cancel_tokens enable always trigger solo_bank_cancel_tokens_no_truncate;
+
+-- ---------------------------------------------------------------------------
+-- 2b. Approvers who left (security review H2)
+-- ---------------------------------------------------------------------------
+-- Every owner or finance user removed from a company, or given a role that doesn't approve, is
+-- recorded here by a trigger on memberships, whatever path made the change. For 30 days after,
+-- the solo path stays closed in that company (private.solo_bank_change_blocker), so a hijacked
+-- owner account can't remove the other approver and then change the account alone. When the
+-- change leaves the company with one approver or none, the person who left is emailed
+-- (src/server/billing/company-bank-notices.ts) so they can raise the alarm.
+
+create table private.company_bank_approver_departures (
+  id uuid primary key default gen_random_uuid(),
+  -- No foreign key: the history outlives the membership and the user.
+  organisation_id uuid not null,
+  user_id uuid not null,
+  old_role text not null constraint company_bank_approver_departures_old_role
+    check (old_role in ('owner', 'finance')),
+  -- Null when removed from the company.
+  new_role text,
+  -- Owners and finance users left after the change.
+  approvers_left integer not null check (approvers_left >= 0),
+  departed_at timestamptz not null default now(),
+  notified_at timestamptz
+);
+
+create index company_bank_approver_departures_org_idx
+  on private.company_bank_approver_departures (organisation_id, departed_at desc);
+create index company_bank_approver_departures_due_idx
+  on private.company_bank_approver_departures (departed_at)
+  where notified_at is null;
+
+comment on table private.company_bank_approver_departures is
+  'FP.3 (security review H2): owners and finance users removed or demoted. Closes the solo bank account path for 30 days; the person is emailed when one approver or none is left. No grants: only definer functions read or write it.';
+
+alter table private.company_bank_approver_departures enable row level security;
+revoke all on table private.company_bank_approver_departures
+  from public, anon, authenticated, service_role;
+
+-- Insert-only, except marking the email sent, once. Never deleted.
+create function private.company_bank_approver_departures_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE'
+    and (new.id, new.organisation_id, new.user_id, new.old_role, new.new_role,
+         new.approvers_left, new.departed_at)
+      is not distinct from
+        (old.id, old.organisation_id, old.user_id, old.old_role, old.new_role,
+         old.approvers_left, old.departed_at)
+    and old.notified_at is null and new.notified_at is not null then
+    return new;
+  end if;
+  raise exception 'Departures are kept as history.' using errcode = 'MLOS8';
+end;
+$$;
+
+create trigger company_bank_approver_departures_guard
+  before update or delete on private.company_bank_approver_departures
+  for each row execute function private.company_bank_approver_departures_guard();
+create trigger company_bank_approver_departures_no_truncate
+  before truncate on private.company_bank_approver_departures
+  for each statement execute function private.company_bank_approver_departures_guard();
+alter table private.company_bank_approver_departures
+  enable always trigger company_bank_approver_departures_guard;
+alter table private.company_bank_approver_departures
+  enable always trigger company_bank_approver_departures_no_truncate;
+
+-- AFTER DELETE or UPDATE OF role on memberships: records an approver leaving.
+create function private.memberships_record_approver_departure()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_new text := case when tg_op = 'UPDATE' then new.role::text end;
+begin
+  if old.role::text not in ('owner', 'finance') then
+    return null;
+  end if;
+  if tg_op = 'UPDATE' and v_new in ('owner', 'finance') then
+    return null;
+  end if;
+  insert into private.company_bank_approver_departures (
+    organisation_id, user_id, old_role, new_role, approvers_left
+  )
+  values (
+    old.organisation_id, old.user_id, old.role::text, v_new,
+    (select count(distinct m.user_id)::integer
+     from public.memberships m
+     where m.organisation_id = old.organisation_id
+       and m.role::text in ('owner', 'finance'))
+  );
+  return null;
+end;
+$$;
+
+create trigger memberships_record_approver_departure
+  after delete or update of role on public.memberships
+  for each row execute function private.memberships_record_approver_departure();
+alter table public.memberships enable always trigger memberships_record_approver_departure;
+
+-- For the email sweep (secret key): departures that left one approver or none, not yet
+-- announced, from the last 7 days (a failed send is retried that long). The server looks the
+-- address up itself.
+create function private.company_bank_approver_departures_due(p_organisation_id uuid)
+returns table (
+  id uuid,
+  organisation_id uuid,
+  user_id uuid,
+  old_role text,
+  new_role text,
+  departed_at timestamptz,
+  organisation_name text
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null then
+    raise exception 'Only the server reads departures.' using errcode = '42501';
+  end if;
+  return query
+  select d.id, d.organisation_id, d.user_id, d.old_role, d.new_role, d.departed_at, o.name
+  from private.company_bank_approver_departures d
+  join public.organisations o on o.id = d.organisation_id
+  where d.notified_at is null
+    and d.approvers_left <= 1
+    and d.departed_at > now() - interval '7 days'
+    and (p_organisation_id is null or d.organisation_id = p_organisation_id)
+  order by d.departed_at
+  limit 200;
+end;
+$$;
+
+create function private.mark_company_bank_approver_departure_notified(p_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null then
+    raise exception 'Only the server marks departures.' using errcode = '42501';
+  end if;
+  update private.company_bank_approver_departures d
+  set notified_at = now()
+  where d.id = p_id and d.notified_at is null;
+end;
+$$;
+
+create function public.company_bank_approver_departures_due(p_organisation_id uuid)
+returns table (
+  id uuid,
+  organisation_id uuid,
+  user_id uuid,
+  old_role text,
+  new_role text,
+  departed_at timestamptz,
+  organisation_name text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.company_bank_approver_departures_due(p_organisation_id)
+$$;
+
+create function public.mark_company_bank_approver_departure_notified(p_id uuid)
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.mark_company_bank_approver_departure_notified(p_id)
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 2c. Reminder emails, about 24 hours before the hold ends (owner decision, 3 Dec 2026)
+-- ---------------------------------------------------------------------------
+-- One row per change and hold once its reminder went: insert-only, so each hold is reminded
+-- once (the sweep also sends with an idempotency key per change, hold and owner).
+
+create table private.solo_bank_reminders (
+  account_id uuid not null,
+  organisation_id uuid not null,
+  hold_ends_at timestamptz not null,
+  sent_at timestamptz not null default now(),
+  primary key (account_id, hold_ends_at),
+  constraint solo_bank_reminders_account_fkey
+    foreign key (organisation_id, account_id)
+    references public.organisation_bank_accounts (organisation_id, id)
+);
+
+comment on table private.solo_bank_reminders is
+  'FP.3: the reminder email sent about 24 hours before a solo change''s 7-day hold ends, once per hold. No grants.';
+
+alter table private.solo_bank_reminders enable row level security;
+revoke all on table private.solo_bank_reminders from public, anon, authenticated, service_role;
+
+create function private.solo_bank_reminders_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'Reminders are kept as history.' using errcode = 'MLOS8';
+end;
+$$;
+
+create trigger solo_bank_reminders_guard
+  before update or delete on private.solo_bank_reminders
+  for each row execute function private.solo_bank_reminders_guard();
+create trigger solo_bank_reminders_no_truncate
+  before truncate on private.solo_bank_reminders
+  for each statement execute function private.solo_bank_reminders_guard();
+alter table private.solo_bank_reminders enable always trigger solo_bank_reminders_guard;
+alter table private.solo_bank_reminders enable always trigger solo_bank_reminders_no_truncate;
+
+-- Solo changes on hold whose hold ends within the next 36 hours and whose reminder hasn't gone.
+-- The scheduled job runs daily, so one run always falls between 36 and 12 hours before the end:
+-- the email arrives about a day ahead. (Sweeps after changes and page loads may send it sooner,
+-- never more than 36 hours ahead.)
+create function private.solo_bank_reminders_due(p_organisation_id uuid)
+returns table (
+  account_id uuid,
+  organisation_id uuid,
+  applies_after timestamptz,
+  bank_name text,
+  bank_account_last4 text,
+  organisation_name text
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null then
+    raise exception 'Only the server sends reminders.' using errcode = '42501';
+  end if;
+  return query
+  select a.id, a.organisation_id, a.applies_after, a.bank_name, a.bank_account_last4, o.name
+  from public.organisation_bank_accounts a
+  join public.organisations o on o.id = a.organisation_id
+  where a.status = 'approved'
+    and a.solo_change
+    and a.applies_after > clock_timestamp()
+    and a.applies_after <= clock_timestamp() + interval '36 hours'
+    and (p_organisation_id is null or a.organisation_id = p_organisation_id)
+    and not exists (
+      select 1 from private.solo_bank_reminders r
+      where r.account_id = a.id and r.hold_ends_at = a.applies_after
+    )
+  order by a.applies_after
+  limit 200;
+end;
+$$;
+
+-- Records that a hold's reminder went. False when that hold is no longer running.
+create function private.mark_solo_bank_reminder_sent(p_account_id uuid, p_hold_ends_at timestamptz)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_org uuid;
+begin
+  if auth.uid() is not null then
+    raise exception 'Only the server sends reminders.' using errcode = '42501';
+  end if;
+  select a.organisation_id into v_org
+  from public.organisation_bank_accounts a
+  where a.id = p_account_id
+    and a.status = 'approved'
+    and a.solo_change
+    and a.applies_after = p_hold_ends_at;
+  if not found then
+    return false;
+  end if;
+  insert into private.solo_bank_reminders (account_id, organisation_id, hold_ends_at)
+  values (p_account_id, v_org, p_hold_ends_at)
+  on conflict (account_id, hold_ends_at) do nothing;
+  return true;
+end;
+$$;
+
+create function public.solo_bank_reminders_due(p_organisation_id uuid)
+returns table (
+  account_id uuid,
+  organisation_id uuid,
+  applies_after timestamptz,
+  bank_name text,
+  bank_account_last4 text,
+  organisation_name text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.solo_bank_reminders_due(p_organisation_id)
+$$;
+
+create function public.mark_solo_bank_reminder_sent(p_account_id uuid, p_hold_ends_at timestamptz)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.mark_solo_bank_reminder_sent(p_account_id, p_hold_ends_at)
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 2d. Re-authentication attempts (security review, medium)
+-- ---------------------------------------------------------------------------
+-- The server counts every password re-entry for confirming alone, per user (the key is a hash),
+-- before it asks Supabase Auth: 5 in 15 minutes. The server fails closed.
+
+create table private.solo_reauth_attempts (
+  id bigint generated always as identity primary key,
+  key text not null constraint solo_reauth_attempts_key_length
+    check (char_length(key) between 8 and 200),
+  attempted_at timestamptz not null default now()
+);
+create index solo_reauth_attempts_key_idx on private.solo_reauth_attempts (key, attempted_at);
+alter table private.solo_reauth_attempts enable row level security;
+revoke all on table private.solo_reauth_attempts from public, anon, authenticated, service_role;
+
+create function private.solo_reauth_allowed(p_key text)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null then
+    raise exception 'Only the server counts sign-in attempts.' using errcode = '42501';
+  end if;
+  if p_key is null or char_length(p_key) not between 8 and 200 then
+    raise exception 'give one key' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('solo_reauth:' || p_key, 0));
+  if (
+    select count(*) from private.solo_reauth_attempts a
+    where a.key = p_key and a.attempted_at > now() - interval '15 minutes'
+  ) >= 5 then
+    return false;
+  end if;
+  insert into private.solo_reauth_attempts (key) values (p_key);
+  delete from private.solo_reauth_attempts a where a.attempted_at < now() - interval '1 day';
+  return true;
+end;
+$$;
+
+create function public.solo_reauth_allowed(p_key text)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.solo_reauth_allowed(p_key)
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 2e. Live sessions only, for every write to the company bank account (security review, medium)
+-- ---------------------------------------------------------------------------
+
+create function private.organisation_bank_accounts_live_session()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null and not private.session_live() then
+    raise exception 'Sign in again to change the company bank account.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger organisation_bank_accounts_live_session
+  before insert or update on public.organisation_bank_accounts
+  for each row execute function private.organisation_bank_accounts_live_session();
 
 -- ---------------------------------------------------------------------------
 -- 3. When the solo path is open
@@ -226,6 +626,16 @@ begin
   ) then
     return 'other_approver';
   end if;
+  -- Security review H2: removing or demoting the other approver must not open the path at once
+  -- (a hijacked owner account could remove the finance user, then change the account alone).
+  if exists (
+    select 1
+    from private.company_bank_approver_departures d
+    where d.organisation_id = p_organisation_id
+      and d.departed_at > now() - interval '30 days'
+  ) then
+    return 'approver_left';
+  end if;
   if not exists (
     select 1 from private.org_bank_account_in_force(p_organisation_id, now())
   ) then
@@ -243,6 +653,12 @@ begin
   ) then
     return 'email_changed';
   end if;
+  -- Security review H1: someone who reached the mailbox can reset the password through an
+  -- emailed link, then sign in with it. Any recovery or sign-in link in the last 14 days, or a
+  -- password chosen from one, closes the path.
+  if private.solo_recent_recovery(p_user_id) then
+    return 'recent_recovery';
+  end if;
   if exists (
     select 1
     from public.organisation_bank_accounts a
@@ -257,9 +673,58 @@ begin
 end;
 $$;
 
--- True when the caller's session (the token's session_id) started in the last p_window: they
--- signed in again, not just refreshed a token.
-create function private.session_started_within(p_window interval)
+-- True when p_user_id recovered or reset their sign-in in the last 14 days: a recovery or
+-- sign-in link was sent (auth.users.recovery_sent_at; Supabase Auth sets it for password
+-- recovery and for email sign-in links), a session was opened from a recovery link
+-- (auth.mfa_amr_claims), or a password was chosen from an emailed link
+-- (app_metadata.password_set_at, slice 1.13). Fails closed on a value it can't read.
+create function private.solo_recent_recovery(p_user_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_recovery timestamptz;
+  v_password_set text;
+  v_since timestamptz := now() - interval '14 days';
+begin
+  select u.recovery_sent_at, u.raw_app_meta_data ->> 'password_set_at'
+  into v_recovery, v_password_set
+  from auth.users u
+  where u.id = p_user_id;
+  if not found then
+    return true;
+  end if;
+  if v_recovery is not null and v_recovery > v_since then
+    return true;
+  end if;
+  if v_password_set is not null then
+    begin
+      if v_password_set::timestamptz > v_since then
+        return true;
+      end if;
+    exception when others then
+      return true;
+    end;
+  end if;
+  return exists (
+    select 1
+    from auth.mfa_amr_claims c
+    join auth.sessions s on s.id = c.session_id
+    where s.user_id = p_user_id
+      and c.authentication_method = 'recovery'
+      and c.created_at > v_since
+  );
+end;
+$$;
+
+-- The caller's session as the database sees it right now: the access token's session_id must
+-- still be a row of auth.sessions for this user. Signing out everywhere (the cancel link) deletes
+-- those rows, so an access token issued before it stops working here at once, not when it
+-- expires (security review, medium). Used by every write to the company bank account.
+create function private.session_live()
 returns boolean
 language plpgsql
 stable
@@ -285,7 +750,55 @@ begin
     from auth.sessions s
     where s.id = v_session
       and s.user_id = auth.uid()
-      and s.created_at >= now() - p_window
+  );
+end;
+$$;
+
+-- True when the caller signed in with their PASSWORD within p_window, in a session that still
+-- exists (security review H1): the access token's amr claim has a `password` entry whose
+-- timestamp is that recent, no `recovery` entry, and its session started that recently too. An
+-- emailed sign-in link (otp, magiclink, recovery) never counts, and refreshing a token keeps the
+-- old timestamps, so only typing the password again does.
+create function private.fresh_password_sign_in(p_window interval)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_session uuid;
+  v_amr jsonb;
+  v_since timestamptz := clock_timestamp() - p_window;
+begin
+  if not private.session_live() then
+    return false;
+  end if;
+  v_session := (auth.jwt() ->> 'session_id')::uuid;
+  v_amr := auth.jwt() -> 'amr';
+  if jsonb_typeof(v_amr) is distinct from 'array' then
+    return false;
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_amr) e where e ->> 'method' = 'recovery'
+  ) then
+    return false;
+  end if;
+  if not exists (
+    select 1
+    from jsonb_array_elements(v_amr) e
+    where e ->> 'method' = 'password'
+      and jsonb_typeof(e -> 'timestamp') = 'number'
+      and to_timestamp((e ->> 'timestamp')::double precision) >= v_since
+  ) then
+    return false;
+  end if;
+  return exists (
+    select 1
+    from auth.sessions s
+    where s.id = v_session
+      and s.user_id = auth.uid()
+      and s.created_at >= v_since
   );
 end;
 $$;
@@ -421,11 +934,13 @@ begin
             when 'too_new' then 'You joined this company less than 7 days ago, so you can''t change its bank account alone yet.'
             when 'email_changed' then 'Your sign-in email was changed in the last 14 days, so you can''t change the bank account alone yet.'
             when 'recent_solo_change' then 'The bank account was changed alone in the last 30 days. Wait, or add a second owner or finance user to approve it.'
+            when 'approver_left' then 'An owner or finance user was removed or given another role in the last 30 days, so this needs a second approver for now.'
+            when 'recent_recovery' then 'Your password was reset, or you signed in with an emailed link, in the last 14 days, so you can''t change the bank account alone yet.'
             else 'You can''t change the bank account alone right now.'
           end
           using errcode = 'MLOS2';
       end if;
-      if not private.session_started_within(interval '5 minutes') then
+      if not private.fresh_password_sign_in(interval '5 minutes') then
         raise exception 'Sign in again (enter your password) to confirm a change on your own.'
           using errcode = 'MLOS1';
       end if;
@@ -465,18 +980,23 @@ begin
     new.decision_note := old.decision_note;
 
   elsif old.status = 'approved' and new.status = 'cancelled' then
-    if now() >= old.applies_after then
+    -- FP.3: the clock, not the transaction's start, so a cancel that began just before the hold
+    -- ended can't commit after an invoice already printed the new account (post_invoice locks
+    -- these rows and reads the clock too).
+    if clock_timestamp() >= old.applies_after then
       raise exception 'The hold has ended, so this account is in use. Raise a new change instead.'
         using errcode = 'MLOB3';
     end if;
     if v_actor is null then
       -- FP.3: the cancel link, used inside private.cancel_solo_bank_change_by_token (it marks the
-      -- token used in this transaction, first). Without a used token there is nobody to act.
+      -- token used in this transaction, first, and names it). Without that token, for this
+      -- change and this hold, there is nobody to act.
       select t.user_id into v_token_user
       from private.solo_bank_cancel_tokens t
-      where t.account_id = old.id and t.used_at is not null
-      order by t.used_at desc
-      limit 1;
+      where t.id = nullif(current_setting('metalira.solo_cancel_token', true), '')::uuid
+        and t.account_id = old.id
+        and t.expires_at = old.applies_after
+        and t.used_at is not null;
       if not old.solo_change or v_token_user is null then
         raise exception 'Only an owner or finance can stop an approved bank account change.'
           using errcode = '42501';
@@ -615,6 +1135,7 @@ create trigger organisation_bank_accounts_solo_audit
 -- The guards fire whatever session_replication_role says.
 alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_before_insert;
 alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_solo_insert;
+alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_live_session;
 alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_before_update;
 alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_solo_audit;
 alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_no_delete;
@@ -736,10 +1257,13 @@ begin
     id, organisation_id, account_id, user_id, token_hash, expires_at
   )
   values (p_token_id, a.organisation_id, p_account_id, p_user_id, p_token_hash, a.applies_after)
-  on conflict (account_id, user_id) do nothing;
+  on conflict (account_id, user_id, expires_at) do nothing;
+  -- This hold's link only: a link from an earlier hold of the same request is never reused.
   select t.id into v_id
   from private.solo_bank_cancel_tokens t
-  where t.account_id = p_account_id and t.user_id = p_user_id;
+  where t.account_id = p_account_id
+    and t.user_id = p_user_id
+    and t.expires_at = a.applies_after;
   return v_id;
 end;
 $$;
@@ -804,7 +1328,7 @@ begin
     or p_token_hash is null
     or t.token_hash <> p_token_hash
     or t.used_at is not null
-    or t.expires_at <= now() then
+    or t.expires_at <= clock_timestamp() then
     raise exception 'This link can''t be used. It may have been used already or expired.'
       using errcode = 'MLOS6';
   end if;
@@ -812,17 +1336,27 @@ begin
   from public.organisation_bank_accounts x
   where x.organisation_id = t.organisation_id and x.id = t.account_id
   for update;
-  if a.status is distinct from 'approved' or not a.solo_change or now() >= a.applies_after then
+  if a.status is distinct from 'approved' or not a.solo_change
+    or clock_timestamp() >= a.applies_after then
     raise exception 'This change is no longer on hold, so there is nothing to cancel here.'
       using errcode = 'MLOS7';
   end if;
+  -- The link belongs to one hold: the change went back to waiting and was confirmed again since
+  -- it was sent, so the owner has a newer link for the newer hold.
+  if t.expires_at is distinct from a.applies_after then
+    raise exception 'This link can''t be used. It may have been used already or expired.'
+      using errcode = 'MLOS6';
+  end if;
 
-  update private.solo_bank_cancel_tokens x set used_at = now() where x.id = t.id;
+  update private.solo_bank_cancel_tokens x set used_at = clock_timestamp() where x.id = t.id;
+  -- Names the token for the bank account trigger, for this statement's transaction only.
+  perform set_config('metalira.solo_cancel_token', t.id::text, true);
   update public.organisation_bank_accounts x
   set status = 'cancelled'
   where x.organisation_id = t.organisation_id and x.id = t.account_id;
-  -- Ends every session of that owner (refresh tokens stop working; an access token already
-  -- issued lasts until it expires).
+  perform set_config('metalira.solo_cancel_token', '', true);
+  -- Ends every session of that owner. Refresh tokens stop working, and so does an access token
+  -- already issued, for every write to the company bank account (private.session_live).
   delete from auth.sessions s where s.user_id = t.user_id;
   return t.account_id;
 end;
@@ -873,6 +1407,222 @@ set search_path = ''
 as $$
   select private.cancel_solo_bank_change_by_token(p_token_id, p_token_hash)
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 7b. post_invoice reads the bank account under lock, at the clock (security review, medium)
+-- ---------------------------------------------------------------------------
+-- As in migration 20261127130000, with the parts marked "FP.3". A solo change can be cancelled
+-- by link right up to the end of its hold; without the lock, a posting that started just as the
+-- hold ended could print an account whose cancel was committing at the same moment.
+
+create or replace function private.post_invoice(
+  p_organisation_id uuid,
+  p_actor uuid,
+  p_invoice_id uuid,
+  p_issue_date date,
+  p_inputs_sha256 text
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_inv public.invoices%rowtype;
+  v_org public.organisations%rowtype;
+  v_client public.clients%rowtype;
+  v_contract public.contracts%rowtype;
+  v_today date;
+  v_latest date;
+  v_number text;
+  v_value bigint;
+  v_terms integer;
+  v_bank uuid;
+  v_vat_id uuid;
+  v_vat_bps integer;
+  v_bad integer;
+  -- FP.3: the moment the bank account is read at (and posted_at).
+  v_at timestamptz;
+begin
+  perform private.invoice_server_actor(
+    p_organisation_id, p_actor, array['owner', 'finance'],
+    'Only an owner or Finance posts invoices.'
+  );
+  select i.* into v_inv from public.invoices i
+  where i.organisation_id = p_organisation_id and i.id = p_invoice_id
+  for update;
+  if not found then
+    raise exception 'That invoice wasn''t found.' using errcode = 'P0002';
+  end if;
+  if v_inv.lifecycle <> 'draft' then
+    raise exception 'This invoice is already %.', v_inv.lifecycle using errcode = 'MLINF';
+  end if;
+  -- The contract row first, then the advisory lock, in the order add_rate_card_version takes them
+  -- (contract FOR UPDATE, then the lock): one posting or backdated rate change at a time.
+  select c.* into v_contract from public.contracts c
+  where c.organisation_id = p_organisation_id and c.id = v_inv.contract_id
+  for share;
+  perform pg_advisory_xact_lock(hashtextextended('invoice_contract:' || v_inv.contract_id::text, 0));
+  if p_inputs_sha256 is null or p_inputs_sha256 <> v_inv.inputs_sha256 then
+    raise exception 'Something changed since this draft was made: refresh it.' using errcode = 'MLIN9';
+  end if;
+  v_today := private.org_today(p_organisation_id);
+  if p_issue_date is null or p_issue_date > v_today or p_issue_date < v_today - 7 then
+    raise exception 'The issue date is today or up to 7 days back.' using errcode = 'MLINA';
+  end if;
+  if p_issue_date < v_inv.period_to then
+    raise exception 'The issue date can''t be before the period ends (%).',
+      to_char(v_inv.period_to, 'FMDD Mon YYYY') using errcode = 'MLINA';
+  end if;
+
+  select cl.* into v_client from public.clients cl
+  where cl.organisation_id = p_organisation_id and cl.id = v_inv.client_id
+  for share;
+
+  -- The sources, under row locks: still approved billable work, with the minutes billed, each
+  -- day still under the line's rate card version. A reopen waits for this posting, then refuses.
+  perform 1 from public.work_units u
+  where u.organisation_id = p_organisation_id
+    and u.id in (
+      select s.work_unit_id from public.invoice_line_sources s
+      where s.organisation_id = p_organisation_id and s.invoice_id = p_invoice_id
+        and s.kind = 'work_unit'
+    )
+  order by u.id
+  for share of u;
+  select count(*) into v_bad
+  from public.invoice_line_sources s
+  join public.invoice_lines l on l.organisation_id = s.organisation_id and l.id = s.line_id
+  join public.rate_cards rc on rc.organisation_id = l.organisation_id and rc.id = l.rate_card_id
+  left join public.work_units u on u.organisation_id = s.organisation_id and u.id = s.work_unit_id
+  where s.organisation_id = p_organisation_id and s.invoice_id = p_invoice_id
+    and (
+      (s.kind = 'work_unit' and (
+        u.status <> 'approved' or not u.billable
+        or (s.part = 'normal' and s.minutes <> u.quantity_minutes)
+        or (s.part = 'overtime' and s.ot_minutes <> u.ot_minutes)
+        or rc.effective_from > u.work_date
+        or (rc.effective_to is not null and rc.effective_to < u.work_date)
+        or (v_contract.end_date is not null and u.work_date > v_contract.end_date)
+      ))
+      or (s.kind = 'fixed_period' and (
+        rc.effective_from > s.period_from
+        or (rc.effective_to is not null and rc.effective_to < s.period_to)
+        or (v_contract.end_date is not null and s.period_to > v_contract.end_date)
+      ))
+    );
+  if v_bad > 0 then
+    raise exception 'Something changed since this draft was made: refresh it.' using errcode = 'MLIN9';
+  end if;
+
+  -- The VAT treatment and rate on the issue date, and the client's tax settings, are the draft's.
+  select r.id, r.rate_bps into v_vat_id, v_vat_bps
+  from private.invoice_vat_rate(p_organisation_id, p_issue_date) r;
+  if private.invoice_vat_treatment(p_organisation_id, v_inv.contract_id, p_issue_date)
+      is distinct from v_inv.vat_treatment
+    or v_vat_bps is distinct from v_inv.vat_rate_bps
+    or v_client.deducts_wht <> v_inv.client_deducts_wht
+    or v_client.withholds_vat <> v_inv.client_withholds_vat
+    or (v_inv.vat_treatment in ('exempt', 'zero_rated')
+        and v_contract.vat_reference is distinct from v_inv.vat_reference) then
+    raise exception 'The VAT or the client''s tax settings on that issue date aren''t the draft''s: refresh it.'
+      using errcode = 'MLIN9';
+  end if;
+
+  select o.* into v_org from public.organisations o where o.id = p_organisation_id;
+  if v_org.tin is null then
+    raise exception 'Add your company''s TIN in Settings > Company first: every invoice prints it.'
+      using errcode = 'MLINC';
+  end if;
+  if not exists (
+    select 1 from public.client_contacts cc
+    where cc.organisation_id = p_organisation_id and cc.client_id = v_inv.client_id
+      and cc.status = 'active' and cc.role in ('billing', 'ops')
+  ) then
+    raise exception 'Add a billing contact for this client first.' using errcode = 'MLIND';
+  end if;
+  -- FP.3 (security review, medium): lock the company's bank account rows that can change state
+  -- (on hold or in use) before reading which one is in force, so a cancel or an activation in
+  -- flight finishes first; then read at the clock, not the transaction's start, so an account
+  -- whose hold ended while this waited is read as it now stands. posted_at is the same moment,
+  -- so the PDF reads the same account (private.invoice_document_bank_at).
+  perform 1
+  from public.organisation_bank_accounts a
+  where a.organisation_id = p_organisation_id
+    and a.status in ('approved', 'active')
+  order by a.id
+  for share;
+  v_at := least(
+    clock_timestamp(),
+    ((p_issue_date + 1)::timestamp at time zone coalesce(v_org.timezone, 'Africa/Lagos'))
+      - interval '1 microsecond'
+  );
+  select a.id into v_bank
+  from private.org_bank_account_in_force(p_organisation_id, v_at) a;
+  if v_bank is null then
+    raise exception 'Your company has no bank account in force on that day. Add it in Settings first.'
+      using errcode = 'MLINE';
+  end if;
+
+  -- The number, inside this transaction: the sequence row stays locked until commit, so postings
+  -- are one at a time and a refusal after this point gives the number back.
+  v_number := private.next_billing_number(p_organisation_id, 'invoice');
+  v_value := substring(v_number from '[0-9]+$')::bigint;
+  select max(i.issue_date) into v_latest
+  from public.invoices i
+  where i.organisation_id = p_organisation_id and i.lifecycle = 'posted';
+  if v_latest is not null and p_issue_date < v_latest then
+    raise exception 'The issue date can''t be before the latest posted invoice''s (%).',
+      to_char(v_latest, 'FMDD Mon YYYY') using errcode = 'MLINA';
+  end if;
+  v_terms := coalesce(v_contract.billing_terms_days, v_client.billing_terms_days, v_org.payment_terms_days);
+
+  perform set_config('metalira.audit_channel', 'web', true);
+  perform set_config('metalira.invoice_write', 'on', true);
+  update public.invoices i
+  set lifecycle = 'posted',
+      number = v_number,
+      number_value = v_value,
+      issue_date = p_issue_date,
+      terms_days = v_terms,
+      due_date = p_issue_date + v_terms,
+      organisation_bank_account_id = v_bank,
+      -- The version in force on the issue date (the rate is the draft's, checked above).
+      vat_rate_id = v_vat_id,
+      supplier_legal_name = coalesce(v_org.legal_name, v_org.name),
+      supplier_trading_name = v_org.trading_name,
+      supplier_rc_number = v_org.rc_number,
+      supplier_tin = v_org.tin,
+      supplier_address = v_org.address,
+      client_legal_name = coalesce(v_client.legal_name, v_client.name),
+      client_address = v_client.billing_address,
+      client_tin = v_client.tin,
+      contract_reference = v_contract.reference,
+      contract_name = v_contract.name,
+      posted_by = p_actor,
+      posted_at = v_at
+  where i.organisation_id = p_organisation_id and i.id = p_invoice_id;
+  perform set_config('metalira.invoice_write', '', true);
+
+  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after)
+  values (
+    p_organisation_id, p_actor, 'invoice.posted', 'invoices', p_invoice_id,
+    jsonb_build_object('lifecycle', 'draft'),
+    jsonb_build_object(
+      'lifecycle', 'posted', 'number', v_number, 'issue_date', p_issue_date,
+      'due_date', p_issue_date + v_terms, 'total_kobo', v_inv.total_kobo::text,
+      'inputs_sha256', v_inv.inputs_sha256
+    )
+  );
+  return jsonb_build_object(
+    'invoice_id', p_invoice_id, 'number', v_number, 'issue_date', p_issue_date,
+    'due_date', p_issue_date + v_terms, 'total_kobo', v_inv.total_kobo::text
+  );
+end;
+$$;
+
+revoke all on function private.post_invoice(uuid, uuid, uuid, date, text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 8. public.log_audit refuses the solo change's events (U.4's version, migration
@@ -927,7 +1677,9 @@ revoke all on function private.organisation_bank_accounts_solo_audit() from publ
 revoke all on function private.memberships_solo_bank_revert() from public, anon, authenticated;
 revoke all on function private.company_bank_approver_count(uuid) from public, anon, authenticated;
 revoke all on function private.solo_bank_change_blocker(uuid, uuid) from public, anon, authenticated;
-revoke all on function private.session_started_within(interval) from public, anon, authenticated;
+revoke all on function private.session_live() from public, anon, authenticated;
+revoke all on function private.fresh_password_sign_in(interval) from public, anon, authenticated;
+revoke all on function private.solo_recent_recovery(uuid) from public, anon, authenticated;
 
 revoke all on function private.solo_bank_change_status(uuid) from public, anon;
 grant execute on function private.solo_bank_change_status(uuid) to authenticated;
@@ -946,6 +1698,34 @@ revoke all on function private.solo_bank_cancel_token_lookup(uuid) from public, 
 grant execute on function private.solo_bank_cancel_token_lookup(uuid) to service_role;
 revoke all on function public.solo_bank_cancel_token_lookup(uuid) from public, anon, authenticated;
 grant execute on function public.solo_bank_cancel_token_lookup(uuid) to service_role;
+
+revoke all on function private.company_bank_approver_departures_guard() from public, anon, authenticated;
+revoke all on function private.memberships_record_approver_departure() from public, anon, authenticated;
+revoke all on function private.solo_bank_reminders_guard() from public, anon, authenticated;
+revoke all on function private.organisation_bank_accounts_live_session() from public, anon, authenticated;
+
+revoke all on function private.company_bank_approver_departures_due(uuid) from public, anon, authenticated;
+grant execute on function private.company_bank_approver_departures_due(uuid) to service_role;
+revoke all on function public.company_bank_approver_departures_due(uuid) from public, anon, authenticated;
+grant execute on function public.company_bank_approver_departures_due(uuid) to service_role;
+revoke all on function private.mark_company_bank_approver_departure_notified(uuid) from public, anon, authenticated;
+grant execute on function private.mark_company_bank_approver_departure_notified(uuid) to service_role;
+revoke all on function public.mark_company_bank_approver_departure_notified(uuid) from public, anon, authenticated;
+grant execute on function public.mark_company_bank_approver_departure_notified(uuid) to service_role;
+
+revoke all on function private.solo_bank_reminders_due(uuid) from public, anon, authenticated;
+grant execute on function private.solo_bank_reminders_due(uuid) to service_role;
+revoke all on function public.solo_bank_reminders_due(uuid) from public, anon, authenticated;
+grant execute on function public.solo_bank_reminders_due(uuid) to service_role;
+revoke all on function private.mark_solo_bank_reminder_sent(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function private.mark_solo_bank_reminder_sent(uuid, timestamptz) to service_role;
+revoke all on function public.mark_solo_bank_reminder_sent(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.mark_solo_bank_reminder_sent(uuid, timestamptz) to service_role;
+
+revoke all on function private.solo_reauth_allowed(text) from public, anon, authenticated;
+grant execute on function private.solo_reauth_allowed(text) to service_role;
+revoke all on function public.solo_reauth_allowed(text) from public, anon, authenticated;
+grant execute on function public.solo_reauth_allowed(text) to service_role;
 
 revoke all on function private.cancel_solo_bank_change_by_token(uuid, bytea) from public, anon, authenticated;
 grant execute on function private.cancel_solo_bank_change_by_token(uuid, bytea) to service_role;

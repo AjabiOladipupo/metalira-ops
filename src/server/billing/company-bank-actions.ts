@@ -26,7 +26,11 @@ import {
 import { decideCompanyBank, requestCompanyBank, withdrawCompanyBank } from "./company-bank";
 import { sendCompanyBankNotices } from "./company-bank-notices";
 import { lookupBankAccountSchema } from "./schemas";
-import { confirmSoloCompanyBankSpec } from "./solo-bank-change";
+import {
+  REAUTH_WINDOW_MINUTES,
+  confirmSoloCompanyBankSpec,
+  soloReauthAllowed,
+} from "./solo-bank-change";
 
 /**
  * Server Actions for the company bank account (slice 2.3). Each runs through `mutate()`, which
@@ -246,6 +250,14 @@ export async function confirmSoloCompanyBankAction(
       status: 400,
       formError: "Enter your password to confirm it's you.",
       fieldErrors: { password: "Enter your password" },
+    };
+  }
+  // Counted before the password goes anywhere, so guessing it here is slow (5 in 15 minutes).
+  if (!(await soloReauthAllowed(session.user.id))) {
+    return {
+      ok: false,
+      status: 400,
+      formError: `Too many tries. Wait ${REAUTH_WINDOW_MINUTES} minutes, then enter your password again.`,
     };
   }
   let confirmed;

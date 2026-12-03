@@ -177,3 +177,86 @@ export function CompanyBankSoloEmail({
     </EmailLayout>
   );
 }
+
+export const companyBankSoloReminderSubject = (last4: string) =>
+  `Tomorrow: your bank account on invoices changes to the account ending ${last4}`;
+
+/**
+ * To the owner about a day before a solo change's 7-day hold ends (FP.3; owner decision, 3 Dec
+ * 2026), with the same cancel link as the first email.
+ */
+export function CompanyBankSoloReminderEmail({
+  organisationName,
+  bankName,
+  last4,
+  appliesAt,
+  cancelUrl,
+  appUrl,
+}: Common & { appliesAt: string; cancelUrl: string }) {
+  return (
+    <EmailLayout
+      appUrl={appUrl}
+      preview={`Invoices show ${account(bankName, last4)} from ${appliesAt}. Last chance to cancel.`}
+      reason={`You received this email because you are the owner of ${company(organisationName)} on ${APP_NAME}.`}
+    >
+      <EmailHeading>Your bank account on invoices changes soon</EmailHeading>
+      <EmailText>
+        On {appliesAt} Lagos time, {company(organisationName)}&apos;s invoices start asking clients
+        to pay into {account(bankName, last4)}. It was confirmed on your own as the only approver,
+        7 days ago.
+      </EmailText>
+      <EmailText>
+        Not you? Cancel the change before then. The link works without signing in, once.
+        Cancelling also signs your account out everywhere; then sign in again and change your
+        password.
+      </EmailText>
+      <EmailButton href={cancelUrl}>Cancel this change</EmailButton>
+      <EmailText muted>
+        If the button does not work, copy this link into your browser:{" "}
+        <EmailLink href={cancelUrl}>{cancelUrl}</EmailLink>
+      </EmailText>
+    </EmailLayout>
+  );
+}
+
+export const companyBankApproverLeftSubject = (organisationName: string | null) =>
+  organisationName
+    ? `${organisationName}: you no longer approve its bank account changes`
+    : "You no longer approve your company's bank account changes";
+
+/**
+ * To an owner or finance user who was removed, or given a role that doesn't approve, when the
+ * company is left with one approver or none (FP.3, security review H2). If they didn't expect it,
+ * someone may be preparing to change where clients pay.
+ */
+export function CompanyBankApproverLeftEmail({
+  organisationName,
+  removed,
+  appUrl,
+}: {
+  organisationName: string | null;
+  /** True when removed from the company; false when given another role. */
+  removed: boolean;
+  appUrl: string;
+}) {
+  return (
+    <EmailLayout
+      appUrl={appUrl}
+      preview="If you didn't expect this, tell the company's owner straight away."
+      reason={`You received this email because you approved bank account changes for ${company(organisationName)} on ${APP_NAME}.`}
+    >
+      <EmailHeading>You no longer approve bank account changes</EmailHeading>
+      <EmailText>
+        {removed
+          ? `You were removed from ${company(organisationName)} on ${APP_NAME}.`
+          : `Your role at ${company(organisationName)} on ${APP_NAME} changed, and it no longer approves changes to the bank account clients pay into.`}{" "}
+        Nobody else there can approve those changes now.
+      </EmailText>
+      <EmailText>
+        If you didn&apos;t expect this, tell the company&apos;s owner straight away, by phone or in
+        person: someone may be trying to change where clients pay. For the next 30 days, a change
+        to that account still needs a second approver.
+      </EmailText>
+    </EmailLayout>
+  );
+}

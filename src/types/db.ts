@@ -4581,6 +4581,25 @@ isOneToOne: false
 "solo_bank_change_status":
 { Args: { "p_organisation_id": string }; Returns: string
                            },
+"company_bank_approver_departures_due":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "departed_at": string,"id": string,"new_role": string,"old_role": string,"organisation_id": string,"organisation_name": string,"user_id": string
+            }[]
+                           },
+"mark_company_bank_approver_departure_notified":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
+"solo_bank_reminders_due":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "account_id": string,"applies_after": string,"bank_account_last4": string,"bank_name": string,"organisation_id": string,"organisation_name": string
+            }[]
+                           },
+"mark_solo_bank_reminder_sent":
+{ Args: { "p_account_id": string,"p_hold_ends_at": string }; Returns: boolean
+                           },
+"solo_reauth_allowed":
+{ Args: { "p_key": string }; Returns: boolean
+                           },
 "withdraw_org_bank_account":
 { Args: { "p_id": string,"p_organisation_id": string }; Returns: string
                            },

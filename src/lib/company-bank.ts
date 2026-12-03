@@ -241,6 +241,8 @@ export const SOLO_BANK_STATUSES = [
   "no_account",
   "too_new",
   "email_changed",
+  "approver_left",
+  "recent_recovery",
   "recent_solo_change",
 ] as const;
 export type SoloBankStatus = (typeof SOLO_BANK_STATUSES)[number];
@@ -253,6 +255,10 @@ export const SOLO_BLOCKED: Record<Exclude<SoloBankStatus, "open">, string> = {
   too_new: "You joined this company less than 7 days ago, so you can't confirm a change alone yet.",
   email_changed:
     "Your sign-in email was changed in the last 14 days, so you can't confirm a change alone yet.",
+  approver_left:
+    "An owner or finance user was removed or given another role in the last 30 days, so this needs a second approver for now.",
+  recent_recovery:
+    "Your password was reset, or you signed in with an emailed link, in the last 14 days. Sign in with your password, and you can confirm a change alone 14 days after the last link.",
   recent_solo_change:
     "The account was changed alone in the last 30 days. Wait, or add a second owner or finance user.",
 };

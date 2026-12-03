@@ -11,6 +11,7 @@ import {
   withdrawCompanyBankSpec,
 } from "@/server/billing/company-bank";
 import { lookupBankAccountSchema } from "@/server/billing/schemas";
+import { confirmSoloCompanyBankSpec } from "@/server/billing/solo-bank-change";
 import { loadStatementSummary } from "@/server/business/collections/statements-data";
 import {
   STATEMENT_EDITORS,

@@ -18,8 +18,10 @@ import { confirmSoloCompanyBankSchema, soloCancelTokenSchema } from "./schemas";
 /**
  * The solo path to change the company bank account (Freelancer pack FP.3; docs/FREELANCER_PACK.md
  * section a; owner decisions of 2 Dec 2026). The database decides when it is open and enforces
- * it (migration 20261202110000): owner only, the company's only approver, a sign-in in the last
- * 5 minutes, a 7-day hold, and back to normal approval if a second approver joins. This module
+ * it (migration 20261202110000): owner only, the company's only approver (and none removed or
+ * demoted in the last 30 days), a PASSWORD sign-in in the last 5 minutes in a session that still
+ * exists, no recovery or emailed sign-in link in the last 14 days, a 7-day hold, and back to
+ * normal approval if a second approver joins. This module
  * adds what needs the server: the account-number check before confirming (as on approval), the
  * unpaid-invoices warning, and the cancel link.
  *
@@ -121,8 +123,35 @@ export async function lookupSoloCancel(raw: unknown): Promise<SoloCancelLookup> 
   };
   if (row.used_at) return { state: "used", ...about };
   if (Date.parse(row.expires_at) <= Date.now()) return { state: "expired", ...about };
-  if (row.status !== "approved" || !row.solo_change) return { state: "not_on_hold", ...about };
+  // A link belongs to one hold: if the change went back to waiting and was confirmed again, the
+  // owner has a newer link (the database checks this again when it is used).
+  const sameHold =
+    row.applies_after !== null && Date.parse(row.applies_after) === Date.parse(row.expires_at);
+  if (row.status !== "approved" || !row.solo_change || !sameHold) {
+    return { state: "not_on_hold", ...about };
+  }
   return { state: "ready", ...about };
+}
+
+/** Password re-entries allowed for confirming alone, per user, in REAUTH_WINDOW_MINUTES. */
+export const REAUTH_LIMIT = 5;
+export const REAUTH_WINDOW_MINUTES = 15;
+
+/**
+ * Counts one password re-entry for confirming alone and says whether it may go to Supabase Auth
+ * (security review, medium: 5 in 15 minutes per user, counted in the database by a hash of the
+ * user id). Fails closed.
+ */
+export async function soloReauthAllowed(userId: string): Promise<boolean> {
+  const key = `solo-reauth:${createHash("sha256").update(`solo-reauth:${userId}`).digest("hex")}`;
+  try {
+    const { data, error } = await createAdminSupabase().rpc("solo_reauth_allowed", { p_key: key });
+    if (error) throw new Error(error.code);
+    return data === true;
+  } catch (error) {
+    console.error("billing.solo_reauth_limit_failed:", error instanceof Error ? error.name : "unknown");
+    return false;
+  }
 }
 
 export type SoloCancelResult =

@@ -7,8 +7,10 @@ import { formatDateTime } from "@/lib/dates";
 import {
   sendCompanyBankAppliedEmail,
   sendCompanyBankApprovedEmail,
+  sendCompanyBankApproverLeftEmail,
   sendCompanyBankRequestedEmail,
   sendCompanyBankSoloEmail,
+  sendCompanyBankSoloReminderEmail,
 } from "@/server/email/company-bank";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
@@ -160,6 +162,7 @@ async function sweep(kind: Kind, organisationId: string | null): Promise<number>
                 to: to.email,
                 recipientId: to.userId,
                 at,
+                holdEndsAt: row.applies_after!,
                 cancelUrl: await issueSoloCancelLink(admin, row.id, to.userId),
               });
           }
@@ -210,16 +213,122 @@ async function sweep(kind: Kind, organisationId: string | null): Promise<number>
 }
 
 /**
+ * FP.3 (owner decision, 3 Dec 2026): the reminder to every owner about a day before a solo
+ * change's 7-day hold ends, with the same cancel link. The database lists holds ending within 36
+ * hours whose reminder hasn't gone (the daily job always lands 12 to 36 hours ahead) and records
+ * each one once its emails went; a failed send is retried by the next sweep while the hold runs.
+ * Returns emails sent.
+ */
+export async function sendSoloReminders(organisationId: string | null): Promise<number> {
+  let sent = 0;
+  try {
+    const admin = createAdminSupabase();
+    const { data: due, error } = await admin.rpc("solo_bank_reminders_due", {
+      p_organisation_id: organisationId as string,
+    });
+    if (error) throw new Error(`Could not read reminders: ${error.code}`);
+    for (const row of due ?? []) {
+      let delivered = true;
+      try {
+        const at = formatDateTime(row.applies_after);
+        for (const to of await recipients(admin, row.organisation_id, null, ["owner"])) {
+          try {
+            await sendCompanyBankSoloReminderEmail({
+              to: to.email,
+              recipientId: to.userId,
+              accountId: row.account_id,
+              organisationName: row.organisation_name,
+              bankName: row.bank_name,
+              last4: row.bank_account_last4,
+              at,
+              holdEndsAt: row.applies_after,
+              cancelUrl: await issueSoloCancelLink(admin, row.account_id, to.userId),
+            });
+            sent += 1;
+          } catch (sendError) {
+            logFailure("company_bank_solo_reminder_email_failed", sendError);
+            if (!(sendError instanceof z.ZodError)) delivered = false;
+          }
+        }
+      } catch (readError) {
+        logFailure("company_bank_solo_reminder_failed", readError);
+        delivered = false;
+      }
+      if (!delivered) continue;
+      const { error: markError } = await admin.rpc("mark_solo_bank_reminder_sent", {
+        p_account_id: row.account_id,
+        p_hold_ends_at: row.applies_after,
+      });
+      if (markError) logFailure("company_bank_solo_reminder_mark_failed", markError);
+    }
+  } catch (error) {
+    logFailure("company_bank_solo_reminder_failed", error);
+  }
+  return sent;
+}
+
+/**
+ * FP.3 (security review H2): tells an owner or finance user who was removed or demoted, leaving
+ * the company with one approver or none, so they can raise the alarm if they didn't expect it.
+ * The database records every such change, whatever path made it; each is announced once, and a
+ * failed send is retried for 7 days. Returns emails sent.
+ */
+export async function sendApproverLeftNotices(organisationId: string | null): Promise<number> {
+  let sent = 0;
+  try {
+    const admin = createAdminSupabase();
+    const { data: due, error } = await admin.rpc("company_bank_approver_departures_due", {
+      p_organisation_id: organisationId as string,
+    });
+    if (error) throw new Error(`Could not read departures: ${error.code}`);
+    for (const row of due ?? []) {
+      let delivered = true;
+      try {
+        const { data: user } = await admin.auth.admin.getUserById(row.user_id);
+        const email = user.user?.email;
+        // No confirmed address (or the user is gone): nothing to send, nothing to retry.
+        if (email && user.user?.email_confirmed_at) {
+          await sendCompanyBankApproverLeftEmail({
+            to: email,
+            departureId: row.id,
+            organisationName: row.organisation_name,
+            removed: row.new_role === null,
+          });
+          sent += 1;
+        }
+      } catch (sendError) {
+        logFailure("company_bank_approver_left_email_failed", sendError);
+        if (!(sendError instanceof z.ZodError)) delivered = false;
+      }
+      if (!delivered) continue;
+      const { error: markError } = await admin.rpc("mark_company_bank_approver_departure_notified", {
+        p_id: row.id,
+      });
+      if (markError) logFailure("company_bank_approver_left_mark_failed", markError);
+    }
+  } catch (error) {
+    logFailure("company_bank_approver_left_failed", error);
+  }
+  return sent;
+}
+
+/**
  * Every company bank account email that is due, for one organisation or (null, cron routes
  * only) all of them. Safe to call any number of times.
  */
-export async function sendCompanyBankNotices(
-  organisationId: string | null,
-): Promise<{ requested: number; approved: number; applied: number }> {
+export async function sendCompanyBankNotices(organisationId: string | null): Promise<{
+  requested: number;
+  approved: number;
+  applied: number;
+  reminded: number;
+  approverLeft: number;
+}> {
   const requested = await sweep("requested", organisationId);
   const approved = await sweep("approved", organisationId);
   const applied = await sweep("applied", organisationId);
-  return { requested, approved, applied };
+  const reminded = await sendSoloReminders(organisationId);
+  const approverLeft = await sendApproverLeftNotices(organisationId);
+  return { requested, approved, applied, reminded, approverLeft };
 }
 
 /**
@@ -228,7 +337,7 @@ export async function sendCompanyBankNotices(
  */
 export async function runCompanyBankJob(): Promise<{
   applied: number;
-  notified: { requested: number; approved: number; applied: number };
+  notified: Awaited<ReturnType<typeof sendCompanyBankNotices>>;
 }> {
   let applied = 0;
   try {
