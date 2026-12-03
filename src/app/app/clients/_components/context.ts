@@ -1,3 +1,4 @@
+import type { Access } from "@/lib/access";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -17,6 +18,8 @@ export interface ClientsPageContext {
   supabase: SupabaseClient<Database>;
   organisationId: string;
   role: ManagerRole;
+  /** What the viewer may do: their packs (slice CR.3). Check this, never `role`. */
+  access: Access;
   /** Owner, admin or ops_manager. The actions check again. */
   canEdit: boolean;
   /** Also finance. */
@@ -41,7 +44,7 @@ export interface ClientsPageContext {
 export async function clientsPageContext(): Promise<ClientsPageContext> {
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
+  const { organisationId, role, access } = session.active;
   const supabase = await createServerSupabase();
   const { data: org } = await supabase
     .from("organisations")
@@ -54,9 +57,10 @@ export async function clientsPageContext(): Promise<ClientsPageContext> {
     businessType: isBusinessType(org?.business_type) ? org.business_type : "workforce",
     organisationId,
     role,
-    canEdit: canEditClients(role),
-    canEditContacts: canEditContacts(role),
-    canEditContracts: canEditContracts(role),
-    canEditClientTax: canEditClientTax(role),
+    access,
+    canEdit: canEditClients(access),
+    canEditContacts: canEditContacts(access),
+    canEditContracts: canEditContracts(access),
+    canEditClientTax: canEditClientTax(access),
   };
 }

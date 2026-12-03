@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
 
-import { hasOnlyPacks } from "@/lib/access";
+import { hasOnlyPacks, hasAnyPack, type Access } from "@/lib/access";
 import { BackLink } from "@/components/back-link";
 import { DataTable, type Column } from "@/components/data-table";
 import { NameCheckStatus, TestLookupBadge } from "@/components/name-check";
@@ -27,7 +27,7 @@ import {
   payVersionState,
 } from "@/lib/people";
 import type { SignInCredential } from "@/lib/pin-lockout";
-import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
+import { ROLE_LABELS, type ManagerRole, type Role } from "@/lib/roles";
 import { loadPayRateEarliestStart } from "@/server/payroll/run-data";
 import { sendAppliedBankChangeNotices } from "@/server/people/bank-change-notices";
 import {
@@ -76,7 +76,7 @@ export const metadata: Metadata = { title: "Employee" };
 /** Roles that see the worker's phone sign-in status (RLS narrows line managers to reportees). */
 const SIGN_IN_VIEWERS: readonly ManagerRole[] = SIGN_IN_UNLOCKERS;
 
-const has = (roles: readonly ManagerRole[], role: ManagerRole) => roles.includes(role);
+const has = (roles: readonly Role[], who: Access | Role) => hasAnyPack(who, roles);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

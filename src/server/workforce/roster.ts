@@ -4,7 +4,8 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { isoWeekday } from "@/lib/headcount";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import { toPublishResult, type PublishResult } from "@/lib/roster-publish";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 
@@ -27,8 +28,8 @@ export const ROSTER_EDITORS: readonly ManagerRole[] = [
   "ops_manager",
 ];
 
-export function canEditRoster(role: ManagerRole): boolean {
-  return ROSTER_EDITORS.includes(role);
+export function canEditRoster(who: Access | Role): boolean {
+  return hasAnyPack(who, ROSTER_EDITORS);
 }
 
 /**

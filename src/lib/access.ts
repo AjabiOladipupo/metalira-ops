@@ -70,9 +70,9 @@ export function packsForKind(kind: Role): readonly Role[] {
 }
 
 /**
- * The access of a member known by their kind alone. CR.1 builds every session's access this way
- * (the session does not select `packs` until CR.3, so production never asks for a column before
- * it exists).
+ * The access of a member: by their kind, or for a custom role (CR.3) by the role and the packs the
+ * database holds for it (`memberships.packs`). A custom kind without its role has no packs, so it
+ * passes no check (fail closed).
  */
 export function accessFromRole(
   kind: Role,
@@ -120,6 +120,11 @@ export function actsAsOwner(who: Access | Role): boolean {
 export function canSeeArea(who: Access | Role, area: AppArea): boolean {
   // CR.4 reads the custom role's areas here.
   return toAccess(who).customRole === null || APP_AREAS.includes(area);
+}
+
+/** A company's own role (CR.3): what it may do comes only from its packs. */
+export function isCustomRole(who: Access | Role): boolean {
+  return toAccess(who).kind === "custom";
 }
 
 /** The member's role as it reads on screen. */

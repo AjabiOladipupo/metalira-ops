@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -134,17 +135,17 @@ async function InvoicePage({
   const query = await searchParams;
   if (!UUID.test(invoiceId)) notFound();
   const session = await getPageSession();
-  if (!session?.active || !(INVOICE_READERS as readonly string[]).includes(session.active.role)) {
+  if (!session?.active || !hasAnyPack(session.active.access, INVOICE_READERS)) {
     redirect(NO_ACCESS_PATH);
   }
-  const { organisationId, role } = session.active;
+  const { organisationId, access } = session.active;
   const supabase = await createServerSupabase();
   const today = await organisationToday(supabase, organisationId);
   const invoice = await loadInvoice(supabase, organisationId, invoiceId, today);
   if (!invoice) notFound();
-  const canDraft = (INVOICE_DRAFTERS as readonly string[]).includes(role);
-  const canPost = (INVOICE_POSTERS as readonly string[]).includes(role);
-  const canDownload = (INVOICE_PDF_READERS as readonly string[]).includes(role);
+  const canDraft = hasAnyPack(access, INVOICE_DRAFTERS);
+  const canPost = hasAnyPack(access, INVOICE_POSTERS);
+  const canDownload = hasAnyPack(access, INVOICE_PDF_READERS);
   const isDraft = invoice.lifecycle === "draft";
   const isPosted = invoice.lifecycle === "posted";
 
@@ -161,8 +162,8 @@ async function InvoicePage({
   let reminders: InvoiceReminder[] = [];
   let invoicePaused: { paused: boolean; reason: string | null } = { paused: false, reason: null };
   let clientPaused = false;
-  const readsPauses = (AGEING_READERS as readonly string[]).includes(role);
-  const canPause = (REMINDER_PAUSERS as readonly string[]).includes(role);
+  const readsPauses = hasAnyPack(access, AGEING_READERS);
+  const canPause = hasAnyPack(access, REMINDER_PAUSERS);
   if (isPosted) {
     try {
       const [list, pauses] = await Promise.all([
@@ -182,7 +183,7 @@ async function InvoicePage({
 
   // Slice 6.6: the receipts that paid it (owner, admin and Finance read receipts).
   let receipts: ReceiptView[] = [];
-  if (isPosted && (RECEIPT_READERS as readonly string[]).includes(role)) {
+  if (isPosted && hasAnyPack(access, RECEIPT_READERS)) {
     try {
       receipts = await loadReceiptsForInvoice(supabase, organisationId, invoice.id);
     } catch {
@@ -542,7 +543,7 @@ async function InvoicePage({
                 {payTo
                   ? `${payTo.name} ••••${payTo.last4}`
                   : (isDraft ? check?.bankKnown : invoice.lifecycle === "posted") &&
-                      !["owner", "super_admin", "admin", "finance"].includes(role)
+                      !hasAnyPack(access, ["owner", "super_admin", "admin", "finance"])
                     ? "Your company's account (shown to owners, admins and Finance)"
                     : "No bank account in force"}
               </div>
@@ -662,7 +663,7 @@ async function InvoicePage({
                 </>
               ) : null}
               {invoice.balance.creditedKobo !== 0n &&
-              ["owner", "super_admin", "admin", "finance"].includes(role) ? (
+              hasAnyPack(access, ["owner", "super_admin", "admin", "finance"]) ? (
                 <>
                   <dt>Credit notes</dt>
                   <dd className="m-0 text-right tabular-nums" data-testid="invoice-credited">
@@ -671,7 +672,7 @@ async function InvoicePage({
                 </>
               ) : null}
               {invoice.balance.releasedKobo !== 0n &&
-              ["owner", "super_admin", "admin", "finance"].includes(role) ? (
+              hasAnyPack(access, ["owner", "super_admin", "admin", "finance"]) ? (
                 <>
                   <dt>Of which already paid (to credit or WHT kept)</dt>
                   <dd className="m-0 text-right tabular-nums">
@@ -697,7 +698,7 @@ async function InvoicePage({
                 Paid in full without WHT. The client is set to deduct it: check their tax settings.
               </p>
             ) : null}
-            {["owner", "super_admin", "admin", "finance"].includes(role) ? (
+            {hasAnyPack(access, ["owner", "super_admin", "admin", "finance"]) ? (
               <Link
                 href="/app/collections?tab=matched"
                 className="text-[13px] font-semibold text-signal"
@@ -794,7 +795,7 @@ async function InvoicePage({
           supabase={supabase}
           organisationId={organisationId}
           invoiceId={invoice.id}
-          role={role}
+          access={access}
           today={today}
           hasContact={Boolean(sending?.recipients)}
         />
@@ -871,7 +872,7 @@ async function InvoicePage({
           </h2>
           <ReceiptList
             receipts={receipts}
-            canAct={(RECEIPT_EDITORS as readonly string[]).includes(role)}
+            canAct={hasAnyPack(access, RECEIPT_EDITORS)}
             showAmount
           />
         </section>

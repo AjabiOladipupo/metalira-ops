@@ -1,3 +1,4 @@
+import { accessFromRole, type Access } from "@/lib/access";
 import { canAccessHref } from "@/lib/nav";
 import { NO_ACCESS_PATH, SIGN_IN_PATH, WORKER_HOME_PATH, safeNextPath } from "@/lib/auth/routes";
 import { isManagerRole, type ManagerRole, type Role } from "@/lib/roles";
@@ -21,17 +22,37 @@ export const ACTIVE_ORG_COOKIE_OPTIONS = {
 export interface Membership {
   organisationId: string;
   organisationName: string;
+  /** The member's kind (`memberships.role`). Permission checks read `access`, never this. */
   role: Role;
+  /**
+   * What they may do: their packs and, for a custom role, the role (slice CR.3). Left out (tests),
+   * it is the access the kind gives.
+   */
+  access?: Access;
 }
 
 export interface ManagerMembership extends Membership {
   role: ManagerRole;
+  access: Access;
 }
 
-/** Memberships that open the manager app, sorted by organisation name. */
+/** The member's access: as read from the database, or what their kind gives. */
+export function membershipAccess(m: Membership): Access {
+  return m.access ?? accessFromRole(m.role);
+}
+
+/**
+ * Memberships that open the manager app, sorted by organisation name. A custom role opens it
+ * when it holds at least one pack (CR.3).
+ */
 export function managerMemberships(memberships: readonly Membership[]): ManagerMembership[] {
   return memberships
-    .filter((m): m is ManagerMembership => isManagerRole(m.role))
+    .filter((m) => isManagerRole(m.role) && membershipAccess(m).packs.size > 0)
+    .map((m): ManagerMembership => ({
+      ...m,
+      role: m.role as ManagerRole,
+      access: membershipAccess(m),
+    }))
     .sort(
       (a, b) =>
         a.organisationName.localeCompare(b.organisationName, "en", { sensitivity: "base" }) ||
@@ -77,6 +98,6 @@ export function appAccess(
     const isWorker = memberships.some((m) => m.role === "worker");
     return { type: "redirect", to: isWorker ? WORKER_HOME_PATH : NO_ACCESS_PATH };
   }
-  if (!canAccessHref(active.role, href)) return { type: "redirect", to: NO_ACCESS_PATH };
+  if (!canAccessHref(active.access, href)) return { type: "redirect", to: NO_ACCESS_PATH };
   return { type: "allow", active };
 }

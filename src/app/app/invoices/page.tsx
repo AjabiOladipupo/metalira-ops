@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -52,10 +53,10 @@ async function InvoicesPage({
 }) {
   const query = await searchParams;
   const session = await getPageSession();
-  if (!session?.active || !(INVOICE_READERS as readonly string[]).includes(session.active.role)) {
+  if (!session?.active || !hasAnyPack(session.active.access, INVOICE_READERS)) {
     redirect(NO_ACCESS_PATH);
   }
-  const { organisationId, role } = session.active;
+  const { organisationId, access } = session.active;
   const supabase = await createServerSupabase();
   const today = await organisationToday(supabase, organisationId);
   const rawFilter = one(query.filter);
@@ -64,7 +65,7 @@ async function InvoicesPage({
     : "all";
   const rows = await listInvoices(supabase, organisationId, { filter, today });
   // Credit notes (slice 6.7): owner, admin and Finance read them.
-  const creditNotes = ["owner", "super_admin", "admin", "finance"].includes(role)
+  const creditNotes = hasAnyPack(access, ["owner", "super_admin", "admin", "finance"])
     ? await listCreditNotes(supabase, organisationId, { limit: 20 })
     : [];
   const drafted = Number(one(query.drafted));

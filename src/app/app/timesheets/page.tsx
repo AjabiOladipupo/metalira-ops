@@ -35,13 +35,13 @@ async function TimesheetsPage({
   const period = raw && ISO_DATE.test(raw) ? raw : undefined;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
+  const { organisationId, access } = session.active;
   const supabase = await createServerSupabase();
   // Slice U.5: finance opens timesheets only as someone's line manager, and then sees their
   // reportees' days only (public.timesheet_review_days).
   const reader =
-    TIMESHEET_READERS.includes(role) ||
-    (hasAnyPack(role, ["finance"]) && (await loadTeamMembers(supabase, organisationId)).length > 0);
+    hasAnyPack(access, TIMESHEET_READERS) ||
+    (hasAnyPack(access, ["finance"]) && (await loadTeamMembers(supabase, organisationId)).length > 0);
   if (!reader) redirect(NO_ACCESS_PATH);
   const [review, settings] = await Promise.all([
     loadTimesheetReview(supabase, organisationId, period),
@@ -51,9 +51,9 @@ async function TimesheetsPage({
     <TimesheetBoard
       review={review}
       periods={recentPeriods(review.today, settings.payCycleStartDay)}
-      canCorrect={TIMESHEET_CORRECTORS.includes(role)}
-      canReopen={TIMESHEET_REOPENERS.includes(role)}
-      canSeeSelfie={SELFIE_READERS.includes(role)}
+      canCorrect={hasAnyPack(access, TIMESHEET_CORRECTORS)}
+      canReopen={hasAnyPack(access, TIMESHEET_REOPENERS)}
+      canSeeSelfie={hasAnyPack(access, SELFIE_READERS)}
     />
   );
 }

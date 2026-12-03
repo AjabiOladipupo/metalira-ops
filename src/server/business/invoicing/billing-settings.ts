@@ -4,7 +4,8 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { CONTRACT_VAT_TREATMENTS, MAX_VAT_RATE_BPS } from "@/lib/billing/vat";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 
 import { toVatVersionPreview, type VatVersionPreview } from "./billing-settings-data";
@@ -40,11 +41,11 @@ export const CONTRACT_VAT_WRITERS = [
   "finance",
 ] as const satisfies readonly ManagerRole[];
 
-const has = (roles: readonly ManagerRole[], role: ManagerRole) => roles.includes(role);
+const has = (roles: readonly Role[], who: Access | Role) => hasAnyPack(who, roles);
 
-export const canEditBillingSettings = (role: ManagerRole) => has(BILLING_SETTINGS_WRITERS, role);
-export const canConfirmAccountant = (role: ManagerRole) => has(ACCOUNTANT_CONFIRMERS, role);
-export const canSetContractVat = (role: ManagerRole) => has(CONTRACT_VAT_WRITERS, role);
+export const canEditBillingSettings = (who: Access | Role) => has(BILLING_SETTINGS_WRITERS, who);
+export const canConfirmAccountant = (who: Access | Role) => has(ACCOUNTANT_CONFIRMERS, who);
+export const canSetContractVat = (who: Access | Role) => has(CONTRACT_VAT_WRITERS, who);
 
 /** Database refusals in plain English. */
 export function fromBillingDbError(error: PostgrestError): never {

@@ -4,7 +4,8 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { parseRequirementInput, type PostVersion } from "@/lib/live-changes";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
@@ -29,8 +30,8 @@ export const OFFICE_POST_EDITORS: readonly ManagerRole[] = [
   "hr",
 ];
 
-export function canEditOfficePosts(role: ManagerRole): boolean {
-  return OFFICE_POST_EDITORS.includes(role);
+export function canEditOfficePosts(who: Access | Role): boolean {
+  return hasAnyPack(who, OFFICE_POST_EDITORS);
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

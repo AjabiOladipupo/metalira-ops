@@ -4,7 +4,8 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { ruleSetVersionSchema } from "@/lib/payroll/rule-set-form";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { Json } from "@/types/db";
 
@@ -38,12 +39,12 @@ export const PAYROLL_RULES_CONFIRMERS = [
   "super_admin",
 ] as const satisfies readonly ManagerRole[];
 
-export function canEditPayrollRules(role: ManagerRole): boolean {
-  return (PAYROLL_RULES_WRITERS as readonly ManagerRole[]).includes(role);
+export function canEditPayrollRules(who: Access | Role): boolean {
+  return hasAnyPack(who, PAYROLL_RULES_WRITERS);
 }
 
-export function canConfirmPayrollRules(role: ManagerRole): boolean {
-  return (PAYROLL_RULES_CONFIRMERS as readonly ManagerRole[]).includes(role);
+export function canConfirmPayrollRules(who: Access | Role): boolean {
+  return hasAnyPack(who, PAYROLL_RULES_CONFIRMERS);
 }
 
 /** Database refusals in plain English. */

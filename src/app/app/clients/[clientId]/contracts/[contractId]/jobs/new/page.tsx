@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
@@ -28,7 +29,7 @@ async function RecordJobPage({
   if (!contract) notFound();
   const back = `/app/clients/${clientId}/contracts/${contract.id}?tab=jobs`;
   if (
-    !(JOB_RECORDERS as readonly string[]).includes(ctx.role) ||
+    !hasAnyPack(ctx.access, JOB_RECORDERS) ||
     contract.type !== "per_job" ||
     contract.status === "draft" ||
     contract.goLiveDate === null

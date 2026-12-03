@@ -1,4 +1,5 @@
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 
 /**
  * Who sees and changes pay (owner decision, 23 Nov 2026; migration 20261122110000_pay_inputs).
@@ -18,12 +19,12 @@ export const PEOPLE_IMPORTERS = PAY_EDITORS;
 /** Who reads payroll inputs and runs (docs/PHASE_5.md "Roles and access"). */
 export const PAYROLL_READERS = PAY_READERS;
 
-export function canReadPay(role: ManagerRole): boolean {
-  return (PAY_READERS as readonly ManagerRole[]).includes(role);
+export function canReadPay(who: Access | Role): boolean {
+  return hasAnyPack(who, PAY_READERS);
 }
 
-export function canEditPay(role: ManagerRole): boolean {
-  return (PAY_EDITORS as readonly ManagerRole[]).includes(role);
+export function canEditPay(who: Access | Role): boolean {
+  return hasAnyPack(who, PAY_EDITORS);
 }
 
 /**

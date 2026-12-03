@@ -28,7 +28,7 @@ const HREF = "/app/settings/team";
 /** Managers, pending invites, owner changes and the invite form. Owners and admins. */
 async function TeamSettings() {
   const session = await requireAppAccess(HREF);
-  const { organisationId, role } = session.active;
+  const { organisationId, role, access } = session.active;
   const supabase = await createServerSupabase();
   const [team, pendingOwners] = await Promise.all([
     loadTeam(supabase, organisationId),

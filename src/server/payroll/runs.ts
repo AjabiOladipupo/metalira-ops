@@ -10,7 +10,8 @@ import { PAYROLL_CONFIRMATION_MESSAGE, PAYROLL_READERS } from "@/lib/pay-access"
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
 import type { RunAdjustment, RunTotals } from "@/lib/payroll/run";
 import { OFF_CYCLE_REASONS, runTitle, type OffCycleReason } from "@/lib/payroll/run-format";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
@@ -44,12 +45,12 @@ export const PAYROLL_APPROVERS = [
   "finance",
 ] as const satisfies readonly ManagerRole[];
 
-export function canPreparePayroll(role: ManagerRole): boolean {
-  return (PAYROLL_PREPARERS as readonly ManagerRole[]).includes(role);
+export function canPreparePayroll(who: Access | Role): boolean {
+  return hasAnyPack(who, PAYROLL_PREPARERS);
 }
 
-export function canDecidePayroll(role: ManagerRole): boolean {
-  return (PAYROLL_APPROVERS as readonly ManagerRole[]).includes(role);
+export function canDecidePayroll(who: Access | Role): boolean {
+  return hasAnyPack(who, PAYROLL_APPROVERS);
 }
 
 const reload = "Reload the page and try again";

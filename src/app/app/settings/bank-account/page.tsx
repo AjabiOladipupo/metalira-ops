@@ -264,7 +264,7 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
     searchParams,
   ]);
   if (!session?.active || !company) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
+  const { organisationId, role, access } = session.active;
   const supabase = await createServerSupabase();
 
   // Accounts whose hold has ended take effect before anything is shown (pg_cron does this too).
@@ -282,7 +282,7 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
   const open = detail.open;
   // FP.3: the owner's own pending request may be confirmed alone when they are the only approver.
   const solo =
-    open?.status === "pending" && open.requestedBy === viewer.userId && isOwner(role)
+    open?.status === "pending" && open.requestedBy === viewer.userId && isOwner(access)
       ? await (async () => {
           const status = await loadSoloStatus(supabase, organisationId);
           const unpaidCount =

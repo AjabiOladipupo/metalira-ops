@@ -7,6 +7,7 @@ import { lagosToday } from "@/lib/dates";
 import { askLiraSchema, LIRA_COPY, type AskLiraResult } from "@/lib/lira";
 import { isBusinessType } from "@/lib/modules";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
+import { isCustomRole } from "@/lib/access";
 import { isManagerRole, MANAGER_ROLES } from "@/lib/roles";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 
@@ -69,7 +70,8 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
     run: async (ctx): Promise<AskLiraResult> => {
       const config = deps.config();
       if (!config) return { ok: false, code: "not_connected", message: LIRA_COPY.notConnected };
-      if (!isManagerRole(ctx.role)) {
+      // Lira for custom roles comes with CR.5 (docs/ROLES.md): refused until then.
+      if (!isManagerRole(ctx.role) || isCustomRole(ctx.role)) {
         return { ok: false, code: "forbidden", message: "Only managers can ask Lira." };
       }
 

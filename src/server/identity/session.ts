@@ -8,6 +8,7 @@ import { cache } from "react";
 
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { accessFromRole } from "@/lib/access";
 import { isRole } from "@/lib/roles";
 import type { Database } from "@/types/db";
 
@@ -46,28 +47,54 @@ function supabaseConfigured(): boolean {
   }
 }
 
-/** The signed-in user's memberships, read under RLS and filtered to their own rows. */
+/**
+ * The signed-in user's memberships, read under RLS and filtered to their own rows, with what each
+ * lets them do: their packs and, for a custom role, the role's id and name (slice CR.3).
+ */
 export async function loadMemberships(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<Membership[]> {
   const { data, error } = await supabase
     .from("memberships")
-    .select("organisation_id, role, organisations ( name )")
+    .select("organisation_id, role, packs, custom_role_id, organisations ( name )")
     .eq("user_id", userId);
   if (error) throw new Error(`Could not load memberships: ${error.message}`);
 
-  return (data ?? []).flatMap((row) =>
-    isRole(row.role) && row.organisations
-      ? [
-          {
-            organisationId: row.organisation_id,
-            organisationName: row.organisations.name,
-            role: row.role,
-          },
-        ]
-      : [],
-  );
+  // Custom role names, read under RLS (the company's managers read its roles).
+  const customIds = [
+    ...new Set((data ?? []).flatMap((row) => (row.custom_role_id ? [row.custom_role_id] : []))),
+  ];
+  const names = new Map<string, string>();
+  if (customIds.length > 0) {
+    const roles = await supabase.from("custom_roles").select("id, name").in("id", customIds);
+    if (roles.error) throw new Error(`Could not load roles: ${roles.error.message}`);
+    for (const r of roles.data ?? []) names.set(r.id, r.name);
+  }
+
+  return (data ?? []).flatMap((row) => {
+    if (!isRole(row.role) || !row.organisations) return [];
+    const packs = (row.packs ?? []).filter(isRole);
+    const customName = row.custom_role_id ? names.get(row.custom_role_id) : undefined;
+    const access =
+      row.role === "custom"
+        ? accessFromRole(
+            "custom",
+            row.custom_role_id && customName
+              ? { role: { id: row.custom_role_id, name: customName }, packs }
+              : undefined,
+          )
+        : // A built-in kind's packs are fixed (the database's memberships_packs gives the same).
+          accessFromRole(row.role);
+    return [
+      {
+        organisationId: row.organisation_id,
+        organisationName: row.organisations.name,
+        role: row.role,
+        access,
+      },
+    ];
+  });
 }
 
 /**

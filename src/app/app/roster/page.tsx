@@ -58,7 +58,7 @@ async function RosterPage({
   const query = await searchParams;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
+  const { organisationId, access } = session.active;
   const supabase = await createServerSupabase();
   const settings = await loadRosterSettings(supabase, organisationId);
   const today = todayIn(settings.timeZone);
@@ -67,7 +67,7 @@ async function RosterPage({
 
   if (sites.length === 0) {
     // Slice HO.2: HR and line managers roster offices only.
-    const officeOnly = !canEditRoster(role);
+    const officeOnly = !canEditRoster(access);
     return (
       <div className="flex flex-col gap-5">
         <PageHeader title="Roster" description="Who works which post, day by day." />
@@ -75,14 +75,14 @@ async function RosterPage({
           illustration={<Illustration name="roster-empty" size="empty" decorative />}
           message={
             officeOnly
-              ? canEditOfficePosts(role)
+              ? canEditOfficePosts(access)
                 ? "No office rosters yet. Add a post at an office, such as Front desk, and it shows here, ready to fill."
                 : "No office rosters for your team yet. HR adds the posts at your team's office."
               : "No posts to roster yet. Activate a contract and its posts show here, ready to fill."
           }
           action={
             officeOnly ? (
-              canEditOfficePosts(role) ? (
+              canEditOfficePosts(access) ? (
                 <Button asChild variant="outline">
                   <Link href="/app/settings/offices">Open offices</Link>
                 </Button>

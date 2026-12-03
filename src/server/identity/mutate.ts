@@ -170,7 +170,8 @@ export async function mutate<S extends z.ZodType, R>(
       userId: session.user.id,
       organisationId: session.active.organisationId,
       role: session.active.role,
-      access: accessFromRole(session.active.role),
+      // Slice CR.3: the packs read with the session (a custom role's come from its row).
+      access: session.active.access,
     },
     spec,
     input,

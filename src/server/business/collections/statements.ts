@@ -26,7 +26,8 @@ import {
   type ParsedStatement,
 } from "@/lib/billing/statement-parse";
 import { formatNaira } from "@/lib/money";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database, Json } from "@/types/db";
@@ -80,8 +81,8 @@ export const STATEMENT_SUMMARY_READERS = [
   "finance",
 ] as const satisfies readonly ManagerRole[];
 
-export function canImportStatements(role: ManagerRole): boolean {
-  return (STATEMENT_EDITORS as readonly ManagerRole[]).includes(role);
+export function canImportStatements(who: Access | Role): boolean {
+  return hasAnyPack(who, STATEMENT_EDITORS);
 }
 
 const reload = "Reload the page and try again";

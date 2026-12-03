@@ -3,7 +3,8 @@ import "server-only";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { BANK_APPROVAL_CONFIRMATION_MESSAGE } from "@/lib/pay-access";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import { PiiDecryptError, decryptPii, last4, sealPii, type PiiContext } from "@/server/crypto/pii";
 import {
   loadWorkerNames,
@@ -81,12 +82,12 @@ export function bankAccountContext(organisationId: string, workerId: string): Pi
   return { organisationId, table: "workers", column: "bank_account_enc", rowId: workerId };
 }
 
-export function isBankChangeApprover(role: ManagerRole): boolean {
-  return (BANK_CHANGE_APPROVERS as readonly ManagerRole[]).includes(role);
+export function isBankChangeApprover(who: Access | Role): boolean {
+  return hasAnyPack(who, BANK_CHANGE_APPROVERS);
 }
 
-export function canViewBankChanges(role: ManagerRole): boolean {
-  return (BANK_CHANGE_VIEWERS as readonly ManagerRole[]).includes(role);
+export function canViewBankChanges(who: Access | Role): boolean {
+  return hasAnyPack(who, BANK_CHANGE_VIEWERS);
 }
 
 /** Field errors for the database's own refusals; anything else is rethrown as a failure. */

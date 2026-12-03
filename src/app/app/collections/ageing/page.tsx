@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -38,7 +39,7 @@ const invoices = (n: number) => `${n} ${n === 1 ? "invoice" : "invoices"}`;
  */
 async function AgeingPage() {
   const session = await getPageSession();
-  if (!session?.active || !(AGEING_READERS as readonly string[]).includes(session.active.role)) {
+  if (!session?.active || !hasAnyPack(session.active.access, AGEING_READERS)) {
     redirect(NO_ACCESS_PATH);
   }
   const { organisationId } = session.active;

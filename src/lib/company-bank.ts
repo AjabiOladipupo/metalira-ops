@@ -1,4 +1,4 @@
-import { isOwner } from "@/lib/access";
+import { hasAnyPack, isOwner, type Access } from "@/lib/access";
 import { formatDateTime } from "@/lib/dates";
 import { last4, maskAccount } from "@/lib/mask";
 import type { ManagerRole, Role } from "@/lib/roles";
@@ -39,16 +39,16 @@ export const COMPANY_BANK_HOLD_HOURS = 72;
 
 const HOUR = 3_600_000;
 
-const includes = (list: readonly Role[], role: Role) => list.includes(role);
+const includes = (list: readonly Role[], who: Access | Role) => hasAnyPack(who, list);
 
-export function canRequestCompanyBank(role: Role): boolean {
-  return includes(COMPANY_BANK_REQUESTERS, role);
+export function canRequestCompanyBank(who: Access | Role): boolean {
+  return includes(COMPANY_BANK_REQUESTERS, who);
 }
-export function canApproveCompanyBank(role: Role): boolean {
-  return includes(COMPANY_BANK_APPROVERS, role);
+export function canApproveCompanyBank(who: Access | Role): boolean {
+  return includes(COMPANY_BANK_APPROVERS, who);
 }
-export function canRevealCompanyBank(role: Role): boolean {
-  return includes(COMPANY_BANK_REVEALERS, role);
+export function canRevealCompanyBank(who: Access | Role): boolean {
+  return includes(COMPANY_BANK_REVEALERS, who);
 }
 
 /** "GTBank ••••4410 · ADEBAYO FACILITY SERVICES LTD": how an account is named everywhere. */

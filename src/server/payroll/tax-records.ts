@@ -16,7 +16,8 @@ import {
   receiptExtensionOf,
   type ReceiptExt,
 } from "@/lib/payroll/receipts";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { decryptPii, encryptPiiForDb } from "@/server/crypto/pii";
@@ -56,8 +57,8 @@ export const TAX_RECORD_READERS = [
   "finance",
 ] as const satisfies readonly ManagerRole[];
 
-export function canWriteTaxRecords(role: ManagerRole): boolean {
-  return (TAX_RECORD_WRITERS as readonly ManagerRole[]).includes(role);
+export function canWriteTaxRecords(who: Access | Role): boolean {
+  return hasAnyPack(who, TAX_RECORD_WRITERS);
 }
 
 export const RELIEF_KINDS = ["rent", "nhis", "life_assurance"] as const;

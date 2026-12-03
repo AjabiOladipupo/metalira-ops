@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/empty-state";
@@ -66,8 +67,8 @@ export async function ClientInvoicesTab({
     today: ctx.today,
     clientId,
   });
-  const readsCredit = (CREDIT_READERS as readonly string[]).includes(ctx.role);
-  const canApply = (PAYMENT_EDITORS as readonly string[]).includes(ctx.role);
+  const readsCredit = hasAnyPack(ctx.access, CREDIT_READERS);
+  const canApply = hasAnyPack(ctx.access, PAYMENT_EDITORS);
   const credit = readsCredit
     ? ((await loadClientCredit(ctx.supabase, ctx.organisationId, clientId)).get(clientId) ?? 0n)
     : 0n;
@@ -94,8 +95,8 @@ export async function ClientInvoicesTab({
   const noWht = balances.filter((b) => b.settlement.paidWithoutWht);
   // Ageing (slice 6.8): an ops manager reads it here too; pauses are owner, admin and Finance.
   const ageing = ageingFromBalances(balances, ctx.today);
-  const readsPauses = (AGEING_READERS as readonly string[]).includes(ctx.role);
-  const canPause = (REMINDER_PAUSERS as readonly string[]).includes(ctx.role);
+  const readsPauses = hasAnyPack(ctx.access, AGEING_READERS);
+  const canPause = hasAnyPack(ctx.access, REMINDER_PAUSERS);
   const pauses = await loadReminderPauses(ctx.supabase, ctx.organisationId, {
     clientId,
     readable: readsPauses,

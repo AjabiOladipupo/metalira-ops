@@ -1,8 +1,7 @@
-import { hasAnyPack } from "@/lib/access";
+import { hasAnyPack, type Access } from "@/lib/access";
 import { lineLeft } from "@/lib/billing/credit-notes";
 import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
-import { isRole } from "@/lib/roles";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   listCreditNotes,
@@ -25,19 +24,19 @@ export async function CreditNotesSection({
   supabase,
   organisationId,
   invoiceId,
-  role,
+  access,
   today,
   hasContact,
 }: {
   supabase: SupabaseClient<Database>;
   organisationId: string;
   invoiceId: string;
-  role: string;
+  access: Access;
   today: string;
   hasContact: boolean;
 }) {
-  if (!["owner", "super_admin", "admin", "finance"].includes(role)) return null;
-  const canCredit = isRole(role) && hasAnyPack(role, ["owner", "super_admin", "finance"]);
+  if (!hasAnyPack(access, ["owner", "super_admin", "admin", "finance"])) return null;
+  const canCredit = hasAnyPack(access, ["owner", "super_admin", "finance"]);
   const [notes, creditable] = await Promise.all([
     listCreditNotes(supabase, organisationId, { invoiceId }),
     canCredit ? loadCreditableInvoice(supabase, organisationId, invoiceId, today) : null,

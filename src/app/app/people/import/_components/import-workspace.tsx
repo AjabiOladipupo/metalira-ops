@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { isOwner } from "@/lib/access";
+import { isOwner, hasAnyPack } from "@/lib/access";
 import { DataTable, type Column } from "@/components/data-table";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
@@ -31,10 +31,10 @@ export async function ImportWorkspace({
   batchId: string | undefined;
 }) {
   const session = await getPageSession();
-  const role = session?.active?.role;
+  const access = session?.active?.access;
   // The file carries pay, so only the owner and HR import (owner decision, 23 Nov 2026). An admin
   // on the Setup board's Employees step can still finish setup.
-  if (!role || !(PEOPLE_IMPORTERS as readonly string[]).includes(role)) {
+  if (!access || !hasAnyPack(access, PEOPLE_IMPORTERS)) {
     return (
       <p role="status" className="m-0 rounded-xl border border-line p-5 text-sm text-fg-muted">
         Only the owner or HR can import employees, because the file carries pay. Ask them to import

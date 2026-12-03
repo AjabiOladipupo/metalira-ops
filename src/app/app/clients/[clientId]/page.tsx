@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -483,7 +484,7 @@ async function ClientPage({
       ) : null}
       {tab === "contacts" ? <Contacts client={client} canEdit={ctx.canEditContacts} /> : null}
       {tab === "invoices" ? (
-        (CLIENT_INVOICE_READERS as readonly string[]).includes(ctx.role) ? (
+        hasAnyPack(ctx.access, CLIENT_INVOICE_READERS) ? (
           <OrTooManyRows
             render={() =>
               ClientInvoicesTab({ ctx, clientId: client.id, deductsWht: client.deductsWht })

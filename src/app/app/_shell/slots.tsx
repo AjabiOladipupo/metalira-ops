@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { hasAnyPack } from "@/lib/access";
+import { hasAnyPack, roleLabel } from "@/lib/access";
 import { PlanCard } from "@/components/shell/app-sidebar";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
@@ -11,7 +11,6 @@ import { planName } from "@/lib/company";
 import { liraButtonStatus } from "@/lib/lira";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { moduleForHref, navForRole } from "@/lib/nav";
-import { ROLE_LABELS } from "@/lib/roles";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
@@ -30,7 +29,7 @@ async function RoleNavInner() {
   const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
   if (!session?.active) return null;
   // The company's module switches (slice 3.0) hide the parts it has turned off.
-  return <NavLinks groups={navForRole(session.active.role, company?.modules)} />;
+  return <NavLinks groups={navForRole(session.active.access, company?.modules)} />;
 }
 
 export function RoleNav() {
@@ -51,7 +50,7 @@ async function OrgSwitcherInner() {
       options={session.managerMemberships.map((m) => ({
         id: m.organisationId,
         name: m.organisationName,
-        roleLabel: ROLE_LABELS[m.role],
+        roleLabel: roleLabel(m.access),
       }))}
       activeId={session.active.organisationId}
       switchAction={switchOrganisation}
@@ -88,7 +87,7 @@ async function UserMenuInner() {
     <UserMenu
       name={session.user.fullName}
       email={session.user.email}
-      roleLabel={session.active ? ROLE_LABELS[session.active.role] : null}
+      roleLabel={session.active ? roleLabel(session.active.access) : null}
       signOutAction={signOut}
     />
   );
@@ -116,10 +115,10 @@ async function LiraSlotInner() {
     connected: liraConnected() || testModel,
   });
   // Slice L2.5: an owner or HR, with People on, can attach an employee file.
-  const role = session?.active?.role;
+  const access = session?.active?.access;
   const canImport =
-    role !== undefined &&
-    (PEOPLE_IMPORTERS as readonly string[]).includes(role) &&
+    access !== undefined &&
+    hasAnyPack(access, PEOPLE_IMPORTERS) &&
     (company?.modules.people ?? false);
   return status ? <LiraPanel status={status} canImport={canImport} /> : null;
 }
@@ -158,11 +157,10 @@ async function RouteGateInner({ href, children }: { href: string; children: Reac
   if (part) {
     const company = await getActiveCompany();
     if (company && !company.modules[part]) {
-      const role = session.active.role;
       return (
         <SwitchedOffPage
           module={part}
-          canManage={hasAnyPack(role, ["owner", "super_admin", "admin"])}
+          canManage={hasAnyPack(session.active.access, ["owner", "super_admin", "admin"])}
         />
       );
     }

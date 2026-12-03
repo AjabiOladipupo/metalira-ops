@@ -69,11 +69,11 @@ async function BillingSettingsPage({
 }) {
   const [session, query] = await Promise.all([getPageSession(), searchParams]);
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
+  const { organisationId, access } = session.active;
   const supabase = await createServerSupabase();
   const s = await loadBillingSettings(supabase, organisationId);
-  const canEdit = canEditBillingSettings(role);
-  const canConfirm = canConfirmAccountant(role);
+  const canEdit = canEditBillingSettings(access);
+  const canConfirm = canConfirmAccountant(access);
   const added = first(query.added);
   const v = s.vat.inForce;
   const registeredToday = isVatRegisteredOn(s.registration, s.today);
@@ -128,7 +128,7 @@ async function BillingSettingsPage({
               : s.registration.registered && s.registration.registeredFrom
                 ? `VAT registered from ${formatDate(s.registration.registeredFrom)}. Invoices issued before then show no VAT line.`
                 : `Not VAT registered. Invoices show no VAT line and say: "${SMALL_BUSINESS_FOOTER}"`}{" "}
-            {hasAnyPack(role, ["owner", "super_admin", "admin"]) ? (
+            {hasAnyPack(access, ["owner", "super_admin", "admin"]) ? (
               <Link href="/app/settings/company" className="text-signal">
                 Change in company settings
               </Link>
@@ -224,7 +224,7 @@ async function BillingSettingsPage({
         <p className="m-0 text-[13px] text-fg-muted">
           {s.numbering[0]?.started
             ? "Invoice numbers have started, so the first number is kept as it is."
-            : hasAnyPack(role, ["owner", "super_admin", "admin"])
+            : hasAnyPack(access, ["owner", "super_admin", "admin"])
               ? "Set where invoice numbers start in company settings, until the first invoice is posted."
               : "Where invoice numbers start is set in company settings, until the first invoice is posted."}
         </p>
