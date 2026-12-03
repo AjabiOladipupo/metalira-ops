@@ -135,7 +135,7 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   record and allocate statement payments, payroll adjustments, recalculate and publish payslips; no emailing
   client documents. Workers added and edited with ordinary fields only. Order: L2.R, head office rosters,
   supervisors (worker app), then HR, ops manager, Finance, owner and admin. Planned: custom roles as role
-  packs and a super admin (details pending the owner).
+  packs and a super admin (decisions in `docs/ROLES.md`).
 - **Timesheet fill-and-approve (owner, 3 Dec 2026)**, in full in `docs/LIRA.md` "Timesheet fill-and-approve":
   - Incomplete days: pending days on a rostered shift with a punch missing, or short of the shift, are
     filled to the rostered hours. No-shows are never filled. Each fill is a correction with the reason
@@ -207,7 +207,7 @@ merge `origin/main`, then carry on from the notes below.
 | L2.8: Lira discard-draft card, no-show nudge, payment reminder text (decisions 21, 34, 38) | `slice/lira-2-8` | merged | Merged (PR #131; migration `20261204150000`). Defaults pending the owner are in `docs/LIRA.md` "What L2.8 built". |
 | L2.R: readable answers and names in reads (owner decisions A–E, 3 Dec 2026) | `slice/lira-readable` | merged | Merged (PR #132). Safe Markdown in the panel and format guidance in the prompt; names (and pay for `canReadPay` roles) in the four payroll checks and the approvals list. No migration. |
 | L2.R follow-up: never signed in by name, names in the brief (owner, 3 Dec 2026) | `slice/lira-readable-2` | PR open | Migration `20261204190000_lira_never_signed_in.sql`; integrity checks name who never signed in; team, leave and timesheet summaries and the brief name people (capped, no pay). Left: CI green, owner merge. |
-| CR.1: role packs, no change in behaviour (docs/ROLES.md) | `slice/cr-1-packs` | PR open | Migrations `20261204180000_membership_kinds_enum.sql` (enum values only, own transaction) and `20261204180100_membership_packs.sql`: `memberships.packs` set by a trigger, empty `custom_roles`, `has_role` and `role_org_ids` on packs, every manager-kind read moved to packs (owner machinery stays strict). App: `src/lib/access.ts`, ESLint rule against kind comparisons, `super_admin` added to owner lists. Left: CI green, merge. |
+| CR.1: role packs, no change in behaviour (docs/ROLES.md) | `slice/cr-1-packs` | PR open | Migrations `20261204180000_membership_kinds_enum.sql` (enum values only, own transaction) and `20261204180100_membership_packs.sql`: `memberships.packs` set by a trigger, empty `custom_roles`, `has_role` and `role_org_ids` on packs, every manager-kind read moved to packs (owner machinery stays strict). App: `src/lib/access.ts`, ESLint rule against kind comparisons, `super_admin` added to owner lists. Owner (3 Dec 2026): the secret key can't write an owner or super_admin membership; only an owner makes a super admin, through the app. Left: merge after supervisor Lira (20261204170000), then restate its final `lira_card_take` with packs. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
 items from 6.7, and five deposit questions for FP.5.
