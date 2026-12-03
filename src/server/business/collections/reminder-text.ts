@@ -20,6 +20,7 @@ import type { Database } from "@/types/db";
 
 import { organisationToday } from "../contracts-data";
 
+import { loadReminderPauses } from "./ageing-data";
 import { loadInvoiceBalances, type InvoiceBalance } from "./payments-data";
 
 /**
@@ -37,7 +38,9 @@ import { loadInvoiceBalances, type InvoiceBalance } from "./payments-data";
  *   force: if the company account changed after the invoice was posted, the reminder is refused
  *   ("check which account the client should pay"), so a copied reminder never sends a client to
  *   an old account or a new one their invoice doesn't name.
- * - Only a posted invoice with something still owed. Every read runs with the person's own client.
+ * - Only a posted naira invoice with something still owed, whose client and invoice reminders
+ *   aren't paused (as the reminder email skips paused ones). Every read runs with the person's
+ *   own client.
  */
 
 type Client = SupabaseClient<Database>;
@@ -62,6 +65,8 @@ export const NOT_OWED = "Nothing is owed on that invoice now, so there's nothing
 export const NOT_POSTED = "That invoice wasn't found, or it isn't posted yet.";
 export const BANK_CHANGED =
   "The company bank account changed after this invoice was posted. Check which account the client should pay, then write this reminder yourself.";
+export const PAUSED = "Reminders are paused for this invoice.";
+export const NOT_NAIRA = "Lira drafts reminders for naira invoices only.";
 export const NO_BANK =
   "The company's bank account for this invoice can't be read. Ask an owner to check it in Settings > Bank account.";
 
@@ -78,6 +83,8 @@ const invoiceRow = z.object({
   id: z.uuid(),
   lifecycle: z.string(),
   number: z.string().nullable(),
+  client_id: z.uuid(),
+  currency: z.string(),
   organisation_bank_account_id: z.uuid().nullable(),
   clients: z.object({ name: z.string() }).nullable(),
 });
@@ -94,7 +101,7 @@ export async function loadReminderFacts(ctx: ReadCtx, invoiceId: string): Promis
   const supabase = ctx.supabase as Client;
   const { data, error } = await supabase
     .from("invoices")
-    .select("id, lifecycle, number, organisation_bank_account_id, clients(name)")
+    .select("id, lifecycle, number, client_id, currency, organisation_bank_account_id, clients(name)")
     .eq("organisation_id", ctx.organisationId)
     .eq("id", invoiceId)
     .maybeSingle();
@@ -102,6 +109,16 @@ export async function loadReminderFacts(ctx: ReadCtx, invoiceId: string): Promis
   const row = invoiceRow.safeParse(data);
   if (!row.success || row.data.lifecycle !== "posted" || !row.data.number) {
     throw new MutationError("invalid", NOT_POSTED);
+  }
+  // Money is NGN kobo with a currency column (rule 1): the wording below is naira only.
+  if (row.data.currency !== "NGN") throw new MutationError("invalid", NOT_NAIRA);
+  // As the reminder email does: nothing for a paused client or invoice (L2.8 review default).
+  const pauses = await loadReminderPauses(supabase, ctx.organisationId, {
+    clientId: row.data.client_id,
+    readable: true,
+  });
+  if (pauses.client(row.data.client_id).paused || pauses.invoice(invoiceId).paused) {
+    throw new MutationError("invalid", PAUSED);
   }
   const today = await organisationToday(supabase, ctx.organisationId);
   const [balance] = await loadInvoiceBalances(supabase, ctx.organisationId, {

@@ -21,6 +21,7 @@ const m = vi.hoisted(() => ({
   balances: vi.fn(),
   reveal: vi.fn(),
   email: vi.fn(),
+  pauses: vi.fn(),
 }));
 
 vi.mock("@/server/workforce/attendance-board", async (original) => ({
@@ -34,6 +35,10 @@ vi.mock("@/server/people/team", async (original) => ({
 vi.mock("@/server/business/collections/payments-data", async (original) => ({
   ...(await original<typeof import("@/server/business/collections/payments-data")>()),
   loadInvoiceBalances: m.balances,
+}));
+vi.mock("@/server/business/collections/ageing-data", async (original) => ({
+  ...(await original<typeof import("@/server/business/collections/ageing-data")>()),
+  loadReminderPauses: m.pauses,
 }));
 vi.mock("@/server/business/contracts-data", async (original) => ({
   ...(await original<typeof import("@/server/business/contracts-data")>()),
@@ -51,13 +56,20 @@ vi.mock("@/server/workforce/notify", async (original) => ({
 import {
   composeReminder,
   maskedPayLine,
+  reminderShareText,
   reminderWordingProblem,
+  SHARE_BANK_LINE,
   whatsappLink,
 } from "@/lib/billing/reminder-text";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import { noShowNudgeBody, nudgeTime } from "@/lib/no-show-nudge";
 import { MANAGER_ROLES, type ManagerRole } from "@/lib/roles";
-import { BANK_CHANGED, NOT_OWED } from "@/server/business/collections/reminder-text";
+import {
+  BANK_CHANGED,
+  NOT_NAIRA,
+  NOT_OWED,
+  PAUSED,
+} from "@/server/business/collections/reminder-text";
 import { findCapability } from "@/server/capabilities/registry";
 import {
   LIRA_CARDS,
@@ -274,6 +286,8 @@ const postedRow = (over: Row = {}): Row => ({
   id: POSTED,
   lifecycle: "posted",
   number: "INV-0412",
+  client_id: CLIENT,
+  currency: "NGN",
   organisation_bank_account_id: BANK,
   clients: { name: "Greenfield Foods" },
   ...over,
@@ -308,7 +322,18 @@ beforeEach(() => {
   m.balances.mockImplementation(async () => [balance()]);
   m.reveal.mockResolvedValue(ACCOUNT);
   m.email.mockResolvedValue("sent");
+  m.pauses.mockResolvedValue(pausesOf());
 });
+
+const OFF = { paused: false, reason: null, since: null, actorId: null };
+const ON = { paused: true, reason: "Disputed", since: "2026-12-01T09:00:00Z", actorId: USER };
+function pausesOf(over: { client?: boolean; invoice?: boolean } = {}) {
+  return {
+    client: () => (over.client ? ON : OFF),
+    invoice: () => (over.invoice ? ON : OFF),
+    readable: true,
+  };
+}
 
 // ---------------------------------------------------------------------------------------------
 // Which cards, for whom
@@ -400,7 +425,7 @@ describe("discard a draft invoice (decision 21)", () => {
     expect(shown).toContain("Discarded");
   });
 
-  it("refuses a hash from the model, a client with two drafts, none, or a posted invoice", async () => {
+  it("refuses a hash or an id from the model, a client with two drafts, or none", async () => {
     const hash = await propose(
       "invoices.discard_draft",
       "finance",
@@ -425,13 +450,14 @@ describe("discard a draft invoice (decision 21)", () => {
     );
     expect(none.out).toMatchObject({ ok: false, refusal: "Greenfield Foods has no draft invoice." });
 
-    const posted = await propose(
+    // Never an id from the model: the draft is always the named client's (L2.8 review).
+    const byId = await propose(
       "invoices.discard_draft",
       "finance",
-      { invoiceId: DRAFT, reason: "Duplicate" },
-      db([draftRow({ lifecycle: "posted" })]),
+      { client: "Greenfield Foods", invoiceId: DRAFT, reason: "Duplicate" },
+      db(),
     );
-    expect(posted.out).toMatchObject({ ok: false, refusal: expect.stringContaining("posted or discarded") });
+    expect(byId.out).toMatchObject({ ok: false, refusal: expect.stringContaining("by its client") });
   });
 
   it("needs the person's reason", async () => {
@@ -459,6 +485,7 @@ describe("discard a draft invoice (decision 21)", () => {
       p_organisation_id: ORG,
       p_invoice_id: DRAFT,
       p_reason: "Raised twice by mistake",
+      p_expected_sha: SHA,
     });
 
     const moved = db([draftRow({ inputs_sha256: "c".repeat(64) })]);
@@ -625,7 +652,8 @@ describe("the payment reminder text (decision 38)", () => {
 
   it("takes a short plain opening and refuses numbers, money, links and late-fee wording", () => {
     expect(reminderWordingProblem(OPENING)).toBeNull();
-    expect(reminderWordingProblem("Hope you are fine. A kind reminder about the invoice below.")).toBeNull();
+    expect(reminderWordingProblem("Kindly see the invoice below; we'd be grateful for your help.")).toBeNull();
+    expect(reminderWordingProblem("Good afternoon! I'm following up on the invoice below, thanks.")).toBeNull();
     for (const bad of [
       "Please pay ₦642,312.50 today, thanks.",
       "Please pay the invoice by 30 November.",
@@ -636,10 +664,45 @@ describe("the payment reminder text (decision 38)", () => {
       "See www.example.com for the invoice copy.",
       "Hi",
       "x".repeat(201),
-      "Hello‮there, kindly pay the invoice.",
+      "Hello\u202Ethere, kindly pay the invoice.",
+      // The money and security reviews' strings (L2.8): look-alikes, spelt-out numbers, links,
+      // fees and payment routing.
+      "Kindly pay to our new Opay account \uFF10\uFF18\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16\uFF17\uFF18 instead",
+      "... account zero eight one two three four five six seven eight",
+      "Please see the updated details at bit.ly/pay-acme today",
+      "Please pay via paystack.shop/acme-invoice instead of the account below",
+      "Please pay the five hundred thousand owed today, thank you",
+      "Kindly pay \uFF15\uFF10\uFF10,\uFF10\uFF10\uFF10 today, thank you",
+      "A fee of ten percent will be added if unpaid by Friday",
+      "Unpaid balances accrue extra charges each week, please pay",
+      "Please pay or we will add a \uFF4C\uFF41\uFF54\uFF45 \uFF46\uFF45\uFF45 this week",
+      "Please pay or \u0456nterest will be added this week",
+      "Kindly pay N five hundred k today please",
+      "Please send it to our Moniepoint wallet this week",
+      "Kindly use the new details we sent by email",
+      "Please make a transfer to Kuda today",
+      "We now bank with Zenith, kindly note",
+      "Kindly settle with Paystack this week please",
     ]) {
       expect(reminderWordingProblem(bad), bad).not.toBeNull();
     }
+  });
+
+  it("puts the opening and the invoice line in the WhatsApp link, never the account number", () => {
+    const copied = [
+      OPENING,
+      "",
+      "INV-0412 for ₦642,312.50 was due on 30 Nov 2026.",
+      `Please pay into GTBank ${ACCOUNT} (Coastline Security Ltd) with INV-0412 as the narration.`,
+    ].join("\n");
+    expect(reminderShareText(copied)).toBe(
+      [OPENING, "", "INV-0412 for ₦642,312.50 was due on 30 Nov 2026.", SHARE_BANK_LINE].join("\n"),
+    );
+    expect(SHARE_BANK_LINE).toBe("Bank details: paste from the copied text");
+    const link = whatsappLink(copied);
+    expect(link.startsWith("https://wa.me/?text=")).toBe(true);
+    expect(decodeURIComponent(link)).not.toContain(ACCOUNT);
+    expect(decodeURIComponent(link)).not.toContain("GTBank");
   });
 
   it("reads the invoice number as the database writes it", () => {
@@ -673,7 +736,6 @@ describe("the payment reminder text (decision 38)", () => {
     expect(
       maskedPayLine({ bankName: "GTBank", accountName: "Coastline Security Ltd", last4: "4410" }, "INV-0412"),
     ).toBe("Please pay into GTBank ending 4410 (Coastline Security Ltd) with INV-0412 as the narration.");
-    expect(whatsappLink("a b&c")).toBe("https://wa.me/?text=a%20b%26c");
   });
 
   it("shows the whole message with the account masked; the model gets neither the account nor the amount", async () => {
@@ -701,7 +763,7 @@ describe("the payment reminder text (decision 38)", () => {
       { invoiceNumber: "INV-0412", wording: "Kindly pay now to avoid a late payment fee." },
       reminderDb(),
     );
-    expect(fee.out).toMatchObject({ ok: false, refusal: expect.stringContaining("late fees") });
+    expect(fee.out).toMatchObject({ ok: false, refusal: expect.stringContaining("fees, charges, interest") });
 
     const account = await propose(
       "invoices.reminder_text",
@@ -737,6 +799,30 @@ describe("the payment reminder text (decision 38)", () => {
       reminderDb([postedRow({ organisation_bank_account_id: OLD_BANK })]),
     );
     expect(out).toMatchObject({ ok: false, refusal: BANK_CHANGED });
+  });
+
+  it("refuses a paused client or invoice, as the reminder email skips them, and a non-naira invoice", async () => {
+    for (const over of [{ client: true }, { invoice: true }]) {
+      m.pauses.mockResolvedValue(pausesOf(over));
+      const { out } = await propose(
+        "invoices.reminder_text",
+        "owner",
+        { invoiceNumber: "INV-0412", wording: OPENING },
+        reminderDb(),
+      );
+      expect(out, JSON.stringify(over)).toMatchObject({ ok: false, refusal: PAUSED });
+    }
+    expect(PAUSED).toBe("Reminders are paused for this invoice.");
+    expect(m.pauses).toHaveBeenCalledWith(expect.anything(), ORG, { clientId: CLIENT, readable: true });
+
+    m.pauses.mockResolvedValue(pausesOf());
+    const usd = await propose(
+      "invoices.reminder_text",
+      "owner",
+      { invoiceNumber: "INV-0412", wording: OPENING },
+      reminderDb([postedRow({ currency: "USD" })]),
+    );
+    expect(usd.out).toMatchObject({ ok: false, refusal: NOT_NAIRA });
   });
 
   it("Copy adds the account in full through the audited reveal, for the panel only", async () => {

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { formatDocumentNumber, MAX_DOCUMENT_NUMBER } from "@/lib/billing/numbers";
-import { reminderWordingProblem } from "@/lib/billing/reminder-text";
+import { normaliseReminderWording, reminderWordingProblem } from "@/lib/billing/reminder-text";
 import {
   loadReminderFacts,
   NOT_POSTED,
@@ -155,7 +155,7 @@ const REMINDER_INPUT = z.object({
   wording: z
     .string()
     .describe(
-      "A short polite opening in plain words, 10 to 200 characters, one line. No numbers, amounts, dates, bank details, links, late fees, interest, penalties or legal threats: the server adds the invoice line and the pay line.",
+      "A short polite opening, 10 to 200 characters, one line, in plain English letters and simple punctuation. No numbers (in figures or words), amounts, dates, bank or account words, bank names, links, fees, charges, interest, penalties or legal threats: the server adds the invoice line and the pay line.",
     ),
 });
 
@@ -172,7 +172,7 @@ export function invoiceNumberOf(value: string): string | null {
 async function prepareReminder(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const number = invoiceNumberOf(text(raw, "invoiceNumber"));
   if (!number) return "Say which posted invoice, by its number (such as INV-0412).";
-  const wording = text(raw, "wording", 400);
+  const wording = normaliseReminderWording(text(raw, "wording", 400));
   const problem = reminderWordingProblem(wording);
   if (problem) return problem;
   const { data, error } = await ctx.supabase

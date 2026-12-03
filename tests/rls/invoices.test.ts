@@ -501,6 +501,21 @@ describe("stale drafts, refresh and discard", () => {
         }),
       ),
     ).toMatch(/^forbidden/);
+    // Slice L2.8 review: the hash is compared under the row lock, as posting does (MLIN9).
+    const stale = await ops.client.rpc("discard_invoice_draft", {
+      p_organisation_id: owner.orgId,
+      p_invoice_id: id,
+      p_reason: "Client wants one invoice for Nov and Dec",
+      p_expected_sha: "0".repeat(64),
+    });
+    expect(stale.error?.code).toBe("MLIN9");
+    const malformed = await ops.client.rpc("discard_invoice_draft", {
+      p_organisation_id: owner.orgId,
+      p_invoice_id: id,
+      p_reason: "Client wants one invoice for Nov and Dec",
+      p_expected_sha: "not a hash",
+    });
+    expect(malformed.error?.code).toBe("22023");
     await runMutation(ctxOf(ops, "ops_manager"), discardDraftSpec, {
       invoiceId: id,
       expectedSha: await shaOf(id),

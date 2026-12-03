@@ -192,3 +192,90 @@ $$;
 
 revoke all on function public.no_show_nudge(uuid, uuid) from public, anon;
 grant execute on function public.no_show_nudge(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- discard_invoice_draft, with the draft's hash checked under the row lock (L2.8 review).
+-- ---------------------------------------------------------------------------
+-- Lira's discard card (decision 21) and the screen both pass the hash of the draft the person
+-- saw. It is compared after FOR UPDATE, as post_invoice does (MLIN9), so a draft refreshed
+-- between the server's read and the discard is never discarded. The latest definition
+-- (migration 20261127130000) otherwise unchanged; the three-argument versions are dropped.
+
+drop function public.discard_invoice_draft(uuid, uuid, text);
+drop function private.discard_invoice_draft(uuid, uuid, text);
+
+create function private.discard_invoice_draft(
+  p_organisation_id uuid,
+  p_invoice_id uuid,
+  p_reason text,
+  p_expected_sha text
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_inv public.invoices%rowtype;
+  v_reason text;
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'finance', 'ops_manager']) then
+    raise exception 'Only an owner, Finance or an operations manager discards draft invoices.'
+      using errcode = '42501';
+  end if;
+  v_reason := private.invoice_text(p_reason, 3, 500,
+    'Say why in plain text, 3 to 500 characters, without web addresses.');
+  if p_expected_sha is null or p_expected_sha !~ '^[0-9a-f]{64}$' then
+    raise exception 'Reload the draft and try again.' using errcode = '22023';
+  end if;
+  select i.* into v_inv from public.invoices i
+  where i.organisation_id = p_organisation_id and i.id = p_invoice_id
+  for update;
+  if not found then
+    raise exception 'That invoice wasn''t found.' using errcode = 'P0002';
+  end if;
+  if v_inv.lifecycle <> 'draft' then
+    raise exception 'Only a draft is discarded. A posted invoice is credited.' using errcode = 'MLINF';
+  end if;
+  if v_inv.inputs_sha256 is distinct from p_expected_sha then
+    raise exception 'Something changed since this draft was made: refresh it.' using errcode = 'MLIN9';
+  end if;
+  perform set_config('metalira.invoice_write', 'on', true);
+  update public.invoices i
+  set lifecycle = 'discarded', discarded_by = v_uid, discarded_at = now(), discard_reason = v_reason
+  where i.organisation_id = p_organisation_id and i.id = p_invoice_id;
+  update public.invoice_line_sources s
+  set stands = false
+  where s.organisation_id = p_organisation_id and s.invoice_id = p_invoice_id and s.stands;
+  perform set_config('metalira.invoice_write', '', true);
+  perform private.log_audit_impl(
+    p_organisation_id, 'invoice.draft_discarded', 'invoices', p_invoice_id,
+    jsonb_build_object('lifecycle', 'draft', 'total_kobo', v_inv.total_kobo::text),
+    jsonb_build_object('lifecycle', 'discarded'),
+    v_reason
+  );
+  return jsonb_build_object('invoice_id', p_invoice_id);
+end;
+$$;
+
+revoke all on function private.discard_invoice_draft(uuid, uuid, text, text) from public, anon;
+grant execute on function private.discard_invoice_draft(uuid, uuid, text, text) to authenticated;
+
+create function public.discard_invoice_draft(
+  p_organisation_id uuid,
+  p_invoice_id uuid,
+  p_reason text,
+  p_expected_sha text
+)
+returns jsonb
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$ select private.discard_invoice_draft(p_organisation_id, p_invoice_id, p_reason, p_expected_sha) $$;
+
+revoke all on function public.discard_invoice_draft(uuid, uuid, text, text) from public, anon;
+grant execute on function public.discard_invoice_draft(uuid, uuid, text, text) to authenticated;

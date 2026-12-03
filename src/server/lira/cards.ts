@@ -416,12 +416,7 @@ const BILL_EARLY =
 const DISCARD_INPUT = z.object({
   client: z
     .string()
-    .optional()
     .describe("The draft's client, by name, as the person said it. A draft has no number yet."),
-  invoiceId: z
-    .string()
-    .optional()
-    .describe("The draft's id, only when a screen or an earlier answer gave it."),
   reason: z
     .string()
     .describe("Why it is discarded, in the person's own words (3 to 500 characters)."),
@@ -431,39 +426,37 @@ const DISCARD_INPUT = z.object({
 async function prepareDiscard(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const reason = typeof raw.reason === "string" ? raw.reason : "";
   if (!reason.trim()) return "Say why the draft is discarded, in the person's own words.";
-  let invoiceId = typeof raw.invoiceId === "string" ? raw.invoiceId.trim() : "";
-  if (!invoiceId) {
-    const name = typeof raw.client === "string" ? raw.client.trim() : "";
-    if (!name) return "Say which client's draft to discard.";
-    const { data: clients, error } = await ctx.supabase
-      .from("clients")
-      .select("id, name")
-      .eq("organisation_id", ctx.organisationId)
-      .limit(5000);
-    if (error) return "The clients couldn't be read just now. Try again in a minute.";
-    const key = nameKey(name);
-    const found = (clients ?? []).filter((c) => nameKey(c.name) === key);
-    if (found.length !== 1) {
-      return found.length === 0
-        ? `No client called ${name} was found.`
-        : `More than one client is called ${name}. Discard the draft on Invoices.`;
-    }
-    const client = found[0]!;
-    const { data: drafts, error: draftError } = await ctx.supabase
-      .from("invoices")
-      .select("id")
-      .eq("organisation_id", ctx.organisationId)
-      .eq("client_id", client.id)
-      .eq("lifecycle", "draft")
-      .limit(50);
-    if (draftError) return "The drafts couldn't be read just now. Try again in a minute.";
-    if (!drafts || drafts.length === 0) return `${client.name} has no draft invoice.`;
-    if (drafts.length > 1) {
-      return `${client.name} has ${drafts.length} draft invoices. Discard the one you mean on Invoices.`;
-    }
-    invoiceId = drafts[0]!.id;
+  // By the client the person named only (L2.8 review): never an id from the model, so the draft
+  // discarded is always the named client's.
+  const name = typeof raw.client === "string" ? raw.client.trim() : "";
+  if (!name) return "Say which client's draft to discard.";
+  const { data: clients, error } = await ctx.supabase
+    .from("clients")
+    .select("id, name")
+    .eq("organisation_id", ctx.organisationId)
+    .limit(5000);
+  if (error) return "The clients couldn't be read just now. Try again in a minute.";
+  const key = nameKey(name);
+  const found = (clients ?? []).filter((c) => nameKey(c.name) === key);
+  if (found.length !== 1) {
+    return found.length === 0
+      ? `No client called ${name} was found.`
+      : `More than one client is called ${name}. Discard the draft on Invoices.`;
   }
-  const pinned = await pinDraft(ctx, { invoiceId });
+  const client = found[0]!;
+  const { data: drafts, error: draftError } = await ctx.supabase
+    .from("invoices")
+    .select("id")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("client_id", client.id)
+    .eq("lifecycle", "draft")
+    .limit(50);
+  if (draftError) return "The drafts couldn't be read just now. Try again in a minute.";
+  if (!drafts || drafts.length === 0) return `${client.name} has no draft invoice.`;
+  if (drafts.length > 1) {
+    return `${client.name} has ${drafts.length} draft invoices. Discard the one you mean on Invoices.`;
+  }
+  const pinned = await pinDraft(ctx, { invoiceId: drafts[0]!.id });
   if (typeof pinned === "string") return pinned;
   return { ...pinned, reason };
 }
@@ -625,7 +618,10 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     fields: { client: null, invoiceId: null, reason: "Reason" },
     // The draft's hash is the stored one (pinDraft): the model can't set it, and the spec
     // refuses a draft changed since the card was made.
-    refuse: { expectedSha: "Lira reads the draft as it is now. Ask again without a hash." },
+    refuse: {
+      expectedSha: "Lira reads the draft as it is now. Ask again without a hash.",
+      invoiceId: "Name the draft by its client; Lira finds it.",
+    },
     prepare: prepareDiscard,
     context: draftContext,
     toolDescription:

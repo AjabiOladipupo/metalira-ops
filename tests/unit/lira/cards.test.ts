@@ -332,6 +332,14 @@ vi.mock("@/server/workforce/attendance-board", async (original) => ({
   ...(await original<typeof import("@/server/workforce/attendance-board")>()),
   loadAttendanceBoard: l28.board,
 }));
+vi.mock("@/server/business/collections/ageing-data", async (original) => ({
+  ...(await original<typeof import("@/server/business/collections/ageing-data")>()),
+  // No pauses (L2.8 reminder card); message-cards.test.ts tests the paused refusal.
+  loadReminderPauses: async () => {
+    const off = { paused: false, reason: null, since: null, actorId: null };
+    return { client: () => off, invoice: () => off, readable: true };
+  },
+}));
 vi.mock("@/server/business/collections/payments-data", async (original) => ({
   ...(await original<typeof import("@/server/business/collections/payments-data")>()),
   loadInvoiceBalances: l28.balances,
@@ -1265,6 +1273,8 @@ const POSTED_ROW: Row = {
   id: "00000000-0000-4000-8000-0000000000e4",
   lifecycle: "posted",
   number: "INV-0412",
+  client_id: "00000000-0000-4000-8000-0000000000c1",
+  currency: "NGN",
   organisation_bank_account_id: BANK_ID,
   clients: { name: "Greenfield Foods" },
 };

@@ -3983,7 +3983,7 @@ isOneToOne: false
 { Args: { "p_annual_kobo": string,"p_kind": string,"p_organisation_id": string,"p_reason": string,"p_supersedes_id"?: string,"p_tax_year": number,"p_worker_id": string }; Returns: string
                            },
 "discard_invoice_draft":
-{ Args: { "p_invoice_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
+{ Args: { "p_expected_sha": string,"p_invoice_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
 "discard_off_cycle_run":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: undefined
