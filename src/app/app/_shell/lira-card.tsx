@@ -74,6 +74,15 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
           ))}
         </dl>
       ) : null}
+      {state.kind === "open" && card.link && isSafeLiraHref(card.link.href) ? (
+        <Link
+          href={card.link.href}
+          onClick={onNavigate}
+          className="text-sm font-medium text-signal"
+        >
+          {card.link.label}
+        </Link>
+      ) : null}
 
       {state.kind === "open" ? (
         <div className="flex flex-col gap-2">

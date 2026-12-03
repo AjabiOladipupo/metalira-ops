@@ -75,6 +75,7 @@ const l25 = vi.hoisted(() => {
     commitRun: vi.fn(),
     followPublish: vi.fn(),
     copyWeek: vi.fn(),
+    rowKeys: vi.fn(),
     publishWeek: vi.fn(),
   };
 });
@@ -128,6 +129,7 @@ vi.mock("@/server/lira/card-follow", () => ({
 vi.mock("@/server/workforce/roster-data", async (original) => ({
   ...(await original<typeof import("@/server/workforce/roster-data")>()),
   previewCopyLastWeek: l25.copyWeek,
+  copyWeekRowKeys: l25.rowKeys,
 }));
 vi.mock("@/server/workforce/roster-publish-data", async (original) => ({
   ...(await original<typeof import("@/server/workforce/roster-publish-data")>()),
@@ -142,6 +144,7 @@ import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError } from "@/server/identity/mutate";
 import {
   LIRA_CARDS,
+  MONEY_CARD_EXCEPTIONS,
   PIN_KEY,
   type ConfirmDeps,
   canonicalJson,
@@ -231,12 +234,12 @@ describe("which capabilities can be cards", () => {
     );
   });
 
-  it("only agent writes of kind write with a preview, never money, and the spec the registry names", () => {
+  it("only agent writes of kind write with a preview, money only by named exception, and the spec the registry names", () => {
     for (const name of Object.keys(LIRA_CARDS)) {
       const c = findCapability(name)!;
       expect(c, name).toBeDefined();
       expect(c.agent, name).toBe(true);
-      expect(c.kind, name).toBe("write");
+      expect(c.kind, name).toBe(MONEY_CARD_EXCEPTIONS.has(name) ? "money" : "write");
       expect(typeof c.preview, name).toBe("function");
       expect(c.input, name).toBe(LIRA_CARDS[name]!.spec.schema);
       expect(c.roles, name).toEqual(
@@ -244,7 +247,11 @@ describe("which capabilities can be cards", () => {
       );
     }
     for (const c of CAPABILITIES) {
-      if (c.kind === "money" || !c.agent || c.kind === "read")
+      if (
+        (c.kind === "money" && !MONEY_CARD_EXCEPTIONS.has(c.name)) ||
+        !c.agent ||
+        c.kind === "read"
+      )
         expect(isCardCapability(c), c.name).toBe(false);
     }
   });
@@ -1159,12 +1166,12 @@ const SHOWN: Record<string, { input: Row; texts: Record<string, string> }> = {
     },
   },
   "roster.copy_last_week": {
-    input: { siteId: L25_SITE, weekStart: "2026-12-07" },
-    texts: { siteId: "Apapa Warehouse 1 · Greenfield Foods", weekStart: "7 Dec 2026" },
+    input: { site: "Apapa Warehouse 1", client: "Greenfield Foods", weekStart: "2026-12-07" },
+    texts: { site: "Apapa Warehouse 1", client: "Greenfield Foods", weekStart: "7 Dec 2026" },
   },
   "roster.publish": {
-    input: { siteId: L25_SITE, weekStart: "2026-12-07" },
-    texts: { siteId: "Apapa Warehouse 1 · Greenfield Foods", weekStart: "7 Dec 2026" },
+    input: { site: "Apapa Warehouse 1", client: "Greenfield Foods", weekStart: "2026-12-07" },
+    texts: { site: "Apapa Warehouse 1", client: "Greenfield Foods", weekStart: "7 Dec 2026" },
   },
 };
 
@@ -1254,6 +1261,7 @@ function mockL25() {
     newNames: { departments: ["Security"], clients: [], sites: [], projects: [] },
     pin: PIN_1,
   });
+  l25.rowKeys.mockResolvedValue(["a1:w1:s1", "a2:w2:s2"]);
   l25.copyWeek.mockResolvedValue({
     weekStart: "2026-12-07",
     source: 5,
@@ -1686,7 +1694,12 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
     });
     expect(l25.planImport).toHaveBeenCalledTimes(1);
     expect(l25.commitRun).toHaveBeenCalledTimes(1);
-    expect(l25.commitRun.mock.calls[0]![0].data).toEqual({ batchId: L25_BATCH, expected: 3 });
+    // The count and the pin come from Confirm's own plan; the spec re-pins just before the write.
+    expect(l25.commitRun.mock.calls[0]![0].data).toEqual({
+      batchId: L25_BATCH,
+      expected: 3,
+      pin: PIN_1,
+    });
 
     l25.commitRun.mockClear();
     l25.planImport.mockResolvedValueOnce({ ...(await l25.planImport()), pin: PIN_2 });
@@ -1723,7 +1736,150 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
       lineManagerWorkerId: l25.W3,
       siteId: L25_SITE,
       projectIds: [P1],
+      [PIN_KEY]: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
+  });
+
+  it("refuses one person's mapping at Confirm when it changed since the card", async () => {
+    const mapped = {
+      everyone: [
+        { ...l25.people[0]!, departmentId: D1, siteIds: [L25_SITE], projectIds: [P1] },
+        ...l25.people.slice(1),
+      ],
+      departments: [{ id: D1, name: "Security", headWorkerId: null, headName: null, count: 1 }],
+    };
+    l25.directory.mockResolvedValue(mapped);
+    const { store, calls } = fakeStore();
+    const made = await proposeCard(
+      ctx("owner", db()),
+      findCapability("people.save_mapping")!,
+      { person: "Bisi Ade", lineManager: "Kola Adebayo" },
+      store,
+    );
+    expect(made.ok).toBe(true);
+    const input = (calls[0]!.args as { input: Row }).input;
+    // Someone else moved her to another project meanwhile.
+    l25.directory.mockResolvedValue({
+      ...mapped,
+      everyone: [{ ...mapped.everyone[0]!, projectIds: [] }, ...mapped.everyone.slice(1)],
+    });
+    const out = await confirmCard(session, token, {
+      store: takes("people.save_mapping", input).store,
+      run: async (spec, stored) =>
+        spec.run({
+          supabase: db(),
+          userId: USER,
+          organisationId: ORG,
+          role: "owner",
+          data: spec.schema.parse(stored),
+        } as never),
+    });
+    expect(out).toEqual({
+      ok: false,
+      message: "This employee's mapping changed since the card was made. Ask Lira again.",
+    });
+  });
+
+  it("refuses a name that is one person's staff ID and another's name", async () => {
+    l25.directory.mockResolvedValue({
+      everyone: [
+        ...l25.people,
+        {
+          ...l25.people[1]!,
+          id: "00000000-0000-4000-8000-0000000000b9",
+          name: "CS-0001",
+          firstName: "CS-0001",
+          lastName: "",
+        },
+      ],
+      departments: [{ id: D1, name: "Security", headWorkerId: null, headName: null, count: 0 }],
+    });
+    const { store, calls } = fakeStore();
+    expect(
+      await proposeCard(
+        ctx("owner", db()),
+        findCapability("people.bulk_set_department")!,
+        { people: "CS-0001", department: "Security" },
+        store,
+      ),
+    ).toEqual({
+      ok: false,
+      refusal:
+        "CS-0001 is one employee's staff ID and another employee's name. Name them another way.",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses two departments with one name, and more than 30 people before any dry run", async () => {
+    l25.directory.mockResolvedValue({
+      everyone: l25.people,
+      departments: [
+        { id: D1, name: "Security", headWorkerId: null, headName: null, count: 0 },
+        {
+          id: "00000000-0000-4000-8000-0000000000d2",
+          name: "security",
+          headWorkerId: null,
+          headName: null,
+          count: 0,
+        },
+      ],
+    });
+    const { store } = fakeStore();
+    const cap = findCapability("people.bulk_set_department")!;
+    expect(
+      await proposeCard(
+        ctx("owner", db()),
+        cap,
+        { people: "CS-0001", department: "Security" },
+        store,
+      ),
+    ).toEqual({
+      ok: false,
+      refusal: "2 departments are called Security. Rename one under People > Departments first.",
+    });
+    const many = Array.from({ length: 31 }, (_, i) => `XX-${String(i).padStart(4, "0")}`).join(
+      ", ",
+    );
+    expect(
+      await proposeCard(ctx("owner", db()), cap, { people: many, department: "Security" }, store),
+    ).toEqual({
+      ok: false,
+      refusal:
+        "That is 31 people; a card shows at most 30. Make this change on the People screen, or ask for a smaller group.",
+    });
+    expect(l25.reassign).not.toHaveBeenCalled();
+  });
+
+  it("finds a roster card's site by name and client, never by an id from the model", async () => {
+    const { store, calls } = fakeStore();
+    const cap = findCapability("roster.copy_last_week")!;
+    const byId = await proposeCard(
+      ctx("ops_manager", db()),
+      cap,
+      { siteId: L25_SITE, weekStart: "2026-12-07" },
+      store,
+    );
+    expect(byId.ok).toBe(false);
+    const unknown = await proposeCard(
+      ctx("ops_manager", db()),
+      cap,
+      { site: "Ikeja Mall", weekStart: "2026-12-07" },
+      store,
+    );
+    expect(unknown).toEqual({ ok: false, refusal: "No open site called Ikeja Mall was found." });
+    expect(calls).toEqual([]);
+    const found = await proposeCard(
+      ctx("ops_manager", db()),
+      cap,
+      { site: "Apapa Warehouse 1", weekStart: "2026-12-07" },
+      store,
+    );
+    expect(found.ok).toBe(true);
+    expect((calls[0]!.args as { input: Row }).input).toMatchObject({
+      siteId: L25_SITE,
+      weekStart: "2026-12-07",
+    });
+    expect(l25.rowKeys).toHaveBeenCalledWith(expect.anything(), ORG, L25_SITE, "2026-12-07");
   });
 
   it("one person's mapping is refused for someone at more than one site", async () => {
@@ -1758,7 +1914,7 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
     const copy = await proposeCard(
       ctx("ops_manager", db()),
       findCapability("roster.copy_last_week")!,
-      { siteId: L25_SITE, weekStart: "2026-12-07" },
+      { site: "Apapa Warehouse 1", weekStart: "2026-12-07" },
       store,
     );
     expect(copy.ok).toBe(false);
@@ -1766,7 +1922,7 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
     const publish = await proposeCard(
       ctx("ops_manager", db()),
       findCapability("roster.publish")!,
-      { siteId: L25_SITE, weekStart: "2026-12-07" },
+      { site: "Apapa Warehouse 1", weekStart: "2026-12-07" },
       store,
     );
     expect(publish.ok).toBe(false);

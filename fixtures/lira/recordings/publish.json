@@ -32,7 +32,8 @@
           {
             "tool": "propose__roster__publish",
             "input": {
-              "siteId": "00000000-0000-4000-8000-0000000000f1",
+              "site": "Apapa Warehouse 1",
+              "client": "Greenfield Foods",
               "weekStart": "2026-11-23"
             }
           }
@@ -41,6 +42,12 @@
       {
         "text": "The card publishes version 2 for the week of 23 Nov 2026: 1 worker added and 1 taken off. Only these 2 are told, in the worker app and by email. Press Confirm to publish."
       }
-    ]
+    ],
+    "prepared": {
+      "roster.publish": {
+        "siteId": "00000000-0000-4000-8000-0000000000f1",
+        "weekStart": "2026-11-23"
+      }
+    }
   }
 }

@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { formatNaira } from "@/lib/money";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
 import { COLUMN_LABELS, type ColumnKey } from "@/server/people/import/columns";
 import type { FileProblemCode, ProblemCode, WarningCode } from "@/server/people/import/types";
@@ -332,6 +333,16 @@ export function describeImportCommit(plan: ImportCommitPlan): CapabilityPreview 
     changes.push({ label: "Already imported", after: String(plan.alreadyImported) });
   }
   changes.push({ label: "With a first pay rate", after: String(plan.withPayRate) });
+  // Totals summed in kobo on the server (planImportCommit), formatted only here.
+  if (plan.totalMonthlyBasicKobo > 0n) {
+    changes.push({
+      label: "Total monthly basic pay",
+      after: formatNaira(plan.totalMonthlyBasicKobo),
+    });
+  }
+  if (plan.totalDailyRateKobo > 0n) {
+    changes.push({ label: "Total daily rates", after: formatNaira(plan.totalDailyRateKobo) });
+  }
   if (plan.needsPayDetails > 0) {
     changes.push({ label: "Need pay details before payroll", after: String(plan.needsPayDetails) });
   }

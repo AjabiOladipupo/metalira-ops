@@ -54,6 +54,8 @@ export interface LiraCard {
   /** The preview's sentence, numbers first. */
   summary: string;
   changes: { label: string; before?: string; after: string }[];
+  /** A screen to look at before confirming (the import review), from the server, never the model. */
+  link?: LiraLink;
   /** ISO time the card stops working. */
   expiresAt: string;
 }

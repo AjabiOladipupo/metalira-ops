@@ -37,7 +37,7 @@ import {
   publishRosterSpec,
   type CopyWeekResult,
 } from "@/server/workforce/roster";
-import { previewCopyLastWeek } from "@/server/workforce/roster-data";
+import { copyWeekRowKeys, previewCopyLastWeek } from "@/server/workforce/roster-data";
 import { previewPublishRoster } from "@/server/workforce/roster-publish-data";
 import type { PublishResult } from "@/lib/roster-publish";
 
@@ -82,10 +82,16 @@ function stableJson(value: unknown): string {
 
 const MAX_NAME = 200;
 
-/** A text value the model sent, trimmed, or "" when absent. */
-function text(raw: Raw, key: string): string {
+/** A list of names (people, projects): long enough for a full card of names, each checked. */
+const MAX_LIST = 4000;
+
+/**
+ * A text value the model sent, trimmed, or "" when absent. Cut one past `max`, so an over-long
+ * name is refused as too long, never matched as a shorter one.
+ */
+function text(raw: Raw, key: string, max = MAX_NAME): string {
   const value = Object.hasOwn(raw, key) ? raw[key] : undefined;
-  return typeof value === "string" ? value.trim().slice(0, MAX_NAME + 1) : "";
+  return typeof value === "string" ? value.trim().slice(0, max + 1) : "";
 }
 
 /** Case, spacing and width folded, to compare names the way a person reads them. */
@@ -137,10 +143,9 @@ interface PeopleIndex {
 
 const LIMIT = 5000;
 
-async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
-  const [directory, managers, sites, clients, projects] = await Promise.all([
-    loadPeopleDirectory(ctx.supabase, ctx.organisationId, lagosToday(), {}, ctx.role),
-    loadManagerUsers(ctx.supabase, ctx.organisationId),
+/** Open sites with their clients, and open clients' projects, as the person may read them. */
+async function loadPlaces(ctx: ReadCtx): Promise<Pick<PeopleIndex, "sites" | "projects">> {
+  const [sites, clients, projects] = await Promise.all([
     ctx.supabase
       .from("sites")
       .select("id, name, client_id, status")
@@ -164,9 +169,6 @@ async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
   const open = (clientId: string | null) =>
     clientId === null || clientOf.get(clientId)?.status !== "archived";
   return {
-    people: directory.everyone.filter((p) => p.status === "active"),
-    departments: directory.departments.map((d) => ({ id: d.id, name: d.name })),
-    managers,
     sites: (sites.data ?? [])
       .filter((s) => s.status !== "archived" && open(s.client_id))
       .map((s) => ({
@@ -181,12 +183,30 @@ async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
   };
 }
 
+async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
+  const [directory, managers, places] = await Promise.all([
+    loadPeopleDirectory(ctx.supabase, ctx.organisationId, lagosToday(), {}, ctx.role),
+    loadManagerUsers(ctx.supabase, ctx.organisationId),
+    loadPlaces(ctx),
+  ]);
+  return {
+    people: directory.everyone.filter((p) => p.status === "active"),
+    departments: directory.departments.map((d) => ({ id: d.id, name: d.name })),
+    managers,
+    ...places,
+  };
+}
+
 function findWorker(index: PeopleIndex, value: string): PeopleRow | string {
   if (value.length > MAX_NAME) return "That name is too long.";
   const k = key(value);
   const byStaffId = index.people.filter((p) => key(p.staffId) === k);
-  if (byStaffId.length === 1) return byStaffId[0]!;
   const byName = index.people.filter((p) => key(p.name) === k);
+  // One person's staff ID that is also another person's name: never guess which was meant.
+  if (byStaffId.length > 0 && byName.some((p) => !byStaffId.includes(p))) {
+    return `${value} is one employee's staff ID and another employee's name. Name them another way.`;
+  }
+  if (byStaffId.length === 1) return byStaffId[0]!;
   if (byName.length === 1) return byName[0]!;
   if (byName.length > 1) {
     return `${byName.length} employees are called ${value}. Name them by staff ID.`;
@@ -196,7 +216,7 @@ function findWorker(index: PeopleIndex, value: string): PeopleRow | string {
 
 /** The people a bulk card acts on: named ones, or everyone in a department or at a site. */
 function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
-  const named = text(raw, "people");
+  const named = text(raw, "people", MAX_LIST);
   const fromDepartment = text(raw, "fromDepartment");
   const fromSite = text(raw, "fromSite");
   if (!named && !fromDepartment && !fromSite) {
@@ -206,8 +226,11 @@ function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
     return "Name the employees, or a department or site, not both.";
   }
   if (named) {
+    if (named.length > MAX_LIST) return "That list is too long for a card. Use the People screen.";
     const ids: string[] = [];
-    for (const one of list(named)) {
+    const names = list(named);
+    if (names.length > MAX_PEOPLE) return capped(names);
+    for (const one of names) {
       const found = findWorker(index, one);
       if (typeof found === "string") return found;
       ids.push(found.id);
@@ -226,12 +249,25 @@ function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
     people = people.filter((p) => p.siteIds.includes(site.id));
   }
   if (people.length === 0) return "Nobody active matches that.";
-  return people.map((p) => p.id);
+  return capped(people.map((p) => p.id));
+}
+
+/** People on one card at most: a card shows each of them (MAX_ROWS in cards.ts). */
+const MAX_PEOPLE = 30;
+
+/** Refuses a larger selection before any dry run reads it (security review L3). */
+function capped(ids: string[]): string[] | string {
+  return ids.length > MAX_PEOPLE
+    ? `That is ${ids.length.toLocaleString("en-NG")} people; a card shows at most ${MAX_PEOPLE}. Make this change on the People screen, or ask for a smaller group.`
+    : ids;
 }
 
 function findDepartment(index: PeopleIndex, value: string): { id: string; name: string } | string {
   const found = index.departments.filter((d) => key(d.name) === key(value));
   if (found.length === 1) return found[0]!;
+  if (found.length > 1) {
+    return `${found.length} departments are called ${value}. Rename one under People > Departments first.`;
+  }
   return `No department called ${value} was found. Add it under People > Departments first.`;
 }
 
@@ -254,7 +290,11 @@ function findLineManager(index: PeopleIndex, value: string): string {
   throw new MutationError("invalid", `No line manager called ${value} was found.`);
 }
 
-function findSite(index: PeopleIndex, site: string, client: string): SiteRef | string {
+function findSite(
+  index: Pick<PeopleIndex, "sites">,
+  site: string,
+  client: string,
+): SiteRef | string {
   let found = index.sites.filter((s) => key(s.name) === key(site));
   if (client) found = found.filter((s) => key(s.clientName ?? "") === key(client));
   if (found.length === 1) return found[0]!;
@@ -267,6 +307,7 @@ function findSite(index: PeopleIndex, site: string, client: string): SiteRef | s
 }
 
 function findProjects(index: PeopleIndex, names: string, site: SiteRef): string[] | string {
+  if (names.length > MAX_LIST) return "That list of projects is too long for a card.";
   const ids: string[] = [];
   for (const name of list(names)) {
     const found = index.projects.filter(
@@ -353,7 +394,7 @@ async function prepareBulkMap(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   if (typeof ids === "string") return ids;
   const site = findSite(index, text(raw, "site"), text(raw, "client"));
   if (typeof site === "string") return site;
-  const names = text(raw, "projects");
+  const names = text(raw, "projects", MAX_LIST);
   const projectIds = names ? findProjects(index, names, site) : [];
   if (typeof projectIds === "string") return projectIds;
   const mode = text(raw, "mode") === "add" ? "add" : "replace";
@@ -431,7 +472,7 @@ async function prepareSaveMapping(ctx: Ctx, raw: Raw): Promise<Raw | string> {
 
   let projectIds: string[] = siteChanged ? [] : [...person.projectIds];
   if (given("projects")) {
-    const value = text(raw, "projects");
+    const value = text(raw, "projects", MAX_LIST);
     if (isNone(value)) projectIds = [];
     else if (!site) return "Choose a site for the projects first.";
     else {
@@ -448,6 +489,35 @@ async function prepareSaveMapping(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   if (lm.lineManagerMembershipId) out.lineManagerMembershipId = lm.lineManagerMembershipId;
   if (site) out.siteId = site.id;
   return out;
+}
+
+/**
+ * What one person's mapping card was made from (security review M3): their department, line
+ * manager, sites and projects now. Confirm works it out again and refuses if any changed, so
+ * the fields the card kept as they were aren't written over a newer change.
+ */
+async function mappingPin(ctx: ReadCtx & { role?: ManagerRole }, data: { workerId: string }) {
+  const directory = await loadPeopleDirectory(
+    ctx.supabase,
+    ctx.organisationId,
+    lagosToday(),
+    {},
+    ctx.role ?? "owner",
+  );
+  const person = directory.everyone.find((p) => p.id === data.workerId);
+  return sha256Hex(
+    stableJson(
+      person
+        ? {
+            status: person.status,
+            departmentId: person.departmentId,
+            lineManager: person.lineManager,
+            siteIds: [...person.siteIds].sort(),
+            projectIds: [...person.projectIds].sort(),
+          }
+        : null,
+    ),
+  );
 }
 
 const changedCount = (result: unknown) => {
@@ -549,6 +619,8 @@ const PEOPLE_CARDS: Readonly<Record<string, CardConfig>> = {
       projects: null,
     },
     prepare: prepareSaveMapping,
+    pin: mappingPin,
+    pinMessage: "This employee's mapping changed since the card was made. Ask Lira again.",
     follow: followSaveMapping,
     done: (result) => {
       const saved = result as {
@@ -627,7 +699,7 @@ const IMPORT_PLAN: CardPlan<ImportCommitPlan> = {
   write: (ctx, plan) =>
     commitImportSpec.run({
       ...ctx,
-      data: { batchId: plan.batchId, expected: plan.importable },
+      data: { batchId: plan.batchId, expected: plan.importable, pin: plan.pin },
     } as never),
 };
 
@@ -667,6 +739,10 @@ const IMPORT_CARDS: Readonly<Record<string, CardConfig>> = {
     prepare: prepareImportCommit,
     plan: IMPORT_PLAN,
     pinMessage: "The file's rows changed since the card was made. Ask Lira again.",
+    look: (data: { batchId: string }) => ({
+      ...importLink(data.batchId),
+      label: "Review the rows first",
+    }),
     done: (result, input) => {
       const r = result as CommittedImport;
       if (r.status === "changed") {
@@ -734,9 +810,33 @@ function rosterLink(data: Raw) {
   return { href: query ? `/app/roster?${query}` : "/app/roster", label: "Open the roster" };
 }
 
-const COPY_PLAN: CardPlan<CopyWeekResult> = {
-  make: (ctx, data: { siteId: string; weekStart: string }) =>
-    previewCopyLastWeek(ctx.supabase, ctx.organisationId, data.siteId, data.weekStart),
+/** The site and week a roster card is for, as the person said them (security review L1). */
+const ROSTER_INPUT = z.object({
+  site: z.string().describe("The site, by name."),
+  client: z
+    .string()
+    .optional()
+    .describe("The site's client, when two clients have a site with that name."),
+  weekStart: z.string().describe("The Monday the week starts, YYYY-MM-DD."),
+});
+
+/** The site found on the server, as the person: no site id comes from the model. */
+async function prepareRoster(ctx: Ctx, raw: Raw): Promise<Raw | string> {
+  const site = findSite(await loadPlaces(ctx), text(raw, "site"), text(raw, "client"));
+  if (typeof site === "string") return site;
+  return { siteId: site.id, weekStart: text(raw, "weekStart") };
+}
+
+type CopyPlan = CopyWeekResult & { rowKeys: string[] };
+
+const COPY_PLAN: CardPlan<CopyPlan> = {
+  make: async (ctx, data: { siteId: string; weekStart: string }) => {
+    const [preview, rowKeys] = await Promise.all([
+      previewCopyLastWeek(ctx.supabase, ctx.organisationId, data.siteId, data.weekStart),
+      copyWeekRowKeys(ctx.supabase, ctx.organisationId, data.siteId, data.weekStart),
+    ]);
+    return { ...preview, rowKeys };
+  },
   preview: async (_ctx, data: { weekStart: string }, plan) => {
     const described = describeCopyPreview(plan);
     if (plan.copied === 0) {
@@ -764,6 +864,8 @@ const COPY_PLAN: CardPlan<CopyWeekResult> = {
         copied: plan.copied,
         already: plan.already,
         skipped: plan.skipped,
+        // Which rows, not only how many (money review L4, security review L6).
+        rowKeys: plan.rowKeys,
       }),
     ),
   write: (ctx) => copyLastWeekSpec.run(ctx as never),
@@ -808,7 +910,9 @@ const ROSTER_CARDS: Readonly<Record<string, CardConfig>> = {
   "roster.copy_last_week": {
     spec: copyLastWeekSpec,
     title: "Copy last week's roster",
-    fields: { siteId: null, weekStart: null },
+    toolInput: ROSTER_INPUT,
+    fields: { site: null, client: null, weekStart: null },
+    prepare: prepareRoster,
     plan: COPY_PLAN,
     pinMessage: "The roster changed since the card was made. Ask Lira again.",
     context: siteContext,
@@ -826,7 +930,9 @@ const ROSTER_CARDS: Readonly<Record<string, CardConfig>> = {
   "roster.publish": {
     spec: publishRosterSpec,
     title: "Publish the roster",
-    fields: { siteId: null, weekStart: null },
+    toolInput: ROSTER_INPUT,
+    fields: { site: null, client: null, weekStart: null },
+    prepare: prepareRoster,
     plan: PUBLISH_PLAN,
     pinMessage: "The roster changed since the card was made. Ask Lira again.",
     context: siteContext,

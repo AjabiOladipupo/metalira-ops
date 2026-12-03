@@ -70,7 +70,8 @@
           {
             "tool": "propose__roster__copy_last_week",
             "input": {
-              "siteId": "00000000-0000-4000-8000-0000000000f1",
+              "site": "Apapa Warehouse 1",
+              "client": "Greenfield Foods",
               "weekStart": "2026-11-23"
             }
           }
@@ -79,6 +80,12 @@
       {
         "text": "The card copies 18 assignments into the week of 23 Nov 2026; 2 can't be copied and 1 is already on the roster. Nothing is published until you publish the week."
       }
-    ]
+    ],
+    "prepared": {
+      "roster.copy_last_week": {
+        "siteId": "00000000-0000-4000-8000-0000000000f1",
+        "weekStart": "2026-11-23"
+      }
+    }
   }
 }

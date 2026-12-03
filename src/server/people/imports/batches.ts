@@ -550,6 +550,11 @@ export const commitImportSchema = z.object({
   batchId: batchIdSchema,
   /** The number on the button the user pressed ("Import 160 employees"). */
   expected: z.coerce.number().int().min(0).max(IMPORT_LIMITS.maxRows),
+  /** From a Lira card only: the pin of the check the card showed (never from the model). */
+  pin: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
 
 export type CommittedImport =
@@ -612,7 +617,12 @@ export const commitImportSpec: MutationSpec<typeof commitImportSchema, Committed
         bankDetailsSaved: 0,
       };
     }
-    if (importable !== data.expected) {
+    // A Lira card also sends the pin of the check it showed (slice L2.5): the rows written are
+    // the rows shown, checked again here, just before the write.
+    if (
+      importable !== data.expected ||
+      (data.pin !== undefined && commitPin(fresh.rows) !== data.pin)
+    ) {
       await saveFresh(supabase, organisationId, batch, fresh);
       return { status: "changed", importable };
     }
@@ -682,11 +692,39 @@ export interface ImportCommitPlan {
   needsPayDetails: number;
   /** Rows that carry bank details: they wait for a second approver after a Lira import. */
   withBankDetails: number;
+  /** Monthly-paid rows' basic pay, summed in kobo (money review L2 of slice L2.5). */
+  totalMonthlyBasicKobo: bigint;
+  /** Daily-paid rows' daily rates, summed in kobo. */
+  totalDailyRateKobo: bigint;
   newNames: { departments: string[]; clients: string[]; sites: string[]; projects: string[] };
   pin: string;
 }
 
 const PII_KEYS: ReadonlySet<string> = new Set(["nin", "bank_account_number", "rsa_pin"]);
+
+/**
+ * The pin of a fresh check: every open row's id, number, status, problem and warning codes, its
+ * cells (pay included) and fixes. A personal-data cell counts only as filled or blank.
+ */
+function commitPin(rows: Awaited<ReturnType<typeof recheck>>["rows"]): string {
+  const pinRows = rows
+    .map(({ stored, result }) => ({
+      id: stored.id,
+      row: result.rowNumber,
+      status: result.status,
+      problems: result.problems.map((p) => p.code),
+      warnings: result.warnings.map((w) => w.code),
+      cells: Object.fromEntries(
+        Object.entries(result.raw).map(([key, value]) => [
+          key,
+          PII_KEYS.has(key) ? value !== "" : value,
+        ]),
+      ),
+      fixes: readFixes(stored.fixes).map((f) => f.label),
+    }))
+    .sort((a, b) => a.row - b.row);
+  return createHash("sha256").update(JSON.stringify(pinRows)).digest("hex");
+}
 
 export async function planImportCommit(
   supabase: Client,
@@ -712,22 +750,6 @@ export async function planImportCommit(
   const results = fresh.rows.map((r) => r.result);
   const open = results.filter((r) => r.status !== "held" && r.normalised !== null);
   const names = fresh.result?.summary.newNames;
-  const pinRows = fresh.rows
-    .map(({ stored, result }) => ({
-      id: stored.id,
-      row: result.rowNumber,
-      status: result.status,
-      problems: result.problems.map((p) => p.code),
-      warnings: result.warnings.map((w) => w.code),
-      cells: Object.fromEntries(
-        Object.entries(result.raw).map(([key, value]) => [
-          key,
-          PII_KEYS.has(key) ? value !== "" : value,
-        ]),
-      ),
-      fixes: readFixes(stored.fixes).map((f) => f.label),
-    }))
-    .sort((a, b) => a.row - b.row);
   return {
     batchId: batch.id,
     fileName: batch.file_name,
@@ -737,13 +759,23 @@ export async function planImportCommit(
     withPayRate: open.filter((r) => r.normalised?.payRate).length,
     needsPayDetails: open.filter((r) => r.normalised?.worker.needsPayDetails).length,
     withBankDetails: open.filter((r) => r.normalised?.worker.bankAccountNumber).length,
+    totalMonthlyBasicKobo: open.reduce(
+      (sum, r) =>
+        r.normalised?.payRate?.payType === "monthly" ? sum + r.normalised.payRate.basicKobo : sum,
+      0n,
+    ),
+    totalDailyRateKobo: open.reduce(
+      (sum, r) =>
+        r.normalised?.payRate?.payType === "daily" ? sum + r.normalised.payRate.dailyRateKobo : sum,
+      0n,
+    ),
     newNames: {
       departments: names?.departments ?? [],
       clients: names?.clients ?? [],
       sites: (names?.sites ?? []).map((s) => `${s.name} (${s.client})`),
       projects: (names?.projects ?? []).map((p) => `${p.name} (${p.client})`),
     },
-    pin: createHash("sha256").update(JSON.stringify(pinRows)).digest("hex"),
+    pin: commitPin(fresh.rows),
   };
 }
 

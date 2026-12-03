@@ -13,6 +13,7 @@ import {
   describeImportCommit,
   loadImportReview,
 } from "@/server/capabilities/import-previews";
+import { formatNaira } from "@/lib/money";
 import { liraInstructions } from "@/server/lira/prompt";
 
 const ORG = "00000000-0000-4000-8000-0000000000aa";
@@ -208,16 +209,31 @@ describe("describeImportCommit", () => {
     withPayRate: 38,
     needsPayDetails: 0,
     withBankDetails: 30,
+    // ₦4,500,000.50 of monthly basic and ₦75,000 of daily rates.
+    totalMonthlyBasicKobo: 450_000_050n,
+    totalDailyRateKobo: 7_500_000n,
     newNames: { departments: ["Security"], clients: [], sites: [], projects: [] },
     pin: "c".repeat(64),
   };
 
-  it("keeps the file's name off the summary the model reads", () => {
+  it("keeps the file's name and the pay totals off the summary the model reads", () => {
     const card = describeImportCommit(plan);
     expect(card.summary).toBe(
       "Imports 38 employees; 2 rows stay held back. Bank details for 30 employees wait for a second approver.",
     );
     expect(card.summary).not.toContain("staff-december");
+    expect(card.summary).not.toContain("₦");
+    expect(card.changes).toContainEqual({
+      label: "Total monthly basic pay",
+      after: formatNaira(450_000_050n),
+    });
+    expect(card.changes).toContainEqual({
+      label: "Total daily rates",
+      after: formatNaira(7_500_000n),
+    });
+    // No pay of a kind the file doesn't have: no zero row.
+    const monthlyOnly = describeImportCommit({ ...plan, totalDailyRateKobo: 0n });
+    expect(monthlyOnly.changes.map((c) => c.label)).not.toContain("Total daily rates");
     expect(card.changes).toContainEqual({ label: "File", after: "staff-december.csv" });
     expect(card.changes).toContainEqual({ label: "New departments", after: "Security" });
   });

@@ -2037,11 +2037,12 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "imports.commit",
     description: "Imports the checked rows: employees, first pay rates and mapping.",
-    // Slice L2.5, owner decision 1 ("committing the import is a confirmation card"): a write, not
-    // `money`. It creates employees and their first dated pay versions (rule 3); it pays nothing
-    // and moves no money. Bank details from a Lira import always wait for a second approver
-    // (migration 20261204120000). Reviewed by the money reviewer as touching pay.
-    kind: "write",
+    // Money: it creates employees with their first dated pay rates (rule 3). Slice L2.5, owner
+    // decision 1 ("committing the import is a confirmation card"): the one named money card
+    // (MONEY_CARD_EXCEPTIONS in src/server/lira/cards.ts). It pays nothing and moves no money;
+    // bank details from a Lira import always wait for a second approver (migration
+    // 20261204120000). Any change to commit_import_batch's pay behaviour needs a money review.
+    kind: "money",
     audience: "manager",
     ...fromSpec(commitImportSpec),
     changes: "many",

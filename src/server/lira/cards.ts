@@ -133,6 +133,9 @@ export interface CardConfig {
    * message, and a failure never undoes or fails the change.
    */
   follow?: (result: unknown) => Promise<string | null>;
+  /** A screen to look at before confirming, from the card's own input (the import review). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  look?: (data: any) => LiraLink;
   /** What the panel says once the change is made, and the screen to open. */
   done: (result: unknown, input: Raw) => { message: string; link: LiraLink | null };
   /** Pages the screen's own action refreshes after this change. */
@@ -507,12 +510,22 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
 };
 
 /** Whether Lira may ever offer this capability as a card. */
+/**
+ * The money writes Lira may offer as a card, each by name with its authority (docs/LIRA.md
+ * "Safety rules"). Every other `money` capability is never a card.
+ * - `imports.commit`: owner decision 1 (3 Dec 2026), "committing the import is a confirmation
+ *   card". It creates employees and their first dated pay rates; it pays nothing and moves no
+ *   money, and its bank details always wait for a second approver (migration 20261204120000).
+ *   Any change to commit_import_batch's pay behaviour needs a money review.
+ */
+export const MONEY_CARD_EXCEPTIONS: ReadonlySet<string> = new Set(["imports.commit"]);
+
 export function isCardCapability(c: Capability): boolean {
   const config = LIRA_CARDS[c.name];
   return (
     config !== undefined &&
     c.agent &&
-    c.kind === "write" &&
+    (c.kind === "write" || (c.kind === "money" && MONEY_CARD_EXCEPTIONS.has(c.name))) &&
     c.audience === "manager" &&
     c.action !== null &&
     typeof c.preview === "function" &&
@@ -789,6 +802,7 @@ export async function proposeCard(
         title: config.title,
         summary,
         changes,
+        ...(config.look ? { link: config.look(parsed.data) } : {}),
         expiresAt: new Date(Date.now() + CARD_MINUTES * 60_000).toISOString(),
       },
     };
