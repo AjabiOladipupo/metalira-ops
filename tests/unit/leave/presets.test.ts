@@ -15,11 +15,10 @@ const rules = readFileSync(path.join(process.cwd(), "docs", "RULES_NIGERIA.md"),
   /\r\n/g,
   "\n",
 );
-// The "Leave presets (Phase 4)" section only, up to the next "## " heading: later sections
-// (leavers, probation) have presets of their own, a "Preset C" among them.
-const sectionStart = rules.indexOf("## Leave presets (Phase 4)");
-const nextSection = rules.indexOf("\n## ", sectionStart + 1);
-const section = rules.slice(sectionStart, nextSection === -1 ? undefined : nextSection);
+// The leave presets section only: later sections (leavers, probation) have presets of their own.
+const leaveStart = rules.indexOf("## Leave presets (Phase 4)");
+const leaveEnd = rules.indexOf("\n## ", leaveStart + 1);
+const section = rules.slice(leaveStart, leaveEnd === -1 ? undefined : leaveEnd);
 
 /** Rows of the "App values, preset X:" table, keyed like presets.ts. */
 function appValues(id: string) {
