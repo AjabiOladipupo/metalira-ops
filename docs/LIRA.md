@@ -103,6 +103,13 @@ One pull request per slice. A slice that depends on another starts from that sli
 
 Merge approval for Lira work is standing (owner, 2 Dec 2026); the reviews still run before each merge.
 
+### What L2.1 built
+- **Tool list per company.** `liraCapabilitiesFor(company)` in `src/server/lira/tools.ts` lists only the reads the company is offered; `createLiraToolbox()` builds from it and `runLiraRead()` refuses the same reads again if called (`liraToolAvailability`). A read is left out when its screen's part is off (`moduleForHref`), when its subject's part is off although its screen has no switch (`READ_MODULE`: leave types and holidays need People, payroll payout debits need Payroll), or when it is a clock-in, post or headcount read (`SITE_STAFF_READS`) and the company is a services company without Shifts. Role is not filtered at build time, so Lira can still say which roles can see a read (stage 1 decision 10). The prompt names the parts switched off. A company row with no valid business type is treated as `services` (fewer tools).
+- **`payroll.inputs` is `agent: true`** (counts only, owner, HR and Finance), linked to Payroll. In a small company a count of 1 (one worker with no pay rate) can point to a person; that is fine here because only roles that can open the payroll screens see it, but a later read for wider roles must not copy the pattern.
+- **Every `agent: true` read has a `LIRA_LINKS` entry**, enforced by `tests/unit/lira/tools.test.ts`.
+- **Five fixture companies** in `src/server/lira/eval/companies.ts` (hospital, retailer, delivery riders, construction crews, freelancer), with read results typed against the real loaders, and their questions in `fixtures/lira/sector-*.md`, every row with a recorded replay.
+- **Gap:** decision 40 asks "what came in this month", but `payments.summary` and `statements.summary` have no by-month split; Lira gives the totals and points to Collections for dates. A month filter can come with L2.3's cash read.
+
 ### Stage 2 done when
 - A services company with only invoicing on sees no roster, people or payroll tools.
 - Every approved decision above has fixture rows, and the recorded replays pass in CI.

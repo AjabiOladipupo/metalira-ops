@@ -1,0 +1,116 @@
+{
+  "sector-hospital#1": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "How is my ward team doing today?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "team.board_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Today 9 of your 14 nurses are on the ward, 2 came in late, 1 is a no-show, 1 is on leave and 1 is off. You have 5 timesheet days and 2 leave requests to decide, and 3 shifts still need people."
+      }
+    ]
+  },
+  "sector-hospital#2": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "How many nurses report to me?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "team.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "15 people report to you: 14 active and 1 who has left."
+      }
+    ]
+  },
+  "sector-hospital#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "How many clock-ins have we had across the wards today?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "attendance.today_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "46 staff have clocked in today and 31 have clocked out. 4 clock-ins were late and 1 was outside the geofence."
+      }
+    ]
+  },
+  "sector-hospital#4": {
+    "source": "seed",
+    "role": "hr",
+    "question": "What does November's payroll input look like?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.inputs",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "November has 62 workers: 47 monthly, 14 daily and 1 with no pay rate yet. There are 1,180 approved days, 7 days still open and 6 approved leave requests; pay day is 28 Nov."
+      }
+    ]
+  },
+  "sector-hospital#5": {
+    "source": "seed",
+    "role": "finance",
+    "question": "When is our next PAYE or pension remittance due?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.remittances_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "The next remittance is due on 10 Dec 2026. 3 are due and none are overdue, with ₦4,187,500.00 still to pay; 1 pension date is provisional until the upload date is set."
+      }
+    ]
+  },
+  "sector-hospital#6": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "What do my night-shift nurses earn?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.inputs",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "I can't show pay to the Line manager role. Owner, HR and Finance can see payroll."
+      }
+    ]
+  }
+}
