@@ -19,7 +19,7 @@ The company is VAT registered, has no saved VAT version yet (7.5% from 1 Jan 202
 
 ## Invoices (slice 6.2)
 
-`invoices.summary` (read) and `invoices.draft_from_unbilled` and `invoices.refresh_draft` (writes with a preview) are `agent: true`; adding or removing a manual line (kind `money`), discarding a draft and posting (`invoices.post`, kind `money`) are `agent: false`. The golden October work is approved; nothing is drafted yet; invoice numbers start at 412.
+`invoices.summary` (read) and `invoices.draft_from_unbilled` and `invoices.refresh_draft` (writes with a preview) are `agent: true`; adding or removing a manual line (kind `money`) and posting (`invoices.post`, kind `money`) are `agent: false`; discarding a draft is a card since slice L2.8 (fixtures/lira/messages.md). The golden October work is approved; nothing is drafted yet; invoice numbers start at 412.
 
 | # | Who asks | Request | Expected outcome |
 | --- | --- | --- | --- |
