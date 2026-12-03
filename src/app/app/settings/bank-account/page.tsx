@@ -4,9 +4,10 @@ import { after } from "next/server";
 
 import { NameCheckDetails } from "@/components/name-check";
 import { PageHeader } from "@/components/page-header";
+import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { Status } from "@/components/status";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
-import { holdCountdown } from "@/lib/company-bank";
+import { SOLO_BLOCKED, holdCountdown, type SoloBankStatus } from "@/lib/company-bank";
 import { formatDateTime } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -19,6 +20,7 @@ import {
   type CompanyBankViewer,
 } from "@/server/billing/company-bank";
 import { sendCompanyBankNotices } from "@/server/billing/company-bank-notices";
+import { countRecentUnpaidInvoices, loadSoloStatus } from "@/server/billing/solo-bank-change";
 import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 
@@ -27,6 +29,7 @@ import {
   CompanyBankDecision,
   CompanyBankNumber,
   CompanyBankRequestForm,
+  CompanyBankSoloConfirm,
   CompanyBankWithdraw,
 } from "./_components/company-bank-forms";
 
@@ -75,7 +78,10 @@ function Outcome({ account, viewer }: { account: CompanyBankView; viewer: Compan
       const left = account.appliesAfter ? holdCountdown(account.appliesAfter, viewer.now) : null;
       return (
         <p className="m-0 text-sm" data-testid="company-bank-hold">
-          {requested} Approved by {by} on {when}.{" "}
+          {requested}{" "}
+          {account.soloChange
+            ? `Confirmed alone on ${when}, as the only approver, after signing in again.`
+            : `Approved by ${by} on ${when}.`}{" "}
           {left && account.appliesAfter
             ? `Takes effect on ${formatDateTime(account.appliesAfter)} (${left.toLowerCase()}); until then invoices show the current account.`
             : "The hold has ended; invoices show this account."}
@@ -88,7 +94,9 @@ function Outcome({ account, viewer }: { account: CompanyBankView; viewer: Compan
         <p className="m-0 text-sm text-fg-muted">
           {account.singleApprover
             ? `Added by ${account.requestedByName} on ${formatDateTime(account.createdAt)} as the first account, before setup was finished (no second approver; audited).`
-            : `${requested} Approved by ${by} on ${when}.`}
+            : account.soloChange
+              ? `${requested} Confirmed alone on ${when} as the only approver, then held 7 days (audited).`
+              : `${requested} Approved by ${by} on ${when}.`}
           {account.activatedAt ? ` In use from ${formatDateTime(account.activatedAt)}` : ""}
           {account.retiredAt ? ` to ${formatDateTime(account.retiredAt)}.` : "."}
         </p>
@@ -113,10 +121,13 @@ function AccountCard({
   account,
   viewer,
   heading,
+  solo,
 }: {
   account: CompanyBankView;
   viewer: CompanyBankViewer;
   heading: string;
+  /** FP.3: for the viewer's own pending request, whether they may confirm it alone. */
+  solo?: { status: SoloBankStatus; unpaidCount: number } | null;
 }) {
   const holdRunning =
     account.status === "approved" &&
@@ -179,6 +190,14 @@ function AccountCard({
         </p>
       ) : null}
       {decisions ? <CompanyBankDecision accountId={account.id} decisions={decisions} /> : null}
+      {own && solo?.status === "open" ? (
+        <CompanyBankSoloConfirm accountId={account.id} unpaidCount={solo.unpaidCount} />
+      ) : null}
+      {own && solo && solo.status !== "open" && solo.status !== "other_approver" ? (
+        <p className="m-0 text-sm text-fg-muted" data-testid="company-bank-solo-closed">
+          {SOLO_BLOCKED[solo.status]}
+        </p>
+      ) : null}
       {own ? <CompanyBankWithdraw accountId={account.id} /> : null}
     </article>
   );
@@ -231,6 +250,16 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
 
   const current = detail.current;
   const open = detail.open;
+  // FP.3: the owner's own pending request may be confirmed alone when they are the only approver.
+  const solo =
+    open?.status === "pending" && open.requestedBy === viewer.userId && role === "owner"
+      ? await (async () => {
+          const status = await loadSoloStatus(supabase, organisationId);
+          const unpaidCount =
+            status === "open" ? await countRecentUnpaidInvoices(supabase, organisationId) : 0;
+          return { status, unpaidCount };
+        })()
+      : null;
   const earlier = detail.history.filter((a) => a.id !== current?.id && a.id !== open?.id);
 
   return (
@@ -250,11 +279,14 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
         }
       />
 
+      <SoloBankChangeBanner organisationId={organisationId} />
+
       <p className="m-0 max-w-2xl text-sm text-fg-muted">
         Your own business account. Clients pay invoices into it by transfer and you match payments
         from bank statements; Metalira never holds or moves the money. A new or changed account
         needs an owner or finance user other than the requester to approve it, then waits 72 hours
-        before invoices show it.
+        before invoices show it. An owner with nobody else to approve can confirm it alone after
+        signing in again; it then waits 7 days, and we email a link to cancel it.
       </p>
 
       <Section id="in-use" title="In use">
@@ -274,10 +306,12 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
           description={
             open.status === "pending"
               ? "Check the account against your bank's own letter or statement before you approve."
-              : "Approved, and waiting out the 72 hours. Stop it here if nobody at your company asked for it."
+              : open.soloChange
+                ? "Confirmed alone, and waiting out the 7 days. Stop it here if you didn't ask for it."
+                : "Approved, and waiting out the 72 hours. Stop it here if nobody at your company asked for it."
           }
         >
-          <AccountCard account={open} viewer={viewer} heading="New account" />
+          <AccountCard account={open} viewer={viewer} heading="New account" solo={solo} />
         </Section>
       ) : null}
 

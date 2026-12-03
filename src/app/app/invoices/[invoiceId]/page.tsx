@@ -12,6 +12,7 @@ import { formatVatRate, vatWording, type InvoiceVatTreatment } from "@/lib/billi
 import { addDays, formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
 import { SERVICE_TYPE_LABELS, SERVICE_TYPES } from "@/lib/rate-cards";
+import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { RECEIPT_EDITORS, RECEIPT_READERS } from "@/server/business/collections/receipts";
 import {
@@ -332,6 +333,8 @@ async function InvoicePage({
           </p>
         </div>
       </header>
+
+      <SoloBankChangeBanner organisationId={organisationId} />
 
       {postedNotice ? (
         <p role="status" className="m-0 text-sm font-medium" data-testid="posted-notice">

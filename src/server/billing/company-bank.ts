@@ -357,6 +357,8 @@ export interface CompanyBankView {
   /** The bank's account name check, recomputed from the stored name (slice 2.3b). */
   nameCheck: NameCheckView;
   singleApprover: boolean;
+  /** Confirmed alone by the company's only approver (FP.3): 7-day hold, no second person. */
+  soloChange: boolean;
   requestedBy: string;
   requestedByName: string;
   decidedByName: string | null;
@@ -381,7 +383,7 @@ export interface CompanyBankDetail {
 }
 
 const COLUMNS =
-  "id, status, bank_name, account_name, bank_account_last4, reason, name_check, name_check_reason, name_check_source, name_check_expected, single_approver, requested_by, approved_by, rejected_by, cancelled_by, decision_note, created_at, decided_at, applies_after, activated_at, retired_at, cancelled_at";
+  "id, status, bank_name, account_name, bank_account_last4, reason, name_check, name_check_reason, name_check_source, name_check_expected, single_approver, solo_change, requested_by, approved_by, rejected_by, cancelled_by, decision_note, created_at, decided_at, applies_after, activated_at, retired_at, cancelled_at";
 
 const FORMER_USER = "A former user";
 
@@ -442,6 +444,7 @@ export async function loadCompanyBank(
     reason: r.reason,
     nameCheck: nameCheckView(r, companyNames),
     singleApprover: r.single_approver,
+    soloChange: r.solo_change,
     requestedBy: r.requested_by,
     requestedByName: nameOf(r.requested_by) ?? FORMER_USER,
     decidedByName: nameOf(r.approved_by ?? r.rejected_by ?? r.cancelled_by),

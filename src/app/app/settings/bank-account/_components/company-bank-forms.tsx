@@ -15,6 +15,7 @@ import {
 } from "@/lib/company-bank";
 import type { Role } from "@/lib/roles";
 import {
+  confirmSoloCompanyBankAction,
   decideCompanyBankAction,
   lookupCompanyBankAccountAction,
   revealCompanyBankAccount,
@@ -257,6 +258,80 @@ export function CompanyBankDecision({
         ) : null}
       </div>
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
+    </form>
+  );
+}
+
+/**
+ * FP.3: the owner, as the company's only approver, confirms their own request alone. The
+ * password signs them in again on the server (the database wants a sign-in in the last 5
+ * minutes). Unpaid recent invoices are a warning to tick, never a block.
+ */
+export function CompanyBankSoloConfirm({
+  accountId,
+  unpaidCount,
+}: {
+  accountId: string;
+  unpaidCount: number;
+}) {
+  const [state, action] = useActionState(confirmSoloCompanyBankAction, null);
+  if (state?.ok) {
+    return (
+      <p role="status" className="m-0 text-sm font-medium" data-testid="company-bank-solo-done">
+        {state.message}
+      </p>
+    );
+  }
+  const errors = state && !state.ok ? state.fieldErrors : undefined;
+  return (
+    <form
+      action={action}
+      aria-label="Confirm on your own"
+      data-testid="company-bank-solo"
+      className="flex flex-col gap-3 rounded-lg border border-line p-3 sm:p-4"
+    >
+      <input type="hidden" name="accountId" value={accountId} />
+      <div className="flex flex-col gap-1">
+        <span className="text-[15px] font-medium">You can confirm this on your own</span>
+        <p className="m-0 text-sm text-fg-muted">
+          Nobody else in the company can approve bank changes. Confirm it with your password; it
+          then waits 7 days before invoices show it. We email you a link that cancels it without
+          signing in. If a second owner or finance user joins in those 7 days, it waits for their
+          approval instead.
+        </p>
+      </div>
+      {unpaidCount > 0 ? (
+        <label className="flex min-h-11 items-start gap-3 text-sm" data-testid="company-bank-solo-unpaid">
+          <input
+            type="checkbox"
+            name="unpaidAcknowledged"
+            className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]"
+          />
+          <span>
+            {unpaidCount} {unpaidCount === 1 ? "invoice" : "invoices"} from the last 30 days{" "}
+            {unpaidCount === 1 ? "is" : "are"} still unpaid. I&apos;ll tell those clients which
+            account to pay into.
+            {errors?.unpaidAcknowledged ? (
+              <span role="alert" className="mt-1 block text-xs font-medium">
+                Tick this to go on.
+              </span>
+            ) : null}
+          </span>
+        </label>
+      ) : null}
+      <Field
+        label="Your password"
+        name="password"
+        type="password"
+        autoComplete="current-password"
+        required
+        error={errors?.password}
+        className="max-w-sm"
+      />
+      <FormAlert message={state && !state.ok ? state.formError : undefined} />
+      <div className="max-w-sm">
+        <SubmitButton pendingLabel="Confirming…">Confirm on my own</SubmitButton>
+      </div>
     </form>
   );
 }
