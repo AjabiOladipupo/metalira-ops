@@ -39,8 +39,12 @@ async function signedInPage(
 }
 
 async function inviteRoleOptions(page: Page): Promise<string[]> {
-  const form = page.getByRole("form", { name: "Invite a manager" });
-  const options = await form.getByLabel("Role").locator("option").allTextContents();
+  const select = page
+    .getByRole("form", { name: "Invite a manager" })
+    .locator('select[name="role"]');
+  // allTextContents doesn't wait: wait for the picker's options to render first.
+  await expect(select.locator("option").first()).toBeAttached({ timeout: 15_000 });
+  const options = await select.locator("option").allTextContents();
   return options.map((o) => o.trim()).filter((o) => o.length > 0);
 }
 
