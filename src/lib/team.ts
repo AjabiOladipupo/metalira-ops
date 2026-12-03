@@ -201,13 +201,16 @@ export function isInviteToken(value: unknown): value is string {
 }
 
 /**
- * What a Finance invite means for payroll (owner decision, 3 Dec 2026): sent (or sent again) by
- * an owner, it counts as confirmed when accepted; by anyone else, an owner confirms it in
- * Settings, Team before the person can approve or release payroll. Null for other roles.
+ * What an HR or Finance invite means for approvals (owner decisions, 3 Dec 2026): sent (or sent
+ * again) by an owner, it counts as confirmed when accepted; by anyone else, an owner confirms it
+ * in Settings, Team before the person can approve payroll (Finance) or bank changes (both).
+ * Null for other roles.
  */
 export function financeInviteNote(viewer: Role, inviteRole: Role): string | null {
-  if (inviteRole !== "finance") return null;
+  if (inviteRole !== "finance" && inviteRole !== "hr") return null;
+  const access = inviteRole === "finance" ? "Finance" : "HR";
+  const what = inviteRole === "finance" ? "payroll or bank changes" : "bank changes";
   return isOwner(viewer)
-    ? "You're an owner, so their Finance access counts as confirmed for payroll when they accept."
-    : "An owner confirms their Finance access in Settings, Team before they can approve or release payroll.";
+    ? `You're an owner, so their ${access} access counts as confirmed when they accept.`
+    : `An owner confirms their ${access} access in Settings, Team before they can approve ${what}.`;
 }

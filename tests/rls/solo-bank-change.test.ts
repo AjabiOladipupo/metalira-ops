@@ -16,12 +16,13 @@ import type { Database } from "@/types/db";
 import { makeLookup } from "./helpers/bank-lookup";
 import {
   adminClient,
+  type Client,
   createTenantUser,
   createTestUser,
+  insertMembership,
   insertMembershipAsOwner,
   loadLocalEnv,
   pgClient,
-  type Client,
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
@@ -151,9 +152,11 @@ async function soloCompany(label: string): Promise<Solo> {
   ]);
   await joined(owner.orgId, null, 8);
   const adminUser = await createTestUser(`solo-${label}-admin`);
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: owner.orgId, user_id: adminUser.id, role: "admin" });
+  const { error } = await insertMembership(admin, {
+    organisation_id: owner.orgId,
+    user_id: adminUser.id,
+    role: "admin",
+  });
   expect(error).toBeNull();
   await passwordChosenLongAgo(owner.id);
   await firstAccountLongAgo(first.id);
@@ -320,9 +323,11 @@ describe("confirming alone", () => {
   it("refuses a company with a second owner or a finance user (two-person rule)", async () => {
     const withFinance = await soloCompany("fin");
     const finance = await createTestUser("solo-fin-finance");
-    await admin
-      .from("memberships")
-      .insert({ organisation_id: withFinance.owner.orgId, user_id: finance.id, role: "finance" });
+    await insertMembership(admin, {
+      organisation_id: withFinance.owner.orgId,
+      user_id: finance.id,
+      role: "finance",
+    });
     const a = await request(withFinance.owner.orgId, withFinance.owner.client, "2222");
     expect((await confirm(withFinance, a.id)).error?.code).toBe("MLOB1");
 
@@ -504,9 +509,11 @@ describe("a second approver joining during the hold", () => {
     const link = await issueLink(req.id, c.owner.id);
 
     const finance = await createTestUser("solo-join-finance");
-    const { error: joinError } = await admin
-      .from("memberships")
-      .insert({ organisation_id: c.owner.orgId, user_id: finance.id, role: "finance" });
+    const { error: joinError } = await insertMembership(admin, {
+      organisation_id: c.owner.orgId,
+      user_id: finance.id,
+      role: "finance",
+    });
     expect(joinError).toBeNull();
 
     expect(await row(req.id)).toMatchObject({
@@ -610,9 +617,11 @@ describe("security review H2: an approver removed or demoted", () => {
   it("closes the solo path for 30 days and lists the person for the email, once", async () => {
     const c = await soloCompany("left");
     const finance = await createTestUser("solo-left-finance");
-    await admin
-      .from("memberships")
-      .insert({ organisation_id: c.owner.orgId, user_id: finance.id, role: "finance" });
+    await insertMembership(admin, {
+      organisation_id: c.owner.orgId,
+      user_id: finance.id,
+      role: "finance",
+    });
     // Demoted to admin: the owner is the only approver again, but not at once.
     await db.query(
       "update public.memberships set role = 'admin' where organisation_id = $1 and user_id = $2",
@@ -684,9 +693,11 @@ describe("security review H2: an approver removed or demoted", () => {
   it("records a finance user removed from the company", async () => {
     const c = await soloCompany("removed");
     const finance = await createTestUser("solo-removed-finance");
-    await admin
-      .from("memberships")
-      .insert({ organisation_id: c.owner.orgId, user_id: finance.id, role: "finance" });
+    await insertMembership(admin, {
+      organisation_id: c.owner.orgId,
+      user_id: finance.id,
+      role: "finance",
+    });
     await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
       c.owner.orgId,
       finance.id,
@@ -833,9 +844,11 @@ describe("a new member (owner decision, 3 Dec 2026; reviews L1 and M3)", () => {
   async function withFinance(label: string, financeDays: number) {
     const c = await soloCompany(label);
     const finance = await createTestUser(`solo-${label}-fin`);
-    const { error } = await admin
-      .from("memberships")
-      .insert({ organisation_id: c.owner.orgId, user_id: finance.id, role: "finance" });
+    const { error } = await insertMembership(admin, {
+      organisation_id: c.owner.orgId,
+      user_id: finance.id,
+      role: "finance",
+    });
     expect(error).toBeNull();
     await joined(c.owner.orgId, finance.id, financeDays);
     return { c, finance };
@@ -907,9 +920,11 @@ describe("a new member (owner decision, 3 Dec 2026; reviews L1 and M3)", () => {
   it("a member of 30 days promoted to finance today is a new approver (security re-review M-A)", async () => {
     const c = await soloCompany("nah-promoted");
     const promoted = await createTestUser("solo-nah-promoted-sup");
-    const { error: insertError } = await admin
-      .from("memberships")
-      .insert({ organisation_id: c.owner.orgId, user_id: promoted.id, role: "admin" });
+    const { error: insertError } = await insertMembership(admin, {
+      organisation_id: c.owner.orgId,
+      user_id: promoted.id,
+      role: "admin",
+    });
     expect(insertError).toBeNull();
     await joined(c.owner.orgId, promoted.id, 30);
     // Promoted today: approver_since is now, set by the trigger.

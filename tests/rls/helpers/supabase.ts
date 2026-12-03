@@ -182,11 +182,12 @@ export interface MembershipSeed {
  * (slice 1.13) or super admins (CR.1), and Finance it adds can't decide on payroll until an owner
  * confirms it (CR.2, owner decision 3 Dec 2026).
  */
-const SEEDED_AS_TABLE_OWNER = new Set(["owner", "super_admin", "finance"]);
+const SEEDED_AS_TABLE_OWNER = new Set(["owner", "super_admin", "hr", "finance"]);
 
 /**
- * Adds a membership for test setup: owners, super admins and Finance as the table owner (as a
- * migration would), every other kind with the secret key. Returns the error rather than throwing.
+ * Adds a membership for test setup: owners, super admins, HR and Finance as the table owner (as a
+ * migration would; HR and Finance the secret key gives wait for an owner's confirmation), every
+ * other kind with the secret key. Returns the error rather than throwing.
  */
 export async function insertMembership(
   admin: Client,

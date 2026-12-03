@@ -695,7 +695,7 @@ describe("Finance a super admin gives waits for an owner before payroll (owner, 
     expect(confirmed.error).toBeNull();
     expect(await audited()).toBe(before + 1);
     expect((await confirmation(o.orgId, fin.id))?.by).toBe(o.id);
-    // Confirming is about payroll only: the bank-account approver clock doesn't move.
+    // Confirming doesn't move the bank-account approver clock (the 7-day hold is unchanged).
     expect(await since()).toEqual(sinceBefore);
     expect((await tryApprove(o.orgId, run.runId, fin)).error).toBeNull();
 
@@ -842,7 +842,8 @@ describe("who counts as giving Finance (CR.2 review M1)", () => {
        values ($1, $2, 'custom', $3)`,
       [o.orgId, member.id, roleId],
     );
-    expect(await confirmed(o.orgId, member.id)).toBe(false);
+    // HR (from 3 Dec 2026, second decision) seeded as the table owner counts as confirmed.
+    expect(await confirmed(o.orgId, member.id)).toBe(true);
     // The role gains finance, made by each giver in turn (rolled back after each).
     const gainAs = async (claims: Record<string, unknown>) => {
       await db.query("begin");
@@ -874,13 +875,20 @@ describe("who counts as giving Finance (CR.2 review M1)", () => {
       [o.orgId],
     );
     const roleId = rows[0]!.id;
-    const toCustom = (target: string) =>
+    // A role with finance but no hr, for the move below (gaining hr would ask again).
+    const { rows: plainRows } = await db.query<{ id: string }>(
+      `insert into public.custom_roles (organisation_id, name, packs)
+       values ($1, 'Payroll desk', '{finance,line_manager}') returning id`,
+      [o.orgId],
+    );
+    const plainId = plainRows[0]!.id;
+    const toCustom = (target: string, customRoleId = roleId) =>
       membershipId(target, o.orgId).then((id) =>
         sa.client.rpc("change_member_role", {
           p_organisation_id: o.orgId,
           p_membership_id: id,
           p_role: "custom",
-          p_custom_role_id: roleId,
+          p_custom_role_id: customRoleId,
         }),
       );
     // An operations manager given the role by the super admin: waits for an owner.
@@ -892,8 +900,11 @@ describe("who counts as giving Finance (CR.2 review M1)", () => {
     const fin = await createTestUser("sa-cr2-fin");
     await joinAs(o, fin, "finance", o.orgId);
     expect(await confirmed(o.orgId, fin.id)).toBe(true);
-    expect((await toCustom(fin.id)).error).toBeNull();
+    expect((await toCustom(fin.id, plainId)).error).toBeNull();
     expect(await confirmed(o.orgId, fin.id)).toBe(true);
+    // Moved into a role that also adds hr: the super admin gave hr, so an owner confirms again.
+    expect((await toCustom(fin.id)).error).toBeNull();
+    expect(await confirmed(o.orgId, fin.id)).toBe(false);
   });
 
   it("follows whoever sent the invite last", async () => {

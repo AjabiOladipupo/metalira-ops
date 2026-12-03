@@ -40,8 +40,8 @@ export interface TeamMember {
   email: string;
   joinedAt: string;
   /**
-   * Finance a super admin gave, waiting for an owner to confirm it before this person can
-   * approve or release payroll (owner decision, 3 Dec 2026).
+   * HR or Finance a super admin gave, waiting for an owner to confirm it before this person can
+   * approve payroll or bank changes (owner decisions, 3 Dec 2026).
    */
   payrollConfirmationNeeded: boolean;
 }
@@ -72,13 +72,13 @@ export async function loadTeam(supabase: Client, organisationId: string): Promis
       .is("revoked_at", null)
       .order("sent_at", { ascending: false })
       .limit(500),
-    // Finance a super admin gave that no owner has confirmed yet (owners and super admins hold
-    // finance too, but never need it confirmed).
+    // HR or Finance a super admin gave that no owner has confirmed yet (owners and super admins
+    // hold these packs too, but never need them confirmed).
     supabase
       .from("memberships")
       .select("id")
       .eq("organisation_id", organisationId)
-      .contains("packs", ["finance"])
+      .overlaps("packs", ["hr", "finance"])
       .not("packs", "ov", "{owner,super_admin}")
       .is("payroll_approver_confirmed_at", null)
       .limit(500),
@@ -86,7 +86,7 @@ export async function loadTeam(supabase: Client, organisationId: string): Promis
   if (members.error) throw new Error(`Could not load the team: ${members.error.code}`);
   if (invites.error) throw new Error(`Could not load the invites: ${invites.error.code}`);
   if (unconfirmed.error) {
-    throw new Error(`Could not load the payroll confirmations: ${unconfirmed.error.code}`);
+    throw new Error(`Could not load the access confirmations: ${unconfirmed.error.code}`);
   }
   const waiting = new Set((unconfirmed.data ?? []).map((m) => m.id));
 
@@ -167,7 +167,7 @@ const DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; message: stri
   },
   MLCR7: {
     code: "invalid",
-    message: "This person has no Finance access waiting for an owner. Refresh the page.",
+    message: "This person has no HR or Finance access waiting for an owner. Refresh the page.",
   },
 };
 
@@ -369,8 +369,8 @@ export interface ConfirmedApprover {
 }
 
 /**
- * An owner confirms Finance a super admin gave, so that person can approve and release payroll
- * at once (owner decision, 3 Dec 2026). Owners only; the database checks it again and its
+ * An owner confirms HR or Finance a super admin gave, so that person can approve payroll
+ * (Finance) and bank changes at once (owner decision, 3 Dec 2026). Owners only; the database checks it again and its
  * memberships trigger writes the audit row.
  */
 export const confirmPayrollApproverSpec: MutationSpec<typeof memberIdSchema, ConfirmedApprover> = {

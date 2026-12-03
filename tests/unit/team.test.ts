@@ -199,9 +199,18 @@ describe("routes", () => {
 
 describe("financeInviteNote (owner decision, 3 Dec 2026)", () => {
   it("says an owner's Finance invite confirms on acceptance, and anyone else's waits", () => {
-    expect(financeInviteNote("owner", "finance")).toContain("counts as confirmed for payroll");
-    expect(financeInviteNote("super_admin", "finance")).toContain("An owner confirms");
-    expect(financeInviteNote("owner", "hr")).toBeNull();
+    expect(financeInviteNote("owner", "finance")).toBe(
+      "You're an owner, so their Finance access counts as confirmed when they accept.",
+    );
+    expect(financeInviteNote("super_admin", "finance")).toBe(
+      "An owner confirms their Finance access in Settings, Team before they can approve payroll or bank changes.",
+    );
+    // HR approves bank-detail changes, so the same confirmation applies (3 Dec 2026, second).
+    expect(financeInviteNote("owner", "hr")).toContain("HR access counts as confirmed");
+    expect(financeInviteNote("super_admin", "hr")).toBe(
+      "An owner confirms their HR access in Settings, Team before they can approve bank changes.",
+    );
     expect(financeInviteNote("super_admin", "admin")).toBeNull();
+    expect(financeInviteNote("owner", "ops_manager")).toBeNull();
   });
 });

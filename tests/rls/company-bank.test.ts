@@ -14,10 +14,11 @@ import type { Database } from "@/types/db";
 
 import {
   adminClient,
+  type Client,
   createTenantUser,
   createTestUser,
+  insertMembership,
   pgClient,
-  type Client,
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
@@ -52,9 +53,11 @@ async function company(label: string, setupDone: boolean): Promise<Company> {
   const people = {} as Company["people"];
   for (const [key, role] of roles) {
     const user = await createTestUser(`ob-${label}-${key}`, `${key} person`);
-    const { error } = await admin
-      .from("memberships")
-      .insert({ organisation_id: owner.orgId, user_id: user.id, role });
+    const { error } = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: user.id,
+      role,
+    });
     expect(error).toBeNull();
     people[key] = user;
   }
@@ -437,9 +440,11 @@ describe("two people, then 72 hours", () => {
     const leaver = await createTestUser("ob-leaver", "Leaving admin");
     expect(
       (
-        await admin
-          .from("memberships")
-          .insert({ organisation_id: c.owner.orgId, user_id: leaver.id, role: "admin" })
+        await insertMembership(admin, {
+          organisation_id: c.owner.orgId,
+          user_id: leaver.id,
+          role: "admin",
+        })
       ).error,
     ).toBeNull();
     const pending = await mustRequest(c, leaver.client, "7070");
@@ -567,5 +572,69 @@ describe("who can read and request", () => {
       p_organisation_id: c.owner.orgId,
     });
     expect(applied.error?.code).toBe(PERMISSION_DENIED);
+  });
+});
+
+describe("Finance a super admin gave waits for an owner before approving (owner, 3 Dec 2026)", () => {
+  const membership = async (c: Company, userId: string) =>
+    (
+      await db.query<{ id: string }>(
+        "select id from public.memberships where organisation_id = $1 and user_id = $2",
+        [c.owner.orgId, userId],
+      )
+    ).rows[0]!.id;
+  const toFinance = async (c: Company, by: Client, userId: string) => {
+    const { error } = await by.rpc("change_member_role", {
+      p_organisation_id: c.owner.orgId,
+      p_membership_id: await membership(c, userId),
+      p_role: "finance",
+    });
+    expect(error).toBeNull();
+  };
+
+  it("refuses until an owner confirms, then approves", async () => {
+    const c = await company("sa-fin", true);
+    const sa = await createTestUser("ob-sa-fin-sa", "Sade Super");
+    await db.query(
+      "insert into public.memberships (organisation_id, user_id, role) values ($1, $2, 'super_admin')",
+      [c.owner.orgId, sa.id],
+    );
+    await toFinance(c, sa.client, c.people.ops.id);
+    const pending = await mustRequest(c, c.owner.client);
+    const refused = await decide(c, pending.id, "approve", c.people.ops.client);
+    expect(refused.error?.code).toBe("MLCR8");
+    expect(refused.error?.message).toBe(
+      "An owner needs to confirm your access before you can approve bank changes.",
+    );
+    expect((await row(pending.id)).status).toBe("pending");
+
+    // The secret key can't confirm; an owner can.
+    const id = await membership(c, c.people.ops.id);
+    const forged = await admin
+      .from("memberships")
+      .update({ payroll_approver_confirmed_at: new Date().toISOString() })
+      .eq("id", id);
+    expect(forged.error?.code).toBe(PERMISSION_DENIED);
+    expect(
+      (
+        await c.owner.client.rpc("confirm_payroll_approver", {
+          p_organisation_id: c.owner.orgId,
+          p_membership_id: id,
+        })
+      ).error,
+    ).toBeNull();
+    const { data, error } = await decide(c, pending.id, "approve", c.people.ops.client);
+    expect(error).toBeNull();
+    expect(data![0]!.status).toBe("approved");
+    expect((await row(pending.id)).approved_by).toBe(c.people.ops.id);
+  });
+
+  it("counts Finance an owner gave at once", async () => {
+    const c = await company("own-fin", true);
+    await toFinance(c, c.owner.client, c.people.ops.id);
+    const pending = await mustRequest(c, c.owner.client);
+    const { data, error } = await decide(c, pending.id, "approve", c.people.ops.client);
+    expect(error).toBeNull();
+    expect(data![0]!.status).toBe("approved");
   });
 });

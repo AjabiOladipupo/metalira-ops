@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
+import { BANK_APPROVAL_CONFIRMATION_MESSAGE } from "@/lib/pay-access";
 import {
   COMPANY_BANK_APPROVERS,
   COMPANY_BANK_REQUESTERS,
@@ -72,6 +73,8 @@ function fromDbError(error: PostgrestError, field = "bankAccountNumber"): never 
   switch (error.code) {
     case "42501":
       throw new MutationError("forbidden", error.message || "Your role can't make this change.");
+    case "MLCR8":
+      throw new MutationError("forbidden", BANK_APPROVAL_CONFIRMATION_MESSAGE);
     case "P0002":
     case "22023":
     case "MLOB1":

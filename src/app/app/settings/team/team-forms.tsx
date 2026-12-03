@@ -267,22 +267,19 @@ export function MemberRow({
   );
 }
 
-/** Owners only: Finance a super admin gave waits for this before payroll (3 Dec 2026). */
+/** Owners only: HR or Finance a super admin gave waits for this before payroll and bank approvals. */
 export function ConfirmPayrollForm({ member }: { member: TeamMember }) {
   const [state, action] = useActionState(confirmPayrollApproverAction, null);
   const name = displayName(member);
   return (
-    <form
-      action={action}
-      aria-label={`Confirm Finance access for ${name}`}
-      className="flex flex-col gap-2"
-    >
+    <form action={action} aria-label={`Confirm access for ${name}`} className="flex flex-col gap-2">
       <input type="hidden" name="membershipId" value={member.membershipId} />
       <p className="m-0 text-sm text-fg-muted">
-        A super admin gave this Finance access. Confirm it so they can approve and release payroll.
+        A super admin gave this access. Confirm it so they can approve payroll (Finance) and bank
+        changes.
       </p>
       <SubmitButton pendingLabel="Confirming…" className="w-auto self-start px-4">
-        Confirm Finance access
+        Confirm access
       </SubmitButton>
       <Outcome state={state} />
     </form>

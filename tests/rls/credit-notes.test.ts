@@ -44,11 +44,12 @@ import { fixtureBytes, recordImport } from "./helpers/statements";
 import { seedGoldenUnbilled, type GoldenUnbilled } from "./helpers/unbilled";
 import {
   adminClient,
+  type Client,
   createTenantUser,
   createTestUser,
+  insertMembership,
   loadLocalEnv,
   pgClient,
-  type Client,
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
@@ -71,9 +72,11 @@ let greenfieldLineId = "";
 let greenfieldAllocationId = "";
 
 async function addMember(user: TestUser, role: Role, orgId = owner.orgId) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: orgId, user_id: user.id, role });
+  const { error } = await insertMembership(admin, {
+    organisation_id: orgId,
+    user_id: user.id,
+    role,
+  });
   expect(error).toBeNull();
 }
 

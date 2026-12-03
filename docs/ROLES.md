@@ -294,8 +294,32 @@ Second review fixes (3 Dec 2026):
   self-onboarded Finance approved by an owner or a super admin; an owner demoting a super admin to
   Finance; confirming leaves `approver_since` alone. The backfill is checked against production
   by the coordinator, not in the rls suite (the migration has already run there).
-- Waiting for the owner, not built: whether unconfirmed Finance, or HR a super admin gave, should
-  also be refused approving worker bank-detail changes and the company bank account.
+
+Bank approvals wait for the owner's confirmation too (owner decision, 3 Dec 2026, second):
+
+- HR or Finance a super admin gave can't approve a worker's bank-detail change or a company
+  bank-account change until an owner confirms it on Settings > Team. Roles an owner gave work at
+  once. Rejecting stays open to them.
+- One confirmation per member: `memberships_payroll_confirm` now sets or clears it whenever the
+  member gains or loses hr or finance (a change in another pack keeps it). The columns keep their
+  `payroll_approver_confirmed_` names; members holding hr or finance before CR.2 are backfilled
+  as confirmed. `confirm_payroll_approver` accepts hr or finance (MLCR7 otherwise). It leaves
+  `approver_since` and the 7-day hold alone.
+- `private.bank_approver_confirmed(org, user)`: an owner, a super admin, or hr or finance with
+  the confirmation. AFTER INSERT OR UPDATE triggers on `bank_detail_changes` and
+  `organisation_bank_accounts` (ENABLE ALWAYS) refuse a move into approved whose `approved_by`
+  isn't confirmed, with MLCR8: "An owner needs to confirm your access before you can approve bank
+  changes." So the RLS update policy, `decide_org_bank_account` and any later path are covered.
+  The app maps MLCR8 to the same words plus "Ask an owner to confirm it in Settings, Team."
+- An unconfirmed member still counts as a second person: the approver count and the solo-path
+  "other approver" check are unchanged, so an owner confirms them (or another approver approves).
+- App: the Team page's button reads "Confirm access" and shows for HR as well; invite notes and
+  the owners' email name HR as well as Finance.
+- Test setup seeds HR as the table owner too (`insertMembership`, e2e `addMembership`), and the
+  bank tests use it. Tests: `bank-changes` (HR and Finance a super admin gave refused, then
+  approve once confirmed; an owner's HR at once; the secret key and a super admin can't
+  confirm), `company-bank` (the same for Finance; an owner's Finance at once), `super-admin`
+  (custom-role moves that add hr ask again).
 
 Left for CR.3 to CR.5:
 

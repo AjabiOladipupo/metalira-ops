@@ -1079,13 +1079,19 @@ alter policy audit_log_select on public.audit_log
 -- issue_solo_bank_cancel_token), and owner invites.
 
 -- ---------------------------------------------------------------------------------------------
--- 5. Finance given by a super admin waits for an owner before deciding on payroll
+-- 5. HR or Finance given by a super admin waits for an owner before approving
 -- ---------------------------------------------------------------------------------------------
 -- Owner decision (3 Dec 2026): when a super admin gives someone the finance pack (an invite, a
 -- role change or a self-onboarding approval), that person can't approve, return, reverse or
 -- release payroll until an owner confirms the grant. Once an owner confirms, they can at once:
 -- no 7-day wait. An owner's own grant counts as confirmed at once. Owners and super admins are
 -- not affected, and the company bank account keeps its 7-day new-approver hold (FP.3).
+-- Owner decision (3 Dec 2026, second): the same confirmation covers HR, and neither HR nor
+-- Finance a super admin gave approves a worker's bank-detail change or a company bank-account
+-- change until an owner confirms it (section 5b). One confirmation per member: it is set or
+-- cleared again whenever the member gains or loses hr or finance. The columns keep their
+-- payroll_ names. approver_since and the 7-day hold are untouched, and an unconfirmed member
+-- still counts as a second person for the solo path and the approver count.
 --
 -- Who gave it: the signed-in user (private.session_uid(), as private.is_owner) for a change; for
 -- a new membership its created_by (the inviter, re-checked when the invite is accepted, or the
@@ -1093,7 +1099,8 @@ alter policy audit_log_select on public.audit_log
 -- which survives definer calls such as custom_roles_propagate_packs) never confirms, and its
 -- created_by is ignored. With no request at all and the table owner connected (a migration, or
 -- test setup) it counts as confirmed; any other unknown giver leaves it unconfirmed. Giving
--- finance again (after losing it) resets the confirmation the same way.
+-- finance again (after losing it) resets the confirmation the same way; so does gaining or losing
+-- hr.
 
 alter table public.memberships
   add column payroll_approver_confirmed_at timestamptz,
@@ -1102,20 +1109,20 @@ alter table public.memberships
     check (payroll_approver_confirmed_by is null or payroll_approver_confirmed_at is not null);
 
 comment on column public.memberships.payroll_approver_confirmed_at is
-  'CR.2: when the finance pack counted for payroll decisions (an owner gave or confirmed it). Null while a super admin''s grant waits for an owner.';
+  'CR.2: when the hr or finance pack counted for payroll and bank approvals (an owner gave or confirmed it). Null while a super admin''s grant waits for an owner.';
 
 grant select (payroll_approver_confirmed_at, payroll_approver_confirmed_by)
   on public.memberships to authenticated;
 
--- Members who hold finance today were given it by an owner (owner-only before CR.2).
+-- Members who hold hr or finance today were given it by an owner (owner-only before CR.2).
 alter table public.memberships disable trigger memberships_audit;
 update public.memberships m
 set payroll_approver_confirmed_at = coalesce(m.approver_since, m.created_at)
-where 'finance' = any (m.packs);
+where m.packs && array['hr', 'finance']::public.membership_role[];
 alter table public.memberships enable trigger memberships_audit;
 
 -- BEFORE INSERT or UPDATE, after memberships_packs (name order): sets or clears the confirmation
--- when finance is gained or lost; the secret key can't set it. Invoker: only definer functions
+-- when hr or finance is gained or lost; the secret key can't set it. Invoker: only definer functions
 -- (as their owner) and the secret key write memberships, and both read memberships freely.
 create function private.memberships_payroll_confirm()
 returns trigger
@@ -1123,7 +1130,11 @@ language plpgsql
 set search_path = ''
 as $$
 declare
-  v_had boolean := tg_op = 'UPDATE' and 'finance' = any (old.packs);
+  v_confirmable constant public.membership_role[] := array['hr', 'finance'];
+  v_new public.membership_role[] := array(
+    select p from unnest(new.packs) p where p = any (v_confirmable) order by p);
+  v_old public.membership_role[] := case when tg_op = 'UPDATE' then array(
+    select p from unnest(old.packs) p where p = any (v_confirmable) order by p) end;
   -- The request's JWT role (both settings PostgREST may use); null with no request at all.
   v_jwt_role text := coalesce(
     nullif(current_setting('request.jwt.claim.role', true), ''),
@@ -1141,16 +1152,17 @@ begin
       and (new.payroll_approver_confirmed_at, new.payroll_approver_confirmed_by)
         is distinct from (old.payroll_approver_confirmed_at, old.payroll_approver_confirmed_by))
   ) then
-    raise exception 'Only an owner confirms Finance access to payroll, in the app.'
+    raise exception 'Only an owner confirms HR or Finance access, in the app.'
       using errcode = '42501';
   end if;
 
-  if not ('finance' = any (new.packs)) then
+  if cardinality(v_new) = 0 then
     new.payroll_approver_confirmed_at := null;
     new.payroll_approver_confirmed_by := null;
     return new;
   end if;
-  if v_had then
+  -- Same hr and finance as before (another pack may have changed): keep it.
+  if tg_op = 'UPDATE' and v_new = v_old then
     return new;
   end if;
 
@@ -1289,7 +1301,64 @@ create trigger payout_supplements_confirmed_actor
   for each row execute function private.payroll_decision_confirmed_actor();
 alter table public.payout_supplements enable always trigger payout_supplements_confirmed_actor;
 
--- An owner confirms a finance grant a super admin gave. Audited by the memberships trigger.
+-- 5b. Bank approvals (owner decision, 3 Dec 2026, second). A worker's bank-detail change and a
+-- company bank-account change are approved only by an owner, a super admin, or an hr or finance
+-- member whose access an owner gave or confirmed. AFTER triggers on the approval itself, so the
+-- RLS update policy, the definers and any later path are all covered (ENABLE ALWAYS).
+create function private.bank_approver_confirmed(p_organisation_id uuid, p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.memberships m
+    where m.organisation_id = p_organisation_id
+      and m.user_id = p_user_id
+      and (
+        m.packs && array['owner', 'super_admin']::public.membership_role[]
+        or (m.packs && array['hr', 'finance']::public.membership_role[]
+          and m.payroll_approver_confirmed_at is not null)
+      )
+  )
+$$;
+
+revoke all on function private.bank_approver_confirmed(uuid, uuid) from public, anon, authenticated;
+
+create function private.bank_approval_confirmed_actor()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.status = 'approved'
+    and (tg_op = 'INSERT' or old.status is distinct from 'approved')
+    and new.approved_by is not null
+    and not private.bank_approver_confirmed(new.organisation_id, new.approved_by) then
+    raise exception 'An owner needs to confirm your access before you can approve bank changes.'
+      using errcode = 'MLCR8';
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function private.bank_approval_confirmed_actor() from public, anon, authenticated;
+
+create trigger bank_detail_changes_confirmed_approver
+  after insert or update on public.bank_detail_changes
+  for each row execute function private.bank_approval_confirmed_actor();
+alter table public.bank_detail_changes enable always trigger bank_detail_changes_confirmed_approver;
+
+create trigger organisation_bank_accounts_confirmed_approver
+  after insert or update on public.organisation_bank_accounts
+  for each row execute function private.bank_approval_confirmed_actor();
+alter table public.organisation_bank_accounts
+  enable always trigger organisation_bank_accounts_confirmed_approver;
+
+-- An owner confirms an hr or finance grant a super admin gave. Audited by the memberships trigger.
 create function private.confirm_payroll_approver_impl(p_organisation_id uuid, p_membership_id uuid)
 returns timestamptz
 language plpgsql
@@ -1303,7 +1372,7 @@ declare
   v_at timestamptz;
 begin
   if v_uid is null or p_organisation_id is null or not private.is_owner(p_organisation_id) then
-    raise exception 'Only an owner can confirm Finance access to payroll.' using errcode = '42501';
+    raise exception 'Only an owner can confirm HR or Finance access.' using errcode = '42501';
   end if;
   select * into m
   from public.memberships x
@@ -1312,9 +1381,9 @@ begin
   if not found then
     raise exception 'That member was not found.' using errcode = 'P0002';
   end if;
-  if not ('finance' = any (m.packs))
+  if not (m.packs && array['hr', 'finance']::public.membership_role[])
     or m.packs && array['owner', 'super_admin']::public.membership_role[] then
-    raise exception 'This member has no Finance access waiting for an owner.' using errcode = 'MLCR7';
+    raise exception 'This member has no HR or Finance access waiting for an owner.' using errcode = 'MLCR7';
   end if;
   if m.payroll_approver_confirmed_at is not null then
     return m.payroll_approver_confirmed_at;
@@ -1361,7 +1430,8 @@ create table public.role_grant_notices (
     constraint role_grant_notices_pack check (pack in ('super_admin', 'admin', 'hr', 'finance')),
   -- Who made the change, when someone signed in did (null for the secret key or the database).
   actor_id uuid,
-  -- Finance a super admin gave: an owner must confirm it before it decides on payroll.
+  -- HR or Finance a super admin gave: an owner must confirm it before it approves payroll or
+  -- bank changes.
   needs_payroll_confirmation boolean not null default false,
   created_at timestamptz not null default now(),
   -- Owners already emailed for this row, so a retry doesn't email them again (review L2).
@@ -1440,7 +1510,7 @@ begin
       insert into public.role_grant_notices
         (organisation_id, member_user_id, pack, actor_id, needs_payroll_confirmation)
       values (new.organisation_id, new.user_id, v_pack, v_actor,
-        v_pack = 'finance' and new.payroll_approver_confirmed_at is null);
+        v_pack in ('hr', 'finance') and new.payroll_approver_confirmed_at is null);
     end if;
   end loop;
   return null;

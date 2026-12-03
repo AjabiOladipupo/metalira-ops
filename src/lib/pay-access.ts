@@ -34,5 +34,12 @@ export function canEditPay(role: ManagerRole): boolean {
 export const PAYROLL_CONFIRMATION_MESSAGE =
   "An owner needs to confirm your Finance access before you can approve, return, reverse or release payroll, or confirm a bank file went to the bank.";
 
+/**
+ * HR or Finance a super admin gave can't approve a worker's bank-detail change or a company
+ * bank-account change until an owner confirms it (owner decision, 3 Dec 2026; MLCR8).
+ */
+export const BANK_APPROVAL_CONFIRMATION_MESSAGE =
+  "An owner needs to confirm your access before you can approve bank changes. Ask an owner to confirm it in Settings, Team.";
+
 /** Shown on the payroll screens in place of those buttons while the confirmation waits. */
 export const PAYROLL_CONFIRMATION_NOTE = `${PAYROLL_CONFIRMATION_MESSAGE} Ask an owner to confirm it in Settings, Team.`;

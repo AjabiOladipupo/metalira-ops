@@ -246,7 +246,7 @@ export async function notifyOwnerGrantedRole(
         summary,
         actorName,
         singleOwner: false,
-        needsPayrollConfirmation: role === "finance" && needsPayrollConfirmation,
+        needsPayrollConfirmation: (role === "finance" || role === "hr") && needsPayrollConfirmation,
       }),
       failures,
       ledger,

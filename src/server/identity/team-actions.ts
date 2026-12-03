@@ -397,8 +397,8 @@ export async function removeMemberAction(
 }
 
 /**
- * An owner confirms Finance a super admin gave, so that person can approve and release payroll
- * (owner decision, 3 Dec 2026).
+ * An owner confirms HR or Finance a super admin gave, so that person can approve payroll
+ * (Finance) and bank changes (owner decisions, 3 Dec 2026).
  */
 export async function confirmPayrollApproverAction(
   _prev: TeamActionState,
@@ -410,7 +410,7 @@ export async function confirmPayrollApproverAction(
     return refusal(error);
   }
   revalidatePath(TEAM_PATH);
-  return { ok: true, status: 200, message: "Confirmed. They can approve and release payroll now." };
+  return { ok: true, status: 200, message: "Confirmed. Their approvals count now." };
 }
 
 // ---------------------------------------------------------------------------

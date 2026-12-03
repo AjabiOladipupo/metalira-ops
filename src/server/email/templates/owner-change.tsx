@@ -21,8 +21,8 @@ export type OwnerChangeEmailProps = {
   /** True when the one owner decided alone (no second approval was needed). */
   singleOwner: boolean;
   /**
-   * role_given only: a super admin gave Finance, so an owner confirms it in Settings, Team before
-   * that person can approve or release payroll (owner decision, 3 Dec 2026).
+   * role_given only: a super admin gave HR or Finance, so an owner confirms it in Settings, Team
+   * before that person can approve payroll or bank changes (owner decisions, 3 Dec 2026).
    */
   needsPayrollConfirmation?: boolean;
   /** Absolute base URL of the app, without a trailing slash. */
@@ -78,7 +78,7 @@ function body(
       return `${actor} accepted an invite and is now an owner.`;
     case "role_given":
       return needsPayrollConfirmation
-        ? `${summary}. Admins, finance and HR can approve bank account and bank-detail changes, so every owner is told. A super admin gave this Finance access, so they can't approve or release payroll until an owner confirms it in Settings, Team.`
+        ? `${summary}. Admins, finance and HR can approve bank account and bank-detail changes, so every owner is told. A super admin gave this access, so they can't approve payroll or bank changes until an owner confirms it in Settings, Team.`
         : `${summary}. Admins, finance and HR can approve bank account and bank-detail changes, so every owner is told.`;
   }
 }

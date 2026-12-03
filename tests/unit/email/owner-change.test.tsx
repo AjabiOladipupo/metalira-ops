@@ -200,7 +200,7 @@ describe("notifyOwnerChange", () => {
     });
   });
 
-  it("asks the owners to confirm Finance a super admin gave, before payroll (3 Dec 2026)", async () => {
+  it("asks the owners to confirm HR or Finance a super admin gave, before approvals (3 Dec 2026)", async () => {
     const { text } = await renderEmail(
       <OwnerChangeEmail
         organisationName="Coastline"
@@ -213,7 +213,7 @@ describe("notifyOwnerChange", () => {
       />,
     );
     expect(text).toContain(
-      "they can't approve or release payroll until an owner confirms it in Settings, Team.",
+      "they can't approve payroll or bank changes until an owner confirms it in Settings, Team.",
     );
     const { text: plain } = await renderEmail(
       <OwnerChangeEmail

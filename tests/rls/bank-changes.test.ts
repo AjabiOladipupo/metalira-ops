@@ -14,10 +14,11 @@ import type { Database, Json } from "@/types/db";
 
 import {
   adminClient,
+  type Client,
   createTenantUser,
   createTestUser,
+  insertMembership,
   pgClient,
-  type Client,
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
@@ -69,9 +70,12 @@ function encryptedAccount(number: string): string {
 }
 
 async function addMember(user: TestUser, role: Role, workerId: string | null = null) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: owner.orgId, user_id: user.id, role, worker_id: workerId });
+  const { error } = await insertMembership(admin, {
+    organisation_id: owner.orgId,
+    user_id: user.id,
+    role,
+    worker_id: workerId,
+  });
   expect(error).toBeNull();
 }
 
@@ -832,5 +836,77 @@ describe("bank details as of a payout date", () => {
     expect((await ask(other.client)).error?.code).toBe(PERMISSION_DENIED);
     // Server code with the secret key (no signed-in user) may.
     expect((await ask(admin)).data?.[0]?.bank_account_last4).toBe("1234");
+  });
+});
+
+describe("HR or Finance a super admin gave waits for an owner before approving (owner, 3 Dec 2026)", () => {
+  const membership = async (userId: string) =>
+    (
+      await db.query<{ id: string }>(
+        "select id from public.memberships where organisation_id = $1 and user_id = $2",
+        [owner.orgId, userId],
+      )
+    ).rows[0]!.id;
+  const giveRole = async (by: TestUser | TenantUser, userId: string, role: Role) => {
+    const { error } = await by.client.rpc("change_member_role", {
+      p_organisation_id: owner.orgId,
+      p_membership_id: await membership(userId),
+      p_role: role,
+    });
+    expect(error).toBeNull();
+  };
+  const confirmAccess = async (by: TestUser | TenantUser, userId: string) =>
+    by.client.rpc("confirm_payroll_approver", {
+      p_organisation_id: owner.orgId,
+      p_membership_id: await membership(userId),
+    });
+
+  it("refuses HR and Finance a super admin gave until an owner confirms; an owner's grant works at once", async () => {
+    const sa = await createTestUser("bk-sa");
+    await addMember(sa, "super_admin");
+    const [saHr, saFin, ownerHr] = await Promise.all([
+      createTestUser("bk-sa-hr"),
+      createTestUser("bk-sa-fin"),
+      createTestUser("bk-owner-hr"),
+    ]);
+    for (const u of [saHr, saFin, ownerHr]) await addMember(u, "ops_manager");
+    await giveRole(sa, saHr.id, "hr");
+    await giveRole(sa, saFin.id, "finance");
+    await giveRole(owner, ownerHr.id, "hr");
+
+    // HR and Finance a super admin gave: refused, and the request stays pending.
+    const first = await mustRequest(await addWorker());
+    for (const u of [saHr, saFin]) {
+      const refused = await decide(first.id, "approved", u.client);
+      expect(refused.error?.code).toBe("MLCR8");
+      expect(refused.error?.message).toBe(
+        "An owner needs to confirm your access before you can approve bank changes.",
+      );
+    }
+    expect((await changeRow(first.id)).status).toBe("pending");
+
+    // Nor can the secret key confirm them.
+    const forged = await admin
+      .from("memberships")
+      .update({ payroll_approver_confirmed_at: new Date().toISOString() })
+      .eq("id", await membership(saHr.id));
+    expect(forged.error?.code).toBe(PERMISSION_DENIED);
+    // The super admin can't confirm either: only an owner.
+    expect((await confirmAccess(sa, saHr.id)).error?.code).toBe(PERMISSION_DENIED);
+
+    // An owner's HR approves at once.
+    const approved = await decide(first.id, "approved", ownerHr.client);
+    expect(approved.error).toBeNull();
+    expect(approved.data).toHaveLength(1);
+
+    // Once an owner confirms, HR and Finance approve.
+    expect((await confirmAccess(owner, saHr.id)).error).toBeNull();
+    expect((await confirmAccess(owner, saFin.id)).error).toBeNull();
+    for (const u of [saHr, saFin]) {
+      const change = await mustRequest(await addWorker());
+      const ok = await decide(change.id, "approved", u.client);
+      expect(ok.error).toBeNull();
+      expect(ok.data).toHaveLength(1);
+    }
   });
 });
