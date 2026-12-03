@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { hasAnyPack } from "@/lib/access";
 import { PlaceholderPage } from "@/components/shell/placeholder-page";
 import { AGEING_BUCKET_LABEL, oldestOverdueBucket } from "@/lib/billing/ageing";
 import { formatNaira } from "@/lib/money";
@@ -56,7 +57,10 @@ async function Home() {
   if (setupHref) redirect(setupHref);
   const [company, session] = await Promise.all([getActiveCompany(), getPageSession()]);
   // Line managers clock in their crew from the worker app (slice 3.6).
-  const crew = session?.active?.role === "line_manager" && company?.modules.shifts !== false;
+  const crew =
+    !!session?.active &&
+    hasAnyPack(session.active.role, ["line_manager"]) &&
+    company?.modules.shifts !== false;
   const active = session?.active ?? null;
   const readsOverdue =
     active !== null && (AGEING_READERS as readonly string[]).includes(active.role);

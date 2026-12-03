@@ -48,6 +48,7 @@ import { loadLeaveBoard } from "./leave-data";
 /** Who may open "Approve selected": step 1's and step 2's roles; the database narrows it. */
 export const LEAVE_BULK_DECIDERS = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   // Slice U.5: finance decides step 1 for their reportees (the database skips anything else).

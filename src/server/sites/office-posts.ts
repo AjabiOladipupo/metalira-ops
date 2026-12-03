@@ -21,7 +21,13 @@ import type { Database } from "@/types/db";
 type Client = SupabaseClient<Database>;
 
 /** Who sets up office posts and their hours (owner decision 3). */
-export const OFFICE_POST_EDITORS: readonly ManagerRole[] = ["owner", "admin", "ops_manager", "hr"];
+export const OFFICE_POST_EDITORS: readonly ManagerRole[] = [
+  "owner",
+  "super_admin",
+  "admin",
+  "ops_manager",
+  "hr",
+];
 
 export function canEditOfficePosts(role: ManagerRole): boolean {
   return OFFICE_POST_EDITORS.includes(role);

@@ -31,6 +31,7 @@ type Client = SupabaseClient<Database>;
 /** Who opens the patrol history: the Live attendance page's roles, hr included (punch readers). */
 export const PATROL_READERS: readonly ManagerRole[] = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   "ops_manager",

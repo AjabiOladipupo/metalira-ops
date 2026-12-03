@@ -1,3 +1,4 @@
+import { isOwner } from "@/lib/access";
 import { ROLE_LABELS, type Role } from "@/lib/roles";
 
 /**
@@ -12,7 +13,7 @@ export const TEAM_ROLES = ["admin", "hr", "finance", "ops_manager", "line_manage
 export type TeamRole = (typeof TEAM_ROLES)[number];
 
 /** Roles that may open Settings → Team and invite, change and remove managers. */
-export const TEAM_MANAGERS = ["owner", "admin"] as const satisfies readonly Role[];
+export const TEAM_MANAGERS = ["owner", "super_admin", "admin"] as const satisfies readonly Role[];
 
 export function isTeamRole(value: unknown): value is TeamRole {
   return typeof value === "string" && (TEAM_ROLES as readonly string[]).includes(value);
@@ -81,9 +82,9 @@ export function memberRefusal(
 ): TeamRefusal | null {
   if (!canManageTeam(actor.role)) return "not_allowed";
   if (target.userId === actor.userId) return "own_membership";
-  if (target.role === "owner") return "owner_protected";
+  if (isOwner(target.role)) return "owner_protected";
   if (!isTeamRole(target.role)) return "not_a_manager";
-  if (isOwnerOnlyRole(target.role) && actor.role !== "owner") return "owner_only";
+  if (isOwnerOnlyRole(target.role) && !isOwner(actor.role)) return "owner_only";
   return null;
 }
 
@@ -96,7 +97,7 @@ export function roleChangeRefusal(
   const refusal = memberRefusal(actor, target);
   if (refusal) return refusal;
   if (!isTeamRole(next)) return "bad_role";
-  if (isOwnerOnlyRole(next) && actor.role !== "owner") return "owner_only";
+  if (isOwnerOnlyRole(next) && !isOwner(actor.role)) return "owner_only";
   if (next === target.role) return "same_role";
   return null;
 }

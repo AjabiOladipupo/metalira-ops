@@ -142,7 +142,13 @@ export async function loadCrewContext(
   };
 }
 
-export const CREW_SUMMARY_READERS: readonly ManagerRole[] = ["owner", "admin", "ops_manager", "hr"];
+export const CREW_SUMMARY_READERS: readonly ManagerRole[] = [
+  "owner",
+  "super_admin",
+  "admin",
+  "ops_manager",
+  "hr",
+];
 
 export interface TodayCrewSummary {
   /** The company's day, "2026-11-20". */

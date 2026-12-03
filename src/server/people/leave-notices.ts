@@ -96,7 +96,7 @@ async function recipients(
     .from("memberships")
     .select("id, user_id, role, worker_id")
     .eq("organisation_id", organisationId)
-    .in("role", ["owner", "admin", "hr", "finance", "ops_manager", "line_manager"]);
+    .in("role", ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"]);
   if (error) throw new Error(`Could not read managers (${error.code})`);
   const members = (data ?? []).filter((m) => m.worker_id !== facts.workerId);
   const byRole = (...roles: string[]) =>

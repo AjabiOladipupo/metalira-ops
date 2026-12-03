@@ -44,9 +44,14 @@ type Client = SupabaseClient<Database>;
 
 export const RELIEF_PROOFS_BUCKET = "payroll-relief-proofs";
 
-export const TAX_RECORD_WRITERS = ["owner", "hr"] as const satisfies readonly ManagerRole[];
+export const TAX_RECORD_WRITERS = [
+  "owner",
+  "super_admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
 export const TAX_RECORD_READERS = [
   "owner",
+  "super_admin",
   "hr",
   "finance",
 ] as const satisfies readonly ManagerRole[];

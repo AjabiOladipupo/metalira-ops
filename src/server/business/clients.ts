@@ -27,6 +27,7 @@ import {
 /** Add and change clients (and their sites from 2.2). hr may only insert, through the import. */
 export const CLIENT_EDITORS = [
   "owner",
+  "super_admin",
   "admin",
   "ops_manager",
 ] as const satisfies readonly ManagerRole[];
@@ -34,6 +35,7 @@ export const CLIENT_EDITORS = [
 /** Read and write client contacts. */
 export const CONTACT_EDITORS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
   "ops_manager",
@@ -45,6 +47,7 @@ export const CLIENT_READERS = CONTACT_EDITORS;
 /** A client's tax settings (deducts WHT, withholds VAT): owner, admin, finance. */
 export const CLIENT_TAX_EDITORS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];

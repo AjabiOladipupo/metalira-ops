@@ -17,6 +17,7 @@ import { MutationError, mutate, type MutationSpec } from "@/server/identity/muta
 /** Who records and cancels jobs. */
 export const JOB_RECORDERS = [
   "owner",
+  "super_admin",
   "finance",
   "ops_manager",
 ] as const satisfies readonly ManagerRole[];

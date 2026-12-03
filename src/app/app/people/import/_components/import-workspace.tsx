@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { isOwner } from "@/lib/access";
 import { DataTable, type Column } from "@/components/data-table";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
@@ -47,7 +48,8 @@ export async function ImportWorkspace({
   ]);
   // Owner decision 20 (slice 1.11): the owner's import before setup is finished saves bank
   // details without a second approver. The database decides; this only explains it.
-  const bankSavedDirectly = session?.active?.role === "owner" && company?.setupCompletedAt === null;
+  const bankSavedDirectly =
+    !!session?.active && isOwner(session.active.role) && company?.setupCompletedAt === null;
   const live = view && view.status !== "cancelled" ? view : null;
   return (
     <div className="flex flex-col gap-6">

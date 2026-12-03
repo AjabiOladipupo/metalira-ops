@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 
+import { isOwner } from "@/lib/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { canRequestCompanyBank, canRevealCompanyBank } from "@/lib/company-bank";
 import { formatDateTime } from "@/lib/dates";
@@ -245,7 +246,7 @@ export async function confirmSoloCompanyBankAction(
   const { password = "", ...fields } = formFields(formData);
   const session = await getSession();
   if (!session) redirect(SIGN_IN_PATH);
-  if (!session.active || session.active.role !== "owner") {
+  if (!session.active || !isOwner(session.active.role)) {
     return { ok: false, status: 403, formError: "Only an owner can confirm a change alone." };
   }
   if (!password) {

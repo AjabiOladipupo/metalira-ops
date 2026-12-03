@@ -1,5 +1,6 @@
 import "server-only";
 
+import { hasAnyPack } from "@/lib/access";
 import type { LiraLink } from "@/lib/lira";
 import { canAccessHref, moduleForHref } from "@/lib/nav";
 import type { Capability, ReadContext, ReadViewer } from "@/server/capabilities/types";
@@ -56,7 +57,7 @@ export type SectionResult<T> =
  */
 export async function mayRead(ctx: CompositeContext, capability: Capability): Promise<boolean> {
   if (capability.kind !== "read" || typeof capability.read !== "function") return false;
-  if (!capability.roles.includes(ctx.viewer.role)) return false;
+  if (!hasAnyPack(ctx.viewer.access ?? ctx.viewer.role, capability.roles)) return false;
   const { liraToolAvailability } = await import("../tools");
   return (
     liraToolAvailability(capability, {
@@ -103,10 +104,11 @@ export function mayDecide(
   capability: Capability | undefined,
   href: string,
 ): boolean {
-  if (!capability || !capability.roles.includes(ctx.viewer.role)) return false;
+  const who = ctx.viewer.access ?? ctx.viewer.role;
+  if (!capability || !hasAnyPack(who, capability.roles)) return false;
   const part = moduleForHref(href);
   if (part && !ctx.viewer.modules[part]) return false;
-  return canAccessHref(ctx.viewer.role, href, ctx.viewer.modules);
+  return canAccessHref(who, href, ctx.viewer.modules);
 }
 
 /** The screen behind a reused read, if the person's role may open it. */
@@ -117,7 +119,9 @@ export function screenFor(ctx: CompositeContext, readName: string): LiraLink | n
 /** `link` if the person's role may open it with the company's parts, else null. */
 export function screen(ctx: CompositeContext, link: LiraLink | null): LiraLink | null {
   if (!link) return null;
-  return canAccessHref(ctx.viewer.role, link.href, ctx.viewer.modules) ? link : null;
+  return canAccessHref(ctx.viewer.access ?? ctx.viewer.role, link.href, ctx.viewer.modules)
+    ? link
+    : null;
 }
 
 /** The distinct links, in order, for the result's `links` (the panel shows them). */

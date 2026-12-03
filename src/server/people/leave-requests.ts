@@ -30,6 +30,7 @@ import type { OwnContext } from "./own-requests";
 /** Who may open step 1 at all; the database narrows it to the right person per request. */
 export const STEP1_ROLES = [
   "owner",
+  "super_admin",
   "admin",
   // Slice U.5: hr and finance decide step 1 when named as the worker's line manager.
   "hr",
@@ -37,10 +38,16 @@ export const STEP1_ROLES = [
   "ops_manager",
   "line_manager",
 ] as const satisfies readonly ManagerRole[];
-export const HR_ROLES = ["owner", "admin", "hr"] as const satisfies readonly ManagerRole[];
+export const HR_ROLES = [
+  "owner",
+  "super_admin",
+  "admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
 /** Who reads the Leave board (ops_manager: dates and type only). */
 export const LEAVE_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   "ops_manager",
@@ -49,6 +56,7 @@ export const LEAVE_READERS = [
 /** Who reads balances. */
 export const BALANCE_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   "line_manager",

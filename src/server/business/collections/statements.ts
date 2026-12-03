@@ -67,10 +67,15 @@ import { suggestFormat, templateById, type FormatSuggestion } from "./statement-
 
 type Client = SupabaseClient<Database>;
 
-export const STATEMENT_EDITORS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+export const STATEMENT_EDITORS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
 /** Admin reads import summaries (counts and totals), never lines. */
 export const STATEMENT_SUMMARY_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];

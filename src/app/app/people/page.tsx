@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 
+import { hasOnlyPacks } from "@/lib/access";
 import { DataTable, type Column } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
@@ -199,7 +200,7 @@ async function PeopleList({
   // Slice 4.0b: a line manager sees only their reportees, from public.my_reportees (safe
   // columns only). They no longer read public.workers, so the directory below would be empty.
   // The filters (slice U.1) only ever narrow that list.
-  if (ctx.role === "line_manager") {
+  if (hasOnlyPacks(ctx.role, ["line_manager"])) {
     const team = await loadTeamPeople(ctx.supabase, ctx.organisationId);
     return (
       <TeamPeopleList

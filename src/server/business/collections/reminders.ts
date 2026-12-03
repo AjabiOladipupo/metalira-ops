@@ -65,10 +65,15 @@ import { loadAgeing, loadReminderPauses } from "./ageing-data";
 type Client = SupabaseClient<Database>;
 
 /** Who pauses and resumes reminders ("Roles and access"). */
-export const REMINDER_PAUSERS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+export const REMINDER_PAUSERS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
 /** Who reads pauses and the ageing board. */
 export const AGEING_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];

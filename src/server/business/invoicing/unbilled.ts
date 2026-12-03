@@ -26,6 +26,7 @@ type Client = SupabaseClient<Database>;
 /** Who sees unbilled work (docs/PHASE_6.md "Roles and access"). */
 export const UNBILLED_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
   "ops_manager",

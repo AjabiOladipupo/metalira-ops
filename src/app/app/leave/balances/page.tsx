@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { hasOnlyPacks } from "@/lib/access";
 import { DataTable, type Column } from "@/components/data-table";
 import { PageHeader } from "@/components/page-header";
 import { loadBalances, type BalanceRow } from "@/server/people/leave-data";
@@ -41,7 +42,7 @@ async function BalancesPage({
 
   // Names: HR roles read workers; line managers read their reportees (slice 4.0).
   let people: Person[];
-  if (ctx.role === "line_manager") {
+  if (hasOnlyPacks(ctx.role, ["line_manager"])) {
     const { data, error } = await ctx.supabase.rpc("my_reportees", {
       p_organisation_id: ctx.organisationId,
     });

@@ -1,3 +1,4 @@
+import { isOwner } from "@/lib/access";
 import type { Role } from "@/lib/roles";
 import { isTeamRole } from "@/lib/team";
 
@@ -52,14 +53,14 @@ export function ownerChangeRefusal(
   target: OwnerTarget | null,
   ownerCount: number,
 ): OwnerRefusal | null {
-  if (actor.role !== "owner") return "not_owner";
+  if (!isOwner(actor.role)) return "not_owner";
   if (kind === "invite") return null;
   if (!target) return "not_eligible";
   if (kind === "add") {
-    if (target.role === "owner") return "already_owner";
+    if (isOwner(target.role)) return "already_owner";
     return isTeamRole(target.role) ? null : "not_eligible";
   }
-  if (target.role !== "owner") return "not_an_owner";
+  if (!isOwner(target.role)) return "not_an_owner";
   if (kind === "remove" && target.userId === actor.userId) return "own_removal";
   if (ownerCount < 2) return "last_owner";
   return null;
@@ -74,7 +75,7 @@ export function ownerChangeChoices(
 ): { decide: boolean; withdraw: boolean } {
   if (change.status !== "pending") return { decide: false, withdraw: false };
   const mine = change.requestedBy === actor.userId;
-  return { decide: actor.role === "owner" && !mine, withdraw: mine };
+  return { decide: isOwner(actor.role) && !mine, withdraw: mine };
 }
 
 export const OWNER_REFUSAL_MESSAGES: Record<OwnerRefusal, string> = {

@@ -56,6 +56,9 @@ const EXPECTED: Record<Role, Record<PiiField, boolean>> = {
   line_manager: { nin: false, bank_account: false, rsa_pin: false },
   worker: { nin: false, bank_account: false, rsa_pin: false },
   client_approver: { nin: false, bank_account: false, rsa_pin: false },
+  // Slice CR.1: unlisted, so masked (fail closed) until CR.2 and CR.3 decide.
+  super_admin: { nin: false, bank_account: false, rsa_pin: false },
+  custom: { nin: false, bank_account: false, rsa_pin: false },
 };
 
 describe("canSeePii", () => {

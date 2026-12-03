@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/db";
 
 /** Who may read consents: the worker themselves, and owner, admin and HR (RLS agrees). */
-export const CONSENT_READERS = ["owner", "admin", "hr"] as const;
+export const CONSENT_READERS = ["owner", "super_admin", "admin", "hr"] as const;
 
 export interface ConsentsSummary {
   activeWorkers: number;

@@ -542,7 +542,7 @@ async function InvoicePage({
                 {payTo
                   ? `${payTo.name} ••••${payTo.last4}`
                   : (isDraft ? check?.bankKnown : invoice.lifecycle === "posted") &&
-                      !["owner", "admin", "finance"].includes(role)
+                      !["owner", "super_admin", "admin", "finance"].includes(role)
                     ? "Your company's account (shown to owners, admins and Finance)"
                     : "No bank account in force"}
               </div>
@@ -662,7 +662,7 @@ async function InvoicePage({
                 </>
               ) : null}
               {invoice.balance.creditedKobo !== 0n &&
-              ["owner", "admin", "finance"].includes(role) ? (
+              ["owner", "super_admin", "admin", "finance"].includes(role) ? (
                 <>
                   <dt>Credit notes</dt>
                   <dd className="m-0 text-right tabular-nums" data-testid="invoice-credited">
@@ -671,7 +671,7 @@ async function InvoicePage({
                 </>
               ) : null}
               {invoice.balance.releasedKobo !== 0n &&
-              ["owner", "admin", "finance"].includes(role) ? (
+              ["owner", "super_admin", "admin", "finance"].includes(role) ? (
                 <>
                   <dt>Of which already paid (to credit or WHT kept)</dt>
                   <dd className="m-0 text-right tabular-nums">
@@ -697,7 +697,7 @@ async function InvoicePage({
                 Paid in full without WHT. The client is set to deduct it: check their tax settings.
               </p>
             ) : null}
-            {["owner", "admin", "finance"].includes(role) ? (
+            {["owner", "super_admin", "admin", "finance"].includes(role) ? (
               <Link
                 href="/app/collections?tab=matched"
                 className="text-[13px] font-semibold text-signal"

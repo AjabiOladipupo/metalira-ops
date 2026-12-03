@@ -33,8 +33,16 @@ import { loadLastPostedRun, loadRun, type PayrollRunRow } from "./run-data";
 type Client = SupabaseClient<Database>;
 
 export { PAYROLL_READERS };
-export const PAYROLL_PREPARERS = ["owner", "hr"] as const satisfies readonly ManagerRole[];
-export const PAYROLL_APPROVERS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+export const PAYROLL_PREPARERS = [
+  "owner",
+  "super_admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
+export const PAYROLL_APPROVERS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
 
 export function canPreparePayroll(role: ManagerRole): boolean {
   return (PAYROLL_PREPARERS as readonly ManagerRole[]).includes(role);

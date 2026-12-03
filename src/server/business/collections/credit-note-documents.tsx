@@ -672,7 +672,7 @@ export async function sendCreditNoteNow(
 // Specs
 // ---------------------------------------------------------------------------
 
-const SENDERS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+const SENDERS = ["owner", "super_admin", "finance"] as const satisfies readonly ManagerRole[];
 
 export const creditNoteIdSchema = z.object({
   creditNoteId: z.uuid("Reload the page and try again"),

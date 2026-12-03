@@ -20,7 +20,12 @@ import { MutationError, type MutationSpec } from "@/server/identity/mutate";
  */
 
 /** Who builds every site's roster (clients' sites and offices). */
-export const ROSTER_EDITORS: readonly ManagerRole[] = ["owner", "admin", "ops_manager"];
+export const ROSTER_EDITORS: readonly ManagerRole[] = [
+  "owner",
+  "super_admin",
+  "admin",
+  "ops_manager",
+];
 
 export function canEditRoster(role: ManagerRole): boolean {
   return ROSTER_EDITORS.includes(role);

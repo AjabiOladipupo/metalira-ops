@@ -39,6 +39,7 @@ import { loadUnbilledQueue, UnbilledReadError } from "./unbilled";
 /** Who reads invoices (docs/PHASE_6.md "Roles and access"). */
 export const INVOICE_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
   "ops_manager",
@@ -47,12 +48,17 @@ export const INVOICE_READERS = [
 /** Who drafts, refreshes, edits manual lines on and discards drafts. */
 export const INVOICE_DRAFTERS = [
   "owner",
+  "super_admin",
   "finance",
   "ops_manager",
 ] as const satisfies readonly ManagerRole[];
 
 /** Who posts (and, from 6.3, sends). */
-export const INVOICE_POSTERS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+export const INVOICE_POSTERS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
 
 export const STALE_MESSAGE = "Something changed since this draft was made: refresh it.";
 

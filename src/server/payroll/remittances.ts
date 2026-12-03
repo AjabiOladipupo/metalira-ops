@@ -58,11 +58,13 @@ type Client = SupabaseClient<Database>;
 
 export const REMITTANCE_RECORDERS = [
   "owner",
+  "super_admin",
   "hr",
   "finance",
 ] as const satisfies readonly ManagerRole[];
 export const REMITTANCE_SETTINGS_EDITORS = [
   "owner",
+  "super_admin",
   "hr",
 ] as const satisfies readonly ManagerRole[];
 

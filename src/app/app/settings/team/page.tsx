@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
+import { isOwner as isOwnerKind } from "@/lib/access";
 import { needsSecondOwner, ownerChangeChoices } from "@/lib/owners";
 import { ROLE_LABELS } from "@/lib/roles";
 import { inviteState, isTeamRole, roleOptions } from "@/lib/team";
@@ -33,7 +34,7 @@ async function TeamSettings() {
     loadTeam(supabase, organisationId),
     loadPendingOwnerChanges(supabase, organisationId),
   ]);
-  const isOwner = role === "owner";
+  const isOwner = isOwnerKind(role);
   // Owners may also invite someone as an owner (slice 1.13).
   const options = [
     ...roleOptions(role),
@@ -41,7 +42,7 @@ async function TeamSettings() {
   ];
   const actor = { userId: session.user.id, role };
   const now = new Date();
-  const ownerCount = team.members.filter((m) => m.role === "owner").length;
+  const ownerCount = team.members.filter((m) => isOwnerKind(m.role)).length;
   const ownerChanges: OwnerChangeView[] = pendingOwners.map((c) => ({
     ...c,
     ...(() => {
@@ -70,7 +71,7 @@ async function TeamSettings() {
           {team.members.map((m) => {
             const name = m.fullName?.trim() || m.email;
             let ownerActions: React.ReactNode = null;
-            if (isOwner && m.role === "owner") {
+            if (isOwner && isOwnerKind(m.role)) {
               ownerActions =
                 m.userId === actor.userId ? (
                   <StepDownForm membershipId={m.membershipId} otherOwners={ownerCount - 1} />
@@ -119,6 +120,7 @@ async function TeamSettings() {
                     now,
                   ) === "expired"
                 }
+                // eslint-disable-next-line no-restricted-syntax -- the invite's role (CR.2)
                 canManage={isOwner || (i.role !== "admin" && i.role !== "owner")}
               />
             ))}

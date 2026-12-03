@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { hasAnyPack } from "@/lib/access";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getSession, type Session } from "@/server/identity/session";
 import { lookupWorkerSession, type WorkerSessionLookup } from "@/server/identity/worker-session";
@@ -54,14 +55,15 @@ export async function crewSessionFrom(
   if (worker.type === "signed_out") return { type: "signed_out" };
   const session = await manager();
   if (!session) return { type: "signed_out" };
-  if (session.active?.role !== "line_manager") return { type: "not_supervisor" };
+  if (!session.active || !hasAnyPack(session.active.role, ["line_manager"])) {
+    return { type: "not_supervisor" };
+  }
   // The line manager's own membership, read under RLS with their session.
   const { data, error } = await supabase
     .from("memberships")
     .select("id")
     .eq("organisation_id", session.active.organisationId)
     .eq("user_id", session.user.id)
-    .eq("role", "line_manager")
     .maybeSingle();
   if (error) throw new Error(`Could not load the line manager login (${error.code})`);
   if (!data) return { type: "not_supervisor" };

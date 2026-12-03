@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { hasAnyPack } from "@/lib/access";
 import { PlanCard } from "@/components/shell/app-sidebar";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
@@ -158,7 +159,12 @@ async function RouteGateInner({ href, children }: { href: string; children: Reac
     const company = await getActiveCompany();
     if (company && !company.modules[part]) {
       const role = session.active.role;
-      return <SwitchedOffPage module={part} canManage={role === "owner" || role === "admin"} />;
+      return (
+        <SwitchedOffPage
+          module={part}
+          canManage={hasAnyPack(role, ["owner", "super_admin", "admin"])}
+        />
+      );
     }
   }
   return children;

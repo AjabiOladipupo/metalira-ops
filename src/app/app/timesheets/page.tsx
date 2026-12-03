@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
@@ -40,7 +41,7 @@ async function TimesheetsPage({
   // reportees' days only (public.timesheet_review_days).
   const reader =
     TIMESHEET_READERS.includes(role) ||
-    (role === "finance" && (await loadTeamMembers(supabase, organisationId)).length > 0);
+    (hasAnyPack(role, ["finance"]) && (await loadTeamMembers(supabase, organisationId)).length > 0);
   if (!reader) redirect(NO_ACCESS_PATH);
   const [review, settings] = await Promise.all([
     loadTimesheetReview(supabase, organisationId, period),

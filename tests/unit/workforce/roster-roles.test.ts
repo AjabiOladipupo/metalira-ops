@@ -21,7 +21,7 @@ import {
 describe("who may try the roster (HO.2)", () => {
   it("admits finance as a line manager, beside hr and line_manager", () => {
     expect([...ROSTER_SITE_ROLES].sort()).toEqual(
-      ["admin", "finance", "hr", "line_manager", "ops_manager", "owner"].sort(),
+      ["admin", "finance", "hr", "line_manager", "ops_manager", "owner", "super_admin"].sort(),
     );
     for (const spec of [
       assignShiftSpec,

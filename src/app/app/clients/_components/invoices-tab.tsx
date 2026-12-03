@@ -31,9 +31,15 @@ import {
 import type { ClientsPageContext } from "./context";
 
 /** Who reads a client's invoices and balances here (as on /app/invoices). */
-export const CLIENT_INVOICE_READERS = ["owner", "admin", "finance", "ops_manager"] as const;
+export const CLIENT_INVOICE_READERS = [
+  "owner",
+  "super_admin",
+  "admin",
+  "finance",
+  "ops_manager",
+] as const;
 /** Who sees the client's credit (payments and credit are owner, admin and Finance). */
-const CREDIT_READERS = ["owner", "admin", "finance"] as const;
+const CREDIT_READERS = ["owner", "super_admin", "admin", "finance"] as const;
 
 function tone(s: Settlement): StatusTone {
   if (s.overdue) return "action";

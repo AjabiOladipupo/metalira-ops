@@ -30,7 +30,11 @@ type Client = SupabaseClient<Database>;
  * Owner and hr only (slice 5.10, owner decision 25 Nov 2026, matching docs/PHASE_5.md's roles
  * table: payroll settings are written by owner and hr). Finance reads it.
  */
-export const HOLIDAY_PAY_EDITORS = ["owner", "hr"] as const satisfies readonly ManagerRole[];
+export const HOLIDAY_PAY_EDITORS = [
+  "owner",
+  "super_admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
 
 export function canSetHolidayPay(role: ManagerRole): boolean {
   return (HOLIDAY_PAY_EDITORS as readonly ManagerRole[]).includes(role);

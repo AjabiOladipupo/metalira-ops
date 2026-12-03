@@ -43,7 +43,11 @@ import { onPaymentsConfirmed } from "./receipt-hook";
  */
 
 /** Owner and Finance confirm, change and reverse payments (as they import statements). */
-export const PAYMENT_EDITORS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+export const PAYMENT_EDITORS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
 
 /** Up to this many invoices in one Change form. */
 export const MAX_ALLOCATION_ROWS = 5;

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
+import { hasOnlyPacks } from "@/lib/access";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 
 import { RouteGate } from "../../_shell/slots";
@@ -27,7 +28,7 @@ async function Offices() {
     <>
       <PageHeader
         back={
-          ctx.role === "hr"
+          hasOnlyPacks(ctx.role, ["hr"])
             ? { href: "/app/roster", label: "Roster" }
             : { href: "/app/clients", label: "Clients" }
         }

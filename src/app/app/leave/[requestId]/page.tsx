@@ -69,7 +69,7 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
           request.endDate,
         )
       : Promise.resolve(null),
-    ["owner", "admin", "hr", "line_manager"].includes(ctx.role)
+    ["owner", "super_admin", "admin", "hr", "line_manager"].includes(ctx.role)
       ? loadBalances(ctx.supabase, ctx.organisationId, request.leaveYear, [request.workerId]).catch(
           () => [],
         )

@@ -25,6 +25,7 @@ import {
 /** Who reads timesheets (PHASE_4 Roles); a line manager reads only their reportees'. */
 export const TIMESHEET_READERS: readonly ManagerRole[] = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   "ops_manager",
@@ -34,6 +35,7 @@ export const TIMESHEET_READERS: readonly ManagerRole[] = [
 /** Who corrects a day (a line manager only for their reportees, never their own). */
 export const TIMESHEET_CORRECTORS: readonly ManagerRole[] = [
   "owner",
+  "super_admin",
   "admin",
   // Slice U.5: hr and finance correct their reportees' days only.
   "hr",

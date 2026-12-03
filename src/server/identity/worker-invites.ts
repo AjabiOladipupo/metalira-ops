@@ -23,7 +23,12 @@ import { MutationError, type MutationSpec } from "./mutate";
  * working.
  */
 
-export const INVITERS = ["owner", "admin", "hr"] as const satisfies readonly ManagerRole[];
+export const INVITERS = [
+  "owner",
+  "super_admin",
+  "admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
 
 type Client = SupabaseClient<Database>;
 

@@ -359,11 +359,12 @@ describe("the L2.8 cards", () => {
     const tools = (role: ManagerRole) =>
       Object.keys(createProposeTools(ctx(role, fakeDb({})), store).tools);
     for (const role of MANAGER_ROLES) {
+      // Slice CR.1: a super admin holds the finance and ops_manager packs.
       expect(tools(role).includes(proposeToolName("invoices.reminder_text")), role).toBe(
-        role === "owner" || role === "finance",
+        role === "owner" || role === "super_admin" || role === "finance",
       );
       expect(tools(role).includes(proposeToolName("invoices.discard_draft")), role).toBe(
-        ["owner", "finance", "ops_manager"].includes(role),
+        ["owner", "super_admin", "finance", "ops_manager"].includes(role),
       );
     }
   });

@@ -64,10 +64,15 @@ import { renderReceiptPdf } from "./receipt-pdf";
 type Client = SupabaseClient<Database>;
 
 /** Owner and Finance send receipts again and download their PDFs (as they confirm payments). */
-export const RECEIPT_EDITORS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+export const RECEIPT_EDITORS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
 /** Who reads receipts (as payments): owner, admin and Finance. */
 export const RECEIPT_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];

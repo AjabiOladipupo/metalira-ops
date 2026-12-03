@@ -20,16 +20,22 @@ import { toVatVersionPreview, type VatVersionPreview } from "./billing-settings-
 
 export const BILLING_SETTINGS_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];
 export const BILLING_SETTINGS_WRITERS = [
   "owner",
+  "super_admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];
-export const ACCOUNTANT_CONFIRMERS = ["owner"] as const satisfies readonly ManagerRole[];
+export const ACCOUNTANT_CONFIRMERS = [
+  "owner",
+  "super_admin",
+] as const satisfies readonly ManagerRole[];
 export const CONTRACT_VAT_WRITERS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];

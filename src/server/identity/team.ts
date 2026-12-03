@@ -288,6 +288,7 @@ export const changeRoleSpec: MutationSpec<typeof changeRoleSchema, ChangedMember
   schema: changeRoleSchema,
   roles: TEAM_MANAGERS,
   run: async ({ supabase, organisationId, role, data }) => {
+    // eslint-disable-next-line no-restricted-syntax -- the target's new kind (CR.2 rewrites team changes)
     if (data.role === "admin" && role !== "owner") {
       throw new MutationError("forbidden", TEAM_REFUSAL_MESSAGES.owner_only);
     }

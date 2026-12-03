@@ -44,7 +44,9 @@ export async function lookupTeamInvite(token: string): Promise<TeamInviteView> {
     if (!data) return { state: "invalid" };
     if (data.state === "pending") {
       // An invite from before slice 1.12 with a role this page can't grant.
+      // eslint-disable-next-line no-restricted-syntax -- the invite's role, not the viewer
       if (!isTeamRole(data.role) && data.role !== "owner") return { state: "invalid" };
+      // eslint-disable-next-line no-restricted-syntax -- the invite's role, not the viewer
       const role: TeamRole | "owner" = data.role === "owner" ? "owner" : data.role;
       return {
         state: "pending",

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { hasAnyPack } from "@/lib/access";
 import { ListSelectionBar } from "@/components/list-export";
 import { PageHeader } from "@/components/page-header";
 import {
@@ -49,11 +50,11 @@ async function PayslipsPage({
     d.run.id,
     d.payslips.map((p) => p.id),
     // Inboxes are read by owner, admin and hr; finance sees no notices.
-    { canSeeNotices: ctx.role === "owner" || ctx.role === "hr" },
+    { canSeeNotices: hasAnyPack(ctx.role, ["owner", "super_admin", "hr"]) },
   );
   const made = [...docs.values()].filter((x) => x.documentId).length;
   const notified = [...docs.values()].filter((x) => x.notified).length;
-  const canSeeNotices = ctx.role === "owner" || ctx.role === "hr";
+  const canSeeNotices = hasAnyPack(ctx.role, ["owner", "super_admin", "hr"]);
   const canPublish = (PAYSLIP_PUBLISHERS as readonly ManagerRole[]).includes(ctx.role);
   const status = RUN_STATUS[d.run.status];
   const payslips = [...d.payslips].sort((a, b) => a.workerName.localeCompare(b.workerName));

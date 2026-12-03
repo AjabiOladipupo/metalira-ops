@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { formatDate } from "@/lib/dates";
 import { LIRA_CARD_TOKEN, LIRA_COPY, type LiraCard, type LiraLink } from "@/lib/lira";
+import { hasAnyPack } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { isManagerRole, ROLE_LABELS, type ManagerRole, type Role } from "@/lib/roles";
 import {
@@ -721,7 +722,8 @@ export function managerCardTable(store: CardStore): CardTable {
   return {
     cards: LIRA_CARDS,
     isCard: isCardCapability,
-    roleAllowed: (c, role) => c.roles.includes(role),
+    // By packs (CR.1): a super admin holds every manager pack.
+    roleAllowed: (c, role) => hasAnyPack(role, c.roles),
     store,
   };
 }

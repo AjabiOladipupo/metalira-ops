@@ -156,6 +156,7 @@ export async function loadClockContext(
 
 export const PUNCH_SUMMARY_READERS: readonly ManagerRole[] = [
   "owner",
+  "super_admin",
   "admin",
   "ops_manager",
   "hr",

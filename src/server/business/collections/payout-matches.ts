@@ -32,7 +32,11 @@ import { loadDebitLine, loadPayoutCandidates, loadPayoutMatchGroup } from "./pay
  */
 
 /** Owner and Finance confirm, reverse and record payout matches (as they import statements). */
-export const PAYOUT_MATCHERS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+export const PAYOUT_MATCHERS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
 
 const reload = "Reload the page and try again";
 

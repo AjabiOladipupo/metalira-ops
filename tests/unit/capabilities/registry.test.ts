@@ -228,9 +228,15 @@ describe("capability registry", () => {
   });
 
   it("takes the roles of the client actions from their specs", () => {
-    expect(findCapability("clients.create")?.roles).toEqual(["owner", "admin", "ops_manager"]);
+    expect(findCapability("clients.create")?.roles).toEqual([
+      "owner",
+      "super_admin",
+      "admin",
+      "ops_manager",
+    ]);
     expect(findCapability("contacts.add")?.roles).toEqual([
       "owner",
+      "super_admin",
       "admin",
       "finance",
       "ops_manager",

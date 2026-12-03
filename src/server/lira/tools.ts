@@ -3,6 +3,7 @@ import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 
+import { hasAnyPack } from "@/lib/access";
 import type { LiraLink } from "@/lib/lira";
 import type { BusinessType, ModuleId, Modules } from "@/lib/modules";
 import { canAccessHref, moduleForHref } from "@/lib/nav";
@@ -151,7 +152,7 @@ export async function runLiraRead(
   if (!isLiraTool(capability)) {
     return { ok: false, refusal: "Lira can't use that." };
   }
-  if (!capability.roles.includes(ctx.role)) {
+  if (!hasAnyPack(ctx.role, capability.roles)) {
     return {
       ok: false,
       refusal: `The ${ROLE_LABELS[ctx.role]} role can't see this. ${roleList(capability.roles)} can.`,

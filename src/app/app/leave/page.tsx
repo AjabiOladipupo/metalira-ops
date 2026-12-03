@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { hasOnlyPacks } from "@/lib/access";
 import { DataTable, type Column } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
@@ -249,7 +250,7 @@ async function LeaveBoardPage({
   const raw = first(query.tab);
   const tab: Tab = raw === "calendar" || raw === "policies" ? raw : "requests";
   const board = await loadLeaveBoard(ctx.supabase, ctx.organisationId, ctx.today);
-  const showBalances = ["owner", "admin", "hr", "line_manager"].includes(ctx.role);
+  const showBalances = ["owner", "super_admin", "admin", "hr", "line_manager"].includes(ctx.role);
   const waiting = board.waitingForLineManager + board.waitingForHr;
 
   return (
@@ -300,7 +301,9 @@ async function LeaveBoardPage({
             <RequestsTable rows={board.requests} canDecide={board.yours > 0} />
             <p className="m-0 text-[13px] text-fg-muted">
               Requests go to the line manager first, then HR. The balance drops when HR approves.
-              {ctx.role === "ops_manager" ? " You see dates and type only, for the roster." : ""}
+              {hasOnlyPacks(ctx.role, ["ops_manager"])
+                ? " You see dates and type only, for the roster."
+                : ""}
             </p>
           </div>
         )
