@@ -309,8 +309,9 @@ export function CompanyBankSoloConfirm({
           />
           <span>
             {unpaidCount} {unpaidCount === 1 ? "invoice" : "invoices"} from the last 30 days{" "}
-            {unpaidCount === 1 ? "is" : "are"} still unpaid. I&apos;ll tell those clients which
-            account to pay into.
+            {unpaidCount === 1 ? "is" : "are"} still unpaid.{" "}
+            {unpaidCount === 1 ? "It keeps" : "They keep"} showing the current account, so I&apos;ll
+            keep that account open until {unpaidCount === 1 ? "it is" : "they are"} paid.
             {errors?.unpaidAcknowledged ? (
               <span role="alert" className="mt-1 block text-xs font-medium">
                 Tick this to go on.

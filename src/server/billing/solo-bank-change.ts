@@ -5,7 +5,7 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { parseSoloStatus, type SoloBankStatus } from "@/lib/company-bank";
-import { addDays, lagosToday } from "@/lib/dates";
+import { addDays, formatDate, lagosToday } from "@/lib/dates";
 import { derivePiiSubkey } from "@/server/crypto/pii";
 import { emailAppUrl } from "@/server/email/config";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
@@ -128,7 +128,9 @@ export async function lookupSoloCancel(raw: unknown): Promise<SoloCancelLookup> 
     row.applies_after !== null && Date.parse(row.applies_after) === Date.parse(row.expires_at);
   if (!sameHold) return { state: "not_on_hold", ...about };
   if (Date.parse(row.expires_at) <= Date.now()) return { state: "expired", ...about };
-  if (row.status !== "approved" || !row.solo_change) return { state: "not_on_hold", ...about };
+  if (row.status !== "approved" || !(row.solo_change || row.new_approver_hold)) {
+    return { state: "not_on_hold", ...about };
+  }
   return { state: "ready", ...about };
 }
 
@@ -248,8 +250,18 @@ function fromDbError(error: PostgrestError): never {
   throw new Error(`Database refused the change (${error.code})`);
 }
 
-export const UNPAID_WARNING = (n: number) =>
-  `${n} invoice${n === 1 ? "" : "s"} from the last 30 days ${n === 1 ? "is" : "are"} still unpaid. Clients who pay after the change must use the new account; tell them. Tick the box to go on.`;
+/**
+ * Money review M2: invoices already sent keep showing the account they were posted with, so the
+ * owner keeps that account open until they are paid; new invoices show the new account once the
+ * hold ends (`from`, a date). Nothing asks them to contact clients during the hold.
+ */
+export const UNPAID_WARNING = (n: number, from: string) =>
+  `${n} invoice${n === 1 ? "" : "s"} from the last 30 days ${n === 1 ? "is" : "are"} still unpaid. ${n === 1 ? "It keeps" : "They keep"} showing the current account, so keep that account open until ${n === 1 ? "it is" : "they are"} paid. New invoices from ${from} show the new account. Tick the box to go on.`;
+
+/** The day a solo change confirmed now takes effect, as the warning says it. */
+export function soloEffectiveDate(now: Date = new Date()): string {
+  return formatDate(addDays(lagosToday(now), 7));
+}
 
 /**
  * The owner confirms their own pending request alone. Run with the client that has just signed
@@ -266,9 +278,8 @@ export const confirmSoloCompanyBankSpec: MutationSpec<
     await checkRequestedAccount(supabase, organisationId, data.accountId);
     const unpaid = await countRecentUnpaidInvoices(supabase, organisationId);
     if (unpaid > 0 && !data.unpaidAcknowledged) {
-      throw new MutationError("invalid", UNPAID_WARNING(unpaid), {
-        unpaidAcknowledged: UNPAID_WARNING(unpaid),
-      });
+      const warning = UNPAID_WARNING(unpaid, soloEffectiveDate());
+      throw new MutationError("invalid", warning, { unpaidAcknowledged: warning });
     }
     const { data: rows, error } = await supabase.rpc("confirm_solo_org_bank_account", {
       p_organisation_id: organisationId,

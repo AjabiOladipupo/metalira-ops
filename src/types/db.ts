@@ -1287,14 +1287,14 @@ isOneToOne: false
                   ]
                 },"organisation_bank_accounts": {
                   Row: {
-                    "account_name": string,"activated_at": string | null,"applied_notified_at": string | null,"applies_after": string | null,"approved_by": string | null,"approved_notified_at": string | null,"bank_account_digest": string | null,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string | null,"bank_lookup_id": string | null,"bank_name": string,"cancelled_at": string | null,"cancelled_by": string | null,"created_at": string,"decided_at": string | null,"decision_note": string | null,"id": string,"name_check": Database["public"]['Enums']["bank_name_check"] | null,"name_check_expected": string | null,"name_check_reason": string | null,"name_check_source": string | null,"organisation_id": string,"reason": string | null,"rejected_by": string | null,"requested_by": string,"requested_notified_at": string | null,"retired_at": string | null,"single_approver": boolean,"solo_change": boolean,"status": Database["public"]['Enums']["org_bank_account_status"],"updated_at": string
+                    "account_name": string,"activated_at": string | null,"applied_notified_at": string | null,"applies_after": string | null,"approved_by": string | null,"approved_notified_at": string | null,"bank_account_digest": string | null,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string | null,"bank_lookup_id": string | null,"bank_name": string,"cancelled_at": string | null,"cancelled_by": string | null,"created_at": string,"decided_at": string | null,"decision_note": string | null,"id": string,"name_check": Database["public"]['Enums']["bank_name_check"] | null,"name_check_expected": string | null,"name_check_reason": string | null,"name_check_source": string | null,"new_approver_hold": boolean,"organisation_id": string,"reason": string | null,"rejected_by": string | null,"requested_by": string,"requested_notified_at": string | null,"retired_at": string | null,"single_approver": boolean,"solo_change": boolean,"status": Database["public"]['Enums']["org_bank_account_status"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_name": string,"activated_at"?: string | null,"applied_notified_at"?: string | null,"applies_after"?: string | null,"approved_by"?: string | null,"approved_notified_at"?: string | null,"bank_account_digest"?: string | null,"bank_account_enc": string,"bank_account_last4": string,"bank_code"?: string | null,"bank_lookup_id"?: string | null,"bank_name": string,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"decided_at"?: string | null,"decision_note"?: string | null,"id"?: string,"name_check"?: Database["public"]['Enums']["bank_name_check"] | null,"name_check_expected"?: string | null,"name_check_reason"?: string | null,"name_check_source"?: string | null,"organisation_id": string,"reason"?: string | null,"rejected_by"?: string | null,"requested_by"?: string,"requested_notified_at"?: string | null,"retired_at"?: string | null,"single_approver"?: boolean,"solo_change"?: boolean,"status"?: Database["public"]['Enums']["org_bank_account_status"],"updated_at"?: string
+                    "account_name": string,"activated_at"?: string | null,"applied_notified_at"?: string | null,"applies_after"?: string | null,"approved_by"?: string | null,"approved_notified_at"?: string | null,"bank_account_digest"?: string | null,"bank_account_enc": string,"bank_account_last4": string,"bank_code"?: string | null,"bank_lookup_id"?: string | null,"bank_name": string,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"decided_at"?: string | null,"decision_note"?: string | null,"id"?: string,"name_check"?: Database["public"]['Enums']["bank_name_check"] | null,"name_check_expected"?: string | null,"name_check_reason"?: string | null,"name_check_source"?: string | null,"new_approver_hold"?: boolean,"organisation_id": string,"reason"?: string | null,"rejected_by"?: string | null,"requested_by"?: string,"requested_notified_at"?: string | null,"retired_at"?: string | null,"single_approver"?: boolean,"solo_change"?: boolean,"status"?: Database["public"]['Enums']["org_bank_account_status"],"updated_at"?: string
                   }
                   Update: {
-                    "account_name"?: string,"activated_at"?: string | null,"applied_notified_at"?: string | null,"applies_after"?: string | null,"approved_by"?: string | null,"approved_notified_at"?: string | null,"bank_account_digest"?: string | null,"bank_account_enc"?: string,"bank_account_last4"?: string,"bank_code"?: string | null,"bank_lookup_id"?: string | null,"bank_name"?: string,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"decided_at"?: string | null,"decision_note"?: string | null,"id"?: string,"name_check"?: Database["public"]['Enums']["bank_name_check"] | null,"name_check_expected"?: string | null,"name_check_reason"?: string | null,"name_check_source"?: string | null,"organisation_id"?: string,"reason"?: string | null,"rejected_by"?: string | null,"requested_by"?: string,"requested_notified_at"?: string | null,"retired_at"?: string | null,"single_approver"?: boolean,"solo_change"?: boolean,"status"?: Database["public"]['Enums']["org_bank_account_status"],"updated_at"?: string
+                    "account_name"?: string,"activated_at"?: string | null,"applied_notified_at"?: string | null,"applies_after"?: string | null,"approved_by"?: string | null,"approved_notified_at"?: string | null,"bank_account_digest"?: string | null,"bank_account_enc"?: string,"bank_account_last4"?: string,"bank_code"?: string | null,"bank_lookup_id"?: string | null,"bank_name"?: string,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"decided_at"?: string | null,"decision_note"?: string | null,"id"?: string,"name_check"?: Database["public"]['Enums']["bank_name_check"] | null,"name_check_expected"?: string | null,"name_check_reason"?: string | null,"name_check_source"?: string | null,"new_approver_hold"?: boolean,"organisation_id"?: string,"reason"?: string | null,"rejected_by"?: string | null,"requested_by"?: string,"requested_notified_at"?: string | null,"retired_at"?: string | null,"single_approver"?: boolean,"solo_change"?: boolean,"status"?: Database["public"]['Enums']["org_bank_account_status"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -4027,6 +4027,11 @@ isOneToOne: false
 "invoice_draft_inputs":
 { Args: { "p_contract_id": string,"p_invoice_id"?: string,"p_issue_date": string,"p_organisation_id": string,"p_period_from": string,"p_period_to": string }; Returns: Json
                            },
+"invoice_issue_bank":
+{ Args: { "p_issue_date": string,"p_organisation_id": string }; Returns: {
+              "account_id": string,"replaced_on": string
+            }[]
+                           },
 "issue_solo_bank_cancel_token":
 { Args: { "p_account_id": string,"p_token_hash": string,"p_token_id": string,"p_user_id": string }; Returns: string
                            },
@@ -4521,7 +4526,7 @@ isOneToOne: false
                            },
 "solo_bank_cancel_token_lookup":
 { Args: { "p_token_id": string }; Returns: {
-              "account_id": string,"applies_after": string,"bank_account_last4": string,"bank_name": string,"expires_at": string,"organisation_name": string,"solo_change": boolean,"status": Database["public"]['Enums']["org_bank_account_status"],"token_hash": string,"used_at": string
+              "account_id": string,"applies_after": string,"bank_account_last4": string,"bank_name": string,"expires_at": string,"new_approver_hold": boolean,"organisation_name": string,"solo_change": boolean,"status": Database["public"]['Enums']["org_bank_account_status"],"token_hash": string,"used_at": string
             }[]
                            },
 "solo_bank_change_status":
@@ -4529,7 +4534,7 @@ isOneToOne: false
                            },
 "solo_bank_reminders_due":
 { Args: { "p_organisation_id": string }; Returns: {
-              "account_id": string,"applies_after": string,"bank_account_last4": string,"bank_name": string,"organisation_id": string,"organisation_name": string
+              "account_id": string,"applies_after": string,"bank_account_last4": string,"bank_name": string,"new_approver_hold": boolean,"organisation_id": string,"organisation_name": string
             }[]
                            },
 "solo_reauth_allowed":

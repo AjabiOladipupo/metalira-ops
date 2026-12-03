@@ -49,6 +49,11 @@
 --   ..._applied or ..._reverted. Written only by these triggers (public.log_audit refuses them).
 --   No account number or last four digits reach audit_log.
 -- * Lira is never involved: every capability here is agent: false (src/server/capabilities).
+-- * A new member (owner decision, 3 Dec 2026; money review L1): a change approved when the
+--   approver OR the requester joined the company less than 7 days before the approval gets the
+--   same 7-day hold, cancel link to every owner and reminder as a solo change
+--   (new_approver_hold), instead of 72 hours. The trigger decides from memberships.created_at,
+--   never from the caller.
 -- * Every guard trigger here is ENABLE ALWAYS, so session_replication_role = replica doesn't skip
 --   it.
 --
@@ -69,13 +74,19 @@ comment on column public.organisation_bank_accounts.solo_change is
   'True when the requester confirmed it alone as the company''s only approver (FP.3): no approved_by, a 7-day hold, a cancel link emailed to the owner. Set only by the trigger.';
 
 alter table public.organisation_bank_accounts
+  add column new_approver_hold boolean not null default false;
+
+comment on column public.organisation_bank_accounts.new_approver_hold is
+  'True when the approver or the requester had joined the company less than 7 days before the approval (owner decision, 3 Dec 2026): a 7-day hold instead of 72 hours, a cancel link and a reminder to every owner. Set only by the trigger.';
+
+alter table public.organisation_bank_accounts
   drop constraint organisation_bank_accounts_status_columns;
 
 alter table public.organisation_bank_accounts
   add constraint organisation_bank_accounts_status_columns check (
     case status
       when 'pending' then
-        not single_approver and not solo_change
+        not single_approver and not solo_change and not new_approver_hold
         and num_nonnulls(approved_by, rejected_by, cancelled_by, decided_at, applies_after,
           activated_at, retired_at, cancelled_at, applied_notified_at) = 0
       when 'approved' then
@@ -84,13 +95,15 @@ alter table public.organisation_bank_accounts
         and num_nonnulls(rejected_by, cancelled_by, activated_at, retired_at, cancelled_at,
           applied_notified_at) = 0
         and (
-          (not solo_change and approved_by is not null
+          (not solo_change and not new_approver_hold and approved_by is not null
             and applies_after = decided_at + interval '72 hours')
-          or (solo_change and approved_by is null
+          or (not solo_change and new_approver_hold and approved_by is not null
+            and applies_after = decided_at + interval '7 days')
+          or (solo_change and not new_approver_hold and approved_by is null
             and applies_after = decided_at + interval '7 days')
         )
       when 'rejected' then
-        not single_approver and not solo_change
+        not single_approver and not solo_change and not new_approver_hold
         and rejected_by is not null and decided_at is not null
         and num_nonnulls(approved_by, cancelled_by, applies_after, activated_at, retired_at,
           cancelled_at, applied_notified_at) = 0
@@ -98,12 +111,22 @@ alter table public.organisation_bank_accounts
         not single_approver
         and cancelled_by is not null and cancelled_at is not null
         and num_nonnulls(rejected_by, activated_at, retired_at, applied_notified_at) = 0
-        and (approved_by is null or cancelled_at < applies_after)
+        and (
+          approved_by is null or cancelled_at < applies_after
+          -- FP.3 (security review M2): a held change whose email never went, stopped late.
+          or (new_approver_hold and approved_notified_at is null)
+        )
         and (
           not solo_change
           or (approved_by is null and decided_at is not null
             and applies_after = decided_at + interval '7 days'
-            and cancelled_at < applies_after)
+            and (cancelled_at < applies_after or approved_notified_at is null))
+        )
+        and (
+          not new_approver_hold
+          or (not solo_change and approved_by is not null and decided_at is not null
+            and applies_after = decided_at + interval '7 days'
+            and (cancelled_at < applies_after or approved_notified_at is null))
         )
       else
         -- active or retired: it took effect, after two people, as the first account, or after
@@ -112,11 +135,17 @@ alter table public.organisation_bank_accounts
         and activated_at >= applies_after
         and num_nonnulls(rejected_by, cancelled_by, cancelled_at) = 0
         and (
-          (not single_approver and not solo_change and approved_by is not null
+          (not single_approver and not solo_change and not new_approver_hold
+            and approved_by is not null
             and applies_after = decided_at + interval '72 hours')
-          or (single_approver and not solo_change and approved_by is null
+          or (not single_approver and not solo_change and new_approver_hold
+            and approved_by is not null
+            and applies_after = decided_at + interval '7 days')
+          or (single_approver and not solo_change and not new_approver_hold
+            and approved_by is null
             and applies_after = decided_at)
-          or (solo_change and not single_approver and approved_by is null
+          or (solo_change and not single_approver and not new_approver_hold
+            and approved_by is null
             and applies_after = decided_at + interval '7 days')
         )
         and (
@@ -276,7 +305,9 @@ begin
   if old.role::text not in ('owner', 'finance') then
     return null;
   end if;
-  if tg_op = 'UPDATE' and v_new in ('owner', 'finance') then
+  -- Still an approver, as the same person in the same company: nobody left.
+  if tg_op = 'UPDATE' and v_new in ('owner', 'finance')
+    and new.user_id = old.user_id and new.organisation_id = old.organisation_id then
     return null;
   end if;
   insert into private.company_bank_approver_departures (
@@ -294,7 +325,7 @@ end;
 $$;
 
 create trigger memberships_record_approver_departure
-  after delete or update of role on public.memberships
+  after delete or update of role, user_id, organisation_id on public.memberships
   for each row execute function private.memberships_record_approver_departure();
 alter table public.memberships enable always trigger memberships_record_approver_departure;
 
@@ -431,7 +462,8 @@ returns table (
   applies_after timestamptz,
   bank_name text,
   bank_account_last4 text,
-  organisation_name text
+  organisation_name text,
+  new_approver_hold boolean
 )
 language plpgsql
 stable
@@ -443,11 +475,12 @@ begin
     raise exception 'Only the server sends reminders.' using errcode = '42501';
   end if;
   return query
-  select a.id, a.organisation_id, a.applies_after, a.bank_name, a.bank_account_last4, o.name
+  select a.id, a.organisation_id, a.applies_after, a.bank_name, a.bank_account_last4, o.name,
+    a.new_approver_hold
   from public.organisation_bank_accounts a
   join public.organisations o on o.id = a.organisation_id
   where a.status = 'approved'
-    and a.solo_change
+    and (a.solo_change or a.new_approver_hold)
     and a.applies_after > clock_timestamp()
     and a.applies_after <= clock_timestamp() + interval '36 hours'
     and (p_organisation_id is null or a.organisation_id = p_organisation_id)
@@ -478,7 +511,7 @@ begin
   from public.organisation_bank_accounts a
   where a.id = p_account_id
     and a.status = 'approved'
-    and a.solo_change
+    and (a.solo_change or a.new_approver_hold)
     and a.applies_after = p_hold_ends_at;
   if not found then
     return false;
@@ -497,7 +530,8 @@ returns table (
   applies_after timestamptz,
   bank_name text,
   bank_account_last4 text,
-  organisation_name text
+  organisation_name text,
+  new_approver_hold boolean
 )
 language sql
 stable
@@ -672,6 +706,17 @@ begin
   if private.solo_recent_recovery(p_user_id) then
     return 'recent_recovery';
   end if;
+  -- Security review M1 (second pass): a change stopped from an emailed cancel link means
+  -- someone else may hold the sign-in, so the path stays closed for 30 days after.
+  if exists (
+    select 1
+    from private.solo_bank_cancel_tokens t
+    where t.organisation_id = p_organisation_id
+      and t.used_at is not null
+      and t.used_at > now() - interval '30 days'
+  ) then
+    return 'cancelled_by_link';
+  end if;
   if exists (
     select 1
     from public.organisation_bank_accounts a
@@ -721,6 +766,15 @@ begin
     exception when others then
       return true;
     end;
+  end if;
+  -- Security review H1 (second pass): a password changed on any path, including straight
+  -- against Supabase Auth with a stolen token (which never reaches /set-password), is recorded
+  -- by a trigger on auth.users (section 10b).
+  if exists (
+    select 1 from private.password_changes c
+    where c.user_id = p_user_id and c.changed_at > v_since
+  ) then
+    return true;
   end if;
   return exists (
     select 1
@@ -882,10 +936,12 @@ begin
     -- once (waiting: requested; on hold: approved; in use: applied). Nothing else may change.
     if (
         new.approved_by, new.rejected_by, new.cancelled_by, new.decided_at, new.decision_note,
-        new.applies_after, new.activated_at, new.retired_at, new.cancelled_at, new.solo_change
+        new.applies_after, new.activated_at, new.retired_at, new.cancelled_at, new.solo_change,
+        new.new_approver_hold
       ) is not distinct from (
         old.approved_by, old.rejected_by, old.cancelled_by, old.decided_at, old.decision_note,
-        old.applies_after, old.activated_at, old.retired_at, old.cancelled_at, old.solo_change
+        old.applies_after, old.activated_at, old.retired_at, old.cancelled_at, old.solo_change,
+        old.new_approver_hold
       )
       and (
         (old.status = 'pending'
@@ -895,7 +951,11 @@ begin
         or (old.status = 'approved'
           and old.approved_notified_at is null and new.approved_notified_at is not null
           and (new.requested_notified_at, new.applied_notified_at)
-            is not distinct from (old.requested_notified_at, old.applied_notified_at))
+            is not distinct from (old.requested_notified_at, old.applied_notified_at)
+          -- FP.3 (security review M2): a held change's email counts only while its hold runs,
+          -- so it can't come into force after the moment it would have (see section 10a).
+          and (not (old.solo_change or old.new_approver_hold)
+            or clock_timestamp() < old.applies_after))
         or (old.status in ('active', 'retired')
           and old.applied_notified_at is null and new.applied_notified_at is not null
           and (new.requested_notified_at, new.approved_notified_at)
@@ -918,8 +978,9 @@ begin
   new.requested_notified_at := old.requested_notified_at;
   new.approved_notified_at := old.approved_notified_at;
   new.applied_notified_at := old.applied_notified_at;
-  -- FP.3: only the branches below change it.
+  -- FP.3: only the branches below change them.
   new.solo_change := old.solo_change;
+  new.new_approver_hold := old.new_approver_hold;
 
   v_approver := v_actor is not null
     and private.has_role(old.organisation_id, array['owner', 'finance']);
@@ -948,7 +1009,8 @@ begin
             when 'email_changed' then 'Your sign-in email was changed in the last 14 days, so you can''t change the bank account alone yet.'
             when 'recent_solo_change' then 'The bank account was changed alone in the last 30 days. Wait, or add a second owner or finance user to approve it.'
             when 'approver_left' then 'An owner or finance user was removed or given another role in the last 30 days, so this needs a second approver for now.'
-            when 'recent_recovery' then 'Your password was reset, or you signed in with an emailed link, in the last 14 days, so you can''t change the bank account alone yet.'
+            when 'recent_recovery' then 'Your password was reset or changed, or you signed in with an emailed link, in the last 14 days, so you can''t change the bank account alone yet.'
+            when 'cancelled_by_link' then 'A change was cancelled from the emailed link in the last 30 days, so this needs a second approver for now.'
             else 'You can''t change the bank account alone right now.'
           end
           using errcode = 'MLOS2';
@@ -978,7 +1040,24 @@ begin
     new.decided_at := now();
     if new.status = 'approved' then
       new.approved_by := v_actor;
-      new.applies_after := new.decided_at + interval '72 hours';
+      -- FP.3 (owner decision, 3 Dec 2026; money review L1): when the approver OR the requester
+      -- joined the company less than 7 days ago, the change gets the solo path's safeguards
+      -- (7-day hold, cancel link and reminder to every owner). Someone who took over an owner's
+      -- sign-in can invite an accomplice who either approves the owner's request or raises one
+      -- the owner approves; neither gets the 72-hour hold. Read from the membership rows, never
+      -- from the caller. A requester who has left can't have a request approved (MLOB5 above).
+      if exists (
+        select 1
+        from public.memberships m
+        where m.organisation_id = old.organisation_id
+          and m.user_id in (v_actor, old.requested_by)
+          and m.created_at > clock_timestamp() - interval '7 days'
+      ) then
+        new.new_approver_hold := true;
+        new.applies_after := new.decided_at + interval '7 days';
+      else
+        new.applies_after := new.decided_at + interval '72 hours';
+      end if;
     else
       new.rejected_by := v_actor;
     end if;
@@ -996,7 +1075,13 @@ begin
     -- FP.3: the clock, not the transaction's start, so a cancel that began just before the hold
     -- ended can't commit after an invoice already printed the new account (post_invoice locks
     -- these rows and reads the clock too).
-    if clock_timestamp() >= old.applies_after then
+    -- FP.3 (security review M2): a held change whose email never went is not in force, so an
+    -- owner or finance user may still stop it in the app after its hold.
+    if clock_timestamp() >= old.applies_after and not (
+      v_actor is not null
+      and (old.solo_change or old.new_approver_hold)
+      and old.approved_notified_at is null
+    ) then
       raise exception 'The hold has ended, so this account is in use. Raise a new change instead.'
         using errcode = 'MLOB3';
     end if;
@@ -1010,7 +1095,7 @@ begin
         and t.account_id = old.id
         and t.expires_at = old.applies_after
         and t.used_at is not null;
-      if not old.solo_change or v_token_user is null then
+      if not (old.solo_change or old.new_approver_hold) or v_token_user is null then
         raise exception 'Only an owner or finance can stop an approved bank account change.'
           using errcode = '42501';
       end if;
@@ -1033,7 +1118,10 @@ begin
     if not old.solo_change then
       raise exception 'This request has already been decided.' using errcode = 'MLOB4';
     end if;
-    if now() >= old.applies_after then
+    -- The clock, not the transaction's start (money review M1): a revert that waited on
+    -- post_invoice's lock past the end of the hold must not send back an account an invoice
+    -- has just printed.
+    if clock_timestamp() >= old.applies_after then
       raise exception 'The hold has ended, so this account is in use.' using errcode = 'MLOB3';
     end if;
     if private.company_bank_approver_count(old.organisation_id) < 2 then
@@ -1052,6 +1140,11 @@ begin
     if now() < old.applies_after then
       raise exception 'This account is still on hold.' using errcode = 'MLOB3';
     end if;
+    -- FP.3 (security review M2): never without the email that carried the cancel link.
+    if (old.solo_change or old.new_approver_hold) and old.approved_notified_at is null then
+      raise exception 'The email about this change wasn''t sent, so it can''t take effect. Stop it and raise it again.'
+        using errcode = 'MLOB3';
+    end if;
     new.activated_at := now();
     new.decision_note := old.decision_note;
 
@@ -1064,6 +1157,7 @@ begin
       where a.organisation_id = old.organisation_id
         and a.status = 'approved'
         and a.applies_after <= now()
+        and not ((a.solo_change or a.new_approver_hold) and a.approved_notified_at is null)
     ) then
       raise exception 'An account is retired only when an approved account replaces it.'
         using errcode = 'MLOB4';
@@ -1087,6 +1181,7 @@ set search_path = ''
 as $$
 begin
   new.solo_change := false;
+  new.new_approver_hold := false;
   return new;
 end;
 $$;
@@ -1116,6 +1211,17 @@ begin
       'applies_after', new.applies_after
     );
     v_reason := 'Confirmed alone by the company''s only approver after signing in again; 7-day hold and a cancel link emailed to the owner (owner decision, 2 Dec 2026).';
+  elsif old.status = 'pending' and new.status = 'approved' and new.new_approver_hold then
+    v_action := 'billing.bank_account_new_approver_hold';
+    v_after := jsonb_build_object(
+      'bank_name', new.bank_name, 'account_name', new.account_name,
+      'approved_by', new.approved_by, 'applies_after', new.applies_after
+    );
+    v_reason := 'Approved when the approver or the requester had joined less than 7 days before; 7-day hold and a cancel link emailed to every owner (owner decision, 3 Dec 2026).';
+  elsif old.status = 'approved' and old.new_approver_hold and new.status = 'cancelled'
+    and v_actor is null then
+    v_action := 'billing.bank_account_new_approver_hold_cancelled';
+    v_after := jsonb_build_object('channel', 'email_link', 'cancelled_by', new.cancelled_by);
   elsif old.status = 'approved' and old.solo_change and new.status = 'cancelled' then
     v_action := 'billing.bank_account_solo_change_cancelled';
     v_after := jsonb_build_object(
@@ -1183,7 +1289,8 @@ begin
   where a.organisation_id = new.organisation_id
     and a.status = 'approved'
     and a.solo_change
-    and a.applies_after > now();
+    -- The clock (money review M1): re-read after waiting on a row lock.
+    and a.applies_after > clock_timestamp();
   return null;
 end;
 $$;
@@ -1255,7 +1362,7 @@ begin
   from public.organisation_bank_accounts x
   where x.id = p_account_id
     and x.status = 'approved'
-    and x.solo_change
+    and (x.solo_change or x.new_approver_hold)
     and x.applies_after > now();
   if not found then
     raise exception 'There is no change on hold to cancel.' using errcode = 'MLOS7';
@@ -1293,6 +1400,7 @@ returns table (
   account_id uuid,
   status public.org_bank_account_status,
   solo_change boolean,
+  new_approver_hold boolean,
   applies_after timestamptz,
   bank_name text,
   bank_account_last4 text,
@@ -1308,7 +1416,8 @@ begin
     raise exception 'Only the server reads cancel links.' using errcode = '42501';
   end if;
   return query
-  select t.token_hash, t.expires_at, t.used_at, a.id, a.status, a.solo_change, a.applies_after,
+  select t.token_hash, t.expires_at, t.used_at, a.id, a.status, a.solo_change, a.new_approver_hold,
+    a.applies_after,
     a.bank_name, a.bank_account_last4, o.name
   from private.solo_bank_cancel_tokens t
   join public.organisation_bank_accounts a
@@ -1347,11 +1456,11 @@ begin
     raise exception 'This link can''t be used. It may have been used already or expired.'
       using errcode = 'MLOS6';
   end if;
-  select x.status, x.solo_change, x.applies_after into a
+  select x.status, x.solo_change, x.new_approver_hold, x.applies_after into a
   from public.organisation_bank_accounts x
   where x.organisation_id = t.organisation_id and x.id = t.account_id
   for update;
-  if a.status is distinct from 'approved' or not a.solo_change
+  if a.status is distinct from 'approved' or not (a.solo_change or a.new_approver_hold)
     or clock_timestamp() >= a.applies_after then
     raise exception 'This change is no longer on hold, so there is nothing to cancel here.'
       using errcode = 'MLOS7';
@@ -1373,6 +1482,12 @@ begin
   -- Ends every session of that owner. Refresh tokens stop working, and so does an access token
   -- already issued, for every write to the company bank account (private.session_live).
   delete from auth.sessions s where s.user_id = t.user_id;
+  -- Security review M1 (second pass): the password no longer counts, so whoever used it must
+  -- choose a new one from an emailed link (slice 1.13: password_set_at must follow the email
+  -- confirmation), which also closes the solo path for 14 days.
+  update auth.users u
+  set raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'password_set_at'
+  where u.id = t.user_id;
   return t.account_id;
 end;
 $$;
@@ -1400,6 +1515,7 @@ returns table (
   account_id uuid,
   status public.org_bank_account_status,
   solo_change boolean,
+  new_approver_hold boolean,
   applies_after timestamptz,
   bank_name text,
   bank_account_last4 text,
@@ -1461,6 +1577,8 @@ declare
   -- account is read at (that, or the end of a backdated issue day).
   v_posted_at timestamptz;
   v_at timestamptz;
+  v_bank_now uuid;
+  v_bank_changed timestamptz;
 begin
   perform private.invoice_server_actor(
     p_organisation_id, p_actor, array['owner', 'finance'],
@@ -1584,6 +1702,17 @@ begin
     raise exception 'Your company has no bank account in force on that day. Add it in Settings first.'
       using errcode = 'MLINE';
   end if;
+  -- FP.3 (money review M3): a backdated issue date must not print an account that another has
+  -- since replaced (clients would pay into an account the company has moved off). The account
+  -- in force on the issue day must still be the one in force now, at the same clock.
+  select a.id, a.applies_after into v_bank_now, v_bank_changed
+  from private.org_bank_account_in_force(p_organisation_id, v_posted_at) a;
+  if v_bank_now is distinct from v_bank then
+    raise exception 'Your company bank account changed on %, after this issue date. Use today''s date, or % or later, so the invoice shows the account in use.',
+      to_char(v_bank_changed at time zone coalesce(v_org.timezone, 'Africa/Lagos'), 'FMDD Mon YYYY'),
+      to_char(v_bank_changed at time zone coalesce(v_org.timezone, 'Africa/Lagos'), 'FMDD Mon YYYY')
+      using errcode = 'MLINO';
+  end if;
 
   -- The number, inside this transaction: the sequence row stays locked until commit, so postings
   -- are one at a time and a refusal after this point gives the number back.
@@ -1645,6 +1774,52 @@ $$;
 revoke all on function private.post_invoice(uuid, uuid, uuid, date, text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
+-- 7c. The bank account a draft would print (money review L2 and M3)
+-- ---------------------------------------------------------------------------
+-- For a draft issued on p_issue_date: the account in force on that day (read as post_invoice
+-- reads it) and, when another account has replaced it since, when that one took effect. The
+-- server puts the account id in the draft's hash, so a draft can't post a different account
+-- than it showed, and warns, as post_invoice refuses (MLINO), when the issue day's account has
+-- been replaced. Ids only: no names or digits. Same roles as public.invoice_draft_inputs.
+create function private.invoice_issue_bank(p_organisation_id uuid, p_issue_date date)
+returns table (account_id uuid, replaced_on timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_issue uuid;
+  v_now uuid;
+  v_now_from timestamptz;
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'admin', 'finance', 'ops_manager']) then
+    raise exception 'Your role can''t see invoices.' using errcode = '42501';
+  end if;
+  select a.id into v_issue
+  from private.org_bank_account_in_force(
+    p_organisation_id, private.invoice_bank_moment(p_organisation_id, p_issue_date)
+  ) a;
+  select a.id, a.applies_after into v_now, v_now_from
+  from private.org_bank_account_in_force(p_organisation_id, now()) a;
+  account_id := v_issue;
+  replaced_on := case when v_issue is not null and v_now is distinct from v_issue then v_now_from end;
+  return next;
+end;
+$$;
+
+create function public.invoice_issue_bank(p_organisation_id uuid, p_issue_date date)
+returns table (account_id uuid, replaced_on timestamptz)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.invoice_issue_bank(p_organisation_id, p_issue_date)
+$$;
+
+-- ---------------------------------------------------------------------------
 -- 8. public.log_audit refuses the solo change's events (U.4's version, migration
 --    20261122300000, with the one addition marked "FP.3"). The grants stand.
 -- ---------------------------------------------------------------------------
@@ -1677,7 +1852,8 @@ begin
   -- Slice U.4: only the self-onboarding functions write these.
   or p_action like 'onboarding.%'
   -- FP.3: only the bank account triggers write these.
-  or p_action like 'billing.bank\_account\_solo\_change%' then
+  or p_action like 'billing.bank\_account\_solo\_change%'
+  or p_action like 'billing.bank\_account\_new\_approver\_hold%' then
     raise exception 'That audit event is written only by the change it records.'
       using errcode = '42501';
   end if;
@@ -1751,3 +1927,142 @@ revoke all on function private.cancel_solo_bank_change_by_token(uuid, bytea) fro
 grant execute on function private.cancel_solo_bank_change_by_token(uuid, bytea) to service_role;
 revoke all on function public.cancel_solo_bank_change_by_token(uuid, bytea) from public, anon, authenticated;
 grant execute on function public.cancel_solo_bank_change_by_token(uuid, bytea) to service_role;
+
+revoke all on function private.invoice_issue_bank(uuid, date) from public, anon;
+grant execute on function private.invoice_issue_bank(uuid, date) to authenticated;
+revoke all on function public.invoice_issue_bank(uuid, date) from public, anon;
+grant execute on function public.invoice_issue_bank(uuid, date) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 10a. A held change takes effect only once its email went (security review M2, second pass)
+-- ---------------------------------------------------------------------------
+-- A change on the 7-day hold (solo, or with a new member) is useful to an attacker only if the
+-- owner never hears of it. So it is in force, and the apply job activates it, only once the
+-- server has marked its email (with the cancel link) as sent, which the trigger allows only
+-- while the hold runs. A held change whose email never went stays out of force and can be
+-- stopped in the app. As in migration 20261119110000, with the line marked "FP.3".
+
+create or replace function private.org_bank_account_in_force(p_organisation_id uuid, p_at timestamptz)
+returns setof public.organisation_bank_accounts
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select a.*
+  from public.organisation_bank_accounts a
+  where a.organisation_id = p_organisation_id
+    and a.status in ('approved', 'active', 'retired')
+    and a.applies_after <= p_at
+    -- FP.3: a held change whose email never went is not in force.
+    and not (a.status = 'approved' and (a.solo_change or a.new_approver_hold)
+      and a.approved_notified_at is null)
+  order by a.applies_after desc
+  limit 1
+$$;
+
+create or replace function private.apply_due_org_bank_accounts(p_organisation_id uuid)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  r record;
+  v_count integer := 0;
+begin
+  if auth.uid() is not null and (
+    p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'admin', 'finance'])
+  ) then
+    raise exception 'Only an owner, an admin or finance can apply the company bank account.'
+      using errcode = '42501';
+  end if;
+
+  for r in
+    select a.id, a.organisation_id
+    from public.organisation_bank_accounts a
+    where a.status = 'approved'
+      and a.applies_after <= now()
+      -- FP.3: a held change whose email never went stays as it is.
+      and not ((a.solo_change or a.new_approver_hold) and a.approved_notified_at is null)
+      and (p_organisation_id is null or a.organisation_id = p_organisation_id)
+    order by a.applies_after
+    for update
+  loop
+    update public.organisation_bank_accounts a
+    set status = 'retired'
+    where a.organisation_id = r.organisation_id and a.status = 'active';
+
+    update public.organisation_bank_accounts a
+    set status = 'active'
+    where a.id = r.id and a.status = 'approved';
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 10b. Every password change, on any path (security review H1, second pass)
+-- ---------------------------------------------------------------------------
+-- Supabase Auth lets a signed-in token change its password straight away (PUT /auth/v1/user),
+-- which never reaches the app's /set-password. This records each change of the stored hash,
+-- whatever made it, so private.solo_recent_recovery closes the solo path for 14 days after.
+-- Insert-only; no grants (server definer functions read it).
+
+create table private.password_changes (
+  id bigint generated always as identity primary key,
+  user_id uuid not null,
+  changed_at timestamptz not null default clock_timestamp()
+);
+
+comment on table private.password_changes is
+  'FP.3: when each account''s password hash changed, on any path. Insert-only. No grants.';
+
+create index password_changes_user_idx on private.password_changes (user_id, changed_at desc);
+alter table private.password_changes enable row level security;
+revoke all on table private.password_changes from public, anon, authenticated, service_role;
+
+create function private.password_changes_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'Password changes are kept as history.' using errcode = 'MLOS8';
+end;
+$$;
+
+create trigger password_changes_guard
+  before update or delete on private.password_changes
+  for each row execute function private.password_changes_guard();
+create trigger password_changes_no_truncate
+  before truncate on private.password_changes
+  for each statement execute function private.password_changes_guard();
+alter table private.password_changes enable always trigger password_changes_guard;
+alter table private.password_changes enable always trigger password_changes_no_truncate;
+
+create function private.auth_users_record_password_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.encrypted_password is distinct from old.encrypted_password then
+    insert into private.password_changes (user_id) values (new.id);
+  end if;
+  return null;
+end;
+$$;
+
+create trigger auth_users_record_password_change
+  after update of encrypted_password on auth.users
+  for each row execute function private.auth_users_record_password_change();
+-- auth.users belongs to Supabase Auth, so the trigger keeps its normal setting (as
+-- on_auth_user_created does); replica mode is for superusers only.
+
+revoke all on function private.password_changes_guard() from public, anon, authenticated;
+revoke all on function private.auth_users_record_password_change() from public, anon, authenticated;

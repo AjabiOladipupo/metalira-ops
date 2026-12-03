@@ -7,7 +7,13 @@ import { PageHeader } from "@/components/page-header";
 import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { Status } from "@/components/status";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
-import { SOLO_BLOCKED, holdCountdown, type SoloBankStatus } from "@/lib/company-bank";
+import {
+  NEW_MEMBER_HOLD_NOTE,
+  SOLO_BLOCKED,
+  holdCountdown,
+  joinedRecently,
+  type SoloBankStatus,
+} from "@/lib/company-bank";
 import { formatDateTime } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -15,6 +21,7 @@ import {
   applyDueCompanyBank,
   companyBankState,
   companyBankViewer,
+  heldWithoutNotice,
   loadCompanyBank,
   type CompanyBankView,
   type CompanyBankViewer,
@@ -44,6 +51,9 @@ function StatusChip({ account, viewer }: { account: CompanyBankView; viewer: Com
         <Status tone="pending">Waiting for approval</Status>
       );
     case "approved":
+      if (heldWithoutNotice(account) && account.appliesAfter && Date.parse(account.appliesAfter) <= Date.parse(viewer.now)) {
+        return <Status tone="action">Not in use: email not sent</Status>;
+      }
       return account.appliesAfter && Date.parse(account.appliesAfter) > Date.parse(viewer.now) ? (
         <Status tone="partial">Approved, on hold</Status>
       ) : (
@@ -82,9 +92,14 @@ function Outcome({ account, viewer }: { account: CompanyBankView; viewer: Compan
           {account.soloChange
             ? `Confirmed alone on ${when}, as the only approver, after signing in again.`
             : `Approved by ${by} on ${when}.`}{" "}
+          {account.newMemberHold
+            ? "Someone who joined less than 7 days before was involved, so it waits 7 days and every owner was emailed a link to cancel it. "
+            : ""}
           {left && account.appliesAfter
             ? `Takes effect on ${formatDateTime(account.appliesAfter)} (${left.toLowerCase()}); until then invoices show the current account.`
-            : "The hold has ended; invoices show this account."}
+            : heldWithoutNotice(account)
+              ? "The email with the cancel link couldn't be sent, so it hasn't taken effect. Stop it and raise it again."
+              : "The hold has ended; invoices show this account."}
         </p>
       );
     }
@@ -96,7 +111,9 @@ function Outcome({ account, viewer }: { account: CompanyBankView; viewer: Compan
             ? `Added by ${account.requestedByName} on ${formatDateTime(account.createdAt)} as the first account, before setup was finished (no second approver; audited).`
             : account.soloChange
               ? `${requested} Confirmed alone on ${when} as the only approver, then held 7 days (audited).`
-              : `${requested} Approved by ${by} on ${when}.`}
+              : account.newMemberHold
+                ? `${requested} Approved by ${by} on ${when}, then held 7 days because someone new was involved.`
+                : `${requested} Approved by ${by} on ${when}.`}
           {account.activatedAt ? ` In use from ${formatDateTime(account.activatedAt)}` : ""}
           {account.retiredAt ? ` to ${formatDateTime(account.retiredAt)}.` : "."}
         </p>
@@ -122,17 +139,20 @@ function AccountCard({
   viewer,
   heading,
   solo,
+  newMember = false,
 }: {
   account: CompanyBankView;
   viewer: CompanyBankViewer;
   heading: string;
   /** FP.3: for the viewer's own pending request, whether they may confirm it alone. */
   solo?: { status: SoloBankStatus; unpaidCount: number } | null;
+  /** The viewer or the requester joined less than 7 days ago: approving gives the 7-day hold. */
+  newMember?: boolean;
 }) {
   const holdRunning =
     account.status === "approved" &&
     account.appliesAfter !== null &&
-    Date.parse(account.appliesAfter) > Date.parse(viewer.now);
+    (Date.parse(account.appliesAfter) > Date.parse(viewer.now) || heldWithoutNotice(account));
   const decide =
     account.status === "pending" && viewer.isApprover && account.requestedBy !== viewer.userId;
   const own = account.status === "pending" && account.requestedBy === viewer.userId;
@@ -187,6 +207,11 @@ function AccountCard({
         <p className="m-0 text-sm break-words">
           <span className="text-fg-muted">Note: </span>
           {account.decisionNote}
+        </p>
+      ) : null}
+      {decide && newMember ? (
+        <p className="m-0 text-sm" data-testid="company-bank-new-member">
+          {NEW_MEMBER_HOLD_NOTE}
         </p>
       ) : null}
       {decisions ? <CompanyBankDecision accountId={account.id} decisions={decisions} /> : null}
@@ -260,6 +285,18 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
           return { status, unpaidCount };
         })()
       : null;
+  // Owner decision, 3 Dec 2026: say before approving when a new member makes the hold 7 days.
+  const newMember =
+    open?.status === "pending" && viewer.isApprover && open.requestedBy !== viewer.userId
+      ? await (async () => {
+          const { data: members } = await supabase
+            .from("memberships")
+            .select("user_id, created_at")
+            .eq("organisation_id", organisationId)
+            .in("user_id", [viewer.userId, open.requestedBy]);
+          return (members ?? []).some((m) => joinedRecently(m.created_at, now));
+        })()
+      : false;
   const earlier = detail.history.filter((a) => a.id !== current?.id && a.id !== open?.id);
 
   return (
@@ -286,7 +323,9 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
         from bank statements; Metalira never holds or moves the money. A new or changed account
         needs an owner or finance user other than the requester to approve it, then waits 72 hours
         before invoices show it. An owner with nobody else to approve can confirm it alone after
-        signing in again; it then waits 7 days, and we email a link to cancel it.
+        signing in again; it then waits 7 days, and we email a link to cancel it. It also waits 7
+        days, with the same link to every owner, when the person who asked or approved joined less
+        than 7 days before.
       </p>
 
       <Section id="in-use" title="In use">
@@ -306,12 +345,22 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
           description={
             open.status === "pending"
               ? "Check the account against your bank's own letter or statement before you approve."
-              : open.soloChange
-                ? "Confirmed alone, and waiting out the 7 days. Stop it here if you didn't ask for it."
-                : "Approved, and waiting out the 72 hours. Stop it here if nobody at your company asked for it."
+              : heldWithoutNotice(open) && open.appliesAfter && Date.parse(open.appliesAfter) <= now.getTime()
+                ? "The email with the cancel link couldn't be sent, so this hasn't taken effect. Stop it and raise it again."
+                : open.soloChange
+                  ? "Confirmed alone, and waiting out the 7 days. Stop it here if you didn't ask for it."
+                  : open.newMemberHold
+                    ? "Approved, and waiting out the 7 days because someone new was involved. Stop it here if nobody at your company asked for it."
+                    : "Approved, and waiting out the 72 hours. Stop it here if nobody at your company asked for it."
           }
         >
-          <AccountCard account={open} viewer={viewer} heading="New account" solo={solo} />
+          <AccountCard
+            account={open}
+            viewer={viewer}
+            heading="New account"
+            solo={solo}
+            newMember={newMember}
+          />
         </Section>
       ) : null}
 

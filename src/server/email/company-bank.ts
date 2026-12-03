@@ -66,7 +66,11 @@ export async function sendCompanyBankRequestedEmail(
   });
 }
 
-const approvedSchema = commonSchema.extend({ at: dateTime });
+const approvedSchema = commonSchema.extend({
+  at: dateTime,
+  // Owner decision, 3 Dec 2026: a new member was involved, so the hold is 7 days.
+  newMember: z.boolean().optional(),
+});
 
 /** To an owner or finance user: a second person approved; it takes effect after the hold. */
 export async function sendCompanyBankApprovedEmail(
@@ -75,13 +79,14 @@ export async function sendCompanyBankApprovedEmail(
   const data = approvedSchema.parse(input);
   return sendEmail({
     to: data.to,
-    subject: companyBankApprovedSubject(data.last4),
+    subject: companyBankApprovedSubject(data.last4, data.newMember === true),
     react: createElement(CompanyBankApprovedEmail, {
       organisationName: emailDisplayName(data.organisationName),
       bankName: emailDisplayName(data.bankName),
       last4: data.last4,
       appliesAt: data.at,
       appUrl: emailAppUrl(),
+      newMember: data.newMember === true,
     }),
     tags: [{ name: "type", value: "company_bank_approved" }],
     idempotencyKey: `company-bank-approved/${data.accountId}/${data.recipientId}`,
@@ -136,6 +141,7 @@ export async function sendCompanyBankSoloEmail(
       appliesAt: data.at,
       cancelUrl: data.cancelUrl,
       appUrl: emailAppUrl(),
+      newMember: data.newMember === true,
     }),
     tags: [{ name: "type", value: "company_bank_solo" }],
     // Per hold: a change sent back to waiting and confirmed alone again gets its own email.
@@ -161,6 +167,7 @@ export async function sendCompanyBankSoloReminderEmail(
       appliesAt: data.at,
       cancelUrl: data.cancelUrl,
       appUrl: emailAppUrl(),
+      newMember: data.newMember === true,
     }),
     tags: [{ name: "type", value: "company_bank_solo_reminder" }],
     idempotencyKey: `company-bank-solo-reminder/${data.accountId}/${data.holdEndsAt}/${data.recipientId}`,

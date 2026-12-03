@@ -170,7 +170,11 @@ export async function decideCompanyBankAction(
   refresh();
   const message =
     decided.status === "approved" && decided.appliesAfter
-      ? `Approved. Invoices show the account ending ${decided.last4} from ${formatDateTime(decided.appliesAfter)}.`
+      ? `Approved. Invoices show the account ending ${decided.last4} from ${formatDateTime(decided.appliesAfter)}.${
+          decided.newMemberHold
+            ? " Someone new is involved, so it waits 7 days and every owner is emailed a link to cancel it."
+            : ""
+        }`
       : (DECIDED[decided.status] ?? "Saved");
   return { ok: true, status: 200, message };
 }
