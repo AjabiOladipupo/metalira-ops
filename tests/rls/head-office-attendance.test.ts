@@ -10,13 +10,16 @@
  *   department-only edit of someone already at the office removes no shift (M1-a); the shift
  *   release refuses someone not mapped to an office (L1). Payroll across cycles is in
  *   head-office-payroll.test.ts.
+ * - Slice 6.10 follow-up (security review L4, PR #122 review M1): the office check runs on the
+ *   punch's own day only inside the window the site check accepts (the company's today, one day
+ *   either side); a punch from outside it is never office work and meets its shift or MLPU7.
  */
 import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { lagosToday } from "@/lib/dates";
+import { addDays, lagosToday } from "@/lib/dates";
 import type { Database } from "@/types/db";
 
 import {
@@ -201,17 +204,28 @@ async function insertLegacyAssignment(values: {
   date: string;
   startsAt: string;
   endsAt: string;
+  /** Also writes the shift row (a punch that matches the assignment references it). */
+  withShift?: boolean;
 }) {
+  const shiftId = randomUUID();
   await db.query("begin");
   try {
     await db.query("set local session_replication_role = replica");
+    if (values.withShift) {
+      await db.query(
+        `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date,
+           starts_at, ends_at, required_count)
+         values ($1, $2, gen_random_uuid(), gen_random_uuid(), $3, $4::date, $5, $6, 1)`,
+        [shiftId, owner.orgId, clientSite, values.date, values.startsAt, values.endsAt],
+      );
+    }
     await db.query(
       "alter table public.shift_assignments disable trigger shift_assignments_00_office_guard",
     );
     await db.query(
       `insert into public.shift_assignments
          (id, organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at)
-       values ($1, $2, gen_random_uuid(), $3, $4::date, $5, $6, $7)`,
+       values ($1, $2, $8, $3, $4::date, $5, $6, $7)`,
       [
         values.id,
         owner.orgId,
@@ -220,6 +234,7 @@ async function insertLegacyAssignment(values: {
         values.worker,
         values.startsAt,
         values.endsAt,
+        shiftId,
       ],
     );
     await db.query(
@@ -540,5 +555,79 @@ describe("money review round 2", () => {
     } finally {
       await db.query("rollback");
     }
+  });
+});
+
+describe("the office check's day (6.10 follow-up, security review L4)", () => {
+  /** Milliseconds from noon in Lagos on `iso` to now. */
+  const agoFromNoon = (iso: string) => Date.now() - new Date(`${iso}T12:00:00+01:00`).getTime();
+
+  async function punchRow(id: string) {
+    const { rows } = await db.query<{ site_id: string | null; shift_assignment_id: string | null }>(
+      "select site_id::text, shift_assignment_id::text from public.punches where id = $1",
+      [id],
+    );
+    return rows[0];
+  }
+
+  /** Ends the worker's open mapping on `to`, then maps them to `site` from the next day. */
+  async function remap(w: Worker, to: string, site: string) {
+    await db.query(
+      "update public.worker_assignments set effective_to = $2::date where worker_id = $1 and effective_to is null",
+      [w.id, to],
+    );
+    const { error } = await admin.from("worker_assignments").insert({
+      organisation_id: owner.orgId,
+      worker_id: w.id,
+      site_id: site,
+      effective_from: addDays(to, 1),
+    });
+    expect(error).toBeNull();
+  }
+
+  /** A leftover client shift on `day` covering noon in Lagos. */
+  async function leftoverShift(w: Worker, day: string): Promise<string> {
+    const id = randomUUID();
+    const noon = new Date(`${day}T12:00:00+01:00`).getTime();
+    await insertLegacyAssignment({
+      id,
+      worker: w.id,
+      date: day,
+      startsAt: new Date(noon - HOUR).toISOString(),
+      endsAt: new Date(noon + 7 * HOUR).toISOString(),
+      withShift: true,
+    });
+    return id;
+  }
+
+  it("judges a punch made yesterday on the office mapping that ended yesterday", async () => {
+    const yesterday = addDays(lagosToday(), -1);
+    const w = await addWorker(headOffice);
+    await remap(w, yesterday, clientSite);
+    await leftoverShift(w, yesterday);
+    const r = await recorded(w, { agoMs: agoFromNoon(yesterday) });
+    expect(r.flags).toContain("no_shift");
+    expect(await punchRow(r.id)).toEqual({ site_id: headOffice, shift_assignment_id: null });
+  });
+
+  it("never judges a punch backdated 4 days as office work: it meets that day's client shift", async () => {
+    const today = lagosToday();
+    // At the client's site until 4 days ago, rostered there that day; at Head office from 3 days
+    // ago.
+    const w = await addWorker(clientSite);
+    await remap(w, addDays(today, -4), headOffice);
+    const shift = await leftoverShift(w, addDays(today, -4));
+    // Naming Head office doesn't skip the shift the worker was rostered on (PR #122 review M1).
+    const r = await recorded(w, { agoMs: agoFromNoon(addDays(today, -4)) });
+    expect(r.flags).not.toContain("no_shift");
+    expect(await punchRow(r.id)).toEqual({ site_id: clientSite, shift_assignment_id: shift });
+  });
+
+  it("refuses a punch backdated 4 days at an office the worker left 3 days ago (MLPU7)", async () => {
+    const today = lagosToday();
+    const w = await addWorker(headOffice);
+    await remap(w, addDays(today, -3), clientSite);
+    const refused = await punch(w, { agoMs: agoFromNoon(addDays(today, -4)) });
+    expect(refused.error?.code).toBe("MLPU7");
   });
 });

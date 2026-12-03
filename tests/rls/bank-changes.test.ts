@@ -5,7 +5,7 @@
  * the trigger refuses it and the check constraint refuses it even for the table owner.
  * Cross-organisation isolation for the table lives in isolation.test.ts (tables/people_bank.ts).
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
 
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -42,6 +42,32 @@ let hrWorkerRecordId: string;
 
 const enc = () => `\\x${randomBytes(48).toString("hex")}`;
 
+/**
+ * The account the audit test raises, and how it would show if leaked.
+ * - The full number (LEAK_ACCOUNT) is what a real leak would carry. The test submits it
+ *   encrypted (as the server does, AES-256-GCM, here under a throwaway key: the database never
+ *   decrypts), and checks the audit JSON never holds it, nor its digits once separators are
+ *   stripped from the audit text ("012 345 6170", "012-345-6170").
+ * - The ending (LEAK_LAST4) is held in clear (four digits, by its check). A bare substring check
+ *   of four digits was flaky: they turned up by chance inside random ids and timestamps. The
+ *   pattern matches the four digits with no hex digit before them and no hex digit or hyphen
+ *   after them, which is how a leaked ending prints ("6170" as a JSON value, "••••6170",
+ *   "ending 6170", "0123-6170") and never how they sit inside a uuid (a 4-character group is
+ *   followed by a hyphen, the last group has 12 characters) or a timestamp (whose only
+ *   standalone 4-digit run is the year).
+ */
+const LEAK_ACCOUNT = "0123456170";
+const LEAK_LAST4 = LEAK_ACCOUNT.slice(-4);
+const LEAK_PATTERN = new RegExp(`(?<![0-9a-fA-F])${LEAK_LAST4}(?![0-9a-fA-F-])`);
+
+/** The number encrypted as the server stores it (version, IV, tag, ciphertext), throwaway key. */
+function encryptedAccount(number: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", randomBytes(32), iv, { authTagLength: 16 });
+  const body = Buffer.concat([cipher.update(number, "utf8"), cipher.final()]);
+  return `\\x${Buffer.concat([Buffer.from([1]), iv, cipher.getAuthTag(), body]).toString("hex")}`;
+}
+
 async function addMember(user: TestUser, role: Role, workerId: string | null = null) {
   const { error } = await admin
     .from("memberships")
@@ -77,7 +103,12 @@ async function addWorker(org = owner.orgId, extra: Record<string, unknown> = {})
  * Raises a change as `by`, checked with a lookup the server made for them (slice 2.3b). A caller
  * the lookup refuses raises without one, so the request itself is what the database refuses.
  */
-async function request(workerId: string, by: Client = people.hr.client, last4 = "7712") {
+async function request(
+  workerId: string,
+  by: Client = people.hr.client,
+  last4 = "7712",
+  bankAccountEnc = enc(),
+) {
   const { data: who } = await by.auth.getUser();
   const lookup = await makeLookup(admin, {
     orgId: owner.orgId,
@@ -94,7 +125,7 @@ async function request(workerId: string, by: Client = people.hr.client, last4 = 
       worker_id: workerId,
       bank_name: "GTBank",
       account_name: "Musa Ibrahim",
-      bank_account_enc: enc(),
+      bank_account_enc: bankAccountEnc,
       bank_account_last4: last4,
       reason: "Moved banks",
       ...(lookup
@@ -110,8 +141,13 @@ async function request(workerId: string, by: Client = people.hr.client, last4 = 
     .single();
 }
 
-async function mustRequest(workerId: string, by: Client = people.hr.client, last4 = "7712") {
-  const { data, error } = await request(workerId, by, last4);
+async function mustRequest(
+  workerId: string,
+  by: Client = people.hr.client,
+  last4 = "7712",
+  bankAccountEnc = enc(),
+) {
+  const { data, error } = await request(workerId, by, last4, bankAccountEnc);
   expect(error).toBeNull();
   return data!;
 }
@@ -545,7 +581,12 @@ describe("the 72-hour hold", () => {
 
   it("audits the request, the decision and the change, never the account number", async () => {
     const workerId = await addWorker();
-    const change = await mustRequest(workerId, people.hr.client, "9031");
+    const change = await mustRequest(
+      workerId,
+      people.hr.client,
+      LEAK_LAST4,
+      encryptedAccount(LEAK_ACCOUNT),
+    );
     expect((await decide(change.id, "approved", people.finance.client)).error).toBeNull();
     await endHold(change.id);
     expect((await applyDue()).data).toBe(1);
@@ -577,7 +618,29 @@ describe("the 72-hour hold", () => {
       .map((row) => row.after);
     expect(personal).toContainEqual({ changes: [{ field: "bank_account", change: "changed" }] });
     const text = JSON.stringify(audit);
-    expect(text).not.toContain("9031");
+    // The full number, as written or with its separators stripped, never appears anywhere.
+    expect(text).not.toContain(LEAK_ACCOUNT);
+    expect(text.replace(/[\s.\-/]/g, "")).not.toContain(LEAK_ACCOUNT);
+    // Nor the ending standing alone.
+    expect(text).not.toMatch(LEAK_PATTERN);
+    // The pattern finds the ending however a leak would print it.
+    for (const leak of [
+      `"${LEAK_LAST4}"`,
+      `••••${LEAK_LAST4}`,
+      `ending ${LEAK_LAST4}.`,
+      `0123-${LEAK_LAST4}`,
+    ]) {
+      expect(leak).toMatch(LEAK_PATTERN);
+    }
+    // ...and never matches the digits inside a uuid or a timestamp.
+    for (const id of [
+      `1b2c3d4e-${LEAK_LAST4}-4abc-9def-0123456789ab`,
+      `1b2c3d4e-5f6a-4abc-9def-${LEAK_LAST4}56789abc`,
+      `1b2c3d4e-5f6a-4abc-9def-0123456${LEAK_LAST4}a`,
+      `"2026-12-03T10:49:03.${LEAK_LAST4}12+00:00"`,
+    ]) {
+      expect(id).not.toMatch(LEAK_PATTERN);
+    }
     expect(text).not.toContain(change.bank_account_enc.slice(2));
   });
 });
