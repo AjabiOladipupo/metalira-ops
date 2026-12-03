@@ -94,13 +94,13 @@ async function recipients(
 ): Promise<{ users: string[]; named: boolean }> {
   const { data, error } = await admin
     .from("memberships")
-    .select("id, user_id, role, worker_id")
+    .select("id, user_id, packs, worker_id")
     .eq("organisation_id", organisationId)
-    .in("role", ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"]);
+    .overlaps("packs", ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"]);
   if (error) throw new Error(`Could not read managers (${error.code})`);
   const members = (data ?? []).filter((m) => m.worker_id !== facts.workerId);
   const byRole = (...roles: string[]) =>
-    members.filter((m) => roles.includes(m.role)).map((m) => m.user_id);
+    members.filter((m) => m.packs.some((p) => roles.includes(p))).map((m) => m.user_id);
   let users: string[];
   let named = false;
   if (step === "line_manager") {

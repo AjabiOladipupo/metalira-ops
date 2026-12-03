@@ -123,7 +123,7 @@ export async function notifyApproversOfBankChange(
       .from("memberships")
       .select("user_id, worker_id")
       .eq("organisation_id", organisationId)
-      .in("role", [...BANK_CHANGE_APPROVERS]);
+      .overlaps("packs", [...BANK_CHANGE_APPROVERS]);
     if (error) throw new Error(`Could not read approvers: ${error.code}`);
     const approvers = (members ?? []).filter(
       (m) => m.user_id !== change.requested_by && m.worker_id !== change.worker_id,

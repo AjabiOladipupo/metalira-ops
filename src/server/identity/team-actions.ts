@@ -103,7 +103,7 @@ async function emailInvite(
       inviteId: invite.inviteId,
       organisationName: company.name,
       inviterName,
-      roleLabel: ROLE_LABELS[invite.role],
+      roleLabel: invite.roleLabel,
       inviteUrl: url,
       expiresAt: invite.expiresAt,
     });
@@ -123,10 +123,11 @@ async function inviteResult(invite: IssuedInvite, verb: "sent" | "sent again") {
     ? await emailInvite(invite, organisationId, session?.user.fullName ?? null, url)
     : "failed";
   revalidatePath(TEAM_PATH);
-  const role = ROLE_LABELS[invite.role];
-  // Finance and payroll (owner decision, 3 Dec 2026): whether an owner still has to confirm.
-  const viewer = session?.active?.role;
-  const finance = viewer ? financeInviteNote(viewer, invite.role) : null;
+  const role = invite.roleLabel;
+  // Finance and payroll (owner decision, 3 Dec 2026): whether an owner still has to confirm. A
+  // custom role is read by its packs (CR.3).
+  const viewer = session?.active?.access;
+  const finance = viewer ? financeInviteNote(viewer, invite.role, invite.customPacks) : null;
   if (outcome === "sent") {
     return {
       ok: true,
@@ -192,6 +193,8 @@ async function issuedOwnerInvite(changeId: string, token: string): Promise<Issue
     token,
     email: data.email,
     role: "owner",
+    roleLabel: ROLE_LABELS.owner,
+    customPacks: [],
     expiresAt: new Date(data.expires_at),
   };
 }
@@ -323,8 +326,8 @@ function noticeAfter(member: ChangedMember, organisationId: string, actorName: s
           organisationName: company.name,
           memberName: member.name,
           changedBy: actorName,
-          oldRoleLabel: ROLE_LABELS[member.oldRole],
-          newRoleLabel: ROLE_LABELS[member.newRole],
+          oldRoleLabel: member.oldRoleLabel,
+          newRoleLabel: member.newRoleLabel ?? ROLE_LABELS[member.newRole],
         });
       } else {
         await sendTeamRemovedEmail({
@@ -370,7 +373,7 @@ export async function changeRoleAction(
   return {
     ok: true,
     status: 200,
-    message: `${memberName(member)} is now ${ROLE_LABELS[member.newRole ?? member.oldRole]}.`,
+    message: `${memberName(member)} is now ${member.newRoleLabel ?? member.oldRoleLabel}.`,
   };
 }
 

@@ -67,7 +67,7 @@ export async function notifyCompanyThrottled(
       .from("memberships")
       .select("user_id")
       .eq("organisation_id", organisationId)
-      .in("role", [...SIGN_IN_ALERT_ROLES]);
+      .overlaps("packs", [...SIGN_IN_ALERT_ROLES]);
     if (membersError) throw new Error(`Could not read recipients: ${membersError.code}`);
 
     let sent = 0;

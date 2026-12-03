@@ -108,17 +108,17 @@ async function recipients(
 ): Promise<string[]> {
   const { data, error } = await admin
     .from("memberships")
-    .select("user_id, role, worker_id")
+    .select("user_id, packs, worker_id")
     .eq("organisation_id", organisationId)
-    .in("role", ["owner", "super_admin", "admin", "ops_manager"]);
+    .overlaps("packs", ["owner", "super_admin", "admin", "ops_manager"]);
   if (error) throw new Error(`Could not read managers (${error.code})`);
   const members = (data ?? []).filter((m) => m.worker_id !== workerId);
   let users = members
-    .filter((m) => hasAnyPack(m.role, ["ops_manager"]) && !hasAnyPack(m.role, ["admin"]))
+    .filter((m) => m.packs.includes("ops_manager") && !m.packs.includes("admin"))
     .map((m) => m.user_id);
   if (users.length === 0) {
     users = members
-      .filter((m) => hasAnyPack(m.role, ["owner", "super_admin", "admin"]))
+      .filter((m) => m.packs.some((p) => ["owner", "super_admin", "admin"].includes(p)))
       .map((m) => m.user_id);
   }
   return [...new Set(users)].slice(0, MAX_RECIPIENTS);

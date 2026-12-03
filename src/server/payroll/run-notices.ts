@@ -66,7 +66,7 @@ export async function notifyRunSubmitted(
         .from("memberships")
         .select("user_id, role")
         .eq("organisation_id", organisationId)
-        .in("role", ["finance", "owner", "super_admin"]),
+        .overlaps("packs", ["finance", "owner", "super_admin"]),
       admin.from("profiles").select("full_name").eq("user_id", decision.actor_id).maybeSingle(),
     ]);
     if (run.error) throw new Error(`Could not read the run (${run.error.code})`);
@@ -197,7 +197,7 @@ export async function notifyRunDecided(
         .select("user_id")
         .eq("organisation_id", organisationId)
         .eq("user_id", userId)
-        .in("role", ["owner", "super_admin", "hr"])
+        .overlaps("packs", ["owner", "super_admin", "hr"])
         .limit(1)
         .maybeSingle();
       if (!member) continue;

@@ -1,4 +1,4 @@
-import { actsAsOwner, hasAnyPack, isOwner } from "@/lib/access";
+import { actsAsOwner, hasAnyPack, isOwner, type Access } from "@/lib/access";
 import { ROLE_LABELS, type Role } from "@/lib/roles";
 
 /**
@@ -22,6 +22,9 @@ export const TEAM_ROLES = [
 
 export type TeamRole = (typeof TEAM_ROLES)[number];
 
+/** The kind of a company's own role (CR.3): given with the role's id. */
+const CUSTOM = "custom";
+
 /** Roles that may open Settings → Team and invite, change and remove managers. */
 export const TEAM_MANAGERS = ["owner", "super_admin", "admin"] as const satisfies readonly Role[];
 
@@ -42,8 +45,8 @@ export const OWNER_DEMOTE_ROLES = [
   "line_manager",
 ] as const satisfies readonly TeamRole[];
 
-export function canManageTeam(role: Role): boolean {
-  return hasAnyPack(role, TEAM_MANAGERS);
+export function canManageTeam(who: Access | Role): boolean {
+  return hasAnyPack(who, TEAM_MANAGERS);
 }
 
 /** One line per role, for the invite form's hint and the role picker. */
@@ -74,7 +77,7 @@ export function isSuperAdminRole(role: string): boolean {
 }
 
 /** The roles `actor` may offer in an invite or a role change. */
-export function grantableRoles(actor: Role): TeamRole[] {
+export function grantableRoles(actor: Access | Role): TeamRole[] {
   if (isOwner(actor)) return [...TEAM_ROLES];
   if (actsAsOwner(actor)) return TEAM_ROLES.filter((r) => !isSuperAdminRole(r));
   if (canManageTeam(actor)) {
@@ -83,7 +86,7 @@ export function grantableRoles(actor: Role): TeamRole[] {
   return [];
 }
 
-export function roleOptions(actor: Role): { value: TeamRole; label: string }[] {
+export function roleOptions(actor: Access | Role): { value: TeamRole; label: string }[] {
   return grantableRoles(actor).map((r) => ({ value: r, label: ROLE_LABELS[r] }));
 }
 
@@ -99,7 +102,9 @@ export type TeamRefusal =
   | "bad_role";
 
 /** Why `actor` may not give `role` at all (an invite or a role change), or null when they may. */
-export function grantRefusal(actor: Role, role: string): TeamRefusal | null {
+export function grantRefusal(actor: Access | Role, role: string): TeamRefusal | null {
+  // A custom role (CR.3): owners and super admins give it, whatever its packs.
+  if (role === CUSTOM) return actsAsOwner(actor) ? null : "owner_only";
   if (!isTeamRole(role)) return "bad_role";
   if (isSuperAdminRole(role) && !isOwner(actor)) return "owner_only_super_admin";
   if (isOwnerOnlyRole(role) && !actsAsOwner(actor)) return "owner_only";
@@ -107,8 +112,9 @@ export function grantRefusal(actor: Role, role: string): TeamRefusal | null {
 }
 
 /** Why `actor` may not invite someone as `role`, or null when they may. */
-export function inviteRefusal(actor: Role, role: string): TeamRefusal | null {
+export function inviteRefusal(actor: Access | Role, role: string): TeamRefusal | null {
   if (!canManageTeam(actor)) return "not_allowed";
+  if (role === CUSTOM) return actsAsOwner(actor) ? null : "owner_only";
   if (!isTeamRole(role)) return "bad_role";
   if (isSuperAdminRole(role) && !isOwner(actor)) return "owner_only_super_admin";
   if (isOwnerOnlyRole(role) && !actsAsOwner(actor)) return "owner_only";
@@ -120,7 +126,7 @@ export function inviteRefusal(actor: Role, role: string): TeamRefusal | null {
  * private.grant_level asks for (owner and super admin invites need an owner; admin, HR and
  * finance an owner or a super admin; the rest any team manager).
  */
-export function canManageInvite(actor: Role, role: string): boolean {
+export function canManageInvite(actor: Access | Role, role: string): boolean {
   if (!canManageTeam(actor)) return false;
   if (role === "owner" || isSuperAdminRole(role)) return isOwner(actor);
   if (isOwnerOnlyRole(role) || role === "custom") return actsAsOwner(actor);
@@ -134,12 +140,14 @@ export interface TeamTarget {
 
 /** Why `actor` may not change or remove `target`, or null when they may. */
 export function memberRefusal(
-  actor: { userId: string; role: Role },
+  actor: { userId: string; role: Access | Role },
   target: TeamTarget,
 ): TeamRefusal | null {
   if (!canManageTeam(actor.role)) return "not_allowed";
   if (target.userId === actor.userId) return "own_membership";
   if (isOwner(target.role)) return "owner_protected";
+  // A custom role's holder (CR.3) is changed or removed by an owner or a super admin.
+  if (target.role === CUSTOM) return actsAsOwner(actor.role) ? null : "owner_only";
   if (!isTeamRole(target.role)) return "not_a_manager";
   if (isSuperAdminRole(target.role) && !isOwner(actor.role)) {
     return actsAsOwner(actor.role) ? "super_admin_protected" : "owner_only_super_admin";
@@ -150,12 +158,13 @@ export function memberRefusal(
 
 /** Why `actor` may not give `target` the role `next`, or null when they may. */
 export function roleChangeRefusal(
-  actor: { userId: string; role: Role },
+  actor: { userId: string; role: Access | Role },
   target: TeamTarget,
   next: string,
 ): TeamRefusal | null {
   const refusal = memberRefusal(actor, target);
   if (refusal) return refusal;
+  if (next === CUSTOM) return actsAsOwner(actor.role) ? null : "owner_only";
   if (!isTeamRole(next)) return "bad_role";
   if (isSuperAdminRole(next) && !isOwner(actor.role)) return "owner_only_super_admin";
   if (isOwnerOnlyRole(next) && !actsAsOwner(actor.role)) return "owner_only";
@@ -166,7 +175,7 @@ export function roleChangeRefusal(
 export const TEAM_REFUSAL_MESSAGES: Record<TeamRefusal, string> = {
   not_allowed: "Only an owner, a super admin or an admin can manage the team.",
   owner_only:
-    "Only an owner or a super admin can give, change or remove the admin, finance or HR role.",
+    "Only an owner or a super admin can give, change or remove the admin, finance, HR or a custom role.",
   owner_only_super_admin: "Only an owner can make someone a super admin, or change or remove one.",
   super_admin_protected: "A super admin can't change or remove another super admin. Ask an owner.",
   own_membership: "You can't change your own role or remove yourself.",
@@ -206,11 +215,99 @@ export function isInviteToken(value: unknown): value is string {
  * in Settings, Team before the person can approve payroll (Finance) or bank changes (both).
  * Null for other roles.
  */
-export function financeInviteNote(viewer: Role, inviteRole: Role): string | null {
-  if (inviteRole !== "finance" && inviteRole !== "hr") return null;
-  const access = inviteRole === "finance" ? "Finance" : "HR";
-  const what = inviteRole === "finance" ? "payroll or bank changes" : "bank changes";
+export function financeInviteNote(
+  viewer: Access | Role,
+  inviteRole: Role,
+  customPacks: readonly Role[] = [],
+): string | null {
+  // A custom role (CR.3) is read by its packs.
+  const packs: readonly Role[] = inviteRole === CUSTOM ? customPacks : [inviteRole];
+  const finance = packs.includes("finance");
+  if (!finance && !packs.includes("hr")) return null;
+  const access = finance ? "Finance" : "HR";
+  const what = finance ? "payroll or bank changes" : "bank changes";
   return isOwner(viewer)
     ? `You're an owner, so their ${access} access counts as confirmed when they accept.`
     : `An owner confirms their ${access} access in Settings, Team before they can approve ${what}.`;
+}
+
+// ---------------------------------------------------------------------------
+// Custom roles (slice CR.3, docs/ROLES.md)
+// ---------------------------------------------------------------------------
+
+/** The packs a custom role may hold, in the order the database writes them. */
+export const CUSTOM_ROLE_PACKS = [
+  "admin",
+  "hr",
+  "finance",
+  "ops_manager",
+  "line_manager",
+] as const satisfies readonly Role[];
+
+export type CustomRolePack = (typeof CUSTOM_ROLE_PACKS)[number];
+
+/** Packs only an owner adds to a custom role (owner decision 2, 3 Dec 2026). */
+export const OWNER_ONLY_PACKS = ["admin", "hr", "finance"] as const satisfies readonly CustomRolePack[];
+
+/** At most this many custom roles in use per company. */
+export const CUSTOM_ROLE_CAP = 20;
+
+/** One line per pack, for the custom role form. */
+export const CUSTOM_ROLE_PACK_HINTS: Record<CustomRolePack, string> = {
+  admin: "Settings and the team (invite and manage operations and line managers).",
+  hr: "People, pay details and bank-detail approvals.",
+  finance: "Payroll, invoices, collections and bank-detail approvals.",
+  ops_manager: "Rosters, attendance, sites and projects.",
+  line_manager: "Their own team's timesheets and leave.",
+};
+
+export function isCustomRolePack(value: unknown): value is CustomRolePack {
+  return typeof value === "string" && (CUSTOM_ROLE_PACKS as readonly string[]).includes(value);
+}
+
+/** Who may create, edit and archive custom roles: owners and super admins. */
+export function canManageCustomRoles(who: Access | Role): boolean {
+  return actsAsOwner(who);
+}
+
+/**
+ * The packs `actor` may add to a role that holds `current` now: an owner any; a super admin none
+ * of admin, HR or Finance it doesn't already hold (owner decision 2). Taking packs away is open
+ * to both.
+ */
+export function addablePacks(
+  actor: Access | Role,
+  current: readonly Role[] = [],
+): CustomRolePack[] {
+  if (!canManageCustomRoles(actor)) return [];
+  if (isOwner(actor)) return [...CUSTOM_ROLE_PACKS];
+  return CUSTOM_ROLE_PACKS.filter(
+    (p) => !(OWNER_ONLY_PACKS as readonly string[]).includes(p) || current.includes(p),
+  );
+}
+
+/** Why `actor` may not save `next` on a role holding `current`, or null when they may. */
+export function customRolePacksRefusal(
+  actor: Access | Role,
+  current: readonly Role[],
+  next: readonly string[],
+): string | null {
+  if (!canManageCustomRoles(actor)) return "Only an owner or a super admin can manage roles.";
+  if (next.length === 0) return "Choose at least one area of work for the role.";
+  const addable = addablePacks(actor, current) as readonly string[];
+  if (next.some((p) => !addable.includes(p))) {
+    return "Only an owner can give a role the Admin, HR or Finance area.";
+  }
+  return null;
+}
+
+/** A role picker value for a custom role: `custom:<id>`. */
+export function customRoleValue(id: string): string {
+  return `${CUSTOM}:${id}`;
+}
+
+/** The custom role's id in a role picker value, or null. */
+export function customRoleIdOf(value: string): string | null {
+  const match = /^custom:([0-9a-f-]{36})$/i.exec(value);
+  return match ? match[1]!.toLowerCase() : null;
 }

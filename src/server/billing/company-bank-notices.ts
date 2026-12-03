@@ -91,7 +91,7 @@ async function recipients(
     .from("memberships")
     .select("user_id")
     .eq("organisation_id", organisationId)
-    .in("role", [...roles]);
+    .overlaps("packs", [...roles]);
   if (error) throw new Error(`Could not read approvers: ${error.code}`);
   const ids = [...new Set((data ?? []).map((m) => m.user_id))].filter((id) => id !== except);
   const out: { userId: string; email: string }[] = [];
