@@ -76,6 +76,38 @@ async function sessionStarted(client: Client, minutesAgo: number) {
 }
 
 /**
+ * Rewrites how the client's session was signed in (its amr claim: method and when), then
+ * refreshes the token so the new access token carries it. The session itself stays.
+ */
+async function signedInBy(client: Client, method: string, minutesAgo: number) {
+  await db.query(
+    `update auth.mfa_amr_claims
+     set authentication_method = $2,
+       created_at = now() - make_interval(mins => $3),
+       updated_at = now() - make_interval(mins => $3)
+     where session_id = $1`,
+    [await sessionId(client), method, minutesAgo],
+  );
+  const { error } = await client.auth.refreshSession();
+  expect(error).toBeNull();
+}
+
+/**
+ * Test users get a trusted password "now" (helpers/supabase.ts). A real owner chose theirs long
+ * ago; a password chosen in the last 14 days closes the solo path (security review H1).
+ */
+async function passwordChosenLongAgo(userId: string) {
+  await db.query(
+    `update auth.users
+     set email_confirmed_at = now() - interval '31 days',
+       raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+         || jsonb_build_object('password_set_at', to_char((now() - interval '30 days') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+     where id = $1`,
+    [userId],
+  );
+}
+
+/**
  * A one-owner company with an admin, an account in force (the first one, added during setup),
  * setup finished, and the owner a member for 8 days.
  */
@@ -95,6 +127,7 @@ async function soloCompany(label: string): Promise<Solo> {
     .from("memberships")
     .insert({ organisation_id: owner.orgId, user_id: adminUser.id, role: "admin" });
   expect(error).toBeNull();
+  await passwordChosenLongAgo(owner.id);
   await sessionStarted(owner.client, 0);
   return { owner, admin: adminUser, firstId: first.id };
 }
@@ -439,5 +472,278 @@ describe("a second approver joining during the hold", () => {
         req.id,
       ]),
     ).rejects.toMatchObject({ code: "MLOB4" });
+  });
+});
+
+describe("security review H1: a fresh PASSWORD sign-in, no recent recovery", () => {
+  it("refuses a password typed more than 5 minutes ago, even in a session started now", async () => {
+    const c = await soloCompany("amr-stale");
+    const req = await request(c.owner.orgId, c.owner.client, "2222");
+    await signedInBy(c.owner.client, "password", 10);
+    await sessionStarted(c.owner.client, 0);
+    expect((await confirm(c, req.id)).error?.code).toBe("MLOS1");
+    expect((await row(req.id)).status).toBe("pending");
+  });
+
+  it("refuses a session opened from an emailed link, however recent", async () => {
+    const c = await soloCompany("amr-otp");
+    const req = await request(c.owner.orgId, c.owner.client, "2222");
+    await signedInBy(c.owner.client, "otp", 0);
+    await sessionStarted(c.owner.client, 0);
+    expect((await confirm(c, req.id)).error?.code).toBe("MLOS1");
+    expect((await row(req.id)).status).toBe("pending");
+  });
+
+  it("closes the path for 14 days after a recovery link or a password chosen from one", async () => {
+    const c = await soloCompany("recovery");
+    const req = await request(c.owner.orgId, c.owner.client, "2222");
+    await db.query("update auth.users set recovery_sent_at = now() - interval '2 days' where id = $1", [
+      c.owner.id,
+    ]);
+    const first = await confirm(c, req.id);
+    expect(first.error?.code).toBe("MLOS2");
+    expect(first.error?.message).toMatch(/last 14 days/);
+    const { data: status } = await c.owner.client.rpc("solo_bank_change_status", {
+      p_organisation_id: c.owner.orgId,
+    });
+    expect(status).toBe("recent_recovery");
+
+    await db.query("update auth.users set recovery_sent_at = now() - interval '15 days' where id = $1", [
+      c.owner.id,
+    ]);
+    await db.query(
+      `update auth.users
+       set raw_app_meta_data = raw_app_meta_data
+         || jsonb_build_object('password_set_at', to_char((now() - interval '1 day') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+       where id = $1`,
+      [c.owner.id],
+    );
+    expect((await confirm(c, req.id)).error?.code).toBe("MLOS2");
+
+    await passwordChosenLongAgo(c.owner.id);
+    expect((await confirm(c, req.id)).error).toBeNull();
+  });
+});
+
+describe("security review H2: an approver removed or demoted", () => {
+  it("closes the solo path for 30 days and lists the person for the email, once", async () => {
+    const c = await soloCompany("left");
+    const finance = await createTestUser("solo-left-finance");
+    await admin
+      .from("memberships")
+      .insert({ organisation_id: c.owner.orgId, user_id: finance.id, role: "finance" });
+    // Demoted to admin: the owner is the only approver again, but not at once.
+    await db.query(
+      "update public.memberships set role = 'admin' where organisation_id = $1 and user_id = $2",
+      [c.owner.orgId, finance.id],
+    );
+    const req = await request(c.owner.orgId, c.owner.client, "2222");
+    const refused = await confirm(c, req.id);
+    expect(refused.error?.code).toBe("MLOS2");
+    expect(refused.error?.message).toMatch(/30 days/);
+
+    // The email sweep sees it (secret key only), with the user and "demoted".
+    const { data: due, error } = await admin.rpc("company_bank_approver_departures_due", {
+      p_organisation_id: c.owner.orgId,
+    });
+    expect(error).toBeNull();
+    expect(due).toHaveLength(1);
+    expect(due![0]).toMatchObject({ user_id: finance.id, old_role: "finance", new_role: "admin" });
+    const { error: asUser } = await c.owner.client.rpc("company_bank_approver_departures_due", {
+      p_organisation_id: c.owner.orgId,
+    });
+    expect(asUser).not.toBeNull();
+    const { error: markError } = await admin.rpc("mark_company_bank_approver_departure_notified", {
+      p_id: due![0]!.id,
+    });
+    expect(markError).toBeNull();
+    const { data: after } = await admin.rpc("company_bank_approver_departures_due", {
+      p_organisation_id: c.owner.orgId,
+    });
+    expect(after).toHaveLength(0);
+
+    // Removing them is recorded too; history can't be removed.
+    await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+      c.owner.orgId,
+      finance.id,
+    ]);
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from private.company_bank_approver_departures where organisation_id = $1",
+      [c.owner.orgId],
+    );
+    // Demoted finance -> admin is one; deleting the admin isn't an approver leaving.
+    expect(rows[0]!.n).toBe(1);
+    await expect(
+      db.query("delete from private.company_bank_approver_departures where organisation_id = $1", [
+        c.owner.orgId,
+      ]),
+    ).rejects.toMatchObject({ code: "MLOS8" });
+
+    // 31 days later the path opens again.
+    await db.query("begin");
+    try {
+      await db.query(
+        "alter table private.company_bank_approver_departures disable trigger company_bank_approver_departures_guard",
+      );
+      await db.query(
+        "update private.company_bank_approver_departures set departed_at = now() - interval '31 days' where organisation_id = $1",
+        [c.owner.orgId],
+      );
+      await db.query(
+        "alter table private.company_bank_approver_departures enable always trigger company_bank_approver_departures_guard",
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    expect((await confirm(c, req.id)).error).toBeNull();
+  });
+
+  it("records a finance user removed from the company", async () => {
+    const c = await soloCompany("removed");
+    const finance = await createTestUser("solo-removed-finance");
+    await admin
+      .from("memberships")
+      .insert({ organisation_id: c.owner.orgId, user_id: finance.id, role: "finance" });
+    await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+      c.owner.orgId,
+      finance.id,
+    ]);
+    const { data: due } = await admin.rpc("company_bank_approver_departures_due", {
+      p_organisation_id: c.owner.orgId,
+    });
+    expect(due).toHaveLength(1);
+    expect(due![0]).toMatchObject({ user_id: finance.id, old_role: "finance", new_role: null });
+    const req = await request(c.owner.orgId, c.owner.client, "2222");
+    expect((await confirm(c, req.id)).error?.code).toBe("MLOS2");
+  });
+});
+
+describe("security review mediums", () => {
+  it("a deleted session loses access to the bank account at once", async () => {
+    const c = await soloCompany("dead");
+    const req = await request(c.owner.orgId, c.owner.client, "5555");
+    expect((await confirm(c, req.id)).error).toBeNull();
+    const link = await issueLink(req.id, c.owner.id);
+    const { error } = await admin.rpc("cancel_solo_bank_change_by_token", {
+      p_token_id: link.id,
+      p_token_hash: link.hashHex,
+    });
+    expect(error).toBeNull();
+    // The owner's access token is still unexpired, but its session is gone.
+    const lookup = await makeLookup(admin, {
+      orgId: c.owner.orgId,
+      userId: c.owner.id,
+      purpose: "company_bank",
+      last4: "6666",
+    }).catch(() => null);
+    const { error: requestError } = await c.owner.client.rpc("request_org_bank_account", {
+      p_organisation_id: c.owner.orgId,
+      p_id: randomUUID(),
+      p_bank_name: "GTBank",
+      p_account_name: "Solo Test Ltd",
+      p_bank_account_enc: enc(),
+      p_bank_account_last4: "6666",
+      p_bank_code: lookup?.bankCode ?? "058",
+      p_bank_lookup_id: lookup?.id ?? randomUUID(),
+      p_bank_account_digest: lookup?.digest ?? "x",
+      p_name_check: "match",
+    });
+    expect(requestError?.code).toBe("42501");
+    expect(requestError?.message).toMatch(/Sign in again/);
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.organisation_bank_accounts where organisation_id = $1 and bank_account_last4 = '6666'",
+      [c.owner.orgId],
+    );
+    expect(rows[0]!.n).toBe(0);
+  });
+
+  it("a cancel link works only for the hold it was sent for", async () => {
+    const c = await soloCompany("hold-link");
+    const req = await request(c.owner.orgId, c.owner.client, "2222");
+    expect((await confirm(c, req.id)).error).toBeNull();
+    const link = await issueLink(req.id, c.owner.id);
+    // The hold moves (as when a change is sent back and confirmed again): the old link is dead.
+    await backdate(req.id, 1);
+    const { error } = await admin.rpc("cancel_solo_bank_change_by_token", {
+      p_token_id: link.id,
+      p_token_hash: link.hashHex,
+    });
+    expect(error?.code).toBe("MLOS6");
+    expect((await row(req.id)).status).toBe("approved");
+    // A link for the current hold is a new one, and it works.
+    const fresh = await issueLink(req.id, c.owner.id);
+    expect(fresh.id).not.toBe(link.id);
+    const { error: freshError } = await admin.rpc("cancel_solo_bank_change_by_token", {
+      p_token_id: fresh.id,
+      p_token_hash: fresh.hashHex,
+    });
+    expect(freshError).toBeNull();
+    expect((await row(req.id)).status).toBe("cancelled");
+  });
+
+  it("counts password re-entries: 5 in 15 minutes, secret key only", async () => {
+    const key = `solo-reauth:${randomBytes(16).toString("hex")}`;
+    const answers: (boolean | null)[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const { data, error } = await admin.rpc("solo_reauth_allowed", { p_key: key });
+      expect(error).toBeNull();
+      answers.push(data);
+    }
+    expect(answers).toEqual([true, true, true, true, true, false]);
+    const c = await soloCompany("reauth");
+    const { error } = await c.owner.client.rpc("solo_reauth_allowed", { p_key: key });
+    expect(error).not.toBeNull();
+  });
+});
+
+describe("the reminder about 24 hours before the hold ends (owner decision, 3 Dec 2026)", () => {
+  it("is due within 36 hours of the end, once per hold, and only to the server", async () => {
+    const c = await soloCompany("remind");
+    const req = await request(c.owner.orgId, c.owner.client, "2222");
+    expect((await confirm(c, req.id)).error).toBeNull();
+    const due = async () => {
+      const { data, error } = await admin.rpc("solo_bank_reminders_due", {
+        p_organisation_id: c.owner.orgId,
+      });
+      expect(error).toBeNull();
+      return data ?? [];
+    };
+    // Just confirmed: 7 days to go, nothing due.
+    expect(await due()).toHaveLength(0);
+
+    // 20 hours to go.
+    await backdate(req.id, 7 * 24 - 20);
+    const rows = await due();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ account_id: req.id, bank_account_last4: "2222" });
+    const { data: marked, error } = await admin.rpc("mark_solo_bank_reminder_sent", {
+      p_account_id: req.id,
+      p_hold_ends_at: rows[0]!.applies_after,
+    });
+    expect(error).toBeNull();
+    expect(marked).toBe(true);
+    expect(await due()).toHaveLength(0);
+    // Marking again changes nothing.
+    await admin.rpc("mark_solo_bank_reminder_sent", {
+      p_account_id: req.id,
+      p_hold_ends_at: rows[0]!.applies_after,
+    });
+    const { rows: stored } = await db.query<{ n: number }>(
+      "select count(*)::int as n from private.solo_bank_reminders where account_id = $1",
+      [req.id],
+    );
+    expect(stored[0]!.n).toBe(1);
+
+    // Signed-in users can't read or mark reminders.
+    const { error: asUser } = await c.owner.client.rpc("solo_bank_reminders_due", {
+      p_organisation_id: c.owner.orgId,
+    });
+    expect(asUser).not.toBeNull();
+
+    // Once the hold has ended there is nothing to remind.
+    await backdate(req.id, 7 * 24 + 1);
+    expect(await due()).toHaveLength(0);
   });
 });

@@ -71,7 +71,10 @@ Plan in `docs/FREELANCER_PACK.md`. Owner answers (2 Dec 2026):
 - Solo bank-account change: owner only, when no other owner or finance user exists; fresh password sign-in;
   7-day hold; emailed cancel link that works signed out and signs that user out everywhere; a second approver
   joining mid-hold sends it back to normal two-person approval; warn (not block) on unpaid invoices; support
-  not notified; Lira never involved. Needs the owner's approval of the proposed CLAUDE.md rule 10 wording.
+  not notified; Lira never involved. Needs the owner's approval of the proposed CLAUDE.md rule 10 wording
+  (in `docs/FREELANCER_PACK.md`, "Proposed CLAUDE.md rule 10 wording"; the owner wants to see it before
+  CLAUDE.md changes). 3 Dec 2026: yes to a reminder email about 24 hours before the 7-day hold ends, with
+  the cancel link, sent once per hold.
 - Jobs without a site: a hidden "No fixed site" placeholder per client of a services company.
 - Quotes: with a client online "Accept" link now (public page, security review).
 - Deposits / billing in advance for services companies: blocked until the accountant answers the deposit

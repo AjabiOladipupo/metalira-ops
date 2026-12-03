@@ -18,9 +18,21 @@
 --   their membership is at least 7 days old; no email change was asked for on their sign-in in
 --   the last 14 days (auth.users.email_change_sent_at); and no other solo change in the company
 --   was confirmed in the last 30 days (a cancelled one doesn't count).
--- * Fresh sign-in: the session the request is confirmed with started in the last 5 minutes
---   (auth.sessions.created_at for the token's session_id; a refresh keeps it, so only signing in
---   again counts). The app asks for the password again just before confirming.
+-- * Fresh password sign-in (security review H1): the access token's amr claim has a `password`
+--   entry from the last 5 minutes and no `recovery` entry, and its session still exists and
+--   started that recently (private.fresh_password_sign_in). The app asks for the password again
+--   just before confirming, at most 5 times in 15 minutes per user (private.solo_reauth_allowed).
+--   The path is closed for 14 days after a recovery or emailed sign-in link, or a password chosen
+--   from one (private.solo_recent_recovery).
+-- * An approver removed or demoted (security review H2): recorded by a trigger on memberships
+--   (private.company_bank_approver_departures); the path is closed for 30 days after, and the
+--   person who left is emailed when one approver or none is left.
+-- * Live sessions (security review, medium): every write to organisation_bank_accounts by a
+--   signed-in user needs the token's session to still exist (private.session_live), so signing
+--   out everywhere stops an access token at once here.
+-- * Reminder (owner decision, 3 Dec 2026): about 24 hours before the hold ends, to every owner,
+--   with the cancel link, once per hold (private.solo_bank_reminders).
+-- * post_invoice reads the bank account under a row lock, at the clock (section 7b).
 -- * Hold: applies_after = decided_at + 7 days. public.org_bank_account_as_of and
 --   private.org_bank_account_in_force answer by moment from the rows, so invoices posted during
 --   the hold keep printing the old account. The app shows a banner during the hold.
@@ -43,7 +55,8 @@
 -- Refusals: MLOB1 (the solo path isn't open because someone else can approve, or the requester
 -- isn't an owner: the two-person rule applies), MLOS1 (sign in again first), MLOS2 (solo path
 -- closed for another reason, message says which), MLOS6 (cancel link not valid, used or
--- expired), MLOS7 (nothing on hold to cancel).
+-- expired, or sent for an earlier hold), MLOS7 (nothing on hold to cancel), MLOS8 (departure and
+-- reminder history can't be changed).
 
 -- ---------------------------------------------------------------------------
 -- 1. Column and status rules

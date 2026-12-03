@@ -325,3 +325,45 @@ describe("scrubText free-text patterns", () => {
     expect(scrubText("Is this ok? yes")).toBe("Is this ok? yes");
   });
 });
+
+describe("FP.3 cancel link (security review H3)", () => {
+  const TOKEN = "0b9f5a7e-3c1d-4e2f-9a8b-7c6d5e4f3a2b.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
+  const PATH = `/bank-change/cancel/${TOKEN}`;
+
+  it("removes the token from URLs, text, transaction names, breadcrumbs, spans, headers and tags", () => {
+    const event = scrubEvent({
+      transaction: `GET ${PATH}`,
+      message: `failed at https://ops.example.com${PATH}`,
+      request: {
+        url: `https://ops.example.com${PATH}?x=1`,
+        headers: { referer: `https://ops.example.com${PATH}`, "next-url": PATH, "x-other": PATH },
+      },
+      breadcrumbs: [
+        { message: `navigate to ${PATH}`, data: { from: "/sign-in", to: PATH } },
+        { data: { note: `bare ${TOKEN}` } },
+      ],
+      spans: [{ description: `GET ${PATH}`, data: { "http.target": PATH } }],
+      tags: { transaction: PATH, url: `https://ops.example.com${PATH}` },
+      contexts: { trace: { data: { "url.path": PATH } } },
+    });
+    const all = JSON.stringify(event);
+    expect(all).not.toContain(TOKEN);
+    expect(all).not.toContain("AbCdEfGhIjKlMnOp");
+    expect(event.transaction).toBe(`GET /bank-change/cancel/${FILTERED}`);
+    expect(event.request?.url).toBe(
+      `https://ops.example.com/bank-change/cancel/${FILTERED}?${FILTERED}`,
+    );
+  });
+
+  it("keeps the route pattern readable and leaves other ids alone", () => {
+    expect(scrubText("GET /bank-change/cancel/[token]")).toBe(
+      `GET /bank-change/cancel/${FILTERED}`,
+    );
+    expect(scrubValue({ trace_id: "0b9f5a7e3c1d4e2f9a8b7c6d5e4f3a2b" }, { text: false })).toEqual({
+      trace_id: "0b9f5a7e3c1d4e2f9a8b7c6d5e4f3a2b",
+    });
+    expect(scrubText("site 0b9f5a7e-3c1d-4e2f-9a8b-7c6d5e4f3a2b ok")).toBe(
+      "site 0b9f5a7e-3c1d-4e2f-9a8b-7c6d5e4f3a2b ok",
+    );
+  });
+});
