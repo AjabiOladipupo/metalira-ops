@@ -78,8 +78,10 @@ describe("fixture questions", () => {
 describe("mixed-sector fixture companies (L2.1)", () => {
   const SECTORS = ["hospital", "retail", "riders", "construction", "freelancer"];
   // Keys that would carry personal data; the summary reads return none of them.
+  // Slice L2.R (owner decision B, 3 Dec 2026): names, staff IDs, job titles and sites may be in
+  // a read's result. Personal numbers, contact details, addresses and birth dates never are.
   const PERSONAL_KEY =
-    /(^|_)(name|first_?name|last_?name|full_?name|worker|email|phone|nin|bvn|account|account_?number|rsa_?pin|address|date_?of_?birth|narration)$/i;
+    /(^|_)(email|phone|nin|bvn|account|account_?number|rsa_?pin|address|date_?of_?birth|narration|selfie_?(path|url)|latitude|longitude)$/i;
 
   function keys(value: unknown, out: string[] = []): string[] {
     if (Array.isArray(value)) value.forEach((v) => keys(v, out));
@@ -106,7 +108,7 @@ describe("mixed-sector fixture companies (L2.1)", () => {
     }
   });
 
-  it("gives the model aggregates only: no personal keys in any read result", () => {
+  it("gives the model no personal numbers or contact details in any read result", () => {
     for (const company of FIXTURE_COMPANIES) {
       for (const [read, result] of Object.entries(company.reads)) {
         const cap = findCapability(read);
