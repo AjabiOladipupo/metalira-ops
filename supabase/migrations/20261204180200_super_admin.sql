@@ -1114,10 +1114,12 @@ alter table public.memberships enable trigger memberships_audit;
 
 -- BEFORE INSERT or UPDATE, after memberships_packs (name order): sets or clears the confirmation
 -- when finance is gained or lost; the secret key can't set it.
+-- Invoker, not definer: the secret-key check reads current_user, which a definer function would
+-- replace with its owner. Only definer functions (as their owner) and the secret key write
+-- memberships, and both read memberships freely.
 create function private.memberships_payroll_confirm()
 returns trigger
 language plpgsql
-security definer
 set search_path = ''
 as $$
 declare
