@@ -1,0 +1,46 @@
+{
+  "publish#2": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Publish next week's roster for Apapa.",
+    "previews": {
+      "roster.publish": {
+        "summary": "Publishes version 2 for the week of 23 Nov 2026: 1 worker added, 1 worker taken off. Only these 2 workers are told.",
+        "changes": [
+          {
+            "label": "Week of",
+            "after": "23 Nov 2026"
+          },
+          {
+            "label": "How they are told",
+            "after": "In the worker app, and by email where they have one (within the daily email limit)"
+          },
+          {
+            "label": "Yusuf Bello",
+            "after": "Added"
+          },
+          {
+            "label": "Ngozi Eze",
+            "after": "Taken off"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__roster__publish",
+            "input": {
+              "siteId": "00000000-0000-4000-8000-0000000000f1",
+              "weekStart": "2026-11-23"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card publishes version 2 for the week of 23 Nov 2026: 1 worker added and 1 taken off. Only these 2 are told, in the worker app and by email. Press Confirm to publish."
+      }
+    ]
+  }
+}

@@ -286,6 +286,41 @@ describe("the lira channel", () => {
     }
   });
 
+  it("never lets an import confirmed from a card save bank details without a second approver (L2.5)", async () => {
+    const s = secret();
+    const arm = secret();
+    const { data: id } = await issue(a.orgId, a.id, s);
+    expect((await take(id as string, a.orgId, a.id, s, arm)).error).toBeNull();
+    const db = await pgClient();
+    const singleApprover = async (header: string | null) => {
+      await db.query("select set_config('request.headers', $1, true)", [
+        JSON.stringify(header ? { "x-metalira-lira-card": header } : {}),
+      ]);
+      const { rows } = await db.query("select private.import_single_approver($1, $2) as ok", [
+        a.orgId,
+        randomUUID(),
+      ]);
+      return rows[0]?.ok as boolean;
+    };
+    try {
+      await db.query("begin");
+      // The owner's first import while setup is unfinished (owner decision 20).
+      await db.query("update public.organisations set setup_completed_at = null where id = $1", [
+        a.orgId,
+      ]);
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: a.id, role: "authenticated" }),
+      ]);
+      expect(await singleApprover(null)).toBe(true);
+      // A made-up card token changes nothing; the owner's armed card does.
+      expect(await singleApprover(secret())).toBe(true);
+      expect(await singleApprover(arm)).toBe(false);
+    } finally {
+      await db.query("rollback");
+      await db.end();
+    }
+  });
+
   it("stops labelling when the arm window has passed", async () => {
     const s = secret();
     const arm = secret();

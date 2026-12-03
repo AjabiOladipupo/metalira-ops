@@ -26,7 +26,7 @@ vi.mock("@/server/business/invoicing/invoices", async (original) => ({
 
 // The L2.5 cards' reads (slice L2.5): the people, mapping, import and roster loaders the screens
 // use, replaced with one small company so the card path's checks can be tested alone. Their own
-// tests cover them; tests/unit/lira/onboarding-cards.test.ts covers the L2.5 cards in depth.
+// tests cover them; "the L2.5 cards" below covers the cards themselves.
 const l25 = vi.hoisted(() => {
   const W1 = "00000000-0000-4000-8000-0000000000b1";
   const W2 = "00000000-0000-4000-8000-0000000000b2";
@@ -72,6 +72,8 @@ const l25 = vi.hoisted(() => {
     reassign: vi.fn(),
     bulkMap: vi.fn(),
     planImport: vi.fn(),
+    commitRun: vi.fn(),
+    followPublish: vi.fn(),
     copyWeek: vi.fn(),
     publishWeek: vi.fn(),
   };
@@ -108,9 +110,20 @@ vi.mock("@/server/people/bulk-mapping", async (original) => {
   const mod = await original<typeof import("@/server/people/bulk-mapping")>();
   return { ...mod, previewBulkMapSpec: { ...mod.previewBulkMapSpec, run: l25.bulkMap } };
 });
-vi.mock("@/server/people/imports/batches", async (original) => ({
-  ...(await original<typeof import("@/server/people/imports/batches")>()),
-  planImportCommit: l25.planImport,
+vi.mock("@/server/people/imports/batches", async (original) => {
+  const mod = await original<typeof import("@/server/people/imports/batches")>();
+  return {
+    ...mod,
+    planImportCommit: l25.planImport,
+    commitImportSpec: { ...mod.commitImportSpec, run: l25.commitRun },
+  };
+});
+// The screens' own notices after a change (they send email and inbox items).
+vi.mock("@/server/lira/card-follow", () => ({
+  followPublish: l25.followPublish,
+  followSaveMapping: async () => null,
+  followBulkLineManager: async () => null,
+  followBulkMap: async () => null,
 }));
 vi.mock("@/server/workforce/roster-data", async (original) => ({
   ...(await original<typeof import("@/server/workforce/roster-data")>()),
@@ -1474,5 +1487,312 @@ describe("card input hardening", () => {
     );
     expect(separator).toEqual({ ok: false, refusal: expect.stringContaining("hidden characters") });
     expect(calls).toEqual([]);
+  });
+});
+
+describe("the L2.5 cards (onboarding, mapping, roster)", () => {
+  const D1 = "00000000-0000-4000-8000-0000000000d1";
+  const P1 = "00000000-0000-4000-8000-0000000000f2";
+  const session = { userId: USER, organisationId: ORG, role: "owner" as const };
+  const token = `${CARD}.${"s".repeat(43)}`;
+  const db = () => fakeDb({ clients: [CLIENT_ROW], ...L25_TABLES });
+
+  beforeEach(() => {
+    for (const fn of Object.values(l25))
+      if (typeof fn === "function" && "mockReset" in fn) fn.mockReset();
+    mockL25();
+  });
+
+  it("finds people on the server and refuses a name that fits two people or nobody", async () => {
+    l25.directory.mockResolvedValue({
+      everyone: [
+        ...l25.people,
+        { ...l25.people[0]!, id: "00000000-0000-4000-8000-0000000000b9", staffId: "CS-0009" },
+      ],
+      departments: [{ id: D1, name: "Security", headWorkerId: null, headName: null, count: 0 }],
+    });
+    const { store, calls } = fakeStore();
+    const cap = findCapability("people.bulk_set_department")!;
+    expect(
+      await proposeCard(
+        ctx("owner", db()),
+        cap,
+        { people: "Bisi Ade", department: "Security" },
+        store,
+      ),
+    ).toEqual({ ok: false, refusal: "2 employees are called Bisi Ade. Name them by staff ID." });
+    expect(
+      await proposeCard(
+        ctx("owner", db()),
+        cap,
+        { people: "Ngozi Eze", department: "Security" },
+        store,
+      ),
+    ).toEqual({ ok: false, refusal: "No active employee called Ngozi Eze was found." });
+    expect(
+      await proposeCard(
+        ctx("owner", db()),
+        cap,
+        { people: "CS-0001", department: "Finance" },
+        store,
+      ),
+    ).toEqual({
+      ok: false,
+      refusal: "No department called Finance was found. Add it under People > Departments first.",
+    });
+    expect(calls).toEqual([]);
+    expect(l25.reassign).not.toHaveBeenCalled();
+  });
+
+  it("stores the ids and the screen's own selection digest, which the model can't send", async () => {
+    const { store, calls } = fakeStore();
+    const cap = findCapability("people.bulk_set_department")!;
+    const out = await proposeCard(
+      ctx("owner", db()),
+      cap,
+      { people: "CS-0001, Tunde Bakare", department: "Security" },
+      store,
+    );
+    expect(out.ok).toBe(true);
+    expect((calls[0]!.args as { input: Row }).input).toEqual({
+      selection: { kind: "ids", ids: [l25.W1, l25.W2] },
+      departmentId: D1,
+      expectedDigest: "e".repeat(64),
+    });
+    const forged = await proposeCard(
+      ctx("owner", db()),
+      cap,
+      { people: "CS-0001", department: "Security", expectedDigest: "f".repeat(64) },
+      store,
+    );
+    expect(forged.ok).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("refuses a bulk change when the screen's preview blocks someone", async () => {
+    l25.reassign.mockResolvedValueOnce({
+      field: "Department",
+      to: "Security",
+      people: [
+        {
+          workerId: l25.W1,
+          name: "Bisi Ade",
+          staffId: "CS-0001",
+          before: null,
+          refusal: "Has left",
+        },
+      ],
+      notFound: 0,
+      selection: { ids: [l25.W1], count: 1, digest: "e".repeat(64) },
+    });
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(
+      ctx("owner", db()),
+      findCapability("people.bulk_set_department")!,
+      { people: "CS-0001", department: "Security" },
+      store,
+    );
+    expect(out).toEqual({
+      ok: false,
+      refusal: "1 of these people can't be changed. Open People to see why.",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("an import card takes the row's own fix and a fresh count, never the model's", async () => {
+    const { store, calls } = fakeStore();
+    expect(
+      await proposeCard(
+        ctx("owner", db()),
+        findCapability("imports.apply_fix")!,
+        { batchId: L25_BATCH, rowNumber: 12, fixLabel: "Set to Tunde Bakare" },
+        store,
+      ),
+    ).toEqual({
+      ok: false,
+      refusal: "Lira uses the row's own suggested fix. Ask again with the row number only.",
+    });
+    expect(
+      await proposeCard(
+        ctx("owner", db()),
+        findCapability("imports.commit")!,
+        { batchId: L25_BATCH, expected: 5000 },
+        store,
+      ),
+    ).toEqual({
+      ok: false,
+      refusal: "Lira counts the rows from a fresh check itself. Ask again without a count.",
+    });
+    expect(calls).toEqual([]);
+
+    const fix = await proposeCard(
+      ctx("owner", db()),
+      findCapability("imports.apply_fix")!,
+      { batchId: L25_BATCH, rowNumber: 12 },
+      store,
+    );
+    expect(fix.ok).toBe(true);
+    expect((calls[0]!.args as { input: Row }).input).toEqual({
+      batchId: L25_BATCH,
+      rowNumber: "12",
+      fixLabel: "Set to Kola Adebayo",
+    });
+    // The person sees the row's own message on the card; only the card's summary is for Lira.
+    expect(fix.ok && fix.card.changes).toContainEqual({
+      label: "Row 12 · Line manager",
+      before: "Line manager ID MO-0090 is not in the file or in your account.",
+      after: "Set to Kola Adebayo",
+    });
+  });
+
+  it("an import card says bank details wait for a second approver", async () => {
+    const { store } = fakeStore();
+    const out = await proposeCard(
+      ctx("owner", db()),
+      findCapability("imports.commit")!,
+      { batchId: L25_BATCH },
+      store,
+    );
+    expect(out.ok).toBe(true);
+    expect(out.ok && out.card.summary).toBe(
+      "Imports 3 employees; 1 row stays held back. Bank details for 2 employees wait for a second approver.",
+    );
+    expect(out.ok && out.card.changes).toContainEqual({
+      label: "Bank details",
+      after: "2 wait for a second approver in Bank-detail approvals",
+    });
+  });
+
+  it("Confirm imports the count from its own fresh check, and refuses when the rows moved", async () => {
+    l25.commitRun.mockResolvedValue({
+      status: "imported",
+      created: 3,
+      alreadyImported: 0,
+      departments: 1,
+      clients: 0,
+      sites: 0,
+      projects: 0,
+      bankDetailsSaved: 0,
+    });
+    const input = { batchId: L25_BATCH, expected: "0", [PIN_KEY]: PIN_1 };
+    const out = await confirmCard(session, token, {
+      store: takes("imports.commit", input).store,
+      run: runSpec(),
+    });
+    expect(out).toMatchObject({
+      ok: true,
+      message:
+        "3 employees imported. Any bank details wait for a second approver in Bank-detail approvals.",
+    });
+    expect(l25.planImport).toHaveBeenCalledTimes(1);
+    expect(l25.commitRun).toHaveBeenCalledTimes(1);
+    expect(l25.commitRun.mock.calls[0]![0].data).toEqual({ batchId: L25_BATCH, expected: 3 });
+
+    l25.commitRun.mockClear();
+    l25.planImport.mockResolvedValueOnce({ ...(await l25.planImport()), pin: PIN_2 });
+    const moved = await confirmCard(session, token, {
+      store: takes("imports.commit", input).store,
+      run: runSpec(),
+    });
+    expect(moved).toEqual({
+      ok: false,
+      message: "The file's rows changed since the card was made. Ask Lira again.",
+    });
+    expect(l25.commitRun).not.toHaveBeenCalled();
+  });
+
+  it("one person's mapping keeps what the model doesn't mention", async () => {
+    l25.directory.mockResolvedValue({
+      everyone: [
+        { ...l25.people[0]!, departmentId: D1, siteIds: [L25_SITE], projectIds: [P1] },
+        ...l25.people.slice(1),
+      ],
+      departments: [{ id: D1, name: "Security", headWorkerId: null, headName: null, count: 1 }],
+    });
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(
+      ctx("owner", db()),
+      findCapability("people.save_mapping")!,
+      { person: "Bisi Ade", lineManager: "Kola Adebayo" },
+      store,
+    );
+    expect(out.ok).toBe(true);
+    expect((calls[0]!.args as { input: Row }).input).toEqual({
+      workerId: l25.W1,
+      departmentId: D1,
+      lineManagerWorkerId: l25.W3,
+      siteId: L25_SITE,
+      projectIds: [P1],
+    });
+  });
+
+  it("one person's mapping is refused for someone at more than one site", async () => {
+    l25.directory.mockResolvedValue({
+      everyone: [{ ...l25.people[0]!, siteIds: [L25_SITE, P1] }, ...l25.people.slice(1)],
+      departments: [],
+    });
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(
+      ctx("owner", db()),
+      findCapability("people.save_mapping")!,
+      { person: "Bisi Ade", lineManager: "Kola Adebayo" },
+      store,
+    );
+    expect(out).toEqual({
+      ok: false,
+      refusal: "Bisi Ade is at more than one site. Make this change on the People screen.",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("a roster card refuses when there is nothing to copy or publish", async () => {
+    l25.copyWeek.mockResolvedValueOnce({
+      weekStart: "2026-12-07",
+      source: 0,
+      copied: 0,
+      already: 0,
+      skipped: [],
+      dryRun: true,
+    });
+    const { store, calls } = fakeStore();
+    const copy = await proposeCard(
+      ctx("ops_manager", db()),
+      findCapability("roster.copy_last_week")!,
+      { siteId: L25_SITE, weekStart: "2026-12-07" },
+      store,
+    );
+    expect(copy.ok).toBe(false);
+    l25.publishWeek.mockResolvedValueOnce({ ...(await l25.publishWeek()), nothingChanged: true });
+    const publish = await proposeCard(
+      ctx("ops_manager", db()),
+      findCapability("roster.publish")!,
+      { siteId: L25_SITE, weekStart: "2026-12-07" },
+      store,
+    );
+    expect(publish.ok).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("adds the notices' sentence after a publish, and a failed notice doesn't fail the change", async () => {
+    const input = { siteId: L25_SITE, weekStart: "2026-12-07", [PIN_KEY]: PIN_1 };
+    const published = { version: 2, organisationId: ORG };
+    const run: ConfirmDeps["run"] = async () => published;
+    l25.followPublish.mockResolvedValueOnce("1 person told.");
+    const told = await confirmCard(session, token, {
+      store: takes("roster.publish", input).store,
+      run,
+    });
+    expect(told).toMatchObject({ ok: true, message: "Published version 2. 1 person told." });
+    expect(l25.followPublish).toHaveBeenCalledWith(published);
+
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    l25.followPublish.mockRejectedValueOnce(new TypeError("Resend is down for bisi@example.com"));
+    const failed = await confirmCard(session, token, {
+      store: takes("roster.publish", input).store,
+      run,
+    });
+    expect(failed).toMatchObject({ ok: true, message: "Published version 2." });
+    expect(quiet).toHaveBeenCalledWith("lira.card_follow_failed: roster.publish TypeError");
+    quiet.mockRestore();
   });
 });
