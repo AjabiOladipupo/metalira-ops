@@ -50,14 +50,15 @@ const enc = () => `\\x${randomBytes(48).toString("hex")}`;
  *   stripped from the audit text ("012 345 6170", "012-345-6170").
  * - The ending (LEAK_LAST4) is held in clear (four digits, by its check). A bare substring check
  *   of four digits was flaky: they turned up by chance inside random ids and timestamps. The
- *   pattern matches the four digits standing alone, not next to another hex digit or a hyphen,
- *   which is how a leaked ending prints ("6170" as a JSON value, "••••6170", "ending 6170") and
- *   never how they sit inside a uuid (its 4-character groups are between hyphens) or a timestamp
- *   (whose only standalone 4-digit run is the year).
+ *   pattern matches the four digits with no hex digit before them and no hex digit or hyphen
+ *   after them, which is how a leaked ending prints ("6170" as a JSON value, "••••6170",
+ *   "ending 6170", "0123-6170") and never how they sit inside a uuid (a 4-character group is
+ *   followed by a hyphen, the last group has 12 characters) or a timestamp (whose only
+ *   standalone 4-digit run is the year).
  */
 const LEAK_ACCOUNT = "0123456170";
 const LEAK_LAST4 = LEAK_ACCOUNT.slice(-4);
-const LEAK_PATTERN = new RegExp(`(?<![0-9a-fA-F-])${LEAK_LAST4}(?![0-9a-fA-F-])`);
+const LEAK_PATTERN = new RegExp(`(?<![0-9a-fA-F])${LEAK_LAST4}(?![0-9a-fA-F-])`);
 
 /** The number encrypted as the server stores it (version, IV, tag, ciphertext), throwaway key. */
 function encryptedAccount(number: string): string {
@@ -623,8 +624,22 @@ describe("the 72-hour hold", () => {
     // Nor the ending standing alone.
     expect(text).not.toMatch(LEAK_PATTERN);
     // The pattern finds the ending however a leak would print it.
-    for (const leak of [`"${LEAK_LAST4}"`, `••••${LEAK_LAST4}`, `ending ${LEAK_LAST4}.`]) {
+    for (const leak of [
+      `"${LEAK_LAST4}"`,
+      `••••${LEAK_LAST4}`,
+      `ending ${LEAK_LAST4}.`,
+      `0123-${LEAK_LAST4}`,
+    ]) {
       expect(leak).toMatch(LEAK_PATTERN);
+    }
+    // ...and never matches the digits inside a uuid or a timestamp.
+    for (const id of [
+      `1b2c3d4e-${LEAK_LAST4}-4abc-9def-0123456789ab`,
+      `1b2c3d4e-5f6a-4abc-9def-${LEAK_LAST4}56789abc`,
+      `1b2c3d4e-5f6a-4abc-9def-0123456${LEAK_LAST4}a`,
+      `"2026-12-03T10:49:03.${LEAK_LAST4}12+00:00"`,
+    ]) {
+      expect(id).not.toMatch(LEAK_PATTERN);
     }
     expect(text).not.toContain(change.bank_account_enc.slice(2));
   });

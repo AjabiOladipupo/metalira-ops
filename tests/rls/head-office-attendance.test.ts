@@ -10,9 +10,9 @@
  *   department-only edit of someone already at the office removes no shift (M1-a); the shift
  *   release refuses someone not mapped to an office (L1). Payroll across cycles is in
  *   head-office-payroll.test.ts.
- * - Slice 6.10 follow-up (security review L4): the office check takes the punch's own day, held
- *   inside the window the site check accepts (the company's today, one day either side), so a
- *   backdated punch can't pick a mapping from outside it.
+ * - Slice 6.10 follow-up (security review L4, PR #122 review M1): the office check runs on the
+ *   punch's own day only inside the window the site check accepts (the company's today, one day
+ *   either side); a punch from outside it is never office work and meets its shift or MLPU7.
  */
 import { randomUUID } from "node:crypto";
 
@@ -597,15 +597,17 @@ describe("the office check's day (6.10 follow-up, security review L4)", () => {
     expect(await punchRow(r.id)).toEqual({ site_id: headOffice, shift_assignment_id: null });
   });
 
-  it("judges a punch backdated 4 days inside the window, not on the mapping from before a change 3 days ago", async () => {
+  it("never judges a punch backdated 4 days as office work: it meets that day's client shift", async () => {
     const today = lagosToday();
-    // At the client's site until 4 days ago; at Head office from 3 days ago.
+    // At the client's site until 4 days ago, rostered there that day; at Head office from 3 days
+    // ago.
     const w = await addWorker(clientSite);
     await remap(w, addDays(today, -4), headOffice);
-    await leftoverShift(w, addDays(today, -4));
+    const shift = await leftoverShift(w, addDays(today, -4));
+    // Naming Head office doesn't skip the shift the worker was rostered on (PR #122 review M1).
     const r = await recorded(w, { agoMs: agoFromNoon(addDays(today, -4)) });
-    // Office work on the window's first day: never the old client shift, never a Work Unit there.
-    expect(await punchRow(r.id)).toEqual({ site_id: headOffice, shift_assignment_id: null });
+    expect(r.flags).not.toContain("no_shift");
+    expect(await punchRow(r.id)).toEqual({ site_id: clientSite, shift_assignment_id: shift });
   });
 
   it("refuses a punch backdated 4 days at an office the worker left 3 days ago (MLPU7)", async () => {

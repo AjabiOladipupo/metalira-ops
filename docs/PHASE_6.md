@@ -506,9 +506,10 @@ The owner wants staff who don't work at a client's site (HR, finance, the operat
 
 ### 6.10b Phase 6 follow-ups (the 6.10 review lows)
 Owner-approved follow-up to #121. One migration, `20261203140000_phase_6_followups.sql`:
-- Attendance (security L4): `record_punch` decides office work on the punch's own Lagos date held inside the window the site check (MLPU7) accepts, the company's today one day either side; both checks read the same window, so a punch backdated up to 7 days can't reach a mapping, or a leftover client shift, from outside it. `tests/rls/head-office-attendance.test.ts` "the office check's day": a mapping that ended yesterday with a punch made yesterday; a punch backdated 4 days against a mapping changed 3 days ago (office work, never the old client shift); the reverse is refused (MLPU7).
+- Attendance (security L4): `record_punch` decides office work on the punch's own Lagos date, and only when that date is inside the window the site check (MLPU7) accepts, the company's today one day either side; both checks read the same window. A punch from outside the window (backdated up to 7 days) is never office work: it goes through the shift match and MLPU7 like any other punch, so it can't use an office mapping to skip the shift it was rostered on or its late and early checks (PR #122 review M1: an earlier draft held the date inside the window, which did exactly that). `tests/rls/head-office-attendance.test.ts` "the office check's day": a mapping that ended yesterday with a punch made yesterday (office work); a punch backdated 4 days against a move to Head office 3 days ago meets that day's client shift; a punch backdated 4 days at an office left 3 days ago is refused (MLPU7).
 - Posting (money L1): `public.post_invoice` takes `p_terms_days`, the payment terms of the draft the server re-gathered for the issue date, and refuses with MLIN9 ("Something changed since this draft was made: refresh it.") when they aren't the terms it posts with; the refusal gives the number back. The check is in the public wrapper, so `private.post_invoice` (redefined by FP.3, PR #120) is untouched. `tests/rls/invoices.test.ts` "refuses payment terms that aren't the ones it posts with".
-- Receipts (security L3): the cancelled receipt's marked copy (`/app/collections/receipts/[receiptId]/pdf`, a GET that writes an audit row) refuses a request from another site before any work: `Sec-Fetch-Site` cross-site or same-site, or an Origin or Referer that isn't the app's host (`src/lib/cross-site.ts`). A same-origin click and a link opened with no headers work. `tests/unit/billing/cancelled-receipt-route.test.ts`.
+- Receipts (security L3): the cancelled receipt's marked copy (`/app/collections/receipts/[receiptId]/pdf`, a GET that writes an audit row) refuses a request from another site before any work: `Sec-Fetch-Site` cross-site or same-site, or an Origin or Referer that isn't the app's host (`src/lib/cross-site.ts`). A same-origin click and a link opened with no headers work. `tests/unit/billing/cancelled-receipt-route.test.ts`. The session cookies are SameSite=Lax (sent on a cross-site top-level GET), so this check is the only defence; the remaining gap is in "Still open for later phases".
+- Posting deploy order: the five-argument `public.post_invoice` is dropped, so invoice posting fails between the Vercel deploy and the owner's `supabase db push`; push straight after merge.
 - Tests: MLRT7 as behaviour (a payment to 51 invoices is refused, nothing is written, no receipt number is used, and the next receipt is RCT-0001) and `timesheet_corrections_day_total` (1,000 + 441 minutes refused with 23514, 1,000 + 440 taken) in `tests/rls/phase-6-followups.test.ts`.
 - The bank-change audit test ("never the account number", `tests/rls/bank-changes.test.ts`) no longer fails by chance and is stricter: it submits a full test account number (encrypted) and checks the audit never holds that number, as written or with separators stripped; the account ending (held in clear, four digits) is matched only standing alone, which is how a leaked ending prints and never how four digits sit inside a uuid or a timestamp.
 - The one-off check for WHT credit notes on allocations reversed before 6.10 is in the sign-off section ("One-off check: WHT credit notes on reversed allocations").
@@ -639,7 +640,7 @@ Still open for later phases:
 - Invoices from the company's own email domain (open question 19), a client portal or approver sign-off of timesheets before billing ("Client approver (later)"), and online pay links (superseded for now by the bank-only model).
 - Each pilot bank's statement template, if the samples arrive after 6.10.
 - From Phase 5, unchanged: the residual window on payroll approval re-checks; a leaver's leave corrections by hand; the 2027 holidays and state holidays in the official calendar; an integration test of a holiday pay rate other than 1.0×; refusing payroll release while setup is unfinished; Unicode hardening of inbox and query text; hiding manager user ids from workers; a crew group photo viewer; replacing a past-day night shift; the HR file's timesheet-exceptions placeholder; a manager inbox so notices to Finance and HR don't spend email (more pressing now that billing shares the email budget); leave attachments; the Phase 2 and 3 low hardening follow-ups.
-- From 6.10's own review (low): `record_punch` takes the punch's date from its recorded time, which the device supplies within the allowed drift, so a punch near midnight can still be judged office work on the neighbouring date (now only inside the site check's window, 6.10b).
+- From 6.10's own review (low): `record_punch` takes the punch's date from its recorded time, which the device supplies within the allowed drift, so a punch near midnight can still be judged office work on the neighbouring date (now only inside the site check's window, 6.10b). The cancelled receipt's marked copy is a GET: a browser that sends no Fetch Metadata, following a `noreferrer` link from another site, is still served, which can add a forged "opened" audit row (the PDF goes only to the signed-in person). Closing it fully means a POST download (6.10b security review L1).
 
 ## Sign-off (3 Dec 2026, pending CI and the owner's live-site check)
 
@@ -660,11 +661,9 @@ Every Phase 6 build slice is merged. Each "done when" item was checked against `
 **Reviews.** Each build slice had its money and security reviews before it merged (see each slice above). For 6.10 the diff was reviewed against both reviewer checklists (`.claude/agents/money-reviewer.md`, `.claude/agents/security-reviewer.md`); no high or medium finding is open, and the lows are under "Carried forward". The whole-phase money review on the 6.10 pull request found two mediums, both fixed here: client credit and allocations (M1), and the WHT tracker, the Lira summaries and the ageing client names (M2), read only the first 1,000 rows; they now read every row. Its low on paging and the security review's L1 are fixed in `readAllPages` (keyset pages, an empty page ends the read, a read of exactly 50,000 rows is complete). The other lows went to the 6.10b follow-up pull request (see "6.10b").
 
 ### One-off check: WHT credit notes on reversed allocations
-Money review L4. Before 6.10 an allocation could be reversed while a WHT credit note still covered it, so the WHT tracker can show WHT received for money no longer allocated. Since 6.10 such a reversal is refused (MLCXD), so every row this lists is from before 6.10. The owner runs it once in production (SQL editor); it only reads and changes nothing. Each row is a WHT credit note to void (with its reason) and record again against the allocations that stand; if it lists nothing, there is nothing to do.
+Money review L4. Before 6.10 an allocation could be reversed while a WHT credit note still covered it, so the WHT tracker can show WHT received for money no longer allocated. Since 6.10 such a reversal is refused (MLCXD), so every row this lists is from before 6.10. The owner runs it once in production in the Supabase SQL editor, as one statement on its own (the editor shows only the last statement's result). It is a single `select`: read-only, it changes nothing. Each row is a WHT credit note to void (with its reason) and record again against the allocations that stand; if it lists nothing, there is nothing to do.
 
 ```sql
-begin transaction read only;
-
 select o.name                 as company,
        c.name                 as client,
        n.reference            as wht_credit_note,
@@ -693,8 +692,6 @@ where not exists (
   where v.organisation_id = n.organisation_id and v.wht_credit_note_id = n.id
 )
 order by o.name, r.created_at;
-
-rollback;
 ```
 
 ### Merged pull requests

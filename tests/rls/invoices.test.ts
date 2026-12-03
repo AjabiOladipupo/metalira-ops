@@ -396,6 +396,13 @@ describe("stale drafts, refresh and discard", () => {
       [owner.orgId],
     );
     expect(seqAfter.rows[0]!.v).toBe(seqBefore.rows[0]!.v);
+    // The refused postings left no "posted" audit row.
+    const { rows: audit } = await db.query(
+      `select 1 from public.audit_log
+       where organisation_id = $1 and action = 'invoice.posted' and entity_id = $2`,
+      [owner.orgId, marina.id],
+    );
+    expect(audit).toEqual([]);
   });
 
   it("gives no number to a refused posting, then the next posting takes the next number", async () => {

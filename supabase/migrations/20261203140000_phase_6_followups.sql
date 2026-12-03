@@ -3,9 +3,11 @@
 -- 1. Head office punches (security review L4): private.record_punch judged "mapped to this
 --    office" on the punch's own Lagos date, which the phone reports and can be up to 7 days back,
 --    while the site check (MLPU7) used the company's today, one day either side. Both now use one
---    window, today - 1 to today + 1: the office check takes the punch's own day held inside that
---    window, so a backdated punch can't pick a mapping from outside it. Every other line of its
---    6.10 definition (20261203100000_phase_6_fixups.sql) is unchanged.
+--    window, today - 1 to today + 1: the office check runs on the punch's real day only when that
+--    day is inside the window; a punch from outside it is never office work and goes through the
+--    shift match and MLPU7 like any other punch (PR #122 review M1: holding the day inside the
+--    window let a backdated punch skip a real client shift). Every other line of its 6.10
+--    definition (20261203100000_phase_6_fixups.sql) is unchanged.
 -- 2. Posting (money review L1): public.post_invoice takes the payment terms the server's
 --    re-gathered draft shows (p_terms_days) and refuses with MLIN9 ("Something changed since this
 --    draft was made: refresh it.") when they differ from the terms post_invoice used. The check is
@@ -13,7 +15,11 @@
 --    refusal rolls the posting back and gives its number back. private.post_invoice itself is
 --    NOT redefined here, so PR #120 (FP.3), which redefines private.post_invoice(uuid, uuid, uuid,
 --    date, text), merges without touching this file. The old five-argument public wrapper is
---    dropped so no caller can skip the check.
+--    dropped so no caller can skip the check. Callers must post through public.post_invoice
+--    (the server does, src/server/business/invoicing/invoices.ts); private.post_invoice alone
+--    doesn't check the terms (its comment below says so).
+--    Deploy order: the app passes p_terms_days, so posting fails between the Vercel deploy and
+--    the owner's db push; push straight after merge.
 --
 -- Refusals (SQLSTATE): MLIN9 the payment terms differ (mapped in
 -- src/server/business/invoicing/invoices.ts, as the hash refusal is).
@@ -25,8 +31,8 @@
 -- ---------------------------------------------------------------------------
 
 -- Its latest definition (20261203100000_phase_6_fixups.sql), unchanged except that v_today and
--- the window are set before the office check, v_punch_date is held inside the window, and the
--- site check reads the same window.
+-- the window are set before the office check, the office check needs v_punch_date inside the
+-- window, and the site check reads the same window.
 create or replace function private.record_punch(
   p_expected_organisation_id uuid,
   p_expected_worker_id uuid,
@@ -218,18 +224,20 @@ begin
   -- closes an office clock-in with no shift is office work too.)
   -- Slice 6.10: mapped there on the punch's own day in the company's time zone (an offline punch
   -- synced after midnight, or after the mapping changed, is judged on the day it was made).
-  -- 6.10 follow-up (security review L4): that day is held inside the window the site check below
-  -- accepts (the company's today, one day either side), so a punch backdated up to 7 days can't
-  -- reach a mapping that ended, or a client shift that was current, outside that window. Both
-  -- checks use v_window_from and v_window_to.
+  -- 6.10 follow-up (security review L4, then PR #122 review M1): the office check runs on that
+  -- real day only, and only when the day is inside the window the site check below accepts (the
+  -- company's today, one day either side; both checks use v_window_from and v_window_to). A punch
+  -- made outside the window is never office work: it goes through the shift match and the
+  -- MLPU7 site check like any other punch, so a backdated punch can't use an office mapping to
+  -- skip the shift it was rostered on (nor its late and early checks).
   v_today := private.org_today(v_org);
   v_window_from := v_today - 1;
   v_window_to := v_today + 1;
-  v_punch_date := least(greatest((v_recorded at time zone coalesce(
+  v_punch_date := (v_recorded at time zone coalesce(
     (select o.timezone from public.organisations o where o.id = v_org), 'Africa/Lagos'
-  ))::date, v_window_from), v_window_to);
+  ))::date;
   if p_site_id is not null then
-    v_at_office := exists (
+    v_at_office := v_punch_date between v_window_from and v_window_to and exists (
       select 1
       from public.sites s
       join public.worker_assignments wa
@@ -401,3 +409,6 @@ $$;
 revoke all on function public.post_invoice(uuid, uuid, uuid, date, text, integer)
   from public, anon, authenticated;
 grant execute on function public.post_invoice(uuid, uuid, uuid, date, text, integer) to service_role;
+
+comment on function private.post_invoice(uuid, uuid, uuid, date, text) is
+  'Posts a draft invoice (slice 6.2). Does NOT check the payment terms the person saw: callers must post through public.post_invoice(uuid, uuid, uuid, date, text, integer), which refuses different terms (MLIN9, slice 6.10b).';
