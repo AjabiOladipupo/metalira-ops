@@ -4,7 +4,7 @@
  *   inbox item with the fixed words, linked to the assignment. A second nudge for that shift is
  *   refused (MLNN5).
  * - Refused: a worker who isn't the caller's reportee (an owner or HR who isn't their line
- *   manager included, 42501), an unpublished week (MLNN3), a late worker (MLNN4), a shift that
+ *   manager included, 42501; another line manager's reportee isn't on the board, MLNN2), an unpublished week (MLNN3), a late worker (MLNN4), a shift that
  *   isn't on the caller's board (MLNN2), another company, finance and anon.
  * - The nudge column never changes (MLIB1), and an item can only name its own worker's shift,
  *   whoever inserts it (MLNN1).
@@ -231,7 +231,9 @@ describe("no_show_nudge: the line manager nudges a reportee once", () => {
 
 describe("no_show_nudge: what it refuses", () => {
   it("refuses a worker who isn't the caller's reportee, owner and HR included", async () => {
-    for (const client of [staff.lineManager.client, owner.client, staff.hr.client]) {
+    // Another line manager's reportee isn't on this line manager's board at all.
+    expect((await nudge(staff.lineManager.client, A.notMine)).error?.code).toBe("MLNN2");
+    for (const client of [owner.client, staff.hr.client]) {
       const { error } = await nudge(client, A.notMine);
       expect(error?.code).toBe("42501");
     }
