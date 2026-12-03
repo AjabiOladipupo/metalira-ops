@@ -260,22 +260,27 @@ beforeAll(async () => {
     p_contact_email: "accounts@coastline.example",
   });
   expect(client.error).toBeNull();
-  const sites = await admin
+  // One insert each: a multi-row insert would send the bare site's missing columns as nulls.
+  const fenced = await admin
     .from("sites")
-    .insert([
-      {
-        organisation_id: owner.orgId,
-        client_id: client.data!,
-        name: "Apapa Warehouse 3",
-        centre: `SRID=4326;POINT(${CENTRE.lng} ${CENTRE.lat})`,
-        radius_m: 100,
-      },
-      { organisation_id: owner.orgId, client_id: client.data!, name: "Ikeja Office" },
-    ] as never)
-    .select("id, name");
-  expect(sites.error).toBeNull();
-  site = sites.data!.find((s) => s.name === "Apapa Warehouse 3")!.id;
-  bareSite = sites.data!.find((s) => s.name === "Ikeja Office")!.id;
+    .insert({
+      organisation_id: owner.orgId,
+      client_id: client.data!,
+      name: "Apapa Warehouse 3",
+      centre: `SRID=4326;POINT(${CENTRE.lng} ${CENTRE.lat})`,
+      radius_m: 100,
+    } as never)
+    .select("id")
+    .single();
+  expect(fenced.error).toBeNull();
+  site = fenced.data!.id;
+  const bare = await admin
+    .from("sites")
+    .insert({ organisation_id: owner.orgId, client_id: client.data!, name: "Ikeja Office" })
+    .select("id")
+    .single();
+  expect(bare.error).toBeNull();
+  bareSite = bare.data!.id;
 
   const otherClient = await other.client.rpc("create_client", {
     p_organisation_id: other.orgId,

@@ -122,15 +122,16 @@ test("a supervisor asks Lira from home and My team, and is told offline needs a 
   await expect(page.getByTestId("supervisor-lira-panel")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Offline: Lira needs a connection; Clock in crew still works offline.
+  // Offline: Lira needs a connection; Clock in crew still works offline. Wait for the app to
+  // see it is offline (its black banner) before opening the sheet.
+  await expect(page.getByTestId("supervisor-lira-panel")).toHaveCount(0);
   await context.setOffline(true);
+  await expect(page.getByTestId("offline-banner")).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("supervisor-lira-button").click();
   const offline = page.getByTestId("supervisor-lira-offline");
+  await expect(offline).toBeVisible();
   await expect(offline).toContainText("Lira needs a connection.");
-  await expect(offline.getByRole("link", { name: "Open Clock in crew" })).toHaveAttribute(
-    "href",
-    "/m/crew",
-  );
+  await expect(offline.locator('a[href="/m/crew"]')).toHaveText("Open Clock in crew");
   await expect(page.getByRole("textbox", { name: "Ask about your crew…" })).toHaveCount(0);
   await context.setOffline(false);
   await context.close();
