@@ -24,9 +24,11 @@ import { collectionsCallList } from "@/server/lira/reads/call-list";
 import { cashPipeline } from "@/server/lira/reads/cash";
 import { withViewer } from "@/server/lira/reads/context";
 import { coverageVsContract } from "@/server/lira/reads/coverage";
+import { countPendingRequests, namePendingRequests } from "@/server/lira/reads/data";
 import { COMPOSITE_READS } from "@/server/lira/reads/names";
 import { billingReadiness, invoicesReadiness } from "@/server/lira/reads/readiness";
 import { LIRA_LINKS } from "@/server/lira/links";
+import { cleanResult } from "@/server/lira/clean";
 import {
   createLiraToolbox,
   linksIn,
@@ -539,6 +541,52 @@ describe("lira.approvals_waiting (decision 8)", () => {
     expect(JSON.stringify(out)).not.toContain("0123456789");
   });
 
+  it("names whose bank-detail change or staff ID correction waits (L2.R), never the account", async () => {
+    const d = deps({ bank_detail_change: 32, staff_id: 1, company_bank: 1 });
+    const named: string[] = [];
+    const out = await approvalsWaiting(readCtx("owner"), {
+      ...d.deps,
+      nameRequests: async (_s: unknown, _o: string, userId: string, kind: string) => {
+        expect(userId).toBe(USER);
+        named.push(kind);
+        return kind === "staff_id"
+          ? [{ name: "Ade Bello", staffId: "MLT-0001" }]
+          : Array.from({ length: 30 }, (_, i) => ({ name: `Worker ${i}`, staffId: `MLT-${i}` }));
+      },
+    } as never);
+    expect(named.sort()).toEqual(["bank_detail_change", "staff_id"]);
+    expect(out.items.find((i) => i.key === "staffIdCorrections")).toMatchObject({
+      count: 1,
+      people: [{ name: "Ade Bello", staffId: "MLT-0001" }],
+      more: 0,
+    });
+    const bank = out.items.find((i) => i.key === "bankDetailChanges");
+    expect(bank?.people).toHaveLength(30);
+    expect(bank?.more).toBe(2);
+    // The company account and owner changes are not about a worker: counts only.
+    expect(out.items.find((i) => i.key === "companyBankAccount")?.people).toBeUndefined();
+    expect(JSON.stringify(cleanResult(out))).not.toMatch(/\[hidden\]|account_?number|last4/i);
+  });
+
+  it("keeps the count when names can't be read, and asks for none when nothing waits", async () => {
+    const d = deps({ bank_detail_change: 0, staff_id: 2 });
+    const named: string[] = [];
+    const out = await approvalsWaiting(readCtx("owner"), {
+      ...d.deps,
+      nameRequests: async (_s: unknown, _o: string, _u: string, kind: string) => {
+        named.push(kind);
+        throw new Error("secret 0123456789");
+      },
+    } as never);
+    expect(named).toEqual(["staff_id"]);
+    expect(out.items.find((i) => i.key === "staffIdCorrections")).toEqual({
+      key: "staffIdCorrections",
+      label: "Staff ID corrections",
+      count: 2,
+    });
+    expect(JSON.stringify(out)).not.toContain("0123456789");
+  });
+
   it("links only to screens with something waiting that the role may open", async () => {
     const d = deps({ bank_detail_change: 0, company_bank: 2, pay_run: 0 });
     const out = await approvalsWaiting(readCtx("finance"), d.deps as never);
@@ -956,5 +1004,109 @@ describe("coverage.vs_contract (decision 27)", () => {
     await expect(
       coverageVsContract(readCtx("owner", ALL_OFF), {}, { lookup: reg.lookup, weeks }),
     ).rejects.toThrow(/can't see the roster/);
+  });
+});
+
+describe("approvals names never carry the request's own values (security review L3)", () => {
+  const W1 = "00000000-0000-4000-8000-0000000000b1";
+  const W2 = "00000000-0000-4000-8000-0000000000b2";
+  /**
+   * A client that returns every column of each row, whatever was selected, so a read that passed
+   * rows through would leak the new account, its last 4 digits or the new staff ID.
+   */
+  function leakyClient() {
+    const rows: Record<string, Record<string, unknown>[]> = {
+      memberships: [{ worker_id: null, user_id: USER }],
+      bank_detail_changes: [
+        {
+          worker_id: W1,
+          status: "pending",
+          requested_by: "someone-else",
+          bank_account_enc: "\\x0011223344",
+          bank_account_last4: "4410",
+          bank_account_digest: "deadbeef",
+          account_name: "Ngozi Eze Savings",
+          bank_name: "Example Bank",
+          decision_note: "new account 0123454410",
+        },
+      ],
+      staff_id_corrections: [
+        {
+          worker_id: W2,
+          status: "pending",
+          requested_by: "someone-else",
+          old_staff_id: "MLT-0057",
+          new_staff_id: "MLT-NEW-9999",
+          reason: "typo in MLT-NEW-9999",
+        },
+      ],
+      workers: [
+        {
+          id: W1,
+          first_name: "Ngozi",
+          last_name: "Eze",
+          staff_id: "MLT-0042",
+          bank_account_last4: "7788",
+          phone: "08031234567",
+          email: "ngozi@example.com",
+        },
+        {
+          id: W2,
+          first_name: "Yusuf",
+          last_name: "Ali",
+          staff_id: "MLT-0057",
+          nin_enc: "12345678901",
+        },
+      ],
+    };
+    const from = (table: string) => {
+      let head = false;
+      const b: Record<string, unknown> = {
+        select: (_c: string, o?: { head?: boolean }) => ((head = !!o?.head), b),
+        eq: () => b,
+        neq: () => b,
+        not: () => b,
+        in: () => b,
+        order: () => b,
+        limit: () => b,
+        then: (res: (v: unknown) => unknown) =>
+          Promise.resolve(
+            head
+              ? { data: null, count: (rows[table] ?? []).length, error: null }
+              : { data: rows[table] ?? [], error: null },
+          ).then(res),
+      };
+      return b;
+    };
+    return { from } as unknown as MutationContext["supabase"];
+  }
+
+  it("names whose request it is and nothing else", async () => {
+    const client = leakyClient();
+    expect(await namePendingRequests(client, ORG, USER, "bank_detail_change")).toEqual([
+      { name: "Ngozi Eze", staffId: "MLT-0042" },
+    ]);
+    expect(await namePendingRequests(client, ORG, USER, "staff_id")).toEqual([
+      { name: "Yusuf Ali", staffId: "MLT-0057" },
+    ]);
+  });
+
+  it("keeps the new account, its digits and the new staff ID out of approvals_waiting", async () => {
+    const reg = fakeRegistry(READS);
+    const out = await approvalsWaiting(
+      { supabase: leakyClient(), organisationId: ORG, viewer: readCtx("owner").viewer! },
+      {
+        lookup: reg.lookup,
+        countRequests: countPendingRequests,
+        nameRequests: namePendingRequests,
+        countPayRuns: async () => 0,
+      },
+    );
+    const bank = out.items.find((i) => i.key === "bankDetailChanges");
+    expect(bank).toMatchObject({ count: 1, people: [{ name: "Ngozi Eze", staffId: "MLT-0042" }] });
+    const json = JSON.stringify(cleanResult(out));
+    expect(json).not.toMatch(
+      /4410|7788|deadbeef|0011223344|Savings|Example Bank|0123454410|MLT-NEW-9999|typo|08031234567|example\.com|12345678901|\[hidden\]/,
+    );
   });
 });

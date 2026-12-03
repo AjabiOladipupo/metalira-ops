@@ -2,12 +2,14 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { liraPerson, NAME_LIST_CAP, type PersonRef } from "@/lib/payroll/checks";
 import { listRuns } from "@/server/payroll/run-data";
 import type { Database } from "@/types/db";
 
 /**
  * The few counts Lira's composite reads need that no existing read gives (L2.3), each with the
- * person's own client under RLS. Counts and yes/no only: never a name, a number or an account.
+ * person's own client under RLS. Counts and yes/no, and (slice L2.R, owner decision B) the names
+ * and staff IDs of the workers a waiting request is about: never a number or an account.
  */
 
 type Client = SupabaseClient<Database>;
@@ -132,4 +134,48 @@ export async function hasCompanyBankInForce(
   });
   if (error) throw new LiraCountError(`Could not read the company bank account (${error.code})`);
   return (data ?? []).length > 0;
+}
+
+/** Requests about one worker each, whose worker Lira may name (slice L2.R). */
+export type NamedRequestKind = Extract<PendingRequestKind, "bank_detail_change" | "staff_id">;
+
+/**
+ * The workers named by the first `NAME_LIST_CAP` requests of one kind still waiting for a second
+ * person that this person didn't raise, oldest first, read as `countPendingRequests` counts them.
+ * Name and staff ID only: never the new account, its last digits, the new staff ID or a reason.
+ */
+export async function namePendingRequests(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+  kind: NamedRequestKind,
+): Promise<PersonRef[]> {
+  const table = kind === "bank_detail_change" ? "bank_detail_changes" : "staff_id_corrections";
+  let query = supabase
+    .from(table)
+    .select("worker_id")
+    .eq("organisation_id", organisationId)
+    .eq("status", "pending")
+    .neq("requested_by", userId);
+  if (kind === "bank_detail_change") {
+    const filter = notInFilter(await ownWorkerIds(supabase, organisationId, userId));
+    if (filter) query = query.not("worker_id", "in", filter);
+  }
+  const { data, error } = await query.order("created_at").limit(NAME_LIST_CAP);
+  if (error) throw new LiraCountError(`Could not read requests (${error.code})`);
+  const ids = (data ?? []).map((r) => r.worker_id);
+  if (ids.length === 0) return [];
+  const { data: workers, error: wError } = await supabase
+    .from("workers")
+    .select("id, first_name, last_name, staff_id")
+    .eq("organisation_id", organisationId)
+    .in("id", [...new Set(ids)]);
+  if (wError) throw new LiraCountError(`Could not read workers (${wError.code})`);
+  const byId = new Map(
+    (workers ?? []).map((w) => [
+      w.id,
+      liraPerson({ firstName: w.first_name, lastName: w.last_name, staffId: w.staff_id }),
+    ]),
+  );
+  return ids.map((id) => byId.get(id) ?? { name: "A worker not visible to you", staffId: "" });
 }
