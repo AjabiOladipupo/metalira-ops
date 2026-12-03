@@ -268,14 +268,21 @@ async function officeShift(
   starts: Date,
   ends: Date,
 ): Promise<string> {
-  const shift = randomUUID();
   const assignment = randomUUID();
   const date = new Date(starts.getTime() + HOUR).toISOString().slice(0, 10);
+  // One shift per post and day (shifts_post_day_key): a second person on the same post and day
+  // joins the existing shift, which then needs one more person.
   await seedRaw(
     `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date, starts_at, ends_at, required_count)
-     values ($1, $2, $3, null, $4, $5, $6, $7, 1)`,
-    [shift, owner.orgId, post, site, date, starts, ends],
+     values (gen_random_uuid(), $1, $2, null, $3, $4, $5, $6, 1)
+     on conflict (post_id, shift_date) do update set required_count = public.shifts.required_count + 1`,
+    [owner.orgId, post, site, date, starts, ends],
   );
+  const { rows } = await db.query<{ id: string }>(
+    "select id::text from public.shifts where post_id = $1 and shift_date = $2",
+    [post, date],
+  );
+  const shift = rows[0]!.id;
   await seedRaw(
     `insert into public.shift_assignments (id, organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at, status)
      values ($1, $2, $3, $4, $5, $6, $7, $8, 'assigned')`,
