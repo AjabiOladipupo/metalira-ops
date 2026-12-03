@@ -5,6 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { jsonSchema, tool, type ToolSet } from "ai";
 import { z } from "zod";
 
+import { formatDate } from "@/lib/dates";
 import { LIRA_CARD_TOKEN, LIRA_COPY, type LiraCard, type LiraLink } from "@/lib/lira";
 import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
 import {
@@ -15,9 +16,14 @@ import {
 } from "@/server/business/clients";
 import {
   createDraftsSpec,
+  draftsPreviewOf,
   planDrafts,
   refreshDraftSpec,
   refreshPlan,
+  refreshPreviewOf,
+  writeDrafts,
+  writeRefresh,
+  type DraftPlan,
 } from "@/server/business/invoicing/invoices";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
 import type { Capability, CapabilityPreview } from "@/server/capabilities/types";
@@ -92,6 +98,20 @@ export interface CardConfig {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   pin?: (ctx: ReadCtx, data: any) => Promise<string>;
   pinMessage?: string;
+  /**
+   * For changes priced from live figures (invoice drafts): one plan gives the card's preview, its
+   * pin and, at Confirm, the write. Confirm plans again as the person, refuses if that plan's pin
+   * differs, and writes that same plan, so what was shown, pinned and written is one set of
+   * figures. In place of the capability's own preview and of `pin`.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  plan?: CardPlan<any>;
+  /**
+   * Rows the card puts before the preview's, read on the server: which client the change is
+   * for, when the preview doesn't name it. `note` is added to the card's sentence.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  context?: (ctx: ReadCtx, data: any) => Promise<CardContext>;
   /** The row that says how many preview rows a long card leaves off. Without it, refused. */
   more?: (n: number) => string;
   /**
@@ -103,6 +123,20 @@ export interface CardConfig {
   done: (result: unknown, input: Raw) => { message: string; link: LiraLink | null };
   /** Pages the screen's own action refreshes after this change. */
   revalidate: readonly { path: string; type?: "layout" | "page" }[];
+}
+
+export interface CardContext {
+  rows: LiraCard["changes"];
+  note?: string;
+}
+
+export interface CardPlan<P> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  make: (ctx: ReadCtx, data: any) => Promise<P>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  preview: (ctx: ReadCtx, data: any, plan: P) => Promise<CapabilityPreview>;
+  pin: (plan: P) => string;
+  write: (ctx: MutationContext, plan: P) => Promise<unknown>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -192,9 +226,8 @@ async function pinDraft(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   return { invoiceId, expectedSha: row.inputs_sha256 };
 }
 
-/** Every draft's priced inputs, as the preview priced them. */
-async function pinDrafts(ctx: ReadCtx, data: unknown): Promise<string> {
-  const plan = await planDrafts(ctx, data as Parameters<typeof planDrafts>[1]);
+/** Every draft's priced inputs, in a stable order. */
+function draftsPin(plan: DraftPlan): string {
   return sha256Hex(
     plan.drafts
       .map((d) => d.inputsSha256)
@@ -203,11 +236,107 @@ async function pinDrafts(ctx: ReadCtx, data: unknown): Promise<string> {
   );
 }
 
-/** The draft's inputs re-priced today, as the preview priced them. */
-async function pinRefresh(ctx: ReadCtx, data: unknown): Promise<string> {
-  const { invoiceId, expectedSha } = data as { invoiceId: string; expectedSha?: string };
-  const { priced } = await refreshPlan(ctx, invoiceId, expectedSha);
-  return priced.inputsSha256;
+const DRAFTS_PLAN: CardPlan<DraftPlan> = {
+  make: (ctx, data) => planDrafts(ctx, data),
+  preview: async (_ctx, data: { upTo: string }, plan) => {
+    const preview = draftsPreviewOf(plan);
+    return {
+      summary: preview.summary,
+      changes: [{ label: "Work up to", after: formatDate(data.upTo) }, ...preview.changes],
+    };
+  },
+  pin: draftsPin,
+  write: (ctx, plan) => writeDrafts(ctx, plan),
+};
+
+type RefreshPlan = Awaited<ReturnType<typeof refreshPlan>>;
+
+const REFRESH_PLAN: CardPlan<RefreshPlan> = {
+  make: (ctx, data: { invoiceId: string; expectedSha?: string }) =>
+    refreshPlan(ctx, data.invoiceId, data.expectedSha),
+  // Which draft: its client and period (a draft has no number until it is posted).
+  preview: async (ctx, _data, plan) => {
+    const preview = refreshPreviewOf(plan);
+    return {
+      summary: preview.summary,
+      changes: [
+        await clientRow(ctx, plan.head.clientId),
+        {
+          label: "Period",
+          after: `${formatDate(plan.head.periodFrom)} to ${formatDate(plan.head.periodTo)}`,
+        },
+        { label: "Invoice", after: "Draft, no number yet" },
+        ...preview.changes,
+      ],
+    };
+  },
+  pin: (plan) => plan.priced.inputsSha256,
+  write: (ctx, plan) => writeRefresh(ctx, plan.head, plan.priced, "refreshed"),
+};
+
+/** A name with case, spacing and punctuation dropped, to spot clients whose names look alike. */
+function nameKey(name: string): string {
+  return name
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+/**
+ * The card's "Client" row, read as the person. Names are unique per company (ignoring case),
+ * but two can still look alike ("Coastline Logistics", "Coastline-Logistics"): then the row adds
+ * the client's TIN, else its state, else its billing address, so the person can tell them apart.
+ */
+async function clientRow(ctx: ReadCtx, clientId: string): Promise<LiraCard["changes"][number]> {
+  const { data: row, error } = await ctx.supabase
+    .from("clients")
+    .select("id, name, tin, state, billing_address")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("id", clientId)
+    .maybeSingle();
+  if (error) throw new MutationError("failed", "Could not read the client.", {}, { cause: error });
+  if (!row) throw new MutationError("invalid", "That client wasn't found.");
+  const { data: all, error: listError } = await ctx.supabase
+    .from("clients")
+    .select("id, name")
+    .eq("organisation_id", ctx.organisationId)
+    .limit(5000);
+  if (listError) {
+    throw new MutationError("failed", "Could not read the clients.", {}, { cause: listError });
+  }
+  const key = nameKey(row.name);
+  const alike = (all ?? []).some((c) => c.id !== row.id && nameKey(c.name) === key);
+  const address = row.billing_address?.split(/[,\n]/)[0]?.trim();
+  const detail = !alike
+    ? null
+    : row.tin
+      ? `TIN ${row.tin}`
+      : row.state
+        ? row.state
+        : address || null;
+  return { label: "Client", after: detail ? `${row.name} (${detail})` : row.name };
+}
+
+/** The client a change is for, as a row and in the card's sentence. */
+async function clientContext(ctx: ReadCtx, data: { clientId: string }): Promise<CardContext> {
+  const row = await clientRow(ctx, data.clientId);
+  return { rows: [row], note: `Client: ${row.after}.` };
+}
+
+/** The client's current primary contact for the role, which a new primary would replace. */
+async function pinContact(ctx: ReadCtx, data: unknown): Promise<string> {
+  const { clientId, role } = data as { clientId: string; role: string };
+  const { data: row, error } = await ctx.supabase
+    .from("client_contacts")
+    .select("id, name, email")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("client_id", clientId)
+    .eq("role", role)
+    .eq("status", "active")
+    .eq("is_primary", true)
+    .maybeSingle();
+  if (error) throw new MutationError("failed", "Could not read contacts.", {}, { cause: error });
+  return sha256Hex(canonicalJson(row ?? null));
 }
 
 /** The client's details as the preview compared them. */
@@ -272,6 +401,7 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
       ...Object.fromEntries(Object.keys(CLIENT_FIELDS).map((k) => [k, null])),
     },
     prepare: keepClientFields,
+    context: clientContext,
     pin: pinClient,
     pinMessage: "That client changed since the card was made. Ask Lira again.",
     done: (result) => ({ message: "Client saved.", link: clientLink(idOf(result)) }),
@@ -288,6 +418,10 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
       isPrimary: null,
       phone: "Phone",
     },
+    context: clientContext,
+    // A new primary replaces the one the card names.
+    pin: pinContact,
+    pinMessage: "That client's contacts changed since the card was made. Ask Lira again.",
     done: (_result, input) => ({
       message: "Contact added.",
       link: clientLink(
@@ -300,6 +434,7 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     spec: createSiteSpec,
     title: "Add a site",
     fields: { clientId: null, name: null, address: null, state: null, landmark: null },
+    context: clientContext,
     done: (result) => {
       const id = idOf(result);
       const clientId = idOf(result, "clientId");
@@ -329,7 +464,7 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     title: "Draft invoices",
     fields: { upTo: null, clientIds: null },
     refuse: { billToToday: BILL_EARLY, reason: BILL_EARLY },
-    pin: pinDrafts,
+    plan: DRAFTS_PLAN,
     pinMessage: FIGURES_CHANGED,
     more: (n) => `And ${n} more ${n === 1 ? "invoice" : "invoices"}`,
     done: (result) => {
@@ -348,10 +483,11 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   "invoices.refresh_draft": {
     spec: refreshDraftSpec,
     title: "Refresh a draft invoice",
-    // A hash the model sends is replaced by the stored one (pinDraft).
-    fields: { invoiceId: null, expectedSha: null },
+    // The draft's hash is the stored one (pinDraft): the model can't set it.
+    fields: { invoiceId: null },
+    refuse: { expectedSha: "Lira reads the draft as it is now. Ask again without a hash." },
     prepare: pinDraft,
-    pin: pinRefresh,
+    plan: REFRESH_PLAN,
     pinMessage: FIGURES_CHANGED,
     done: (result) => {
       const id = idOf(result, "invoiceId");
@@ -415,10 +551,14 @@ function newSecret(): string {
   return randomBytes(32).toString("base64url");
 }
 
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 /** Form-style input: the screens' schemas read strings (checkboxes "on", lists comma-separated). */
 export function formStyle(raw: Raw): Raw {
-  const out: Raw = {};
+  // No prototype, and never the keys that reach one: the model's JSON can name any key.
+  const out: Raw = Object.create(null) as Raw;
   for (const [key, value] of Object.entries(raw)) {
+    if (UNSAFE_KEYS.has(key)) continue;
     if (value === null || value === undefined) continue;
     if (typeof value === "boolean") out[key] = value ? "on" : "";
     else if (typeof value === "number" && Number.isFinite(value)) out[key] = String(value);
@@ -443,6 +583,16 @@ function oneLine(text: string): string {
 const TOO_LONG =
   "A value in that change is too long to show in full on a card. Make that change on the screen.";
 const TOO_MANY = "That change has too many rows to show on a card. Make it on the screen.";
+const HIDDEN =
+  "A value in that change has hidden characters (such as text-direction marks), so it can't be shown as it is. Make that change on the screen.";
+
+/** Format characters (bidi overrides, zero-width marks) that make a value read differently. */
+const FORMAT_CHARS = /\p{Cf}/u;
+
+/** Whether the card's text has characters that would make it read differently from what runs. */
+export function hasHiddenChars(text: string): boolean {
+  return FORMAT_CHARS.test(text);
+}
 
 /**
  * The card's rows: the preview's, then a row for each value the card adds (`fields` labels).
@@ -454,7 +604,14 @@ function cardChanges(
   extra: LiraCard["changes"],
   more: CardConfig["more"],
 ): LiraCard["changes"] | string {
-  const rows = [...preview.changes, ...extra].map((c) => ({
+  const all = [...preview.changes, ...extra];
+  if (
+    hasHiddenChars(preview.summary) ||
+    all.some((c) => [c.label, c.before ?? "", c.after].some(hasHiddenChars))
+  ) {
+    return HIDDEN;
+  }
+  const rows = all.map((c) => ({
     label: oneLine(c.label),
     ...(c.before !== undefined ? { before: oneLine(c.before) } : {}),
     after: oneLine(c.after),
@@ -472,7 +629,8 @@ function cardChanges(
 function fieldRefusal(config: CardConfig, raw: Raw): string | null {
   for (const [key, value] of Object.entries(raw)) {
     if (value === "" || value === null || value === undefined) continue;
-    const refused = config.refuse?.[key];
+    const refused =
+      config.refuse && Object.hasOwn(config.refuse, key) ? config.refuse[key] : undefined;
     if (refused) return refused;
     if (!Object.hasOwn(config.fields, key)) {
       return `Lira can't set "${key}" on this card. Make that change on the screen.`;
@@ -485,7 +643,7 @@ function fieldRefusal(config: CardConfig, raw: Raw): string | null {
 function extraRows(config: CardConfig, raw: Raw): LiraCard["changes"] {
   const rows: LiraCard["changes"] = [];
   for (const [key, label] of Object.entries(config.fields)) {
-    const value = raw[key];
+    const value = Object.hasOwn(raw, key) ? raw[key] : undefined;
     if (label === null || value === undefined || value === null || value === "") continue;
     rows.push({ label, after: typeof value === "string" ? value : JSON.stringify(value) });
   }
@@ -524,9 +682,11 @@ export async function proposeCard(
   capability: Capability,
   rawInput: unknown,
   store: CardStore,
-  /** The eval replay stands in for the database here (`pin` reads live figures). */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  options: { pin?: (ctx: ReadCtx, data: any) => Promise<string> } = {},
+  /**
+   * The eval replay has no database: its recorded preview stands in for the plan and the rows
+   * read on the server, and its pin is fixed.
+   */
+  options: { recorded?: { pin: string } } = {},
 ): Promise<ProposeOutcome> {
   const refusal = offerRefusal(ctx, capability);
   if (refusal) return { ok: false, refusal };
@@ -563,14 +723,34 @@ export async function proposeCard(
         refusal: `That change needs different input${field}${issue ? `: ${issue.message}` : ""}.`,
       };
     }
-    const preview = await capability.preview!({ ...cctx, data: parsed.data });
+    // What the change depends on now (Confirm refuses if it has moved since), and the preview,
+    // from the same plan when the card has one.
+    let preview: CapabilityPreview;
+    let pin: string | null = null;
+    if (options.recorded) {
+      preview = await capability.preview!({ ...cctx, data: parsed.data });
+      if (config.plan || config.pin) pin = options.recorded.pin;
+    } else if (config.plan) {
+      const plan: unknown = await config.plan.make(cctx, parsed.data);
+      preview = await config.plan.preview(cctx, parsed.data, plan);
+      pin = config.plan.pin(plan);
+    } else {
+      preview = await capability.preview!({ ...cctx, data: parsed.data });
+      if (config.pin) pin = await config.pin(cctx, parsed.data);
+    }
     if (preview.changes.length === 0) return { ok: false, refusal: preview.summary };
-    const changes = cardChanges(preview, extra, config.more);
+    const context =
+      config.context && !options.recorded ? await config.context(cctx, parsed.data) : null;
+    const shown: CapabilityPreview = context
+      ? {
+          summary: context.note ? `${preview.summary} ${context.note}` : preview.summary,
+          changes: [...context.rows, ...preview.changes],
+        }
+      : preview;
+    const changes = cardChanges(shown, extra, config.more);
     if (typeof changes === "string") return { ok: false, refusal: changes };
 
-    // What the change depends on now; Confirm refuses if it has moved since.
-    const pin = options.pin ?? config.pin;
-    if (config.pin && pin) raw = { ...raw, [PIN_KEY]: await pin(cctx, parsed.data) };
+    if (pin !== null) raw = { ...raw, [PIN_KEY]: pin };
     const json = canonicalJson(raw);
 
     const secret = newSecret();
@@ -588,7 +768,7 @@ export async function proposeCard(
         refusal: issued.reason === "off" ? LIRA_COPY.off : "That card couldn't be made just now.",
       };
     }
-    const summary = clip(preview.summary);
+    const summary = clip(shown.summary);
     return {
       ok: true,
       summary,
@@ -734,21 +914,31 @@ export async function confirmCard(
 
   // A pinned card runs only if what it depended on is unchanged (worked out again as the person).
   const { [PIN_KEY]: pinned, ...stored } = input as Raw;
-  if (config.pin && typeof pinned !== "string") {
+  if ((config.pin || config.plan) && typeof pinned !== "string") {
     await deps.store.finish(cardId, "refused");
     return { ok: false, message: REFUSALS.not_found };
   }
-  const spec: AnySpec = config.pin
+  const moved = () => new MutationError("invalid", config.pinMessage ?? FIGURES_CHANGED);
+  const { plan, pin } = config;
+  const spec: AnySpec = plan
     ? {
         ...config.spec,
+        // Planned once, as the person: the plan whose pin matches is the plan written.
         run: async (mctx: MutationContext & { data: unknown }) => {
-          if ((await config.pin!(mctx, mctx.data)) !== pinned) {
-            throw new MutationError("invalid", config.pinMessage ?? FIGURES_CHANGED);
-          }
-          return config.spec.run(mctx);
+          const now: unknown = await plan.make(mctx, mctx.data);
+          if (plan.pin(now) !== pinned) throw moved();
+          return plan.write(mctx, now);
         },
       }
-    : config.spec;
+    : pin
+      ? {
+          ...config.spec,
+          run: async (mctx: MutationContext & { data: unknown }) => {
+            if ((await pin(mctx, mctx.data)) !== pinned) throw moved();
+            return config.spec.run(mctx);
+          },
+        }
+      : config.spec;
 
   try {
     const result = await deps.run(spec, stored, armToken);
