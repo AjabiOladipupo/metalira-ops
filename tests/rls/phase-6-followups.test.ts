@@ -69,7 +69,7 @@ async function postedInvoice(contractId: string, n: number): Promise<string> {
     );
     await db.query(
       `update public.invoices
-       set lifecycle = 'posted', number = 'INV-' || $3::text, number_value = $3,
+       set lifecycle = 'posted', number = 'INV-' || $3::bigint::text, number_value = $3::bigint,
          issue_date = private.org_today($2), due_date = private.org_today($2) + 30,
          terms_days = 30, organisation_bank_account_id = $4, posted_by = $5, posted_at = now(),
          supplier_legal_name = 'Adebayo Facility Services Ltd', supplier_tin = '12345678-0001',
