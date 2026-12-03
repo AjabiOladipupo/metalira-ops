@@ -11,7 +11,11 @@ import { z } from "zod";
 import { MANAGER_ROLES } from "@/lib/roles";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
 import { LIRA_MONEY_CARDS, isCardCapability } from "@/server/lira/cards";
-import { LIRA_SUPERVISOR_CAPABILITIES } from "@/server/lira/supervisor/names";
+import {
+  LIRA_DECISION_CARDS,
+  LIRA_SUPERVISOR_CAPABILITIES,
+} from "@/server/lira/supervisor/names";
+import { isSupervisorCardCapability } from "@/server/lira/supervisor/tools";
 
 import { sourceFiles } from "../helpers/source-files";
 
@@ -114,7 +118,10 @@ describe("capability registry", () => {
       if (c.audience === "worker") {
         expect(c.agent, c.name).toBe(LIRA_SUPERVISOR_CAPABILITIES.has(c.name));
       }
-      if (/reveal|decide|^auth\.|^account\./.test(c.name)) expect(c.agent, c.name).toBe(false);
+      if (/reveal|^auth\.|^account\./.test(c.name)) expect(c.agent, c.name).toBe(false);
+      // Slice L2.21 S.2: the only decisions Lira may ever offer are a crew supervisor's own
+      // step-1 decisions on their crew (LIRA_DECISION_CARDS, pinned below), never a manager's.
+      if (/decide/.test(c.name)) expect(c.agent, c.name).toBe(LIRA_DECISION_CARDS.has(c.name));
       // Money writes stay with people, except the three the owner named for Lira: committing a
       // people import (decision 1, slice L2.5), preparing a run and submitting it for approval
       // (decision 6, slice L2.6).
@@ -126,13 +133,40 @@ describe("capability registry", () => {
       "payroll.submit_run",
     ]);
     expect([...LIRA_SUPERVISOR_CAPABILITIES].sort()).toEqual([
+      "crew.lira_clock_in",
       "crew.today",
+      "crew_team.approve_days",
       "crew_team.days",
+      "crew_team.decide_leave",
       "crew_team.leave",
+      "crew_team.reject_day",
       "crew_team.summary",
     ]);
     for (const name of LIRA_SUPERVISOR_CAPABILITIES) {
       expect(findCapability(name)?.audience, name).toBe("worker");
+    }
+    expect([...LIRA_DECISION_CARDS].sort()).toEqual([
+      "crew_team.approve_days",
+      "crew_team.decide_leave",
+      "crew_team.reject_day",
+    ]);
+    for (const name of LIRA_DECISION_CARDS) {
+      const c = findCapability(name)!;
+      expect(isSupervisorCardCapability(c), name).toBe(true);
+      expect(isCardCapability(c), name).toBe(false);
+    }
+    // The screen's single-step decisions and approvals, and the crew punch, stay with people.
+    for (const name of [
+      "bank_changes.decide",
+      "company_bank.decide",
+      "owners.decide_change",
+      "staff_ids.decide_correction",
+      "leave.decide_hr",
+      "leave.decide_line_manager",
+      "crew_team.approve_day",
+      "crew.record_punch",
+    ]) {
+      expect(findCapability(name)?.agent, name).toBe(false);
     }
   });
 

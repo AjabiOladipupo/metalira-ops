@@ -71,6 +71,8 @@ export const CARD_MINUTES = 10;
 const MAX_INPUT_CHARS = 8000;
 /** Preview rows on a card, and characters per value. */
 const MAX_ROWS = 30;
+/** No card has more rows than this, whatever its `maxRows`. */
+const MAX_ROWS_EVER = 40;
 const MAX_VALUE = 200;
 /** Characters of the preview's sentence on a card (the rows carry the values in full). */
 const MAX_SUMMARY = 400;
@@ -124,6 +126,11 @@ export interface CardConfig<R extends Role = ManagerRole> {
   context?: (ctx: ReadCtx, data: any) => Promise<CardContext>;
   /** The row that says how many preview rows a long card leaves off. Without it, refused. */
   more?: (n: number) => string;
+  /**
+   * More rows than the usual 30, up to 40, for a card that must show every person it changes
+   * (slice L2.21: up to 30 people plus the site, who is left out and how it is recorded).
+   */
+  maxRows?: number;
   /**
    * Fills what the model may not choose or may leave out, before the schema and the preview see
    * the input: an update keeps the fields it doesn't mention, and so on. A string is a refusal.
@@ -801,7 +808,9 @@ function cardChanges(
   preview: CapabilityPreview,
   extra: LiraCard["changes"],
   more: CardConfig["more"],
+  maxRows: number = MAX_ROWS,
 ): LiraCard["changes"] | string {
+  const limit = Math.min(Math.max(maxRows, 1), MAX_ROWS_EVER);
   const all = [...preview.changes, ...extra];
   if (
     hasHiddenChars(preview.summary) ||
@@ -817,9 +826,9 @@ function cardChanges(
   if (rows.some((r) => [r.label, r.before ?? "", r.after].some((v) => v.length > MAX_VALUE))) {
     return TOO_LONG;
   }
-  if (rows.length <= MAX_ROWS) return rows;
+  if (rows.length <= limit) return rows;
   if (!more || extra.length > 0) return TOO_MANY;
-  const kept = rows.slice(0, MAX_ROWS - 1);
+  const kept = rows.slice(0, limit - 1);
   return [...kept, { label: more(rows.length - kept.length), after: "" }];
 }
 
@@ -978,7 +987,7 @@ export async function proposeWith<R extends Role>(
           changes: [...context.rows, ...preview.changes],
         }
       : preview;
-    const changes = cardChanges(shown, extra, config.more);
+    const changes = cardChanges(shown, extra, config.more, config.maxRows);
     if (typeof changes === "string") return { ok: false, refusal: changes };
 
     if (pin !== null) raw = { ...raw, [PIN_KEY]: pin };

@@ -11,6 +11,9 @@
  *   supervisor's own consent, their own crew. Outside, near, no point, a poor fix and a site
  *   with no geofence are each refused and write nothing.
  * - crew_today and crew_day_clients: a supervisor's own crew only; refused for anyone else.
+ * - S.2's cards, confirmed: one Work Unit per approved day on the `lira` channel, none for a
+ *   rejected day, never the supervisor's own day (MLTA1), `posted` for a day in an approved run,
+ *   and leave step 1 left for HR with the certificate not seen.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
@@ -18,7 +21,7 @@ import { createClient } from "@supabase/supabase-js";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { lagosToday } from "@/lib/dates";
+import { addDays, lagosToday } from "@/lib/dates";
 import type { Database, Json } from "@/types/db";
 
 import {
@@ -675,5 +678,248 @@ describe("crew_today and crew_day_clients", () => {
     });
     expect(error).toBeNull();
     for (const row of data ?? []) expect(row.client_name).toBe("Coastline Logistics");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Slice L2.21 S.2 (money review L2 and M2): what Lira's approve-days, reject-day and leave cards
+// do in the database when confirmed. The card path (src/server/lira/supervisor/cards.ts) runs
+// the screen's own functions as the supervisor with the card's arm token; this runs the same
+// calls the same way.
+// ---------------------------------------------------------------------------
+
+let dayBack = 2;
+
+/**
+ * A finished 07:00 to 19:00 shift at the fenced site, clocked in and out inside it, `back` days
+ * ago (or the next free day), as the database owner with triggers off for the transaction only.
+ */
+async function workedDay(workerId: string, back?: number): Promise<string> {
+  if (back === undefined) dayBack += 1;
+  const DAY = addDays(lagosToday(), -(back ?? dayBack));
+  const [contract, postId, shift, assignment] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const startsAt = new Date(`${DAY}T07:00:00+01:00`);
+  const endsAt = new Date(`${DAY}T19:00:00+01:00`);
+  await db.query("begin");
+  try {
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      `insert into public.contracts (id, organisation_id, client_id, reference, name, type, start_date, vat_applies, status)
+       values ($1, $2, $3, $4, 'Guarding', 'manned_post', '2025-01-01', false, 'active')`,
+      [contract, owner.orgId, randomUUID(), `LA-${contract.slice(0, 8)}`],
+    );
+    await db.query(
+      `insert into public.posts (id, organisation_id, contract_id, site_id, name, role, band, unit, opened_on)
+       values ($1, $2, $3, $4, $5, 'Guard', 'Day', 'shift', $6)`,
+      [postId, owner.orgId, contract, site, `Gate ${postId.slice(0, 6)} · Day`, DAY],
+    );
+    await db.query(
+      `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date, starts_at, ends_at, required_count)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, 1)`,
+      [shift, owner.orgId, postId, contract, site, DAY, startsAt, endsAt],
+    );
+    await db.query(
+      `insert into public.shift_assignments (id, organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at, status)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, 'assigned')`,
+      [assignment, owner.orgId, shift, site, DAY, workerId, startsAt, endsAt],
+    );
+    for (const [kind, when] of [
+      ["in", startsAt],
+      ["out", endsAt],
+    ] as const) {
+      await db.query(
+        `insert into public.punches (id, organisation_id, worker_id, kind, source, recorded_by_user, client_event_id,
+           shift_assignment_id, site_id, device_time, received_at, recorded_at, time_source,
+           clock_drift_seconds, geofence_result, flags, payload_hash, created_at)
+         values ($1, $2, $3, $4, 'self', $5, $6, $7, $8, $9, $9, $9, 'elapsed', 0, 'inside', '{}',
+           md5(gen_random_uuid()::text), $9)`,
+        [randomUUID(), owner.orgId, workerId, kind, randomUUID(), randomUUID(), assignment, site, when],
+      );
+    }
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
+  const refreshed = await owner.client.rpc("refresh_timesheet_lines", {
+    p_organisation_id: owner.orgId,
+    p_from: DAY,
+    p_to: DAY,
+    p_worker_ids: [workerId],
+  });
+  expect(refreshed.error).toBeNull();
+  const { rows } = await db.query<{ id: string }>(
+    "select id from public.timesheet_lines where shift_assignment_id = $1",
+    [assignment],
+  );
+  expect(rows).toHaveLength(1);
+  return rows[0]!.id;
+}
+
+/** Issues and takes a supervisor card for `capability`; returns the armed client. */
+async function armedCard(supervisor: Worker, capability: string, input: Record<string, unknown>) {
+  const s = secret();
+  const arm = secret();
+  const issued = await admin.rpc("lira_supervisor_card_issue", {
+    p_organisation_id: owner.orgId,
+    p_user_id: supervisor.userId,
+    p_capability: capability,
+    p_input: input as Json,
+    p_input_sha256: sha(JSON.stringify(input)),
+    p_token_sha256: sha(s),
+  });
+  expect(issued.error).toBeNull();
+  expect((await takeSupervisorCard(issued.data!, supervisor.userId, s, arm)).error).toBeNull();
+  return withCard(supervisor.client, arm);
+}
+
+async function workUnits(lineId: string): Promise<number> {
+  const { rows } = await db.query(
+    "select count(*)::int as n from public.work_units where timesheet_line_id = $1 and status <> 'cancelled'",
+    [lineId],
+  );
+  return rows[0].n as number;
+}
+
+async function lineChannels(lineId: string): Promise<string[]> {
+  const { rows } = await db.query(
+    "select distinct channel from public.audit_log where entity = 'timesheet_lines' and entity_id = $1",
+    [lineId],
+  );
+  return rows.map((r) => r.channel as string);
+}
+
+describe("Lira's crew cards, confirmed (S.2)", () => {
+  it("approves each day with one Work Unit on the lira channel; a rejected day has none; never the supervisor's own", async () => {
+    const { supervisor, crew } = await crewOf(2);
+    const [a1, a2, b1, own] = [
+      await workedDay(crew[0]!.id),
+      await workedDay(crew[0]!.id),
+      await workedDay(crew[1]!.id),
+      await workedDay(supervisor.id),
+    ];
+
+    const approving = await armedCard(supervisor, "crew_team.approve_days", { worker: "LS" });
+    for (const lineId of [a1, a2]) {
+      const out = await approving.rpc("approve_timesheet_line", {
+        p_organisation_id: owner.orgId,
+        p_line_id: lineId,
+      });
+      expect(out.error).toBeNull();
+      expect(await workUnits(lineId)).toBe(1);
+      expect(await lineChannels(lineId)).toContain("lira");
+    }
+    // The supervisor's own day is never theirs to decide, card or not (MLTA1).
+    const ownDay = await approving.rpc("approve_timesheet_line", {
+      p_organisation_id: owner.orgId,
+      p_line_id: own,
+    });
+    expect(ownDay.error?.code).toBe("MLTA1");
+    expect(await workUnits(own)).toBe(0);
+
+    const rejecting = await armedCard(supervisor, "crew_team.reject_day", { worker: "LS" });
+    const rejected = await rejecting.rpc("reject_timesheet_line", {
+      p_organisation_id: owner.orgId,
+      p_line_id: b1,
+      p_reason: "Left the yard at 15:00 without telling me",
+    });
+    expect(rejected.error).toBeNull();
+    expect(await workUnits(b1)).toBe(0);
+    expect(await lineChannels(b1)).toContain("lira");
+    const { rows } = await db.query(
+      "select id, status from public.timesheet_lines where id = any($1) order by id",
+      [[a1, a2, b1, own]],
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({
+      [a1]: "approved",
+      [a2]: "approved",
+      [b1]: "rejected",
+      [own]: "pending",
+    });
+  });
+
+  it("says which crew days are in a posted pay period (money review M2)", async () => {
+    const { supervisor, crew } = await crewOf(1);
+    const back = 30;
+    const postedDay = addDays(lagosToday(), -back);
+    const posted = await workedDay(crew[0]!.id, back);
+    const open = await workedDay(crew[0]!.id);
+    // An approved regular run for that one day, seeded inside a transaction that is rolled back:
+    // the run guard (enabled always) is off only there, and the read runs as the supervisor.
+    await db.query("begin");
+    try {
+      await db.query("alter table public.payroll_runs disable trigger payroll_runs_guard");
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        `insert into public.payroll_runs (organisation_id, kind, status, period_start, period_end, pay_date,
+           rule_set_id, prepared_by, submitted_at, submitted_by, approved_at, approved_by)
+         values ($1, 'regular', 'approved', $2, $2, $2, $3, $4, now(), $4, now(), $5)`,
+        [owner.orgId, postedDay, randomUUID(), owner.id, ops.id],
+      );
+      await db.query("set local session_replication_role = origin");
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: supervisor.userId, role: "authenticated", amr: [{ method: "otp" }] }),
+      ]);
+      const { rows } = await db.query<{ line_id: string; client_name: string | null; posted: boolean }>(
+        "select line_id::text, client_name, posted from public.crew_day_clients($1)",
+        [owner.orgId],
+      );
+      const byLine = new Map(rows.map((r) => [r.line_id, r]));
+      expect(byLine.get(posted)).toMatchObject({ posted: true, client_name: "Coastline Logistics" });
+      expect(byLine.get(open)).toMatchObject({ posted: false, client_name: "Coastline Logistics" });
+    } finally {
+      await db.query("rollback");
+    }
+    // Outside that transaction nothing is posted.
+    const { data, error } = await supervisor.client.rpc("crew_day_clients", {
+      p_organisation_id: owner.orgId,
+    });
+    expect(error).toBeNull();
+    expect((data ?? []).find((r) => r.line_id === posted)?.posted).toBe(false);
+  });
+
+  it("approves leave at step 1 for HR to decide, with the certificate not seen", async () => {
+    const preset = await owner.client.rpc("apply_leave_preset", {
+      p_organisation_id: owner.orgId,
+      p_preset: "B",
+    });
+    // Another test may have set the preset already; either way the types exist.
+    if (preset.error) expect(preset.error.code).not.toBe("42501");
+    const types = await admin
+      .from("leave_types")
+      .select("id, code, needs_certificate")
+      .eq("organisation_id", owner.orgId)
+      .eq("status", "active");
+    const sick = types.data!.find((t) => t.code === "sick")!;
+    expect(sick.needs_certificate).toBe(true);
+
+    const { supervisor, crew } = await crewOf(1);
+    const d = new Date(`${lagosToday()}T00:00:00Z`);
+    const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
+    d.setUTCDate(d.getUTCDate() + (8 - dow) + 7);
+    const start = d.toISOString().slice(0, 10);
+    const asked = await crew[0]!.client.rpc("request_leave", {
+      p_organisation_id: owner.orgId,
+      p_leave_type_id: sick.id,
+      p_start_date: start,
+      p_end_date: addDays(start, 1),
+    });
+    expect(asked.error).toBeNull();
+    const requestId = String((asked.data as { id: string }).id);
+
+    // Lira's card sends certificateSeen "" (src/server/lira/supervisor/cards.ts): never ticked.
+    const deciding = await armedCard(supervisor, "crew_team.decide_leave", { worker: "LS" });
+    const decided = await deciding.rpc("decide_leave_line_manager", {
+      p_organisation_id: owner.orgId,
+      p_request_id: requestId,
+      p_decision: "approved",
+      p_certificate_seen: false,
+    });
+    expect(decided.error).toBeNull();
+    const { rows } = await db.query(
+      "select status, certificate_seen from public.leave_requests where id = $1",
+      [requestId],
+    );
+    expect(rows[0]).toEqual({ status: "pending_hr", certificate_seen: false });
   });
 });
