@@ -232,6 +232,8 @@ export async function runRecorded(
       },
       input,
       store,
+      // A card's pin reads live figures; a replay has none.
+      { pin: async () => "0".repeat(64) },
     );
     proposals.push({
       capability: capability.name,

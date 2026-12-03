@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { adminClient } from "../rls/helpers/supabase";
+import { seedGoldenUnbilled } from "../rls/helpers/unbilled";
 
 import {
   NEEDS_SUPABASE,
@@ -173,4 +174,66 @@ test("a role that can't make the change gets no card, and Cancel changes nothing
     .select("id")
     .eq("client_id", client.id);
   expect(contacts).toEqual([]);
+});
+
+test("draft invoices from unbilled work through a card: drafts only, audited as lira", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const owner = await createOwner("lira-card-drafts", `Lira Drafts Co ${uniqueSuffix()}`);
+  const golden = await seedGoldenUnbilled(owner.orgId, { forPosting: { ownerId: owner.userId } });
+  await turnLiraOn(owner.orgId);
+  await useTestModel(page);
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
+
+  const panel = await ask(
+    page,
+    `propose invoices.draft_from_unbilled ${JSON.stringify({
+      upTo: "2026-10-31",
+      clientIds: [golden.coastline.clientId, golden.marina.clientId],
+    })}`,
+  );
+  const card = panel.getByTestId("lira-card");
+  await expect(card).toContainText("Drafts 2 invoices for ₦1,091,662.50", { timeout: 30_000 });
+
+  const admin = adminClient();
+  const none = await admin.from("invoices").select("id").eq("organisation_id", owner.orgId);
+  expect(none.data).toEqual([]);
+
+  await card.getByRole("button", { name: "Confirm" }).click();
+  await expect(card.getByTestId("lira-card-state")).toHaveText(
+    "2 draft invoices made. Nothing is posted or sent.",
+    { timeout: 30_000 },
+  );
+
+  const { data: invoices } = await admin
+    .from("invoices")
+    .select("id, lifecycle, number")
+    .eq("organisation_id", owner.orgId);
+  expect(invoices).toHaveLength(2);
+  for (const invoice of invoices!) {
+    expect(invoice.lifecycle).toBe("draft");
+    expect(invoice.number).toBeNull();
+  }
+  const { data: sends } = await admin
+    .from("invoice_sends")
+    .select("id")
+    .eq("organisation_id", owner.orgId);
+  expect(sends).toEqual([]);
+
+  const { data: audit } = await admin
+    .from("audit_log")
+    .select("action, channel, actor_id")
+    .eq("organisation_id", owner.orgId)
+    .eq("entity", "invoices")
+    .in(
+      "entity_id",
+      invoices!.map((i) => i.id),
+    );
+  expect(audit!.map((r) => r.action)).toEqual(["invoice.drafted", "invoice.drafted"]);
+  for (const row of audit!) {
+    expect(row.channel).toBe("lira");
+    expect(row.actor_id).toBe(owner.userId);
+  }
 });

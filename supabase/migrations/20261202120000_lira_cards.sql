@@ -339,8 +339,20 @@ begin
     return new;
   end;
 
-  if v_card is not null and private.lira_card_armed(v_card, new.organisation_id) then
-    new.channel := 'lira';
+  -- Only a signed-in or secret-key request can carry a card's arm token: a header on any other
+  -- request (anon) is ignored without calling the check, which anon may not run.
+  if v_card is not null and coalesce(v_role, 'service_role') in ('authenticated', 'service_role') then
+    begin
+      if private.lira_card_armed(v_card, new.organisation_id) then
+        new.channel := 'lira';
+      end if;
+    exception when others then
+      null;
+    end;
+  end if;
+
+  if new.channel = 'lira' then
+    null;
   elsif v_local in ('web', 'worker_app', 'import', 'system') then
     new.channel := v_local;
   elsif v_header in ('web', 'worker_app', 'import') then

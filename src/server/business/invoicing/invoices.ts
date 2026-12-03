@@ -465,7 +465,8 @@ const expectedSha = requiredSha.optional();
 
 export const invoiceIdSchema = z.object({ invoiceId: uuid, expectedSha });
 
-async function refreshPlan(
+/** The draft as it is and as it would be re-priced today (also what a Lira card pins, slice L2.2). */
+export async function refreshPlan(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   invoiceId: string,
   sha?: string,

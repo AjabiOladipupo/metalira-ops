@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { LanguageModel } from "ai";
-import { MockLanguageModelV4 } from "ai/test";
+import type { MockLanguageModelV4 } from "ai/test";
 import { cookies } from "next/headers";
 
 import type { LiraConfig } from "./config";
@@ -57,7 +57,9 @@ function lastText(prompt: readonly PromptMessage[], role: string): string {
   if (typeof message.content === "string") return message.content;
   if (!Array.isArray(message.content)) return "";
   return message.content
-    .map((part: { type?: string; text?: string }) => (part.type === "text" ? (part.text ?? "") : ""))
+    .map((part: { type?: string; text?: string }) =>
+      part.type === "text" ? (part.text ?? "") : "",
+    )
     .join("");
 }
 
@@ -65,14 +67,13 @@ function lastToolOutput(prompt: readonly PromptMessage[]): unknown {
   const message = prompt.at(-1);
   if (!message || message.role !== "tool" || !Array.isArray(message.content)) return undefined;
   const part = message.content.find((p: { type?: string }) => p.type === "tool-result") as
-    | { output?: { value?: unknown } }
-    | undefined;
+    { output?: { value?: unknown } } | undefined;
   return part?.output?.value;
 }
 
-export function scriptedLiraModel(): LanguageModel {
+export function scriptedLiraModel(Mock: typeof MockLanguageModelV4): LanguageModel {
   let step = 0;
-  return new MockLanguageModelV4({
+  return new Mock({
     doGenerate: async ({ prompt, tools }) => {
       step += 1;
       const messages = prompt as unknown as PromptMessage[];
@@ -91,7 +92,7 @@ export function scriptedLiraModel(): LanguageModel {
         );
       }
       const match = PROPOSE.exec(lastText(messages, "user").trim());
-      if (!match || step > 1) return text("Test model: ask \"propose <capability> <JSON input>\".");
+      if (!match || step > 1) return text('Test model: ask "propose <capability> <JSON input>".');
       const toolName = `propose__${match[1]!.replace(/\./g, "__")}`;
       // Like a real model, it can only call a tool it was given (the person's role decides).
       if (!(tools ?? []).some((t) => t.name === toolName)) {
@@ -117,5 +118,7 @@ export function scriptedLiraModel(): LanguageModel {
 /** The ask spec's dependencies for this request: the scripted model, or the real ones. */
 export async function liraTestDeps(): Promise<AskDeps | undefined> {
   if (!(await liraTestModelActive())) return undefined;
-  return { config: () => TEST_CONFIG, model: () => scriptedLiraModel() };
+  // Loaded only here, so the mock model never loads outside the test build's scripted path.
+  const { MockLanguageModelV4 } = await import("ai/test");
+  return { config: () => TEST_CONFIG, model: () => scriptedLiraModel(MockLanguageModelV4) };
 }

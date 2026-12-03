@@ -6,15 +6,27 @@
  */
 import { createHash } from "node:crypto";
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The figures a draft card pins (slice L2.2 money review): planned and re-priced by the invoice
+// module's own tested functions, replaced here so the card path's checks can be tested alone.
+const plans = vi.hoisted(() => ({ planDrafts: vi.fn(), refreshPlan: vi.fn() }));
+vi.mock("@/server/business/invoicing/invoices", async (original) => ({
+  ...(await original<typeof import("@/server/business/invoicing/invoices")>()),
+  planDrafts: plans.planDrafts,
+  refreshPlan: plans.refreshPlan,
+}));
 
 import { LIRA_CARD_TOKEN } from "@/lib/lira";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
+import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError } from "@/server/identity/mutate";
 import {
   LIRA_CARDS,
+  PIN_KEY,
+  type ConfirmDeps,
   canonicalJson,
   cardCapabilities,
   confirmCard,
@@ -359,6 +371,322 @@ describe("confirm", () => {
       message: "A client with this name already exists.",
     });
     expect(calls.at(-1)).toEqual({ op: "finish", args: { cardId: CARD, outcome: "refused" } });
+  });
+});
+
+const SHA_STORED = "a".repeat(64);
+const SHA_MODEL = "b".repeat(64);
+const PIN_1 = "c".repeat(64);
+const PIN_2 = "d".repeat(64);
+const INVOICE = "00000000-0000-4000-8000-0000000000ee";
+const CLIENT_ID = "00000000-0000-4000-8000-0000000000c1";
+
+/** A capability with its preview replaced (the card path's own checks still run). */
+function withPreview(name: string, preview: CapabilityPreview) {
+  return { ...findCapability(name)!, preview: async () => preview };
+}
+
+/** A Supabase stand-in that answers one `maybeSingle()` read. */
+function oneRow(data: unknown, error: unknown = null) {
+  const builder: Record<string, unknown> = {};
+  for (const m of ["select", "eq"]) builder[m] = () => builder;
+  builder.maybeSingle = async () => ({ data, error });
+  return { from: () => builder };
+}
+
+/** Runs the spec Confirm hands over, as mutate() would after its own checks. */
+function runSpec(supabase: unknown = {}): ConfirmDeps["run"] {
+  return async (spec, input) =>
+    spec.run({
+      supabase,
+      userId: USER,
+      organisationId: ORG,
+      role: "owner",
+      data: spec.schema.parse(input),
+    } as never);
+}
+
+function takes(capability: string, input: Record<string, unknown>) {
+  return fakeStore({
+    take: async () => ({
+      ok: true,
+      capability,
+      input,
+      inputSha256: sha256Hex(canonicalJson(input)),
+    }),
+  });
+}
+
+const DRAFTS_PREVIEW: CapabilityPreview = {
+  summary: "Drafts 1 invoice for ₦642,312.50 including VAT. Nothing is posted or sent.",
+  changes: [{ label: "Total", after: "₦642,312.50" }],
+};
+
+describe("what a card shows is what Confirm writes", () => {
+  beforeEach(() => {
+    plans.planDrafts.mockReset();
+    plans.refreshPlan.mockReset();
+  });
+
+  it("refuses a field the card doesn't show: an injected billingTermsDays on a quick add", async () => {
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(
+      ctx("ops_manager"),
+      findCapability("clients.quick_add")!,
+      { ...QUICK_ADD, billingTermsDays: 90 },
+      store,
+    );
+    expect(out).toEqual({
+      ok: false,
+      refusal: 'Lira can\'t set "billingTermsDays" on this card. Make that change on the screen.',
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("adds a row for every set field its preview leaves out (new client terms, contact phone)", async () => {
+    const { store } = fakeStore();
+    const client = await proposeCard(
+      ctx("ops_manager"),
+      findCapability("clients.create")!,
+      { name: "Coastline Logistics", billingTermsDays: 90, tin: "12345678-0001" },
+      store,
+    );
+    expect(client.ok && client.card.changes).toEqual(
+      expect.arrayContaining([
+        { label: "Payment terms (days)", after: "90" },
+        { label: "TIN", after: "12345678-0001" },
+      ]),
+    );
+    const contact = await proposeCard(
+      ctx("ops_manager"),
+      withPreview("contacts.add", {
+        summary: "Adds Kemi Lawal as the primary approver contact.",
+        changes: [{ label: "Approver contact", after: "Kemi Lawal (kemi@greenfield.ng), primary" }],
+      }),
+      {
+        clientId: CLIENT_ID,
+        name: "Kemi Lawal",
+        email: "kemi@greenfield.ng",
+        phone: "0803 555 0101",
+        role: "approver",
+      },
+      store,
+    );
+    expect(contact.ok && contact.card.changes.at(-1)).toEqual({
+      label: "Phone",
+      after: "0803 555 0101",
+    });
+  });
+
+  it("never shortens a value: a value too long to show refuses the card", async () => {
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(
+      ctx("ops_manager"),
+      withPreview("clients.quick_add", {
+        summary: "Adds a client.",
+        changes: [{ label: "Client", after: "x".repeat(201) }],
+      }),
+      QUICK_ADD,
+      store,
+    );
+    expect(out).toMatchObject({
+      ok: false,
+      refusal: expect.stringContaining("too long to show in full"),
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses more rows than a card holds, except invoice drafts, which say how many more", async () => {
+    const rows = Array.from({ length: 35 }, (_, i) => ({ label: `Row ${i}`, after: "₦1.00" }));
+    const { store } = fakeStore();
+    const client = await proposeCard(
+      ctx("ops_manager"),
+      withPreview("clients.quick_add", { summary: "Adds a client.", changes: rows }),
+      QUICK_ADD,
+      store,
+    );
+    expect(client).toMatchObject({ ok: false, refusal: expect.stringContaining("too many rows") });
+
+    plans.planDrafts.mockResolvedValue({ drafts: [{ inputsSha256: PIN_1 }] });
+    const drafts = await proposeCard(
+      ctx("finance"),
+      withPreview("invoices.draft_from_unbilled", {
+        summary: "Drafts 35 invoices.",
+        changes: rows,
+      }),
+      { upTo: "2026-10-31", clientIds: [CLIENT_ID] },
+      store,
+    );
+    expect(drafts.ok).toBe(true);
+    if (!drafts.ok) return;
+    expect(drafts.card.changes).toHaveLength(30);
+    expect(drafts.card.changes.at(-1)).toEqual({ label: "And 6 more invoices", after: "" });
+  });
+});
+
+describe("invoice draft cards", () => {
+  beforeEach(() => {
+    plans.planDrafts.mockReset();
+    plans.refreshPlan.mockReset();
+  });
+
+  it("refuses billing a running period early: the reason is the person's own, on the screen", async () => {
+    const { store, calls } = fakeStore();
+    for (const extra of [{ billToToday: true }, { reason: "Client asked for it" }]) {
+      const out = await proposeCard(
+        ctx("finance"),
+        withPreview("invoices.draft_from_unbilled", DRAFTS_PREVIEW),
+        { upTo: "2026-10-31", clientIds: [CLIENT_ID], ...extra },
+        store,
+      );
+      expect(out).toMatchObject({
+        ok: false,
+        refusal: expect.stringContaining("Lira can't bill a period that is still running"),
+      });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("pins the drafts' priced inputs; Confirm refuses when the figures changed", async () => {
+    plans.planDrafts.mockResolvedValue({
+      drafts: [{ inputsSha256: PIN_2 }, { inputsSha256: PIN_1 }],
+    });
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(
+      ctx("finance"),
+      withPreview("invoices.draft_from_unbilled", DRAFTS_PREVIEW),
+      { upTo: "2026-10-31", clientIds: [CLIENT_ID] },
+      store,
+    );
+    expect(out.ok).toBe(true);
+    const input = (calls[0]!.args as { input: Record<string, unknown> }).input;
+    expect(input).toEqual({
+      upTo: "2026-10-31",
+      clientIds: CLIENT_ID,
+      [PIN_KEY]: sha256Hex(`${PIN_1},${PIN_2}`),
+    });
+
+    // More work was approved before the click: the plan's inputs differ.
+    plans.planDrafts.mockResolvedValue({ drafts: [{ inputsSha256: PIN_1 }] });
+    const taken = takes("invoices.draft_from_unbilled", input);
+    const run = runSpec();
+    const confirm = await confirmCard(
+      { userId: USER, organisationId: ORG, role: "finance" },
+      `${CARD}.${"s".repeat(43)}`,
+      { store: taken.store, run },
+    );
+    expect(confirm).toEqual({ ok: false, message: "The figures changed. Ask Lira again." });
+    expect(taken.calls.at(-1)).toEqual({
+      op: "finish",
+      args: { cardId: CARD, outcome: "refused" },
+    });
+  });
+
+  it("refresh: drops a hash the model sent and pins the stored draft's", async () => {
+    plans.refreshPlan.mockResolvedValue({ priced: { inputsSha256: PIN_1 } });
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(
+      ctx("ops_manager", oneRow({ inputs_sha256: SHA_STORED })),
+      withPreview("invoices.refresh_draft", DRAFTS_PREVIEW),
+      { invoiceId: INVOICE, expectedSha: SHA_MODEL },
+      store,
+    );
+    expect(out.ok).toBe(true);
+    expect((calls[0]!.args as { input: unknown }).input).toEqual({
+      invoiceId: INVOICE,
+      expectedSha: SHA_STORED,
+      [PIN_KEY]: PIN_1,
+    });
+    expect(plans.refreshPlan).toHaveBeenCalledWith(expect.anything(), INVOICE, SHA_STORED);
+  });
+
+  it("refresh: refuses a posted or discarded invoice, or a failed read, before any card", async () => {
+    const { store, calls } = fakeStore();
+    const gone = await proposeCard(
+      ctx("ops_manager", oneRow(null)),
+      withPreview("invoices.refresh_draft", DRAFTS_PREVIEW),
+      { invoiceId: INVOICE },
+      store,
+    );
+    expect(gone).toMatchObject({
+      ok: false,
+      refusal: expect.stringContaining("posted or discarded"),
+    });
+    const failed = await proposeCard(
+      ctx("ops_manager", oneRow(null, { code: "XX000" })),
+      withPreview("invoices.refresh_draft", DRAFTS_PREVIEW),
+      { invoiceId: INVOICE },
+      store,
+    );
+    expect(failed).toMatchObject({
+      ok: false,
+      refusal: expect.stringContaining("couldn't be read"),
+    });
+    expect(calls).toEqual([]);
+    expect(plans.refreshPlan).not.toHaveBeenCalled();
+  });
+
+  it("refresh: Confirm refuses a draft changed, posted or discarded after the card was made", async () => {
+    const input = { invoiceId: INVOICE, expectedSha: SHA_STORED, [PIN_KEY]: PIN_1 };
+    for (const message of [
+      "Someone changed this draft while you were looking at it. Reload it and check again.",
+      "This invoice is posted and never changes. Credit it instead.",
+      "This draft was discarded.",
+    ]) {
+      // The invoice module's draftHead refuses these (tested with the invoice module).
+      plans.refreshPlan.mockRejectedValueOnce(new MutationError("invalid", message));
+      const taken = takes("invoices.refresh_draft", input);
+      const run = runSpec();
+      const out = await confirmCard(
+        { userId: USER, organisationId: ORG, role: "owner" },
+        `${CARD}.${"s".repeat(43)}`,
+        { store: taken.store, run },
+      );
+      expect(out).toEqual({ ok: false, message });
+      expect(plans.refreshPlan).toHaveBeenLastCalledWith(expect.anything(), INVOICE, SHA_STORED);
+    }
+    // Re-priced differently since the card: refused too.
+    plans.refreshPlan.mockResolvedValueOnce({ priced: { inputsSha256: PIN_2 } });
+    const taken = takes("invoices.refresh_draft", input);
+    const out = await confirmCard(
+      { userId: USER, organisationId: ORG, role: "owner" },
+      `${CARD}.${"s".repeat(43)}`,
+      { store: taken.store, run: runSpec() },
+    );
+    expect(out).toEqual({ ok: false, message: "The figures changed. Ask Lira again." });
+  });
+
+  it("refuses a pinned card whose stored pin is missing", async () => {
+    const taken = takes("invoices.refresh_draft", { invoiceId: INVOICE, expectedSha: SHA_STORED });
+    const run = vi.fn();
+    const out = await confirmCard(
+      { userId: USER, organisationId: ORG, role: "owner" },
+      `${CARD}.${"s".repeat(43)}`,
+      { store: taken.store, run },
+    );
+    expect(out.ok).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("client update cards", () => {
+  it("Confirm refuses when the client changed after the card was made", async () => {
+    const row = { name: "Coastline", legal_name: null, tin: null, status: "active" };
+    const input = {
+      clientId: CLIENT_ID,
+      name: "Coastline Logistics",
+      [PIN_KEY]: sha256Hex(canonicalJson(row)),
+    };
+    const taken = takes("clients.update", input);
+    const out = await confirmCard(
+      { userId: USER, organisationId: ORG, role: "owner" },
+      `${CARD}.${"s".repeat(43)}`,
+      { store: taken.store, run: runSpec(oneRow({ ...row, tin: "12345678-0001" })) },
+    );
+    expect(out).toEqual({
+      ok: false,
+      message: "That client changed since the card was made. Ask Lira again.",
+    });
   });
 });
 

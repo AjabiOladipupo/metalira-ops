@@ -118,7 +118,10 @@ beforeAll(async () => {
   ] as never);
   if (error) throw new Error(error.message);
   for (const t of [a, b]) {
-    const on = await t.client.rpc("set_company_lira", { p_organisation_id: t.orgId, p_enabled: true });
+    const on = await t.client.rpc("set_company_lira", {
+      p_organisation_id: t.orgId,
+      p_enabled: true,
+    });
     if (on.error) throw new Error(on.error.message);
   }
 });
@@ -204,6 +207,28 @@ describe("taking a card", () => {
   });
 });
 
+describe("keeping cards a day", () => {
+  it("purges cards older than a day every day, and keeps newer ones", async () => {
+    const { rows: jobs } = await sql(
+      "select schedule, command from cron.job where jobname = 'purge-lira-cards'",
+    );
+    expect(jobs).toEqual([
+      { schedule: "17 4 * * *", command: "select private.purge_lira_cards()" },
+    ]);
+    const { data: oldId } = await issue(a.orgId, ops.id, secret());
+    const { data: newId } = await issue(a.orgId, ops.id, secret());
+    await sql(
+      "update private.lira_cards set created_at = now() - interval '25 hours' where id = $1",
+      [oldId],
+    );
+    await sql("select private.purge_lira_cards()");
+    const { rows } = await sql("select id from private.lira_cards where id = any($1::uuid[])", [
+      [oldId, newId],
+    ]);
+    expect(rows.map((r) => r.id)).toEqual([newId]);
+  });
+});
+
 describe("the lira channel", () => {
   it("labels writes lira only while the card is armed, for its person and company", async () => {
     const s = secret();
@@ -225,8 +250,40 @@ describe("the lira channel", () => {
     expect(await channelOf(await withCard(b, arm), b.orgId)).toBe("web");
 
     // Finished: the arm token stops working at once.
-    expect((await admin.rpc("lira_card_finish", { p_card_id: cardId, p_outcome: "done" })).error).toBeNull();
+    expect(
+      (await admin.rpc("lira_card_finish", { p_card_id: cardId, p_outcome: "done" })).error,
+    ).toBeNull();
     expect(await channelOf(await withCard(ops, arm), a.orgId)).toBe("web");
+  });
+
+  it("ignores the card header on an anon request, without running the check anon may not run", async () => {
+    const s = secret();
+    const arm = secret();
+    const { data: id } = await issue(a.orgId, ops.id, s);
+    await take(id as string, a.orgId, ops.id, s, arm);
+    const { rows: grant } = await sql(
+      "select has_function_privilege('anon', 'private.lira_card_armed(text, uuid)', 'execute') as ok",
+    );
+    expect(grant[0]?.ok).toBe(false);
+    // An armed token in the header of a request whose JWT role is anon: no error, never lira.
+    const db = await pgClient();
+    try {
+      await db.query("begin");
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ role: "anon" }),
+      ]);
+      await db.query("select set_config('request.headers', $1, true)", [
+        JSON.stringify({ "x-metalira-lira-card": arm }),
+      ]);
+      const { rows } = await db.query(
+        "insert into public.audit_log (organisation_id, action, entity) values ($1, 'test.anon_card', 'test') returning channel",
+        [a.orgId],
+      );
+      expect(rows[0]?.channel).not.toBe("lira");
+    } finally {
+      await db.query("rollback");
+      await db.end();
+    }
   });
 
   it("stops labelling when the arm window has passed", async () => {
