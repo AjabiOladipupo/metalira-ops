@@ -472,6 +472,7 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
       "before_go_live",
       "overtime_only_no_rate",
       "minutes_over_a_day",
+      "no_minutes",
     ]);
     const overtimeNotBilled = groupHeldOut(held, unitsById, ["no_ot_rate"]);
     heldOutCount += heldOut.reduce((s, g) => s + g.workUnitIds.length, 0);

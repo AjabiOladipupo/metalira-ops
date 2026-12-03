@@ -8,7 +8,11 @@ import {
   type saveRateCardSchema,
   type updateContractSchema,
 } from "@/server/business/contract-schemas";
-import { loadRateCardVersions, organisationToday } from "@/server/business/contracts-data";
+import {
+  loadRateCardVersions,
+  organisationToday,
+  rateCardFloor,
+} from "@/server/business/contracts-data";
 import { loadHeadcountContext, pricingFor } from "@/server/business/headcount-data";
 import type {
   addHeadcountSchema,
@@ -204,10 +208,15 @@ async function rateContext(
 export const previewAddRateCardVersion: PreviewFn<typeof saveRateCardSchema> = async (ctx) => {
   const { contract, versions, today } = await rateContext(ctx);
   if (!contract) return { summary: "That contract wasn't found.", changes: [] };
+  // The database's floor for a live contract (slice 6.10), not just today.
+  const floor =
+    contract.status === "draft"
+      ? today
+      : await rateCardFloor(ctx.supabase, ctx.organisationId, ctx.data.contractId, today);
   const preview = previewRateChange(
     versions,
     ctx.data.effectiveFrom,
-    today,
+    floor,
     contract,
     ctx.data.lines,
   );

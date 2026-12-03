@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { addDays } from "@/lib/dates";
 import { toRateLineInput } from "@/lib/rate-cards";
-import { loadContract } from "@/server/business/contracts-data";
+import { loadContract, rateCardFloor } from "@/server/business/contracts-data";
 
 import { RouteGate } from "../../../../../_shell/slots";
 import { clientsPageContext } from "../../../../_components/context";
@@ -42,12 +42,18 @@ async function RateCardPage({
     note: v.note,
     lines: v.lines.map(toRateLineInput),
   }));
+  // A live contract's floor is the database's (slice 6.10): the day after the latest posted
+  // period once it has a posted invoice, else today, so the form offers what the guard accepts.
+  const floor =
+    mode === "change" && contract.status !== "draft"
+      ? await rateCardFloor(ctx.supabase, ctx.organisationId, contract.id, today)
+      : today;
   const firstAllowed =
     mode === "draft"
       ? contract.startDate
       : contract.status === "draft"
         ? addDays(latest!.effectiveFrom, 1)
-        : [today, addDays(latest!.effectiveFrom, 1)].sort().at(-1)!;
+        : [floor, addDays(latest!.effectiveFrom, 1)].sort().at(-1)!;
   const defaultFrom = mode === "draft" ? contract.startDate : firstAllowed;
 
   return (
@@ -78,7 +84,7 @@ async function RateCardPage({
         initialLines={latest ? latest.lines.map(toRateLineInput) : []}
         defaultFrom={defaultFrom}
         minFrom={firstAllowed}
-        today={today}
+        today={floor}
       />
     </>
   );

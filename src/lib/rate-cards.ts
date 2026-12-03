@@ -266,7 +266,9 @@ export type VersionPlan =
  * the database will refuse it. The same rules as `add_rate_card_version` (and the WHT rates):
  * - there is a version already (the first one is saved with the draft card);
  * - nothing starts on `from` or later (cancel that version first);
- * - on a live contract `from` is today or later (backdating waits for Phase 6);
+ * - on a live contract `from` is on or after `today`, which callers pass as the database's floor
+ *   (`rate_card_earliest_start`, slice 6.10): the day after the latest posted period once the
+ *   contract has a posted invoice, else today;
  * - `from` sits inside the contract's dates.
  */
 export function planNewVersion(
@@ -290,7 +292,10 @@ export function planNewVersion(
     };
   }
   if (contract.status !== "draft" && from < today) {
-    return { ok: false, reason: "A rate change starts today or later." };
+    return {
+      ok: false,
+      reason: `New rates can start on ${formatDate(today)} at the earliest.`,
+    };
   }
   if (from < contract.startDate || (contract.endDate !== null && from > contract.endDate)) {
     return { ok: false, reason: "The new rates must start inside the contract's dates." };
