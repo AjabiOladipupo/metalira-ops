@@ -452,7 +452,8 @@ begin
     and m.user_id = v_uid
     and m.role = 'worker'
     and m.worker_id is not null;
-  if v_uid is null or v_sup is null then
+  if v_uid is null or v_sup is null
+    or not private.lira_is_supervisor(p_organisation_id, v_uid) then
     raise exception 'Only a crew supervisor can read the crew.' using errcode = 'MLCR1';
   end if;
 
@@ -594,7 +595,7 @@ begin
       and m.user_id = private.session_uid()
       and m.role = 'worker'
       and m.worker_id is not null
-  ) then
+  ) or not private.lira_is_supervisor(p_organisation_id, private.session_uid()) then
     raise exception 'Only a crew supervisor can read the crew.' using errcode = 'MLCR1';
   end if;
   return query
