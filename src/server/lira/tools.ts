@@ -13,7 +13,7 @@ import { MutationError, type MutationContext } from "@/server/identity/mutate";
 
 import { cleanResult } from "./clean";
 import { LIRA_LINKS } from "./links";
-import { COMPOSITE_READS } from "./reads/names";
+import { COMPOSITE_READS, toldWhoIsAsking } from "./reads/names";
 
 /**
  * Lira's tools (docs/LIRA_STAGE_1.md decision 7): the registry's reads that the agent may use,
@@ -174,10 +174,11 @@ export async function runLiraRead(
     };
   }
   try {
-    // Only a composite read (L2.3) is told who is asking, from the session, never from input:
-    // its sections check the role of each read they reuse.
+    // Only a composite read (L2.3) or a pay-aware read (L2.R) is told who is asking, from the
+    // session, never from input: a composite read's sections check the role of each read they
+    // reuse, and a pay-aware read adds pay only for roles that see it on screen.
     const data = await capability.read!(
-      COMPOSITE_READS.has(capability.name)
+      toldWhoIsAsking(capability.name)
         ? {
             supabase: ctx.supabase,
             organisationId: ctx.organisationId,

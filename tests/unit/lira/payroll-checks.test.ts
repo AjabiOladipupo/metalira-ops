@@ -9,6 +9,9 @@
  *   failing the read, and any other failure gives one fixed message with no cause;
  * - the minimum-wage check and readiness use the period's run (its rule set and pay date), and an
  *   uncalculated run gives no totals instead of a 100% drop;
+ * - since slice L2.R, each count comes with the names and staff IDs behind it, pay figures are
+ *   added only for roles that see pay on screen, and no personal number or contact detail ever
+ *   reaches the model;
  * - the module never touches the secret key;
  * - the four reads are Lira tools for owner, HR and finance only, linked and offered only with
  *   Payroll on.
@@ -20,6 +23,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ALL_MODULES_ON } from "@/lib/modules";
+import { canReadPay } from "@/lib/pay-access";
+import { MANAGER_ROLES } from "@/lib/roles";
 import {
   NTA_2025_V1,
   NTA_2025_V2,
@@ -72,6 +77,7 @@ function stubClient(
   tables: Record<string, TableFn>,
   rpcs: Record<string, (args: Record<string, unknown>) => { data: unknown; error?: unknown }>,
 ) {
+  const selects: [string, string][] = [];
   const from = vi.fn((table: string) => {
     const f: Filters = { eq: {}, in: {}, head: false };
     let one = false;
@@ -86,7 +92,8 @@ function stubClient(
       return { data: one ? (rows[0] ?? null) : rows, error: error ?? null };
     };
     const builder: Record<string, unknown> = {
-      select: (_cols: string, opts?: { head?: boolean }) => {
+      select: (cols: string, opts?: { head?: boolean }) => {
+        selects.push([table, cols]);
         if (opts?.head) f.head = true;
         return builder;
       },
@@ -109,12 +116,36 @@ function stubClient(
     const out = fn(args);
     return { data: out.data, error: out.error ?? null };
   });
-  return { client: { from, rpc } as unknown as SupabaseClient<Database>, from, rpc };
+  return { client: { from, rpc } as unknown as SupabaseClient<Database>, from, rpc, selects };
 }
 
+const NAMES: Record<number, [string, string]> = {
+  1: ["Ade", "Bello"],
+  2: ["Bisi", "Okoro"],
+  3: ["Chidi", "Eze"],
+  4: ["Dayo", "Adeyemi"],
+  5: ["Efe", "Musa"],
+};
+
+/**
+ * A worker row as the database holds it, personal numbers and contact details included: the
+ * loaders must pick only what they need, so none of these may reach the model.
+ */
 function workerRow(n: number, over: Record<string, unknown> = {}) {
+  const [first, last] = NAMES[n] ?? ["Worker", String(n)];
   return {
     id: W(n),
+    first_name: first,
+    last_name: last,
+    staff_id: `MLT-${String(n).padStart(4, "0")}`,
+    nin_enc: "12345678901",
+    nin: "12345678901",
+    bvn: "22233344455",
+    phone: "08031234567",
+    email: `${first.toLowerCase()}@example.com`,
+    rsa_pin_enc: "PEN100200300400",
+    rsa_pin_last4: "0400",
+    home_address: "12 Allen Avenue, Ikeja",
     bank_account_enc: null as string | null,
     bank_account_last4: null as string | null,
     line_manager_worker_id: W(99),
@@ -330,6 +361,7 @@ function company(opts: CompanyOptions = {}) {
     withAccount(2, "0123456789"),
     withAccount(3, "2222222222", { line_manager_worker_id: null }),
     workerRow(4),
+    workerRow(5),
   ];
   const runs = opts.runs ?? [runRow(RUN, { calculated_at: CALCULATED }), PREVIOUS];
   const ruleSets = opts.ruleSets ?? RULE_SETS;
@@ -402,6 +434,12 @@ function expectNothingPersonal(value: unknown) {
   expect(json).not.toMatch(/last4|account_?number|\[hidden\]/i);
 }
 
+const ADE = { name: "Ade Bello", staffId: "MLT-0001" };
+const BISI = { name: "Bisi Okoro", staffId: "MLT-0002" };
+const CHIDI = { name: "Chidi Eze", staffId: "MLT-0003" };
+const DAYO = { name: "Dayo Adeyemi", staffId: "MLT-0004" };
+const EFE = { name: "Efe Musa", staffId: "MLT-0005" };
+
 describe("loadPayrollReadiness", () => {
   it("counts the period's gaps from the inputs, the workers table and the run", async () => {
     const { client } = company();
@@ -422,6 +460,19 @@ describe("loadPayrollReadiness", () => {
       leavers: 0,
       run: { status: "draft", needsRecalculation: false },
       anomaliesOpen: { blocking: 1, warnings: 3 },
+      people: {
+        timesheetDaysPending: {
+          people: [{ name: "Ade Bello", staffId: "MLT-0001", days: 2 }],
+          more: 0,
+        },
+        missingBankDetails: { people: [DAYO], more: 0 },
+        missingPayRate: { people: [], more: 0 },
+        missingPensionNumber: { people: [DAYO], more: 0 },
+        missingTaxId: { people: [], more: 0 },
+        withoutLineManager: { people: [CHIDI], more: 0 },
+        joiners: { people: [CHIDI], more: 0 },
+        leavers: { people: [], more: 0 },
+      },
     });
     expectNothingPersonal(r);
   });
@@ -452,7 +503,56 @@ describe("loadMinimumWageCheck", () => {
     );
     const cleaned = cleanResult(r) as { floorMonthly: string };
     expect(cleaned.floorMonthly).toBe("₦70,000.00");
+    // Names by default, never pay: the caller must say the reader sees pay.
+    expect(r.belowFloor).toEqual({ people: [BISI], more: 0 });
+    expect(r.payShown).toBe(false);
     expectNothingPersonal(r);
+  });
+
+  it("lists who is below the floor with their monthly pay for a reader who sees pay", async () => {
+    const { client } = company();
+    const r = await loadMinimumWageCheck(client, ORG, "2026-12-01", { seePay: true });
+    expect(r.belowFloor).toEqual({
+      people: [{ ...BISI, monthlyPayKobo: 6_000_000n }],
+      more: 0,
+    });
+    expect(r.payShown).toBe(true);
+    const cleaned = cleanResult(r) as { belowFloor: { people: unknown[] } };
+    expect(cleaned.belowFloor.people).toEqual([
+      { name: "Bisi Okoro", staffId: "MLT-0002", monthlyPay: "₦60,000.00" },
+    ]);
+    expectNothingPersonal(r);
+  });
+
+  it("lists at most 30 names, lowest pay first, and counts the rest", async () => {
+    const many = Array.from({ length: 34 }, (_, i) =>
+      rawWorker(10 + i, { pay_rates: [rawRate(String(5_000_000 + i * 1000))] }),
+    );
+    const workers = many.map((_, i) => workerRow(10 + i));
+    // Same company, with 34 workers below the floor in the period's inputs.
+    const { client } = stubClient(
+      {
+        organisations: () => ({ data: [{ timezone: "Africa/Lagos" }] }),
+        payroll_runs: () => ({ data: [PREVIOUS] }),
+        workers: workersTable(workers),
+        tax_rule_sets: () => ({ data: RULE_SETS }),
+      },
+      {
+        payroll_period: () => ({
+          data: [{ period_start: PERIOD.start, period_end: PERIOD.end, pay_date: PERIOD.pay }],
+        }),
+        payroll_inputs: () => ({ data: rawInputs(PERIOD.start, many) }),
+      },
+    );
+    const r = await loadMinimumWageCheck(client, ORG, "2026-12-01", { seePay: true });
+    expect(r.monthlyBelowFloor).toBe(34);
+    expect(r.belowFloor?.people).toHaveLength(30);
+    expect(r.belowFloor?.more).toBe(4);
+    expect(r.belowFloor?.people[0]).toMatchObject({ staffId: "MLT-0010", monthlyPayKobo: 5_000_000n });
+    const named = await loadMinimumWageCheck(client, ORG, "2026-12-01");
+    // Without pay the order is by name, so it gives no pay away.
+    const order = named.belowFloor!.people.map((p) => p.name);
+    expect(order).toEqual([...order].sort((a, b) => a.localeCompare(b, "en")));
   });
 
   it("uses the run's pay date when it falls after a new rule set version starts", async () => {
@@ -517,6 +617,12 @@ describe("loadIntegrityChecks", () => {
       neverSignedInToWorkerApp: 3,
       workerAppUnused: false,
       withoutLineManager: 1,
+      people: {
+        paidWithZeroApprovedDays: { people: [CHIDI], more: 0 },
+        sharedAccountGroups: { groups: [[ADE, BISI]], more: 0 },
+        withoutLineManager: { people: [CHIDI], more: 0 },
+      },
+      payShown: false,
     });
     expect(r.framing).toMatch(/^Items to check, not findings/);
     expect(rpc).toHaveBeenCalledWith("lira_run_sign_in_counts", {
@@ -543,6 +649,12 @@ describe("loadIntegrityChecks", () => {
     expect(from).toHaveBeenCalledWith("workers");
     expect(r.sharedAccounts).toEqual({ workers: 2, accounts: 1, noBankDetails: 1, unreadable: 1 });
     expect(r.withoutLineManager).toBe(2);
+    // Worker 4 isn't returned under RLS: named as not visible, never by id.
+    expect(r.people?.withoutLineManager.people).toEqual([
+      { name: "A worker not visible to you", staffId: "" },
+      CHIDI,
+    ]);
+    expect(r.people?.sharedAccountGroups.groups).toEqual([[ADE, BISI]]);
     expectNothingPersonal(r);
   });
 
@@ -617,6 +729,27 @@ describe("loadRunVariance", () => {
       "employerCost",
     ]);
     expect(r.totals?.nsitf).toEqual({ beforeKobo: 400_000n, afterKobo: 400_000n, percent: 0 });
+    // Names, no pay by default.
+    expect(r.people).toEqual({
+      joined: { people: [CHIDI, DAYO], more: 0 },
+      left: { people: [EFE], more: 0 },
+      netChangedOver10Percent: { people: [], more: 0 },
+    });
+    expectNothingPersonal(r);
+  });
+
+  it("adds each joiner's and leaver's net pay for a reader who sees pay", async () => {
+    const { client } = company();
+    const r = await loadRunVariance(client, ORG, undefined, { seePay: true });
+    expect(r.people?.joined.people).toEqual([
+      { ...CHIDI, netPayKobo: 9_000_000n },
+      { ...DAYO, netPayKobo: 9_000_000n },
+    ]);
+    expect(r.people?.left.people).toEqual([{ ...EFE, netPayKobo: 9_000_000n }]);
+    const cleaned = cleanResult(r) as { people: { left: { people: unknown[] } } };
+    expect(cleaned.people.left.people).toEqual([
+      { name: "Efe Musa", staffId: "MLT-0005", netPay: "₦90,000.00" },
+    ]);
     expectNothingPersonal(r);
   });
 
@@ -702,5 +835,101 @@ describe("fixtures (L2.4)", () => {
       expect(rows.length, name).toBeGreaterThan(0);
       for (const row of rows) expect(recordings.has(row.id), row.id).toBe(true);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Slice L2.R: names in, personal data out, pay only for roles that see it on screen
+// ---------------------------------------------------------------------------
+
+/** Every personal value the stand-in rows carry (see workerRow and withAccount). */
+const PERSONAL_VALUES =
+  /12345678901|22233344455|08031234567|@example\.com|PEN100200300400|0123456789|2222222222|Allen Avenue|"0400"|"6789"/;
+const FORBIDDEN_COLUMNS = /\b(nin|nin_enc|bvn|phone|email|rsa_pin_enc|rsa_pin_last4|home_address|date_of_birth|next_of_kin_\w+|tin)\b/;
+const PAY_KEYS = /"(monthlyPay|netPay|netBefore|netAfter)(Kobo)?"/;
+
+const ctxAs = (role: (typeof MANAGER_ROLES)[number], client: SupabaseClient<Database>) => ({
+  supabase: client,
+  userId: W(80),
+  organisationId: ORG,
+  role,
+  modules: ALL_MODULES_ON,
+  businessType: "workforce" as const,
+});
+
+describe("what the model sees (L2.R)", () => {
+  it("gets names and staff IDs, never NIN, BVN, bank, RSA PIN, phone or email", async () => {
+    for (const name of READS) {
+      for (const role of ["owner", "hr", "finance"] as const) {
+        const { client, selects } = company();
+        const out = await runLiraRead(ctxAs(role, client), findCapability(name)!, {});
+        expect(out.ok, `${name} ${role}`).toBe(true);
+        const json = JSON.stringify(out);
+        expect(json, name).not.toMatch(PERSONAL_VALUES);
+        expect(json, name).not.toMatch(/\[hidden\]/);
+        expect(json, name).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);
+        expect(json, name).toMatch(/MLT-000\d/);
+        // The loaders ask only for what they use: no personal column is ever selected.
+        for (const [table, cols] of selects) {
+          if (table === "workers") expect(cols, `${name} selects`).not.toMatch(FORBIDDEN_COLUMNS);
+        }
+      }
+    }
+  });
+
+  it("lists who is paid below the minimum wage by name, with pay, for owner, HR and Finance", async () => {
+    for (const role of ["owner", "hr", "finance"] as const) {
+      const { client } = company();
+      const out = await runLiraRead(
+        ctxAs(role, client),
+        findCapability("payroll.minimum_wage_check")!,
+        {},
+      );
+      expect(out).toMatchObject({
+        ok: true,
+        data: {
+          belowFloor: {
+            people: [{ name: "Bisi Okoro", staffId: "MLT-0002", monthlyPay: "₦60,000.00" }],
+            more: 0,
+          },
+          payShown: true,
+        },
+      });
+    }
+  });
+
+  it("adds pay only for roles that see pay on screen, and none without a viewer", async () => {
+    for (const name of ["payroll.minimum_wage_check", "payroll.integrity_checks", "payroll.run_variance"]) {
+      const cap = findCapability(name)!;
+      for (const role of MANAGER_ROLES) {
+        const { client } = company();
+        const data = await cap.read!(
+          {
+            supabase: client,
+            organisationId: ORG,
+            viewer: { userId: W(80), role, modules: ALL_MODULES_ON, businessType: "workforce" },
+          },
+          {},
+        );
+        const json = JSON.stringify(cleanResult(data));
+        if (canReadPay(role)) {
+          expect(json, `${name} ${role}`).toMatch(PAY_KEYS);
+        } else {
+          expect(json, `${name} ${role}`).not.toMatch(PAY_KEYS);
+          // No one's own pay figure (₦60,000 monthly, ₦90,000 net) under any key.
+          expect(json, `${name} ${role}`).not.toMatch(/₦60,000\.00|₦90,000\.00/);
+        }
+      }
+      const { client } = company();
+      const anonymous = await cap.read!({ supabase: client, organisationId: ORG }, {});
+      expect(JSON.stringify(cleanResult(anonymous)), name).not.toMatch(PAY_KEYS);
+    }
+  });
+
+  it("the payroll readiness list carries names only, never pay", async () => {
+    const { client } = company();
+    const out = await runLiraRead(ctxAs("owner", client), findCapability("payroll.readiness")!, {});
+    expect(JSON.stringify(out)).not.toMatch(PAY_KEYS);
+    expect(JSON.stringify(out)).not.toMatch(/₦/);
   });
 });

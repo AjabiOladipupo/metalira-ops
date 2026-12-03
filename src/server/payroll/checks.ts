@@ -3,26 +3,36 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { toKobo } from "@/lib/money";
+import { toKobo, type Kobo } from "@/lib/money";
+import { fullName } from "@/lib/people";
 import {
+  belowFloorList,
   countChange,
   headcountChange,
   INTEGRITY_FRAMING,
   minimumWageCheck,
+  NAME_LIST_CAP,
+  namedList,
+  NOT_VISIBLE,
   payrollReadiness,
+  SHARED_GROUP_CAP,
   sharedAccountCounts,
   totalsChange,
-  zeroApprovedDays,
+  workersBelowFloor,
+  zeroApprovedDayIds,
   type CountChange,
   type IntegrityChecks,
   type MinimumWageCheck,
+  type NamedList,
   type OpenAnomalyCounts,
+  type PersonRef,
   type PayrollReadiness,
   type TotalChange,
   type TotalKey,
   type WorkerRecordFacts,
 } from "@/lib/payroll/checks";
 import { diffRuleSets, parseRuleSet, type FigureChange } from "@/lib/payroll/rule-set";
+import { sharedGroups } from "@/lib/payroll/run";
 import { organisationToday } from "@/server/business/contracts-data";
 import { decryptPii, PiiDecryptError, PiiKeyError } from "@/server/crypto/pii";
 import type { Database } from "@/types/db";
@@ -33,8 +43,11 @@ import { loadPayrollRules } from "./rule-sets-data";
 
 /**
  * Lira's payroll checks (docs/LIRA.md stage 2 decisions 14, 15, 16 and 23; slice L2.4): four
- * counts-only reads for owner, hr and finance (`PAYROLL_READERS`), registered in
- * src/server/capabilities/registry.ts.
+ * reads for owner, hr and finance (`PAYROLL_READERS`), registered in
+ * src/server/capabilities/registry.ts. Since slice L2.R (owner decisions B and C, 3 Dec 2026)
+ * each count comes with the names and staff IDs behind it (capped, with a "more" count), and a
+ * worker's own pay figure is added only when `seePay` is true: the registry passes
+ * `canReadPay(role)`, the check the People and Payroll screens use. Default: no pay.
  *
  * Every query runs with the signed-in member's own client, so row-level security and the
  * database's payroll-reader checks apply exactly as on the payroll screens. Nothing here uses
@@ -43,14 +56,44 @@ import { loadPayrollRules } from "./rule-sets-data";
  * The shared-account check (decision 16) compares account numbers on the server only: each paid
  * worker's `workers.bank_account_enc` is read under RLS (owner, hr and finance may already reveal
  * a worker's bank account in full, src/server/people/pii-access.ts), decrypted in memory here,
- * compared, and dropped. Only counts leave this file; no number, last 4 digits, worker id or name
- * reaches the model. Never log a decrypted value, the ciphertext or an error's cause.
+ * compared, and dropped. Only counts and the names of the workers in each group leave this file;
+ * no number, last 4 digits or worker id reaches the model. Never log a decrypted value, the
+ * ciphertext or an error's cause.
  */
 
 type Client = SupabaseClient<Database>;
 
 const PAGE = 1000;
 const CHUNK = 200;
+
+/** Whether the reader may see pay figures next to names (`canReadPay`). Fails closed. */
+export interface CheckOptions {
+  seePay?: boolean;
+}
+
+/** Name and staff ID per worker, read under the member's own RLS. Never another column. */
+async function loadNames(
+  supabase: Client,
+  organisationId: string,
+  workerIds: readonly string[],
+): Promise<Map<string, PersonRef>> {
+  const out = new Map<string, PersonRef>();
+  const ids = [...new Set(workerIds)];
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const { data, error } = await supabase
+      .from("workers")
+      .select("id, first_name, last_name, staff_id")
+      .eq("organisation_id", organisationId)
+      .in("id", ids.slice(i, i + CHUNK));
+    if (error) throw new Error(`Could not read workers (${error.code})`);
+    for (const w of data ?? []) out.set(w.id, personOf(w));
+  }
+  return out;
+}
+
+function personOf(w: { first_name: string; last_name: string; staff_id: string }): PersonRef {
+  return { name: fullName({ firstName: w.first_name, lastName: w.last_name }), staffId: w.staff_id };
+}
 
 /** The day the read is about: the one asked, else today in the company's time zone. */
 async function dayFor(supabase: Client, organisationId: string, date?: string): Promise<string> {
@@ -111,17 +154,23 @@ async function periodRun(
   );
 }
 
-/** Bank details on file and a line manager named, per worker. No number is read. */
+/**
+ * Bank details on file and a line manager named, per worker, and each worker's name and staff ID.
+ * No number is read.
+ */
 async function workerFacts(
   supabase: Client,
   organisationId: string,
   workerIds: readonly string[],
-): Promise<Map<string, WorkerRecordFacts>> {
+): Promise<{ facts: Map<string, WorkerRecordFacts>; names: Map<string, PersonRef> }> {
   const out = new Map<string, WorkerRecordFacts>();
+  const names = new Map<string, PersonRef>();
   for (let i = 0; i < workerIds.length; i += CHUNK) {
     const { data, error } = await supabase
       .from("workers")
-      .select("id, bank_account_last4, line_manager_worker_id, line_manager_membership_id")
+      .select(
+        "id, first_name, last_name, staff_id, bank_account_last4, line_manager_worker_id, line_manager_membership_id",
+      )
       .eq("organisation_id", organisationId)
       .in("id", workerIds.slice(i, i + CHUNK));
     if (error) throw new Error(`Could not read workers (${error.code})`);
@@ -131,9 +180,10 @@ async function workerFacts(
         bankOnFile: w.bank_account_last4 !== null,
         hasLineManager: w.line_manager_worker_id !== null || w.line_manager_membership_id !== null,
       });
+      names.set(w.id, personOf(w));
     }
   }
-  return out;
+  return { facts: out, names };
 }
 
 // ---------------------------------------------------------------------------
@@ -150,7 +200,7 @@ export async function loadPayrollReadiness(
     organisationId,
     await dayFor(supabase, organisationId, date),
   );
-  const [facts, run] = await Promise.all([
+  const [{ facts, names }, run] = await Promise.all([
     workerFacts(
       supabase,
       organisationId,
@@ -166,6 +216,7 @@ export async function loadPayrollReadiness(
       ? { status: run.status, needsRecalculation: run.needsRecalculation, payDate: run.payDate }
       : null,
     anomalies,
+    names,
   );
 }
 
@@ -177,6 +228,7 @@ export async function loadMinimumWageCheck(
   supabase: Client,
   organisationId: string,
   date?: string,
+  { seePay = false }: CheckOptions = {},
 ): Promise<MinimumWageCheck> {
   const inputs = await loadPayInputs(
     supabase,
@@ -193,6 +245,13 @@ export async function loadMinimumWageCheck(
     run && rules.inForce.id !== run.ruleSetId
       ? await ruleSetVersion(supabase, organisationId, run.ruleSetId)
       : rules.inForce;
+  const floor = version.ruleSet.rules.adviser?.minimumWageMonthlyKobo ?? null;
+  const below = workersBelowFloor(inputs, floor);
+  const names = await loadNames(
+    supabase,
+    organisationId,
+    below.map((b) => b.workerId),
+  );
   return minimumWageCheck(
     inputs,
     {
@@ -203,8 +262,9 @@ export async function loadMinimumWageCheck(
       sourceNote: version.sourceLabel,
       sourceNoteMissing: version.sourceLabel === null,
     },
-    version.ruleSet.rules.adviser?.minimumWageMonthlyKobo ?? null,
+    floor,
     { date: payDate, from: run ? "run" : "period_default" },
+    { belowFloor: belowFloorList(below, names, seePay), payShown: seePay },
   );
 }
 
@@ -231,13 +291,16 @@ async function ruleSetVersion(supabase: Client, organisationId: string, id: stri
 // Decision 16: integrity
 // ---------------------------------------------------------------------------
 
-/** Workers with a payslip paying more than ₦0 in the run (reversal rows aside). */
-async function paidWorkerIds(
+/**
+ * Workers with a payslip paying more than ₦0 in the run (reversal rows aside), with that
+ * payslip's net as the engine saved it (never added up here).
+ */
+async function paidWorkers(
   supabase: Client,
   organisationId: string,
   runId: string,
-): Promise<string[]> {
-  const ids = new Set<string>();
+): Promise<Map<string, Kobo>> {
+  const ids = new Map<string, Kobo>();
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from("payslips")
@@ -249,16 +312,23 @@ async function paidWorkerIds(
       .range(from, from + PAGE - 1);
     if (error) throw new Error(`Could not read payslips (${error.code})`);
     const rows = (data ?? []) as unknown as { worker_id: string; net_kobo: string }[];
-    for (const r of rows) if (toKobo(r.net_kobo) > 0n) ids.add(r.worker_id);
+    for (const r of rows) {
+      const net = toKobo(r.net_kobo);
+      if (net > 0n && !ids.has(r.worker_id)) ids.set(r.worker_id, net);
+    }
     if (rows.length < PAGE) break;
   }
-  return [...ids].sort();
+  return new Map([...ids].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 interface AccountCounts {
   /** Null when the encryption key isn't configured, so nothing was compared. */
   shared: IntegrityChecks["sharedAccounts"];
+  /** Worker ids grouped by a shared number (the numbers themselves are dropped). */
+  sharedIds: string[][];
   withoutLineManager: number;
+  withoutLineManagerIds: string[];
+  names: Map<string, PersonRef>;
 }
 
 /**
@@ -274,19 +344,24 @@ async function compareAccounts(
 ): Promise<AccountCounts> {
   const numbers = new Map<string, string>();
   const seen = new Set<string>();
-  const out = { noBankDetails: 0, unreadable: 0, withoutLineManager: 0, compared: true };
+  const names = new Map<string, PersonRef>();
+  const noManager: string[] = [];
+  const out = { noBankDetails: 0, unreadable: 0, compared: true };
   for (let i = 0; i < workerIds.length; i += CHUNK) {
     const { data, error } = await supabase
       .from("workers")
-      .select("id, bank_account_enc, line_manager_worker_id, line_manager_membership_id")
+      .select(
+        "id, first_name, last_name, staff_id, bank_account_enc, line_manager_worker_id, line_manager_membership_id",
+      )
       .eq("organisation_id", organisationId)
       .in("id", workerIds.slice(i, i + CHUNK));
     // The code only: a message can carry values.
     if (error) throw new Error(`Could not read workers (${error.code})`);
     for (const w of data ?? []) {
       seen.add(w.id);
+      names.set(w.id, personOf(w));
       if (w.line_manager_worker_id === null && w.line_manager_membership_id === null) {
-        out.withoutLineManager += 1;
+        noManager.push(w.id);
       }
       const enc = w.bank_account_enc as string | null;
       if (enc === null) {
@@ -316,15 +391,22 @@ async function compareAccounts(
       }
     }
   }
-  const missing = workerIds.filter((id) => !seen.has(id)).length;
-  out.noBankDetails += missing;
-  out.withoutLineManager += missing;
+  const missing = workerIds.filter((id) => !seen.has(id));
+  out.noBankDetails += missing.length;
+  noManager.push(...missing);
   const shared = out.compared
     ? sharedAccountCounts(numbers, out.noBankDetails, out.unreadable)
     : null;
-  // Drop the numbers as soon as they are counts.
+  const sharedIds = out.compared ? sharedGroups(numbers) : [];
+  // Drop the numbers as soon as they are counts and groups of ids.
   numbers.clear();
-  return { shared, withoutLineManager: out.withoutLineManager };
+  return {
+    shared,
+    sharedIds,
+    withoutLineManager: noManager.length,
+    withoutLineManagerIds: noManager,
+    names,
+  };
 }
 
 const signInCounts = z.object({
@@ -336,6 +418,7 @@ export async function loadIntegrityChecks(
   supabase: Client,
   organisationId: string,
   date?: string,
+  { seePay = false }: CheckOptions = {},
 ): Promise<IntegrityChecks> {
   const run = await regularRunFor(supabase, organisationId, date);
   if (!run) {
@@ -350,7 +433,8 @@ export async function loadIntegrityChecks(
       withoutLineManager: 0,
     };
   }
-  const paid = await paidWorkerIds(supabase, organisationId, run.id);
+  const paidNet = await paidWorkers(supabase, organisationId, run.id);
+  const paid = [...paidNet.keys()];
 
   const [inputs, accounts, signIns] = await Promise.all([
     paid.length > 0
@@ -366,6 +450,18 @@ export async function loadIntegrityChecks(
   const parsedSignIns = signIns.error ? null : signInCounts.safeParse(signIns.data);
   const never = parsedSignIns?.success ? parsedSignIns.data.never_signed_in : null;
 
+  // A company that records no timesheet days (Shifts off) pays from usual days: no check.
+  const zeroIds =
+    inputs === null
+      ? []
+      : inputs.organisation.shiftsEnabled && paid.length <= 2000
+        ? zeroApprovedDayIds(paid, inputs.workers, inputs.period)
+        : null;
+  const { names } = accounts;
+  const groups = accounts.sharedIds
+    .map((g) => g.map((id) => names.get(id) ?? NOT_VISIBLE).sort((a, b) => a.name.localeCompare(b.name, "en")))
+    .sort((a, b) => a[0]!.name.localeCompare(b[0]!.name, "en"));
+
   return {
     framing: INTEGRITY_FRAMING,
     run: {
@@ -375,17 +471,25 @@ export async function loadIntegrityChecks(
       status: run.status,
     },
     paidWorkers: paid.length,
-    // A company that records no timesheet days (Shifts off) pays from usual days: no check.
-    paidWithZeroApprovedDays:
-      inputs === null
-        ? 0
-        : inputs.organisation.shiftsEnabled && paid.length <= 2000
-          ? zeroApprovedDays(paid, inputs.workers, inputs.period)
-          : null,
+    paidWithZeroApprovedDays: zeroIds === null ? null : zeroIds.length,
     sharedAccounts: accounts.shared,
     neverSignedInToWorkerApp: never,
     workerAppUnused: never === null ? null : paid.length > 0 && never === paid.length,
     withoutLineManager: accounts.withoutLineManager,
+    people: {
+      paidWithZeroApprovedDays: namedList<PersonRef & { netPayKobo?: Kobo }>(
+        zeroIds ?? [],
+        names,
+        NAME_LIST_CAP,
+        (id) => (seePay ? { netPayKobo: paidNet.get(id)! } : {}),
+      ),
+      sharedAccountGroups: {
+        groups: groups.slice(0, SHARED_GROUP_CAP),
+        more: Math.max(0, groups.length - SHARED_GROUP_CAP),
+      },
+      withoutLineManager: namedList(accounts.withoutLineManagerIds, names),
+    },
+    payShown: seePay,
   };
 }
 
@@ -432,6 +536,22 @@ export interface RunVariance {
   /** The run's own warnings that explain movement: first pay, final pay, net moved over 10%. */
   runWarnings: { firstPay: number; finalPay: number; netChangedOver10Percent: number } | null;
   ruleSet: { before: string; after: string; changed: boolean; figures: FigureChange[] } | null;
+  /**
+   * Who joined, left and whose net moved over 10% (slice L2.R): names and staff IDs, with the
+   * engine's saved net pay only when the reader may see pay. Null when there is no comparison.
+   */
+  people?: VariancePeople | null;
+  /** Whether pay figures are shown next to names for this reader. */
+  payShown?: boolean;
+}
+
+export interface VariancePeople {
+  /** Paid this run, not in the last posted one; net pay this run. */
+  joined: NamedList<PersonRef & { netPayKobo?: Kobo }>;
+  /** Paid in the last posted run, not in this one; net pay in that run. */
+  left: NamedList<PersonRef & { netPayKobo?: Kobo }>;
+  /** The run's own "net changed over 10%" warnings; net before and after as the engine saved. */
+  netChangedOver10Percent: NamedList<PersonRef & { netBeforeKobo?: Kobo; netAfterKobo?: Kobo }>;
 }
 
 export const VARIANCE_NOTE =
@@ -440,26 +560,47 @@ export const VARIANCE_NOTE =
 export const TOTALS_NOT_WORKED_OUT =
   "This run hasn't been worked out yet, so it has no totals to compare.";
 
+/** Each worker with a payslip in the run, and that payslip's saved net. */
 async function payslipWorkers(
   supabase: Client,
   organisationId: string,
   runId: string,
-): Promise<Set<string>> {
-  const ids = new Set<string>();
+): Promise<Map<string, Kobo>> {
+  const ids = new Map<string, Kobo>();
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from("payslips")
-      .select("worker_id")
+      .select("worker_id, net_kobo::text")
       .eq("organisation_id", organisationId)
       .eq("run_id", runId)
       .eq("sign", 1)
       .order("id")
       .range(from, from + PAGE - 1);
     if (error) throw new Error(`Could not read payslips (${error.code})`);
-    for (const r of data ?? []) ids.add(r.worker_id);
-    if ((data ?? []).length < PAGE) break;
+    const rows = (data ?? []) as unknown as { worker_id: string; net_kobo: string | null }[];
+    for (const r of rows) {
+      if (!ids.has(r.worker_id)) ids.set(r.worker_id, toKobo(r.net_kobo ?? "0"));
+    }
+    if (rows.length < PAGE) break;
   }
   return ids;
+}
+
+/** The workers the run's "net changed over 10%" warnings name (the engine's own finding). */
+async function netChangeWorkers(
+  supabase: Client,
+  organisationId: string,
+  runId: string,
+): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("payroll_anomalies")
+    .select("worker_id")
+    .eq("organisation_id", organisationId)
+    .eq("run_id", runId)
+    .eq("code", "net_change")
+    .limit(PAGE);
+  if (error) throw new Error(`Could not read anomalies (${error.code})`);
+  return [...new Set((data ?? []).flatMap((r) => (r.worker_id ? [r.worker_id] : [])))];
 }
 
 async function adjustmentCounts(supabase: Client, organisationId: string, runId: string) {
@@ -517,6 +658,7 @@ export async function loadRunVariance(
   supabase: Client,
   organisationId: string,
   date?: string,
+  { seePay = false }: CheckOptions = {},
 ): Promise<RunVariance> {
   const empty: RunVariance = {
     note: VARIANCE_NOTE,
@@ -552,6 +694,7 @@ export async function loadRunVariance(
     firstPay,
     finalPay,
     netChange,
+    netChangeIds,
   ] = await Promise.all([
     payslipWorkers(supabase, organisationId, run.id),
     payslipWorkers(supabase, organisationId, previous.id),
@@ -562,7 +705,37 @@ export async function loadRunVariance(
     warningCount(supabase, organisationId, run.id, "first_pay"),
     warningCount(supabase, organisationId, run.id, "final_pay"),
     warningCount(supabase, organisationId, run.id, "net_change"),
+    netChangeWorkers(supabase, organisationId, run.id),
   ]);
+  const joinedIds = [...afterIds.keys()].filter((id) => !beforeIds.has(id));
+  const leftIds = [...beforeIds.keys()].filter((id) => !afterIds.has(id));
+  const names = await loadNames(supabase, organisationId, [
+    ...joinedIds,
+    ...leftIds,
+    ...netChangeIds,
+  ]);
+  const people: VariancePeople = {
+    joined: namedList<PersonRef & { netPayKobo?: Kobo }>(joinedIds, names, NAME_LIST_CAP, (id) =>
+      seePay ? { netPayKobo: afterIds.get(id)! } : {},
+    ),
+    left: namedList<PersonRef & { netPayKobo?: Kobo }>(leftIds, names, NAME_LIST_CAP, (id) =>
+      seePay ? { netPayKobo: beforeIds.get(id)! } : {},
+    ),
+    netChangedOver10Percent: namedList<PersonRef & { netBeforeKobo?: Kobo; netAfterKobo?: Kobo }>(
+      netChangeIds,
+      names,
+      NAME_LIST_CAP,
+      (id) => {
+        if (!seePay) return {};
+        const before = beforeIds.get(id);
+        const after = afterIds.get(id);
+        return {
+          ...(before === undefined ? {} : { netBeforeKobo: before }),
+          ...(after === undefined ? {} : { netAfterKobo: after }),
+        };
+      },
+    ),
+  };
   const after = summarisePayInputs(afterInputs);
   const before = summarisePayInputs(beforeInputs);
   const inputs = Object.fromEntries(
@@ -590,7 +763,7 @@ export async function loadRunVariance(
       payDate: previous.payDate,
       status: previous.status,
     },
-    headcount: headcountChange(beforeIds, afterIds),
+    headcount: headcountChange(beforeIds.keys(), afterIds.keys()),
     // Money review M3: an uncalculated run's saved totals are zero, not a 100% drop.
     totals: run.calculatedAt === null ? null : totalsChange(previous.totals, run.totals),
     totalsReason: run.calculatedAt === null ? TOTALS_NOT_WORKED_OUT : null,
@@ -602,5 +775,7 @@ export async function loadRunVariance(
     },
     runWarnings: { firstPay, finalPay, netChangedOver10Percent: netChange },
     ruleSet,
+    people,
+    payShown: seePay,
   };
 }
