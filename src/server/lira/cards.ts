@@ -33,6 +33,7 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
+import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
 import { ONBOARDING_CARDS } from "./onboarding-cards";
 import type { LiraToolContext, ToolOutput } from "./tools";
@@ -524,6 +525,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     },
     revalidate: [{ path: "/app/invoices", type: "layout" }],
   },
+  // Roster, team, leave and timesheet cards (slice L2.7).
+  ...ROSTER_TIMESHEET_CARDS,
   // Slice L2.5 (decisions 1 to 3): CSV onboarding, mapping and bulk people, roster copy and publish.
   ...ONBOARDING_CARDS,
   // Worker invites and payroll prepare and submit (slice L2.6).

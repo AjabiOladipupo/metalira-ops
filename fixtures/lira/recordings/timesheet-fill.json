@@ -1,0 +1,157 @@
+{
+  "timesheet-fill#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Adjust any incomplete timesheets to make the expected shift hours and approve all pending timesheets afterwards.",
+    "toolResults": {},
+    "previews": {
+      "timesheets.fill_and_approve": {
+        "summary": "Fills 2 days to their rostered hours (12 h 25 min added, no overtime), then approves 4 days (2 filled, 2 clean), 20 Nov 2026 to 1 Dec 2026. 2 days left for a person on the Timesheets screen: crew clock-in by a supervisor 1 · no clock-in (no-show) 1.",
+        "changes": [
+          { "label": "Days", "after": "20 Nov 2026 to 1 Dec 2026" },
+          {
+            "label": "Ngozi Eze (EMP-202), 20 Nov 2026, Apapa Warehouse 3",
+            "before": "0 min, no clock-out, pending",
+            "after": "12 h, filled and approved"
+          },
+          {
+            "label": "Yusuf Bello (EMP-204), 20 Nov 2026, Apapa Warehouse 3",
+            "before": "11 h 35 min, late, pending",
+            "after": "12 h, filled and approved"
+          },
+          {
+            "label": "Musa Bello (EMP-200), 20 Nov 2026, Apapa Warehouse 3",
+            "before": "12 h, pending",
+            "after": "12 h, approved (clean)"
+          },
+          {
+            "label": "Halima Sani (EMP-201), 20 Nov 2026, Apapa Warehouse 3",
+            "before": "12 h, pending",
+            "after": "12 h, approved (clean)"
+          },
+          {
+            "label": "Filled hours billed: Coastline Logistics",
+            "after": "2 days billed (2 by the shift): 24 h, 12 h 25 min of it filled"
+          },
+          { "label": "Filled", "after": "2 days, 12 h 25 min added, 24 h in all" },
+          {
+            "label": "Reason on each correction",
+            "after": "Filled to rostered hours via Lira on request of Tunde Okafor"
+          },
+          {
+            "label": "Workers told",
+            "after": "Each filled worker gets the usual hours-corrected message, as from the screen"
+          },
+          { "label": "Approved", "after": "4 days, 48 h" },
+          {
+            "label": "Left for a person",
+            "after": "2 days: crew clock-in by a supervisor 1 · no clock-in (no-show) 1"
+          }
+        ]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "propose__timesheets__fill_and_approve", "input": {} }] },
+      {
+        "text": "The card is ready to check: it fills 2 incomplete days to their rostered hours (no overtime) and approves 4 days, 2 filled and 2 clean. 2 days stay for a person on Timesheets: a crew clock-in and a no-show. Check the days and press Confirm; nothing changes until you do."
+      }
+    ]
+  },
+  "timesheet-fill#2": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Fill and approve last week's timesheets for Apapa Warehouse 3.",
+    "toolResults": {},
+    "previews": {
+      "timesheets.fill_and_approve": {
+        "summary": "Fills 1 day to their rostered hours (12 h added, no overtime), then approves 2 days (1 filled, 1 clean), 23 Nov 2026 to 29 Nov 2026. 3 days left for a person on the Timesheets screen: don't report to you 3.",
+        "changes": [
+          { "label": "Days", "after": "23 Nov 2026 to 29 Nov 2026" },
+          { "label": "Site", "after": "Apapa Warehouse 3" },
+          {
+            "label": "Ngozi Eze (EMP-202), 24 Nov 2026, Apapa Warehouse 3",
+            "before": "0 min, no clock-out, pending",
+            "after": "12 h, filled and approved"
+          },
+          {
+            "label": "Musa Bello (EMP-200), 24 Nov 2026, Apapa Warehouse 3",
+            "before": "12 h, pending",
+            "after": "12 h, approved (clean)"
+          },
+          {
+            "label": "Filled hours billed: Coastline Logistics",
+            "after": "1 day billed (1 by the shift): 12 h, 12 h of it filled"
+          },
+          { "label": "Filled", "after": "1 day, 12 h added, 12 h in all" },
+          {
+            "label": "Reason on each correction",
+            "after": "Filled to rostered hours via Lira on request of Folake Ade"
+          },
+          {
+            "label": "Workers told",
+            "after": "Each filled worker gets the usual hours-corrected message, as from the screen"
+          },
+          { "label": "Approved", "after": "2 days, 24 h" },
+          { "label": "Left for a person", "after": "3 days: don't report to you 3" }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__timesheets__fill_and_approve",
+            "input": { "from": "2026-11-23", "to": "2026-11-29", "site": "Apapa Warehouse 3" }
+          }
+        ]
+      },
+      {
+        "text": "The card is ready to check for Apapa Warehouse 3, 23 to 29 Nov: it fills 1 day and approves 2. 3 days are for people who don't report to you, so they stay on Timesheets. Press Confirm when the days look right."
+      }
+    ]
+  },
+  "timesheet-fill#3": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Fill my team's incomplete days and approve them.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't fill or approve days for a line manager: that card is for owners, HR and operations managers. You can correct and approve your team's days yourself on the Timesheets screen."
+      }
+    ]
+  },
+  "timesheet-fill#4": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Approve every pending timesheet day.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "The Finance role can't correct or approve timesheet days. An owner, HR or an operations manager can, on the Timesheets screen or by asking me."
+      }
+    ]
+  },
+  "timesheet-fill#5": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Fill Bisi's day too, she was on site.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "The fill-and-approve card never fills a day with no clock-in: it is a no-show. I can set Bisi's one day to her rostered hours with a separate card if you give me the reason to record, and say whether to approve it too. Or adjust it on the Timesheets screen."
+      }
+    ]
+  },
+  "timesheet-fill#6": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Fill and approve every timesheet since September.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't put that many days on one card: it covers up to 62 days and 30 rows. Tell me one site, one team or a shorter date range, and I'll make the card for that."
+      }
+    ]
+  }
+}

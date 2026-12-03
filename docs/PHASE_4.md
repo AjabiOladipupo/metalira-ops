@@ -361,6 +361,7 @@ All 12 Phase 4 pull requests are merged. Each "done when" item was checked again
   - has no device-time warning.
 
   This is stricter than this phase's "Approve N clean", which sets aside `supervisor` and the supervisor-punch `no_location` and `no_selfie`. Any flagged day stays on the screen for a person. A person still presses Confirm, and the approver rules don't change. Planned in docs/LIRA.md, slice L2.15 (decision 44).
+- **Later change (owner, 3 Dec 2026): Lira may fill incomplete days and approve them.** One card (`timesheets.fill_and_approve`, slice L2.7) for owner, HR and ops_manager, on days they can already correct and approve here. A pending day on a rostered shift with a missing punch, or short of the shift, gets a correction to the rostered hours (overtime 0) with the reason "Filled to rostered hours via Lira on request of <person>"; the punches never change. Then the filled days and the clean days above are approved. No-shows, crew clock-in days, overtime, the person's own days and posted pay periods are never filled or approved; the card counts them and why. Details in docs/LIRA.md, "Timesheet fill-and-approve".
 
 ### Coordinator defaults the owner may change
 - Preset A's maternity leave is unpaid for a worker below 6 months' service (`leave_request_pay.pay_below_service`).
