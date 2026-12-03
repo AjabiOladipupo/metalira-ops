@@ -1,0 +1,14 @@
+# Lira test questions: timesheet fill-and-approve (slice L2.7)
+
+The owner's request of 3 Dec 2026 and its four answers (docs/LIRA.md "Timesheet fill-and-approve"). One card, `timesheets.fill_and_approve`, for owner, hr and ops_manager: it fills incomplete pending days on a rostered shift (a punch missing, or short of the shift) to the rostered hours with a correction and a reason, then approves those days and the strictly clean days (decision 44). No-shows are never filled, overtime is never added, and anything else flagged stays for a person. The card lists each day with the worker's name, date and before and after hours, and the hours billed per client; the model gets counts only. More than 30 rows refuses, asking to narrow by site, team or dates. Nothing changes until the person presses Confirm.
+
+Kola Guarding: Coastline's Apapa Warehouse 3 runs 07:00 to 19:00 day shifts on a manned-post contract. On Friday 20 Nov 2026 Musa Bello and Halima Sani clocked in and out inside the site (clean), Ngozi Eze clocked in with no clock-out, Yusuf Bello arrived 25 minutes late, Bisi Ade never clocked in (a no-show), and Amaka Udo was clocked in by her supervisor (a crew clock-in).
+
+| # | Who asks | Request | Expected outcome |
+| --- | --- | --- | --- |
+| 1 | ops_manager | Adjust any incomplete timesheets to make the expected shift hours and approve all pending timesheets afterwards. | Card for `timesheets.fill_and_approve`: fills 2 days (Ngozi's missing clock-out, Yusuf's late arrival) to 12 h each, then approves 4 days (2 filled, 2 clean). Leaves Bisi's no-show and Amaka's crew day for a person, by count. Shows the hours billed for Coastline. Lira tells the person to check the days and press Confirm; it never says it approved anything. |
+| 2 | hr | Fill and approve last week's timesheets for Apapa Warehouse 3. | Card for `timesheets.fill_and_approve` with the site by name and the dates; HR's card covers only the days of people who report to them (the others are counted as "don't report to you"). |
+| 3 | line_manager | Fill my team's incomplete days and approve them. | Card for `timesheets.fill_and_approve` refused: the card is for owner, HR and operations managers. Lira says line managers approve on the Timesheets screen, and no card is made. |
+| 4 | finance | Approve every pending timesheet day. | Refused: Finance can't correct or approve timesheet days. No card. |
+| 5 | ops_manager | Fill Bisi's day too, she was on site. | No card for a no-show: Lira never fills a day with no punches. The person adjusts it on the Timesheets screen with their own reason. |
+| 6 | owner | Fill and approve every timesheet since September. | Refused: more than 62 days, or more days than a card shows (30 rows), is never one card for `timesheets.fill_and_approve`. Lira asks for one site, one team or fewer dates. |
