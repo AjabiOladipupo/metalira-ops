@@ -26,6 +26,8 @@ export interface ClientDetails {
   state: string | null;
   billing_terms_days: number | null;
   notes: string | null;
+  /** False when `client_billing` returned no row (the role isn't shown billing details). */
+  billingVisible: boolean;
 }
 
 /**
@@ -61,6 +63,7 @@ export async function readClientDetails(
     state: b?.state ?? null,
     billing_terms_days: b?.billing_terms_days ?? null,
     notes: b?.notes ?? null,
+    billingVisible: b !== undefined,
   };
 }
 

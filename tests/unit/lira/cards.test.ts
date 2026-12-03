@@ -833,6 +833,22 @@ describe("invoice draft cards", () => {
 });
 
 describe("client update cards", () => {
+  it("refuse when the billing details can't be read, so none are written as blanks", async () => {
+    const { store, calls } = fakeStore();
+    const db = {
+      ...fakeDb({ clients: [CLIENT_ROW] }),
+      rpc: async () => ({ data: [], error: null }),
+    };
+    const out = await proposeCard(
+      ctx("owner", db),
+      findCapability("clients.update")!,
+      { clientId: CLIENT_ROW.id, name: "Greenfield Foods Ltd" },
+      store,
+    );
+    expect(out).toEqual({ ok: false, refusal: expect.stringContaining("billing details") });
+    expect(calls).toEqual([]);
+  });
+
   it("Confirm refuses when the client changed after the card was made", async () => {
     const { store, calls } = fakeStore();
     const made = await proposeCard(

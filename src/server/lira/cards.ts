@@ -154,11 +154,14 @@ function clientLink(id: string | null): LiraLink | null {
 const CLIENTS_PAGES = [{ path: "/app/clients", type: "layout" }] as const;
 
 /** Client fields the client form always sends: an update keeps those the model leaves out. */
-async function keepClientFields(ctx: Ctx, raw: Raw): Promise<Raw> {
+async function keepClientFields(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const clientId = typeof raw.clientId === "string" ? raw.clientId : "";
   if (!UUID.test(clientId)) return raw;
   const row = await readClientDetails(ctx, clientId);
   if (!row) return raw;
+  // Without the billing fields, the ones the model left out would be written as blanks.
+  if (!row.billingVisible)
+    return "That client's billing details can't be read here. Make that change on the screen.";
   const current: Raw = {
     name: row.name,
     legalName: row.legal_name ?? "",
