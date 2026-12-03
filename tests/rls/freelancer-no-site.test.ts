@@ -294,6 +294,57 @@ describe("FP.2 a services company's job without a site", () => {
   });
 });
 
+describe("FP.2 a placeholder stays with its own client (security review M1)", () => {
+  let otherClient: string;
+  let otherPlaceholder: string;
+  let draft: string;
+
+  beforeAll(async () => {
+    otherClient = await newClient(owner.orgId, "Oando Retail");
+    await perJobContract(owner, otherClient);
+    otherPlaceholder = (await placeholderOf(owner.orgId, otherClient))!;
+    draft = await perJobContract(owner, clientId);
+  });
+
+  it("refuses linking another client's placeholder to a contract, for every writer (MLCO2)", async () => {
+    expect(otherPlaceholder).toBeDefined();
+    expect(otherPlaceholder).not.toBe(placeholderId);
+    const signedIn = await owner.client
+      .from("contract_sites")
+      .insert({ organisation_id: owner.orgId, contract_id: draft, site_id: otherPlaceholder });
+    expect(signedIn.error?.code).toBe("MLCO2");
+    const secret = await admin
+      .from("contract_sites")
+      .insert({ organisation_id: owner.orgId, contract_id: draft, site_id: otherPlaceholder });
+    expect(secret.error?.code).toBe("MLCO2");
+    await expect(
+      db.query(
+        "insert into public.contract_sites (organisation_id, contract_id, site_id) values ($1, $2, $3)",
+        [owner.orgId, draft, otherPlaceholder],
+      ),
+    ).rejects.toMatchObject({ code: "MLCO2" });
+    const { rows } = await db.query<{ site_id: string }>(
+      "select site_id::text from public.contract_sites where contract_id = $1",
+      [draft],
+    );
+    expect(rows.map((r) => r.site_id)).toEqual([placeholderId]);
+  });
+
+  it("refuses a job on another client's placeholder (MLJB4)", async () => {
+    const job = await recordJob(owner, contractId, otherPlaceholder);
+    expect(job.error?.code).toBe("MLJB4");
+  });
+
+  it("still links the contract's own client's placeholder", async () => {
+    const { rows } = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.contract_sites
+       where contract_id = $1 and site_id = $2 and is_placeholder`,
+      [draft, placeholderId],
+    );
+    expect(rows[0]!.n).toBe(1);
+  });
+});
+
 describe("FP.2 workforce companies are unchanged", () => {
   let wfClient: string;
   let wfContract: string;
