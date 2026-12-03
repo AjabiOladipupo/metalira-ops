@@ -523,11 +523,13 @@ Phase 3.8 records scans but has no expected rounds, so an unscanned checkpoint i
 
 ### Waves (extended)
 
+Updated by the owner's answer 16 (3 Dec 2026): the four product features come before the cards.
+
 | Wave | Slices | Starts after |
 | --- | --- | --- |
 | 5 | L2.10, L2.11, L2.12 | L2.3 merged (L2.11 needs only L2.2) |
-| 6 | L2.13, L2.14, L2.15 | L2.6, L2.7 and L2.8 merged |
-| 7 | L2.16, L2.17, L2.18 (after L2.14), L2.19 | Wave 6 merged; the product slices can start earlier if the owner wants them before the cards |
+| 6 | L2.16, L2.17, L2.18, L2.19 (product features, each with its Lira reads) | wave 5 can still be running; L2.19 after L2.7 (shared bulk-assign card) |
+| 7 | L2.13, L2.14, L2.15 (cards); L2.14 brings the offboarding preset that L2.18 reuses for notice during probation, so L2.18 ships its probation dates first and picks up the notice later | L2.6, L2.7 and L2.8 merged, and wave 6 |
 | 8 | L2.20 | all above |
 
 Rough total: about 42 to 45 working days for one agent, less with parallel worktrees (waves 5 to 7 run three or four slices side by side).
@@ -587,6 +589,29 @@ Rough total: about 42 to 45 working days for one agent, less with parallel workt
 14. **Probation and offboarding presets.** The owner tests the three in each set and drops two. An employment lawyer should confirm the kept preset, especially notice during probation and extensions after the Nwanguma judgment.
 15. **Worker Lira.** English only, or Pidgin as well? Are the cost caps right?
 16. **Order inside the extended plan.** Should the four product features (certificates, incidents, probation, rotations) go before the cards in waves 5 and 6, because they add new screens for customers and not only Lira?
+
+## Owner's answers to the extended plan (3 Dec 2026)
+
+The owner answered the open questions above on 3 Dec 2026. Where an answer differs from the plan's default, the slice follows the answer.
+
+1. **Crew clock-in days (44):** keep them off Lira's clean-day card. Crew days always go to a person on screen.
+2. **"Disputes" in the client health card (13):** both, shown separately: workers' disputed timesheet days at the client's sites, and credit notes for the client.
+3. **Overtime leak (24):** minutes and naira. The naira value comes from the billing engine's tested pricing at the overtime bill rate in force (money review); Lira never works it out itself.
+4. **"Done but not logged" (32):** the L2.10 definition is right: clock-ins on per_job contracts with no recorded job, and per_visit days still pending after 3 days.
+5. **Who may make the service report (31):** owner and ops_manager only.
+6. **Worker names in the service report (31):** first and last name in full. The report is a download for the owner and ops managers; Lira never emails it.
+7. **Accountant pack (41):** includes a per-worker payroll schedule (owner and Finance only, as on the payroll screens; personal numbers stay masked).
+8. **VAT report:** goes into the accountant pack (L2.12).
+9. **Final-pay run (19):** Lira also prepares the final-pay off-cycle run as a second card, like decision 6 for the regular run. Approval, the bank file and release stay with people (`agent: false`), and the two-person rule applies.
+10. **Rate changes (47):** may go down as well as up. Each is a new dated rate-card version; a past version is never edited.
+11. **Certificates (L2.16):** a missing or expired required certificate warns; it never blocks a roster assignment.
+12. **"Share with client" on an incident (L2.17):** ops_manager. (The owner holds every role's rights, as elsewhere in the app.)
+13. **Rotations and pay (L2.19):** the pay cycle stays the 20th to the 19th (Phase 5 decision 3). A rotation is 5 working days and 2 off days in each 7 days, and the off days can move. Monthly pay covers the worked days, the approved off days and approved leave. **Any unapproved day off is deducted from the monthly pay.** This changes Phase 5 decision 8 (no automatic deduction for absence) for rotation workers. The plan proposes the same deduction base as unpaid leave (Phase 5 open question 4): monthly gross × unapproved days ÷ rostered working days in the cycle. HR sees each deduction in the run with its days before submitting. **Owner to confirm the base; confirm with an adviser.**
+14. **Presets:** the owner chose **offboarding preset A ("Labour Act minimum notice")** and **probation preset A (3 months, no extension)**. Presets B and C are dropped. An employment lawyer confirms preset A before it ships to customers. Two gaps to confirm with the owner when L2.14 starts:
+    - Preset A covers "workers" as the Labour Act defines them. Managerial and professional staff follow their contracts, so the notice days stay editable by HR with a reason.
+    - End-of-season leavers now follow preset A's notice unless HR changes it with a reason.
+15. **Worker Lira:** English only. The proposed per-worker and per-company caps apply.
+16. **Order:** the four product features (certificates, incidents, probation, rotations) are built before the cards (L2.13–L2.15). The waves below are updated.
 
 ## Safety rules
 

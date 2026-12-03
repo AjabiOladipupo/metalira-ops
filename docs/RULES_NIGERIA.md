@@ -369,6 +369,8 @@ Sources (web search 20 and 21 Nov 2026):
 
 ## Leavers and offboarding presets (Lira 19, slice L2.14; proposed 3 Dec 2026)
 
+**Owner decision (3 Dec 2026): keep preset A ("Labour Act minimum notice"); presets B and C are dropped.** Notice days stay editable by HR with a reason, which covers staff outside the Act and end-of-season leavers. Confirm preset A with an employment lawyer before it ships. B and C are kept below as the research record.
+
 **Confirm with an adviser.** Owner rule (3 Dec 2026): build the three best-fit options as editable presets; the owner tests them and drops two. These are starting values, not legal advice, and every preset card in the app says so. Nothing here changes the final-pay items above ("Leavers' final pay"), which the tax adviser confirmed (answer 19). The presets only pre-fill the **notice days** that HR can still change with a reason, and they set what the offboarding card checks.
 
 **How these sources were read (3 Dec 2026).** The session's network blocked every legal site (jurist.ng, PLAC's lawsofnigeria.placng.org, mondaq.com, wageindicator.org), so **no statute text and no article was opened**. Every figure below comes from web-search result summaries of the sources named, and is marked that way. Read the Labour Act text (Cap L1 LFN 2004) before any of this ships.
@@ -413,6 +415,8 @@ For contracts that end on an agreed date (seasonal cleaners, project crews, temp
 - **Rule 6 and rule 9 apply.** Final pay goes in the bank file the company uploads.
 
 ## Probation presets (slice L2.18; proposed 3 Dec 2026)
+
+**Owner decision (3 Dec 2026): keep preset A (3 months, no extension); presets B and C are dropped.** Confirm with an employment lawyer before it ships. B and C are kept below as the research record.
 
 **Confirm with an adviser.** Same owner rule: three options, the owner drops two. The same source caveat applies (search summaries only, no page opened, 3 Dec 2026).
 
