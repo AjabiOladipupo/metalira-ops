@@ -103,6 +103,19 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   compared by decrypting in `src/server/` from rows read under the member's own RLS (no secret key, no new
   column). The minimum-wage check compares monthly workers' full monthly pay only (product reading 16 in
   `docs/RULES_NIGERIA.md`, pending the employment lawyer); daily and hourly workers are not compared.
+- **Timesheet fill-and-approve (owner, 3 Dec 2026)**, in full in `docs/LIRA.md` "Timesheet fill-and-approve":
+  - Incomplete days: pending days on a rostered shift with a punch missing, or short of the shift, are
+    filled to the rostered hours. No-shows are never filled. Each fill is a correction with the reason
+    "Filled to rostered hours via Lira on request of <person>"; punches stay as they are; no overtime added.
+  - Approved afterwards: the filled days plus decision 44's clean days; crew clock-in days never count. Any
+    other flag stays pending and the card counts the days left and why.
+  - Billing: the card shows per client the filled hours that will be billed (existing billing rules), plus
+    totals of filled days and hours.
+  - Who: owner, HR and ops_manager, only on days they can already correct and approve on screen (ops_manager
+    can, company-wide; HR only their reportees). Line managers keep approving on screen. Never one's own days.
+- L2.7 built 3 Dec 2026 on `slice/lira-2-7-roster-timesheets` (PR open, waiting for the reviews): the
+  fill-and-approve card, decisions 29 and 35 as one-row cards, and a `team.shifts` read. Decision 28 (untickable
+  rows) and 36 (needs a named exception to the registry test's "decide" rule) wait for the owner.
 
 ## Freelancer pack (services companies)
 
@@ -148,6 +161,7 @@ merge `origin/main`, then carry on from the notes below.
 | FP.3: solo bank-account change | `slice/fp-3-solo-bank` (PR #120) | ~95% | Built and tested: H1–H3, the mediums, the 24-hour reminder, rule 10 applied, the new-member 7-day hold, and the second-pass money and security review fixes (3 Dec), and the re-review fixes (approver counted from `memberships.approver_since`; a held change's email counts only with 24 hours of the hold left). Left: CI green. **Owner, before production:** turn on "Secure password change" and "Require current password" in the production Supabase Auth dashboard (Authentication settings) and keeps Resend click tracking off for the sending domain. `post_invoice` here keeps FP.3's lock, clock and replaced-account lines; any later redefinition must keep them. |
 | L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | merged | Merged (PR #118). |
 | L2.3: Lira composite reads (decisions 7–10, 20, 22, 27, and 40's month filter) | `slice/lira-2-3-reads` (PR #125) | merged | Merged 3 Dec (no migration). Owner confirmed (3 Dec): "not VAT registered" counts as ready; "contracts not charging VAT" is a check, not a blocker; call list ordered by overdue amount, then days late, paused clients last. |
+| L2.7: Lira roster and timesheet cards (decisions 29, 35 and the timesheet fill-and-approve card) | `slice/lira-2-7-roster-timesheets` | PR open | Built and tested (migration `20261204140000_lira_roster_timesheets.sql`). Left: CI green, money and security reviews. Questions for the owner: decision 28's untickable rows; a named registry-test exception for 36; whether "Workers told" (the screen's usual hours-corrected email) is fine for Lira's fills; "team" read as a department. Don't merge on the pilot payroll approval or release day (touches timesheets). |
 | L2.2: Lira confirmation cards | `slice/lira-2-2-cards` | merged | Merged (PR #119); migrations pushed to production 3 Dec. Follow-ups (low): look-alike clients with the same state, refresh card terms/WHT rows. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
