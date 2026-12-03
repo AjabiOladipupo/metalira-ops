@@ -13,6 +13,7 @@
  * refresh it".
  */
 
+import { formatDate, lagosToday } from "@/lib/dates";
 import { canonicalJson } from "@/lib/payroll/run";
 import { applyBps, type Kobo } from "@/lib/money";
 import { DEFAULT_WHT_BPS, type ServiceType } from "@/lib/rate-cards";
@@ -73,6 +74,17 @@ export interface PostingFacts {
   /** That account, masked, for owner, admin and finance; null otherwise or when none. */
   bankName: string | null;
   bankLast4: string | null;
+  /**
+   * FP.3 (money review L2): the id of the account the invoice would print, so it is part of the
+   * draft's hash and a draft can't post a different account than it showed. Left out only by
+   * callers that don't read it (fixtures); the server always sets it (null: none).
+   */
+  bankAccountId?: string | null;
+  /**
+   * FP.3 (money review M3): when another account has replaced the issue day's account since,
+   * when that one took effect (ISO). Posting is refused (MLINO); the issue date must move.
+   */
+  bankReplacedOn?: string | null;
   /** The latest posted invoice's issue date; null before the first. */
   latestIssueDate: string | null;
   /** The number the next posting gets. */
@@ -96,6 +108,7 @@ export type DraftWarningCode =
   | "no_billing_contact"
   | "ops_contact_only"
   | "no_bank_account"
+  | "bank_account_replaced"
   | "held_out";
 
 export interface DraftWarning {
@@ -257,6 +270,11 @@ export function draftCanonicalInputs(
       reason: m.reason,
       disbursement: m.disbursement,
     })),
+    // FP.3 (money review L2): the account the invoice prints. Only when read, so fixtures that
+    // don't carry it keep their hashes.
+    ...(inputs.posting.bankAccountId !== undefined
+      ? { bank: { accountId: inputs.posting.bankAccountId } }
+      : {}),
   };
 }
 
@@ -383,6 +401,13 @@ export function computeDraft(
       blocksPosting: true,
       message:
         "Your company has no bank account in force on the issue date. Add it in Settings before posting.",
+    });
+  } else if (p.bankReplacedOn) {
+    const on = formatDate(lagosToday(new Date(p.bankReplacedOn)));
+    warnings.push({
+      code: "bank_account_replaced",
+      blocksPosting: true,
+      message: `Your company bank account changed on ${on}, after this issue date. Use today's date, or ${on} or later, so the invoice shows the account in use.`,
     });
   }
   const heldCount = heldOut.reduce((s, g) => s + g.workUnitIds.length, 0);

@@ -58,3 +58,18 @@ export const withdrawCompanyBankSchema = z.object({
 export const revealCompanyBankSchema = z.object({
   accountId: z.uuid(),
 });
+
+/**
+ * FP.3: the requester confirms their own request alone (owner, only approver). The password is
+ * checked before this, by signing in again; it is never part of the mutation's input.
+ * `unpaidAcknowledged` is the tick for the unpaid-invoices warning (a warning, never a block).
+ */
+export const confirmSoloCompanyBankSchema = z.object({
+  accountId: z.uuid("Choose a request"),
+  unpaidAcknowledged: z.preprocess((value) => value === "on" || value === true, z.boolean()),
+});
+
+/** The cancel link's token: `<uuid>.<43 base64url characters>`. */
+export const soloCancelTokenSchema = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/);

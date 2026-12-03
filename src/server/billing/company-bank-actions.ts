@@ -10,7 +10,7 @@ import { canRequestCompanyBank, canRevealCompanyBank } from "@/lib/company-bank"
 import { formatDateTime } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
-import { MutationError } from "@/server/identity/mutate";
+import { MutationError, runMutation } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
 import { PiiAccessError, PiiRecordNotFoundError, revealPii } from "@/server/people/pii-access";
@@ -26,6 +26,11 @@ import {
 import { decideCompanyBank, requestCompanyBank, withdrawCompanyBank } from "./company-bank";
 import { sendCompanyBankNotices } from "./company-bank-notices";
 import { lookupBankAccountSchema } from "./schemas";
+import {
+  REAUTH_WINDOW_MINUTES,
+  confirmSoloCompanyBankSpec,
+  soloReauthAllowed,
+} from "./solo-bank-change";
 
 /**
  * Server Actions for the company bank account (slice 2.3). Each runs through `mutate()`, which
@@ -165,7 +170,11 @@ export async function decideCompanyBankAction(
   refresh();
   const message =
     decided.status === "approved" && decided.appliesAfter
-      ? `Approved. Invoices show the account ending ${decided.last4} from ${formatDateTime(decided.appliesAfter)}.`
+      ? `Approved. Invoices show the account ending ${decided.last4} from ${formatDateTime(decided.appliesAfter)}.${
+          decided.newMemberHold
+            ? " Someone new is involved, so it waits 7 days and every owner is emailed a link to cancel it."
+            : ""
+        }`
       : (DECIDED[decided.status] ?? "Saved");
   return { ok: true, status: 200, message };
 }
@@ -218,4 +227,81 @@ export async function revealCompanyBankAccount(input: unknown): Promise<CompanyB
     console.error("billing.reveal_failed:", error instanceof Error ? error.name : "unknown");
     return { ok: false, message: "This can't be shown right now. Try again in a minute." };
   }
+}
+
+const WRONG_PASSWORD = "That password isn't right.";
+
+/**
+ * FP.3: the owner, as the company's only approver, confirms their own request alone. They sign
+ * in again with their password first (a fresh session, which the database requires: started in
+ * the last 5 minutes), and the confirm runs with that same client. The database decides whether
+ * the solo path is open and sets the 7-day hold; the cancel-link email goes after the response.
+ * The password is never logged or echoed.
+ */
+export async function confirmSoloCompanyBankAction(
+  _prev: CompanyFormState,
+  formData: FormData,
+): Promise<CompanyFormState> {
+  const { password = "", ...fields } = formFields(formData);
+  const session = await getSession();
+  if (!session) redirect(SIGN_IN_PATH);
+  if (!session.active || session.active.role !== "owner") {
+    return { ok: false, status: 403, formError: "Only an owner can confirm a change alone." };
+  }
+  if (!password) {
+    return {
+      ok: false,
+      status: 400,
+      formError: "Enter your password to confirm it's you.",
+      fieldErrors: { password: "Enter your password" },
+    };
+  }
+  // Counted before the password goes anywhere, so guessing it here is slow (5 in 15 minutes).
+  if (!(await soloReauthAllowed(session.user.id))) {
+    return {
+      ok: false,
+      status: 400,
+      formError: `Too many tries. Wait ${REAUTH_WINDOW_MINUTES} minutes, then enter your password again.`,
+    };
+  }
+  let confirmed;
+  try {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: session.user.email,
+      password,
+    });
+    if (error || data.user?.id !== session.user.id) {
+      if (data.user && data.user.id !== session.user.id) {
+        await supabase.auth.signOut({ scope: "local" });
+      }
+      return {
+        ok: false,
+        status: 400,
+        formError: WRONG_PASSWORD,
+        fieldErrors: { password: WRONG_PASSWORD },
+      };
+    }
+    confirmed = await runMutation(
+      {
+        supabase,
+        userId: session.user.id,
+        organisationId: session.active.organisationId,
+        role: session.active.role,
+      },
+      confirmSoloCompanyBankSpec,
+      fields,
+    );
+  } catch (error) {
+    return refusal(error, "Only an owner can confirm a change alone.");
+  }
+  after(() => sendCompanyBankNotices(confirmed.organisationId));
+  refresh();
+  return {
+    ok: true,
+    status: 200,
+    message: confirmed.appliesAfter
+      ? `Confirmed. Invoices show the account ending ${confirmed.last4} from ${formatDateTime(confirmed.appliesAfter)}. We emailed you a link to cancel it.`
+      : "Confirmed.",
+  };
 }

@@ -179,6 +179,8 @@ export interface DecidedCompanyBank {
   status: CompanyBankStatus;
   appliesAfter: string | null;
   last4: string;
+  /** Approved with a new member involved: 7-day hold and cancel link (owner decision, 3 Dec 2026). */
+  newMemberHold?: boolean;
 }
 
 /** Decrypts a stored number, or null when it can't be read. */
@@ -277,12 +279,24 @@ export const decideCompanyBankSpec: MutationSpec<
     if (error) fromDbError(error, "decision");
     const row = rows?.[0];
     if (!row) throw new MutationError("invalid", NOT_FOUND_OR_DECIDED);
+    let newMemberHold = false;
+    if (row.status === "approved") {
+      // Which hold the database chose (a new member: 7 days), for the message only.
+      const { data: held } = await supabase
+        .from("organisation_bank_accounts")
+        .select("new_approver_hold")
+        .eq("organisation_id", organisationId)
+        .eq("id", row.id)
+        .maybeSingle();
+      newMemberHold = held?.new_approver_hold === true;
+    }
     return {
       id: row.id,
       organisationId,
       status: row.status,
       appliesAfter: row.applies_after,
       last4: row.bank_account_last4,
+      newMemberHold,
     };
   },
 };
@@ -357,6 +371,18 @@ export interface CompanyBankView {
   /** The bank's account name check, recomputed from the stored name (slice 2.3b). */
   nameCheck: NameCheckView;
   singleApprover: boolean;
+  /** Confirmed alone by the company's only approver (FP.3): 7-day hold, no second person. */
+  soloChange: boolean;
+  /**
+   * Approved when the approver had become an owner or finance user, or the requester had joined, less than 7 days before (owner
+   * decision, 3 Dec 2026): 7-day hold and a cancel link to every owner.
+   */
+  newMemberHold: boolean;
+  /**
+   * A held change (solo or new member) whose email with the cancel link went. Until it has, the
+   * change is not in force (security review M2), and after the hold it can only be stopped.
+   */
+  noticeSent: boolean;
   requestedBy: string;
   requestedByName: string;
   decidedByName: string | null;
@@ -381,7 +407,7 @@ export interface CompanyBankDetail {
 }
 
 const COLUMNS =
-  "id, status, bank_name, account_name, bank_account_last4, reason, name_check, name_check_reason, name_check_source, name_check_expected, single_approver, requested_by, approved_by, rejected_by, cancelled_by, decision_note, created_at, decided_at, applies_after, activated_at, retired_at, cancelled_at";
+  "id, status, bank_name, account_name, bank_account_last4, reason, name_check, name_check_reason, name_check_source, name_check_expected, single_approver, solo_change, new_approver_hold, approved_notified_at, requested_by, approved_by, rejected_by, cancelled_by, decision_note, created_at, decided_at, applies_after, activated_at, retired_at, cancelled_at";
 
 const FORMER_USER = "A former user";
 
@@ -442,6 +468,9 @@ export async function loadCompanyBank(
     reason: r.reason,
     nameCheck: nameCheckView(r, companyNames),
     singleApprover: r.single_approver,
+    soloChange: r.solo_change,
+    newMemberHold: r.new_approver_hold,
+    noticeSent: r.approved_notified_at !== null,
     requestedBy: r.requested_by,
     requestedByName: nameOf(r.requested_by) ?? FORMER_USER,
     decidedByName: nameOf(r.approved_by ?? r.rejected_by ?? r.cancelled_by),
@@ -454,12 +483,14 @@ export async function loadCompanyBank(
     cancelledAt: r.cancelled_at,
   }));
 
-  // In force: the latest account whose hold has ended, whether or not the apply has run.
+  // In force: the latest account whose hold has ended, whether or not the apply has run. A held
+  // change whose email never went is not (as private.org_bank_account_in_force).
   const at = now.getTime();
   const inForce = history
     .filter(
       (r) =>
         (r.status === "approved" || r.status === "active" || r.status === "retired") &&
+        !heldWithoutNotice(r) &&
         r.appliesAfter !== null &&
         Date.parse(r.appliesAfter) <= at,
     )
@@ -468,6 +499,7 @@ export async function loadCompanyBank(
     history.find(
       (r) =>
         r.status === "pending" ||
+        heldWithoutNotice(r) ||
         (r.status === "approved" && r.appliesAfter !== null && Date.parse(r.appliesAfter) > at),
     ) ?? null;
 
@@ -483,6 +515,13 @@ export async function loadCompanyBank(
         r.status === "retired",
     ),
   };
+}
+
+/** A held change (solo or new member) still approved whose email with the cancel link hasn't gone. */
+export function heldWithoutNotice(
+  r: Pick<CompanyBankView, "status" | "soloChange" | "newMemberHold" | "noticeSent">,
+): boolean {
+  return r.status === "approved" && (r.soloChange || r.newMemberHold) && !r.noticeSent;
 }
 
 /** What the preview needs, from the detail and the company's setup state. */

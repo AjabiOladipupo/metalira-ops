@@ -102,8 +102,24 @@ export async function loadDraftInputs(
     ...(args.invoiceId ? { p_invoice_id: args.invoiceId } : {}),
   });
   if (error) throw new DraftReadError(error.code, error.message);
-  return parseDraftInputs(data);
+  const inputs = parseDraftInputs(data);
+  // FP.3 (money review L2, M3): the account the invoice would print goes in the hash, and a
+  // replaced issue-day account is warned about (post_invoice refuses it, MLINO).
+  const { data: bank, error: bankError } = await supabase.rpc("invoice_issue_bank", {
+    p_organisation_id: organisationId,
+    p_issue_date: args.issueDate,
+  });
+  if (bankError) throw new DraftReadError(bankError.code, bankError.message);
+  const row = issueBankSchema.parse(bank?.[0] ?? { account_id: null, replaced_on: null });
+  inputs.posting.bankAccountId = row.account_id;
+  inputs.posting.bankReplacedOn = row.replaced_on;
+  return inputs;
 }
+
+const issueBankSchema = z.object({
+  account_id: z.uuid().nullable(),
+  replaced_on: z.string().min(1).max(40).nullable(),
+});
 
 /** SHA-256 of the canonical inputs, as lowercase hex. */
 export function draftSha256(draft: Pick<ComputedDraft, "canonical">): string {
