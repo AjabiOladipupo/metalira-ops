@@ -33,7 +33,15 @@ Keep it up to date: when the owner decides something durable, add it here in the
   locally; agents run short targeted DB checks and leave the full rls/e2e suites to CI. A shared lock folder
   `../metalira-ops-wt/.supabase-lock` guards the local Supabase stack when several agents share a machine.
 - **Migrations:** Phase 6 migrations are numbered `20261127*` but landed after `20261201*` ones, so a
-  production push needs `supabase db push --include-all` (the owner runs production pushes, never Claude).
+  CLI push needs `supabase db push --include-all`.
+- **Production migrations (owner, 3 Dec 2026): Claude applies them**, so the owner no longer runs the push.
+  Only a migration merged into `main` with CI green, straight after its PR merges, in version order. First
+  check the production list (Supabase MCP `list_migrations`) and apply only files missing from it. Apply each
+  file in one `execute_sql` call wrapped in `begin; ... commit;` that also inserts its row into
+  `supabase_migrations.schema_migrations` (version and name from the file name, statements = the file), so
+  the history matches the CLI's. Never use `apply_migration` (it stamps its own version). Check the result
+  with `list_migrations` and tell the owner. Still never `supabase db push --linked`. Hold any payroll
+  migration on the day pilot payroll is approved or released.
 
 ## Product decisions (standing)
 
