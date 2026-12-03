@@ -665,7 +665,9 @@ function JobsTab({
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="font-medium break-words">{job.description}</span>
                   <span className="text-sm text-fg-muted">
-                    {formatDate(job.workDate)} · {siteName.get(job.siteId) ?? "Site"} ·{" "}
+                    {/* A job on the hidden "No fixed site" (FP.2) has no visible site: none shown. */}
+                    {formatDate(job.workDate)} ·{" "}
+                    {siteName.has(job.siteId) ? `${siteName.get(job.siteId)} · ` : ""}
                     {job.quantity} ×{" "}
                     {formatRateKey({ role: job.role, band: job.band, unit: "job" })}
                   </span>

@@ -11,7 +11,7 @@ import { whtVarianceText } from "@/lib/billing/settlement";
 import { formatVatRate, vatWording, type InvoiceVatTreatment } from "@/lib/billing/vat";
 import { addDays, formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
-import { SERVICE_TYPE_LABELS, SERVICE_TYPES } from "@/lib/rate-cards";
+import { SERVICE_TYPE_LABELS, serviceTypesFor } from "@/lib/rate-cards";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { RECEIPT_EDITORS, RECEIPT_READERS } from "@/server/business/collections/receipts";
 import {
@@ -203,7 +203,7 @@ async function InvoicePage({
     isDraft
       ? supabase
           .from("organisations")
-          .select("name, legal_name, trading_name, rc_number, tin, address")
+          .select("name, legal_name, trading_name, rc_number, tin, address, business_type")
           .eq("id", organisationId)
           .maybeSingle()
       : Promise.resolve({ data: null }),
@@ -229,6 +229,7 @@ async function InvoicePage({
     rc_number: string | null;
     tin: string | null;
     address: string | null;
+    business_type: string | null;
   } | null;
   const b = (
     billing.data as
@@ -610,7 +611,9 @@ async function InvoicePage({
                   <AddLineForm
                     invoiceId={invoice.id}
                     expectedSha={invoice.inputsSha256}
-                    serviceTypes={SERVICE_TYPES.map((t) => ({
+                    serviceTypes={serviceTypesFor(
+                      o?.business_type === "services" ? "services" : "workforce",
+                    ).map((t) => ({
                       value: t,
                       label: SERVICE_TYPE_LABELS[t],
                     }))}
