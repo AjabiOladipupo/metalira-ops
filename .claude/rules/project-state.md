@@ -105,9 +105,8 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   - Worker Lira is English only, with the proposed caps.
   - The four product features come before the cards.
 - L2.4 (payroll checks: readiness, minimum wage, integrity, variance) merged 3 Dec 2026 (PR #124).
-  Three questions are on defaults pending the owner's answer (docs/LIRA.md "What L2.4 built"): keep the
-  minimum-wage check with its caveat, no audit row for these reads, small counts accepted for payroll
-  roles. Shared bank accounts are
+  Owner confirmed (3 Dec 2026): keep the minimum-wage check with its caveat, no audit row for these
+  reads, small counts accepted for payroll roles. Shared bank accounts are
   compared by decrypting in `src/server/` from rows read under the member's own RLS (no secret key, no new
   column). The minimum-wage check compares monthly workers' full monthly pay only (product reading 16 in
   `docs/RULES_NIGERIA.md`, pending the employment lawyer); daily and hourly workers are not compared.
