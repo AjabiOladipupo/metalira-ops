@@ -10,9 +10,10 @@ import {
   type WhtNoteState,
 } from "@/lib/billing/credit-notes";
 import { toKobo, type Kobo } from "@/lib/money";
+import { compareKeys, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
-import { loadInvoiceBalances, type InvoiceBalance } from "./payments-data";
+import { loadClientNames, loadInvoiceBalances, type InvoiceBalance } from "./payments-data";
 
 /**
  * Reads for credit notes, client credit refunds and the WHT credit-note tracker (slice 6.7),
@@ -489,57 +490,91 @@ export async function loadWhtTracker(
   today: string,
   options: { clientId?: string } = {},
 ): Promise<WhtTracker> {
-  let allocQuery = supabase
-    .from("payment_allocations")
-    .select(
-      "id, client_id, invoice_id, payment_id, entry, reverses_id, amount_kobo::text, wht_kobo::text, vat_withheld_kobo::text, created_at",
-    )
-    .eq("organisation_id", organisationId)
-    .neq("wht_kobo", 0);
-  if (options.clientId) allocQuery = allocQuery.eq("client_id", options.clientId);
-  let notesQuery = supabase
-    .from("wht_credit_notes")
-    .select("id, client_id, reference, issued_on, amount_kobo::text, scan_path, created_at")
-    .eq("organisation_id", organisationId);
-  if (options.clientId) notesQuery = notesQuery.eq("client_id", options.clientId);
-  const [allocs, notes, clients] = await Promise.all([
-    allocQuery.order("created_at").limit(5000),
-    notesQuery.order("issued_on", { ascending: false }).limit(1000),
-    supabase.from("clients").select("id, name").eq("organisation_id", organisationId).limit(5000),
+  // Every row of each read (slice 6.10, money review M2): the API returns at most 1,000 rows a
+  // request, and a tracker from the first 1,000 would understate what is awaited.
+  const [allocs, notes, nameOf] = await Promise.all([
+    readAllPages(
+      (after, limit) => {
+        let query = supabase
+          .from("payment_allocations")
+          .select(
+            "id, client_id, invoice_id, payment_id, entry, reverses_id, amount_kobo::text, wht_kobo::text, vat_withheld_kobo::text, created_at",
+          )
+          .eq("organisation_id", organisationId)
+          .neq("wht_kobo", 0);
+        if (options.clientId) query = query.eq("client_id", options.clientId);
+        if (after) query = query.gt("id", after);
+        return query.order("id").limit(limit);
+      },
+      (r) => r.id,
+    ),
+    readAllPages(
+      (after, limit) => {
+        let query = supabase
+          .from("wht_credit_notes")
+          .select("id, client_id, reference, issued_on, amount_kobo::text, scan_path, created_at")
+          .eq("organisation_id", organisationId);
+        if (options.clientId) query = query.eq("client_id", options.clientId);
+        if (after) query = query.gt("id", after);
+        return query.order("id").limit(limit);
+      },
+      (n) => n.id,
+    ),
+    loadClientNames(supabase, organisationId),
   ]);
   if (allocs.error) throw new CreditReadError("allocations", allocs.error.code);
   if (notes.error) throw new CreditReadError("WHT credit notes", notes.error.code);
-  if (clients.error) throw new CreditReadError("clients", clients.error.code);
-  const nameOf = new Map((clients.data ?? []).map((c) => [c.id, c.name]));
 
-  const parsed = (allocs.data ?? []).map((raw) => trackerAllocationRow.parse(raw));
+  const parsed = allocs.data.map((raw) => trackerAllocationRow.parse(raw));
   const reversed = new Set(parsed.flatMap((r) => (r.reverses_id ? [r.reverses_id] : [])));
   const standing = parsed.filter((a) => a.entry === "allocation" && !reversed.has(a.id));
-  const noteRows = (notes.data ?? []).map((raw) => whtNoteRow.parse(raw));
-  const noteIds = noteRows.map((n) => n.id);
+  // Newest issue date first, as the tracker lists them.
+  const noteRows = notes.data
+    .map((raw) => whtNoteRow.parse(raw))
+    .sort((x, y) => compareKeys(y.issued_on, x.issued_on) || compareKeys(y.id, x.id));
+  const noteIds = new Set(noteRows.map((n) => n.id));
+  const paymentIds = [...new Set(standing.flatMap((a) => (a.payment_id ? [a.payment_id] : [])))];
 
   const [items, voids, payments, balances] = await Promise.all([
-    noteIds.length
-      ? supabase
-          .from("wht_credit_note_items")
-          .select("wht_credit_note_id, allocation_id, wht_kobo::text")
-          .eq("organisation_id", organisationId)
-          .in("wht_credit_note_id", noteIds)
+    noteIds.size
+      ? readAllPages(
+          (after, limit) => {
+            let query = supabase
+              .from("wht_credit_note_items")
+              .select("id, wht_credit_note_id, allocation_id, wht_kobo::text")
+              .eq("organisation_id", organisationId);
+            if (after) query = query.gt("id", after);
+            return query.order("id").limit(limit);
+          },
+          (r) => r.id,
+        )
       : Promise.resolve({ data: [], error: null }),
-    noteIds.length
-      ? supabase
-          .from("wht_credit_note_voids")
-          .select("wht_credit_note_id, reason")
-          .eq("organisation_id", organisationId)
-          .in("wht_credit_note_id", noteIds)
+    noteIds.size
+      ? readAllPages(
+          (after, limit) => {
+            let query = supabase
+              .from("wht_credit_note_voids")
+              .select("id, wht_credit_note_id, reason")
+              .eq("organisation_id", organisationId);
+            if (after) query = query.gt("id", after);
+            return query.order("id").limit(limit);
+          },
+          (r) => r.id,
+        )
       : Promise.resolve({ data: [], error: null }),
-    standing.some((a) => a.payment_id)
-      ? supabase
+    // In chunks of 100 ids (one row each), so the query string stays short.
+    Promise.all(
+      Array.from({ length: Math.ceil(paymentIds.length / 100) }, (_, i) =>
+        supabase
           .from("payments")
           .select("id, value_date")
           .eq("organisation_id", organisationId)
-          .in("id", [...new Set(standing.flatMap((a) => (a.payment_id ? [a.payment_id] : [])))])
-      : Promise.resolve({ data: [], error: null }),
+          .in("id", paymentIds.slice(i * 100, i * 100 + 100)),
+      ),
+    ).then((parts) => ({
+      data: parts.flatMap((p) => p.data ?? []),
+      error: parts.find((p) => p.error)?.error ?? null,
+    })),
     loadInvoiceBalances(supabase, organisationId, {
       today,
       invoiceIds: [...new Set(standing.map((a) => a.invoice_id))],
@@ -548,12 +583,17 @@ export async function loadWhtTracker(
   if (items.error) throw new CreditReadError("WHT credit note items", items.error.code);
   if (voids.error) throw new CreditReadError("WHT credit note voids", voids.error.code);
   if (payments.error) throw new CreditReadError("payments", payments.error.code);
-  const voidOf = new Map((voids.data ?? []).map((v) => [v.wht_credit_note_id, v.reason]));
+  const itemRows = items.data.filter((it) => noteIds.has(it.wht_credit_note_id));
+  const voidOf = new Map(
+    voids.data
+      .filter((v) => noteIds.has(v.wht_credit_note_id))
+      .map((v) => [v.wht_credit_note_id, v.reason]),
+  );
   const noteById = new Map(noteRows.map((n) => [n.id, n]));
   const coverOf = new Map<string, string>();
   const coveredKobo = new Map<string, Kobo>();
   const countOf = new Map<string, number>();
-  for (const it of items.data ?? []) {
+  for (const it of itemRows) {
     countOf.set(it.wht_credit_note_id, (countOf.get(it.wht_credit_note_id) ?? 0) + 1);
     coveredKobo.set(
       it.wht_credit_note_id,
@@ -561,7 +601,7 @@ export async function loadWhtTracker(
     );
     if (!voidOf.has(it.wht_credit_note_id)) coverOf.set(it.allocation_id, it.wht_credit_note_id);
   }
-  const valueDateOf = new Map((payments.data ?? []).map((p) => [p.id, p.value_date]));
+  const valueDateOf = new Map(payments.data.map((p) => [p.id, p.value_date]));
   const balanceOf = new Map(balances.map((b) => [b.invoiceId, b]));
 
   const rows: WhtTrackerRow[] = standing.map((a) => {
@@ -649,25 +689,38 @@ export async function loadCreditNotesSummary(
 ) {
   const month = today.slice(0, 7);
   const [notes, credit, tracker] = await Promise.all([
-    supabase
-      .from("credit_notes")
-      .select("total_kobo::text, issue_date")
-      .eq("organisation_id", organisationId)
-      .gte("issue_date", `${month}-01`)
-      .limit(5000),
-    supabase
-      .from("client_credit_entries")
-      .select("amount_kobo::text")
-      .eq("organisation_id", organisationId)
-      .limit(20000),
+    // Every row of each (slice 6.10, money review M2).
+    readAllPages(
+      (after, limit) => {
+        let query = supabase
+          .from("credit_notes")
+          .select("id, total_kobo::text, issue_date")
+          .eq("organisation_id", organisationId)
+          .gte("issue_date", `${month}-01`);
+        if (after) query = query.gt("id", after);
+        return query.order("id").limit(limit);
+      },
+      (n) => n.id,
+    ),
+    readAllPages(
+      (after, limit) => {
+        let query = supabase
+          .from("client_credit_entries")
+          .select("id, amount_kobo::text")
+          .eq("organisation_id", organisationId);
+        if (after) query = query.gt("id", after);
+        return query.order("id").limit(limit);
+      },
+      (c) => c.id,
+    ),
     loadWhtTracker(supabase, organisationId, today),
   ]);
   if (notes.error) throw new CreditReadError("credit notes", notes.error.code);
   if (credit.error) throw new CreditReadError("client credit", credit.error.code);
-  const credited = (notes.data ?? []).reduce((s, n) => s - toKobo(n.total_kobo), 0n);
-  const held = (credit.data ?? []).reduce((s, c) => s + toKobo(c.amount_kobo), 0n);
+  const credited = notes.data.reduce((s, n) => s - toKobo(n.total_kobo), 0n);
+  const held = credit.data.reduce((s, c) => s + toKobo(c.amount_kobo), 0n);
   return {
-    creditNotesThisMonth: (notes.data ?? []).length,
+    creditNotesThisMonth: notes.data.length,
     creditedThisMonthKobo: credited.toString(),
     clientCreditHeldKobo: held.toString(),
     whtDeductedKobo: tracker.totals.deductedKobo.toString(),

@@ -207,6 +207,12 @@ function PreviewCard({ preview }: { preview: StatementPreview }) {
           <Stat label="Closing balance" value={preview.closingBalance} />
         ) : null}
       </dl>
+      {preview.charges.count > 0 ? (
+        <p className="m-0 text-xs text-fg-muted" data-testid="preview-charges-note">
+          A charge on money coming in becomes its own debit line, so credits and debits can each be
+          more than your bank&apos;s totals by those charges. The money in and out nets the same.
+        </p>
+      ) : null}
       {preview.balanceCheck === "ok" && preview.balanceMode === "before_after" ? (
         <p className="m-0 text-sm" data-testid="preview-balance">
           The balances add up: on every line the balance before, less the debit or plus the credit,

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
+import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { Status } from "@/components/status";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import {
@@ -17,6 +18,7 @@ import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadAgeing, loadReminderPauses } from "@/server/business/collections/ageing-data";
+import { loadClientNames } from "@/server/business/collections/payments-data";
 import { AGEING_READERS } from "@/server/business/collections/reminders";
 import { organisationToday } from "@/server/business/contracts-data";
 import { getPageSession } from "@/server/identity/session";
@@ -42,12 +44,11 @@ async function AgeingPage() {
   const { organisationId } = session.active;
   const supabase = await createServerSupabase();
   const today = await organisationToday(supabase, organisationId);
-  const [{ ageing, balances }, clients, pauses] = await Promise.all([
+  const [{ ageing, balances }, names, pauses] = await Promise.all([
     loadAgeing(supabase, organisationId, { today }),
-    supabase.from("clients").select("id, name").eq("organisation_id", organisationId).limit(5000),
+    loadClientNames(supabase, organisationId),
     loadReminderPauses(supabase, organisationId, { readable: true }),
   ]);
-  const names = new Map((clients.data ?? []).map((c) => [c.id, c.name]));
   const perClient = [...ageing.byClient.entries()]
     .map(([clientId, totals]) => ({
       clientId,
@@ -174,7 +175,7 @@ function InvoiceRow({
 export default function Page() {
   return (
     <RouteGate href={PATH}>
-      <AgeingPage />
+      <OrTooManyRows render={() => AgeingPage()} />
     </RouteGate>
   );
 }

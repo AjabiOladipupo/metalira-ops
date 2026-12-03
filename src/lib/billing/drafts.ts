@@ -7,6 +7,7 @@
  * date (`resolveVatTreatment`, the rate in force that day) and the client's tax settings. Its
  * canonical inputs (`draftCanonicalInputs`) are hashed by the server: the Work Units and their
  * minutes, the rate card versions in force in the period with their lines, the contract's terms,
+ * the payment terms in days (slice 6.10, so the due date can't move after the preview),
  * the client's tax settings, the VAT treatment and rate, and the manual lines. Posting re-gathers
  * them and refuses a different hash (decision 8): "Something changed since this draft was made:
  * refresh it".
@@ -235,7 +236,10 @@ export function draftCanonicalInputs(
     }))
     .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
   return {
-    v: 1,
+    // v2 (slice 6.10): the payment terms are in the inputs, so a terms change after the draft
+    // makes it stale instead of moving the due date the person checked.
+    v: 2,
+    termsDays: inputs.posting.termsDays,
     contract: {
       id: contract.id,
       type: contract.type,
@@ -341,6 +345,7 @@ export function computeDraft(
     "before_go_live",
     "overtime_only_no_rate",
     "minutes_over_a_day",
+    "no_minutes",
   ]);
   const overtimeNotBilled = groupHeldOut(held, unitsById, ["no_ot_rate"]);
 

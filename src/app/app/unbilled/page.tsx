@@ -42,6 +42,9 @@ function heldOutText(group: HeldOutGroup): string {
   if (group.reason === "minutes_over_a_day") {
     return `${group.label} on ${datesText(group.dates)}: ${countText(group)} with more than 24 hours. Correct the timesheet`;
   }
+  if (group.reason === "no_minutes") {
+    return `${group.label} on ${datesText(group.dates)}: ${countText(group)} with no minutes worked. Check the timesheet`;
+  }
   if (group.reason === "overtime_only_no_rate") {
     return `${group.label} on ${datesText(group.dates)}: ${countText(group)} with overtime only and no overtime rate`;
   }

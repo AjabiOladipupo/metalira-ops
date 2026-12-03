@@ -14,6 +14,8 @@ Keep it up to date: when the owner decides something durable, add it here in the
 - **Standing merge approvals:** all Phase 6 work; all Lira work; all Freelancer pack work. Merging during the
   pilot payroll week (14–17 Dec 2026) is allowed. Safeguard: on the day pilot payroll is approved and released,
   hold any PR that changes payroll code until the run is done.
+  On 3 Dec 2026 the owner approved merging the PRs of the five resumed slices (6.10, FP.1+FP.2, FP.3, L2.1,
+  L2.2) once CI is green.
 - **Branches:** delete fully merged branches (local and GitHub) without asking, only if
   `git log origin/main..<branch>` is empty and no worktree or agent uses it. Use `git push origin --delete`;
   do not pass `--delete-branch` to `gh pr merge`.
@@ -74,11 +76,22 @@ Plan in `docs/FREELANCER_PACK.md`. Owner answers (2 Dec 2026):
   not notified; Lira never involved. 3 Dec 2026: the owner approved the rule 10 wording
   (in `docs/FREELANCER_PACK.md`) and CLAUDE.md rule 10 now names the exception. 3 Dec 2026: yes to a reminder email about 24 hours before the 7-day hold ends, with
   the cancel link, sent once per hold.
+- 3 Dec 2026, owner answers on FP.3: emailed sign-in links close the solo path for 14 days (as built);
+  a company bank-account change approved when the approver OR the requester joined the company less than
+  7 days before gets the 7-day hold, the cancel link to every owner and the reminder, instead of 72 hours
+  (decided in the database from the membership start dates); the reminder 12 to 36 hours ahead from the
+  daily job is fine.
 - Jobs without a site: a hidden "No fixed site" placeholder per client of a services company.
 - Quotes: with a client online "Accept" link now (public page, security review).
 - Deposits / billing in advance for services companies: blocked until the accountant answers the deposit
   questions in `docs/FREELANCER_PACK.md`.
 - Consultancy WHT default: 5% (matches the accountant), editable per line.
+- FP.2 review lows accepted as they are (owner, 3 Dec 2026): L2 (invoice lines filter the placeholder by
+  name, so a pre-existing real site named exactly "No fixed site" would lose its name there) and L5 (a
+  Finance user recording a job can create and link the hidden placeholder; it is audited).
+- Later, not now (owner, 3 Dec 2026): in `tests/rls/bank-changes.test.ts`, make "never the account number"
+  check a longer, rarer account-number fragment; "9031" can turn up by chance in random IDs and timestamps
+  and made CI flaky once.
 
 ## Simulation pilot
 
@@ -88,16 +101,16 @@ supervisors through crew clock-in. Two client sites share the name "Apapa Wareho
 
 ## Where work stands (3 Dec 2026)
 
-Phase 6 (invoicing and collections): every build slice is merged; only 6.10 is left. All agents were
-PAUSED by the owner on 3 Dec. Each branch is pushed. Resume only when the owner says so: check out the
-branch, merge `origin/main`, then carry on from the notes below.
+Phase 6 (invoicing and collections): every slice is merged, including 6.10 (PR #121). All agents were
+paused by the owner on 3 Dec and resumed later that day. Each branch is pushed: check out the branch,
+merge `origin/main`, then carry on from the notes below.
 
 | Slice | Branch | Done | What's left |
 |---|---|---|---|
-| 6.10 Fix-ups and Phase 6 sign-off | `slice/6-10-signoff` | ~10% | Findings are in the WIP commit message (empty commit). Write migration `20261203100000_phase_6_fixups.sql` and fixes: worked+OT ≤ 1440; `no_minutes` held-out reason in `priceWork`; payment terms in the draft hash; rate-card min date from `rate_card_earliest_start`; `rate_cards_guard` ENABLE ALWAYS; Head office pin callout; Lira e2e as a real worker; receipts lows (Cancelled mark, hide receipt rows from ops managers, replacement wording, friendly >50-invoice refusal); ageing reads cap at 1,000 rows (`max_rows`), page them; whole-naira tile note; refuse reversing an allocation a WHT credit note covers; 6.4c totals note; `record_punch` office date; `--include-all` doc note; phase check and sign-off section. Ask the owner whether the statement-of-account PDF and VAT report are in scope (recommend carry forward). |
-| FP.1 + FP.2: 5% WHT, jobs without a site | `slice/fp-1-2-no-site` (draft PR #116) | ~80% | Fix security M1: refuse a placeholder link unless the site's client is the contract's client (trigger + `record_job`), add RLS test; optional lows; confirm hand-edited `src/types/db.ts`; CI green; `[preview]`; mark ready. |
-| FP.3: solo bank-account change | `slice/fp-3-solo-bank` (PR #120) | ~90% | H1–H3, the mediums and the 24-hour reminder are built and tested (3 Dec). Rule 10 wording approved and applied (3 Dec). Left: CI green, reviewer runs; owner questions in the PR (magic-link sign-ins close the path for 14 days; a newly invited finance user's 72-hour approval). If 6.10 redefines `post_invoice`, keep FP.3's lock and clock lines. |
-| L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | ~80% | Run `pnpm lint` and full `pnpm test` (one ask-spec test times out locally); open the PR noting "what came in this month" gives totals only; CI. |
+| 6.10 Fix-ups and Phase 6 sign-off | `slice/6-10-signoff` | merged | Merged (PR #121). **Owner decision (3 Dec 2026):** the client statement-of-account PDF and the VAT report are NOT in Phase 6; they are carried forward. |
+| FP.1 + FP.2: 5% WHT, jobs without a site | `slice/fp-1-2-no-site` | merged | Merged (PR #116). |
+| FP.3: solo bank-account change | `slice/fp-3-solo-bank` (PR #120) | ~95% | Built and tested: H1–H3, the mediums, the 24-hour reminder, rule 10 applied, the new-member 7-day hold, and the second-pass money and security review fixes (3 Dec). Left: CI green; the owner turns on "Secure password change" and "Require current password" in the production Supabase Auth settings and keeps Resend click tracking off for the sending domain. `post_invoice` here keeps FP.3's lock, clock and replaced-account lines; any later redefinition must keep them. |
+| L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | merged | Merged (PR #118). |
 | L2.2: Lira confirmation cards | `slice/lira-2-2-cards` | ~60% | Run typecheck (use `NODE_OPTIONS=--max-old-space-size=8192` if it runs out of memory), lint, tests; eval harness propose tools and fixtures; docs on the card arm token; security and money reviews; PR; CI. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note

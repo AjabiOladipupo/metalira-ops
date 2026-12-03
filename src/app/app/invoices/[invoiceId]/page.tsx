@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import type { DraftWarning } from "@/lib/billing/drafts";
 import { printedQuantity, printedRate } from "@/lib/billing/invoice-document";
@@ -885,7 +886,12 @@ async function InvoicePage({
             {check.draft.heldOut.map((g) => (
               <li key={`h:${g.reason}:${g.label}:${g.unit}`} data-testid="draft-held-out">
                 Held out: {g.label}, {g.count} {g.count === 1 ? g.unit : `${g.unit}s`} (
-                {g.reason === "no_rate_line" ? "no rate line" : g.reason.replace(/_/g, " ")})
+                {g.reason === "no_rate_line"
+                  ? "no rate line"
+                  : g.reason === "no_minutes"
+                    ? "no minutes worked"
+                    : g.reason.replace(/_/g, " ")}
+                )
               </li>
             ))}
             {check.draft.overtimeNotBilled.map((g) => (
@@ -909,7 +915,7 @@ export default function Page({
 }) {
   return (
     <RouteGate href="/app/invoices">
-      <InvoicePage params={params} searchParams={searchParams} />
+      <OrTooManyRows render={() => InvoicePage({ params, searchParams })} />
     </RouteGate>
   );
 }

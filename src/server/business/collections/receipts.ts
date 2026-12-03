@@ -102,6 +102,7 @@ const receiptRow = z.object({
   payment_id: z.uuid(),
   client_id: z.uuid(),
   number: z.string().regex(/^RCT-[0-9]{4,15}$/),
+  replaces_receipt_id: z.uuid().nullable(),
   amount_kobo: kobo,
   allocated_kobo: kobo,
   credit_kept_kobo: kobo,
@@ -126,7 +127,7 @@ const lineRow = z.object({
 });
 
 const RECEIPT_COLUMNS =
-  "id, payment_id, client_id, number, amount_kobo::text, allocated_kobo::text, credit_kept_kobo::text, value_date, issued_at, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, bank_name, account_last4";
+  "id, payment_id, client_id, number, replaces_receipt_id, amount_kobo::text, allocated_kobo::text, credit_kept_kobo::text, value_date, issued_at, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, bank_name, account_last4";
 
 /** A receipt as it prints, read with the secret key, scoped to the company. */
 export interface StoredReceipt {
@@ -172,7 +173,7 @@ export async function loadStoredReceipt(
       .order("position"),
     admin
       .from("receipt_cancellations")
-      .select("id")
+      .select("id, created_at")
       .eq("organisation_id", organisationId)
       .eq("receipt_id", receiptId)
       .limit(1),
@@ -182,6 +183,19 @@ export async function loadStoredReceipt(
   if (cancelled.error) throw new Error(`Could not read the receipt (${cancelled.error.code})`);
   if (!head.data) throw new ReceiptDocumentError("not_found", "That receipt wasn't found.");
   const r = receiptRow.parse(head.data);
+  // Slice 6.10: a replacement names the receipt it replaces (same company only).
+  let replacesNumber: string | null = null;
+  if (r.replaces_receipt_id) {
+    const { data: replaced, error: replacedError } = await admin
+      .from("receipts")
+      .select("number")
+      .eq("organisation_id", organisationId)
+      .eq("id", r.replaces_receipt_id)
+      .maybeSingle();
+    if (replacedError) throw new Error(`Could not read the receipt (${replacedError.code})`);
+    replacesNumber = replaced?.number ?? null;
+  }
+  const cancellation = (cancelled.data ?? [])[0] ?? null;
   const parsed = (lines.data ?? []).map((raw) => lineRow.parse(raw));
   // The stored figures must agree before anything prints them.
   const allocated = parsed.reduce((sum, l) => sum + l.amount_kobo, 0n);
@@ -194,7 +208,7 @@ export async function loadStoredReceipt(
     paymentId: r.payment_id,
     clientId: r.client_id,
     amountKobo: r.amount_kobo,
-    cancelled: (cancelled.data ?? []).length > 0,
+    cancelled: cancellation !== null,
     invoiceCount: parsed.length,
     document: {
       number: r.number,
@@ -220,6 +234,8 @@ export async function loadStoredReceipt(
         vatWithheldKobo: l.vat_withheld_kobo,
         outstandingAfterKobo: l.outstanding_after_kobo,
       })),
+      replacesNumber,
+      cancelledOn: cancellation ? lagosDate(cancellation.created_at) : null,
     },
   };
 }
@@ -277,7 +293,12 @@ export async function makeReceiptDocument(
     .eq("id", ids.organisationId)
     .maybeSingle();
   const logoPng = await loadLogoPng(admin, org?.logo_path ?? null);
-  let bytes = await renderReceiptPdf(receipt.document, { logoPng, madeOn: lagosToday() });
+  // The stored PDF is the receipt as issued (rule 5): never the Cancelled mark, which only the
+  // on-the-fly copy of a cancelled receipt carries (slice 6.10).
+  let bytes = await renderReceiptPdf(
+    { ...receipt.document, cancelledOn: null },
+    { logoPng, madeOn: lagosToday() },
+  );
 
   const path = receiptObjectPath(ids.organisationId, ids.receiptId);
   // Never overwrite (rule 5): a file already at the path is the receipt's PDF.
@@ -736,12 +757,17 @@ export const downloadReceiptPdfSpec: MutationSpec<typeof receiptSchema, ReceiptL
     // The receipt must be the company's and readable by the user (RLS) before the secret key runs.
     const { data: row, error: readError } = await supabase
       .from("receipts")
-      .select("id")
+      .select("id, receipt_cancellations(id)")
       .eq("organisation_id", organisationId)
       .eq("id", data.receiptId)
       .maybeSingle();
     if (readError) throw new Error(`Could not read the receipt (${readError.code})`);
     if (!row) return { ok: false, reason: "not_found" };
+    // Slice 6.10: a cancelled receipt downloads as a copy marked "Cancelled", made on the fly by
+    // the route below (which checks, audits and renders), never the stored PDF.
+    if (((row.receipt_cancellations as unknown[] | null) ?? []).length > 0) {
+      return { ok: true, url: cancelledReceiptPdfPath(row.id) };
+    }
     try {
       await makeReceiptDocument(organisationId, row.id, { actorId: userId });
     } catch (error) {
@@ -773,6 +799,71 @@ export const downloadReceiptPdfSpec: MutationSpec<typeof receiptSchema, ReceiptL
       return { ok: false, reason: "not_ready" };
     }
     return { ok: true, url: signed.signedUrl };
+  },
+};
+
+/** The route that streams a cancelled receipt's marked copy (slice 6.10). */
+export function cancelledReceiptPdfPath(receiptId: string): string {
+  return `/app/collections/receipts/${receiptId}/pdf`;
+}
+
+export type CancelledReceiptPdf =
+  | { ok: true; bytes: Uint8Array; fileName: string }
+  | { ok: false; reason: "not_found" | "not_ready" | "forbidden" | "not_cancelled" };
+
+/**
+ * A cancelled receipt's copy marked "Cancelled" (slice 6.10; owner, Finance): the receipt must be
+ * the company's, readable by the user (RLS) and cancelled; its stored PDF is made first, and
+ * `open_receipt_document` decides and audits the download as the user. Only then does the secret
+ * key read the receipt's figures to render the copy. The copy is never stored, logged or emailed.
+ */
+export const cancelledReceiptPdfSpec: MutationSpec<typeof receiptSchema, CancelledReceiptPdf> = {
+  schema: receiptSchema,
+  roles: RECEIPT_EDITORS,
+  run: async ({ supabase, organisationId, userId, data }) => {
+    const { data: row, error: readError } = await supabase
+      .from("receipts")
+      .select("id, receipt_cancellations(id)")
+      .eq("organisation_id", organisationId)
+      .eq("id", data.receiptId)
+      .maybeSingle();
+    if (readError) throw new Error(`Could not read the receipt (${readError.code})`);
+    if (!row) return { ok: false, reason: "not_found" };
+    if (((row.receipt_cancellations as unknown[] | null) ?? []).length === 0) {
+      return { ok: false, reason: "not_cancelled" };
+    }
+    try {
+      await makeReceiptDocument(organisationId, row.id, { actorId: userId });
+    } catch (error) {
+      logFailure("receipt.pdf_failed:", error);
+      return { ok: false, reason: "not_ready" };
+    }
+    const { data: opened, error } = await supabase.rpc("open_receipt_document", {
+      p_organisation_id: organisationId,
+      p_receipt_id: row.id,
+    });
+    if (error) {
+      if (error.code === "MLRT5") return { ok: false, reason: "not_ready" };
+      if (error.code === "42501") return { ok: false, reason: "forbidden" };
+      if (error.code === "P0002") return { ok: false, reason: "not_found" };
+      throw new Error(`Could not open the receipt PDF (${error.code})`);
+    }
+    const doc = openSchema.parse(opened);
+    const admin = createAdminSupabase({ channel: "system" });
+    const receipt = await loadStoredReceipt(admin, organisationId, row.id);
+    if (!receipt.cancelled) return { ok: false, reason: "not_cancelled" };
+    const { data: org } = await admin
+      .from("organisations")
+      .select("logo_path")
+      .eq("id", organisationId)
+      .maybeSingle();
+    const logoPng = await loadLogoPng(admin, org?.logo_path ?? null);
+    const bytes = await renderReceiptPdf(receipt.document, { logoPng, madeOn: lagosToday() });
+    return {
+      ok: true,
+      bytes,
+      fileName: receiptFileName(`${doc.number}-cancelled`),
+    };
   },
 };
 

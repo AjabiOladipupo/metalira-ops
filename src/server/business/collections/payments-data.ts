@@ -13,6 +13,7 @@ import {
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { settle, type Settlement } from "@/lib/billing/settlement";
 import { toKobo, type Kobo } from "@/lib/money";
+import { compareByTime, compareKeys, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 /**
@@ -155,16 +156,52 @@ export async function loadInvoiceBalances(
     );
     return parts.flat().sort((a, b) => a.numberValue - b.numberValue);
   }
-  let query = supabase
-    .from("invoice_balances")
-    .select(BALANCE_COLUMNS)
-    .eq("organisation_id", organisationId);
-  if (options.invoiceIds) query = query.in("invoice_id", [...options.invoiceIds]);
-  if (options.clientId) query = query.eq("client_id", options.clientId);
-  if (options.openOnly) query = query.gt("outstanding_kobo", 0);
-  const { data, error } = await query.order("number_value", { ascending: true }).limit(5000);
+  // Every row (slice 6.10): the API returns at most 1,000 rows a request, so a company with more
+  // posted invoices would otherwise see ageing and balances short. Keyset pages by invoice id,
+  // then in number order here.
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let query = supabase
+        .from("invoice_balances")
+        .select(BALANCE_COLUMNS)
+        .eq("organisation_id", organisationId);
+      if (options.invoiceIds) query = query.in("invoice_id", [...options.invoiceIds]);
+      if (options.clientId) query = query.eq("client_id", options.clientId);
+      if (options.openOnly) query = query.gt("outstanding_kobo", 0);
+      if (after) query = query.gt("invoice_id", after);
+      return query.order("invoice_id", { ascending: true }).limit(limit);
+    },
+    (row) => row.invoice_id ?? "",
+  );
   if (error) throw new PaymentsReadError("invoice balances", error.code);
-  return (data ?? []).map((raw) => balanceOf(raw, options.today));
+  return data
+    .map((raw) => balanceOf(raw, options.today))
+    .sort((a, b) => a.numberValue - b.numberValue || compareKeys(a.invoiceId, b.invoiceId));
+}
+
+/** Every client of the company (id and name), read in full (slice 6.10). */
+export async function loadClientRows(
+  supabase: Client,
+  organisationId: string,
+): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let query = supabase.from("clients").select("id, name").eq("organisation_id", organisationId);
+      if (after) query = query.gt("id", after);
+      return query.order("id").limit(limit);
+    },
+    (c) => c.id,
+  );
+  if (error) throw new PaymentsReadError("clients", error.code);
+  return data;
+}
+
+/** Client names by id, for every client of the company. */
+export async function loadClientNames(
+  supabase: Client,
+  organisationId: string,
+): Promise<Map<string, string>> {
+  return new Map((await loadClientRows(supabase, organisationId)).map((c) => [c.id, c.name]));
 }
 
 /** The company's clients by id: name, and legal name where the reader may see it. */
@@ -173,14 +210,20 @@ export async function loadMatchClients(
   organisationId: string,
 ): Promise<MatchClient[]> {
   const [names, billing] = await Promise.all([
-    supabase.from("clients").select("id, name").eq("organisation_id", organisationId).limit(5000),
-    supabase.rpc("client_billing", { p_organisation_id: organisationId }),
+    loadClientRows(supabase, organisationId),
+    readAllPages(
+      (after, limit) => {
+        let query = supabase.rpc("client_billing", { p_organisation_id: organisationId });
+        if (after) query = query.gt("client_id", after);
+        return query.order("client_id").limit(limit);
+      },
+      (b) => b.client_id,
+    ),
   ]);
-  if (names.error) throw new PaymentsReadError("clients", names.error.code);
   const legal = new Map<string, string | null>(
-    (billing.error ? [] : (billing.data ?? [])).map((b) => [b.client_id, b.legal_name ?? null]),
+    (billing.error ? [] : billing.data).map((b) => [b.client_id, b.legal_name ?? null]),
   );
-  return (names.data ?? []).map((c) => ({
+  return names.map((c) => ({
     id: c.id,
     name: c.name,
     legalName: legal.get(c.id) ?? null,
@@ -566,15 +609,22 @@ export async function loadClientCredit(
   organisationId: string,
   clientId?: string,
 ): Promise<Map<string, Kobo>> {
-  let query = supabase
-    .from("client_credit_entries")
-    .select("client_id, amount_kobo::text")
-    .eq("organisation_id", organisationId);
-  if (clientId) query = query.eq("client_id", clientId);
-  const { data, error } = await query.limit(10000);
+  // Every entry (slice 6.10, money review M1): a balance from the first 1,000 rows would be wrong.
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let query = supabase
+        .from("client_credit_entries")
+        .select("id, client_id, amount_kobo::text")
+        .eq("organisation_id", organisationId);
+      if (clientId) query = query.eq("client_id", clientId);
+      if (after) query = query.gt("id", after);
+      return query.order("id").limit(limit);
+    },
+    (r) => r.id,
+  );
   if (error) throw new PaymentsReadError("client credit", error.code);
   const out = new Map<string, Kobo>();
-  for (const r of data ?? []) {
+  for (const r of data) {
     out.set(r.client_id, (out.get(r.client_id) ?? 0n) + toKobo(r.amount_kobo));
   }
   return out;
@@ -586,14 +636,25 @@ export async function loadClientAllocations(
   organisationId: string,
   clientId: string,
 ): Promise<AllocationView[]> {
-  const { data, error } = await supabase
-    .from("payment_allocations")
-    .select(ALLOCATION_COLUMNS)
-    .eq("organisation_id", organisationId)
-    .eq("client_id", clientId)
-    .order("created_at");
+  // Every row (slice 6.10), then oldest first with the id as tie-breaker.
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let query = supabase
+        .from("payment_allocations")
+        .select(ALLOCATION_COLUMNS)
+        .eq("organisation_id", organisationId)
+        .eq("client_id", clientId);
+      if (after) query = query.gt("id", after);
+      return query.order("id").limit(limit);
+    },
+    (r) => r.id,
+  );
   if (error) throw new PaymentsReadError("allocations", error.code);
-  return allocationsOf(data ?? []);
+  return allocationsOf(
+    [...data].sort((a, b) =>
+      compareByTime({ at: a.created_at, key: a.id }, { at: b.created_at, key: b.id }),
+    ),
+  );
 }
 
 /** "INV-0412" for an invoice id, from balances already read. */
@@ -611,20 +672,35 @@ export { formatInvoiceNumber };
 export async function loadPaymentsSummary(supabase: Client, organisationId: string, today: string) {
   const [balances, proposals, payments] = await Promise.all([
     loadInvoiceBalances(supabase, organisationId, { today }),
-    supabase
-      .from("match_proposals")
-      .select("statement_line_id, level, made_at")
-      .eq("organisation_id", organisationId)
-      .order("made_at", { ascending: false })
-      .limit(5000),
-    supabase
-      .from("payments")
-      .select("statement_line_id, confirmation, amount_kobo::text")
-      .eq("organisation_id", organisationId)
-      .limit(10000),
+    // Every row (slice 6.10), newest proposal first per line below.
+    readAllPages(
+      (after, limit) => {
+        let query = supabase
+          .from("match_proposals")
+          .select("id, statement_line_id, level, made_at")
+          .eq("organisation_id", organisationId);
+        if (after) query = query.gt("id", after);
+        return query.order("id").limit(limit);
+      },
+      (p) => p.id,
+    ),
+    readAllPages(
+      (after, limit) => {
+        let query = supabase
+          .from("payments")
+          .select("id, statement_line_id, confirmation, amount_kobo::text")
+          .eq("organisation_id", organisationId);
+        if (after) query = query.gt("id", after);
+        return query.order("id").limit(limit);
+      },
+      (p) => p.id,
+    ),
   ]);
   if (proposals.error) throw new PaymentsReadError("match proposals", proposals.error.code);
   if (payments.error) throw new PaymentsReadError("payments", payments.error.code);
+  proposals.data.sort((a, b) =>
+    compareByTime({ at: b.made_at, key: b.id }, { at: a.made_at, key: a.id }),
+  );
   const open = balances.filter((b) => b.outstandingKobo > 0n);
   const overdue = open.filter((b) => b.settlement.overdue);
   const sum = (list: readonly InvoiceBalance[]) =>

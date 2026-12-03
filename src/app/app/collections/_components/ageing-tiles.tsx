@@ -35,14 +35,17 @@ export function AgeingTiles({ ageing, href }: { ageing: Ageing; href?: string })
           {invoices(ageing.totals.not_due.count)}
         </span>
         <span data-testid="tile-outstanding">
-          Outstanding: {formatNaira(ageing.outstanding.kobo, { whole: true })} ·{" "}
-          {invoices(ageing.outstanding.count)}
+          Outstanding: {formatNaira(ageing.outstanding.kobo)} · {invoices(ageing.outstanding.count)}
         </span>
         {href ? (
           <Link href={href} className="font-semibold text-signal">
             Ageing by client
           </Link>
         ) : null}
+      </p>
+      <p className="m-0 text-xs text-fg-muted" data-testid="tile-rounding-note">
+        Tiles are rounded to the nearest naira, so they can differ from the outstanding total by a
+        naira or two. The outstanding total is exact to the kobo.
       </p>
     </div>
   );

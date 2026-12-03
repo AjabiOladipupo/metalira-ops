@@ -48,6 +48,14 @@ export interface ReceiptDocumentInput {
   /** The account's last 4 digits only. */
   accountLast4: string;
   lines: ReceiptDocumentLine[];
+  /**
+   * Slice 6.10: the number of the receipt this one replaces (allocating the payment again, or a
+   * reversal). A replacement's balances are as on its issue date, which can include other
+   * payments since, so it words them as "as at" that date rather than "paid in full" by this one.
+   */
+  replacesNumber?: string | null;
+  /** Slice 6.10: the day the receipt was cancelled, when it was. Its copy is marked Cancelled. */
+  cancelledOn?: string | null;
 }
 
 export interface ReceiptDocumentRow {
@@ -76,12 +84,24 @@ export interface ReceiptDocumentView {
   creditLine: string | null;
   /** "₦10,000.00 received but not yet allocated." or null. */
   unallocatedLine: string | null;
+  /** "Replaces RCT-0001, which is cancelled." or null (slice 6.10). */
+  replacesLine: string | null;
+  /** "Cancelled on 3 Dec 2026. This receipt no longer stands." or null (slice 6.10). */
+  cancelledLine: string | null;
 }
 
 const money = (k: Kobo) => formatNaira(k);
 
-/** "Paid in full" or "₦249,350.00 still due". */
-function standing(l: ReceiptDocumentLine): string {
+/**
+ * "Paid in full" or "₦249,350.00 still due". On a replacement receipt (`asOf` set) the balance is
+ * the invoice's on that day, whoever paid it: "Invoice balance on 3 Dec 2026: nil".
+ */
+function standing(l: ReceiptDocumentLine, asOf: string | null): string {
+  if (asOf !== null) {
+    return l.outstandingAfterKobo === 0n
+      ? `Invoice balance on ${formatDate(asOf)}: nil`
+      : `Invoice balance on ${formatDate(asOf)}: ${money(l.outstandingAfterKobo)}`;
+  }
   return l.outstandingAfterKobo === 0n
     ? "Paid in full"
     : `${money(l.outstandingAfterKobo)} still due`;
@@ -94,10 +114,16 @@ function withheld(l: ReceiptDocumentLine): string[] {
   ].filter((v): v is string => v !== null);
 }
 
-/** One invoice's sentence: "For INV-0412, paid in full" or "Part payment of INV-0413; …". */
-export function receiptLineSentence(l: ReceiptDocumentLine): string {
+/**
+ * One invoice's sentence: "For INV-0412, paid in full" or "Part payment of INV-0413; …". On a
+ * replacement receipt (`asOf`, slice 6.10): "Towards INV-0412; invoice balance on 3 Dec 2026: nil".
+ */
+export function receiptLineSentence(l: ReceiptDocumentLine, asOf: string | null = null): string {
   const extra = withheld(l);
   const tail = extra.length > 0 ? ` (with ${extra.join(" and ")})` : "";
+  if (asOf !== null) {
+    return `Towards ${l.invoiceNumber}${tail}; ${standing(l, asOf).replace(/^Invoice/, "invoice")}`;
+  }
   return l.outstandingAfterKobo === 0n
     ? `For ${l.invoiceNumber}, paid in full${tail}`
     : `Part payment of ${l.invoiceNumber}${tail}; ${money(l.outstandingAfterKobo)} still due`;
@@ -105,9 +131,11 @@ export function receiptLineSentence(l: ReceiptDocumentLine): string {
 
 /** What the receipt paid, in one line: each invoice, then credit kept. */
 export function receiptForLine(
-  doc: Pick<ReceiptDocumentInput, "lines" | "creditKeptKobo">,
+  doc: Pick<ReceiptDocumentInput, "lines" | "creditKeptKobo"> &
+    Partial<Pick<ReceiptDocumentInput, "replacesNumber" | "issuedOn">>,
 ): string {
-  const parts = doc.lines.map(receiptLineSentence);
+  const asOf = doc.replacesNumber && doc.issuedOn ? doc.issuedOn : null;
+  const parts = doc.lines.map((l) => receiptLineSentence(l, asOf));
   if (doc.creditKeptKobo > 0n) {
     parts.push(
       parts.length > 0
@@ -131,6 +159,7 @@ export function receiptDocumentView(doc: ReceiptDocumentInput): ReceiptDocumentV
     .filter((v): v is string => v !== null)
     .join(" · ");
   const unallocated = doc.amountKobo - doc.allocatedKobo - doc.creditKeptKobo;
+  const asOf = doc.replacesNumber ? doc.issuedOn : null;
   return {
     title: "Receipt",
     numberLine: `${doc.number} · ${formatDate(doc.issuedOn)}`,
@@ -149,7 +178,7 @@ export function receiptDocumentView(doc: ReceiptDocumentInput): ReceiptDocumentV
     rows: doc.lines.map((l) => ({
       label: l.invoiceNumber,
       value: money(l.amountKobo),
-      notes: [...withheld(l), standing(l)],
+      notes: [...withheld(l), standing(l, asOf)],
     })),
     creditLine:
       doc.creditKeptKobo > 0n
@@ -157,6 +186,12 @@ export function receiptDocumentView(doc: ReceiptDocumentInput): ReceiptDocumentV
         : null,
     unallocatedLine:
       unallocated > 0n ? `${money(unallocated)} received but not yet allocated.` : null,
+    replacesLine: doc.replacesNumber
+      ? `Replaces ${doc.replacesNumber}, which is cancelled. It shows what this payment pays as at ${formatDate(doc.issuedOn)}.`
+      : null,
+    cancelledLine: doc.cancelledOn
+      ? `Cancelled on ${formatDate(doc.cancelledOn)}. This receipt no longer stands.`
+      : null,
   };
 }
 
