@@ -7,8 +7,11 @@
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
+import { createClient } from "@supabase/supabase-js";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { Database } from "@/types/db";
 
 import { makeLookup } from "./helpers/bank-lookup";
 import {
@@ -16,6 +19,7 @@ import {
   createTenantUser,
   createTestUser,
   insertMembershipAsOwner,
+  loadLocalEnv,
   pgClient,
   type Client,
   type TenantUser,
@@ -220,6 +224,36 @@ async function backdate(id: string, hours: number) {
   }
 }
 
+/**
+ * The server marks a held change's email (with the cancel link) as sent, while its hold runs.
+ * Until then the change is not in force (security review M2, second pass).
+ */
+async function markNotified(id: string) {
+  const { error } = await admin
+    .from("organisation_bank_accounts")
+    .update({ approved_notified_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("status", "approved");
+  expect(error).toBeNull();
+}
+
+/** Sets when a member joined (memberships.created_at), `days` ago. */
+async function joined(orgId: string, userId: string, days: number) {
+  await db.query(
+    `update public.memberships set created_at = now() - make_interval(days => $3)
+     where organisation_id = $1 and user_id = $2`,
+    [orgId, userId, days],
+  );
+}
+
+function decide(by: Client, orgId: string, id: string) {
+  return by.rpc("decide_org_bank_account", {
+    p_organisation_id: orgId,
+    p_id: id,
+    p_decision: "approve",
+  });
+}
+
 /** A cancel link as the server records it: id, secret, and the hash stored. */
 async function issueLink(accountId: string, userId: string) {
   const id = randomUUID();
@@ -333,6 +367,7 @@ describe("the 7-day hold", () => {
     const req = await request(c.owner.orgId, c.owner.client, "3333");
     expect((await confirm(c, req.id)).error).toBeNull();
     expect(await inForceLast4(c.owner.orgId)).toBe("1111");
+    await markNotified(req.id);
 
     // 6 days 23 hours later: still on hold.
     await backdate(req.id, 7 * 24 - 1);
@@ -773,5 +808,233 @@ describe("the reminder about 24 hours before the hold ends (owner decision, 3 De
     // Once the hold has ended there is nothing to remind.
     await backdate(req.id, 7 * 24 + 1);
     expect(await due()).toHaveLength(0);
+  });
+});
+
+describe("a new member (owner decision, 3 Dec 2026; reviews L1 and M3)", () => {
+  async function withFinance(label: string, financeDays: number) {
+    const c = await soloCompany(label);
+    const finance = await createTestUser(`solo-${label}-fin`);
+    const { error } = await admin
+      .from("memberships")
+      .insert({ organisation_id: c.owner.orgId, user_id: finance.id, role: "finance" });
+    expect(error).toBeNull();
+    await joined(c.owner.orgId, finance.id, financeDays);
+    return { c, finance };
+  }
+
+  async function holdOf(id: string) {
+    const { rows } = await db.query<{ hours: number; nah: boolean; solo: boolean }>(
+      `select (extract(epoch from applies_after - decided_at) / 3600)::int as hours,
+         new_approver_hold as nah, solo_change as solo
+       from public.organisation_bank_accounts where id = $1`,
+      [id],
+    );
+    return rows[0]!;
+  }
+
+  it("an approver who joined 6 days ago gives the change a 7-day hold", async () => {
+    const { c, finance } = await withFinance("nah-6", 6);
+    const req = await request(c.owner.orgId, c.owner.client, "2626");
+    const { error } = await decide(finance.client, c.owner.orgId, req.id);
+    expect(error).toBeNull();
+    expect(await holdOf(req.id)).toEqual({ hours: 168, nah: true, solo: false });
+    expect(await audits(c.owner.orgId, "billing.bank_account_new_approver_hold")).toHaveLength(1);
+
+    // It is reminded about a day before, like a solo change.
+    await backdate(req.id, 7 * 24 - 20);
+    const { data: due } = await admin.rpc("solo_bank_reminders_due", {
+      p_organisation_id: c.owner.orgId,
+    });
+    expect(due?.[0]).toMatchObject({ account_id: req.id, new_approver_hold: true });
+
+    // Every owner gets a cancel link; it cancels the change without signing in.
+    const link = await issueLink(req.id, c.owner.id);
+    const { error: cancelError } = await admin.rpc("cancel_solo_bank_change_by_token", {
+      p_token_id: link.id,
+      p_token_hash: link.hashHex,
+    });
+    expect(cancelError).toBeNull();
+    expect((await row(req.id)).status).toBe("cancelled");
+    expect(
+      await audits(c.owner.orgId, "billing.bank_account_new_approver_hold_cancelled"),
+    ).toHaveLength(1);
+
+    // Nobody writes these events by hand.
+    const { error: byHand } = await finance.client.rpc("log_audit", {
+      p_organisation_id: c.owner.orgId,
+      p_action: "billing.bank_account_new_approver_hold",
+      p_entity: "organisation_bank_accounts",
+    });
+    expect(byHand?.code).toBe("42501");
+  });
+
+  it("an approver who joined 8 days ago keeps the 72-hour hold", async () => {
+    const { c, finance } = await withFinance("nah-8", 8);
+    const req = await request(c.owner.orgId, c.owner.client, "2828");
+    const { error } = await decide(finance.client, c.owner.orgId, req.id);
+    expect(error).toBeNull();
+    expect(await holdOf(req.id)).toEqual({ hours: 72, nah: false, solo: false });
+  });
+
+  it("an admin requester who joined 6 days ago gives the change a 7-day hold", async () => {
+    const { c, finance } = await withFinance("nah-admin", 8);
+    await joined(c.owner.orgId, c.admin.id, 6);
+    const req = await request(c.owner.orgId, c.admin.client, "3636");
+    const { error } = await decide(finance.client, c.owner.orgId, req.id);
+    expect(error).toBeNull();
+    expect(await holdOf(req.id)).toEqual({ hours: 168, nah: true, solo: false });
+  });
+
+  it("a requester who joined 6 days ago, approved by the long-standing owner, too", async () => {
+    const { c, finance } = await withFinance("nah-req", 6);
+    const req = await request(c.owner.orgId, finance.client, "4646");
+    const { error } = await decide(c.owner.client, c.owner.orgId, req.id);
+    expect(error).toBeNull();
+    expect(await holdOf(req.id)).toEqual({ hours: 168, nah: true, solo: false });
+  });
+});
+
+describe("held changes take effect only once their email went (security review M2)", () => {
+  it("stays out of force without the email, and can then only be stopped", async () => {
+    const c = await soloCompany("unsent");
+    const req = await request(c.owner.orgId, c.owner.client, "5151");
+    expect((await confirm(c, req.id)).error).toBeNull();
+    await backdate(req.id, 7 * 24 + 1);
+    expect(await inForceLast4(c.owner.orgId)).toBe("1111");
+    await db.query("select private.apply_due_org_bank_accounts($1)", [c.owner.orgId]);
+    expect((await row(req.id)).status).toBe("approved");
+    await expect(
+      db.query("update public.organisation_bank_accounts set status = 'active' where id = $1", [
+        req.id,
+      ]),
+    ).rejects.toMatchObject({ code: "MLOB3" });
+    // Marking it now, after the hold, is refused: it can't come into force late.
+    const { error: late } = await admin
+      .from("organisation_bank_accounts")
+      .update({ approved_notified_at: new Date().toISOString() })
+      .eq("id", req.id);
+    expect(late?.code).toBe("MLOB4");
+    // The owner stops it in the app.
+    await sessionStarted(c.owner.client, 0);
+    const { error: stopError } = await c.owner.client.rpc("decide_org_bank_account", {
+      p_organisation_id: c.owner.orgId,
+      p_id: req.id,
+      p_decision: "stop",
+    });
+    expect(stopError).toBeNull();
+    expect((await row(req.id)).status).toBe("cancelled");
+    expect(await inForceLast4(c.owner.orgId)).toBe("1111");
+  });
+});
+
+describe("the revert reads the clock (money review M1)", () => {
+  it("a second approver joining in a transaction begun before the hold ended moves nothing", async () => {
+    const c = await soloCompany("revert-clock");
+    const req = await request(c.owner.orgId, c.owner.client, "6161");
+    expect((await confirm(c, req.id)).error).toBeNull();
+    await markNotified(req.id);
+    // The hold ends 2 seconds from now.
+    await db.query("begin");
+    try {
+      await db.query(
+        "alter table public.organisation_bank_accounts disable trigger organisation_bank_accounts_before_update",
+      );
+      await db.query(
+        `with t as (select clock_timestamp() + interval '2 seconds' as at)
+         update public.organisation_bank_accounts a
+         set decided_at = t.at - interval '7 days', applies_after = t.at
+         from t
+         where a.id = $1`,
+        [req.id],
+      );
+      await db.query(
+        "alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_before_update",
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+
+    const finance = await createTestUser("solo-revert-clock-fin");
+    const tx = await pgClient();
+    try {
+      await tx.query("begin");
+      await tx.query("select now()");
+      // Past the end of the hold by the clock, though now() is still before it.
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      await tx.query(
+        "insert into public.memberships (organisation_id, user_id, role) values ($1, $2, 'finance')",
+        [c.owner.orgId, finance.id],
+      );
+      await tx.query("commit");
+    } finally {
+      await tx.end();
+    }
+    expect((await row(req.id)).status).toBe("approved");
+    expect(await inForceLast4(c.owner.orgId)).toBe("6161");
+  });
+});
+
+describe("password changes on any path (security review H1, second pass)", () => {
+  it("a password changed outside the app closes the solo path", async () => {
+    const c = await soloCompany("pw-change");
+    const req = await request(c.owner.orgId, c.owner.client, "7171");
+    const password = `${randomBytes(18).toString("base64url")}b2`;
+    // With require_current_password on, a session alone can't set a new password.
+    const { error: direct } = await c.owner.client.auth.updateUser({ password });
+    if (direct) {
+      // Refused by Auth; change it as anything else that reaches the stored hash would.
+      const { error } = await admin.auth.admin.updateUserById(c.owner.id, { password });
+      expect(error).toBeNull();
+    }
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from private.password_changes where user_id = $1",
+      [c.owner.id],
+    );
+    expect(rows[0]!.n).toBeGreaterThan(0);
+
+    // Sign in with the new password: a fresh password session, still refused.
+    const { apiUrl, publishableKey } = loadLocalEnv();
+    const fresh = createClient<Database>(apiUrl, publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const signIn = await fresh.auth.signInWithPassword({ email: c.owner.email, password });
+    expect(signIn.error).toBeNull();
+    const { data: status } = await fresh.rpc("solo_bank_change_status", {
+      p_organisation_id: c.owner.orgId,
+    });
+    expect(status).toBe("recent_recovery");
+    const { error } = await fresh.rpc("confirm_solo_org_bank_account", {
+      p_organisation_id: c.owner.orgId,
+      p_id: req.id,
+    });
+    expect(error?.code).toBe("MLOS2");
+
+    // The history can't be changed.
+    await expect(
+      db.query("delete from private.password_changes where user_id = $1", [c.owner.id]),
+    ).rejects.toMatchObject({ code: "MLOS8" });
+  });
+});
+
+describe("a cancel by link (security review M1, second pass)", () => {
+  it("closes the solo path for 30 days and stops the password counting", async () => {
+    const c = await soloCompany("link-close");
+    const req = await request(c.owner.orgId, c.owner.client, "8181");
+    expect((await confirm(c, req.id)).error).toBeNull();
+    const link = await issueLink(req.id, c.owner.id);
+    const { error } = await admin.rpc("cancel_solo_bank_change_by_token", {
+      p_token_id: link.id,
+      p_token_hash: link.hashHex,
+    });
+    expect(error).toBeNull();
+    const { rows } = await db.query<{ blocker: string | null; set_at: string | null }>(
+      `select private.solo_bank_change_blocker($1, $2) as blocker,
+         (select raw_app_meta_data ->> 'password_set_at' from auth.users where id = $2) as set_at`,
+      [c.owner.orgId, c.owner.id],
+    );
+    expect(rows[0]).toEqual({ blocker: "cancelled_by_link", set_at: null });
   });
 });

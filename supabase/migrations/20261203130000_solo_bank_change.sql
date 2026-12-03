@@ -1690,6 +1690,8 @@ begin
     and a.status in ('approved', 'active')
   order by a.status = 'active', a.id
   for share;
+  -- posted_at is the clock moment read after the lock above (money review L3), not now(): the
+  -- PDF reads the account in force at posted_at, so it reads the one this posting checked.
   v_posted_at := clock_timestamp();
   v_at := least(
     v_posted_at,
