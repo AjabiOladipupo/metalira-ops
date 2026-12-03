@@ -44,6 +44,7 @@ const ALLOWED: Record<string, string> = {
   "private.team_target": "the target's kind sets who may change them",
   "private.change_member_role_impl": "the target's old and new kind",
   "private.remove_member_impl": "the target's kind",
+  "private.memberships_payroll_confirm": "a strict owner's grant of finance counts as confirmed",
 };
 
 const MEMBERSHIP_ALIAS = /\bpublic\.memberships\s+(?:as\s+)?([a-z_][a-z0-9_]*)/g;

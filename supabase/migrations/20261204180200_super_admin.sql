@@ -1079,7 +1079,245 @@ alter policy audit_log_select on public.audit_log
 -- issue_solo_bank_cancel_token), and owner invites.
 
 -- ---------------------------------------------------------------------------------------------
--- 5. Owners hear about every sensitive grant, whatever path made it (review M1)
+-- 5. Finance given by a super admin waits for an owner before deciding on payroll
+-- ---------------------------------------------------------------------------------------------
+-- Owner decision (3 Dec 2026): when a super admin gives someone the finance pack (an invite, a
+-- role change or a self-onboarding approval), that person can't approve, return, reverse or
+-- release payroll until an owner confirms the grant. Once an owner confirms, they can at once:
+-- no 7-day wait. An owner's own grant counts as confirmed at once. Owners and super admins are
+-- not affected, and the company bank account keeps its 7-day new-approver hold (FP.3).
+--
+-- Who gave it: the signed-in user for a change; for a new membership its created_by (the
+-- inviter, re-checked when the invite is accepted, or the approver of a self-onboarding), else
+-- the signed-in user. With nobody signed in (the database itself, or the secret key, which
+-- writes no membership in the app), it counts as confirmed. Giving finance again (after losing
+-- it) resets the confirmation the same way.
+
+alter table public.memberships
+  add column payroll_approver_confirmed_at timestamptz,
+  add column payroll_approver_confirmed_by uuid,
+  add constraint memberships_payroll_confirm_pair
+    check (payroll_approver_confirmed_by is null or payroll_approver_confirmed_at is not null);
+
+comment on column public.memberships.payroll_approver_confirmed_at is
+  'CR.2: when the finance pack counted for payroll decisions (an owner gave or confirmed it). Null while a super admin''s grant waits for an owner.';
+
+grant select (payroll_approver_confirmed_at, payroll_approver_confirmed_by)
+  on public.memberships to authenticated;
+
+-- Members who hold finance today were given it by an owner (owner-only before CR.2).
+alter table public.memberships disable trigger memberships_audit;
+update public.memberships m
+set payroll_approver_confirmed_at = coalesce(m.approver_since, m.created_at)
+where 'finance' = any (m.packs);
+alter table public.memberships enable trigger memberships_audit;
+
+-- BEFORE INSERT or UPDATE, after memberships_packs (name order): sets or clears the confirmation
+-- when finance is gained or lost; the secret key can't set it.
+create function private.memberships_payroll_confirm()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_had boolean := tg_op = 'UPDATE' and 'finance' = any (old.packs);
+  v_actor uuid;
+begin
+  if current_user = 'service_role' and (
+    (tg_op = 'INSERT'
+      and (new.payroll_approver_confirmed_at is not null
+        or new.payroll_approver_confirmed_by is not null))
+    or (tg_op = 'UPDATE'
+      and (new.payroll_approver_confirmed_at, new.payroll_approver_confirmed_by)
+        is distinct from (old.payroll_approver_confirmed_at, old.payroll_approver_confirmed_by))
+  ) then
+    raise exception 'Only an owner confirms Finance access to payroll, in the app.'
+      using errcode = '42501';
+  end if;
+
+  if not ('finance' = any (new.packs)) then
+    new.payroll_approver_confirmed_at := null;
+    new.payroll_approver_confirmed_by := null;
+    return new;
+  end if;
+  if v_had then
+    return new;
+  end if;
+
+  v_actor := case when tg_op = 'INSERT' then coalesce(new.created_by, auth.uid()) else auth.uid() end;
+  if v_actor is null then
+    new.payroll_approver_confirmed_at := now();
+    new.payroll_approver_confirmed_by := null;
+  elsif exists (
+    select 1 from public.memberships m
+    where m.organisation_id = new.organisation_id and m.user_id = v_actor and m.role = 'owner'
+  ) then
+    new.payroll_approver_confirmed_at := now();
+    new.payroll_approver_confirmed_by := v_actor;
+  else
+    new.payroll_approver_confirmed_at := null;
+    new.payroll_approver_confirmed_by := null;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.memberships_payroll_confirm() from public, anon, authenticated;
+
+create trigger memberships_payroll_confirm
+  before insert or update on public.memberships
+  for each row execute function private.memberships_payroll_confirm();
+alter table public.memberships enable always trigger memberships_payroll_confirm;
+
+-- True when this user's payroll decisions count: an owner or super admin, or a finance pack an
+-- owner gave or confirmed.
+create function private.payroll_approver_confirmed(p_organisation_id uuid, p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.memberships m
+    where m.organisation_id = p_organisation_id
+      and m.user_id = p_user_id
+      and (
+        m.packs && array['owner', 'super_admin']::public.membership_role[]
+        or ('finance' = any (m.packs) and m.payroll_approver_confirmed_at is not null)
+      )
+  )
+$$;
+
+revoke all on function private.payroll_approver_confirmed(uuid, uuid) from public, anon, authenticated;
+
+-- Approve, return, reverse and approve a reversal (from 20261122120000, plus the confirmation).
+create or replace function private.require_payroll_approver(p_organisation_id uuid)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'finance']) then
+    raise exception 'Only an owner or Finance can decide on a submitted payroll run.'
+      using errcode = '42501';
+  end if;
+  if not private.payroll_approver_confirmed(p_organisation_id, v_uid) then
+    raise exception 'An owner needs to confirm your Finance access before you can approve payroll.'
+      using errcode = 'MLCR6';
+  end if;
+  return v_uid;
+end;
+$$;
+
+revoke all on function private.require_payroll_approver(uuid) from public, anon, authenticated;
+
+-- The approval and release rows themselves, whatever path writes them (release and the
+-- supplementary file use require_payout_maker, which also lets Finance make and download files).
+create function private.payroll_decision_confirmed_actor()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid;
+begin
+  -- Each table's fields are read only in its own branch (plpgsql checks fields when it runs).
+  if tg_table_name = 'payroll_run_decisions' then
+    if new.decision not in ('approved', 'released') then
+      return new;
+    end if;
+    v_actor := new.actor_id;
+  else
+    if new.status <> 'confirmed' or old.status = 'confirmed' then
+      return new;
+    end if;
+    v_actor := new.confirmed_by;
+  end if;
+  if v_actor is null or not private.payroll_approver_confirmed(new.organisation_id, v_actor) then
+    raise exception 'An owner needs to confirm your Finance access before you can approve payroll.'
+      using errcode = 'MLCR6';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.payroll_decision_confirmed_actor() from public, anon, authenticated;
+
+create trigger payroll_run_decisions_confirmed_actor
+  before insert on public.payroll_run_decisions
+  for each row execute function private.payroll_decision_confirmed_actor();
+alter table public.payroll_run_decisions enable always trigger payroll_run_decisions_confirmed_actor;
+
+create trigger payout_supplements_confirmed_actor
+  before update on public.payout_supplements
+  for each row execute function private.payroll_decision_confirmed_actor();
+alter table public.payout_supplements enable always trigger payout_supplements_confirmed_actor;
+
+-- An owner confirms a finance grant a super admin gave. Audited by the memberships trigger.
+create function private.confirm_payroll_approver_impl(p_organisation_id uuid, p_membership_id uuid)
+returns timestamptz
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  m public.memberships%rowtype;
+  v_at timestamptz;
+begin
+  if v_uid is null or p_organisation_id is null or not private.is_owner(p_organisation_id) then
+    raise exception 'Only an owner can confirm Finance access to payroll.' using errcode = '42501';
+  end if;
+  select * into m
+  from public.memberships x
+  where x.organisation_id = p_organisation_id and x.id = p_membership_id
+  for update;
+  if not found then
+    raise exception 'That member was not found.' using errcode = 'P0002';
+  end if;
+  if not ('finance' = any (m.packs))
+    or m.packs && array['owner', 'super_admin']::public.membership_role[] then
+    raise exception 'This member has no Finance access waiting for an owner.' using errcode = 'MLCR7';
+  end if;
+  if m.payroll_approver_confirmed_at is not null then
+    return m.payroll_approver_confirmed_at;
+  end if;
+  update public.memberships x
+  set payroll_approver_confirmed_at = now(),
+      payroll_approver_confirmed_by = v_uid
+  where x.id = m.id
+  returning x.payroll_approver_confirmed_at into v_at;
+  return v_at;
+end;
+$$;
+
+create function public.confirm_payroll_approver(p_organisation_id uuid, p_membership_id uuid)
+returns timestamptz
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.confirm_payroll_approver_impl(p_organisation_id, p_membership_id)
+$$;
+
+revoke all on function private.confirm_payroll_approver_impl(uuid, uuid) from public, anon;
+grant execute on function private.confirm_payroll_approver_impl(uuid, uuid) to authenticated;
+revoke all on function public.confirm_payroll_approver(uuid, uuid) from public, anon;
+grant execute on function public.confirm_payroll_approver(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 6. Owners hear about every sensitive grant, whatever path made it (review M1)
 -- ---------------------------------------------------------------------------------------------
 -- Someone becoming a super admin, or gaining the admin, hr or finance pack (by kind today, or a
 -- custom role from CR.3), is recorded in the same transaction by a trigger on memberships, so a
@@ -1096,6 +1334,8 @@ create table public.role_grant_notices (
     constraint role_grant_notices_pack check (pack in ('super_admin', 'admin', 'hr', 'finance')),
   -- Who made the change, when someone signed in did (null for the secret key or the database).
   actor_id uuid,
+  -- Finance a super admin gave: an owner must confirm it before it decides on payroll.
+  needs_payroll_confirmation boolean not null default false,
   created_at timestamptz not null default now(),
   notified_at timestamptz
 );
@@ -1125,9 +1365,11 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE'
-    and (new.id, new.organisation_id, new.member_user_id, new.pack, new.actor_id, new.created_at)
+    and (new.id, new.organisation_id, new.member_user_id, new.pack, new.actor_id,
+        new.needs_payroll_confirmation, new.created_at)
       is not distinct from
-        (old.id, old.organisation_id, old.member_user_id, old.pack, old.actor_id, old.created_at)
+        (old.id, old.organisation_id, old.member_user_id, old.pack, old.actor_id,
+        old.needs_payroll_confirmation, old.created_at)
     and old.notified_at is null and new.notified_at is not null then
     return new;
   end if;
@@ -1153,17 +1395,21 @@ set search_path = ''
 as $$
 declare
   v_old public.membership_role[] := case when tg_op = 'INSERT' then '{}' else old.packs end;
+  -- A new membership's giver is its created_by (the inviter, or the self-onboarding approver).
+  v_actor uuid := case when tg_op = 'INSERT' then coalesce(new.created_by, auth.uid()) else auth.uid() end;
   v_pack public.membership_role;
 begin
   if 'super_admin' = any (new.packs) and not ('super_admin' = any (v_old)) then
     insert into public.role_grant_notices (organisation_id, member_user_id, pack, actor_id)
-    values (new.organisation_id, new.user_id, 'super_admin', auth.uid());
+    values (new.organisation_id, new.user_id, 'super_admin', v_actor);
     return null;
   end if;
   foreach v_pack in array array['admin', 'hr', 'finance']::public.membership_role[] loop
     if v_pack = any (new.packs) and not (v_pack = any (v_old)) then
-      insert into public.role_grant_notices (organisation_id, member_user_id, pack, actor_id)
-      values (new.organisation_id, new.user_id, v_pack, auth.uid());
+      insert into public.role_grant_notices
+        (organisation_id, member_user_id, pack, actor_id, needs_payroll_confirmation)
+      values (new.organisation_id, new.user_id, v_pack, v_actor,
+        v_pack = 'finance' and new.payroll_approver_confirmed_at is null);
     end if;
   end loop;
   return null;
@@ -1185,7 +1431,8 @@ returns table (
   organisation_id uuid,
   member_user_id uuid,
   pack public.membership_role,
-  actor_id uuid
+  actor_id uuid,
+  needs_payroll_confirmation boolean
 )
 language plpgsql
 stable
@@ -1197,7 +1444,8 @@ begin
     raise exception 'Only the server reads grant notices.' using errcode = '42501';
   end if;
   return query
-  select n.id, n.organisation_id, n.member_user_id, n.pack, n.actor_id
+  select n.id, n.organisation_id, n.member_user_id, n.pack, n.actor_id,
+    n.needs_payroll_confirmation
   from public.role_grant_notices n
   where n.notified_at is null
     and n.created_at > now() - interval '7 days'
@@ -1230,7 +1478,8 @@ returns table (
   organisation_id uuid,
   member_user_id uuid,
   pack public.membership_role,
-  actor_id uuid
+  actor_id uuid,
+  needs_payroll_confirmation boolean
 )
 language sql
 stable

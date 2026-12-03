@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/types/db";
 
 import { makeLookup } from "./helpers/bank-lookup";
-import { approveRun, makeBatch, release, seedSubmittedRun } from "./helpers/payout";
+import { approveRun, download, makeBatch, release, seedSubmittedRun } from "./helpers/payout";
 import { seedPayrollRun, SHA } from "./helpers/payroll";
 import {
   adminClient,
@@ -539,7 +539,8 @@ describe("owners hear about every sensitive grant (CR.2 review M1)", () => {
     // Accepting an invite records it too.
     const invitee = await createTestUser("sa-notice-inv");
     await joinAs(o, invitee, "hr", o.orgId);
-    expect(await notices(o.orgId, invitee.id)).toEqual([{ pack: "hr", actor_id: invitee.id }]);
+    // The giver is the inviter (the membership's created_by), not the person accepting.
+    expect(await notices(o.orgId, invitee.id)).toEqual([{ pack: "hr", actor_id: o.id }]);
 
     // Owners read them; nobody signed in writes or changes them.
     const { data } = await o.client
@@ -591,3 +592,136 @@ describe("self-onboarding a manager (CR.2 review L4)", () => {
     expect((await approve(o, byOwner)).error).toBeNull();
   });
 });
+
+describe("Finance a super admin gives waits for an owner before payroll (owner, 3 Dec 2026)", () => {
+  const confirmation = async (orgId: string, userId: string) =>
+    (
+      await db.query<{ at: Date | null; by: string | null }>(
+        `select payroll_approver_confirmed_at as at, payroll_approver_confirmed_by as by
+         from public.memberships where organisation_id = $1 and user_id = $2`,
+        [orgId, userId],
+      )
+    ).rows[0];
+  const confirm = (by: TestUser, orgId: string, id: string) =>
+    by.client.rpc("confirm_payroll_approver", { p_organisation_id: orgId, p_membership_id: id });
+  const tryApprove = async (orgId: string, runId: string, approver: TestUser) => {
+    const { data: clock } = await admin.rpc("payroll_clock");
+    expect(
+      (
+        await admin.rpc("record_payroll_approval_check", {
+          p_organisation_id: orgId,
+          p_run_id: runId,
+          p_actor: approver.id,
+          p_inputs_sha256: SHA,
+          p_read_started_at: clock!,
+        })
+      ).error,
+    ).toBeNull();
+    return approver.client.rpc("approve_payroll_run", { p_organisation_id: orgId, p_run_id: runId });
+  };
+
+  it("refuses approval until an owner confirms; then it works at once", async () => {
+    const o = await createTenantUser("sa-conf", "Super Admin Confirm Ltd");
+    const sa = await createTestUser("sa-conf-sa");
+    const fin = await createTestUser("sa-conf-fin");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    await joinAs(sa, fin, "finance", o.orgId);
+    expect(await confirmation(o.orgId, fin.id)).toEqual({ at: null, by: null });
+    const { rows: notice } = await db.query<{ needs: boolean }>(
+      `select needs_payroll_confirmation as needs from public.role_grant_notices
+       where organisation_id = $1 and member_user_id = $2 and pack = 'finance'`,
+      [o.orgId, fin.id],
+    );
+    expect(notice).toEqual([{ needs: true }]);
+
+    const run = await seedSubmittedRun(admin, o);
+    const refused = await tryApprove(o.orgId, run.runId, fin);
+    expect(refused.error?.code).toBe("MLCR6");
+    expect(refused.error?.message).toBe(
+      "An owner needs to confirm your Finance access before you can approve payroll.",
+    );
+
+    // Only a strict owner confirms: not the super admin, not the person themselves.
+    const id = await membershipId(fin.id, o.orgId);
+    expect((await confirm(sa, o.orgId, id)).error?.code).toBe(DENIED);
+    expect((await confirm(fin, o.orgId, id)).error?.code).toBe(DENIED);
+    // Nor the secret key, directly.
+    const forged = await admin
+      .from("memberships")
+      .update({ payroll_approver_confirmed_at: new Date().toISOString() })
+      .eq("id", id);
+    expect(forged.error?.code).toBe(DENIED);
+    expect(await confirmation(o.orgId, fin.id)).toEqual({ at: null, by: null });
+
+    const audited = async () =>
+      Number(
+        (
+          await db.query<{ n: string }>(
+            `select count(*) as n from public.audit_log
+             where organisation_id = $1 and entity = 'memberships' and entity_id = $2`,
+            [o.orgId, id],
+          )
+        ).rows[0]!.n,
+      );
+    const before = await audited();
+    const confirmed = await confirm(o, o.orgId, id);
+    expect(confirmed.error).toBeNull();
+    expect(await audited()).toBe(before + 1);
+    expect((await confirmation(o.orgId, fin.id))?.by).toBe(o.id);
+    expect((await tryApprove(o.orgId, run.runId, fin)).error).toBeNull();
+
+    // A super admin giving finance again (after it was taken away) needs a new confirmation.
+    expect((await changeRoleIn(sa, o.orgId, fin.id, "hr")).error).toBeNull();
+    expect(await confirmation(o.orgId, fin.id)).toEqual({ at: null, by: null });
+    expect((await changeRoleIn(sa, o.orgId, fin.id, "finance")).error).toBeNull();
+    expect(await confirmation(o.orgId, fin.id)).toEqual({ at: null, by: null });
+  });
+
+  it("refuses release until an owner confirms", async () => {
+    const o = await createTenantUser("sa-conf-rel", "Super Admin Confirm Release Ltd");
+    const sa = await createTestUser("sa-conf-rel-sa");
+    const fin = await createTestUser("sa-conf-rel-fin");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    await joinAs(o, fin, "ops_manager", o.orgId);
+    expect((await changeRoleIn(sa, o.orgId, fin.id, "finance")).error).toBeNull();
+    expect(await confirmation(o.orgId, fin.id)).toEqual({ at: null, by: null });
+
+    const run = await seedSubmittedRun(admin, o);
+    await approveRun(admin, o.orgId, run.runId, sa);
+    const made = await makeBatch(admin, o.client, o.orgId, run.runId);
+    expect(made.error).toBeNull();
+    expect((await download(o.client, o.orgId, made.batchId)).error).toBeNull();
+    const refused = await release(fin.client, o.orgId, run.runId, made.batchId);
+    expect(refused.error?.code).toBe("MLCR6");
+
+    expect((await confirm(o, o.orgId, await membershipId(fin.id, o.orgId))).error).toBeNull();
+    expect((await release(fin.client, o.orgId, run.runId, made.batchId)).error).toBeNull();
+  });
+
+  it("counts an owner's grant as confirmed at once", async () => {
+    const o = await createTenantUser("sa-conf-own", "Super Admin Confirm Owner Ltd");
+    const fin = await createTestUser("sa-conf-own-fin");
+    await joinAs(o, fin, "finance", o.orgId);
+    expect((await confirmation(o.orgId, fin.id))?.by).toBe(o.id);
+    const run = await seedSubmittedRun(admin, o);
+    expect((await tryApprove(o.orgId, run.runId, fin)).error).toBeNull();
+    // Nothing is waiting, so there is nothing to confirm.
+    const again = await confirm(o, o.orgId, await membershipId(fin.id, o.orgId));
+    expect(again.error).toBeNull();
+    const ops = await createTestUser("sa-conf-own-ops");
+    await joinAs(o, ops, "ops_manager", o.orgId);
+    expect((await confirm(o, o.orgId, await membershipId(ops.id, o.orgId))).error?.code).toBe(
+      "MLCR7",
+    );
+  });
+});
+
+function changeRoleIn(by: TestUser, orgId: string, target: string, role: Role) {
+  return membershipId(target, orgId).then((id) =>
+    by.client.rpc("change_member_role", {
+      p_organisation_id: orgId,
+      p_membership_id: id,
+      p_role: role,
+    }),
+  );
+}

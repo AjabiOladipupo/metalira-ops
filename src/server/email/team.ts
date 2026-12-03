@@ -157,6 +157,8 @@ const ownerChangeSchema = z.object({
     .regex(/^[^\p{Cc}<>]*$/u),
   actorName: emailSafeName.nullable(),
   singleOwner: z.boolean(),
+  /** role_given for finance a super admin gave: an owner confirms it before payroll (CR.2). */
+  needsPayrollConfirmation: z.boolean().optional(),
 });
 
 /**
@@ -177,6 +179,7 @@ export async function sendOwnerChangeEmail(
       summary: e.summary,
       actorName: emailDisplayName(e.actorName),
       singleOwner: e.singleOwner,
+      needsPayrollConfirmation: e.needsPayrollConfirmation ?? false,
       appUrl: emailAppUrl(),
     }),
     tags: [{ name: "type", value: `owner_change_${e.event}` }],

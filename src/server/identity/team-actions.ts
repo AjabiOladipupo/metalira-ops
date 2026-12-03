@@ -36,6 +36,7 @@ import { getSession } from "./session";
 import {
   cancelSpec,
   changeRoleSpec,
+  confirmPayrollApproverSpec,
   inviteSpec,
   removeSpec,
   resendSpec,
@@ -390,6 +391,23 @@ export async function removeMemberAction(
   }
   revalidatePath(TEAM_PATH);
   return { ok: true, status: 200, message: `${memberName(member)} no longer has access.` };
+}
+
+/**
+ * An owner confirms Finance a super admin gave, so that person can approve and release payroll
+ * (owner decision, 3 Dec 2026).
+ */
+export async function confirmPayrollApproverAction(
+  _prev: TeamActionState,
+  formData: FormData,
+): Promise<TeamActionState> {
+  try {
+    await mutate(confirmPayrollApproverSpec, formFields(formData));
+  } catch (error) {
+    return refusal(error);
+  }
+  revalidatePath(TEAM_PATH);
+  return { ok: true, status: 200, message: "Confirmed. They can approve and release payroll now." };
 }
 
 // ---------------------------------------------------------------------------

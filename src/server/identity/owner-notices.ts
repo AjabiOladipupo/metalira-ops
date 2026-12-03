@@ -197,6 +197,7 @@ export async function notifyOwnerGrantedRole(
   eventId: string,
   deps?: Partial<OwnerNoticeDeps>,
   failures?: { count: number },
+  needsPayrollConfirmation = false,
 ): Promise<number> {
   if (!OWNER_GRANTED.has(role) || !isRole(role)) return 0;
   try {
@@ -226,6 +227,7 @@ export async function notifyOwnerGrantedRole(
         summary,
         actorName,
         singleOwner: false,
+        needsPayrollConfirmation: role === "finance" && needsPayrollConfirmation,
       }),
       failures,
     );
@@ -264,6 +266,7 @@ export async function sendRoleGrantNotices(
         row.id,
         { ...deps, admin },
         failures,
+        row.needs_payroll_confirmation,
       );
       if (failures.count > 0) continue;
       const { error: markError } = await admin.rpc("mark_role_grant_notice_sent", { p_id: row.id });

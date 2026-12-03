@@ -1229,14 +1229,14 @@ isOneToOne: false
                   ]
                 },"memberships": {
                   Row: {
-                    "approver_since": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"id": string,"organisation_id": string,"packs": (Database["public"]['Enums']["membership_role"])[],"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id": string | null
+                    "approver_since": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"id": string,"organisation_id": string,"packs": (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at": string | null,"payroll_approver_confirmed_by": string | null,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id": string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id"?: string | null
+                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id": string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at"?: string | null,"payroll_approver_confirmed_by"?: string | null,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id"?: string | null
                   }
                   Update: {
-                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id"?: string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"role"?: Database["public"]['Enums']["membership_role"],"user_id"?: string,"worker_id"?: string | null
+                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id"?: string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"payroll_approver_confirmed_at"?: string | null,"payroll_approver_confirmed_by"?: string | null,"role"?: Database["public"]['Enums']["membership_role"],"user_id"?: string,"worker_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -2671,14 +2671,14 @@ isOneToOne: false
                   ]
                 },"role_grant_notices": {
                   Row: {
-                    "actor_id": string | null,"created_at": string,"id": string,"member_user_id": string,"notified_at": string | null,"organisation_id": string,"pack": Database["public"]['Enums']["membership_role"]
+                    "actor_id": string | null,"created_at": string,"id": string,"member_user_id": string,"needs_payroll_confirmation": boolean,"notified_at": string | null,"organisation_id": string,"pack": Database["public"]['Enums']["membership_role"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"created_at"?: string,"id"?: string,"member_user_id": string,"notified_at"?: string | null,"organisation_id": string,"pack": Database["public"]['Enums']["membership_role"]
+                    "actor_id"?: string | null,"created_at"?: string,"id"?: string,"member_user_id": string,"needs_payroll_confirmation"?: boolean,"notified_at"?: string | null,"organisation_id": string,"pack": Database["public"]['Enums']["membership_role"]
                   }
                   Update: {
-                    "actor_id"?: string | null,"created_at"?: string,"id"?: string,"member_user_id"?: string,"notified_at"?: string | null,"organisation_id"?: string,"pack"?: Database["public"]['Enums']["membership_role"]
+                    "actor_id"?: string | null,"created_at"?: string,"id"?: string,"member_user_id"?: string,"needs_payroll_confirmation"?: boolean,"notified_at"?: string | null,"organisation_id"?: string,"pack"?: Database["public"]['Enums']["membership_role"]
                   }
                   Relationships: [
                     {
@@ -3943,6 +3943,9 @@ isOneToOne: false
 "confirm_payout_supplement":
 { Args: { "p_file_sha256": string,"p_organisation_id": string,"p_supplement_id": string }; Returns: string
                            },
+"confirm_payroll_approver":
+{ Args: { "p_membership_id": string,"p_organisation_id": string }; Returns: string
+                           },
 "confirm_solo_org_bank_account":
 { Args: { "p_id": string,"p_organisation_id": string }; Returns: {
               "applies_after": string,"bank_account_last4": string,"id": string,"status": Database["public"]['Enums']["org_bank_account_status"]
@@ -4516,7 +4519,7 @@ isOneToOne: false
                            },
 "role_grant_notices_due":
 { Args: { "p_organisation_id": string }; Returns: {
-              "actor_id": string,"id": string,"member_user_id": string,"organisation_id": string,"pack": Database["public"]['Enums']["membership_role"]
+              "actor_id": string,"id": string,"member_user_id": string,"needs_payroll_confirmation": boolean,"organisation_id": string,"pack": Database["public"]['Enums']["membership_role"]
             }[]
                            },
 "roster_assignment_details":

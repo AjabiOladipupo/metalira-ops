@@ -12,6 +12,7 @@ import { overpaymentTooOld } from "@/lib/payroll/ytd";
 import type { RunTotals } from "@/lib/payroll/run";
 import { runMonth } from "@/lib/payroll/run-format";
 import type { CapabilityPreview } from "@/server/capabilities/types";
+import { PAYROLL_CONFIRMATION_MESSAGE } from "@/lib/pay-access";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 
 import { calculateRun } from "./run";
@@ -105,6 +106,8 @@ export const DOWNLOADED_MESSAGE =
 /** Database refusals in plain English. */
 export function fromReversalDbError(error: Pick<PostgrestError, "code" | "message">): never {
   if (error.code === "MLRV4") throw new MutationError("invalid", REVERSAL_TWO_PERSON_MESSAGE);
+  // CR.2 (owner, 3 Dec 2026): Finance a super admin gave waits for an owner's confirmation.
+  if (error.code === "MLCR6") throw new MutationError("forbidden", PAYROLL_CONFIRMATION_MESSAGE);
   if (error.code === "MLRV5") {
     throw new MutationError("invalid", DOWNLOADED_MESSAGE, { notUploaded: DOWNLOADED_MESSAGE });
   }

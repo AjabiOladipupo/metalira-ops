@@ -20,6 +20,11 @@ export type OwnerChangeEmailProps = {
   actorName: string | null;
   /** True when the one owner decided alone (no second approval was needed). */
   singleOwner: boolean;
+  /**
+   * role_given only: a super admin gave Finance, so an owner confirms it in Settings, Team before
+   * that person can approve or release payroll (owner decision, 3 Dec 2026).
+   */
+  needsPayrollConfirmation?: boolean;
   /** Absolute base URL of the app, without a trailing slash. */
   appUrl: string;
 };
@@ -51,7 +56,13 @@ export const ownerChangeSubject = (organisationName: string | null, event: Owner
   }
 };
 
-function body(event: OwnerChangeEvent, summary: string, actor: string, single: boolean): string {
+function body(
+  event: OwnerChangeEvent,
+  summary: string,
+  actor: string,
+  single: boolean,
+  needsPayrollConfirmation: boolean,
+): string {
   switch (event) {
     case "requested":
       return `${actor} asked: ${summary}. A different owner must approve or reject it in Settings, Team. Nothing changes until then.`;
@@ -66,7 +77,9 @@ function body(event: OwnerChangeEvent, summary: string, actor: string, single: b
     case "joined":
       return `${actor} accepted an invite and is now an owner.`;
     case "role_given":
-      return `${summary}. Admins, finance and HR can approve bank account and bank-detail changes, so every owner is told.`;
+      return needsPayrollConfirmation
+        ? `${summary}. Admins, finance and HR can approve bank account and bank-detail changes, so every owner is told. A super admin gave this Finance access, so they can't approve or release payroll until an owner confirms it in Settings, Team.`
+        : `${summary}. Admins, finance and HR can approve bank account and bank-detail changes, so every owner is told.`;
   }
 }
 
@@ -80,11 +93,12 @@ export function OwnerChangeEmail({
   summary,
   actorName,
   singleOwner,
+  needsPayrollConfirmation = false,
   appUrl,
 }: OwnerChangeEmailProps) {
   const company = organisationName ?? "your company";
   const actor = actorName ?? "An owner";
-  const text = body(event, summary, actor, singleOwner);
+  const text = body(event, summary, actor, singleOwner, needsPayrollConfirmation);
   return (
     <EmailLayout
       appUrl={appUrl}

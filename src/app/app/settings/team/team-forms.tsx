@@ -12,6 +12,7 @@ import type { PendingInvite, TeamMember } from "@/server/identity/team";
 import {
   cancelInviteAction,
   changeRoleAction,
+  confirmPayrollApproverAction,
   inviteManagerAction,
   removeMemberAction,
   resendInviteAction,
@@ -263,6 +264,28 @@ export function MemberRow({
         <p className="m-0 text-sm text-fg-muted">{note}</p>
       )}
     </li>
+  );
+}
+
+/** Owners only: Finance a super admin gave waits for this before payroll (3 Dec 2026). */
+export function ConfirmPayrollForm({ member }: { member: TeamMember }) {
+  const [state, action] = useActionState(confirmPayrollApproverAction, null);
+  const name = displayName(member);
+  return (
+    <form
+      action={action}
+      aria-label={`Confirm Finance access for ${name}`}
+      className="flex flex-col gap-2"
+    >
+      <input type="hidden" name="membershipId" value={member.membershipId} />
+      <p className="m-0 text-sm text-fg-muted">
+        A super admin gave this Finance access. Confirm it so they can approve and release payroll.
+      </p>
+      <SubmitButton pendingLabel="Confirming…" className="w-auto self-start px-4">
+        Confirm Finance access
+      </SubmitButton>
+      <Outcome state={state} />
+    </form>
   );
 }
 

@@ -25,3 +25,10 @@ export function canReadPay(role: ManagerRole): boolean {
 export function canEditPay(role: ManagerRole): boolean {
   return (PAY_EDITORS as readonly ManagerRole[]).includes(role);
 }
+
+/**
+ * Finance a super admin gave can't approve or release payroll until an owner confirms it in
+ * Settings, Team (owner decision, 3 Dec 2026; the database refuses with MLCR6).
+ */
+export const PAYROLL_CONFIRMATION_MESSAGE =
+  "An owner needs to confirm your Finance access before you can approve payroll.";

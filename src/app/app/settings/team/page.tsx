@@ -19,7 +19,7 @@ import {
   StepDownForm,
   type OwnerChangeView,
 } from "./owner-forms";
-import { InviteForm, InviteRow, MemberRow } from "./team-forms";
+import { ConfirmPayrollForm, InviteForm, InviteRow, MemberRow } from "./team-forms";
 
 export const metadata: Metadata = { title: "Team" };
 
@@ -87,6 +87,15 @@ async function TeamSettings() {
                   name={name}
                   needsApproval={needsSecondOwner("add", ownerCount)}
                 />
+              );
+            }
+            // Finance a super admin gave waits for an owner before payroll (3 Dec 2026).
+            if (isOwner && m.payrollConfirmationNeeded) {
+              ownerActions = (
+                <>
+                  <ConfirmPayrollForm member={m} />
+                  {ownerActions}
+                </>
               );
             }
             return (

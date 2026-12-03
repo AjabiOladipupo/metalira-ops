@@ -200,6 +200,62 @@ describe("notifyOwnerChange", () => {
     });
   });
 
+  it("asks the owners to confirm Finance a super admin gave, before payroll (3 Dec 2026)", async () => {
+    const { text } = await renderEmail(
+      <OwnerChangeEmail
+        organisationName="Coastline"
+        event="role_given"
+        summary="Gbenga Ade is now Finance"
+        actorName="Ada Okafor"
+        singleOwner={false}
+        needsPayrollConfirmation
+        appUrl={APP_URL}
+      />,
+    );
+    expect(text).toContain(
+      "they can't approve or release payroll until an owner confirms it in Settings, Team.",
+    );
+    const { text: plain } = await renderEmail(
+      <OwnerChangeEmail
+        organisationName="Coastline"
+        event="role_given"
+        summary="Gbenga Ade is now Finance"
+        actorName="Ada Okafor"
+        singleOwner={false}
+        appUrl={APP_URL}
+      />,
+    );
+    expect(plain).not.toContain("confirms it");
+
+    const { sendRoleGrantNotices } = await import("@/server/identity/owner-notices");
+    const admin = {
+      ...fakeAdmin({}),
+      rpc: async (fn: string) =>
+        fn === "role_grant_notices_due"
+          ? {
+              data: [
+                {
+                  id: "n-5",
+                  organisation_id: ORG,
+                  member_user_id: "u-gone",
+                  pack: "finance",
+                  actor_id: "u-a",
+                  needs_payroll_confirmation: true,
+                },
+              ],
+              error: null,
+            }
+          : { data: null, error: null },
+    };
+    const send = vi.fn(async () => ({ status: "sent" as const }));
+    await sendRoleGrantNotices(ORG, { admin: admin as never, send: send as never });
+    const calls = send.mock.calls as unknown as [Record<string, unknown>][];
+    expect(calls[0]![0]).toMatchObject({
+      idempotencyKey: "role-given/n-5/finance/u-a",
+      needsPayrollConfirmation: true,
+    });
+  });
+
   it("sends each recorded grant once, keyed by its row, and marks it sent only when every email went", async () => {
     const { sendRoleGrantNotices } = await import("@/server/identity/owner-notices");
     const marked: string[] = [];

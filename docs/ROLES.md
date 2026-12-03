@@ -54,6 +54,12 @@ Super admins:
 **Two-person rule.** Every same-person check stays. One person holding both prepare and approve
 still needs a different approver.
 
+**Finance a super admin gives (owner, 3 Dec 2026).** When a super admin gives someone the
+finance pack (an invite, a role change or a self-onboarding approval), that person can't approve
+or release payroll until an owner confirms the grant. Once an owner confirms, they can at once,
+with no 7-day wait. Finance an owner gives counts as confirmed at once. Payroll only: the company
+bank account keeps its 7-day new-approver hold. Owners and super admins are not affected.
+
 ## Packs
 
 | Kind (`memberships.role`) | Packs (`memberships.packs`) |
@@ -228,9 +234,34 @@ Review fixes (3 Dec 2026):
   closing when a super admin is removed; a super admin refused releasing a payout for a run they
   prepared; the grant notices written by a direct RPC.
 
-Known trade-off (money review L1, per the owner's decision): a super admin can make someone a
-finance user, who can approve payroll the same day. Every owner is emailed about the grant, and
-the new approver's company bank approvals get the 7-day hold; payroll approval has no such hold.
+Finance a super admin gives waits for an owner (owner decision, 3 Dec 2026; resolves money
+review L1, no longer a trade-off):
+
+- `memberships.payroll_approver_confirmed_at` and `_by`. A BEFORE trigger
+  (`memberships_payroll_confirm`, ENABLE ALWAYS, after `memberships_packs`) sets them when
+  finance is gained from a strict owner (the signed-in user for a change; for a new membership
+  its `created_by`, the inviter re-checked at accept or the self-onboarding approver), leaves them
+  null when anyone else gave it, clears them when finance is lost, and keeps them while finance
+  is kept. With nobody signed in (the database, or the secret key, which writes no membership in
+  the app) it counts as confirmed, so seeds and tests keep working. The secret key can't set them.
+  Members holding finance before CR.2 were given it by an owner and are backfilled as confirmed.
+- `private.require_payroll_approver` (approve, return, reverse, approve a reversal) refuses an
+  unconfirmed finance member with MLCR6: "An owner needs to confirm your Finance access before you
+  can approve payroll." The approved and released rows of `payroll_run_decisions` and a
+  supplementary file's confirmation are checked by triggers too, because release and the
+  supplementary file go through `require_payout_maker`, which also lets Finance make and download
+  bank files (still allowed while unconfirmed).
+- `public.confirm_payroll_approver(org, membership)`: strict owners only (42501 otherwise, super
+  admins included); MLCR7 when nothing is waiting; repeat calls return the first confirmation.
+  Audited by the memberships audit trigger. Settings > Team shows owners a "Confirm Finance
+  access" button on the member's row; the capability `team.confirm_payroll_approver` is
+  `agent: false`.
+- The owners' grant email (the `role_grant_notices` outbox, new column
+  `needs_payroll_confirmation`) says an owner must confirm before payroll. Notices now name the
+  inviter, not the person accepting, as who gave the role.
+- Tests (`tests/rls/super-admin.test.ts`): a super admin's grant refused approval and release;
+  an owner confirms and approval and release work; an owner's grant works at once; a super admin,
+  the member themselves and the secret key can't confirm; giving finance again resets it.
 
 Left for CR.3 to CR.5:
 
