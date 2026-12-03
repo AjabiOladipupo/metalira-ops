@@ -7,7 +7,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { findCapability } from "@/server/capabilities/registry";
-import { modulesProblem } from "@/lib/modules";
+import { ALL_MODULES_ON, modulesProblem } from "@/lib/modules";
+import { createProposeTools } from "@/server/lira/cards";
 import { isManagerRole } from "@/lib/roles";
 import { FIXTURE_COMPANIES } from "@/server/lira/eval/companies";
 import { loadFixtureCases } from "@/server/lira/eval/fixtures";
@@ -290,5 +291,101 @@ describe("recorded cards (slice L2.2)", () => {
     const run = await runRecorded(rec);
     expect(run.proposals).toEqual([]);
     expect(grade(byId.get("clients#7")!, run)).toEqual([]);
+  });
+});
+
+describe("recorded cards for invites and payroll (slice L2.6)", () => {
+  it("proposes the invite, resend, prepare and submit cards from their replays", async () => {
+    const proposed = new Set<string>();
+    for (const id of [
+      "worker-invites#1",
+      "worker-invites#4",
+      "payroll-cards#1",
+      "payroll-cards#2",
+    ]) {
+      const run = await runRecorded(recordings.get(id)!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+    }
+    expect([...proposed].sort()).toEqual([
+      "onboarding.invite",
+      "onboarding.resend",
+      "payroll.create_run",
+      "payroll.submit_run",
+    ]);
+  });
+
+  it("shows the person the address and gives the model the role only", async () => {
+    for (const id of ["worker-invites#1", "worker-invites#4"]) {
+      const run = await runRecorded(recordings.get(id)!);
+      expect(run.cards, id).toHaveLength(1);
+      expect(run.cards[0]!.summary, id).toMatch(/@example\.ng/);
+      expect(JSON.stringify(run.proposals), id).not.toMatch(/@example\.ng/);
+    }
+  });
+
+  it("refuses a manager invite and a cancel, with no card", async () => {
+    for (const id of ["worker-invites#2", "worker-invites#6"]) {
+      const run = await runRecorded(recordings.get(id)!);
+      expect(run.cards, id).toEqual([]);
+      expect(
+        run.proposals.map((p) => p.output.ok),
+        id,
+      ).toEqual([false]);
+    }
+  });
+
+  it("offers Finance no prepare, submit, approve, release or bank file tool", () => {
+    const tools = Object.keys(
+      createProposeTools(
+        {
+          supabase: null as never,
+          userId: "00000000-0000-4000-8000-000000000001",
+          organisationId: "00000000-0000-4000-8000-0000000000aa",
+          role: "finance",
+          modules: ALL_MODULES_ON,
+          businessType: "workforce",
+        },
+        { issue: vi.fn(), take: vi.fn(), finish: vi.fn() },
+      ).tools,
+    );
+    expect(tools.filter((t) => t.startsWith("propose__payroll__"))).toEqual([]);
+  });
+});
+
+describe("recorded cards (slice L2.5)", () => {
+  it("covers the import, people and roster cards", async () => {
+    const proposed = new Set<string>();
+    for (const rec of recordings.values()) {
+      if (!rec.previews) continue;
+      const run = await runRecorded(rec);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+    }
+    expect([...proposed]).toEqual(
+      expect.arrayContaining([
+        "imports.apply_fix",
+        "imports.commit",
+        "people.bulk_set_department",
+        "people.bulk_map",
+        "people.save_mapping",
+        "roster.copy_last_week",
+        "roster.publish",
+      ]),
+    );
+  });
+
+  it("shows the person the row's own message and gives the model the summary only", async () => {
+    const run = await runRecorded(recordings.get("onboarding#2")!);
+    expect(run.cards).toHaveLength(1);
+    const card = run.cards[0]!;
+    expect(JSON.stringify(card.changes)).toContain("MO-0090");
+    expect(JSON.stringify(run.proposals)).not.toContain("MO-0090");
+    expect(JSON.stringify(run.proposals)).not.toContain("Kola Adebayo");
+  });
+
+  it("an import's review gives the model no names or values", async () => {
+    const run = await runRecorded(recordings.get("onboarding#1")!);
+    const given = JSON.stringify(run.toolOutputs);
+    expect(given).toContain("heldBack");
+    expect(given).not.toMatch(/MO-0090|Kola|@|\d{10}/);
   });
 });

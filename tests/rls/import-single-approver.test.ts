@@ -5,9 +5,13 @@
  * during setup, the owner's import after setup, and a direct create_worker call all keep the
  * two-person hold (a pending bank-detail change). An admin can't import at all since the file
  * carries pay (owner decision, 23 Nov 2026).
+ *
+ * Slice L2.5 (owner decision 1): an import confirmed from a Lira card (any `x-metalira-lira-card`
+ * header) never takes the owner's first-import path; its bank details wait for a second approver.
  */
 import { randomBytes, randomUUID } from "node:crypto";
 
+import { createClient } from "@supabase/supabase-js";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -17,6 +21,7 @@ import {
   adminClient,
   createTenantUser,
   createTestUser,
+  loadLocalEnv,
   pgClient,
   type Client,
   type TenantUser,
@@ -148,6 +153,18 @@ async function exceptionAudits(workerId: string) {
 
 const held = { last4: null, pending: 1, needs_pay_details: true };
 
+/** The user's own session, sending the Lira card header as the app server does inside a card. */
+async function withCardHeader(user: TestUser, value: string): Promise<Client> {
+  const { data } = await user.client.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("no session");
+  const { apiUrl, publishableKey } = loadLocalEnv();
+  return createClient<Database>(apiUrl, publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { headers: { Authorization: `Bearer ${token}`, "x-metalira-lira-card": value } },
+  });
+}
+
 beforeAll(async () => {
   admin = adminClient();
   db = await pgClient();
@@ -266,5 +283,26 @@ describe("the single-approver helper", () => {
       await db.query("rollback");
     }
     expect(await bankState(existing.workerId)).toMatchObject({ last4: null });
+  });
+});
+
+describe("an import confirmed from a Lira card (slice L2.5)", () => {
+  it("keeps the two-person hold for the owner's first import during setup", async () => {
+    // A fresh company: the owner hasn't used the first-import path, so only the card stops it.
+    const fresh = await createTenantUser("onb-owner-lira", "Onboarding Org Lira");
+    const viaCard = await withCardHeader(fresh, randomBytes(32).toString("base64url"));
+    const { workerId, result } = await importOne(viaCard, { orgId: fresh.orgId });
+    expect(result).toMatchObject({ created: 1, bank_details_saved: 0 });
+    expect(await bankState(workerId)).toEqual(held);
+    expect(await exceptionAudits(workerId)).toEqual([]);
+    // The pending change waits for a second approver.
+    const { rows } = await db.query<{ status: string }>(
+      "select status from public.bank_detail_changes where worker_id = $1",
+      [workerId],
+    );
+    expect(rows).toEqual([{ status: "pending" }]);
+    // Without the header, the same owner's first import still saves them directly.
+    const { result: plain } = await importOne(fresh.client, { orgId: fresh.orgId });
+    expect(plain).toMatchObject({ created: 1, bank_details_saved: 1 });
   });
 });

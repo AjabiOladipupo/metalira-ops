@@ -33,7 +33,15 @@ Keep it up to date: when the owner decides something durable, add it here in the
   locally; agents run short targeted DB checks and leave the full rls/e2e suites to CI. A shared lock folder
   `../metalira-ops-wt/.supabase-lock` guards the local Supabase stack when several agents share a machine.
 - **Migrations:** Phase 6 migrations are numbered `20261127*` but landed after `20261201*` ones, so a
-  production push needs `supabase db push --include-all` (the owner runs production pushes, never Claude).
+  CLI push needs `supabase db push --include-all`.
+- **Production migrations (owner, 3 Dec 2026): Claude applies them**, so the owner no longer runs the push.
+  Only a migration merged into `main` with CI green, straight after its PR merges, in version order. First
+  check the production list (Supabase MCP `list_migrations`) and apply only files missing from it. Apply each
+  file in one `execute_sql` call wrapped in `begin; ... commit;` that also inserts its row into
+  `supabase_migrations.schema_migrations` (version and name from the file name, statements = the file), so
+  the history matches the CLI's. Never use `apply_migration` (it stamps its own version). Check the result
+  with `list_migrations` and tell the owner. Still never `supabase db push --linked`. Hold any payroll
+  migration on the day pilot payroll is approved or released.
 
 ## Product decisions (standing)
 
@@ -167,6 +175,8 @@ merge `origin/main`, then carry on from the notes below.
 | L2.3: Lira composite reads (decisions 7–10, 20, 22, 27, and 40's month filter) | `slice/lira-2-3-reads` (PR #125) | merged | Merged 3 Dec (no migration). Owner confirmed (3 Dec): "not VAT registered" counts as ready; "contracts not charging VAT" is a check, not a blocker; call list ordered by overdue amount, then days late, paused clients last. |
 | L2.7: Lira roster and timesheet cards (decisions 29, 35 and the timesheet fill-and-approve card) | `slice/lira-2-7-roster-timesheets` | PR open | Built and tested (migration `20261204140000_lira_roster_timesheets.sql`). Left: CI green, money and security reviews. Questions for the owner: decision 28's untickable rows; a named registry-test exception for 36; whether "Workers told" (the screen's usual hours-corrected email) is fine for Lira's fills; "team" read as a department. Don't merge on the pilot payroll approval or release day (touches timesheets). |
 | L2.2: Lira confirmation cards | `slice/lira-2-2-cards` | merged | Merged (PR #119); migrations pushed to production 3 Dec. Follow-ups (low): look-alike clients with the same state, refresh card terms/WHT rows. |
+| L2.5: Lira onboarding, bulk people and roster cards | `slice/lira-2-5-onboarding` | merged | Merged (PR #126). 8 cards (import fix and commit, bulk department, line manager and mapping, one person's mapping, roster copy and publish), the panel's file attach, migration `20261204120000` (a Lira-confirmed import always sends bank details to a second approver). `imports.commit` is a named money card. Owner questions recorded in the PR as defaults pending the owner. |
+| L2.6: Lira worker invites, payroll prepare and submit (decisions 5, 6, 18) | `slice/lira-2-6-payroll` | ~90% | Built from `main` after L2.2 (owner approved building it from the slice table, 3 Dec 2026): cards for `onboarding.invite`, `onboarding.resend`, `people.bulk_invites` (resend only), `payroll.create_run`, `payroll.submit_run`; invites for Guard, Cleaner and Supervisor only, checked at propose and at Confirm; approve, bank file, release and mark-paid stay `agent: false`. The named money cards are one set, `LIRA_MONEY_CARDS` in `src/server/lira/cards.ts`: `imports.commit` (L2.5), `payroll.create_run`, `payroll.submit_run`; card notices use one `follow` hook that runs only after the change is saved. No migration. Owner decisions (3 Dec 2026): the bulk resend covers every active worker who isn't a manager, whatever the job title (decided from the worker's manager login, `memberships.worker_id`, never the title); invites leave department and line manager unset; new invites cover all worker roles (Guard, Cleaner, Supervisor), manager invites stay on the screen. Money and security reviews: nothing blocking, lows fixed. `origin/main` (with L2.5) merged in. Left: CI green, owner merge. **Payroll code:** hold the merge on the day pilot payroll is approved and released. Details: `docs/LIRA.md` "What L2.6 built" (PR #127). |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
 items from 6.7, and five deposit questions for FP.5.

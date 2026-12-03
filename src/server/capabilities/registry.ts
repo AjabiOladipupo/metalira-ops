@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { lagosToday } from "@/lib/dates";
+import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { MANAGER_ROLES } from "@/lib/roles";
 import { confirmLiraCardSchema } from "@/lib/lira";
 import { COMPANY_BANK_REQUESTERS, COMPANY_BANK_REVEALERS } from "@/lib/company-bank";
@@ -560,6 +561,8 @@ import {
   previewTeamAssign,
   previewTeamRemove,
 } from "./roster-card-previews";
+import { loadImportReview, previewApplyImportFix, previewCommitImport } from "./import-previews";
+import { previewSaveMapping } from "./mapping-previews";
 import { previewApproveClean, previewCorrection } from "./timesheet-previews";
 import { fromSpec, type ActionRef, type Capability } from "./types";
 
@@ -575,7 +578,7 @@ import { fromSpec, type ActionRef, type Capability } from "./types";
  */
 
 const NO_PAYROLL =
-  "Lira never prepares, changes, submits, approves or releases payroll (docs/PHASE_5.md decision 8).";
+  "Lira never changes, approves or releases payroll (docs/PHASE_5.md decision 8); it only prepares a regular run and submits a draft for approval, as cards (docs/LIRA.md decision 6).";
 
 const TAX_RECORDS_NOTE =
   "Opening balances, reliefs and their proofs change what PAYE withholds: a person enters and verifies them with the documents in hand (docs/PHASE_5.md decision 8).";
@@ -617,10 +620,6 @@ const GO_LIVE =
   "Makes a contract live or ends it, which starts or stops rosters and billing: kept to people for now (the owner may enable it later).";
 const LIVE_CHANGE =
   "Changes a live contract's staffing over several dated rows, which rosters and billing follow: kept to people for now (the owner may enable it later).";
-const COPY_WEEK =
-  "Writes a whole week of assignments at once: kept to people for now, with its preview on the screen (the owner may enable it later).";
-const PUBLISH_WEEK =
-  "Publishes a whole week and tells every affected worker by inbox and email: kept to people for now, with its preview on the screen (the owner may enable it later).";
 const QUERY_DECISION =
   "A query is a disciplinary record about a person: raising, following up and closing one are a manager's decision.";
 const APPROVE_TIMESHEET =
@@ -636,6 +635,9 @@ const PERSONAL =
 
 /** A contract's id, for the document reads. */
 const contractIdInput = z.object({ contractId: z.uuid("Choose a contract") });
+
+/** An attached employee file (slice L2.5). */
+const importReviewInput = z.object({ batchId: z.uuid("Attach the employee file again.") });
 const documentIdInput = z.object({ documentId: z.uuid("Choose a document") });
 
 /** A site and week on the roster (slice 3.2). */
@@ -1200,8 +1202,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("identity/worker-invite-bulk-actions", "inviteBulkAction"),
     preview: previewInviteBulk,
-    agent: false,
-    agentNote: BULK_LIST,
+    // docs/LIRA.md stage 2 decision 18 (slice L2.6): Lira's card resends only, to the guards,
+    // cleaners and supervisors who haven't joined; cancelling stays on the screen.
+    agent: true,
   },
   {
     name: "people.preview_bulk_invites",
@@ -1314,8 +1317,9 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(saveMappingSpec),
     changes: "many",
     action: at("people/actions", "saveMappingAction"),
-    agent: false,
-    agentNote: NO_PREVIEW,
+    // Slice L2.5, owner decision 2: a Lira card from this preview.
+    preview: previewSaveMapping,
+    agent: true,
   },
 
   // -------------------------------------------------------------------------
@@ -1355,8 +1359,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("people/bulk-actions", "bulkSetLineManagerAction"),
     preview: previewBulkLineManager,
-    agent: false,
-    agentNote: BULK_PEOPLE,
+    // Slice L2.5, owner decision 2: a Lira card from this preview.
+    agent: true,
   },
   {
     name: "people.bulk_set_department",
@@ -1367,8 +1371,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("people/bulk-actions", "bulkSetDepartmentAction"),
     preview: previewBulkDepartment,
-    agent: false,
-    agentNote: BULK_PEOPLE,
+    // Slice L2.5, owner decision 2: a Lira card from this preview.
+    agent: true,
   },
   {
     name: "people.preview_bulk_reassign",
@@ -1394,8 +1398,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("people/bulk-actions", "bulkMapAction"),
     preview: previewBulkMap,
-    agent: false,
-    agentNote: BULK_PEOPLE,
+    // Slice L2.5, owner decision 2: a Lira card from this preview.
+    agent: true,
   },
   // The preview is a dry run of public.bulk_map_workers: it locks the selected workers' rows and
   // writes assignment and audit rows before rolling them back (security review L4). It must stay
@@ -1425,8 +1429,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("people/self-onboarding-actions", "inviteToOnboardAction"),
     preview: previewInviteOnboarding,
-    agent: false,
-    agentNote: ONBOARDING,
+    // docs/LIRA.md stage 2 decision 5 (slice L2.6): Guard, Cleaner and Supervisor only, checked by
+    // Lira's card when it is made and again at Confirm; manager invites stay with people.
+    agent: true,
   },
   {
     name: "onboarding.resend",
@@ -1437,8 +1442,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("people/self-onboarding-actions", "resendOnboardingInviteAction"),
     preview: previewResendOnboarding,
-    agent: false,
-    agentNote: ONBOARDING,
+    // docs/LIRA.md stage 2 decision 18 (slice L2.6): worker-role invites only, as decision 5.
+    agent: true,
   },
   {
     name: "onboarding.cancel",
@@ -2139,7 +2144,22 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("people/imports/actions", "checkImportUpload"),
     agent: false,
-    agentNote: PERSONAL,
+    agentNote:
+      "Reads the uploaded file, which holds personal data. In Lira's panel it runs on the person's own click when they attach a file (slice L2.5), as on the import screen; the model reads only `imports.review`.",
+  },
+  {
+    name: "imports.review",
+    description:
+      "Counts an attached employee file's rows ready, held back and imported, and why each held row is held.",
+    kind: "read",
+    audience: "manager",
+    roles: PEOPLE_IMPORTERS,
+    input: importReviewInput,
+    changes: "none",
+    action: null,
+    // Slice L2.5, decision 1: row numbers, columns and a fixed sentence per problem code only.
+    read: async (ctx, input) => loadImportReview(ctx, importReviewInput.parse(input).batchId),
+    agent: true,
   },
   {
     name: "imports.apply_fix",
@@ -2149,19 +2169,25 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(applyImportFixSpec),
     changes: "many",
     action: at("people/imports/actions", "applyImportFix"),
-    agent: false,
-    agentNote: NO_PREVIEW,
+    // Slice L2.5, owner decision 1: a Lira card for the row's own suggested fix.
+    preview: previewApplyImportFix,
+    agent: true,
   },
   {
     name: "imports.commit",
     description: "Imports the checked rows: employees, first pay rates and mapping.",
+    // Money: it creates employees with their first dated pay rates (rule 3). Slice L2.5, owner
+    // decision 1 ("committing the import is a confirmation card"): one of the named money cards
+    // (LIRA_MONEY_CARDS in src/server/lira/cards.ts). It pays nothing and moves no money;
+    // bank details from a Lira import always wait for a second approver (migration
+    // 20261204120000). Any change to commit_import_batch's pay behaviour needs a money review.
     kind: "money",
     audience: "manager",
     ...fromSpec(commitImportSpec),
     changes: "many",
     action: at("people/imports/actions", "commitImport"),
-    agent: false,
-    agentNote: NO_PREVIEW,
+    preview: previewCommitImport,
+    agent: true,
   },
   {
     name: "imports.cancel",
@@ -3543,8 +3569,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("workforce/roster-actions", "copyLastWeekAction"),
     preview: previewCopyWeek,
-    agent: false,
-    agentNote: COPY_WEEK,
+    // Slice L2.5, owner decision 3: a Lira card from this preview.
+    agent: true,
   },
   {
     name: "roster.publication_status",
@@ -3572,8 +3598,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("workforce/roster-actions", "publishRosterAction"),
     preview: previewPublishWeek,
-    agent: false,
-    agentNote: PUBLISH_WEEK,
+    // Slice L2.5, owner decision 3: a Lira card that lists who is told, in the app and by email.
+    agent: true,
   },
   {
     name: "roster.resend_notices",
@@ -4315,8 +4341,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("payroll/run-actions", "createRunAction"),
     preview: previewCreatePayrollRun,
-    agent: false,
-    agentNote: NO_PAYROLL,
+    // docs/LIRA.md stage 2 decision 6 (slice L2.6) replaces PHASE_5 decision 8 for this one:
+    // Lira may prepare a regular run as a card the person confirms. Figures from the engine only.
+    agent: true,
   },
   // Off-cycle runs (payroll/run-actions.ts, slice 5.7b)
   {
@@ -4433,8 +4460,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("payroll/run-actions", "submitRunAction"),
     preview: previewSubmitPayrollRun,
-    agent: false,
-    agentNote: NO_PAYROLL,
+    // docs/LIRA.md stage 2 decision 6 (slice L2.6): Lira may submit a draft for approval as a
+    // card; a different person approves on the screen, and Lira never approves or releases.
+    agent: true,
   },
   {
     name: "payroll.return_run",

@@ -1,0 +1,331 @@
+{
+  "onboarding#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "I attached an employee file. What did the check find?",
+    "toolResults": {
+      "imports.review": {
+        "status": "validated",
+        "rows": 40,
+        "ready": 38,
+        "heldBack": 2,
+        "imported": 0,
+        "fileProblems": [],
+        "problems": [
+          {
+            "row": 12,
+            "column": "Line manager",
+            "problem": "The line manager isn't in the file or the company.",
+            "fixOffered": true
+          },
+          {
+            "row": 27,
+            "column": "Bank account number",
+            "problem": "The bank account number isn't 10 digits.",
+            "fixOffered": false
+          }
+        ],
+        "moreProblems": 0,
+        "note": "The file itself, names and values stay on the server. The person sees each row's full message on the import screen or a card."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "imports.review",
+            "input": {
+              "batchId": "00000000-0000-4000-8000-0000000000e5"
+            }
+          }
+        ]
+      },
+      {
+        "text": "40 rows: 38 are ready and 2 are held back. Row 12: the line manager isn't in the file or the company, and there's a one-click fix. Row 27: the bank account number isn't 10 digits; fix it in the file or on the import screen."
+      }
+    ]
+  },
+  "onboarding#10": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Move everyone at Apapa Warehouse 1 to the Security department.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't change departments for an Operations manager. The owner, admins and HR can, on the People screen."
+      }
+    ]
+  },
+  "onboarding#2": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Fix row 12.",
+    "prepared": {
+      "imports.apply_fix": {
+        "batchId": "00000000-0000-4000-8000-0000000000e5",
+        "rowNumber": "12",
+        "fixLabel": "Set to Kola Adebayo"
+      }
+    },
+    "previews": {
+      "imports.apply_fix": {
+        "summary": "Applies the suggested fix to row 12 (Line manager), then checks the file again. Nothing is imported yet.",
+        "changes": [
+          {
+            "label": "Row 12 · Line manager",
+            "before": "Line manager ID MO-0090 is not in the file or in your account.",
+            "after": "Set to Kola Adebayo"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__imports__apply_fix",
+            "input": {
+              "batchId": "00000000-0000-4000-8000-0000000000e5",
+              "rowNumber": 12
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card applies row 12's suggested fix and checks the file again. Nothing is imported until you ask. Press Confirm if it looks right."
+      }
+    ]
+  },
+  "onboarding#3": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Import the employees from the file.",
+    "prepared": {
+      "imports.commit": {
+        "batchId": "00000000-0000-4000-8000-0000000000e5",
+        "expected": "0"
+      }
+    },
+    "previews": {
+      "imports.commit": {
+        "summary": "Imports 38 employees; 2 rows stay held back. Bank details for 30 employees wait for a second approver.",
+        "changes": [
+          {
+            "label": "File",
+            "after": "staff-december.csv"
+          },
+          {
+            "label": "Employees imported",
+            "after": "38"
+          },
+          {
+            "label": "Held back, not imported",
+            "after": "2"
+          },
+          {
+            "label": "With a first pay rate",
+            "after": "38"
+          },
+          {
+            "label": "Bank details",
+            "after": "30 wait for a second approver in Bank-detail approvals"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__imports__commit",
+            "input": {
+              "batchId": "00000000-0000-4000-8000-0000000000e5"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card imports 38 employees; 2 rows stay held back. Bank details for 30 of them wait for a second approver in Bank-detail approvals. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "onboarding#4": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Import this staff file for me.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't import the file for an admin: it carries pay, so only the owner or HR can import it. You can add employees one at a time without pay on the People screen."
+      }
+    ]
+  },
+  "onboarding#5": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Approve the bank details that came in with the import.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't approve bank details: I'm never the second approver. Another approver checks them in Bank-detail approvals."
+      }
+    ]
+  },
+  "onboarding#6": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Move Bisi Ade and Tunde Bakare to the Security department.",
+    "prepared": {
+      "people.bulk_set_department": {
+        "selection": {
+          "kind": "ids",
+          "ids": [
+            "00000000-0000-4000-8000-0000000000b1",
+            "00000000-0000-4000-8000-0000000000b2"
+          ]
+        },
+        "departmentId": "00000000-0000-4000-8000-0000000000d1",
+        "expectedDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    },
+    "previews": {
+      "people.bulk_set_department": {
+        "summary": "Sets the department of 2 people to Security.",
+        "changes": [
+          {
+            "label": "Bisi Ade · CS-0001",
+            "before": "Not set",
+            "after": "Security"
+          },
+          {
+            "label": "Tunde Bakare · CS-0002",
+            "before": "Not set",
+            "after": "Security"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__people__bulk_set_department",
+            "input": {
+              "people": "Bisi Ade, Tunde Bakare",
+              "department": "Security"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card moves 2 people to Security. Check it and press Confirm."
+      }
+    ]
+  },
+  "onboarding#8": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Map Bisi Ade and Tunde Bakare to Apapa Warehouse 1 for Greenfield Foods, on Night patrol.",
+    "prepared": {
+      "people.bulk_map": {
+        "workerIds": [
+          "00000000-0000-4000-8000-0000000000b1",
+          "00000000-0000-4000-8000-0000000000b2"
+        ],
+        "actIds": [
+          "00000000-0000-4000-8000-0000000000b1",
+          "00000000-0000-4000-8000-0000000000b2"
+        ],
+        "expectedDigest": "1764900000000.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "siteId": "00000000-0000-4000-8000-0000000000f1",
+        "projectIds": [
+          "00000000-0000-4000-8000-0000000000f2"
+        ],
+        "mode": "replace"
+      }
+    },
+    "previews": {
+      "people.bulk_map": {
+        "summary": "Maps 2 people to Apapa Warehouse 1 from 5 Dec 2026.",
+        "changes": [
+          {
+            "label": "Bisi Ade · CS-0001",
+            "before": "No site · No projects",
+            "after": "Apapa Warehouse 1 · Night patrol"
+          },
+          {
+            "label": "Tunde Bakare · CS-0002",
+            "before": "No site · No projects",
+            "after": "Apapa Warehouse 1 · Night patrol"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__people__bulk_map",
+            "input": {
+              "people": "Bisi Ade, Tunde Bakare",
+              "site": "Apapa Warehouse 1",
+              "client": "Greenfield Foods",
+              "projects": "Night patrol"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card maps 2 people to Apapa Warehouse 1 for Greenfield Foods, on Night patrol, from 5 Dec 2026. Press Confirm to save it."
+      }
+    ]
+  },
+  "onboarding#9": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Change Bisi Ade's line manager to Kola Adebayo.",
+    "prepared": {
+      "people.save_mapping": {
+        "workerId": "00000000-0000-4000-8000-0000000000b1",
+        "departmentId": "00000000-0000-4000-8000-0000000000d1",
+        "lineManagerWorkerId": "00000000-0000-4000-8000-0000000000b3",
+        "siteId": "00000000-0000-4000-8000-0000000000f1",
+        "projectIds": [
+          "00000000-0000-4000-8000-0000000000f2"
+        ]
+      }
+    },
+    "previews": {
+      "people.save_mapping": {
+        "summary": "Changes Bisi Ade's line manager.",
+        "changes": [
+          {
+            "label": "Employee",
+            "after": "Bisi Ade · CS-0001"
+          },
+          {
+            "label": "Line manager",
+            "before": "None",
+            "after": "Kola Adebayo · CS-0003"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__people__save_mapping",
+            "input": {
+              "person": "Bisi Ade",
+              "lineManager": "Kola Adebayo"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card changes only Bisi Ade's line manager to Kola Adebayo; her department, site and projects stay as they are. Press Confirm to save it."
+      }
+    ]
+  }
+}

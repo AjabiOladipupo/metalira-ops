@@ -287,6 +287,18 @@ export async function previewCreateRun(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   data: z.output<typeof createRunSchema>,
 ): Promise<CapabilityPreview> {
+  return (await planCreateRun(ctx, data)).preview;
+}
+
+/**
+ * "Prepare the run" worked out once, nothing saved: the preview and the hash of the inputs it was
+ * worked out from. Lira's prepare card (docs/LIRA.md, slice L2.6) pins both, so Confirm refuses
+ * when anything the figures depend on moved after the card was shown.
+ */
+export async function planCreateRun(
+  ctx: Pick<MutationContext, "supabase" | "organisationId">,
+  data: z.output<typeof createRunSchema>,
+): Promise<{ preview: CapabilityPreview; inputsSha256: string; totals: RunTotals }> {
   const { data: period, error } = await ctx.supabase.rpc("payroll_period", {
     p_organisation_id: ctx.organisationId,
     p_date: data.periodStart,
@@ -313,10 +325,11 @@ export async function previewCreateRun(
   );
   const last = await loadLastPostedRun(ctx.supabase, ctx.organisationId, p.period_start);
   const range = formatLeaveRange(p.period_start, p.period_end);
-  return {
+  const preview: CapabilityPreview = {
     summary: `Prepares ${range} for ${calc.totals.workerCount} ${calc.totals.workerCount === 1 ? "worker" : "workers"}, paid ${formatDate(payDate)}, with ${calc.ruleSet.name}: net pay ${money(calc.totals.netKobo)}, ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${carried.length > 0 ? ` ${carried.length} ${carried.length === 1 ? "adjustment comes" : "adjustments come"} across from the reversed run of this period.` : ""} ${last ? `Compared with ${formatLeaveRange(last.periodStart, last.periodEnd)}.` : "No earlier posted run to compare with."}`,
     changes: totalsChanges(last?.totals ?? null, calc.totals),
   };
+  return { preview, inputsSha256: calc.inputsSha256, totals: calc.totals };
 }
 
 /** "New off-cycle run": the run worked out for the chosen workers, nothing saved. */

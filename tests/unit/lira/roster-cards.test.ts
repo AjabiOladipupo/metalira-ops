@@ -179,8 +179,8 @@ describe("which roster writes are cards (decisions 29 and 35)", () => {
     expect(LIRA_LINKS["team.shifts"]?.href).toBe("/app/team");
   });
 
-  it("keeps publishing and the line manager's leave decision off the cards", () => {
-    expect(LIRA_CARDS["roster.publish"]).toBeUndefined();
+  // Publishing a week became a card in L2.5 (decision 3); the leave decision stays off.
+  it("keeps the line manager's leave decision off the cards", () => {
     expect(LIRA_CARDS["leave.decide_line_manager"]).toBeUndefined();
     expect(findCapability("leave.decide_line_manager")!.agent).toBe(false);
   });

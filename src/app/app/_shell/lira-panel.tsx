@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, SendHorizontal } from "lucide-react";
+import { Ellipsis, Paperclip, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 
@@ -28,7 +28,10 @@ import {
   type LiraLink,
   type LiraStatus,
 } from "@/lib/lira";
+import { IMPORTS_BUCKET } from "@/lib/people-import";
+import { createBrowserSupabase } from "@/lib/supabase/client";
 import { askLiraAction } from "@/server/lira/actions";
+import { checkImportUpload, startImportUpload } from "@/server/people/imports/actions";
 
 import { LiraCardView } from "./lira-card";
 import { LiraFab, useLiraPosition } from "./lira-fab";
@@ -43,6 +46,11 @@ import { LiraFab, useLiraPosition } from "./lira-fab";
  * text. Lira's proposed changes show as confirmation cards (./lira-card.tsx, slice L2.2): nothing
  * changes until the person presses Confirm on one. Links come from the server (the screens behind the tools Lira used), never from the
  * model's text, and only links to the app's own screens are shown.
+ *
+ * Slice L2.5: an owner or HR can attach an employee file (CSV or Excel). It goes to private Storage
+ * and is checked on the server by the People import's own actions, exactly as on the import
+ * screen; Lira gets only the import's id and reads counts and row problems, never the file. The
+ * file's name stays in this panel.
  */
 
 interface Message {
@@ -55,23 +63,41 @@ interface Message {
   notice?: boolean;
 }
 
+/** Matches the import's cap (src/server/people/import/limits.ts); the server checks again. */
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+
+interface Attached {
+  batchId: string;
+  name: string;
+}
+
 const EXAMPLES = [
   "How many clients still need billing details?",
   "Which sites have no geofence?",
   "How many people are clocked in today?",
 ];
 
-export function LiraPanel({ status }: { status: LiraStatus }) {
+export function LiraPanel({
+  status,
+  canImport = false,
+}: {
+  status: LiraStatus;
+  /** Owner or HR with People on: may attach an employee file (slice L2.5). */
+  canImport?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, startTransition] = useTransition();
+  const [attached, setAttached] = useState<Attached | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const { position, announcement, place, reset } = useLiraPosition();
   // The panel opens on the side the button is on; on a phone it fills the screen either way.
   const side = position?.edge ?? "left";
 
-  function ask(question: string) {
+  function ask(question: string, batchId: string | undefined = attached?.batchId) {
     const text = question.trim();
     if (!text || pending) return;
     const next: Message[] = [...messages, { role: "user", content: text }];
@@ -82,7 +108,10 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
       .slice(-LIRA_MAX_TURNS)
       .map((m) => ({ role: m.role, content: m.content.slice(0, LIRA_MAX_CHARS) }));
     startTransition(async () => {
-      const result = await askLiraAction({ messages: context }).catch(() => null);
+      const result = await askLiraAction({
+        messages: context,
+        ...(batchId ? { importBatchId: batchId } : {}),
+      }).catch(() => null);
       setMessages((current) => [
         ...current,
         result?.ok
@@ -96,6 +125,47 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
       ]);
       requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end" }));
     });
+  }
+
+  /** The import screen's own steps: start, upload to private Storage, check on the server. */
+  async function attach(file: File) {
+    const notice = (content: string) =>
+      setMessages((current) => [...current, { role: "assistant", content, notice: true }]);
+    if (!/\.(csv|xlsx)$/i.test(file.name)) {
+      notice("Attach a CSV or Excel (.xlsx) employee file.");
+      return;
+    }
+    if (file.size > MAX_IMPORT_BYTES) {
+      notice("The file is larger than 5 MB. Split it into smaller files and attach each one.");
+      return;
+    }
+    setUploading(file.name);
+    try {
+      const started = await startImportUpload({ fileName: file.name, size: file.size });
+      if (!started.ok) {
+        notice(started.message);
+        return;
+      }
+      const { error } = await createBrowserSupabase()
+        .storage.from(IMPORTS_BUCKET)
+        .upload(started.path, file, { contentType: started.contentType, upsert: false });
+      if (error) {
+        notice("The upload didn't finish. Check your connection and try again.");
+        return;
+      }
+      const checked = await checkImportUpload(started.batchId);
+      if (!checked.ok) {
+        notice(checked.message);
+        return;
+      }
+      setAttached({ batchId: checked.batchId, name: file.name });
+      // The file's name stays here: Lira is told only that a file is attached.
+      ask("I attached an employee file. What did the check find?", checked.batchId);
+    } catch {
+      notice("The upload didn't finish. Try again in a minute.");
+    } finally {
+      setUploading(null);
+    }
   }
 
   return (
@@ -212,6 +282,30 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
               </ol>
               <div ref={endRef} />
             </div>
+            {attached || uploading ? (
+              <div
+                className="flex items-center gap-2 border-t border-line px-5 pt-3 text-sm"
+                data-testid="lira-attachment"
+              >
+                <Paperclip strokeWidth={1.75} className="size-4 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 truncate" role="status">
+                  {uploading
+                    ? `Checking every row of ${uploading}…`
+                    : `Employee file attached: ${attached?.name ?? ""}`}
+                </span>
+                {attached && !uploading ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Remove the attached file"
+                    onClick={() => setAttached(null)}
+                  >
+                    <X strokeWidth={1.75} aria-hidden />
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             <form
               className="flex items-end gap-2 border-t border-line px-5 py-4"
               onSubmit={(event) => {
@@ -219,6 +313,28 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
                 ask(draft);
               }}
             >
+              {canImport ? (
+                <label
+                  aria-disabled={pending || uploading !== null}
+                  className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line hover:bg-surface has-focus-visible:outline-2 has-focus-visible:outline-signal aria-disabled:pointer-events-none aria-disabled:opacity-50"
+                >
+                  <Paperclip strokeWidth={1.75} className="size-[18px]" aria-hidden />
+                  <span className="sr-only">Attach an employee file</span>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    name="lira-employees"
+                    accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    disabled={pending || uploading !== null}
+                    className="sr-only"
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      if (fileRef.current) fileRef.current.value = "";
+                      if (file) void attach(file);
+                    }}
+                  />
+                </label>
+              ) : null}
               <label className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="sr-only">Your question</span>
                 <textarea

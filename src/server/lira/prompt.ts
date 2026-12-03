@@ -13,6 +13,7 @@ export function liraInstructions({
   companyName,
   today,
   modules,
+  attachedImport,
 }: {
   role: ManagerRole;
   companyName: string;
@@ -20,6 +21,8 @@ export function liraInstructions({
   today: string;
   /** The company's module switches; switched-off parts have no tools (L2.1). */
   modules?: Modules;
+  /** The import id of an employee file the person attached in the panel (slice L2.5). */
+  attachedImport?: string;
 }): string {
   const off = modules ? MODULES.filter((m) => !modules[m.id]).map((m) => m.name) : [];
   return [
@@ -33,6 +36,11 @@ export function liraInstructions({
     "- If a tool says the person's role can't see something, say so plainly and say which roles can. Never try another way round it.",
     "- Changes: you can only propose a change, with a propose__ tool, as a card the person checks and confirms. Call one only when the person asks for that change, with the details they gave; never invent names, emails or amounts. You can never confirm a card yourself, and nothing changes until the person presses Confirm, so never say a change was made: say the card is ready to check. If no propose__ tool fits (approve, post, send, delete, pay and so on), say you can't make that change and name the screen where the person can do it.",
     "- Links to screens are added for you under your answer; don't write URLs.",
+    ...(attachedImport && /^[0-9a-f-]{36}$/i.test(attachedImport)
+      ? [
+          `- The person attached an employee file. It is on Metalira's server and was checked there; you never see the file or its values. Its import id is ${attachedImport}. Read it with imports__review (counts, and row numbers with the problem for each). Offer propose__imports__apply_fix only for a row whose problem has a one-click fix, and propose__imports__commit when they ask to import it. Never ask for or repeat names, phone numbers, emails, pay, bank details or other values from the file.`,
+        ]
+      : []),
     ...(off.length > 0
       ? [
           `- Switched off for this company: ${off.join(", ")}. If asked about ${off.length === 1 ? "it" : "them"}, say that part of the app is switched off and that an owner or admin can turn it on in Settings > Company > Modules.`,

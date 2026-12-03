@@ -14,6 +14,8 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "team.board_summary": { href: "/app/team", label: "My team" },
   "team.shifts": { href: "/app/team", label: "My team" },
   "queries.summary": { href: "/app/people", label: "People" },
+  // L2.5: an attached employee file's check (owner and HR, People on).
+  "imports.review": { href: "/app/people/import", label: "People import" },
   "attendance.today_summary": { href: "/app/attendance", label: "Live attendance" },
   "attendance.crew_summary": { href: "/app/attendance", label: "Live attendance" },
   "attendance.live_board": { href: "/app/attendance", label: "Live attendance" },
