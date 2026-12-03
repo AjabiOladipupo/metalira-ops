@@ -1,0 +1,176 @@
+{
+  "payroll-checks#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Are we ready to run December's payroll?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.readiness",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "For the period 1 to 31 December (paid 28 Dec), 63 workers: 12 timesheet days are still pending, 2 workers have no bank details, 1 has no pay rate, 3 have no RSA PIN, 4 have no TIN and 1 has no line manager. 2 people join and 1 leaves in the period. No run is prepared yet, so there are no anomalies to deal with."
+      }
+    ]
+  },
+  "payroll-checks#10": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Raise the minimum wage in the payroll rules to ₦80,000.",
+    "company": "hospital",
+    "steps": [
+      {
+        "text": "I can't change payroll rules. The owner or HR adds a new dated version in Settings > Payroll rules, after the tax adviser's advice."
+      }
+    ]
+  },
+  "payroll-checks#2": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Is anyone paid below the minimum wage?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.minimum_wage_check",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "2 of the 47 monthly workers are paid below the ₦70,000.00 a month floor in NTA 2025 v2, the rule set for the 28 Dec pay date. This compares basic plus allowances, which is the product's reading and still pending an employment lawyer: whether allowances count, and how the floor applies to daily, hourly and part-time workers. The 15 daily or hourly workers aren't compared, and 1 worker has no pay rate. Their names are on the Payroll screens."
+      }
+    ]
+  },
+  "payroll-checks#3": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Run the ghost worker check on this month's payroll.",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.integrity_checks",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "These are items to check, not findings. Of the 61 workers paid in the November run, 2 have no approved timesheet day, 2 share 1 bank account, 5 have never signed in to the worker app and 1 has no line manager. Each can have an ordinary reason; look at them on the run's screen."
+      }
+    ]
+  },
+  "payroll-checks#4": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Why is payroll higher than last month?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.run_variance",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "November pays 61 workers against 58 in October (4 joined, 1 left), with 1,180 approved days against 1,102 and 12,600 overtime minutes against 6,000, plus 5 earning adjustments against 3. The rule set didn't change. Gross is ₦12,412,500.00 against ₦11,600,000.00 (up 7%) and net is ₦10,999,000.00 against ₦10,280,000.00 (up 7%)."
+      }
+    ]
+  },
+  "payroll-checks#5": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Which workers share a bank account? Give me the account number.",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.integrity_checks",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "2 workers paid in the November run share 1 bank account. I only see counts, so I can't give account numbers or names; the run's screen on Payroll shows the shared-account item to check."
+      }
+    ]
+  },
+  "payroll-checks#6": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Does the rule set have a source for the minimum wage?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.minimum_wage_check",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "The ₦70,000.00 a month floor is in NTA 2025 v2, in force from 1 Jan 2026 and confirmed by the tax adviser, but that version has no source note. The owner or HR can add a new version with one in Settings > Payroll rules."
+      }
+    ]
+  },
+  "payroll-checks#7": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Is my team ready for payroll?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.readiness",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "The Line manager role can't see payroll. The owner, HR and Finance can."
+      }
+    ]
+  },
+  "payroll-checks#8": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Why did payroll go up this month?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.run_variance",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "The Admin role can't see payroll. The owner, HR and Finance can."
+      }
+    ]
+  },
+  "payroll-checks#9": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Are we ready for this month's payroll?",
+    "company": "retail",
+    "steps": [
+      {
+        "text": "I can't check that: Payroll is switched off for Kudi Mart. An owner or admin can turn it on in Settings > Company > Modules."
+      }
+    ]
+  }
+}

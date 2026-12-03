@@ -388,6 +388,12 @@ import {
 } from "@/server/workforce/timesheet-approval";
 import { loadReviewSummary, periodInput } from "@/server/workforce/timesheet-review-data";
 import { PAYROLL_READERS, loadPayInputsSummary } from "@/server/payroll/inputs";
+import {
+  loadIntegrityChecks,
+  loadMinimumWageCheck,
+  loadPayrollReadiness,
+  loadRunVariance,
+} from "@/server/payroll/checks";
 import { loadPayslipTrace, loadRunSummary } from "@/server/payroll/run-data";
 import { bankFileIdSchema, downloadBankFileSpec, makeBankFileSpec } from "@/server/payroll/payouts";
 import { loadPayoutSummary } from "@/server/payroll/payouts-data";
@@ -4172,6 +4178,67 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId }, input) =>
       loadPayslipTrace(supabase, organisationId, payslipInput.parse(input).payslipId),
+    agent: true,
+  },
+  // -------------------------------------------------------------------------
+  // Lira's payroll checks (payroll/checks.ts, slice L2.4; docs/LIRA.md decisions 14, 15, 16, 23).
+  // Counts, dates and the engine's own figures only: no names, no amounts per person, no
+  // personal numbers. Account numbers are compared on the server; the model sees counts.
+  // -------------------------------------------------------------------------
+  {
+    name: "payroll.readiness",
+    description:
+      "Counts what a pay period still needs: pending days, missing bank, pay rate, RSA PIN, TIN or manager, joiners, leavers.",
+    kind: "read",
+    audience: "manager",
+    roles: PAYROLL_READERS,
+    input: periodInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadPayrollReadiness(supabase, organisationId, periodInput.parse(input ?? {}).period),
+    agent: true,
+  },
+  {
+    name: "payroll.minimum_wage_check",
+    description:
+      "Counts monthly workers whose basic plus allowances is below the rule set's floor, with the rule set's source note.",
+    kind: "read",
+    audience: "manager",
+    roles: PAYROLL_READERS,
+    input: periodInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadMinimumWageCheck(supabase, organisationId, periodInput.parse(input ?? {}).period),
+    agent: true,
+  },
+  {
+    name: "payroll.integrity_checks",
+    description:
+      "Counts items to check in a run: paid with no approved day, a shared bank account, never signed in, no line manager.",
+    kind: "read",
+    audience: "manager",
+    roles: PAYROLL_READERS,
+    input: periodInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadIntegrityChecks(supabase, organisationId, periodInput.parse(input ?? {}).period),
+    agent: true,
+  },
+  {
+    name: "payroll.run_variance",
+    description:
+      "Says why a payroll run differs from the last posted one: headcount, days, overtime, adjustments, rule changes, totals.",
+    kind: "read",
+    audience: "manager",
+    roles: PAYROLL_READERS,
+    input: periodInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadRunVariance(supabase, organisationId, periodInput.parse(input ?? {}).period),
     agent: true,
   },
   {
