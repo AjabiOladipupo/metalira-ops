@@ -23,6 +23,7 @@ Ten phases, about 24 weeks for one person building with Claude Code. Do not star
 ## Beside the phases
 
 - **Lira stage 2** (owner decisions 1 to 42, 2 Dec 2026): slices L2.1 to L2.9 in docs/LIRA.md.
+- **Lira stage 2 extended** (owner, 3 Dec 2026): decisions 12, 13, 19, 24, 26, 30 to 32, 39, 41 and 43 to 47; certificates, incidents, probation and rotations as product slices; worker-facing Lira last (stage W). These are proposed slices L2.10 to L2.20 in docs/LIRA.md, waiting for the owner's approval of the plan. Order: L2.3 to L2.8, then these, all before Phase 7.
 - **Freelancer pack** (owner decisions 2 Dec 2026): solo bank-account change, jobs without a site, quotes, deposits and a consultancy WHT default, for services companies. Plan and slices in docs/FREELANCER_PACK.md; quotes and deposits wait for Phase 6 sign-off (6.10).
 - **POS integration** (cash and POS takings through a POS platform): later, not planned yet.
 - **Phase 7** includes Lira business analysis: margins, trends, and which clients and sites make or lose money, built on the Revenue Layer.

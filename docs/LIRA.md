@@ -68,7 +68,7 @@ A manager at a 50 to 500-person service company gets an answer or a ready-to-con
    - Flip `payroll.inputs` to `agent: true` (its note says Lira does nothing in Payroll; decisions 6 and 14 replace that).
    - Mixed-sector fixtures in `fixtures/lira/`: a hospital with nurses on shifts, a retailer with outlets, a delivery firm with riders, a construction firm with crews, and a freelancer.
 
-   **Not approved now** (later, or stage 3): 12 contracts ending soon; 13 client health card; 19 bulk offboarding; 24 overtime leak; 26 WHT tracking; 30 patrol compliance; 31 client service report; 32 unlogged visits; 39 log a finished job; 41 accountant pack; optional 43 contract go-live and headcount changes; 44 approve clean timesheet days; 45 drafting a query; 46 HR final leave decision; 47 rate uplift. **Later modules:** credential expiry, incident log, probation dates, rotation patterns, worker-facing Lira. **Phase 7:** Lira must include business analysis (margins, trends, which clients and sites make or lose money), built on the Revenue Layer.
+   **Not approved now** on 2 Dec 2026, **all approved by the owner on 3 Dec 2026** (see "Owner's extended decisions (3 Dec 2026)" below and slices L2.10 onwards): 12 contracts ending soon; 13 client health card; 19 bulk offboarding; 24 overtime leak; 26 WHT tracking; 30 patrol compliance; 31 client service report; 32 unlogged visits; 39 log a finished job; 41 accountant pack; optional 43 contract go-live and headcount changes; 44 approve clean timesheet days; 45 drafting a query; 46 HR final leave decision; 47 rate uplift. **Later modules:** credential expiry, incident log, probation dates, rotation patterns, worker-facing Lira. **Phase 7:** Lira must include business analysis (margins, trends, which clients and sites make or lose money), built on the Revenue Layer.
 3. **Routines.** Lira suggests recurring checks ("every Monday, list sites with open posts") and drafts end-of-week summaries. Still one confirmation per write.
 
 ## Stage 2 plan: slices and waves (proposed 2 Dec 2026)
@@ -169,6 +169,503 @@ Owner decisions 1 to 3 (approved 3 Dec 2026). Eight cards, in `src/server/lira/o
 - Every approved decision above has fixture rows, and the recorded replays pass in CI.
 - No write runs without a click, every confirmed change is audited `lira`, and Lira can't confirm a card the browser altered.
 - The model never receives a bank account number, contact detail, NIN, BVN or RSA PIN.
+
+## Owner's extended decisions (3 Dec 2026)
+
+On 3 Dec 2026 the owner approved adding the items below to Lira. They come on top of the stage 2 items already planned in L2.3 to L2.8, which are built straight from the slices table above. The plan for the extended items (L2.10 onwards, below) is a proposal: nothing in it is built until the owner approves the plan. As before, no registry flag changes until each item's own slice.
+
+**Owner's order of work (3 Dec 2026).** L2.3 to L2.8 first, then these extended items once this plan is approved, all before Phase 7.
+
+### What was approved
+
+*Items that were "not approved now" on 2 Dec*
+- **12. Contracts ending in the next 60 days.** A read.
+- **13. Client health card.** For one client: coverage, disputes, overdue amount and contract end. A read.
+- **19. Leaver or end-of-season bulk offboarding.** A card that ends employment for several people at once and shows the final-pay impact before anyone confirms.
+- **24. Overtime leak watch.** Overtime paid to workers but not billed to the client. A read.
+- **26. WHT tracking.** Explains short payments (an invoice paid less the WHT the client kept) and lists the WHT credit notes clients still owe, from 6.7's WHT tracker. A read.
+- **30. Missed patrols or rounds.** A read, once a site has expected rounds (see L2.11).
+- **31. Monthly service report PDF for a client.** Lira makes it for download. Lira never emails it.
+- **32. Visits or jobs done but not yet logged.** A read.
+- **39. Log a finished job** ("Log yesterday's logo for Kemi Foods"). A card, only for services or project businesses.
+- **41. Pack for your accountant.** Year totals as a download.
+
+*The optional set*
+- **43. Contract go-live and client headcount changes.** Cards. These change billing.
+- **44. Approve clean timesheet days.** A card (owner's definition of "clean" below).
+- **45. Draft a disciplinary query.** Neutral text; a person raises it.
+- **46. HR final leave approval.** One request per card.
+- **47. Rate increase draft**, for example "+12% from January". A card that adds a new dated rate-card version.
+
+*The "later" features, now planned as product slices with Lira tools on top*
+- Worker certificate and licence expiry (guards, nurses, drivers, oil and gas).
+- Incident and occurrence log.
+- Probation dates.
+- Rotation patterns (for example 28 days on, 28 off).
+- Worker-facing Lira (planned last, as its own stage).
+
+### The owner's answers (3 Dec 2026)
+
+1. **What a "clean" day is (44).** No flags at all. The day matches a rostered shift, has a clock-in and a clock-out both inside the geofence, has no late, early, missing-punch or overtime flag, and has no device-time warning. Any flag keeps the day for a person to review on screen. Lira proposes; a person presses Confirm.
+   - **This reverses the Phase 4 rule** that approving timesheet days is a person's decision made on the screen, with bulk approval kept away from the agent (docs/PHASE_4.md, "Lira groundwork"; the `APPROVE_TIMESHEET` note in the registry). From 3 Dec 2026 Lira may offer clean days for approval as one card. A person still confirms, approver rules don't change, and every flagged day stays on the screen.
+   - Lira's "clean" is stricter than the screen's "Approve N clean" (docs/PHASE_4.md 4.3). The screen sets aside `supervisor`, and `no_location` and `no_selfie` on supervisor punches, as informational. Lira sets aside nothing.
+2. **Offboarding (19) and probation follow Nigerian practice.** Research and build the three best-fit options as editable presets with sources in docs/RULES_NIGERIA.md, marked "confirm with an adviser". The owner drops two after testing. Never invent a rule; cite sources. Done in this plan: "Leavers and offboarding presets" and "Probation presets" in docs/RULES_NIGERIA.md.
+3. **Drafting a query (45).** Only HR and the owner may ask Lira to draft one. Line managers ask HR. This is narrower than who can raise a query on the screen (`QUERY_RAISERS`), on purpose.
+4. **The safety rules don't change.** In particular:
+   - Lira never approves two-person items.
+   - Lira never releases payroll or moves money.
+   - Every write is a confirmation card the person clicks.
+   - Lira sees masked or aggregate data only.
+   - Lira emails nothing on its own. Items 31 and 41 are downloads only.
+   - Versioned rates: 47 adds a new dated rate-card version and never edits an old one.
+   - Rule 5: posted documents are never edited.
+
+## Extended plan: slices L2.10 onwards (approved by the owner 3 Dec 2026)
+
+The same rules as L2.1 to L2.9 apply:
+- One pull request per slice.
+- A dependent slice starts from its dependency's PR branch.
+- Fixture rows go in `fixtures/lira/` with recorded replays; CI makes no live model calls.
+- Every new read gets a `LIRA_LINKS` entry, and every offered write has a `preview` (the registry test enforces both).
+- Every confirmed card is audited `lira`.
+
+Three patterns hold in every slice:
+- **The panel shows, the model counts.** A card's preview may list names and amounts for the person on screen. The model gets only the preview's summary: counts, totals from tested functions, and reasons by code.
+- **Module filtering.** Each new read or card names the part of the app it needs (`READ_MODULE` or `moduleForHref` in `src/server/lira/tools.ts`). A company with that part off never sees the tool.
+- **Writes stay where they are.** Every card confirms through the same `mutate()` spec the screen uses. Lira gets no new write path to the database.
+
+Times are rough, at the stage 2 pace (one agent, tests included, reviews excluded).
+
+### L2.10 More reads: contracts ending, client health, overtime leak, WHT, unlogged work
+
+- **What the owner gets.** Answers to "which contracts end before February?", "how is Coastline doing?", "are we paying overtime we don't bill?", "why did Greenfield pay ₦7,920 less?", "which WHT credit notes are we still owed?", and "what work did we do but not log?".
+- **Decisions:** 12, 13, 24, 26, 32.
+- **Reuses:**
+  - `contracts.summary`, `contracts.list` (`src/server/business/contracts-data.ts`).
+  - `coverage.vs_contract` (L2.3), `ageing.summary`, `invoices.summary`, `timesheets.summary`, `credit_notes.summary`, `unbilled.summary`, `jobs` loaders (`src/server/business/invoicing/jobs-data.ts`).
+  - The WHT tracker loader behind `/app/collections/wht` (6.7, paged past 1,000 rows in 6.10).
+  - `private.invoice_outstanding` and `invoice_balances` for one invoice's settlement.
+  - `work_units` (`ot_minutes`) and `invoice_line_sources` (part `overtime`).
+- **New reads:**
+  - `contracts.ending_soon`: live contracts whose `end_date` falls in the next N days (default 60, at most 180), with days left and a link. Readers: `CONTRACT_READERS`.
+  - `clients.health` (one client): coverage this week (from L2.3's read), disputed timesheet days at the client's sites in the last 30 days, overdue amount and oldest days overdue (from `ageing.summary`), and the next contract end (from `contracts.ending_soon`). Each part appears only if the person's role can read its source, as L2.3's brief does. The owner may want "disputes" to mean something else (question 2).
+  - `billing.overtime_leak` (by site and month): overtime minutes on approved Work Units, minus overtime minutes on standing invoice sources, split by reason: the rate card has no overtime rate, not yet invoiced, or credited with bill again. Minutes only; no kobo value in the first version (question 3). Needs Shifts and invoicing on. Readers: owner, admin, finance, ops_manager.
+  - `wht.summary`: WHT awaited by client, oldest first, with the count of allocations not yet covered by a WHT credit note.
+  - `payments.short_explain` (one invoice): total, paid, WHT kept, VAT withheld, credited, released, outstanding. Every figure comes from `private.invoice_outstanding`; Lira never adds them up. Readers: `CREDIT_READERS` (owner, Finance).
+  - `work.unlogged`:
+    - (a) days where workers clocked in at a site of a live per_job contract and no job is recorded for that contract and day;
+    - (b) per_visit days with punches whose timesheet day is still pending after 3 days.
+    Counts by client and site, with links. Services companies without Shifts get only what (a) can see: jobs recorded against open quotes come with FP.4 (question 4).
+- **New tables and columns:** none.
+- **Tests:**
+  - Unit: each read's shape and role filtering.
+  - Overtime leak reasons on a seeded contract with and without an overtime rate.
+  - `payments.short_explain` equals the invoice page's figures to the kobo (Greenfield's ₦7,920 WHT fixture from 6.7).
+  - RLS isolation for every new read.
+  - `fixtures/lira/business-health.md` with replays.
+- **Reviews:** money-reviewer (24 and 26 read money and must reuse tested figures); security-reviewer (one read across areas in 13).
+- **Dependencies and wave:** after L2.3 (13 reuses its coverage read). Wave 5.
+- **Time:** about 4 days.
+
+### L2.11 Patrol rounds and missed patrols (product slice, then Lira)
+
+Phase 3.8 records scans but has no expected rounds, so an unscanned checkpoint is "not scanned", never "missed". Lira can't say "missed" until a site says what it expects.
+
+- **What the owner gets.**
+  - A "Patrol rounds" setting per site: for example, "every 2 hours, 22:00 to 06:00, all checkpoints, every day".
+  - Patrols history marks a round as done, part done or missed.
+  - Lira answers "which sites missed rounds last night?".
+- **Decisions:** 30.
+- **Reuses:**
+  - `site_checkpoints` and checkpoint scans.
+  - `patrols.day`, `patrols.today_summary` (`src/server/workforce/patrol-data.ts`, `PATROL_READERS`).
+  - `/app/attendance/patrols` and the site page's checkpoints section.
+- **New:**
+  - Table `patrol_schedules`: site_id, effective_from, effective_to, days_of_week, start_time, end_time, every_minutes (30 to 720), grace_minutes, which checkpoints (all, or a list). Dated versions with no overlaps, as roster requirements are. A version is never edited once it has started; a new version is added instead.
+  - RLS: owner, admin and ops_manager write; `PATROL_READERS` read.
+  - Audited `patrol_schedule.added` and `patrol_schedule.closed`.
+  - Pure function `src/lib/patrols/rounds.ts`, which expands rounds per night and scores each against scans. Scans marked "to check" (phone time) count as done but are flagged.
+  - Read `patrols.missed` (sites and rounds missed in a date range, at most 31 days).
+  - Card `patrols.set_schedule` (one row, with preview). Shifts module only.
+- **Tests:**
+  - Unit: rounds across midnight, grace, a part round, scans before a version starts.
+  - RLS: isolation, versions insert-only, the readers.
+  - E2E: set rounds on a site and see a missed round at 390px and 1440px.
+  - Fixtures.
+- **Reviews:** security-reviewer.
+- **Dependencies and wave:** independent of other extended slices; needs L2.2 for the card. Wave 5.
+- **Time:** about 3 to 4 days.
+
+### L2.12 Downloads: client service report and accountant pack
+
+- **What the owner gets.**
+  - "Make the November service report for Coastline": Lira shows a card with a Download button for a PDF.
+  - "Get my accountant pack for 2026": a ZIP of CSVs with year totals.
+  - Lira emails neither. The person sends them on.
+- **Decisions:** 31, 41.
+- **Reuses:**
+  - @react-pdf/renderer, `src/server/pdf/fonts.ts`, `logo.ts`, and the invoice PDF's layout pieces (`src/server/business/invoicing/invoice-pdf.tsx`).
+  - CSV writers and specs in `src/server/exports/` (`/app/export`).
+  - L2.3's coverage read; `patrols.missed` (L2.11, when merged).
+  - `invoices.summary`, `ageing.summary`, the WHT tracker loader, `payroll.remittances_summary`, `payroll.run_summary`.
+- **New:**
+  - **Service report (31).** Server route `src/app/app/reports/service/[clientId]/route.ts` builds the PDF on request for one client and month:
+    - shifts required and covered by site;
+    - attendance rate;
+    - patrol rounds done and missed (if L2.11 is in);
+    - incidents marked "share with client" (if L2.17 is in);
+    - invoices and payments for the month.
+    It shows no worker personal data beyond first name and last initial. The owner may want no worker names at all (question 6). It holds no bank account number. Readers: owner, admin, ops_manager, finance.
+  - **Accountant pack (41).** Server route builds a ZIP for one calendar year:
+    - invoices, credit notes, receipts, payments, WHT and VAT withheld by month and client;
+    - payroll totals by month (gross, PAYE, pension, NHF, NSITF, ITF, net);
+    - remittances with paid dates.
+    Totals only by default; a per-worker payroll schedule is an option for owner and Finance (question 7). Never account numbers, NIN, BVN or RSA PIN. Readers: owner, finance.
+  - **The Lira "card" is a link card, not a write.** Read capabilities `reports.service_report_link` and `reports.accountant_pack_link` return a download link to the route. The link is short-lived and signed for the user and company. The route checks the role again and audits `report.downloaded`. Nothing is stored: files are built on request, so there is no new bucket.
+  - **The VAT report was carried forward out of Phase 6** (owner, 3 Dec 2026). The pack's VAT CSV is the obvious home for it (question 8).
+- **Tests:**
+  - Unit: report data assembly, the CSV totals equal the screens' totals to the kobo, no masked field ever printed in full.
+  - Snapshot test of the PDF text.
+  - RLS: role refusals on the routes.
+  - E2E: download both at 1440px; open the report at 390px.
+  - Fixtures.
+- **Reviews:** money-reviewer (totals); security-reviewer (personal data in files, signed links, cross-company refusal).
+- **Dependencies and wave:** after L2.3; uses L2.11 and L2.17 when they're in (sections are added when merged). Wave 5.
+- **Time:** about 4 to 5 days.
+
+### L2.13 Billing cards: log a job, go-live and headcount, rate increase
+
+- **What the owner gets.**
+  - "Log yesterday's logo for Kemi Foods" gives a one-row job card with its amount.
+  - "Go live with the Lekki contract on Monday" gives the activation card (posts and roster requirements it opens).
+  - "Add 2 night guards at Apapa from the 15th" gives the headcount change card.
+  - "+12% from January on Coastline" gives a rate-card version card with old and new rates per line.
+- **Decisions:** 39, 43, 47.
+- **Reuses:**
+  - `jobs.record` (`recordJobSpec`, `JOB_RECORDERS`; FP.2's "No fixed site" placeholder).
+  - `contracts.activate` (`previewActivateContract`, `activation-previews.ts`).
+  - `posts.change_requirement`, `posts.add`, `posts.close` (`live-change-previews.ts`).
+  - `rate_cards.add_version` (`previewAddRateCardVersion`).
+  - `clients.list`, `contracts.list`.
+- **New:**
+  - A one-row preview `previewRecordJob`: contract, site or "No fixed site", day, rate line, quantity, and the amount from the rate card through the tested pricing (`src/lib/billing`).
+  - Flip `jobs.record` to `agent: true`, offered only when the company's business type is services or a project business (Phase 8). The model resolves the client by name and must ask when the client has more than one live per_job contract or the rate line is unclear.
+  - Flip `contracts.activate`, `posts.change_requirement`, `posts.add` and `posts.close` to `agent: true`, replacing the `GO_LIVE` and `LIVE_CHANGE` notes. Roles unchanged (owner, admin, ops_manager). `contracts.end` stays `agent: false`.
+  - New helper capability `rate_cards.propose_uplift` (read, no write). It builds `rate_cards.add_version`'s input from the version in force × (1 + percent), rounding each line half up once in a tested pure function (`src/lib/billing/uplift.ts`), from a date that hasn't started. The card is `rate_cards.add_version`'s own preview, which then becomes `agent: true`. The old version is closed by the existing function, never edited (rule 3). Percent from -50% to +100%; overtime rates are uplifted too unless the person unticks them.
+- **New tables and columns:** none.
+- **Tests:**
+  - Unit: uplift rounding per line, overtime rates, a past date refused.
+  - Job preview amount equals the posted line's.
+  - RLS: the existing functions' refusals hold when called from the card path.
+  - Card tamper test (a signed card can't be changed).
+  - E2E: confirm each card once.
+  - Fixtures, including "log a job for a client with two contracts" (Lira asks which).
+- **Reviews:** money-reviewer and security-reviewer.
+- **Dependencies and wave:** after L2.2 and L2.8. Wave 6.
+- **Time:** about 4 days.
+
+### L2.14 Offboarding card and leaver presets
+
+- **What the owner gets.** "End the 14 cleaners at Victoria Island on 31 January, season over" gives one card listing:
+  - each person;
+  - shifts that will open;
+  - the notice days and leave-in-lieu days the preset pre-fills;
+  - the final-pay impact: prorated last pay plus final-pay items, with totals from the payroll engine.
+  Confirm ends employment for the ticked rows. The final-pay run itself stays with HR on the payroll screens.
+- **Decisions:** 19, and answer 2 (presets).
+- **Reuses:**
+  - `people.bulk_end_employment` (`previewBulkEnd`, `src/server/people/bulk.ts`).
+  - `previewAddFinalPayItem` (`src/server/payroll/final-pay.ts`), proration in the pay engine.
+  - The leave-in-lieu pre-fill (docs/RULES_NIGERIA.md "Leavers' final pay").
+- **New:**
+  - Company setting table `offboarding_policies`: preset (labour_act, contract, fixed_term), notice days for confirmed staff and for staff on probation (preset B), effective_from, effective_to. Dated versions; owner and HR write; HR, Finance and owner read; audited.
+  - Presets from docs/RULES_NIGERIA.md "Leavers and offboarding presets", as `src/lib/offboarding/presets.ts` and a matching `private.offboarding_preset_rows`, tested equal.
+  - A reason category on each leaver (resigned, dismissed, redundancy, contract ended, end of season, other) plus text, because the NICN expects a valid reason.
+  - Preview `previewBulkOffboard` extends `previewBulkEnd` with the final-pay impact per person and in total, worked out by the engine on the server, never by the model.
+  - Flip `people.bulk_end_employment` to `agent: true` for owner and HR.
+  - Settings > Payroll > Leavers picks the preset (owner and HR).
+  - For a redundancy, the card shows the Labour Act s.20 checklist (representatives told, last in first out considered, redundancy pay negotiated) as ticks the person confirms. The app doesn't judge them.
+- **Tests:**
+  - Unit: preset tables equal the docs; notice bands at the edges (3 months, 2 years, 5 years); the final-pay total equals the off-cycle run's figures on the October golden fixture's workers.
+  - RLS: the policy table; only owner and HR.
+  - E2E: end 3 people from a card.
+  - Fixtures.
+- **Reviews:** money-reviewer (final pay) and security-reviewer.
+- **Payroll-week safeguard:** this changes payroll code. Don't merge it on the day the pilot payroll is approved and released (14 to 17 Dec 2026).
+- **Dependencies and wave:** after L2.2 and L2.6. Wave 6. Its presets also feed L2.18.
+- **Time:** about 4 days.
+
+### L2.15 HR cards: clean days, query drafts, HR leave decision
+
+- **What the owner gets.**
+  - "Approve the clean days for my sites" gives a card: "212 clean days at 9 sites; 37 days need a look (no clock-out 12, late 9, outside the site 6, phone clock 4, overtime 6)". Confirm approves only the 212.
+  - "Draft a lateness query for Bisi": HR or the owner gets neutral wording to edit and raise themselves on the query screen.
+  - "Approve Chidi's leave": one card per request, showing the shifts it opens.
+- **Decisions:** 44, 45, 46, and answers 1 and 3.
+- **Reuses:**
+  - `approve_clean_timesheet_lines`, `src/lib/timesheets/approval.ts`, `previewApproveClean` (`timesheet-previews.ts`), approver rules (line manager for reportees, ops_manager, admin, owner; never one's own day).
+  - `queries.raise` and the New query form (`src/server/people/queries.ts`).
+  - `leave.decide_hr` with `previewHrLeaveDecision` (`HR_ROLES`).
+  - `attendance.today_summary`, `timesheets.summary` for the facts a query cites.
+- **New:**
+  - **The strict clean test.** A pure function `isStrictlyCleanLine` beside `isCleanLine`, and its SQL twin `private.timesheet_line_is_strictly_clean`. A line passes when:
+    - it is pending, with `needs_review` false;
+    - its shift has finished and it is on a rostered shift;
+    - it has both punches, each with the geofence result "inside";
+    - its exceptions list is empty. That rules out `supervisor`, `corrected`, `near`, `no_location`, `no_selfie`, and the device-time flags `clock_drift`, `delayed`, `late_sync`, `time_unverified`.
+  - **The approval function.** `approve_clean_timesheet_lines` gains `p_strict boolean default false`. With it, the function checks the strict test again at confirm time and skips (by code) any day that changed since the preview.
+  - **The card.** New capability `timesheets.approve_clean_strict` (write, many, `agent: true`) whose preview lists days by site and the days left for people by reason. The model sees counts only. The screen's "Approve N clean" stays as it is.
+  - **The Phase 4 reversal is recorded** in docs/PHASE_4.md and in the registry note.
+  - **Query drafts.** New read `queries.draft` (owner and HR only, enforced in its own role list).
+    - The model writes neutral text with placeholders (`{worker_first_name}`, `{dates}`, `{site}`, `{reply_by}`) from attendance counts. The server fills the placeholders when the person opens the prefilled form.
+    - Lira never calls `queries.raise`, and `queries.raise` stays `agent: false`.
+    - Server-side checks refuse a draft with words of accusation or outcome ("theft", "fraud", "dismiss", "sack", "terminate", "guilty" and others in a tested list) or without the fixed parts: facts, the rule or expectation, a request to explain, and the reply-by date.
+  - **HR leave decision.** Flip `leave.decide_hr` to `agent: true`, one request per card (the input takes one id). The database already refuses deciding one's own leave (MLLQ6).
+- **Tests:**
+  - Unit: the strict test for every flag, including a supervisor day; the query wording checks; placeholders filled only on the server.
+  - RLS: strict approval skips a day that gained a flag between preview and confirm; a line manager can't approve outside reportees; one's own day is refused; a line manager asking for a query draft is refused.
+  - E2E: confirm a clean-days card.
+  - Fixtures, including "approve all days" (Lira offers only the clean ones and says why the rest wait).
+- **Reviews:** security-reviewer (approval and disciplinary text); money-reviewer (approved days become billable Work Units and pay).
+- **Dependencies and wave:** after L2.2 and L2.7. Wave 6.
+- **Time:** about 4 days.
+
+### L2.16 Certificates and licences (product slice, then Lira)
+
+- **What the owner gets.**
+  - Each worker's certificates and licences with expiry dates: guard training or licence, nursing licence, driver's licence, offshore safety training and similar, set per company.
+  - A posts setting that says which ones a role needs.
+  - Roster warnings when an assigned worker's certificate will have expired by the shift.
+  - Lira answers "whose licences expire this month?" and offers a card to remind those workers to upload a renewal.
+- **Decisions:** "later" feature 1.
+- **Reuses:**
+  - `workers`, posts and roster checks (`assign_worker_to_shift`'s guard).
+  - Private-bucket file pattern from contract documents (2.6: magic bytes, 60-second signed URLs).
+  - Inbox and Resend notices, and the worker app `/m/me`.
+- **New:**
+  - `credential_types`: name, sector, needs_number, needs_file, warn_days (default 30). Seeded per sector. The seed list is a product starting point, not a legal list.
+  - `worker_credentials`: worker, type, number_enc and number_last4 (masked like other identifiers), issued_on, expires_on, file in a private `credentials` bucket, status (active, replaced, removed). Insert-only history.
+  - `post_credential_requirements`: post or role, type, mode (warn or block). Block refuses the assignment by code.
+  - RLS: owner, admin, hr and ops_manager write; line managers read their reportees; workers read and upload their own (consent not needed, as no location or selfie is involved). Audited.
+  - Screens:
+    - the worker page's "Certificates" tab;
+    - Settings > People > Certificate types;
+    - the post's requirements;
+    - a roster chip "Licence expires 12 Jan";
+    - `/m/me/certificates` to upload a renewal.
+  - Daily job: one email per manager per day listing counts, at most (rule 8: email or inbox only).
+  - Lira:
+    - read `credentials.expiring` (counts by type and site, names only on the panel);
+    - card `credentials.remind`, a fixed inbox and email message to the worker, at most one per credential per 7 days, enforced in the database.
+  - Module: People.
+- **Tests:**
+  - Unit: expiry maths.
+  - RLS: isolation, the worker's own rows, the number never returned unmasked except to roles that may reveal it, block mode refusing an assignment.
+  - E2E: upload at 390px; a roster warning at 1440px.
+  - Fixtures.
+- **Reviews:** security-reviewer (files, identifiers).
+- **Dependencies and wave:** independent. Wave 7.
+- **Time:** about 6 days.
+
+### L2.17 Incident and occurrence log (product slice, then Lira)
+
+- **What the owner gets.**
+  - Guards and supervisors log incidents and occurrences from the phone, offline too: time, site, kind, what happened, optional photos.
+  - Managers review them, add notes and close them.
+  - Incidents marked "share with client" go into the monthly service report (L2.12).
+  - Lira answers "what happened at Apapa this week?" with counts by kind and severity, and offers a card to log an incident a manager describes.
+- **Decisions:** "later" feature 2.
+- **Reuses:**
+  - Dexie offline queue and the punch sender pattern (client event ids for idempotent sync).
+  - Private bucket and magic-byte checks.
+  - Consents (`worker_consents`) for photos.
+  - Inbox notices, and the site page.
+- **New:**
+  - `incidents`: site, occurred_at, kind (security, safety, property, access, client request, other; per company, editable), severity (low, medium, high), title, description, reported_by (membership or worker), client_visible, status (open, closed), client_event_id unique.
+  - `incident_notes`: insert-only; a correction is a new note with a reason.
+  - `incident_photos`: private bucket, at most 4 per incident.
+  - RLS: workers insert and read their own; line managers read their sites' incidents; ops_manager, admin and owner read all and close. Audited.
+  - Screens: `/m/incident` (new), `/app/incidents` list and detail, and the site page's tab.
+  - A high-severity incident sends an inbox item and one email to the site's ops manager. No SMS or WhatsApp (rule 8).
+  - Lira:
+    - read `incidents.summary`;
+    - card `incidents.log`. The manager's own words go into the description, shown in full on the card before Confirm. Lira never sets `client_visible`.
+- **Tests:**
+  - Unit: offline sync idempotency.
+  - RLS: isolation; a worker can't read others' incidents; notes insert-only.
+  - E2E: log offline at 390px, sync, close at 1440px.
+  - Fixtures.
+- **Reviews:** security-reviewer (files, third-party personal data in free text).
+- **Dependencies and wave:** independent. Wave 7.
+- **Time:** about 5 days.
+
+### L2.18 Probation dates (product slice, then Lira)
+
+- **What the owner gets.**
+  - Each new worker's probation end date, worked out from the company's probation preset.
+  - A reminder to HR 14 days before it ends.
+  - "Confirm" and "End employment" actions on the worker page.
+  - A reminder when the Labour Act s.7 written statement of terms is due (3 months after the start).
+  - Lira answers "who is due for confirmation this month?" and offers a one-person confirmation card.
+- **Decisions:** "later" feature 3, and answer 2 (presets).
+- **Reuses:** `workers.start_date`, `people.end_employment`, the offboarding presets (L2.14) for notice during probation, the daily jobs, inbox and email.
+- **New:**
+  - `probation_policies`: preset, months, extension_allowed (preset C only), effective_from, effective_to. Dated versions; owner and HR write; audited.
+  - `worker_probations`: worker, starts_on, ends_on, policy version.
+  - `probation_decisions`: insert-only; confirmed, extended (only where the policy allows, with a reason, before the end date), ended. The probation's status is its latest decision.
+  - The app never confirms or ends anyone on its own. After the end date with no decision it shows "Decision overdue", never "confirmed".
+  - Settings > People > Probation picks the preset.
+  - Lira:
+    - read `probation.due`;
+    - card `probation.confirm` (owner and HR, one person per card).
+    Lira never proposes "ended", which stays a person's action on the screen.
+  - Module: People.
+- **Tests:**
+  - Unit: end dates (month ends, leap years), the preset table equals the docs.
+  - RLS: decisions insert-only; extension refused when the policy doesn't allow it or after the end date.
+  - E2E: confirm from the card.
+  - Fixtures.
+- **Reviews:** security-reviewer.
+- **Dependencies and wave:** after L2.14 (shared presets). Wave 7.
+- **Time:** about 4 days.
+
+### L2.19 Rotation patterns (product slice, then Lira)
+
+- **What the owner gets.**
+  - Patterns such as "28 on, 28 off", "14 on, 14 off", "4 days, 4 nights, 4 off" or "5 on, 2 off".
+  - Each worker on a pattern from an anchor date.
+  - A roster that fills ahead from the pattern: Lira offers "apply rotations to the next 6 weeks" as a card, listing every assignment and the conflicts it skips.
+- **Decisions:** "later" feature 4.
+- **How rotations work with rosters.**
+  - A rotation is a plan that makes ordinary `shift_assignments` through `assign_worker_to_shift`'s existing checks: leavers, closed posts, leave, overlaps, full shifts and, from L2.16, certificates.
+  - It never bypasses the roster. Publishing and notices are unchanged.
+  - Approved leave wins: those days are left open and listed.
+  - Changing a pattern adds a new dated version; assignments already made stay until a person removes them.
+- **How rotations work with payroll.**
+  - Payroll already follows each worker's own roster (docs/RULES_NIGERIA.md "Pay policy": working days in the cycle are the days the worker's roster schedules), so rostered days from a rotation are the working days. Off-rotation days are off days.
+  - Three cases need the owner, and an adviser where marked:
+    - (a) a monthly worker on 28/28 has cycles with few rostered days: proration for a joiner then swings with where the hitch falls;
+    - (b) work on an off-rotation day is paid as the pay policy's off-day rule (one 8-hour overtime shift), which may not suit 12-hour hitch shifts;
+    - (c) working-day leave counts only rostered days, so leave in an off hitch costs nothing.
+  - No payroll formula changes in this slice until the owner answers (question 13).
+- **New:**
+  - `rotation_patterns`: name, cycle of day codes (on-day, on-night, off) up to 84 days, shift times per code.
+  - `worker_rotations`: worker, pattern, post, anchor_date, effective_from, effective_to. Dated versions, never edited once started.
+  - Pure expansion `src/lib/roster/rotation.ts`.
+  - Capability `roster.apply_rotations` (write, many, preview with untickable rows, through `roster.assign`'s checks per row).
+  - Screens: Settings > Shifts > Rotation patterns, the worker's rotation on the worker page, and a pattern badge on the roster grid.
+  - RLS: owner, admin and ops_manager write. Audited.
+  - Module: Shifts.
+- **Tests:**
+  - Unit: expansion over month and year ends and the anchor, and nights crossing midnight.
+  - The payroll working-day count on a 28/28 worker equals the rostered days (with the October golden fixture unchanged).
+  - RLS: isolation, versions.
+  - E2E: apply 2 weeks from the card.
+  - Fixtures.
+- **Reviews:** money-reviewer (payroll working days) and security-reviewer.
+- **Payroll-week safeguard** as for L2.14.
+- **Dependencies and wave:** after L2.7 (`roster.fill_gaps` shares the bulk-assign card). Wave 7.
+- **Time:** about 6 days.
+
+### L2.20 Extended review and sign-off
+
+- Whole-slice security and money review of L2.10 to L2.19.
+- Fixes.
+- Every extended decision has fixture rows passing with recorded replays and once with the live model.
+- docs and project-state updated.
+- **Time:** about 2 days.
+
+### Waves (extended)
+
+Updated by the owner's answer 16 (3 Dec 2026): the four product features come before the cards.
+
+| Wave | Slices | Starts after |
+| --- | --- | --- |
+| 5 | L2.10, L2.11, L2.12 | L2.3 merged (L2.11 needs only L2.2) |
+| 6 | L2.16, L2.17, L2.18, L2.19 (product features, each with its Lira reads) | wave 5 can still be running; L2.19 after L2.7 (shared bulk-assign card) |
+| 7 | L2.13, L2.14, L2.15 (cards); L2.14 brings the offboarding preset that L2.18 reuses for notice during probation, so L2.18 ships its probation dates first and picks up the notice later | L2.6, L2.7 and L2.8 merged, and wave 6 |
+| 8 | L2.20 | all above |
+
+Rough total: about 42 to 45 working days for one agent, less with parallel worktrees (waves 5 to 7 run three or four slices side by side).
+
+## Stage W: worker-facing Lira (planned last, own stage)
+
+- **What workers get.** In the worker app, a short "Ask" box answers questions about the worker's own record: "When is my next shift?", "Why is my pay lower this month?", "How many leave days do I have?", "Did my clock-in on Tuesday count?". It can offer two cards for the worker's own requests:
+  - ask for leave (`me.request_leave`);
+  - say a day is wrong (`timesheets.dispute`).
+  Nothing else. It never answers about other workers.
+- **Consent and NDPA.**
+  - Off unless the owner turns on "Lira for workers" (separate from manager Lira) and each worker opts in on `/m/me/consent` (a new `lira` kind in `worker_consents`, withdrawable at any time, with a plain-language notice of what is sent and where).
+  - The Nigeria Data Protection Act 2023 applies: consent as the lawful basis, data minimisation, a privacy notice, a data protection impact assessment before launch, and the cross-border transfer rules (the model host is outside Nigeria).
+  - **The lawyer must confirm the lawful basis, the impact assessment and the transfer rules before W.2 ships.** The section numbers are not cited here because they were not verified against the Act's text. This joins the existing open decision on EU hosting (docs/BUILD_PLAN.md "Open decisions").
+- **Own data only.**
+  - Tools are only the worker's own `me.*` reads (published shifts, hours, leave balance, payslip explanation, inbox count), run with the worker's own client under RLS.
+  - No manager capability is ever in a worker's toolbox; the tool builder refuses `audience: "manager"` for a worker.
+  - Pay figures come from the payslip's stored trace; Lira explains, it never calculates.
+  - No NIN, BVN, account number or RSA PIN is sent, even masked.
+- **Cost caps.**
+  - Per worker: 5 questions a day and 30 a month.
+  - Per company: a worker pool of at most 2 questions per worker a day, with a hard daily cap the owner sets.
+  - Each question: at most 3 tool steps and 300 output tokens.
+  - A cheaper model than the manager one.
+  - Usage counted in `lira_usage` with an audience column.
+  - All of these are starting values for the owner.
+- **Screens.**
+  - `/m/help` gains the Ask box, with entry points on `/m/payslips` ("Explain this payslip"), `/m/leave` ("How many days do I have?"), `/m/hours` and `/m/shifts`.
+  - Text only, short answers, works at 390px on low-end Android.
+  - Offline shows "Lira needs a connection"; questions are never queued.
+- **Slices.**
+  - W.1 consent, settings, caps (3 days).
+  - W.2 worker tools, cards and screens (4 days).
+  - W.3 review with the lawyer's answers (2 days).
+  - Reviews: security-reviewer throughout; money-reviewer on the payslip explanation.
+- **Wave:** after L2.20, and not before the lawyer's NDPA answers.
+
+## Open questions for the owner (extended plan, 3 Dec 2026)
+
+1. **Crew clock-in days are never "clean" for Lira (44).** A supervisor's crew clock-in always carries `supervisor`, and usually `no_location` and `no_selfie`, so under the owner's definition none of those days can go on Lira's card. In the pilot that is all 12 dummy guards and cleaners. Keep it so, or treat crew days whose supervisor's own punch is inside the geofence as clean? Recommendation: keep it so for now.
+2. **"Disputes" in the client health card (13).** Workers' disputed timesheet days at the client's sites, or invoice corrections (credit notes) for the client, or both? Default: both, shown separately.
+3. **Overtime leak in naira (24).** Show minutes only at first, or also the naira value at the overtime bill rate? A naira value needs the billing engine's tested pricing, and the money review. Recommendation: minutes first, naira in a follow-up.
+4. **"Done but not logged" (32).** Is the definition in L2.10 right: clock-ins on per_job contracts with no recorded job, and per_visit days still pending after 3 days? Is 3 days the right wait?
+5. **Who may make the service report (31).** Owner, admin, ops_manager and Finance?
+6. **Worker names in the service report (31).** First name and last initial, or no worker names at all?
+7. **Per-worker payroll in the accountant pack (41).** Totals by month only, or also a per-worker schedule for the owner and Finance?
+8. **The VAT report.** It was carried forward out of Phase 6. Should it come with the accountant pack (L2.12)?
+9. **Final-pay run from the offboarding card (19).** Should Lira also prepare the final-pay off-cycle run as a second card (like decision 6 for the regular run), or should HR do it on the payroll screen? Default: the screen.
+10. **Lira's rate increases (47).** Allow decreases (down to -50%), or increases only?
+11. **Licence block or warn (L2.16).** Should a missing or expired required certificate block a roster assignment or only warn? Default: the company chooses per requirement, with warn as the default.
+12. **Incidents and the client (L2.17).** Who may mark an incident "share with client": ops_manager and owner only?
+13. **Rotations and pay (L2.19).** For a monthly worker on a rotation:
+    - Is pay the same every month whatever the hitch?
+    - How is off-rotation work paid?
+    - Does leave in an off hitch count?
+    These need the owner, and the tax adviser or a lawyer for the pay parts.
+14. **Probation and offboarding presets.** The owner tests the three in each set and drops two. An employment lawyer should confirm the kept preset, especially notice during probation and extensions after the Nwanguma judgment.
+15. **Worker Lira.** English only, or Pidgin as well? Are the cost caps right?
+16. **Order inside the extended plan.** Should the four product features (certificates, incidents, probation, rotations) go before the cards in waves 5 and 6, because they add new screens for customers and not only Lira?
+
+## Owner's answers to the extended plan (3 Dec 2026)
+
+The owner answered the open questions above on 3 Dec 2026. Where an answer differs from the plan's default, the slice follows the answer.
+
+1. **Crew clock-in days (44):** keep them off Lira's clean-day card. Crew days always go to a person on screen.
+2. **"Disputes" in the client health card (13):** both, shown separately: workers' disputed timesheet days at the client's sites, and credit notes for the client.
+3. **Overtime leak (24):** minutes and naira. The naira value comes from the billing engine's tested pricing at the overtime bill rate in force (money review); Lira never works it out itself.
+4. **"Done but not logged" (32):** the L2.10 definition is right: clock-ins on per_job contracts with no recorded job, and per_visit days still pending after 3 days.
+5. **Who may make the service report (31):** owner and ops_manager only.
+6. **Worker names in the service report (31):** first and last name in full. The report is a download for the owner and ops managers; Lira never emails it.
+7. **Accountant pack (41):** includes a per-worker payroll schedule (owner and Finance only, as on the payroll screens; personal numbers stay masked).
+8. **VAT report:** goes into the accountant pack (L2.12).
+9. **Final-pay run (19):** Lira also prepares the final-pay off-cycle run as a second card, like decision 6 for the regular run. Approval, the bank file and release stay with people (`agent: false`), and the two-person rule applies.
+10. **Rate changes (47):** may go down as well as up. Each is a new dated rate-card version; a past version is never edited.
+11. **Certificates (L2.16):** a missing or expired required certificate warns; it never blocks a roster assignment.
+12. **"Share with client" on an incident (L2.17):** ops_manager. (The owner holds every role's rights, as elsewhere in the app.)
+13. **Rotations and pay (L2.19):** the pay cycle stays the 20th to the 19th (Phase 5 decision 3). A rotation is 5 working days and 2 off days in each 7 days, and the off days can move. Monthly pay covers the worked days, the approved off days and approved leave. **Any unapproved day off is deducted from the monthly pay.** This changes Phase 5 decision 8 (no automatic deduction for absence) for rotation workers. The plan proposes the same deduction base as unpaid leave (Phase 5 open question 4): monthly gross × unapproved days ÷ rostered working days in the cycle. HR sees each deduction in the run with its days before submitting. **The owner confirmed this base (3 Dec 2026); confirm with an adviser.**
+14. **Presets:** the owner chose **offboarding preset A ("Labour Act minimum notice")** and **probation preset A (3 months, no extension)**. Presets B and C are dropped. An employment lawyer confirms preset A before it ships to customers. The owner confirmed (3 Dec 2026) that HR editing the notice days with a reason covers both of these:
+    - Preset A covers "workers" as the Labour Act defines them. Managerial and professional staff follow their contracts, so the notice days stay editable by HR with a reason.
+    - End-of-season leavers now follow preset A's notice unless HR changes it with a reason.
+15. **Worker Lira:** English only. The proposed per-worker and per-company caps apply.
+16. **Order:** the four product features (certificates, incidents, probation, rotations) are built before the cards (L2.13–L2.15). The waves below are updated.
 
 ## Safety rules
 
