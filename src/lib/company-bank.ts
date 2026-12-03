@@ -253,7 +253,8 @@ export const SOLO_BLOCKED: Record<Exclude<SoloBankStatus, "open">, string> = {
   not_owner: "Only an owner can confirm a change alone.",
   other_approver: "Another owner or finance user can approve this, so it needs them.",
   no_account: "The company has no account in use yet, so this needs a second approver.",
-  too_new: "You joined this company less than 7 days ago, so you can't confirm a change alone yet.",
+  too_new:
+    "You became an owner of this company less than 7 days ago, so you can't confirm a change alone yet.",
   email_changed:
     "Your sign-in email was changed in the last 14 days, so you can't confirm a change alone yet.",
   approver_left:
@@ -298,7 +299,7 @@ export function joinedRecently(joinedAt: string | null, now: string | Date): boo
 
 /** Shown to an approver before they approve a change that will get the longer hold. */
 export const NEW_MEMBER_HOLD_NOTE =
-  "You or the person who asked joined less than 7 days ago, so if you approve, it waits 7 days instead of 72 hours and every owner is emailed a link to cancel it.";
+  "You became an owner or finance user, or the person who asked joined, less than 7 days ago, so if you approve, it waits 7 days instead of 72 hours and every owner is emailed a link to cancel it.";
 
 /** What the cancel page's button returns (src/server/billing/solo-bank-cancel-actions.ts). */
 export type SoloCancelState = { ok: boolean; message: string } | null;

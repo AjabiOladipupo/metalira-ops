@@ -51,7 +51,11 @@ function StatusChip({ account, viewer }: { account: CompanyBankView; viewer: Com
         <Status tone="pending">Waiting for approval</Status>
       );
     case "approved":
-      if (heldWithoutNotice(account) && account.appliesAfter && Date.parse(account.appliesAfter) <= Date.parse(viewer.now)) {
+      if (
+        heldWithoutNotice(account) &&
+        account.appliesAfter &&
+        Date.parse(account.appliesAfter) <= Date.parse(viewer.now)
+      ) {
         return <Status tone="action">Not in use: email not sent</Status>;
       }
       return account.appliesAfter && Date.parse(account.appliesAfter) > Date.parse(viewer.now) ? (
@@ -93,7 +97,7 @@ function Outcome({ account, viewer }: { account: CompanyBankView; viewer: Compan
             ? `Confirmed alone on ${when}, as the only approver, after signing in again.`
             : `Approved by ${by} on ${when}.`}{" "}
           {account.newMemberHold
-            ? "Someone who joined less than 7 days before was involved, so it waits 7 days and every owner was emailed a link to cancel it. "
+            ? "Someone new was involved (they joined, or became an owner or finance user, less than 7 days before), so it waits 7 days and every owner was emailed a link to cancel it. "
             : ""}
           {left && account.appliesAfter
             ? `Takes effect on ${formatDateTime(account.appliesAfter)} (${left.toLowerCase()}); until then invoices show the current account.`
@@ -146,7 +150,7 @@ function AccountCard({
   heading: string;
   /** FP.3: for the viewer's own pending request, whether they may confirm it alone. */
   solo?: { status: SoloBankStatus; unpaidCount: number } | null;
-  /** The viewer or the requester joined less than 7 days ago: approving gives the 7-day hold. */
+  /** The viewer became an approver, or the requester joined, less than 7 days ago: approving gives the 7-day hold. */
   newMember?: boolean;
 }) {
   const holdRunning =
@@ -291,10 +295,17 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
       ? await (async () => {
           const { data: members } = await supabase
             .from("memberships")
-            .select("user_id, created_at")
+            .select("user_id, created_at, approver_since")
             .eq("organisation_id", organisationId)
             .in("user_id", [viewer.userId, open.requestedBy]);
-          return (members ?? []).some((m) => joinedRecently(m.created_at, now));
+          // As the database decides (security re-review M-A): the approver counts from when
+          // they became an owner or finance user, the requester from when they joined.
+          return (members ?? []).some((m) =>
+            joinedRecently(
+              m.user_id === viewer.userId ? (m.approver_since ?? m.created_at) : m.created_at,
+              now,
+            ),
+          );
         })()
       : false;
   const earlier = detail.history.filter((a) => a.id !== current?.id && a.id !== open?.id);
@@ -345,7 +356,9 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
           description={
             open.status === "pending"
               ? "Check the account against your bank's own letter or statement before you approve."
-              : heldWithoutNotice(open) && open.appliesAfter && Date.parse(open.appliesAfter) <= now.getTime()
+              : heldWithoutNotice(open) &&
+                  open.appliesAfter &&
+                  Date.parse(open.appliesAfter) <= now.getTime()
                 ? "The email with the cancel link couldn't be sent, so this hasn't taken effect. Stop it and raise it again."
                 : open.soloChange
                   ? "Confirmed alone, and waiting out the 7 days. Stop it here if you didn't ask for it."

@@ -27,7 +27,7 @@ import { issueSoloCancelLink } from "./solo-bank-change";
  *   to the owner, with a cancel link that works without signing in until the 7-day hold ends.
  *   Metalira support is not told (owner decision, 2 Dec 2026).
  * - new member (owner decision, 3 Dec 2026): a change approved when the approver or the requester
- *   joined less than 7 days before waits 7 days; owners get the cancel-link email, finance users
+ *   joined (or the approver became an owner or finance user) less than 7 days before waits 7 days; owners get the cancel-link email, finance users
  *   the approved email with the 7-day date.
  *
  * A held change (solo or new member) is not in force until its email went (security review M2):
@@ -54,6 +54,13 @@ type Admin = ReturnType<typeof createAdminSupabase>;
 const DAY = 86_400_000;
 /** How long a failed email is retried before the sweep gives up on it. */
 export const NOTICE_RETRY_DAYS = 7;
+/**
+ * Security re-review L-2: a held change's cancel-link email counts only if it goes at least 24
+ * hours before the hold ends (the database refuses to mark it later). The sweep stops sending 10
+ * minutes earlier than that, so an email that goes is always one the database accepts. A change
+ * whose email didn't go in time stays out of force until an approver stops it.
+ */
+export const HELD_EMAIL_MIN_LEAD_MS = DAY + 10 * 60_000;
 
 function logFailure(what: string, error: unknown): void {
   console.error(`billing.${what}:`, error instanceof Error ? error.name : "unknown");
@@ -175,9 +182,9 @@ async function sweep(kind: Kind, organisationId: string | null): Promise<number>
               requesterName,
             });
         } else if (kind === "approved" && row.applies_after && held) {
-          // A cancel link is useful only while the hold runs; after it, nothing to send (the
-          // database keeps the change out of force; it can be stopped in the app).
-          if (Date.parse(row.applies_after) > Date.now()) {
+          // A cancel link is useful only with a day of the hold left (L-2); after that, nothing to
+          // send (the database keeps the change out of force; it can be stopped in the app).
+          if (Date.parse(row.applies_after) - Date.now() > HELD_EMAIL_MIN_LEAD_MS) {
             const at = formatDateTime(row.applies_after);
             const newMember = row.new_approver_hold;
             ownerIds = await ownerIdsOf(admin, row.organisation_id);
@@ -345,9 +352,12 @@ export async function sendApproverLeftNotices(organisationId: string | null): Pr
         if (!(sendError instanceof z.ZodError)) delivered = false;
       }
       if (!delivered) continue;
-      const { error: markError } = await admin.rpc("mark_company_bank_approver_departure_notified", {
-        p_id: row.id,
-      });
+      const { error: markError } = await admin.rpc(
+        "mark_company_bank_approver_departure_notified",
+        {
+          p_id: row.id,
+        },
+      );
       if (markError) logFailure("company_bank_approver_left_mark_failed", markError);
     }
   } catch (error) {

@@ -149,10 +149,7 @@ async function soloCompany(label: string): Promise<Solo> {
   await db.query("update public.organisations set setup_completed_at = now() where id = $1", [
     owner.orgId,
   ]);
-  await db.query(
-    "update public.memberships set created_at = now() - interval '8 days' where organisation_id = $1",
-    [owner.orgId],
-  );
+  await joined(owner.orgId, null, 8);
   const adminUser = await createTestUser(`solo-${label}-admin`);
   const { error } = await admin
     .from("memberships")
@@ -238,12 +235,28 @@ async function markNotified(id: string) {
 }
 
 /** Sets when a member joined (memberships.created_at), `days` ago. */
-async function joined(orgId: string, userId: string, days: number) {
-  await db.query(
-    `update public.memberships set created_at = now() - make_interval(days => $3)
-     where organisation_id = $1 and user_id = $2`,
-    [orgId, userId, days],
-  );
+async function joined(orgId: string, userId: string | null, days: number) {
+  // approver_since is kept by an ENABLE ALWAYS trigger (security re-review M-A): a member who was
+  // an owner or finance user from the start became one when they joined.
+  await db.query("begin");
+  try {
+    await db.query("alter table public.memberships disable trigger memberships_set_approver_since");
+    await db.query(
+      `update public.memberships
+       set created_at = now() - make_interval(days => $3),
+         approver_since = case when role::text in ('owner', 'finance')
+           then now() - make_interval(days => $3) end
+       where organisation_id = $1 and ($2::uuid is null or user_id = $2::uuid)`,
+      [orgId, userId, days],
+    );
+    await db.query(
+      "alter table public.memberships enable always trigger memberships_set_approver_since",
+    );
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
 }
 
 function decide(by: Client, orgId: string, id: string) {
@@ -343,9 +356,7 @@ describe("confirming alone", () => {
 
   it("refuses a membership younger than 7 days, and the first account's path stays its own", async () => {
     const c = await soloCompany("new");
-    await db.query("update public.memberships set created_at = now() where organisation_id = $1", [
-      c.owner.orgId,
-    ]);
+    await joined(c.owner.orgId, null, 0);
     const req = await request(c.owner.orgId, c.owner.client, "2222");
     expect((await confirm(c, req.id)).error?.code).toBe("MLOS2");
   });
@@ -455,7 +466,9 @@ describe("the cancel link", () => {
 
     // The token row keeps only the hash and is never changed again or deleted.
     await expect(
-      db.query("update private.solo_bank_cancel_tokens set used_at = null where id = $1", [link.id]),
+      db.query("update private.solo_bank_cancel_tokens set used_at = null where id = $1", [
+        link.id,
+      ]),
     ).rejects.toMatchObject({ code: "MLOS6" });
     await expect(
       db.query("delete from private.solo_bank_cancel_tokens where id = $1", [link.id]),
@@ -502,7 +515,9 @@ describe("a second approver joining during the hold", () => {
       decided_at: null,
       applies_after: null,
     });
-    expect(await audits(c.owner.orgId, "billing.bank_account_solo_change_reverted")).toHaveLength(1);
+    expect(await audits(c.owner.orgId, "billing.bank_account_solo_change_reverted")).toHaveLength(
+      1,
+    );
 
     // The link no longer cancels anything; the owner can't confirm alone again.
     const { error: linkError } = await admin.rpc("cancel_solo_bank_change_by_token", {
@@ -513,7 +528,8 @@ describe("a second approver joining during the hold", () => {
     await sessionStarted(c.owner.client, 0);
     expect((await confirm(c, req.id)).error?.code).toBe("MLOB1");
 
-    // The new finance user approves it: the normal 72-hour hold.
+    // The finance user, who just joined, approves it: two-person approval, and because they are
+    // new it waits 7 days with the cancel link (owner decision of 3 Dec 2026), not 72 hours.
     const { data, error } = await finance.client.rpc("decide_org_bank_account", {
       p_organisation_id: c.owner.orgId,
       p_id: req.id,
@@ -523,7 +539,7 @@ describe("a second approver joining during the hold", () => {
     expect(data?.[0]?.status).toBe("approved");
     const stored = await row(req.id);
     expect(stored).toMatchObject({ solo_change: false, approved_by: finance.id });
-    expect(stored.applies_after!.getTime() - stored.decided_at!.getTime()).toBe(72 * 3_600_000);
+    expect(stored.applies_after!.getTime() - stored.decided_at!.getTime()).toBe(7 * 24 * 3_600_000);
   });
 
   it("can't be undone by hand while the company still has one approver", async () => {
@@ -560,9 +576,10 @@ describe("security review H1: a fresh PASSWORD sign-in, no recent recovery", () 
   it("closes the path for 14 days after a recovery link or a password chosen from one", async () => {
     const c = await soloCompany("recovery");
     const req = await request(c.owner.orgId, c.owner.client, "2222");
-    await db.query("update auth.users set recovery_sent_at = now() - interval '2 days' where id = $1", [
-      c.owner.id,
-    ]);
+    await db.query(
+      "update auth.users set recovery_sent_at = now() - interval '2 days' where id = $1",
+      [c.owner.id],
+    );
     const first = await confirm(c, req.id);
     expect(first.error?.code).toBe("MLOS2");
     expect(first.error?.message).toMatch(/last 14 days/);
@@ -571,9 +588,10 @@ describe("security review H1: a fresh PASSWORD sign-in, no recent recovery", () 
     });
     expect(status).toBe("recent_recovery");
 
-    await db.query("update auth.users set recovery_sent_at = now() - interval '15 days' where id = $1", [
-      c.owner.id,
-    ]);
+    await db.query(
+      "update auth.users set recovery_sent_at = now() - interval '15 days' where id = $1",
+      [c.owner.id],
+    );
     await db.query(
       `update auth.users
        set raw_app_meta_data = raw_app_meta_data
@@ -886,6 +904,39 @@ describe("a new member (owner decision, 3 Dec 2026; reviews L1 and M3)", () => {
     expect(await holdOf(req.id)).toEqual({ hours: 168, nah: true, solo: false });
   });
 
+  it("a member of 30 days promoted to finance today is a new approver (security re-review M-A)", async () => {
+    const c = await soloCompany("nah-promoted");
+    const promoted = await createTestUser("solo-nah-promoted-sup");
+    const { error: insertError } = await admin
+      .from("memberships")
+      .insert({ organisation_id: c.owner.orgId, user_id: promoted.id, role: "admin" });
+    expect(insertError).toBeNull();
+    await joined(c.owner.orgId, promoted.id, 30);
+    // Promoted today: approver_since is now, set by the trigger.
+    await db.query(
+      "update public.memberships set role = 'finance' where organisation_id = $1 and user_id = $2",
+      [c.owner.orgId, promoted.id],
+    );
+    // Nobody can backdate it directly: the trigger keeps it.
+    await db.query(
+      `update public.memberships set approver_since = now() - interval '30 days'
+       where organisation_id = $1 and user_id = $2`,
+      [c.owner.orgId, promoted.id],
+    );
+    const { rows } = await db.query<{ joined_days: number; approver_recent: boolean }>(
+      `select extract(day from now() - created_at)::int as joined_days,
+         approver_since > now() - interval '1 hour' as approver_recent
+       from public.memberships where organisation_id = $1 and user_id = $2`,
+      [c.owner.orgId, promoted.id],
+    );
+    expect(rows[0]).toEqual({ joined_days: 30, approver_recent: true });
+
+    const req = await request(c.owner.orgId, c.owner.client, "3030");
+    const { error } = await decide(promoted.client, c.owner.orgId, req.id);
+    expect(error).toBeNull();
+    expect(await holdOf(req.id)).toEqual({ hours: 168, nah: true, solo: false });
+  });
+
   it("a requester who joined 6 days ago, approved by the long-standing owner, too", async () => {
     const { c, finance } = await withFinance("nah-req", 6);
     const req = await request(c.owner.orgId, finance.client, "4646");
@@ -925,6 +976,30 @@ describe("held changes take effect only once their email went (security review M
     expect(stopError).toBeNull();
     expect((await row(req.id)).status).toBe("cancelled");
     expect(await inForceLast4(c.owner.orgId)).toBe("1111");
+  });
+});
+
+describe("a late email leaves no time to cancel (security re-review L-2)", () => {
+  it("counts the email only with at least 24 hours of the hold left", async () => {
+    const c = await soloCompany("late-email");
+    const req = await request(c.owner.orgId, c.owner.client, "2323");
+    expect((await confirm(c, req.id)).error).toBeNull();
+    // 23 hours left: too late to count; the change stays out of force.
+    await backdate(req.id, 7 * 24 - 23);
+    const { error: late } = await admin
+      .from("organisation_bank_accounts")
+      .update({ approved_notified_at: new Date().toISOString() })
+      .eq("id", req.id);
+    expect(late?.code).toBe("MLOB4");
+    const { rows } = await db.query<{ sent: boolean }>(
+      "select approved_notified_at is not null as sent from public.organisation_bank_accounts where id = $1",
+      [req.id],
+    );
+    expect(rows[0]!.sent).toBe(false);
+    expect(await inForceLast4(c.owner.orgId)).toBe("1111");
+    // 25 hours left: it counts.
+    await backdate(req.id, 7 * 24 - 25);
+    await markNotified(req.id);
   });
 });
 

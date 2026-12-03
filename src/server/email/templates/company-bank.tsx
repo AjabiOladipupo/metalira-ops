@@ -98,7 +98,7 @@ export function CompanyBankApprovedEmail({
         {company(organisationName)}&apos;s invoices into. For your safety it takes effect on{" "}
         {appliesAt} Lagos time,{" "}
         {newMember
-          ? "7 days after approval, because someone who joined the company in the last 7 days asked for it or approved it"
+          ? "7 days after approval, because someone new asked for it or approved it (they joined, or became an owner or finance user, in the last 7 days)"
           : "72 hours after approval"}
         . Until then invoices show the current account.
       </EmailText>
@@ -148,7 +148,7 @@ export const companyBankSoloSubject = (last4: string) =>
 /** Why the change waits 7 days, for the hold emails. */
 function holdReason(newMember: boolean, organisationName: string | null) {
   return newMember
-    ? `It was approved in ${company(organisationName)} by an owner or finance user, and someone who joined the company in the last 7 days asked for it or approved it`
+    ? `It was approved in ${company(organisationName)} by an owner or finance user, and someone new asked for it or approved it (they joined, or became an owner or finance user, in the last 7 days)`
     : "You confirmed it on your own as the only approver";
 }
 
@@ -224,9 +224,8 @@ export function CompanyBankSoloReminderEmail({
           : "It was confirmed on your own as the only approver, 7 days ago."}
       </EmailText>
       <EmailText>
-        Not you? Cancel the change before then. The link works without signing in, once.
-        Cancelling also signs your account out everywhere; then sign in again and change your
-        password.
+        Not you? Cancel the change before then. The link works without signing in, once. Cancelling
+        also signs your account out everywhere; then sign in again and change your password.
       </EmailText>
       <EmailButton href={cancelUrl}>Cancel this change</EmailButton>
       <EmailText muted>
@@ -272,8 +271,8 @@ export function CompanyBankApproverLeftEmail({
       </EmailText>
       <EmailText>
         If you didn&apos;t expect this, tell the company&apos;s owner straight away, by phone or in
-        person: someone may be trying to change where clients pay. For the next 30 days, a change
-        to that account still needs a second approver.
+        person: someone may be trying to change where clients pay. For the next 30 days, a change to
+        that account still needs a second approver.
       </EmailText>
     </EmailLayout>
   );

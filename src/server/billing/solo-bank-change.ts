@@ -82,14 +82,21 @@ export async function issueSoloCancelLink(
     p_token_id: candidate,
     p_token_hash: byteaHex(sha256(secretFor(candidate))),
   });
-  if (error || !storedId) throw new Error(`Could not record the cancel link: ${error?.code ?? "none"}`);
+  if (error || !storedId)
+    throw new Error(`Could not record the cancel link: ${error?.code ?? "none"}`);
   return `${emailAppUrl()}${soloCancelPath(`${storedId}.${secretFor(storedId)}`)}`;
 }
 
 export type SoloCancelLookup =
   | { state: "invalid" }
   | { state: "unavailable" }
-  | { state: "used" | "expired" | "not_on_hold" | "ready"; organisationName: string; bankName: string; last4: string; appliesAfter: string | null };
+  | {
+      state: "used" | "expired" | "not_on_hold" | "ready";
+      organisationName: string;
+      bankName: string;
+      last4: string;
+      appliesAfter: string | null;
+    };
 
 /**
  * What the cancel page shows for a token. Anything that doesn't match, in constant time, is
@@ -107,7 +114,10 @@ export async function lookupSoloCancel(raw: unknown): Promise<SoloCancelLookup> 
     if (error) throw new Error(error.code);
     row = data?.[0];
   } catch (error) {
-    console.error("billing.solo_cancel_lookup_failed:", error instanceof Error ? error.name : "unknown");
+    console.error(
+      "billing.solo_cancel_lookup_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
     return { state: "unavailable" };
   }
   const stored = fromBytea(row?.token_hash);
@@ -150,14 +160,15 @@ export async function soloReauthAllowed(userId: string): Promise<boolean> {
     if (error) throw new Error(error.code);
     return data === true;
   } catch (error) {
-    console.error("billing.solo_reauth_limit_failed:", error instanceof Error ? error.name : "unknown");
+    console.error(
+      "billing.solo_reauth_limit_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
     return false;
   }
 }
 
-export type SoloCancelResult =
-  | { ok: true; last4: string }
-  | { ok: false; message: string };
+export type SoloCancelResult = { ok: true; last4: string } | { ok: false; message: string };
 
 const CANT_USE = "This link can't be used. It may have been used already or expired.";
 
@@ -171,7 +182,10 @@ export async function cancelSoloByToken(raw: unknown): Promise<SoloCancelResult>
     return { ok: false, message: "We couldn't check this link just now. Try again in a minute." };
   }
   if (found.state === "not_on_hold") {
-    return { ok: false, message: "This change is no longer on hold, so there is nothing to cancel." };
+    return {
+      ok: false,
+      message: "This change is no longer on hold, so there is nothing to cancel.",
+    };
   }
   if (found.state !== "ready") return { ok: false, message: CANT_USE };
   const token = parseSoloCancelToken(raw)!;
@@ -184,7 +198,10 @@ export async function cancelSoloByToken(raw: unknown): Promise<SoloCancelResult>
     if (error) {
       if (error.code === "MLOS6") return { ok: false, message: CANT_USE };
       if (error.code === "MLOS7") {
-        return { ok: false, message: "This change is no longer on hold, so there is nothing to cancel." };
+        return {
+          ok: false,
+          message: "This change is no longer on hold, so there is nothing to cancel.",
+        };
       }
       throw new Error(error.code);
     }
@@ -287,7 +304,11 @@ export const confirmSoloCompanyBankSpec: MutationSpec<
     });
     if (error) fromDbError(error);
     const row = rows?.[0];
-    if (!row) throw new MutationError("invalid", "That request wasn't found, or someone has already decided it.");
+    if (!row)
+      throw new MutationError(
+        "invalid",
+        "That request wasn't found, or someone has already decided it.",
+      );
     return {
       id: row.id,
       organisationId,

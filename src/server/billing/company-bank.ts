@@ -374,7 +374,7 @@ export interface CompanyBankView {
   /** Confirmed alone by the company's only approver (FP.3): 7-day hold, no second person. */
   soloChange: boolean;
   /**
-   * Approved when the approver or the requester had joined less than 7 days before (owner
+   * Approved when the approver had become an owner or finance user, or the requester had joined, less than 7 days before (owner
    * decision, 3 Dec 2026): 7-day hold and a cancel link to every owner.
    */
   newMemberHold: boolean;

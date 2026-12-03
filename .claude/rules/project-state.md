@@ -50,6 +50,7 @@ Keep it up to date: when the owner decides something durable, add it here in the
   verify bank details" line; add verification with Phase 9 subscriptions.
 - **Moniepoint statements:** charges are split into separate "bank charge" lines (6.4c). Real statements are
   never committed; use generated fake fixtures only.
+- **Later, not now:** after a cancel by link (FP.3), the signed-out user's old access token still works for mutations other than the company bank account until it expires; check the live session in `private.session_uid()` or `mutate()` (security re-review L-3).
 - **Later, not now:** POS-platform integration for cash and card payments. Phase 7 (Revenue Layer) must give
   Lira business analysis of the company (margins, trends, which clients and sites make or lose money).
 
@@ -109,7 +110,7 @@ merge `origin/main`, then carry on from the notes below.
 |---|---|---|---|
 | 6.10 Fix-ups and Phase 6 sign-off | `slice/6-10-signoff` | merged | Merged (PR #121). **Owner decision (3 Dec 2026):** the client statement-of-account PDF and the VAT report are NOT in Phase 6; they are carried forward. |
 | FP.1 + FP.2: 5% WHT, jobs without a site | `slice/fp-1-2-no-site` | merged | Merged (PR #116). |
-| FP.3: solo bank-account change | `slice/fp-3-solo-bank` (PR #120) | ~95% | Built and tested: H1–H3, the mediums, the 24-hour reminder, rule 10 applied, the new-member 7-day hold, and the second-pass money and security review fixes (3 Dec). Left: CI green; the owner turns on "Secure password change" and "Require current password" in the production Supabase Auth settings and keeps Resend click tracking off for the sending domain. `post_invoice` here keeps FP.3's lock, clock and replaced-account lines; any later redefinition must keep them. |
+| FP.3: solo bank-account change | `slice/fp-3-solo-bank` (PR #120) | ~95% | Built and tested: H1–H3, the mediums, the 24-hour reminder, rule 10 applied, the new-member 7-day hold, and the second-pass money and security review fixes (3 Dec), and the re-review fixes (approver counted from `memberships.approver_since`; a held change's email counts only with 24 hours of the hold left). Left: CI green. **Owner, before production:** turn on "Secure password change" and "Require current password" in the production Supabase Auth dashboard (Authentication settings) and keeps Resend click tracking off for the sending domain. `post_invoice` here keeps FP.3's lock, clock and replaced-account lines; any later redefinition must keep them. |
 | L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | merged | Merged (PR #118). |
 | L2.2: Lira confirmation cards | `slice/lira-2-2-cards` | ~60% | Run typecheck (use `NODE_OPTIONS=--max-old-space-size=8192` if it runs out of memory), lint, tests; eval harness propose tools and fixtures; docs on the card arm token; security and money reviews; PR; CI. |
 

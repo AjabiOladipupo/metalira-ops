@@ -155,12 +155,13 @@ describe("a held change's email", () => {
       held({
         created_at: new Date(Date.now() - 20 * 24 * HOUR).toISOString(),
         decided_at: new Date(Date.now() - 10 * 24 * HOUR).toISOString(),
-        applies_after: new Date(Date.now() + HOUR).toISOString(),
+        applies_after: new Date(Date.now() + 48 * HOUR).toISOString(),
       }),
     ];
     state.approvers = [OWNER];
     sendSolo.mockRejectedValueOnce(new Error("resend down"));
     await sendCompanyBankNotices(ORG);
+    expect(sendSolo).toHaveBeenCalledTimes(1);
     expect(marked()).toHaveLength(0);
   });
 
@@ -169,6 +170,22 @@ describe("a held change's email", () => {
     await sendCompanyBankNotices(ORG);
     expect(sendSolo).not.toHaveBeenCalled();
     expect(marked()).toHaveLength(0);
+  });
+
+  it("isn't sent with less than a day of the hold left (security re-review L-2)", async () => {
+    state.accounts = [held({ applies_after: new Date(Date.now() + 23 * HOUR).toISOString() })];
+    state.approvers = [OWNER];
+    await sendCompanyBankNotices(ORG);
+    expect(sendSolo).not.toHaveBeenCalled();
+    expect(marked()).toHaveLength(0);
+  });
+
+  it("is sent with just over a day left", async () => {
+    state.accounts = [held({ applies_after: new Date(Date.now() + 25 * HOUR).toISOString() })];
+    state.approvers = [OWNER];
+    await sendCompanyBankNotices(ORG);
+    expect(sendSolo).toHaveBeenCalledTimes(1);
+    expect(marked()).toHaveLength(1);
   });
 
   it("with a new member: owners get the cancel link, finance the 7-day approved email", async () => {
@@ -212,7 +229,7 @@ describe("the emails for a change with a new member", () => {
         newMember
       />,
     );
-    expect(text).toContain("someone who joined the company in the last 7 days");
+    expect(text).toContain("someone new asked for it or approved it");
     expect(text).not.toContain("on your own as the only approver");
     expect(html).toContain("https://ops.example.test/bank-change/cancel/t");
   });

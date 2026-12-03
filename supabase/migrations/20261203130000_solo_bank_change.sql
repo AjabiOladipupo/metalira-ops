@@ -52,8 +52,9 @@
 -- * A new member (owner decision, 3 Dec 2026; money review L1): a change approved when the
 --   approver OR the requester joined the company less than 7 days before the approval gets the
 --   same 7-day hold, cancel link to every owner and reminder as a solo change
---   (new_approver_hold), instead of 72 hours. The trigger decides from memberships.created_at,
---   never from the caller.
+--   (new_approver_hold), instead of 72 hours. The trigger decides from the requester's
+--   memberships.created_at and the approver's memberships.approver_since (when they became an
+--   owner or finance user, kept by a trigger: security re-review M-A), never from the caller.
 -- * Every guard trigger here is ENABLE ALWAYS, so session_replication_role = replica doesn't skip
 --   it.
 --
@@ -291,6 +292,50 @@ alter table private.company_bank_approver_departures
   enable always trigger company_bank_approver_departures_guard;
 alter table private.company_bank_approver_departures
   enable always trigger company_bank_approver_departures_no_truncate;
+
+-- Security re-review M-A: when a member became an owner or finance user. The new-member hold and
+-- the solo path's 7-day wait count from it, so a long-standing supervisor or admin promoted to
+-- finance today is new as an approver. Kept only by the trigger below: on insert it is the
+-- membership's start for an owner or finance role; a role change into owner or finance sets it to
+-- the clock; staying in one of them keeps it; any other role clears it. Nobody writes it
+-- directly (signed-in users have no insert or update on memberships; definer functions and the
+-- secret key go through the trigger, which is ENABLE ALWAYS).
+alter table public.memberships add column approver_since timestamptz;
+comment on column public.memberships.approver_since is
+  'When this member became an owner or finance user (null for other roles). Set by trigger only; read as coalesce(approver_since, created_at).';
+
+-- Existing owners and finance users became approvers when they joined. A schema backfill, not a
+-- change by anyone, so the row audit trigger is paused for it.
+alter table public.memberships disable trigger memberships_audit;
+update public.memberships
+set approver_since = created_at
+where role::text in ('owner', 'finance');
+alter table public.memberships enable trigger memberships_audit;
+
+-- BEFORE INSERT or UPDATE on memberships: keeps approver_since.
+create function private.memberships_set_approver_since()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.role::text not in ('owner', 'finance') then
+    new.approver_since := null;
+  elsif tg_op = 'INSERT' then
+    new.approver_since := new.created_at;
+  elsif old.role::text in ('owner', 'finance') then
+    new.approver_since := old.approver_since;
+  else
+    new.approver_since := clock_timestamp();
+  end if;
+  return new;
+end;
+$$;
+
+create trigger memberships_set_approver_since
+  before insert or update on public.memberships
+  for each row execute function private.memberships_set_approver_since();
+alter table public.memberships enable always trigger memberships_set_approver_since;
 
 -- AFTER DELETE or UPDATE OF role on memberships: records an approver leaving.
 create function private.memberships_record_approver_departure()
@@ -656,7 +701,8 @@ as $$
 declare
   v_joined timestamptz;
 begin
-  select m.created_at into v_joined
+  -- Security re-review M-A: counted from when they became an owner, not when they joined.
+  select coalesce(m.approver_since, m.created_at) into v_joined
   from public.memberships m
   where m.organisation_id = p_organisation_id
     and m.user_id = p_user_id
@@ -952,10 +998,11 @@ begin
           and old.approved_notified_at is null and new.approved_notified_at is not null
           and (new.requested_notified_at, new.applied_notified_at)
             is not distinct from (old.requested_notified_at, old.applied_notified_at)
-          -- FP.3 (security review M2): a held change's email counts only while its hold runs,
-          -- so it can't come into force after the moment it would have (see section 10a).
+          -- FP.3 (security review M2; re-review L-2): a held change's email counts only when it
+          -- went at least 24 hours before the hold ends, so the owners always have a day to use
+          -- the cancel link. Later, it stays out of force (section 10a) until an approver stops it.
           and (not (old.solo_change or old.new_approver_hold)
-            or clock_timestamp() < old.applies_after))
+            or clock_timestamp() <= old.applies_after - interval '24 hours'))
         or (old.status in ('active', 'retired')
           and old.applied_notified_at is null and new.applied_notified_at is not null
           and (new.requested_notified_at, new.approved_notified_at)
@@ -1046,12 +1093,19 @@ begin
       -- sign-in can invite an accomplice who either approves the owner's request or raises one
       -- the owner approves; neither gets the 72-hour hold. Read from the membership rows, never
       -- from the caller. A requester who has left can't have a request approved (MLOB5 above).
+      -- Security re-review M-A: the approver counts from when they became an owner or finance
+      -- user (approver_since), so promoting a long-standing member doesn't skip the hold; the
+      -- requester from when they joined.
       if exists (
         select 1
         from public.memberships m
         where m.organisation_id = old.organisation_id
-          and m.user_id in (v_actor, old.requested_by)
-          and m.created_at > clock_timestamp() - interval '7 days'
+          and (
+            (m.user_id = v_actor
+              and coalesce(m.approver_since, m.created_at) > clock_timestamp() - interval '7 days')
+            or (m.user_id = old.requested_by
+              and m.created_at > clock_timestamp() - interval '7 days')
+          )
       ) then
         new.new_approver_hold := true;
         new.applies_after := new.decided_at + interval '7 days';
@@ -1899,6 +1953,7 @@ grant execute on function public.solo_bank_cancel_token_lookup(uuid) to service_
 
 revoke all on function private.company_bank_approver_departures_guard() from public, anon, authenticated;
 revoke all on function private.memberships_record_approver_departure() from public, anon, authenticated;
+revoke all on function private.memberships_set_approver_since() from public, anon, authenticated;
 revoke all on function private.solo_bank_reminders_guard() from public, anon, authenticated;
 revoke all on function private.organisation_bank_accounts_live_session() from public, anon, authenticated;
 
