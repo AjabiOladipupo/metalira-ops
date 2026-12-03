@@ -47,6 +47,8 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "payroll.run_summary": { href: "/app/payroll", label: "Payroll" },
   "payroll.payslip_explain": { href: "/app/payroll", label: "Payroll" },
   "payroll.bank_file_summary": { href: "/app/payroll", label: "Payroll" },
+  // L2.1: counts only (workers by pay type, approved days, leave, holidays); owner, HR, finance.
+  "payroll.inputs": { href: "/app/payroll", label: "Payroll" },
   "payroll.remittances_summary": { href: "/app/payroll/remittances", label: "Remittances" },
   "leave.summary": { href: "/app/leave", label: "Leave" },
   "leave.requests": { href: "/app/leave", label: "Leave" },

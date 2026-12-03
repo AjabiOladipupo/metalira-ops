@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { lagosToday } from "@/lib/dates";
 import { askLiraSchema, LIRA_COPY, type AskLiraResult } from "@/lib/lira";
+import { isBusinessType } from "@/lib/modules";
 import { isManagerRole, MANAGER_ROLES } from "@/lib/roles";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 
@@ -89,20 +90,23 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
 
       const { data: company } = await ctx.supabase
         .from("organisations")
-        .select("name, shifts_enabled, people_enabled, payroll_enabled")
+        .select("name, business_type, shifts_enabled, people_enabled, payroll_enabled")
         .eq("id", ctx.organisationId)
         .maybeSingle();
       // Loaded here, not at the top: the tools read the capability registry, which imports
       // these specs (an import cycle at module load).
       const createToolbox = deps.toolbox ?? (await import("./tools")).createLiraToolbox;
+      const modules = {
+        shifts: company?.shifts_enabled ?? false,
+        people: company?.people_enabled ?? false,
+        payroll: company?.payroll_enabled ?? false,
+      };
       const toolCtx: LiraToolContext = {
         ...ctx,
         role: ctx.role,
-        modules: {
-          shifts: company?.shifts_enabled ?? false,
-          people: company?.people_enabled ?? false,
-          payroll: company?.payroll_enabled ?? false,
-        },
+        modules,
+        // Fail closed: with no business type, the clock-in and post reads follow Shifts alone.
+        businessType: isBusinessType(company?.business_type) ? company.business_type : "services",
       };
       const toolbox = createToolbox(toolCtx);
       // Cards (slice L2.2): one propose tool per change the person could make. Loaded here for the
@@ -123,6 +127,7 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
             role: ctx.role,
             companyName: company?.name ?? "your company",
             today: lagosToday(),
+            modules,
           }),
           messages: ctx.data.messages,
           tools: { ...toolbox.tools, ...proposals.tools },

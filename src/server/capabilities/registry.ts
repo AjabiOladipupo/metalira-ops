@@ -3993,9 +3993,9 @@ export const CAPABILITIES: readonly Capability[] = [
         period ?? (await organisationToday(supabase, organisationId)),
       );
     },
-    agent: false,
-    agentNote:
-      "Lira does nothing in Payroll (docs/PHASE_5.md decision 8); payroll inputs stay with owner, HR and finance.",
+    // Counts only, no names or amounts (summarisePayInputs). docs/LIRA.md stage 2 decisions 6
+    // and 14 replace PHASE_5 decision 8 for this read (L2.1).
+    agent: true,
   },
   // -------------------------------------------------------------------------
   // The payroll run (payroll/run-actions.ts, slice 5.2)

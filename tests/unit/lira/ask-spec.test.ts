@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { MockLanguageModelV4 } from "ai/test";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { sharedSentryOptions } from "@/lib/observability/sentry-options";
 import { runMutation, type MutationContext } from "@/server/identity/mutate";
@@ -10,8 +10,17 @@ import { makeAskLiraSpec, setLiraSpec } from "@/server/lira/specs";
 
 import { sourceFiles } from "../helpers/source-files";
 
-// The first test loads the whole capability registry; source scans read every file.
+// Source scans read every file.
 vi.setConfig({ testTimeout: 60_000 });
+
+// askLira loads its tools with a dynamic import (specs.ts, to break the registry import cycle),
+// and the tools pull in the whole capability registry. Cold, that transform took 1.6 s alone and
+// over 5 s under a full parallel run, all charged to whichever test first reached the model, which
+// is why "begins, answers and finishes" timed out on a busy machine. Load it once here, in a hook
+// with its own budget, so each test's time is its own behaviour.
+beforeAll(async () => {
+  await import("@/server/lira/tools");
+}, 120_000);
 
 const usage = {
   inputTokens: { total: 120, noCache: 120, cacheRead: undefined, cacheWrite: undefined },

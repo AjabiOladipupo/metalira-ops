@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 
 import { isManagerRole } from "@/lib/roles";
 import { liraConfig } from "@/server/lira/config";
+import { companyForFixtureFile } from "@/server/lira/eval/companies";
 import { loadFixtureCases } from "@/server/lira/eval/fixtures";
 import {
   grade,
@@ -49,6 +50,7 @@ describe.skipIf(!live)("Lira live eval", () => {
         source: recorded?.source ?? "seed",
         role: c.role as Recording["role"],
         question: c.request,
+        company: recorded?.company ?? companyForFixtureFile(c.file)?.id,
         modules: recorded?.modules,
         toolResults: recorded?.toolResults ?? {},
         previews: recorded?.previews,

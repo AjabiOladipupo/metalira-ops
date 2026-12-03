@@ -43,6 +43,7 @@ function ctx(role: ManagerRole, supabase: unknown = null): LiraToolContext {
     organisationId: ORG,
     role,
     modules: ALL_MODULES_ON,
+    businessType: "workforce",
   };
 }
 
@@ -73,7 +74,11 @@ const QUICK_ADD = {
 
 describe("which capabilities can be cards", () => {
   it("are exactly the first cards for decisions 4, 11 and 42", () => {
-    expect(cardCapabilities().map((c) => c.name).sort()).toEqual(
+    expect(
+      cardCapabilities()
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual(
       [
         "clients.create",
         "clients.quick_add",
@@ -95,10 +100,13 @@ describe("which capabilities can be cards", () => {
       expect(c.kind, name).toBe("write");
       expect(typeof c.preview, name).toBe("function");
       expect(c.input, name).toBe(LIRA_CARDS[name]!.spec.schema);
-      expect(c.roles, name).toEqual(LIRA_CARDS[name]!.spec.roles.filter((r: string) => r !== "worker"));
+      expect(c.roles, name).toEqual(
+        LIRA_CARDS[name]!.spec.roles.filter((r: string) => r !== "worker"),
+      );
     }
     for (const c of CAPABILITIES) {
-      if (c.kind === "money" || !c.agent || c.kind === "read") expect(isCardCapability(c), c.name).toBe(false);
+      if (c.kind === "money" || !c.agent || c.kind === "read")
+        expect(isCardCapability(c), c.name).toBe(false);
     }
   });
 
@@ -119,15 +127,30 @@ describe("propose", () => {
     expect(finance).not.toContain(proposeToolName("clients.quick_add"));
     expect(finance).toContain(proposeToolName("contacts.add"));
     // No confirm tool exists, for any role.
-    for (const role of ["owner", "admin", "hr", "finance", "ops_manager", "line_manager"] as const) {
+    for (const role of [
+      "owner",
+      "admin",
+      "hr",
+      "finance",
+      "ops_manager",
+      "line_manager",
+    ] as const) {
       const names = Object.keys(createProposeTools(ctx(role), store).tools);
-      expect(names.every((n) => n.startsWith("propose__")), role).toBe(true);
+      expect(
+        names.every((n) => n.startsWith("propose__")),
+        role,
+      ).toBe(true);
     }
   });
 
   it("previews and stores the card, bound to person and company, with the input's hash", async () => {
     const { store, calls } = fakeStore();
-    const out = await proposeCard(ctx("ops_manager"), findCapability("clients.quick_add")!, QUICK_ADD, store);
+    const out = await proposeCard(
+      ctx("ops_manager"),
+      findCapability("clients.quick_add")!,
+      QUICK_ADD,
+      store,
+    );
     expect(out.ok).toBe(true);
     if (!out.ok) return;
     expect(out.summary).toBe("Adds Coastline Logistics with 1 contact and 1 site.");
@@ -149,7 +172,12 @@ describe("propose", () => {
 
   it("refuses a role outside the capability's roles before any preview or card", async () => {
     const { store, calls } = fakeStore();
-    const out = await proposeCard(ctx("finance"), findCapability("clients.quick_add")!, QUICK_ADD, store);
+    const out = await proposeCard(
+      ctx("finance"),
+      findCapability("clients.quick_add")!,
+      QUICK_ADD,
+      store,
+    );
     expect(out).toMatchObject({ ok: false });
     expect(!out.ok && out.refusal).toContain("can't make this change");
     expect(calls).toEqual([]);
@@ -164,7 +192,12 @@ describe("propose", () => {
       store,
     );
     expect(bad.ok).toBe(false);
-    const money = await proposeCard(ctx("owner"), findCapability("invoices.add_manual_line")!, {}, store);
+    const money = await proposeCard(
+      ctx("owner"),
+      findCapability("invoices.add_manual_line")!,
+      {},
+      store,
+    );
     expect(money).toEqual({ ok: false, refusal: "Lira can't offer that change." });
     expect(calls).toEqual([]);
   });
@@ -200,7 +233,12 @@ describe("propose", () => {
     };
     const { store, calls } = fakeStore();
     const cap = findCapability("company.set_modules")!;
-    const on = await proposeCard(ctx("owner", supabase), cap, { people: true, payroll: true }, store);
+    const on = await proposeCard(
+      ctx("owner", supabase),
+      cap,
+      { people: true, payroll: true },
+      store,
+    );
     expect(on.ok).toBe(true);
     expect((calls[0]!.args as { input: unknown }).input).toEqual({
       shifts: "on",
@@ -233,7 +271,10 @@ describe("confirm", () => {
     const run = vi.fn();
     for (const bad of ["", "abc", `${CARD}.short`, `${CARD}.${secret}x`, `not-a-uuid.${secret}`]) {
       const out = await confirmCard(session, bad, { store, run });
-      expect(out, bad).toEqual({ ok: false, message: "That card can't be confirmed. Ask Lira again." });
+      expect(out, bad).toEqual({
+        ok: false,
+        message: "That card can't be confirmed. Ask Lira again.",
+      });
     }
     expect(calls).toEqual([]);
     expect(run).not.toHaveBeenCalled();
