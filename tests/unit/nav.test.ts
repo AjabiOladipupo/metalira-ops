@@ -88,6 +88,8 @@ describe("nav by role", () => {
   it("matches the decision for hr, finance, ops_manager and line_manager", () => {
     expect(labels("hr")).toEqual([
       "Home",
+      // Slice HO.2: HR rosters the company's offices.
+      "Roster",
       "Live attendance",
       "Timesheets",
       "People",
@@ -124,6 +126,8 @@ describe("nav by role", () => {
     ]);
     expect(labels("line_manager")).toEqual([
       "Home",
+      // Slice HO.2: a line manager rosters their team at their team's offices.
+      "Roster",
       "Live attendance",
       "Timesheets",
       "People",

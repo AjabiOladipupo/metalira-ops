@@ -96,6 +96,7 @@ function day(over: Partial<FillDay> = {}): FillDay {
     postId: POST_A,
     siteId: null,
     siteName: "Apapa Warehouse 3",
+    office: false,
     clientId: COASTLINE,
     clientName: "Coastline Logistics",
     contractType: "manned_post",
@@ -421,6 +422,47 @@ function planOf(days: FillDay[], over: Partial<FillPlan> = {}): FillPlan {
     ...over,
   };
 }
+
+describe("office days (slice HO.2): filled and approved like any day, never billed", () => {
+  const officeDay = (over: Partial<FillDay> = {}) =>
+    noClockOut({
+      office: true,
+      siteName: "Head office",
+      clientId: null,
+      clientName: null,
+      contractType: null,
+      ...over,
+    });
+
+  it("fills an office day but never makes it a billing row", () => {
+    const s = selectFillDays([officeDay(), officeDay(), noClockOut()]);
+    expect(s.filled.days).toBe(3);
+    expect(s.officeFilled).toBe(2);
+    expect(s.billing).toEqual([
+      {
+        clientId: COASTLINE,
+        clientName: "Coastline Logistics",
+        billedDays: 1,
+        billedMinutes: 720,
+        addedMinutes: 720,
+        byUnit: { shift: 1 },
+        notBilledDays: 0,
+      },
+    ]);
+  });
+
+  it("says only how many office days were filled, never billed", () => {
+    const preview = fillPreviewOf(planOf([officeDay({ workerName: "Ngozi Eze" })]));
+    const rows = preview.changes.map((c) => [c.label, c.before ?? "", c.after].join(" | "));
+    expect(rows).toContain("Office days filled |  | 1, never billed");
+    expect(rows.some((r) => r.startsWith("Filled hours billed"))).toBe(false);
+  });
+
+  it("pins whether a day is at an office", () => {
+    const one = noClockOut();
+    expect(fillPlanPin(planOf([one]))).not.toBe(fillPlanPin(planOf([{ ...one, office: true }])));
+  });
+});
 
 describe("the card (what the person sees)", () => {
   it("lists every day with worker, date, before and after hours, billing and totals", () => {

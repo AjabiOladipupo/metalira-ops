@@ -10,7 +10,6 @@ import { formatShortDay, parseWeekParam } from "@/lib/roster";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { describeCopyPreview } from "@/server/capabilities/roster-previews";
 import { getPageSession } from "@/server/identity/session";
-import { canEditRoster } from "@/server/workforce/roster";
 import {
   loadRosterSettings,
   loadRosterSites,
@@ -18,6 +17,7 @@ import {
 } from "@/server/workforce/roster-data";
 
 import { RouteGate } from "../../_shell/slots";
+import { rosterEyebrow } from "../_components/site-label";
 import { CopyWeekForm } from "../_components/copy-week-form";
 
 export const metadata: Metadata = { title: "Copy last week" };
@@ -38,15 +38,16 @@ async function CopyPage({
   const query = await searchParams;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
+  const { organisationId } = session.active;
   const supabase = await createServerSupabase();
   const settings = await loadRosterSettings(supabase, organisationId);
   const today = todayIn(settings.timeZone);
   const weekStart = parseWeekParam(first(query.week), today);
-  const sites = await loadRosterSites(supabase, organisationId, today);
+  const sites = await loadRosterSites(supabase, organisationId);
   const site = sites.find((s) => s.id === first(query.site));
   const back = site ? `/app/roster?site=${site.id}&week=${weekStart}` : "/app/roster";
-  if (!site || site.archived || !canEditRoster(role)) redirect(back);
+  // Slice HO.2: the sites listed are the ones the person rosters (the database narrows again).
+  if (!site || site.archived) redirect(back);
 
   const result = await previewCopyLastWeek(supabase, organisationId, site.id, weekStart);
   const preview = describeCopyPreview(result);
@@ -55,7 +56,7 @@ async function CopyPage({
     <div className="flex max-w-3xl flex-col gap-5">
       <PageHeader
         back={{ href: back, label: "Roster" }}
-        eyebrow={`${site.name}${site.clientName ? ` · ${site.clientName}` : ""}`}
+        eyebrow={rosterEyebrow(site)}
         title="Copy last week"
         description={`From the week of ${formatDate(addDays(weekStart, -7))} into the week of ${formatDate(weekStart)}. Each person goes onto the same post on the same weekday.`}
       />

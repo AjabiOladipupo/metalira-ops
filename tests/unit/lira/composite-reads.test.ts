@@ -390,7 +390,14 @@ describe("lira.brief (decision 7)", () => {
   it("shows a line manager only the parts their role can read", async () => {
     const reg = fakeRegistry(READS);
     const brief = await liraBrief(readCtx("line_manager"), { lookup: reg.lookup });
-    expect(brief.sections.map((s) => s.key)).toEqual(["team", "attendance", "timesheets", "leave"]);
+    // Slice HO.2: a line manager reads the roster of their team's offices.
+    expect(brief.sections.map((s) => s.key)).toEqual([
+      "team",
+      "attendance",
+      "roster",
+      "timesheets",
+      "leave",
+    ]);
     // Reads the role can't run are never called.
     for (const hidden of [
       "payroll.run_summary",
@@ -398,14 +405,17 @@ describe("lira.brief (decision 7)", () => {
       "invoices.summary",
       "payments.summary",
       "billing.readiness",
-      "roster.summary",
     ]) {
       expect(reg.called(), hidden).not.toContain(hidden);
     }
     for (const link of brief.links) {
-      expect(["/app/team", "/app/attendance", "/app/timesheets", "/app/leave"]).toContain(
-        link.href,
-      );
+      expect([
+        "/app/team",
+        "/app/attendance",
+        "/app/roster",
+        "/app/timesheets",
+        "/app/leave",
+      ]).toContain(link.href);
     }
   });
 
@@ -939,7 +949,11 @@ describe("coverage.vs_contract (decision 27)", () => {
     const reg = fakeRegistry(READS);
     const weeks = vi.fn(async () => ({
       weekStart: "2026-11-30",
-      sites: [{ siteId: "s1", siteName: "Marina Tower", week }],
+      sites: [
+        { siteId: "s1", siteName: "Marina Tower", kind: "client" as const, week },
+        // Slice HO.2: an office's roster is never coverage against a contract.
+        { siteId: "o1", siteName: "Head office", kind: "office" as const, week },
+      ],
     }));
     const out = await coverageVsContract(
       readCtx("ops_manager"),
@@ -948,6 +962,7 @@ describe("coverage.vs_contract (decision 27)", () => {
     );
     expect(weeks).toHaveBeenCalledWith(supabase, ORG, "2026-12-03", "2026-12-02");
     expect(out.open).toBe(2);
+    expect(out.sites.map((s) => s.site)).toEqual(["Marina Tower"]);
     expect(out.links).toEqual([{ href: "/app/roster", label: "Roster" }]);
     expect(keys(out).filter((k) => PERSONAL_KEY.test(k))).toEqual([]);
     await expect(

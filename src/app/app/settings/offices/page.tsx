@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Your offices" };
 
 /**
  * The company's own offices (slice 6.11) for the roles that edit sites: owner, admin and
- * ops_manager. The same card as Settings > Company > Head office, reached from Clients, since
+ * ops_manager; HR opens them for their posts (slice HO.2). The same card as Settings > Company > Head office, reached from Clients, since
  * Settings is closed to ops managers.
  */
 async function Offices() {
@@ -26,7 +26,11 @@ async function Offices() {
   return (
     <>
       <PageHeader
-        back={{ href: "/app/clients", label: "Clients" }}
+        back={
+          ctx.role === "hr"
+            ? { href: "/app/roster", label: "Roster" }
+            : { href: "/app/clients", label: "Clients" }
+        }
         eyebrow="Business"
         title="Your offices"
         description="Where staff who don't work at a client's site are mapped. They clock in here, and their pay is overhead, never a client's labour cost."

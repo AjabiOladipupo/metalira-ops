@@ -60,6 +60,11 @@ export interface ReviewDay {
   workDate: string;
   status: LineStatus;
   hasShift: boolean;
+  /**
+   * At one of the company's offices (slice HO.2): an office shift, or an office day with no
+   * shift. Paid like any day; never a Work Unit, never billed.
+   */
+  office: boolean;
   siteName: string | null;
   postName: string | null;
   postUnit: string | null;
@@ -112,8 +117,9 @@ function punchOf(row: ReviewRow, side: "in" | "out"): ReviewPunch | null {
   };
 }
 
-export function toReviewDay(row: ReviewRow): ReviewDay {
+export function toReviewDay(row: ReviewRow, offices?: ReadonlySet<string>): ReviewDay {
   const r = row as unknown as Record<string, unknown>;
+  const siteId = s(r.site_id);
   return {
     id: row.line_id,
     workerId: row.worker_id,
@@ -122,6 +128,7 @@ export function toReviewDay(row: ReviewRow): ReviewDay {
     workDate: row.work_date,
     status: row.status as LineStatus,
     hasShift: s(r.shift_assignment_id) !== null,
+    office: siteId !== null && (offices?.has(siteId) ?? false),
     siteName: s(r.site_name),
     postName: s(r.post_name),
     postUnit: s(r.post_unit),
@@ -160,6 +167,21 @@ export interface TimesheetReview {
   refreshed: boolean;
 }
 
+/** The company's offices (slice 6.11), to mark office days "Office · not billed" (slice HO.2). */
+export async function loadOfficeSiteIds(
+  supabase: Client,
+  organisationId: string,
+): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from("sites")
+    .select("id")
+    .eq("organisation_id", organisationId)
+    .eq("kind", "office")
+    .limit(500);
+  if (error) throw new Error(`Could not read offices (${error.code})`);
+  return new Set((data ?? []).map((row) => row.id));
+}
+
 /**
  * The pay period holding `date` (today when left out): refreshed up to today, then read. The
  * days are sorted for the list: undecided first (disputed, then flagged, then needs review,
@@ -183,13 +205,16 @@ export async function loadTimesheetReview(
       console.error("timesheets.refresh_on_open_failed:", errorCode(error));
     }
   }
-  const { data, error } = await supabase.rpc("timesheet_review_days", {
-    p_organisation_id: organisationId,
-    p_from: period.start,
-    p_to: period.end,
-  });
+  const [{ data, error }, offices] = await Promise.all([
+    supabase.rpc("timesheet_review_days", {
+      p_organisation_id: organisationId,
+      p_from: period.start,
+      p_to: period.end,
+    }),
+    loadOfficeSiteIds(supabase, organisationId),
+  ]);
   if (error) throw new Error(`Could not read timesheet days (${error.code})`);
-  const days = (data ?? []).map(toReviewDay).sort(reviewOrder);
+  const days = (data ?? []).map((row) => toReviewDay(row, offices)).sort(reviewOrder);
   return { timeZone: settings.timeZone, today, period, days, refreshed };
 }
 

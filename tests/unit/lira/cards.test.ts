@@ -214,6 +214,8 @@ const l25 = vi.hoisted(() => {
     copyWeek: vi.fn(),
     rowKeys: vi.fn(),
     publishWeek: vi.fn(),
+    // Slice HO.2: the sites the person rosters (public.roster_manageable_sites).
+    rosterSites: vi.fn(),
   };
 });
 vi.mock("@/server/people/people-data", async (original) => ({
@@ -267,6 +269,7 @@ vi.mock("@/server/workforce/roster-data", async (original) => ({
   ...(await original<typeof import("@/server/workforce/roster-data")>()),
   previewCopyLastWeek: l25.copyWeek,
   copyWeekRowKeys: l25.rowKeys,
+  loadRosterSites: l25.rosterSites,
   // Slice L2.7's roster cards.
   loadRosterSettings: roster.loadRosterSettings,
 }));
@@ -1551,6 +1554,7 @@ function fillPlanSample() {
         postId: "00000000-0000-4000-8000-0000000000f6",
         siteId: null,
         siteName: "Apapa Warehouse 1",
+        office: false,
         clientId: "00000000-0000-4000-8000-0000000000f4",
         clientName: "Greenfield Foods",
         contractType: "manned_post",
@@ -1669,6 +1673,16 @@ function mockL25() {
     pin: PIN_1,
   });
   l25.rowKeys.mockResolvedValue(["a1:w1:s1", "a2:w2:s2"]);
+  l25.rosterSites.mockResolvedValue([
+    {
+      id: L25_SITE,
+      name: "Apapa Warehouse 1",
+      clientName: "Dangote",
+      archived: false,
+      kind: "client",
+      scope: "all",
+    },
+  ]);
   l25.copyWeek.mockResolvedValue({
     weekStart: "2026-12-07",
     source: 5,
@@ -2330,6 +2344,64 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
       weekStart: "2026-12-07",
     });
     expect(l25.rowKeys).toHaveBeenCalledWith(expect.anything(), ORG, L25_SITE, "2026-12-07");
+  });
+
+  it("rosters an office for HR, and never a client's site HR doesn't roster (slice HO.2)", async () => {
+    const OFFICE = "00000000-0000-4000-8000-0000000000f9";
+    const officeDb = () =>
+      fakeDb({
+        clients: [CLIENT_ROW],
+        ...L25_TABLES,
+        sites: [
+          ...L25_TABLES.sites!,
+          { id: OFFICE, name: "Head office", client_id: null, status: "active" },
+        ],
+      });
+    l25.rosterSites.mockResolvedValueOnce([
+      {
+        id: OFFICE,
+        name: "Head office",
+        clientName: "",
+        archived: false,
+        kind: "office",
+        scope: "office",
+      },
+    ]);
+    const { store, calls } = fakeStore();
+    const cap = findCapability("roster.copy_last_week")!;
+    const refused = await proposeCard(
+      ctx("hr", officeDb()),
+      cap,
+      { site: "Apapa Warehouse 1", weekStart: "2026-12-07" },
+      store,
+    );
+    expect(refused).toEqual({
+      ok: false,
+      refusal: "You don't roster Apapa Warehouse 1. Ask your operations manager.",
+    });
+    expect(calls).toEqual([]);
+    l25.rosterSites.mockResolvedValueOnce([
+      {
+        id: OFFICE,
+        name: "Head office",
+        clientName: "",
+        archived: false,
+        kind: "office",
+        scope: "office",
+      },
+    ]);
+    const office = await proposeCard(
+      ctx("hr", officeDb()),
+      cap,
+      { site: "Head office", client: "office", weekStart: "2026-12-07" },
+      store,
+    );
+    expect(office.ok).toBe(true);
+    expect((calls[0]!.args as { input: Row }).input).toMatchObject({
+      siteId: OFFICE,
+      weekStart: "2026-12-07",
+    });
+    expect(JSON.stringify(office)).toContain("Head office · Your office");
   });
 
   it("one person's mapping is refused for someone at more than one site", async () => {

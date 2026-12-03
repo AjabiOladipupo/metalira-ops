@@ -72,7 +72,8 @@ export const NAV: NavGroup[] = [
         label: "Roster",
         module: "shifts",
         href: "/app/roster",
-        roles: ["owner", "admin", "ops_manager"],
+        // Slice HO.2: HR rosters the offices, a line manager their team at their offices.
+        roles: ["owner", "admin", "ops_manager", "hr", "line_manager"],
         icon: "roster",
         description: "Who works where, and when.",
         empty: "No shifts yet. Publish a roster to start tracking attendance.",
@@ -284,9 +285,10 @@ export const EXTRA_PAGES: readonly {
   { href: "/app/settings/company", roles: ["owner", "admin"] },
   // Slice 6.11: the company's own offices (Head office and branches), edited by the roles that
   // edit sites. Listed on Settings > Company.
-  { href: "/app/settings/offices", roles: ["owner", "admin", "ops_manager"] },
+  // Slice HO.2: HR opens the offices for their Posts section (the rest stays read-only to HR).
+  { href: "/app/settings/offices", roles: ["owner", "admin", "ops_manager", "hr"] },
   { href: "/app/settings/offices/new", roles: ["owner", "admin", "ops_manager"] },
-  { href: "/app/settings/offices/[id]", roles: ["owner", "admin", "ops_manager"] },
+  { href: "/app/settings/offices/[id]", roles: ["owner", "admin", "ops_manager", "hr"] },
   {
     href: "/app/settings/offices/[id]/checkpoints/print",
     roles: ["owner", "admin", "ops_manager"],

@@ -76,60 +76,46 @@ export async function loadRosterSettings(
   };
 }
 
+/** How the signed-in person manages a site's roster (private.roster_site_scope, slice HO.2). */
+export type RosterScope = "all" | "office" | "team";
+
 export interface RosterSite {
   id: string;
   name: string;
   clientName: string;
   archived: boolean;
+  /** "office" for the company's own offices (slice HO.2): never billed. */
+  kind: "office" | "client";
+  /**
+   * "all" for owner, admin and ops_manager; "office" for HR at an office; "team" for a line
+   * manager at their team's office (their reportees only, never themselves).
+   */
+  scope: RosterScope;
 }
 
 /**
- * Sites with posts to roster: a post open now or closed in the last 60 days (so last weeks stay
- * reachable). By client, then site name.
+ * The sites the signed-in person rosters (public.roster_manageable_sites, slice HO.2): clients'
+ * sites with a post open now or closed in the last 60 days (so last weeks stay reachable), for
+ * owner, admin and ops_manager; and offices for them, HR, and a line manager at their team's
+ * offices. Offices first, then by client and site name. The database counts the 60 days from
+ * the company's today.
  */
 export async function loadRosterSites(
   supabase: Client,
   organisationId: string,
-  today: string,
 ): Promise<RosterSite[]> {
-  const posts = await allPages(
-    (from, to) =>
-      supabase
-        .from("posts")
-        .select("site_id, closed_on")
-        .eq("organisation_id", organisationId)
-        .or(`closed_on.is.null,closed_on.gte.${addDays(today, -60)}`)
-        .order("id")
-        .range(from, to),
-    "posts",
-  );
-  const siteIds = [...new Set(posts.map((p) => p.site_id))];
-  if (siteIds.length === 0) return [];
-  const { data: sites, error } = await supabase
-    .from("sites")
-    .select("id, name, status, client_id")
-    .eq("organisation_id", organisationId)
-    .in("id", siteIds);
+  const { data, error } = await supabase.rpc("roster_manageable_sites", {
+    p_organisation_id: organisationId,
+  });
   if (error) throw new Error(`Could not read sites: ${error.message}`);
-  // Sites with posts are clients' sites: an office never has posts (slice 6.11, MLHO4).
-  const clientIds = [...new Set((sites ?? []).flatMap((s) => (s.client_id ? [s.client_id] : [])))];
-  const { data: clients, error: clientError } = clientIds.length
-    ? await supabase
-        .from("clients")
-        .select("id, name")
-        .eq("organisation_id", organisationId)
-        .in("id", clientIds)
-    : { data: [], error: null };
-  if (clientError) throw new Error(`Could not read clients: ${clientError.message}`);
-  const clientName = new Map((clients ?? []).map((c) => [c.id, c.name] as const));
-  return (sites ?? [])
-    .map((s) => ({
-      id: s.id,
-      name: s.name,
-      clientName: (s.client_id && clientName.get(s.client_id)) || "",
-      archived: s.status === "archived",
-    }))
-    .sort((a, b) => a.clientName.localeCompare(b.clientName) || a.name.localeCompare(b.name));
+  return (data ?? []).map((s) => ({
+    id: s.site_id,
+    name: s.site_name,
+    clientName: s.client_name ?? "",
+    archived: s.archived,
+    kind: s.kind === "office" ? "office" : "client",
+    scope: s.scope === "all" || s.scope === "office" ? s.scope : "team",
+  }));
 }
 
 interface AssignmentRow {
@@ -246,7 +232,7 @@ async function loadLeaveRemovals(
 
 /**
  * Approved and pending leave overlapping two days (public.roster_leave: owner, admin,
- * ops_manager; worker ids and dates only). Other roles get none: their suggestions don't skip
+ * ops_manager, or the site's roster scope when a site is given; worker ids and dates only). Other roles get none: their suggestions don't skip
  * leave, and the database refuses an assignment onto approved leave anyway.
  */
 export async function loadRosterLeave(
@@ -254,11 +240,15 @@ export async function loadRosterLeave(
   organisationId: string,
   from: string,
   to: string,
+  siteId?: string,
 ): Promise<LeaveSpan[]> {
+  // With a site (slice HO.2), HR at an office and a line manager at their team's office read the
+  // leave of the people they may roster there; without one, owner, admin and ops_manager only.
   const { data, error } = await supabase.rpc("roster_leave", {
     p_organisation_id: organisationId,
     p_from: from,
     p_to: to,
+    ...(siteId ? { p_site_id: siteId } : {}),
   });
   if (error) {
     if (error.code === "42501") return [];
@@ -401,6 +391,7 @@ export async function loadRosterCandidates(
   supabase: Client,
   organisationId: string,
   weekStart: string,
+  site?: Pick<RosterSite, "id" | "kind">,
 ): Promise<RosterCandidates> {
   const start = mondayOf(weekStart);
   const end = weekEnd(start);
@@ -431,7 +422,7 @@ export async function loadRosterCandidates(
       "mappings",
     ),
     loadAssignments(supabase, organisationId, addDays(start, -1), addDays(end, 1)),
-    loadRosterLeave(supabase, organisationId, start, end),
+    loadRosterLeave(supabase, organisationId, start, end, site?.id),
     // Slice 6.11: the company's offices. Someone mapped only to an office this week isn't offered
     // for a client's shift (the database refuses it, MLHO6).
     supabase
@@ -466,9 +457,11 @@ export async function loadRosterCandidates(
     return list.length > 0 && list.every((m) => offices.has(m.siteId));
   };
 
+  // Slice HO.2: anyone can go on an office's shift (a field worker shows "not mapped here").
+  const atOffice = site?.kind === "office";
   return {
     workers: workers
-      .filter((w) => !officeOnly(w.id))
+      .filter((w) => atOffice || !officeOnly(w.id))
       .map((w) => ({
         id: w.id,
         staffId: w.staff_id,
@@ -629,20 +622,26 @@ export async function loadRosterSiteWeeks(
   weekStart?: string,
 ): Promise<{
   weekStart: string;
-  sites: { siteId: string; siteName: string; week: ReturnType<typeof buildRosterWeek> }[];
+  sites: {
+    siteId: string;
+    siteName: string;
+    kind: RosterSite["kind"];
+    week: ReturnType<typeof buildRosterWeek>;
+  }[];
 }> {
   const start = mondayOf(weekStart ?? today);
   const end = weekEnd(start);
   const [requiredAll, rows, sites] = await Promise.all([
     loadRequiredShifts(supabase, organisationId, start, end),
     loadAssignments(supabase, organisationId, start, end),
-    loadRosterSites(supabase, organisationId, today),
+    loadRosterSites(supabase, organisationId),
   ]);
   const shiftPosts = await loadShiftPosts(supabase, organisationId, [
     ...new Set(rows.map((r) => r.shift_id)),
   ]);
-  const siteIds = [...new Set(requiredAll.map((r) => r.siteId))];
-  const siteName = new Map(sites.map((s) => [s.id, s.name] as const));
+  // Only the sites the person rosters (slice HO.2: HR and line managers see offices only).
+  const siteById = new Map(sites.map((s) => [s.id, s] as const));
+  const siteIds = [...new Set(requiredAll.map((r) => r.siteId))].filter((id) => siteById.has(id));
   const perSite = siteIds.map((siteId) => {
     const week = buildRosterWeek({
       weekStart: start,
@@ -673,7 +672,8 @@ export async function loadRosterSiteWeeks(
           mapped: true,
         })),
     });
-    return { siteId, siteName: siteName.get(siteId) ?? "", week };
+    const site = siteById.get(siteId);
+    return { siteId, siteName: site?.name ?? "", kind: site?.kind ?? "client", week };
   });
   return { weekStart: start, sites: perSite };
 }
