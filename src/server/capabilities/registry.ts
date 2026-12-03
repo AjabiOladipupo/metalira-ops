@@ -38,6 +38,14 @@ import {
 } from "@/server/business/collections/payments-data";
 import { approvalsWaiting } from "@/server/lira/reads/approvals";
 import { crewDaysRead, crewLeaveRead, crewTodayRead } from "@/server/lira/supervisor/reads";
+import {
+  approveDaysSchema,
+  liraClockInSchema,
+  previewApproveDays,
+  previewDecideLeave,
+  previewLiraClockIn,
+  previewRejectDay,
+} from "./crew-card-previews";
 import { liraBrief } from "@/server/lira/reads/brief";
 import { collectionsCallList } from "@/server/lira/reads/call-list";
 import { cashPipeline, cashPipelineInput } from "@/server/lira/reads/cash";
@@ -2625,6 +2633,21 @@ export const CAPABILITIES: readonly Capability[] = [
       "A crew punch is made by the supervisor at the site, on their phone; the database checks the crew and the shift.",
   },
   {
+    name: "crew.lira_clock_in",
+    description:
+      "Clocks in a supervisor's waiting crew at their site, with the phone's location inside the geofence at Confirm.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: liraClockInSchema,
+    changes: "many",
+    action: at("lira/supervisor/actions", "liraClockInAction"),
+    preview: previewLiraClockIn,
+    // Slice L2.21 S.2 (owner decision 1): only as a crew supervisor's Lira card, online, with
+    // the location taken at Confirm; the direct action refuses.
+    agent: true,
+  },
+  {
     name: "crew.upload_photo",
     description: "Takes the group photo of a crew clock-in the supervisor just recorded.",
     kind: "write",
@@ -2757,8 +2780,10 @@ export const CAPABILITIES: readonly Capability[] = [
     input: rejectLineSchema,
     changes: "one",
     action: at("workforce/crew-team-actions", "rejectCrewDayAction"),
-    agent: false,
-    agentNote: APPROVE_TIMESHEET,
+    preview: previewRejectDay,
+    // Slice L2.21 S.2: a crew supervisor's Lira card (LIRA_DECISION_CARDS), with their reason on
+    // the card; the supervisor confirms it themselves. Managers' Lira never offers it.
+    agent: true,
   },
   {
     name: "crew_team.decide_leave",
@@ -2770,8 +2795,25 @@ export const CAPABILITIES: readonly Capability[] = [
     input: decideLeaveSchema,
     changes: "many",
     action: at("workforce/crew-team-actions", "decideCrewLeaveAction"),
-    agent: false,
-    agentNote: "Deciding a person's leave is a manager's decision, made on the screen.",
+    preview: previewDecideLeave,
+    // Slice L2.21 S.2: step 1 only, as a crew supervisor's Lira card (LIRA_DECISION_CARDS); HR
+    // decides step 2 on the screen. Managers' Lira never offers it.
+    agent: true,
+  },
+  {
+    name: "crew_team.approve_days",
+    description:
+      "Approves a supervisor's crew days, one at a time, leaving disputed, needs-review, running, no-location and outside days.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: approveDaysSchema,
+    changes: "many",
+    action: at("lira/supervisor/actions", "approveCrewDaysAction"),
+    preview: previewApproveDays,
+    // Slice L2.21 S.2: only as a crew supervisor's Lira card, which shows every day first; the
+    // direct action refuses. The single-day crew_team.approve_day stays with the screen.
+    agent: true,
   },
   // -------------------------------------------------------------------------
   // Patrol checkpoint scans (workforce/checkpoint-scan-actions.ts, slice 3.8)

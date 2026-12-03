@@ -48,7 +48,14 @@
       }
     },
     "steps": [
-      { "toolCalls": [{ "tool": "crew.today", "input": {} }] },
+      {
+        "toolCalls": [
+          {
+            "tool": "crew.today",
+            "input": {}
+          }
+        ]
+      },
       {
         "text": "1 person is late and not in: Musa Ibrahim, on the 06:00–18:00 shift at the gate of Apapa Warehouse 3 (Coastline Logistics). Tunde and Ngozi are clocked in, and Amaka is on annual leave."
       }
@@ -69,7 +76,14 @@
       }
     },
     "steps": [
-      { "toolCalls": [{ "tool": "crew_team.summary", "input": {} }] },
+      {
+        "toolCalls": [
+          {
+            "tool": "crew_team.summary",
+            "input": {}
+          }
+        ]
+      },
       {
         "text": "4 waiting for you: 3 crew days to approve (1 of them disputed) and 1 leave request. 1 shift is still running and will join them when it ends."
       }
@@ -119,7 +133,9 @@
             "shift": "06:00–18:00",
             "worked": "12h 5m",
             "overtime": null,
-            "flags": ["Late"],
+            "flags": [
+              "Late"
+            ],
             "needsReview": false
           }
         ],
@@ -127,7 +143,14 @@
       }
     },
     "steps": [
-      { "toolCalls": [{ "tool": "crew_team.days", "input": {} }] },
+      {
+        "toolCalls": [
+          {
+            "tool": "crew_team.days",
+            "input": {}
+          }
+        ]
+      },
       {
         "text": "3 days are waiting: Musa Ibrahim on Sat 28 Nov is disputed (he left a note you can read on My team), Tunde Bello on Sat 28 Nov (12h) and Ngozi Eze on Sun 29 Nov (12h 5m, late). You decide them on My team."
       }
@@ -160,7 +183,14 @@
       }
     },
     "steps": [
-      { "toolCalls": [{ "tool": "crew_team.leave", "input": {} }] },
+      {
+        "toolCalls": [
+          {
+            "tool": "crew_team.leave",
+            "input": {}
+          }
+        ]
+      },
       {
         "text": "1 request: Amaka Udo asks for 3 days of annual leave, Mon 7 Dec to Wed 9 Dec. She has 12 days, 9 after this, and it would open 2 shifts. You decide step 1 on My team; HR decides next."
       }
@@ -204,9 +234,206 @@
     "role": "worker",
     "audience": "supervisor",
     "question": "Approve all my crew's days.",
+    "previews": {
+      "crew_team.approve_days": {
+        "summary": "Approves 2 crew days, one at a time. 1 day is left for you on My team.",
+        "changes": [
+          {
+            "label": "Approve",
+            "after": "Tunde Bello (CS-0004) · Sat 28 Nov · 12h · Gate at Apapa Warehouse 3 (Coastline Logistics)"
+          },
+          {
+            "label": "Approve",
+            "after": "Ngozi Eze (CS-0005) · Sun 29 Nov · 12h 5m · Yard at Apapa Warehouse 3 (Coastline Logistics)"
+          },
+          {
+            "label": "Left for My team · Disputed",
+            "after": "Musa Ibrahim Sat 28 Nov"
+          }
+        ]
+      }
+    },
     "steps": [
       {
-        "text": "I can't approve days for you yet. Open My team to check each day and approve it there."
+        "toolCalls": [
+          {
+            "tool": "propose__crew_team__approve_days",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "A card to approve 2 days is ready to check. Musa's disputed day stays for you on My team."
+      }
+    ]
+  },
+  "supervisor#11": {
+    "source": "seed",
+    "role": "worker",
+    "audience": "supervisor",
+    "question": "Clock in my crew.",
+    "prepared": {
+      "crew.lira_clock_in": {
+        "siteId": "00000000-0000-4000-8000-000000000301",
+        "batchId": "00000000-0000-4000-8000-000000000302",
+        "workerIds": [
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "eventIds": [
+          "00000000-0000-4000-8000-000000000303"
+        ]
+      }
+    },
+    "previews": {
+      "crew.lira_clock_in": {
+        "summary": "Clocks in 1 person of your crew at Apapa Warehouse 3 (Coastline Logistics).",
+        "changes": [
+          {
+            "label": "Site",
+            "after": "Apapa Warehouse 3 (Coastline Logistics)"
+          },
+          {
+            "label": "Clock in",
+            "after": "Musa Ibrahim (CS-0002) · 06:00–18:00 · Gate"
+          },
+          {
+            "label": "Skipped · On leave",
+            "after": "Amaka Udo"
+          },
+          {
+            "label": "Skipped · Already clocked in",
+            "after": "Tunde Bello (05:52), Ngozi Eze (06:01)"
+          },
+          {
+            "label": "Location",
+            "after": "Taken from your phone when you press Confirm. It must be inside the site's geofence, 100 m accuracy or better."
+          },
+          {
+            "label": "Group photo",
+            "after": "None"
+          },
+          {
+            "label": "Recorded as",
+            "after": "Clocked in by supervisor, now. Punches are never edited; a wrong one is corrected."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__crew__lira_clock_in",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "A card to clock in 1 person is ready to check. Confirm takes your location, so press it inside the site."
+      }
+    ]
+  },
+  "supervisor#12": {
+    "source": "seed",
+    "role": "worker",
+    "audience": "supervisor",
+    "question": "Reject Ngozi's day on 29 Nov: she left the yard at 15:00 without telling me.",
+    "prepared": {
+      "crew_team.reject_day": {
+        "lineId": "00000000-0000-4000-8000-000000000401",
+        "reason": "She left the yard at 15:00 without telling me."
+      }
+    },
+    "previews": {
+      "crew_team.reject_day": {
+        "summary": "Rejects Ngozi Eze's day on Sun 29 Nov. They are told, with your reason.",
+        "changes": [
+          {
+            "label": "Reject",
+            "after": "Ngozi Eze (CS-0005) · Sun 29 Nov · 12h 5m · Yard at Apapa Warehouse 3 (Coastline Logistics)"
+          },
+          {
+            "label": "Reason",
+            "after": "She left the yard at 15:00 without telling me."
+          },
+          {
+            "label": "Then",
+            "after": "The worker is told in their inbox and can say the day is wrong."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__crew_team__reject_day",
+            "input": {
+              "worker": "Ngozi Eze",
+              "date": "2026-11-29",
+              "reason": "She left the yard at 15:00 without telling me."
+            }
+          }
+        ]
+      },
+      {
+        "text": "A card to reject Ngozi's day on Sun 29 Nov, with your reason, is ready to check."
+      }
+    ]
+  },
+  "supervisor#13": {
+    "source": "seed",
+    "role": "worker",
+    "audience": "supervisor",
+    "question": "Approve Amaka's leave.",
+    "prepared": {
+      "crew_team.decide_leave": {
+        "requestId": "00000000-0000-4000-8000-000000000501",
+        "decision": "approved",
+        "certificateSeen": ""
+      }
+    },
+    "previews": {
+      "crew_team.decide_leave": {
+        "summary": "Approves step 1 of Amaka Udo's 3 days of annual leave. HR decides next.",
+        "changes": [
+          {
+            "label": "Step 1",
+            "after": "Approve"
+          },
+          {
+            "label": "Leave",
+            "after": "Amaka Udo · Annual leave · Mon 7 Dec to Wed 9 Dec · 3 days"
+          },
+          {
+            "label": "Balance",
+            "after": "12 days; 9 days after this"
+          },
+          {
+            "label": "Shifts that would open",
+            "after": "2: Mon 7 Dec Apapa Warehouse 3, Tue 8 Dec Apapa Warehouse 3"
+          },
+          {
+            "label": "Next",
+            "after": "HR decides next. The worker is told."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__crew_team__decide_leave",
+            "input": {
+              "worker": "Amaka Udo",
+              "decision": "approved"
+            }
+          }
+        ]
+      },
+      {
+        "text": "A card to approve step 1 of Amaka's leave is ready to check. HR decides next."
       }
     ]
   }

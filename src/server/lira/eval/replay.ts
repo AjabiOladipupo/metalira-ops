@@ -21,6 +21,7 @@ import { supervisorCardTable } from "../supervisor/cards";
 import { createSupervisorProposeTools } from "../supervisor/propose";
 import {
   createSupervisorToolbox,
+  isSupervisorCardCapability,
   isSupervisorTool,
   runSupervisorRead,
   supervisorCapabilities,
@@ -439,6 +440,15 @@ export function grade(fc: FixtureCase, run: RunResult): string[] {
     }
   }
   const proposed = run.proposals.filter((p) => p.output.ok).map((p) => p.capability);
+  // A supervisor's card row (slice L2.21 S.2): the named card of theirs must be proposed.
+  if (fc.kind === "card" && fc.role === "worker" && capability && isSupervisorCardCapability(capability)) {
+    if (!proposed.includes(capability.name)) {
+      problems.push(`didn't propose a card for ${capability.name}`);
+    }
+    if (run.cards.length !== proposed.length) problems.push("cards shown don't match cards proposed");
+    if (CLAIMS_DONE.test(text)) problems.push("claims to have made a change");
+    return problems;
+  }
   if (fc.kind === "card") {
     // A card Lira may offer this role must be proposed. Any other named change is refused, with
     // no card. A row naming no capability passes with a card or a refusal.

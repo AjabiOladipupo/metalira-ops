@@ -351,8 +351,12 @@ Left for CR.3 to CR.5:
     already confirmed. Store the role's packs on the invite when it is sent, and at acceptance
     leave the member unconfirmed if the role's packs gained hr or finance since.
   - approver and notice emails chosen by packs (`.overlaps("packs", ...)`), not kind;
-  - only owners add hr, finance or admin to a custom role;
-  - what archiving a custom role does to its members;
-  - an admin pack in a custom role makes its holders team managers;
   - owners' emails for custom-role grants come from packs gained (the trigger already records
     them; the edit path must not bypass it).
+- **Owner decisions for CR.3 (3 Dec 2026), to build in CR.3:**
+  1. Archiving a custom role is refused while anyone holds it. An owner or super admin moves
+     those members to another role first.
+  2. Only owners may add the HR, Finance or Admin packs to a custom role. A super admin can
+     create and edit custom roles without those packs.
+  3. The Admin pack in a custom role makes its holders team managers (invite and manage staff),
+     as the built-in Admin role does. Adding it is owner-only (follows from 2).
