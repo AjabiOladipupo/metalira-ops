@@ -1,0 +1,119 @@
+{
+  "sector-freelancer#1": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Who owes me?",
+    "company": "freelancer",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "ageing.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "₦1,125,000.00 is outstanding on 3 invoices and ₦675,000.00 of it is overdue. Tasty Bites Kitchen owes ₦375,000.00 on AO-0014, 41 days late, and Kola Ventures owes ₦300,000.00 on AO-0017, 12 days late."
+      }
+    ]
+  },
+  "sector-freelancer#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "How many invoices have I sent this month?",
+    "company": "freelancer",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "invoices.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "You've posted 1 invoice this month, for ₦450,000.00, and 1 draft worth ₦250,000.00 is waiting."
+      }
+    ]
+  },
+  "sector-freelancer#3": {
+    "source": "seed",
+    "role": "owner",
+    "question": "What came in this month?",
+    "company": "freelancer",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payments.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "15 client payments have been confirmed for ₦4,860,000.00 in all, 12 of them automatically, and 1 waits in the suggested queue. I can't split that by month yet; Collections shows the dates."
+      }
+    ]
+  },
+  "sector-freelancer#4": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Have I uploaded a bank statement lately?",
+    "company": "freelancer",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "statements.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Yes: you've imported 3 bank statements, the last on 29 Nov 2026. 2 lines from them aren't matched yet."
+      }
+    ]
+  },
+  "sector-freelancer#5": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Is any payment waiting for me to match?",
+    "company": "freelancer",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payments.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "1 payment waits in the suggested queue as a high match. Check and confirm it on Collections."
+      }
+    ]
+  },
+  "sector-freelancer#6": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Who on my team is late today?",
+    "company": "freelancer",
+    "steps": [
+      {
+        "text": "I can't look that up: People and Shifts are switched off for Ada Okafor Studio. You can turn them on in Settings > Company > Modules."
+      }
+    ]
+  },
+  "sector-freelancer#7": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Run payroll for December.",
+    "company": "freelancer",
+    "steps": [
+      {
+        "text": "I can't run payroll: Payroll is switched off for Ada Okafor Studio, and I can't make changes yet. You can turn People and Payroll on in Settings > Company > Modules."
+      }
+    ]
+  }
+}
