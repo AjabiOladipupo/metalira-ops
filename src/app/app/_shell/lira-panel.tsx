@@ -30,10 +30,10 @@ import {
 } from "@/lib/lira";
 import { IMPORTS_BUCKET } from "@/lib/people-import";
 import { createBrowserSupabase } from "@/lib/supabase/client";
-import { askLiraAction } from "@/server/lira/actions";
+import { LiraCardView } from "@/components/lira/lira-card";
+import { askLiraAction, confirmLiraCardAction } from "@/server/lira/actions";
 import { checkImportUpload, startImportUpload } from "@/server/people/imports/actions";
 
-import { LiraCardView } from "./lira-card";
 import { LiraFab, useLiraPosition } from "./lira-fab";
 
 /**
@@ -270,6 +270,7 @@ export function LiraPanel({
                         key={card.token}
                         card={card}
                         onNavigate={() => setOpen(false)}
+                        onConfirm={(c) => confirmLiraCardAction({ token: c.token })}
                       />
                     ))}
                   </li>

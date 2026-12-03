@@ -5,7 +5,11 @@ import { z } from "zod";
 import { lagosToday } from "@/lib/dates";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { MANAGER_ROLES } from "@/lib/roles";
-import { confirmLiraCardSchema } from "@/lib/lira";
+import {
+  askSupervisorLiraSchema,
+  confirmLiraCardSchema,
+  confirmSupervisorCardSchema,
+} from "@/lib/lira";
 import { COMPANY_BANK_REQUESTERS, COMPANY_BANK_REVEALERS } from "@/lib/company-bank";
 import {
   decideCompanyBankSpec,
@@ -32,6 +36,7 @@ import {
   monthUpTo,
 } from "@/server/business/collections/payments-data";
 import { approvalsWaiting } from "@/server/lira/reads/approvals";
+import { crewDaysRead, crewLeaveRead, crewTodayRead } from "@/server/lira/supervisor/reads";
 import { liraBrief } from "@/server/lira/reads/brief";
 import { collectionsCallList } from "@/server/lira/reads/call-list";
 import { cashPipeline, cashPipelineInput } from "@/server/lira/reads/cash";
@@ -564,10 +569,7 @@ import {
 import { loadImportReview, previewApplyImportFix, previewCommitImport } from "./import-previews";
 import { previewSaveMapping } from "./mapping-previews";
 import { previewApproveClean, previewCorrection } from "./timesheet-previews";
-import {
-  reminderTextPreview,
-  reminderTextSpec,
-} from "@/server/business/collections/reminder-text";
+import { reminderTextPreview, reminderTextSpec } from "@/server/business/collections/reminder-text";
 import { nudgeNoShowPreview, nudgeNoShowSpec } from "@/server/workforce/no-show-nudge";
 import { fromSpec, type ActionRef, type Capability } from "./types";
 
@@ -2627,8 +2629,77 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "none",
     action: null,
     read: ({ supabase, organisationId }) => loadCrewSummary(supabase, organisationId),
+    // Slice L2.21: a crew supervisor's Lira may use it (LIRA_SUPERVISOR_READS).
+    agent: true,
+  },
+  {
+    name: "crew_team.days",
+    description:
+      "Lists a supervisor's crew days to approve or disputed in the last 35 days, at most 30, with the client of each site.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => crewDaysRead(ctx),
+    agent: true,
+  },
+  {
+    name: "crew_team.leave",
+    description:
+      "Lists a supervisor's crew leave waiting at step 1: type, dates, days, balance and the shifts it would open.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => crewLeaveRead(ctx),
+    agent: true,
+  },
+  {
+    name: "crew.today",
+    description:
+      "Shows a supervisor's crew today: each person's shift, site and client, leave, last punch and who is late and not in.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => crewTodayRead(ctx),
+    agent: true,
+  },
+  // -------------------------------------------------------------------------
+  // Lira for crew supervisors (lira/supervisor/actions.ts, slice L2.21)
+  // -------------------------------------------------------------------------
+  {
+    name: "lira.ask_supervisor",
+    description:
+      "Asks Lira a question as a crew supervisor in the worker app; it answers about their own crew and stores no text.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: askSupervisorLiraSchema,
+    changes: "one",
+    action: at("lira/supervisor/actions", "askSupervisorLiraAction"),
     agent: false,
-    agentNote: "Worker-app reads are for the supervisor on their phone; the agent serves managers.",
+    agentNote: "The sheet's own question box: Lira never calls itself.",
+  },
+  {
+    name: "lira.confirm_supervisor_card",
+    description:
+      "Confirms a supervisor's Lira card: runs its stored change once, as the supervisor, through the worker app's action.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: confirmSupervisorCardSchema,
+    changes: "one",
+    action: at("lira/supervisor/actions", "confirmSupervisorCardAction"),
+    agent: false,
+    agentNote:
+      "Only the supervisor's click on the card confirms it: Lira never confirms its own card.",
   },
   {
     name: "crew_team.approve_day",

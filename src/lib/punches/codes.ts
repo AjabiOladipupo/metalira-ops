@@ -24,6 +24,9 @@ export const PUNCH_ERROR_CODES = [
   "not_your_crew",
   "not_on_shift",
   "not_rostered",
+  // Lira's crew clock-in card (slice L2.21): only inside the geofence counts.
+  "outside_site",
+  "no_geofence",
   // Patrol scans (slice 3.8).
   "unknown_checkpoint",
 ] as const;
@@ -80,6 +83,10 @@ export function codeFromSqlState(sqlState: string | undefined | null): PunchErro
       return "not_on_shift";
     case "MLCR3":
       return "not_rostered";
+    case "MLCR4":
+      return "outside_site";
+    case "MLCR5":
+      return "no_geofence";
     case "MLCK1":
       return "unknown_checkpoint";
     case "MLCK2":

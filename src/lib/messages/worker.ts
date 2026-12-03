@@ -562,4 +562,27 @@ export const workerMessages = {
     sending: "Sending…",
     cancel: "Cancel",
   },
+  /** Lira for crew supervisors (slice L2.21). */
+  lira: {
+    ask: "Ask Lira",
+    askLine: "About your crew today, days and leave",
+    title: "Lira",
+    description: "Answers about your crew, and changes for you to confirm.",
+    placeholder: "Ask about your crew…",
+    send: "Ask",
+    looking: "Lira is looking…",
+    examples: [
+      "Who is late and not in?",
+      "How many days do I have to approve?",
+      "Any leave waiting for me?",
+    ],
+    tryThese: "Try one of these:",
+    offline: "Lira needs a connection.",
+    offlineLink: "Open Clock in crew",
+    failed: "Lira couldn't answer just now. Try again in a minute.",
+    locationDenied:
+      "Lira needs your location to clock in your crew. Allow location for this app in your phone's settings, or use Clock in crew.",
+    locationFailed: "Your location couldn't be found. Move into the open and try again.",
+    close: "Close",
+  },
 } as const;

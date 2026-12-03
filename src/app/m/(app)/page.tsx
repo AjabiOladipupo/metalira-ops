@@ -31,6 +31,7 @@ import { ClockButton } from "../_components/clock/clock-button";
 import { InboxLink } from "../_components/inbox-link";
 import { InstallCard } from "../_components/offline/install-card";
 import { WorkerSignOutForm } from "../_components/offline/sign-out-form";
+import { SupervisorLiraEntry } from "../_components/lira/supervisor-lira-entry";
 import { ShiftTodayCard } from "../_components/shift-today-card";
 
 export const metadata: Metadata = { title: "Home" };
@@ -154,6 +155,9 @@ async function HomeBody() {
           <ChevronRight strokeWidth={1.75} className="size-5 shrink-0" aria-hidden />
         </Link>
       ) : null}
+
+      {/* Slice L2.21: the supervisor's Ask Lira row, above Approvals. */}
+      {approvals ? <SupervisorLiraEntry variant="row" /> : null}
 
       {approvals ? (
         <Link

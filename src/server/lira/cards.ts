@@ -7,7 +7,8 @@ import { z } from "zod";
 
 import { formatDate } from "@/lib/dates";
 import { LIRA_CARD_TOKEN, LIRA_COPY, type LiraCard, type LiraLink } from "@/lib/lira";
-import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
+import type { Modules } from "@/lib/modules";
+import { isManagerRole, ROLE_LABELS, type ManagerRole, type Role } from "@/lib/roles";
 import {
   createClientSpec,
   addContactSpec,
@@ -74,7 +75,7 @@ const MAX_VALUE = 200;
 const MAX_SUMMARY = 400;
 
 type Raw = Record<string, unknown>;
-type Ctx = Omit<MutationContext, "role"> & { role: ManagerRole };
+type Ctx<R extends Role = ManagerRole> = Omit<MutationContext, "role"> & { role: R };
 type ReadCtx = Pick<MutationContext, "supabase" | "organisationId">;
 
 /**
@@ -87,7 +88,7 @@ export const PIN_KEY = "liraPin";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnySpec = MutationSpec<any, any>;
 
-export interface CardConfig {
+export interface CardConfig<R extends Role = ManagerRole> {
   spec: AnySpec;
   /** The card's heading. */
   title: string;
@@ -126,7 +127,7 @@ export interface CardConfig {
    * Fills what the model may not choose or may leave out, before the schema and the preview see
    * the input: an update keeps the fields it doesn't mention, and so on. A string is a refusal.
    */
-  prepare?: (ctx: Ctx, raw: Raw) => Promise<Raw | string>;
+  prepare?: (ctx: Ctx<R>, raw: Raw) => Promise<Raw | string>;
   /**
    * The sentence the model gets in place of the card's, when the card's names a person's contact
    * details or lists people (worker invites): the person sees the card in full, the model the
@@ -153,7 +154,7 @@ export interface CardConfig {
    */
   follow?: (
     result: unknown,
-    session: ConfirmSession,
+    session: ConfirmSession<R>,
   ) => Promise<string | null | void> | string | null | void;
   /**
    * The card's button, when it isn't "Confirm": "Copy" for a message the person sends
@@ -169,6 +170,19 @@ export interface CardConfig {
   /** A screen to look at before confirming, from the card's own input (the import review). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   look?: (data: any) => LiraLink;
+  /**
+   * Something the person's phone adds at Confirm, never at propose (slice L2.21: the supervisor's
+   * location for a crew clock-in). Checked with `schema` before the card is taken; refused on a
+   * card without it; required where set; bound into the stored input with `bind` only after the
+   * pin check, as the change runs. Never stored, hashed, logged or sent to the model.
+   */
+  confirmContext?: {
+    schema: z.ZodType;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    bind: (input: any, context: any) => Raw;
+  };
+  /** What the panel must collect at Confirm: "location" (slice L2.21). */
+  needs?: LiraCard["needs"];
   /** What the panel says once the change is made, and the screen to open. */
   done: (result: unknown, input: Raw) => { message: string; link: LiraLink | null };
   /** Pages the screen's own action refreshes after this change. */
@@ -483,7 +497,6 @@ async function draftContext(ctx: ReadCtx, data: { invoiceId: string }): Promise<
 }
 
 export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
-
   "clients.create": {
     spec: createClientSpec,
     title: "Add a client",
@@ -682,6 +695,30 @@ export function cardCapabilities(): readonly Capability[] {
   return cached;
 }
 
+/**
+ * A set of cards and the rules for offering them (slice L2.21): the manager app's (below) or the
+ * supervisor's (src/server/lira/supervisor). The card path is the same for both; only the table
+ * differs, so a supervisor can never be offered or confirm a manager's card, and the reverse.
+ */
+export interface CardTable<R extends Role = ManagerRole> {
+  cards: Readonly<Record<string, CardConfig<R>>>;
+  /** Whether a capability may ever be offered from this table. */
+  isCard: (c: Capability) => boolean;
+  /** Whether the person's role may make this change. */
+  roleAllowed: (c: Capability, role: R) => boolean;
+  store: CardStore;
+}
+
+/** The manager app's cards: LIRA_CARDS, `isCardCapability` and the capability's `roles`. */
+export function managerCardTable(store: CardStore): CardTable {
+  return {
+    cards: LIRA_CARDS,
+    isCard: isCardCapability,
+    roleAllowed: (c, role) => c.roles.includes(role),
+    store,
+  };
+}
+
 export function proposeToolName(capabilityName: string): string {
   return `propose__${capabilityName.replace(/\./g, "__")}`;
 }
@@ -785,7 +822,10 @@ function cardChanges(
 }
 
 /** The model's input keys that are set, checked against the card's `fields` and `refuse`. */
-function fieldRefusal(config: CardConfig, raw: Raw): string | null {
+function fieldRefusal(
+  config: Pick<CardConfig<Role>, "fields" | "refuse">,
+  raw: Raw,
+): string | null {
   for (const [key, value] of Object.entries(raw)) {
     if (value === "" || value === null || value === undefined) continue;
     const refused =
@@ -799,7 +839,7 @@ function fieldRefusal(config: CardConfig, raw: Raw): string | null {
 }
 
 /** Rows for set values the preview doesn't show, so everything Confirm writes is on the card. */
-function extraRows(config: CardConfig, raw: Raw): LiraCard["changes"] {
+function extraRows(config: Pick<CardConfig<Role>, "fields">, raw: Raw): LiraCard["changes"] {
   const rows: LiraCard["changes"] = [];
   for (const [key, label] of Object.entries(config.fields)) {
     const value = Object.hasOwn(raw, key) ? raw[key] : undefined;
@@ -824,23 +864,46 @@ export type ProposeOutcome =
 
 const CANT = "Lira can't offer that change.";
 
+/** Who proposes a card: the person, their company's switches and their role. */
+export type ProposeContext<R extends Role = ManagerRole> = Omit<MutationContext, "role"> & {
+  role: R;
+  modules: Modules;
+};
+
 /** Whether the person could make this change at all: role and part of the app. */
-function offerRefusal(ctx: LiraToolContext, capability: Capability): string | null {
-  if (!isCardCapability(capability)) return CANT;
-  if (!capability.roles.includes(ctx.role)) {
-    return `The ${ROLE_LABELS[ctx.role]} role can't make this change. ${roleList(capability.roles)} can.`;
+function offerRefusal<R extends Role>(
+  table: CardTable<R>,
+  ctx: ProposeContext<R>,
+  capability: Capability,
+): string | null {
+  if (!table.isCard(capability) || !Object.hasOwn(table.cards, capability.name)) return CANT;
+  if (!table.roleAllowed(capability, ctx.role)) {
+    return isManagerRole(ctx.role)
+      ? `The ${ROLE_LABELS[ctx.role]} role can't make this change. ${roleList(capability.roles)} can.`
+      : "Your role can't make this change.";
   }
-  const part = LIRA_CARDS[capability.name]?.spec.module;
+  const part = table.cards[capability.name]?.spec.module;
   if (part && !ctx.modules[part]) return "That part of the app is switched off for this company.";
   return null;
 }
 
-/** Checks, previews and stores one card. Changes nothing in the company's records. */
+/** Checks, previews and stores one manager card. Changes nothing in the company's records. */
 export async function proposeCard(
   ctx: LiraToolContext,
   capability: Capability,
   rawInput: unknown,
   store: CardStore,
+  options: { recorded?: { pin: string; prepared?: Raw } } = {},
+): Promise<ProposeOutcome> {
+  return proposeWith(managerCardTable(store), ctx, capability, rawInput, options);
+}
+
+/** Checks, previews and stores one card from `table`. Changes nothing in the company's records. */
+export async function proposeWith<R extends Role>(
+  table: CardTable<R>,
+  ctx: ProposeContext<R>,
+  capability: Capability,
+  rawInput: unknown,
   /**
    * The eval replay has no database: its recorded preview stands in for the plan and the rows
    * read on the server, and its pin is fixed. `prepared` (L2.5) is what a prepare step that reads
@@ -848,13 +911,14 @@ export async function proposeCard(
    */
   options: { recorded?: { pin: string; prepared?: Raw } } = {},
 ): Promise<ProposeOutcome> {
-  const refusal = offerRefusal(ctx, capability);
+  const refusal = offerRefusal(table, ctx, capability);
   if (refusal) return { ok: false, refusal };
-  const config = LIRA_CARDS[capability.name]!;
+  const config = table.cards[capability.name]!;
+  const store = table.store;
   if (typeof rawInput !== "object" || rawInput === null || Array.isArray(rawInput)) {
     return { ok: false, refusal: "That change needs different input." };
   }
-  const cctx: Ctx = {
+  const cctx: Ctx<R> = {
     supabase: ctx.supabase,
     userId: ctx.userId,
     organisationId: ctx.organisationId,
@@ -945,6 +1009,7 @@ export async function proposeCard(
         changes,
         ...(config.look ? { link: config.look(parsed.data) } : {}),
         ...(config.confirmLabel ? { confirmLabel: config.confirmLabel } : {}),
+        ...(config.needs ? { needs: config.needs } : {}),
         expiresAt: new Date(Date.now() + CARD_MINUTES * 60_000).toISOString(),
       },
     };
@@ -958,8 +1023,8 @@ export async function proposeCard(
 }
 
 /** Plain JSON Schema for the model, from the schema's input side (form strings). */
-function inputJsonSchema(capability: Capability) {
-  const input = LIRA_CARDS[capability.name]?.toolInput ?? capability.input!;
+function inputJsonSchema<R extends Role>(table: CardTable<R>, capability: Capability) {
+  const input = table.cards[capability.name]?.toolInput ?? capability.input!;
   const schema = z.toJSONSchema(input, { io: "input", unrepresentable: "any" }) as Raw;
   delete schema.$schema;
   return jsonSchema<Raw>(schema as Parameters<typeof jsonSchema>[0]);
@@ -978,13 +1043,24 @@ export function createProposeTools(
   propose: (capability: Capability, input: unknown) => Promise<ProposeOutcome> = (c, input) =>
     proposeCard(ctx, c, input, store),
 ): ProposeTools {
+  return createProposeToolsWith(managerCardTable(store), ctx, cardCapabilities(), propose);
+}
+
+/** One `propose__` tool per card of `table` among `capabilities` that the person could confirm. */
+export function createProposeToolsWith<R extends Role>(
+  table: CardTable<R>,
+  ctx: ProposeContext<R>,
+  capabilities: readonly Capability[],
+  propose: (capability: Capability, input: unknown) => Promise<ProposeOutcome> = (c, input) =>
+    proposeWith(table, ctx, c, input),
+): ProposeTools {
   const cards: LiraCard[] = [];
   const tools: ToolSet = {};
-  for (const capability of cardCapabilities()) {
-    if (offerRefusal(ctx, capability)) continue;
+  for (const capability of capabilities) {
+    if (offerRefusal(table, ctx, capability)) continue;
     tools[proposeToolName(capability.name)] = tool({
-      description: `Proposes this change as a card the person confirms: ${LIRA_CARDS[capability.name]?.toolDescription ?? capability.description} Nothing changes until they press Confirm.`,
-      inputSchema: inputJsonSchema(capability),
+      description: `Proposes this change as a card the person confirms: ${table.cards[capability.name]?.toolDescription ?? capability.description} Nothing changes until they press Confirm.`,
+      inputSchema: inputJsonSchema(table, capability),
       execute: async (input: unknown): Promise<ToolOutput> => {
         if (cards.length >= MAX_CARDS_PER_ANSWER) {
           return {
@@ -1013,10 +1089,10 @@ export function createProposeTools(
 // Confirm
 // ---------------------------------------------------------------------------
 
-export interface ConfirmSession {
+export interface ConfirmSession<R extends Role = ManagerRole> {
   userId: string;
   organisationId: string;
-  role: ManagerRole;
+  role: R;
 }
 
 export type ConfirmOutcome =
@@ -1045,16 +1121,56 @@ export interface ConfirmDeps {
   run: (spec: AnySpec, input: unknown, armToken: string) => Promise<unknown>;
 }
 
-/** The person's Confirm click: takes the card once and runs its stored input. */
+/** The person's Confirm click on a manager card: takes the card once and runs its stored input. */
 export async function confirmCard(
   session: ConfirmSession,
   token: string,
   deps: ConfirmDeps,
 ): Promise<ConfirmOutcome> {
+  return confirmWith(managerCardTable(deps.store), session, token, deps);
+}
+
+/** What the phone sent with a card that needs it, before anything is taken. */
+const NO_CONTEXT = "That card can't be confirmed like this. Ask Lira again.";
+
+/**
+ * The card's Confirm context: refused on a card that doesn't use one, required on a card that
+ * does, and parsed with the card's own schema. The value is never stored, hashed or logged.
+ */
+function boundContext(
+  config: Pick<CardConfig<Role>, "confirmContext">,
+  context: unknown,
+): { ok: true; value: unknown } | { ok: false; message: string } {
+  if (!config.confirmContext) {
+    return context === undefined
+      ? { ok: true, value: undefined }
+      : { ok: false, message: NO_CONTEXT };
+  }
+  if (context === undefined) return { ok: false, message: NO_CONTEXT };
+  const parsed = config.confirmContext.schema.safeParse(context);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? NO_CONTEXT };
+  }
+  return { ok: true, value: parsed.data };
+}
+
+/**
+ * The person's Confirm click on a card of `table`: takes the card once and runs its stored
+ * input. `context` is what the phone added at Confirm (a supervisor's location, slice L2.21):
+ * checked here before the card is taken, and bound into the input only after the pin check.
+ */
+export async function confirmWith<R extends Role>(
+  table: CardTable<R>,
+  session: ConfirmSession<R>,
+  token: string,
+  deps: Pick<ConfirmDeps, "run">,
+  context?: unknown,
+): Promise<ConfirmOutcome> {
   if (!LIRA_CARD_TOKEN.test(token)) return { ok: false, message: REFUSALS.not_found };
   const [cardId, secret] = token.split(".") as [string, string];
   const armToken = newSecret();
-  const taken = await deps.store.take({
+  const store = table.store;
+  const taken = await store.take({
     cardId,
     organisationId: session.organisationId,
     userId: session.userId,
@@ -1064,33 +1180,45 @@ export async function confirmCard(
   if (!taken.ok) return { ok: false, message: REFUSALS[taken.reason] };
 
   const capability = findCapability(taken.capability);
-  const config = LIRA_CARDS[taken.capability];
+  const config = Object.hasOwn(table.cards, taken.capability)
+    ? table.cards[taken.capability]
+    : undefined;
   const input = taken.input;
   if (
     !capability ||
     !config ||
-    !isCardCapability(capability) ||
+    !table.isCard(capability) ||
     typeof input !== "object" ||
     input === null ||
     Array.isArray(input) ||
     sha256Hex(canonicalJson(input)) !== taken.inputSha256
   ) {
-    await deps.store.finish(cardId, "refused");
+    await store.finish(cardId, "refused");
     return { ok: false, message: REFUSALS.not_found };
   }
-  if (!capability.roles.includes(session.role)) {
-    await deps.store.finish(cardId, "refused");
+  if (!table.roleAllowed(capability, session.role)) {
+    await store.finish(cardId, "refused");
     return { ok: false, message: REFUSALS.forbidden };
+  }
+  // The card's own context, as checked before the take (never stored or hashed).
+  const bound = boundContext(config, context);
+  if (!bound.ok) {
+    await store.finish(cardId, "refused");
+    return { ok: false, message: bound.message };
   }
 
   // A pinned card runs only if what it depended on is unchanged (worked out again as the person).
   const { [PIN_KEY]: pinned, ...stored } = input as Raw;
   if ((config.pin || config.plan) && typeof pinned !== "string") {
-    await deps.store.finish(cardId, "refused");
+    await store.finish(cardId, "refused");
     return { ok: false, message: REFUSALS.not_found };
   }
   const moved = () => new MutationError("invalid", config.pinMessage ?? FIGURES_CHANGED);
   const { plan, pin } = config;
+  const withContext = (data: unknown): unknown =>
+    config.confirmContext && bound.value !== undefined
+      ? config.confirmContext.bind(data, bound.value)
+      : data;
   const spec: AnySpec = plan
     ? {
         ...config.spec,
@@ -1106,14 +1234,21 @@ export async function confirmCard(
           ...config.spec,
           run: async (mctx: MutationContext & { data: unknown }) => {
             if ((await pin(mctx, mctx.data)) !== pinned) throw moved();
-            return config.spec.run(mctx);
+            // Bound only now, after the pin check: the phone's context is never pinned.
+            return config.spec.run({ ...mctx, data: withContext(mctx.data) });
           },
         }
-      : config.spec;
+      : config.confirmContext
+        ? {
+            ...config.spec,
+            run: async (mctx: MutationContext & { data: unknown }) =>
+              config.spec.run({ ...mctx, data: withContext(mctx.data) }),
+          }
+        : config.spec;
 
   try {
     const result = await deps.run(spec, stored, armToken);
-    await deps.store.finish(cardId, "done");
+    await store.finish(cardId, "done");
     const done = config.done(result, stored);
     let more: string | null = null;
     if (config.follow) {
@@ -1137,7 +1272,7 @@ export async function confirmCard(
     };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {
-      await deps.store.finish(cardId, "refused");
+      await store.finish(cardId, "refused");
       const field = Object.values(error.fieldErrors).find(Boolean);
       return {
         ok: false,
@@ -1149,7 +1284,7 @@ export async function confirmCard(
               : error.message,
       };
     }
-    await deps.store.finish(cardId, "failed");
+    await store.finish(cardId, "failed");
     const cause = error instanceof MutationError ? error.cause : error;
     const code =
       cause && typeof cause === "object" && "code" in cause ? String(cause.code) : "unknown";

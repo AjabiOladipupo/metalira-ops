@@ -8,6 +8,7 @@ import { loadCrewContext, type CrewContext } from "@/server/workforce/crew-data"
 import { lookupCrewPageSession } from "@/server/workforce/crew-page-session";
 
 import { CrewFlow } from "../../_components/crew/crew-flow";
+import { SupervisorLiraEntry } from "../../_components/lira/supervisor-lira-entry";
 import { WorkerTopBar } from "../../_components/worker-top-bar";
 
 export const metadata: Metadata = { title: "Clock in crew" };
@@ -19,7 +20,8 @@ function Blocked({ back, line }: { back: { href: string; label: string }; line: 
     <>
       <div className="px-4 pt-3 pb-1">
         <WorkerTopBar back={back}>
-          <h1 className="m-0 font-display text-xl font-bold">{copy.titleIn}</h1>
+          <h1 className="m-0 flex-1 font-display text-xl font-bold">{copy.titleIn}</h1>
+          <SupervisorLiraEntry variant="header" />
         </WorkerTopBar>
       </div>
       <p className="m-0 px-4 pt-4 text-base" data-testid="crew-blocked">
@@ -50,7 +52,14 @@ async function Crew() {
   if (ctx.sites.length === 0) {
     return <Blocked back={back} line={ctx.actorKind === "worker" ? copy.notOnShift : copy.empty} />;
   }
-  return <CrewFlow back={back} locationConsent={ctx.locationConsent} sites={ctx.sites} />;
+  return (
+    <CrewFlow
+      back={back}
+      locationConsent={ctx.locationConsent}
+      sites={ctx.sites}
+      headerAction={<SupervisorLiraEntry variant="header" />}
+    />
+  );
 }
 
 /**

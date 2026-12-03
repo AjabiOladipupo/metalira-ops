@@ -37,3 +37,12 @@ export function liraConfig(env: NodeJS.ProcessEnv = process.env): LiraConfig | n
 export function liraConnected(env: NodeJS.ProcessEnv = process.env): boolean {
   return liraConfig(env) !== null;
 }
+
+/**
+ * Lira for supervisors in the worker app (slice L2.21, owner decision 2): a server-only deploy
+ * flag, `LIRA_SUPERVISORS=1`, off in production until the owner says so. The company's own Lira
+ * switch must be on as well. Never a NEXT_PUBLIC_ variable.
+ */
+export function liraSupervisorsOn(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.LIRA_SUPERVISORS?.trim() === "1";
+}

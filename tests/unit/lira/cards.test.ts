@@ -1241,7 +1241,14 @@ describe("the card store", () => {
     expect(store).toBeDefined();
     expect(store.text).not.toMatch(/\.from\(/);
     const rpcs = [...store.text.matchAll(/\.rpc\("([a-z_]+)"/g)].map((m) => m[1]).sort();
-    expect(rpcs).toEqual(["lira_card_finish", "lira_card_issue", "lira_card_take"]);
+    // Slice L2.21: a crew supervisor's cards have their own issue and take.
+    expect(rpcs).toEqual([
+      "lira_card_finish",
+      "lira_card_issue",
+      "lira_card_take",
+      "lira_supervisor_card_issue",
+      "lira_supervisor_card_take",
+    ]);
   });
 
   it("is never imported by browser code", () => {

@@ -1105,14 +1105,14 @@ isOneToOne: false
                   ]
                 },"lira_usage": {
                   Row: {
-                    "created_at": string,"finish_hash": string | null,"finished_at": string | null,"id": string,"input_tokens": number,"model": string | null,"organisation_id": string,"output_tokens": number,"status": string,"tool_calls": number,"user_id": string
+                    "audience": string,"created_at": string,"finish_hash": string | null,"finished_at": string | null,"id": string,"input_tokens": number,"model": string | null,"organisation_id": string,"output_tokens": number,"status": string,"tool_calls": number,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"finish_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id": string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id": string
+                    "audience"?: string,"created_at"?: string,"finish_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id": string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"finish_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id"?: string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id"?: string
+                    "audience"?: string,"created_at"?: string,"finish_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id"?: string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -3945,6 +3945,11 @@ isOneToOne: false
               "invite_expires_at": string,"invite_id": string,"invite_worker_id": string,"token": string
             }[]
                            },
+"crew_day_clients":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "client_name": string,"line_id": string
+            }[]
+                           },
 "crew_leave_requests":
 { Args: { "p_organisation_id": string }; Returns: {
               "balance": number,"counting": string,"created_at": string,"days": number,"end_date": string,"id": string,"leave_type_name": string,"needs_certificate": boolean,"open_shifts": Json,"other_pending": number,"reason": string,"staff_id": string,"start_date": string,"worker_id": string,"worker_name": string
@@ -3962,6 +3967,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "dispute_reason": string,"early_minutes": number,"ends_at": string,"exceptions": (string)[],"late_minutes": number,"line_id": string,"needs_review": boolean,"ot_minutes": number,"post_name": string,"running": boolean,"scheduled_minutes": number,"site_name": string,"staff_id": string,"starts_at": string,"status": string,"work_date": string,"worked_minutes": number,"worker_id": string,"worker_name": string
             }[]
+                           },
+"crew_today":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "decide_leave_hr":
 { Args: { "p_certificate_seen"?: boolean,"p_decision": string,"p_dry_run"?: boolean,"p_note"?: string,"p_organisation_id": string,"p_request_id": string }; Returns: Json
@@ -4065,6 +4073,9 @@ isOneToOne: false
 "lira_begin_question":
 { Args: { "p_finish_hash": string,"p_model": string,"p_organisation_id": string }; Returns: string
                            },
+"lira_begin_supervisor_question":
+{ Args: { "p_finish_hash": string,"p_model": string,"p_organisation_id": string }; Returns: string
+                           },
 "lira_card_finish":
 { Args: { "p_card_id": string,"p_outcome": string }; Returns: undefined
                            },
@@ -4082,6 +4093,12 @@ isOneToOne: false
                            },
 "lira_run_sign_in_counts":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: Json
+                           },
+"lira_supervisor_card_issue":
+{ Args: { "p_capability": string,"p_input": Json,"p_input_sha256": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: string
+                           },
+"lira_supervisor_card_take":
+{ Args: { "p_arm_sha256": string,"p_card_id": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: Json
                            },
 "lira_timesheet_posted_days":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: string[]
@@ -4315,6 +4332,9 @@ isOneToOne: false
                            },
 "record_crew_punch":
 { Args: { "p_accuracy_m": number,"p_client_batch_id": string,"p_client_event_ids": (string)[],"p_device_time": string,"p_elapsed_ms": number,"p_expected_actor_id": string,"p_expected_organisation_id": string,"p_has_photo": boolean,"p_kind": string,"p_latitude": number,"p_longitude": number,"p_sent_device_time": string,"p_site_id": string,"p_worker_ids": (string)[] }; Returns: Json
+                           },
+"record_crew_punch_on_site":
+{ Args: { "p_accuracy_m": number,"p_client_batch_id": string,"p_client_event_ids": (string)[],"p_device_time": string,"p_latitude": number,"p_longitude": number,"p_organisation_id": string,"p_site_id": string,"p_worker_ids": (string)[] }; Returns: Json
                            },
 "record_invoice_document":
 { Args: { "p_actor": string,"p_invoice_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string

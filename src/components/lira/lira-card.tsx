@@ -5,8 +5,12 @@ import { useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { whatsappLink } from "@/lib/billing/reminder-text";
-import { isSafeLiraHref, type LiraCard, type LiraLink } from "@/lib/lira";
-import { confirmLiraCardAction } from "@/server/lira/actions";
+import {
+  isSafeLiraHref,
+  type ConfirmLiraCardResult,
+  type LiraCard,
+  type LiraLink,
+} from "@/lib/lira";
 
 /**
  * One of Lira's confirmation cards in the panel (slice L2.2, docs/LIRA.md "How a card works"):
@@ -17,6 +21,10 @@ import { confirmLiraCardAction } from "@/server/lira/actions";
  * A card whose button says Copy (slice L2.8, the payment reminder) makes no change: pressing it
  * asks the server for the finished message, which the panel copies and shows for the person to
  * send themselves, with a WhatsApp link. The text stays in this card only.
+ *
+ * Shared by the manager panel and the supervisor's sheet in the worker app (slice L2.21): each
+ * passes its own `onConfirm` (its own Server Action) and the links it may show. A card that
+ * needs the phone's location says so above the buttons; the sheet takes it at Confirm.
  */
 
 type CardState =
@@ -25,7 +33,22 @@ type CardState =
   | { kind: "refused"; message: string }
   | { kind: "cancelled" };
 
-export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate: () => void }) {
+export function LiraCardView({
+  card,
+  onNavigate,
+  onConfirm,
+  isSafeHref = isSafeLiraHref,
+  large = false,
+}: {
+  card: LiraCard;
+  onNavigate: () => void;
+  /** Sends the card's token (and, on the worker app, the location) to the server. */
+  onConfirm: (card: LiraCard) => Promise<ConfirmLiraCardResult>;
+  /** Which links may be shown: the manager app's or the worker app's own screens. */
+  isSafeHref?: (href: string) => boolean;
+  /** 52 px buttons for the worker app. */
+  large?: boolean;
+}) {
   const [state, setState] = useState<CardState>({ kind: "open" });
   const [pending, startTransition] = useTransition();
 
@@ -43,7 +66,7 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
   function confirm() {
     if (pending || state.kind !== "open") return;
     startTransition(async () => {
-      const result = await confirmLiraCardAction({ token: card.token }).catch(() => null);
+      const result = await onConfirm(card).catch(() => null);
       if (!result?.ok) {
         setState({
           kind: "refused",
@@ -92,7 +115,7 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
           ))}
         </dl>
       ) : null}
-      {state.kind === "open" && card.link && isSafeLiraHref(card.link.href) ? (
+      {state.kind === "open" && card.link && isSafeHref(card.link.href) ? (
         <Link
           href={card.link.href}
           onClick={onNavigate}
@@ -104,6 +127,11 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
 
       {state.kind === "open" ? (
         <div className="flex flex-col gap-2">
+          {card.needs === "location" ? (
+            <p className="m-0 text-sm font-medium" data-testid="lira-card-location">
+              Confirm takes your location now.
+            </p>
+          ) : null}
           <p className="m-0 text-xs text-fg-muted">
             {isCopy
               ? "Nothing is sent. Copy adds the bank account in full for you to send yourself."
@@ -111,7 +139,12 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
             This card works until {expires}.
           </p>
           <div className="flex gap-2">
-            <Button type="button" onClick={confirm} disabled={pending} className="min-h-11 flex-1">
+            <Button
+              type="button"
+              onClick={confirm}
+              disabled={pending}
+              className={`${large ? "min-h-[52px]" : "min-h-11"} flex-1`}
+            >
               {pending ? (isCopy ? "Copying…" : "Confirming…") : isCopy ? "Copy" : "Confirm"}
             </Button>
             <Button
@@ -119,7 +152,7 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
               variant="outline"
               onClick={() => setState({ kind: "cancelled" })}
               disabled={pending}
-              className="min-h-11 flex-1"
+              className={`${large ? "min-h-[52px]" : "min-h-11"} flex-1`}
             >
               Cancel
             </Button>
@@ -141,7 +174,7 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
               onCopy={() => void copyText(state.copy ?? "")}
             />
           ) : null}
-          {state.kind === "done" && state.link && isSafeLiraHref(state.link.href) ? (
+          {state.kind === "done" && state.link && isSafeHref(state.link.href) ? (
             <Link
               href={state.link.href}
               onClick={onNavigate}
@@ -169,7 +202,9 @@ function CopiedText({
   return (
     <div className="flex flex-col gap-2" data-testid="lira-card-copy">
       <p className="m-0 text-xs text-fg-muted">
-        {copied ? "Copied. Paste it into your own email or chat." : "Select the text below to copy it."}
+        {copied
+          ? "Copied. Paste it into your own email or chat."
+          : "Select the text below to copy it."}
       </p>
       <textarea
         readOnly

@@ -100,7 +100,10 @@ describe("Lira's tools", () => {
 
 describe("every agent read has a screen", () => {
   it("LIRA_LINKS names a screen for every read with agent: true, and nothing else", () => {
-    const agentReads = CAPABILITIES.filter((c) => c.kind === "read" && c.agent).map((c) => c.name);
+    // A crew supervisor's reads (slice L2.21) link to the worker app instead: SUPERVISOR_LIRA_LINKS.
+    const agentReads = CAPABILITIES.filter(
+      (c) => c.kind === "read" && c.agent && c.audience === "manager",
+    ).map((c) => c.name);
     expect(agentReads.filter((n) => !LIRA_LINKS[n])).toEqual([]);
     for (const name of Object.keys(LIRA_LINKS)) {
       const cap = findCapability(name);
