@@ -231,7 +231,8 @@ test("draft invoices from unbilled work through a card: drafts only, audited as 
       "entity_id",
       invoices!.map((i) => i.id),
     );
-  expect(audit!.map((r) => r.action)).toEqual(["invoice.drafted", "invoice.drafted"]);
+  // The drafting events, plus the row triggers' own insert and update rows: all lira.
+  expect(audit!.filter((r) => r.action === "invoice.drafted")).toHaveLength(2);
   for (const row of audit!) {
     expect(row.channel).toBe("lira");
     expect(row.actor_id).toBe(owner.userId);
