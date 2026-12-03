@@ -380,7 +380,9 @@ async function StatementsPage({
               <span>
                 Bank charges ({charges.count}):{" "}
                 <span className="font-medium tabular-nums">{formatNaira(charges.totalKobo)}</span>.
-                Never matched to an invoice or a payroll file.
+                Never matched to an invoice or a payroll file. A charge on money coming in is its
+                own debit line, so credits and debits here can each be more than your bank&apos;s
+                totals by those charges; the money in and out nets the same.
               </span>
               <nav aria-label="Filter the lines" className="flex gap-3">
                 {chargesOnly ? (

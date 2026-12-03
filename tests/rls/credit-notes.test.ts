@@ -333,6 +333,38 @@ describe("the accept line", () => {
         }),
       ),
     ).toBe("MLCX8");
+    // Slice 6.10: while the WHT credit note stands, the allocation it covers can't be reversed
+    // (MLCXD, for every writer: the database owner in replica mode too).
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(finance, "finance"), reverseAllocationSpec, {
+          allocationId: greenfieldAllocationId,
+          reason: "Wrong invoice",
+        }),
+      ),
+    ).toBe("MLCXD");
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      // The payment functions' own flag, so only the WHT note check stands in the way.
+      await db.query("select set_config('metalira.payment_write', 'on', true)");
+      await expect(
+        db.query(
+          `insert into public.payment_allocations (organisation_id, source, payment_id, client_id,
+             invoice_id, entry, reverses_id, amount_kobo, wht_kobo, confirmation, actor_id, reason)
+           select organisation_id, source, payment_id, client_id, invoice_id, 'reversal', id,
+             -amount_kobo, -wht_kobo, 'person', $2, 'Replica reversal'
+           from public.payment_allocations where id = $1`,
+          [greenfieldAllocationId, finance.id],
+        ),
+      ).rejects.toMatchObject({ code: "MLCXD" });
+    } finally {
+      await db.query("rollback");
+    }
+    const { rows: fires } = await db.query<{ tgenabled: string }>(
+      `select tgenabled from pg_trigger where tgname = 'payment_allocations_wht_note_check'`,
+    );
+    expect(fires).toEqual([{ tgenabled: "A" }]);
     // Voided by mistake: awaited again, then recorded again.
     await runMutation(ctxOf(finance, "finance"), voidWhtCreditNoteSpec, {
       whtCreditNoteId: recorded.whtCreditNoteId,

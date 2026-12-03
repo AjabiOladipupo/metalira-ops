@@ -13,6 +13,7 @@ import {
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { settle, type Settlement } from "@/lib/billing/settlement";
 import { toKobo, type Kobo } from "@/lib/money";
+import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 /**
@@ -155,14 +156,22 @@ export async function loadInvoiceBalances(
     );
     return parts.flat().sort((a, b) => a.numberValue - b.numberValue);
   }
-  let query = supabase
-    .from("invoice_balances")
-    .select(BALANCE_COLUMNS)
-    .eq("organisation_id", organisationId);
-  if (options.invoiceIds) query = query.in("invoice_id", [...options.invoiceIds]);
-  if (options.clientId) query = query.eq("client_id", options.clientId);
-  if (options.openOnly) query = query.gt("outstanding_kobo", 0);
-  const { data, error } = await query.order("number_value", { ascending: true }).limit(5000);
+  // Paged (slice 6.10): the API returns at most 1,000 rows a request, so a company with more
+  // posted invoices would otherwise see ageing and balances short. A fresh query per page, in a
+  // total order (number, then id).
+  const { data, error } = await readAllPages((from, to) => {
+    let query = supabase
+      .from("invoice_balances")
+      .select(BALANCE_COLUMNS)
+      .eq("organisation_id", organisationId);
+    if (options.invoiceIds) query = query.in("invoice_id", [...options.invoiceIds]);
+    if (options.clientId) query = query.eq("client_id", options.clientId);
+    if (options.openOnly) query = query.gt("outstanding_kobo", 0);
+    return query
+      .order("number_value", { ascending: true })
+      .order("invoice_id", { ascending: true })
+      .range(from, to);
+  });
   if (error) throw new PaymentsReadError("invoice balances", error.code);
   return (data ?? []).map((raw) => balanceOf(raw, options.today));
 }

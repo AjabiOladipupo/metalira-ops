@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { adminClient, anonClient } from "../rls/helpers/supabase";
 import {
   NEEDS_SUPABASE,
   addMembership,
@@ -255,4 +256,87 @@ test("Lira's button can be dragged to the right edge, moved by keyboard and rese
   await page.keyboard.press("Enter");
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute("data-side", "left");
+});
+
+// Slice 6.10: a real worker (invite and PIN, as in worker-app.spec.ts) at a company with Lira on
+// never sees Lira: the worker app has no button, and /app sends the worker back to /m.
+test("a signed-in worker never sees Lira, even with Lira on for the company", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile-390", "The worker app is phone-first.");
+  test.setTimeout(150_000);
+  const suffix = uniqueSuffix();
+  const owner = await createOwner("lira-worker", `Lira Worker Co ${suffix}`);
+  const admin = adminClient();
+  const client = await admin
+    .from("clients")
+    .insert({ organisation_id: owner.orgId, name: "Coastline Logistics" })
+    .select("id")
+    .single();
+  const site = await admin
+    .from("sites")
+    .insert({ organisation_id: owner.orgId, client_id: client.data!.id, name: "Apapa Warehouse 3" })
+    .select("id")
+    .single();
+  const worker = await admin
+    .from("workers")
+    .insert({
+      organisation_id: owner.orgId,
+      employment_type: "permanent",
+      start_date: "2024-03-03",
+      staff_id: `LW-${suffix.slice(0, 4)}`,
+      first_name: "Musa",
+      last_name: "Ibrahim",
+    })
+    .select("id")
+    .single();
+  if (worker.error) throw new Error(worker.error.message);
+  const mapped = await admin.from("worker_assignments").insert({
+    organisation_id: owner.orgId,
+    worker_id: worker.data!.id,
+    site_id: site.data!.id,
+    effective_from: "2024-03-03",
+  });
+  if (mapped.error) throw new Error(mapped.error.message);
+
+  // The owner turns Lira on and prints the worker's invite.
+  const ownerClient = anonClient();
+  await ownerClient.auth.signInWithPassword({ email: owner.email, password: owner.password });
+  const on = await ownerClient.rpc("set_company_lira", {
+    p_organisation_id: owner.orgId,
+    p_enabled: true,
+  });
+  if (on.error) throw new Error(on.error.message);
+  const invite = await ownerClient.rpc("create_worker_invites", {
+    p_organisation_id: owner.orgId,
+    p_worker_ids: [worker.data!.id],
+    p_sent_via: "print",
+  });
+  if (invite.error) throw new Error(invite.error.message);
+
+  const phone = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    viewport: { width: 390, height: 844 },
+  });
+  const w = await phone.newPage();
+  await w.goto(`/m/invite/${invite.data![0]!.token}`);
+  await w.getByLabel("New PIN").fill("482913");
+  await w.getByLabel("Type the PIN again").fill("482913");
+  await w.getByRole("checkbox", { name: /I have read this/ }).check();
+  await w.getByRole("button", { name: "Set PIN and sign in" }).click();
+  await expect(w).toHaveURL(/\/m$/, { timeout: 15_000 });
+  await expect(w.getByRole("heading", { level: 1 })).toHaveText("Hello, Musa");
+
+  for (const path of ["/m", "/m/me"]) {
+    await w.goto(path);
+    await expect(w.locator("main").first()).toBeVisible();
+    await expect(askLira(w)).toHaveCount(0);
+    await expect(w.getByTestId("lira-fab")).toHaveCount(0);
+  }
+
+  // The manager app isn't the worker's: /app sends them back to the worker app.
+  await w.goto("/app");
+  await expect(w).toHaveURL(/\/m$/, { timeout: 15_000 });
+  await expect(w.getByTestId("lira-fab")).toHaveCount(0);
+  await phone.close();
 });

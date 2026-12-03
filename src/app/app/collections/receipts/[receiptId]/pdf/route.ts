@@ -38,7 +38,8 @@ export async function GET(
   }
   if (!file.ok) {
     if (file.reason === "forbidden") return plain("Your role can't download receipt PDFs.", 403);
-    if (file.reason === "not_ready") return plain("The PDF isn't ready yet. Try again in a minute.", 503);
+    if (file.reason === "not_ready")
+      return plain("The PDF isn't ready yet. Try again in a minute.", 503);
     return plain("That receipt wasn't found, or it isn't cancelled.", 404);
   }
   return new Response(file.bytes as BodyInit, {
