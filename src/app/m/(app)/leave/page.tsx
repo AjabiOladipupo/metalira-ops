@@ -50,7 +50,8 @@ async function Body() {
     };
   });
   const tiles = leave.balances.filter((b) => b.limited);
-  const isWaiting = (status: string) => status === "pending_line_manager" || status === "pending_hr";
+  const isWaiting = (status: string) =>
+    status === "pending_line_manager" || status === "pending_hr";
   const waiting = leave.requests.filter((r) => isWaiting(r.status));
   const past = leave.requests.filter((r) => !isWaiting(r.status));
 

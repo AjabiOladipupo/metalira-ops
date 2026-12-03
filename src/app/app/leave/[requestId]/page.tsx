@@ -23,7 +23,15 @@ export const metadata: Metadata = { title: "Leave request" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function StepLine({ label, decision, waiting }: { label: string; decision: StepDecision | null; waiting: string }) {
+function StepLine({
+  label,
+  decision,
+  waiting,
+}: {
+  label: string;
+  decision: StepDecision | null;
+  waiting: string;
+}) {
   return (
     <div className="flex flex-col gap-0.5 border-b border-line py-3 last:border-b-0">
       <span className="type-label text-fg-muted">{label}</span>
@@ -75,7 +83,8 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
         })
           .then((r) => describeHrDecision(r))
           .catch((error: unknown) => ({
-            summary: error instanceof Error ? error.message : "This can't be approved as it stands.",
+            summary:
+              error instanceof Error ? error.message : "This can't be approved as it stands.",
             changes: [],
           }))
       : Promise.resolve(null),
@@ -92,7 +101,10 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
         description={`${formatDayCount(request.days, request.counting)} · ${formatLeaveRange(request.startDate, request.endDate)}`}
       />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        <section aria-labelledby="details" className="flex flex-col gap-3 rounded-xl border border-line p-5">
+        <section
+          aria-labelledby="details"
+          className="flex flex-col gap-3 rounded-xl border border-line p-5"
+        >
           <h2 id="details" className="m-0 type-h3">
             Request
           </h2>
@@ -100,7 +112,9 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
             <div className="flex flex-col gap-0.5">
               <dt className="type-label text-fg-muted">Status</dt>
               <dd className="m-0">
-                <Status tone={managerStatusTone(request.status, yours)}>{STATUS_LABELS[request.status]}</Status>
+                <Status tone={managerStatusTone(request.status, yours)}>
+                  {STATUS_LABELS[request.status]}
+                </Status>
               </dd>
             </div>
             <div className="flex flex-col gap-0.5">
@@ -112,13 +126,17 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
                 <dt className="type-label text-fg-muted">Counted now</dt>
                 <dd className="m-0 text-sm" data-testid="leave-recount">
                   {formatDayCount(count.days, request.counting)}. {formatShiftCover(count)}
-                  {count.days !== request.days ? ` The request says ${request.days}; approving uses the new count.` : ""}
+                  {count.days !== request.days
+                    ? ` The request says ${request.days}; approving uses the new count.`
+                    : ""}
                 </dd>
               </div>
             ) : null}
             {balance ? (
               <div className="flex flex-col gap-0.5 sm:col-span-2">
-                <dt className="type-label text-fg-muted">{request.leaveTypeName} balance {request.leaveYear}</dt>
+                <dt className="type-label text-fg-muted">
+                  {request.leaveTypeName} balance {request.leaveYear}
+                </dt>
                 <dd className="m-0 text-sm" data-testid="leave-balance">
                   {balance.balance} left of {balance.granted + balance.carried + balance.adjusted}
                   {balance.pending > 0 ? ` · ${balance.pending} waiting for a decision` : ""}
@@ -168,14 +186,19 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
             <StepLine
               label="HR"
               decision={request.hrStep}
-              waiting={request.status === "pending_hr" ? "Waiting for HR" : "After the line manager"}
+              waiting={
+                request.status === "pending_hr" ? "Waiting for HR" : "After the line manager"
+              }
             />
           </div>
         </section>
 
         <div className="flex flex-col gap-4">
           {request.canDecideStep1 ? (
-            <section aria-labelledby="decide1" className="flex flex-col gap-3 rounded-xl border border-foreground p-5">
+            <section
+              aria-labelledby="decide1"
+              className="flex flex-col gap-3 rounded-xl border border-foreground p-5"
+            >
               <h2 id="decide1" className="m-0 type-h3">
                 Your decision
               </h2>
@@ -191,12 +214,18 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
             </section>
           ) : null}
           {request.canDecideStep2 ? (
-            <section aria-labelledby="decide2" className="flex flex-col gap-3 rounded-xl border border-foreground p-5">
+            <section
+              aria-labelledby="decide2"
+              className="flex flex-col gap-3 rounded-xl border border-foreground p-5"
+            >
               <h2 id="decide2" className="m-0 type-h3">
                 HR decision
               </h2>
               {preview ? (
-                <div data-testid="hr-preview" className="flex flex-col gap-2 rounded-lg bg-surface px-3 py-2.5 text-sm">
+                <div
+                  data-testid="hr-preview"
+                  className="flex flex-col gap-2 rounded-lg bg-surface px-3 py-2.5 text-sm"
+                >
                   <p className="m-0 font-medium">{preview.summary}</p>
                   {preview.changes.map((c) => (
                     <p key={c.label} className="m-0 text-fg-muted">
@@ -215,7 +244,10 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
             </section>
           ) : null}
           {request.canCancel ? (
-            <section aria-labelledby="cancel" className="flex flex-col gap-3 rounded-xl border border-line p-5">
+            <section
+              aria-labelledby="cancel"
+              className="flex flex-col gap-3 rounded-xl border border-line p-5"
+            >
               <h2 id="cancel" className="m-0 type-h3">
                 Cancel
               </h2>

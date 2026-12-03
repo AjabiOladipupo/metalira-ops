@@ -33,6 +33,26 @@ import {
   resumeRemindersSpec,
 } from "@/server/business/collections/reminders";
 import {
+  downloadCreditNotePdfSpec,
+  sendCreditNotePreview,
+  sendCreditNoteSpec,
+} from "@/server/business/collections/credit-note-documents";
+import {
+  CREDIT_READERS,
+  matchRefundPreview,
+  matchRefundSpec,
+  openWhtScanSpec,
+  postCreditNotePreview,
+  postCreditNoteSpec,
+  recordRefundPreview,
+  recordRefundSpec as recordCreditRefundSpec,
+  recordWhtCreditNotePreview,
+  recordWhtCreditNoteSpec,
+  voidWhtCreditNotePreview,
+  voidWhtCreditNoteSpec,
+} from "@/server/business/collections/credit-notes";
+import { loadCreditNotesSummary } from "@/server/business/collections/credit-notes-data";
+import {
   allocatePaymentSpec,
   applyCreditSpec,
   confirmPaymentSpec,
@@ -536,6 +556,9 @@ const PAYOUT_MATCH_NOTE =
 
 const PAYMENT_NOTE =
   "Confirming that a bank credit paid an invoice, changing or reversing an allocation, keeping money as credit and applying credit are the owner's or Finance's decisions on the screen; the server confirms only exact matches; Lira never confirms payments or moves balances (docs/PHASE_6.md decision 29).";
+
+const CREDIT_NOTE_NOTE =
+  "Crediting an invoice, refunding client credit and recording or voiding a client's WHT credit note change what a client owes or holds: the owner's or Finance's decision on the screen, with a reason; Lira never credits invoices or moves balances (docs/PHASE_6.md decision 29).";
 
 const REMITTANCE_NOTE =
   "Recording a statutory remittance is a person's step with the bank's receipt in hand; Lira never records payments or moves money (docs/LIRA.md).";
@@ -1728,6 +1751,128 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewApplyCreditCapability,
     agent: false,
     agentNote: PAYMENT_NOTE,
+  },
+
+  // -------------------------------------------------------------------------
+  // Credit notes, client credit refunds and WHT credit notes (collections/credit-note-actions.ts,
+  // slice 6.7)
+  // -------------------------------------------------------------------------
+  {
+    name: "credit_notes.summary",
+    description:
+      "Counts and totals of credit notes this month, client credit held and WHT credit notes still awaited.",
+    kind: "read",
+    audience: "manager",
+    roles: CREDIT_READERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }) =>
+      loadCreditNotesSummary(supabase, organisationId, lagosToday()),
+    agent: true,
+  },
+  {
+    name: "credit_notes.post",
+    description:
+      "Credits a posted invoice's lines in full or in part with a reason, optionally freeing their Work Units to bill again.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(postCreditNoteSpec),
+    changes: "many",
+    action: at("business/collections/credit-note-actions", "postCreditNoteAction"),
+    preview: postCreditNotePreview,
+    agent: false,
+    agentNote: CREDIT_NOTE_NOTE,
+  },
+  {
+    name: "credit_notes.send",
+    description:
+      "Emails a credit note with its PDF to the client's billing contacts, copying the invoice email.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(sendCreditNoteSpec),
+    changes: "one",
+    action: at("business/collections/credit-note-actions", "sendCreditNoteAction"),
+    preview: sendCreditNotePreview,
+    agent: false,
+    agentNote:
+      "Email to a client is a person's decision, on the screen (LIRA.md: never sends to clients).",
+  },
+  {
+    name: "credit_notes.pdf",
+    description:
+      "Opens a credit note's PDF through a 60-second link (owner, Finance) and records it.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(downloadCreditNotePdfSpec),
+    changes: "none",
+    action: at("business/collections/credit-note-actions", "downloadCreditNotePdfAction"),
+    agent: false,
+    agentNote: "A client document is downloaded by a person on the screen.",
+  },
+  {
+    name: "client_credit.refund",
+    description:
+      "Records the company's own transfer of a client's credit back to it, with the day and the bank's reference.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(recordCreditRefundSpec),
+    changes: "many",
+    action: at("business/collections/credit-note-actions", "recordRefundAction"),
+    preview: recordRefundPreview,
+    agent: false,
+    agentNote: CREDIT_NOTE_NOTE,
+  },
+  {
+    name: "client_credit.match_refund",
+    description:
+      "Matches a recorded refund of client credit to the bank statement debit that paid it.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(matchRefundSpec),
+    changes: "many",
+    action: at("business/collections/credit-note-actions", "matchRefundAction"),
+    preview: matchRefundPreview,
+    agent: false,
+    agentNote: CREDIT_NOTE_NOTE,
+  },
+  {
+    name: "wht_credit_notes.record",
+    description:
+      "Records a client's WHT credit note for payments with WHT deducted, with an optional scan of it.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(recordWhtCreditNoteSpec()),
+    changes: "many",
+    action: at("business/collections/credit-note-actions", "recordWhtCreditNoteAction"),
+    preview: recordWhtCreditNotePreview,
+    agent: false,
+    agentNote: CREDIT_NOTE_NOTE,
+  },
+  {
+    name: "wht_credit_notes.void",
+    description:
+      "Voids a WHT credit note recorded by mistake, with a reason: its payments are awaited again.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(voidWhtCreditNoteSpec),
+    changes: "many",
+    action: at("business/collections/credit-note-actions", "voidWhtCreditNoteAction"),
+    preview: voidWhtCreditNotePreview,
+    agent: false,
+    agentNote: CREDIT_NOTE_NOTE,
+  },
+  {
+    name: "wht_credit_notes.scan",
+    description:
+      "Opens the scan of a client's WHT credit note through a 60-second link (owner, Finance).",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(openWhtScanSpec),
+    changes: "none",
+    action: at("business/collections/credit-note-actions", "openWhtScanAction"),
+    agent: false,
+    agentNote: "A client's tax document is opened by a person on the screen.",
   },
 
   // -------------------------------------------------------------------------

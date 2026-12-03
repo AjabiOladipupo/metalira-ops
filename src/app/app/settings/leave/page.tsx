@@ -12,7 +12,11 @@ import {
   scheduledVersions,
 } from "@/lib/leave/entitlements";
 import { ADVISER_LINE, PRESETS, type Preset } from "@/lib/leave/presets";
-import { currentVersion, loadLeaveSetup, type LeaveTypeRow } from "@/server/people/leave-setup-data";
+import {
+  currentVersion,
+  loadLeaveSetup,
+  type LeaveTypeRow,
+} from "@/server/people/leave-setup-data";
 import { canEditLeaveSetup } from "@/server/people/leave-setup";
 import { peoplePageContext } from "@/server/people/page-context";
 
@@ -65,7 +69,8 @@ function PresetCard({ preset, canEdit }: { preset: Preset; canEdit: boolean }) {
 
 function rules(type: LeaveTypeRow): string {
   const parts: string[] = [type.counting === "working_days" ? "Working days" : "Calendar days"];
-  if (type.minServiceMonths > 0) parts.push(`after ${formatMonths(type.minServiceMonths)}' service`);
+  if (type.minServiceMonths > 0)
+    parts.push(`after ${formatMonths(type.minServiceMonths)}' service`);
   if (type.needsCertificate) parts.push("certificate needed");
   return parts.join(" · ");
 }
