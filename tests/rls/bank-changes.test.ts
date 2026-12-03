@@ -42,6 +42,18 @@ let hrWorkerRecordId: string;
 
 const enc = () => `\\x${randomBytes(48).toString("hex")}`;
 
+/**
+ * The account ending the audit test raises, and how it would show if leaked. The ending is the
+ * only part of the number the database holds in clear (four digits, by its check), so the test
+ * can't use a longer number. A bare substring check of four digits was flaky: they turned up by
+ * chance inside random ids and timestamps. The pattern matches the four digits standing alone,
+ * not next to another hex digit or a hyphen, which is how a leak would print them (a JSON value,
+ * "••••6170", "ending 6170") and never how they sit inside a uuid (its 4-character groups are
+ * between hyphens) or a timestamp (whose only standalone 4-digit run is the year).
+ */
+const LEAK_LAST4 = "6170";
+const LEAK_PATTERN = new RegExp(`(?<![0-9a-fA-F-])${LEAK_LAST4}(?![0-9a-fA-F-])`);
+
 async function addMember(user: TestUser, role: Role, workerId: string | null = null) {
   const { error } = await admin
     .from("memberships")
@@ -545,7 +557,7 @@ describe("the 72-hour hold", () => {
 
   it("audits the request, the decision and the change, never the account number", async () => {
     const workerId = await addWorker();
-    const change = await mustRequest(workerId, people.hr.client, "9031");
+    const change = await mustRequest(workerId, people.hr.client, LEAK_LAST4);
     expect((await decide(change.id, "approved", people.finance.client)).error).toBeNull();
     await endHold(change.id);
     expect((await applyDue()).data).toBe(1);
@@ -577,7 +589,11 @@ describe("the 72-hour hold", () => {
       .map((row) => row.after);
     expect(personal).toContainEqual({ changes: [{ field: "bank_account", change: "changed" }] });
     const text = JSON.stringify(audit);
-    expect(text).not.toContain("9031");
+    expect(text).not.toMatch(LEAK_PATTERN);
+    // The pattern finds the ending however a leak would print it.
+    for (const leak of [`"${LEAK_LAST4}"`, `••••${LEAK_LAST4}`, `ending ${LEAK_LAST4}.`]) {
+      expect(leak).toMatch(LEAK_PATTERN);
+    }
     expect(text).not.toContain(change.bank_account_enc.slice(2));
   });
 });

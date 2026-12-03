@@ -82,9 +82,6 @@ Plan in `docs/FREELANCER_PACK.md`. Owner answers (2 Dec 2026):
 - FP.2 review lows accepted as they are (owner, 3 Dec 2026): L2 (invoice lines filter the placeholder by
   name, so a pre-existing real site named exactly "No fixed site" would lose its name there) and L5 (a
   Finance user recording a job can create and link the hidden placeholder; it is audited).
-- Later, not now (owner, 3 Dec 2026): in `tests/rls/bank-changes.test.ts`, make "never the account number"
-  check a longer, rarer account-number fragment; "9031" can turn up by chance in random IDs and timestamps
-  and made CI flaky once.
 
 ## Simulation pilot
 
@@ -94,13 +91,15 @@ supervisors through crew clock-in. Two client sites share the name "Apapa Wareho
 
 ## Where work stands (3 Dec 2026)
 
-Phase 6 (invoicing and collections): every build slice is merged; only 6.10 is left. All agents were
+Phase 6 (invoicing and collections): every build slice and the 6.10 sign-off (PR #121) are merged; the 6.10b follow-ups
+PR is open. All agents were
 paused by the owner on 3 Dec and resumed later that day. Each branch is pushed: check out the branch,
 merge `origin/main`, then carry on from the notes below.
 
 | Slice | Branch | Done | What's left |
 |---|---|---|---|
-| 6.10 Fix-ups and Phase 6 sign-off | `slice/6-10-signoff` | resumed 3 Dec | Fix-ups in migration `20261203100000_phase_6_fixups.sql` and the PR; sign-off section in `docs/PHASE_6.md`. **Owner decision (3 Dec 2026):** the client statement-of-account PDF and the VAT report are NOT in Phase 6; they are carried forward. |
+| 6.10 Fix-ups and Phase 6 sign-off | `slice/6-10-signoff` | merged | Merged (PR #121). **Owner decision (3 Dec 2026):** the client statement-of-account PDF and the VAT report are NOT in Phase 6; they are carried forward. |
+| 6.10b Follow-ups (the 6.10 review lows, owner-approved) | `slice/6-10b-followups` | PR open | Migration `20261203140000_phase_6_followups.sql`: `record_punch` bounded day rule, `post_invoice` `p_terms_days` (public wrapper only, so FP.3's `private.post_invoice` merges cleanly), cross-site check on the cancelled-receipt GET, MLRT7 and day-total tests, the bank-changes flaky test, and the one-off WHT credit-note query in `docs/PHASE_6.md` for the owner to run in production. |
 | FP.1 + FP.2: 5% WHT, jobs without a site | `slice/fp-1-2-no-site` | merged | Merged (PR #116). |
 | FP.3: solo bank-account change | `slice/fp-3-solo-bank` | ~55% | Add the missing `confirmSoloCompanyBankSpec` import in the capability registry; fix security H1 (require a password sign-in under 5 minutes via JWT `amr`, block after a recent recovery), H2 (close the path 30 days after an owner/finance user is removed or demoted; tell them), H3 (scrub `/bank-change/cancel/…` in Sentry); Mediums (token tied to its hold, rate-limit re-auth, deleted sessions lose access at once, `clock_timestamp()` + account lock in `post_invoice`, tests). Ask the owner about the 24-hour reminder email (recommended yes) and the rule 10 wording. Re-run both reviewers. |
 | L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | merged | Merged (PR #118). |
