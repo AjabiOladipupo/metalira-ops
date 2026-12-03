@@ -1125,14 +1125,14 @@ isOneToOne: false
                   ]
                 },"lira_usage": {
                   Row: {
-                    "created_at": string,"finish_hash": string | null,"finished_at": string | null,"id": string,"input_tokens": number,"model": string | null,"organisation_id": string,"output_tokens": number,"status": string,"tool_calls": number,"user_id": string
+                    "audience": string,"created_at": string,"finish_hash": string | null,"finished_at": string | null,"id": string,"input_tokens": number,"model": string | null,"organisation_id": string,"output_tokens": number,"status": string,"tool_calls": number,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"finish_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id": string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id": string
+                    "audience"?: string,"created_at"?: string,"finish_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id": string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"finish_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id"?: string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id"?: string
+                    "audience"?: string,"created_at"?: string,"finish_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number,"model"?: string | null,"organisation_id"?: string,"output_tokens"?: number,"status"?: string,"tool_calls"?: number,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -2261,14 +2261,14 @@ isOneToOne: false
                   ]
                 },"posts": {
                   Row: {
-                    "band": string,"closed_on": string | null,"closed_reason": string | null,"contract_id": string,"created_at": string,"created_by": string | null,"headcount_requirement_id": string | null,"id": string,"kind": string | null,"name": string,"opened_on": string,"organisation_id": string,"role": string,"site_id": string,"status": string,"unit": string,"updated_at": string
+                    "band": string,"closed_on": string | null,"closed_reason": string | null,"contract_id": string | null,"created_at": string,"created_by": string | null,"headcount_requirement_id": string | null,"id": string,"kind": string | null,"name": string,"opened_on": string,"organisation_id": string,"role": string,"site_id": string,"status": string,"unit": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "band"?: string,"closed_on"?: string | null,"closed_reason"?: string | null,"contract_id": string,"created_at"?: string,"created_by"?: string | null,"headcount_requirement_id"?: string | null,"id"?: string,"kind"?: never,"name": string,"opened_on": string,"organisation_id": string,"role": string,"site_id": string,"status"?: string,"unit": string,"updated_at"?: string
+                    "band"?: string,"closed_on"?: string | null,"closed_reason"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"headcount_requirement_id"?: string | null,"id"?: string,"kind"?: never,"name": string,"opened_on": string,"organisation_id": string,"role": string,"site_id": string,"status"?: string,"unit": string,"updated_at"?: string
                   }
                   Update: {
-                    "band"?: string,"closed_on"?: string | null,"closed_reason"?: string | null,"contract_id"?: string,"created_at"?: string,"created_by"?: string | null,"headcount_requirement_id"?: string | null,"id"?: string,"kind"?: never,"name"?: string,"opened_on"?: string,"organisation_id"?: string,"role"?: string,"site_id"?: string,"status"?: string,"unit"?: string,"updated_at"?: string
+                    "band"?: string,"closed_on"?: string | null,"closed_reason"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"headcount_requirement_id"?: string | null,"id"?: string,"kind"?: never,"name"?: string,"opened_on"?: string,"organisation_id"?: string,"role"?: string,"site_id"?: string,"status"?: string,"unit"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -2691,14 +2691,14 @@ isOneToOne: false
                   ]
                 },"roster_requirements": {
                   Row: {
-                    "contract_id": string,"created_at": string,"created_by": string | null,"days_of_week": (number)[],"duration_minutes": number | null,"effective_from": string,"effective_to": string | null,"end_time": string,"id": string,"organisation_id": string,"post_id": string,"required_count": number,"site_id": string,"start_time": string,"updated_at": string
+                    "contract_id": string | null,"created_at": string,"created_by": string | null,"days_of_week": (number)[],"duration_minutes": number | null,"effective_from": string,"effective_to": string | null,"end_time": string,"id": string,"organisation_id": string,"post_id": string,"required_count": number,"site_id": string,"start_time": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "contract_id": string,"created_at"?: string,"created_by"?: string | null,"days_of_week": (number)[],"duration_minutes"?: never,"effective_from": string,"effective_to"?: string | null,"end_time": string,"id"?: string,"organisation_id": string,"post_id": string,"required_count": number,"site_id": string,"start_time": string,"updated_at"?: string
+                    "contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"days_of_week": (number)[],"duration_minutes"?: never,"effective_from": string,"effective_to"?: string | null,"end_time": string,"id"?: string,"organisation_id": string,"post_id": string,"required_count": number,"site_id": string,"start_time": string,"updated_at"?: string
                   }
                   Update: {
-                    "contract_id"?: string,"created_at"?: string,"created_by"?: string | null,"days_of_week"?: (number)[],"duration_minutes"?: never,"effective_from"?: string,"effective_to"?: string | null,"end_time"?: string,"id"?: string,"organisation_id"?: string,"post_id"?: string,"required_count"?: number,"site_id"?: string,"start_time"?: string,"updated_at"?: string
+                    "contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"days_of_week"?: (number)[],"duration_minutes"?: never,"effective_from"?: string,"effective_to"?: string | null,"end_time"?: string,"id"?: string,"organisation_id"?: string,"post_id"?: string,"required_count"?: number,"site_id"?: string,"start_time"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -2713,6 +2713,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "posts"
       referencedColumns: ["organisation_id","id","contract_id","site_id"]
+    },{
+      foreignKeyName: "roster_requirements_post_site_fkey"
+      columns: ["organisation_id","post_id","site_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["organisation_id","id","site_id"]
     }
                   ]
                 },"shift_assignments": {
@@ -2749,14 +2755,14 @@ isOneToOne: false
                   ]
                 },"shifts": {
                   Row: {
-                    "contract_id": string,"created_at": string,"created_by": string | null,"ends_at": string,"id": string,"organisation_id": string,"post_id": string,"required_count": number,"requirement_id": string | null,"shift_date": string,"site_id": string,"starts_at": string,"status": string,"updated_at": string,"work_unit_id": string | null
+                    "contract_id": string | null,"created_at": string,"created_by": string | null,"ends_at": string,"id": string,"organisation_id": string,"post_id": string,"required_count": number,"requirement_id": string | null,"shift_date": string,"site_id": string,"starts_at": string,"status": string,"updated_at": string,"work_unit_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "contract_id": string,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"id"?: string,"organisation_id": string,"post_id": string,"required_count": number,"requirement_id"?: string | null,"shift_date": string,"site_id": string,"starts_at": string,"status"?: string,"updated_at"?: string,"work_unit_id"?: string | null
+                    "contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"id"?: string,"organisation_id": string,"post_id": string,"required_count": number,"requirement_id"?: string | null,"shift_date": string,"site_id": string,"starts_at": string,"status"?: string,"updated_at"?: string,"work_unit_id"?: string | null
                   }
                   Update: {
-                    "contract_id"?: string,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"id"?: string,"organisation_id"?: string,"post_id"?: string,"required_count"?: number,"requirement_id"?: string | null,"shift_date"?: string,"site_id"?: string,"starts_at"?: string,"status"?: string,"updated_at"?: string,"work_unit_id"?: string | null
+                    "contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"id"?: string,"organisation_id"?: string,"post_id"?: string,"required_count"?: number,"requirement_id"?: string | null,"shift_date"?: string,"site_id"?: string,"starts_at"?: string,"status"?: string,"updated_at"?: string,"work_unit_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -2771,6 +2777,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "posts"
       referencedColumns: ["organisation_id","id","contract_id","site_id"]
+    },{
+      foreignKeyName: "shifts_post_site_fkey"
+      columns: ["organisation_id","post_id","site_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["organisation_id","id","site_id"]
     },{
       foreignKeyName: "shifts_requirement_fkey"
       columns: ["organisation_id","requirement_id"]
@@ -3701,6 +3713,9 @@ isOneToOne: false
 "add_leave_entitlement_version":
 { Args: { "p_carry_over_cap_days"?: number,"p_days_per_year": number,"p_dry_run"?: boolean,"p_from": string,"p_leave_type_id": string,"p_organisation_id": string,"p_pay_min_service_months"?: number,"p_pay_percent": number }; Returns: Json
                            },
+"add_office_post":
+{ Args: { "p_count": number,"p_days": (number)[],"p_end": string,"p_from": string,"p_name": string,"p_note"?: string,"p_organisation_id": string,"p_site_id": string,"p_start": string }; Returns: Json
+                           },
 "add_pay_rate":
 { Args: { "p_organisation_id": string,"p_rate": Json,"p_worker_id": string }; Returns: string
                            },
@@ -3822,6 +3837,9 @@ isOneToOne: false
 "cancel_leave_request":
 { Args: { "p_organisation_id": string,"p_reason"?: string,"p_request_id": string }; Returns: Json
                            },
+"cancel_office_requirement_change":
+{ Args: { "p_note"?: string,"p_organisation_id": string,"p_requirement_id": string }; Returns: Json
+                           },
 "cancel_pay_rate":
 { Args: { "p_organisation_id": string,"p_pay_rate_id": string }; Returns: undefined
                            },
@@ -3844,6 +3862,9 @@ isOneToOne: false
 { Args: { "p_membership_id": string,"p_organisation_id": string,"p_role": Database["public"]['Enums']["membership_role"] }; Returns: {
               "member_email": string,"member_name": string,"member_user_id": string,"new_role": Database["public"]['Enums']["membership_role"],"old_role": Database["public"]['Enums']["membership_role"]
             }[]
+                           },
+"change_office_post_requirement":
+{ Args: { "p_count": number,"p_days": (number)[],"p_end": string,"p_from": string,"p_note"?: string,"p_organisation_id": string,"p_post_id": string,"p_start": string }; Returns: Json
                            },
 "change_post_requirement":
 { Args: { "p_count": number,"p_days": (number)[],"p_end": string,"p_from": string,"p_note"?: string,"p_organisation_id": string,"p_post_id": string,"p_start": string }; Returns: Json
@@ -3881,6 +3902,9 @@ isOneToOne: false
 { Args: { "p_client_id"?: string,"p_organisation_id": string }; Returns: {
               "billing_address": string,"billing_terms_days": number,"client_id": string,"deducts_wht": string,"legal_name": string,"notes": string,"rc_number": string,"state": string,"tin": string,"withholds_vat": boolean
             }[]
+                           },
+"close_office_post":
+{ Args: { "p_last_day": string,"p_organisation_id": string,"p_post_id": string,"p_reason": string }; Returns: Json
                            },
 "close_post":
 { Args: { "p_last_day": string,"p_organisation_id": string,"p_post_id": string,"p_reason": string }; Returns: Json
@@ -3971,6 +3995,11 @@ isOneToOne: false
               "invite_expires_at": string,"invite_id": string,"invite_worker_id": string,"token": string
             }[]
                            },
+"crew_day_clients":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "client_name": string,"line_id": string,"posted": boolean
+            }[]
+                           },
 "crew_leave_requests":
 { Args: { "p_organisation_id": string }; Returns: {
               "balance": number,"counting": string,"created_at": string,"days": number,"end_date": string,"id": string,"leave_type_name": string,"needs_certificate": boolean,"open_shifts": Json,"other_pending": number,"reason": string,"staff_id": string,"start_date": string,"worker_id": string,"worker_name": string
@@ -3988,6 +4017,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "dispute_reason": string,"early_minutes": number,"ends_at": string,"exceptions": (string)[],"late_minutes": number,"line_id": string,"needs_review": boolean,"ot_minutes": number,"post_name": string,"running": boolean,"scheduled_minutes": number,"site_name": string,"staff_id": string,"starts_at": string,"status": string,"work_date": string,"worked_minutes": number,"worker_id": string,"worker_name": string
             }[]
+                           },
+"crew_today":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "decide_leave_hr":
 { Args: { "p_certificate_seen"?: boolean,"p_decision": string,"p_dry_run"?: boolean,"p_note"?: string,"p_organisation_id": string,"p_request_id": string }; Returns: Json
@@ -4091,6 +4123,9 @@ isOneToOne: false
 "lira_begin_question":
 { Args: { "p_finish_hash": string,"p_model": string,"p_organisation_id": string }; Returns: string
                            },
+"lira_begin_supervisor_question":
+{ Args: { "p_finish_hash": string,"p_model": string,"p_organisation_id": string }; Returns: string
+                           },
 "lira_card_finish":
 { Args: { "p_card_id": string,"p_outcome": string }; Returns: undefined
                            },
@@ -4111,6 +4146,12 @@ isOneToOne: false
                            },
 "lira_run_sign_in_counts":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: Json
+                           },
+"lira_supervisor_card_issue":
+{ Args: { "p_capability": string,"p_input": Json,"p_input_sha256": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: string
+                           },
+"lira_supervisor_card_take":
+{ Args: { "p_arm_sha256": string,"p_card_id": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: Json
                            },
 "lira_timesheet_posted_days":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: string[]
@@ -4345,6 +4386,9 @@ isOneToOne: false
 "record_crew_punch":
 { Args: { "p_accuracy_m": number,"p_client_batch_id": string,"p_client_event_ids": (string)[],"p_device_time": string,"p_elapsed_ms": number,"p_expected_actor_id": string,"p_expected_organisation_id": string,"p_has_photo": boolean,"p_kind": string,"p_latitude": number,"p_longitude": number,"p_sent_device_time": string,"p_site_id": string,"p_worker_ids": (string)[] }; Returns: Json
                            },
+"record_crew_punch_on_site":
+{ Args: { "p_accuracy_m": number,"p_client_batch_id": string,"p_client_event_ids": (string)[],"p_device_time": string,"p_latitude": number,"p_longitude": number,"p_organisation_id": string,"p_site_id": string,"p_worker_ids": (string)[] }; Returns: Json
+                           },
 "record_invoice_document":
 { Args: { "p_actor": string,"p_invoice_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
                            },
@@ -4491,13 +4535,18 @@ isOneToOne: false
             }[]
                            },
 "roster_leave":
-{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
+{ Args: { "p_from": string,"p_organisation_id": string,"p_site_id"?: string,"p_to": string }; Returns: {
               "end_date": string,"start_date": string,"status": string,"worker_id": string
             }[]
                            },
 "roster_leave_removals":
 { Args: { "p_from": string,"p_organisation_id": string,"p_site_id": string,"p_to": string }; Returns: {
               "assignment_id": string,"post_id": string,"shift_date": string,"worker_id": string
+            }[]
+                           },
+"roster_manageable_sites":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "archived": boolean,"client_name": string,"kind": string,"scope": string,"site_id": string,"site_name": string
             }[]
                            },
 "roster_notice_targets":

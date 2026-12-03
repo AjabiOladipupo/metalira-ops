@@ -40,7 +40,7 @@ const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satu
 
 type Errors = Partial<Record<string, string>> | undefined;
 
-function RequirementFields({
+export function RequirementFields({
   value,
   onChange,
   errors,

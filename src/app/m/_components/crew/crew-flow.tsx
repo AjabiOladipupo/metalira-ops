@@ -149,10 +149,13 @@ export function CrewFlow({
   back,
   locationConsent,
   sites,
+  headerAction,
 }: {
   back: BackTarget;
   locationConsent: boolean;
   sites: CrewSite[];
+  /** The supervisor's Ask Lira button (slice L2.21), when shown. */
+  headerAction?: React.ReactNode;
 }) {
   const router = useRouter();
   const queue = useActiveQueue();
@@ -295,6 +298,7 @@ export function CrewFlow({
             </h1>
             <span className="truncate text-[13px] text-fg-muted">{subtitle}</span>
           </div>
+          {headerAction}
           <span className="-mr-2 flex shrink-0 items-center">
             <ThemeButton />
           </span>

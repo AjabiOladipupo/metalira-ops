@@ -11,14 +11,15 @@ import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 /**
  * Roster writes (slice 3.2), as `mutate()` specs. Each is one SQL function run with the signed-in
  * user's own client: `assign_worker_to_shift`, `remove_assignment` and `copy_last_week` check the
- * caller's role in the database (owner, admin, ops_manager, trusted sessions only), and the
+ * caller's role in the database (owner, admin, ops_manager everywhere; HR and line managers at
+ * offices since slice HO.2; trusted sessions only), and the
  * guard on `shift_assignments` refuses, for every path, an ended worker, a worker on approved
  * leave (slice 4.5), a closed post, an archived site, a day that has passed, a full shift and an
  * overlapping shift. Shifts and
  * assignments have no write grants; the audit triggers record every row change.
  */
 
-/** Who builds rosters (NAV "Roster"). */
+/** Who builds every site's roster (clients' sites and offices). */
 export const ROSTER_EDITORS: readonly ManagerRole[] = [
   "owner",
   "super_admin",
@@ -29,6 +30,22 @@ export const ROSTER_EDITORS: readonly ManagerRole[] = [
 export function canEditRoster(role: ManagerRole): boolean {
   return ROSTER_EDITORS.includes(role);
 }
+
+/**
+ * Who may try the roster at a site (slice HO.2, owner decisions 3 Dec 2026), as NAV "Roster":
+ * ROSTER_EDITORS everywhere; HR at every office; a line manager for their own team at their
+ * team's offices. The database narrows it per site (private.roster_site_scope): HR has no client
+ * roster, and a line manager's publish with people outside their team is refused (MLRPT) and a
+ * copy skips them (MLRSM). A finance user who line-manages rosters their team at offices like
+ * any line manager (owner, 3 Dec 2026); finance with no team has no site to roster. They also
+ * keep assigning their reportees from My team (src/server/people/team-roster.ts).
+ */
+export const ROSTER_SITE_ROLES: readonly ManagerRole[] = [
+  ...ROSTER_EDITORS,
+  "hr",
+  "line_manager",
+  "finance",
+];
 
 const NO_URL = /:\/\/|www\./i;
 
@@ -57,10 +74,24 @@ export const copyLastWeekSchema = z.object({
     .refine((v) => isoWeekday(v) === 1, "A roster week starts on a Monday"),
 });
 
+/** The database's own 42501 lines that say whose roster a site is (slice HO.2). */
+const SCOPE_REFUSALS = new Set([
+  "You can change only your team's office rosters. Ask HR.",
+  "HR changes office rosters only. Ask ops about a client's site.",
+  "Copying and publishing a client's roster is for ops. Ask your operations manager.",
+  "You can assign only people who report to you, at your team's sites.",
+  "You can't change your own shifts. Ask your operations manager.",
+]);
+
 /** Database refusals in plain English. */
 export function fromRosterDbError(error: PostgrestError): never {
   if (error.code === "42501") {
-    throw new MutationError("forbidden", "Your role can't change rosters.");
+    // Slice HO.2: the database says which roster is whose ("HR changes office rosters only. Ask
+    // ops about a client's site."); other refusals keep the general line.
+    throw new MutationError(
+      "forbidden",
+      SCOPE_REFUSALS.has(error.message) ? error.message : "Your role can't change rosters.",
+    );
   }
   if (error.code === "P0002") {
     throw new MutationError("invalid", `${error.message} Reload the page.`);
@@ -77,11 +108,18 @@ export function fromRosterDbError(error: PostgrestError): never {
   if (error.code === "23505") {
     throw new MutationError("invalid", "This employee is already on this shift.");
   }
+  // MLRPT (slice HO.2): a line manager's publish with people outside their team ("This week has
+  // people outside your team. Ask HR to publish it.").
   // MLRSL (slice 4.5): the worker is on approved leave that day ("On approved leave 4 to 6 Nov.").
   // MLHO6 (slice 6.11): the person is mapped to an office that day ("This person is mapped to
   // Head office. Map them to the client site first.").
   if (
     /^MLR[SP]\d$/.test(error.code) ||
+    error.code === "MLRPT" ||
+    // MLRSA and MLRSP (slice HO.2, security review L1): the day's timesheet is approved, or the
+    // day is in a submitted, approved or released payroll run.
+    error.code === "MLRSA" ||
+    error.code === "MLRSP" ||
     error.code === "MLRSL" ||
     error.code === "MLHO6" ||
     error.code === "22023"
@@ -104,7 +142,7 @@ export interface AssignResult {
 export const assignShiftSpec: MutationSpec<typeof assignShiftSchema, AssignResult> = {
   module: "shifts",
   schema: assignShiftSchema,
-  roles: ROSTER_EDITORS,
+  roles: ROSTER_SITE_ROLES,
   run: async ({ supabase, organisationId, data }) => {
     const { data: result, error } = await supabase.rpc("assign_worker_to_shift", {
       p_organisation_id: organisationId,
@@ -128,7 +166,7 @@ export const removeAssignmentSpec: MutationSpec<
 > = {
   module: "shifts",
   schema: removeAssignmentSchema,
-  roles: ROSTER_EDITORS,
+  roles: ROSTER_SITE_ROLES,
   run: async ({ supabase, organisationId, data }) => {
     const { error } = await supabase.rpc("remove_assignment", {
       p_organisation_id: organisationId,
@@ -158,6 +196,11 @@ export interface CopyWeekResult {
   /** Already on the roster this week (not copied twice). */
   already: number;
   skipped: CopySkip[];
+  /**
+   * Slice HO.2 (security review L2): a line manager's copy skips people outside their team
+   * (MLRSM) and says only how many shifts; never who.
+   */
+  outsideTeam: number;
   dryRun: boolean;
 }
 
@@ -169,6 +212,7 @@ export function toCopyWeekResult(value: unknown, weekStart: string): CopyWeekRes
     source: Number(r.source ?? 0),
     copied: Number(r.copied ?? 0),
     already: Number(r.already ?? 0),
+    outsideTeam: Number(r.outside_team ?? 0),
     dryRun: r.dry_run === true,
     skipped: skipped.map((item) => {
       const s = record(item);
@@ -188,7 +232,7 @@ export function toCopyWeekResult(value: unknown, weekStart: string): CopyWeekRes
 export const copyLastWeekSpec: MutationSpec<typeof copyLastWeekSchema, CopyWeekResult> = {
   module: "shifts",
   schema: copyLastWeekSchema,
-  roles: ROSTER_EDITORS,
+  roles: ROSTER_SITE_ROLES,
   run: async ({ supabase, organisationId, data }) => {
     const { data: result, error } = await supabase.rpc("copy_last_week", {
       p_organisation_id: organisationId,
@@ -219,7 +263,7 @@ export const publishRosterSpec: MutationSpec<
   PublishResult & { organisationId: string }
 > = {
   schema: publishRosterSchema,
-  roles: ROSTER_EDITORS,
+  roles: ROSTER_SITE_ROLES,
   module: "shifts",
   run: async ({ supabase, organisationId, data }) => {
     const { data: result, error } = await supabase.rpc("publish_roster", {
@@ -245,7 +289,7 @@ export const resendPublishNoticesSpec: MutationSpec<
   PublishResult & { organisationId: string }
 > = {
   schema: publishRosterSchema,
-  roles: ROSTER_EDITORS,
+  roles: ROSTER_SITE_ROLES,
   module: "shifts",
   run: async ({ supabase, organisationId, data }) => {
     const { data: result, error } = await supabase.rpc("roster_notice_targets", {

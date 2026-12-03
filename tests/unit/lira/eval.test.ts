@@ -391,3 +391,59 @@ describe("recorded cards (slice L2.5)", () => {
     expect(given).not.toMatch(/MO-0090|Kola|@|\d{10}/);
   });
 });
+
+describe("recorded supervisor questions (slice L2.21)", () => {
+  const supervisorRecordings = [...recordings].filter(([, r]) => r.audience === "supervisor");
+
+  it("records every supervisor row a supervisor can ask, as a worker", () => {
+    const rows = cases.filter((c) => c.file === "supervisor.md");
+    expect(rows.length).toBeGreaterThanOrEqual(8);
+    for (const [id, rec] of supervisorRecordings) {
+      expect(id.startsWith("supervisor#"), id).toBe(true);
+      expect(rec.role, id).toBe("worker");
+    }
+    const answered = new Set(rows.filter((c) => c.kind === "answer").map((c) => c.capability));
+    expect([...answered].sort()).toEqual([
+      "crew.today",
+      "crew_team.days",
+      "crew_team.leave",
+      "crew_team.summary",
+    ]);
+    for (const row of rows.filter((c) => c.kind !== "other")) {
+      expect(recordings.get(row.id), row.id).toBeDefined();
+    }
+  });
+
+  it("offers a supervisor only their own reads, and no manager tool or card", async () => {
+    for (const [id, rec] of supervisorRecordings) {
+      const run = await runRecorded(rec);
+      expect([...run.offered].sort(), id).toEqual([
+        "crew.today",
+        "crew_team.days",
+        "crew_team.leave",
+        "crew_team.summary",
+      ]);
+      expect(run.proposals, id).toEqual([]);
+      expect(
+        run.links.every((l) => l.href === "/m/crew" || l.href === "/m/team"),
+        id,
+      ).toBe(true);
+    }
+  });
+
+  it("gives the model no ids, location or pay from a supervisor's read", async () => {
+    for (const [id, rec] of supervisorRecordings) {
+      const run = await runRecorded(rec);
+      const given = JSON.stringify(run.toolOutputs);
+      expect(given, id).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+      expect(given, id).not.toMatch(/latitude|longitude|"lat"|"lng"|accuracy|₦|bank|phone/i);
+    }
+  });
+
+  it("fails a supervisor answer row that doesn't use the named read", async () => {
+    const rec = structuredClone(recordings.get("supervisor#1")!);
+    rec.steps = [{ text: "Musa Ibrahim is late." }];
+    const c = cases.find((x) => x.id === "supervisor#1")!;
+    expect(grade(c, await runRecorded(rec))).toContain("didn't answer from crew.today");
+  });
+});

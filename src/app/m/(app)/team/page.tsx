@@ -19,6 +19,7 @@ import {
   type CrewQueue,
 } from "@/server/workforce/crew-team";
 
+import { SupervisorLiraEntry } from "../../_components/lira/supervisor-lira-entry";
 import { WorkerTopBar } from "../../_components/worker-top-bar";
 import { CrewDayActions, CrewLeaveActions } from "./team-forms";
 
@@ -233,7 +234,8 @@ async function Back() {
       : { href: WORKER_HOME_PATH, label: workerMessages.back.home };
   return (
     <WorkerTopBar back={back}>
-      <h1 className="m-0 font-display text-xl font-bold">My team</h1>
+      <h1 className="m-0 flex-1 font-display text-xl font-bold">My team</h1>
+      <SupervisorLiraEntry variant="header" />
     </WorkerTopBar>
   );
 }

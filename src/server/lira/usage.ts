@@ -20,15 +20,21 @@ export async function beginQuestion(
   supabase: SupabaseClient<Database>,
   organisationId: string,
   model: string,
+  /** Slice L2.21: a supervisor's question has its own caps (10 an hour, 30 a day). */
+  audience: "manager" | "supervisor" = "manager",
 ): Promise<BeginResult> {
   // The finish token stays on this server; the row keeps only its hash, so nobody calling the
   // Data API directly can finish (and overwrite the counts of) a question the app asked.
   const finishToken = randomBytes(32).toString("base64url");
-  const { data, error } = await supabase.rpc("lira_begin_question", {
+  const args = {
     p_organisation_id: organisationId,
     p_model: model,
     p_finish_hash: createHash("sha256").update(finishToken, "utf8").digest("hex"),
-  });
+  };
+  const { data, error } =
+    audience === "supervisor"
+      ? await supabase.rpc("lira_begin_supervisor_question", args)
+      : await supabase.rpc("lira_begin_question", args);
   if (error) {
     if (error.code === "MLLI1") return { ok: false, code: "off" };
     if (error.code === "MLLI2" || error.code === "MLLI3" || error.code === "MLLI4") {

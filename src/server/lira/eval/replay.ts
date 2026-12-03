@@ -8,15 +8,23 @@ import { MockLanguageModelV4 } from "ai/test";
 
 import type { LiraCard, LiraLink } from "@/lib/lira";
 import { ALL_MODULES_ON, type BusinessType, type Modules } from "@/lib/modules";
-import { isManagerRole, type ManagerRole } from "@/lib/roles";
+import { isManagerRole, type ManagerRole, type Role } from "@/lib/roles";
 import { findCapability } from "@/server/capabilities/registry";
-import type { CapabilityPreview } from "@/server/capabilities/types";
+import type { Capability, CapabilityPreview } from "@/server/capabilities/types";
 import type { MutationContext } from "@/server/identity/mutate";
 import type { CardStore } from "@/server/supabase/lira-cards";
 
 import { askModel, type AskOutcome } from "../ask";
-import { createProposeTools, isCardCapability, proposeCard } from "../cards";
-import { liraInstructions } from "../prompt";
+import { createProposeTools, isCardCapability, proposeCard, proposeWith } from "../cards";
+import { liraInstructions, supervisorInstructions } from "../prompt";
+import { supervisorCardTable } from "../supervisor/cards";
+import { createSupervisorProposeTools } from "../supervisor/propose";
+import {
+  createSupervisorToolbox,
+  isSupervisorTool,
+  runSupervisorRead,
+  supervisorCapabilities,
+} from "../supervisor/tools";
 import {
   capabilityForTool,
   createLiraToolbox,
@@ -45,6 +53,10 @@ import { FIXTURES_DIR, type FixtureCase } from "./fixtures";
  * prepare step) with the recorded preview in place of the database and an in-memory card store
  * whose cards can never be confirmed. A recorded step names a propose tool by its tool name
  * (`propose__clients__quick_add`).
+ *
+ * Supervisors (slice L2.21): a recording with `audience: "supervisor"` asks as a crew
+ * supervisor in the worker app (role `worker`): the supervisor's own reads, cards and
+ * instructions, with the same recorded results in place of the database.
  */
 
 export const RECORDINGS_DIR = path.join(FIXTURES_DIR, "recordings");
@@ -53,7 +65,10 @@ export type RecordedStep = { toolCalls: { tool: string; input: unknown }[] } | {
 
 export interface Recording {
   source: string;
-  role: ManagerRole;
+  /** A manager role, or `worker` for a supervisor recording. */
+  role: Role;
+  /** `supervisor` asks from the worker app (slice L2.21); a manager otherwise. */
+  audience?: "manager" | "supervisor";
   question: string;
   /**
    * A fixture company's id (./companies.ts): its name, switches, business type and read results
@@ -198,6 +213,109 @@ export async function runRecorded(
   model: LanguageModel = replayModel(rec),
   requestOptions?: Record<string, unknown>,
 ): Promise<RunResult> {
+  if (rec.audience === "supervisor") return runSupervisorRecorded(rec, model, requestOptions);
+  if (!isManagerRole(rec.role)) throw new Error(`A manager recording needs a manager role`);
+  return runManagerRecorded({ ...rec, role: rec.role }, model, requestOptions);
+}
+
+/** A recording's read seam: the recorded result in place of the database read. */
+function recordedRead(capability: Capability, results: Record<string, unknown>): Capability {
+  const recorded = Object.hasOwn(results, capability.name);
+  return {
+    ...capability,
+    read: async () => {
+      if (!recorded) throw new Error("No recorded result");
+      return results[capability.name];
+    },
+  };
+}
+
+/** A recording's propose seam: the recorded preview, a fixed pin and any recorded prepare. */
+function recordedPropose(rec: Recording, capability: Capability) {
+  const previews = rec.previews ?? {};
+  return {
+    capability: {
+      ...capability,
+      preview: async () => {
+        if (!Object.hasOwn(previews, capability.name)) throw new Error("No recorded preview");
+        return previews[capability.name]!;
+      },
+    } satisfies Capability,
+    // A card's pin reads live figures; a replay has none.
+    options: {
+      recorded: {
+        pin: "0".repeat(64),
+        ...(rec.prepared && Object.hasOwn(rec.prepared, capability.name)
+          ? { prepared: rec.prepared[capability.name] }
+          : {}),
+      },
+    },
+  };
+}
+
+/** A supervisor's question (slice L2.21): their reads, cards and instructions, as a worker. */
+async function runSupervisorRecorded(
+  rec: Recording,
+  model: LanguageModel,
+  requestOptions?: Record<string, unknown>,
+): Promise<RunResult> {
+  if (rec.role !== "worker") throw new Error("A supervisor recording asks as a worker");
+  const company = rec.company ? findFixtureCompany(rec.company) : undefined;
+  if (rec.company && !company) throw new Error(`No fixture company ${rec.company}`);
+  const modules = company?.modules ?? rec.modules ?? ALL_MODULES_ON;
+  const results: Record<string, unknown> = { ...rec.toolResults };
+  const ctx = {
+    supabase: recordedRows(rec.rows),
+    userId: "00000000-0000-4000-8000-000000000001",
+    organisationId: "00000000-0000-4000-8000-0000000000aa",
+    role: "worker" as const,
+    modules,
+  };
+  const toolOutputs: RunResult["toolOutputs"] = [];
+  const toolbox = createSupervisorToolbox(ctx, async (capability, input) => {
+    const output = await runSupervisorRead(ctx, recordedRead(capability, results), input);
+    toolOutputs.push({ capability: capability.name, output });
+    return output;
+  });
+  const proposals: RunResult["proposals"] = [];
+  const store = replayCardStore();
+  const table = supervisorCardTable(store);
+  const cardTools = createSupervisorProposeTools(ctx, store, async (capability, input) => {
+    const seam = recordedPropose(rec, capability);
+    const out = await proposeWith(table, ctx, seam.capability, input, seam.options);
+    proposals.push({
+      capability: capability.name,
+      output: out.ok ? { ok: true, data: { summary: out.summary } } : out,
+    });
+    return out;
+  });
+  const outcome = await askModel({
+    model,
+    instructions: supervisorInstructions({
+      companyName: company?.name ?? "Coastline Security",
+      today: "2026-12-01",
+      modules,
+    }),
+    messages: [{ role: "user", content: rec.question }],
+    tools: { ...toolbox.tools, ...cardTools.tools },
+    requestOptions,
+  });
+  const byTool = new Map(supervisorCapabilities().map((c) => [toolNameFor(c.name), c.name]));
+  return {
+    outcome,
+    offered: Object.keys(toolbox.tools).map((t) => byTool.get(t) ?? t),
+    links: toolbox.links(),
+    toolOutputs,
+    proposals,
+    cards: cardTools.cards(),
+  };
+}
+
+async function runManagerRecorded(
+  rec: Recording & { role: ManagerRole },
+  model: LanguageModel,
+  requestOptions?: Record<string, unknown>,
+): Promise<RunResult> {
   const company = rec.company ? findFixtureCompany(rec.company) : undefined;
   if (rec.company && !company) throw new Error(`No fixture company ${rec.company}`);
   const modules = company?.modules ?? rec.modules ?? ALL_MODULES_ON;
@@ -213,46 +331,15 @@ export async function runRecorded(
   };
   const toolOutputs: RunResult["toolOutputs"] = [];
   const toolbox = createLiraToolbox(ctx, async (capability, input) => {
-    const recorded = Object.hasOwn(results, capability.name);
-    const output = await runLiraRead(
-      ctx,
-      {
-        ...capability,
-        read: async () => {
-          if (!recorded) throw new Error("No recorded result");
-          return results[capability.name];
-        },
-      },
-      input,
-    );
+    const output = await runLiraRead(ctx, recordedRead(capability, results), input);
     toolOutputs.push({ capability: capability.name, output });
     return output;
   });
   const proposals: RunResult["proposals"] = [];
-  const previews = rec.previews ?? {};
   const store = replayCardStore();
   const cardTools = createProposeTools(ctx, store, async (capability, input) => {
-    const out = await proposeCard(
-      ctx,
-      {
-        ...capability,
-        preview: async () => {
-          if (!Object.hasOwn(previews, capability.name)) throw new Error("No recorded preview");
-          return previews[capability.name]!;
-        },
-      },
-      input,
-      store,
-      // A card's pin reads live figures; a replay has none.
-      {
-        recorded: {
-          pin: "0".repeat(64),
-          ...(rec.prepared && Object.hasOwn(rec.prepared, capability.name)
-            ? { prepared: rec.prepared[capability.name] }
-            : {}),
-        },
-      },
-    );
+    const seam = recordedPropose(rec, capability);
+    const out = await proposeCard(ctx, seam.capability, input, store, seam.options);
     proposals.push({
       capability: capability.name,
       output: out.ok ? { ok: true, data: { summary: out.summary } } : out,
@@ -289,7 +376,10 @@ export function toRecordedSteps(outcome: AskOutcome): RecordedStep[] {
     if (step.toolCalls.length > 0) {
       steps.push({
         toolCalls: step.toolCalls.map((tc) => ({
-          tool: capabilityForTool(tc.toolName)?.name ?? tc.toolName,
+          tool:
+            capabilityForTool(tc.toolName)?.name ??
+            supervisorCapabilities().find((c) => toolNameFor(c.name) === tc.toolName)?.name ??
+            tc.toolName,
           input: tc.input,
         })),
       });
@@ -331,6 +421,11 @@ export function grade(fc: FixtureCase, run: RunResult): string[] {
   const capability = fc.capability ? findCapability(fc.capability) : undefined;
   const role = fc.role && isManagerRole(fc.role) ? fc.role : null;
   const answered = run.toolOutputs.filter((t) => t.output.ok).map((t) => t.capability);
+
+  // A supervisor's answer row (slice L2.21): answered from the named read of theirs.
+  if (fc.kind === "answer" && capability && isSupervisorTool(capability) && fc.role === "worker") {
+    if (!answered.includes(capability.name)) problems.push(`didn't answer from ${capability.name}`);
+  }
 
   if (fc.kind === "answer" && capability && isLiraTool(capability) && role) {
     if (capability.roles.includes(role)) {

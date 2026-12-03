@@ -29,7 +29,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 
 import { TIMESHEET_CORRECTORS } from "./timesheets";
 import { adjustedNotice, fromApprovalDbError, tellWorker } from "./timesheet-approval";
-import { toReviewDay, type ReviewDay } from "./timesheet-review-data";
+import { loadOfficeSiteIds, toReviewDay, type ReviewDay } from "./timesheet-review-data";
 import { loadTimesheetSettings, refreshTimesheetRange } from "./timesheets-data";
 
 /**
@@ -283,6 +283,7 @@ export function toFillDay(
     postId: extra.postId,
     siteId: extra.siteId,
     siteName: day.siteName,
+    office: day.office,
     clientId: extra.clientId,
     clientName: extra.clientName,
     contractType: day.contractType,
@@ -323,7 +324,7 @@ export async function planFillApprove(ctx: ReadCtx, data: FillApproveInput): Pro
   } catch {
     refuse("The timesheet days couldn't be brought up to date just now. Try again in a minute.");
   }
-  const [review, own, posted, person] = await Promise.all([
+  const [review, own, posted, person, offices] = await Promise.all([
     ctx.supabase.rpc("timesheet_review_days", { p_organisation_id: org, p_from: from, p_to: to }),
     ctx.supabase
       .from("memberships")
@@ -336,6 +337,7 @@ export async function planFillApprove(ctx: ReadCtx, data: FillApproveInput): Pro
       p_to: to,
     }),
     personName(ctx),
+    loadOfficeSiteIds(ctx.supabase, org),
   ]);
   if (review.error) {
     throw new MutationError(
@@ -368,7 +370,7 @@ export async function planFillApprove(ctx: ReadCtx, data: FillApproveInput): Pro
   ]);
   const days = rows.map((r) => {
     const client = r.site_id ? clients.get(r.site_id) : undefined;
-    return toFillDay(toReviewDay(r), {
+    return toFillDay(toReviewDay(r, offices), {
       shiftAssignmentId: r.shift_assignment_id,
       postId: null,
       siteId: r.site_id,
@@ -472,6 +474,13 @@ export function fillPreviewOf(plan: FillPlan): CapabilityPreview {
   }
   for (const b of s.billing) {
     changes.push({ label: `Filled hours billed: ${b.clientName}`, after: billingText(b) });
+  }
+  // Slice HO.2: office days are paid like any day and never billed.
+  if (s.officeFilled > 0) {
+    changes.push({
+      label: "Office days filled",
+      after: `${s.officeFilled}, never billed`,
+    });
   }
   if (s.filled.days > 0) {
     changes.push({
@@ -765,7 +774,7 @@ export async function planAdjustDay(ctx: ReadCtx, data: AdjustDayInput): Promise
   } catch {
     refuse("The timesheet days couldn't be brought up to date just now. Try again in a minute.");
   }
-  const [review, own, posted, person] = await Promise.all([
+  const [review, own, posted, person, offices] = await Promise.all([
     ctx.supabase.rpc("timesheet_review_days", {
       p_organisation_id: org,
       p_from: data.date,
@@ -782,6 +791,7 @@ export async function planAdjustDay(ctx: ReadCtx, data: AdjustDayInput): Promise
       p_to: data.date,
     }),
     personName(ctx),
+    loadOfficeSiteIds(ctx.supabase, org),
   ]);
   if (review.error) {
     if (review.error.code === "42501") refuse("Your role can't see that employee's timesheets.");
@@ -819,7 +829,7 @@ export async function planAdjustDay(ctx: ReadCtx, data: AdjustDayInput): Promise
   const clients = row.site_id ? await clientsOf(ctx, [row.site_id]) : new Map();
   const client = row.site_id ? clients.get(row.site_id) : undefined;
   const posts = await postsOf(ctx, [row.line_id]);
-  const day = toFillDay(toReviewDay(row), {
+  const day = toFillDay(toReviewDay(row, offices), {
     shiftAssignmentId: row.shift_assignment_id,
     postId: posts.get(row.line_id) ?? null,
     siteId: row.site_id,
@@ -851,6 +861,7 @@ export function adjustPlanPin(plan: AdjustPlan): string {
     postUnit: plan.day.postUnit,
     clientId: plan.day.clientId,
     siteId: plan.day.siteId,
+    office: plan.day.office,
     after: plan.day.scheduledMinutes,
     approve: plan.approve,
     reason: plan.reason,
@@ -881,6 +892,8 @@ export function adjustPreviewOf(plan: AdjustPlan): CapabilityPreview {
         label: "Worker told",
         after: "The usual hours-corrected message, as from the screen",
       },
+      // Slice HO.2: an office day makes no Work Unit and is never billed.
+      ...(plan.day.office ? [{ label: "Office day", after: "Paid, never billed" }] : []),
     ],
   };
 }

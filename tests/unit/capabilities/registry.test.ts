@@ -11,6 +11,7 @@ import { z } from "zod";
 import { MANAGER_ROLES } from "@/lib/roles";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
 import { LIRA_MONEY_CARDS, isCardCapability } from "@/server/lira/cards";
+import { LIRA_SUPERVISOR_CAPABILITIES } from "@/server/lira/supervisor/names";
 
 import { sourceFiles } from "../helpers/source-files";
 
@@ -107,7 +108,12 @@ describe("capability registry", () => {
 
   it("never lets the agent sign in, reveal personal data, approve as second person or pay", () => {
     for (const c of CAPABILITIES) {
-      if (c.audience !== "manager") expect(c.agent, c.name).toBe(false);
+      if (c.audience === "public") expect(c.agent, c.name).toBe(false);
+      // Slice L2.21: a worker-app capability is the agent's only when a crew supervisor's Lira
+      // names it (LIRA_SUPERVISOR_CAPABILITIES, pinned below).
+      if (c.audience === "worker") {
+        expect(c.agent, c.name).toBe(LIRA_SUPERVISOR_CAPABILITIES.has(c.name));
+      }
       if (/reveal|decide|^auth\.|^account\./.test(c.name)) expect(c.agent, c.name).toBe(false);
       // Money writes stay with people, except the three the owner named for Lira: committing a
       // people import (decision 1, slice L2.5), preparing a run and submitting it for approval
@@ -119,6 +125,15 @@ describe("capability registry", () => {
       "payroll.create_run",
       "payroll.submit_run",
     ]);
+    expect([...LIRA_SUPERVISOR_CAPABILITIES].sort()).toEqual([
+      "crew.today",
+      "crew_team.days",
+      "crew_team.leave",
+      "crew_team.summary",
+    ]);
+    for (const name of LIRA_SUPERVISOR_CAPABILITIES) {
+      expect(findCapability(name)?.audience, name).toBe("worker");
+    }
   });
 
   it("keeps approving, the bank file, release and mark-paid with people (rule 10, decision 6)", () => {

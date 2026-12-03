@@ -106,9 +106,8 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   - Worker Lira is English only, with the proposed caps.
   - The four product features come before the cards.
 - L2.4 (payroll checks: readiness, minimum wage, integrity, variance) merged 3 Dec 2026 (PR #124).
-  Three questions are on defaults pending the owner's answer (docs/LIRA.md "What L2.4 built"): keep the
-  minimum-wage check with its caveat, no audit row for these reads, small counts accepted for payroll
-  roles. Shared bank accounts are
+  Owner confirmed (3 Dec 2026): keep the minimum-wage check with its caveat, no audit row for these
+  reads, small counts accepted for payroll roles. Shared bank accounts are
   compared by decrypting in `src/server/` from rows read under the member's own RLS (no secret key, no new
   column). The minimum-wage check compares monthly workers' full monthly pay only (product reading 16 in
   `docs/RULES_NIGERIA.md`, pending the employment lawyer); daily and hourly workers are not compared.
@@ -179,6 +178,34 @@ Plan in `docs/FREELANCER_PACK.md`. Owner answers (2 Dec 2026):
   name, so a pre-existing real site named exactly "No fixed site" would lose its name there) and L5 (a
   Finance user recording a job can create and link the hidden placeholder; it is audited).
 
+## Office rosters (slice HO.2, owner decisions 3 Dec 2026)
+
+Details and "What HO.2 built" are in `docs/PHASE_6.md` "HO.2 Office rosters".
+- An office (`sites.kind = 'office'`) has non-billable posts with no contract. Office shifts feed clock-in,
+  timesheets and payroll and are never billed; Lira's roster cards work there too.
+- Owner and admin manage everything; HR manages every office roster; a line manager assigns, removes, copies
+  and publishes for their own team at offices; office post setup is owner, admin, ops_manager and HR, on
+  screen only (`agent: false`). A line manager's publish with people outside their team is refused (MLRPT).
+  Client sites are unchanged.
+- Field workers can go on office shifts ("not mapped here"); someone mapped to an office still can't take a
+  client's shift (MLHO6). The office payroll calendar stays on the usual days.
+- Office pay follows the usual days, not the roster (decision 7): shifts on office days never decide paid
+  working days or a joiner's or leaver's proration. A rostered office day pays exactly as the same
+  unrostered clock-in (cycle and arrears), and the sixth-shift off-day rule never applies on office days.
+  The payroll read leaves office days out of `last_rostered` and the arrears week counts, so a move from a
+  client's site to an office never changes the field days' pay. Roster-based office pay is a later slice.
+- No office rosters in the pilot company until after the 17 Dec 2026 run (owner approved "as suggested";
+  a note only, nothing blocks it).
+- Owner answers (3 Dec 2026): a finance user who line-manages rosters their own team at offices like any line
+  manager (Roster in the finance menu); office shifts are left out of the "roster pattern unknown" check.
+- Owner answers (3 Dec 2026, security questions 16 and 17): a line manager's roster counts (publication
+  status and the publish dry run: assigned, open, workers affected) cover their own team only; owner, admin,
+  ops_manager and HR keep office-wide counts. HR may take someone off a started office shift until the day
+  is approved or in a payroll run (kept as built).
+- HR never changes their own shifts; nobody removes a shift on an approved timesheet day or in a submitted,
+  approved or released payroll run (moving someone to an office keeps such client shifts too); a line
+  manager's copy counts people outside their team, never names them.
+
 ## Simulation pilot
 
 Closed simulated pilot company, 30 Nov–13 Dec 2026, payroll run prepared 14 Dec and paid 17 Dec.
@@ -206,8 +233,10 @@ merge `origin/main`, then carry on from the notes below.
 | L2.6: Lira worker invites, payroll prepare and submit (decisions 5, 6, 18) | `slice/lira-2-6-payroll` | merged | Merged (PR #127). |
 | L2.8: Lira discard-draft card, no-show nudge, payment reminder text (decisions 21, 34, 38) | `slice/lira-2-8` | merged | Merged (PR #131; migration `20261204150000`). Defaults pending the owner are in `docs/LIRA.md` "What L2.8 built". |
 | L2.R: readable answers and names in reads (owner decisions A–E, 3 Dec 2026) | `slice/lira-readable` | merged | Merged (PR #132). Safe Markdown in the panel and format guidance in the prompt; names (and pay for `canReadPay` roles) in the four payroll checks and the approvals list. No migration. |
-| L2.R follow-up: never signed in by name, names in the brief (owner, 3 Dec 2026) | `slice/lira-readable-2` | PR open | Migration `20261204190000_lira_never_signed_in.sql`; integrity checks name who never signed in; team, leave and timesheet summaries and the brief name people (capped, no pay). Left: CI green, owner merge. |
-| CR.1: role packs, no change in behaviour (docs/ROLES.md) | `slice/cr-1-packs` | PR open | Migrations `20261204180000_membership_kinds_enum.sql` (enum values only, own transaction) and `20261204180100_membership_packs.sql`: `memberships.packs` set by a trigger, empty `custom_roles`, `has_role` and `role_org_ids` on packs, every manager-kind read moved to packs (owner machinery stays strict). App: `src/lib/access.ts`, ESLint rule against kind comparisons, `super_admin` added to owner lists. Owner (3 Dec 2026): the secret key can't write an owner or super_admin membership; only an owner makes a super admin, through the app. Left: merge after supervisor Lira (20261204170000), then restate its final `lira_card_take` with packs. |
+| L2.R follow-up: never signed in by name, names in the brief (owner, 3 Dec 2026) | `slice/lira-readable-2` | merged | Merged (PR #137); migration `20261204190000` applied to production. Integrity checks name who never signed in; team, leave and timesheet summaries and the brief name people (capped, no pay). |
+| HO.2: office rosters for head office staff | `slice/ho-2-office-rosters` | merged (PR #135) | Migration `20261204160000_office_rosters.sql` (office posts with no contract, HR and line-manager roster scope, office clock-in matching, no Work Unit for office days; office pay follows usual days, never the roster), Settings > Offices > Posts, Roster for HR and line managers, Lira cards at offices. Money and security reviews and re-reviews addressed 3 Dec. Merges once CI is green; its migration is then applied to production (after 20261204190000, out of version order). |
+| L2.21: Lira for crew supervisors (S.1 access, reads and sheet; S.2 cards) | `slice/lira-sup-1` (S.1), `slice/lira-sup-2` (S.2) | S.1 PR open | S.1: supervisor audience for Lira usage and cards, 10 an hour and 30 a day inside the company's 300, reads `crew.today`, `crew_team.summary`, `crew_team.days`, `crew_team.leave` (own crew, names yes, location never), the worker-app Ask Lira sheet, migration `20261204170000` (with `record_crew_punch_on_site`: inside the geofence only, accuracy 100 m or better, no geofence refused). On by default (owner, 3 Dec 2026), with the server-only `LIRA_SUPERVISORS=0` as a kill switch; the company Lira switch is still required. S.2: clock-in, approve days, reject a day and leave step 1 cards. Left: CI green, then S.2. Owner question: the later ask to make the flag default on (kill switch `=0`) isn't applied yet (docs/LIRA.md "What L2.21 built").
+| CR.1: role packs, no change in behaviour (docs/ROLES.md) | `slice/cr-1-packs` | PR open | Migrations `20261204180000_membership_kinds_enum.sql` (enum values only, own transaction) and `20261204180100_membership_packs.sql`: `memberships.packs` set by a trigger, empty `custom_roles`, `has_role` and `role_org_ids` on packs, every manager-kind read moved to packs (owner machinery stays strict). App: `src/lib/access.ts`, ESLint rule against kind comparisons, `super_admin` added to owner lists. Owner (3 Dec 2026): the secret key can't write an owner or super_admin membership; only an owner makes a super admin, through the app. `main` with supervisor Lira S.1 merged in; its final `lira_card_take` restated with packs. Left: CI green, merge. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
 items from 6.7, and five deposit questions for FP.5.

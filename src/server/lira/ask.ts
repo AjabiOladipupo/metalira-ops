@@ -29,6 +29,9 @@ export interface AskInput {
   abortSignal?: AbortSignal;
   /** Host-specific request-body fields (./model.ts `hostRequestOptions`). */
   requestOptions?: Record<string, unknown>;
+  /** Smaller limits for a supervisor's question (slice L2.21): 4 steps, 500 tokens. */
+  maxSteps?: number;
+  maxOutputTokens?: number;
 }
 
 export interface AskOutcome {
@@ -48,14 +51,16 @@ export async function askModel({
   tools,
   abortSignal,
   requestOptions,
+  maxSteps = MAX_STEPS,
+  maxOutputTokens = MAX_OUTPUT_TOKENS,
 }: AskInput): Promise<AskOutcome> {
   const result = await generateText({
     model,
     instructions,
     messages: messages.map((m) => ({ role: m.role, content: m.content })),
     tools,
-    stopWhen: isStepCount(MAX_STEPS),
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
+    stopWhen: isStepCount(Math.min(maxSteps, MAX_STEPS)),
+    maxOutputTokens: Math.min(maxOutputTokens, MAX_OUTPUT_TOKENS),
     temperature: 0.2,
     // No AI SDK telemetry: it would hand the prompt and answer to tracing (Sentry). Never.
     telemetry: { isEnabled: false },

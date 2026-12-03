@@ -33,6 +33,9 @@ export const askLiraSchema = z.object({
   importBatchId: z.uuid().optional(),
 });
 
+/** A crew supervisor's question in the worker app (slice L2.21): no file to attach. */
+export const askSupervisorLiraSchema = askLiraSchema.omit({ importBatchId: true }).strict();
+
 /** A link under Lira's answer to the screen that shows the full answer. */
 export interface LiraLink {
   href: string;
@@ -64,6 +67,11 @@ export interface LiraCard {
    * person sends themselves. Pressing it is still the card's one Confirm.
    */
   confirmLabel?: "Copy";
+  /**
+   * What the phone adds at Confirm (slice L2.21): "location" means the panel takes the person's
+   * location then, and sends it with the token. Never at propose, never to the model.
+   */
+  needs?: "location";
 }
 
 /** Card tokens: the card's id and a random secret, `<uuid>.<43 base64url characters>`. */
@@ -117,6 +125,93 @@ export function liraButtonStatus({
 export function isSafeLiraHref(href: string): boolean {
   return /^\/app(\/[a-z0-9\-/]*)?(\?[a-zA-Z0-9=&_\-]*)?$/.test(href) && !href.includes("//");
 }
+
+/**
+ * Lira for supervisors in the worker app (slice L2.21, docs/LIRA.md "What L2.21 built"). The
+ * Ask Lira row shows only for a worker-supervisor with a crew, with Lira on for the company, the
+ * server-only deploy flag not set to LIRA_SUPERVISORS=0, and a model connected. `null` means no row.
+ */
+export function supervisorLiraStatus({
+  crewSize,
+  liraEnabled,
+  flagOn,
+  connected,
+}: {
+  crewSize: number;
+  liraEnabled: boolean;
+  flagOn: boolean;
+  connected: boolean;
+}): "ready" | null {
+  return crewSize > 0 && liraEnabled && flagOn && connected ? "ready" : null;
+}
+
+/** Only links to the worker app's own screens are ever shown to a supervisor. */
+export function isSafeWorkerLiraHref(href: string): boolean {
+  return /^\/m(\/[a-z-]+)*$/.test(href);
+}
+
+/** A location fix may be at most this old when Confirm sends it. */
+export const LIRA_FIX_MAX_AGE_MS = 120_000;
+/** The worst accuracy a crew clock-in from Lira accepts, in metres (owner decision 1). */
+export const LIRA_MAX_ACCURACY_M = 100;
+
+/** Epoch milliseconds between 2020 and 2100. */
+const epochMs = z
+  .number()
+  .int()
+  .min(Date.UTC(2020, 0, 1))
+  .max(Date.UTC(2100, 0, 1));
+
+/**
+ * The supervisor's location, taken by the panel at Confirm on a card that needs it (slice
+ * L2.21). Strict: nothing else rides along. The fix is at most 2 minutes old by the phone's own
+ * clock, and never older than the moment it was sent.
+ */
+export const liraLocationContextSchema = z
+  .object({
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+    accuracyM: z
+      .number()
+      .min(0)
+      .max(
+        LIRA_MAX_ACCURACY_M,
+        "Your location isn't accurate enough. Move into the open and try again.",
+      ),
+    fixAt: epochMs,
+    deviceTime: epochMs,
+  })
+  .strict()
+  .refine(
+    (v) => v.deviceTime - v.fixAt <= LIRA_FIX_MAX_AGE_MS && v.fixAt - v.deviceTime <= 5_000,
+    "That location is too old. Try again.",
+  );
+
+export type LiraLocationContext = z.infer<typeof liraLocationContextSchema>;
+
+/** How far the phone's clock may be from the server's at Confirm (security review L3). */
+export const LIRA_DEVICE_CLOCK_SKEW_MS = 5 * 60_000;
+
+/**
+ * Checked on the server at Confirm: a fix whose phone clock is more than 5 minutes from the
+ * server's is refused, so an old or replayed fix with a matching device time can't pass.
+ */
+export function liraDeviceTimeCurrent(
+  context: Pick<LiraLocationContext, "deviceTime">,
+  now: number,
+): boolean {
+  return Math.abs(context.deviceTime - now) <= LIRA_DEVICE_CLOCK_SKEW_MS;
+}
+
+export const LIRA_DEVICE_CLOCK_MESSAGE =
+  "Your phone's clock is more than 5 minutes out. Set it to automatic time and try again.";
+
+export const confirmSupervisorCardSchema = z
+  .object({
+    token: z.string().regex(LIRA_CARD_TOKEN, "That card can't be confirmed."),
+    context: liraLocationContextSchema.optional(),
+  })
+  .strict();
 
 export const LIRA_COPY = {
   off: "Lira is off for your company. The owner can turn it on in Settings > Company.",
