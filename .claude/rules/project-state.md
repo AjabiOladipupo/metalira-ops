@@ -198,6 +198,10 @@ Details and "What HO.2 built" are in `docs/PHASE_6.md` "HO.2 Office rosters".
   a note only, nothing blocks it).
 - Owner answers (3 Dec 2026): a finance user who line-manages rosters their own team at offices like any line
   manager (Roster in the finance menu); office shifts are left out of the "roster pattern unknown" check.
+- Owner answers (3 Dec 2026, security questions 16 and 17): a line manager's roster counts (publication
+  status and the publish dry run: assigned, open, workers affected) cover their own team only; owner, admin,
+  ops_manager and HR keep office-wide counts. HR may take someone off a started office shift until the day
+  is approved or in a payroll run (kept as built).
 - HR never changes their own shifts; nobody removes a shift on an approved timesheet day or in a submitted,
   approved or released payroll run (moving someone to an office keeps such client shifts too); a line
   manager's copy counts people outside their team, never names them.

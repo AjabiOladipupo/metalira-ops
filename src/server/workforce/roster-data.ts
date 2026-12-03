@@ -19,6 +19,7 @@ import {
   type Suggestion,
 } from "@/lib/roster-suggestions";
 import { loadRequiredShifts } from "@/server/business/activation-data";
+import { loadTeamMembers } from "@/server/people/team";
 import type { Database } from "@/types/db";
 
 import { fromRosterDbError, toCopyWeekResult, type CopyWeekResult } from "./roster";
@@ -322,7 +323,24 @@ export async function loadRosterWeek(
   ]);
   if (workers.error) throw new Error(`Could not read employees: ${workers.error.message}`);
   if (mappings.error) throw new Error(`Could not read mappings: ${mappings.error.message}`);
-  const workerById = new Map((workers.data ?? []).map((w) => [w.id, w] as const));
+  const workerById = new Map<
+    string,
+    { id: string; staff_id: string; first_name: string; last_name: string }
+  >((workers.data ?? []).map((w) => [w.id, w] as const));
+  // Slice HO.2: a line manager doesn't read public.workers (slice 4.0); the people on their
+  // team's shifts are their reportees, named through public.my_reportees.
+  if (nameIds.some((id) => !workerById.has(id))) {
+    for (const m of await loadTeamMembers(supabase, organisationId)) {
+      if (!workerById.has(m.id)) {
+        workerById.set(m.id, {
+          id: m.id,
+          staff_id: m.staffId,
+          first_name: m.firstName,
+          last_name: m.lastName,
+        });
+      }
+    }
+  }
 
   const requiredPosts = new Set(required.map((r) => r.postId));
   const missingPosts = [...new Set(shiftPosts.values())].filter((id) => !requiredPosts.has(id));
@@ -386,28 +404,49 @@ export interface RosterCandidates {
  * mappings, and every assignment they have from the day before the week to the day after (any
  * site), for overlaps and the week's hours, and the leave in the week (slice 4.5). Names and
  * staff IDs only.
+ *
+ * Slice HO.2: at a site the caller rosters for their team only (scope "team", a line manager at
+ * their team's office), the people are their reportees, read through public.my_reportees. A line
+ * manager doesn't read public.workers (slice 4.0), and a finance user who line-manages reads the
+ * whole company there but may only roster their own team.
  */
 export async function loadRosterCandidates(
   supabase: Client,
   organisationId: string,
   weekStart: string,
-  site?: Pick<RosterSite, "id" | "kind">,
+  site?: Pick<RosterSite, "id" | "kind"> & { scope?: RosterSite["scope"] },
 ): Promise<RosterCandidates> {
   const start = mondayOf(weekStart);
   const end = weekEnd(start);
+  const employedInWeek = (w: { start_date: string; end_date: string | null }) =>
+    w.start_date <= end && (w.end_date === null || w.end_date >= start);
   const [workers, mappings, rows, leave, offices] = await Promise.all([
-    allPages(
-      (from, to) =>
-        supabase
-          .from("workers")
-          .select("id, staff_id, first_name, last_name, start_date, end_date, status")
-          .eq("organisation_id", organisationId)
-          .lte("start_date", end)
-          .or(`end_date.is.null,end_date.gte.${start}`)
-          .order("id")
-          .range(from, to),
-      "employees",
-    ),
+    site?.scope === "team"
+      ? loadTeamMembers(supabase, organisationId).then((members) =>
+          members
+            .map((m) => ({
+              id: m.id,
+              staff_id: m.staffId,
+              first_name: m.firstName,
+              last_name: m.lastName,
+              start_date: m.startDate,
+              end_date: m.endDate,
+              status: m.status,
+            }))
+            .filter(employedInWeek),
+        )
+      : allPages(
+          (from, to) =>
+            supabase
+              .from("workers")
+              .select("id, staff_id, first_name, last_name, start_date, end_date, status")
+              .eq("organisation_id", organisationId)
+              .lte("start_date", end)
+              .or(`end_date.is.null,end_date.gte.${start}`)
+              .order("id")
+              .range(from, to),
+          "employees",
+        ),
     allPages(
       (from, to) =>
         supabase

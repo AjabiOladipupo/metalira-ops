@@ -1147,6 +1147,66 @@ describe("security review of HO.2", () => {
     expect((leave.data ?? []).map((r) => r.worker_id)).toEqual([reportee]);
   });
 
+  it("gives a line manager their own team's publication counts only (owner, L3)", async () => {
+    type Status = { assigned: number; open: number; workers_affected: number };
+    const post = await officePost(headOffice, `Count desk ${randomUUID().slice(0, 4)}`);
+    const reportee = await addEmployee(headOffice, true);
+    const outsider = await addEmployee(headOffice);
+    const week = addDays(WEEK_2, 21);
+    expect((await assign(hr.client, post, week, reportee)).error).toBeNull();
+    expect((await assign(hr.client, post, week, outsider)).error).toBeNull();
+    const published = await hr.client.rpc("publish_roster", {
+      p_organisation_id: owner.orgId,
+      p_site_id: headOffice,
+      p_week_start: week,
+      p_dry_run: false,
+    });
+    expect(published.error).toBeNull();
+    const status = async (as: Client) => {
+      const r = await as.rpc("roster_publication_status", {
+        p_organisation_id: owner.orgId,
+        p_site_id: headOffice,
+        p_week_start: week,
+      });
+      expect(r.error).toBeNull();
+      return r.data as unknown as Status;
+    };
+
+    // HR keeps the office-wide counts; the line manager's leave the outsider out: one place
+    // fewer assigned, and the outsider's place counted as open.
+    const byHr = await status(hr.client);
+    const byLm = await status(lm.client);
+    expect(byHr.assigned).toBe(2);
+    expect(byLm.assigned).toBe(1);
+    expect(byLm.open).toBe(byHr.open + 1);
+
+    // HR takes the outsider off: a change for HR, none for the line manager's team.
+    const { rows } = await db.query<{ id: string }>(
+      "select id::text from public.shift_assignments where worker_id = $1 and shift_date = $2 and status = 'assigned'",
+      [outsider, week],
+    );
+    const off = await hr.client.rpc("remove_assignment", {
+      p_organisation_id: owner.orgId,
+      p_assignment_id: rows[0]!.id,
+    });
+    expect(off.error).toBeNull();
+    expect((await status(hr.client)).workers_affected).toBe(1);
+    expect((await status(lm.client)).workers_affected).toBe(0);
+
+    // On a week with only their team on it, the line manager's dry run counts their team (a week
+    // with anyone else, now or in the version before, is refused: MLRPT).
+    const teamWeek = addDays(week, 7);
+    expect((await assign(lm.client, post, teamWeek, reportee)).error).toBeNull();
+    const dry = await lm.client.rpc("publish_roster", {
+      p_organisation_id: owner.orgId,
+      p_site_id: headOffice,
+      p_week_start: teamWeek,
+      p_dry_run: true,
+    });
+    expect(dry.error).toBeNull();
+    expect(dry.data).toMatchObject({ assigned: 1 });
+  });
+
   it("lets a finance user who line-manages roster their team at offices, like any line manager", async () => {
     const fin = await createTestUser("or-finance-lm");
     // A line manager isn't on the worker list, so the membership has no worker record.

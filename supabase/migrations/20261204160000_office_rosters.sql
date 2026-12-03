@@ -40,7 +40,8 @@
 --    shift_assignments_office_guard (MLHO6 at clients' shifts only), release_shifts_for_office
 --    (clients' shifts only), record_punch (an office clock-in meets its shift at that office,
 --    never a client's), copy_last_week, roster_publish_check, publish_roster,
---    roster_notice_targets, roster_assignment_details, roster_leave (an optional site),
+--    roster_notice_targets, roster_publication_status (a line manager's counts cover their team
+--    only), roster_assignment_details, roster_leave (an optional site),
 --    roster_leave_removals, roster_may_assign, roster_assert_may_assign, assign_worker_to_shift
 --    and remove_assignment.
 -- 4. Scope: private.roster_site_scope(org, site) ('all', 'office', 'team' or null),
@@ -1423,6 +1424,93 @@ begin
     'nothing_changed', v_prev.id is not null and jsonb_array_length(v_affected) = 0,
     'counts', v_counts,
     'affected', v_affected
+  );
+end;
+$$;
+
+-- private.roster_publication_status: its only definition (20261120180000_roster_publications.sql),
+-- unchanged except for a line manager at their team's office (team scope; owner, 3 Dec 2026,
+-- security review L3): their counts cover their own team only. `assigned` counts their team's
+-- places in the published week; `open` is the places their team hasn't filled (as if nobody else
+-- were on it); `workers_affected` and `changed` come from their team's changes only. Owner, admin,
+-- ops_manager and HR keep the office-wide counts. publish_roster needs nothing more: a team-scope
+-- publish or dry run with anyone outside the team is refused (MLRPT), so its counts are the team's.
+create or replace function private.roster_publication_status(
+  p_organisation_id uuid,
+  p_site_id uuid,
+  p_week_start date
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_prev public.roster_publications%rowtype;
+  v_changed jsonb;
+  v_workers integer;
+  v_team boolean;
+  v_published jsonb;
+  v_assigned integer;
+  v_open integer;
+begin
+  perform private.roster_publish_check(p_organisation_id, p_site_id, p_week_start);
+  v_team := private.roster_site_scope(p_organisation_id, p_site_id) = 'team';
+  select * into v_prev
+  from public.roster_publications p
+  where p.organisation_id = p_organisation_id and p.site_id = p_site_id
+    and p.week_start = p_week_start
+  order by p.version desc
+  limit 1;
+  if v_prev.id is null then
+    return jsonb_build_object('version', null, 'changed', '[]'::jsonb, 'workers_affected', 0);
+  end if;
+
+  with d as (
+    select * from private.roster_snapshot_diff(
+      v_prev.snapshot,
+      private.roster_week_snapshot(p_organisation_id, p_site_id, p_week_start)
+    ) x
+    where not v_team or (
+      x.worker_id in (select private.my_reportee_ids())
+      and x.worker_id not in (select private.my_worker_ids())
+    )
+  )
+  select
+    coalesce((
+      select jsonb_agg(distinct jsonb_build_object('post_id', d.post_id, 'shift_date', d.shift_date))
+      from d
+    ), '[]'::jsonb),
+    (select count(distinct d.worker_id)::integer from d)
+  into v_changed, v_workers;
+
+  v_assigned := v_prev.assigned_count;
+  v_open := v_prev.open_count;
+  if v_team then
+    select coalesce(jsonb_agg(e), '[]'::jsonb) into v_published
+    from jsonb_array_elements(v_prev.snapshot) e
+    where (e ->> 'w')::uuid in (select private.my_reportee_ids())
+      and (e ->> 'w')::uuid not in (select private.my_worker_ids());
+    v_assigned := jsonb_array_length(v_published);
+    select coalesce(sum(greatest(r.required_count - coalesce(c.n, 0), 0)), 0)::integer
+    into v_open
+    from private.required_shifts(p_organisation_id, p_week_start, p_week_start + 6) r
+    left join lateral (
+      select count(*) as n
+      from jsonb_array_elements(v_published) e
+      where (e ->> 'p')::uuid = r.post_id and (e ->> 'd')::date = r.shift_date
+    ) c on true
+    where r.site_id = p_site_id;
+  end if;
+
+  return jsonb_build_object(
+    'version', v_prev.version,
+    'published_at', v_prev.published_at,
+    'assigned', v_assigned,
+    'open', v_open,
+    'workers_affected', v_workers,
+    'changed', v_changed
   );
 end;
 $$;

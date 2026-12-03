@@ -356,11 +356,14 @@ The owner wants staff who don't work at a client's site (HR, finance, the operat
   - No one (any role) takes someone off a shift whose timesheet day is approved (MLRSA: reopen the day first) or that falls in a submitted, approved or released payroll run (MLRSP).
   - A line manager's copy names no one outside their team: it returns how many shifts were skipped (`outside_team`), on the screen and in Lira's copy card.
   - Office post changes refresh the post's own office, as the database answers, never the office id the form sent.
-  - Left as they are (security review L3): a line manager at their team's office sees the office's roster counts (shifts covered, open) for the whole office, as aggregates only; names and rows outside their team stay hidden.
+  - A line manager's roster counts cover their own team only (owner answer 12 below).
+  - The Roster screen offers a line manager their reportees (read through `my_reportees`, as Team does) and names them on their shifts; a line manager doesn't read `workers` (slice 4.0), so before this they had no one to assign. A finance user who line-manages is offered their team only.
 
 **Owner answers (3 Dec 2026), replacing the open questions:**
 10. A finance user who is also a line manager rosters their own team at offices, exactly like any line manager: team scope, offices only, never themselves, and the MLRPT and MLRSM rules apply. Roster is in the finance menu; a finance user nobody reports to sees an empty Roster.
 11. Office shifts are left out of the "roster pattern unknown" payroll check, as office pay follows the usual days.
+12. (Security review L3, question 17.) A line manager's roster counts cover their own team only: `roster_publication_status` (assigned, open and workers affected, and the changed post-days) and the publish dry run. "Open" for a line manager is the places their team hasn't filled, as if nobody else were on the week. Owner, admin, ops_manager and HR keep the office-wide counts. The publish and its dry run were already their team's only, since a week with anyone outside their team is refused (MLRPT).
+13. (Security review L1, question 16.) Kept as built: HR may take someone off a started office shift until the day is approved or in a payroll run (MLRSA, MLRSP); never their own shifts.
 
 **Accept:** HR adds "Front desk" at Head office, builds next week and publishes; a line manager rosters a reportee and publishes their team's week; a late office clock-in is flagged on Timesheets, reads "Office · not billed", and approving it bills nothing.
 
