@@ -220,3 +220,54 @@ export function previewCompanyBankRequest(
     lines: [approval, effective, meanwhile],
   };
 }
+
+// ---------------------------------------------------------------------------
+// The solo path (Freelancer pack FP.3, owner decisions of 2 Dec 2026)
+// ---------------------------------------------------------------------------
+// An owner who is the company's only approver (no second owner, no finance user) may confirm
+// their own change after signing in again. It takes effect 7 days later; an email with a cancel
+// link goes to the owner, and invoice screens show a banner meanwhile. The database decides and
+// enforces all of it (migration 20261202110000); this is what the screen says.
+
+/** Days between a solo confirmation and the account taking effect. */
+export const SOLO_HOLD_DAYS = 7;
+/** How recent the sign-in must be to confirm alone. */
+export const SOLO_FRESH_SIGN_IN_MINUTES = 5;
+
+export const SOLO_BANK_STATUSES = [
+  "open",
+  "not_owner",
+  "other_approver",
+  "no_account",
+  "too_new",
+  "email_changed",
+  "recent_solo_change",
+] as const;
+export type SoloBankStatus = (typeof SOLO_BANK_STATUSES)[number];
+
+/** Why the solo path is closed, in the screen's words. */
+export const SOLO_BLOCKED: Record<Exclude<SoloBankStatus, "open">, string> = {
+  not_owner: "Only an owner can confirm a change alone.",
+  other_approver: "Another owner or finance user can approve this, so it needs them.",
+  no_account: "The company has no account in use yet, so this needs a second approver.",
+  too_new: "You joined this company less than 7 days ago, so you can't confirm a change alone yet.",
+  email_changed:
+    "Your sign-in email was changed in the last 14 days, so you can't confirm a change alone yet.",
+  recent_solo_change:
+    "The account was changed alone in the last 30 days. Wait, or add a second owner or finance user.",
+};
+
+/** Reads the database's answer; anything unknown counts as closed. */
+export function parseSoloStatus(value: unknown): SoloBankStatus {
+  return (SOLO_BANK_STATUSES as readonly unknown[]).includes(value)
+    ? (value as SoloBankStatus)
+    : "not_owner";
+}
+
+/** "Your bank account on invoices changes to ••••1234 on 9 Dec 2026, 10:00." */
+export function soloBannerText(newLast4: string, appliesAfter: string): string {
+  return `Your bank account on invoices changes to ${maskAccount(newLast4)} on ${formatDateTime(appliesAfter)}.`;
+}
+
+/** What the cancel page's button returns (src/server/billing/solo-bank-cancel-actions.ts). */
+export type SoloCancelState = { ok: boolean; message: string } | null;

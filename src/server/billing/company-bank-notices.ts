@@ -8,8 +8,11 @@ import {
   sendCompanyBankAppliedEmail,
   sendCompanyBankApprovedEmail,
   sendCompanyBankRequestedEmail,
+  sendCompanyBankSoloEmail,
 } from "@/server/email/company-bank";
 import { createAdminSupabase } from "@/server/supabase/admin";
+
+import { issueSoloCancelLink } from "./solo-bank-change";
 
 /**
  * Emails about the company bank account (slice 2.3):
@@ -17,7 +20,10 @@ import { createAdminSupabase } from "@/server/supabase/admin";
  * - approved: every owner and finance user when a second person approves, so a change nobody
  *   asked for can be stopped during the 72-hour hold;
  * - applied: every owner and finance user when an account takes effect (the first account during
- *   setup takes effect at once, so it gets only this one).
+ *   setup takes effect at once, so it gets only this one);
+ * - solo (FP.3): instead of "approved", for a change the company's only approver confirmed alone:
+ *   to the owner, with a cancel link that works without signing in until the 7-day hold ends.
+ *   Metalira support is not told (owner decision, 2 Dec 2026).
  *
  * All three are sweeps over the rows themselves, not hooks on the app's actions: a request or an
  * approval made straight against the Data API is announced just the same. Each row is marked
@@ -44,19 +50,20 @@ function logFailure(what: string, error: unknown): void {
 }
 
 const COLUMNS =
-  "id, organisation_id, requested_by, status, bank_name, bank_account_last4, created_at, decided_at, applies_after, activated_at, organisations ( name )";
+  "id, organisation_id, requested_by, status, solo_change, bank_name, bank_account_last4, created_at, decided_at, applies_after, activated_at, organisations ( name )";
 
 /** Owner and finance members with a confirmed address, as { userId, email }. */
 async function recipients(
   admin: Admin,
   organisationId: string,
   except: string | null,
+  roles: readonly ("owner" | "finance")[] = COMPANY_BANK_APPROVERS,
 ): Promise<{ userId: string; email: string }[]> {
   const { data, error } = await admin
     .from("memberships")
     .select("user_id")
     .eq("organisation_id", organisationId)
-    .in("role", [...COMPANY_BANK_APPROVERS]);
+    .in("role", [...roles]);
   if (error) throw new Error(`Could not read approvers: ${error.code}`);
   const ids = [...new Set((data ?? []).map((m) => m.user_id))].filter((id) => id !== except);
   const out: { userId: string; email: string }[] = [];
@@ -126,6 +133,7 @@ async function sweep(kind: Kind, organisationId: string | null): Promise<number>
         };
         let send: ((to: { userId: string; email: string }) => Promise<unknown>) | null = null;
         let except: string | null = null;
+        let roles: readonly ("owner" | "finance")[] = COMPANY_BANK_APPROVERS;
         if (kind === "requested") {
           const { data: profile } = await admin
             .from("profiles")
@@ -141,6 +149,20 @@ async function sweep(kind: Kind, organisationId: string | null): Promise<number>
               recipientId: to.userId,
               requesterName,
             });
+        } else if (kind === "approved" && row.applies_after && row.solo_change) {
+          // A cancel link is useful only while the hold runs; after it, nothing to send.
+          if (Date.parse(row.applies_after) > Date.now()) {
+            const at = formatDateTime(row.applies_after);
+            roles = ["owner"];
+            send = async (to) =>
+              sendCompanyBankSoloEmail({
+                ...common,
+                to: to.email,
+                recipientId: to.userId,
+                at,
+                cancelUrl: await issueSoloCancelLink(admin, row.id, to.userId),
+              });
+          }
         } else if (kind === "approved" && row.applies_after) {
           const at = formatDateTime(row.applies_after);
           send = (to) =>
@@ -151,7 +173,7 @@ async function sweep(kind: Kind, organisationId: string | null): Promise<number>
             sendCompanyBankAppliedEmail({ ...common, to: to.email, recipientId: to.userId, at });
         }
         if (send) {
-          for (const to of await recipients(admin, row.organisation_id, except)) {
+          for (const to of await recipients(admin, row.organisation_id, except, roles)) {
             try {
               await send(to);
               sent += 1;

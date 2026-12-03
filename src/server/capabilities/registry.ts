@@ -551,6 +551,8 @@ const AUTH = "Sign-in and account flows are never run by the agent.";
 const NO_PREVIEW = "Changes several rows or money and has no preview yet.";
 const SECOND_APPROVER = "Decides a two-person request: the agent is never the second approver.";
 const REVEAL = "Shows personal data in full: the agent sees masked values only.";
+const SOLO_BANK =
+  "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
 const RATES = "Changes what clients are billed (kind money): kept to people.";
@@ -1449,6 +1451,30 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("billing/company-bank-actions", "withdrawCompanyBankAction"),
     agent: true,
+  },
+  {
+    name: "company_bank.confirm_solo",
+    description:
+      "The only approver confirms their own change alone after signing in again; 7-day hold and a cancel link by email.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(confirmSoloCompanyBankSpec),
+    changes: "one",
+    action: at("billing/company-bank-actions", "confirmSoloCompanyBankAction"),
+    agent: false,
+    agentNote: SOLO_BANK,
+  },
+  {
+    name: "company_bank.cancel_solo_link",
+    description: "Cancels a solo bank account change from the emailed link, without signing in.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("billing/solo-bank-cancel-actions", "cancelSoloBankChangeAction"),
+    agent: false,
+    agentNote: SOLO_BANK,
   },
   {
     name: "company_bank.reveal",

@@ -10,9 +10,11 @@ import {
   CompanyBankAppliedEmail,
   CompanyBankApprovedEmail,
   CompanyBankRequestedEmail,
+  CompanyBankSoloEmail,
   companyBankAppliedSubject,
   companyBankApprovedSubject,
   companyBankRequestedSubject,
+  companyBankSoloSubject,
 } from "./templates/company-bank";
 
 /**
@@ -99,5 +101,37 @@ export async function sendCompanyBankAppliedEmail(
     }),
     tags: [{ name: "type", value: "company_bank_applied" }],
     idempotencyKey: `company-bank-applied/${data.accountId}/${data.recipientId}`,
+  });
+}
+
+const soloSchema = approvedSchema.extend({
+  // The cancel link: our own app's URL with the token in the path.
+  cancelUrl: z
+    .url()
+    .max(400)
+    .refine((url) => url.startsWith(`${emailAppUrl()}/`), "Not this app's link"),
+});
+
+/**
+ * To the owner (FP.3): they changed the account alone; it takes effect after 7 days, and the
+ * cancel link stops it without signing in. The link is never logged.
+ */
+export async function sendCompanyBankSoloEmail(
+  input: z.input<typeof soloSchema>,
+): Promise<SendEmailResult> {
+  const data = soloSchema.parse(input);
+  return sendEmail({
+    to: data.to,
+    subject: companyBankSoloSubject(data.last4),
+    react: createElement(CompanyBankSoloEmail, {
+      organisationName: emailDisplayName(data.organisationName),
+      bankName: emailDisplayName(data.bankName),
+      last4: data.last4,
+      appliesAt: data.at,
+      cancelUrl: data.cancelUrl,
+      appUrl: emailAppUrl(),
+    }),
+    tags: [{ name: "type", value: "company_bank_solo" }],
+    idempotencyKey: `company-bank-solo/${data.accountId}/${data.recipientId}`,
   });
 }

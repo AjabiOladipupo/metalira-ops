@@ -134,3 +134,46 @@ export function CompanyBankAppliedEmail({
     </EmailLayout>
   );
 }
+
+export const companyBankSoloSubject = (last4: string) =>
+  `Your bank account on invoices changes to the account ending ${last4} in 7 days`;
+
+/**
+ * To the owner when they changed the account alone as the company's only approver (FP.3). The
+ * cancel link works without signing in, once, until the hold ends; it opens a page with a
+ * confirm button, so a mail scanner that follows links cancels nothing.
+ */
+export function CompanyBankSoloEmail({
+  organisationName,
+  bankName,
+  last4,
+  appliesAt,
+  cancelUrl,
+  appUrl,
+}: Common & { appliesAt: string; cancelUrl: string }) {
+  return (
+    <EmailLayout
+      appUrl={appUrl}
+      preview={`Invoices show ${account(bankName, last4)} from ${appliesAt}. Not you? Cancel it.`}
+      reason={`You received this email because you are the owner of ${company(organisationName)} on ${APP_NAME}.`}
+    >
+      <EmailHeading>Your bank account on invoices is changing</EmailHeading>
+      <EmailText>
+        You confirmed {account(bankName, last4)} as the account clients pay{" "}
+        {company(organisationName)}&apos;s invoices into, on your own as the only approver. For
+        your safety it takes effect on {appliesAt} Lagos time, 7 days from now. Until then invoices
+        show the current account.
+      </EmailText>
+      <EmailText>
+        Not you? Cancel the change. The link works without signing in, once, until the change takes
+        effect. Cancelling also signs your account out everywhere; then sign in again and change
+        your password.
+      </EmailText>
+      <EmailButton href={cancelUrl}>Cancel this change</EmailButton>
+      <EmailText muted>
+        If the button does not work, copy this link into your browser:{" "}
+        <EmailLink href={cancelUrl}>{cancelUrl}</EmailLink>
+      </EmailText>
+    </EmailLayout>
+  );
+}
