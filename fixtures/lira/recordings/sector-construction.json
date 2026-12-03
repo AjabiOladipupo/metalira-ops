@@ -1,0 +1,100 @@
+{
+  "sector-construction#1": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Who owes us money?",
+    "company": "construction",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "ageing.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "₦24,500,000.00 is outstanding on 4 invoices and ₦13,800,000.00 of it is overdue. Ogun State Schools Board owes ₦9,000,000.00 on IB-0094, 74 days late, and Harbour Point Estates owes ₦4,800,000.00 on IB-0107, 18 days late."
+      }
+    ]
+  },
+  "sector-construction#2": {
+    "source": "seed",
+    "role": "hr",
+    "question": "How many crew are in November's payroll, and how many have no pay rate?",
+    "company": "construction",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.inputs",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "November's payroll has 38 workers: 29 paid daily, 6 monthly and 3 with no pay rate yet. 11 timesheet days are still open."
+      }
+    ]
+  },
+  "sector-construction#3": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "How many people are in my crew?",
+    "company": "construction",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "team.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "12 people report to you and all 12 are active."
+      }
+    ]
+  },
+  "sector-construction#4": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Which sites have no geofence?",
+    "company": "construction",
+    "steps": [
+      {
+        "text": "I can't look that up: Shifts is switched off for Ironbridge Builders, so clock-in and geofences aren't in use. An owner or admin can turn Shifts on in Settings > Company > Modules."
+      }
+    ]
+  },
+  "sector-construction#5": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Show me this week's roster.",
+    "company": "construction",
+    "steps": [
+      {
+        "text": "I can't show a roster: Shifts is switched off for Ironbridge Builders. An owner or admin can turn it on in Settings > Company > Modules."
+      }
+    ]
+  },
+  "sector-construction#6": {
+    "source": "seed",
+    "role": "finance",
+    "question": "How many draft invoices do we have, and how much is overdue?",
+    "company": "construction",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "invoices.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "You have 2 draft invoices worth ₦7,350,000.00. 2 posted invoices are overdue, with ₦13,800,000.00 owed on them."
+      }
+    ]
+  }
+}

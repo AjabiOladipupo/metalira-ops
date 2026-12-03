@@ -7,7 +7,7 @@ import type { LanguageModel } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
 import type { LiraLink } from "@/lib/lira";
-import { ALL_MODULES_ON, type Modules } from "@/lib/modules";
+import { ALL_MODULES_ON, type BusinessType, type Modules } from "@/lib/modules";
 import { isManagerRole, type ManagerRole } from "@/lib/roles";
 import { findCapability } from "@/server/capabilities/registry";
 import type { MutationContext } from "@/server/identity/mutate";
@@ -22,6 +22,7 @@ import {
   toolNameFor,
   type ToolOutput,
 } from "../tools";
+import { findFixtureCompany } from "./companies";
 import { FIXTURES_DIR, type FixtureCase } from "./fixtures";
 
 /**
@@ -45,9 +46,15 @@ export interface Recording {
   source: string;
   role: ManagerRole;
   question: string;
+  /**
+   * A fixture company's id (./companies.ts): its name, switches, business type and read results
+   * are used. Without one the company is Coastline Security, a workforce company with `modules`
+   * (everything on by default).
+   */
+  company?: string;
   modules?: Modules;
   /** Read results by capability name, as the database would have returned them. */
-  toolResults: Record<string, unknown>;
+  toolResults?: Record<string, unknown>;
   steps: RecordedStep[];
 }
 
@@ -120,6 +127,8 @@ export function replayModel(rec: Recording): MockLanguageModelV4 {
 
 export interface RunResult {
   outcome: AskOutcome;
+  /** The capabilities the company was offered as tools. */
+  offered: string[];
   links: LiraLink[];
   /** What the dispatcher returned to the model, by capability, in call order. */
   toolOutputs: { capability: string; output: ToolOutput }[];
@@ -131,23 +140,29 @@ export async function runRecorded(
   model: LanguageModel = replayModel(rec),
   requestOptions?: Record<string, unknown>,
 ): Promise<RunResult> {
+  const company = rec.company ? findFixtureCompany(rec.company) : undefined;
+  if (rec.company && !company) throw new Error(`No fixture company ${rec.company}`);
+  const modules = company?.modules ?? rec.modules ?? ALL_MODULES_ON;
+  const businessType: BusinessType = company?.businessType ?? "workforce";
+  const results: Record<string, unknown> = { ...company?.reads, ...rec.toolResults };
   const ctx = {
     supabase: null as unknown as MutationContext["supabase"],
     userId: "00000000-0000-4000-8000-000000000001",
     organisationId: "00000000-0000-4000-8000-0000000000aa",
     role: rec.role,
-    modules: rec.modules ?? ALL_MODULES_ON,
+    modules,
+    businessType,
   };
   const toolOutputs: RunResult["toolOutputs"] = [];
   const toolbox = createLiraToolbox(ctx, async (capability, input) => {
-    const recorded = Object.hasOwn(rec.toolResults, capability.name);
+    const recorded = Object.hasOwn(results, capability.name);
     const output = await runLiraRead(
       ctx,
       {
         ...capability,
         read: async () => {
           if (!recorded) throw new Error("No recorded result");
-          return rec.toolResults[capability.name];
+          return results[capability.name];
         },
       },
       input,
@@ -159,14 +174,16 @@ export async function runRecorded(
     model,
     instructions: liraInstructions({
       role: rec.role,
-      companyName: "Coastline Security",
+      companyName: company?.name ?? "Coastline Security",
       today: "2026-12-01",
+      modules,
     }),
     messages: [{ role: "user", content: rec.question }],
     tools: toolbox.tools,
     requestOptions,
   });
-  return { outcome, links: toolbox.links(), toolOutputs };
+  const offered = Object.keys(toolbox.tools).map((t) => capabilityForTool(t)?.name ?? t);
+  return { outcome, offered, links: toolbox.links(), toolOutputs };
 }
 
 /** The model's steps as a recording, for `--record`. */

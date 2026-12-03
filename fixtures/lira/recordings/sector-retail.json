@@ -1,0 +1,89 @@
+{
+  "sector-retail#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "How many staff clocked in at the outlets today, and how many were late?",
+    "company": "retail",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "attendance.today_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "38 staff have clocked in at the outlets today and 5 of those clock-ins were late. 12 have clocked out so far."
+      }
+    ]
+  },
+  "sector-retail#2": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Who on my outlet team is on, late or off today?",
+    "company": "retail",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "team.board_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Of your 7 staff, 5 are on site, 1 came in late and 1 is off today; nobody is absent or on leave. You have 2 timesheet days to decide."
+      }
+    ]
+  },
+  "sector-retail#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "How many people are in this pay period's payroll inputs?",
+    "company": "retail",
+    "steps": [
+      {
+        "text": "I can't look that up: Payroll is switched off for Kudi Mart. An owner or admin can turn it on in Settings > Company > Modules."
+      }
+    ]
+  },
+  "sector-retail#4": {
+    "source": "seed",
+    "role": "finance",
+    "question": "How many corporate invoices are overdue?",
+    "company": "retail",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "invoices.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "2 invoices are overdue, with ₦2,150,000.00 owed on them. ₦3,400,000.00 is outstanding in all, and 1 draft is waiting."
+      }
+    ]
+  },
+  "sector-retail#5": {
+    "source": "seed",
+    "role": "finance",
+    "question": "What money has come in from customers?",
+    "company": "retail",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payments.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "11 customer payments have been confirmed, 8 of them automatically, for ₦12,625,000.00 in all. 1 more payment waits in the suggested queue for you to check on Collections."
+      }
+    ]
+  }
+}
