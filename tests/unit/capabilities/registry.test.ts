@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { MANAGER_ROLES } from "@/lib/roles";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
-import { LIRA_MONEY_CARDS } from "@/server/lira/invite-payroll-cards";
+import { LIRA_MONEY_CARDS, isCardCapability } from "@/server/lira/cards";
 
 import { sourceFiles } from "../helpers/source-files";
 
@@ -109,11 +109,16 @@ describe("capability registry", () => {
     for (const c of CAPABILITIES) {
       if (c.audience !== "manager") expect(c.agent, c.name).toBe(false);
       if (/reveal|decide|^auth\.|^account\./.test(c.name)) expect(c.agent, c.name).toBe(false);
-      // Money writes stay with people, except the two payroll steps the owner approved for Lira
-      // (docs/LIRA.md stage 2 decision 6): preparing a run and submitting it for approval.
+      // Money writes stay with people, except the three the owner named for Lira: committing a
+      // people import (decision 1, slice L2.5), preparing a run and submitting it for approval
+      // (decision 6, slice L2.6).
       if (c.kind === "money") expect(c.agent, c.name).toBe(LIRA_MONEY_CARDS.has(c.name));
     }
-    expect([...LIRA_MONEY_CARDS].sort()).toEqual(["payroll.create_run", "payroll.submit_run"]);
+    expect([...LIRA_MONEY_CARDS].sort()).toEqual([
+      "imports.commit",
+      "payroll.create_run",
+      "payroll.submit_run",
+    ]);
   });
 
   it("keeps approving, the bank file, release and mark-paid with people (rule 10, decision 6)", () => {
@@ -146,6 +151,22 @@ describe("capability registry", () => {
       "payout_matches.confirm",
     ]) {
       expect(findCapability(name)?.agent, name).toBe(false);
+    }
+  });
+
+  it("has exactly three money capabilities the agent may offer, each as a card", () => {
+    const named = ["imports.commit", "payroll.create_run", "payroll.submit_run"];
+    expect(
+      CAPABILITIES.filter((c) => c.kind === "money" && c.agent)
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual(named);
+    for (const name of named) expect(isCardCapability(findCapability(name)!), name).toBe(true);
+    // Any other money capability, even with the flag on, is never a card.
+    const others = CAPABILITIES.filter((c) => c.kind === "money" && !named.includes(c.name));
+    expect(others.length).toBeGreaterThan(0);
+    for (const other of others) {
+      expect(isCardCapability({ ...other, agent: true }), other.name).toBe(false);
     }
   });
 

@@ -73,6 +73,7 @@ import { MANAGER_ROLES, type ManagerRole } from "@/lib/roles";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
 import {
   LIRA_CARDS,
+  LIRA_MONEY_CARDS,
   PIN_KEY,
   canonicalJson,
   cardCapabilities,
@@ -83,7 +84,7 @@ import {
   sha256Hex,
   type ConfirmDeps,
 } from "@/server/lira/cards";
-import { LIRA_MONEY_CARDS, WORKERS_ONLY } from "@/server/lira/invite-payroll-cards";
+import { WORKERS_ONLY } from "@/server/lira/invite-payroll-cards";
 import type { LiraToolContext } from "@/server/lira/tools";
 import { inviteOnboardingSpec, resendOnboardingSpec } from "@/server/people/self-onboarding";
 import type { CardStore } from "@/server/supabase/lira-cards";
@@ -849,8 +850,12 @@ describe("approve, release, the bank file and mark-paid stay unreachable from Li
     expect(resendOnboardingSpec.event).toBeUndefined();
   });
 
-  it("only prepare and submit are money cards", () => {
+  it("prepare and submit are the only payroll money cards, beside the import commit", () => {
     const money = CAPABILITIES.filter((c) => c.kind === "money" && c.agent).map((c) => c.name);
     expect(money.sort()).toEqual([...LIRA_MONEY_CARDS].sort());
+    expect(money.filter((n) => n.startsWith("payroll.")).sort()).toEqual([
+      "payroll.create_run",
+      "payroll.submit_run",
+    ]);
   });
 });

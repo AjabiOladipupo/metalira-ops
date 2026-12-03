@@ -33,7 +33,8 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
-import { INVITE_PAYROLL_CARDS, LIRA_MONEY_CARDS } from "./invite-payroll-cards";
+import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
+import { ONBOARDING_CARDS } from "./onboarding-cards";
 import type { LiraToolContext, ToolOutput } from "./tools";
 
 /**
@@ -52,9 +53,9 @@ import type { LiraToolContext, ToolOutput } from "./tools";
  * card's arm token on every request so the audit rows say `lira`. The model has no confirm tool.
  *
  * Only writes the registry marks `agent: true`, of kind `write`, for managers, with a preview and
- * a spec listed below. Never `money`, except the two payroll steps the owner approved (decision 6,
- * `LIRA_MONEY_CARDS`): preparing a regular run and submitting a draft for approval. Card inputs
- * are never logged.
+ * a spec listed below. Never `money`, except the three the owner named (`LIRA_MONEY_CARDS`):
+ * committing an import (decision 1), preparing a regular run and submitting a draft for approval
+ * (decision 6). Card inputs are never logged.
  */
 
 /** Cards Lira may offer in one answer. */
@@ -135,13 +136,27 @@ export interface CardConfig {
    * than the card does (the resend-only chase card).
    */
   toolDescription?: string;
+  /**
+   * The input the model sees, when it isn't the spec's own schema: the card's `prepare` step turns
+   * it into the spec's input on the server (names found as the person, a selection's digest, an
+   * import's count). Its keys are the card's `fields`.
+   */
+  toolInput?: z.ZodType;
+  /**
+   * What the screen's own action does after its change is saved: the notices to the people it
+   * affects (slice L2.5), telling Finance a run was submitted (slice L2.6). Runs only after the
+   * change succeeded and the card is finished, never otherwise. A sentence it returns is added to
+   * the message; a failure never undoes or fails the change and is logged by name only.
+   */
+  follow?: (
+    result: unknown,
+    session: ConfirmSession,
+  ) => Promise<string | null | void> | string | null | void;
+  /** A screen to look at before confirming, from the card's own input (the import review). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  look?: (data: any) => LiraLink;
   /** What the panel says once the change is made, and the screen to open. */
   done: (result: unknown, input: Raw) => { message: string; link: LiraLink | null };
-  /**
-   * What the screen's action does after its change is saved (telling Finance a run was
-   * submitted). Runs only after the change succeeded and the card is finished; never throws.
-   */
-  followUp?: (result: unknown, session: ConfirmSession) => void;
   /** Pages the screen's own action refreshes after this change. */
   revalidate: readonly { path: string; type?: "layout" | "page" }[];
 }
@@ -509,11 +524,30 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     },
     revalidate: [{ path: "/app/invoices", type: "layout" }],
   },
+  // Slice L2.5 (decisions 1 to 3): CSV onboarding, mapping and bulk people, roster copy and publish.
+  ...ONBOARDING_CARDS,
   // Worker invites and payroll prepare and submit (slice L2.6).
   ...INVITE_PAYROLL_CARDS,
 };
 
+/**
+ * The money writes Lira may offer as a card, each by name with its authority (docs/LIRA.md
+ * "Safety rules"). Every other `money` capability is never a card.
+ * - `imports.commit`: owner decision 1 (3 Dec 2026), "committing the import is a confirmation
+ *   card". It creates employees and their first dated pay rates; it pays nothing and moves no
+ *   money, and its bank details always wait for a second approver (migration 20261204120000).
+ *   Any change to commit_import_batch's pay behaviour needs a money review.
+ * - `payroll.create_run` and `payroll.submit_run`: owner decision 6, preparing a regular pay run
+ *   and submitting a draft for approval. Lira never approves, releases or marks a run paid.
+ */
+export const LIRA_MONEY_CARDS: ReadonlySet<string> = new Set([
+  "imports.commit",
+  "payroll.create_run",
+  "payroll.submit_run",
+]);
+
 /** Whether Lira may ever offer this capability as a card. */
+
 export function isCardCapability(c: Capability): boolean {
   const config = LIRA_CARDS[c.name];
   return (
@@ -697,9 +731,10 @@ export async function proposeCard(
   store: CardStore,
   /**
    * The eval replay has no database: its recorded preview stands in for the plan and the rows
-   * read on the server, and its pin is fixed.
+   * read on the server, and its pin is fixed. `prepared` (L2.5) is what a prepare step that reads
+   * more than one row returned, used in place of running it.
    */
-  options: { recorded?: { pin: string } } = {},
+  options: { recorded?: { pin: string; prepared?: Raw } } = {},
 ): Promise<ProposeOutcome> {
   const refusal = offerRefusal(ctx, capability);
   if (refusal) return { ok: false, refusal };
@@ -719,7 +754,9 @@ export async function proposeCard(
     const notShown = fieldRefusal(config, raw);
     if (notShown) return { ok: false, refusal: notShown };
     const extra = extraRows(config, raw);
-    if (config.prepare) {
+    if (config.prepare && options.recorded?.prepared) {
+      raw = { ...options.recorded.prepared };
+    } else if (config.prepare) {
       const prepared = await config.prepare(cctx, raw);
       if (typeof prepared === "string") return { ok: false, refusal: prepared };
       raw = prepared;
@@ -794,6 +831,7 @@ export async function proposeCard(
         title: config.title,
         summary,
         changes,
+        ...(config.look ? { link: config.look(parsed.data) } : {}),
         expiresAt: new Date(Date.now() + CARD_MINUTES * 60_000).toISOString(),
       },
     };
@@ -808,7 +846,8 @@ export async function proposeCard(
 
 /** Plain JSON Schema for the model, from the schema's input side (form strings). */
 function inputJsonSchema(capability: Capability) {
-  const schema = z.toJSONSchema(capability.input!, { io: "input", unrepresentable: "any" }) as Raw;
+  const input = LIRA_CARDS[capability.name]?.toolInput ?? capability.input!;
+  const schema = z.toJSONSchema(input, { io: "input", unrepresentable: "any" }) as Raw;
   delete schema.$schema;
   return jsonSchema<Raw>(schema as Parameters<typeof jsonSchema>[0]);
 }
@@ -960,18 +999,25 @@ export async function confirmCard(
   try {
     const result = await deps.run(spec, stored, armToken);
     await deps.store.finish(cardId, "done");
-    if (config.followUp) {
+    const done = config.done(result, stored);
+    let more: string | null = null;
+    if (config.follow) {
       try {
-        config.followUp(result, session);
+        // Only once the change is saved and the card finished; a failure never undoes it.
+        more = (await config.follow(result, session)) ?? null;
       } catch (error) {
-        // The change is saved; a failed follow-up is logged by name only.
+        // The change is made; only a notice failed, as on the screens. The name only.
         console.error(
-          "lira.card_follow_up_failed:",
-          error instanceof Error ? error.name : "unknown",
+          `lira.card_follow_failed: ${taken.capability} ${error instanceof Error ? error.name : "unknown"}`,
         );
       }
     }
-    return { ok: true, ...config.done(result, stored), revalidate: config.revalidate };
+    return {
+      ok: true,
+      ...done,
+      message: more ? `${done.message} ${more}` : done.message,
+      revalidate: config.revalidate,
+    };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {
       await deps.store.finish(cardId, "refused");

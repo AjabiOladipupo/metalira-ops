@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -550,6 +550,11 @@ export const commitImportSchema = z.object({
   batchId: batchIdSchema,
   /** The number on the button the user pressed ("Import 160 employees"). */
   expected: z.coerce.number().int().min(0).max(IMPORT_LIMITS.maxRows),
+  /** From a Lira card only: the pin of the check the card showed (never from the model). */
+  pin: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
 
 export type CommittedImport =
@@ -612,7 +617,12 @@ export const commitImportSpec: MutationSpec<typeof commitImportSchema, Committed
         bankDetailsSaved: 0,
       };
     }
-    if (importable !== data.expected) {
+    // A Lira card also sends the pin of the check it showed (slice L2.5): the rows written are
+    // the rows shown, checked again here, just before the write.
+    if (
+      importable !== data.expected ||
+      (data.pin !== undefined && commitPin(fresh.rows) !== data.pin)
+    ) {
       await saveFresh(supabase, organisationId, batch, fresh);
       return { status: "changed", importable };
     }
@@ -659,6 +669,115 @@ export const commitImportSpec: MutationSpec<typeof commitImportSchema, Committed
     };
   },
 };
+
+// ---------------------------------------------------------------------------------------------
+// Commit plan (slice L2.5): what "Import N employees" would do now, without doing it
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * What committing a batch would do now: the same fresh check commit runs (`recheck`, against the
+ * account as it is), read only. Counts and new names only; no personal data. Lira's import card
+ * shows it, and `pin` (a hash of every open row as checked: its id, status, problem and warning
+ * codes, clear cells and fixes) lets Confirm refuse when the rows moved since the card was made.
+ * Personal-data cells are never in the hash; only whether each is filled.
+ */
+export interface ImportCommitPlan {
+  batchId: string;
+  fileName: string;
+  /** Rows that import now (the number on the screen's button). */
+  importable: number;
+  held: number;
+  alreadyImported: number;
+  withPayRate: number;
+  needsPayDetails: number;
+  /** Rows that carry bank details: they wait for a second approver after a Lira import. */
+  withBankDetails: number;
+  /** Monthly-paid rows' basic pay, summed in kobo (money review L2 of slice L2.5). */
+  totalMonthlyBasicKobo: bigint;
+  /** Daily-paid rows' daily rates, summed in kobo. */
+  totalDailyRateKobo: bigint;
+  newNames: { departments: string[]; clients: string[]; sites: string[]; projects: string[] };
+  pin: string;
+}
+
+const PII_KEYS: ReadonlySet<string> = new Set(["nin", "bank_account_number", "rsa_pin"]);
+
+/**
+ * The pin of a fresh check: every open row's id, number, status, problem and warning codes, its
+ * cells (pay included) and fixes. A personal-data cell counts only as filled or blank.
+ */
+function commitPin(rows: Awaited<ReturnType<typeof recheck>>["rows"]): string {
+  const pinRows = rows
+    .map(({ stored, result }) => ({
+      id: stored.id,
+      row: result.rowNumber,
+      status: result.status,
+      problems: result.problems.map((p) => p.code),
+      warnings: result.warnings.map((w) => w.code),
+      cells: Object.fromEntries(
+        Object.entries(result.raw).map(([key, value]) => [
+          key,
+          PII_KEYS.has(key) ? value !== "" : value,
+        ]),
+      ),
+      fixes: readFixes(stored.fixes).map((f) => f.label),
+    }))
+    .sort((a, b) => a.row - b.row);
+  return createHash("sha256").update(JSON.stringify(pinRows)).digest("hex");
+}
+
+export async function planImportCommit(
+  supabase: Client,
+  organisationId: string,
+  batchId: string,
+): Promise<ImportCommitPlan> {
+  const batch = await loadBatch(supabase, organisationId, batchIdSchema.parse(batchId));
+  if (batch.status === "uploaded") {
+    throw new MutationError("invalid", "Check the file before importing it.");
+  }
+  if (batch.status === "cancelled") {
+    throw new MutationError("invalid", "This import was cancelled. Upload the file again.");
+  }
+  const { count: imported, error: countError } = await supabase
+    .from("import_rows")
+    .select("id", { count: "exact", head: true })
+    .eq("batch_id", batch.id)
+    .eq("organisation_id", organisationId)
+    .eq("status", "imported");
+  if (countError) throw new Error(`Could not read the import rows: ${countError.message}`);
+
+  const fresh = await recheck(supabase, organisationId, batch, null);
+  const results = fresh.rows.map((r) => r.result);
+  const open = results.filter((r) => r.status !== "held" && r.normalised !== null);
+  const names = fresh.result?.summary.newNames;
+  return {
+    batchId: batch.id,
+    fileName: batch.file_name,
+    importable: importableCount(results),
+    held: results.length - importableCount(results),
+    alreadyImported: imported ?? 0,
+    withPayRate: open.filter((r) => r.normalised?.payRate).length,
+    needsPayDetails: open.filter((r) => r.normalised?.worker.needsPayDetails).length,
+    withBankDetails: open.filter((r) => r.normalised?.worker.bankAccountNumber).length,
+    totalMonthlyBasicKobo: open.reduce(
+      (sum, r) =>
+        r.normalised?.payRate?.payType === "monthly" ? sum + r.normalised.payRate.basicKobo : sum,
+      0n,
+    ),
+    totalDailyRateKobo: open.reduce(
+      (sum, r) =>
+        r.normalised?.payRate?.payType === "daily" ? sum + r.normalised.payRate.dailyRateKobo : sum,
+      0n,
+    ),
+    newNames: {
+      departments: names?.departments ?? [],
+      clients: names?.clients ?? [],
+      sites: (names?.sites ?? []).map((s) => `${s.name} (${s.client})`),
+      projects: (names?.projects ?? []).map((p) => `${p.name} (${p.client})`),
+    },
+    pin: commitPin(fresh.rows),
+  };
+}
 
 // ---------------------------------------------------------------------------------------------
 // Cancel

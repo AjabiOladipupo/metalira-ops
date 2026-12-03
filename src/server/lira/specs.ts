@@ -6,6 +6,7 @@ import { z } from "zod";
 import { lagosToday } from "@/lib/dates";
 import { askLiraSchema, LIRA_COPY, type AskLiraResult } from "@/lib/lira";
 import { isBusinessType } from "@/lib/modules";
+import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { isManagerRole, MANAGER_ROLES } from "@/lib/roles";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 
@@ -128,6 +129,13 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
             companyName: company?.name ?? "your company",
             today: lagosToday(),
             modules,
+            // Slice L2.5: only for a role that can import, with People on.
+            attachedImport:
+              ctx.data.importBatchId &&
+              modules.people &&
+              (PEOPLE_IMPORTERS as readonly string[]).includes(ctx.role)
+                ? ctx.data.importBatchId
+                : undefined,
           }),
           messages: ctx.data.messages,
           tools: { ...toolbox.tools, ...proposals.tools },

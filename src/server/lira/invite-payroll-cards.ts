@@ -573,7 +573,7 @@ const SUBMIT_CARD: CardConfig = {
     };
   },
   // As the screen: Finance and the owners are told, only once the submit is saved.
-  followUp: (result, session) => {
+  follow: (result, session) => {
     const r = result as { decisionId?: unknown } | null;
     if (typeof r?.decisionId !== "string" || !UUID.test(r.decisionId)) return;
     const decisionId = r.decisionId;
@@ -589,12 +589,3 @@ export const INVITE_PAYROLL_CARDS: Readonly<Record<string, CardConfig>> = {
   "payroll.create_run": PREPARE_CARD,
   "payroll.submit_run": SUBMIT_CARD,
 };
-
-/**
- * The two money writes Lira may offer as cards (owner decision 6): preparing a regular pay run
- * and submitting a draft for approval. Every other money capability is never a card.
- */
-export const LIRA_MONEY_CARDS: ReadonlySet<string> = new Set([
-  "payroll.create_run",
-  "payroll.submit_run",
-]);

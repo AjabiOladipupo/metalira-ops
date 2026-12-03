@@ -68,6 +68,12 @@ export interface Recording {
   previews?: Record<string, CapabilityPreview>;
   /** The one row a card's prepare step reads, by table (`clients`, `organisations`, `invoices`). */
   rows?: Record<string, Record<string, unknown> | null>;
+  /**
+   * What a card's prepare step returned, by capability name, for cards whose prepare step finds
+   * several rows by name (slice L2.5: people, departments, sites; an import's id). Used in place of
+   * running it; the card's field checks still run on the model's input.
+   */
+  prepared?: Record<string, Record<string, unknown>>;
   steps: RecordedStep[];
 }
 
@@ -238,7 +244,14 @@ export async function runRecorded(
       input,
       store,
       // A card's pin reads live figures; a replay has none.
-      { recorded: { pin: "0".repeat(64) } },
+      {
+        recorded: {
+          pin: "0".repeat(64),
+          ...(rec.prepared && Object.hasOwn(rec.prepared, capability.name)
+            ? { prepared: rec.prepared[capability.name] }
+            : {}),
+        },
+      },
     );
     proposals.push({
       capability: capability.name,
