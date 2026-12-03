@@ -36,8 +36,36 @@ export interface LiraLink {
 /** What the panel shows before anyone asks: off for the company, no model yet, or ready. */
 export type LiraStatus = "off" | "not_connected" | "ready";
 
+/**
+ * A confirmation card (docs/LIRA.md "How a card works", slice L2.2): what Lira proposes to change,
+ * from the capability's own preview. Nothing changes until the person presses Confirm. The
+ * browser holds only the opaque `token`; the capability and the exact input stay on the server,
+ * bound to the person and company, so the browser can't change what is confirmed.
+ */
+export interface LiraCard {
+  token: string;
+  /** "Add a client". */
+  title: string;
+  /** The preview's sentence, numbers first. */
+  summary: string;
+  changes: { label: string; before?: string; after: string }[];
+  /** ISO time the card stops working. */
+  expiresAt: string;
+}
+
+/** Card tokens: the card's id and a random secret, `<uuid>.<43 base64url characters>`. */
+export const LIRA_CARD_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/;
+
+export const confirmLiraCardSchema = z.object({
+  token: z.string().regex(LIRA_CARD_TOKEN, "That card can't be confirmed."),
+});
+
+export type ConfirmLiraCardResult =
+  | { ok: true; message: string; link: LiraLink | null }
+  | { ok: false; message: string };
+
 export type AskLiraResult =
-  | { ok: true; answer: string; links: LiraLink[] }
+  | { ok: true; answer: string; links: LiraLink[]; cards: LiraCard[] }
   | {
       ok: false;
       code: "off" | "not_connected" | "capped" | "forbidden" | "invalid" | "failed";

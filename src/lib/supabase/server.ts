@@ -4,6 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 import { auditChannelHeaders, type SendableAuditChannel } from "@/lib/audit-channel";
+import { liraCardHeaders } from "@/lib/lira-card-scope";
 import type { Database } from "@/types/db";
 
 import { getSupabasePublicEnv } from "./env";
@@ -18,14 +19,15 @@ import { getSupabasePublicEnv } from "./env";
  * inside `"use cache"`.
  *
  * `channel` labels the audit rows this client's writes produce (src/lib/audit-channel.ts):
- * `web` unless the caller is the worker app or an import.
+ * `web` unless the caller is the worker app or an import. Inside a confirmed Lira card it also
+ * sends the card's arm token, so those rows are labelled `lira` (src/lib/lira-card-scope.ts).
  */
 export async function createServerSupabase(options: { channel?: SendableAuditChannel } = {}) {
   const { url, publishableKey } = getSupabasePublicEnv();
   const cookieStore = await cookies();
 
   return createServerClient<Database>(url, publishableKey, {
-    global: { headers: auditChannelHeaders(options.channel ?? "web") },
+    global: { headers: { ...auditChannelHeaders(options.channel ?? "web"), ...liraCardHeaders() } },
     cookies: {
       getAll() {
         return cookieStore.getAll();

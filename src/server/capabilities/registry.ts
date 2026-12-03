@@ -455,6 +455,7 @@ import {
   previewInviteOnboarding,
   previewResendOnboarding,
 } from "./onboarding-previews";
+import { previewCreateSite, previewUpdateClient } from "./client-site-previews";
 import { previewSetModules } from "./company-previews";
 import { previewAddPayrollFinalPayItem, previewSetPayrollHolidayPay } from "./leavers-previews";
 import {
@@ -2425,6 +2426,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(updateClientSpec),
     changes: "one",
     action: at("business/actions", "updateClientAction"),
+    preview: previewUpdateClient,
     agent: true,
   },
   {
@@ -2531,6 +2533,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(createSiteSpec),
     changes: "one",
     action: at("sites/actions", "createSiteAction"),
+    preview: previewCreateSite,
     agent: true,
   },
   // Slice 6.11: the company's own offices (Head office and branches).
