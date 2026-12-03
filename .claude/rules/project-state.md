@@ -66,7 +66,35 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
 - Stage 2 approved decisions: 1–6 (CSV onboarding with the file kept server-side; bulk mapping; roster copy
   and publish; invoice drafts; worker invites for guard/cleaner/supervisor only; payroll prepare and submit)
   and 7–11, 14–18, 20–23, 25, 27–29, 33–38, 40, 42, plus tool filtering by enabled modules. Details and the
-  slice plan (L2.1–L2.9) are in `docs/LIRA.md`. Not approved now: 12, 13, 19, 24, 26, 30–32, 39, 41, 43–47.
+  slice plan (L2.1–L2.9) are in `docs/LIRA.md`.
+- **3 Dec 2026, owner approvals (extended list).** The owner approved:
+  - 12, 13, 19, 24, 26, 30, 31 (service report PDF, download only, never emailed), 32, 39 (services or project businesses only) and 41 (accountant pack, download only);
+  - the optional set 43–47;
+  - the "later" features: certificate and licence expiry, incident log, probation dates, rotation patterns, and worker-facing Lira (last, as its own stage).
+
+  Details are in `docs/LIRA.md` "Owner's extended decisions (3 Dec 2026)". The slices are L2.10–L2.20 and stage W; the owner approved the plan on 3 Dec 2026 (standing Lira merge approval applies). The owner's answers:
+  - **44 "clean" day:** no flags at all. A rostered shift, clock-in and clock-out both inside the geofence, no late, early, missing-punch or overtime flag, and no device-time warning. Any flag keeps the day on screen for a person. Lira proposes; a person confirms. This reverses the Phase 4 rule that kept timesheet approval away from the agent (recorded in `docs/PHASE_4.md`).
+  - **19 and probation:** three best-fit Nigerian-practice presets each, with sources, in `docs/RULES_NIGERIA.md`, marked "confirm with an adviser". The owner drops two after testing.
+  - **45:** only HR and the owner may ask Lira to draft a query; line managers ask HR.
+  - **The safety rules are unchanged:**
+    - never the second approver;
+    - never releases payroll or moves money;
+    - every write is a card the person clicks;
+    - masked or aggregate data only;
+    - no emails from Lira (31 and 41 are downloads);
+    - 47 inserts a new dated rate-card version;
+    - posted documents are never edited.
+- **Build L2.3–L2.8 straight from the `docs/LIRA.md` slices table** (owner, 3 Dec 2026).
+- **Order (owner, 3 Dec 2026):** L2.3–L2.8 first, then the extended items once their plan is approved, all before Phase 7.
+- **Owner's answers to the extended plan (3 Dec 2026)**, in full in `docs/LIRA.md` "Owner's answers to the extended plan":
+  - Presets: offboarding A (Labour Act minimum notice) and probation A (3 months, no extension); B and C dropped; a lawyer confirms A before it ships.
+  - Crew days are never clean for Lira. Health-card disputes are both timesheet disputes and credit notes. Overtime leak is shown in minutes and naira (engine pricing).
+  - The service report is made by owner and ops_manager only, with full worker names, as a download.
+  - The accountant pack includes a per-worker payroll schedule and the VAT report.
+  - Lira prepares the final-pay run as a second card. Rates may go down. A missing certificate warns, never blocks. ops_manager shares incidents with clients.
+  - Rotations: cycle 20th–19th, 5 on and 2 off per 7 days, off days can move. Approved off days and leave are paid; unapproved off days are deducted at monthly gross × days ÷ rostered working days in the cycle (owner confirmed the base; adviser).
+  - Worker Lira is English only, with the proposed caps.
+  - The four product features come before the cards.
 
 ## Freelancer pack (services companies)
 
@@ -111,8 +139,8 @@ merge `origin/main`, then carry on from the notes below.
 | FP.1 + FP.2: 5% WHT, jobs without a site | `slice/fp-1-2-no-site` | merged | Merged (PR #116). |
 | FP.3: solo bank-account change | `slice/fp-3-solo-bank` (PR #120) | ~95% | Built and tested: H1–H3, the mediums, the 24-hour reminder, rule 10 applied, the new-member 7-day hold, and the second-pass money and security review fixes (3 Dec), and the re-review fixes (approver counted from `memberships.approver_since`; a held change's email counts only with 24 hours of the hold left). Left: CI green. **Owner, before production:** turn on "Secure password change" and "Require current password" in the production Supabase Auth dashboard (Authentication settings) and keeps Resend click tracking off for the sending domain. `post_invoice` here keeps FP.3's lock, clock and replaced-account lines; any later redefinition must keep them. |
 | L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | merged | Merged (PR #118). |
-| L2.3: Lira composite reads (decisions 7–10, 20, 22, 27, and 40's month filter) | `slice/lira-2-3-reads` | ~95% | Built and tested (no migration); see "What L2.3 built" in `docs/LIRA.md`. Left: security and money reviews, CI green. Owner to confirm: VAT status counts as fine when not registered; "no VAT treatment" shown as "contracts not charging VAT" (a check); call list ordered by overdue amount, then days late. |
-| L2.2: Lira confirmation cards | `slice/lira-2-2-cards` | merged | Merged (PR #119). |
+| L2.3: Lira composite reads (decisions 7–10, 20, 22, 27, and 40's month filter) | `slice/lira-2-3-reads` (PR #125) | ~98% | Built and tested (no migration); see "What L2.3 built" in `docs/LIRA.md`. Security and money review lows fixed. Left: CI green. Defaults, pending the owner: "not VAT registered" counts as yes; "contracts not charging VAT" is a check, not a blocker; call list ordered by overdue amount, then days late (paused clients last). |
+| L2.2: Lira confirmation cards | `slice/lira-2-2-cards` | merged | Merged (PR #119); migrations pushed to production 3 Dec. Follow-ups (low): look-alike clients with the same state, refresh card terms/WHT rows. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
 items from 6.7, and five deposit questions for FP.5.
