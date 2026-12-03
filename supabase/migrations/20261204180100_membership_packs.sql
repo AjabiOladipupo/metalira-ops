@@ -231,7 +231,9 @@ grant select on table public.custom_roles to authenticated, service_role;
 
 create policy custom_roles_select on public.custom_roles
   for select to authenticated
-  using (organisation_id in (select private.role_org_ids(private.manager_packs()::text[])));
+  using (organisation_id in (select private.role_org_ids(
+    array['owner', 'super_admin', 'admin', 'hr', 'finance', 'ops_manager', 'line_manager']
+  )));
 
 -- ---------------------------------------------------------------------------------------------
 -- 4. memberships.custom_role_id and the packs trigger
@@ -262,7 +264,10 @@ declare
   v_packs public.membership_role[];
   v_archived timestamptz;
 begin
-  if new.role = 'custom' then
+  if new.role = 'custom' and new.custom_role_id is null then
+    -- No role named: no packs, and the memberships_custom_role_kind check refuses the row.
+    new.packs := '{}';
+  elsif new.role = 'custom' then
     select r.packs, r.archived_at into v_packs, v_archived
     from public.custom_roles r
     where r.organisation_id = new.organisation_id and r.id = new.custom_role_id;
