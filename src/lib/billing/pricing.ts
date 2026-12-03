@@ -26,6 +26,7 @@
 
 import { formatDate } from "@/lib/dates";
 import { applyBps, formatNaira, roundHalfUp, type Kobo } from "@/lib/money";
+import { siteSuffix } from "@/lib/no-fixed-site";
 import {
   DEFAULT_WHT_BPS,
   normaliseKeyPart,
@@ -227,7 +228,7 @@ function buildWorkLine(group: Group, period: BillingPeriod): PricedLine {
     const minutes = units.reduce((sum, u) => sum + u.otMinutes, 0);
     const amount = applyMinutes(minutes, otRate);
     return {
-      description: `${label} overtime, ${when} · ${site.name}`,
+      description: `${label} overtime, ${when}${siteSuffix(site.name)}`,
       sourceSummary: `${formatMinutes(minutes)} on ${plural(units.length, "approved shift", "approved shifts")}`,
       rateLineId: line.id,
       rateCardId: card.id,
@@ -271,7 +272,7 @@ function buildWorkLine(group: Group, period: BillingPeriod): PricedLine {
         : plural(units.length, "approved shift", "approved shifts");
   }
   return {
-    description: `${label} ${UNIT_WORDS[unit]}, ${when} · ${site.name}`,
+    description: `${label} ${UNIT_WORDS[unit]}, ${when}${siteSuffix(site.name)}`,
     sourceSummary: summary,
     rateLineId: line.id,
     rateCardId: card.id,

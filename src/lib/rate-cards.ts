@@ -41,7 +41,8 @@ export const STANDARD_BAND = "standard";
  * What a line pays for, which sets its withholding tax (owner's accountant, 19 Nov 2026). Split
  * facility management into service lines and a separate management fee line. Slice 6.0 adds
  * the accountant's answers of 1 Dec 2026: a pure recruitment or placement fee, and reimbursed
- * out-of-pocket costs.
+ * out-of-pocket costs. Freelancer pack FP.1 adds consultancy and professional services (offered
+ * to services companies only: `serviceTypesFor`).
  */
 export const SERVICE_TYPES = [
   "services",
@@ -51,6 +52,7 @@ export const SERVICE_TYPES = [
   "other",
   "recruitment_fee",
   "reimbursed_cost",
+  "consultancy",
 ] as const;
 export type ServiceType = (typeof SERVICE_TYPES)[number];
 
@@ -62,13 +64,15 @@ export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
   other: "Other",
   recruitment_fee: "Recruitment or placement fee",
   reimbursed_cost: "Reimbursed cost",
+  consultancy: "Consultancy or professional services",
 };
 
 /**
  * The WHT rate each service type starts with, in basis points (the database's
  * private.default_wht_rate_bps gives the same): services 2%, management fee 5%, rent or hire 10%,
  * goods 2%, other 2%, recruitment or placement fee 5%, reimbursed cost 0% (the accountant,
- * 1 Dec 2026). A person may change it per line.
+ * 1 Dec 2026), consultancy or professional services 5% (the owner, 2 Dec 2026, as the WHT
+ * Regulations 2024 and the accountant say). A person may change it per line.
  */
 export const DEFAULT_WHT_BPS: Record<ServiceType, number> = {
   services: 200,
@@ -78,7 +82,26 @@ export const DEFAULT_WHT_BPS: Record<ServiceType, number> = {
   other: 200,
   recruitment_fee: 500,
   reimbursed_cost: 0,
+  consultancy: 500,
 };
+
+/**
+ * The service types a company is offered (FP.1). A services company also gets consultancy and
+ * professional services, and its new rate lines start there; a workforce company sees the list it
+ * always had. A type a line already carries is always offered, so editing never drops it.
+ */
+export function serviceTypesFor(
+  businessType: "workforce" | "services",
+  current?: string,
+): ServiceType[] {
+  if (businessType === "services") return [...SERVICE_TYPES];
+  return SERVICE_TYPES.filter((type) => type !== "consultancy" || current === "consultancy");
+}
+
+/** The service type a new rate line starts with (FP.1). */
+export function defaultServiceType(businessType: "workforce" | "services"): ServiceType {
+  return businessType === "services" ? "consultancy" : "services";
+}
 
 /** ₦1,000,000,000 in kobo: the largest rate a line takes (the database checks it too). */
 export const MAX_RATE_KOBO = 100_000_000_000n;

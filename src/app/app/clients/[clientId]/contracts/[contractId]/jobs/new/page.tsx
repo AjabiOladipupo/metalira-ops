@@ -14,7 +14,8 @@ export const metadata: Metadata = { title: "Record a completed job" };
 
 /**
  * "Record a completed job" on a live per_job contract (slice 6.1, docs/PHASE_6.md decision 5):
- * the day, site, job rate, how many, a description and who did it. It is billable at once.
+ * the day, site, job rate, how many, a description and who did it. It is billable at once. A
+ * services company may leave the site out (Freelancer pack FP.2).
  */
 async function RecordJobPage({
   params,
@@ -61,6 +62,7 @@ async function RecordJobPage({
           minDate={contract.goLiveDate}
           maxDate={maxDate}
           back={back}
+          noFixedSite={ctx.businessType === "services"}
         />
       )}
     </>

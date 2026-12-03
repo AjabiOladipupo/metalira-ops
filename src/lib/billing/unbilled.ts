@@ -11,6 +11,7 @@
 
 import { addDays } from "@/lib/dates";
 import { roundHalfUp, sumKobo, type Kobo } from "@/lib/money";
+import { visibleSiteNames } from "@/lib/no-fixed-site";
 import { normaliseKeyPart, rateCardInForce, STANDARD_BAND, type RateUnit } from "@/lib/rate-cards";
 
 import {
@@ -485,7 +486,7 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
       type: contract.type,
       billingFrequency: contract.billingFrequency,
       vatApplies: contract.vatApplies,
-      siteNames: contract.sites.map((s) => s.name),
+      siteNames: visibleSiteNames(contract.sites),
       drafts,
       heldOut,
       overtimeNotBilled,
