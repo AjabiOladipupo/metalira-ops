@@ -51,8 +51,9 @@ import { loadTimesheetSettings, refreshTimesheetRange } from "./timesheets-data"
  *   `set_minutes` row to the rostered minutes with 0 overtime, reason and actor) and approval as
  *   the person, so the database checks them again on each day (never their own day, their
  *   reportees only unless owner or ops_manager, the shift finished). A refused day saves nothing
- *   and stops the card. Punches are never touched (rule 4). The worker hears "hours corrected"
- *   only once their day is both filled and approved.
+ *   and stops the card. Punches are never touched (rule 4). On this bulk card the worker hears
+ *   "hours corrected" only once their day is both filled and approved. The adjust-day card
+ *   (below) without "approve" tells the worker once the correction is saved, as the screen does.
  *
  * Who: owner, hr and ops_manager (the owner's answer 4). The database still narrows hr to their
  * reportees, as on the screen; line managers keep approving on the screen.
@@ -240,9 +241,27 @@ async function clientsOf(
   return out;
 }
 
+/** Each day's post, read as the person (the review read doesn't return it). For the pin. */
+async function postsOf(ctx: ReadCtx, lineIds: string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (lineIds.length === 0) return out;
+  const { data, error } = await ctx.supabase
+    .from("timesheet_lines")
+    .select("id, post_id")
+    .eq("organisation_id", ctx.organisationId)
+    .in("id", lineIds);
+  if (error) {
+    throw new MutationError("failed", "Could not read the timesheet days.", {}, { cause: error });
+  }
+  for (const l of data ?? []) out.set(l.id, l.post_id);
+  return out;
+}
+
 export function toFillDay(
   day: ReviewDay,
   extra: {
+    shiftAssignmentId: string | null;
+    postId: string | null;
     siteId: string | null;
     clientId: string | null;
     clientName: string | null;
@@ -260,6 +279,8 @@ export function toFillDay(
     workDate: day.workDate,
     status: day.status,
     hasShift: day.hasShift,
+    shiftAssignmentId: extra.shiftAssignmentId,
+    postId: extra.postId,
     siteId: extra.siteId,
     siteName: day.siteName,
     clientId: extra.clientId,
@@ -348,6 +369,8 @@ export async function planFillApprove(ctx: ReadCtx, data: FillApproveInput): Pro
   const days = rows.map((r) => {
     const client = r.site_id ? clients.get(r.site_id) : undefined;
     return toFillDay(toReviewDay(r), {
+      shiftAssignmentId: r.shift_assignment_id,
+      postId: null,
       siteId: r.site_id,
       clientId: client?.id ?? null,
       clientName: client?.name ?? null,
@@ -355,11 +378,22 @@ export async function planFillApprove(ctx: ReadCtx, data: FillApproveInput): Pro
       posted: postedDays.has(r.work_date),
     });
   });
+  const selection = selectFillDays(days);
+  // Each planned day's post, for the pin (the review read doesn't return it). A selection too
+  // big for a card is refused by its preview, so only a card-sized one is read.
+  const planned = [...selection.fills, ...selection.cleans];
+  if (planned.length <= FILL_MAX_ROWS) {
+    const posts = await postsOf(
+      ctx,
+      planned.map((p) => p.day.id),
+    );
+    for (const p of planned) p.day.postId = posts.get(p.day.id) ?? null;
+  }
   const reasons = fillReasons(person);
   return {
     range: { from, to },
     scope: { site: scope.site, client: scope.client, team: scope.team },
-    selection: selectFillDays(days),
+    selection,
     ...reasons,
   };
 }
@@ -478,6 +512,8 @@ const pinnedSchema = z.object({
   exceptions: z.array(z.string().min(1).max(40)).max(40),
   in_punch_id: z.uuid().nullable(),
   out_punch_id: z.uuid().nullable(),
+  shift_assignment_id: z.uuid().nullable(),
+  post_id: z.uuid().nullable(),
 });
 
 /** One day of the card: what it does, and what the card showed of it. */
@@ -782,7 +818,10 @@ export async function planAdjustDay(ctx: ReadCtx, data: AdjustDayInput): Promise
   }
   const clients = row.site_id ? await clientsOf(ctx, [row.site_id]) : new Map();
   const client = row.site_id ? clients.get(row.site_id) : undefined;
+  const posts = await postsOf(ctx, [row.line_id]);
   const day = toFillDay(toReviewDay(row), {
+    shiftAssignmentId: row.shift_assignment_id,
+    postId: posts.get(row.line_id) ?? null,
     siteId: row.site_id,
     clientId: client?.id ?? null,
     clientName: client?.name ?? null,

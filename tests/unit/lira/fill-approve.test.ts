@@ -76,6 +76,8 @@ const CARD = "00000000-0000-4000-8000-0000000000cc";
 const CAP = "timesheets.fill_and_approve";
 const COASTLINE = "00000000-0000-4000-8000-0000000000c1";
 const GREENFIELD = "00000000-0000-4000-8000-0000000000c2";
+const SHIFT_A = "00000000-0000-4000-8000-0000000000c3";
+const POST_A = "00000000-0000-4000-8000-0000000000c4";
 
 let seq = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
@@ -90,6 +92,8 @@ function day(over: Partial<FillDay> = {}): FillDay {
     workDate: "2026-11-20",
     status: "pending",
     hasShift: true,
+    shiftAssignmentId: SHIFT_A,
+    postId: POST_A,
     siteId: null,
     siteName: "Apapa Warehouse 3",
     clientId: COASTLINE,
@@ -326,6 +330,8 @@ describe("the selection's totals and billing per client (owner's answer 3)", () 
       { postUnit: "hour" },
       { clientId: GREENFIELD },
       { siteId: "00000000-0000-4000-8000-0000000000d2" },
+      { shiftAssignmentId: "00000000-0000-4000-8000-0000000000d3" },
+      { postId: "00000000-0000-4000-8000-0000000000d4" },
     ] satisfies Partial<FillDay>[]) {
       expect(fillPinText(selectFillDays([{ ...d, ...change }])), JSON.stringify(change)).not.toBe(
         a,
@@ -658,6 +664,8 @@ describe("propose and confirm", () => {
         exceptions: ["no_clock_out"],
         in_punch_id: filled.inPunch!.id,
         out_punch_id: null,
+        shift_assignment_id: SHIFT_A,
+        post_id: POST_A,
       },
       p_reason: "Filled to rostered hours via Lira on request of Ada Obi",
       p_approve_reason: "Approved via Lira on request of Ada Obi",
@@ -785,6 +793,8 @@ describe("writing the days (review 1 to 3)", () => {
       exceptions: ["early_out", "late"],
       in_punch_id: d.inPunch!.id,
       out_punch_id: d.outPunch!.id,
+      shift_assignment_id: SHIFT_A,
+      post_id: POST_A,
     });
   });
 
@@ -885,6 +895,7 @@ function fakeDb(db: FakeDb = {}) {
     profiles: [{ full_name: "Ada Obi" }],
     sites: [{ id: SITE, client_id: GREENFIELD }],
     clients: [{ id: GREENFIELD, name: "Greenfield Foods" }],
+    timesheet_lines: [{ id: LINE, post_id: "00000000-0000-4000-8000-0000000000e6" }],
   };
   const rpc = vi.fn(async (fn: string, args: Record<string, unknown>) => {
     if (fn === "refresh_timesheet_lines") return { data: {}, error: null };
@@ -994,6 +1005,8 @@ describe("the adjust-day card: the plan", () => {
       scheduledMinutes: 720,
       clientId: GREENFIELD,
       siteId: SITE,
+      shiftAssignmentId: "00000000-0000-4000-8000-0000000000e5",
+      postId: "00000000-0000-4000-8000-0000000000e6",
     });
     expect(plan.reason).toBe("Was on post, phone battery was flat (via Lira)");
     expect(plan.approve).toBe(false);
@@ -1095,6 +1108,8 @@ describe("the adjust-day card: what the person sees and the pin", () => {
         day: { ...base.day, inPunch: { id: uuid(), geofence: "inside", source: "self" } },
       }),
       adjustPlanOf({ day: { ...base.day, contractType: "fixed_monthly" } }),
+      adjustPlanOf({ day: { ...base.day, shiftAssignmentId: uuid() } }),
+      adjustPlanOf({ day: { ...base.day, postId: uuid() } }),
       adjustPlanOf({
         day: { ...base.day, clientId: COASTLINE === base.day.clientId ? GREENFIELD : COASTLINE },
       }),
@@ -1136,6 +1151,8 @@ describe("the adjust-day card: the write", () => {
           exceptions: ["no_show", "out_without_in"],
           in_punch_id: null,
           out_punch_id: OUT_PUNCH,
+          shift_assignment_id: SHIFT_A,
+          post_id: POST_A,
         },
         p_reason: "Was on post, phone battery was flat (via Lira)",
         p_approve_reason: "Approved via Lira on request of Ada Obi",

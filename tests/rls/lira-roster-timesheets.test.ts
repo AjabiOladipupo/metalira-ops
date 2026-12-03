@@ -4,8 +4,9 @@
  *
  * - public.lira_timesheet_posted_days(org, from, to) returns the dates in the range that fall in
  *   a posted pay period (an approved regular run, private.timesheet_period_posted), dates only.
- *   Owner, admin, hr and ops_manager; finance, line_manager, a worker, another company and the
- *   anonymous key are refused (42501). More than 62 days, or a range the wrong way round, is
+ *   Owner, admin, hr, ops_manager and a line manager (the line_manager role, or any role named
+ *   as someone's line manager); finance, a worker, another company and the anonymous key are
+ *   refused (42501). More than 62 days, or a range the wrong way round, is
  *   refused (22023). Another company's posted run doesn't show.
  * - The card's writes are the screen's own functions: the person's own day is refused by
  *   add_timesheet_correction (MLTS1) and approve_timesheet_line (MLTA1), whatever asks.
@@ -105,8 +106,8 @@ describe("lira_timesheet_posted_days", () => {
     expect(data).toEqual(["2026-10-17", "2026-10-18", "2026-10-19"]);
   });
 
-  it("answers owner, admin, hr and ops_manager", async () => {
-    for (const role of ["admin", "hr", "ops_manager"] as const) {
+  it("answers owner, admin, hr, ops_manager and line_manager", async () => {
+    for (const role of ["admin", "hr", "ops_manager", "line_manager"] as const) {
       const { data, error } = await postedDays(
         staff[role].client,
         owner.orgId,
@@ -118,16 +119,14 @@ describe("lira_timesheet_posted_days", () => {
     }
   });
 
-  it("refuses finance, line_manager, outsiders and the anonymous key", async () => {
-    for (const role of ["finance", "line_manager"] as const) {
-      const { error } = await postedDays(
-        staff[role].client,
-        owner.orgId,
-        "2026-10-01",
-        "2026-10-02",
-      );
-      expect(error?.code, role).toBe("42501");
-    }
+  it("refuses finance, outsiders and the anonymous key", async () => {
+    const { error } = await postedDays(
+      staff.finance.client,
+      owner.orgId,
+      "2026-10-01",
+      "2026-10-02",
+    );
+    expect(error?.code).toBe("42501");
     const outsider = await postedDays(other.client, owner.orgId, "2026-10-01", "2026-10-02");
     expect(outsider.error?.code).toBe("42501");
     const anon = await postedDays(anonClient(), owner.orgId, "2026-10-01", "2026-10-02");
@@ -263,15 +262,21 @@ async function addFillWorker(
 }
 
 /** A manned-post shift 07:00 to 19:00 on `day` for the worker, triggers off; returns its id. */
-async function rosteredDay(orgId: string, siteId: string, workerId: string, day: string) {
+async function rosteredDay(
+  orgId: string,
+  siteId: string,
+  workerId: string,
+  day: string,
+  times?: { starts: Date; ends: Date },
+) {
   const [contract, post, shift, assignment] = [
     randomUUID(),
     randomUUID(),
     randomUUID(),
     randomUUID(),
   ];
-  const starts = at(day, "07:00");
-  const ends = at(day, "19:00");
+  const starts = times?.starts ?? at(day, "07:00");
+  const ends = times?.ends ?? at(day, "19:00");
   await seedRaw(
     `insert into public.contracts (id, organisation_id, client_id, reference, name, type, start_date, vat_applies, status)
      values ($1, $2, $3, $4, 'Guarding', 'manned_post', '2025-01-01', false, 'active')`,
@@ -326,6 +331,8 @@ interface FillLine {
   exceptions: string[];
   in_punch_id: string | null;
   out_punch_id: string | null;
+  shift_assignment_id: string | null;
+  post_id: string | null;
 }
 
 /**
@@ -336,13 +343,22 @@ async function missingClockOut(
   orgId: string,
   asOwner: Client,
   day = DAY,
-  options: { noClockIn?: boolean; lineManagerMembershipId?: string; workerId?: string } = {},
+  options: {
+    noClockIn?: boolean;
+    lineManagerMembershipId?: string;
+    workerId?: string;
+    /** A shift from 2 hours ago to 2 hours from now, clocked in: still running. */
+    running?: { starts: Date; ends: Date };
+  } = {},
 ): Promise<{ line: FillLine; workerId: string; siteId: string; assignment: string }> {
   const siteId = await addSite(orgId);
   const workerId =
     options.workerId ?? (await addFillWorker(orgId, options.lineManagerMembershipId ?? null));
-  const assignment = await rosteredDay(orgId, siteId, workerId, day);
-  if (options.noClockIn) {
+  const assignment = await rosteredDay(orgId, siteId, workerId, day, options.running);
+  if (options.running) {
+    const clockIn = new Date(options.running.starts.getTime() + 2 * 60_000);
+    await punchAt(orgId, siteId, workerId, assignment, "in", clockIn);
+  } else if (options.noClockIn) {
     await punchAt(orgId, siteId, workerId, assignment, "out", at(day, "19:01"));
   } else {
     await punchAt(orgId, siteId, workerId, assignment, "in", at(day, "07:02"));
@@ -355,7 +371,7 @@ async function missingClockOut(
   expect(refreshed.error).toBeNull();
   const { rows } = await db.query<FillLine>(
     `select id, status, scheduled_minutes, worked_minutes, ot_minutes, needs_review, exceptions,
-       in_punch_id, out_punch_id
+       in_punch_id, out_punch_id, shift_assignment_id, post_id
      from public.timesheet_lines where shift_assignment_id = $1`,
     [assignment],
   );
@@ -374,6 +390,8 @@ const pinnedOf = (l: FillLine) => ({
   exceptions: [...l.exceptions].sort(),
   in_punch_id: l.in_punch_id,
   out_punch_id: l.out_punch_id,
+  shift_assignment_id: l.shift_assignment_id,
+  post_id: l.post_id,
 });
 
 const fillDay = (
@@ -465,6 +483,8 @@ describe("lira_fill_approve_day", () => {
       { ...pinned, in_punch_id: randomUUID() },
       { ...pinned, out_punch_id: randomUUID() },
       { ...pinned, scheduled_minutes: 600 },
+      { ...pinned, shift_assignment_id: randomUUID() },
+      { ...pinned, post_id: randomUUID() },
     ]) {
       const { error } = await fillDay(staff.ops_manager.client, owner.orgId, line, changed);
       expect(error?.code, JSON.stringify(changed)).toBe("MLTF1");
@@ -500,6 +520,38 @@ describe("lira_fill_approve_day", () => {
     expect(theirs.error?.code).toBe("P0002");
     const ours = await fillDay(other.client, owner.orgId, line);
     expect(ours.error?.code).toBe("42501");
+    await untouched(line.id);
+  });
+
+  it("refuses to fill or approve as clean a day with no clock-in: a no-show (owner, 3 Dec 2026)", async () => {
+    const { line } = await missingClockOut(owner.orgId, owner.client, DAY, { noClockIn: true });
+    const { error } = await fillDay(staff.ops_manager.client, owner.orgId, line);
+    expect(error?.code).toBe("MLTF3");
+    const clean = await staff.ops_manager.client.rpc("lira_fill_approve_day", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line.id,
+      p_kind: "clean",
+      p_minutes: line.worked_minutes,
+      p_pinned: pinnedOf(line),
+      p_reason: FILL_REASON,
+      p_approve_reason: APPROVE_REASON,
+    });
+    expect(clean.error?.code).toBe("MLTF3");
+    await untouched(line.id);
+  });
+
+  it("rolls the correction back when the approval refuses in the same call", async () => {
+    // A shift still running: the correction is allowed, the approval refuses (MLTA3).
+    const now = Date.now();
+    const starts = new Date(now - 2 * 3_600_000);
+    const ends = new Date(now + 2 * 3_600_000);
+    const day = starts.toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
+    const { line } = await missingClockOut(owner.orgId, owner.client, day, {
+      running: { starts, ends },
+    });
+    expect(line.in_punch_id).not.toBeNull();
+    const { error } = await fillDay(staff.ops_manager.client, owner.orgId, line);
+    expect(error?.code).toBe("MLTA3");
     await untouched(line.id);
   });
 
@@ -651,7 +703,7 @@ describe("lira_fill_approve_day: the adjust-day card (owner, 3 Dec 2026)", () =>
   });
 
   it("lets a line manager see posted dates for the card, and not another company's", async () => {
-    // lm is now a line manager (has reportees from the tests above).
+    // The line_manager role is enough (private.is_line_manager_in), reportees or not.
     const { data, error } = await postedDays(lm.client, owner.orgId, "2026-10-18", "2026-10-20");
     expect(error).toBeNull();
     expect(data).toEqual(["2026-10-18", "2026-10-19"]);

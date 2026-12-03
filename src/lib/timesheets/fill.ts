@@ -39,6 +39,10 @@ export interface FillDay {
   workDate: string;
   status: LineStatus;
   hasShift: boolean;
+  /** The rostered shift the day belongs to (null: no shift); pinned, so a re-rostered day moves. */
+  shiftAssignmentId: string | null;
+  /** The post the day is on (null: no shift); pinned with the shift. */
+  postId: string | null;
   siteId: string | null;
   siteName: string | null;
   /** The site's client: billing is grouped by this id (two clients can share a name). */
@@ -319,6 +323,8 @@ export function fillPinText(selection: Pick<FillSelection, "fills" | "cleans">):
       postUnit: p.day.postUnit,
       clientId: p.day.clientId,
       siteId: p.day.siteId,
+      shiftAssignmentId: p.day.shiftAssignmentId,
+      postId: p.day.postId,
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
   return JSON.stringify(rows);
@@ -337,6 +343,8 @@ export interface PinnedDay {
   exceptions: string[];
   in_punch_id: string | null;
   out_punch_id: string | null;
+  shift_assignment_id: string | null;
+  post_id: string | null;
 }
 
 export function pinnedDayOf(day: FillDay): PinnedDay {
@@ -349,5 +357,7 @@ export function pinnedDayOf(day: FillDay): PinnedDay {
     exceptions: [...day.exceptions].sort(),
     in_punch_id: day.inPunch?.id ?? null,
     out_punch_id: day.outPunch?.id ?? null,
+    shift_assignment_id: day.shiftAssignmentId,
+    post_id: day.postId,
   };
 }

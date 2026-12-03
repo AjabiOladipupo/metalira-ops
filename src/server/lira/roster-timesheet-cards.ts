@@ -60,7 +60,8 @@ export const ROSTER_TIMESHEET_CARDS: Readonly<Record<string, CardConfig>> = {
     fields: { worker: null, date: null, reason: null, approve: null },
     plan: ADJUST_PLAN,
     pinMessage: "That timesheet day changed since the card was made. Ask Lira again.",
-    // The model gets the sentence (counts only), never the worker's name or hours.
+    // The model gets the card's sentence (one day, its rostered hours, whether it is approved),
+    // never the worker's name, the date, the site or the reason.
     forModel: (_data: unknown, shown) =>
       `${shown.summary} The person sees the day, the reason and whether it is approved on the card.`,
     done: (result) => {

@@ -1407,6 +1407,8 @@ function fillPlanSample() {
         workDate: "2026-11-20",
         status: "pending",
         hasShift: true,
+        shiftAssignmentId: "00000000-0000-4000-8000-0000000000f5",
+        postId: "00000000-0000-4000-8000-0000000000f6",
         siteId: null,
         siteName: "Apapa Warehouse 1",
         clientId: "00000000-0000-4000-8000-0000000000f4",

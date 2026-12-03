@@ -82,9 +82,11 @@ grant execute on function public.lira_timesheet_posted_days(uuid, date, date) to
 -- punches (private.timesheet_fresh_line, as the approval does), it checks:
 -- - the pay period isn't posted (private.timesheet_period_posted), MLTF2;
 -- - the day is exactly what the card showed: status, rostered, worked and overtime minutes, the
---   flags, the review mark and both punch ids, from p_pinned. An offline punch that synced after
+--   flags, the review mark, both punch ids, the shift assignment and the post, from p_pinned. An offline punch that synced after
 --   Confirm, or any other change, refuses the day (MLTF1), so its overtime is never lost;
 -- - 'fill' and the adjust kinds set the rostered minutes, on a rostered day with no overtime;
+--   'fill' and 'clean' never on a day with no clock-in (a no-show, owner's decision of
+--   3 Dec 2026), MLTF3;
 --   'clean' sets nothing and p_minutes is the day's own worked minutes (MLTF3);
 -- - 'fill' and 'clean' take pending days only; the adjust kinds pending or disputed days.
 -- The screen's functions then check the person again (role, reportees, own day, decided,
@@ -140,7 +142,10 @@ begin
     or jsonb_typeof(p_pinned -> 'needs_review') is distinct from 'boolean'
     or jsonb_typeof(p_pinned -> 'exceptions') is distinct from 'array'
     or coalesce(jsonb_typeof(p_pinned -> 'in_punch_id'), 'missing') not in ('string', 'null')
-    or coalesce(jsonb_typeof(p_pinned -> 'out_punch_id'), 'missing') not in ('string', 'null') then
+    or coalesce(jsonb_typeof(p_pinned -> 'out_punch_id'), 'missing') not in ('string', 'null')
+    or coalesce(jsonb_typeof(p_pinned -> 'shift_assignment_id'), 'missing')
+      not in ('string', 'null')
+    or coalesce(jsonb_typeof(p_pinned -> 'post_id'), 'missing') not in ('string', 'null') then
     raise exception 'That timesheet day can''t be filled this way.' using errcode = '22023';
   end if;
 
@@ -185,7 +190,9 @@ begin
     or v_line.needs_review is distinct from (p_pinned ->> 'needs_review')::boolean
     or v_exceptions is distinct from v_pinned_exceptions
     or v_line.in_punch_id::text is distinct from (p_pinned ->> 'in_punch_id')
-    or v_line.out_punch_id::text is distinct from (p_pinned ->> 'out_punch_id') then
+    or v_line.out_punch_id::text is distinct from (p_pinned ->> 'out_punch_id')
+    or v_line.shift_assignment_id::text is distinct from (p_pinned ->> 'shift_assignment_id')
+    or v_line.post_id::text is distinct from (p_pinned ->> 'post_id') then
     raise exception 'This day changed since the card was made. Ask Lira again.'
       using errcode = 'MLTF1';
   end if;
@@ -193,6 +200,13 @@ begin
     and not (p_kind in ('adjust', 'adjust_approve') and v_line.status = 'disputed') then
     raise exception 'This day changed since the card was made. Ask Lira again.'
       using errcode = 'MLTF1';
+  end if;
+
+  -- No clock-in is a no-show (owner, 3 Dec 2026): the bulk card never fills or approves it;
+  -- only the adjust-day card does, for one day the person names.
+  if p_kind in ('fill', 'clean') and v_line.in_punch_id is null then
+    raise exception 'A day with no clock-in is a no-show. Ask Lira to adjust that one day.'
+      using errcode = 'MLTF3';
   end if;
 
   if p_kind in ('fill', 'adjust', 'adjust_approve') then
