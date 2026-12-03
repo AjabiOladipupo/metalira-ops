@@ -108,6 +108,33 @@ async function passwordChosenLongAgo(userId: string) {
 }
 
 /**
+ * The first account was added during setup, weeks ago. Without this it takes effect "now", later
+ * than a backdated solo hold ends, and would stay the one in force.
+ */
+async function firstAccountLongAgo(id: string) {
+  await db.query("begin");
+  try {
+    await db.query(
+      "alter table public.organisation_bank_accounts disable trigger organisation_bank_accounts_before_update",
+    );
+    await db.query(
+      `update public.organisation_bank_accounts
+       set decided_at = now() - interval '20 days', applies_after = now() - interval '20 days',
+         activated_at = now() - interval '20 days'
+       where id = $1 and status = 'active'`,
+      [id],
+    );
+    await db.query(
+      "alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_before_update",
+    );
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
+}
+
+/**
  * A one-owner company with an admin, an account in force (the first one, added during setup),
  * setup finished, and the owner a member for 8 days.
  */
@@ -128,6 +155,7 @@ async function soloCompany(label: string): Promise<Solo> {
     .insert({ organisation_id: owner.orgId, user_id: adminUser.id, role: "admin" });
   expect(error).toBeNull();
   await passwordChosenLongAgo(owner.id);
+  await firstAccountLongAgo(first.id);
   await sessionStarted(owner.client, 0);
   return { owner, admin: adminUser, firstId: first.id };
 }

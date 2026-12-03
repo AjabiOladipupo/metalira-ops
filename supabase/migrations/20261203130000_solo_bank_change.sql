@@ -1145,8 +1145,10 @@ create trigger organisation_bank_accounts_solo_audit
   after update on public.organisation_bank_accounts
   for each row execute function private.organisation_bank_accounts_solo_audit();
 
--- The guards fire whatever session_replication_role says.
-alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_before_insert;
+-- The guards fire whatever session_replication_role says. The request trigger
+-- (organisation_bank_accounts_before_insert, slice 2.3) keeps its normal setting: only a superuser
+-- can use replica mode, and test seeds use it to insert an account already in force. A new row
+-- still can't claim the solo path: organisation_bank_accounts_solo_insert fires always.
 alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_solo_insert;
 alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_live_session;
 alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_before_update;
