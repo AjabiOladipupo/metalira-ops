@@ -19,7 +19,11 @@ const defaultLink: LinkRenderer = ({ href, text, key }) => (
   </a>
 );
 
-function inline(nodes: readonly LiraInline[], renderLink: LinkRenderer, prefix: string): ReactNode[] {
+function inline(
+  nodes: readonly LiraInline[],
+  renderLink: LinkRenderer,
+  prefix: string,
+): ReactNode[] {
   return nodes.map((node, i) => {
     const key = `${prefix}-${i}`;
     switch (node.type) {
@@ -114,7 +118,10 @@ export function LiraMarkdown({
                     {block.rows.map((row, r) => (
                       <tr key={`${key}-r${r}`} className="border-t border-line">
                         {row.map((cell, c) => (
-                          <td key={`${key}-r${r}-${c}`} className="px-2.5 py-1.5 align-top tabular-nums">
+                          <td
+                            key={`${key}-r${r}-${c}`}
+                            className="px-2.5 py-1.5 align-top tabular-nums"
+                          >
                             {inline(cell, renderLink, `${key}-r${r}-${c}`)}
                           </td>
                         ))}

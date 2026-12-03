@@ -43,7 +43,8 @@ const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const TABLE_RULE = /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*(:?-{3,}:?\s*)?\|?\s*$/;
 
 /** `**bold**`, `` `code` ``, `[label](target)` and `![alt](src)`, in one pass. */
-const INLINE = /(!?)\[([^\]\n]{0,200})\]\(([^)\s]{0,500})(?:\s+"[^"\n]*")?\)|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|`([^`\n]+)`/g;
+const INLINE =
+  /(!?)\[([^\]\n]{0,200})\]\(([^)\s]{0,500})(?:\s+"[^"\n]*")?\)|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|`([^`\n]+)`/g;
 
 export function parseInline(text: string): LiraInline[] {
   const out: LiraInline[] = [];
@@ -134,7 +135,9 @@ export function parseLiraMarkdown(source: string): LiraBlock[] {
         i += 1;
       }
       const parsed = items.map((item) => parseInline(item.trim()));
-      blocks.push(numbered ? { type: "numbered", start, items: parsed } : { type: "bullets", items: parsed });
+      blocks.push(
+        numbered ? { type: "numbered", start, items: parsed } : { type: "bullets", items: parsed },
+      );
       continue;
     }
 
@@ -145,7 +148,10 @@ export function parseLiraMarkdown(source: string): LiraBlock[] {
       if (
         current.trim() === "" ||
         (paragraph.length > 0 &&
-          (BULLET.test(current) || NUMBERED.test(current) || HEADING.test(current) || TABLE_ROW.test(current)))
+          (BULLET.test(current) ||
+            NUMBERED.test(current) ||
+            HEADING.test(current) ||
+            TABLE_ROW.test(current)))
       ) {
         break;
       }

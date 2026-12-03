@@ -171,6 +171,51 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
         leavers: 1,
         run: null,
         anomaliesOpen: null,
+        // Slice L2.R: the names behind each count (fake people). Readiness carries no pay.
+        people: {
+          timesheetDaysPending: {
+            people: [
+              { name: "Amaka Obi", staffId: "LSH-0112", days: 5 },
+              { name: "Tunde Bakare", staffId: "LSH-0087", days: 4 },
+              { name: "Zainab Musa", staffId: "LSH-0140", days: 3 },
+            ],
+            more: 0,
+          },
+          missingBankDetails: {
+            people: [
+              { name: "Ifeoma Nwosu", staffId: "LSH-0161" },
+              { name: "Musa Garba", staffId: "LSH-0162" },
+            ],
+            more: 0,
+          },
+          missingPayRate: { people: [{ name: "Musa Garba", staffId: "LSH-0162" }], more: 0 },
+          missingPensionNumber: {
+            people: [
+              { name: "Femi Adeyemi", staffId: "LSH-0031" },
+              { name: "Ifeoma Nwosu", staffId: "LSH-0161" },
+              { name: "Musa Garba", staffId: "LSH-0162" },
+            ],
+            more: 0,
+          },
+          missingTaxId: {
+            people: [
+              { name: "Chioma Eze", staffId: "LSH-0054" },
+              { name: "Femi Adeyemi", staffId: "LSH-0031" },
+              { name: "Ifeoma Nwosu", staffId: "LSH-0161" },
+              { name: "Musa Garba", staffId: "LSH-0162" },
+            ],
+            more: 0,
+          },
+          withoutLineManager: { people: [{ name: "Musa Garba", staffId: "LSH-0162" }], more: 0 },
+          joiners: {
+            people: [
+              { name: "Ifeoma Nwosu", staffId: "LSH-0161" },
+              { name: "Musa Garba", staffId: "LSH-0162" },
+            ],
+            more: 0,
+          },
+          leavers: { people: [{ name: "Kelechi Uba", staffId: "LSH-0019" }], more: 0 },
+        },
       },
       "payroll.minimum_wage_check": {
         periodStart: "2026-12-01",
@@ -194,6 +239,15 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
         monthlyAtOrAboveFloor: 45,
         dailyOrHourlyNotCompared: 15,
         noPayRate: 1,
+        // Slice L2.R: names with pay, as owner, HR and Finance (who see pay on screen) get it.
+        belowFloor: {
+          people: [
+            { name: "Blessing Okafor", staffId: "LSH-0098", monthlyPayKobo: 6_000_000n },
+            { name: "Sani Bello", staffId: "LSH-0121", monthlyPayKobo: 6_500_000n },
+          ],
+          more: 0,
+        },
+        payShown: true,
       },
       "payroll.integrity_checks": {
         framing: INTEGRITY_FRAMING,
@@ -209,6 +263,26 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
         neverSignedInToWorkerApp: 5,
         workerAppUnused: false,
         withoutLineManager: 1,
+        people: {
+          paidWithZeroApprovedDays: {
+            people: [
+              { name: "Grace Ojo", staffId: "LSH-0077", netPayKobo: 9_250_000n },
+              { name: "Peter Udo", staffId: "LSH-0103", netPayKobo: 8_400_000n },
+            ],
+            more: 0,
+          },
+          sharedAccountGroups: {
+            groups: [
+              [
+                { name: "Grace Ojo", staffId: "LSH-0077" },
+                { name: "Peter Udo", staffId: "LSH-0103" },
+              ],
+            ],
+            more: 0,
+          },
+          withoutLineManager: { people: [{ name: "Musa Garba", staffId: "LSH-0162" }], more: 0 },
+        },
+        payShown: true,
       },
       "payroll.run_variance": {
         note: VARIANCE_NOTE,
@@ -255,6 +329,23 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
         },
         runWarnings: { firstPay: 4, finalPay: 1, netChangedOver10Percent: 6 },
         ruleSet: { before: "NTA 2025 v2", after: "NTA 2025 v2", changed: false, figures: [] },
+        people: {
+          joined: {
+            people: [
+              { name: "Adaeze Okeke", staffId: "LSH-0150", netPayKobo: 17_000_000n },
+              { name: "Bola Ahmed", staffId: "LSH-0151", netPayKobo: 15_500_000n },
+              { name: "Chinedu Ibe", staffId: "LSH-0152", netPayKobo: 16_200_000n },
+              { name: "Hauwa Sule", staffId: "LSH-0153", netPayKobo: 14_800_000n },
+            ],
+            more: 0,
+          },
+          left: {
+            people: [{ name: "Kelechi Uba", staffId: "LSH-0019", netPayKobo: 18_100_000n }],
+            more: 0,
+          },
+          netChangedOver10Percent: { people: [], more: 6 },
+        },
+        payShown: true,
       },
     },
   },

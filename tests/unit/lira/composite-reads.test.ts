@@ -27,6 +27,7 @@ import { coverageVsContract } from "@/server/lira/reads/coverage";
 import { COMPOSITE_READS } from "@/server/lira/reads/names";
 import { billingReadiness, invoicesReadiness } from "@/server/lira/reads/readiness";
 import { LIRA_LINKS } from "@/server/lira/links";
+import { cleanResult } from "@/server/lira/clean";
 import {
   createLiraToolbox,
   linksIn,
@@ -535,6 +536,52 @@ describe("lira.approvals_waiting (decision 8)", () => {
       label: "Company bank account change",
       count: null,
       unavailable: true,
+    });
+    expect(JSON.stringify(out)).not.toContain("0123456789");
+  });
+
+  it("names whose bank-detail change or staff ID correction waits (L2.R), never the account", async () => {
+    const d = deps({ bank_detail_change: 32, staff_id: 1, company_bank: 1 });
+    const named: string[] = [];
+    const out = await approvalsWaiting(readCtx("owner"), {
+      ...d.deps,
+      nameRequests: async (_s: unknown, _o: string, userId: string, kind: string) => {
+        expect(userId).toBe(USER);
+        named.push(kind);
+        return kind === "staff_id"
+          ? [{ name: "Ade Bello", staffId: "MLT-0001" }]
+          : Array.from({ length: 30 }, (_, i) => ({ name: `Worker ${i}`, staffId: `MLT-${i}` }));
+      },
+    } as never);
+    expect(named.sort()).toEqual(["bank_detail_change", "staff_id"]);
+    expect(out.items.find((i) => i.key === "staffIdCorrections")).toMatchObject({
+      count: 1,
+      people: [{ name: "Ade Bello", staffId: "MLT-0001" }],
+      more: 0,
+    });
+    const bank = out.items.find((i) => i.key === "bankDetailChanges");
+    expect(bank?.people).toHaveLength(30);
+    expect(bank?.more).toBe(2);
+    // The company account and owner changes are not about a worker: counts only.
+    expect(out.items.find((i) => i.key === "companyBankAccount")?.people).toBeUndefined();
+    expect(JSON.stringify(cleanResult(out))).not.toMatch(/\[hidden\]|account_?number|last4/i);
+  });
+
+  it("keeps the count when names can't be read, and asks for none when nothing waits", async () => {
+    const d = deps({ bank_detail_change: 0, staff_id: 2 });
+    const named: string[] = [];
+    const out = await approvalsWaiting(readCtx("owner"), {
+      ...d.deps,
+      nameRequests: async (_s: unknown, _o: string, _u: string, kind: string) => {
+        named.push(kind);
+        throw new Error("secret 0123456789");
+      },
+    } as never);
+    expect(named).toEqual(["staff_id"]);
+    expect(out.items.find((i) => i.key === "staffIdCorrections")).toEqual({
+      key: "staffIdCorrections",
+      label: "Staff ID corrections",
+      count: 2,
     });
     expect(JSON.stringify(out)).not.toContain("0123456789");
   });

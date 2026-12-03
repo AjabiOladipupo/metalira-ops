@@ -548,7 +548,10 @@ describe("loadMinimumWageCheck", () => {
     expect(r.monthlyBelowFloor).toBe(34);
     expect(r.belowFloor?.people).toHaveLength(30);
     expect(r.belowFloor?.more).toBe(4);
-    expect(r.belowFloor?.people[0]).toMatchObject({ staffId: "MLT-0010", monthlyPayKobo: 5_000_000n });
+    expect(r.belowFloor?.people[0]).toMatchObject({
+      staffId: "MLT-0010",
+      monthlyPayKobo: 5_000_000n,
+    });
     const named = await loadMinimumWageCheck(client, ORG, "2026-12-01");
     // Without pay the order is by name, so it gives no pay away.
     const order = named.belowFloor!.people.map((p) => p.name);
@@ -845,7 +848,8 @@ describe("fixtures (L2.4)", () => {
 /** Every personal value the stand-in rows carry (see workerRow and withAccount). */
 const PERSONAL_VALUES =
   /12345678901|22233344455|08031234567|@example\.com|PEN100200300400|0123456789|2222222222|Allen Avenue|"0400"|"6789"/;
-const FORBIDDEN_COLUMNS = /\b(nin|nin_enc|bvn|phone|email|rsa_pin_enc|rsa_pin_last4|home_address|date_of_birth|next_of_kin_\w+|tin)\b/;
+const FORBIDDEN_COLUMNS =
+  /\b(nin|nin_enc|bvn|phone|email|rsa_pin_enc|rsa_pin_last4|home_address|date_of_birth|next_of_kin_\w+|tin)\b/;
 const PAY_KEYS = /"(monthlyPay|netPay|netBefore|netAfter)(Kobo)?"/;
 
 const ctxAs = (role: (typeof MANAGER_ROLES)[number], client: SupabaseClient<Database>) => ({
@@ -899,7 +903,11 @@ describe("what the model sees (L2.R)", () => {
   });
 
   it("adds pay only for roles that see pay on screen, and none without a viewer", async () => {
-    for (const name of ["payroll.minimum_wage_check", "payroll.integrity_checks", "payroll.run_variance"]) {
+    for (const name of [
+      "payroll.minimum_wage_check",
+      "payroll.integrity_checks",
+      "payroll.run_variance",
+    ]) {
       const cap = findCapability(name)!;
       for (const role of MANAGER_ROLES) {
         const { client } = company();

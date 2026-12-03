@@ -70,7 +70,9 @@ describe("structure", () => {
   });
 
   it("reads bullet and numbered lists, keeping the first number", () => {
-    const blocks = parseLiraMarkdown("Who to check:\n- Ade Bello\n- Bisi Okoro\n\n3. Third\n4. Fourth");
+    const blocks = parseLiraMarkdown(
+      "Who to check:\n- Ade Bello\n- Bisi Okoro\n\n3. Third\n4. Fourth",
+    );
     expect(blocks[0]?.type).toBe("paragraph");
     expect(blocks[1]).toMatchObject({ type: "bullets" });
     expect(blocks[2]).toMatchObject({ type: "numbered", start: 3 });
@@ -94,7 +96,9 @@ describe("structure", () => {
   });
 
   it("reads a simple table and keeps it inside a sideways scroller", () => {
-    const out = html("| Name | Monthly pay |\n|---|---:|\n| Ade Bello | ₦60,000.00 |\n| Bisi | ₦65,000.00 |");
+    const out = html(
+      "| Name | Monthly pay |\n|---|---:|\n| Ade Bello | ₦60,000.00 |\n| Bisi | ₦65,000.00 |",
+    );
     expect(out).toContain('class="max-w-full overflow-x-auto');
     expect(out).toMatch(/<th scope="col"[^>]*><span>Name<\/span><\/th>/);
     expect((out.match(/<tr /g) ?? []).length).toBe(2);

@@ -4314,7 +4314,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.readiness",
     description:
-      "Counts and names who a pay period still needs something for: pending days, missing bank, pay rate, RSA PIN, TIN or manager, joiners, leavers.",
+      "Names who a pay period still needs: pending days, no bank, pay rate, RSA PIN, TIN or manager, joiners, leavers.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,
@@ -4329,7 +4329,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.minimum_wage_check",
     description:
-      "Names monthly workers whose basic plus allowances is below the rule set's floor (with pay for pay roles), and the source note.",
+      "Names monthly workers paid below the rule set's minimum-wage floor, with pay for pay roles, and the source note.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,
@@ -4345,7 +4345,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.integrity_checks",
     description:
-      "Counts and names items to check in a run: paid with no approved day, a shared bank account, no line manager, never signed in.",
+      "Names items to check in a run: paid with no approved day, a shared bank account, no line manager; counts never signed in.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,

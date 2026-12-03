@@ -17,9 +17,13 @@ import {
   type CapabilityLookup,
   type CompositeContext,
 } from "./context";
+import type { PersonRef } from "@/lib/payroll/checks";
+
 import {
   countPayRunsWaiting,
   countPendingRequests,
+  namePendingRequests,
+  type NamedRequestKind,
   type PendingRequestKind,
 } from "./data";
 
@@ -30,8 +34,11 @@ import {
  *
  * An item appears only when the person's role may make that decision (the role list of the
  * capability that decides it) and its screen is in a part that is on and opens for them.
- * Requests they raised themselves are not counted: nobody decides their own. Counts and links
- * only. Lira never approves any of them: the person opens the screen and decides there.
+ * Requests they raised themselves are not counted: nobody decides their own. Counts and links,
+ * and since slice L2.R (owner decision B) the names and staff IDs of the workers a bank-detail
+ * change or staff ID correction is about (at most 30, with how many more). Never the account,
+ * its digits or the new staff ID. Lira never approves any of them: the person opens the screen
+ * and decides there.
  */
 
 export interface ApprovalItem {
@@ -40,6 +47,10 @@ export interface ApprovalItem {
   count: number | null;
   /** True when the count couldn't be read just now. */
   unavailable?: true;
+  /** Whose request it is, oldest first (bank-detail changes and staff ID corrections). */
+  people?: PersonRef[];
+  /** Requests waiting beyond the names listed. */
+  more?: number;
 }
 
 export interface ApprovalsWaiting {
@@ -54,6 +65,7 @@ export interface ApprovalsDeps {
   lookup?: CapabilityLookup;
   countRequests?: typeof countPendingRequests;
   countPayRuns?: typeof countPayRunsWaiting;
+  nameRequests?: typeof namePendingRequests;
 }
 
 const PEOPLE_APPROVALS: LiraLink = { href: "/app/people/approvals", label: "Bank-detail approvals" };
@@ -69,6 +81,8 @@ const REQUESTS: readonly {
   link: LiraLink;
   /** Narrower than the capability's roles, where the database decides who may. */
   only?: readonly ManagerRole[];
+  /** The request is about one worker, who may be named. */
+  named?: NamedRequestKind;
 }[] = [
   {
     key: "bankDetailChanges",
@@ -76,6 +90,7 @@ const REQUESTS: readonly {
     kind: "bank_detail_change",
     decide: "bank_changes.decide",
     link: PEOPLE_APPROVALS,
+    named: "bank_detail_change",
   },
   {
     key: "companyBankAccount",
@@ -90,6 +105,7 @@ const REQUESTS: readonly {
     kind: "staff_id",
     decide: "staff_ids.decide_correction",
     link: PEOPLE_APPROVALS,
+    named: "staff_id",
   },
   {
     key: "ownerChanges",
@@ -108,7 +124,7 @@ export const TIMESHEET_DAYS_LABEL = "Timesheet days open";
 export const APPROVALS_NOTE =
   "Lira never approves. Open each screen to decide; nobody decides a request they raised.";
 
-async function guarded(run: () => Promise<number>): Promise<number | null> {
+async function guarded<T>(run: () => Promise<T>): Promise<T | null> {
   try {
     return await run();
   } catch {
@@ -124,6 +140,7 @@ export async function approvalsWaiting(
   const lookup = deps.lookup ?? (await registryLookup());
   const countRequests = deps.countRequests ?? countPendingRequests;
   const countPayRuns = deps.countPayRuns ?? countPayRunsWaiting;
+  const nameRequests = deps.nameRequests ?? namePendingRequests;
   const { supabase, organisationId } = ctx;
   const userId = ctx.viewer.userId;
 
@@ -196,16 +213,27 @@ export async function approvalsWaiting(
   for (const r of REQUESTS) {
     if (!mayDecide(ctx, lookup(r.decide), r.link.href)) continue;
     if (r.only && !r.only.includes(ctx.viewer.role)) continue;
+    const named = r.named;
     jobs.push(
-      guarded(() => countRequests(supabase, organisationId, userId, r.kind)).then((count) => ({
-        item: {
-          key: r.key,
-          label: r.label,
-          count,
-          ...(count === null ? { unavailable: true as const } : {}),
-        },
-        link: screen(ctx, r.link),
-      })),
+      guarded(() => countRequests(supabase, organisationId, userId, r.kind)).then(async (count) => {
+        // Names only when there is something to name; a failed name read leaves the count.
+        const people =
+          named && count !== null && count > 0
+            ? await guarded(() => nameRequests(supabase, organisationId, userId, named))
+            : null;
+        return {
+          item: {
+            key: r.key,
+            label: r.label,
+            count,
+            ...(count === null ? { unavailable: true as const } : {}),
+            ...(people && count !== null
+              ? { people, more: Math.max(0, count - people.length) }
+              : {}),
+          },
+          link: screen(ctx, r.link),
+        };
+      }),
     );
   }
 

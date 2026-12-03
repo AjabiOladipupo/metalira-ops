@@ -92,7 +92,10 @@ async function loadNames(
 }
 
 function personOf(w: { first_name: string; last_name: string; staff_id: string }): PersonRef {
-  return { name: fullName({ firstName: w.first_name, lastName: w.last_name }), staffId: w.staff_id };
+  return {
+    name: fullName({ firstName: w.first_name, lastName: w.last_name }),
+    staffId: w.staff_id,
+  };
 }
 
 /** The day the read is about: the one asked, else today in the company's time zone. */
@@ -459,7 +462,11 @@ export async function loadIntegrityChecks(
         : null;
   const { names } = accounts;
   const groups = accounts.sharedIds
-    .map((g) => g.map((id) => names.get(id) ?? NOT_VISIBLE).sort((a, b) => a.name.localeCompare(b.name, "en")))
+    .map((g) =>
+      g
+        .map((id) => names.get(id) ?? NOT_VISIBLE)
+        .sort((a, b) => a.name.localeCompare(b.name, "en")),
+    )
     .sort((a, b) => a[0]!.name.localeCompare(b[0]!.name, "en"));
 
   return {
