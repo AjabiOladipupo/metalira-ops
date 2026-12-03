@@ -140,7 +140,11 @@ describe("capability registry", () => {
     ]) {
       expect(people, name).toContain(name);
     }
-    for (const name of [...people, "payout_matches.mark_paid_outside_file", "payout_matches.confirm"]) {
+    for (const name of [
+      ...people,
+      "payout_matches.mark_paid_outside_file",
+      "payout_matches.confirm",
+    ]) {
       expect(findCapability(name)?.agent, name).toBe(false);
     }
   });

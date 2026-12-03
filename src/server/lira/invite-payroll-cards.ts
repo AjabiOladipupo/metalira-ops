@@ -55,9 +55,7 @@ type ReadCtx = Pick<MutationContext, "supabase" | "organisationId">;
 export const LIRA_INVITE_ROLES = ["guard", "cleaner", "supervisor"] as const;
 
 export function isLiraInviteRole(role: unknown): boolean {
-  return (
-    typeof role === "string" && (LIRA_INVITE_ROLES as readonly string[]).includes(role.trim())
-  );
+  return typeof role === "string" && (LIRA_INVITE_ROLES as readonly string[]).includes(role.trim());
 }
 
 /** A worker's job title that counts as one of those roles ("Guard", " cleaner "). */
@@ -226,8 +224,7 @@ const RESEND_CARD: CardConfig = {
   fields: { inviteId: null, email: null },
   prepare: findWorkerInvite,
   context: inviteRoleRow,
-  forModel: () =>
-    "Sends the invite again with a new link for 7 days. The old link stops working.",
+  forModel: () => "Sends the invite again with a new link for 7 days. The old link stops working.",
   done: (result) => ({ message: inviteDone(result, "sent again"), link: ONBOARD_LINK }),
   revalidate: [{ path: ONBOARD_PAGE }],
 };
