@@ -137,6 +137,12 @@ test("a new owner completes company setup and every save is audited", async ({ p
   const code = (await visible(page, "company-code").textContent())?.trim() ?? "";
   expect(code).toMatch(/^[2-9A-HJKMNP-Z]{6}$/);
   await expect(page.getByTestId("org-switcher")).toHaveText(tradingName);
+  // Slice 6.10: a new company's Head office has no address or pin yet, so Ready says so.
+  await expect(page.getByTestId("pin-head-office")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Pin Head office" })).toHaveAttribute(
+    "href",
+    /\/app\/settings\/offices\/[0-9a-f-]{36}$/,
+  );
 
   // The wizard's own address resumes where setup stands: Ready, once complete.
   await page.goto("/app/setup");

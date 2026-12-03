@@ -304,3 +304,23 @@ export async function organisationToday(supabase: Client, organisationId: string
     .maybeSingle();
   return todayIn(data?.timezone ?? LAGOS_TIME_ZONE);
 }
+
+/**
+ * The earliest day a new rate card version of a live contract may start (slice 6.10), as the
+ * rate card guard checks it: the day after the latest posted period once the contract has a
+ * posted invoice (which can be before today, or tomorrow), else today. Falls back to `today`
+ * when the caller's role can't read it; the database still decides.
+ */
+export async function rateCardFloor(
+  supabase: Client,
+  organisationId: string,
+  contractId: string,
+  today: string,
+): Promise<string> {
+  const { data, error } = await supabase.rpc("rate_card_earliest_start", {
+    p_organisation_id: organisationId,
+    p_contract_id: contractId,
+  });
+  if (error || typeof data !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return today;
+  return data;
+}

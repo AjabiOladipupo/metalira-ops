@@ -429,6 +429,22 @@ describe("money re-review fixes (engine switch)", () => {
     ]);
   });
 
+  it("holds out a shift with no normal and no overtime minutes (slice 6.10)", () => {
+    const inputs = goldenInputs();
+    inputs.units.push({
+      ...inputs.units[0]!,
+      id: "00000000-0000-4000-8000-000000009104",
+      quantityMinutes: 0,
+      otMinutes: 0,
+    });
+    const queue = buildUnbilledQueue(inputs, { upTo: "2026-10-31", billToToday: false });
+    const coastline = queue.clients.find((c) => c.clientId === IDS.coastline)!;
+    expect(coastline.subtotalKobo).toBe(kobo(597_500));
+    expect(coastline.contracts[0]!.heldOut).toEqual([
+      expect.objectContaining({ reason: "no_minutes", count: 1 }),
+    ]);
+  });
+
   it("lists fixed-monthly days whose rate card has no month line", () => {
     const inputs = goldenInputs();
     const contractId = "00000000-0000-4000-8000-000000000655";

@@ -177,7 +177,7 @@ describe("dating", () => {
   it("freezes the past on a live contract, but not on a draft", () => {
     expect(planNewVersion([v1], "2026-11-18", "2026-11-19", ACTIVE)).toEqual({
       ok: false,
-      reason: "A rate change starts today or later.",
+      reason: "New rates can start on 19 Nov 2026 at the earliest.",
     });
     expect(planNewVersion([v1], "2026-11-19", "2026-11-19", ACTIVE).ok).toBe(true);
     expect(planNewVersion([v1], "2026-11-18", "2026-11-19", DRAFT).ok).toBe(true);

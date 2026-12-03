@@ -12,12 +12,14 @@ import {
 } from "@/lib/company";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { lagosToday } from "@/lib/dates";
+import { HEAD_OFFICE_NAME } from "@/lib/office-sites";
 import { formatRateSummary } from "@/lib/rate-cards";
 import { loadCollectionRails } from "@/server/billing/collection-rails";
 import { listSetupClients, type SetupClientRow } from "@/server/business/clients-data";
 import { currentOrNextVersion, listContracts } from "@/server/business/contracts-data";
 import { continueFromClients, finishSetup } from "@/server/identity/company-actions";
 import { getPageSession } from "@/server/identity/session";
+import { listOffices } from "@/server/sites/sites-data";
 import {
   getActiveCompany,
   getActiveCompanyLogoUrl,
@@ -229,6 +231,15 @@ function initials(name: string): string {
 export async function ReadyStep() {
   const [company, logoUrl] = await Promise.all([requireCompany(), getActiveCompanyLogoUrl()]);
   if (company.setupCompletedAt === null) redirect(resumeHref(company));
+  // Slice 6.10: until the Head office has an address and a map pin, office staff can't clock in
+  // inside a geofence there, so the Ready step says so first.
+  const supabase = await createServerSupabase();
+  const offices = await listOffices(supabase, company.id).catch(() => []);
+  const headOffice =
+    offices.find((o) => o.status !== "archived" && o.name === HEAD_OFFICE_NAME) ??
+    offices.find((o) => o.status !== "archived") ??
+    null;
+  const pinHeadOffice = headOffice !== null && headOffice.needsDetails ? headOffice : null;
 
   return (
     <SetupFrame current="ready" company={company} title={`${company.name} is set up`}>
@@ -257,6 +268,25 @@ export async function ReadyStep() {
           .
           {company.invoiceEmail ? ` Replies to your invoices go to ${company.invoiceEmail}.` : null}
         </p>
+        {pinHeadOffice ? (
+          <div
+            className="flex flex-col gap-2 rounded-xl border border-line p-4 sm:p-5"
+            data-testid="pin-head-office"
+          >
+            <p className="m-0 text-base font-semibold">Pin your {pinHeadOffice.name}</p>
+            <p className="m-0 text-sm text-fg-muted">
+              Add its address and drop a pin on the map, so staff who work at your office can clock
+              in there.
+            </p>
+            <div>
+              <Button asChild variant="outline" className="h-11 rounded-lg px-4">
+                <Link href={`/app/settings/offices/${pinHeadOffice.id}`}>
+                  Pin {pinHeadOffice.name}
+                </Link>
+              </Button>
+            </div>
+          </div>
+        ) : null}
         <div className="mt-2 flex flex-wrap gap-3">
           <Button asChild className="h-11 rounded-lg px-5">
             <Link href="/app">Go to the dashboard</Link>

@@ -92,6 +92,14 @@ export const addCorrectionSchema = z
       need("correctedAt", "Give the time");
     } else if (value.kind === "set_minutes") {
       need("minutes", "Give the minutes worked");
+      // A day is at most 24 hours: worked and overtime minutes together (6.10).
+      if (value.minutes !== undefined && value.minutes + (value.otMinutes ?? 0) > 1440) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["otMinutes"],
+          message: "Worked and overtime minutes together can't pass 1,440 (24 hours)",
+        });
+      }
     } else {
       need("punchId", "Choose the punch to set aside");
     }

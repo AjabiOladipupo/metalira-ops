@@ -575,7 +575,7 @@ describe("review follow-ups", () => {
         `insert into public.contracts (id, organisation_id, client_id, reference, name, type,
            start_date, go_live_date, billing_frequency, vat_applies, status, activated_at)
          values ($1, $2, $3, 'CTR-FM-1', 'Harbour facility management', 'fixed_monthly',
-           '2026-10-01', '2026-10-01', 'monthly', true, 'active', now())`,
+           '2026-10-01', '2026-10-01', 'monthly', true, 'draft', now())`,
         [ids.contract, owner.orgId, ids.client],
       );
       await db.query(
@@ -594,6 +594,9 @@ describe("review follow-ups", () => {
                 ($1, $2, 'Management fee', 'standard', 'month', 10000000, 'management_fee', 500, 1)`,
         [owner.orgId, ids.card],
       );
+      // The rate card guard runs even in replica mode (slice 6.10): the past-dated card goes on
+      // while the contract is a draft, then the contract goes live.
+      await db.query(`update public.contracts set status = 'active' where id = $1`, [ids.contract]);
       await db.query("commit");
     } catch (error) {
       await db.query("rollback");

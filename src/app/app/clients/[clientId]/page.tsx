@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
 import { ListSelectionBar } from "@/components/list-export";
 import { PageHeader } from "@/components/page-header";
+import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import {
   RowCheckbox,
   RowSelection,
@@ -483,7 +484,11 @@ async function ClientPage({
       {tab === "contacts" ? <Contacts client={client} canEdit={ctx.canEditContacts} /> : null}
       {tab === "invoices" ? (
         (CLIENT_INVOICE_READERS as readonly string[]).includes(ctx.role) ? (
-          <ClientInvoicesTab ctx={ctx} clientId={client.id} deductsWht={client.deductsWht} />
+          <OrTooManyRows
+            render={() =>
+              ClientInvoicesTab({ ctx, clientId: client.id, deductsWht: client.deductsWht })
+            }
+          />
         ) : (
           <p className="m-0 text-sm text-fg-muted">
             Invoices are for the owner, admins, Finance and operations managers.

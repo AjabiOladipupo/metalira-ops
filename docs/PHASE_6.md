@@ -464,7 +464,7 @@ The owner wants staff who don't work at a client's site (HR, finance, the operat
 - Refunds: `record_credit_refund` (never more than the credit, paid today or in the last year) and `match_credit_refund` (a waiting debit of the same amount, from the day paid to 10 days after; the statement lines guard lets it move to matched once).
 - WHT tracker: `/app/collections/wht`; an allocation with WHT that stands is awaited until a standing WHT credit note covers it; `record_wht_credit_note` (optional scan, PDF/PNG/JPEG by magic bytes, 1.5 MB, in the private `billing-evidence` bucket), `void_wht_credit_note`, `open_wht_credit_note_scan`. Per-allocation expected WHT (`allocationExpectedWht`, display only) shows a part payment's WHT difference.
 - Credit-note PDF (`{org}/credit-notes/{id}.pdf` in `invoices`, no bank details) and email (6.3's `claim_billing_email` kind credit_note, keyed on the invoice).
-- **Follow-ups:** (review lows) page the WHT tracker past 5,000 allocations and 1,000 WHT credit notes; refuse reversing an allocation a standing WHT credit note covers (void it first today); 6.5's `write_allocations` caps VAT withheld and WHT against the original invoice, not net of credit notes (outstanding still bounds the total); the credit-records insert guard accepts any non-empty flag (only definers write); `scan_sha256` is advisory for a direct caller; moving a payment confirmed to the wrong client (still none: reverse it and re-confirm is blocked once a credit note released from it); voiding a refund recorded by mistake; `invoice_sends` has no `credit_note_id` (a credit note's send is listed under its invoice).
+- **Follow-ups:** (review lows) page the WHT tracker past the API's 1,000-row cap (its allocations, WHT credit notes and clients each stopped at 1,000 rows, whatever `.limit()` asked; done in 6.10); refuse reversing an allocation a standing WHT credit note covers (done in 6.10); 6.5's `write_allocations` caps VAT withheld and WHT against the original invoice, not net of credit notes (outstanding still bounds the total); the credit-records insert guard accepts any non-empty flag (only definers write); `scan_sha256` is advisory for a direct caller; moving a payment confirmed to the wrong client (still none: reverse it and re-confirm is blocked once a credit note released from it); voiding a refund recorded by mistake; `invoice_sends` has no `credit_note_id` (a credit note's send is listed under its invoice).
 
 ### 6.8 Ageing and reminders (after 6.3 and 6.5; beside 6.6 and 6.7)
 - Migration `20261127190000_ageing_reminders.sql`.
@@ -484,7 +484,7 @@ The owner wants staff who don't work at a client's site (HR, finance, the operat
 - Wording: open question 13's default, with the balance ("INV-0413 for ₦249,350.00 (still owed of ₦449,350.00 invoiced) was due on 30 Nov 2026.") and the account number in full (the sample's ••••4410 is the doc's masking; a client can't pay a masked number).
 - Lira: `ageing.summary` (read, `agent: true`, link to Ageing); `reminders.pause` and `reminders.resume` are `agent: true` with previews (they change no money and send nothing).
 - Receipts: 6.6's `retryReceipts()` step moved from `/api/cron/contract-documents` to this job, ahead of the reminders (the response carries `clientReceiptsDelivered`).
-- **Left for 6.10:** the client statement of account PDF and the VAT report (6.8 reports, the accountant's answers) are not built; the client's Invoices tab lists open invoices, balances and ageing on screen.
+- **Left for 6.10:** the client statement of account PDF and the VAT report (6.8 reports, the accountant's answers) are not built; the client's Invoices tab lists open invoices, balances and ageing on screen. **Owner decision (3 Dec 2026):** neither is in Phase 6; both are carried forward (see "Carried forward").
 
 ### 6.10 Phase 6 review fix-up (after 6.6, 6.7 and 6.8)
 - Migration `20261127200000_billing_fixup.sql` if the reviews need one.
@@ -492,6 +492,17 @@ The owner wants staff who don't work at a client's site (HR, finance, the operat
 - **money-reviewer** and **security-reviewer** on the whole phase.
 
 **Accept:** both reviews have no high or medium findings open and every "Phase 6 done when" item is met.
+
+**As built (3 Dec 2026).** One migration, `20261203100000_phase_6_fixups.sql` (the planned `20261127200000_billing_fixup.sql` name would now sort before migrations already on production, so it took today's date):
+- Timesheet corrections: a "set minutes" correction's worked plus overtime minutes is at most 1,440 (Zod in `addCorrectionSchema`, and `timesheet_corrections_day_total`, NOT VALID so rows already written stand).
+- Pricing: a shift, hour or visit Work Unit with no normal and no overtime minutes is held out with the reason `no_minutes` ("with no minutes worked. Check the timesheet") instead of billing a zero line; an overtime-only shift and a job still bill.
+- Drafts: payment terms are part of the draft's input hash (`draftCanonicalInputs` v2), so a terms change after the preview makes the draft stale and the due date can't move under the person posting.
+- Rate cards: a live contract's earliest new-version date comes from `rate_card_earliest_start` (the day after the latest posted period, else today) on the page, the preview and the message; `rate_cards_guard` and `rate_card_lines_guard` are ENABLE ALWAYS (rule 3 holds in replica mode too).
+- Collections: reversing an allocation that a standing WHT credit note covers is refused (MLCXD, "Void that WHT credit note first"); a payment's receipt refuses more than 50 invoices with a plain message (MLRT7); operations managers read invoice sends but not receipt sends; every read behind a balance or total (invoice balances, client credit and allocations, reminder pauses, the WHT tracker, client names, and the Lira summaries for payments, credit notes and ageing) reads every row past the API's 1,000-row cap with keyset pages on a unique key (`src/server/supabase/read-all.ts`, money review M1 and M2); above 50,000 rows a screen says so instead of showing a wrong total; the ageing tiles say they are whole-naira, the outstanding total is exact; the statement preview and Statements page explain bank-charge lines against the bank's totals (6.4c).
+- Receipts: a cancelled receipt downloads as a copy marked "Cancelled" with its date (rendered on request, the stored PDF stays as issued, audited); a replacement says which receipt it replaces and gives each invoice's balance on its date.
+- Attendance: `record_punch` decides office work on the punch's own Lagos date, not the server's today.
+- Setup: the Ready step asks to pin the Head office while it has no address or pin.
+- Lira: an e2e signs in as a real worker with Lira on for the company and sees no Lira on `/m`.
 
 ### Fixtures (synthetic, added in 6.4 and used through 6.10)
 `fixtures/statements/generic-october-2026.csv` (and the same lines as `.xlsx`), for the golden company with GTBank ••••4410, invoice numbers starting at 412:
@@ -611,9 +622,76 @@ From earlier phases, closed in this phase:
 - A sample bank statement export from each pilot (Phase 5 "Needed from the owner"): owner item 3.
 
 Still open for later phases:
+- The client statement of account PDF and the VAT report (6.8 "Left for 6.10"; owner decision 3 Dec 2026: not in Phase 6). The VAT report waits on the accountant's answers; the client's Invoices tab covers open invoices and ageing on screen meanwhile.
 - Phase 7: revenue counts posted invoices; actual labour cost per Work Unit and site from posted payslips; bank charges, the transfer levy and supplier debits from statements as costs; rebillable costs and materials as new `invoice_line_sources` kinds on the next draft.
 - Phase 8: milestone Work Units from approved phase reviews (the `job`-style nullable columns from 6.1), special project overtime multipliers.
 - Phase 9: Metalira's own subscription invoices and Monnify (separate tables, DATA_MODEL "Metalira subscription billing"); whether VAT applies to the subscription (tax adviser).
 - Invoices from the company's own email domain (open question 19), a client portal or approver sign-off of timesheets before billing ("Client approver (later)"), and online pay links (superseded for now by the bank-only model).
 - Each pilot bank's statement template, if the samples arrive after 6.10.
 - From Phase 5, unchanged: the residual window on payroll approval re-checks; a leaver's leave corrections by hand; the 2027 holidays and state holidays in the official calendar; an integration test of a holiday pay rate other than 1.0×; refusing payroll release while setup is unfinished; Unicode hardening of inbox and query text; hiding manager user ids from workers; a crew group photo viewer; replacing a past-day night shift; the HR file's timesheet-exceptions placeholder; a manager inbox so notices to Finance and HR don't spend email (more pressing now that billing shares the email budget); leave attachments; the Phase 2 and 3 low hardening follow-ups.
+- From 6.10's own review (low): `record_punch` takes the punch's date from its recorded time, which the device supplies within the allowed drift, so a punch near midnight can be judged office work on the neighbouring date; the 50-invoice receipt refusal (MLRT7) is tested at the migration level only (a behaviour test needs 51 posted invoices); a cancelled receipt's marked copy is a GET that writes an audit row (same-site cookies keep other sites from triggering it).
+
+## Sign-off (3 Dec 2026, pending CI and the owner's live-site check)
+
+Every Phase 6 build slice is merged. Each "done when" item was checked against `slice/6-10-signoff`, which contains `main` at `50d9867` (PR #116). Locally: `pnpm typecheck`, `pnpm lint` and `pnpm test` (186 files, 3,235 tests) pass; the `rls` and `e2e` suites need Docker and run in CI on the 6.10 pull request.
+
+| # | Done when | Verdict | Evidence |
+| --- | --- | --- | --- |
+| 1 | The sample statement pays INV-0412 by its exact match and emails RCT-0001 with nobody touching it; net-of-WHT, partial and amount-only lines wait in Suggested | Met (CI); needs the live-site check | `tests/e2e/collections-done-when.spec.ts` "the October statement pays INV-0412 and emails RCT-0001 with nobody touching it"; `tests/rls/payments.test.ts` "pays INV-0412 by the exact match with nobody touching it", "leaves the net-of-WHT, part and unknown credits for a person…"; `tests/rls/collections-done-when.test.ts`. On the preview: live-site steps 3 and 4. |
+| 2 | The engine reproduces the golden fixture's three invoices to the kobo; posting through the database gives the same totals | Met | `tests/unit/billing/golden-invoices.test.ts` (₦642,312.50; ₦449,350; ₦425,700 and ₦417,780); `tests/rls/invoices.test.ts` "drafts the three golden invoices, posts Coastline as INV-0412 and locks its days". |
+| 3 | Work Units priced from the rate card in force through `rate_key_part`, billed at most once, locked once billed | Met | `tests/rls/unbilled.test.ts` "prices the golden October work at each rate card and holds out the night shifts"; `tests/rls/invoices.test.ts` "refuses a Work Unit on two standing drafts and a second draft for a period", "…locks its days", "starts no earlier than the day after the latest posted period"; `tests/rls/credit-notes.test.ts` "never stands a freed source again…". 6.10: `tests/unit/billing/pricing.test.ts` "units with no minutes (slice 6.10)"; `tests/rls/phase-6-fixups.test.ts` (rate card guards fire always). |
+| 4 | Posted invoices, credit notes, receipts, payments and allocations can't be edited or deleted; corrections are credit notes and reversals; numbers are gap-free | Met | `tests/rls/invoices.test.ts` "refuses changes to a posted invoice, its lines and sources for every role", "gives no number to a refused posting, then the next posting takes the next number", "never gives two concurrent postings the same number"; `tests/rls/payments.test.ts` "refuses changes to payments, allocations, credit and proposals for everyone"; `tests/rls/credit-notes.test.ts` "refuses changes to credit notes, refunds and WHT credit notes for everyone", "refuses more than is left… using no number". 6.10: a reversal under a standing WHT credit note is refused (`credit-notes.test.ts`, MLCXD). |
+| 5 | Statement imports parse amounts exactly, refuse a repeated file and never import or match a line twice | Met | `tests/rls/bank-statements.test.ts` "reads every line of the October CSV exactly to the kobo…", "skips the overlap file's three repeats…", "refuses signed-in writes…"; `tests/e2e/bank-statements.spec.ts`, `bank-statements-moniepoint.spec.ts`. |
+| 6 | Payroll payout debits are matched to their bank files | Met | `tests/rls/payout-matches.test.ts` "matches the whole bank file by its total", "matches one worker's item by staff ID, with nobody touching it", "refuses a debit matched twice…", "lets only one of two concurrent confirmations pay the same item", "keeps matches as written, for the database owner too"; `tests/e2e/payout-debits.spec.ts`. |
+| 7 | Every Phase 6 table in the isolation test; every Server Action registered; every money write has a preview; posting, sending, crediting and confirming are `agent: false` | Met | Tables: `tests/rls/tables/zzzzzzz_billing.ts` to `zzzzzzzzzz_reminders.ts` (billing, statements, invoices, payout matches, invoice sends, payments, credit notes, receipts, reminders) and the head office entries; `tests/rls/isolation.test.ts` "declares exactly the tables in schema public". Actions: `tests/unit/capabilities/registry.test.ts` "registers every exported Server Action", "needs a preview before the agent may offer a multi-row or money write". Every write in `invoices.*`, `credit_notes.*`, `wht_credit_notes.*`, `payments.*`, `receipts.*`, `statements.*` and `billing.*` is `agent: false` except `invoices.draft_from_unbilled` and `invoices.refresh_draft` (drafts, with previews); `src/server/capabilities/registry.ts`. The 6.10 cancelled-receipt download is a route handler, not a Server Action. |
+| 8 | `/app/unbilled`, `/app/invoices`, `/app/collections` and its sub-pages, and Settings > Billing work at 390px and 1440px | Met (CI); needs a look on the preview | Every spec runs in the `mobile-390` and `desktop-1440` projects (`playwright.config.ts`): `unbilled.spec.ts`, `invoices.spec.ts`, `invoice-send.spec.ts`, `collections.spec.ts`, `collections-done-when.spec.ts`, `ageing.spec.ts`, `credit-notes.spec.ts`, `bank-statements.spec.ts`, `payout-debits.spec.ts`, `billing-settings.spec.ts`. On the preview: live-site step 8. |
+| 9 | VAT and WHT show the accountant line until the owner records the accountant's confirmation | Met | `tests/e2e/billing-settings.spec.ts` "Finance sees VAT 7.5% with the accountant line…", "The owner records the accountant's confirmation…"; `tests/rls/billing-engine.test.ts` "lets only an owner record the accountant's confirmation, once". Not recorded yet: three credit-note items are still with the accountant (below). |
+
+**Reviews.** Each build slice had its money and security reviews before it merged (see each slice above). For 6.10 the diff was reviewed against both reviewer checklists (`.claude/agents/money-reviewer.md`, `.claude/agents/security-reviewer.md`); no high or medium finding is open, and the lows are under "Carried forward". The whole-phase money review on the 6.10 pull request found two mediums, both fixed here: client credit and allocations (M1), and the WHT tracker, the Lira summaries and the ageing client names (M2), read only the first 1,000 rows; they now read every row. Its low on paging and the security review's L1 are fixed in `readAllPages` (keyset pages, an empty page ends the read, a read of exactly 50,000 rows is complete). The other lows go to a follow-up pull request.
+
+### Merged pull requests
+- #94 Phase 6 plan
+- #95 slice 6.11 Head office site for non-service staff
+- #100 slice 6.0 billing engine, VAT rates and numbering
+- #97 slice 6.1 unbilled queue and recorded jobs
+- #99 slice 6.4 bank statement import
+- #104 slice 6.9 payroll payout debits
+- #105 slice 6.2 invoice drafts and posting
+- #107 slice 6.3 invoice PDF and email
+- #109 slice 6.5 matching, payments and the Suggested queue
+- #110 slice 6.4b Moniepoint statement template and the XLSX reader fix
+- #111 slice 6.6 receipts
+- #112 slice 6.8 ageing and reminders
+- #114 slice 6.4c bank charges as their own statement lines
+- #113 slice 6.7 credit notes, client credit refunds and the WHT tracker
+- 6.10 Phase 6 fix-ups and sign-off (this pull request)
+
+Related: Lira stage 1 (#96, #98, #101, #103, #106), L2.1 (#118), FP.1 + FP.2 (#116), U.4 and U.5 (#93, #102).
+
+### Owner decisions made during the phase
+- Bank-only payments model: clients pay by transfer into the company's own account, matched from uploaded statements; no virtual accounts, pay links or payouts.
+- Moniepoint bank charges are split into separate "bank charge" lines (6.4c); real statements are never committed.
+- Mark paid outside the file (payroll): one person, date only.
+- Client invoice emails go without company verification for now, with the "Metalira doesn't verify bank details" line; verification comes with Phase 9.
+- The statement of account PDF and the VAT report are not in Phase 6 (3 Dec 2026).
+- The pull requests of the five resumed slices merge once CI is green (3 Dec 2026).
+
+### Production database push
+Phase 6 migrations are numbered `20261127*` but landed after `20261201*` ones, so production needs `supabase db push --include-all`. The owner runs production pushes; Claude never does.
+
+### Open points
+- The accountant's three credit-note items from 6.7 and the five deposit questions for FP.5 (`docs/FREELANCER_PACK.md`).
+- Recording the accountant's confirmation in Settings > Billing (owner), once those answers are in.
+- Resend Pro, Supabase Pro and Vercel Pro before a live pilot (owner items 10, 14, 15).
+
+### Check on the live site
+On the Vercel preview of the 6.10 pull request, as the test company, with test client inboxes only:
+1. Settings > Billing as Finance: VAT 7.5% with the accountant line.
+2. `/app/unbilled`: the October work priced per rate card; a shift with no minutes worked shows "with no minutes worked. Check the timesheet".
+3. Draft, post and send Coastline: it becomes INV-0412 and the PDF arrives in the test inbox. Change the client's payment terms after opening the draft: posting asks for a refresh.
+4. Import `fixtures/statements/generic-october-2026.csv`: INV-0412 is paid with nobody touching it and RCT-0001 arrives; the net-of-WHT, part and amount-only lines wait in Suggested. Import it again: refused as a repeat.
+5. Reverse an allocation on a payment that also pays another invoice: its receipt is cancelled and a replacement issued. The cancelled receipt downloads as a copy marked "Cancelled"; the replacement names the receipt it replaces. As an ops manager, the invoice page lists no receipt emails.
+6. Record a WHT credit note for an invoice, then try to reverse the allocation it covers: refused with "Void that WHT credit note first".
+7. A live contract's "Change rates from" offers no date before the day after the latest posted period.
+8. Each page above at 390px on a phone and at 1440px on a laptop: nothing scrolls sideways; the ageing tiles show the rounding note.
+9. Setup's Ready step for a new company shows "Pin your Head office" until it has an address and a pin.
