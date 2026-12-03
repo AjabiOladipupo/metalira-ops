@@ -28,6 +28,14 @@ Super admins:
 - can record the tax adviser's and the accountant's confirmations;
 - see the whole audit log.
 
+**Owner's answers on super admins (3 Dec 2026):**
+
+1. A super admin is made only through the app, by an owner. The secret key can't write a
+   membership whose role is owner or super_admin (insert, update to or from, or delete); only
+   the owner-approved definer paths grant it.
+2. A super admin can approve company bank-account changes and sees personal details unmasked,
+   as built. The solo path stays owner-only, and the two-person rule needs two different people.
+
 **Custom roles** (CR.3 to CR.5; the schema is in CR.1):
 
 - A name plus packs (admin, hr, finance, ops_manager, line_manager), areas, and `lira_enabled`,
@@ -133,7 +141,7 @@ packs equal their role.
   - The departure and solo-revert triggers also fire on `custom_role_id`, so moving a member
     between custom roles (packs change in the BEFORE trigger) records the departure and the
     approver clock.
-  - **Default, pending the owner:** the secret key can't add, make, change or remove a super admin
+  - **Owner decision (3 Dec 2026, answer 1 above):** the secret key can't add, make, change or remove a super admin
     (`memberships_owner_not_service_role`, as for owners), and no worker sign-in can be one
     (`memberships_owner_not_worker`). The definer functions that grant it run as their owner,
     never as `service_role`, so they pass without a flag; called with the secret key they have no
@@ -236,8 +244,8 @@ Left for CR.3 to CR.5:
 - Notice recipients still chosen by kind (`.in("role", ...)`), the People filter's app roles.
 - Areas (CR.4, including "finance with the payroll area hidden can't approve payroll") and Lira
   per role (CR.5).
-- **Default, pending the owner** (built in CR.1): the secret key can't add, make, change or
-  remove a super admin.
+- **Owner decision (3 Dec 2026)** (built in CR.1): the secret key can't add, make, change or
+  remove a super admin; only an owner makes one, through the app.
 - Carried forward from the reviews (3 Dec 2026), for CR.3:
   - approver and notice emails chosen by packs (`.overlaps("packs", ...)`), not kind;
   - only owners add hr, finance or admin to a custom role;
