@@ -4,8 +4,10 @@
  *   another site, no geofence, no location consent, nobody waiting or more than 30 people; the
  *   phone's location only at Confirm, never in the stored input or its hash; pinned to each
  *   person's shift and last punch.
- * - Approve crew days: disputed, needs-review, running, no-location and outside days left for
- *   My team (owner decision 4); 30 at most; one day per transaction, stopping at the first refusal.
+ * - Approve crew days: every rule in APPROVE_SKIP_RULES leaves a day for My team with its reason
+ *   (a posted pay period, owner decision 4 and the owner's answer to M1); 30 at most; one day per
+ *   transaction, stopping at the first refusal, done with the partial count.
+ * - Names are matched against the whole crew first: a shared first or full name is refused.
  * - Reject a day and leave step 1: found by name on the server; a reason or a decline note is
  *   required; leave notices only after the decision is saved.
  * The database side (inside only, accuracy, consent, the crew) is in
@@ -38,6 +40,7 @@ import { ALL_MODULES_ON } from "@/lib/modules";
 import {
   CREW_CARD_MAX,
   approvePreviewOf,
+  APPROVE_SKIP_RULES,
   approveSkip,
   clockInPin,
   clockInPreviewOf,
@@ -48,7 +51,10 @@ import {
   groupedRows,
   liraClockInSpec,
   matchPeople,
+  resolveCrewPerson,
   selectApproveDays,
+  type CrewDayFacts,
+  type CrewPerson,
   writeApproveDays,
 } from "@/server/capabilities/crew-card-previews";
 import { findCapability } from "@/server/capabilities/registry";
@@ -193,21 +199,88 @@ beforeEach(() => {
   notices.notifyLeaveDeciders.mockClear();
 });
 
-describe("finding people by name", () => {
-  const people = [
-    { name: "Musa Ibrahim", staff: "CS-0002" },
-    { name: "Musa Bello", staff: "CS-0003" },
-    { name: "Amaka Udo", staff: "CS-0004" },
-  ];
-  const find = (w: string) =>
-    matchPeople(people, w, (p) => p.name, (p) => p.staff).map((p) => p.staff);
+/** The whole crew as crew_today lists it: a person per number. */
+function rosterOf(...people: [number, string, string?][]): CrewPerson[] {
+  return people.map(([n, name, staffId]) => ({
+    workerId: id(n),
+    name,
+    staffId: staffId ?? `CS-${String(n).padStart(4, "0")}`,
+  }));
+}
 
-  it("takes a full name or a staff ID, and a first name only when one person has it", () => {
-    expect(find("musa  IBRAHIM")).toEqual(["CS-0002"]);
-    expect(find("cs-0003")).toEqual(["CS-0003"]);
-    expect(find("Amaka")).toEqual(["CS-0004"]);
-    expect(find("Musa")).toEqual([]);
-    expect(find("Ibra")).toEqual([]);
+/** The roster for day(n) and leave(n): "Person No n". */
+const PEOPLE = rosterOf(
+  ...Array.from({ length: 120 }, (_, i): [number, string] => [i, `Person No ${i}`]),
+);
+
+const DAY_OF = {
+  workerId: (d: CrewDay) => d.workerId,
+  name: (d: CrewDay) => d.workerName,
+  staffId: (d: CrewDay) => d.staffId,
+};
+
+describe("finding people by name (security review L1)", () => {
+  const roster = rosterOf(
+    [2, "Musa Ibrahim"],
+    [3, "Musa Bello"],
+    [4, "Amaka Udo"],
+    [5, "Tunde Bello"],
+    [6, "Tunde Bello"],
+  );
+  const find = (w: string) => {
+    const r = resolveCrewPerson(roster, w);
+    return r && typeof r === "object" ? r.workerId : r;
+  };
+
+  it("takes a staff ID, a full name, or a first name only one of the whole crew has", () => {
+    expect(find("musa  IBRAHIM")).toBe(id(2));
+    expect(find("cs-0003")).toBe(id(3));
+    expect(find("Amaka")).toBe(id(4));
+    expect(find("Ibra")).toBeNull();
+    expect(find("Nobody")).toBeNull();
+  });
+
+  it("refuses a first name two of the crew share, even when only one has anything waiting", () => {
+    expect(find("Musa")).toBe(
+      "More than one of your crew is called Musa. Say their full name or staff ID.",
+    );
+    // Only Musa Ibrahim has a day waiting: "Musa" still doesn't pick him.
+    expect(matchPeople([day(2)], "Musa", roster, DAY_OF)).toBe(
+      "More than one of your crew is called Musa. Say their full name or staff ID.",
+    );
+  });
+
+  it("refuses a full name two of the crew share, and takes their staff IDs", () => {
+    expect(find("Tunde Bello")).toBe(
+      "More than one of your crew is called Tunde Bello. Say their staff ID.",
+    );
+    expect(find("CS-0006")).toBe(id(6));
+  });
+
+  it("matches someone not on the crew list by full name or staff ID only", () => {
+    const leaver = day(90, { workerName: "Efe Okon", staffId: "CS-0090" });
+    expect(matchPeople([leaver], "Efe Okon", roster, DAY_OF)).toEqual([leaver]);
+    expect(matchPeople([leaver], "cs-0090", roster, DAY_OF)).toEqual([leaver]);
+    expect(matchPeople([leaver], "Efe", roster, DAY_OF)).toEqual([]);
+  });
+
+  it("refuses a shared name on the approve, reject and leave cards alike", () => {
+    expect(() =>
+      selectApproveDays([day(2)], { worker: "Musa", date: null }, new Map(), "UTC", roster),
+    ).toThrow("More than one of your crew is called Musa.");
+    expect(findCrewDay([day(2)], "Musa", null, roster)).toBe(
+      "More than one of your crew is called Musa. Say their full name or staff ID.",
+    );
+    expect(findCrewLeave([leave(2)], "Musa", null, roster)).toBe(
+      "More than one of your crew is called Musa. Say their full name or staff ID.",
+    );
+    expect(findCrewLeave([leave(5), leave(6)], "Tunde Bello", null, roster)).toBe(
+      "More than one of your crew is called Tunde Bello. Say their staff ID.",
+    );
+    // findCrewLeave takes a staff ID.
+    expect(findCrewLeave([leave(5), leave(6)], "CS-0006", null, roster)).toMatchObject({
+      id: id(506),
+    });
   });
 });
 
@@ -216,12 +289,16 @@ describe("the clock-in card: who is on it", () => {
     const crew = crewOf([
       member(2),
       member(3, { onLeave: true, leaveType: "Annual leave" }),
-      member(4, { lastPunch: { id: id(904), kind: "in", at: iso(NOW - 600_000), bySupervisor: false } }),
+      member(4, {
+        lastPunch: { id: id(904), kind: "in", at: iso(NOW - 600_000), bySupervisor: false },
+      }),
       member(5, { shift: { ...member(5).shift!, siteId: OTHER_SITE, siteName: "Ikeja Office" } }),
       member(6, { shift: { ...member(6).shift!, now: false } }),
       member(7, { shift: null }),
       // Clocked out earlier: waiting again.
-      member(8, { lastPunch: { id: id(908), kind: "out", at: iso(NOW - 600_000), bySupervisor: true } }),
+      member(8, {
+        lastPunch: { id: id(908), kind: "out", at: iso(NOW - 600_000), bySupervisor: true },
+      }),
     ]);
     const chosen = clockInSelection(crew, null);
     expect(typeof chosen).toBe("object");
@@ -229,7 +306,11 @@ describe("the clock-in card: who is on it", () => {
     expect(chosen.siteId).toBe(SITE);
     expect(chosen.members.map((m) => m.workerId)).toEqual([id(2), id(8)]);
 
-    const preview = clockInPreviewOf(crew, { siteId: SITE, workerIds: [id(2), id(8)] }, "Africa/Lagos");
+    const preview = clockInPreviewOf(
+      crew,
+      { siteId: SITE, workerIds: [id(2), id(8)] },
+      "Africa/Lagos",
+    );
     expect(preview.summary).toBe(
       "Clocks in 2 people of your crew at Apapa Warehouse 3 (Coastline Logistics).",
     );
@@ -264,13 +345,20 @@ describe("the clock-in card: who is on it", () => {
 
   it("is refused with no shift, another site, no geofence, no consent, nobody waiting or Shifts off", () => {
     const one = [member(2)];
-    expect(clockInSelection(crewOf(one, { myShift: null }), null)).toMatch(/^You aren't on a shift now\./);
+    expect(clockInSelection(crewOf(one, { myShift: null }), null)).toMatch(
+      /^You aren't on a shift now\./,
+    );
     expect(clockInSelection(crewOf(one), "Ikeja Office")).toBe(
       "You can only clock in your crew at Apapa Warehouse 3 (Coastline Logistics), where you're on shift now.",
     );
-    expect(typeof clockInSelection(crewOf(one), "apapa warehouse 3 (coastline logistics)")).toBe("object");
+    expect(typeof clockInSelection(crewOf(one), "apapa warehouse 3 (coastline logistics)")).toBe(
+      "object",
+    );
     expect(
-      clockInSelection(crewOf(one, { myShift: { ...crewOf(one).myShift!, hasGeofence: false } }), null),
+      clockInSelection(
+        crewOf(one, { myShift: { ...crewOf(one).myShift!, hasGeofence: false } }),
+        null,
+      ),
     ).toBe("This site has no geofence. Use Crew clock-in.");
     expect(clockInSelection(crewOf(one, { locationConsent: false }), null)).toMatch(
       /^Agree to share your location first/,
@@ -309,7 +397,10 @@ describe("the clock-in card: who is on it", () => {
       member(3),
     ]);
     expect(clockInPin(punched, data)).not.toBe(pin);
-    const moved = crewOf([member(2, { shift: { ...member(2).shift!, assignmentId: id(2999) } }), member(3)]);
+    const moved = crewOf([
+      member(2, { shift: { ...member(2).shift!, assignmentId: id(2999) } }),
+      member(3),
+    ]);
     expect(clockInPin(moved, data)).not.toBe(pin);
   });
 
@@ -395,13 +486,18 @@ describe("the clock-in card: Confirm takes the phone's location", () => {
     const { store } = fakeStore();
     const capability = findCapability("crew.lira_clock_in")!;
     const table = supervisorCardTable(store);
-    expect(await proposeWith(table, proposeCtx(), capability, { site: "Ikeja Office" })).toMatchObject({
+    expect(
+      await proposeWith(table, proposeCtx(), capability, { site: "Ikeja Office" }),
+    ).toMatchObject({
       ok: false,
       refusal: expect.stringContaining("where you're on shift now"),
     });
     expect(
       await proposeWith(table, proposeCtx(), capability, { site: "", workerIds: [id(9)] }),
-    ).toMatchObject({ ok: false, refusal: 'Lira can\'t set "workerIds" on this card. Make that change on the screen.' });
+    ).toMatchObject({
+      ok: false,
+      refusal: 'Lira can\'t set "workerIds" on this card. Make that change on the screen.',
+    });
     expect(await proposeWith(table, proposeCtx(), capability, { lat: 6.4 })).toMatchObject({
       ok: false,
     });
@@ -507,33 +603,88 @@ describe("the clock-in card: Confirm takes the phone's location", () => {
 });
 
 describe("the approve-days card", () => {
-  const clients = new Map<string, string>();
+  const clients = new Map<string, CrewDayFacts>();
+  const posted: CrewDayFacts = { client: "Coastline Logistics", posted: true };
 
-  it("leaves disputed, needs-review, running, no-location and outside days for My team", () => {
+  it("leaves disputed, needs-review, running, no-location and outside days for My team (decision 4)", () => {
     expect(approveSkip(day(1, { status: "disputed" }))).toBe("Disputed");
     expect(approveSkip(day(1, { needsReview: true }))).toBe("Needs review");
     expect(approveSkip(day(1, { running: true }))).toBe("Still running");
-    expect(approveSkip(day(1, { exceptions: ["supervisor", "no_location"] }))).toBe("No location");
+    expect(approveSkip(day(1, { exceptions: ["no_location"] }))).toBe("No location");
     expect(approveSkip(day(1, { exceptions: ["outside"] }))).toBe("Outside the site");
-    expect(approveSkip(day(1, { exceptions: ["late", "overtime", "near", "supervisor"] }))).toBeNull();
+  });
 
+  // The owner's answer to money review M1 (3 Dec 2026): each of these days stays for a person.
+  it.each([
+    ["supervisor", "Clocked in by a supervisor"],
+    ["overtime", "Overtime"],
+    ["no_show", "No-show"],
+    ["no_clock_out", "No clock-out"],
+    ["out_without_in", "Clock-out without clock-in"],
+    ["near", "Near the site, not inside"],
+    ["no_shift", "No shift"],
+  ])("leaves a day flagged %s for My team: %s", (flag, reason) => {
+    expect(approveSkip(day(1, { exceptions: [flag] }))).toBe(reason);
     const plan = selectApproveDays(
-      [
-        day(2),
-        day(3, { status: "disputed" }),
-        day(4, { exceptions: ["outside"] }),
-        day(5, { otMinutes: 60, exceptions: ["overtime"] }),
-      ],
+      [day(2), day(3, { exceptions: ["late", flag] })],
       { worker: null, date: null },
       clients,
-      "Africa/Lagos",
+      "UTC",
+      PEOPLE,
     );
-    expect(plan.approve.map((d) => d.id)).toEqual([id(402), id(405)]);
+    expect(plan.approve.map((d) => d.id)).toEqual([id(402)]);
+    expect(plan.skipped).toEqual([{ day: expect.objectContaining({ id: id(403) }), reason }]);
+    expect(
+      approvePreviewOf(plan).changes.find((c) => c.label === `Left for My team · ${reason}`)?.after,
+    ).toBe("Person No 3 Sat 28 Nov");
+  });
+
+  it("leaves overtime minutes for My team even without the flag", () => {
+    expect(approveSkip(day(1, { otMinutes: 30 }))).toBe("Overtime");
+  });
+
+  it("approves a day with only late, left-early or no-selfie flags", () => {
+    expect(approveSkip(day(1, { exceptions: ["late", "early_out", "no_selfie"] }))).toBeNull();
+  });
+
+  it("leaves a day in a paid pay period for My team, before any other reason (money review M2)", () => {
+    expect(approveSkip(day(1), posted)).toBe("In a paid pay period");
+    expect(approveSkip(day(1, { status: "disputed" }), posted)).toBe("In a paid pay period");
+    const plan = selectApproveDays(
+      [day(2), day(3)],
+      { worker: null, date: null },
+      new Map([[id(403), posted]]),
+      "UTC",
+      PEOPLE,
+    );
+    expect(plan.approve.map((d) => d.id)).toEqual([id(402)]);
+    expect(
+      approvePreviewOf(plan).changes.find(
+        (c) => c.label === "Left for My team · In a paid pay period",
+      )?.after,
+    ).toBe("Person No 3 Sat 28 Nov");
+  });
+
+  it("lists every rule once, the paid pay period first", () => {
+    const reasons = APPROVE_SKIP_RULES.map((r) => r.reason);
+    expect(new Set(reasons).size).toBe(reasons.length);
+    expect(reasons[0]).toBe("In a paid pay period");
+  });
+
+  it("names the client from the day's facts and shows who is left", () => {
+    const plan = selectApproveDays(
+      [day(2), day(3, { status: "disputed" }), day(4, { exceptions: ["outside"] })],
+      { worker: null, date: null },
+      new Map([[id(402), { client: "Coastline Logistics", posted: false }]]),
+      "Africa/Lagos",
+      PEOPLE,
+    );
     const preview = approvePreviewOf(plan);
-    expect(preview.summary).toBe("Approves 2 crew days, one at a time. 2 days are left for you on My team.");
+    expect(preview.summary).toBe(
+      "Approves 1 crew day, one at a time. 2 days are left for you on My team.",
+    );
     expect(preview.changes.filter((c) => c.label === "Approve").map((c) => c.after)).toEqual([
-      "Person No 2 (CS-0002) · Sat 28 Nov · 12 h · Gate at Apapa Warehouse 3",
-      "Person No 5 (CS-0005) · Sat 28 Nov · 12 h · 1 h overtime · Gate at Apapa Warehouse 3",
+      "Person No 2 (CS-0002) · Sat 28 Nov · 12 h · Gate at Apapa Warehouse 3 (Coastline Logistics)",
     ]);
     expect(preview.changes.find((c) => c.label === "Left for My team · Disputed")?.after).toBe(
       "Person No 3 Sat 28 Nov",
@@ -542,30 +693,64 @@ describe("the approve-days card", () => {
 
   it("narrows by person or date, and shows no card when nothing can be approved", () => {
     const days = [day(2), day(2, { id: id(499), workDate: "2026-11-29" }), day(3)];
-    const byPerson = selectApproveDays(days, { worker: "CS-0002", date: null }, clients, "Africa/Lagos");
+    const byPerson = selectApproveDays(
+      days,
+      { worker: "CS-0002", date: null },
+      clients,
+      "Africa/Lagos",
+      PEOPLE,
+    );
     expect(byPerson.approve.map((d) => d.id)).toEqual([id(402), id(499)]);
-    const byDate = selectApproveDays(days, { worker: null, date: "2026-11-29" }, clients, "Africa/Lagos");
+    const byDate = selectApproveDays(
+      days,
+      { worker: null, date: "2026-11-29" },
+      clients,
+      "Africa/Lagos",
+      PEOPLE,
+    );
     expect(byDate.approve.map((d) => d.id)).toEqual([id(499)]);
     expect(() =>
-      selectApproveDays(days, { worker: "Nobody Here", date: null }, clients, "Africa/Lagos"),
+      selectApproveDays(
+        days,
+        { worker: "Nobody Here", date: null },
+        clients,
+        "Africa/Lagos",
+        PEOPLE,
+      ),
     ).toThrow("No day of Nobody Here is waiting for you.");
     const none = approvePreviewOf(
-      selectApproveDays([day(3, { running: true })], { worker: null, date: null }, clients, "Africa/Lagos"),
+      selectApproveDays(
+        [day(3, { running: true })],
+        { worker: null, date: null },
+        clients,
+        "Africa/Lagos",
+        PEOPLE,
+      ),
     );
     expect(none.changes).toEqual([]);
-    expect(none.summary).toBe("None of those days can be approved by Lira. 1 day is left for you on My team.");
+    expect(none.summary).toBe(
+      "None of those days can be approved by Lira. 1 day is left for you on My team.",
+    );
   });
 
   it("takes 30 days and refuses 31", () => {
     const thirty = Array.from({ length: 30 }, (_, i) => day(i + 2));
-    expect(selectApproveDays(thirty, { worker: null, date: null }, clients, "UTC").approve).toHaveLength(30);
+    expect(
+      selectApproveDays(thirty, { worker: null, date: null }, clients, "UTC", PEOPLE).approve,
+    ).toHaveLength(30);
     expect(() =>
-      selectApproveDays([...thirty, day(99)], { worker: null, date: null }, clients, "UTC"),
+      selectApproveDays([...thirty, day(99)], { worker: null, date: null }, clients, "UTC", PEOPLE),
     ).toThrow("31 days match: a card approves at most 30. Name a person or a date.");
   });
 
-  it("approves one day at a time and stops at the first refusal, saying how many were done", async () => {
-    const plan = selectApproveDays([day(2), day(3), day(4)], { worker: null, date: null }, clients, "UTC");
+  it("approves one day at a time; stopped part way, it is done with the count, not refused (money review L1)", async () => {
+    const plan = selectApproveDays(
+      [day(2), day(3), day(4)],
+      { worker: null, date: null },
+      clients,
+      "UTC",
+      PEOPLE,
+    );
     let n = 0;
     const rpc = vi.fn(async (_fn: string, args: Record<string, unknown>) => {
       n += 1;
@@ -579,10 +764,13 @@ describe("the approve-days card", () => {
       organisationId: ORG,
       role: "worker" as const,
     };
-    const error = await writeApproveDays(ctx, plan).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(MutationError);
-    expect((error as MutationError).message).toMatch(
-      /^1 approved, stopped at Person No 3 on Sat 28 Nov: .+ The rest are untouched; they are on My team\.$/,
+    const result = await writeApproveDays(ctx, plan);
+    expect(result.approved).toBe(1);
+    expect(result.stopped).toMatch(
+      /^Stopped at Person No 3 on Sat 28 Nov: .+ The rest are untouched; they are on My team\.$/,
+    );
+    expect(SUPERVISOR_CARDS["crew_team.approve_days"]!.done(result, {}).message).toMatch(
+      /^1 day approved\. Stopped at Person No 3 on Sat 28 Nov: /,
     );
     expect(rpc.mock.calls.map(([fn, a]) => [fn, a.p_line_id])).toEqual([
       ["approve_timesheet_line", id(402)],
@@ -607,23 +795,36 @@ describe("the reject-day card", () => {
   const ctx = { supabase: {} as never, userId: USER, organisationId: ORG, role: "worker" as const };
 
   it("needs a reason, and finds the one day by name and date", async () => {
+    reads.loadCrewToday.mockResolvedValue(crewOf([member(2), member(3)]));
     team.loadCrewQueueWith.mockResolvedValue({
       days: [day(2), day(2, { id: id(499), workDate: "2026-11-29" }), day(3)],
       timeZone: "UTC",
       shiftsEnabled: true,
     });
-    expect(await config.prepare!(ctx, { worker: "Person No 2" })).toBe("Say why, so the worker knows.");
+    expect(await config.prepare!(ctx, { worker: "Person No 2" })).toBe(
+      "Say why, so the worker knows.",
+    );
     expect(await config.prepare!(ctx, { worker: "Person No 2", reason: "Left early" })).toBe(
       "Person No 2 has 2 days waiting. Say which date.",
     );
     expect(
-      await config.prepare!(ctx, { worker: "Person No 2", date: "2026-11-29", reason: "Left early" }),
+      await config.prepare!(ctx, {
+        worker: "Person No 2",
+        date: "2026-11-29",
+        reason: "Left early",
+      }),
     ).toEqual({ lineId: id(499), reason: "Left early" });
-    expect(findCrewDay([day(3)], "Person No 2", null)).toBe("No day of Person No 2 is waiting for you.");
+    expect(findCrewDay([day(3)], "Person No 2", null, PEOPLE)).toBe(
+      "No day of Person No 2 is waiting for you.",
+    );
   });
 
   it("shows the reason on its own row", async () => {
-    team.loadCrewQueueWith.mockResolvedValue({ days: [day(3)], timeZone: "UTC", shiftsEnabled: true });
+    team.loadCrewQueueWith.mockResolvedValue({
+      days: [day(3)],
+      timeZone: "UTC",
+      shiftsEnabled: true,
+    });
     const preview = await findCapability("crew_team.reject_day")!.preview!({
       supabase: { rpc: async () => ({ data: [], error: null }) } as never,
       userId: USER,
@@ -640,6 +841,7 @@ describe("the leave card (step 1)", () => {
   const ctx = { supabase: {} as never, userId: USER, organisationId: ORG, role: "worker" as const };
 
   it("needs a note to decline, never ticks the certificate, and finds the request by name", async () => {
+    reads.loadCrewToday.mockResolvedValue(crewOf([member(2), member(3)]));
     team.readCrewLeave.mockResolvedValue([leave(2), leave(3, { needsCertificate: true })]);
     expect(await config.prepare!(ctx, { worker: "Person No 2", decision: "declined" })).toBe(
       "Say why, so the worker knows.",
@@ -649,9 +851,14 @@ describe("the leave card (step 1)", () => {
       decision: "approved",
       certificateSeen: "",
     });
-    expect(findCrewLeave([leave(2), leave(2, { id: id(599), startDate: "2026-12-20" })], "Person No 2", null)).toBe(
-      "Person No 2 has 2 requests waiting. Say the first day of the one you mean.",
-    );
+    expect(
+      findCrewLeave(
+        [leave(2), leave(2, { id: id(599), startDate: "2026-12-20" })],
+        "Person No 2",
+        null,
+        PEOPLE,
+      ),
+    ).toBe("Person No 2 has 2 requests waiting. Say the first day of the one you mean.");
   });
 
   it("shows the balance, the shifts it would open and that HR decides next", async () => {
@@ -659,7 +866,13 @@ describe("the leave card (step 1)", () => {
       leave(2, {
         needsCertificate: true,
         openShifts: [
-          { date: "2026-12-07", startsAt: "", endsAt: "", siteName: "Apapa Warehouse 3", postName: "Gate" },
+          {
+            date: "2026-12-07",
+            startsAt: "",
+            endsAt: "",
+            siteName: "Apapa Warehouse 3",
+            postName: "Gate",
+          },
         ],
       }),
     ]);
@@ -682,7 +895,12 @@ describe("the leave card (step 1)", () => {
   async function confirmLeave(run: () => Promise<unknown>) {
     team.readCrewLeave.mockResolvedValue([leave(2)]);
     const pin = await crewLeavePin(ctx, { requestId: id(502) });
-    const stored = { requestId: id(502), decision: "approved", certificateSeen: "", [PIN_KEY]: pin };
+    const stored = {
+      requestId: id(502),
+      decision: "approved",
+      certificateSeen: "",
+      [PIN_KEY]: pin,
+    };
     const { store } = fakeStore({
       take: async () => ({
         ok: true,

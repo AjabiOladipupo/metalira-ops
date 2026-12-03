@@ -7,7 +7,12 @@ import { z } from "zod";
 
 import { formatShiftHours, formatShortDay, timeIn } from "@/lib/roster";
 import { formatMinutes } from "@/lib/timesheets/minutes";
-import { MutationError, runMutation, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
+import {
+  MutationError,
+  runMutation,
+  type MutationContext,
+  type MutationSpec,
+} from "@/server/identity/mutate";
 import {
   fullName,
   loadCrewToday,
@@ -17,7 +22,13 @@ import {
 } from "@/server/lira/supervisor/reads";
 import { decideLeaveSchema } from "@/server/people/leave-request-schemas";
 import { rejectLineSchema } from "@/server/workforce/timesheet-approval";
-import { crewApproveSpec, loadCrewQueueWith, readCrewLeave, type CrewDay, type CrewLeave } from "@/server/workforce/crew-team";
+import {
+  crewApproveSpec,
+  loadCrewQueueWith,
+  readCrewLeave,
+  type CrewDay,
+  type CrewLeave,
+} from "@/server/workforce/crew-team";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
 
 import type { CapabilityPreview, PreviewFn } from "./types";
@@ -59,25 +70,84 @@ function norm(text: string): string {
   return text.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+/** One member of the supervisor's whole crew, as crew_today lists them. */
+export interface CrewPerson {
+  workerId: string;
+  name: string;
+  staffId: string | null;
+}
+
+/** The whole crew, for name matching (security review L1). */
+export function crewRoster(crew: CrewToday): CrewPerson[] {
+  return crew.crew.map((m) => ({ workerId: m.workerId, name: fullName(m), staffId: m.staffId }));
+}
+
+export async function loadCrewRoster(ctx: ReadCtx): Promise<CrewPerson[]> {
+  return crewRoster(await loadCrewToday(ctx.supabase, ctx.organisationId));
+}
+
 /**
- * The people `wanted` names: a full name or a staff ID, else a first name that only one of them
- * has. Never a partial match beyond that.
+ * Who `wanted` names in the supervisor's whole crew, before anything is narrowed to the days
+ * or requests waiting (security review L1): a staff ID, else a full name, else a first name.
+ * Returns the one worker's id, null when nobody in the crew has that name, or why not when the
+ * name is shared, so "Musa" is never taken to mean the only Musa with a day waiting.
+ */
+export function resolveCrewPerson(
+  roster: readonly CrewPerson[],
+  wanted: string,
+): { workerId: string } | string | null {
+  const w = norm(wanted);
+  const one = (found: CrewPerson[], clash: string) => {
+    const ids = new Set(found.map((p) => p.workerId));
+    if (ids.size === 1) return { workerId: found[0]!.workerId };
+    return ids.size > 1 ? clash : null;
+  };
+  const byStaffId = one(
+    roster.filter((p) => p.staffId !== null && norm(p.staffId) === w),
+    `More than one of your crew has the staff ID ${wanted}. Ask HR to correct it.`,
+  );
+  if (byStaffId) return byStaffId;
+  const byName = one(
+    roster.filter((p) => norm(p.name) === w),
+    `More than one of your crew is called ${wanted}. Say their staff ID.`,
+  );
+  if (byName) return byName;
+  return one(
+    roster.filter((p) => norm(p.name).split(" ")[0] === w),
+    `More than one of your crew is called ${wanted}. Say their full name or staff ID.`,
+  );
+}
+
+/**
+ * The items (days or requests) of the person `wanted` names, matched against the whole crew
+ * first. Someone not on the crew list (a leaver with a day still waiting) is matched by full
+ * name or staff ID only, never a first name. A string is the refusal.
  */
 export function matchPeople<T>(
-  people: readonly T[],
+  items: readonly T[],
   wanted: string,
-  nameOf: (p: T) => string,
-  staffIdOf: (p: T) => string | null,
-): T[] {
+  roster: readonly CrewPerson[],
+  of: { workerId: (p: T) => string; name: (p: T) => string; staffId: (p: T) => string | null },
+): T[] | string {
+  const person = resolveCrewPerson(roster, wanted);
+  if (typeof person === "string") return person;
+  if (person) return items.filter((p) => of.workerId(p) === person.workerId);
   const w = norm(wanted);
-  const exact = people.filter(
-    (p) => norm(nameOf(p)) === w || (staffIdOf(p) !== null && norm(staffIdOf(p)!) === w),
-  );
-  if (exact.length > 0) return exact;
-  const first = people.filter((p) => norm(nameOf(p)).split(" ")[0] === w);
-  const distinct = new Set(first.map(nameOf));
-  return distinct.size === 1 ? first : [];
+  const exact = items.filter((p) => {
+    const staffId = of.staffId(p);
+    return norm(of.name(p)) === w || (staffId !== null && norm(staffId) === w);
+  });
+  if (new Set(exact.map(of.workerId)).size > 1) {
+    return `More than one of your crew is called ${wanted}. Say their staff ID.`;
+  }
+  return exact;
 }
+
+const DAY_OF = {
+  workerId: (d: CrewDay) => d.workerId,
+  name: (d: CrewDay) => d.workerName,
+  staffId: (d: CrewDay) => d.staffId,
+};
 
 /**
  * Rows naming people, one row per reason: as many names as fit in a card value, then "and N
@@ -229,9 +299,7 @@ export function clockInPreviewOf(
     throw new MutationError("invalid", "You aren't on shift at that site now. Ask Lira again.");
   }
   const byId = new Map(crew.crew.map((m) => [m.workerId, m]));
-  const rows: Change[] = [
-    { label: "Site", after: placeOf(null, own.siteName, own.clientName) },
-  ];
+  const rows: Change[] = [{ label: "Site", after: placeOf(null, own.siteName, own.clientName) }];
   for (const id of data.workerIds) {
     const m = byId.get(id);
     if (!m || clockInSkip(crew, m) !== null) {
@@ -337,14 +405,47 @@ export const approveDaysSchema = z
 
 export type ApproveDaysInput = z.output<typeof approveDaysSchema>;
 
-/** Why a day is left for My team (owner decision 4, 3 Dec 2026), or null. */
-export function approveSkip(day: CrewDay): string | null {
-  if (day.status === "disputed") return "Disputed";
-  if (day.needsReview) return "Needs review";
-  if (day.running) return "Still running";
-  if (day.exceptions.includes("no_location")) return "No location";
-  if (day.exceptions.includes("outside")) return "Outside the site";
-  return null;
+/** What the server knows about a crew day beyond the queue (crew_day_clients). */
+export interface CrewDayFacts {
+  client: string | null;
+  /** In an approved or released run's pay period (private.timesheet_period_posted). */
+  posted: boolean;
+}
+
+const has = (flag: string) => (d: CrewDay) => d.exceptions.includes(flag);
+
+/**
+ * The days Lira's bulk approve leaves for My team, each with the reason the card shows, in
+ * order: the first that applies is shown. A rule is one line, so the list is easy to extend.
+ * - A posted pay period: as L2.7's manager card (src/lib/timesheets/fill.ts, money review M2).
+ * - Owner decision 4 (3 Dec 2026): disputed, needs review, running, no location, outside.
+ * - Owner's answer to money review M1 (3 Dec 2026): clocked in by a supervisor, overtime,
+ *   no-show, no clock-out, clock-out without clock-in, near the site and no shift.
+ */
+export const APPROVE_SKIP_RULES: readonly {
+  reason: string;
+  applies: (day: CrewDay, facts: CrewDayFacts) => boolean;
+}[] = [
+  { reason: "In a paid pay period", applies: (_d, f) => f.posted },
+  { reason: "Disputed", applies: (d) => d.status === "disputed" },
+  { reason: "Needs review", applies: (d) => d.needsReview },
+  { reason: "Still running", applies: (d) => d.running },
+  { reason: "No location", applies: has("no_location") },
+  { reason: "Outside the site", applies: has("outside") },
+  { reason: "Clocked in by a supervisor", applies: has("supervisor") },
+  { reason: "Overtime", applies: (d) => d.otMinutes > 0 || d.exceptions.includes("overtime") },
+  { reason: "No-show", applies: has("no_show") },
+  { reason: "No clock-out", applies: has("no_clock_out") },
+  { reason: "Clock-out without clock-in", applies: has("out_without_in") },
+  { reason: "Near the site, not inside", applies: has("near") },
+  { reason: "No shift", applies: has("no_shift") },
+];
+
+const NO_FACTS: CrewDayFacts = { client: null, posted: false };
+
+/** Why a day is left for My team, or null when the card may approve it. */
+export function approveSkip(day: CrewDay, facts: CrewDayFacts = NO_FACTS): string | null {
+  return APPROVE_SKIP_RULES.find((r) => r.applies(day, facts))?.reason ?? null;
 }
 
 export interface ApprovePlan {
@@ -357,26 +458,27 @@ export interface ApprovePlan {
 export function selectApproveDays(
   days: readonly CrewDay[],
   data: ApproveDaysInput,
-  clients: ReadonlyMap<string, string>,
+  facts: ReadonlyMap<string, CrewDayFacts>,
   timeZone: string,
+  roster: readonly CrewPerson[],
 ): ApprovePlan {
   let matching = [...days];
   if (data.worker) {
-    matching = matchPeople(matching, data.worker, (d) => d.workerName, (d) => d.staffId);
-    if (matching.length === 0) {
+    const theirs = matchPeople(matching, data.worker, roster, DAY_OF);
+    if (typeof theirs === "string") throw new MutationError("invalid", theirs);
+    if (theirs.length === 0) {
       throw new MutationError("invalid", `No day of ${data.worker} is waiting for you.`);
     }
-    if (new Set(matching.map((d) => d.workerId)).size > 1) {
-      throw new MutationError("invalid", "Two people in your crew match that name. Use the staff ID.");
-    }
+    matching = theirs;
   }
   if (data.date) matching = matching.filter((d) => d.workDate === data.date);
   const approve: ApprovePlan["approve"] = [];
   const skipped: ApprovePlan["skipped"] = [];
   for (const day of matching) {
-    const reason = approveSkip(day);
+    const f = facts.get(day.id) ?? NO_FACTS;
+    const reason = approveSkip(day, f);
     if (reason) skipped.push({ day, reason });
-    else approve.push({ ...day, client: clients.get(day.id) ?? null });
+    else approve.push({ ...day, client: f.client });
   }
   if (approve.length > CREW_CARD_MAX) {
     throw new MutationError(
@@ -384,16 +486,35 @@ export function selectApproveDays(
       `${approve.length} days match: a card approves at most ${CREW_CARD_MAX}. Name a person or a date.`,
     );
   }
-  approve.sort((a, b) => a.workDate.localeCompare(b.workDate) || a.workerName.localeCompare(b.workerName));
+  approve.sort(
+    (a, b) => a.workDate.localeCompare(b.workDate) || a.workerName.localeCompare(b.workerName),
+  );
   return { approve, skipped, timeZone };
 }
 
-async function dayClients(ctx: ReadCtx): Promise<Map<string, string>> {
+/** Each crew day's client and whether its pay period is posted. */
+async function dayFacts(ctx: ReadCtx): Promise<Map<string, CrewDayFacts>> {
   const { data, error } = await ctx.supabase.rpc("crew_day_clients", {
     p_organisation_id: ctx.organisationId,
   });
-  if (error) return new Map();
-  return new Map((data ?? []).map((r) => [r.line_id, r.client_name]));
+  // Without the facts nothing can be checked against a posted period: approve nothing.
+  if (error)
+    throw new MutationError(
+      "failed",
+      "Your crew's days didn't load just now.",
+      {},
+      { cause: error },
+    );
+  return new Map(
+    (data ?? []).map((r) => [
+      r.line_id,
+      {
+        // A day with no site has no client (null from the database despite the generated type).
+        client: typeof r.client_name === "string" && r.client_name !== "" ? r.client_name : null,
+        posted: r.posted === true,
+      },
+    ]),
+  );
 }
 
 export async function planApproveDays(ctx: ReadCtx, data: ApproveDaysInput): Promise<ApprovePlan> {
@@ -401,7 +522,8 @@ export async function planApproveDays(ctx: ReadCtx, data: ApproveDaysInput): Pro
   if (!queue.shiftsEnabled) {
     throw new MutationError("invalid", "Clock-in is switched off for your company.");
   }
-  return selectApproveDays(queue.days, data, await dayClients(ctx), queue.timeZone);
+  const [facts, roster] = await Promise.all([dayFacts(ctx), loadCrewRoster(ctx)]);
+  return selectApproveDays(queue.days, data, facts, queue.timeZone, roster);
 }
 
 /** One day's figures as the card pins them. */
@@ -417,6 +539,7 @@ function dayPin(d: CrewDay) {
   ];
 }
 
+/** The days the card approves, as pinned; the days it leaves are shown, not pinned. */
 export function approvePlanPin(plan: ApprovePlan): string {
   return sha256(plan.approve.map(dayPin));
 }
@@ -461,6 +584,8 @@ export function approvePreviewOf(plan: ApprovePlan): CapabilityPreview {
 
 export interface ApproveDaysResult {
   approved: number;
+  /** Set when a day was refused part way: what the card says, with the count approved. */
+  stopped?: string;
 }
 
 /** One day per transaction, through the screen's own spec; stops at the first refusal. */
@@ -484,10 +609,11 @@ export async function writeApproveDays(
           cause && typeof cause === "object" && "code" in cause ? String(cause.code) : "unknown";
         console.error(`lira.crew_approve_stopped: ${code}`);
       }
-      throw new MutationError(
-        "invalid",
-        `${approved} approved, stopped at ${day.workerName} on ${formatShortDay(day.workDate)}: ${why} The rest are untouched; they are on My team.`,
-      );
+      const stopped = `Stopped at ${day.workerName} on ${formatShortDay(day.workDate)}: ${why} The rest are untouched; they are on My team.`;
+      // Nothing saved: the card is refused. Some saved: the card is done, with the count
+      // approved and why it stopped (money review L1).
+      if (approved === 0) throw new MutationError("invalid", stopped);
+      return { approved, stopped };
     }
   }
   return { approved };
@@ -533,15 +659,15 @@ export function findCrewDay(
   days: readonly CrewDay[],
   worker: string,
   date: string | null,
+  roster: readonly CrewPerson[],
 ): CrewDay | string {
-  const theirs = matchPeople(days, worker, (d) => d.workerName, (d) => d.staffId);
+  const theirs = matchPeople(days, worker, roster, DAY_OF);
+  if (typeof theirs === "string") return theirs;
   if (theirs.length === 0) return `No day of ${worker} is waiting for you.`;
-  if (new Set(theirs.map((d) => d.workerId)).size > 1) {
-    return "Two people in your crew match that name. Use the staff ID.";
-  }
   const on = date ? theirs.filter((d) => d.workDate === date) : theirs;
   if (on.length === 0) return `${theirs[0]!.workerName} has no day waiting on ${date}.`;
-  if (on.length > 1) return `${theirs[0]!.workerName} has ${on.length} days waiting. Say which date.`;
+  if (on.length > 1)
+    return `${theirs[0]!.workerName} has ${on.length} days waiting. Say which date.`;
   return on[0]!;
 }
 
@@ -558,11 +684,11 @@ export async function crewDayPin(ctx: ReadCtx, data: { lineId: string }): Promis
 export const previewRejectDay: PreviewFn<typeof rejectLineSchema> = async (ctx) => {
   const { day } = await crewDay(ctx, ctx.data.lineId);
   if (!day) throw new MutationError("invalid", "That day isn't waiting for you any more.");
-  const clients = await dayClients(ctx);
+  const facts = await dayFacts(ctx);
   return {
     summary: `Rejects ${day.workerName}'s day on ${formatShortDay(day.workDate)}. They are told, with your reason.`,
     changes: [
-      { label: "Reject", after: dayText(day, clients.get(day.id) ?? null) },
+      { label: "Reject", after: dayText(day, facts.get(day.id)?.client ?? null) },
       { label: "Reason", after: ctx.data.reason },
       {
         label: "Then",
@@ -579,7 +705,7 @@ export const previewRejectDay: PreviewFn<typeof rejectLineSchema> = async (ctx) 
 /** The model's input for the leave card: the person by name, the decision and a note. */
 export const decideLeaveToolInput = z
   .object({
-    worker: z.string().max(120).describe("The crew member's name."),
+    worker: z.string().max(120).describe("The crew member's name or staff ID."),
     decision: z.enum(["approved", "declined"]),
     note: z
       .string()
@@ -594,16 +720,20 @@ export const decideLeaveToolInput = z
   })
   .strict();
 
+/** The one waiting request of `worker` (a name or staff ID; from `from`), or why not. */
 export function findCrewLeave(
   leave: readonly CrewLeave[],
   worker: string,
   from: string | null,
+  roster: readonly CrewPerson[],
 ): CrewLeave | string {
-  const theirs = matchPeople(leave, worker, (l) => l.workerName, () => null);
+  const theirs = matchPeople(leave, worker, roster, {
+    workerId: (l) => l.workerId,
+    name: (l) => l.workerName,
+    staffId: () => null,
+  });
+  if (typeof theirs === "string") return theirs;
   if (theirs.length === 0) return `No leave of ${worker} is waiting for you.`;
-  if (new Set(theirs.map((l) => l.workerId)).size > 1) {
-    return "Two people in your crew match that name. Use their full name.";
-  }
   const on = from ? theirs.filter((l) => l.startDate === from) : theirs;
   if (on.length === 0) return `${theirs[0]!.workerName} has no leave starting ${from} waiting.`;
   if (on.length > 1) {

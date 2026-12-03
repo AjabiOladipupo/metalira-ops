@@ -14,6 +14,7 @@ import {
   findCrewLeave,
   liraClockInSpec,
   liraClockInToolInput,
+  loadCrewRoster,
   planApproveDays,
   rejectDayToolInput,
   decideLeaveToolInput,
@@ -50,7 +51,8 @@ import { isSupervisorCardCapability } from "./tools";
 
 type Raw = Record<string, unknown>;
 
-const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+const str = (v: unknown): string | null =>
+  typeof v === "string" && v.trim() !== "" ? v.trim() : null;
 
 const TEAM_PAGES = [{ path: "/m/team" }, { path: "/m" }] as const;
 const CREW_PAGES = [{ path: "/m/crew" }, { path: "/m" }] as const;
@@ -127,8 +129,11 @@ export const SUPERVISOR_CARDS: Readonly<Record<string, CardConfig<"worker">>> = 
       `${shown.summary} The supervisor sees each day on the card.`,
     maxRows: 40,
     done: (result) => {
-      const n = (result as Partial<ApproveDaysResult> | null)?.approved ?? 0;
-      return { message: `${n} ${n === 1 ? "day" : "days"} approved.`, link: TEAM_LINK };
+      const r = result as Partial<ApproveDaysResult> | null;
+      const n = r?.approved ?? 0;
+      const approved = `${n} ${n === 1 ? "day" : "days"} approved.`;
+      // Partly done is done, with the count and why it stopped (money review L1).
+      return { message: r?.stopped ? `${approved} ${r.stopped}` : approved, link: TEAM_LINK };
     },
     revalidate: TEAM_PAGES,
   },
@@ -144,8 +149,11 @@ export const SUPERVISOR_CARDS: Readonly<Record<string, CardConfig<"worker">>> = 
       const reason = str(raw.reason);
       if (!worker) return "Say whose day to reject.";
       if (!reason) return "Say why, so the worker knows.";
-      const queue = await loadCrewQueueWith(ctx.supabase, ctx.organisationId, "worker");
-      const day = findCrewDay(queue.days, worker, str(raw.date));
+      const [queue, roster] = await Promise.all([
+        loadCrewQueueWith(ctx.supabase, ctx.organisationId, "worker"),
+        loadCrewRoster(ctx),
+      ]);
+      const day = findCrewDay(queue.days, worker, str(raw.date), roster);
       if (typeof day === "string") return day;
       return { lineId: day.id, reason };
     },
@@ -163,13 +171,17 @@ export const SUPERVISOR_CARDS: Readonly<Record<string, CardConfig<"worker">>> = 
     toolInput: decideLeaveToolInput,
     prepare: async (ctx, raw) => {
       const worker = str(raw.worker);
-      const decision = raw.decision === "approved" || raw.decision === "declined" ? raw.decision : null;
+      const decision =
+        raw.decision === "approved" || raw.decision === "declined" ? raw.decision : null;
       const note = str(raw.note);
       if (!worker) return "Say whose leave to decide.";
       if (!decision) return "Say whether to approve or decline.";
       if (decision === "declined" && !note) return "Say why, so the worker knows.";
-      const leave = await readCrewLeave(ctx.supabase, ctx.organisationId);
-      const request = findCrewLeave(leave, worker, str(raw.from));
+      const [leave, roster] = await Promise.all([
+        readCrewLeave(ctx.supabase, ctx.organisationId),
+        loadCrewRoster(ctx),
+      ]);
+      const request = findCrewLeave(leave, worker, str(raw.from), roster);
       if (typeof request === "string") return request;
       // A certificate is checked by HR at step 2, never through Lira.
       return { requestId: request.id, decision, ...(note ? { note } : {}), certificateSeen: "" };
