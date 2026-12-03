@@ -341,7 +341,7 @@ The owner wants staff who don't work at a client's site (HR, finance, the operat
 
 **Open questions for the owner:**
 - A finance user who line-manages staff doesn't get the Roster (finance has no roster role). They keep My team. Should they roster their team at an office?
-- Joiner and leaver proration counts rostered days for workers with shifts. Office workers with shifts now count those days too. Is that what you want, or should office workers stay on the usual-days proration only?
+- An office worker who joins or leaves mid-cycle, has office shifts and has no usual work days set gets the payroll check "roster pattern unknown" (the company default days are used). Set their usual days, or should office shifts be left out of that check?
 
 **Accept:** HR adds "Front desk" at Head office, builds next week and publishes; a line manager rosters a reportee and publishes their team's week; a late office clock-in is flagged on Timesheets, reads "Office · not billed", and approving it bills nothing.
 
