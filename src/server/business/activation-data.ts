@@ -203,7 +203,7 @@ export async function loadPosts(
   const { data, error } = await supabase
     .from("posts")
     .select(
-      "id, name, site_id, role, band, unit, status, opened_on, closed_on, closed_reason, roster_requirements(id, effective_from, effective_to, days_of_week, start_time, end_time, required_count)",
+      "id, name, site_id, role, band, unit, status, opened_on, closed_on, closed_reason, roster_requirements!roster_requirements_post_site_fkey(id, effective_from, effective_to, days_of_week, start_time, end_time, required_count)",
     )
     .eq("organisation_id", organisationId)
     .eq("contract_id", contractId)
@@ -254,7 +254,8 @@ export interface RequiredShiftRow {
   requirementId: string;
   postId: string;
   siteId: string;
-  contractId: string;
+  /** Null at an office (slice HO.2): an office post has no contract and is never billed. */
+  contractId: string | null;
   postName: string;
   role: string;
   band: string;
@@ -299,10 +300,13 @@ export async function loadRequiredShifts(
 export interface RequiredShiftsSummary {
   from: string;
   to: string;
+  /** Client shifts only: office shifts are counted apart (slice HO.2, money review L1). */
   shifts: number;
   personShifts: number;
   posts: number;
   contracts: number;
+  /** Shifts at an office (slice HO.2): never billed, not in the counts above. */
+  officeShifts: number;
 }
 
 export async function loadRequiredShiftsSummary(
@@ -312,7 +316,8 @@ export async function loadRequiredShiftsSummary(
 ): Promise<RequiredShiftsSummary> {
   const start = from ?? (await organisationToday(supabase, organisationId));
   const to = addDays(start, 6);
-  const rows = await loadRequiredShifts(supabase, organisationId, start, to);
+  const all = await loadRequiredShifts(supabase, organisationId, start, to);
+  const rows = all.filter((r) => r.contractId !== null);
   return {
     from: start,
     to,
@@ -320,5 +325,6 @@ export async function loadRequiredShiftsSummary(
     personShifts: rows.reduce((sum, r) => sum + r.requiredCount, 0),
     posts: new Set(rows.map((r) => r.postId)).size,
     contracts: new Set(rows.map((r) => r.contractId)).size,
+    officeShifts: all.length - rows.length,
   };
 }

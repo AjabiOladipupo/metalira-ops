@@ -18,10 +18,12 @@ export const tables: TableSpec[] = [
         .from("posts")
         .select("id, contract_id, site_id")
         .eq("organisation_id", side.orgId)
+        .not("contract_id", "is", null)
         .order("created_at")
         .limit(1)
         .single();
       if (post.error) throw new Error(post.error.message);
+      if (!post.data.contract_id) throw new Error("Expected a contract post.");
       const { error } = await admin.from("contract_changes").insert({
         organisation_id: side.orgId,
         contract_id: post.data.contract_id,

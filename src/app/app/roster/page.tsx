@@ -19,8 +19,10 @@ import {
 } from "@/lib/roster";
 import { formatPublicationStatus, type PublicationStatus } from "@/lib/roster-publish";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { MutationError } from "@/server/identity/mutate";
 import { getPageSession } from "@/server/identity/session";
 import { canEditRoster } from "@/server/workforce/roster";
+import { canEditOfficePosts } from "@/server/sites/office-posts";
 import {
   loadRosterCandidates,
   loadRosterSettings,
@@ -32,6 +34,7 @@ import { loadPublicationStatus } from "@/server/workforce/roster-publish-data";
 
 import { RouteGate } from "../_shell/slots";
 import { RosterBoard } from "./_components/roster-board";
+import { rosterEyebrow, siteGroups } from "./_components/site-label";
 import { SiteSelect } from "./_components/site-select";
 
 export const metadata: Metadata = { title: "Roster" };
@@ -60,19 +63,35 @@ async function RosterPage({
   const settings = await loadRosterSettings(supabase, organisationId);
   const today = todayIn(settings.timeZone);
   const weekStart = parseWeekParam(first(query.week), today);
-  const sites = await loadRosterSites(supabase, organisationId, today);
+  const sites = await loadRosterSites(supabase, organisationId);
 
   if (sites.length === 0) {
+    // Slice HO.2: HR and line managers roster offices only.
+    const officeOnly = !canEditRoster(role);
     return (
       <div className="flex flex-col gap-5">
         <PageHeader title="Roster" description="Who works which post, day by day." />
         <EmptyState
           illustration={<Illustration name="roster-empty" size="empty" decorative />}
-          message="No posts to roster yet. Activate a contract and its posts show here, ready to fill."
+          message={
+            officeOnly
+              ? canEditOfficePosts(role)
+                ? "No office rosters yet. Add a post at an office, such as Front desk, and it shows here, ready to fill."
+                : "No office rosters for your team yet. HR adds the posts at your team's office."
+              : "No posts to roster yet. Activate a contract and its posts show here, ready to fill."
+          }
           action={
-            <Button asChild variant="outline">
-              <Link href="/app/clients">Open clients</Link>
-            </Button>
+            officeOnly ? (
+              canEditOfficePosts(role) ? (
+                <Button asChild variant="outline">
+                  <Link href="/app/settings/offices">Open offices</Link>
+                </Button>
+              ) : null
+            ) : (
+              <Button asChild variant="outline">
+                <Link href="/app/clients">Open clients</Link>
+              </Button>
+            )
           }
         />
       </div>
@@ -83,13 +102,17 @@ async function RosterPage({
   const site = sites.find((s) => s.id === requested) ?? sites.find((s) => !s.archived) ?? sites[0]!;
   const [data, candidates, status] = await Promise.all([
     loadRosterWeek(supabase, organisationId, site.id, weekStart, settings.timeZone),
-    loadRosterCandidates(supabase, organisationId, weekStart),
-    canEditRoster(role)
-      ? loadPublicationStatus(supabase, organisationId, site.id, weekStart)
-      : Promise.resolve<PublicationStatus | null>(null),
+    loadRosterCandidates(supabase, organisationId, weekStart, site),
+    loadPublicationStatus(supabase, organisationId, site.id, weekStart).catch(
+      (error: unknown): PublicationStatus | null => {
+        if (error instanceof MutationError && error.code !== "unauthenticated") return null;
+        throw error;
+      },
+    ),
   ]);
   const { week } = data;
-  const canEdit = canEditRoster(role) && !site.archived;
+  // Slice HO.2: every site listed is one the person rosters; the database narrows each change.
+  const canEdit = !site.archived;
   const canPublish = canEdit && weekEnd(weekStart) >= today;
   const upToDate = status !== null && status.version !== null && status.changed.length === 0;
   const tray = trayCards(week, site.id, candidates, settings, today);
@@ -110,14 +133,7 @@ async function RosterPage({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2" data-testid="roster-toolbar">
-        <SiteSelect
-          sites={sites.map((s) => ({
-            id: s.id,
-            label: `${s.name}${s.archived ? " (archived)" : ""}`,
-          }))}
-          value={site.id}
-          week={weekStart}
-        />
+        <SiteSelect groups={siteGroups(sites)} value={site.id} week={weekStart} />
         <nav aria-label="Weeks" className="flex items-center gap-1">
           <Button asChild variant="outline" size="icon">
             <Link href={rosterHref(site.id, addDays(weekStart, -7))} aria-label="Previous week">
@@ -160,7 +176,7 @@ async function RosterPage({
       </div>
 
       <PageHeader
-        eyebrow={`${site.name}${site.clientName ? ` · ${site.clientName}` : ""}`}
+        eyebrow={rosterEyebrow(site)}
         title={formatWeekOf(weekStart)}
         description={
           week.posts.length === 0
@@ -187,7 +203,11 @@ async function RosterPage({
       {week.posts.length === 0 ? (
         <EmptyState
           illustration={<Illustration name="roster-empty" size="empty" decorative />}
-          message="No posts are staffed at this site this week. Try another week or site, or add a post to the contract."
+          message={
+            site.kind === "office"
+              ? "No posts are staffed at this office this week. Try another week, or add a post in the office's settings."
+              : "No posts are staffed at this site this week. Try another week or site, or add a post to the contract."
+          }
         />
       ) : (
         <RosterBoard

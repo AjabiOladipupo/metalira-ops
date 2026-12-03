@@ -23,6 +23,7 @@ import {
  * `coverage.vs_contract`: the people the contracts' posts require against the people rostered,
  * by site and day (docs/LIRA.md stage 2 decision 27). From the Roster screen's own week grid
  * (`loadRosterSiteWeeks`), for the roles that read `roster.summary`. Site names and counts only.
+ * Offices are left out (slice HO.2): an office post has no contract to cover.
  */
 
 export const coverageInput = z.object({ weekStart: z.iso.date("Choose a week").optional() });
@@ -56,7 +57,10 @@ export async function coverageVsContract(
     today,
     weekStart,
   );
-  const coverage = siteCoverage(weeks.weekStart, weeks.sites);
+  const coverage = siteCoverage(
+    weeks.weekStart,
+    weeks.sites.filter((s) => s.kind !== "office"),
+  );
   return {
     ...coverage,
     links: distinctLinks(coverage.open > 0 ? [screenFor(ctx, "roster.summary")] : []),

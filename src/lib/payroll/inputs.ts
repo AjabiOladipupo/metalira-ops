@@ -360,7 +360,8 @@ export interface CalendarInput {
  *
  * Days outside the worker's employment have no roster, so the worker's own weekly pattern stands
  * in there (`outsidePattern`): the weekdays of their shifts in complete ISO weeks of the cycle
- * they were rostered for while employed, else their usual days, else the company's. The full cycle's count then follows the worker's own week whether they
+ * they were rostered for while employed (never shifts on office days: slice HO.2), else their
+ * usual days, else the company's. The full cycle's count then follows the worker's own week whether they
  * joined, left or stayed.
  */
 export interface OutsidePattern {
@@ -375,6 +376,11 @@ export interface OutsidePattern {
  * or before the last rostered day, so a partial week (a joiner's first days, a leaver's last)
  * never makes a pattern of its own.
  */
+/** The day's site of record is an office (slice 6.11's `officeDays`). */
+export function onOffice(worker: Pick<CalendarInput, "officeDays">, date: string): boolean {
+  return (worker.officeDays ?? []).some((r) => r.from <= date && date <= r.to);
+}
+
 export function outsidePattern(
   period: Pick<PayPeriod, "start" | "end">,
   worker: CalendarInput,
@@ -394,7 +400,12 @@ export function outsidePattern(
         sunday <= worker.lastRostered;
       if (!complete) continue;
       for (const s of worker.shifts) {
-        if (s.date >= monday && s.date <= sunday) pattern.add(isoWeekday(s.date));
+        // Slice HO.2 (money review H1): an office day's calendar is the usual days (owner
+        // decision 7), so office shifts never set the pattern either. Rostering an office
+        // worker leaves their joiner or leaver proration as it was without a roster.
+        if (s.date >= monday && s.date <= sunday && !onOffice(worker, s.date)) {
+          pattern.add(isoWeekday(s.date));
+        }
       }
     }
   }

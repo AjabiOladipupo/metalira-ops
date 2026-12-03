@@ -63,13 +63,18 @@ export function workUnitBillable(type: ContractType | string | null): boolean {
   return type === "manned_post" || type === "per_visit";
 }
 
-/** A day makes a Work Unit when it is on a shift and counted minutes. */
+/**
+ * A day makes a Work Unit when it is on a client's shift and counted minutes. A shift at one of the
+ * company's offices (slice HO.2) never does: its post has no contract, so
+ * private.timesheet_approve_one makes none, and office days are never billed.
+ */
 export function makesWorkUnit(line: {
   hasShift: boolean;
   workedMinutes: number;
   otMinutes: number;
+  office?: boolean;
 }): boolean {
-  return line.hasShift && (line.workedMinutes > 0 || line.otMinutes > 0);
+  return line.hasShift && !line.office && (line.workedMinutes > 0 || line.otMinutes > 0);
 }
 
 /** Why "Approve N clean" left a day out (the codes approve_clean_timesheet_lines returns). */
@@ -221,7 +226,10 @@ export function workUnitText(line: {
   contractType: string | null;
   status: LineStatus;
   workUnitId: string | null;
+  office?: boolean;
 }): string {
+  // Slice HO.2: an office shift is paid like any shift and never billed.
+  if (line.office) return "Office · not billed";
   if (!line.hasShift) return "No Work Unit: a day with no shift";
   if (line.status === "approved") {
     return line.workUnitId ? "Work Unit made" : "No Work Unit: no minutes";

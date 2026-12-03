@@ -69,6 +69,10 @@ const STATUS_TONE: Record<ReviewDay["status"], StatusTone> = {
 
 function where(day: ReviewDay): string {
   if (!day.hasShift) return `${day.siteName ?? "No site"} · no shift`;
+  // Slice HO.2: an office shift is paid like any shift and never billed.
+  if (day.office) {
+    return [day.siteName, day.postName, "Office · not billed"].filter(Boolean).join(" · ");
+  }
   return [day.siteName, day.postName].filter(Boolean).join(" · ");
 }
 

@@ -585,6 +585,167 @@ describe("arrears are paid once", () => {
     expect(parsed.workers[0]!.arrears.map((a) => a.id)).not.toContain(sat);
   });
 
+  // Slice HO.2 (money re-check M1 and M2): office days never count as rostered field days.
+  // The engine leaves office days out of the off day and the sixth-shift rule, so the read gives
+  // `last_rostered` and the arrears week counts without them.
+  async function officeOf(orgId: string): Promise<string> {
+    const { rows } = await db.query<{ id: string }>(
+      "select id::text from public.sites where organisation_id = $1 and kind = 'office' limit 1",
+      [orgId],
+    );
+    return rows[0]!.id;
+  }
+
+  async function mapTo(
+    orgId: string,
+    workerId: string,
+    siteId: string,
+    from: string,
+    to: string | null,
+  ) {
+    await seedRaw(
+      `insert into public.worker_assignments (organisation_id, worker_id, site_id, effective_from, effective_to)
+       values ($1, $2, $3, $4::date, $5::date)`,
+      [orgId, workerId, siteId, from, to],
+    );
+  }
+
+  async function assigned(orgId: string, workerId: string, siteId: string, day: string) {
+    await seedRaw(
+      `insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date, worker_id,
+         starts_at, ends_at, status)
+       values ($1, gen_random_uuid(), $2, $3::date, $4, $3::date + time '08:00',
+         $3::date + time '17:00', 'assigned')`,
+      [orgId, siteId, day, workerId],
+    );
+  }
+
+  /** The off-day pay (off-day and arrears lines) the engine gives for these inputs. */
+  function offDayPay(parsed: Awaited<ReturnType<typeof postedInputs>>): bigint {
+    const result = computeEarnings(
+      {
+        period: parsed.period,
+        holidays: parsed.holidays,
+        defaultWorkDays: parsed.organisation.defaultWorkDays,
+        worker: parsed.workers[0]!,
+      },
+      {
+        standardShiftMinutes: parsed.organisation.standardShiftMinutes,
+        hourlyRateDivisorDays: parsed.organisation.hourlyRateDivisorDays,
+        workDaysPerWeek: parsed.organisation.workDaysPerWeek,
+        ...POLICY_DEFAULTS,
+      },
+    );
+    return sumKobo(
+      result.lines
+        .filter((l) => l.code === "off_day" || l.code === "arrears")
+        .map((l) => l.amountKobo),
+    );
+  }
+
+  it("gives a mover's last rostered day off office days, the shifts past the period too (M1)", async () => {
+    const office = await officeOf(arrearsOwner.orgId);
+    const clientId = randomUUID();
+    const clientSite = randomUUID();
+    await seedRaw(
+      "insert into public.clients (id, organisation_id, name) values ($1, $2, 'Mover Client')",
+      [clientId, arrearsOwner.orgId],
+    );
+    await seedRaw(
+      "insert into public.sites (id, organisation_id, client_id, name) values ($1, $2, $3, 'Mover Gate')",
+      [clientSite, arrearsOwner.orgId, clientId],
+    );
+    // At the client's site to Sun 4 Oct with a shift on Fri 25 Sep; at the office from Mon 5 Oct
+    // with an office shift on Wed 30 Dec, after the period.
+    const mover = await addWorker(arrearsOwner.orgId, "2025-01-06");
+    await mapTo(arrearsOwner.orgId, mover, clientSite, "2025-01-06", "2026-10-04");
+    await mapTo(arrearsOwner.orgId, mover, office, "2026-10-05", null);
+    await assigned(arrearsOwner.orgId, mover, clientSite, "2026-09-25");
+    await assigned(arrearsOwner.orgId, mover, office, "2026-12-30");
+    // Office staff from the start, with only a future office shift: never rostered for payroll.
+    const officeOnly = await addWorker(arrearsOwner.orgId, "2025-01-06");
+    await mapTo(arrearsOwner.orgId, officeOnly, office, "2025-01-06", null);
+    await assigned(arrearsOwner.orgId, officeOnly, office, "2026-12-30");
+
+    const parsed = await postedInputs(arrearsOwner.orgId, [mover, officeOnly]);
+    const byId = new Map(parsed.workers.map((w) => [w.workerId, w]));
+    expect(byId.get(mover)!.lastRostered).toBe("2026-09-25");
+    expect(byId.get(officeOnly)!.lastRostered).toBeNull();
+  });
+
+  it("counts a mixed week's field shifts only: no off day for a late Saturday after office days (M2)", async () => {
+    const office = await officeOf(arrearsOwner.orgId);
+    const week = [
+      "2026-09-07",
+      "2026-09-08",
+      "2026-09-09",
+      "2026-09-10",
+      "2026-09-11",
+      "2026-09-12",
+    ];
+    // At the office Mon 7 to Wed 9 Sep, in the field Thu 10 to Sat 12 Sep; all approved late.
+    const mixed = await addWorker(arrearsOwner.orgId, "2025-01-06");
+    await mapTo(arrearsOwner.orgId, mixed, office, "2026-09-07", "2026-09-09");
+    for (const d of week) await addLineIn(arrearsOwner.orgId, mixed, d);
+    const mixedInputs = await postedInputs(arrearsOwner.orgId, [mixed]);
+    const saturday = mixedInputs.workers[0]!.arrears.find((a) => a.workDate === "2026-09-12")!;
+    expect(saturday).toMatchObject({ weekShiftDays: 3, weekShiftRank: 3 });
+    expect(offDayPay(mixedInputs)).toBe(0n);
+
+    // The same six days all in the field: the sixth is off-day work.
+    const field = await addWorker(arrearsOwner.orgId, "2025-01-06");
+    for (const d of week) await addLineIn(arrearsOwner.orgId, field, d);
+    const fieldInputs = await postedInputs(arrearsOwner.orgId, [field]);
+    expect(fieldInputs.workers[0]!.arrears.find((a) => a.workDate === "2026-09-12")).toMatchObject({
+      weekShiftDays: 6,
+      weekShiftRank: 6,
+    });
+    expect(offDayPay(fieldInputs)).toBe(600_000n);
+  });
+
+  it("never counts an office day another run paid as off-day work against a field week (M2)", async () => {
+    const office = await officeOf(arrearsOwner.orgId);
+    // At the office on Mon 31 Aug, paid there as off-day work on a standing payslip; in the field
+    // Tue 1 to Sun 6 Sep, six shift days approved late: the sixth is still owed as off-day work.
+    const w = await addWorker(arrearsOwner.orgId, "2025-01-06");
+    await mapTo(arrearsOwner.orgId, w, office, "2026-08-31", "2026-08-31");
+    const monday = await addLineIn(arrearsOwner.orgId, w, "2026-08-31");
+    for (const d of [
+      "2026-09-01",
+      "2026-09-02",
+      "2026-09-03",
+      "2026-09-04",
+      "2026-09-05",
+      "2026-09-06",
+    ]) {
+      await addLineIn(arrearsOwner.orgId, w, d);
+    }
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query("alter table public.payslip_sources disable trigger payslip_sources_guard");
+      await db.query(
+        `insert into public.payslip_sources (organisation_id, payslip_id, run_id, worker_id,
+           source_kind, source_id, from_date, to_date, off_day, line_positions, stands)
+         values ($1, gen_random_uuid(), gen_random_uuid(), $2, 'timesheet_line', $3,
+           '2026-08-31', '2026-08-31', true, '{1}', true)`,
+        [arrearsOwner.orgId, w, monday],
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    } finally {
+      await db.query(
+        "alter table public.payslip_sources enable always trigger payslip_sources_guard",
+      );
+    }
+    const parsed = await postedInputs(arrearsOwner.orgId, [w]);
+    const sunday = parsed.workers[0]!.arrears.find((a) => a.workDate === "2026-09-06")!;
+    expect(sunday).toMatchObject({ weekShiftDays: 6, weekOffDaysPaid: 0 });
+    expect(offDayPay(parsed)).toBe(600_000n);
+  });
+
   it("gives the same inputs, in the same order, every time (the hash is stable)", async () => {
     const a = await inputs(staff.hr.client);
     const b = await inputs(staff.hr.client);
