@@ -2239,7 +2239,7 @@ isOneToOne: false
                   }
                   ComputedFields: never
                   Insert: {
-                    "band"?: string,"closed_on"?: string | null,"closed_reason"?: string | null,"contract_id": string | null,"created_at"?: string,"created_by"?: string | null,"headcount_requirement_id"?: string | null,"id"?: string,"kind"?: never,"name": string,"opened_on": string,"organisation_id": string,"role": string,"site_id": string,"status"?: string,"unit": string,"updated_at"?: string
+                    "band"?: string,"closed_on"?: string | null,"closed_reason"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"headcount_requirement_id"?: string | null,"id"?: string,"kind"?: never,"name": string,"opened_on": string,"organisation_id": string,"role": string,"site_id": string,"status"?: string,"unit": string,"updated_at"?: string
                   }
                   Update: {
                     "band"?: string,"closed_on"?: string | null,"closed_reason"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"headcount_requirement_id"?: string | null,"id"?: string,"kind"?: never,"name"?: string,"opened_on"?: string,"organisation_id"?: string,"role"?: string,"site_id"?: string,"status"?: string,"unit"?: string,"updated_at"?: string
@@ -2669,7 +2669,7 @@ isOneToOne: false
                   }
                   ComputedFields: never
                   Insert: {
-                    "contract_id": string | null,"created_at"?: string,"created_by"?: string | null,"days_of_week": (number)[],"duration_minutes"?: never,"effective_from": string,"effective_to"?: string | null,"end_time": string,"id"?: string,"organisation_id": string,"post_id": string,"required_count": number,"site_id": string,"start_time": string,"updated_at"?: string
+                    "contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"days_of_week": (number)[],"duration_minutes"?: never,"effective_from": string,"effective_to"?: string | null,"end_time": string,"id"?: string,"organisation_id": string,"post_id": string,"required_count": number,"site_id": string,"start_time": string,"updated_at"?: string
                   }
                   Update: {
                     "contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"days_of_week"?: (number)[],"duration_minutes"?: never,"effective_from"?: string,"effective_to"?: string | null,"end_time"?: string,"id"?: string,"organisation_id"?: string,"post_id"?: string,"required_count"?: number,"site_id"?: string,"start_time"?: string,"updated_at"?: string
@@ -2687,6 +2687,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "posts"
       referencedColumns: ["organisation_id","id","contract_id","site_id"]
+    },{
+      foreignKeyName: "roster_requirements_post_site_fkey"
+      columns: ["organisation_id","post_id","site_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["organisation_id","id","site_id"]
     }
                   ]
                 },"shift_assignments": {
@@ -2727,7 +2733,7 @@ isOneToOne: false
                   }
                   ComputedFields: never
                   Insert: {
-                    "contract_id": string | null,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"id"?: string,"organisation_id": string,"post_id": string,"required_count": number,"requirement_id"?: string | null,"shift_date": string,"site_id": string,"starts_at": string,"status"?: string,"updated_at"?: string,"work_unit_id"?: string | null
+                    "contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"id"?: string,"organisation_id": string,"post_id": string,"required_count": number,"requirement_id"?: string | null,"shift_date": string,"site_id": string,"starts_at": string,"status"?: string,"updated_at"?: string,"work_unit_id"?: string | null
                   }
                   Update: {
                     "contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"id"?: string,"organisation_id"?: string,"post_id"?: string,"required_count"?: number,"requirement_id"?: string | null,"shift_date"?: string,"site_id"?: string,"starts_at"?: string,"status"?: string,"updated_at"?: string,"work_unit_id"?: string | null
@@ -2745,6 +2751,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "posts"
       referencedColumns: ["organisation_id","id","contract_id","site_id"]
+    },{
+      foreignKeyName: "shifts_post_site_fkey"
+      columns: ["organisation_id","post_id","site_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["organisation_id","id","site_id"]
     },{
       foreignKeyName: "shifts_requirement_fkey"
       columns: ["organisation_id","requirement_id"]
@@ -3675,6 +3687,9 @@ isOneToOne: false
 "add_leave_entitlement_version":
 { Args: { "p_carry_over_cap_days"?: number,"p_days_per_year": number,"p_dry_run"?: boolean,"p_from": string,"p_leave_type_id": string,"p_organisation_id": string,"p_pay_min_service_months"?: number,"p_pay_percent": number }; Returns: Json
                            },
+"add_office_post":
+{ Args: { "p_count": number,"p_days": (number)[],"p_end": string,"p_from": string,"p_name": string,"p_note"?: string,"p_organisation_id": string,"p_site_id": string,"p_start": string }; Returns: Json
+                           },
 "add_pay_rate":
 { Args: { "p_organisation_id": string,"p_rate": Json,"p_worker_id": string }; Returns: string
                            },
@@ -3683,9 +3698,6 @@ isOneToOne: false
                            },
 "add_payroll_correction":
 { Args: { "p_amount_kobo": string,"p_kind": string,"p_label": string,"p_organisation_id": string,"p_payslip_id": string,"p_pensionable": boolean,"p_reason": string,"p_repeat"?: boolean,"p_run_id": string }; Returns: string
-                           },
-"add_office_post":
-{ Args: { "p_count": number,"p_days": (number)[],"p_end": string,"p_from": string,"p_name": string,"p_note"?: string,"p_organisation_id": string,"p_site_id": string,"p_start": string }; Returns: Json
                            },
 "add_post":
 { Args: { "p_add_site"?: boolean,"p_band": string,"p_contract_id": string,"p_count": number,"p_days": (number)[],"p_end": string,"p_from": string,"p_note"?: string,"p_organisation_id": string,"p_post_name": string,"p_role": string,"p_site_id": string,"p_start": string,"p_unit": string }; Returns: Json
@@ -3799,11 +3811,11 @@ isOneToOne: false
 "cancel_leave_request":
 { Args: { "p_organisation_id": string,"p_reason"?: string,"p_request_id": string }; Returns: Json
                            },
-"cancel_pay_rate":
-{ Args: { "p_organisation_id": string,"p_pay_rate_id": string }; Returns: undefined
-                           },
 "cancel_office_requirement_change":
 { Args: { "p_note"?: string,"p_organisation_id": string,"p_requirement_id": string }; Returns: Json
+                           },
+"cancel_pay_rate":
+{ Args: { "p_organisation_id": string,"p_pay_rate_id": string }; Returns: undefined
                            },
 "cancel_post_requirement_change":
 { Args: { "p_note"?: string,"p_organisation_id": string,"p_requirement_id": string }; Returns: Json
@@ -4437,7 +4449,7 @@ isOneToOne: false
                            },
 "required_shifts":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
-              "band": string,"contract_id": string | null,"ends_at": string,"kind": string,"post_id": string,"post_name": string,"required_count": number,"requirement_id": string,"role": string,"shift_date": string,"site_id": string,"starts_at": string,"unit": string
+              "band": string,"contract_id": string,"ends_at": string,"kind": string,"post_id": string,"post_name": string,"required_count": number,"requirement_id": string,"role": string,"shift_date": string,"site_id": string,"starts_at": string,"unit": string
             }[]
                            },
 "resend_membership_invite":
@@ -4485,7 +4497,7 @@ isOneToOne: false
                            },
 "roster_manageable_sites":
 { Args: { "p_organisation_id": string }; Returns: {
-              "archived": boolean,"client_name": string | null,"kind": string,"scope": string,"site_id": string,"site_name": string
+              "archived": boolean,"client_name": string,"kind": string,"scope": string,"site_id": string,"site_name": string
             }[]
                            },
 "roster_notice_targets":

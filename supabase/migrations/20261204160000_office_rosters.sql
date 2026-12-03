@@ -112,7 +112,9 @@ drop trigger shifts_refuse_office on public.shifts;
 -- * at an office the contract is null (MLHO4);
 -- * at a client's site (or a site not found) the contract is required (MLHO8);
 -- * a requirement's or shift's contract is its post's, compared null-safely (MLHO8). A post that
---   isn't found is left to the foreign keys.
+--   isn't found is left to the foreign keys, and so is this comparison when the database owner
+--   writes with triggers off (session_replication_role = replica, as test seeds do), since it
+--   only repeats what the foreign keys check then skip.
 -- Named to run after each table's own guard (triggers fire in name order), so shifts_guard has
 -- filled the shift's contract from the requirement first.
 create function private.post_site_kind_guard()
@@ -138,7 +140,8 @@ begin
     raise exception 'A post at a client''s site belongs to its contract.' using errcode = 'MLHO8';
   end if;
 
-  if tg_table_name in ('roster_requirements', 'shifts') then
+  if tg_table_name in ('roster_requirements', 'shifts')
+    and current_setting('session_replication_role') <> 'replica' then
     select true, p.contract_id into v_post_found, v_post_contract
     from public.posts p
     where p.organisation_id = new.organisation_id and p.id = new.post_id;
@@ -2388,9 +2391,9 @@ grant execute on function public.cancel_office_requirement_change(uuid, uuid, te
 -- ---------------------------------------------------------------------------
 
 -- Each site whose roster the caller manages, with its kind, client and scope: clients' sites
--- with a post open or closed in the last 60 days (owner, admin, ops_manager), and offices (in
--- use, or archived with such a post) for owner, admin, ops_manager, HR, and a line manager at
--- their team's offices. Offices first, then by client and name. Nothing for anyone else.
+-- with a post open or closed in the last 60 days (owner, admin, ops_manager), and offices with
+-- such a post for owner, admin, ops_manager, HR, and a line manager at their team's offices.
+-- Offices first, then by client and name. Nothing for anyone else.
 create function private.roster_manageable_sites(p_organisation_id uuid)
 returns table (
   site_id uuid,
@@ -2420,13 +2423,12 @@ begin
   where s.organisation_id = p_organisation_id
     and not s.is_placeholder
     and sc.scope is not null
-    and (
-      (s.kind = 'office' and s.status = 'active')
-      or exists (
-        select 1 from public.posts p
-        where p.organisation_id = s.organisation_id and p.site_id = s.id
-          and (p.closed_on is null or p.closed_on >= v_since)
-      )
+    -- Offices as client sites: only with a post open now or in the last 60 days, so a company
+    -- that hasn't set up office posts sees the Roster's empty state, not an empty office week.
+    and exists (
+      select 1 from public.posts p
+      where p.organisation_id = s.organisation_id and p.site_id = s.id
+        and (p.closed_on is null or p.closed_on >= v_since)
     )
   order by (s.kind = 'office') desc, c.name nulls first, s.name, s.id
   limit 500;

@@ -334,7 +334,7 @@ The owner wants staff who don't work at a client's site (HR, finance, the operat
   - `timesheet_approve_one` makes no Work Unit for an office day (it needs a contract), so approved office days never reach Unbilled.
 - Screens:
   - Settings > Offices > an office has a **Posts** section: add a post, change hours from a date, close it, cancel a change. HR opens this page from the Roster.
-  - Roster is in the menu for HR, line managers and finance (for a team they line-manage). The site picker groups "Your offices" and client sites, and only lists sites the person can roster. A refused publish shows the database's reason.
+  - Roster is in the menu for HR, line managers and finance (for a team they line-manage). The site picker groups "Your offices" and client sites, and only lists sites the person can roster that have a post (an office with no posts yet shows the empty state that points to Settings > Offices). A refused publish shows the database's reason.
   - Timesheets show "Office · not billed" on office days (the row and the day's Work Unit line).
 - Lira: the roster copy, publish and assign cards accept "office" or "head office" for the company's own office ("Head office · Your office"). A site the person doesn't roster gets "You don't roster X. Ask your operations manager." (or "Ask HR."). The fill-and-approve and adjust-day cards fill office days like any shift and show them as "never billed". Coverage reads leave offices out.
 - Tests: `tests/rls/office-rosters.test.ts`, `tests/e2e/office-roster.spec.ts`, and unit tests for office days in timesheets, Lira's fill card and payroll (`tests/unit/payroll/office-shifts.test.ts`).

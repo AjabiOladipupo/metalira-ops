@@ -104,6 +104,16 @@ async function refusedRaw(sql: string, params: unknown[]): Promise<string | unde
   }
 }
 
+/** The SQLSTATE a database-owner insert fails with, with every trigger on. */
+async function refusedWithTriggers(sql: string, params: unknown[]): Promise<string | undefined> {
+  try {
+    await db.query(sql, params);
+    return undefined;
+  } catch (error) {
+    return (error as { code?: string }).code;
+  }
+}
+
 /** An employee mapped to `site` (none: not mapped), optionally reporting to the line manager. */
 async function addEmployee(site: string | null, reportsToLm = false): Promise<string> {
   counter += 1;
@@ -409,10 +419,11 @@ describe("office posts (owner decision 3)", () => {
         [owner.orgId, clientSite],
       ),
     ).toBe("MLHO8");
-    // A requirement's contract is its post's.
+    // A requirement's contract is its post's: the secret key and the database owner with
+    // triggers on (with triggers off it is left to the foreign keys, as they are).
     const { post } = await clientPost();
     expect(
-      await refusedRaw(
+      await refusedWithTriggers(
         `insert into public.roster_requirements (organisation_id, post_id, contract_id, site_id,
            effective_from, days_of_week, start_time, end_time, required_count)
          values ($1, $2, gen_random_uuid(), $3, current_date, '{1}', '08:00', '17:00', 1)`,

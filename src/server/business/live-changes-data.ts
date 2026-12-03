@@ -157,7 +157,7 @@ export async function loadPostDetail(
   const { data: row, error } = await supabase
     .from("posts")
     .select(
-      "id, contract_id, site_id, name, role, band, unit, status, opened_on, closed_on, roster_requirements(id, effective_from, effective_to, days_of_week, start_time, end_time, required_count)",
+      "id, contract_id, site_id, name, role, band, unit, status, opened_on, closed_on, roster_requirements!roster_requirements_post_site_fkey(id, effective_from, effective_to, days_of_week, start_time, end_time, required_count)",
     )
     .eq("organisation_id", organisationId)
     .eq("id", postId)

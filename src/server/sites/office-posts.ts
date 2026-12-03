@@ -328,7 +328,7 @@ export async function loadOfficePosts(
   const { data, error } = await supabase
     .from("posts")
     .select(
-      "id, name, status, opened_on, closed_on, roster_requirements(id, effective_from, effective_to, days_of_week, start_time, end_time, required_count)",
+      "id, name, status, opened_on, closed_on, roster_requirements!roster_requirements_post_site_fkey(id, effective_from, effective_to, days_of_week, start_time, end_time, required_count)",
     )
     .eq("organisation_id", organisationId)
     .eq("site_id", siteId)

@@ -211,7 +211,7 @@ describe("activate_contract", () => {
     const { data: posts } = await admin
       .from("posts")
       .select(
-        "name, site_id, role, band, unit, kind, status, opened_on, headcount_requirement_id, roster_requirements(effective_from, effective_to, days_of_week, start_time, end_time, duration_minutes, required_count)",
+        "name, site_id, role, band, unit, kind, status, opened_on, headcount_requirement_id, roster_requirements!roster_requirements_post_site_fkey(effective_from, effective_to, days_of_week, start_time, end_time, duration_minutes, required_count)",
       )
       .eq("contract_id", id)
       .order("name");
@@ -551,7 +551,7 @@ describe("posts and roster requirements", () => {
     expect((await activate(contractId)).error).toBeNull();
     const { data } = await admin
       .from("posts")
-      .select("id, roster_requirements(id)")
+      .select("id, roster_requirements!roster_requirements_post_site_fkey(id)")
       .eq("contract_id", contractId)
       .limit(1)
       .single();
