@@ -3,6 +3,7 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 
 import { auditChannelHeaders, type SendableAuditChannel } from "@/lib/audit-channel";
+import { liraCardHeaders } from "@/lib/lira-card-scope";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import type { Database } from "@/types/db";
 
@@ -16,7 +17,8 @@ import type { Database } from "@/types/db";
  * enforce it).
  *
  * `channel` labels the audit rows its writes produce (src/lib/audit-channel.ts): `system`
- * unless the caller acts for a person in the worker app.
+ * unless the caller acts for a person in the worker app. Inside a confirmed Lira card (invoice
+ * drafts) it also sends the card's arm token, so those rows are labelled `lira`.
  */
 export function createAdminSupabase(options: { channel?: SendableAuditChannel } = {}) {
   const { url } = getSupabasePublicEnv();
@@ -28,6 +30,8 @@ export function createAdminSupabase(options: { channel?: SendableAuditChannel } 
 
   return createClient<Database>(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: auditChannelHeaders(options.channel ?? "system") },
+    global: {
+      headers: { ...auditChannelHeaders(options.channel ?? "system"), ...liraCardHeaders() },
+    },
   });
 }

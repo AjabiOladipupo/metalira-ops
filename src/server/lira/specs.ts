@@ -13,6 +13,7 @@ import { askModel } from "./ask";
 import { liraConfig, type LiraConfig } from "./config";
 import { hostRequestOptions, liraModel } from "./model";
 import { liraInstructions } from "./prompt";
+import type { ProposeTools } from "./cards";
 import type { LiraToolbox, LiraToolContext } from "./tools";
 import { beginQuestion, finishQuestion } from "./usage";
 
@@ -54,6 +55,8 @@ export interface AskDeps {
   model: (config: LiraConfig) => LanguageModel;
   /** The eval harness replays recorded tool results through this. */
   toolbox?: (ctx: LiraToolContext) => LiraToolbox;
+  /** The card tools (slice L2.2). Tests pass a fake card store through this. */
+  proposals?: (ctx: LiraToolContext) => ProposeTools;
 }
 
 const productionDeps: AskDeps = { config: () => liraConfig(), model: liraModel };
@@ -98,13 +101,25 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
         people: company?.people_enabled ?? false,
         payroll: company?.payroll_enabled ?? false,
       };
-      const toolbox = createToolbox({
+      const toolCtx: LiraToolContext = {
         ...ctx,
         role: ctx.role,
         modules,
         // Fail closed: with no business type, the clock-in and post reads follow Shifts alone.
         businessType: isBusinessType(company?.business_type) ? company.business_type : "services",
-      });
+      };
+      const toolbox = createToolbox(toolCtx);
+      // Cards (slice L2.2): one propose tool per change the person could make. Loaded here for the
+      // same import cycle as the tools.
+      const proposals = deps.proposals
+        ? deps.proposals(toolCtx)
+        : await (async () => {
+            const [{ createProposeTools }, { liraCardStore }] = await Promise.all([
+              import("./cards"),
+              import("@/server/supabase/lira-cards"),
+            ]);
+            return createProposeTools(toolCtx, liraCardStore);
+          })();
       try {
         const outcome = await askModel({
           model: deps.model(config),
@@ -115,7 +130,7 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
             modules,
           }),
           messages: ctx.data.messages,
-          tools: toolbox.tools,
+          tools: { ...toolbox.tools, ...proposals.tools },
           requestOptions: hostRequestOptions(config),
         });
         await finishQuestion(ctx.supabase, begin, {
@@ -128,6 +143,7 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
           ok: true,
           answer: outcome.text || "I couldn't find an answer to that.",
           links: toolbox.links(),
+          cards: proposals.cards(),
         };
       } catch (error) {
         // Never log the error itself: a provider error can carry the request (the question and

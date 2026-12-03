@@ -5,8 +5,9 @@
  * - `worker_app`: the worker app under /m.
  * - `import`: committing a people import.
  * - `system`: scheduled jobs and server tasks with no signed-in user.
- * - `lira`: the ops agent (docs/LIRA.md). Reserved: no server path sends it yet, and the
- *   database does not accept it from a request header.
+ * - `lira`: a change the person confirmed on one of Lira's cards (docs/LIRA.md "Card token and
+ *   arm token"). Never sent as this header: the database sets it only from the confirmed card's
+ *   server-only arm token (src/lib/lira-card-scope.ts) while that card is armed.
  *
  * The server's Supabase clients send the channel as a request header and a database trigger
  * (private.audit_log_set_channel) copies it onto the row. It is a label for reading the log,

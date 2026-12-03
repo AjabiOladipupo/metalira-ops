@@ -75,6 +75,9 @@ export default defineConfig({
           NEXT_PUBLIC_OFFLINE_TEST_SENDER: "1",
           // Lira (docs/LIRA_STAGE_1.md) never calls a model in tests: no key, so "not connected".
           LIRA_MODEL_API_KEY: "",
+          // Lira's card specs (slice L2.2) use a scripted model instead, only for a browser that
+          // sends the test cookie (src/server/lira/test-model.ts). Never set outside the test build.
+          LIRA_TEST_MODEL: "1",
           // Client billing email (slice 6.3) goes to the local Mailpit; the platform ceiling
           // (60 a day on Resend Free) would count every spec and retry together, so it is lifted.
           // The per-company and per-client caps still apply (tests/e2e/invoice-send.spec.ts).
