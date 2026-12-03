@@ -4080,11 +4080,11 @@ isOneToOne: false
 "lira_finish_question":
 { Args: { "p_finish_token": string,"p_input_tokens": number,"p_output_tokens": number,"p_status": string,"p_tool_calls": number,"p_usage_id": string }; Returns: undefined
                            },
-"lira_run_sign_in_counts":
-{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: Json
-                           },
 "lira_run_never_signed_in":
 { Args: { "p_limit"?: number,"p_organisation_id": string,"p_run_id": string }; Returns: Json
+                           },
+"lira_run_sign_in_counts":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: Json
                            },
 "lira_timesheet_posted_days":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: string[]
