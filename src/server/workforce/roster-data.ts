@@ -573,6 +573,41 @@ export async function loadRosterSummary(
   today: string,
   weekStart?: string,
 ): Promise<RosterSummary> {
+  const { weekStart: start, sites } = await loadRosterSiteWeeks(
+    supabase,
+    organisationId,
+    today,
+    weekStart,
+  );
+  const perSite = sites.map(({ siteId, siteName, week }) => ({
+    siteId,
+    siteName,
+    ...week.totals,
+  }));
+  perSite.sort((a, b) => b.open - a.open || a.siteName.localeCompare(b.siteName));
+  return {
+    weekStart: start,
+    required: perSite.reduce((s, x) => s + x.required, 0),
+    covered: perSite.reduce((s, x) => s + x.covered, 0),
+    open: perSite.reduce((s, x) => s + x.open, 0),
+    sites: perSite,
+  };
+}
+
+/**
+ * One week's roster grid per site with requirements (the Roster screen's `buildRosterWeek`),
+ * for the summary above and Lira's coverage against contract (L2.3). Worker names are left
+ * blank: only counts are read from it.
+ */
+export async function loadRosterSiteWeeks(
+  supabase: Client,
+  organisationId: string,
+  today: string,
+  weekStart?: string,
+): Promise<{
+  weekStart: string;
+  sites: { siteId: string; siteName: string; week: ReturnType<typeof buildRosterWeek> }[];
+}> {
   const start = mondayOf(weekStart ?? today);
   const end = weekEnd(start);
   const [requiredAll, rows, sites] = await Promise.all([
@@ -615,14 +650,7 @@ export async function loadRosterSummary(
           mapped: true,
         })),
     });
-    return { siteId, siteName: siteName.get(siteId) ?? "", ...week.totals };
+    return { siteId, siteName: siteName.get(siteId) ?? "", week };
   });
-  perSite.sort((a, b) => b.open - a.open || a.siteName.localeCompare(b.siteName));
-  return {
-    weekStart: start,
-    required: perSite.reduce((s, x) => s + x.required, 0),
-    covered: perSite.reduce((s, x) => s + x.covered, 0),
-    open: perSite.reduce((s, x) => s + x.open, 0),
-    sites: perSite,
-  };
+  return { weekStart: start, sites: perSite };
 }
