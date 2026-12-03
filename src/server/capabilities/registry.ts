@@ -824,7 +824,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "lira.brief",
     description:
-      "The daily 'what needs me' brief: counts per part of the app (team, attendance, roster, timesheets, leave, payroll, unbilled, invoices, collections, billing setup) the person can see, with links.",
+      "The daily 'what needs me' brief: counts and links for each part of the app the person can see.",
     kind: "read",
     audience: "manager",
     roles: MANAGER_ROLES,
@@ -837,7 +837,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "lira.approvals_waiting",
     description:
-      "Counts what waits for this person's decision: timesheet days, leave, a submitted pay run, bank-detail, company bank, staff ID and owner changes. Never approves.",
+      "Counts what waits for this person's decision: timesheets, leave, pay runs, bank, staff ID and owner changes.",
     kind: "read",
     audience: "manager",
     roles: MANAGER_ROLES,
@@ -850,7 +850,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "billing.cash_pipeline",
     description:
-      "Where cash is stuck, in money order: work not yet billed, draft invoices, posted invoices not paid by age, payments waiting to be matched, and what came in during a month.",
+      "Where cash is stuck: unbilled work, drafts, unpaid invoices by age, matches waiting, and what came in a month.",
     kind: "read",
     audience: "manager",
     roles: CASH_PIPELINE_READERS,
@@ -863,7 +863,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "billing.readiness",
     description:
-      "Yes or no for a first invoice: company TIN, a company bank account in force (never its number), a billing contact per client, VAT status and the accountant's confirmation.",
+      "Yes or no for a first invoice: TIN, bank account in force, client billing contacts, VAT, accountant's confirmation.",
     kind: "read",
     audience: "manager",
     roles: BILLING_SETTINGS_READERS,
@@ -876,7 +876,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "invoices.readiness",
     description:
-      "Per client, what stops the next invoice draft: no billing contact, no rate, work outside the contract's dates, timesheet days to correct or approve.",
+      "Per client, what stops the next invoice draft: no billing contact, no rate, dates, timesheet days held out.",
     kind: "read",
     audience: "manager",
     roles: UNBILLED_READERS,
@@ -889,7 +889,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "collections.call_list",
     description:
-      "Clients to chase, ordered by what they owe overdue and how late, with the oldest invoice number. No contact details; Lira never contacts clients.",
+      "Clients to chase, by what they owe overdue and how late, with the oldest invoice. No contact details.",
     kind: "read",
     audience: "manager",
     roles: AGEING_READERS,
@@ -902,7 +902,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "coverage.vs_contract",
     description:
-      "People the contracts' posts require against people rostered, by site and day, for a week (this week unless one is given).",
+      "People the contracts' posts require against people rostered, by site and day, for a week (this week by default).",
     kind: "read",
     audience: "manager",
     roles: ROSTER_EDITORS,
@@ -1793,7 +1793,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payments.summary",
     description:
-      "Counts and totals of money in: outstanding and overdue invoices, payments confirmed, what came in during a month (this month unless one is given) and credits waiting.",
+      "Counts and totals of money in: outstanding, overdue, payments confirmed, what came in a month, credits waiting.",
     kind: "read",
     audience: "manager",
     roles: ["owner", "admin", "finance"],

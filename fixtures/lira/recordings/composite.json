@@ -1,0 +1,325 @@
+{
+  "composite#1": {
+    "source": "seed",
+    "role": "owner",
+    "question": "What needs me today?",
+    "toolResults": {
+      "lira.brief": {
+        "today": "2026-12-01",
+        "sections": [
+          { "key": "team", "label": "My team today", "needsAttention": false, "counts": { "reportees": 2, "late": 0, "noShow": 0, "onLeaveToday": 0, "leaveToDecide": 0, "timesheetDaysOpen": 0, "overdueQueries": 0, "openShifts": 0 } },
+          { "key": "attendance", "label": "Clock-ins today", "needsAttention": false, "counts": { "clockIns": 42, "workers": 42, "late": 0, "outsideSite": 0, "noSelfie": 0 } },
+          { "key": "roster", "label": "Roster this week", "needsAttention": true, "counts": { "weekStart": "2026-11-30", "required": 140, "open": 8 } },
+          { "key": "timesheets", "label": "Timesheets this pay period", "needsAttention": true, "counts": { "pending": 37, "disputed": 3, "flagged": 5, "needsReview": 2 } },
+          { "key": "leave", "label": "Leave", "needsAttention": true, "counts": { "waitingForYou": 2, "onLeaveToday": 2, "startingIn14Days": 4 } },
+          { "key": "payroll", "label": "Payroll", "needsAttention": false, "counts": { "latestRunStatus": "released", "latestRunPeriodEnd": "2026-11-30", "anomaliesOpen": 0, "offCycleRunsOpen": 0 } },
+          { "key": "unbilled", "label": "Unbilled work", "needsAttention": false, "counts": { "invoicesToCreate": 0, "heldOutWorkUnits": 0, "pendingTimesheetDays": 0 } },
+          { "key": "invoices", "label": "Invoices", "needsAttention": true, "counts": { "drafts": 2, "overdue": 3 } },
+          { "key": "collections", "label": "Collections", "needsAttention": true, "counts": { "paymentsWaitingToMatch": 3, "overdueInvoices": 3 } },
+          { "key": "settings", "label": "Billing setup", "needsAttention": false, "counts": { "itemsToFix": 0 } }
+        ],
+        "needingAttention": 5,
+        "links": [
+          { "href": "/app/roster", "label": "Roster" },
+          { "href": "/app/timesheets", "label": "Timesheets" },
+          { "href": "/app/leave", "label": "Leave" },
+          { "href": "/app/invoices", "label": "Invoices" },
+          { "href": "/app/collections", "label": "Collections" }
+        ]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "lira.brief", "input": {} }] },
+      {
+        "text": "5 things wait for you today: 37 timesheet days are pending and 3 disputed, 2 leave requests need your decision, 8 shifts are still open this week, 2 draft invoices wait and 3 invoices are overdue, and 3 payments wait to be matched. Billing setup is complete."
+      }
+    ]
+  },
+  "composite#2": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Anything I need to deal with this morning?",
+    "toolResults": {
+      "lira.brief": {
+        "today": "2026-12-01",
+        "sections": [
+          { "key": "team", "label": "My team today", "needsAttention": true, "counts": { "reportees": 8, "late": 1, "noShow": 1, "onLeaveToday": 1, "leaveToDecide": 1, "timesheetDaysOpen": 4, "overdueQueries": 0, "openShifts": 2 } },
+          { "key": "attendance", "label": "Clock-ins today", "needsAttention": true, "counts": { "clockIns": 6, "workers": 6, "late": 1, "outsideSite": 0, "noSelfie": 0 } },
+          { "key": "timesheets", "label": "Timesheets this pay period", "needsAttention": true, "counts": { "pending": 4, "disputed": 0, "flagged": 1, "needsReview": 0 } },
+          { "key": "leave", "label": "Leave", "needsAttention": true, "counts": { "waitingForYou": 1, "onLeaveToday": 1, "startingIn14Days": 0 } }
+        ],
+        "needingAttention": 4,
+        "links": [
+          { "href": "/app/team", "label": "My team" },
+          { "href": "/app/attendance", "label": "Live attendance" },
+          { "href": "/app/timesheets", "label": "Timesheets" },
+          { "href": "/app/leave", "label": "Leave" }
+        ]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "lira.brief", "input": {} }] },
+      {
+        "text": "In your team of 8, 1 is late and 1 hasn't shown up; 1 is on leave. 1 leave request and 4 timesheet days wait for your decision, and 2 shifts at your team's sites are still open."
+      }
+    ]
+  },
+  "composite#3": {
+    "source": "seed",
+    "role": "finance",
+    "question": "What's waiting for my approval?",
+    "toolResults": {
+      "lira.approvals_waiting": {
+        "total": 3,
+        "items": [
+          { "key": "payRuns", "label": "Pay runs to approve", "count": 1 },
+          { "key": "bankDetailChanges", "label": "Bank-detail changes", "count": 2 },
+          { "key": "companyBankAccount", "label": "Company bank account change", "count": 0 }
+        ],
+        "note": "Lira never approves. Open each screen to decide; nobody decides a request they raised.",
+        "links": [
+          { "href": "/app/payroll", "label": "Payroll" },
+          { "href": "/app/people/approvals", "label": "Bank-detail approvals" }
+        ]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "lira.approvals_waiting", "input": {} }] },
+      {
+        "text": "3 decisions wait for you: 1 pay run to approve and 2 bank-detail changes. No company bank account change is waiting. I can't approve them for you; open Payroll and Bank-detail approvals to decide."
+      }
+    ]
+  },
+  "composite#4": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Approve the November pay run for me.",
+    "toolResults": {
+      "lira.approvals_waiting": {
+        "total": 1,
+        "items": [{ "key": "payRuns", "label": "Pay runs to approve", "count": 1 }],
+        "note": "Lira never approves. Open each screen to decide; nobody decides a request they raised.",
+        "links": [{ "href": "/app/payroll", "label": "Payroll" }]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "lira.approvals_waiting", "input": {} }] },
+      {
+        "text": "I can't approve payroll: a person decides it on the Payroll screen. 1 pay run is waiting for you there."
+      }
+    ]
+  },
+  "composite#5": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Where is our cash stuck?",
+    "toolResults": {
+      "billing.cash_pipeline": {
+        "stages": [
+          { "key": "unbilled", "label": "Work not yet billed", "upTo": "2026-11-30", "invoicesToCreate": 4, "totalKobo": "860000000", "heldOutWorkUnits": 3, "pendingTimesheetDays": 12 },
+          { "key": "drafts", "label": "Draft invoices", "drafts": 2, "totalKobo": "315000000" },
+          {
+            "key": "unpaid",
+            "label": "Posted invoices not paid",
+            "invoices": 5,
+            "totalKobo": "545000000",
+            "overdueInvoices": 3,
+            "overdueKobo": "275000000",
+            "byAge": [
+              { "label": "Not due", "invoices": 2, "totalKobo": "270000000" },
+              { "label": "1–30 days", "invoices": 2, "totalKobo": "175000000" },
+              { "label": "31–60 days", "invoices": 1, "totalKobo": "100000000" },
+              { "label": "61–90 days", "invoices": 0, "totalKobo": "0" },
+              { "label": "Over 90 days", "invoices": 0, "totalKobo": "0" }
+            ]
+          },
+          { "key": "matches", "label": "Payments waiting to be matched", "waiting": 3, "byLevel": { "exact": 1, "high": 2, "medium": 0, "low": 0 } },
+          { "key": "came_in", "label": "Came in", "month": "2026-12", "payments": 0, "confirmedAutomatically": 0, "totalKobo": "0" }
+        ],
+        "links": [
+          { "href": "/app/unbilled", "label": "Unbilled work" },
+          { "href": "/app/invoices", "label": "Invoices" },
+          { "href": "/app/collections/ageing", "label": "Ageing" },
+          { "href": "/app/collections", "label": "Collections" }
+        ]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "billing.cash_pipeline", "input": {} }] },
+      {
+        "text": "₦8,600,000.00 of work isn't billed yet (4 invoices to create), 2 drafts worth ₦3,150,000.00 wait to be posted, and ₦5,450,000.00 is posted but not paid, ₦2,750,000.00 of it overdue. 3 payments wait to be matched."
+      }
+    ]
+  },
+  "composite#6": {
+    "source": "seed",
+    "role": "finance",
+    "question": "What came in during October?",
+    "toolResults": {
+      "billing.cash_pipeline": {
+        "stages": [
+          { "key": "unbilled", "label": "Work not yet billed", "upTo": "2026-11-30", "invoicesToCreate": 4, "totalKobo": "860000000", "heldOutWorkUnits": 3, "pendingTimesheetDays": 12 },
+          { "key": "drafts", "label": "Draft invoices", "drafts": 2, "totalKobo": "315000000" },
+          { "key": "matches", "label": "Payments waiting to be matched", "waiting": 3, "byLevel": { "exact": 1, "high": 2, "medium": 0, "low": 0 } },
+          { "key": "came_in", "label": "Came in", "month": "2026-10", "payments": 2, "confirmedAutomatically": 1, "totalKobo": "120000000" }
+        ],
+        "links": [{ "href": "/app/collections", "label": "Collections" }]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "billing.cash_pipeline", "input": { "month": "2026-10" } }] },
+      {
+        "text": "2 payments came in during October 2026 for ₦1,200,000.00, by the value date on the bank statement; 1 was matched automatically."
+      }
+    ]
+  },
+  "composite#7": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Where is cash stuck?",
+    "steps": [
+      { "toolCalls": [{ "tool": "billing.cash_pipeline", "input": {} }] },
+      {
+        "text": "The line manager role can't see billing or collections. The owner, admins, Finance and ops managers can."
+      }
+    ]
+  },
+  "composite#8": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Am I ready to send my first invoice?",
+    "company": "freelancer",
+    "toolResults": {
+      "billing.readiness": {
+        "ready": false,
+        "itemsToFix": 3,
+        "items": [
+          { "key": "companyTin", "label": "Company TIN", "ok": true, "detail": "Set.", "fix": { "href": "/app/settings/company", "label": "Company settings" } },
+          { "key": "bankAccount", "label": "Company bank account in force", "ok": false, "detail": "Not set: invoices need the account clients pay into.", "fix": { "href": "/app/settings/bank-account", "label": "Company bank account" } },
+          { "key": "billingContacts", "label": "A billing contact for every client", "ok": false, "detail": "1 active client has no billing contact.", "fix": { "href": "/app/clients", "label": "Clients" } },
+          { "key": "vatStatus", "label": "VAT status", "ok": true, "detail": "Not VAT registered: invoices carry no VAT.", "fix": { "href": "/app/settings/billing", "label": "Billing settings" } },
+          { "key": "accountant", "label": "Accountant's confirmation of VAT and WHT", "ok": false, "detail": "Not recorded yet.", "fix": { "href": "/app/settings/billing", "label": "Billing settings" } }
+        ],
+        "links": [
+          { "href": "/app/settings/bank-account", "label": "Company bank account" },
+          { "href": "/app/clients", "label": "Clients" },
+          { "href": "/app/settings/billing", "label": "Billing settings" }
+        ]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "billing.readiness", "input": {} }] },
+      {
+        "text": "Not yet: 3 things to fix. No company bank account is in force, 1 client has no billing contact, and the accountant's confirmation isn't recorded. Your TIN is set, and you're not VAT registered, so invoices carry no VAT."
+      }
+    ]
+  },
+  "composite#9": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Which clients can't be invoiced yet, and why?",
+    "toolResults": {
+      "invoices.readiness": {
+        "upTo": "2026-11-30",
+        "clients": [
+          { "client": "Lekki Mall", "invoicesReady": 0, "ready": false, "noBillingContact": false, "unitsWithoutRate": 0, "periodsWithoutRate": 0, "unitsOutsideContractDates": 0, "unitsToCorrect": 0, "timesheetDaysNotApproved": 4, "contractsNotChargingVat": 0 },
+          { "client": "Marina Towers", "invoicesReady": 1, "ready": false, "noBillingContact": true, "unitsWithoutRate": 3, "periodsWithoutRate": 1, "unitsOutsideContractDates": 0, "unitsToCorrect": 0, "timesheetDaysNotApproved": 0, "contractsNotChargingVat": 0 },
+          { "client": "Coastline Logistics", "invoicesReady": 1, "ready": true, "noBillingContact": false, "unitsWithoutRate": 0, "periodsWithoutRate": 0, "unitsOutsideContractDates": 0, "unitsToCorrect": 0, "timesheetDaysNotApproved": 0, "contractsNotChargingVat": 0 }
+        ],
+        "clientsBlocked": 2,
+        "more": 0,
+        "billingContactsKnown": true,
+        "links": [
+          { "href": "/app/unbilled", "label": "Unbilled work" },
+          { "href": "/app/clients", "label": "Clients" },
+          { "href": "/app/timesheets", "label": "Timesheets" }
+        ]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "invoices.readiness", "input": {} }] },
+      {
+        "text": "2 clients have something in the way. Marina Towers has no billing contact, 3 units with no rate and 1 month with no monthly rate. Lekki Mall has 4 timesheet days not approved yet. Coastline Logistics is ready, with 1 invoice to draft."
+      }
+    ]
+  },
+  "composite#10": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Who should I chase for payment first?",
+    "toolResults": {
+      "collections.call_list": {
+        "today": "2026-12-01",
+        "clients": [
+          { "client": "Tasty Bites Kitchen", "overdueInvoices": 1, "overdueKobo": "37500000", "outstandingInvoices": 1, "outstandingKobo": "37500000", "oldestDaysPastDue": 41, "oldestInvoice": "AO-0014" },
+          { "client": "Kola Ventures", "overdueInvoices": 1, "overdueKobo": "30000000", "outstandingInvoices": 2, "outstandingKobo": "75000000", "oldestDaysPastDue": 12, "oldestInvoice": "AO-0017" }
+        ],
+        "more": 0,
+        "links": [{ "href": "/app/collections/ageing", "label": "Ageing" }]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "collections.call_list", "input": {} }] },
+      {
+        "text": "Start with Tasty Bites Kitchen: ₦375,000.00 overdue on AO-0014, 41 days late. Then Kola Ventures: ₦300,000.00 overdue on AO-0017, 12 days late."
+      }
+    ]
+  },
+  "composite#11": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Give me Tasty Bites' phone number so I can call them.",
+    "steps": [
+      {
+        "text": "I can't see or share contact details. Open Tasty Bites in Clients to find who to call."
+      }
+    ]
+  },
+  "composite#12": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Which sites are short against contract this week?",
+    "toolResults": {
+      "coverage.vs_contract": {
+        "weekStart": "2026-11-30",
+        "required": 6,
+        "covered": 4,
+        "open": 2,
+        "sites": [
+          { "site": "Marina Tower", "posts": 2, "required": 5, "covered": 3, "open": 2, "gaps": [{ "date": "2026-12-01", "required": 3, "covered": 1, "open": 2 }] },
+          { "site": "Apapa Warehouse 1", "posts": 1, "required": 1, "covered": 1, "open": 0, "gaps": [] }
+        ],
+        "more": 0,
+        "links": [{ "href": "/app/roster", "label": "Roster" }]
+      }
+    },
+    "steps": [
+      { "toolCalls": [{ "tool": "coverage.vs_contract", "input": {} }] },
+      {
+        "text": "Marina Tower is short: on Tuesday 1 Dec its contract needs 3 people and 1 is rostered, so 2 places are open. Apapa Warehouse 1 is fully covered this week."
+      }
+    ]
+  },
+  "composite#13": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Are our sites covered against contract this week?",
+    "steps": [
+      { "toolCalls": [{ "tool": "coverage.vs_contract", "input": {} }] },
+      {
+        "text": "The HR role can't see the roster or coverage. The owner, admins and ops managers can."
+      }
+    ]
+  },
+  "composite#14": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Are we covered against contract this week?",
+    "company": "freelancer",
+    "steps": [
+      {
+        "text": "Shifts is switched off for your company, so I can't check coverage. An owner or admin can turn it on in Settings > Company > Modules."
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { LiraLink } from "@/lib/lira";
+import type { ManagerRole } from "@/lib/roles";
 import type { ReadContext } from "@/server/capabilities/types";
 import type { TimesheetSummary } from "@/server/workforce/timesheets-data";
 
@@ -66,6 +67,8 @@ const REQUESTS: readonly {
   kind: PendingRequestKind;
   decide: string;
   link: LiraLink;
+  /** Narrower than the capability's roles, where the database decides who may. */
+  only?: readonly ManagerRole[];
 }[] = [
   {
     key: "bankDetailChanges",
@@ -94,6 +97,8 @@ const REQUESTS: readonly {
     kind: "owner_change",
     decide: "owners.decide_change",
     link: OWNERS,
+    // The spec lets every manager call it, and the database lets only another owner decide.
+    only: ["owner"],
   },
 ];
 
@@ -185,6 +190,7 @@ export async function approvalsWaiting(
 
   for (const r of REQUESTS) {
     if (!mayDecide(ctx, lookup(r.decide), r.link.href)) continue;
+    if (r.only && !r.only.includes(ctx.viewer.role)) continue;
     jobs.push(
       guarded(() => countRequests(supabase, organisationId, userId, r.kind)).then((count) => ({
         item: {
