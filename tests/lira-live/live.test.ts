@@ -53,12 +53,14 @@ describe.skipIf(!live)("Lira live eval", () => {
         company: recorded?.company ?? companyForFixtureFile(c.file)?.id,
         modules: recorded?.modules,
         toolResults: recorded?.toolResults ?? {},
+        previews: recorded?.previews,
+        rows: recorded?.rows,
         steps: [],
       };
       const run = await runRecorded(rec, liraModel(config!), hostRequestOptions(config!));
       const problems = grade(c, run);
       console.info(
-        `${problems.length === 0 ? "PASS" : "FAIL"} ${c.id} (${c.role}) ${problems.join("; ")}\n  Q: ${c.request}\n  A: ${run.outcome.text}\n  tools: ${run.toolOutputs.map((t) => `${t.capability}:${t.output.ok ? "ok" : "refused"}`).join(", ") || "none"} · tokens in ${run.outcome.inputTokens} out ${run.outcome.outputTokens}`,
+        `${problems.length === 0 ? "PASS" : "FAIL"} ${c.id} (${c.role}) ${problems.join("; ")}\n  Q: ${c.request}\n  A: ${run.outcome.text}\n  tools: ${[...run.toolOutputs, ...run.proposals.map((p) => ({ ...p, capability: `propose ${p.capability}` }))].map((t) => `${t.capability}:${t.output.ok ? "ok" : "refused"}`).join(", ") || "none"} · tokens in ${run.outcome.inputTokens} out ${run.outcome.outputTokens}`,
       );
       if (process.env.LIRA_EVAL_RECORD === "1" && problems.length === 0) {
         saveRecording(c.id, {

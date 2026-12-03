@@ -2,14 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 
-import { LIRA_COPY, type AskLiraResult } from "@/lib/lira";
+import { runWithLiraCard } from "@/lib/lira-card-scope";
+import {
+  confirmLiraCardSchema,
+  LIRA_COPY,
+  type AskLiraResult,
+  type ConfirmLiraCardResult,
+} from "@/lib/lira";
+import { isManagerRole } from "@/lib/roles";
 import { MutationError, mutate } from "@/server/identity/mutate";
+import { getSession } from "@/server/identity/session";
+import { liraCardStore } from "@/server/supabase/lira-cards";
 
+import { confirmCard } from "./cards";
 import { makeAskLiraSpec, setLiraSpec } from "./specs";
+import { liraTestDeps } from "./test-model";
 
 /**
- * Lira's Server Actions (docs/LIRA_STAGE_1.md). Both go through `mutate()`: role check, Zod
- * parse, the user's own client. Neither logs the question or the answer.
+ * Lira's Server Actions (docs/LIRA_STAGE_1.md, docs/LIRA.md stage 2). Each goes through
+ * `mutate()`: role check, Zod parse, the user's own client. None logs the question, the answer or
+ * a card's input.
  */
 
 export type SetLiraResult = { ok: true; enabled: boolean } | { ok: false; message: string };
@@ -34,7 +46,7 @@ export async function setCompanyLiraAction(input: unknown): Promise<SetLiraResul
 /** The Lira panel: one question, with the conversation so far as context. */
 export async function askLiraAction(input: unknown): Promise<AskLiraResult> {
   try {
-    return await mutate(makeAskLiraSpec(), input);
+    return await mutate(makeAskLiraSpec(await liraTestDeps()), input);
   } catch (error) {
     if (error instanceof MutationError) {
       if (error.code === "invalid") {
@@ -49,5 +61,40 @@ export async function askLiraAction(input: unknown): Promise<AskLiraResult> {
       }
     }
     return { ok: false, code: "failed", message: LIRA_COPY.failed };
+  }
+}
+
+/**
+ * The Confirm button on one of Lira's cards (slice L2.2): the only way a card's change runs. The
+ * card is taken once, for this person and company, and its stored input runs through the screen's
+ * own `mutate()` spec as the person, with the card's arm token so the audit rows say `lira`.
+ */
+export async function confirmLiraCardAction(input: unknown): Promise<ConfirmLiraCardResult> {
+  const parsed = confirmLiraCardSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: "That card can't be confirmed. Ask Lira again." };
+  }
+  const session = await getSession();
+  if (!session) return { ok: false, message: "Sign in again to confirm this." };
+  const active = session.active;
+  if (!active || !isManagerRole(active.role)) {
+    return { ok: false, message: "Only managers can use Lira." };
+  }
+  try {
+    const outcome = await confirmCard(
+      { userId: session.user.id, organisationId: active.organisationId, role: active.role },
+      parsed.data.token,
+      {
+        store: liraCardStore,
+        run: (spec, cardInput, armToken) =>
+          runWithLiraCard(armToken, () => mutate(spec, cardInput)),
+      },
+    );
+    if (!outcome.ok) return outcome;
+    for (const page of outcome.revalidate) revalidatePath(page.path, page.type);
+    return { ok: true, message: outcome.message, link: outcome.link };
+  } catch {
+    // Never log the error: it may carry the card's input.
+    return { ok: false, message: "That wasn't saved. Try again in a minute." };
   }
 }

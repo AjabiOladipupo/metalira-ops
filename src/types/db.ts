@@ -4059,6 +4059,15 @@ isOneToOne: false
 "lira_begin_question":
 { Args: { "p_finish_hash": string,"p_model": string,"p_organisation_id": string }; Returns: string
                            },
+"lira_card_finish":
+{ Args: { "p_card_id": string,"p_outcome": string }; Returns: undefined
+                           },
+"lira_card_issue":
+{ Args: { "p_capability": string,"p_input": Json,"p_input_sha256": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: string
+                           },
+"lira_card_take":
+{ Args: { "p_arm_sha256": string,"p_card_id": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: Json
+                           },
 "lira_finish_question":
 { Args: { "p_finish_token": string,"p_input_tokens": number,"p_output_tokens": number,"p_status": string,"p_tool_calls": number,"p_usage_id": string }; Returns: undefined
                            },

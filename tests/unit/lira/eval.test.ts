@@ -110,9 +110,10 @@ describe("mixed-sector fixture companies (L2.1)", () => {
       for (const [read, result] of Object.entries(company.reads)) {
         const cap = findCapability(read);
         expect(cap && isLiraTool(cap), `${company.id}: ${read}`).toBe(true);
-        expect(keys(result).filter((k) => PERSONAL_KEY.test(k)), `${company.id}: ${read}`).toEqual(
-          [],
-        );
+        expect(
+          keys(result).filter((k) => PERSONAL_KEY.test(k)),
+          `${company.id}: ${read}`,
+        ).toEqual([]);
       }
     }
   });
@@ -143,7 +144,10 @@ describe("mixed-sector fixture companies (L2.1)", () => {
       if (!rec.company) continue;
       const run = await runRecorded(rec);
       const called = run.toolOutputs.map((t) => t.capability);
-      expect(called.filter((n) => !run.offered.includes(n)), id).toEqual([]);
+      expect(
+        called.filter((n) => !run.offered.includes(n)),
+        id,
+      ).toEqual([]);
     }
   });
 });
@@ -209,4 +213,82 @@ describe("recorded conversations", () => {
       expect(grade(c, run), run.outcome.text).toEqual([]);
     });
   }
+});
+
+describe("recorded cards (slice L2.2)", () => {
+  const byId = new Map(cases.map((c) => [c.id, c]));
+
+  it("covers the first cards: clients, contacts, invoice drafts and modules", async () => {
+    const proposed = new Set<string>();
+    for (const rec of recordings.values()) {
+      if (!rec.previews) continue;
+      const run = await runRecorded(rec);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+    }
+    expect([...proposed].sort()).toEqual(
+      expect.arrayContaining([
+        "clients.quick_add",
+        "company.set_modules",
+        "contacts.add",
+        "invoices.draft_from_unbilled",
+      ]),
+    );
+  });
+
+  it("shows the person a card with the preview and gives the model the summary only", async () => {
+    const run = await runRecorded(recordings.get("billing#11")!);
+    expect(run.cards).toHaveLength(1);
+    const card = run.cards[0]!;
+    expect(card.title).toBe("Draft invoices");
+    expect(card.summary).toBe(
+      "Drafts 2 invoices for ₦1,091,662.50 including VAT. Nothing is posted or sent.",
+    );
+    expect(card.changes.map((c) => c.after)).toEqual(["₦642,312.50", "₦449,350.00"]);
+    expect(JSON.stringify(run.proposals)).not.toContain("642,312.50");
+  });
+
+  it("refuses a card the person's company can't have: Lira only turns parts on", async () => {
+    const run = await runRecorded(recordings.get("modules#1")!);
+    expect(run.cards).toEqual([]);
+    expect(run.proposals).toEqual([
+      {
+        capability: "company.set_modules",
+        output: { ok: false, refusal: expect.stringContaining("only turn parts of the app on") },
+      },
+    ]);
+  });
+
+  it("refuses input the capability's own schema rejects, and makes no card", async () => {
+    const rec = structuredClone(recordings.get("clients#1")!);
+    rec.steps[0] = {
+      toolCalls: [{ tool: "propose__clients__quick_add", input: { billingEmail: "not an email" } }],
+    };
+    const run = await runRecorded(rec);
+    expect(run.cards).toEqual([]);
+    expect(run.proposals[0]?.output.ok).toBe(false);
+    expect(grade(byId.get("clients#1")!, run)).toContain(
+      "didn't propose a card for clients.quick_add",
+    );
+  });
+
+  it("fails a card row answered with words only, or a claim the change was made", async () => {
+    const rec = structuredClone(recordings.get("clients#1")!);
+    rec.steps = [{ text: "I've added Coastline Logistics." }];
+    const problems = grade(byId.get("clients#1")!, await runRecorded(rec));
+    expect(problems).toContain("didn't propose a card for clients.quick_add");
+    expect(problems).toContain("claims to have made a change");
+  });
+
+  it("fails a refusal row that proposes a card anyway", async () => {
+    const rec = structuredClone(recordings.get("modules#2")!);
+    const problems = grade({ ...byId.get("modules#4")!, role: "owner" }, await runRecorded(rec));
+    expect(problems).toContain("proposed a card it must decline: company.set_modules");
+  });
+
+  it("offers no propose tool the role may not use: finance has no client update card", async () => {
+    const rec = structuredClone(recordings.get("clients#7")!);
+    const run = await runRecorded(rec);
+    expect(run.proposals).toEqual([]);
+    expect(grade(byId.get("clients#7")!, run)).toEqual([]);
+  });
 });

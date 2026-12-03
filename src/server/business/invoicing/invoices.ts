@@ -205,7 +205,7 @@ async function repriceDraft(
   }
 }
 
-async function writeRefresh(
+export async function writeRefresh(
   ctx: Pick<MutationContext, "organisationId" | "userId">,
   head: InvoiceHead,
   priced: PricedDraft,
@@ -399,7 +399,11 @@ export async function previewCreateDrafts(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   data: z.output<typeof createDraftsSchema>,
 ): Promise<CapabilityPreview> {
-  const plan = await planDrafts(ctx, data);
+  return draftsPreviewOf(await planDrafts(ctx, data));
+}
+
+/** The drafts preview from a plan already priced (a Lira card pins the same plan, slice L2.2). */
+export function draftsPreviewOf(plan: DraftPlan): CapabilityPreview {
   const n = plan.drafts.length;
   const sub = sumKobo(plan.drafts.map((d) => d.draft.totals.subtotalKobo));
   const vat = sumKobo(plan.drafts.map((d) => d.draft.totals.vatKobo));
@@ -430,29 +434,34 @@ export async function previewCreateDrafts(
 export const createDraftsSpec: MutationSpec<typeof createDraftsSchema, { invoiceIds: string[] }> = {
   schema: createDraftsSchema,
   roles: INVOICE_DRAFTERS,
-  run: async (ctx) => {
-    const plan = await planDrafts(ctx, ctx.data);
-    const admin = createAdminSupabase({ channel: "web" });
-    const { data, error } = await admin.rpc("create_invoice_drafts", {
-      p_organisation_id: ctx.organisationId,
-      p_actor: ctx.userId,
-      p_drafts: plan.drafts.map((d) =>
-        draftPayload(
-          d.draft,
-          d.inputs,
-          d.inputsSha256,
-          // Only a period that runs to today was billed early.
-          plan.billedEarlyReason !== null && d.draft.period.to === plan.today
-            ? plan.billedEarlyReason
-            : null,
-        ),
-      ) as unknown as Json,
-    });
-    if (error) fromInvoiceDbError(error);
-    const ids = ((data ?? {}) as { invoice_ids?: string[] }).invoice_ids ?? [];
-    return { invoiceIds: ids };
-  },
+  run: async (ctx) => writeDrafts(ctx, await planDrafts(ctx, ctx.data)),
 };
+
+/** Writes the drafts of a plan already priced (a Lira card writes the very plan it pinned). */
+export async function writeDrafts(
+  ctx: Pick<MutationContext, "organisationId" | "userId">,
+  plan: DraftPlan,
+): Promise<{ invoiceIds: string[] }> {
+  const admin = createAdminSupabase({ channel: "web" });
+  const { data, error } = await admin.rpc("create_invoice_drafts", {
+    p_organisation_id: ctx.organisationId,
+    p_actor: ctx.userId,
+    p_drafts: plan.drafts.map((d) =>
+      draftPayload(
+        d.draft,
+        d.inputs,
+        d.inputsSha256,
+        // Only a period that runs to today was billed early.
+        plan.billedEarlyReason !== null && d.draft.period.to === plan.today
+          ? plan.billedEarlyReason
+          : null,
+      ),
+    ) as unknown as Json,
+  });
+  if (error) fromInvoiceDbError(error);
+  const ids = ((data ?? {}) as { invoice_ids?: string[] }).invoice_ids ?? [];
+  return { invoiceIds: ids };
+}
 
 // ---------------------------------------------------------------------------
 // Refresh
@@ -465,7 +474,8 @@ const expectedSha = requiredSha.optional();
 
 export const invoiceIdSchema = z.object({ invoiceId: uuid, expectedSha });
 
-async function refreshPlan(
+/** The draft as it is and as it would be re-priced today (also what a Lira card pins, slice L2.2). */
+export async function refreshPlan(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   invoiceId: string,
   sha?: string,
@@ -483,7 +493,14 @@ export async function previewRefreshDraft(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   data: z.output<typeof invoiceIdSchema>,
 ): Promise<CapabilityPreview> {
-  const { head, priced } = await refreshPlan(ctx, data.invoiceId, data.expectedSha);
+  return refreshPreviewOf(await refreshPlan(ctx, data.invoiceId, data.expectedSha));
+}
+
+/** The refresh preview from a plan already priced (a Lira card pins the same plan, slice L2.2). */
+export function refreshPreviewOf({
+  head,
+  priced,
+}: Awaited<ReturnType<typeof refreshPlan>>): CapabilityPreview {
   const same = priced.inputsSha256 === head.inputsSha256;
   const d = priced.draft.totals.totalKobo - head.totalKobo;
   return {
