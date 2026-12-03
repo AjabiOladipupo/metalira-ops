@@ -25,7 +25,17 @@ import {
   statementFileSchema,
 } from "@/server/business/collections/statements";
 import { loadPayoutMatchSummary } from "@/server/business/collections/payout-matches-data";
-import { loadPaymentsSummary } from "@/server/business/collections/payments-data";
+import {
+  MONTH_PATTERN,
+  loadPaymentsSummary,
+  monthUpTo,
+} from "@/server/business/collections/payments-data";
+import { approvalsWaiting } from "@/server/lira/reads/approvals";
+import { liraBrief } from "@/server/lira/reads/brief";
+import { collectionsCallList } from "@/server/lira/reads/call-list";
+import { cashPipeline, cashPipelineInput } from "@/server/lira/reads/cash";
+import { coverageInput, coverageVsContract } from "@/server/lira/reads/coverage";
+import { billingReadiness, invoicesReadiness } from "@/server/lira/reads/readiness";
 import { loadAgeingSummary } from "@/server/business/collections/ageing-data";
 import {
   AGEING_READERS,
@@ -633,6 +643,14 @@ const RECORD_JOB =
   "Recording or cancelling a job adds or takes away billable work (kind money): kept to people, who saw the job done.";
 
 /** The unbilled read: up to a day (the latest month end when left out) and some clients. */
+/** billing.cash_pipeline (L2.3): every role that reads at least one of its stages. */
+const CASH_PIPELINE_READERS = ["owner", "admin", "finance", "ops_manager"] as const;
+
+/** payments.summary (L2.3, decision 40): "what came in" for a month, this month by default. */
+const paymentsSummaryInput = z.object({
+  month: z.string().regex(MONTH_PATTERN, "Choose a month like 2026-12").optional(),
+});
+
 const unbilledInput = z.object({
   upTo: z.iso.date("Choose a day").optional(),
   clientIds: z.array(z.uuid()).max(50).optional(),
@@ -799,6 +817,103 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("lira/actions", "askLiraAction"),
     agent: false,
     agentNote: "The panel's own question box: Lira never calls itself.",
+  },
+
+  // -------------------------------------------------------------------------
+  // Lira's composite reads (lira/reads, slice L2.3; docs/LIRA.md decisions 7 to 10, 20, 22, 27).
+  // Each section reuses an existing read only when the person's role can run it and its part is
+  // on (lira/reads/context.ts). Counts, totals and links; money from the reused reads only.
+  // -------------------------------------------------------------------------
+  {
+    name: "lira.brief",
+    description:
+      "The daily 'what needs me' brief: counts and links for each part of the app the person can see.",
+    kind: "read",
+    audience: "manager",
+    roles: MANAGER_ROLES,
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => liraBrief(ctx),
+    agent: true,
+  },
+  {
+    name: "lira.approvals_waiting",
+    description:
+      "Counts what waits for this person's decision: timesheets, leave, pay runs, bank, staff ID and owner changes.",
+    kind: "read",
+    audience: "manager",
+    roles: MANAGER_ROLES,
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => approvalsWaiting(ctx),
+    agent: true,
+  },
+  {
+    name: "billing.cash_pipeline",
+    description:
+      "Where cash is stuck: unbilled work, drafts, unpaid invoices by age, matches waiting, and what came in a month.",
+    kind: "read",
+    audience: "manager",
+    roles: CASH_PIPELINE_READERS,
+    input: cashPipelineInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => cashPipeline(ctx, cashPipelineInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "billing.readiness",
+    description:
+      "Yes or no for a first invoice: TIN, bank account in force, client billing contacts, VAT, accountant's confirmation.",
+    kind: "read",
+    audience: "manager",
+    roles: BILLING_SETTINGS_READERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => billingReadiness(ctx),
+    agent: true,
+  },
+  {
+    name: "invoices.readiness",
+    description:
+      "Per client, what stops the next invoice draft: no billing contact, no rate, dates, timesheet days held out.",
+    kind: "read",
+    audience: "manager",
+    roles: UNBILLED_READERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => invoicesReadiness(ctx),
+    agent: true,
+  },
+  {
+    name: "collections.call_list",
+    description:
+      "Clients to chase, by what they owe overdue and how late, with the oldest invoice. No contact details.",
+    kind: "read",
+    audience: "manager",
+    roles: AGEING_READERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => collectionsCallList(ctx),
+    agent: true,
+  },
+  {
+    name: "coverage.vs_contract",
+    description:
+      "People the contracts' posts require against people rostered, by site and day, for a week (this week by default).",
+    kind: "read",
+    audience: "manager",
+    roles: ROSTER_EDITORS,
+    input: coverageInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => coverageVsContract(ctx, coverageInput.parse(input ?? {})),
+    agent: true,
   },
   // Lira stage 2, slice L2.2 (docs/LIRA.md "How a card works")
   {
@@ -1695,15 +1810,18 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payments.summary",
     description:
-      "Counts and totals of money in: outstanding and overdue invoices, payments confirmed and credits waiting.",
+      "Counts and totals of money in: outstanding, overdue, payments confirmed, what came in a month, credits waiting.",
     kind: "read",
     audience: "manager",
     roles: ["owner", "admin", "finance"],
-    input: null,
+    input: paymentsSummaryInput,
     changes: "none",
     action: null,
-    read: ({ supabase, organisationId }) =>
-      loadPaymentsSummary(supabase, organisationId, lagosToday()),
+    read: async ({ supabase, organisationId }, input) => {
+      const { month } = paymentsSummaryInput.parse(input ?? {});
+      const today = await organisationToday(supabase, organisationId);
+      return loadPaymentsSummary(supabase, organisationId, today, monthUpTo(month, today));
+    },
     agent: true,
   },
   {

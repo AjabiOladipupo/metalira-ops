@@ -669,7 +669,53 @@ export { formatInvoiceNumber };
 // Summary (Lira): counts and totals only
 // ---------------------------------------------------------------------------
 
-export async function loadPaymentsSummary(supabase: Client, organisationId: string, today: string) {
+/** A calendar month, "2026-12". */
+export const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * The month to read, given the company's `today` ("2026-12-03"): the asked month, or this month
+ * when none is asked or the asked one is still to come (nothing has come in yet).
+ */
+export function monthUpTo(month: string | undefined, today: string): string {
+  const thisMonth = today.slice(0, 7);
+  return month && month <= thisMonth ? month : thisMonth;
+}
+
+export interface MonthIn {
+  /** "2026-12". */
+  month: string;
+  /** Payments confirmed whose bank value date falls in the month. */
+  paymentsConfirmed: number;
+  paymentsConfirmedAutomatically: number;
+  paymentsKobo: string;
+}
+
+/**
+ * What came in during one month (docs/LIRA.md stage 2 decision 40, L2.3): confirmed payments by
+ * the value date on the bank statement, the same rows and the same sum as `paymentsKobo` below,
+ * only those dated in `month`.
+ */
+export function paymentsInMonth(
+  payments: readonly { confirmation: string; amount_kobo: string; value_date: string }[],
+  month: string,
+): MonthIn {
+  if (!MONTH_PATTERN.test(month)) throw new RangeError("A month is written 2026-12");
+  const inMonth = payments.filter((p) => p.value_date.slice(0, 7) === month);
+  return {
+    month,
+    paymentsConfirmed: inMonth.length,
+    paymentsConfirmedAutomatically: inMonth.filter((p) => p.confirmation === "auto").length,
+    paymentsKobo: inMonth.reduce((s, p) => s + toKobo(p.amount_kobo), 0n).toString(),
+  };
+}
+
+export async function loadPaymentsSummary(
+  supabase: Client,
+  organisationId: string,
+  today: string,
+  /** The month for "what came in" (L2.3); today's month when left out. */
+  month: string = today.slice(0, 7),
+) {
   const [balances, proposals, payments] = await Promise.all([
     loadInvoiceBalances(supabase, organisationId, { today }),
     // Every row (slice 6.10), newest proposal first per line below.
@@ -688,7 +734,7 @@ export async function loadPaymentsSummary(supabase: Client, organisationId: stri
       (after, limit) => {
         let query = supabase
           .from("payments")
-          .select("id, statement_line_id, confirmation, amount_kobo::text")
+          .select("id, statement_line_id, confirmation, amount_kobo::text, value_date")
           .eq("organisation_id", organisationId);
         if (after) query = query.gt("id", after);
         return query.order("id").limit(limit);
@@ -723,6 +769,8 @@ export async function loadPaymentsSummary(supabase: Client, organisationId: stri
     paymentsConfirmedAutomatically: (payments.data ?? []).filter((p) => p.confirmation === "auto")
       .length,
     paymentsKobo: (payments.data ?? []).reduce((s, p) => s + toKobo(p.amount_kobo), 0n).toString(),
+    /** What came in during `month`, by bank value date (decision 40). */
+    cameIn: paymentsInMonth(payments.data ?? [], month),
     /** Credits waiting, by the level of their newest proposal (an ignored line may still count). */
     waitingByLevel: Object.fromEntries(
       MATCH_LEVELS.map((l) => [l, [...latest.values()].filter((v) => v === l).length]),

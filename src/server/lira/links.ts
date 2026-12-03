@@ -66,4 +66,13 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "credit_notes.summary": { href: "/app/collections/wht", label: "WHT credit notes" },
   // 6.8: ageing by client (owner, admin and finance read Collections).
   "ageing.summary": { href: "/app/collections/ageing", label: "Ageing" },
+  // L2.3 composite reads. Each also returns the links of its own sections (built here from the
+  // reads they reuse and the nav), which the panel adds when the role may open them.
+  "lira.brief": { href: "/app", label: "Home" },
+  "lira.approvals_waiting": { href: "/app", label: "Home" },
+  "billing.cash_pipeline": { href: "/app/collections", label: "Collections" },
+  "billing.readiness": { href: "/app/settings/billing", label: "Billing settings" },
+  "invoices.readiness": { href: "/app/unbilled", label: "Unbilled work" },
+  "collections.call_list": { href: "/app/collections/ageing", label: "Ageing" },
+  "coverage.vs_contract": { href: "/app/roster", label: "Roster" },
 };
