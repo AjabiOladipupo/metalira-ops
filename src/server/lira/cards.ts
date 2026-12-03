@@ -284,7 +284,10 @@ function nameKey(name: string): string {
  * the client's TIN, else its state, else its billing address, so the person can tell them apart
  * (for roles shown the billing details; others see the name only).
  */
-async function clientRow(ctx: ReadCtx, clientId: string): Promise<LiraCard["changes"][number]> {
+async function clientRow(
+  ctx: ReadCtx,
+  clientId: string,
+): Promise<LiraCard["changes"][number] & { name: string }> {
   const row = await readClientDetails(ctx, clientId);
   if (!row) throw new MutationError("invalid", "That client wasn't found.");
   const { data: all, error: listError } = await ctx.supabase
@@ -305,13 +308,15 @@ async function clientRow(ctx: ReadCtx, clientId: string): Promise<LiraCard["chan
       : row.state
         ? row.state
         : address || null;
-  return { label: "Client", after: detail ? `${row.name} (${detail})` : row.name };
+  return { label: "Client", after: detail ? `${row.name} (${detail})` : row.name, name: row.name };
 }
 
 /** The client a change is for, as a row and in the card's sentence. */
 async function clientContext(ctx: ReadCtx, data: { clientId: string }): Promise<CardContext> {
-  const row = await clientRow(ctx, data.clientId);
-  return { rows: [row], note: `Client: ${row.after}.` };
+  const { name, ...row } = await clientRow(ctx, data.clientId);
+  // The note goes to the model: the name only. The TIN, state or address that tells look-alike
+  // clients apart stays in the row the person sees.
+  return { rows: [row], note: `Client: ${name}.` };
 }
 
 /** The client's current primary contact for the role, which a new primary would replace. */
@@ -693,6 +698,9 @@ export async function proposeCard(
       const prepared = await config.prepare(cctx, raw);
       if (typeof prepared === "string") return { ok: false, refusal: prepared };
       raw = prepared;
+    }
+    if (hasHiddenChars(canonicalJson(raw)) || /[\u2028\u2029]/u.test(canonicalJson(raw))) {
+      return { ok: false, refusal: HIDDEN };
     }
     if (canonicalJson(raw).length > MAX_INPUT_CHARS) {
       return { ok: false, refusal: "That change is too long for a card." };

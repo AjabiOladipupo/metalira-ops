@@ -1054,6 +1054,9 @@ describe("which client a card is for", () => {
           store,
         );
         expect(out.ok && out.card.changes[0], name).toEqual({ label: "Client", after });
+        // The model gets the name only; the telling detail stays on the person's card.
+        expect(out.ok && out.summary, name).toContain("Client: Greenfield Foods.");
+        expect(out.ok && out.summary, name).not.toContain(after);
       }
     }
   });
@@ -1165,6 +1168,14 @@ describe("card input hardening", () => {
       store,
     );
     expect(phone.ok).toBe(false);
+    // A line or paragraph separator in the raw input is refused before anything is shown.
+    const separator = await proposeCard(
+      ctx("ops_manager", fakeDb({ clients: [CLIENT_ROW], client_contacts: [] })),
+      findCapability("contacts.add")!,
+      { ...SHOWN["contacts.add"]!.input, name: "Tunde\u2028Bello" },
+      store,
+    );
+    expect(separator).toEqual({ ok: false, refusal: expect.stringContaining("hidden characters") });
     expect(calls).toEqual([]);
   });
 });
