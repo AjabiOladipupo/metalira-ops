@@ -108,8 +108,8 @@ async function recipients(
       // Any manager role named as the line manager (slice U.5), as the database decides step 1.
       .filter(
         (m) =>
-          (m.id === facts.lineManagerMembershipId ||
-            (m.worker_id !== null && m.worker_id === facts.lineManagerWorkerId)),
+          m.id === facts.lineManagerMembershipId ||
+          (m.worker_id !== null && m.worker_id === facts.lineManagerWorkerId),
       )
       .map((m) => m.user_id);
     named = managers.length > 0;
@@ -200,7 +200,8 @@ export async function notifyLeaveDeciders(
     for (const userId of deciders.users) {
       const { data: user } = await admin.auth.admin.getUserById(userId);
       const to = user.user?.email;
-      if (to && user.user?.email_confirmed_at && z.email().safeParse(to).success) addresses.push(to);
+      if (to && user.user?.email_confirmed_at && z.email().safeParse(to).success)
+        addresses.push(to);
     }
     if (addresses.length === 0) return 0;
 
@@ -300,7 +301,9 @@ export async function notifyWorkerOfLeave(
         title: `${type} leave cancelled`,
         body:
           `HR cancelled your ${lower} leave for ${range}.` +
-          (extra.returned ? ` ${extra.returned} ${extra.returned === 1 ? "day is" : "days are"} back in your balance.` : "") +
+          (extra.returned
+            ? ` ${extra.returned} ${extra.returned === 1 ? "day is" : "days are"} back in your balance.`
+            : "") +
           " Open Leave in the app to see why.",
       },
     };

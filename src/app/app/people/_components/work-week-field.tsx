@@ -24,7 +24,9 @@ export function WorkWeekField({
   const [days, setDays] = useState<number[]>(saved ?? [1, 2, 3, 4, 5]);
   const toggle = (iso: number) =>
     setDays((current) =>
-      current.includes(iso) ? current.filter((d) => d !== iso) : [...current, iso].sort((a, b) => a - b),
+      current.includes(iso)
+        ? current.filter((d) => d !== iso)
+        : [...current, iso].sort((a, b) => a - b),
     );
   return (
     <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">

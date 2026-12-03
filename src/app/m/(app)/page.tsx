@@ -123,8 +123,10 @@ async function HomeBody() {
   // leave at step 1, on /m/team. Shown only when they supervise someone.
   const approvals =
     lookup.type === "worker"
-      ? await loadCrewTile(supabase ?? (await createServerSupabase()), lookup.session.organisationId)
-          .catch(() => null)
+      ? await loadCrewTile(
+          supabase ?? (await createServerSupabase()),
+          lookup.session.organisationId,
+        ).catch(() => null)
       : null;
   return (
     <>

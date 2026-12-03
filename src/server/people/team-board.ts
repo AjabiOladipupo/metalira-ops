@@ -287,7 +287,9 @@ export async function loadTeamBoard(
   const rows: TeamRow[] = members.map((member) => {
     const next = nextShift(shifts, member.id, now) ?? null;
     const laterToday =
-      next && next.shiftDate === today && Date.parse(next.startsAt) > now.getTime() ? next : undefined;
+      next && next.shiftDate === today && Date.parse(next.startsAt) > now.getTime()
+        ? next
+        : undefined;
     return {
       member,
       today: todayStatus({
@@ -315,9 +317,7 @@ export async function loadTeamBoard(
     leaveToDecide: teamLeave.filter((r) => r.status === "pending_line_manager" && r.canDecideStep1)
       .length,
     timesheetDaysOpen: teamLines.filter(
-      (l) =>
-        l.workDate >= period.start &&
-        (l.status === "pending" || l.status === "disputed"),
+      (l) => l.workDate >= period.start && (l.status === "pending" || l.status === "disputed"),
     ).length,
     openQueries: teamQueries.filter((q) => isQueryOpen(q.status)).length,
     overdueQueries: teamQueries.filter((q) => isQueryOverdue(q, today)).length,

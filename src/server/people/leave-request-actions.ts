@@ -12,7 +12,12 @@ import { getSession } from "@/server/identity/session";
 
 import { notifyOpsOfOpenedShifts } from "./leave-cover-notice";
 import { notifyLeaveDeciders, notifyWorkerOfLeave } from "./leave-notices";
-import { adjustLeaveSpec, cancelLeaveSpec, decideHrSpec, decideLineManagerSpec } from "./leave-requests";
+import {
+  adjustLeaveSpec,
+  cancelLeaveSpec,
+  decideHrSpec,
+  decideLineManagerSpec,
+} from "./leave-requests";
 
 /**
  * Server Actions for leave on the manager app (slice 4.4): step 1 and step 2 decisions, HR's
@@ -90,7 +95,8 @@ export async function decideLeaveLineManagerAction(
   return {
     ok: true,
     status: 200,
-    message: result.status === "pending_hr" ? "Approved · sent to HR" : "Declined · the worker is told",
+    message:
+      result.status === "pending_hr" ? "Approved · sent to HR" : "Declined · the worker is told",
   };
 }
 

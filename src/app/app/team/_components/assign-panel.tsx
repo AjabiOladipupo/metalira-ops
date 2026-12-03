@@ -113,9 +113,14 @@ export function AssignPanel({
           <span className="type-label text-fg-muted">Upcoming shifts</span>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {upcoming.map((s) => (
-              <li key={s.assignmentId} className="flex flex-wrap items-center justify-between gap-2">
+              <li
+                key={s.assignmentId}
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
                 <span className="text-sm">{s.label}</span>
-                {s.canRemove ? <RemoveButton assignmentId={s.assignmentId} label={s.label} /> : null}
+                {s.canRemove ? (
+                  <RemoveButton assignmentId={s.assignmentId} label={s.label} />
+                ) : null}
               </li>
             ))}
           </ul>

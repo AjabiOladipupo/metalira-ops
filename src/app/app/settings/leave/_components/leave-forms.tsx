@@ -86,13 +86,7 @@ type Details = {
   minServiceMonths: number;
 };
 
-function DetailsFields({
-  state,
-  saved,
-}: {
-  state: CompanyFormState;
-  saved: Details;
-}) {
+function DetailsFields({ state, saved }: { state: CompanyFormState; saved: Details }) {
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;
   const checked = (name: string, value: boolean) => (typed ? typed[name] === "on" : value);

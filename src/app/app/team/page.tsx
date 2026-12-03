@@ -20,7 +20,12 @@ import {
 import { DEFAULT_REPLY_DAYS, replyByRange } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { peoplePageContext } from "@/server/people/page-context";
-import { balanceKey, loadTeamBoard, type TeamBoard, type TeamRow } from "@/server/people/team-board";
+import {
+  balanceKey,
+  loadTeamBoard,
+  type TeamBoard,
+  type TeamRow,
+} from "@/server/people/team-board";
 
 import { RouteGate } from "../_shell/slots";
 import { DecideLeaveForm } from "../leave/_components/leave-decision-forms";
@@ -161,7 +166,12 @@ function ReporteesTable({ board }: { board: TeamBoard }) {
     },
   ];
   return (
-    <DataTable caption="Reportees" columns={columns} rows={board.rows} getRowId={(r) => r.member.id} />
+    <DataTable
+      caption="Reportees"
+      columns={columns}
+      rows={board.rows}
+      getRowId={(r) => r.member.id}
+    />
   );
 }
 
@@ -291,7 +301,11 @@ function QueriesTab({
   );
 }
 
-async function TeamPage({ searchParams }: { searchParams: PageProps<"/app/team">["searchParams"] }) {
+async function TeamPage({
+  searchParams,
+}: {
+  searchParams: PageProps<"/app/team">["searchParams"];
+}) {
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const now = new Date();
   const board = await loadTeamBoard(ctx.supabase, ctx.organisationId, now, {
@@ -332,7 +346,11 @@ async function TeamPage({ searchParams }: { searchParams: PageProps<"/app/team">
   return (
     <>
       <PageHeader title={teamHeadline(board.rows.length)} description={description} />
-      <div role="tablist" aria-label="Team" className="flex gap-1 overflow-x-auto border-b border-line">
+      <div
+        role="tablist"
+        aria-label="Team"
+        className="flex gap-1 overflow-x-auto border-b border-line"
+      >
         <TabLink tab="people" current={tab} label={`Reportees · ${board.rows.length}`} />
         <TabLink tab="leave" current={tab} label={`Leave requests · ${leaveCount}`} />
         <TabLink tab="queries" current={tab} label={`Queries · ${board.summary.openQueries}`} />

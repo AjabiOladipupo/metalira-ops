@@ -3,11 +3,13 @@
  * decision 10 and the accountant's answers of 1 Dec 2026). Pure. The SQL twin is the view
  * `public.invoice_balances` (migration 20261127160000_payments_matching.sql).
  *
- * - outstanding = total − cash allocated − WHT recorded − VAT withheld − credit notes. Reversing
- *   allocations are stored with negative amounts, so plain sums net them out.
- * - status: Paid (outstanding 0), Part paid (0 < outstanding < total), Unpaid (outstanding =
- *   total); Overdue when outstanding > 0 and today is after the due date. Credited is 6.7's (credit
- *   notes cover the total).
+ * - outstanding = total − cash allocated − WHT recorded − VAT withheld − credit notes + what the
+ *   credit notes released (slice 6.7: the part of a credit note beyond what the invoice still
+ *   owed, kept as WHT or VAT withheld or moved to the client's credit). Reversing allocations are
+ *   stored with negative amounts, so plain sums net them out.
+ * - status: Credited (credit notes cover the total), Paid (outstanding 0), Part paid
+ *   (0 < outstanding < total), Unpaid (outstanding = total); Overdue when outstanding > 0 and
+ *   today is after the due date.
  * - WHT variance (the accountant): a WHT difference never blocks a match. Once a person settles
  *   an invoice with WHT recorded that differs from the expected WHT, the invoice is Paid with a
  *   "WHT variance" flag showing the exact shortfall (negative) or excess (positive).
@@ -29,8 +31,11 @@ export interface SettlementInput {
   whtRecordedKobo: Kobo;
   /** VAT the client withheld, recorded on allocations, net of reversals. */
   vatWithheldKobo: Kobo;
-  /** Credit notes against the invoice (slice 6.7; 0 until then). */
+  /** Credit notes against the invoice (slice 6.7), as a positive figure. */
   creditedKobo: Kobo;
+  /** What those credit notes released beyond what the invoice still owed (slice 6.7). */
+  releasedKobo: Kobo;
+  /** Expected WHT now: the invoice's, less its credit notes', plus WHT they kept. */
   expectedWhtKobo: Kobo;
   clientDeductsWht: "expected" | "not_deducted";
   dueDate: string | null;
@@ -53,7 +58,8 @@ export function settle(input: SettlementInput, today: string): Settlement {
     input.paidKobo -
     input.whtRecordedKobo -
     input.vatWithheldKobo -
-    input.creditedKobo;
+    input.creditedKobo +
+    input.releasedKobo;
   if (outstanding < 0n) {
     // The database's invariant (allocations + WHT + VAT withheld + credits ≤ total) makes this
     // impossible; a reader that sees it has inconsistent rows.

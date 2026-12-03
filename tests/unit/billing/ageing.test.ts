@@ -33,6 +33,7 @@ function golden(): AgeingInvoice[] {
         whtRecordedKobo: wht,
         vatWithheldKobo: 0n,
         creditedKobo: 0n,
+        releasedKobo: 0n,
         expectedWhtKobo: 0n,
         clientDeductsWht: "expected",
         dueDate: "2026-11-30",
