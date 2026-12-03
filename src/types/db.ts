@@ -3802,6 +3802,9 @@ isOneToOne: false
 "cancel_self_onboarding_invite":
 { Args: { "p_invite_id": string,"p_organisation_id": string }; Returns: undefined
                            },
+"cancel_solo_bank_change_by_token":
+{ Args: { "p_token_hash": string,"p_token_id": string }; Returns: string
+                           },
 "carry_payroll_instalment":
 { Args: { "p_organisation_id": string,"p_run_id": string,"p_series_id": string }; Returns: string
                            },
@@ -3859,6 +3862,11 @@ isOneToOne: false
 "commit_worker_invite_resends":
 { Args: { "p_invites": Json,"p_organisation_id": string }; Returns: Json
                            },
+"company_bank_approver_departures_due":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "departed_at": string,"id": string,"new_role": string,"old_role": string,"organisation_id": string,"organisation_name": string,"user_id": string
+            }[]
+                           },
 "complete_company_setup":
 { Args: { "p_organisation_id": string }; Returns: string
                            },
@@ -3876,6 +3884,11 @@ isOneToOne: false
                            },
 "confirm_payout_supplement":
 { Args: { "p_file_sha256": string,"p_organisation_id": string,"p_supplement_id": string }; Returns: string
+                           },
+"confirm_solo_org_bank_account":
+{ Args: { "p_id": string,"p_organisation_id": string }; Returns: {
+              "applies_after": string,"bank_account_last4": string,"id": string,"status": Database["public"]['Enums']["org_bank_account_status"]
+            }[]
                            },
 "confirm_tax_rule_set":
 { Args: { "p_note": string,"p_organisation_id": string,"p_rule_set_id": string }; Returns: undefined
@@ -4014,6 +4027,9 @@ isOneToOne: false
 "invoice_draft_inputs":
 { Args: { "p_contract_id": string,"p_invoice_id"?: string,"p_issue_date": string,"p_organisation_id": string,"p_period_from": string,"p_period_to": string }; Returns: Json
                            },
+"issue_solo_bank_cancel_token":
+{ Args: { "p_account_id": string,"p_token_hash": string,"p_token_id": string,"p_user_id": string }; Returns: string
+                           },
 "keep_as_credit":
 { Args: { "p_client_id": string,"p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
@@ -4055,8 +4071,14 @@ isOneToOne: false
 "make_payout_supplement":
 { Args: { "p_bank_format": string,"p_file_bytes": number,"p_file_sha256": string,"p_items": Json,"p_not_uploaded"?: boolean,"p_organisation_id": string,"p_run_id": string,"p_supplement_id": string,"p_void_reason"?: string }; Returns: Json
                            },
+"mark_company_bank_approver_departure_notified":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
 "mark_paid_outside_file":
 { Args: { "p_item_id": string,"p_line_id"?: string,"p_organisation_id": string,"p_paid_on"?: string,"p_reason": string }; Returns: string
+                           },
+"mark_solo_bank_reminder_sent":
+{ Args: { "p_account_id": string,"p_hold_ends_at": string }; Returns: boolean
                            },
 "match_credit_refund":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_refund_id": string }; Returns: string
@@ -4497,6 +4519,22 @@ isOneToOne: false
               "area_m2": number,"boundary": Json,"centre_lat": number,"centre_lng": number,"radius_m": number,"site_id": string
             }[]
                            },
+"solo_bank_cancel_token_lookup":
+{ Args: { "p_token_id": string }; Returns: {
+              "account_id": string,"applies_after": string,"bank_account_last4": string,"bank_name": string,"expires_at": string,"organisation_name": string,"solo_change": boolean,"status": Database["public"]['Enums']["org_bank_account_status"],"token_hash": string,"used_at": string
+            }[]
+                           },
+"solo_bank_change_status":
+{ Args: { "p_organisation_id": string }; Returns: string
+                           },
+"solo_bank_reminders_due":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "account_id": string,"applies_after": string,"bank_account_last4": string,"bank_name": string,"organisation_id": string,"organisation_name": string
+            }[]
+                           },
+"solo_reauth_allowed":
+{ Args: { "p_key": string }; Returns: boolean
+                           },
 "statutory_schedule_check":
 { Args: { "p_organisation_id": string,"p_remittance_id": string }; Returns: boolean
                            },
@@ -4561,44 +4599,6 @@ isOneToOne: false
                            },
 "void_wht_credit_note":
 { Args: { "p_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
-                           },
-"cancel_solo_bank_change_by_token":
-{ Args: { "p_token_hash": string,"p_token_id": string }; Returns: string
-                           },
-"confirm_solo_org_bank_account":
-{ Args: { "p_id": string,"p_organisation_id": string }; Returns: {
-              "applies_after": string,"bank_account_last4": string,"id": string,"status": Database["public"]['Enums']["org_bank_account_status"]
-            }[]
-                           },
-"issue_solo_bank_cancel_token":
-{ Args: { "p_account_id": string,"p_token_hash": string,"p_token_id": string,"p_user_id": string }; Returns: string
-                           },
-"solo_bank_cancel_token_lookup":
-{ Args: { "p_token_id": string }; Returns: {
-              "account_id": string,"applies_after": string,"bank_account_last4": string,"bank_name": string,"expires_at": string,"organisation_name": string,"solo_change": boolean,"status": Database["public"]['Enums']["org_bank_account_status"],"token_hash": string,"used_at": string
-            }[]
-                           },
-"solo_bank_change_status":
-{ Args: { "p_organisation_id": string }; Returns: string
-                           },
-"company_bank_approver_departures_due":
-{ Args: { "p_organisation_id": string }; Returns: {
-              "departed_at": string,"id": string,"new_role": string,"old_role": string,"organisation_id": string,"organisation_name": string,"user_id": string
-            }[]
-                           },
-"mark_company_bank_approver_departure_notified":
-{ Args: { "p_id": string }; Returns: undefined
-                           },
-"solo_bank_reminders_due":
-{ Args: { "p_organisation_id": string }; Returns: {
-              "account_id": string,"applies_after": string,"bank_account_last4": string,"bank_name": string,"organisation_id": string,"organisation_name": string
-            }[]
-                           },
-"mark_solo_bank_reminder_sent":
-{ Args: { "p_account_id": string,"p_hold_ends_at": string }; Returns: boolean
-                           },
-"solo_reauth_allowed":
-{ Args: { "p_key": string }; Returns: boolean
                            },
 "withdraw_org_bank_account":
 { Args: { "p_id": string,"p_organisation_id": string }; Returns: string
