@@ -188,6 +188,23 @@ export const liraLocationContextSchema = z
 
 export type LiraLocationContext = z.infer<typeof liraLocationContextSchema>;
 
+/** How far the phone's clock may be from the server's at Confirm (security review L3). */
+export const LIRA_DEVICE_CLOCK_SKEW_MS = 5 * 60_000;
+
+/**
+ * Checked on the server at Confirm: a fix whose phone clock is more than 5 minutes from the
+ * server's is refused, so an old or replayed fix with a matching device time can't pass.
+ */
+export function liraDeviceTimeCurrent(
+  context: Pick<LiraLocationContext, "deviceTime">,
+  now: number,
+): boolean {
+  return Math.abs(context.deviceTime - now) <= LIRA_DEVICE_CLOCK_SKEW_MS;
+}
+
+export const LIRA_DEVICE_CLOCK_MESSAGE =
+  "Your phone's clock is more than 5 minutes out. Set it to automatic time and try again.";
+
 export const confirmSupervisorCardSchema = z
   .object({
     token: z.string().regex(LIRA_CARD_TOKEN, "That card can't be confirmed."),

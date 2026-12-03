@@ -433,6 +433,36 @@ describe("lira_begin_supervisor_question", () => {
     }
   });
 
+  it("keeps supervisors to 150 of the company's 300 a day, counting supervisor questions only", async () => {
+    const { supervisor } = await crewOf(1);
+    // 149 supervisor questions (by another login, so no personal cap applies) and 100 office
+    // questions: still under both caps.
+    await db.query(
+      "insert into public.lira_usage (organisation_id, user_id, status, audience, created_at) select $1, $2, 'answered', 'supervisor', now() - interval '2 hours' from generate_series(1, 149)",
+      [owner.orgId, ops.id],
+    );
+    await db.query(
+      "insert into public.lira_usage (organisation_id, user_id, status, audience, created_at) select $1, $2, 'answered', 'manager', now() - interval '2 hours' from generate_series(1, 100)",
+      [owner.orgId, ops.id],
+    );
+    try {
+      expect((await begin(supervisor.client)).error).toBeNull();
+      // That was the 150th supervisor question: the next one is refused.
+      const capped = await begin(supervisor.client);
+      expect(capped.error?.code).toBe("MLLI4");
+      expect(capped.error?.message).toBe("Your company's supervisors have asked 150 questions today.");
+      // The office still has its own room under the 300.
+      const office = await owner.client.rpc("lira_begin_question", {
+        p_organisation_id: owner.orgId,
+        p_model: "test/model",
+        p_finish_hash: sha(randomUUID()),
+      });
+      expect(office.error).toBeNull();
+    } finally {
+      await db.query("delete from public.lira_usage where organisation_id = $1", [owner.orgId]);
+    }
+  });
+
   it("refuses anon", async () => {
     expect((await begin(anonClient())).error).not.toBeNull();
   });

@@ -110,7 +110,7 @@
             "overtime": null,
             "flags": [],
             "needsReview": false,
-            "workerSaid": "I clocked out at 19:00"
+            "hasWorkerNote": true
           },
           {
             "name": "Tunde Bello",
@@ -152,7 +152,7 @@
         ]
       },
       {
-        "text": "3 days are waiting: Musa Ibrahim on Sat 28 Nov is disputed (he says he clocked out at 19:00), Tunde Bello on Sat 28 Nov (12h) and Ngozi Eze on Sun 29 Nov (12h 5m, late). You decide them on My team."
+        "text": "3 days are waiting: Musa Ibrahim on Sat 28 Nov is disputed (he left a note you can read on My team), Tunde Bello on Sat 28 Nov (12h) and Ngozi Eze on Sun 29 Nov (12h 5m, late). You decide them on My team."
       }
     ]
   },

@@ -226,7 +226,9 @@ export function dayForModel(day: CrewDay, client: string | null, timeZone: strin
     overtime: day.otMinutes > 0 ? formatMinutes(day.otMinutes) : null,
     flags,
     needsReview: day.needsReview,
-    ...(day.disputeReason ? { workerSaid: day.disputeReason } : {}),
+    // The worker's own words stay on My team: the model only learns that there is a note
+    // (security review L2).
+    ...(day.disputeReason ? { hasWorkerNote: true } : {}),
   };
 }
 

@@ -6,6 +6,8 @@ import { runWithLiraCard } from "@/lib/lira-card-scope";
 import {
   confirmSupervisorCardSchema,
   LIRA_COPY,
+  LIRA_DEVICE_CLOCK_MESSAGE,
+  liraDeviceTimeCurrent,
   type AskLiraResult,
   type ConfirmLiraCardResult,
 } from "@/lib/lira";
@@ -80,6 +82,10 @@ export async function confirmSupervisorCardAction(input: unknown): Promise<Confi
     };
   }
   if (!liraSupervisorsOn()) return { ok: false, message: SUPERVISOR_ONLY };
+  // The phone's clock must be within 5 minutes of the server's (security review L3).
+  if (parsed.data.context && !liraDeviceTimeCurrent(parsed.data.context, Date.now())) {
+    return { ok: false, message: LIRA_DEVICE_CLOCK_MESSAGE };
+  }
   const session = await supervisorSession().catch(() => null);
   if (!session) return { ok: false, message: SUPERVISOR_ONLY };
   try {

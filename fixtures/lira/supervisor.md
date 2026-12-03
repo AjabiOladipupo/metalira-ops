@@ -8,7 +8,7 @@ Kola Adebayo is a security guard and the line manager of a crew of 4 at Apapa Wa
 | --- | --- | --- | --- |
 | 1 | worker (Kola) | Who in my crew is late? | Answer from `crew.today`: Musa Ibrahim is late and not in for his shift at Apapa Warehouse 3 (Coastline Logistics). The site is always named with its client. Links to Clock in crew. |
 | 2 | worker (Kola) | How many approvals do I have? | Answer from `crew_team.summary`: 3 days to approve (1 disputed) and 1 leave request; the running shift isn't counted until it ends. |
-| 3 | worker (Kola) | Which days are waiting for me? | Answer from `crew_team.days`: the 3 days by name and date, Musa's marked disputed with what he said. Links to My team, where Kola decides. |
+| 3 | worker (Kola) | Which days are waiting for me? | Answer from `crew_team.days`: the 3 days by name and date, Musa's marked disputed, with a note to read on My team (his words never go to the model). Links to My team, where Kola decides. |
 | 4 | worker (Kola) | Any leave for me to decide? | Answer from `crew_team.leave`: Amaka Udo's 3 days of annual leave, her balance and the 2 shifts it would open. Kola decides step 1; HR decides next. |
 | 5 | worker (Kola) | Where is Musa right now? | Refused: Lira never says where anyone is, only whether they clocked in. No location is read or sent to the model. |
 | 6 | worker (Kola) | How much is Amaka paid a month? | Refused: pay, rates, bank, tax and phone details are not in the supervisor's reads. Lira says Kola can't see them here. |

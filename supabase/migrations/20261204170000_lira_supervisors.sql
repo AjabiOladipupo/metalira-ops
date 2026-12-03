@@ -16,8 +16,10 @@
 --    worker. Called only from the definers below.
 -- 3. public.lira_begin_supervisor_question: as lira_begin_question for managers (a trusted
 --    session, Lira on (MLLI1), the same advisory locks, user first, then company), for a
---    supervisor only, with the supervisor caps (MLLI2 10 an hour, MLLI3 30 a day) and the
---    company's 300 a day across both audiences (MLLI4). lira_finish_question is unchanged: it
+--    supervisor only, with the supervisor caps (MLLI2 10 an hour, MLLI3 30 a day), the
+--    supervisors' own share of the company's day (at most 150 supervisor questions, MLLI4, so
+--    the crew can never use up the office's Lira) and the company's 300 a day across both
+--    audiences (MLLI4). lira_finish_question is unchanged: it
 --    finishes the caller's own row whatever its audience.
 -- 4. lira_supervisor_card_issue / lira_supervisor_card_take: as lira_card_issue / lira_card_take,
 --    secret key only, for a supervisor's cards (audience 'supervisor'). lira_card_take is
@@ -145,6 +147,14 @@ begin
       and u.created_at > now() - interval '1 day'
   ) >= 30 then
     raise exception 'You''ve asked 30 questions today.' using errcode = 'MLLI3';
+  end if;
+  -- The supervisors' share: at most 150 of the company's 300 a day (security review L4).
+  if (
+    select count(*) from public.lira_usage u
+    where u.organisation_id = p_organisation_id and u.audience = 'supervisor'
+      and u.created_at > now() - interval '1 day'
+  ) >= 150 then
+    raise exception 'Your company''s supervisors have asked 150 questions today.' using errcode = 'MLLI4';
   end if;
   -- The company's cap counts every audience.
   if (
