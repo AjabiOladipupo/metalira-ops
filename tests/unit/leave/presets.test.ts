@@ -15,8 +15,7 @@ const rules = readFileSync(path.join(process.cwd(), "docs", "RULES_NIGERIA.md"),
   /\r\n/g,
   "\n",
 );
-// The leave section only: later sections (offboarding and probation presets) have their own
-// Preset A, B and C headings.
+// The leave presets section only: later sections (leavers, probation) have presets of their own.
 const leaveStart = rules.indexOf("## Leave presets (Phase 4)");
 const leaveEnd = rules.indexOf("\n## ", leaveStart + 1);
 const section = rules.slice(leaveStart, leaveEnd === -1 ? undefined : leaveEnd);
