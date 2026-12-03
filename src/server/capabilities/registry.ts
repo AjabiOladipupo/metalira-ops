@@ -565,7 +565,7 @@ import { fromSpec, type ActionRef, type Capability } from "./types";
  */
 
 const NO_PAYROLL =
-  "Lira never prepares, changes, submits, approves or releases payroll (docs/PHASE_5.md decision 8).";
+  "Lira never changes, approves or releases payroll (docs/PHASE_5.md decision 8); it only prepares a regular run and submits a draft for approval, as cards (docs/LIRA.md decision 6).";
 
 const TAX_RECORDS_NOTE =
   "Opening balances, reliefs and their proofs change what PAYE withholds: a person enters and verifies them with the documents in hand (docs/PHASE_5.md decision 8).";
@@ -1189,8 +1189,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("identity/worker-invite-bulk-actions", "inviteBulkAction"),
     preview: previewInviteBulk,
-    agent: false,
-    agentNote: BULK_LIST,
+    // docs/LIRA.md stage 2 decision 18 (slice L2.6): Lira's card resends only, to the guards,
+    // cleaners and supervisors who haven't joined; cancelling stays on the screen.
+    agent: true,
   },
   {
     name: "people.preview_bulk_invites",
@@ -1415,8 +1416,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("people/self-onboarding-actions", "inviteToOnboardAction"),
     preview: previewInviteOnboarding,
-    agent: false,
-    agentNote: ONBOARDING,
+    // docs/LIRA.md stage 2 decision 5 (slice L2.6): Guard, Cleaner and Supervisor only, checked by
+    // Lira's card when it is made and again at Confirm; manager invites stay with people.
+    agent: true,
   },
   {
     name: "onboarding.resend",
@@ -1427,8 +1429,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("people/self-onboarding-actions", "resendOnboardingInviteAction"),
     preview: previewResendOnboarding,
-    agent: false,
-    agentNote: ONBOARDING,
+    // docs/LIRA.md stage 2 decision 18 (slice L2.6): worker-role invites only, as decision 5.
+    agent: true,
   },
   {
     name: "onboarding.cancel",
@@ -2162,8 +2164,8 @@ export const CAPABILITIES: readonly Capability[] = [
     name: "imports.commit",
     description: "Imports the checked rows: employees, first pay rates and mapping.",
     // Money: it creates employees with their first dated pay rates (rule 3). Slice L2.5, owner
-    // decision 1 ("committing the import is a confirmation card"): the one named money card
-    // (MONEY_CARD_EXCEPTIONS in src/server/lira/cards.ts). It pays nothing and moves no money;
+    // decision 1 ("committing the import is a confirmation card"): one of the named money cards
+    // (LIRA_MONEY_CARDS in src/server/lira/cards.ts). It pays nothing and moves no money;
     // bank details from a Lira import always wait for a second approver (migration
     // 20261204120000). Any change to commit_import_batch's pay behaviour needs a money review.
     kind: "money",
@@ -4273,8 +4275,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("payroll/run-actions", "createRunAction"),
     preview: previewCreatePayrollRun,
-    agent: false,
-    agentNote: NO_PAYROLL,
+    // docs/LIRA.md stage 2 decision 6 (slice L2.6) replaces PHASE_5 decision 8 for this one:
+    // Lira may prepare a regular run as a card the person confirms. Figures from the engine only.
+    agent: true,
   },
   // Off-cycle runs (payroll/run-actions.ts, slice 5.7b)
   {
@@ -4391,8 +4394,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("payroll/run-actions", "submitRunAction"),
     preview: previewSubmitPayrollRun,
-    agent: false,
-    agentNote: NO_PAYROLL,
+    // docs/LIRA.md stage 2 decision 6 (slice L2.6): Lira may submit a draft for approval as a
+    // card; a different person approves on the screen, and Lira never approves or releases.
+    agent: true,
   },
   {
     name: "payroll.return_run",

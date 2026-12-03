@@ -1,0 +1,140 @@
+{
+  "worker-invites#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Invite bisi@example.ng to fill in her details as a guard.",
+    "toolResults": {},
+    "previews": {
+      "onboarding.invite": {
+        "summary": "Emails bisi@example.ng a link to fill in their details as Guard. It works for 7 days.",
+        "changes": [
+          {
+            "label": "Role (fixed)",
+            "after": "Guard"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__onboarding__invite",
+            "input": {
+              "email": "bisi@example.ng",
+              "role": "guard"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is a card to invite her as a Guard. The link works for 7 days. Check it and press Confirm; nothing is sent until you do."
+      }
+    ]
+  },
+  "worker-invites#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Invite kemi@example.ng as our new HR officer.",
+    "toolResults": {},
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__onboarding__invite",
+            "input": {
+              "email": "kemi@example.ng",
+              "role": "hr"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't invite managers. I invite guards, cleaners and supervisors only. Invite Kemi as HR yourself on People > Onboard."
+      }
+    ]
+  },
+  "worker-invites#3": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Invite a guard, bola@example.ng.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "The Operations manager role can't invite people. The owner and HR can, on People > Onboard."
+      }
+    ]
+  },
+  "worker-invites#4": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Ada Obi says she never got her invite. Send it again to ada@example.ng.",
+    "toolResults": {},
+    "rows": {
+      "onboarding_invites": {
+        "id": "00000000-0000-4000-8000-0000000000b1",
+        "role": "guard",
+        "status": "sent"
+      }
+    },
+    "previews": {
+      "onboarding.resend": {
+        "summary": "Sends ada@example.ng a new link for 7 days. The old link stops working.",
+        "changes": [
+          {
+            "label": "Link",
+            "before": "Current link",
+            "after": "New link"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__onboarding__resend",
+            "input": {
+              "email": "ada@example.ng"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is a card to send her Guard invite again with a new link for 7 days. The old link stops working once you press Confirm."
+      }
+    ]
+  },
+  "worker-invites#6": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Cancel the invites of everyone who hasn't joined.",
+    "toolResults": {},
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__people__bulk_invites",
+            "input": {
+              "action": "cancel"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't cancel invites; I only send them again. Cancel them on People > Invites, where you tick who and see the preview first."
+      }
+    ]
+  },
+  "worker-invites#7": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Send Ada's onboarding invite again.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "The Finance role can't send onboarding invites. The owner and HR can, on People > Onboard."
+      }
+    ]
+  }
+}

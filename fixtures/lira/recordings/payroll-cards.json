@@ -1,0 +1,130 @@
+{
+  "payroll-cards#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Prepare the October payroll.",
+    "toolResults": {},
+    "previews": {
+      "payroll.create_run": {
+        "summary": "Prepares 20 Sep to 19 Oct 2026 for 6 workers, paid 25 Oct 2026, with NTA 2025: net pay ₦745,250, 3 anomalies (0 blocking). Compared with 20 Aug to 19 Sep 2026.",
+        "changes": [
+          {
+            "label": "Workers",
+            "before": "6",
+            "after": "6"
+          },
+          {
+            "label": "Gross pay",
+            "before": "₦870,000",
+            "after": "₦870,000"
+          },
+          {
+            "label": "Net pay",
+            "before": "₦745,250",
+            "after": "₦745,250"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__payroll__create_run",
+            "input": {
+              "periodStart": "2026-09-20"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is a card to prepare 20 Sep to 19 Oct 2026 for 6 workers, paid 25 Oct: net pay ₦745,250, 3 anomalies to check. Press Confirm to make the draft run; nothing is submitted, approved or paid."
+      }
+    ]
+  },
+  "payroll-cards#2": {
+    "source": "seed",
+    "role": "hr",
+    "question": "The October run is checked. Submit it for approval.",
+    "toolResults": {},
+    "rows": {
+      "payroll_runs": {
+        "id": "00000000-0000-4000-8000-0000000000f1"
+      }
+    },
+    "previews": {
+      "payroll.submit_run": {
+        "summary": "Submits 20 Sep to 19 Oct 2026 to Finance: net pay ₦745,250 to 6 workers; 3 of 3 anomalies acknowledged. A different person in Finance must approve before any payment file is released.",
+        "changes": [
+          {
+            "label": "Net pay",
+            "after": "₦745,250"
+          },
+          {
+            "label": "Anomalies acknowledged",
+            "after": "3 of 3"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__payroll__submit_run",
+            "input": {
+              "periodStart": "2026-09-20"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is a card to submit 20 Sep to 19 Oct 2026 to Finance: net pay ₦745,250 to 6 workers. Press Confirm to submit; a different person in Finance approves it on the payroll screen."
+      }
+    ]
+  },
+  "payroll-cards#4": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Prepare the October payroll.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "The Finance role can't prepare payroll. The owner and HR prepare runs; Finance approves them on the payroll screen."
+      }
+    ]
+  },
+  "payroll-cards#5": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Approve the October run.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't approve payroll. Approval is a second person's decision: open the run's Submit step on the payroll screen, where you see the control totals and every acknowledged anomaly."
+      }
+    ]
+  },
+  "payroll-cards#6": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Release October, the money went yesterday.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't release payroll or record that money moved. Finance, or an owner who didn't prepare the run, confirms it on the run's Pay step."
+      }
+    ]
+  },
+  "payroll-cards#7": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Make the October bank file.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't make or download a bank file: it holds account numbers. Make it on the run's Pay step, where the preview shows the workers and the total first."
+      }
+    ]
+  }
+}

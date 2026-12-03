@@ -24,6 +24,61 @@ vi.mock("@/server/business/invoicing/invoices", async (original) => ({
   writeRefresh: plans.writeRefresh,
 }));
 
+// Slice L2.6: the payroll engine's plan and the invites' dry run, replaced here as above (their
+// own suites test them); tests/unit/lira/invite-payroll-cards.test.ts covers those cards.
+const l26 = vi.hoisted(() => ({
+  planCreateRun: vi.fn(async () => ({
+    inputsSha256: "e".repeat(64),
+    preview: {
+      summary:
+        "Prepares 20 Sep to 19 Oct 2026 for 6 workers, paid 25 Oct 2026, with NTA 2025: net pay ₦745,250, 0 anomalies (0 blocking).",
+      changes: [{ label: "Net pay", after: "₦745,250" }],
+    },
+  })),
+  previewSubmit: vi.fn(async () => ({
+    summary:
+      "Submits 20 Sep to 19 Oct 2026 to Finance: net pay ₦745,250 to 6 workers; 0 of 0 anomalies acknowledged.",
+    changes: [{ label: "Net pay", after: "₦745,250" }],
+  })),
+  loadRun: vi.fn(async (_s: unknown, _o: unknown, id: string) => ({
+    id,
+    kind: "regular",
+    status: "draft",
+    inputsSha256: "f".repeat(64),
+    payDate: "2026-10-25",
+    needsRecalculation: false,
+    calculatedAt: "2026-10-20T09:00:00Z",
+  })),
+  dryRun: vi.fn(async ({ data }: { data: { workerIds: string[] } }) => ({
+    action: "resend",
+    done: data.workerIds.map((id, i) => ({
+      workerId: id,
+      name: `Guard ${i + 1}`,
+      staffId: `CS-00${i + 1}`,
+    })),
+    skipped: [],
+    selection: {
+      ids: data.workerIds,
+      count: data.workerIds.length,
+      act: data.workerIds,
+      digest: `1764000000000.${"9".repeat(64)}`,
+    },
+    notInPreview: [],
+  })),
+}));
+vi.mock("@/server/payroll/runs", async (original) => ({
+  ...(await original<typeof import("@/server/payroll/runs")>()),
+  planCreateRun: l26.planCreateRun,
+  previewSubmit: l26.previewSubmit,
+}));
+vi.mock("@/server/payroll/run-data", async (original) => ({
+  ...(await original<typeof import("@/server/payroll/run-data")>()),
+  loadRun: l26.loadRun,
+}));
+vi.mock("@/server/identity/worker-invite-bulk", async (original) => {
+  const real = await original<typeof import("@/server/identity/worker-invite-bulk")>();
+  return { ...real, previewInviteBulkSpec: { ...real.previewInviteBulkSpec, run: l26.dryRun } };
+});
 // The L2.5 cards' reads (slice L2.5): the people, mapping, import and roster loaders the screens
 // use, replaced with one small company so the card path's checks can be tested alone. Their own
 // tests cover them; "the L2.5 cards" below covers the cards themselves.
@@ -144,7 +199,7 @@ import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError } from "@/server/identity/mutate";
 import {
   LIRA_CARDS,
-  MONEY_CARD_EXCEPTIONS,
+  LIRA_MONEY_CARDS,
   PIN_KEY,
   type ConfirmDeps,
   canonicalJson,
@@ -206,7 +261,7 @@ const QUICK_ADD = {
 };
 
 describe("which capabilities can be cards", () => {
-  it("are exactly the cards for decisions 1 to 4, 11 and 42", () => {
+  it("are exactly the cards for decisions 1 to 6, 11, 18 and 42", () => {
     expect(
       cardCapabilities()
         .map((c) => c.name)
@@ -221,6 +276,12 @@ describe("which capabilities can be cards", () => {
         "invoices.draft_from_unbilled",
         "invoices.refresh_draft",
         "sites.create",
+        // Slice L2.6.
+        "onboarding.invite",
+        "onboarding.resend",
+        "people.bulk_invites",
+        "payroll.create_run",
+        "payroll.submit_run",
         // Slice L2.5: decisions 1 to 3.
         "imports.apply_fix",
         "imports.commit",
@@ -234,12 +295,12 @@ describe("which capabilities can be cards", () => {
     );
   });
 
-  it("only agent writes of kind write with a preview, money only by named exception, and the spec the registry names", () => {
+  it("only agent writes of kind write with a preview, money only for the three named cards, and the spec the registry names", () => {
     for (const name of Object.keys(LIRA_CARDS)) {
       const c = findCapability(name)!;
       expect(c, name).toBeDefined();
       expect(c.agent, name).toBe(true);
-      expect(c.kind, name).toBe(MONEY_CARD_EXCEPTIONS.has(name) ? "money" : "write");
+      expect(c.kind, name).toBe(LIRA_MONEY_CARDS.has(name) ? "money" : "write");
       expect(typeof c.preview, name).toBe("function");
       expect(c.input, name).toBe(LIRA_CARDS[name]!.spec.schema);
       expect(c.roles, name).toEqual(
@@ -247,11 +308,7 @@ describe("which capabilities can be cards", () => {
       );
     }
     for (const c of CAPABILITIES) {
-      if (
-        (c.kind === "money" && !MONEY_CARD_EXCEPTIONS.has(c.name)) ||
-        !c.agent ||
-        c.kind === "read"
-      )
+      if ((c.kind === "money" && !LIRA_MONEY_CARDS.has(c.name)) || !c.agent || c.kind === "read")
         expect(isCardCapability(c), c.name).toBe(false);
     }
   });
@@ -1114,6 +1171,26 @@ const SHOWN: Record<string, { input: Row; texts: Record<string, string> }> = {
     input: { invoiceId: INVOICE },
     texts: { invoiceId: "Greenfield Foods" },
   },
+  "onboarding.invite": {
+    input: { email: "ada@example.ng", role: "guard" },
+    texts: { email: "ada@example.ng", role: "Guard" },
+  },
+  "onboarding.resend": {
+    input: { email: "ada@example.ng" },
+    texts: { inviteId: "ada@example.ng", email: "ada@example.ng" },
+  },
+  "people.bulk_invites": {
+    input: { action: "resend" },
+    texts: { action: "will be emailed" },
+  },
+  "payroll.create_run": {
+    input: { periodStart: "2026-09-20", payDate: "2026-10-25" },
+    texts: { periodStart: "20 Sep to 19 Oct 2026", payDate: "paid 25 Oct 2026" },
+  },
+  "payroll.submit_run": {
+    input: { periodStart: "2026-09-20" },
+    texts: { runId: "20 Sep to 19 Oct 2026", periodStart: "20 Sep to 19 Oct 2026" },
+  },
   // Slice L2.5.
   "imports.apply_fix": {
     input: { batchId: L25_BATCH, rowNumber: 12, column: "Line manager" },
@@ -1288,6 +1365,11 @@ function mockL25() {
   });
 }
 
+const WORKER_1 = "00000000-0000-4000-8000-0000000000a1";
+const WORKER_2 = "00000000-0000-4000-8000-0000000000a2";
+const RUN_ID = "00000000-0000-4000-8000-0000000000f1";
+const INVITE_ID = "00000000-0000-4000-8000-0000000000b1";
+
 describe("every value a card leaves to its preview is on the card", () => {
   beforeEach(() => {
     for (const fn of Object.values(plans)) fn.mockReset();
@@ -1316,6 +1398,18 @@ describe("every value a card leaves to its preview is on the card", () => {
         organisations: [
           { id: ORG, shifts_enabled: false, people_enabled: false, payroll_enabled: false },
         ],
+        onboarding_invites: [
+          { id: INVITE_ID, email: "ada@example.ng", role: "guard", status: "sent" },
+        ],
+        workers: [
+          { id: WORKER_1, status: "active" },
+          { id: WORKER_2, status: "active" },
+        ],
+        memberships: [{ worker_id: null, role: "owner" }],
+        payroll_runs: [
+          { id: RUN_ID, kind: "regular", status: "draft", period_start: "2026-09-20" },
+        ],
+        payroll_anomalies: [],
         ...L25_TABLES,
       });
       const { store } = fakeStore();
@@ -1939,7 +2033,8 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
       run,
     });
     expect(told).toMatchObject({ ok: true, message: "Published version 2. 1 person told." });
-    expect(l25.followPublish).toHaveBeenCalledWith(published);
+    // The one follow hook gets the saved result and the confirming session.
+    expect(l25.followPublish).toHaveBeenCalledWith(published, session);
 
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     l25.followPublish.mockRejectedValueOnce(new TypeError("Resend is down for bisi@example.com"));

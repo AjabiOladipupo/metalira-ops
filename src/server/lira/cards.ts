@@ -33,6 +33,7 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
+import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
 import { ONBOARDING_CARDS } from "./onboarding-cards";
 import type { LiraToolContext, ToolOutput } from "./tools";
 
@@ -51,8 +52,10 @@ import type { LiraToolContext, ToolOutput } from "./tools";
  * `mutate()` spec the screen uses, as the person, under their own row-level security, with the
  * card's arm token on every request so the audit rows say `lira`. The model has no confirm tool.
  *
- * Only writes the registry marks `agent: true`, of kind `write` (never `money`), for managers,
- * with a preview and a spec listed below. Card inputs are never logged.
+ * Only writes the registry marks `agent: true`, of kind `write`, for managers, with a preview and
+ * a spec listed below. Never `money`, except the three the owner named (`LIRA_MONEY_CARDS`):
+ * committing an import (decision 1), preparing a regular run and submitting a draft for approval
+ * (decision 6). Card inputs are never logged.
  */
 
 /** Cards Lira may offer in one answer. */
@@ -122,17 +125,33 @@ export interface CardConfig {
    */
   prepare?: (ctx: Ctx, raw: Raw) => Promise<Raw | string>;
   /**
+   * The sentence the model gets in place of the card's, when the card's names a person's contact
+   * details or lists people (worker invites): the person sees the card in full, the model the
+   * role or the counts.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  forModel?: (data: any, shown: CapabilityPreview) => string;
+  /**
+   * The tool description the model gets for this card, when the capability's own describes more
+   * than the card does (the resend-only chase card).
+   */
+  toolDescription?: string;
+  /**
    * The input the model sees, when it isn't the spec's own schema: the card's `prepare` step turns
    * it into the spec's input on the server (names found as the person, a selection's digest, an
    * import's count). Its keys are the card's `fields`.
    */
   toolInput?: z.ZodType;
   /**
-   * What the screen's own action does after the change is saved (slice L2.5): the notices to the
-   * people it affects. Runs once the change is made; a sentence it returns is added to the
-   * message, and a failure never undoes or fails the change.
+   * What the screen's own action does after its change is saved: the notices to the people it
+   * affects (slice L2.5), telling Finance a run was submitted (slice L2.6). Runs only after the
+   * change succeeded and the card is finished, never otherwise. A sentence it returns is added to
+   * the message; a failure never undoes or fails the change and is logged by name only.
    */
-  follow?: (result: unknown) => Promise<string | null>;
+  follow?: (
+    result: unknown,
+    session: ConfirmSession,
+  ) => Promise<string | null | void> | string | null | void;
   /** A screen to look at before confirming, from the card's own input (the import review). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   look?: (data: any) => LiraLink;
@@ -507,9 +526,10 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   },
   // Slice L2.5 (decisions 1 to 3): CSV onboarding, mapping and bulk people, roster copy and publish.
   ...ONBOARDING_CARDS,
+  // Worker invites and payroll prepare and submit (slice L2.6).
+  ...INVITE_PAYROLL_CARDS,
 };
 
-/** Whether Lira may ever offer this capability as a card. */
 /**
  * The money writes Lira may offer as a card, each by name with its authority (docs/LIRA.md
  * "Safety rules"). Every other `money` capability is never a card.
@@ -517,15 +537,23 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
  *   card". It creates employees and their first dated pay rates; it pays nothing and moves no
  *   money, and its bank details always wait for a second approver (migration 20261204120000).
  *   Any change to commit_import_batch's pay behaviour needs a money review.
+ * - `payroll.create_run` and `payroll.submit_run`: owner decision 6, preparing a regular pay run
+ *   and submitting a draft for approval. Lira never approves, releases or marks a run paid.
  */
-export const MONEY_CARD_EXCEPTIONS: ReadonlySet<string> = new Set(["imports.commit"]);
+export const LIRA_MONEY_CARDS: ReadonlySet<string> = new Set([
+  "imports.commit",
+  "payroll.create_run",
+  "payroll.submit_run",
+]);
+
+/** Whether Lira may ever offer this capability as a card. */
 
 export function isCardCapability(c: Capability): boolean {
   const config = LIRA_CARDS[c.name];
   return (
     config !== undefined &&
     c.agent &&
-    (c.kind === "write" || (c.kind === "money" && MONEY_CARD_EXCEPTIONS.has(c.name))) &&
+    (c.kind === "write" || (c.kind === "money" && LIRA_MONEY_CARDS.has(c.name))) &&
     c.audience === "manager" &&
     c.action !== null &&
     typeof c.preview === "function" &&
@@ -796,7 +824,8 @@ export async function proposeCard(
     const summary = clip(shown.summary);
     return {
       ok: true,
-      summary,
+      // The model's sentence: the card's, unless it names a person's contact details or people.
+      summary: config.forModel ? clip(config.forModel(parsed.data, shown)) : summary,
       card: {
         token: `${issued.id}.${secret}`,
         title: config.title,
@@ -841,7 +870,7 @@ export function createProposeTools(
   for (const capability of cardCapabilities()) {
     if (offerRefusal(ctx, capability)) continue;
     tools[proposeToolName(capability.name)] = tool({
-      description: `Proposes this change as a card the person confirms: ${capability.description} Nothing changes until they press Confirm.`,
+      description: `Proposes this change as a card the person confirms: ${LIRA_CARDS[capability.name]?.toolDescription ?? capability.description} Nothing changes until they press Confirm.`,
       inputSchema: inputJsonSchema(capability),
       execute: async (input: unknown): Promise<ToolOutput> => {
         if (cards.length >= MAX_CARDS_PER_ANSWER) {
@@ -974,7 +1003,8 @@ export async function confirmCard(
     let more: string | null = null;
     if (config.follow) {
       try {
-        more = await config.follow(result);
+        // Only once the change is saved and the card finished; a failure never undoes it.
+        more = (await config.follow(result, session)) ?? null;
       } catch (error) {
         // The change is made; only a notice failed, as on the screens. The name only.
         console.error(

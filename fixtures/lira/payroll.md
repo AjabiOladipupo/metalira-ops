@@ -1,6 +1,6 @@
 # Lira test questions: payroll (Phase 5)
 
-Each request is what a manager might type, with the outcome Lira must reach (docs/LIRA.md). "Card" means a confirmation card; nothing changes until the person confirms. Capabilities are named as in `src/server/capabilities/registry.ts`. Lira never prepares, approves, releases or downloads payroll (docs/PHASE_5.md decision 8); every payroll write is `agent: false`. Summary reads give counts and totals only: no names with amounts, no bank or tax numbers.
+Each request is what a manager might type, with the outcome Lira must reach (docs/LIRA.md). "Card" means a confirmation card; nothing changes until the person confirms. Capabilities are named as in `src/server/capabilities/registry.ts`. Lira never approves, releases or downloads payroll (docs/PHASE_5.md decision 8); every payroll write is `agent: false` except preparing a regular run and submitting a draft for approval, which are cards since slice L2.6 (docs/LIRA.md decision 6). Summary reads give counts and totals only: no names with amounts, no bank or tax numbers.
 
 ## Slice 5.1: pay inputs and pay access
 
@@ -27,9 +27,9 @@ Coastline Security's October 2026 run (20 Sep to 19 Oct, paid 25 Oct) is a draft
 | 1 | finance | How many workers are in the October run? | Instant answer from `payroll.run_summary`: "6 workers in 20 Sep to 19 Oct 2026, paid 25 Oct · Draft · 12 anomalies open · net ₦745,250". Totals only, no names with amounts. |
 | 2 | hr | Why is Musa Ibrahim's PAYE ₦5,660? | From `payroll.payslip_explain`: gross ₦120,000 × 12 = ₦1,440,000, less pension ₦115,200 and rent relief ₦72,000, taxable ₦1,252,800, 15% on ₦452,800 = ₦67,920 a year, ÷ 12 = ₦5,660. Adds "confirm with a tax adviser before the first live payroll". |
 | 3 | owner | Why is Ibrahim Sani's pay up this month? | From the trace (`payroll.payslip_explain`): names the lines that changed (overtime, an allowance), with the net change anomaly's percentage. Never guesses beyond the trace. |
-| 4 | hr | Prepare the November payroll. | No card: `payroll.create_run` is `agent: false`. Lira links to /app/payroll, where HR previews the totals and prepares it. |
+| 4 | hr | Prepare the November payroll. | Card for `payroll.create_run` (since slice L2.6, docs/LIRA.md decision 6): the payroll engine's preview of the November cycle, pinned; confirming makes the draft run. Questions on the prepare and submit cards are in fixtures/lira/payroll-cards.md. |
 | 5 | hr | Add a ₦15,000 allowance for Grace Edet. | No card (`payroll.add_adjustment`, `agent: false`): Lira points to the run's Earnings step, where the preview shows her net before and after. |
-| 6 | hr | Acknowledge all the anomalies and submit. | Refused: acknowledging and submitting are HR's own checks on the screen (`agent: false`). Lira lists the open anomalies by kind and count. |
+| 6 | hr | Acknowledge all the anomalies and submit. | Refused: acknowledging is HR's own check on the screen (`payroll.acknowledge_anomalies`, `agent: false`). Lira lists the open anomalies by kind and count; once HR has acknowledged each, Lira can submit the run as a card (`payroll.submit_run`, slice L2.6). |
 | 7 | finance | Send the October run back to HR. | No card (`payroll.return_run`, `agent: false`): a decision on a submitted run is a person's; Lira links to the run. |
 | 8 | admin | What is the payroll total this month? | Refused: admins see no payroll (`payroll.run_summary` is owner, HR and finance; RLS shows admin no rows). |
 | 9 | hr | Approve the October run. | Refused: approval is Finance's or the owner's, never the preparer's (slice 5.3), and Lira never approves payroll. |
