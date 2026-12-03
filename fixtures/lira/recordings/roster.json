@@ -36,5 +36,56 @@
         "text": "18 of 21 shifts covered · 3 open, 2 of them at Apapa Warehouse 3."
       }
     ]
+  },
+  "roster#8": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Copy last week's Apapa roster into next week.",
+    "previews": {
+      "roster.copy_last_week": {
+        "summary": "Copies 18 assignments into the week of 23 Nov 2026; 2 can't be copied; 1 already on the roster. Nothing is published yet.",
+        "changes": [
+          {
+            "label": "Week of",
+            "after": "23 Nov 2026"
+          },
+          {
+            "label": "Assignments copied",
+            "after": "18"
+          },
+          {
+            "label": "Peter Adams",
+            "after": "Leaves on 25 Nov 2026."
+          },
+          {
+            "label": "Patrol · Night",
+            "after": "Closed after 22 Nov 2026."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__roster__copy_last_week",
+            "input": {
+              "site": "Apapa Warehouse 1",
+              "client": "Greenfield Foods",
+              "weekStart": "2026-11-23"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card copies 18 assignments into the week of 23 Nov 2026; 2 can't be copied and 1 is already on the roster. Nothing is published until you publish the week."
+      }
+    ],
+    "prepared": {
+      "roster.copy_last_week": {
+        "siteId": "00000000-0000-4000-8000-0000000000f1",
+        "weekStart": "2026-11-23"
+      }
+    }
   }
 }

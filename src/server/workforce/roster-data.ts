@@ -556,6 +556,29 @@ export async function previewCopyLastWeek(
 }
 
 /**
+ * The assignments a copy reads and writes against: last week's (the source) and this week's (what
+ * is already there), at one site, as `id:worker:shift`, sorted. Lira's copy card pins them with
+ * the dry run (slice L2.5 reviews, money L4 and security L6), so Confirm refuses when a row to
+ * copy was swapped for another although the counts stayed the same.
+ */
+export async function copyWeekRowKeys(
+  supabase: Client,
+  organisationId: string,
+  siteId: string,
+  weekStart: string,
+): Promise<string[]> {
+  const start = mondayOf(weekStart);
+  const rows = await loadAssignments(
+    supabase,
+    organisationId,
+    addDays(start, -7),
+    weekEnd(start),
+    siteId,
+  );
+  return rows.map((r) => `${r.id}:${r.worker_id}:${r.shift_id}`).sort();
+}
+
+/**
  * The compact roster summary for one week across sites (dashboards and later the ops agent):
  * person-shifts required, covered and open per site. Counts only.
  */

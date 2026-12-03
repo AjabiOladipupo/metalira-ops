@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { MANAGER_ROLES } from "@/lib/roles";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
+import { MONEY_CARD_EXCEPTIONS, isCardCapability } from "@/server/lira/cards";
 
 import { sourceFiles } from "../helpers/source-files";
 
@@ -108,8 +109,20 @@ describe("capability registry", () => {
     for (const c of CAPABILITIES) {
       if (c.audience !== "manager") expect(c.agent, c.name).toBe(false);
       if (/reveal|decide|^auth\.|^account\./.test(c.name)) expect(c.agent, c.name).toBe(false);
-      if (c.kind === "money") expect(c.agent, c.name).toBe(false);
+      // The one named exception: committing a people import (owner decision 1, slice L2.5).
+      if (c.kind === "money" && c.name !== "imports.commit") expect(c.agent, c.name).toBe(false);
     }
+  });
+
+  it("has exactly one money capability the agent may offer: the people import, as a card", () => {
+    expect(CAPABILITIES.filter((c) => c.kind === "money" && c.agent).map((c) => c.name)).toEqual([
+      "imports.commit",
+    ]);
+    expect([...MONEY_CARD_EXCEPTIONS]).toEqual(["imports.commit"]);
+    expect(isCardCapability(findCapability("imports.commit")!)).toBe(true);
+    // Any other money capability, even with the flag on, is never a card.
+    const other = CAPABILITIES.find((c) => c.kind === "money" && c.name !== "imports.commit")!;
+    expect(isCardCapability({ ...other, agent: true })).toBe(false);
   });
 
   it("never reaches the secret-key client", () => {

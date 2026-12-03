@@ -149,6 +149,7 @@ merge `origin/main`, then carry on from the notes below.
 | L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | merged | Merged (PR #118). |
 | L2.3: Lira composite reads (decisions 7–10, 20, 22, 27, and 40's month filter) | `slice/lira-2-3-reads` (PR #125) | merged | Merged 3 Dec (no migration). Owner confirmed (3 Dec): "not VAT registered" counts as ready; "contracts not charging VAT" is a check, not a blocker; call list ordered by overdue amount, then days late, paused clients last. |
 | L2.2: Lira confirmation cards | `slice/lira-2-2-cards` | merged | Merged (PR #119); migrations pushed to production 3 Dec. Follow-ups (low): look-alike clients with the same state, refresh card terms/WHT rows. |
+| L2.5: Lira onboarding, bulk people and roster cards | `slice/lira-2-5-onboarding` | ~95% | Built: 8 cards (import fix and commit, bulk department, line manager and mapping, one person's mapping, roster copy and publish), the panel's file attach, migration `20261204120000` (a Lira-confirmed import always sends bank details to a second approver). PR #126. Review fixes in progress (M1 fail-closed bank approver, M2 named money exception for `imports.commit`, M3 mapping pin, lows). Owner questions recorded in the PR as defaults pending the owner. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
 items from 6.7, and five deposit questions for FP.5.

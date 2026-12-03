@@ -292,3 +292,41 @@ describe("recorded cards (slice L2.2)", () => {
     expect(grade(byId.get("clients#7")!, run)).toEqual([]);
   });
 });
+
+describe("recorded cards (slice L2.5)", () => {
+  it("covers the import, people and roster cards", async () => {
+    const proposed = new Set<string>();
+    for (const rec of recordings.values()) {
+      if (!rec.previews) continue;
+      const run = await runRecorded(rec);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+    }
+    expect([...proposed]).toEqual(
+      expect.arrayContaining([
+        "imports.apply_fix",
+        "imports.commit",
+        "people.bulk_set_department",
+        "people.bulk_map",
+        "people.save_mapping",
+        "roster.copy_last_week",
+        "roster.publish",
+      ]),
+    );
+  });
+
+  it("shows the person the row's own message and gives the model the summary only", async () => {
+    const run = await runRecorded(recordings.get("onboarding#2")!);
+    expect(run.cards).toHaveLength(1);
+    const card = run.cards[0]!;
+    expect(JSON.stringify(card.changes)).toContain("MO-0090");
+    expect(JSON.stringify(run.proposals)).not.toContain("MO-0090");
+    expect(JSON.stringify(run.proposals)).not.toContain("Kola Adebayo");
+  });
+
+  it("an import's review gives the model no names or values", async () => {
+    const run = await runRecorded(recordings.get("onboarding#1")!);
+    const given = JSON.stringify(run.toolOutputs);
+    expect(given).toContain("heldBack");
+    expect(given).not.toMatch(/MO-0090|Kola|@|\d{10}/);
+  });
+});

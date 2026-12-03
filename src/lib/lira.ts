@@ -25,6 +25,11 @@ export const askLiraSchema = z.object({
     .min(1)
     .max(LIRA_MAX_TURNS)
     .refine((turns) => turns.at(-1)?.role === "user", "Type a question."),
+  /**
+   * An employee file the person attached in the panel (slice L2.5): uploaded and checked on the
+   * server by the People import's own actions. Only its import id is sent; never the file.
+   */
+  importBatchId: z.uuid().optional(),
 });
 
 /** A link under Lira's answer to the screen that shows the full answer. */
@@ -49,6 +54,8 @@ export interface LiraCard {
   /** The preview's sentence, numbers first. */
   summary: string;
   changes: { label: string; before?: string; after: string }[];
+  /** A screen to look at before confirming (the import review), from the server, never the model. */
+  link?: LiraLink;
   /** ISO time the card stops working. */
   expiresAt: string;
 }
