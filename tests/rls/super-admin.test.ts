@@ -617,7 +617,10 @@ describe("Finance a super admin gives waits for an owner before payroll (owner, 
         })
       ).error,
     ).toBeNull();
-    return approver.client.rpc("approve_payroll_run", { p_organisation_id: orgId, p_run_id: runId });
+    return approver.client.rpc("approve_payroll_run", {
+      p_organisation_id: orgId,
+      p_run_id: runId,
+    });
   };
 
   it("refuses approval until an owner confirms; then it works at once", async () => {
@@ -638,8 +641,24 @@ describe("Finance a super admin gives waits for an owner before payroll (owner, 
     const refused = await tryApprove(o.orgId, run.runId, fin);
     expect(refused.error?.code).toBe("MLCR6");
     expect(refused.error?.message).toBe(
-      "An owner needs to confirm your Finance access before you can approve payroll.",
+      "An owner needs to confirm your Finance access before you can approve, return, reverse or release payroll, or confirm a bank file went to the bank.",
     );
+    // Return, reverse and a reversal's approval are refused the same way.
+    for (const [fn, args] of [
+      ["return_payroll_run", { p_reason: "Check the overtime" }],
+      ["reverse_payroll_run", { p_reason: "Wrong month", p_not_uploaded: false }],
+      ["approve_payroll_reversal", { p_not_uploaded: false }],
+    ] as const) {
+      const r = await fin.client.rpc(
+        fn as "return_payroll_run",
+        {
+          p_organisation_id: o.orgId,
+          p_run_id: run.runId,
+          ...args,
+        } as never,
+      );
+      expect(r.error?.code, fn).toBe("MLCR6");
+    }
 
     // Only a strict owner confirms: not the super admin, not the person themselves.
     const id = await membershipId(fin.id, o.orgId);
@@ -653,6 +672,14 @@ describe("Finance a super admin gives waits for an owner before payroll (owner, 
     expect(forged.error?.code).toBe(DENIED);
     expect(await confirmation(o.orgId, fin.id)).toEqual({ at: null, by: null });
 
+    const since = async () =>
+      (
+        await db.query<{ at: Date | null }>(
+          "select approver_since as at from public.memberships where id = $1",
+          [id],
+        )
+      ).rows[0]!.at;
+    const sinceBefore = await since();
     const audited = async () =>
       Number(
         (
@@ -668,6 +695,8 @@ describe("Finance a super admin gives waits for an owner before payroll (owner, 
     expect(confirmed.error).toBeNull();
     expect(await audited()).toBe(before + 1);
     expect((await confirmation(o.orgId, fin.id))?.by).toBe(o.id);
+    // Confirming is about payroll only: the bank-account approver clock doesn't move.
+    expect(await since()).toEqual(sinceBefore);
     expect((await tryApprove(o.orgId, run.runId, fin)).error).toBeNull();
 
     // A super admin giving finance again (after it was taken away) needs a new confirmation.
@@ -725,3 +754,220 @@ function changeRoleIn(by: TestUser, orgId: string, target: string, role: Role) {
     }),
   );
 }
+
+describe("who counts as giving Finance (CR.2 review M1)", () => {
+  const confirmed = async (orgId: string, userId: string) =>
+    (
+      await db.query<{ at: Date | null }>(
+        `select payroll_approver_confirmed_at as at from public.memberships
+         where organisation_id = $1 and user_id = $2`,
+        [orgId, userId],
+      )
+    ).rows[0]!.at !== null;
+
+  it("never confirms Finance the secret key gives, even with a faked inviter", async () => {
+    const o = await createTenantUser("sa-sk", "Secret Key Finance Ltd");
+    const plain = await createTestUser("sa-sk-plain");
+    const faked = await createTestUser("sa-sk-faked");
+    const changed = await createTestUser("sa-sk-changed");
+    // The secret key adds Finance directly.
+    expect(
+      (
+        await admin
+          .from("memberships")
+          .insert({ organisation_id: o.orgId, user_id: plain.id, role: "finance" })
+      ).error,
+    ).toBeNull();
+    expect(await confirmed(o.orgId, plain.id)).toBe(false);
+    // Naming the owner as its inviter changes nothing.
+    expect(
+      (
+        await admin.from("memberships").insert({
+          organisation_id: o.orgId,
+          user_id: faked.id,
+          role: "finance",
+          created_by: o.id,
+        })
+      ).error,
+    ).toBeNull();
+    expect(await confirmed(o.orgId, faked.id)).toBe(false);
+    // HR changed to Finance by the secret key.
+    expect(
+      (
+        await admin
+          .from("memberships")
+          .insert({ organisation_id: o.orgId, user_id: changed.id, role: "hr" })
+      ).error,
+    ).toBeNull();
+    expect(
+      (
+        await admin
+          .from("memberships")
+          .update({ role: "finance" })
+          .eq("organisation_id", o.orgId)
+          .eq("user_id", changed.id)
+      ).error,
+    ).toBeNull();
+    expect(await confirmed(o.orgId, changed.id)).toBe(false);
+    // So it can't approve payroll.
+    const run = await seedSubmittedRun(admin, o);
+    const { data: clock } = await admin.rpc("payroll_clock");
+    await admin.rpc("record_payroll_approval_check", {
+      p_organisation_id: o.orgId,
+      p_run_id: run.runId,
+      p_actor: plain.id,
+      p_inputs_sha256: SHA,
+      p_read_started_at: clock!,
+    });
+    const refused = await plain.client.rpc("approve_payroll_run", {
+      p_organisation_id: o.orgId,
+      p_run_id: run.runId,
+    });
+    expect(refused.error?.code).toBe("MLCR6");
+  });
+
+  it("follows who gave Finance through a custom role's packs", async () => {
+    const o = await createTenantUser("sa-cr", "Custom Role Finance Ltd");
+    const sa = await createTestUser("sa-cr-sa");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    const member = await createTestUser("sa-cr-member");
+    const { rows } = await db.query<{ id: string }>(
+      `insert into public.custom_roles (organisation_id, name, packs)
+       values ($1, 'Payroll clerk', '{hr}') returning id`,
+      [o.orgId],
+    );
+    const roleId = rows[0]!.id;
+    await db.query(
+      `insert into public.memberships (organisation_id, user_id, role, custom_role_id)
+       values ($1, $2, 'custom', $3)`,
+      [o.orgId, member.id, roleId],
+    );
+    expect(await confirmed(o.orgId, member.id)).toBe(false);
+    // The role gains finance, made by each giver in turn (rolled back after each).
+    const gainAs = async (claims: Record<string, unknown>) => {
+      await db.query("begin");
+      try {
+        await db.query("select set_config('request.jwt.claims', $1, true)", [
+          JSON.stringify(claims),
+        ]);
+        await db.query("update public.custom_roles set packs = '{hr,finance}' where id = $1", [
+          roleId,
+        ]);
+        return await confirmed(o.orgId, member.id);
+      } finally {
+        await db.query("rollback");
+      }
+    };
+    const trusted = { role: "authenticated", amr: [{ method: "otp" }] };
+    expect(await gainAs({ role: "service_role" })).toBe(false);
+    expect(await gainAs({ ...trusted, sub: sa.id })).toBe(false);
+    expect(await gainAs({ ...trusted, sub: o.id })).toBe(true);
+  });
+
+  it("is unconfirmed when a super admin gives a custom role with finance; moving a confirmed member keeps it", async () => {
+    const o = await createTenantUser("sa-cr2", "Custom Role Move Ltd");
+    const sa = await createTestUser("sa-cr2-sa");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    const { rows } = await db.query<{ id: string }>(
+      `insert into public.custom_roles (organisation_id, name, packs)
+       values ($1, 'Payroll lead', '{finance,hr}') returning id`,
+      [o.orgId],
+    );
+    const roleId = rows[0]!.id;
+    const toCustom = (target: string) =>
+      membershipId(target, o.orgId).then((id) =>
+        sa.client.rpc("change_member_role", {
+          p_organisation_id: o.orgId,
+          p_membership_id: id,
+          p_role: "custom",
+          p_custom_role_id: roleId,
+        }),
+      );
+    // An operations manager given the role by the super admin: waits for an owner.
+    const ops = await createTestUser("sa-cr2-ops");
+    await joinAs(o, ops, "ops_manager", o.orgId);
+    expect((await toCustom(ops.id)).error).toBeNull();
+    expect(await confirmed(o.orgId, ops.id)).toBe(false);
+    // Finance an owner gave, moved into the role by the super admin: still confirmed.
+    const fin = await createTestUser("sa-cr2-fin");
+    await joinAs(o, fin, "finance", o.orgId);
+    expect(await confirmed(o.orgId, fin.id)).toBe(true);
+    expect((await toCustom(fin.id)).error).toBeNull();
+    expect(await confirmed(o.orgId, fin.id)).toBe(true);
+  });
+
+  it("follows whoever sent the invite last", async () => {
+    const o = await createTenantUser("sa-resend", "Resent Invite Ltd");
+    const sa = await createTestUser("sa-resend-sa");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    const resendAndAccept = async (first: TestUser, again: TestUser, label: string) => {
+      const person = await createTestUser(label);
+      const made = await invite(first, person.email, "finance", o.orgId);
+      expect(made.error).toBeNull();
+      const { data: row } = await admin
+        .from("membership_invites")
+        .select("id")
+        .eq("organisation_id", o.orgId)
+        .eq("email", person.email.toLowerCase())
+        .is("accepted_at", null)
+        .single();
+      const resent = await again.client.rpc("resend_membership_invite", {
+        p_organisation_id: o.orgId,
+        p_invite_id: row!.id,
+      });
+      expect(resent.error).toBeNull();
+      const accepted = await person.client.rpc("accept_membership_invite", {
+        p_token: resent.data![0]!.token,
+      });
+      expect(accepted.error).toBeNull();
+      return confirmed(o.orgId, person.id);
+    };
+    // A super admin's invite an owner sent again: confirmed on acceptance.
+    expect(await resendAndAccept(sa, o, "sa-resend-1")).toBe(true);
+    // An owner's invite a super admin sent again: waits for an owner.
+    expect(await resendAndAccept(o, sa, "sa-resend-2")).toBe(false);
+  });
+
+  it("confirms a self-onboarded Finance member an owner approves", async () => {
+    const o = await createTenantUser("sa-onb-conf", "Onboarding Confirm Ltd");
+    const sa = await createTestUser("sa-onb-conf-sa");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    const onboard = async (by: TestUser, approver: TestUser, label: string) => {
+      const person = await createTestUser(label, "Ngozi Eze");
+      const { data, error } = await by.client.rpc("create_self_onboarding_invite", {
+        p_organisation_id: o.orgId,
+        p_email: person.email,
+        p_role: "finance",
+        p_on_payroll: false,
+      });
+      expect(error).toBeNull();
+      const row = data![0]!;
+      const sent = await admin.rpc("submit_self_onboarding", {
+        p_token: row.token,
+        p_user_id: person.id,
+        p_details: { first_name: "Ngozi", last_name: "Eze", phone: "08031112222" } as never,
+      });
+      expect(sent.error).toBeNull();
+      const approved = await approver.client.rpc("approve_self_onboarding", {
+        p_organisation_id: o.orgId,
+        p_invite_id: row.invite_id,
+      });
+      expect(approved.error).toBeNull();
+      return confirmed(o.orgId, person.id);
+    };
+    expect(await onboard(sa, o, "sa-onb-conf-1")).toBe(true);
+    // An owner's invite a super admin approves: the approver gave it, so it waits.
+    expect(await onboard(o, sa, "sa-onb-conf-2")).toBe(false);
+  });
+
+  it("keeps an owner-made super admin confirmed when an owner demotes them to Finance", async () => {
+    const o = await createTenantUser("sa-demote", "Demote To Finance Ltd");
+    const sa = await createTestUser("sa-demote-sa");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    expect((await changeRoleIn(o, o.orgId, sa.id, "finance")).error).toBeNull();
+    expect(await memberOf(sa.id, o.orgId)).toMatchObject({ role: "finance" });
+    expect(await confirmed(o.orgId, sa.id)).toBe(true);
+    const run = await seedSubmittedRun(admin, o);
+    await approveRun(admin, o.orgId, run.runId, sa);
+  });
+});

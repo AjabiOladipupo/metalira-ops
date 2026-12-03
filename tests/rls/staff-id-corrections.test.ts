@@ -18,6 +18,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  insertMembership,
 } from "./helpers/supabase";
 import { seedPayrollRun } from "./helpers/payroll";
 
@@ -31,9 +32,11 @@ const staff = {} as Record<"admin" | "hr" | "finance" | "lineManager", TestUser>
 let counter = 0;
 
 async function addMember(user: TestUser, role: Role, orgId = owner.orgId) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: orgId, user_id: user.id, role });
+  const { error } = await insertMembership(admin, {
+    organisation_id: orgId,
+    user_id: user.id,
+    role,
+  });
   expect(error).toBeNull();
 }
 

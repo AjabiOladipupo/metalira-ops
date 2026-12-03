@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { proxyDecision, safeNextPath } from "@/lib/auth/routes";
 import { canAccessHref } from "@/lib/nav";
 import {
+  financeInviteNote,
   canManageInvite,
   grantableRoles,
   inviteRefusal,
@@ -193,5 +194,14 @@ describe("routes", () => {
     for (const role of ["hr", "finance", "ops_manager", "line_manager", "worker"] as const) {
       expect(canAccessHref(role, "/app/settings/team")).toBe(false);
     }
+  });
+});
+
+describe("financeInviteNote (owner decision, 3 Dec 2026)", () => {
+  it("says an owner's Finance invite confirms on acceptance, and anyone else's waits", () => {
+    expect(financeInviteNote("owner", "finance")).toContain("counts as confirmed for payroll");
+    expect(financeInviteNote("super_admin", "finance")).toContain("An owner confirms");
+    expect(financeInviteNote("owner", "hr")).toBeNull();
+    expect(financeInviteNote("super_admin", "admin")).toBeNull();
   });
 });

@@ -18,7 +18,7 @@ import type { TableSpec } from "../helpers/registry";
 import { BUCKET, download, giveBankDetails, makeBatch, payAll, release } from "../helpers/payout";
 import { addPayrollWorker, resultsFor, saveResults } from "../helpers/payroll";
 import { approveRun, periodEnd } from "../helpers/payslips";
-import { createTestUser, pgClient, type Client } from "../helpers/supabase";
+import { createTestUser, pgClient, type Client, insertMembership } from "../helpers/supabase";
 
 const PERIOD = "2026-02-20";
 
@@ -52,9 +52,11 @@ export const tables: TableSpec[] = [
       fail(
         "member",
         (
-          await admin
-            .from("memberships")
-            .insert({ organisation_id: side.orgId, user_id: finance.id, role: "finance" })
+          await insertMembership(admin, {
+            organisation_id: side.orgId,
+            user_id: finance.id,
+            role: "finance",
+          })
         ).error,
       );
       const created = await side.client.rpc("create_payroll_run", {

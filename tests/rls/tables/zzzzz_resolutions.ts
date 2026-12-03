@@ -15,7 +15,7 @@ import type { TableSpec } from "../helpers/registry";
 import { addPayrollWorker } from "../helpers/payroll";
 import { approveRun, submitRunFor } from "../helpers/payslips";
 import { seedReceipt } from "../helpers/statutory";
-import { createTestUser, pgClient, type Client } from "../helpers/supabase";
+import { createTestUser, pgClient, type Client, insertMembership } from "../helpers/supabase";
 
 async function firstId(admin: Client, table: string, orgId: string): Promise<string> {
   const { data, error } = await (admin as unknown as SupabaseClient)
@@ -55,9 +55,11 @@ export const tables: TableSpec[] = [
         fail(
           "member",
           (
-            await admin
-              .from("memberships")
-              .insert({ organisation_id: side.orgId, user_id: u.id, role: "finance" })
+            await insertMembership(admin, {
+              organisation_id: side.orgId,
+              user_id: u.id,
+              role: "finance",
+            })
           ).error,
         );
       }

@@ -11,7 +11,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 
-import { anonClient, createTestUser, type Client } from "./supabase";
+import { anonClient, createTestUser, type Client, insertMembership } from "./supabase";
 
 /** A minimal PDF: the server's magic-byte check reads only the header. */
 const PDF = new TextEncoder().encode("%PDF-1.4\n% proof of rent, test fixture\n%%EOF\n");
@@ -26,9 +26,11 @@ export interface ReliefWriter {
 /** A new hr member of the company who verifies proofs and does nothing else. */
 export async function reliefChecker(admin: Client, orgId: string): Promise<ReliefWriter> {
   const user = await createTestUser(`relief-checker-${randomUUID().slice(0, 6)}`, "Relief Checker");
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: orgId, user_id: user.id, role: "hr" });
+  const { error } = await insertMembership(admin, {
+    organisation_id: orgId,
+    user_id: user.id,
+    role: "hr",
+  });
   if (error) throw new Error(`relief checker: ${error.message}`);
   return { client: user.client, userId: user.id };
 }

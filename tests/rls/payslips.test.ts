@@ -29,6 +29,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  insertMembership,
 } from "./helpers/supabase";
 
 type View = {
@@ -64,7 +65,7 @@ let octRun: string;
 let novRun: string;
 
 async function addMember(user: TestUser, role: string, orgId: string, workerId?: string) {
-  const { error } = await admin.from("memberships").insert({
+  const { error } = await insertMembership(admin, {
     organisation_id: orgId,
     user_id: user.id,
     role: role as "owner",
@@ -527,13 +528,15 @@ describe("year to date on the same pay date", () => {
   it("counts a run paid the same day only on the payslip approved after it", async () => {
     const o = await createTenantUser("pslip-tie-owner", "Payslips Tie Org");
     const fin = await createTestUser("pslip-tie-fin");
-    const { error } = await admin
-      .from("memberships")
-      .insert({ organisation_id: o.orgId, user_id: fin.id, role: "finance" });
+    const { error } = await insertMembership(admin, {
+      organisation_id: o.orgId,
+      user_id: fin.id,
+      role: "finance",
+    });
     expect(error).toBeNull();
     const w = await addPayrollWorker(admin, o.orgId);
     const wUser = await createTestUser("pslip-tie-worker");
-    const member = await admin.from("memberships").insert({
+    const member = await insertMembership(admin, {
       organisation_id: o.orgId,
       user_id: wUser.id,
       role: "worker",

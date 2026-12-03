@@ -43,6 +43,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  insertMembership,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -56,14 +57,18 @@ let owner: TenantUser;
 let hr: TestUser;
 let finance: TestUser;
 let finance2: TestUser;
+// Finance the secret key gave: never confirmed for payroll (CR.2, MLCR6).
+let finance3: TestUser;
 let run: SeededPayrollRun;
 let ada: SeededPayrollRun["workers"][number];
 let musa: SeededPayrollRun["workers"][number];
 
 async function addMember(user: TestUser, role: Role) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: owner.orgId, user_id: user.id, role });
+  const { error } = await insertMembership(admin, {
+    organisation_id: owner.orgId,
+    user_id: user.id,
+    role,
+  });
   expect(error).toBeNull();
 }
 
@@ -174,6 +179,14 @@ beforeAll(async () => {
   await addMember(hr, "hr");
   await addMember(finance, "finance");
   await addMember(finance2, "finance");
+  finance3 = await createTestUser("psupp-fin3");
+  expect(
+    (
+      await admin
+        .from("memberships")
+        .insert({ organisation_id: owner.orgId, user_id: finance3.id, role: "finance" })
+    ).error,
+  ).toBeNull();
   // October: Musa paid by the bank file; Ada left out (no bank details, acknowledged by HR).
   run = await seedSubmittedRun(admin, owner, {
     count: 2,
@@ -323,6 +336,8 @@ describe("making, downloading and confirming a supplementary file", () => {
     expect((await confirm(hr.client, second)).error?.code).toBe(DENIED);
     expect((await downloadSupplement(finance.client, second)).error).toBeNull();
     expect((await confirm(finance2.client, second, "e".repeat(64))).error?.code).toBe("MLAR7");
+    // Finance no owner confirmed can't say the file went to the bank.
+    expect((await confirm(finance3.client, second)).error?.code).toBe("MLCR6");
     const done = await confirm(finance2.client, second);
     expect(done.error).toBeNull();
     expect(done.data).toBe(second);

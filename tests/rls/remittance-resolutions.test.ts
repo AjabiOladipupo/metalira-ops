@@ -29,6 +29,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  insertMembership,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -50,9 +51,11 @@ let paymentId: string;
 let novRun: string;
 
 async function addMember(user: TestUser, role: Role) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: owner.orgId, user_id: user.id, role });
+  const { error } = await insertMembership(admin, {
+    organisation_id: owner.orgId,
+    user_id: user.id,
+    role,
+  });
   expect(error).toBeNull();
 }
 

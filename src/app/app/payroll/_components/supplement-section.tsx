@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
 import { Status } from "@/components/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, sumKobo, type Kobo } from "@/lib/money";
@@ -36,6 +37,7 @@ export async function SupplementSection({
   leftOut,
   netOf,
   canMake,
+  confirmationPending = false,
   names,
   matches,
   today,
@@ -48,6 +50,8 @@ export async function SupplementSection({
   leftOut: readonly PayoutItemRow[];
   netOf: ReadonlyMap<string, Kobo>;
   canMake: boolean;
+  /** Finance a super admin gave, not yet confirmed by an owner: no confirming (3 Dec 2026). */
+  confirmationPending?: boolean;
   /** Managers' names the page already knows, by user id. */
   names: ReadonlyMap<string, string>;
   /** The run's standing payout matches (slice 6.9). */
@@ -282,11 +286,15 @@ export async function SupplementSection({
                 Confirm the supplementary file went to the bank. Someone who prepared or changed the
                 run, or made this file, can&apos;t confirm it, and it must have been downloaded.
               </p>
-              <ConfirmSupplementForm
-                runId={runId}
-                supplementId={active.id}
-                fileSha256={active.fileSha256}
-              />
+              {confirmationPending ? (
+                <p className="m-0 text-sm">{PAYROLL_CONFIRMATION_NOTE}</p>
+              ) : (
+                <ConfirmSupplementForm
+                  runId={runId}
+                  supplementId={active.id}
+                  fileSha256={active.fileSha256}
+                />
+              )}
             </div>
           ) : null}
         </div>

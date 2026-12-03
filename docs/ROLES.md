@@ -244,12 +244,18 @@ review L1, no longer a trade-off):
   finance is gained from a strict owner (the signed-in user for a change; for a new membership
   its `created_by`, the inviter re-checked at accept or the self-onboarding approver), leaves them
   null when anyone else gave it, clears them when finance is lost, and keeps them while finance
-  is kept. With nobody signed in (the database, or the secret key, which writes no membership in
-  the app) it counts as confirmed, so seeds and tests keep working. The secret key can't set them.
-  Members holding finance before CR.2 were given it by an owner and are backfilled as confirmed.
+  is kept. The secret key never confirms (second review, M1): it is found from the request's JWT
+  role claim, which a security definer call such as `custom_roles_propagate_packs` keeps, and a
+  membership's `created_by` is ignored when the secret key writes it. With no request at all (no
+  JWT role, nobody signed in, and the session user owns `public.memberships`: migrations and
+  test setup) it counts as confirmed. Any other write with no signed-in actor is unconfirmed. The
+  signed-in actor is `private.session_uid()`, as for `private.is_owner`. The secret key can't set
+  the columns. Members holding finance before CR.2 were given it by an owner and are backfilled
+  as confirmed.
 - `private.require_payroll_approver` (approve, return, reverse, approve a reversal) refuses an
   unconfirmed finance member with MLCR6: "An owner needs to confirm your Finance access before you
-  can approve payroll." The approved and released rows of `payroll_run_decisions` and a
+  can approve, return, reverse or release payroll, or confirm a bank file went to the bank." The
+  approved, released, returned and reversed rows of `payroll_run_decisions` and a
   supplementary file's confirmation are checked by triggers too, because release and the
   supplementary file go through `require_payout_maker`, which also lets Finance make and download
   bank files (still allowed while unconfirmed).
@@ -264,6 +270,32 @@ review L1, no longer a trade-off):
 - Tests (`tests/rls/super-admin.test.ts`): a super admin's grant refused approval and release;
   an owner confirms and approval and release work; an owner's grant works at once; a super admin,
   the member themselves and the secret key can't confirm; giving finance again resets it.
+
+Second review fixes (3 Dec 2026):
+
+- M1: secret-key and actorless writes are unconfirmed, as above. Test setup that makes owners,
+  super admins or Finance members now inserts as the table owner
+  (`insertMembership` in `tests/rls/helpers/supabase.ts`, `insertMembershipAsOwner` in e2e), so
+  no test was weakened.
+- `role_grant_notices`: no cascade delete on `organisation_id` (the guard is always on, as for
+  the other append-only tables). New `sent_to uuid[]`: the server records each owner once emailed
+  (`mark_role_grant_notice_recipient`, secret key only), skips them on a retry, and marks the row
+  sent only when every owner was sent. An Auth lookup error or a company read error counts as a
+  failed send; only an owner with no confirmed email is skipped.
+- Payroll screens: an unconfirmed Finance member sees a note ("Ask an owner to confirm it in
+  Settings, Team") in place of the approve, return, reverse, release and supplementary-file
+  confirm buttons (`payrollConfirmationPending`).
+- Invites and resends of Finance say whether it counts as confirmed on acceptance (an owner sent
+  it) or waits for an owner (`financeInviteNote`). A resend makes the resender the inviter.
+- Tests added: secret-key insert, with a faked `created_by`, and hr to finance; a custom role
+  gaining finance through `custom_roles.packs` (secret key, super admin, owner); MLCR6 on return,
+  reverse, approving a reversal and confirming a supplementary file; a super admin giving a custom
+  role with finance; a confirmed member moved to a custom role stays confirmed; resent invites;
+  self-onboarded Finance approved by an owner or a super admin; an owner demoting a super admin to
+  Finance; confirming leaves `approver_since` alone. The backfill is checked against production
+  by the coordinator, not in the rls suite (the migration has already run there).
+- Waiting for the owner, not built: whether unconfirmed Finance, or HR a super admin gave, should
+  also be refused approving worker bank-detail changes and the company bank account.
 
 Left for CR.3 to CR.5:
 

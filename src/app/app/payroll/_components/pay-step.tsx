@@ -1,4 +1,5 @@
 import { Status } from "@/components/status";
+import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
 import { matchedNote } from "@/lib/billing/payout-matching";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
@@ -28,7 +29,16 @@ const workers = (n: number) => `${n} ${n === 1 ? "worker" : "workers"}`;
  * control totals (count, total, SHA-256), download it (owner and finance, 60-second link), then
  * "I uploaded it to the bank" releases the run. HR sees the totals and masked last 4 digits.
  */
-export async function PayStep({ d, canMake }: { d: RunDetail; canMake: boolean }) {
+export async function PayStep({
+  d,
+  canMake,
+  confirmationPending = false,
+}: {
+  d: RunDetail;
+  canMake: boolean;
+  /** Finance a super admin gave, not yet confirmed by an owner: no release (3 Dec 2026). */
+  confirmationPending?: boolean;
+}) {
   const { run } = d;
   const posted = run.status === "approved" || run.status === "released";
   if (run.kind === "reversal" || run.status === "reversed") {
@@ -250,6 +260,7 @@ export async function PayStep({ d, canMake }: { d: RunDetail; canMake: boolean }
           leftOut={leftOut}
           netOf={netOf}
           canMake={canMake}
+          confirmationPending={confirmationPending}
           names={new Map([...d.names, ...payout.people])}
           matches={matches}
           today={ctx.today}
@@ -285,13 +296,19 @@ export async function PayStep({ d, canMake }: { d: RunDetail; canMake: boolean }
             payslips, and the file can&apos;t be replaced. Someone who prepared or changed the run,
             or made this file, can&apos;t release it, and the file must have been downloaded.
           </p>
-          <ReleaseRunForm
-            runId={run.id}
-            batchId={active.id}
-            fileSha256={active.fileSha256}
-            today={ctx.today}
-            minDate={run.approvedAt ? approvalDay(run.approvedAt) : ctx.today}
-          />
+          {confirmationPending ? (
+            <p className="m-0 text-sm" data-testid="release-confirmation-pending">
+              {PAYROLL_CONFIRMATION_NOTE}
+            </p>
+          ) : (
+            <ReleaseRunForm
+              runId={run.id}
+              batchId={active.id}
+              fileSha256={active.fileSha256}
+              today={ctx.today}
+              minDate={run.approvedAt ? approvalDay(run.approvedAt) : ctx.today}
+            />
+          )}
         </div>
       ) : null}
 

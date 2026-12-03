@@ -42,6 +42,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  insertMembership,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -67,9 +68,11 @@ let db: pg.Client;
 let foreignPayslipId: string;
 
 async function addMember(user: TestUser, role: Role, orgId: string) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: orgId, user_id: user.id, role });
+  const { error } = await insertMembership(admin, {
+    organisation_id: orgId,
+    user_id: user.id,
+    role,
+  });
   expect(error).toBeNull();
 }
 
@@ -784,7 +787,7 @@ describe("a declined reversal, and the guards on a standing run", () => {
   it("keeps declined reversals out of the worker's payslips and year to date", async () => {
     await releaseThroughBankFile(admin, c.owner, run.runId, c.finance);
     const workerUser = await createTestUser("prev-declined-worker");
-    const member = await admin.from("memberships").insert({
+    const member = await insertMembership(admin, {
       organisation_id: c.owner.orgId,
       user_id: workerUser.id,
       role: "worker",

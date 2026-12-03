@@ -169,6 +169,49 @@ export async function markPasswordTrusted(userId: string): Promise<void> {
   if (error) throw new Error(`Could not mark the password: ${error.message}`);
 }
 
+/** A membership row for test setup. */
+export interface MembershipSeed {
+  organisation_id: string;
+  user_id: string;
+  role: string;
+  worker_id?: string | null;
+}
+
+/**
+ * Kinds seeded as the table owner, not with the secret key: the secret key can't make owners
+ * (slice 1.13) or super admins (CR.1), and Finance it adds can't decide on payroll until an owner
+ * confirms it (CR.2, owner decision 3 Dec 2026).
+ */
+const SEEDED_AS_TABLE_OWNER = new Set(["owner", "super_admin", "finance"]);
+
+/**
+ * Adds a membership for test setup: owners, super admins and Finance as the table owner (as a
+ * migration would), every other kind with the secret key. Returns the error rather than throwing.
+ */
+export async function insertMembership(
+  admin: Client,
+  row: MembershipSeed,
+): Promise<{ error: { message: string; code?: string } | null }> {
+  if (!SEEDED_AS_TABLE_OWNER.has(row.role)) {
+    const { error } = await admin.from("memberships").insert(row as never);
+    return { error };
+  }
+  const db = await pgClient();
+  try {
+    await db.query(
+      `insert into public.memberships (organisation_id, user_id, role, worker_id)
+       values ($1, $2, $3::public.membership_role, $4)`,
+      [row.organisation_id, row.user_id, row.role, row.worker_id ?? null],
+    );
+    return { error: null };
+  } catch (error) {
+    const e = error as { message?: string; code?: string };
+    return { error: { message: e.message ?? "insert failed", code: e.code } };
+  } finally {
+    await db.end();
+  }
+}
+
 /**
  * Adds a membership as the database owner (postgres), for seeding what only the definer
  * functions may write, such as an extra owner: the secret key can't make owners (slice 1.13).

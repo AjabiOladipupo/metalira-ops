@@ -1087,11 +1087,13 @@ alter policy audit_log_select on public.audit_log
 -- no 7-day wait. An owner's own grant counts as confirmed at once. Owners and super admins are
 -- not affected, and the company bank account keeps its 7-day new-approver hold (FP.3).
 --
--- Who gave it: the signed-in user for a change; for a new membership its created_by (the
--- inviter, re-checked when the invite is accepted, or the approver of a self-onboarding), else
--- the signed-in user. With nobody signed in (the database itself, or the secret key, which
--- writes no membership in the app), it counts as confirmed. Giving finance again (after losing
--- it) resets the confirmation the same way.
+-- Who gave it: the signed-in user (private.session_uid(), as private.is_owner) for a change; for
+-- a new membership its created_by (the inviter, re-checked when the invite is accepted, or the
+-- approver of a self-onboarding), else the signed-in user. The secret key (its JWT role claim,
+-- which survives definer calls such as custom_roles_propagate_packs) never confirms, and its
+-- created_by is ignored. With no request at all and the table owner connected (a migration, or
+-- test setup) it counts as confirmed; any other unknown giver leaves it unconfirmed. Giving
+-- finance again (after losing it) resets the confirmation the same way.
 
 alter table public.memberships
   add column payroll_approver_confirmed_at timestamptz,
@@ -1113,10 +1115,8 @@ where 'finance' = any (m.packs);
 alter table public.memberships enable trigger memberships_audit;
 
 -- BEFORE INSERT or UPDATE, after memberships_packs (name order): sets or clears the confirmation
--- when finance is gained or lost; the secret key can't set it.
--- Invoker, not definer: the secret-key check reads current_user, which a definer function would
--- replace with its owner. Only definer functions (as their owner) and the secret key write
--- memberships, and both read memberships freely.
+-- when finance is gained or lost; the secret key can't set it. Invoker: only definer functions
+-- (as their owner) and the secret key write memberships, and both read memberships freely.
 create function private.memberships_payroll_confirm()
 returns trigger
 language plpgsql
@@ -1124,9 +1124,16 @@ set search_path = ''
 as $$
 declare
   v_had boolean := tg_op = 'UPDATE' and 'finance' = any (old.packs);
+  -- The request's JWT role (both settings PostgREST may use); null with no request at all.
+  v_jwt_role text := coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'
+  );
+  v_secret boolean := current_user = 'service_role'
+    or coalesce(v_jwt_role = 'service_role', false);
   v_actor uuid;
 begin
-  if current_user = 'service_role' and (
+  if v_secret and (
     (tg_op = 'INSERT'
       and (new.payroll_approver_confirmed_at is not null
         or new.payroll_approver_confirmed_by is not null))
@@ -1147,9 +1154,26 @@ begin
     return new;
   end if;
 
-  v_actor := case when tg_op = 'INSERT' then coalesce(new.created_by, auth.uid()) else auth.uid() end;
+  if v_secret then
+    v_actor := null;
+  elsif tg_op = 'INSERT' then
+    v_actor := coalesce(new.created_by, private.session_uid());
+  else
+    v_actor := private.session_uid();
+  end if;
+
   if v_actor is null then
-    new.payroll_approver_confirmed_at := now();
+    if not v_secret and v_jwt_role is null and auth.uid() is null
+      and session_user = (
+        select pg_catalog.pg_get_userbyid(c.relowner)
+        from pg_catalog.pg_class c
+        where c.oid = 'public.memberships'::regclass
+      ) then
+      -- A migration or test setup, connected as the table owner with no request.
+      new.payroll_approver_confirmed_at := now();
+    else
+      new.payroll_approver_confirmed_at := null;
+    end if;
     new.payroll_approver_confirmed_by := null;
   elsif exists (
     select 1 from public.memberships m
@@ -1212,7 +1236,7 @@ begin
       using errcode = '42501';
   end if;
   if not private.payroll_approver_confirmed(p_organisation_id, v_uid) then
-    raise exception 'An owner needs to confirm your Finance access before you can approve payroll.'
+    raise exception 'An owner needs to confirm your Finance access before you can approve, return, reverse or release payroll, or confirm a bank file went to the bank.'
       using errcode = 'MLCR6';
   end if;
   return v_uid;
@@ -1221,8 +1245,9 @@ $$;
 
 revoke all on function private.require_payroll_approver(uuid) from public, anon, authenticated;
 
--- The approval and release rows themselves, whatever path writes them (release and the
--- supplementary file use require_payout_maker, which also lets Finance make and download files).
+-- The decision rows themselves (approved, returned, reversed, released), whatever path writes
+-- them, and a supplementary file's confirmation: release and the supplementary file use
+-- require_payout_maker, which also lets Finance make and download files.
 create function private.payroll_decision_confirmed_actor()
 returns trigger
 language plpgsql
@@ -1234,7 +1259,7 @@ declare
 begin
   -- Each table's fields are read only in its own branch (plpgsql checks fields when it runs).
   if tg_table_name = 'payroll_run_decisions' then
-    if new.decision not in ('approved', 'released') then
+    if new.decision not in ('approved', 'released', 'returned', 'reversed') then
       return new;
     end if;
     v_actor := new.actor_id;
@@ -1245,7 +1270,7 @@ begin
     v_actor := new.confirmed_by;
   end if;
   if v_actor is null or not private.payroll_approver_confirmed(new.organisation_id, v_actor) then
-    raise exception 'An owner needs to confirm your Finance access before you can approve payroll.'
+    raise exception 'An owner needs to confirm your Finance access before you can approve, return, reverse or release payroll, or confirm a bank file went to the bank.'
       using errcode = 'MLCR6';
   end if;
   return new;
@@ -1329,7 +1354,7 @@ grant execute on function public.confirm_payroll_approver(uuid, uuid) to authent
 
 create table public.role_grant_notices (
   id uuid primary key default gen_random_uuid(),
-  organisation_id uuid not null references public.organisations (id) on delete cascade,
+  organisation_id uuid not null references public.organisations (id),
   member_user_id uuid not null,
   -- super_admin when they became one; otherwise each of admin, hr, finance gained.
   pack public.membership_role not null
@@ -1339,6 +1364,9 @@ create table public.role_grant_notices (
   -- Finance a super admin gave: an owner must confirm it before it decides on payroll.
   needs_payroll_confirmation boolean not null default false,
   created_at timestamptz not null default now(),
+  -- Owners already emailed for this row, so a retry doesn't email them again (review L2).
+  sent_to uuid[] not null default '{}',
+  -- Every owner's email went: the sweep stops retrying.
   notified_at timestamptz
 );
 
@@ -1359,7 +1387,7 @@ create policy role_grant_notices_select on public.role_grant_notices
   for select to authenticated
   using (organisation_id in (select private.role_org_ids(array['owner'])));
 
--- Insert-only, except marking a row sent, once. Never deleted.
+-- Insert-only, except adding owners emailed and marking the row sent, once. Never deleted.
 create function private.role_grant_notices_guard()
 returns trigger
 language plpgsql
@@ -1372,7 +1400,8 @@ begin
       is not distinct from
         (old.id, old.organisation_id, old.member_user_id, old.pack, old.actor_id,
         old.needs_payroll_confirmation, old.created_at)
-    and old.notified_at is null and new.notified_at is not null then
+    and old.notified_at is null
+    and new.sent_to @> old.sent_to then
     return new;
   end if;
   raise exception 'Grant notices are kept as history.' using errcode = 'MLCR8';
@@ -1434,7 +1463,8 @@ returns table (
   member_user_id uuid,
   pack public.membership_role,
   actor_id uuid,
-  needs_payroll_confirmation boolean
+  needs_payroll_confirmation boolean,
+  sent_to uuid[]
 )
 language plpgsql
 stable
@@ -1447,7 +1477,7 @@ begin
   end if;
   return query
   select n.id, n.organisation_id, n.member_user_id, n.pack, n.actor_id,
-    n.needs_payroll_confirmation
+    n.needs_payroll_confirmation, n.sent_to
   from public.role_grant_notices n
   where n.notified_at is null
     and n.created_at > now() - interval '7 days'
@@ -1474,6 +1504,34 @@ begin
 end;
 $$;
 
+-- One owner's email for this row went.
+create function private.mark_role_grant_notice_recipient(p_id uuid, p_recipient uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null then
+    raise exception 'Only the server marks grant notices.' using errcode = '42501';
+  end if;
+  update public.role_grant_notices n
+  set sent_to = n.sent_to || p_recipient
+  where n.id = p_id and n.notified_at is null and not (p_recipient = any (n.sent_to));
+end;
+$$;
+
+create function public.mark_role_grant_notice_recipient(p_id uuid, p_recipient uuid)
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.mark_role_grant_notice_recipient(p_id, p_recipient)
+$$;
+
 create function public.role_grant_notices_due(p_organisation_id uuid)
 returns table (
   id uuid,
@@ -1481,7 +1539,8 @@ returns table (
   member_user_id uuid,
   pack public.membership_role,
   actor_id uuid,
-  needs_payroll_confirmation boolean
+  needs_payroll_confirmation boolean,
+  sent_to uuid[]
 )
 language sql
 stable
@@ -1509,3 +1568,9 @@ revoke all on function private.mark_role_grant_notice_sent(uuid) from public, an
 grant execute on function private.mark_role_grant_notice_sent(uuid) to service_role;
 revoke all on function public.mark_role_grant_notice_sent(uuid) from public, anon, authenticated;
 grant execute on function public.mark_role_grant_notice_sent(uuid) to service_role;
+revoke all on function private.mark_role_grant_notice_recipient(uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function private.mark_role_grant_notice_recipient(uuid, uuid) to service_role;
+revoke all on function public.mark_role_grant_notice_recipient(uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function public.mark_role_grant_notice_recipient(uuid, uuid) to service_role;

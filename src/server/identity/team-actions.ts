@@ -9,7 +9,7 @@ import { z } from "zod";
 import { APP_HOME_PATH, CHECK_EMAIL_PATH, NEXT_PATH_KEY, SIGN_IN_PATH } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { ROLE_LABELS } from "@/lib/roles";
-import { isInviteToken, teamInvitePath } from "@/lib/team";
+import { financeInviteNote, isInviteToken, teamInvitePath } from "@/lib/team";
 import { sendApproverLeftNotices } from "@/server/billing/company-bank-notices";
 import {
   sendTeamInviteEmail,
@@ -124,11 +124,14 @@ async function inviteResult(invite: IssuedInvite, verb: "sent" | "sent again") {
     : "failed";
   revalidatePath(TEAM_PATH);
   const role = ROLE_LABELS[invite.role];
+  // Finance and payroll (owner decision, 3 Dec 2026): whether an owner still has to confirm.
+  const viewer = session?.active?.role;
+  const finance = viewer ? financeInviteNote(viewer, invite.role) : null;
   if (outcome === "sent") {
     return {
       ok: true,
       status: 200,
-      message: `Invite ${verb} to ${invite.email} as ${role}. The link works for 7 days.`,
+      message: `Invite ${verb} to ${invite.email} as ${role}. The link works for 7 days.${finance ? ` ${finance}` : ""}`,
     } satisfies TeamActionState;
   }
   // The link is shown to the inviter only where email is deliberately off (development and

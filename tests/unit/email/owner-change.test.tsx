@@ -259,6 +259,7 @@ describe("notifyOwnerChange", () => {
   it("sends each recorded grant once, keyed by its row, and marks it sent only when every email went", async () => {
     const { sendRoleGrantNotices } = await import("@/server/identity/owner-notices");
     const marked: string[] = [];
+    const recipients: string[] = [];
     const admin = {
       ...fakeAdmin({}),
       rpc: async (fn: string, args: Record<string, string>) => {
@@ -283,7 +284,11 @@ describe("notifyOwnerChange", () => {
             error: null,
           };
         }
-        marked.push(args.p_id!);
+        if (fn === "mark_role_grant_notice_recipient") {
+          recipients.push(`${args.p_id}/${args.p_recipient}`);
+        } else {
+          marked.push(args.p_id!);
+        }
         return { data: null, error: null };
       },
     };
@@ -300,6 +305,54 @@ describe("notifyOwnerChange", () => {
     expect(keys).toContain("role-given/n-2/hr/u-a");
     // n-2 failed: kept for the next sweep.
     expect(marked).toEqual(["n-1"]);
+    // Each owner emailed is recorded on the row, so a retry skips them (review L2).
+    expect(recipients).toEqual(["n-1/u-a", "n-1/u-b"]);
+  });
+
+  it("skips owners already emailed for a row, and keeps a row whose address or company read failed (review L1, L2)", async () => {
+    const { sendRoleGrantNotices } = await import("@/server/identity/owner-notices");
+    const marked: string[] = [];
+    const base = fakeAdmin({});
+    const due = (rows: Record<string, unknown>[]) => ({
+      ...base,
+      rpc: async (fn: string, args: Record<string, string>) => {
+        if (fn === "role_grant_notices_due") return { data: rows, error: null };
+        if (fn === "mark_role_grant_notice_sent") marked.push(args.p_id!);
+        return { data: null, error: null };
+      },
+    });
+    const row = {
+      organisation_id: ORG,
+      member_user_id: "u-gone",
+      pack: "hr",
+      actor_id: "u-a",
+      needs_payroll_confirmation: false,
+    };
+    // u-a already got n-7: only u-b is emailed, then the row is done.
+    const send = vi.fn(async () => ({ status: "sent" as const }));
+    await sendRoleGrantNotices(ORG, {
+      admin: due([{ ...row, id: "n-7", sent_to: ["u-a"] }]) as never,
+      send: send as never,
+    });
+    const keys = (send.mock.calls as unknown as [{ idempotencyKey: string }][]).map(
+      (c) => c[0].idempotencyKey,
+    );
+    expect(keys).toEqual(["role-given/n-7/hr/u-b"]);
+    expect(marked).toEqual(["n-7"]);
+
+    // The address read fails: a failed send, so the row stays for the next sweep.
+    marked.length = 0;
+    const broken = due([{ ...row, id: "n-8", sent_to: [] }]);
+    const failing = {
+      ...broken,
+      auth: {
+        admin: {
+          getUserById: async () => ({ data: { user: null }, error: { name: "AuthApiError" } }),
+        },
+      },
+    };
+    await sendRoleGrantNotices(ORG, { admin: failing as never, send: send as never });
+    expect(marked).toEqual([]);
   });
 
   it("keys each notice by change, event and recipient", async () => {
