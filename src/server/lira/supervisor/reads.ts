@@ -208,7 +208,12 @@ async function dayClients(supabase: Client, organisationId: string): Promise<Map
     p_organisation_id: organisationId,
   });
   if (error) return new Map();
-  return new Map((data ?? []).map((r) => [r.line_id, r.client_name]));
+  // A day with no site has no client (null from the database despite the generated type).
+  return new Map(
+    (data ?? [])
+      .filter((r) => typeof r.client_name === "string" && r.client_name !== "")
+      .map((r) => [r.line_id, r.client_name]),
+  );
 }
 
 /** One crew day as the model sees it: no line id. */
