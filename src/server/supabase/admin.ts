@@ -30,6 +30,8 @@ export function createAdminSupabase(options: { channel?: SendableAuditChannel } 
 
   return createClient<Database>(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { ...auditChannelHeaders(options.channel ?? "system"), ...liraCardHeaders() } },
+    global: {
+      headers: { ...auditChannelHeaders(options.channel ?? "system"), ...liraCardHeaders() },
+    },
   });
 }

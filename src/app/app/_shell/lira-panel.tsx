@@ -196,7 +196,11 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
                       </ul>
                     ) : null}
                     {m.cards?.map((card) => (
-                      <LiraCardView key={card.token} card={card} onNavigate={() => setOpen(false)} />
+                      <LiraCardView
+                        key={card.token}
+                        card={card}
+                        onNavigate={() => setOpen(false)}
+                      />
                     ))}
                   </li>
                 ))}

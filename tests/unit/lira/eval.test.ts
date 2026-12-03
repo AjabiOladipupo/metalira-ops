@@ -110,9 +110,10 @@ describe("mixed-sector fixture companies (L2.1)", () => {
       for (const [read, result] of Object.entries(company.reads)) {
         const cap = findCapability(read);
         expect(cap && isLiraTool(cap), `${company.id}: ${read}`).toBe(true);
-        expect(keys(result).filter((k) => PERSONAL_KEY.test(k)), `${company.id}: ${read}`).toEqual(
-          [],
-        );
+        expect(
+          keys(result).filter((k) => PERSONAL_KEY.test(k)),
+          `${company.id}: ${read}`,
+        ).toEqual([]);
       }
     }
   });
@@ -143,7 +144,10 @@ describe("mixed-sector fixture companies (L2.1)", () => {
       if (!rec.company) continue;
       const run = await runRecorded(rec);
       const called = run.toolOutputs.map((t) => t.capability);
-      expect(called.filter((n) => !run.offered.includes(n)), id).toEqual([]);
+      expect(
+        called.filter((n) => !run.offered.includes(n)),
+        id,
+      ).toEqual([]);
     }
   });
 });

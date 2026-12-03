@@ -54,15 +54,15 @@ export interface LiraCard {
 }
 
 /** Card tokens: the card's id and a random secret, `<uuid>.<43 base64url characters>`. */
-export const LIRA_CARD_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/;
+export const LIRA_CARD_TOKEN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/;
 
 export const confirmLiraCardSchema = z.object({
   token: z.string().regex(LIRA_CARD_TOKEN, "That card can't be confirmed."),
 });
 
 export type ConfirmLiraCardResult =
-  | { ok: true; message: string; link: LiraLink | null }
-  | { ok: false; message: string };
+  { ok: true; message: string; link: LiraLink | null } | { ok: false; message: string };
 
 export type AskLiraResult =
   | { ok: true; answer: string; links: LiraLink[]; cards: LiraCard[] }

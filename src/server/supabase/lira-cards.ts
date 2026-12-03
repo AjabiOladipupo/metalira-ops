@@ -83,7 +83,12 @@ export const liraCardStore: CardStore = {
     if (!row || typeof row.capability !== "string" || typeof row.input_sha256 !== "string") {
       return { ok: false, reason: "failed" };
     }
-    return { ok: true, capability: row.capability, input: row.input, inputSha256: row.input_sha256 };
+    return {
+      ok: true,
+      capability: row.capability,
+      input: row.input,
+      inputSha256: row.input_sha256,
+    };
   },
 
   async finish(cardId, outcome) {

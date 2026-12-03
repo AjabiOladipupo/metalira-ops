@@ -31,7 +31,10 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
       setState(
         result?.ok
           ? { kind: "done", message: result.message, link: result.link }
-          : { kind: "refused", message: result?.message ?? "That wasn't saved. Try again in a minute." },
+          : {
+              kind: "refused",
+              message: result?.message ?? "That wasn't saved. Try again in a minute.",
+            },
       );
     });
   }
