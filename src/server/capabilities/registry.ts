@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { lagosToday } from "@/lib/dates";
 import { canReadPay, PEOPLE_IMPORTERS } from "@/lib/pay-access";
+import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
 import { MANAGER_ROLES } from "@/lib/roles";
 import { confirmLiraCardSchema } from "@/lib/lira";
 import { COMPANY_BANK_REQUESTERS, COMPANY_BANK_REVEALERS } from "@/lib/company-bank";
@@ -2386,7 +2387,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "team.board_summary",
     description:
-      "Counts My team today: on site, late, no-show, on leave, hours, leave and days to decide, queries and open shifts.",
+      "Counts My team today and names who is late, a no-show, has leave to decide or open days; hours, queries, open shifts.",
     kind: "read",
     audience: "manager",
     roles: TEAM_READERS,
@@ -4131,7 +4132,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "timesheets.summary",
     description:
-      "Counts a pay period's timesheet days: pending, approved, flagged, no clock-out, no-show, minutes worked and overtime.",
+      "Counts a pay period's timesheet days (pending, flagged, no-show, minutes) and names the workers with the most open days.",
     kind: "read",
     audience: "manager",
     roles: TIMESHEET_READERS,
@@ -4411,7 +4412,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.integrity_checks",
     description:
-      "Names items to check in a run: paid with no approved day, a shared bank account, no line manager; counts never signed in.",
+      "Names items to check in a run: paid with no approved day, a shared bank account, never signed in, no line manager.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,
@@ -4421,6 +4422,10 @@ export const CAPABILITIES: readonly Capability[] = [
     read: ({ supabase, organisationId, viewer }, input) =>
       loadIntegrityChecks(supabase, organisationId, periodInput.parse(input ?? {}).period, {
         seePay: viewer ? canReadPay(viewer.role) : false,
+        // Who never signed in: owner, HR and Finance only, from the session (security L2, #137).
+        readSignInNames: viewer
+          ? (SIGN_IN_NAME_READERS as readonly string[]).includes(viewer.role)
+          : false,
       }),
     agent: true,
   },
@@ -5100,7 +5105,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "leave.summary",
     description:
-      "Counts who is on leave today, requests waiting for line managers and HR, and leave starting in 14 days.",
+      "Counts leave today, waiting and starting in 14 days, and names who is on leave today and whose requests wait for you.",
     kind: "read",
     audience: "manager",
     roles: LEAVE_READERS,

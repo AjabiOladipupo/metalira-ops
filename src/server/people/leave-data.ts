@@ -6,6 +6,7 @@ import { addDays } from "@/lib/dates";
 import type { LeaveCalendar } from "@/lib/leave/days";
 import type { LeaveCounting } from "@/lib/leave/presets";
 import { isLeaveStatus, type LeaveStatus } from "@/lib/leave/requests";
+import { liraPerson, peopleList, SUMMARY_LIST_CAP, type NamedList } from "@/lib/payroll/checks";
 import { toOpenedShifts, type OpenedShift } from "@/lib/leave/roster";
 import type { Database, Json } from "@/types/db";
 
@@ -252,7 +253,11 @@ export async function loadLeaveBoard(
   };
 }
 
-/** Counts only, for the capability registry (no names, no reasons). */
+/**
+ * The counts for the capability registry, and who is behind two of them by name (slice L2.R
+ * follow-up, owner 3 Dec 2026): names and staff IDs cleaned with `liraPerson`, at most
+ * `SUMMARY_LIST_CAP` a list. No reasons, notes, dates or ids.
+ */
 export async function loadLeaveSummary(
   supabase: Client,
   organisationId: string,
@@ -263,14 +268,29 @@ export async function loadLeaveSummary(
   waitingForHr: number;
   startingIn14Days: number;
   waitingForYou: number;
+  people: { onLeaveToday: NamedList; waitingForYou: NamedList };
 }> {
   const board = await loadLeaveBoard(supabase, organisationId, today);
+  const named = (rows: readonly LeaveRequestRow[]) =>
+    peopleList(
+      rows.map((r) => liraPerson({ firstName: r.workerName, lastName: "", staffId: r.staffId })),
+      SUMMARY_LIST_CAP,
+    );
+  const waiting = board.requests.filter((r) => WAITING.includes(r.status));
   return {
     onLeaveToday: board.onLeaveToday,
     waitingForLineManager: board.waitingForLineManager,
     waitingForHr: board.waitingForHr,
     startingIn14Days: board.startingIn14Days,
     waitingForYou: board.yours,
+    people: {
+      onLeaveToday: named(
+        board.requests.filter(
+          (r) => r.status === "approved" && r.startDate <= today && r.endDate >= today,
+        ),
+      ),
+      waitingForYou: named(waiting.filter((r) => r.canDecideStep1 || r.canDecideStep2)),
+    },
   };
 }
 

@@ -43,10 +43,10 @@
       "lira.brief": {
         "today": "2026-12-01",
         "sections": [
-          { "key": "team", "label": "My team today", "needsAttention": true, "counts": { "reportees": 8, "late": 1, "noShow": 1, "onLeaveToday": 1, "leaveToDecide": 1, "timesheetDaysOpen": 4, "overdueQueries": 0, "openShifts": 2 } },
+          { "key": "team", "label": "My team today", "needsAttention": true, "counts": { "reportees": 8, "late": 1, "noShow": 1, "onLeaveToday": 1, "leaveToDecide": 1, "timesheetDaysOpen": 4, "overdueQueries": 0, "openShifts": 2 }, "people": { "late": { "people": [{ "name": "Tunde Bakare", "staffId": "LSH-0141" }], "more": 0 }, "noShow": { "people": [{ "name": "Kemi Adeleke", "staffId": "LSH-0140" }], "more": 0 }, "leaveToDecide": { "people": [{ "name": "Amaka Obi", "staffId": "LSH-0142" }], "more": 0 }, "timesheetDaysOpen": { "people": [{ "name": "Sani Bello", "staffId": "LSH-0143", "days": 3 }, { "name": "Tunde Bakare", "staffId": "LSH-0141", "days": 1 }], "more": 0 } } },
           { "key": "attendance", "label": "Clock-ins today", "needsAttention": true, "counts": { "clockIns": 6, "workers": 6, "late": 1, "outsideSite": 0, "noSelfie": 0 } },
-          { "key": "timesheets", "label": "Timesheets this pay period", "needsAttention": true, "counts": { "pending": 4, "disputed": 0, "flagged": 1, "needsReview": 0 } },
-          { "key": "leave", "label": "Leave", "needsAttention": true, "counts": { "waitingForYou": 1, "onLeaveToday": 1, "startingIn14Days": 0 } }
+          { "key": "timesheets", "label": "Timesheets this pay period", "needsAttention": true, "counts": { "pending": 4, "disputed": 0, "flagged": 1, "needsReview": 0 }, "people": { "openDays": { "people": [{ "name": "Sani Bello", "staffId": "LSH-0143", "pending": 3, "disputed": 0 }, { "name": "Tunde Bakare", "staffId": "LSH-0141", "pending": 1, "disputed": 0 }], "more": 0 } } },
+          { "key": "leave", "label": "Leave", "needsAttention": true, "counts": { "waitingForYou": 1, "onLeaveToday": 1, "startingIn14Days": 0 }, "people": { "onLeaveToday": { "people": [{ "name": "Zainab Musa", "staffId": "LSH-0144" }], "more": 0 }, "waitingForYou": { "people": [{ "name": "Amaka Obi", "staffId": "LSH-0142" }], "more": 0 } } }
         ],
         "needingAttention": 4,
         "links": [
@@ -60,7 +60,7 @@
     "steps": [
       { "toolCalls": [{ "tool": "lira.brief", "input": {} }] },
       {
-        "text": "In your team of 8, 1 is late and 1 hasn't shown up; 1 is on leave. 1 leave request and 4 timesheet days wait for your decision, and 2 shifts at your team's sites are still open."
+        "text": "In your team of 8:\n\n- **Late:** Tunde Bakare\n- **Not shown up:** Kemi Adeleke\n- **On leave:** Zainab Musa\n- **Leave to decide:** Amaka Obi\n- **Timesheet days open (4):** Sani Bello (3) and Tunde Bakare (1)\n\n2 shifts at your team's sites are still open."
       }
     ]
   },
