@@ -20,7 +20,7 @@ import type { SupervisorToolbox, SupervisorToolContext } from "./tools";
 /**
  * A crew supervisor's question to Lira (slice L2.21), run by ./actions.ts through
  * `runMutation()` with the supervisor's own client and role `worker`. The deploy flag
- * LIRA_SUPERVISORS=1 and a model must be set; the database then checks the supervisor, the
+ * LIRA_SUPERVISORS must not be 0 and a model must be set; the database then checks the supervisor, the
  * company's Lira switch and the caps (lira_begin_supervisor_question) before the model is
  * called. Nothing of the question or the answer is stored or logged.
  */

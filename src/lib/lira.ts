@@ -128,7 +128,7 @@ export function isSafeLiraHref(href: string): boolean {
 /**
  * Lira for supervisors in the worker app (slice L2.21, docs/LIRA.md "What L2.21 built"). The
  * Ask Lira row shows only for a worker-supervisor with a crew, with Lira on for the company, the
- * server-only deploy flag LIRA_SUPERVISORS=1 on, and a model connected. `null` means no row.
+ * server-only deploy flag not set to LIRA_SUPERVISORS=0, and a model connected. `null` means no row.
  */
 export function supervisorLiraStatus({
   crewSize,

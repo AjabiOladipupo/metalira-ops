@@ -360,7 +360,7 @@ Status: S.1 (access, migration, reads and the worker-app sheet) on `slice/lira-s
 
 **Owner decisions (3 Dec 2026).**
 1. Lira's crew clock-in counts only "inside" the geofence, with an accuracy of 100 m or better. A site with no geofence is refused (MLCR5, "This site has no geofence. Use Crew clock-in.").
-2. A server-only flag, `LIRA_SUPERVISORS=1`, off in production until the owner says so. The company's Lira switch must be on as well.
+2. On by default (owner, 3 Dec 2026), with the server-only flag `LIRA_SUPERVISORS=0` as a kill switch. The company's Lira switch must be on as well.
 3. Caps: 10 questions an hour and 30 a day per supervisor, inside the company's 300 a day.
 4. Bulk approval (S.2) leaves disputed, needs-review, running, no-location and outside days for the screen.
 5. Merge when ready, with the flag off.
@@ -383,7 +383,7 @@ Status: S.1 (access, migration, reads and the worker-app sheet) on `slice/lira-s
 
 **Tests.** `tests/unit/lira/supervisor-access.test.ts`, the supervisor replays in `tests/unit/lira/eval.test.ts`, `tests/rls/lira-supervisor.test.ts` and `tests/e2e/lira-supervisor.spec.ts` (the test build sets `LIRA_SUPERVISORS=1`).
 
-**Open for the owner.** The owner later asked (3 Dec 2026) for the flag to be on by default, with `LIRA_SUPERVISORS=0` as a kill switch. That change isn't in S.1: the flag is still off unless set to `1`, so turning it on in production is the Vercel variable `LIRA_SUPERVISORS=1` until the owner confirms the change.
+**Default on (owner, 3 Dec 2026).** Supervisor Lira is on by default; set the Vercel variable `LIRA_SUPERVISORS=0` to turn it off. The company's Lira switch (off by default) still decides whether any supervisor sees it.
 
 ### Stage 2 done when
 - A services company with only invoicing on sees no roster, people or payroll tools.

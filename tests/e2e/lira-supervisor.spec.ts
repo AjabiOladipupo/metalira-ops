@@ -5,7 +5,7 @@
  * says Lira needs a connection and links to Clock in crew. A crew member who supervises nobody
  * sees no entry, and nor does a supervisor with no model connected.
  *
- * The flag (LIRA_SUPERVISORS=1) is set for the test build in playwright.config.ts. The caps,
+ * The flag is on by default; LIRA_SUPERVISORS=1 is also set for the test build in playwright.config.ts. The caps,
  * the crew and the card audiences are checked by tests/rls/lira-supervisor.test.ts.
  */
 import { randomUUID } from "node:crypto";
