@@ -52,6 +52,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  insertMembership,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -69,9 +70,12 @@ let workerUser: TestUser;
 let posted: SeededRun;
 
 async function addMember(user: TestUser, role: Role, orgId: string, workerId?: string) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: orgId, user_id: user.id, role, worker_id: workerId ?? null });
+  const { error } = await insertMembership(admin, {
+    organisation_id: orgId,
+    user_id: user.id,
+    role,
+    worker_id: workerId ?? null,
+  });
   expect(error).toBeNull();
 }
 
@@ -227,6 +231,16 @@ describe("two people approve (rule 10)", () => {
     // The tenant owner prepared and recalculated it.
     expect((await check(o.orgId, run.runId, o.id)).error).toBeNull();
     expect((await approve(o.client, o.orgId, run.runId)).error?.code).toBe("MLPRE");
+
+    // A super admin who touched nothing could approve too (CR.2; super-admin.test.ts approves
+    // with one); hr's submit doesn't make them the preparer.
+    const sa = await createTestUser("pappr-ack-sa");
+    // As the table owner: the secret key can't make super admins.
+    await db.query(
+      "insert into public.memberships (organisation_id, user_id, role) values ($1, $2, 'super_admin')",
+      [o.orgId, sa.id],
+    );
+    expect((await check(o.orgId, run.runId, sa.id)).error).toBeNull();
 
     // Finance touched nothing: approved.
     await approveSeeded(o, run, fin);

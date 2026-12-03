@@ -206,7 +206,7 @@ export const confirmAccountantSpec: MutationSpec<typeof confirmAccountantSchema,
       if (error.code === "42501") {
         throw new MutationError(
           "forbidden",
-          "Only an owner can record the accountant's confirmation.",
+          "Only an owner or a super admin can record the accountant's confirmation.",
         );
       }
       fromBillingDbError(error);

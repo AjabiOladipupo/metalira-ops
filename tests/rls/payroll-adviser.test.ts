@@ -45,6 +45,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  insertMembership,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -68,9 +69,11 @@ async function company(label: string): Promise<Company> {
   const owner = await createTenantUser(`pad-${label}-owner`, `Adviser ${label} Org`);
   const add = async (suffix: string, role: Role) => {
     const user = await createTestUser(`pad-${label}-${suffix}`);
-    const { error } = await admin
-      .from("memberships")
-      .insert({ organisation_id: owner.orgId, user_id: user.id, role });
+    const { error } = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: user.id,
+      role,
+    });
     expect(error).toBeNull();
     return user;
   };

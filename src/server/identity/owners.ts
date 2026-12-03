@@ -11,7 +11,7 @@ import {
   type OwnerChangeStatus,
 } from "@/lib/owners";
 import { isRole, MANAGER_ROLES, type Role } from "@/lib/roles";
-import { TEAM_ROLES } from "@/lib/team";
+import { OWNER_DEMOTE_ROLES } from "@/lib/team";
 import type { Database } from "@/types/db";
 
 import { MutationError, type MutationSpec } from "./mutate";
@@ -122,7 +122,7 @@ export const requestOwnerChangeSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("demote"),
     membershipId: z.uuid("Choose a member."),
-    newRole: z.enum(TEAM_ROLES, {
+    newRole: z.enum(OWNER_DEMOTE_ROLES, {
       error: "Choose admin, HR, finance, operations manager or line manager.",
     }),
   }),

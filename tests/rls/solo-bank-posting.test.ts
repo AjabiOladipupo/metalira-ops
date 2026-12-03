@@ -24,11 +24,12 @@ import { MutationError, runMutation } from "@/server/identity/mutate";
 import { seedGoldenUnbilled, type GoldenUnbilled } from "./helpers/unbilled";
 import {
   adminClient,
+  type Client,
   createTenantUser,
   createTestUser,
+  insertMembership,
   loadLocalEnv,
   pgClient,
-  type Client,
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
@@ -148,9 +149,11 @@ beforeAll(async () => {
   db = await pgClient();
   owner = await createTenantUser("fp3-post-owner", "FP3 Posting Org");
   finance = await createTestUser("fp3-post-fin");
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: owner.orgId, user_id: finance.id, role: "finance" });
+  const { error } = await insertMembership(admin, {
+    organisation_id: owner.orgId,
+    user_id: finance.id,
+    role: "finance",
+  });
   expect(error).toBeNull();
   // Account A (••••4410), in force since 1 Jan 2026.
   seed = await seedGoldenUnbilled(owner.orgId, { forPosting: { ownerId: owner.id } });

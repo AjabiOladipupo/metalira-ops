@@ -29,6 +29,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  insertMembership,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -151,9 +152,11 @@ beforeAll(async () => {
     [hr, "hr"],
     [finance, "finance"],
   ] as const) {
-    const { error } = await admin
-      .from("memberships")
-      .insert({ organisation_id: owner.orgId, user_id: user.id, role });
+    const { error } = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: user.id,
+      role,
+    });
     expect(error).toBeNull();
   }
   femi = await addWorker("Femi", "Ade");

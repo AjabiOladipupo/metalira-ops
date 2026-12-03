@@ -26,6 +26,8 @@ import { traceLess, traceNaira } from "@/lib/payroll/trace";
 import { cn } from "@/lib/utils";
 import { loadPayslipTrace, loadRunDetail, type RunDetail } from "@/server/payroll/run-data";
 import { canMakeBankFile } from "@/server/payroll/payouts";
+import { payrollConfirmationPending } from "@/server/payroll/approver-confirmation";
+import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
 import { canDecidePayroll, canPreparePayroll } from "@/server/payroll/runs";
 import { peoplePageContext } from "@/server/people/page-context";
 
@@ -1071,11 +1073,15 @@ async function RunPage({
   if (!d) notFound();
   const step = runStep(first(query.step));
   const reversal = d.run.kind === "reversal";
+  // Finance a super admin gave waits for an owner before deciding or releasing (3 Dec 2026).
+  const confirmationPending =
+    canDecidePayroll(ctx.role) &&
+    (await payrollConfirmationPending(ctx.supabase, ctx.organisationId, ctx.userId));
   const props: StepProps = {
     d,
     // A reversal run is made whole by the database: nobody prepares, adjusts or submits it.
     canPrepare: canPreparePayroll(ctx.role) && !reversal,
-    canDecide: canDecidePayroll(ctx.role),
+    canDecide: canDecidePayroll(ctx.role) && !confirmationPending,
   };
   const index = RUN_STEPS.findIndex((s) => s.id === step);
   const prev = RUN_STEPS[index - 1];
@@ -1153,6 +1159,15 @@ async function RunPage({
         }
       />
       <ReversalBanner d={d} />
+      {confirmationPending ? (
+        <p
+          role="note"
+          data-testid="payroll-confirmation-pending"
+          className="m-0 rounded-lg border border-line bg-surface px-4 py-3 text-sm"
+        >
+          {PAYROLL_CONFIRMATION_NOTE}
+        </p>
+      ) : null}
       <StepNav runId={d.run.id} step={step} />
       {step === "period" ? <PeriodStep {...props} /> : null}
       {step === "timesheets" ? <TimesheetsStep {...props} /> : null}
@@ -1164,7 +1179,13 @@ async function RunPage({
         <GrossToNetStep {...props} explain={first(query.explain)} />
       ) : null}
       {step === "submit" ? <SubmitStep {...props} /> : null}
-      {step === "pay" ? <PayStep d={d} canMake={canMakeBankFile(ctx.role)} /> : null}
+      {step === "pay" ? (
+        <PayStep
+          d={d}
+          canMake={canMakeBankFile(ctx.role)}
+          confirmationPending={confirmationPending}
+        />
+      ) : null}
       <nav
         aria-label="Step navigation"
         className="flex justify-between gap-3 border-t border-line pt-3"

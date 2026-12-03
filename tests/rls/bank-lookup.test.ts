@@ -18,10 +18,11 @@ import type { Database } from "@/types/db";
 import { makeLookup, randomDigest, type MadeLookup } from "./helpers/bank-lookup";
 import {
   adminClient,
+  type Client,
   createTenantUser,
   createTestUser,
+  insertMembership,
   pgClient,
-  type Client,
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
@@ -41,9 +42,12 @@ let ownWorkerId: string;
 const enc = () => `\\x${randomBytes(48).toString("hex")}`;
 
 async function addMember(user: TestUser, role: Role, linkedWorker: string | null = null) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: owner.orgId, user_id: user.id, role, worker_id: linkedWorker });
+  const { error } = await insertMembership(admin, {
+    organisation_id: owner.orgId,
+    user_id: user.id,
+    role,
+    worker_id: linkedWorker,
+  });
   expect(error).toBeNull();
 }
 

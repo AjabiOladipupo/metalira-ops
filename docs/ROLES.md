@@ -54,6 +54,12 @@ Super admins:
 **Two-person rule.** Every same-person check stays. One person holding both prepare and approve
 still needs a different approver.
 
+**Finance a super admin gives (owner, 3 Dec 2026).** When a super admin gives someone the
+finance pack (an invite, a role change or a self-onboarding approval), that person can't approve
+or release payroll until an owner confirms the grant. Once an owner confirms, they can at once,
+with no 7-day wait. Finance an owner gives counts as confirmed at once. Payroll only: the company
+bank account keeps its 7-day new-approver hold. Owners and super admins are not affected.
+
 ## Packs
 
 | Kind (`memberships.role`) | Packs (`memberships.packs`) |
@@ -159,6 +165,198 @@ packs equal their role.
   `tests/rls/role-reads.test.ts`, `tests/unit/access.test.ts`. Unit tests that list a role set
   exactly now include `super_admin` where the codemod added it.
 
-Left for later slices: the People filter's app roles, `canSeePii` (a super admin sees masked
-values until CR.2), notice recipients chosen by kind (`.in("role", ...)`), which read packs from
-CR.3.
+Left for later slices: the People filter's app roles, `canSeePii` (done in CR.2), notice
+recipients chosen by kind (`.in("role", ...)`), which read packs from CR.3.
+
+## What CR.2 built
+
+Super admins exist from here: an owner makes one from Settings > Team.
+
+- Migration `20261204180200_super_admin.sql`.
+  - `private.team_roles()` includes `super_admin`. Team management has three levels,
+    `private.assert_team_level(org, level)`: **team** (owner, super admin or admin: open the team,
+    give ops_manager and line_manager), **sensitive** (owner or super admin: admin, hr, finance and
+    custom roles, `private.sensitive_grant(kind, custom_role_id)`, which replaces
+    `private.owner_only_role`) and **owner** (`private.is_owner`: super admins, and owner invites).
+    `private.grant_level(kind)` names the level a grant needs; `private.assert_team_manager` maps
+    onto it.
+  - `create_membership_invite` and `change_member_role` (and their `_impl`s) were dropped and
+    recreated with `p_custom_role_id uuid default null` and the same grants, so today's calls
+    still resolve. A custom role must be one of the company's roles, not archived
+    (`private.assert_custom_role_grantable`). `membership_invites.custom_role_id` (composite
+    foreign key, check `(role = 'custom') = (custom_role_id is not null)`); the
+    `membership_invites_manager_role` check admits super_admin and custom.
+  - Resend and `team_target` (change, remove) ask the level of the invite's or member's kind, so
+    a super admin can't change, remove or resend for another super admin; nobody changes
+    themselves (MLTM6, as before). Cancelling an owner or super admin invite needs an owner.
+    Accepting re-checks the inviter: an owner anything, a super admin anything but owner and super
+    admin, the admin pack only ops_manager and line_manager.
+  - Admitted for a super admin: the tax adviser's confirmation (`confirm_tax_rule_set`), the
+    accountant's (`confirm_billing_accountant`), manager self-onboarding (create, resend,
+    approve), and the whole audit log (`audit_log_select`; admins keep the non-payroll part).
+    Everything else an owner does a super admin already reached through their packs.
+  - Strictly owner-only, unchanged: owner changes (`private.assert_owner`), the first company
+    bank account during setup, `set_company_lira`, `private.import_single_approver`, and the solo
+    company-bank path. A super admin counts as another approver
+    (`private.company_bank_approver_packs()`), so their presence closes the solo path.
+- App.
+  - `src/lib/team.ts`: `TEAM_ROLES` ends with `super_admin`; `grantableRoles` gives an owner
+    everything, a super admin everything but super admin, an admin ops_manager and line_manager;
+    refusals `owner_only_super_admin` and `super_admin_protected`; `grantRefusal` and
+    `canManageInvite` mirror the database's levels.
+  - Team page: the role picker lists the built-in roles, then Owner and Super admin (owners
+    only); member rows explain why a super admin can't be changed.
+  - `owner-notices.ts`: every owner (only owners) is emailed when someone becomes a super admin,
+    as for admin, hr and finance; key `role-given/<eventId>/<pack>/<recipient>`.
+  - `pii-access.ts`: a super admin sees personal data unmasked, as an owner does.
+- CLAUDE.md rule 10 names the super admin as a possible second approver; the solo path stays
+  owner-only.
+- Tests: `tests/rls/super-admin.test.ts`, super admin cases in `owner-only-roles`,
+  `company-bank` and `payroll-approval`, `tests/e2e/super-admin.spec.ts`, and unit tests for the
+  team rules and the notice.
+
+Review fixes (3 Dec 2026):
+
+- **Owners hear about every sensitive grant, whatever path made it.** A trigger on memberships
+  (`memberships_role_grant_notice`, ENABLE ALWAYS) writes `public.role_grant_notices` in the same
+  transaction when someone becomes a super admin or gains admin, hr or finance (by kind, or by a
+  custom role's packs from CR.3). A trigger rather than lines in each function, so a direct RPC,
+  `accept_membership_invite`, `change_member_role`, `approve_self_onboarding` and later paths all
+  write it. Owners can read the rows; nobody signed in writes them. The server sends each row
+  once (`sendRoleGrantNotices`, idempotency key `role-given/<row id>/<pack>/<owner>`), from the
+  team and onboarding actions and the daily bank-detail-changes cron, and marks it sent; a
+  failed send is retried for 7 days.
+- An owner change can't make someone a super admin: the demote choices are the built-in roles
+  (`OWNER_DEMOTE_ROLES`); the database's list is unchanged.
+- `approve_self_onboarding`: a super admin can't approve a manager they invited themselves
+  (MLSOA); an owner or another super admin does. An owner who invited still approves alone, as
+  before, so a company with one owner can onboard its managers.
+- CLAUDE.md rule 10 counts super admins in the new-approver hold and the 30-day closure.
+- Tests: the 7-day hold when an admin is made a super admin and approves at once; the solo path
+  closing when a super admin is removed; a super admin refused releasing a payout for a run they
+  prepared; the grant notices written by a direct RPC.
+
+Finance a super admin gives waits for an owner (owner decision, 3 Dec 2026; resolves money
+review L1, no longer a trade-off):
+
+- `memberships.payroll_approver_confirmed_at` and `_by`. A BEFORE trigger
+  (`memberships_payroll_confirm`, ENABLE ALWAYS, after `memberships_packs`) sets them when
+  finance is gained from a strict owner (the signed-in user for a change; for a new membership
+  its `created_by`, the inviter re-checked at accept or the self-onboarding approver), leaves them
+  null when anyone else gave it, clears them when finance is lost, and keeps them while finance
+  is kept. The secret key never confirms (second review, M1): it is found from the request's JWT
+  role claim, which a security definer call such as `custom_roles_propagate_packs` keeps, and a
+  membership's `created_by` is ignored when the secret key writes it. With no request at all (no
+  JWT role, nobody signed in, and the session user owns `public.memberships`: migrations and
+  test setup) it counts as confirmed. Any other write with no signed-in actor is unconfirmed. The
+  signed-in actor is `private.session_uid()`, as for `private.is_owner`. The secret key can't set
+  the columns. Members holding finance before CR.2 were given it by an owner and are backfilled
+  as confirmed.
+- `private.require_payroll_approver` (approve, return, reverse, approve a reversal) refuses an
+  unconfirmed finance member with MLCR6: "An owner needs to confirm your Finance access before you
+  can approve, return, reverse or release payroll, or confirm a bank file went to the bank." The
+  approved, released, returned and reversed rows of `payroll_run_decisions` and a
+  supplementary file's confirmation are checked by triggers too, because release and the
+  supplementary file go through `require_payout_maker`, which also lets Finance make and download
+  bank files (still allowed while unconfirmed).
+- `public.confirm_payroll_approver(org, membership)`: strict owners only (42501 otherwise, super
+  admins included); MLCR7 when nothing is waiting; repeat calls return the first confirmation.
+  Audited by the memberships audit trigger. Settings > Team shows owners a "Confirm Finance
+  access" button on the member's row; the capability `team.confirm_payroll_approver` is
+  `agent: false`.
+- The owners' grant email (the `role_grant_notices` outbox, new column
+  `needs_payroll_confirmation`) says an owner must confirm before payroll. Notices now name the
+  inviter, not the person accepting, as who gave the role.
+- Tests (`tests/rls/super-admin.test.ts`): a super admin's grant refused approval and release;
+  an owner confirms and approval and release work; an owner's grant works at once; a super admin,
+  the member themselves and the secret key can't confirm; giving finance again resets it.
+
+Second review fixes (3 Dec 2026):
+
+- M1: secret-key and actorless writes are unconfirmed, as above. Test setup that makes owners,
+  super admins or Finance members now inserts as the table owner
+  (`insertMembership` in `tests/rls/helpers/supabase.ts`, `insertMembershipAsOwner` in e2e), so
+  no test was weakened.
+- `role_grant_notices`: no cascade delete on `organisation_id` (the guard is always on, as for
+  the other append-only tables). New `sent_to uuid[]`: the server records each owner once emailed
+  (`mark_role_grant_notice_recipient`, secret key only), skips them on a retry, and marks the row
+  sent only when every owner was sent. An Auth lookup error or a company read error counts as a
+  failed send; only an owner with no confirmed email is skipped.
+- Payroll screens: an unconfirmed Finance member sees a note ("Ask an owner to confirm it in
+  Settings, Team") in place of the approve, return, reverse, release and supplementary-file
+  confirm buttons (`payrollConfirmationPending`).
+- Invites and resends of Finance say whether it counts as confirmed on acceptance (an owner sent
+  it) or waits for an owner (`financeInviteNote`). A resend makes the resender the inviter.
+- Tests added: secret-key insert, with a faked `created_by`, and hr to finance; a custom role
+  gaining finance through `custom_roles.packs` (secret key, super admin, owner); MLCR6 on return,
+  reverse, approving a reversal and confirming a supplementary file; a super admin giving a custom
+  role with finance; a confirmed member moved to a custom role stays confirmed; resent invites;
+  self-onboarded Finance approved by an owner or a super admin; an owner demoting a super admin to
+  Finance; confirming leaves `approver_since` alone. The backfill is checked against production
+  by the coordinator, not in the rls suite (the migration has already run there).
+
+Bank approvals wait for the owner's confirmation too (owner decision, 3 Dec 2026, second):
+
+- HR or Finance a super admin gave can't approve a worker's bank-detail change or a company
+  bank-account change until an owner confirms it on Settings > Team. Roles an owner gave work at
+  once. Rejecting stays open to them.
+- One confirmation per member: `memberships_payroll_confirm` asks who gave it again whenever the
+  member gains hr or finance, and clears it when they hold neither. Taking one of them away (the
+  other kept) or changing another pack keeps it (re-review L-1). The columns keep their
+  `payroll_approver_confirmed_` names; members holding hr or finance before CR.2 are backfilled
+  as confirmed. `confirm_payroll_approver` accepts hr or finance (MLCR7 otherwise). It leaves
+  `approver_since` and the 7-day hold alone.
+- `private.bank_approver_confirmed(org, user)`: an owner, a super admin, or hr or finance with
+  the confirmation. AFTER INSERT OR UPDATE triggers on `bank_detail_changes` and
+  `organisation_bank_accounts` (ENABLE ALWAYS) refuse a move into approved whose `approved_by`
+  isn't confirmed, with MLCR8: "An owner needs to confirm your access before you can approve bank
+  changes." So the RLS update policy, `decide_org_bank_account` and any later path are covered.
+  The app maps MLCR8 to the same words plus "Ask an owner to confirm it in Settings, Team."
+- An unconfirmed member still counts as a second person: the approver count and the solo-path
+  "other approver" check are unchanged, so an owner confirms them (or another approver approves).
+- App: the Team page's button reads "Confirm access" and shows for HR as well; invite notes and
+  the owners' email name HR as well as Finance.
+- A role given as the table owner counts as confirmed: migrations, and the Supabase SQL editor or
+  `execute_sql`, which run as postgres with no request. Only someone with database access can do
+  that; the secret key and the Data API never can.
+- Re-review fixes (3 Dec 2026): the grant-notice trigger detects the secret key the same way and
+  names no giver for it (its `created_by` is ignored), so the owners' email never names a faked
+  giver (L-2); a send skipped for want of an email key counts as failed, so the sweep retries
+  within its 7 days, while an owner with no confirmed address is still skipped (L-3);
+  `confirm_payroll_approver` refuses in the database whenever an `x-metalira-lira-card` header is
+  present or unreadable, as `private.import_single_approver` does (L-4).
+- Test setup seeds HR as the table owner too (`insertMembership`, e2e `addMembership`), and the
+  bank tests use it. Tests: `bank-changes` (HR and Finance a super admin gave refused, then
+  approve once confirmed; an owner's HR at once; the secret key and a super admin can't
+  confirm), `company-bank` (the same for Finance; an owner's Finance at once), `super-admin`
+  (custom-role moves that add hr ask again).
+
+Left for CR.3 to CR.5:
+
+- The session reads `packs` and the custom role (`accessFromRole(kind, custom)`), so custom
+  members get their packs in the app; until then a `custom` kind has no packs in the app.
+- Creating, editing and archiving custom roles (owners and super admins), the 20-role cap, the
+  owners' emails on sensitive packs gained through a role edit, and refusing an edit that leaves
+  a payroll run in review with no approver other than the preparer.
+- Resend, cancel and accept carry the invite's `custom_role_id` already; the app passes
+  `p_custom_role_id` from CR.3.
+- Notice recipients still chosen by kind (`.in("role", ...)`), the People filter's app roles.
+- Areas (CR.4, including "finance with the payroll area hidden can't approve payroll") and Lira
+  per role (CR.5).
+- **Owner decision (3 Dec 2026)** (built in CR.1): the secret key can't add, make, change or
+  remove a super admin; only an owner makes one, through the app.
+- Carried forward from the reviews (3 Dec 2026), for CR.3:
+  - **Must fix in CR.3 (re-review L-A, a latent medium):** an owner's pending invite to a custom
+    role picks up finance that a super admin adds to the role later, and the member arrives
+    already confirmed. Store the role's packs on the invite when it is sent, and at acceptance
+    leave the member unconfirmed if the role's packs gained hr or finance since.
+  - approver and notice emails chosen by packs (`.overlaps("packs", ...)`), not kind;
+  - owners' emails for custom-role grants come from packs gained (the trigger already records
+    them; the edit path must not bypass it).
+- **Owner decisions for CR.3 (3 Dec 2026), to build in CR.3:**
+  1. Archiving a custom role is refused while anyone holds it. An owner or super admin moves
+     those members to another role first.
+  2. Only owners may add the HR, Finance or Admin packs to a custom role. A super admin can
+     create and edit custom roles without those packs.
+  3. The Admin pack in a custom role makes its holders team managers (invite and manage staff),
+     as the built-in Admin role does. Adding it is owner-only (follows from 2).

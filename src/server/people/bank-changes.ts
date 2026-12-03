@@ -2,6 +2,7 @@ import "server-only";
 
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
+import { BANK_APPROVAL_CONFIRMATION_MESSAGE } from "@/lib/pay-access";
 import type { ManagerRole } from "@/lib/roles";
 import { PiiDecryptError, decryptPii, last4, sealPii, type PiiContext } from "@/server/crypto/pii";
 import {
@@ -94,6 +95,8 @@ function fromDbError(error: PostgrestError, field = "bankAccountNumber"): never 
   switch (error.code) {
     case "42501":
       throw new MutationError("forbidden", error.message || "Your role can't make this change.");
+    case "MLCR8":
+      throw new MutationError("forbidden", BANK_APPROVAL_CONFIRMATION_MESSAGE);
     case "P0002":
     case "MLBK1":
     case "MLBK2":

@@ -17,6 +17,7 @@ import {
   type SupplementRow,
 } from "@/lib/payroll/supplement";
 import type { CapabilityPreview } from "@/server/capabilities/types";
+import { PAYROLL_CONFIRMATION_MESSAGE } from "@/lib/pay-access";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database, Json } from "@/types/db";
@@ -101,6 +102,8 @@ export const SUPPLEMENT_TWO_PERSON_MESSAGE =
 export function fromSupplementDbError(error: Pick<PostgrestError, "code" | "message">): never {
   if (error.code === "MLAR8") throw new MutationError("invalid", SUPPLEMENT_MAKER_MESSAGE);
   if (error.code === "MLAR9") throw new MutationError("invalid", SUPPLEMENT_TWO_PERSON_MESSAGE);
+  // CR.2 (owner, 3 Dec 2026): Finance a super admin gave waits for an owner's confirmation.
+  if (error.code === "MLCR6") throw new MutationError("forbidden", PAYROLL_CONFIRMATION_MESSAGE);
   if (error.code === "42501") {
     throw new MutationError(
       "forbidden",

@@ -186,6 +186,208 @@ describe("notifyOwnerChange", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("tells every owner, and only owners, when someone becomes a super admin (CR.2)", async () => {
+    const { notifyOwnerGrantedRole } = await import("@/server/identity/owner-notices");
+    const send = vi.fn(async () => ({ status: "sent" as const }));
+    const deps = { admin: fakeAdmin({}) as never, send: send as never };
+    expect(await notifyOwnerGrantedRole(ORG, "u-gone", "super_admin", "u-a", "ev-9", deps)).toBe(2);
+    const calls = send.mock.calls as unknown as [Record<string, unknown>][];
+    expect(calls.map((c) => c[0].to)).toEqual(["ada@example.ng", "bola@example.ng"]);
+    expect(calls[0]![0]).toMatchObject({
+      event: "role_given",
+      summary: "Gbenga Ade is now Super admin",
+      idempotencyKey: "role-given/ev-9/super_admin/u-a",
+    });
+  });
+
+  it("asks the owners to confirm HR or Finance a super admin gave, before approvals (3 Dec 2026)", async () => {
+    const { text } = await renderEmail(
+      <OwnerChangeEmail
+        organisationName="Coastline"
+        event="role_given"
+        summary="Gbenga Ade is now Finance"
+        actorName="Ada Okafor"
+        singleOwner={false}
+        needsPayrollConfirmation
+        appUrl={APP_URL}
+      />,
+    );
+    expect(text).toContain(
+      "they can't approve payroll or bank changes until an owner confirms it in Settings, Team.",
+    );
+    const { text: plain } = await renderEmail(
+      <OwnerChangeEmail
+        organisationName="Coastline"
+        event="role_given"
+        summary="Gbenga Ade is now Finance"
+        actorName="Ada Okafor"
+        singleOwner={false}
+        appUrl={APP_URL}
+      />,
+    );
+    expect(plain).not.toContain("confirms it");
+
+    const { sendRoleGrantNotices } = await import("@/server/identity/owner-notices");
+    const admin = {
+      ...fakeAdmin({}),
+      rpc: async (fn: string) =>
+        fn === "role_grant_notices_due"
+          ? {
+              data: [
+                {
+                  id: "n-5",
+                  organisation_id: ORG,
+                  member_user_id: "u-gone",
+                  pack: "finance",
+                  actor_id: "u-a",
+                  needs_payroll_confirmation: true,
+                },
+              ],
+              error: null,
+            }
+          : { data: null, error: null },
+    };
+    const send = vi.fn(async () => ({ status: "sent" as const }));
+    await sendRoleGrantNotices(ORG, { admin: admin as never, send: send as never });
+    const calls = send.mock.calls as unknown as [Record<string, unknown>][];
+    expect(calls[0]![0]).toMatchObject({
+      idempotencyKey: "role-given/n-5/finance/u-a",
+      needsPayrollConfirmation: true,
+    });
+  });
+
+  it("sends each recorded grant once, keyed by its row, and marks it sent only when every email went", async () => {
+    const { sendRoleGrantNotices } = await import("@/server/identity/owner-notices");
+    const marked: string[] = [];
+    const recipients: string[] = [];
+    const admin = {
+      ...fakeAdmin({}),
+      rpc: async (fn: string, args: Record<string, string>) => {
+        if (fn === "role_grant_notices_due") {
+          return {
+            data: [
+              {
+                id: "n-1",
+                organisation_id: ORG,
+                member_user_id: "u-gone",
+                pack: "super_admin",
+                actor_id: "u-a",
+              },
+              {
+                id: "n-2",
+                organisation_id: ORG,
+                member_user_id: "u-gone",
+                pack: "hr",
+                actor_id: null,
+              },
+            ],
+            error: null,
+          };
+        }
+        if (fn === "mark_role_grant_notice_recipient") {
+          recipients.push(`${args.p_id}/${args.p_recipient}`);
+        } else {
+          marked.push(args.p_id!);
+        }
+        return { data: null, error: null };
+      },
+    };
+    const send = vi.fn(async (input: { idempotencyKey: string }) => {
+      if (input.idempotencyKey.startsWith("role-given/n-2/")) throw new Error("Resend down");
+      return { status: "sent" as const };
+    });
+    const sent = await sendRoleGrantNotices(ORG, { admin: admin as never, send: send as never });
+    expect(sent).toBe(2);
+    const keys = (send.mock.calls as unknown as [{ idempotencyKey: string }][]).map(
+      (c) => c[0].idempotencyKey,
+    );
+    expect(keys).toContain("role-given/n-1/super_admin/u-a");
+    expect(keys).toContain("role-given/n-2/hr/u-a");
+    // n-2 failed: kept for the next sweep.
+    expect(marked).toEqual(["n-1"]);
+    // Each owner emailed is recorded on the row, so a retry skips them (review L2).
+    expect(recipients).toEqual(["n-1/u-a", "n-1/u-b"]);
+  });
+
+  it("keeps a row for the next sweep when no email key is set (re-review L-3)", async () => {
+    const { sendRoleGrantNotices } = await import("@/server/identity/owner-notices");
+    const marked: string[] = [];
+    const admin = {
+      ...fakeAdmin({}),
+      rpc: async (fn: string, args: Record<string, string>) => {
+        if (fn === "role_grant_notices_due") {
+          return {
+            data: [
+              {
+                id: "n-9",
+                organisation_id: ORG,
+                member_user_id: "u-gone",
+                pack: "finance",
+                actor_id: "u-a",
+                needs_payroll_confirmation: false,
+                sent_to: [],
+              },
+            ],
+            error: null,
+          };
+        }
+        if (fn === "mark_role_grant_notice_sent") marked.push(args.p_id!);
+        return { data: null, error: null };
+      },
+    };
+    const send = vi.fn(async () => ({ status: "skipped" as const, reason: "no_api_key" as const }));
+    const sent = await sendRoleGrantNotices(ORG, { admin: admin as never, send: send as never });
+    expect(sent).toBe(0);
+    expect(send).toHaveBeenCalled();
+    expect(marked).toEqual([]);
+  });
+
+  it("skips owners already emailed for a row, and keeps a row whose address or company read failed (review L1, L2)", async () => {
+    const { sendRoleGrantNotices } = await import("@/server/identity/owner-notices");
+    const marked: string[] = [];
+    const base = fakeAdmin({});
+    const due = (rows: Record<string, unknown>[]) => ({
+      ...base,
+      rpc: async (fn: string, args: Record<string, string>) => {
+        if (fn === "role_grant_notices_due") return { data: rows, error: null };
+        if (fn === "mark_role_grant_notice_sent") marked.push(args.p_id!);
+        return { data: null, error: null };
+      },
+    });
+    const row = {
+      organisation_id: ORG,
+      member_user_id: "u-gone",
+      pack: "hr",
+      actor_id: "u-a",
+      needs_payroll_confirmation: false,
+    };
+    // u-a already got n-7: only u-b is emailed, then the row is done.
+    const send = vi.fn(async () => ({ status: "sent" as const }));
+    await sendRoleGrantNotices(ORG, {
+      admin: due([{ ...row, id: "n-7", sent_to: ["u-a"] }]) as never,
+      send: send as never,
+    });
+    const keys = (send.mock.calls as unknown as [{ idempotencyKey: string }][]).map(
+      (c) => c[0].idempotencyKey,
+    );
+    expect(keys).toEqual(["role-given/n-7/hr/u-b"]);
+    expect(marked).toEqual(["n-7"]);
+
+    // The address read fails: a failed send, so the row stays for the next sweep.
+    marked.length = 0;
+    const broken = due([{ ...row, id: "n-8", sent_to: [] }]);
+    const failing = {
+      ...broken,
+      auth: {
+        admin: {
+          getUserById: async () => ({ data: { user: null }, error: { name: "AuthApiError" } }),
+        },
+      },
+    };
+    await sendRoleGrantNotices(ORG, { admin: failing as never, send: send as never });
+    expect(marked).toEqual([]);
+  });
+
   it("keys each notice by change, event and recipient", async () => {
     const { sendOwnerChangeEmail } = await import("@/server/email/team");
     await sendOwnerChangeEmail({

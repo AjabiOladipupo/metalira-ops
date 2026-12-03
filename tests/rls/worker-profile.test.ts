@@ -16,10 +16,11 @@ import type { Database } from "@/types/db";
 import {
   adminClient,
   anonClient,
+  type Client,
   createTenantUser,
   createTestUser,
+  insertMembership,
   pgClient,
-  type Client,
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
@@ -37,9 +38,11 @@ const staff = {} as Record<"hr" | "finance" | "ops" | "lineManager", TestUser>;
 let counter = 0;
 
 async function addMember(user: TestUser, role: Role) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: owner.orgId, user_id: user.id, role });
+  const { error } = await insertMembership(admin, {
+    organisation_id: owner.orgId,
+    user_id: user.id,
+    role,
+  });
   expect(error).toBeNull();
 }
 

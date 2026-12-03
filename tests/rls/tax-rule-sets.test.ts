@@ -31,6 +31,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  insertMembership,
 } from "./helpers/supabase";
 
 const PERMISSION_DENIED = "42501";
@@ -56,9 +57,11 @@ async function join(
   user: TestUser,
   role: "hr" | "finance" | "admin" | "ops_manager" | "line_manager" | "worker",
 ) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: owner.orgId, user_id: user.id, role });
+  const { error } = await insertMembership(admin, {
+    organisation_id: owner.orgId,
+    user_id: user.id,
+    role,
+  });
   expect(error).toBeNull();
 }
 
@@ -504,9 +507,11 @@ describe("an untrusted session", () => {
     const userId = created.data.user!.id;
     const client = anonClient();
     expect((await client.auth.signInWithPassword({ email, password })).error).toBeNull();
-    const { error: joinError } = await admin
-      .from("memberships")
-      .insert({ organisation_id: owner.orgId, user_id: userId, role: "hr" });
+    const { error: joinError } = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: userId,
+      role: "hr",
+    });
     expect(joinError).toBeNull();
     const [v1] = await versions();
 

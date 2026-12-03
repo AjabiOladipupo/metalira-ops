@@ -19,11 +19,12 @@ import type { Database, Json } from "@/types/db";
 
 import {
   adminClient,
+  type Client,
   createTenantUser,
   createTestUser,
+  insertMembership,
   loadLocalEnv,
   pgClient,
-  type Client,
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
@@ -40,9 +41,11 @@ let counter = 0;
 const hex = () => `\\x${randomBytes(40).toString("hex")}`;
 
 async function addMember(user: TestUser, role: Role, orgId = owner.orgId) {
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: orgId, user_id: user.id, role });
+  const { error } = await insertMembership(admin, {
+    organisation_id: orgId,
+    user_id: user.id,
+    role,
+  });
   expect(error).toBeNull();
 }
 

@@ -7,7 +7,7 @@ import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { describeOwnerChange, type OwnerChangeKind } from "@/lib/owners";
 import { ROLE_LABELS, type Role } from "@/lib/roles";
-import { TEAM_ROLES } from "@/lib/team";
+import { OWNER_DEMOTE_ROLES } from "@/lib/team";
 import { lagosDate } from "@/lib/worker-invites";
 import { decideOwnerChangeAction, requestOwnerChangeAction } from "@/server/identity/team-actions";
 import type { TeamActionState } from "@/server/identity/team-state";
@@ -18,7 +18,7 @@ import type { TeamActionState } from "@/server/identity/team-state";
  * rule; these only show what the viewer may try.
  */
 
-const ROLE_CHOICES = TEAM_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }));
+const ROLE_CHOICES = OWNER_DEMOTE_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }));
 
 function Outcome({ state }: { state: TeamActionState }) {
   if (!state) return null;

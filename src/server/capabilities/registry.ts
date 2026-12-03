@@ -184,6 +184,7 @@ import {
 import {
   cancelSpec,
   changeRoleSpec,
+  confirmPayrollApproverSpec,
   inviteSpec,
   removeSpec,
   resendSpec,
@@ -1123,6 +1124,18 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("identity/team-actions", "removeMemberAction"),
     agent: false,
     agentNote: "Changes access to the company: kept to people.",
+  },
+  {
+    name: "team.confirm_payroll_approver",
+    description:
+      "Confirms Finance access a super admin gave, so that person can approve and release payroll.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(confirmPayrollApproverSpec),
+    changes: "one",
+    action: at("identity/team-actions", "confirmPayrollApproverAction"),
+    agent: false,
+    agentNote: "An owner's own check on payroll access: kept to people, never Lira.",
   },
   {
     name: "team.accept_invite",

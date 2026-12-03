@@ -2,7 +2,8 @@
  * Owner decision, 19 Nov 2026 (with slice 2.3): only owners give, change or take away the admin,
  * finance and HR roles, because those roles approve bank account and bank-detail changes. Admins
  * still invite and change operations managers and line managers. An invite an admin created for
- * one of those roles before the rule can't be accepted.
+ * one of those roles before the rule can't be accepted. From CR.2 a super admin gives them too
+ * (tests/rls/super-admin.test.ts covers the super admin in full).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -153,6 +154,23 @@ describe("admins can't give admin, finance or HR", () => {
     });
     expect(byOwner.error).toBeNull();
     expect(await roleOf(fin.id)).toBe("hr");
+  });
+});
+
+describe("a super admin (CR.2)", () => {
+  it("gives admin, finance and HR as an owner does; an admin still can't", async () => {
+    const superAdmin = await createTestUser("oor-super");
+    await joinAs(superAdmin, "super_admin");
+    for (const role of ["admin", "finance", "hr"] as const) {
+      const invitee = await createTestUser(`oor-sa-${role}`);
+      expect((await invite(orgAdmin, invitee.email, role)).error?.code).toBe(PERMISSION_DENIED);
+      const { data: token, error } = await invite(superAdmin, invitee.email, role);
+      expect(error).toBeNull();
+      expect(
+        (await invitee.client.rpc("accept_membership_invite", { p_token: token! })).error,
+      ).toBeNull();
+      expect(await roleOf(invitee.id)).toBe(role);
+    }
   });
 });
 

@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { isOwner as isOwnerKind } from "@/lib/access";
 import { needsSecondOwner, ownerChangeChoices } from "@/lib/owners";
 import { ROLE_LABELS } from "@/lib/roles";
-import { inviteState, isTeamRole, roleOptions } from "@/lib/team";
+import { canManageInvite, inviteState, isTeamRole, roleOptions } from "@/lib/team";
 import { requireAppAccess } from "@/server/identity/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadPendingOwnerChanges } from "@/server/identity/owners";
@@ -19,7 +19,7 @@ import {
   StepDownForm,
   type OwnerChangeView,
 } from "./owner-forms";
-import { InviteForm, InviteRow, MemberRow } from "./team-forms";
+import { ConfirmPayrollForm, InviteForm, InviteRow, MemberRow } from "./team-forms";
 
 export const metadata: Metadata = { title: "Team" };
 
@@ -35,10 +35,12 @@ async function TeamSettings() {
     loadPendingOwnerChanges(supabase, organisationId),
   ]);
   const isOwner = isOwnerKind(role);
-  // Owners may also invite someone as an owner (slice 1.13).
+  // The built-in roles, then (owners only) Owner (slice 1.13) and Super admin (CR.2).
+  const grantable = roleOptions(role);
   const options = [
-    ...roleOptions(role),
+    ...grantable.filter((o) => o.value !== "super_admin"),
     ...(isOwner ? [{ value: "owner" as const, label: ROLE_LABELS.owner }] : []),
+    ...grantable.filter((o) => o.value === "super_admin"),
   ];
   const actor = { userId: session.user.id, role };
   const now = new Date();
@@ -87,6 +89,15 @@ async function TeamSettings() {
                 />
               );
             }
+            // Finance a super admin gave waits for an owner before payroll (3 Dec 2026).
+            if (isOwner && m.payrollConfirmationNeeded) {
+              ownerActions = (
+                <>
+                  <ConfirmPayrollForm member={m} />
+                  {ownerActions}
+                </>
+              );
+            }
             return (
               <MemberRow
                 key={m.membershipId}
@@ -120,8 +131,7 @@ async function TeamSettings() {
                     now,
                   ) === "expired"
                 }
-                // eslint-disable-next-line no-restricted-syntax -- the invite's role (CR.2)
-                canManage={isOwner || (i.role !== "admin" && i.role !== "owner")}
+                canManage={canManageInvite(role, i.role)}
               />
             ))}
           </ul>

@@ -95,10 +95,10 @@ describe("1.12 team rules now say 'an owner'", () => {
     expect(inviteRefusal("owner", "admin")).toBeNull();
     expect(memberRefusal(ownerA, ownerB)).toBe("owner_protected");
     expect(TEAM_REFUSAL_MESSAGES.owner_only).toBe(
-      "Only an owner can give, change or remove the admin, finance or HR role.",
+      "Only an owner or a super admin can give, change or remove the admin, finance or HR role.",
     );
     expect(TEAM_REFUSAL_MESSAGES.not_allowed).toBe(
-      "Only an owner or an admin can manage the team.",
+      "Only an owner, a super admin or an admin can manage the team.",
     );
   });
 });
@@ -208,5 +208,21 @@ describe("the proxy sends a manager without a trusted password to choose one", (
   it("lets an email link come back to /set-password, and nowhere outside the app", () => {
     expect(safeNextPath("/set-password?next=%2Fapp")).toBe("/set-password?next=%2Fapp");
     expect(safeNextPath("//evil.example/set-password")).toBe("/app");
+  });
+});
+
+describe("an owner change never makes a super admin (CR.2 review L2)", () => {
+  it("offers and accepts only the built-in roles for a demotion", async () => {
+    const { OWNER_DEMOTE_ROLES } = await import("@/lib/team");
+    const { requestOwnerChangeSchema } = await import("@/server/identity/owners");
+    expect(OWNER_DEMOTE_ROLES).not.toContain("super_admin");
+    const demote = (newRole: string) =>
+      requestOwnerChangeSchema.safeParse({
+        kind: "demote",
+        membershipId: "6f1c2a52-6a1d-4d55-9a57-3f8b1f0d7c11",
+        newRole,
+      }).success;
+    expect(demote("finance")).toBe(true);
+    expect(demote("super_admin")).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ import { ONBOARDING_ROLE_LABELS, onboardingPath } from "@/lib/self-onboarding";
 import { sendSelfOnboardingApprovedEmail } from "@/server/email/self-onboarding";
 import { getCompany } from "@/server/identity/company-data";
 import { MutationError, mutate } from "@/server/identity/mutate";
-import { notifyOwnerGrantedRole } from "@/server/identity/owner-notices";
+import { sendRoleGrantNotices } from "@/server/identity/owner-notices";
 import { appOrigin } from "@/server/identity/origin";
 import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
@@ -175,16 +175,13 @@ async function inviteApprovedWorker(workerId: string, organisationId: string): P
 }
 
 /** Tells an approved manager they can sign in, and every owner when HR or finance was granted. */
-function managerNoticesAfter(
-  approved: ApprovedOnboarding,
-  organisationId: string,
-  actorId: string,
-) {
+function managerNoticesAfter(approved: ApprovedOnboarding, organisationId: string) {
   const { userId, inviteId, role, email } = approved;
   if (!userId) return;
   after(async () => {
     try {
-      await notifyOwnerGrantedRole(organisationId, userId, role, actorId, inviteId);
+      // The grant was recorded by the database with the membership (CR.2 review M1).
+      await sendRoleGrantNotices(organisationId);
       const company = await getCompany(organisationId);
       if (!company) return;
       // Security review L6: under the shared daily caps, once per invite.
@@ -222,7 +219,7 @@ export async function approveOnboardingAction(
   const role = ONBOARDING_ROLE_LABELS[approved.role];
   const parts = [`Approved as ${role}.`];
   if (approved.membershipId && session && organisationId) {
-    managerNoticesAfter(approved, organisationId, session.user.id);
+    managerNoticesAfter(approved, organisationId);
     parts.push("They can now sign in to the manager app.");
   }
   if (approved.workerId && organisationId && !approved.membershipId) {

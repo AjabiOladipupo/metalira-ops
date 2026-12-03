@@ -8,7 +8,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { expect } from "vitest";
 
 import { addPayrollWorker, OCT_START, resultsFor, saveResults, SHA } from "./payroll";
-import { createTestUser, type Client, type TenantUser, type TestUser } from "./supabase";
+import {
+  createTestUser,
+  type Client,
+  type TenantUser,
+  type TestUser,
+  insertMembership,
+} from "./supabase";
 
 export const EVIDENCE_BUCKET = "payroll-evidence";
 export const FILES_BUCKET = "payroll-files";
@@ -24,9 +30,11 @@ export async function addFinance(
   label = "stat-fin",
 ): Promise<TestUser> {
   const finance = await createTestUser(label, "Adaeze Okafor");
-  const { error } = await admin
-    .from("memberships")
-    .insert({ organisation_id: orgId, user_id: finance.id, role: "finance" });
+  const { error } = await insertMembership(admin, {
+    organisation_id: orgId,
+    user_id: finance.id,
+    role: "finance",
+  });
   expect(error).toBeNull();
   return finance;
 }

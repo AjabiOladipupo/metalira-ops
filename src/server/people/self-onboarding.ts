@@ -239,6 +239,10 @@ const DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; message: stri
     code: "invalid",
     message: "Your company has sent 50 onboarding invites in 24 hours. Try again tomorrow.",
   },
+  MLSOA: {
+    code: "forbidden",
+    message: "You invited this manager, so an owner or another super admin approves them.",
+  },
   MLFZ2: { code: "forbidden", message: "Only the owner or HR can set the declared rent." },
   "42501": { code: "forbidden", message: "Only the owner or HR can onboard people." },
   P0002: { code: "invalid", message: "That wasn't found. Refresh and try again." },

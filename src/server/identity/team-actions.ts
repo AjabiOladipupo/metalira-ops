@@ -9,7 +9,7 @@ import { z } from "zod";
 import { APP_HOME_PATH, CHECK_EMAIL_PATH, NEXT_PATH_KEY, SIGN_IN_PATH } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { ROLE_LABELS } from "@/lib/roles";
-import { isInviteToken, teamInvitePath } from "@/lib/team";
+import { financeInviteNote, isInviteToken, teamInvitePath } from "@/lib/team";
 import { sendApproverLeftNotices } from "@/server/billing/company-bank-notices";
 import {
   sendTeamInviteEmail,
@@ -25,7 +25,7 @@ import { emailLinkAllowed } from "./email-link-limit";
 import { chooseOwnPassword, invitePasswordStepFor } from "./invite-password";
 import { appOrigin } from "./origin";
 import { formFields, newPasswordSchema } from "./schemas";
-import { notifyOwnerChange, notifyOwnerGrantedRole, notifyOwnerJoined } from "./owner-notices";
+import { notifyOwnerChange, notifyOwnerJoined, sendRoleGrantNotices } from "./owner-notices";
 import {
   decideOwnerChangeSpec,
   requestOwnerChangeSpec,
@@ -36,6 +36,7 @@ import { getSession } from "./session";
 import {
   cancelSpec,
   changeRoleSpec,
+  confirmPayrollApproverSpec,
   inviteSpec,
   removeSpec,
   resendSpec,
@@ -123,11 +124,14 @@ async function inviteResult(invite: IssuedInvite, verb: "sent" | "sent again") {
     : "failed";
   revalidatePath(TEAM_PATH);
   const role = ROLE_LABELS[invite.role];
+  // Finance and payroll (owner decision, 3 Dec 2026): whether an owner still has to confirm.
+  const viewer = session?.active?.role;
+  const finance = viewer ? financeInviteNote(viewer, invite.role) : null;
   if (outcome === "sent") {
     return {
       ok: true,
       status: 200,
-      message: `Invite ${verb} to ${invite.email} as ${role}. The link works for 7 days.`,
+      message: `Invite ${verb} to ${invite.email} as ${role}. The link works for 7 days.${finance ? ` ${finance}` : ""}`,
     } satisfies TeamActionState;
   }
   // The link is shown to the inviter only where email is deliberately off (development and
@@ -358,18 +362,9 @@ export async function changeRoleAction(
     // FP.3 (security review H2): an approver who lost the role, leaving one or none, hears at once.
     const departedFrom = session.active.organisationId;
     after(() => sendApproverLeftNotices(departedFrom).then(() => undefined));
-    // Every owner hears when someone is given admin, finance or HR (owner decision, 19 Nov 2026).
-    const organisationId = session.active.organisationId;
-    const actorId = session.user.id;
-    const newRole = member.newRole;
-    const eventId = `${member.membershipId}/${Date.now()}`;
-    if (newRole) {
-      after(() =>
-        notifyOwnerGrantedRole(organisationId, member.userId, newRole, actorId, eventId).then(
-          () => undefined,
-        ),
-      );
-    }
+    // Every owner hears when someone becomes a super admin or is given admin, finance or HR
+    // (owner decisions, 19 Nov and 3 Dec 2026): the database recorded it; send it now.
+    after(() => sendRoleGrantNotices(departedFrom).then(() => undefined));
   }
   revalidatePath(TEAM_PATH);
   return {
@@ -399,6 +394,23 @@ export async function removeMemberAction(
   }
   revalidatePath(TEAM_PATH);
   return { ok: true, status: 200, message: `${memberName(member)} no longer has access.` };
+}
+
+/**
+ * An owner confirms HR or Finance a super admin gave, so that person can approve payroll
+ * (Finance) and bank changes (owner decisions, 3 Dec 2026).
+ */
+export async function confirmPayrollApproverAction(
+  _prev: TeamActionState,
+  formData: FormData,
+): Promise<TeamActionState> {
+  try {
+    await mutate(confirmPayrollApproverSpec, formFields(formData));
+  } catch (error) {
+    return refusal(error);
+  }
+  revalidatePath(TEAM_PATH);
+  return { ok: true, status: 200, message: "Confirmed. Their approvals count now." };
 }
 
 // ---------------------------------------------------------------------------
@@ -497,13 +509,9 @@ export async function acceptTeamInviteAction(
     const organisationId = data;
     after(() => notifyOwnerJoined(organisationId, session.user.id).then(() => undefined));
   } else if (invite.state === "pending") {
+    // The grant was recorded by the database when the membership was made (CR.2 review M1).
     const organisationId = data;
-    const { inviteId, role } = invite;
-    after(() =>
-      notifyOwnerGrantedRole(organisationId, session.user.id, role, null, inviteId).then(
-        () => undefined,
-      ),
-    );
+    after(() => sendRoleGrantNotices(organisationId).then(() => undefined));
   }
   // Best effort: the invite path parked at sign-up (for the confirmation link) is spent now.
   await supabase.auth.updateUser({ data: { [NEXT_PATH_KEY]: null } });

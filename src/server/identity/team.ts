@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { isRole, ROLE_LABELS, type Role } from "@/lib/roles";
 import {
+  grantRefusal,
   inviteRefusal,
   isTeamRole,
   TEAM_MANAGERS,
@@ -38,6 +39,11 @@ export interface TeamMember {
   fullName: string | null;
   email: string;
   joinedAt: string;
+  /**
+   * HR or Finance a super admin gave, waiting for an owner to confirm it before this person can
+   * approve payroll or bank changes (owner decisions, 3 Dec 2026).
+   */
+  payrollConfirmationNeeded: boolean;
 }
 
 export interface PendingInvite {
@@ -56,7 +62,7 @@ export interface Team {
 
 /** The company's managers (owner first, then by join date) and its pending invites. */
 export async function loadTeam(supabase: Client, organisationId: string): Promise<Team> {
-  const [members, invites] = await Promise.all([
+  const [members, invites, unconfirmed] = await Promise.all([
     supabase.rpc("team_members", { p_organisation_id: organisationId }),
     supabase
       .from("membership_invites")
@@ -66,9 +72,23 @@ export async function loadTeam(supabase: Client, organisationId: string): Promis
       .is("revoked_at", null)
       .order("sent_at", { ascending: false })
       .limit(500),
+    // HR or Finance a super admin gave that no owner has confirmed yet (owners and super admins
+    // hold these packs too, but never need them confirmed).
+    supabase
+      .from("memberships")
+      .select("id")
+      .eq("organisation_id", organisationId)
+      .overlaps("packs", ["hr", "finance"])
+      .not("packs", "ov", "{owner,super_admin}")
+      .is("payroll_approver_confirmed_at", null)
+      .limit(500),
   ]);
   if (members.error) throw new Error(`Could not load the team: ${members.error.code}`);
   if (invites.error) throw new Error(`Could not load the invites: ${invites.error.code}`);
+  if (unconfirmed.error) {
+    throw new Error(`Could not load the access confirmations: ${unconfirmed.error.code}`);
+  }
+  const waiting = new Set((unconfirmed.data ?? []).map((m) => m.id));
 
   const inviterIds = [
     ...new Set((invites.data ?? []).flatMap((i) => (i.created_by ? [i.created_by] : []))),
@@ -95,6 +115,7 @@ export async function loadTeam(supabase: Client, organisationId: string): Promis
                 fullName: m.full_name,
                 email: m.email,
                 joinedAt: m.joined_at,
+                payrollConfirmationNeeded: waiting.has(m.membership_id),
               },
             ]
           : [],
@@ -143,6 +164,10 @@ const DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; message: stri
   P0002: {
     code: "invalid",
     message: "That is no longer on your team page. Refresh and try again.",
+  },
+  MLCR7: {
+    code: "invalid",
+    message: "This person has no HR or Finance access waiting for an owner. Refresh the page.",
   },
 };
 
@@ -288,10 +313,10 @@ export const changeRoleSpec: MutationSpec<typeof changeRoleSchema, ChangedMember
   schema: changeRoleSchema,
   roles: TEAM_MANAGERS,
   run: async ({ supabase, organisationId, role, data }) => {
-    // eslint-disable-next-line no-restricted-syntax -- the target's new kind (CR.2 rewrites team changes)
-    if (data.role === "admin" && role !== "owner") {
-      throw new MutationError("forbidden", TEAM_REFUSAL_MESSAGES.owner_only);
-    }
+    // The database checks the target's level too (private.team_target); this explains the
+    // refusal for the new role first.
+    const refusal = grantRefusal(role, data.role);
+    if (refusal) throw new MutationError("forbidden", TEAM_REFUSAL_MESSAGES[refusal]);
     const { data: rows, error } = await supabase.rpc("change_member_role", {
       p_organisation_id: organisationId,
       p_membership_id: data.membershipId,
@@ -335,6 +360,30 @@ export const removeSpec: MutationSpec<typeof memberIdSchema, ChangedMember> = {
       oldRole: row.old_role,
       newRole: null,
     };
+  },
+};
+
+export interface ConfirmedApprover {
+  membershipId: string;
+  confirmedAt: string;
+}
+
+/**
+ * An owner confirms HR or Finance a super admin gave, so that person can approve payroll
+ * (Finance) and bank changes at once (owner decision, 3 Dec 2026). Owners only; the database checks it again and its
+ * memberships trigger writes the audit row.
+ */
+export const confirmPayrollApproverSpec: MutationSpec<typeof memberIdSchema, ConfirmedApprover> = {
+  schema: memberIdSchema,
+  roles: ["owner"],
+  run: async ({ supabase, organisationId, data }) => {
+    const { data: confirmedAt, error } = await supabase.rpc("confirm_payroll_approver", {
+      p_organisation_id: organisationId,
+      p_membership_id: data.membershipId,
+    });
+    if (error) throw teamDbError(error, "confirm_payroll_approver");
+    if (!confirmedAt) throw new Error("confirm_payroll_approver returned nothing");
+    return { membershipId: data.membershipId, confirmedAt };
   },
 };
 

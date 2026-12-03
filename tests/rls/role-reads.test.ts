@@ -35,13 +35,16 @@ const ALLOWED: Record<string, string> = {
   "private.memberships_packs": "sets packs from the kind",
   "private.memberships_record_approver_departure": "records the kind that left",
   "private.team_members_impl": "returns the kind for the team page",
-  // Team management (CR.2 rewrites these with the super admin levels).
-  "private.accept_membership_invite_impl": "the inviter re-check by kind (CR.2)",
-  "private.create_membership_invite_impl": "the inviter's kind (CR.2)",
+  // Team management: the owner and super admin kinds are levels of their own (CR.2), and an
+  // existing member's kind is read only to say "already a member" or "a worker's sign-in".
+  "private.accept_membership_invite_impl":
+    "the inviter re-check: owner and super admin by kind, the admin pack by packs",
+  "private.create_membership_invite_impl": "whether the address is already a member or a worker",
   // The member being changed: their kind (owner, a team role, a worker) decides what may happen.
   "private.team_target": "the target's kind sets who may change them",
   "private.change_member_role_impl": "the target's old and new kind",
   "private.remove_member_impl": "the target's kind",
+  "private.memberships_payroll_confirm": "a strict owner's grant of finance counts as confirmed",
 };
 
 const MEMBERSHIP_ALIAS = /\bpublic\.memberships\s+(?:as\s+)?([a-z_][a-z0-9_]*)/g;

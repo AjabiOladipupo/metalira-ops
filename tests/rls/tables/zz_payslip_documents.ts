@@ -13,7 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TableSpec } from "../helpers/registry";
 import { addPayrollWorker } from "../helpers/payroll";
 import { approveRun, recordDocument, releaseRun, submitRunFor } from "../helpers/payslips";
-import { createTestUser, pgClient, type Client } from "../helpers/supabase";
+import { createTestUser, pgClient, type Client, insertMembership } from "../helpers/supabase";
 
 async function firstId(admin: Client, table: string, orgId: string): Promise<string> {
   const { data, error } = await (admin as unknown as SupabaseClient)
@@ -35,9 +35,11 @@ export const tables: TableSpec[] = [
     seed: async ({ admin, side }) => {
       const worker = await addPayrollWorker(admin, side.orgId);
       const finance = await createTestUser("iso-payslip-fin");
-      const member = await admin
-        .from("memberships")
-        .insert({ organisation_id: side.orgId, user_id: finance.id, role: "finance" });
+      const member = await insertMembership(admin, {
+        organisation_id: side.orgId,
+        user_id: finance.id,
+        role: "finance",
+      });
       if (member.error) throw new Error(`payslip_documents: ${member.error.message}`);
       const runId = await submitRunFor(admin, side, worker, "2026-05-20");
       await approveRun(admin, side.orgId, runId, finance);

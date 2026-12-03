@@ -42,6 +42,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  insertMembership,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -178,9 +179,11 @@ describe("a payroll debit with a ₦50 charge", () => {
   beforeAll(async () => {
     owner = await createTenantUser("charge-owner", "Charge Lines Org");
     finance = await createTestUser("charge-fin");
-    const { error } = await admin
-      .from("memberships")
-      .insert({ organisation_id: owner.orgId, user_id: finance.id, role: "finance" as Role });
+    const { error } = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: finance.id,
+      role: "finance" as Role,
+    });
     expect(error).toBeNull();
     accountId = await addActiveAccount(admin, owner);
     await releasedRun(admin, owner, finance, { count: 2 });
@@ -442,9 +445,11 @@ describe("an invoice paid in full with a ₦50 charge", () => {
   it("is confirmed by the exact rule on what the client sent", async () => {
     const owner = await createTenantUser("charge-inv", "Charge Invoice Org");
     const finance = await createTestUser("charge-inv-fin");
-    const { error } = await admin
-      .from("memberships")
-      .insert({ organisation_id: owner.orgId, user_id: finance.id, role: "finance" as Role });
+    const { error } = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: finance.id,
+      role: "finance" as Role,
+    });
     expect(error).toBeNull();
     const ctx = {
       supabase: finance.client,

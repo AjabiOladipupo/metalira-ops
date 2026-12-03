@@ -160,7 +160,7 @@ export const confirmRuleSetSpec: MutationSpec<typeof confirmRuleSetSchema, void>
       if (error.code === "42501") {
         throw new MutationError(
           "forbidden",
-          "Only an owner can record the tax adviser's confirmation.",
+          "Only an owner or a super admin can record the tax adviser's confirmation.",
         );
       }
       fromPayrollRulesDbError(error);
