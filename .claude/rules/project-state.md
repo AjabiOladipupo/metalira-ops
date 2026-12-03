@@ -71,9 +71,8 @@ Plan in `docs/FREELANCER_PACK.md`. Owner answers (2 Dec 2026):
 - Solo bank-account change: owner only, when no other owner or finance user exists; fresh password sign-in;
   7-day hold; emailed cancel link that works signed out and signs that user out everywhere; a second approver
   joining mid-hold sends it back to normal two-person approval; warn (not block) on unpaid invoices; support
-  not notified; Lira never involved. Needs the owner's approval of the proposed CLAUDE.md rule 10 wording
-  (in `docs/FREELANCER_PACK.md`, "Proposed CLAUDE.md rule 10 wording"; the owner wants to see it before
-  CLAUDE.md changes). 3 Dec 2026: yes to a reminder email about 24 hours before the 7-day hold ends, with
+  not notified; Lira never involved. 3 Dec 2026: the owner approved the rule 10 wording
+  (in `docs/FREELANCER_PACK.md`) and CLAUDE.md rule 10 now names the exception. 3 Dec 2026: yes to a reminder email about 24 hours before the 7-day hold ends, with
   the cancel link, sent once per hold.
 - Jobs without a site: a hidden "No fixed site" placeholder per client of a services company.
 - Quotes: with a client online "Accept" link now (public page, security review).
@@ -97,7 +96,7 @@ branch, merge `origin/main`, then carry on from the notes below.
 |---|---|---|---|
 | 6.10 Fix-ups and Phase 6 sign-off | `slice/6-10-signoff` | ~10% | Findings are in the WIP commit message (empty commit). Write migration `20261203100000_phase_6_fixups.sql` and fixes: worked+OT ≤ 1440; `no_minutes` held-out reason in `priceWork`; payment terms in the draft hash; rate-card min date from `rate_card_earliest_start`; `rate_cards_guard` ENABLE ALWAYS; Head office pin callout; Lira e2e as a real worker; receipts lows (Cancelled mark, hide receipt rows from ops managers, replacement wording, friendly >50-invoice refusal); ageing reads cap at 1,000 rows (`max_rows`), page them; whole-naira tile note; refuse reversing an allocation a WHT credit note covers; 6.4c totals note; `record_punch` office date; `--include-all` doc note; phase check and sign-off section. Ask the owner whether the statement-of-account PDF and VAT report are in scope (recommend carry forward). |
 | FP.1 + FP.2: 5% WHT, jobs without a site | `slice/fp-1-2-no-site` (draft PR #116) | ~80% | Fix security M1: refuse a placeholder link unless the site's client is the contract's client (trigger + `record_job`), add RLS test; optional lows; confirm hand-edited `src/types/db.ts`; CI green; `[preview]`; mark ready. |
-| FP.3: solo bank-account change | `slice/fp-3-solo-bank` (PR #120) | ~90% | H1–H3, the mediums and the 24-hour reminder are built and tested (3 Dec). Left: CI green; the owner approves the proposed rule 10 wording (in `docs/FREELANCER_PACK.md` and the PR), then CLAUDE.md rule 10 is updated in this PR before merge; owner questions in the PR (magic-link sign-ins close the path for 14 days; a newly invited finance user's 72-hour approval). If 6.10 redefines `post_invoice`, keep FP.3's lock and clock lines. |
+| FP.3: solo bank-account change | `slice/fp-3-solo-bank` (PR #120) | ~90% | H1–H3, the mediums and the 24-hour reminder are built and tested (3 Dec). Rule 10 wording approved and applied (3 Dec). Left: CI green, reviewer runs; owner questions in the PR (magic-link sign-ins close the path for 14 days; a newly invited finance user's 72-hour approval). If 6.10 redefines `post_invoice`, keep FP.3's lock and clock lines. |
 | L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | ~80% | Run `pnpm lint` and full `pnpm test` (one ask-spec test times out locally); open the PR noting "what came in this month" gives totals only; CI. |
 | L2.2: Lira confirmation cards | `slice/lira-2-2-cards` | ~60% | Run typecheck (use `NODE_OPTIONS=--max-old-space-size=8192` if it runs out of memory), lint, tests; eval harness propose tools and fixtures; docs on the card arm token; security and money reviews; PR; CI. |
 
