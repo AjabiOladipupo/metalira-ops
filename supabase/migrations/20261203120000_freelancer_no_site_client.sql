@@ -47,6 +47,27 @@ $$;
 
 revoke all on function private.contract_sites_placeholder_flag() from public, anon, authenticated;
 
+-- A link made before this fix to another client's placeholder stops the migration, so it is
+-- looked at by hand rather than left on a contract (none is expected).
+do $$
+begin
+  if exists (
+    select 1
+    from public.contract_sites cs
+    join public.sites s on s.organisation_id = cs.organisation_id and s.id = cs.site_id
+    join public.contracts c on c.organisation_id = cs.organisation_id and c.id = cs.contract_id
+    where s.is_placeholder and s.client_id is distinct from c.client_id
+  ) then
+    raise exception 'A contract is linked to another client''s "No fixed site". Fix it by hand first.';
+  end if;
+end;
+$$;
+
+-- Note (security review L4 of PR #116): private.sites_placeholder_guard fires on UPDATE only. A
+-- placeholder can't be made on insert by a signed-in user (is_placeholder isn't granted); only
+-- private.placeholder_site_for, the secret key or the database owner can, and the unique index
+-- keeps it to one per client.
+
 -- ---------------------------------------------------------------------------
 -- 2. record_job: the job's site belongs to the contract's client
 -- ---------------------------------------------------------------------------

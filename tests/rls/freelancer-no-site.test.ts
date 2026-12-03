@@ -7,8 +7,9 @@
  *   activates it (no site, no geofence), records a job without a site and drafts its invoice; the
  *   invoice line names no site and the amounts are exact. The placeholder appears in no site list
  *   or contract site list (RLS), can't be changed, unlinked, mapped to, rostered or clocked in
- *   at; a workforce company's job without a site is still refused (MLJB4), and so is a workforce
- *   job naming a placeholder.
+ *   at; a workforce company's job without a site is still refused (MLJB4).
+ * - Security review M1 (20261203120000_freelancer_no_site_client): another client's placeholder
+ *   can't be linked to a contract (MLCO2) or take a job on it (MLJB4).
  */
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -330,9 +331,32 @@ describe("FP.2 a placeholder stays with its own client (security review M1)", ()
     expect(rows.map((r) => r.site_id)).toEqual([placeholderId]);
   });
 
-  it("refuses a job on another client's placeholder (MLJB4)", async () => {
-    const job = await recordJob(owner, contractId, otherPlaceholder);
-    expect(job.error?.code).toBe("MLJB4");
+  it("refuses a job on another client's placeholder (MLJB4), even if a link existed", async () => {
+    const unlinked = await recordJob(owner, contractId, otherPlaceholder);
+    expect(unlinked.error?.code).toBe("MLJB4");
+    // Force the link the triggers now refuse, to prove record_job checks the client itself.
+    await db.query("begin");
+    try {
+      await db.query("alter table public.contract_sites disable trigger contract_sites_guard");
+      await db.query(
+        "alter table public.contract_sites disable trigger contract_sites_placeholder_flag",
+      );
+      await db.query(
+        `insert into public.contract_sites (organisation_id, contract_id, site_id, is_placeholder)
+         values ($1, $2, $3, true)`,
+        [owner.orgId, contractId, otherPlaceholder],
+      );
+      await db.query("alter table public.contract_sites enable trigger contract_sites_guard");
+      await db.query(
+        "alter table public.contract_sites enable always trigger contract_sites_placeholder_flag",
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    const linked = await recordJob(owner, contractId, otherPlaceholder);
+    expect(linked.error?.code).toBe("MLJB4");
   });
 
   it("still links the contract's own client's placeholder", async () => {
