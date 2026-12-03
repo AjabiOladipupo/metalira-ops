@@ -145,7 +145,7 @@ test("asking for a link for an unknown email looks the same as a known one", asy
   await expect(page).toHaveURL(/\/check-email\?sent=link$/);
 });
 
-test("a line manager sees six nav items and cannot open payroll by URL", async ({
+test("a line manager sees seven nav items and cannot open payroll by URL", async ({
   page,
   isMobile,
 }, testInfo) => {
@@ -158,6 +158,8 @@ test("a line manager sees six nav items and cannot open payroll by URL", async (
   const mobile = isMobile || testInfo.project.name === "mobile-390";
   expect(await navLinkNames(page, mobile)).toEqual([
     "Home",
+    // Slice HO.2: a line manager rosters their team at their offices.
+    "Roster",
     "Live attendance",
     "Timesheets",
     "People",

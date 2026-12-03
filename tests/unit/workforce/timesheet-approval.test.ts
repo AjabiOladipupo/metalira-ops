@@ -115,6 +115,25 @@ describe("Work Units", () => {
     );
     expect(workUnitText({ ...day, hasShift: false })).toBe("No Work Unit: a day with no shift");
   });
+
+  it("are never made from an office shift, which is never billed (slice HO.2)", () => {
+    // private.timesheet_approve_one joins the post's contract; an office post has none.
+    expect(
+      makesWorkUnit({ hasShift: true, workedMinutes: 720, otMinutes: 30, office: true }),
+    ).toBe(false);
+    const day = {
+      hasShift: true,
+      workedMinutes: 480,
+      otMinutes: 0,
+      contractType: null,
+      status: "pending" as const,
+      workUnitId: null,
+      office: true,
+    };
+    expect(workUnitText(day)).toBe("Office · not billed");
+    expect(workUnitText({ ...day, status: "approved" })).toBe("Office · not billed");
+    expect(workUnitText({ ...day, hasShift: false })).toBe("Office · not billed");
+  });
 });
 
 describe("the words on the screen", () => {

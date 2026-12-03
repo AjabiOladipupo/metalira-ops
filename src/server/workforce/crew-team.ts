@@ -185,7 +185,10 @@ async function readDays(supabase: Client, organisationId: string): Promise<CrewD
   }));
 }
 
-async function readLeave(supabase: Client, organisationId: string): Promise<CrewLeave[]> {
+export async function readCrewLeave(
+  supabase: Client,
+  organisationId: string,
+): Promise<CrewLeave[]> {
   const { data, error } = await supabase.rpc("crew_leave_requests", {
     p_organisation_id: organisationId,
   });
@@ -222,7 +225,15 @@ async function shiftsOn(supabase: Client, organisationId: string): Promise<boole
  */
 export async function loadCrewQueue(session: CrewSession): Promise<CrewQueue> {
   const supabase = await createServerSupabase({ channel: "worker_app" });
-  const organisationId = session.organisationId;
+  return loadCrewQueueWith(supabase, session.organisationId, session.kind);
+}
+
+/** The same, with a client the caller made (Lira's supervisor reads, slice L2.21). */
+export async function loadCrewQueueWith(
+  supabase: Client,
+  organisationId: string,
+  kind: CrewSession["kind"],
+): Promise<CrewQueue> {
   const [settings, shiftsEnabled] = await Promise.all([
     loadTimesheetSettings(supabase, organisationId),
     shiftsOn(supabase, organisationId),
@@ -248,10 +259,10 @@ export async function loadCrewQueue(session: CrewSession): Promise<CrewQueue> {
   }
   const [days, leave] = await Promise.all([
     shiftsEnabled ? readDays(supabase, organisationId) : Promise.resolve([]),
-    readLeave(supabase, organisationId),
+    readCrewLeave(supabase, organisationId),
   ]);
   return {
-    kind: session.kind,
+    kind,
     timeZone: settings.timeZone,
     shiftsEnabled,
     days,
@@ -281,7 +292,7 @@ export async function loadCrewTile(
     shiftsOn(supabase, organisationId).then((on) =>
       on ? readDays(supabase, organisationId).catch(() => []) : [],
     ),
-    readLeave(supabase, organisationId).catch(() => []),
+    readCrewLeave(supabase, organisationId).catch(() => []),
   ]);
   return { count: crewApprovalCount({ days, leave }) };
 }
@@ -313,7 +324,7 @@ export async function loadCrewSummary(
   const on = await shiftsOn(supabase, organisationId);
   const [days, leave] = await Promise.all([
     on ? readDays(supabase, organisationId) : Promise.resolve([]),
-    readLeave(supabase, organisationId),
+    readCrewLeave(supabase, organisationId),
   ]);
   return summariseCrewQueue({ days, leave });
 }

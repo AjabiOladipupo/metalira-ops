@@ -558,7 +558,7 @@ export function sharedAccountGroups(
 export const INTEGRITY_TOTAL_CAP = 60;
 
 /** The roles that may read worker-app sign-ins for Lira (as `private.require_payroll_reader`). */
-export const SIGN_IN_NAME_READERS = ["owner", "hr", "finance"] as const;
+export const SIGN_IN_NAME_READERS = ["owner", "super_admin", "hr", "finance"] as const;
 
 /**
  * The integrity check's lists cut to `INTEGRITY_TOTAL_CAP` names in all, filled in order (no

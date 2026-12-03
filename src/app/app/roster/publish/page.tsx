@@ -9,7 +9,7 @@ import { formatPublicationStatus } from "@/lib/roster-publish";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { describePublishPreview } from "@/server/capabilities/roster-previews";
 import { getPageSession } from "@/server/identity/session";
-import { canEditRoster } from "@/server/workforce/roster";
+import { MutationError } from "@/server/identity/mutate";
 import { loadRosterSettings, loadRosterSites } from "@/server/workforce/roster-data";
 import {
   loadPublicationStatus,
@@ -18,6 +18,7 @@ import {
 
 import { RouteGate } from "../../_shell/slots";
 import { PublishWeekForm } from "../_components/publish-week-form";
+import { rosterEyebrow } from "../_components/site-label";
 
 export const metadata: Metadata = { title: "Publish roster" };
 
@@ -40,33 +41,58 @@ async function PublishPage({
   const query = await searchParams;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
+  const { organisationId } = session.active;
   const supabase = await createServerSupabase();
   const settings = await loadRosterSettings(supabase, organisationId);
   const today = todayIn(settings.timeZone);
   const weekStart = parseWeekParam(first(query.week), today);
-  const sites = await loadRosterSites(supabase, organisationId, today);
+  const sites = await loadRosterSites(supabase, organisationId);
   const site = sites.find((s) => s.id === first(query.site));
   const back = site ? `/app/roster?site=${site.id}&week=${weekStart}` : "/app/roster";
-  if (!site || site.archived || !canEditRoster(role) || weekEnd(weekStart) < today) redirect(back);
+  // Slice HO.2: the sites listed are the ones the person rosters (the database narrows again).
+  if (!site || site.archived || weekEnd(weekStart) < today) redirect(back);
 
-  const [result, status] = await Promise.all([
-    previewPublishRoster(supabase, organisationId, site.id, weekStart),
-    loadPublicationStatus(supabase, organisationId, site.id, weekStart),
-  ]);
-  const preview = describePublishPreview(result);
+  let preview;
+  try {
+    preview = await Promise.all([
+      previewPublishRoster(supabase, organisationId, site.id, weekStart),
+      loadPublicationStatus(supabase, organisationId, site.id, weekStart),
+    ]);
+  } catch (error) {
+    // A line manager's week with people outside their team (MLRPT): HR publishes it.
+    if (!(error instanceof MutationError) || error.code === "unauthenticated") throw error;
+    return (
+      <div className="flex max-w-3xl flex-col gap-5">
+        <PageHeader
+          back={{ href: back, label: "Roster" }}
+          eyebrow={rosterEyebrow(site)}
+          title="Publish roster"
+          description={`The week of ${formatDate(weekStart)}.`}
+        />
+        <p
+          className="m-0 rounded-lg border border-line bg-surface px-4 py-3 text-sm"
+          role="alert"
+          data-testid="publish-refused"
+        >
+          {error.message}
+        </p>
+      </div>
+    );
+  }
+  const [result, status] = preview;
+  const summary = describePublishPreview(result);
   const counts = result.counts;
 
   return (
     <div className="flex max-w-3xl flex-col gap-5">
       <PageHeader
         back={{ href: back, label: "Roster" }}
-        eyebrow={`${site.name}${site.clientName ? ` · ${site.clientName}` : ""}`}
+        eyebrow={rosterEyebrow(site)}
         title="Publish roster"
         description={`The week of ${formatDate(weekStart)}. ${formatPublicationStatus(status, settings.timeZone)}.`}
       />
       <p className="m-0 text-[15px] font-medium" data-testid="publish-preview">
-        {preview.summary}
+        {summary.summary}
       </p>
       {!result.nothingChanged ? (
         <dl

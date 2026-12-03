@@ -2,12 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { hasAnyPack } from "@/lib/access";
+import { hasAnyPack, hasOnlyPacks } from "@/lib/access";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/dates";
 import { RADIUS_DEFAULT_M, formatArea, formatLatLng } from "@/lib/geofence";
+import {
+  canEditOfficePosts,
+  loadOfficePosts,
+  officePostVersions,
+} from "@/server/sites/office-posts";
 import { loadOfficeSite, type SiteDetail } from "@/server/sites/sites-data";
 
 import { RouteGate } from "../../../_shell/slots";
@@ -19,6 +24,7 @@ import {
   SiteDetailsForm,
 } from "../../../clients/_components/site-forms";
 import { DetailList, Section, plural } from "../../../people/_components/display";
+import { OfficePosts } from "../_components/office-posts";
 
 export const metadata: Metadata = { title: "Office" };
 
@@ -36,8 +42,12 @@ function geofenceText(site: SiteDetail): string | null {
 /**
  * One of the company's own offices (slice 6.11): Head office or a branch. Its address, geofence
  * and checkpoints are set as a client's site's are (the same forms and actions, owner, admin and
- * ops_manager). Staff mapped here clock in with the no-shift clock-in, checked against this
- * geofence. An office has no contracts, posts or rosters, and their pay is overhead.
+ * ops_manager). Staff mapped here clock in against this geofence; their pay is overhead.
+ *
+ * Slice HO.2: an office can have non-billable posts ("Front desk"), set up here by owner, admin,
+ * ops_manager and HR, and rostered on the Roster screen. Without a post, staff clock in with the
+ * no-shift clock-in as before. An office never has contracts, and its shifts are never billed.
+ * HR opens this page for the Posts section; the rest is read-only to HR.
  */
 async function OfficePage({
   params,
@@ -48,6 +58,8 @@ async function OfficePage({
   const ctx = await clientsPageContext();
   const site = await loadOfficeSite(ctx.supabase, ctx.organisationId, siteId);
   if (!site) notFound();
+  const posts = await loadOfficePosts(ctx.supabase, ctx.organisationId, site.id, ctx.today);
+  const canEditPosts = canEditOfficePosts(ctx.role) && site.status === "active";
   const canEdit = ctx.canEdit && site.status === "active";
   const geofence = geofenceText(site);
   const missing = [!site.address && "an address", site.geofence === null && "a geofence"].filter(
@@ -55,7 +67,9 @@ async function OfficePage({
   );
   const back = hasAnyPack(ctx.role, ["owner", "super_admin", "admin"])
     ? { href: "/app/settings/company#head-office", label: "Company" }
-    : { href: "/app/settings/offices", label: "Your offices" };
+    : hasOnlyPacks(ctx.role, ["hr"])
+      ? { href: "/app/roster", label: "Roster" }
+      : { href: "/app/settings/offices", label: "Your offices" };
 
   return (
     <>
@@ -129,6 +143,26 @@ async function OfficePage({
         ) : geofence ? null : (
           <p className="m-0 text-sm text-fg-muted">No geofence yet.</p>
         )}
+      </Section>
+
+      <Section
+        id="posts"
+        title="Posts"
+        description="Desks and roles staffed here, with their days and hours. Roster them like any post; office shifts are never billed."
+      >
+        <OfficePosts
+          siteId={site.id}
+          today={ctx.today}
+          canEdit={canEditPosts}
+          posts={posts.map((post) => ({
+            id: post.id,
+            name: post.name,
+            status: post.status,
+            openedOn: post.openedOn,
+            closedOn: post.closedOn,
+            ...officePostVersions(post, ctx.today),
+          }))}
+        />
       </Section>
 
       <Section

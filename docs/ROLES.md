@@ -156,8 +156,10 @@ packs equal their role.
     strict owner with `private.is_owner`.
   - `role-reads.test.ts` also finds `%rowtype` and `select * into` reads of memberships, and
     scans every policy.
-  - `lira_card_take` keeps slice lira-sup's manager-card check (`audience`) through `to_jsonb`
-    until that slice merges; then CR.1 takes main and redefines lira-sup's final version.
+  - `lira_card_take` restates lira-sup S.1's final version (20261204170000) with its manager-card
+    check (`audience`), reading packs instead of kinds. Lira cards' role check
+    (`managerCardTable.roleAllowed`) uses packs too. HO.2's new lists (`ROSTER_EDITORS`,
+    `OFFICE_POST_EDITORS`) and `SIGN_IN_NAME_READERS` include super_admin.
 - Tests: `tests/rls/packs-equivalence.test.ts` (has_role and role_org_ids answer as the kind did
   for every membership, single roles and pairs; the custom role constraints and propagation),
   `tests/rls/role-reads.test.ts`, `tests/unit/access.test.ts`. Unit tests that list a role set

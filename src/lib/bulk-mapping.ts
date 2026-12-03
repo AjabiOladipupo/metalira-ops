@@ -57,23 +57,48 @@ const refusalSchema = z.object({
   reason: z.string(),
 });
 
-/** A shift at a client's site someone came off when mapped to an office (slice 6.11). */
+/**
+ * A shift at a client's site someone came off when mapped to an office (slice 6.11). Slice HO.2
+ * (money re-review L2): a shift on an approved day or in a payroll run under review, approved or
+ * released is kept, never released, and comes back in the same list with `kept: true`.
+ */
 export const releasedShiftSchema = z.object({
   assignment_id: z.string(),
   shift_date: z.iso.date(),
   site_id: z.string(),
   site_name: z.string().nullable(),
+  kept: z.boolean().optional(),
 });
 
-/** "Comes off 3 shifts at Apapa Gate from 28 Nov 2026", or null when none. */
+/** The shifts actually released (the kept ones left out). */
+export function releasedOnly<T extends { kept?: boolean | undefined }>(shifts: readonly T[]): T[] {
+  return shifts.filter((r) => r.kept !== true);
+}
+
+/**
+ * "Comes off 3 shifts at Apapa Gate from 28 Nov 2026", then "1 client shift kept (approved or in
+ * payroll)" when some were kept, or null when there are none of either.
+ */
 export function releasedShiftsText(
-  released: readonly { shift_date: string; site_name: string | null }[],
+  shifts: readonly { shift_date: string; site_name: string | null; kept?: boolean | undefined }[],
 ): string | null {
-  if (released.length === 0) return null;
-  const sites = [...new Set(released.map((r) => r.site_name ?? "a client's site"))].sort();
-  const first = [...released].map((r) => r.shift_date).sort()[0]!;
-  const n = released.length;
-  return `Comes off ${n.toLocaleString("en-NG")} ${n === 1 ? "shift" : "shifts"} at ${sites.join(", ")} from ${formatDate(first)}`;
+  const released = releasedOnly(shifts);
+  const kept = shifts.length - released.length;
+  const parts: string[] = [];
+  if (released.length > 0) {
+    const sites = [...new Set(released.map((r) => r.site_name ?? "a client's site"))].sort();
+    const first = [...released].map((r) => r.shift_date).sort()[0]!;
+    const n = released.length;
+    parts.push(
+      `Comes off ${n.toLocaleString("en-NG")} ${n === 1 ? "shift" : "shifts"} at ${sites.join(", ")} from ${formatDate(first)}`,
+    );
+  }
+  if (kept > 0) {
+    parts.push(
+      `${kept.toLocaleString("en-NG")} client ${kept === 1 ? "shift" : "shifts"} kept (approved or in payroll)`,
+    );
+  }
+  return parts.length > 0 ? parts.join(". ") : null;
 }
 
 /** What public.bulk_map_workers returns. */

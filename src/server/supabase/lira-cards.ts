@@ -56,47 +56,74 @@ function reasonFor(code: string | undefined): CardRefusal {
   }
 }
 
-export const liraCardStore: CardStore = {
-  async issue(card) {
-    const { data, error } = await createAdminSupabase().rpc("lira_card_issue", {
-      p_organisation_id: card.organisationId,
-      p_user_id: card.userId,
-      p_capability: card.capability,
-      p_input: card.input as Json,
-      p_input_sha256: card.inputSha256,
-      p_token_sha256: card.tokenSha256,
-    });
-    if (error || typeof data !== "string") return { ok: false, reason: reasonFor(error?.code) };
-    return { ok: true, id: data };
-  },
+/**
+ * The store for one audience (slice L2.21): a manager's cards through lira_card_issue and
+ * lira_card_take, a crew supervisor's through lira_supervisor_card_issue and
+ * lira_supervisor_card_take. Each take refuses the other audience's card (MLLC1); finishing is
+ * the same for both.
+ */
+function storeFor(audience: "manager" | "supervisor"): CardStore {
+  return {
+    async issue(card) {
+      const args = {
+        p_organisation_id: card.organisationId,
+        p_user_id: card.userId,
+        p_capability: card.capability,
+        p_input: card.input as Json,
+        p_input_sha256: card.inputSha256,
+        p_token_sha256: card.tokenSha256,
+      };
+      const { data, error } =
+        audience === "supervisor"
+          ? await createAdminSupabase().rpc("lira_supervisor_card_issue", args)
+          : await createAdminSupabase().rpc("lira_card_issue", args);
+      if (error || typeof data !== "string") return { ok: false, reason: reasonFor(error?.code) };
+      return { ok: true, id: data };
+    },
+    take: (claim) => take(audience, claim),
+    finish,
+  };
+}
 
-  async take(claim) {
-    const { data, error } = await createAdminSupabase().rpc("lira_card_take", {
-      p_card_id: claim.cardId,
-      p_organisation_id: claim.organisationId,
-      p_user_id: claim.userId,
-      p_token_sha256: claim.tokenSha256,
-      p_arm_sha256: claim.armSha256,
-    });
-    if (error) return { ok: false, reason: reasonFor(error.code) };
-    const row = data as { capability?: unknown; input?: unknown; input_sha256?: unknown } | null;
-    if (!row || typeof row.capability !== "string" || typeof row.input_sha256 !== "string") {
-      return { ok: false, reason: "failed" };
-    }
-    return {
-      ok: true,
-      capability: row.capability,
-      input: row.input,
-      inputSha256: row.input_sha256,
-    };
-  },
+async function take(
+  audience: "manager" | "supervisor",
+  claim: Parameters<CardStore["take"]>[0],
+): ReturnType<CardStore["take"]> {
+  const args = {
+    p_card_id: claim.cardId,
+    p_organisation_id: claim.organisationId,
+    p_user_id: claim.userId,
+    p_token_sha256: claim.tokenSha256,
+    p_arm_sha256: claim.armSha256,
+  };
+  const { data, error } =
+    audience === "supervisor"
+      ? await createAdminSupabase().rpc("lira_supervisor_card_take", args)
+      : await createAdminSupabase().rpc("lira_card_take", args);
+  if (error) return { ok: false, reason: reasonFor(error.code) };
+  const row = data as { capability?: unknown; input?: unknown; input_sha256?: unknown } | null;
+  if (!row || typeof row.capability !== "string" || typeof row.input_sha256 !== "string") {
+    return { ok: false, reason: "failed" };
+  }
+  return {
+    ok: true,
+    capability: row.capability,
+    input: row.input,
+    inputSha256: row.input_sha256,
+  };
+}
 
-  async finish(cardId, outcome) {
-    const { error } = await createAdminSupabase().rpc("lira_card_finish", {
-      p_card_id: cardId,
-      p_outcome: outcome,
-    });
-    // Codes only. An unfinished card disarms itself within 5 minutes anyway.
-    if (error) console.error(`lira.card_finish_failed: ${error.code ?? "unknown"}`);
-  },
-};
+async function finish(cardId: string, outcome: "done" | "refused" | "failed"): Promise<void> {
+  const { error } = await createAdminSupabase().rpc("lira_card_finish", {
+    p_card_id: cardId,
+    p_outcome: outcome,
+  });
+  // Codes only. An unfinished card disarms itself within 5 minutes anyway.
+  if (error) console.error(`lira.card_finish_failed: ${error.code ?? "unknown"}`);
+}
+
+/** A manager's cards (slice L2.2). */
+export const liraCardStore: CardStore = storeFor("manager");
+
+/** A crew supervisor's cards in the worker app (slice L2.21). */
+export const supervisorCardStore: CardStore = storeFor("supervisor");

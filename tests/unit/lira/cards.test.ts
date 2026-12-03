@@ -214,6 +214,8 @@ const l25 = vi.hoisted(() => {
     copyWeek: vi.fn(),
     rowKeys: vi.fn(),
     publishWeek: vi.fn(),
+    // Slice HO.2: the sites the person rosters (public.roster_manageable_sites).
+    rosterSites: vi.fn(),
   };
 });
 vi.mock("@/server/people/people-data", async (original) => ({
@@ -267,6 +269,7 @@ vi.mock("@/server/workforce/roster-data", async (original) => ({
   ...(await original<typeof import("@/server/workforce/roster-data")>()),
   previewCopyLastWeek: l25.copyWeek,
   copyWeekRowKeys: l25.rowKeys,
+  loadRosterSites: l25.rosterSites,
   // Slice L2.7's roster cards.
   loadRosterSettings: roster.loadRosterSettings,
 }));
@@ -1241,7 +1244,14 @@ describe("the card store", () => {
     expect(store).toBeDefined();
     expect(store.text).not.toMatch(/\.from\(/);
     const rpcs = [...store.text.matchAll(/\.rpc\("([a-z_]+)"/g)].map((m) => m[1]).sort();
-    expect(rpcs).toEqual(["lira_card_finish", "lira_card_issue", "lira_card_take"]);
+    // Slice L2.21: a crew supervisor's cards have their own issue and take.
+    expect(rpcs).toEqual([
+      "lira_card_finish",
+      "lira_card_issue",
+      "lira_card_take",
+      "lira_supervisor_card_issue",
+      "lira_supervisor_card_take",
+    ]);
   });
 
   it("is never imported by browser code", () => {
@@ -1551,6 +1561,7 @@ function fillPlanSample() {
         postId: "00000000-0000-4000-8000-0000000000f6",
         siteId: null,
         siteName: "Apapa Warehouse 1",
+        office: false,
         clientId: "00000000-0000-4000-8000-0000000000f4",
         clientName: "Greenfield Foods",
         contractType: "manned_post",
@@ -1669,12 +1680,23 @@ function mockL25() {
     pin: PIN_1,
   });
   l25.rowKeys.mockResolvedValue(["a1:w1:s1", "a2:w2:s2"]);
+  l25.rosterSites.mockResolvedValue([
+    {
+      id: L25_SITE,
+      name: "Apapa Warehouse 1",
+      clientName: "Dangote",
+      archived: false,
+      kind: "client",
+      scope: "all",
+    },
+  ]);
   l25.copyWeek.mockResolvedValue({
     weekStart: "2026-12-07",
     source: 5,
     copied: 4,
     already: 0,
     skipped: [{ postName: "Gate", date: "2026-12-08", workerName: "Bisi Ade", reason: "on leave" }],
+    outsideTeam: 0,
     dryRun: true,
   });
   l25.publishWeek.mockResolvedValue({
@@ -2332,6 +2354,127 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
     expect(l25.rowKeys).toHaveBeenCalledWith(expect.anything(), ORG, L25_SITE, "2026-12-07");
   });
 
+  it("rosters an office for HR, and never a client's site HR doesn't roster (slice HO.2)", async () => {
+    const OFFICE = "00000000-0000-4000-8000-0000000000f9";
+    const officeDb = () =>
+      fakeDb({
+        clients: [CLIENT_ROW],
+        ...L25_TABLES,
+        sites: [
+          ...L25_TABLES.sites!,
+          { id: OFFICE, name: "Head office", client_id: null, status: "active" },
+        ],
+      });
+    l25.rosterSites.mockResolvedValueOnce([
+      {
+        id: OFFICE,
+        name: "Head office",
+        clientName: "",
+        archived: false,
+        kind: "office",
+        scope: "office",
+      },
+    ]);
+    const { store, calls } = fakeStore();
+    const cap = findCapability("roster.copy_last_week")!;
+    const refused = await proposeCard(
+      ctx("hr", officeDb()),
+      cap,
+      { site: "Apapa Warehouse 1", weekStart: "2026-12-07" },
+      store,
+    );
+    expect(refused).toEqual({
+      ok: false,
+      refusal: "You don't roster Apapa Warehouse 1. Ask your operations manager.",
+    });
+    expect(calls).toEqual([]);
+    l25.rosterSites.mockResolvedValueOnce([
+      {
+        id: OFFICE,
+        name: "Head office",
+        clientName: "",
+        archived: false,
+        kind: "office",
+        scope: "office",
+      },
+    ]);
+    const office = await proposeCard(
+      ctx("hr", officeDb()),
+      cap,
+      { site: "Head office", client: "office", weekStart: "2026-12-07" },
+      store,
+    );
+    expect(office.ok).toBe(true);
+    expect((calls[0]!.args as { input: Row }).input).toMatchObject({
+      siteId: OFFICE,
+      weekStart: "2026-12-07",
+    });
+    expect(JSON.stringify(office)).toContain("Head office · Your office");
+  });
+
+  it("a line manager's copy card counts people outside their team, never names them (HO.2)", async () => {
+    const OFFICE = "00000000-0000-4000-8000-0000000000f9";
+    const officeDb = () =>
+      fakeDb({
+        clients: [CLIENT_ROW],
+        ...L25_TABLES,
+        sites: [
+          ...L25_TABLES.sites!,
+          { id: OFFICE, name: "Head office", client_id: null, status: "active" },
+        ],
+      });
+    const teamOffice = [
+      {
+        id: OFFICE,
+        name: "Head office",
+        clientName: "",
+        archived: false,
+        kind: "office",
+        scope: "team",
+      },
+    ];
+    l25.rosterSites.mockResolvedValueOnce(teamOffice);
+    l25.copyWeek.mockResolvedValueOnce({
+      weekStart: "2026-12-07",
+      source: 5,
+      copied: 3,
+      already: 0,
+      skipped: [],
+      outsideTeam: 2,
+      dryRun: true,
+    });
+    const { store } = fakeStore();
+    const cap = findCapability("roster.copy_last_week")!;
+    const out = await proposeCard(
+      ctx("line_manager", officeDb()),
+      cap,
+      { site: "Head office", client: "office", weekStart: "2026-12-07" },
+      store,
+    );
+    expect(out.ok).toBe(true);
+    const text = JSON.stringify(out);
+    expect(text).toContain("2 shifts of people outside your team not copied, ask HR");
+    expect(text).not.toContain("Bisi");
+    l25.rosterSites.mockResolvedValueOnce(teamOffice);
+    l25.copyWeek.mockResolvedValueOnce({
+      weekStart: "2026-12-07",
+      source: 2,
+      copied: 0,
+      already: 0,
+      skipped: [],
+      outsideTeam: 2,
+      dryRun: true,
+    });
+    const none = await proposeCard(
+      ctx("line_manager", officeDb()),
+      cap,
+      { site: "Head office", client: "office", weekStart: "2026-12-07" },
+      store,
+    );
+    expect(JSON.stringify(none)).toContain("outside your team");
+    expect(JSON.stringify(none)).not.toContain("Bisi");
+  });
+
   it("one person's mapping is refused for someone at more than one site", async () => {
     l25.directory.mockResolvedValue({
       everyone: [{ ...l25.people[0]!, siteIds: [L25_SITE, P1] }, ...l25.people.slice(1)],
@@ -2358,6 +2501,7 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
       copied: 0,
       already: 0,
       skipped: [],
+      outsideTeam: 0,
       dryRun: true,
     });
     const { store, calls } = fakeStore();

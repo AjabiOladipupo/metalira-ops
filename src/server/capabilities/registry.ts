@@ -6,7 +6,11 @@ import { lagosToday } from "@/lib/dates";
 import { canReadPay, PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
 import { MANAGER_ROLES } from "@/lib/roles";
-import { confirmLiraCardSchema } from "@/lib/lira";
+import {
+  askSupervisorLiraSchema,
+  confirmLiraCardSchema,
+  confirmSupervisorCardSchema,
+} from "@/lib/lira";
 import { COMPANY_BANK_REQUESTERS, COMPANY_BANK_REVEALERS } from "@/lib/company-bank";
 import {
   decideCompanyBankSpec,
@@ -33,6 +37,7 @@ import {
   monthUpTo,
 } from "@/server/business/collections/payments-data";
 import { approvalsWaiting } from "@/server/lira/reads/approvals";
+import { crewDaysRead, crewLeaveRead, crewTodayRead } from "@/server/lira/supervisor/reads";
 import { liraBrief } from "@/server/lira/reads/brief";
 import { collectionsCallList } from "@/server/lira/reads/call-list";
 import { cashPipeline, cashPipelineInput } from "@/server/lira/reads/cash";
@@ -303,6 +308,7 @@ import { unlockSignInSpec } from "@/server/people/sign-in-status";
 import { TEAM_READERS, loadTeamMembers, loadTeamSummary } from "@/server/people/team";
 import { loadMyTeamSummary } from "@/server/people/team-board";
 import { loadTeamRosterForLira, teamRosterInput } from "@/server/people/team-roster-read";
+import { MutationError } from "@/server/identity/mutate";
 import { teamAssignShiftSpec, teamRemoveAssignmentSpec } from "@/server/people/team-roster";
 import {
   HR_FILE_READERS,
@@ -362,7 +368,14 @@ import {
   updateSiteSpec,
 } from "@/server/sites/sites";
 import {
+  addOfficePostSpec,
+  cancelOfficeChangeSpec,
+  changeOfficePostSpec,
+  closeOfficePostSpec,
+} from "@/server/sites/office-posts";
+import {
   ROSTER_EDITORS,
+  ROSTER_SITE_ROLES,
   assignShiftSpec,
   copyLastWeekSpec,
   publishRosterSchema,
@@ -377,6 +390,7 @@ import {
 import {
   loadRosterCandidates,
   loadRosterSettings,
+  loadRosterSites,
   loadRosterSummary,
   loadRosterWeek,
 } from "@/server/workforce/roster-data";
@@ -624,6 +638,8 @@ const GO_LIVE =
   "Makes a contract live or ends it, which starts or stops rosters and billing: kept to people for now (the owner may enable it later).";
 const LIVE_CHANGE =
   "Changes a live contract's staffing over several dated rows, which rosters and billing follow: kept to people for now (the owner may enable it later).";
+const OFFICE_POSTS =
+  "Sets up an office's posts and hours, which its rosters follow: screen only, owner decision 9 (slice HO.2).";
 const QUERY_DECISION =
   "A query is a disciplinary record about a person: raising, following up and closing one are a manager's decision.";
 const APPROVE_TIMESHEET =
@@ -2646,8 +2662,77 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "none",
     action: null,
     read: ({ supabase, organisationId }) => loadCrewSummary(supabase, organisationId),
+    // Slice L2.21: a crew supervisor's Lira may use it (LIRA_SUPERVISOR_READS).
+    agent: true,
+  },
+  {
+    name: "crew_team.days",
+    description:
+      "Lists a supervisor's crew days to approve or disputed in the last 35 days, at most 30, with the client of each site.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => crewDaysRead(ctx),
+    agent: true,
+  },
+  {
+    name: "crew_team.leave",
+    description:
+      "Lists a supervisor's crew leave waiting at step 1: type, dates, days, balance and the shifts it would open.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => crewLeaveRead(ctx),
+    agent: true,
+  },
+  {
+    name: "crew.today",
+    description:
+      "Shows a supervisor's crew today: each person's shift, site and client, leave, last punch and who is late and not in.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => crewTodayRead(ctx),
+    agent: true,
+  },
+  // -------------------------------------------------------------------------
+  // Lira for crew supervisors (lira/supervisor/actions.ts, slice L2.21)
+  // -------------------------------------------------------------------------
+  {
+    name: "lira.ask_supervisor",
+    description:
+      "Asks Lira a question as a crew supervisor in the worker app; it answers about their own crew and stores no text.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: askSupervisorLiraSchema,
+    changes: "one",
+    action: at("lira/supervisor/actions", "askSupervisorLiraAction"),
     agent: false,
-    agentNote: "Worker-app reads are for the supervisor on their phone; the agent serves managers.",
+    agentNote: "The sheet's own question box: Lira never calls itself.",
+  },
+  {
+    name: "lira.confirm_supervisor_card",
+    description:
+      "Confirms a supervisor's Lira card: runs its stored change once, as the supervisor, through the worker app's action.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: confirmSupervisorCardSchema,
+    changes: "one",
+    action: at("lira/supervisor/actions", "confirmSupervisorCardAction"),
+    agent: false,
+    agentNote:
+      "Only the supervisor's click on the card confirms it: Lira never confirms its own card.",
   },
   {
     name: "crew_team.approve_day",
@@ -3413,7 +3498,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "required_shifts.summary",
     description:
-      "Counts the shifts and people required over the next 7 days across live contracts.",
+      "Counts the shifts and people required over the next 7 days, at clients' sites and offices.",
     kind: "read",
     audience: "manager",
     roles: POST_READERS,
@@ -3499,6 +3584,56 @@ export const CAPABILITIES: readonly Capability[] = [
   },
 
   // -------------------------------------------------------------------------
+  // Office posts (sites/office-posts-actions.ts, slice HO.2): never billed, screen only
+  // -------------------------------------------------------------------------
+  {
+    name: "office_posts.add",
+    description:
+      "Adds a post at one of the company's offices from a date, with its days, hours and people; never billed.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addOfficePostSpec),
+    changes: "many",
+    action: at("sites/office-posts-actions", "addOfficePostAction"),
+    agent: false,
+    agentNote: OFFICE_POSTS,
+  },
+  {
+    name: "office_posts.change_requirement",
+    description: "Changes an office post's days, hours and people from a later date.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(changeOfficePostSpec),
+    changes: "many",
+    action: at("sites/office-posts-actions", "changeOfficePostAction"),
+    agent: false,
+    agentNote: OFFICE_POSTS,
+  },
+  {
+    name: "office_posts.close",
+    description: "Closes an office post after its last day staffed, with a reason.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(closeOfficePostSpec),
+    changes: "many",
+    action: at("sites/office-posts-actions", "closeOfficePostAction"),
+    agent: false,
+    agentNote: OFFICE_POSTS,
+  },
+  {
+    name: "office_posts.cancel_requirement_change",
+    description:
+      "Cancels an office post's scheduled change of hours before it starts; the version before it runs on.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(cancelOfficeChangeSpec),
+    changes: "many",
+    action: at("sites/office-posts-actions", "cancelOfficeChangeAction"),
+    agent: false,
+    agentNote: OFFICE_POSTS,
+  },
+
+  // -------------------------------------------------------------------------
   // Roster (workforce/roster-actions.ts, slice 3.2)
   // -------------------------------------------------------------------------
   {
@@ -3507,16 +3642,21 @@ export const CAPABILITIES: readonly Capability[] = [
       "Shows one site's roster for a week: each post's people required and assigned per day, and the uncovered shifts.",
     kind: "read",
     audience: "manager",
-    roles: ROSTER_EDITORS,
+    roles: ROSTER_SITE_ROLES,
     input: rosterWeekInput,
     changes: "none",
     action: null,
     read: async ({ supabase, organisationId }, input) => {
       const { siteId, weekStart } = rosterWeekInput.parse(input);
-      const [today, settings] = await Promise.all([
+      const [today, settings, sites] = await Promise.all([
         organisationToday(supabase, organisationId),
         loadRosterSettings(supabase, organisationId),
+        loadRosterSites(supabase, organisationId),
       ]);
+      // Slice HO.2: only a site the person rosters (HR and line managers: offices).
+      if (!sites.some((s) => s.id === siteId)) {
+        throw new MutationError("forbidden", "That site's roster isn't one you manage.");
+      }
       const { week } = await loadRosterWeek(
         supabase,
         organisationId,
@@ -3534,7 +3674,7 @@ export const CAPABILITIES: readonly Capability[] = [
       "Counts the shifts required, covered and open for a week, per site (this week unless a week is given).",
     kind: "read",
     audience: "manager",
-    roles: ROSTER_EDITORS,
+    roles: ROSTER_SITE_ROLES,
     input: rosterSummaryInput,
     changes: "none",
     action: null,
@@ -3551,19 +3691,22 @@ export const CAPABILITIES: readonly Capability[] = [
       "Ranks who could cover one post on a day: mapped and under the weekly hours first; skips approved leave, marks pending.",
     kind: "read",
     audience: "manager",
-    roles: ROSTER_EDITORS,
+    roles: ROSTER_SITE_ROLES,
     input: rosterSuggestionsInput,
     changes: "none",
     action: null,
     read: async ({ supabase, organisationId }, input) => {
       const { postId, date } = rosterSuggestionsInput.parse(input);
-      const settings = await loadRosterSettings(supabase, organisationId);
-      const [shifts, candidates] = await Promise.all([
+      const [settings, shifts, sites] = await Promise.all([
+        loadRosterSettings(supabase, organisationId),
         loadRequiredShifts(supabase, organisationId, date, date),
-        loadRosterCandidates(supabase, organisationId, mondayOf(date)),
+        loadRosterSites(supabase, organisationId),
       ]);
       const shift = shifts.find((s) => s.postId === postId);
-      if (!shift) return { required: false, suggestions: [] };
+      // Slice HO.2: only at a site the person rosters (HR and line managers: offices).
+      const site = shift && sites.find((s) => s.id === shift.siteId);
+      if (!shift || !site) return { required: false, suggestions: [] };
+      const candidates = await loadRosterCandidates(supabase, organisationId, mondayOf(date), site);
       const ranked = rankCandidates(
         {
           postId,
@@ -3630,7 +3773,7 @@ export const CAPABILITIES: readonly Capability[] = [
       "Says whether a site's week is published, which version and when, and which post-days changed since.",
     kind: "read",
     audience: "manager",
-    roles: ROSTER_EDITORS,
+    roles: ROSTER_SITE_ROLES,
     input: publishRosterSchema,
     changes: "none",
     action: null,

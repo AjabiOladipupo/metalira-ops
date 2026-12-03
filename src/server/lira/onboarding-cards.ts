@@ -10,7 +10,11 @@ import { importReviewHref } from "@/lib/people-import";
 import type { ManagerRole } from "@/lib/roles";
 import { describeImportCommit } from "@/server/capabilities/import-previews";
 import { chooseImportFix } from "@/server/capabilities/import-previews";
-import { describeCopyPreview, describePublishPreview } from "@/server/capabilities/roster-previews";
+import {
+  describeCopyPreview,
+  describePublishPreview,
+  outsideTeamText,
+} from "@/server/capabilities/roster-previews";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
 import {
   bulkDepartmentSpec,
@@ -37,7 +41,11 @@ import {
   publishRosterSpec,
   type CopyWeekResult,
 } from "@/server/workforce/roster";
-import { copyWeekRowKeys, previewCopyLastWeek } from "@/server/workforce/roster-data";
+import {
+  copyWeekRowKeys,
+  loadRosterSites,
+  previewCopyLastWeek,
+} from "@/server/workforce/roster-data";
 import { previewPublishRoster } from "@/server/workforce/roster-publish-data";
 import type { PublishResult } from "@/lib/roster-publish";
 
@@ -290,16 +298,24 @@ function findLineManager(index: PeopleIndex, value: string): string {
   throw new MutationError("invalid", `No line manager called ${value} was found.`);
 }
 
+/** "office", "head office", "our office": a client named so means one of the company's offices. */
+const OFFICE_WORDS = new Set(["office", "head office", "our office", "your office", "the office"]);
+
 function findSite(
   index: Pick<PeopleIndex, "sites">,
   site: string,
   client: string,
 ): SiteRef | string {
   let found = index.sites.filter((s) => key(s.name) === key(site));
-  if (client) found = found.filter((s) => key(s.clientName ?? "") === key(client));
+  if (client) {
+    // Slice HO.2: an office has no client; "Head office, office" picks the office.
+    found = OFFICE_WORDS.has(key(client))
+      ? found.filter((s) => s.clientId === null)
+      : found.filter((s) => key(s.clientName ?? "") === key(client));
+  }
   if (found.length === 1) return found[0]!;
   if (found.length > 1) {
-    return `${found.length} sites are called ${site}. Say which client's site it is.`;
+    return `${found.length} sites are called ${site}. Say which client's site it is, or "office" for your own office.`;
   }
   return client
     ? `No open site called ${site} was found for ${client}.`
@@ -772,7 +788,10 @@ const IMPORT_CARDS: Readonly<Record<string, CardConfig>> = {
 // Roster: copy last week, publish
 // ---------------------------------------------------------------------------------------------
 
-/** Which site, with its client: two clients can each have an "Apapa Warehouse 1". */
+/**
+ * Which site, with its client: two clients can each have an "Apapa Warehouse 1". One of the
+ * company's offices reads "Head office · Your office" (slice HO.2).
+ */
 async function siteContext(ctx: ReadCtx, data: { siteId: string }): Promise<CardContext> {
   const { data: site, error } = await ctx.supabase
     .from("sites")
@@ -791,9 +810,19 @@ async function siteContext(ctx: ReadCtx, data: { siteId: string }): Promise<Card
       .maybeSingle();
     client = row?.name ?? null;
   }
+  const office = !site.client_id;
   return {
-    rows: [{ label: "Site", after: client ? `${site.name} · ${client}` : site.name }],
-    note: `Site: ${site.name}.`,
+    rows: [
+      {
+        label: "Site",
+        after: office
+          ? `${site.name} · Your office`
+          : client
+            ? `${site.name} · ${client}`
+            : site.name,
+      },
+    ],
+    note: office ? `Site: ${site.name} (your office, never billed).` : `Site: ${site.name}.`,
   };
 }
 
@@ -820,11 +849,28 @@ const ROSTER_INPUT = z.object({
   weekStart: z.string().describe("The Monday the week starts, YYYY-MM-DD."),
 });
 
-/** The site found on the server, as the person: no site id comes from the model. */
+/**
+ * The site found on the server, as the person: no site id comes from the model. Only a site the
+ * person rosters (slice HO.2: HR and line managers roster offices only; the database checks again).
+ */
 async function prepareRoster(ctx: Ctx, raw: Raw): Promise<Raw | string> {
-  const site = findSite(await loadPlaces(ctx), text(raw, "site"), text(raw, "client"));
-  if (typeof site === "string") return site;
-  return { siteId: site.id, weekStart: text(raw, "weekStart") };
+  const [places, manageable] = await Promise.all([
+    loadPlaces(ctx),
+    loadRosterSites(ctx.supabase, ctx.organisationId),
+  ]);
+  const ids = new Set(manageable.map((s) => s.id));
+  const site = findSite(
+    { sites: places.sites.filter((s) => ids.has(s.id)) },
+    text(raw, "site"),
+    text(raw, "client"),
+  );
+  if (typeof site !== "string") return { siteId: site.id, weekStart: text(raw, "weekStart") };
+  const anywhere = findSite(places, text(raw, "site"), text(raw, "client"));
+  return typeof anywhere === "string"
+    ? site
+    : `You don't roster ${anywhere.name}. ${
+        anywhere.clientId ? "Ask your operations manager." : "Ask HR."
+      }`;
 }
 
 type CopyPlan = CopyWeekResult & { rowKeys: string[] };
@@ -845,7 +891,10 @@ const COPY_PLAN: CardPlan<CopyPlan> = {
           plan.source === 0
             ? described.summary
             : `Nothing new can be copied into the week of ${formatDate(data.weekStart)}: last week's assignments are already on the roster or can't be copied. Open the roster to see why.`,
-        changes: [],
+        changes:
+          plan.outsideTeam > 0
+            ? [{ label: "Outside your team", after: `${outsideTeamText(plan.outsideTeam)}.` }]
+            : [],
       };
     }
     return {
@@ -864,6 +913,7 @@ const COPY_PLAN: CardPlan<CopyPlan> = {
         copied: plan.copied,
         already: plan.already,
         skipped: plan.skipped,
+        outsideTeam: plan.outsideTeam,
         // Which rows, not only how many (money review L4, security review L6).
         rowKeys: plan.rowKeys,
       }),

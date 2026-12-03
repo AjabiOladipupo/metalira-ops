@@ -24,7 +24,7 @@ import {
   runApproveClean,
   type CleanResult,
 } from "./timesheet-approval";
-import { toReviewDay, type ReviewDay } from "./timesheet-review-data";
+import { loadOfficeSiteIds, toReviewDay, type ReviewDay } from "./timesheet-review-data";
 import { loadTimesheetSettings } from "./timesheets-data";
 
 /**
@@ -71,13 +71,19 @@ export async function loadPeriodDays(
 ): Promise<{ timeZone: string; days: ReviewDay[] }> {
   const settings = await loadTimesheetSettings(supabase, organisationId);
   const period = periodFor(date, settings.payCycleStartDay);
-  const { data, error } = await supabase.rpc("timesheet_review_days", {
-    p_organisation_id: organisationId,
-    p_from: period.start,
-    p_to: period.end,
-  });
+  const [{ data, error }, offices] = await Promise.all([
+    supabase.rpc("timesheet_review_days", {
+      p_organisation_id: organisationId,
+      p_from: period.start,
+      p_to: period.end,
+    }),
+    loadOfficeSiteIds(supabase, organisationId),
+  ]);
   if (error) fromApprovalDbError(error);
-  return { timeZone: settings.timeZone, days: (data ?? []).map(toReviewDay) };
+  return {
+    timeZone: settings.timeZone,
+    days: (data ?? []).map((row) => toReviewDay(row, offices)),
+  };
 }
 
 export interface BulkTimesheetResult extends CleanResult {
