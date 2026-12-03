@@ -18,7 +18,7 @@ import { confirmSoloCompanyBankSchema, soloCancelTokenSchema } from "./schemas";
 /**
  * The solo path to change the company bank account (Freelancer pack FP.3; docs/FREELANCER_PACK.md
  * section a; owner decisions of 2 Dec 2026). The database decides when it is open and enforces
- * it (migration 20261202110000): owner only, the company's only approver (and none removed or
+ * it (migration 20261203130000): owner only, the company's only approver (and none removed or
  * demoted in the last 30 days), a PASSWORD sign-in in the last 5 minutes in a session that still
  * exists, no recovery or emailed sign-in link in the last 14 days, a 7-day hold, and back to
  * normal approval if a second approver joins. This module

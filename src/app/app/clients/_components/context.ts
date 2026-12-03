@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
+import { isBusinessType, type BusinessType } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { canEditClientTax, canEditClients, canEditContacts } from "@/server/business/clients";
@@ -26,6 +27,11 @@ export interface ClientsPageContext {
   canEditClientTax: boolean;
   /** The company's calendar day in its own time zone (as `private.org_today`). */
   today: string;
+  /**
+   * Freelancer pack: a services company's jobs need no site (FP.2) and its rate lines can be
+   * consultancy (FP.1). The database decides both again.
+   */
+  businessType: BusinessType;
 }
 
 /**
@@ -39,12 +45,13 @@ export async function clientsPageContext(): Promise<ClientsPageContext> {
   const supabase = await createServerSupabase();
   const { data: org } = await supabase
     .from("organisations")
-    .select("timezone")
+    .select("timezone, business_type")
     .eq("id", organisationId)
     .maybeSingle();
   return {
     supabase,
     today: todayIn(org?.timezone ?? LAGOS_TIME_ZONE),
+    businessType: isBusinessType(org?.business_type) ? org.business_type : "workforce",
     organisationId,
     role,
     canEdit: canEditClients(role),

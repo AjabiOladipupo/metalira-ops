@@ -227,7 +227,7 @@ export function previewCompanyBankRequest(
 // An owner who is the company's only approver (no second owner, no finance user) may confirm
 // their own change after signing in again. It takes effect 7 days later; an email with a cancel
 // link goes to the owner, and invoice screens show a banner meanwhile. The database decides and
-// enforces all of it (migration 20261202110000); this is what the screen says.
+// enforces all of it (migration 20261203130000); this is what the screen says.
 
 /** Days between a solo confirmation and the account taking effect. */
 export const SOLO_HOLD_DAYS = 7;

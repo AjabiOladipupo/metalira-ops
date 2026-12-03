@@ -2,7 +2,7 @@
 
 A set of changes for services companies: agencies, consultants, freelancers and sole proprietors who invoice clients (`organisations.business_type = 'services'`, `src/lib/modules.ts`; the setup path is in docs/PHASE_3.md slice 3.0). Workforce companies (`business_type = 'workforce'`) see no change from anything here.
 
-Status: plan only. The owner made the decisions below on 2 Dec 2026. Nothing is built, and no slice starts until the owner says go. Read with docs/PHASE_6.md (invoicing and collections) and docs/RULES_NIGERIA.md.
+Status: the owner made the decisions below on 2 Dec 2026 and answered the open questions the same day ("Owner's answers" below); the pack has go-ahead and merge approval. FP.1 and FP.2 are built together in one pull request. Read with docs/PHASE_6.md (invoicing and collections) and docs/RULES_NIGERIA.md.
 
 ## Goal
 
@@ -18,9 +18,21 @@ A one-person consultancy can sign up, add a client, send a quote, bill a deposit
 
 **d. Deposits and billing in advance, for services companies only.** Phase 6 decision 3 says billing is always in arrears. The owner approves an exception for services companies: a deposit invoice before the work, and a final invoice that deducts it. VAT and WHT follow docs/RULES_NIGERIA.md; what it doesn't answer goes to the accountant (below).
 
-**e. Consultancy WHT default of 2% for freelancers.** The owner's decision, not yet confirmed by the accountant. Recorded in docs/RULES_NIGERIA.md under "Owner's decisions pending the accountant".
+**e. Consultancy WHT default of 5% for freelancers.** The owner's decision (2 Dec 2026, replacing the 2% first planned), consistent with the WHT Regulations 2024 and the accountant's 1 Dec 2026 answer, so nothing is pending. Recorded in docs/RULES_NIGERIA.md under "Owner's decisions (decided)".
 
 **f. Later, not now:** taking cash and POS payments through a POS platform integration.
+
+## Owner's answers (2 Dec 2026)
+
+1. **Hold length** (a, question 1): **7 days**.
+2. **Cancel link** (a, question 2): works **without signing in**, and cancelling **signs that user out everywhere** (every session of the requester).
+3. **Second approver joins during the hold** (a, question 3): the request goes **back to normal two-person approval** (pending, needing that person's approval, with the normal 72-hour hold after it).
+4. **Finance alone** (a, question 4): **no**, the solo path is for an **owner only**.
+5. **Metalira support** (a, question 5): **not notified** of solo changes.
+6. **Unpaid invoices during a solo change** (a, question 6): **warn, don't block**.
+7. **Placeholder or nullable site** (b): the **hidden "No fixed site" placeholder** per client, for services companies only. Freelancers never see or pick it; it has no geofence. Site-based companies are unchanged.
+8. **Quotes' client online accept link** (c): **now**, in FP.4 (not later).
+9. **Consultancy WHT default** (e): **5%**, editable per rate line, consistent with the accountant (no longer pending).
 
 ## a. Solo bank-account change: design for review
 
@@ -34,18 +46,19 @@ A one-person consultancy can sign up, add a client, send a quote, bill a deposit
 ### Safeguards
 1. **Fresh sign-in.** The request needs a re-authentication in the last 5 minutes (Supabase reauthentication code sent to the verified email, or the password again). Checked on the server, not only in the browser.
 2. **Email with a cancel link.** On request, an email goes to every owner's verified address: the bank name, account name and last 4 digits only, when it takes effect, and a **Cancel this change** link. The link is single-use, signed, expires when the hold ends, and cancels **without signing in** (an attacker holding the session can't stop the real owner cancelling). Opening the link shows a confirm button, so mail scanners that follow links don't cancel by accident.
-3. **Longer hold.** 7 days instead of 72 hours (proposed; open question 1). Invoices posted during the hold keep printing the old account (`public.org_bank_account_as_of` already answers by moment).
+3. **Longer hold.** 7 days instead of 72 hours (owner's answer 1). Invoices posted during the hold keep printing the old account (`public.org_bank_account_as_of` already answers by moment).
 4. **Banner during the hold.** Invoice previews, drafts, the post screen and Settings > Billing show: "Your bank account on invoices changes to ••••1234 on 9 Dec 2026. Not you? Cancel the change." A reminder email goes 24 hours before it takes effect.
 5. **Audit.** A new event `billing.bank_account_solo_change` on request, and `..._cancelled` or `..._applied` after, with the channel. Account numbers never reach `audit_log` in clear (as today).
 6. **Lira never involved.** The request, cancel and any reveal stay `agent: false`. Lira may only say a change is on hold and link to Settings.
-7. **If a second approver joins during the hold.** Proposed: the request moves back to `pending` and needs that person's approval, with a fresh 72-hour hold after it (open question 3).
+7. **If a second approver joins during the hold.** The request moves back to `pending` and needs that person's approval, with a fresh 72-hour hold after it (owner's answer 3).
+8. **Cancelling signs the requester out everywhere** (owner's answer 2). **Unpaid invoices** under 30 days old give a warning, never a block (owner's answer 6). Metalira support is not told (owner's answer 5).
 
 ### Database shape (sketch)
 - `organisation_bank_accounts` gains `solo_change boolean not null default false`. The status check allows `approved_by is null` with `applies_after = decided_at + interval '7 days'` only when `solo_change`. The `approved_by <> requested_by` check stays as it is (null passes a check).
 - A trigger decides `solo_change` itself (never from the insert), from the conditions above, inside the existing request path (`company_bank.request`). A partial index or a count check enforces one in 30 days.
 - A table for cancel tokens (hash only, expiry, used_at), insert-only, readable by nobody but the server.
 
-### Open questions (for the owner and the security review)
+### Open questions (answered by the owner on 2 Dec 2026: see "Owner's answers" above)
 1. Hold length: 7 days, or 5, or 10?
 2. Should the cancel link work without signing in (proposed yes), and should cancelling also sign out every session of that user?
 3. If a second approver joins during the hold: back to pending (proposed), or let the hold finish?
@@ -57,7 +70,7 @@ A one-person consultancy can sign up, add a client, send a quote, bill a deposit
 
 Owner's answers (2 Dec 2026): owner only, and only when no other owner or finance user exists; fresh password sign-in; 7-day hold; emailed cancel link that works signed out and signs that user out everywhere; a second approver joining mid-hold sends it back to normal two-person approval; warn (not block) on unpaid invoices; Metalira support not notified; Lira never involved. **3 Dec 2026: yes to a reminder email about 24 hours before the hold ends, with the cancel link.**
 
-Migration `20261202110000_solo_bank_change.sql` decides and enforces all of it. Fixes from the security review of the first build:
+Migration `20261203130000_solo_bank_change.sql` decides and enforces all of it. Fixes from the security review of the first build:
 
 - **H1, fresh password, no recent recovery.** Confirming alone needs a sign-in **with the password** in the last 5 minutes: the access token's `amr` claim must hold a `password` entry that recent and no `recovery` entry, and its session must still exist and have started that recently (`private.fresh_password_sign_in`). An emailed link (otp, magic link, recovery) never counts. The path is closed for 14 days after a recovery or sign-in link was sent (`auth.users.recovery_sent_at`; Supabase sets it for both), a session opened from a recovery link, or a password chosen from an emailed link (`app_metadata.password_set_at`) (`private.solo_recent_recovery`, status `recent_recovery`).
 - **H2, an approver removed or demoted.** A trigger on memberships records every owner or finance user removed or given a role that doesn't approve (`private.company_bank_approver_departures`, insert-only). For 30 days after, the solo path is closed in that company (status `approver_left`). When the change leaves one approver or none, the person who left is emailed ("You no longer approve bank account changes … if you didn't expect this, tell the company's owner straight away"), once, from a sweep that runs after team changes, on the bank account page and daily.
@@ -71,13 +84,13 @@ Migration `20261202110000_solo_bank_change.sql` decides and enforces all of it. 
 
 ## b. Jobs and invoices without a site
 
-### Proposed: a hidden "No fixed site" site per client (recommended)
+### Chosen: a hidden "No fixed site" site per client (owner's answer 7; built in FP.2)
 - When a services company adds a client (or turns a contract's sites empty), the server makes one client site called "No fixed site" (`sites.kind = 'client'`, no geofence, a new flag `sites.is_placeholder = true`) and links it to the client's contracts.
 - `record_job` for a services company fills the site with that placeholder when none is given; the screen hides the site picker for services companies with one placeholder site.
 - Placeholder sites never show in site lists, Roster, Live attendance, the geofence warnings (`sites.without_geofence`) or the worker app. They can't take posts or punches (a trigger refuses).
 - **Why:** `work_units.site_id`, invoice line grouping (`contract_id, site_id, role, band, unit`), the head-office guard (MLHO4) and Phase 7's site P&L all assume a site. A placeholder keeps them all working without a nullable column rippling through each.
 
-### Alternative: a nullable site for services companies
+### Not chosen: a nullable site for services companies
 - `work_units.site_id` nullable only when the company is services and the unit is a job. Every reader that joins on site (unbilled, invoices, PDFs, the Revenue Layer) must handle null. More honest data, more code to change and review. Recommended only if the owner dislikes a hidden site appearing anywhere (for example on the invoice PDF's site column, which would print nothing for a placeholder).
 
 Workforce companies: no change. A workforce `record_job` still needs a real contract site (MLJB4).
@@ -87,7 +100,7 @@ Workforce companies: no change. A workforce `record_job` still needs a real cont
 - **Tables:** `quotes` (client, title, issue date, valid until, status: draft, sent, accepted, declined, expired, converted; totals in kobo with `currency`; VAT treatment as the client's contract would have it) and `quote_lines` (description, quantity, unit price, service type, WHT rate). RLS on both; insert-only history of status changes.
 - **Numbering:** `QT-0001`, gap-free, from `private.next_billing_number` with a new kind `quote` (add it to `billing_sequences_kind_value`). A number is given when the quote is **sent**, never to a draft, as invoices get theirs at posting (docs/PHASE_6.md decision 1). A quote is not a tax document, so a separate sequence keeps invoice numbers continuous.
 - **Send:** a PDF (the invoice template's layout, titled "Quote"). The person downloads or shares it themselves, or presses **Email to client**, which sends through Resend to the client's billing contact. No sending without a click.
-- **Accept:** a person records the client's acceptance (date, who, how: email, signed copy, verbal). Then **Make a contract** (contract plus a dated rate card from the lines) or **Make a draft invoice** (lines copied; posted as usual). Either keeps a link back to the quote. A client online accept link is later ("Needed from the owner", item 4).
+- **Accept:** a person records the client's acceptance (date, who, how: email, signed copy, verbal), or the client accepts through an **online accept link** in the quote email (owner's answer 8: now, in FP.4; signed, single-use, expires with the quote, and needs a confirm click so mail scanners don't accept). Then **Make a contract** (contract plus a dated rate card from the lines) or **Make a draft invoice** (lines copied; posted as usual). Either keeps a link back to the quote.
 - **VAT on a quote** is an estimate at the rate in force on the quote date; the invoice applies the rate in force on its own issue date (RULES_NIGERIA "Rate and tax point").
 - Lira: `quotes.summary` read and, later, a draft-quote card. Sending stays with people.
 
@@ -106,8 +119,8 @@ Workforce companies: no change. A workforce `record_job` still needs a real cont
 
 ## e. Consultancy WHT default
 
-- A services company's new rate lines with service type "consultancy" (or "professional services") default to **2%**, editable per line. Recorded in docs/RULES_NIGERIA.md as the owner's decision, pending the accountant.
-- **Flag:** the Withholding Regulations 2024 as written in docs/RULES_NIGERIA.md list consultancy, technical, management and professional fees at **5%**, and the accountant's 1 Dec answers give 5% on a consultancy fee. A client that deducts 5% against an expected 2% shows as a WHT variance (it never blocks the match). The default changes nothing a client actually deducts.
+- A new service type, **consultancy or professional services** (`consultancy`), defaults to **5%**, editable per line: the owner's decision of 2 Dec 2026, the same rate the Withholding Regulations 2024 (docs/RULES_NIGERIA.md) and the accountant's 1 Dec answer give for consultancy, technical, management and professional fees. Services companies are offered it and their new rate lines start on it; workforce companies see no change.
+- A client that deducts a different rate shows as a WHT variance (it never blocks the match). The default changes nothing a client actually deducts.
 
 ## f. Later: POS-platform integration
 
@@ -116,12 +129,12 @@ Cash and POS card takings through a POS platform's export or API, matched like b
 ## Slices (one pull request each)
 
 ### FP.1 Consultancy WHT default (decision e)
-- Default 2% on services companies' consultancy and professional-services rate lines; label in the rate-card form ("Your choice; your accountant may say 5%").
-- **Done when:** a new services company's consultancy line starts at 2% and can be changed; workforce companies are unchanged; RULES_NIGERIA carries the pending note.
+- Default 5% on services companies' consultancy and professional-services rate lines; hint in the rate-card form ("5% on consultancy and professional fees; change it if your client deducts another rate").
+- **Done when:** a new services company's consultancy line starts at 5% and can be changed; workforce companies are unchanged; RULES_NIGERIA records the decision (not pending).
 - money-reviewer.
 
 ### FP.2 Jobs without a site (decision b)
-- Migration: `sites.is_placeholder`, the placeholder trigger and hiding rules, `record_job` filling the placeholder for services companies only.
+- Migration: `sites.is_placeholder`, the placeholder trigger and hiding rules, `record_job` filling the placeholder for services companies only. As built (migration `20261202100000_freelancer_no_site.sql`): RLS hides placeholder sites and their contract links from every signed-in reader; a services company's contracts are linked to the placeholder on insert and at activation (which then needs no visible site and asks no geofence of it); `record_job` takes a null site for services companies only; invoice lines leave the placeholder's name out. Security review fix-up (`20261203120000_freelancer_no_site_client.sql`, M1): a placeholder links only to its own client's contracts (MLCO2, every writer) and `record_job` checks the site's client is the contract's (MLJB4). Accepted lows: whoever may record a job (Finance included) can, through `record_job`, make the client's placeholder and link it to a live contract (hidden, audited, no other effect); the invoice line leaves out a site by its name, and the reserved-name check is `NOT VALID`, so a real site already named exactly "No fixed site" before FP.2 would lose its name on invoice lines (none expected).
 - **Done when:** a services company records a job for a client with no sites and drafts its invoice; the placeholder appears in no site list, roster or worker screen; a workforce company's `record_job` without a site is still refused (MLJB4).
 - money-reviewer (work units feed invoices), security-reviewer (definer function change).
 
@@ -155,13 +168,13 @@ Cash and POS card takings through a POS platform's export or API, matched like b
 - **Weakening the two-person rule** (FP.3) is the biggest risk: a hijacked owner account could redirect client payments. The hold, the cancel link and the banner reduce it; they don't remove it. Security review first.
 - **Placeholder sites leaking** into lists or PDFs (FP.2). Tests cover each list.
 - **Deposits double-counted** or deducted twice (FP.5). The database tracks use; money review.
-- **WHT default of 2%** may differ from what clients deduct (FP.1). Shown as a variance only.
+- **WHT default of 5%** may differ from what clients deduct (FP.1). Shown as a variance only.
 - **Phase 6 not yet signed off.** FP.4 and FP.5 wait for 6.10 so they don't build on parts still changing.
 
 ## Needed from the owner
 
-1. Go-ahead and merge approval for the pack (or per slice).
-2. Answers to the solo bank-change questions (a), especially the hold length.
-3. Placeholder site (recommended) or nullable site (b).
-4. Whether quotes need a client online accept link now or later.
-5. The accountant's answers to d's five questions, and confirmation of the 2% consultancy default (e).
+1. ~~Go-ahead and merge approval for the pack.~~ Given 2 Dec 2026.
+2. ~~Answers to the solo bank-change questions (a).~~ Given 2 Dec 2026 ("Owner's answers").
+3. ~~Placeholder site or nullable site (b).~~ Placeholder.
+4. ~~Quotes' client online accept link now or later.~~ Now.
+5. The accountant's answers to d's five questions (still needed before FP.5). The consultancy default (e) is decided at 5%.

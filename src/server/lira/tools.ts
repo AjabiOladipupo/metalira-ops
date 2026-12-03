@@ -4,7 +4,7 @@ import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 
 import type { LiraLink } from "@/lib/lira";
-import type { Modules } from "@/lib/modules";
+import type { BusinessType, ModuleId, Modules } from "@/lib/modules";
 import { canAccessHref, moduleForHref } from "@/lib/nav";
 import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
 import { CAPABILITIES } from "@/server/capabilities/registry";
@@ -22,12 +22,24 @@ import { LIRA_LINKS } from "./links";
  * own Zod schema, and calls `read` with the person's own Supabase client, so row-level security
  * applies exactly as on the screens. It never uses the secret key. Results are cleaned
  * (./clean.ts) before the model sees them.
+ *
+ * Stage 2 (docs/LIRA.md "Stage 2 plan", L2.1): the tool list is built for the company. A read
+ * whose screen sits in a part the company has switched off, or that only applies to a company
+ * running staff at client sites, is not offered at all (fewer tokens, fewer wrong answers), and
+ * the dispatcher refuses it again if it is called anyway. Role is not filtered here: a read the
+ * person's role can't see stays listed so Lira can say which roles can (stage 1 decision 10).
  */
 
-export interface LiraToolContext extends Omit<MutationContext, "role"> {
-  role: ManagerRole;
-  /** The company's module switches (a read in a switched-off part is refused). */
+/** What decides which reads a company is offered. */
+export interface LiraCompany {
+  /** The company's module switches (a read in a switched-off part is not offered). */
   modules: Modules;
+  /** What the company does (src/lib/modules.ts). */
+  businessType: BusinessType;
+}
+
+export interface LiraToolContext extends Omit<MutationContext, "role">, LiraCompany {
+  role: ManagerRole;
 }
 
 export interface LiraToolbox {
@@ -53,6 +65,63 @@ let cached: readonly Capability[] | null = null;
 export function liraCapabilities(): readonly Capability[] {
   cached ??= CAPABILITIES.filter(isLiraTool);
   return cached;
+}
+
+/**
+ * Reads whose screen has no switch of its own (it sits under Settings or Collections) but whose
+ * subject belongs to a part: leave types and holidays are People's, payroll payout debits are
+ * Payroll's. With that part off they are not offered, even though the screen still opens.
+ */
+export const READ_MODULE: Readonly<Record<string, ModuleId>> = {
+  "leave.setup_summary": "people",
+  "calendar.holidays": "people",
+  "calendar.official_holidays": "people",
+  "payout_matches.summary": "payroll",
+};
+
+/**
+ * Reads about clock-in, guard posts and headcount: geofences, attendance settings, location
+ * consents, posts and shifts a week. Their screens sit in parts with no module switch (Clients,
+ * Settings), so the switches alone would offer them to every company. They apply only to a
+ * company that runs staff at client sites: the workforce business type, or a services company
+ * that has turned Shifts on.
+ */
+export const SITE_STAFF_READS: ReadonlySet<string> = new Set([
+  "company.attendance_settings",
+  "consents.summary",
+  "headcount.for_contract",
+  "headcount.summary",
+  "offices.list",
+  "posts.for_contract",
+  "posts.history",
+  "sites.without_geofence",
+]);
+
+export type LiraToolAvailability = "offered" | "no_screen" | "switched_off" | "not_applicable";
+
+/** Whether the company is offered one of Lira's reads, and if not, why. */
+export function liraToolAvailability(
+  capability: Capability,
+  company: LiraCompany,
+): LiraToolAvailability {
+  // Fail closed: a read with no screen has no module switch to check, so Lira doesn't use it.
+  const link = LIRA_LINKS[capability.name];
+  if (!link) return "no_screen";
+  const parts = [moduleForHref(link.href), READ_MODULE[capability.name]];
+  if (parts.some((part) => part && !company.modules[part])) return "switched_off";
+  if (
+    SITE_STAFF_READS.has(capability.name) &&
+    company.businessType !== "workforce" &&
+    !company.modules.shifts
+  ) {
+    return "not_applicable";
+  }
+  return "offered";
+}
+
+/** The reads this company is offered, in registry order. */
+export function liraCapabilitiesFor(company: LiraCompany): Capability[] {
+  return liraCapabilities().filter((c) => liraToolAvailability(c, company) === "offered");
 }
 
 /** Providers accept only letters, digits, `_` and `-` in tool names. */
@@ -87,12 +156,13 @@ export async function runLiraRead(
       refusal: `The ${ROLE_LABELS[ctx.role]} role can't see this. ${roleList(capability.roles)} can.`,
     };
   }
-  // Fail closed: a read with no screen has no module switch to check, so Lira doesn't use it.
-  const link = LIRA_LINKS[capability.name];
-  if (!link) return { ok: false, refusal: "Lira can't use that." };
-  const part = moduleForHref(link.href);
-  if (part && !ctx.modules[part]) {
+  const availability = liraToolAvailability(capability, ctx);
+  if (availability === "no_screen") return { ok: false, refusal: "Lira can't use that." };
+  if (availability === "switched_off") {
     return { ok: false, refusal: "That part of the app is switched off for this company." };
+  }
+  if (availability === "not_applicable") {
+    return { ok: false, refusal: "That doesn't apply to this company: it doesn't use Shifts." };
   }
   const parsed = (capability.input ?? NO_INPUT).safeParse(rawInput ?? {});
   if (!parsed.success) {
@@ -117,7 +187,10 @@ export async function runLiraRead(
   }
 }
 
-/** The tools for one question. `run` is the seam the eval harness replaces. */
+/**
+ * The tools for one question, built for the person's company (`liraCapabilitiesFor`). `run` is
+ * the seam the eval harness replaces.
+ */
 export function createLiraToolbox(
   ctx: LiraToolContext,
   run: (capability: Capability, input: unknown) => Promise<ToolOutput> = (capability, input) =>
@@ -125,7 +198,7 @@ export function createLiraToolbox(
 ): LiraToolbox {
   const used: string[] = [];
   const tools: ToolSet = {};
-  for (const capability of liraCapabilities()) {
+  for (const capability of liraCapabilitiesFor(ctx)) {
     tools[toolNameFor(capability.name)] = tool({
       description: capability.description,
       inputSchema: (capability.input ?? NO_INPUT) as z.ZodType<Record<string, unknown>>,

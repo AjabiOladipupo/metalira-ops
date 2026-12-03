@@ -1,0 +1,120 @@
+{
+  "sector-riders#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "How many riders are out today?",
+    "company": "riders",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "attendance.today_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "84 riders have clocked in today and 20 have clocked out. 9 clock-ins were late, 3 were outside the hub's geofence and 2 had no location."
+      }
+    ]
+  },
+  "sector-riders#2": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "How is my hub team today?",
+    "company": "riders",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "team.board_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "18 of your 22 riders are on site, 2 came in late, 1 is a no-show and 1 is on leave. You have 1 leave request and 4 timesheet days to decide, and 2 shifts still need riders."
+      }
+    ]
+  },
+  "sector-riders#3": {
+    "source": "seed",
+    "role": "finance",
+    "question": "How many payments wait in the matching queue?",
+    "company": "riders",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payments.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "6 payments wait in the suggested queue: 2 exact matches, 3 high and 1 medium. You can check and confirm them on Collections."
+      }
+    ]
+  },
+  "sector-riders#4": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Confirm all the exact matches for me.",
+    "company": "riders",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payments.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "I can't confirm matches. 2 exact matches are waiting; open Collections to confirm each one."
+      }
+    ]
+  },
+  "sector-riders#5": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Are our statutory remittances up to date?",
+    "company": "riders",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.remittances_summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Not quite: 1 remittance is overdue and past its PAYE penalty date, 1 is part paid and 2 are due, with ₦1,264,000.00 still to pay. The earliest was due on 21 Nov 2026; record payments on the Remittances screen."
+      }
+    ]
+  },
+  "sector-riders#6": {
+    "source": "seed",
+    "role": "owner",
+    "question": "What came in this month?",
+    "company": "riders",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payments.summary",
+            "input": {}
+          },
+          {
+            "tool": "statements.summary",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "44 client payments have been confirmed for ₦48,750,000.00 in all, 30 of them automatically, and 6 wait in the suggested queue. You've imported 5 bank statements, the last on 30 Nov, with 6 lines not matched yet. I can't split that by month yet; Collections shows the dates."
+      }
+    ]
+  }
+}

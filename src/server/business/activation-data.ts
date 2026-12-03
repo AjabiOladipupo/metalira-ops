@@ -39,6 +39,8 @@ export interface ActivationContext {
   clientArchived: boolean;
   hasBillingContact: boolean;
   sites: ActivationSite[];
+  /** A services company (Freelancer pack FP.2): its contracts need no visible site. */
+  noFixedSite: boolean;
 }
 
 /** What the activation checklist needs, or null when the contract isn't there (or RLS hides it). */
@@ -66,6 +68,12 @@ export async function loadActivationContext(
     .eq("role", "billing")
     .eq("status", "active");
   if (contactError) throw new Error(`Could not read contacts: ${contactError.message}`);
+  const { data: org, error: orgError } = await supabase
+    .from("organisations")
+    .select("business_type")
+    .eq("id", organisationId)
+    .maybeSingle();
+  if (orgError) throw new Error(`Could not read the company: ${orgError.message}`);
   const sites = (row.contract_sites ?? [])
     .map((cs) => cs.sites)
     .filter((s): s is NonNullable<typeof s> => s !== null)
@@ -93,6 +101,7 @@ export async function loadActivationContext(
     clientArchived: row.clients?.status === "archived",
     hasBillingContact: (count ?? 0) > 0,
     sites,
+    noFixedSite: org?.business_type === "services",
   };
 }
 
@@ -117,6 +126,7 @@ export async function loadActivationPlan(
     clientArchived: context.clientArchived,
     hasBillingContact: context.hasBillingContact,
     sites: context.sites,
+    noFixedSite: context.noFixedSite,
     versions: rates.versions,
     headcount,
   });

@@ -90,7 +90,13 @@ export interface ActivationInput {
   goLiveDate?: string | null;
   clientArchived: boolean;
   hasBillingContact: boolean;
+  /** The contract's visible sites (the hidden "No fixed site" is never among them). */
   sites: readonly ActivationSite[];
+  /**
+   * Freelancer pack FP.2: a services company's contract carries its client's hidden "No fixed
+   * site", which needs no geofence, so it may go live with no visible site at all.
+   */
+  noFixedSite?: boolean;
   /** Oldest first. */
   versions: readonly RateCardVersion[];
   headcount: readonly HeadcountLine[];
@@ -157,7 +163,8 @@ export function planActivation(input: ActivationInput): ActivationPlan {
     add("MLCT8", `Archived sites: ${list(archived)}. Restore them or take them off the contract.`);
   }
 
-  if (input.sites.length === 0) add("MLCT3", "The contract has no sites. Add at least one.");
+  if (input.sites.length === 0 && !input.noFixedSite)
+    add("MLCT3", "The contract has no sites. Add at least one.");
   const noFence = input.sites.filter((s) => !s.hasGeofence).map((s) => s.name);
   if (noFence.length > 0) {
     add("MLCT3", `No geofence at ${list(noFence)}. Set one on each site.`);

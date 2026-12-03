@@ -158,7 +158,7 @@ create table private.solo_bank_cancel_tokens (
 );
 
 comment on table private.solo_bank_cancel_tokens is
-  'FP.3: the cancel links emailed for a solo bank account change. Hash only, single-use, expiring at the end of the hold. No grants: only the definer functions in migration 20261202110000 read or write it.';
+  'FP.3: the cancel links emailed for a solo bank account change. Hash only, single-use, expiring at the end of the hold. No grants: only the definer functions in migration 20261203130000 read or write it.';
 
 alter table private.solo_bank_cancel_tokens enable row level security;
 revoke all on table private.solo_bank_cancel_tokens from public, anon, authenticated, service_role;

@@ -6,13 +6,15 @@ import { useActionState, useId, useMemo, useState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
+import type { BusinessType } from "@/lib/modules";
 import {
   DEFAULT_WHT_BPS,
   RATE_UNIT_LABELS,
   RATE_UNITS,
   SERVICE_TYPE_LABELS,
-  SERVICE_TYPES,
+  defaultServiceType,
   formatPercentBps,
+  serviceTypesFor,
   diffRateLines,
   duplicateRateKeys,
   formatLineRate,
@@ -43,16 +45,23 @@ export interface EditorVersion {
   lines: RateLineInput[];
 }
 
-const EMPTY_LINE: RateLineInput = {
-  role: "",
-  band: "",
-  unit: "shift",
-  rate: "",
-  otRate: "",
-  otMultiplier: "",
-  serviceType: "services",
-  whtRate: "2",
-};
+/**
+ * A new line. A services company's starts as consultancy or professional services at 5% (FP.1);
+ * a workforce company's as services at 2%, as before.
+ */
+function emptyLine(businessType: BusinessType): RateLineInput {
+  const serviceType = defaultServiceType(businessType);
+  return {
+    role: "",
+    band: "",
+    unit: "shift",
+    rate: "",
+    otRate: "",
+    otMultiplier: "",
+    serviceType,
+    whtRate: formatPercentBps(DEFAULT_WHT_BPS[serviceType]).replace("%", ""),
+  };
+}
 
 function parseAll(inputs: readonly RateLineInput[]): {
   lines: RateLine[];
@@ -94,12 +103,14 @@ function LineEditor({
   onChange,
   onRemove,
   canRemove,
+  businessType,
 }: {
   index: number;
   line: RateLineInput;
   onChange: (next: RateLineInput) => void;
   onRemove: () => void;
   canRemove: boolean;
+  businessType: BusinessType;
 }) {
   const unitId = useId();
   const serviceId = useId();
@@ -176,7 +187,7 @@ function LineEditor({
             }}
             className="h-11 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-[15px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
           >
-            {SERVICE_TYPES.map((type) => (
+            {serviceTypesFor(businessType, line.serviceType).map((type) => (
               <option key={type} value={type}>
                 {SERVICE_TYPE_LABELS[type]}
               </option>
@@ -187,7 +198,11 @@ function LineEditor({
           label="WHT (%)"
           inputMode="decimal"
           placeholder="2"
-          hint="Before VAT. Set from the service type."
+          hint={
+            line.serviceType === "consultancy"
+              ? "Before VAT. 5% on consultancy and professional fees; change it if your client deducts another rate."
+              : "Before VAT. Set from the service type."
+          }
           value={line.whtRate}
           onChange={set("whtRate")}
         />
@@ -226,6 +241,7 @@ export function RateCardEditor({
   defaultFrom,
   minFrom,
   today,
+  businessType,
 }: {
   mode: "draft" | "change";
   clientId: string;
@@ -236,13 +252,14 @@ export function RateCardEditor({
   defaultFrom: string;
   minFrom: string;
   today: string;
+  businessType: BusinessType;
 }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(
     mode === "draft" ? saveDraftRateCardAction : addRateCardVersionAction,
     null,
   );
   const [lines, setLines] = useState<RateLineInput[]>(
-    initialLines.length > 0 ? initialLines : [{ ...EMPTY_LINE }],
+    initialLines.length > 0 ? initialLines : [emptyLine(businessType)],
   );
   const [from, setFrom] = useState(
     state && !state.ok ? (state.values?.effectiveFrom ?? defaultFrom) : defaultFrom,
@@ -323,6 +340,7 @@ export function RateCardEditor({
                 index={index}
                 line={line}
                 canRemove={lines.length > 1}
+                businessType={businessType}
                 onChange={(next) => setLines(lines.map((l, i) => (i === index ? next : l)))}
                 onRemove={() => setLines(lines.filter((_, i) => i !== index))}
               />
@@ -333,7 +351,7 @@ export function RateCardEditor({
               type="button"
               variant="outline"
               className="h-11 px-4"
-              onClick={() => setLines([...lines, { ...EMPTY_LINE }])}
+              onClick={() => setLines([...lines, emptyLine(businessType)])}
             >
               Add line
             </Button>

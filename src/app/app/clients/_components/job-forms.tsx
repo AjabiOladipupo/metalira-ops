@@ -11,7 +11,8 @@ import type { CompanyFormState } from "@/server/identity/company-form-state";
 /**
  * "Record a completed job" and "Cancel job" (slice 6.1) on a per_job contract. The database
  * checks everything again (the contract, the date, the site, the job rate in force that day) and
- * its refusal shows here.
+ * its refusal shows here. A services company's job needs no site (Freelancer pack FP.2): with no
+ * sites on the contract the picker is hidden, and with some it is optional ("No fixed site").
  */
 
 export function RecordJobForm({
@@ -24,10 +25,13 @@ export function RecordJobForm({
   minDate,
   maxDate,
   back,
+  noFixedSite = false,
 }: {
   clientId: string;
   contractId: string;
   sites: { value: string; label: string }[];
+  /** A services company: the site may be left out. */
+  noFixedSite?: boolean;
   rates: { value: string; label: string }[];
   workers: { value: string; label: string }[];
   today: string;
@@ -58,15 +62,28 @@ export function RecordJobForm({
           error={errors?.workDate}
           required
         />
-        <SelectField
-          label="Site"
-          name="siteId"
-          options={sites}
-          defaultValue={values.siteId ?? (sites.length === 1 ? sites[0]?.value : "")}
-          placeholder={sites.length === 1 ? undefined : "Choose a site"}
-          error={errors?.siteId}
-          required
-        />
+        {noFixedSite ? (
+          sites.length > 0 ? (
+            <SelectField
+              label="Site (optional)"
+              name="siteId"
+              options={sites}
+              defaultValue={values.siteId ?? ""}
+              placeholder="No fixed site"
+              error={errors?.siteId}
+            />
+          ) : null
+        ) : (
+          <SelectField
+            label="Site"
+            name="siteId"
+            options={sites}
+            defaultValue={values.siteId ?? (sites.length === 1 ? sites[0]?.value : "")}
+            placeholder={sites.length === 1 ? undefined : "Choose a site"}
+            error={errors?.siteId}
+            required
+          />
+        )}
         <SelectField
           label="Job rate"
           name="rateKey"

@@ -1,6 +1,6 @@
 /**
  * Freelancer pack FP.3 against the real database: the solo path to change the company bank
- * account (migration 20261202110000; owner decisions of 2 Dec 2026). Only an owner who is the
+ * account (migration 20261203130000; owner decisions of 2 Dec 2026). Only an owner who is the
  * company's only approver, signed in within 5 minutes, may confirm their own change; it waits 7
  * days; the emailed cancel link works once, without signing in, and signs the owner out; a
  * second approver joining during the hold sends it back to normal two-person approval.
