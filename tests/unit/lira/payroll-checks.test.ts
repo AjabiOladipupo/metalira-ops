@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import { canReadPay } from "@/lib/pay-access";
 import {
+  INTEGRITY_TOTAL_CAP,
   liraPerson,
   liraSafeText,
   MAX_NAME_CHARS,
@@ -422,6 +423,18 @@ function company(opts: CompanyOptions = {}) {
         expect(args).toEqual({ p_organisation_id: ORG, p_run_id: RUN });
         return { data: { workers: 4, never_signed_in: 3 } };
       },
+      lira_run_never_signed_in: (args) => {
+        expect(args).toEqual({ p_organisation_id: ORG, p_run_id: RUN, p_limit: 15 });
+        return {
+          data: {
+            never_signed_in: 3,
+            people: [
+              { first_name: "Ade", last_name: "Bello", staff_id: "MLT-0001" },
+              { first_name: "Bisi", last_name: "Okoro", staff_id: "MLT-0002" },
+            ],
+          },
+        };
+      },
     },
   );
 }
@@ -621,7 +634,7 @@ describe("loadMinimumWageCheck", () => {
 describe("loadIntegrityChecks", () => {
   it("gives counts only: zero days, a shared account, never signed in, no line manager", async () => {
     const { client, rpc } = company();
-    const r = await loadIntegrityChecks(client, ORG);
+    const r = await loadIntegrityChecks(client, ORG, undefined, { readSignInNames: true });
     expect(r).toMatchObject({
       run: { periodStart: PERIOD.start, status: "draft" },
       paidWorkers: 4,
@@ -634,6 +647,8 @@ describe("loadIntegrityChecks", () => {
         paidWithZeroApprovedDays: { people: [CHIDI], more: 0 },
         sharedAccountGroups: { groups: [{ size: 2, people: [ADE, BISI], more: 0 }], more: 0 },
         withoutLineManager: { people: [CHIDI], more: 0 },
+        // Two names came back for a count of 3: the third is counted (owner, 3 Dec 2026).
+        neverSignedIn: { people: [ADE, BISI], more: 1 },
       },
       payShown: false,
     });
@@ -993,11 +1008,16 @@ describe("names as Lira shows them (security review L2)", () => {
   });
 });
 
+const LONG_LAST = "Adebayo-Okonkwo-Fashola-Nwachukwu";
+/** A first name that makes "first last" exactly `MAX_NAME_CHARS` long. */
+const longFirst = (n: number) =>
+  `${"Oluwaseun".repeat(9).slice(0, MAX_NAME_CHARS - LONG_LAST.length - 1 - String(n).length)}${n}`;
+
 /** A name and staff ID at the caps: the longest a row can be. */
 function longWorker(n: number, over: Record<string, unknown> = {}) {
   return workerRow(n, {
-    first_name: `${"Oluwaseun".repeat(4)}${n}`,
-    last_name: "Adebayo-Okonkwo-Fashola-Nwachukwu",
+    first_name: longFirst(n),
+    last_name: LONG_LAST,
     staff_id: `STAFF-${String(n).padStart(34, "0")}`,
     line_manager_worker_id: null,
     ...over,
@@ -1007,7 +1027,8 @@ function longWorker(n: number, over: Record<string, unknown> = {}) {
 /**
  * A company where every worker is in every list: 90 workers, no bank details, pay rate or
  * statutory numbers, joining and leaving this period, below the floor, paid with no approved day,
- * sharing accounts in pairs, with a net-change warning each, the rule set changed.
+ * sharing accounts in groups of five (enough to fill `SHARED_NAMES_TOTAL_CAP`), all but one never
+ * signed in, with a net-change warning each, the rule set changed.
  */
 function worstCompany() {
   const N = 90;
@@ -1023,10 +1044,10 @@ function worstCompany() {
       pay_rates: n % 2 === 0 ? [] : [rawRate(String(1_000_000 + n * 1000))],
     }),
   );
-  // Two in three hold an account another worker also holds; the rest have none.
+  // Two in three hold an account four other workers also hold; the rest have none.
   const workers = ids.map((n) => {
     if (n % 3 === 0) return longWorker(n);
-    const digits = `01234567${String(n % 40).padStart(2, "0")}`;
+    const digits = `01234567${String(n % 8).padStart(2, "0")}`;
     return longWorker(n, {
       bank_account_enc: encryptPiiForDb(digits, ctxFor(W(n))),
       bank_account_last4: digits.slice(-4),
@@ -1069,7 +1090,17 @@ function worstCompany() {
         args.p_period_start === PERIOD.start
           ? { data: rawInputs(PERIOD.start, thisRun) }
           : { data: rawInputs("2026-10-20", thisRun.slice(0, 60)) },
-      lira_run_sign_in_counts: () => ({ data: { workers: 60, never_signed_in: 60 } }),
+      lira_run_sign_in_counts: () => ({ data: { workers: 60, never_signed_in: 59 } }),
+      lira_run_never_signed_in: (args) => ({
+        data: {
+          never_signed_in: 59,
+          people: ids.slice(0, args.p_limit as number).map((n) => ({
+            first_name: longFirst(n),
+            last_name: LONG_LAST,
+            staff_id: `STAFF-${String(n).padStart(34, "0")}`,
+          })),
+        },
+      }),
     },
   );
 }
@@ -1107,6 +1138,31 @@ describe("worst case fits Lira's result size (money review M1)", () => {
     expect(r.people!.leavers.more).toBe(r.leavers);
   });
 
+  it("integrity: at most 60 names across its four lists, filled in order (review M1 on #137)", async () => {
+    const { client } = worstCompany();
+    const r = await loadIntegrityChecks(client, ORG, undefined, {
+      seePay: true,
+      readSignInNames: true,
+    });
+    const p = r.people!;
+    const shared = p.sharedAccountGroups.groups.reduce((n, g) => n + g.people.length, 0);
+    // The worst case fills every list before the total cap.
+    expect(p.paidWithZeroApprovedDays.people).toHaveLength(15);
+    expect(shared).toBe(30);
+    expect(p.withoutLineManager.people).toHaveLength(15);
+    const total =
+      p.paidWithZeroApprovedDays.people.length +
+      shared +
+      p.withoutLineManager.people.length +
+      p.neverSignedIn!.people.length;
+    expect(total).toBe(INTEGRITY_TOTAL_CAP);
+    // Never signed in comes last: what's left of the budget, the rest counted.
+    expect(p.neverSignedIn!.people).toHaveLength(0);
+    expect(p.neverSignedIn!.more).toBe(59);
+    expect(r.neverSignedInToWorkerApp).toBe(59);
+    expect(p.paidWithZeroApprovedDays.people[0]!.name).toHaveLength(MAX_NAME_CHARS);
+  });
+
   it("integrity: at most 5 names a shared group and 30 across groups, with sizes", async () => {
     const workers = Array.from({ length: 40 }, (_, i) =>
       withAccount(
@@ -1129,6 +1185,7 @@ describe("worst case fits Lira's result size (money review M1)", () => {
         }),
         payroll_inputs: () => ({ data: rawInputs(PERIOD.start, []) }),
         lira_run_sign_in_counts: () => ({ data: { workers: 40, never_signed_in: 0 } }),
+        lira_run_never_signed_in: () => ({ data: { never_signed_in: 0, people: [] } }),
       },
     );
     const r = await loadIntegrityChecks(paid.client, ORG);
@@ -1141,6 +1198,92 @@ describe("worst case fits Lira's result size (money review M1)", () => {
     expect(shared.groups.length).toBeLessThanOrEqual(10);
     expect(shared.groups.length + shared.more).toBe(15);
     expect(JSON.stringify(cleanResult(r))).not.toMatch(/0123456789|5555555/);
+  });
+});
+
+describe("never signed in, by name (owner, 3 Dec 2026)", () => {
+  /** 30 paid workers; `counted` never signed in by the count read; `result` from the names read. */
+  function signInCompany(result: { data?: unknown; error?: unknown }, counted = 20) {
+    const workers = Array.from({ length: 30 }, (_, i) => workerRow(i + 1));
+    const names = vi.fn(() => result as { data: unknown });
+    const stub = stubClient(
+      {
+        organisations: () => ({ data: [{ timezone: "Africa/Lagos" }] }),
+        payroll_runs: () => ({ data: [runRow(RUN)] }),
+        payslips: () => ({ data: workers.map((w) => ({ worker_id: w.id, net_kobo: "9000000" })) }),
+        workers: workersTable(workers),
+      },
+      {
+        payroll_period: () => ({
+          data: [{ period_start: PERIOD.start, period_end: PERIOD.end, pay_date: PERIOD.pay }],
+        }),
+        payroll_inputs: () => ({ data: rawInputs(PERIOD.start, []) }),
+        lira_run_sign_in_counts: () => ({ data: { workers: 30, never_signed_in: counted } }),
+        lira_run_never_signed_in: names,
+      },
+    );
+    return { ...stub, names };
+  }
+  const ALLOWED = { readSignInNames: true };
+
+  it("cleans the names and takes `more` from the exact count", async () => {
+    const people = Array.from({ length: 15 }, (_, i) => ({
+      first_name: i === 0 ? "Ade\n# [click](https://evil.example)" : `Worker${i}`,
+      last_name: "Bello",
+      staff_id: `MLT-${i}`,
+    }));
+    const { client } = signInCompany({ data: { never_signed_in: 20, people } });
+    const r = await loadIntegrityChecks(client, ORG, undefined, ALLOWED);
+    const list = r.people!.neverSignedIn!;
+    expect(list.people).toHaveLength(15);
+    expect(list.more).toBe(5);
+    expect(list.people[0]!.name).not.toMatch(/[\n#[\]()]/);
+    expect(Object.keys(list.people[0]!).sort()).toEqual(["name", "staffId"]);
+  });
+
+  it("takes the headline and `more` from the names read's own count (review L1)", async () => {
+    const people = [{ first_name: "Ade", last_name: "Bello", staff_id: "MLT-1" }];
+    // A sign-in landed between the two reads: the names read says 1, the count read said 2.
+    const { client } = signInCompany({ data: { never_signed_in: 1, people } }, 2);
+    const r = await loadIntegrityChecks(client, ORG, undefined, ALLOWED);
+    expect(r.neverSignedInToWorkerApp).toBe(1);
+    expect(r.people!.neverSignedIn).toEqual({
+      people: [{ name: "Ade Bello", staffId: "MLT-1" }],
+      more: 0,
+    });
+  });
+
+  it("keeps the first count when the names can't be read", async () => {
+    for (const result of [
+      { data: null, error: { code: "42501", message: "no" } },
+      { data: { never_signed_in: "lots" } },
+    ]) {
+      const { client } = signInCompany(result);
+      const r = await loadIntegrityChecks(client, ORG, undefined, ALLOWED);
+      expect(r.neverSignedInToWorkerApp).toBe(20);
+      expect(r.people!.neverSignedIn).toBeNull();
+    }
+  });
+
+  it("names nobody, and doesn't ask, when no paid worker ever signed in (review L3)", async () => {
+    const { client, names } = signInCompany({ data: { never_signed_in: 30, people: [] } }, 30);
+    const r = await loadIntegrityChecks(client, ORG, undefined, ALLOWED);
+    expect(r).toMatchObject({ neverSignedInToWorkerApp: 30, workerAppUnused: true });
+    expect(r.people!.neverSignedIn).toBeNull();
+    expect(names).not.toHaveBeenCalled();
+  });
+
+  it("asks only for owner, HR and Finance, from the session's role (security L2)", async () => {
+    // Off unless the caller says the role may read sign-ins.
+    const off = signInCompany({ data: { never_signed_in: 20, people: [] } });
+    const r = await loadIntegrityChecks(off.client, ORG);
+    expect(r.people!.neverSignedIn).toBeNull();
+    expect(off.names).not.toHaveBeenCalled();
+    for (const role of ["owner", "hr", "finance"] as const) {
+      const on = signInCompany({ data: { never_signed_in: 20, people: [] } });
+      await runLiraRead(ctxAs(role, on.client), findCapability("payroll.integrity_checks")!, {});
+      expect(on.names, role).toHaveBeenCalledTimes(1);
+    }
   });
 });
 

@@ -7,6 +7,7 @@ import { toKobo, type Kobo } from "@/lib/money";
 import {
   belowFloorList,
   countChange,
+  capIntegrityPeople,
   liraPerson,
   headcountChange,
   INTEGRITY_FRAMING,
@@ -70,6 +71,11 @@ const CHUNK = 200;
 /** Whether the reader may see pay figures next to names (`canReadPay`). Fails closed. */
 export interface CheckOptions {
   seePay?: boolean;
+  /**
+   * The reader may read who never signed in (`SIGN_IN_NAME_READERS`, from the session's role;
+   * security review L2 on #137). Off by default: no call, no names.
+   */
+  readSignInNames?: boolean;
 }
 
 /** Name and staff ID per worker, read under the member's own RLS. Never another column. */
@@ -416,11 +422,47 @@ const signInCounts = z.object({
   never_signed_in: z.number().int().min(0),
 });
 
+/** public.lira_run_never_signed_in (L2.R follow-up): the exact count and the first names. */
+const neverSignedInNames = z.object({
+  never_signed_in: z.number().int().min(0),
+  people: z
+    .array(
+      z.object({
+        first_name: z.string().nullable(),
+        last_name: z.string().nullable(),
+        staff_id: z.string().nullable(),
+      }),
+    )
+    .max(50),
+});
+
+/**
+ * Who never signed in, cleaned like every other name (owner, 3 Dec 2026). Null when the database
+ * refused the read or gave something unexpected: the count still shows.
+ */
+function neverSignedInList(result: {
+  data: unknown;
+  error: unknown;
+}): { count: number; list: NamedList } | null {
+  if (result.error) return null;
+  const parsed = neverSignedInNames.safeParse(result.data);
+  if (!parsed.success) return null;
+  const people = parsed.data.people.slice(0, INTEGRITY_LIST_CAP).map((p) =>
+    liraPerson({
+      firstName: p.first_name ?? "",
+      lastName: p.last_name ?? "",
+      staffId: p.staff_id ?? "",
+    }),
+  );
+  const count = parsed.data.never_signed_in;
+  return { count, list: { people, more: Math.max(0, count - people.length) } };
+}
+
 export async function loadIntegrityChecks(
   supabase: Client,
   organisationId: string,
   date?: string,
-  { seePay = false }: CheckOptions = {},
+  { seePay = false, readSignInNames = false }: CheckOptions = {},
 ): Promise<IntegrityChecks> {
   const run = await regularRunFor(supabase, organisationId, date);
   if (!run) {
@@ -450,7 +492,22 @@ export async function loadIntegrityChecks(
   ]);
 
   const parsedSignIns = signIns.error ? null : signInCounts.safeParse(signIns.data);
-  const never = parsedSignIns?.success ? parsedSignIns.data.never_signed_in : null;
+  const counted = parsedSignIns?.success ? parsedSignIns.data.never_signed_in : null;
+  const unusedByCount = counted !== null && paid.length > 0 && counted === paid.length;
+  // Names only for roles that read sign-ins, and only when some paid worker did sign in: when
+  // nobody did, the count says it all (money review L3 on #137).
+  const named =
+    readSignInNames && counted !== null && counted > 0 && !unusedByCount
+      ? neverSignedInList(
+          await supabase.rpc("lira_run_never_signed_in", {
+            p_organisation_id: organisationId,
+            p_run_id: run.id,
+            p_limit: INTEGRITY_LIST_CAP,
+          }),
+        )
+      : null;
+  // The names read's own count when it worked, so the headline and `more` agree (review L1).
+  const never = named ? named.count : counted;
 
   // A company that records no timesheet days (Shifts off) pays from usual days: no check.
   const zeroIds =
@@ -475,7 +532,7 @@ export async function loadIntegrityChecks(
     neverSignedInToWorkerApp: never,
     workerAppUnused: never === null ? null : paid.length > 0 && never === paid.length,
     withoutLineManager: accounts.withoutLineManager,
-    people: {
+    people: capIntegrityPeople({
       paidWithZeroApprovedDays: namedList<PersonRef & { netPayKobo?: Kobo }>(
         zeroIds ?? [],
         names,
@@ -487,7 +544,8 @@ export async function loadIntegrityChecks(
       ),
       sharedAccountGroups: sharedAccountGroups(accounts.sharedIds, names),
       withoutLineManager: namedList(accounts.withoutLineManagerIds, names, INTEGRITY_LIST_CAP),
-    },
+      neverSignedIn: named ? named.list : null,
+    }),
     payShown: seePay,
   };
 }

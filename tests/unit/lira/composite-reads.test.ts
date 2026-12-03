@@ -2,7 +2,8 @@
  * Lira's composite reads (docs/LIRA.md stage 2, slice L2.3): the brief, approvals waiting, the
  * cash pipeline, billing and invoice readiness, the collections call list and coverage against
  * contract. Every section is checked against the role and module rules of the read it reuses;
- * money passes through from those reads untouched; no names or contact details come out.
+ * money passes through from those reads untouched; no contact details or personal numbers come out
+ * (names and staff IDs may, slice L2.R).
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -19,7 +20,12 @@ import { findCapability } from "@/server/capabilities/registry";
 import type { Capability, ReadContext } from "@/server/capabilities/types";
 import type { MutationContext } from "@/server/identity/mutate";
 import { approvalsWaiting } from "@/server/lira/reads/approvals";
-import { BRIEF_SECTIONS, liraBrief } from "@/server/lira/reads/brief";
+import {
+  BRIEF_LIST_CAP,
+  BRIEF_SECTIONS,
+  BRIEF_TOTAL_CAP,
+  liraBrief,
+} from "@/server/lira/reads/brief";
 import { collectionsCallList } from "@/server/lira/reads/call-list";
 import { cashPipeline } from "@/server/lira/reads/cash";
 import { withViewer } from "@/server/lira/reads/context";
@@ -28,7 +34,14 @@ import { countPendingRequests, namePendingRequests } from "@/server/lira/reads/d
 import { COMPOSITE_READS } from "@/server/lira/reads/names";
 import { billingReadiness, invoicesReadiness } from "@/server/lira/reads/readiness";
 import { LIRA_LINKS } from "@/server/lira/links";
-import { cleanResult } from "@/server/lira/clean";
+import { cleanResult, MAX_RESULT_CHARS } from "@/server/lira/clean";
+import {
+  MAX_NAME_CHARS,
+  MAX_STAFF_ID_CHARS,
+  SUMMARY_LIST_CAP,
+  type NamedList,
+  type PersonRef,
+} from "@/lib/payroll/checks";
 import {
   createLiraToolbox,
   linksIn,
@@ -111,6 +124,21 @@ const READS: Record<string, unknown> = {
     openQueries: 1,
     overdueQueries: 0,
     openShifts: 3,
+    people: {
+      late: { people: [{ name: "Ade Bello", staffId: "MLT-0001" }], more: 0 },
+      noShow: { people: [{ name: "Bisi Okoro", staffId: "MLT-0002" }], more: 0 },
+      leaveToDecide: {
+        people: [
+          { name: "Chidi Eze", staffId: "MLT-0003" },
+          { name: "Dayo Adeyemi", staffId: "MLT-0004" },
+        ],
+        more: 0,
+      },
+      timesheetDaysOpen: {
+        people: [{ name: "Efe Musa", staffId: "MLT-0005", days: 4 }],
+        more: 0,
+      },
+    },
   },
   "attendance.today_summary": {
     day: "2026-12-03",
@@ -137,6 +165,12 @@ const READS: Record<string, unknown> = {
     late: 6,
     workedMinutes: 100,
     otMinutes: 0,
+    people: {
+      openDays: {
+        people: [{ name: "Efe Musa", staffId: "MLT-0005", pending: 2, disputed: 2 }],
+        more: 7,
+      },
+    },
   },
   "leave.summary": {
     onLeaveToday: 2,
@@ -144,6 +178,16 @@ const READS: Record<string, unknown> = {
     waitingForHr: 2,
     startingIn14Days: 4,
     waitingForYou: 2,
+    people: {
+      onLeaveToday: { people: [{ name: "Funmi Ojo", staffId: "MLT-0006" }], more: 1 },
+      waitingForYou: {
+        people: [
+          { name: "Chidi Eze", staffId: "MLT-0003" },
+          { name: "Dayo Adeyemi", staffId: "MLT-0004" },
+        ],
+        more: 0,
+      },
+    },
   },
   "payroll.run_summary": {
     runs: 3,
@@ -381,12 +425,23 @@ describe("lira.brief (decision 7)", () => {
     expect(reg.calls.length).toBeGreaterThan(0);
     expect(reg.toldWho.filter((n) => !COMPOSITE_READS.has(n))).toEqual([]);
     const collections = brief.sections.find((s) => s.key === "collections");
-    expect(collections).toMatchObject({ counts: { paymentsWaitingToMatch: 3, overdueInvoices: 3 } });
+    expect(collections).toMatchObject({
+      counts: { paymentsWaitingToMatch: 3, overdueInvoices: 3 },
+    });
     expect(brief.links.map((l) => l.href)).toContain("/app/timesheets");
-    // No money and no names in the brief: counts, statuses and dates only.
+    // No money in the brief, and no personal numbers or contact details: names and staff IDs
+    // only, behind the team, leave and timesheet counts (owner, 3 Dec 2026).
     const json = JSON.stringify(brief);
-    expect(json).not.toMatch(/kobo/i);
-    expect(keys(brief).filter((k) => PERSONAL_KEY.test(k))).toEqual([]);
+    expect(json).not.toMatch(/kobo|₦/i);
+    expect(keys(brief).filter((k) => PERSONAL_KEY.test(k) && k !== "name")).toEqual([]);
+    const named = brief.sections.filter((s) => "people" in s && s.people).map((s) => s.key);
+    expect(named).toEqual(["team", "timesheets", "leave"]);
+    expect(brief.sections.find((s) => s.key === "team")).toMatchObject({
+      people: { late: { people: [{ name: "Ade Bello", staffId: "MLT-0001" }], more: 0 } },
+    });
+    expect(brief.sections.find((s) => s.key === "timesheets")).toMatchObject({
+      people: { openDays: { more: 7 } },
+    });
   });
 
   it("shows a line manager only the parts their role can read", async () => {
@@ -438,6 +493,92 @@ describe("lira.brief (decision 7)", () => {
     });
     expect(brief.sections.some((s) => s.key === "team")).toBe(false);
     expect(JSON.stringify(brief)).not.toContain("Ngozi");
+  });
+
+  it("caps names at 5 a list and 30 in all, counting everyone left out", async () => {
+    const many = (prefix: string, n: number, more = 0): NamedList => ({
+      people: Array.from({ length: n }, (_, i) => ({
+        name: `${prefix} ${i}`,
+        staffId: `S-${i}`,
+      })),
+      more,
+    });
+    const team = READS["team.board_summary"] as Record<string, unknown>;
+    const reg = fakeRegistry({
+      ...READS,
+      "team.board_summary": {
+        ...team,
+        people: {
+          late: many("Late", 10, 4),
+          noShow: many("Absent", 10),
+          leaveToDecide: many("Leave", 10),
+          timesheetDaysOpen: many("Days", 10),
+        },
+      },
+      "timesheets.summary": {
+        ...(READS["timesheets.summary"] as object),
+        people: { openDays: many("Open", 10, 30) },
+      },
+      "leave.summary": {
+        ...(READS["leave.summary"] as object),
+        people: { onLeaveToday: many("Away", 10), waitingForYou: many("Wait", 10, 2) },
+      },
+    });
+    const brief = await liraBrief(readCtx("owner"), { lookup: reg.lookup });
+    const lists = brief.sections.flatMap((s) =>
+      "people" in s && s.people ? Object.entries(s.people) : [],
+    );
+    expect(lists).toHaveLength(7);
+    let total = 0;
+    for (const [, list] of lists) {
+      expect(list.people.length).toBeLessThanOrEqual(BRIEF_LIST_CAP);
+      total += list.people.length;
+    }
+    expect(total).toBe(BRIEF_TOTAL_CAP);
+    const byKey = Object.fromEntries(lists);
+    expect(byKey.late).toMatchObject({ more: 4 + 5 });
+    expect(byKey.late!.people).toHaveLength(5);
+    expect(byKey.openDays).toMatchObject({ more: 30 + 5 });
+    // The budget is spent by then: the last list names nobody and counts all of them.
+    expect(byKey.waitingForYou).toEqual({ people: [], more: 12 });
+  });
+
+  it("worst case: every list full of the longest names still fits Lira's result size", async () => {
+    const long = (i: number): PersonRef => ({
+      name: `${"Oluwaseun".repeat(9)}${i}`.slice(0, MAX_NAME_CHARS),
+      staffId: `STAFF-${String(i).padStart(40, "0")}`.slice(0, MAX_STAFF_ID_CHARS),
+    });
+    const full = <T extends object>(extra: T): NamedList<PersonRef & T> => ({
+      people: Array.from({ length: SUMMARY_LIST_CAP }, (_, i) => ({ ...long(i), ...extra })),
+      more: 9999,
+    });
+    const teamPeople = {
+      late: full({}),
+      noShow: full({}),
+      leaveToDecide: full({}),
+      timesheetDaysOpen: full({ days: 31 }),
+    };
+    const timesheetPeople = { openDays: full({ pending: 31, disputed: 31 }) };
+    const leavePeople = { onLeaveToday: full({}), waitingForYou: full({}) };
+    // Each summary read on its own fits too.
+    for (const people of [teamPeople, timesheetPeople, leavePeople]) {
+      const json = JSON.stringify(
+        cleanResult({ ...(READS["team.board_summary"] as object), people }),
+      );
+      expect(json.length).toBeLessThan(MAX_RESULT_CHARS);
+    }
+    const reg = fakeRegistry({
+      ...READS,
+      "team.board_summary": { ...(READS["team.board_summary"] as object), people: teamPeople },
+      "timesheets.summary": { ...(READS["timesheets.summary"] as object), people: timesheetPeople },
+      "leave.summary": { ...(READS["leave.summary"] as object), people: leavePeople },
+    });
+    const brief = await liraBrief(readCtx("owner"), { lookup: reg.lookup });
+    const cleaned = cleanResult(brief) as Record<string, unknown>;
+    expect(cleaned.partial).toBeUndefined();
+    const json = JSON.stringify(cleaned);
+    expect(json.length).toBeLessThan(MAX_RESULT_CHARS);
+    expect(json).toMatch(/Oluwaseun/);
   });
 
   it("names a read for every section that exists in the registry", () => {
@@ -590,7 +731,9 @@ describe("lira.approvals_waiting (decision 8)", () => {
   it("links only to screens with something waiting that the role may open", async () => {
     const d = deps({ bank_detail_change: 0, company_bank: 2, pay_run: 0 });
     const out = await approvalsWaiting(readCtx("finance"), d.deps as never);
-    expect(out.links).toEqual([{ href: "/app/settings/bank-account", label: "Company bank account" }]);
+    expect(out.links).toEqual([
+      { href: "/app/settings/bank-account", label: "Company bank account" },
+    ]);
   });
 });
 
@@ -658,7 +801,9 @@ describe("paymentsInMonth (decision 40)", () => {
     });
   });
   it("keeps whole kobo beyond a float's precision", () => {
-    const big = [{ confirmation: "auto", amount_kobo: "90071992547409930", value_date: "2026-12-02" }];
+    const big = [
+      { confirmation: "auto", amount_kobo: "90071992547409930", value_date: "2026-12-02" },
+    ];
     expect(paymentsInMonth([...big, ...big], "2026-12").paymentsKobo).toBe("180143985094819860");
   });
   it("refuses a malformed month", () => {
@@ -763,7 +908,17 @@ describe("invoices.readiness (decision 20)", () => {
       contract("k3", "c3", "Lekki Mall"),
     ],
     pending: [
-      { contractId: "k3", siteId: "s", role: "Guard", band: "Day", unit: "shift", days: 4, daysWithMinutes: 4, workedMinutes: 0, otMinutes: 0 },
+      {
+        contractId: "k3",
+        siteId: "s",
+        role: "Guard",
+        band: "Day",
+        unit: "shift",
+        days: 4,
+        daysWithMinutes: 4,
+        workedMinutes: 0,
+        otMinutes: 0,
+      },
     ],
   } as unknown as Pick<UnbilledInputs, "contracts" | "pending" | "vat" | "today">;
   const group = (reason: string, n: number) => ({
@@ -789,7 +944,11 @@ describe("invoices.readiness (decision 20)", () => {
         invoiceCount: 1,
         contracts: [
           {
-            heldOut: [group("no_rate_line", 3), group("before_go_live", 2), group("minutes_over_a_day", 1)],
+            heldOut: [
+              group("no_rate_line", 3),
+              group("before_go_live", 2),
+              group("minutes_over_a_day", 1),
+            ],
             rateGaps: [{ from: "2026-11-01", to: "2026-11-30" }],
           },
         ],
@@ -836,7 +995,11 @@ describe("invoices.readiness (decision 20)", () => {
     });
     expect(load).toHaveBeenCalledWith(supabase, ORG, { upTo: "2026-11-30", billToToday: false });
     expect(out.billingContactsKnown).toBe(true);
-    expect(out.links.map((l) => l.href)).toEqual(["/app/unbilled", "/app/clients", "/app/timesheets"]);
+    expect(out.links.map((l) => l.href)).toEqual([
+      "/app/unbilled",
+      "/app/clients",
+      "/app/timesheets",
+    ]);
     expect(keys(out).filter((k) => PERSONAL_KEY.test(k))).toEqual([]);
     await expect(
       invoicesReadiness(readCtx("hr"), { lookup: reg.lookup, load, today: async () => "x" }),
@@ -859,7 +1022,11 @@ describe("collections.call_list (decision 22)", () => {
   const numbers: Record<string, string> = { i1: "AO-0017", i2: "AO-0014", i3: "AO-0009" };
 
   it("orders clients by overdue owed, then by how late, with the engine's own totals", () => {
-    const out = callList(ageing, (id) => names[id] ?? "Client", (id) => numbers[id] ?? null);
+    const out = callList(
+      ageing,
+      (id) => names[id] ?? "Client",
+      (id) => numbers[id] ?? null,
+    );
     expect(out.clients.map((c) => c.client)).toEqual(["Tasty Bites", "Ade Farms", "Kola Ventures"]);
     expect(out.clients[2]).toEqual({
       client: "Kola Ventures",
@@ -877,9 +1044,14 @@ describe("collections.call_list (decision 22)", () => {
   });
 
   it("lists clients whose reminders are paused last, whatever they owe", () => {
-    const out = callList(ageing, (id) => names[id] ?? "Client", () => null, {
-      paused: (id) => id === "b",
-    });
+    const out = callList(
+      ageing,
+      (id) => names[id] ?? "Client",
+      () => null,
+      {
+        paused: (id) => id === "b",
+      },
+    );
     expect(out.clients.map((c) => [c.client, c.remindersPaused])).toEqual([
       ["Ade Farms", false],
       ["Kola Ventures", false],
@@ -888,7 +1060,14 @@ describe("collections.call_list (decision 22)", () => {
   });
 
   it("cuts the list and counts the rest", () => {
-    expect(callList(ageing, () => "C", () => null, { limit: 1 })).toMatchObject({ more: 2 });
+    expect(
+      callList(
+        ageing,
+        () => "C",
+        () => null,
+        { limit: 1 },
+      ),
+    ).toMatchObject({ more: 2 });
   });
 
   it("gives the model no contact details, and only for the ageing readers", async () => {
@@ -947,7 +1126,11 @@ describe("coverage.vs_contract (decision 27)", () => {
   const week = buildRosterWeek({
     weekStart: "2026-11-30",
     timeZone: "Africa/Lagos",
-    required: [req("Gate", "2026-11-30", 2), req("Gate", "2026-12-01", 2), req("Lobby", "2026-12-01", 1)],
+    required: [
+      req("Gate", "2026-11-30", 2),
+      req("Gate", "2026-12-01", 2),
+      req("Lobby", "2026-12-01", 1),
+    ],
     // Three on the gate on Monday: the extra person covers nothing else.
     assignments: [
       who("Gate", "2026-11-30", 1),
