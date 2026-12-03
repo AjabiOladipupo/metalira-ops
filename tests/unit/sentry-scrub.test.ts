@@ -149,11 +149,13 @@ describe("scrubEvent", () => {
           "verif-hash": "shared-secret",
           "x-acme-signature": "sig",
           "x-webhook-hash": "h",
+          "x-metalira-lira-card": "arm-token",
           accept: "text/html",
         },
       },
     });
     expect(event.request?.headers).toEqual({
+      "x-metalira-lira-card": FILTERED,
       "monnify-signature": FILTERED,
       "verif-hash": FILTERED,
       "x-acme-signature": FILTERED,

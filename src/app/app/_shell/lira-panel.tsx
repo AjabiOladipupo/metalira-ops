@@ -24,11 +24,13 @@ import {
   LIRA_COPY,
   LIRA_MAX_CHARS,
   LIRA_MAX_TURNS,
+  type LiraCard,
   type LiraLink,
   type LiraStatus,
 } from "@/lib/lira";
 import { askLiraAction } from "@/server/lira/actions";
 
+import { LiraCardView } from "./lira-card";
 import { LiraFab, useLiraPosition } from "./lira-fab";
 
 /**
@@ -38,7 +40,8 @@ import { LiraFab, useLiraPosition } from "./lira-fab";
  * phone it fills the screen. The header's menu moves the button back to its corner. The
  * conversation lives only in this component's memory:
  * nothing is stored on the server, and a reload starts afresh. Lira's words are shown as plain
- * text. Links come from the server (the screens behind the tools Lira used), never from the
+ * text. Lira's proposed changes show as confirmation cards (./lira-card.tsx, slice L2.2): nothing
+ * changes until the person presses Confirm on one. Links come from the server (the screens behind the tools Lira used), never from the
  * model's text, and only links to the app's own screens are shown.
  */
 
@@ -46,6 +49,8 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   links?: LiraLink[];
+  /** Confirmation cards Lira proposed with this answer (slice L2.2). */
+  cards?: LiraCard[];
   /** A refusal or error from the app, not an answer: not sent back as context. */
   notice?: boolean;
 }
@@ -81,7 +86,12 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
       setMessages((current) => [
         ...current,
         result?.ok
-          ? { role: "assistant", content: result.answer, links: result.links }
+          ? {
+              role: "assistant",
+              content: result.answer,
+              links: result.links,
+              cards: result.cards,
+            }
           : { role: "assistant", content: result?.message ?? LIRA_COPY.failed, notice: true },
       ]);
       requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: "end" }));
@@ -107,7 +117,7 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
           <div className="flex min-w-0 flex-col gap-0.5">
             <SheetTitle className="font-display text-lg font-semibold">Lira</SheetTitle>
             <SheetDescription className="text-sm text-fg-muted">
-              Answers from your company&apos;s records. Lira can&apos;t make changes yet.
+              Answers from your company&apos;s records, and changes for you to confirm.
             </SheetDescription>
           </div>
           <DropdownMenu>
@@ -185,6 +195,13 @@ export function LiraPanel({ status }: { status: LiraStatus }) {
                           ))}
                       </ul>
                     ) : null}
+                    {m.cards?.map((card) => (
+                      <LiraCardView
+                        key={card.token}
+                        card={card}
+                        onNavigate={() => setOpen(false)}
+                      />
+                    ))}
                   </li>
                 ))}
                 {pending ? (

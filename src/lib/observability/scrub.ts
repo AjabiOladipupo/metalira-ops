@@ -21,6 +21,8 @@ const SENSITIVE_HEADERS = new Set([
   // Webhook signatures and shared secrets from any provider, including a stale Flutterwave
   // dashboard still posting here; the pattern below catches `*-signature` and `*-hash` too.
   "verif-hash",
+  // A confirmed Lira card's arm token (src/lib/lira-card-scope.ts): server-only, never reported.
+  "x-metalira-lira-card",
   // Client IP and location. Location is collected only with recorded consent (rule 9).
   "forwarded",
   "x-real-ip",

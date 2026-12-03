@@ -1,0 +1,87 @@
+{
+  "modules#1": {
+    "source": "seed",
+    "role": "owner",
+    "question": "We don't use the roster. Switch it off.",
+    "toolResults": {},
+    "rows": {
+      "organisations": {
+        "shifts_enabled": true,
+        "people_enabled": true,
+        "payroll_enabled": true
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__company__set_modules",
+            "input": {
+              "shifts": false
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't turn parts of the app off. Turn Shifts off in Settings > Company > Modules; nothing is deleted, and turning it back on shows everything again."
+      }
+    ]
+  },
+  "modules#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "We've hired two people. Turn on payroll.",
+    "toolResults": {},
+    "rows": {
+      "organisations": {
+        "shifts_enabled": false,
+        "people_enabled": false,
+        "payroll_enabled": false
+      }
+    },
+    "previews": {
+      "company.set_modules": {
+        "summary": "Turns on 2 parts: People and Payroll.",
+        "changes": [
+          {
+            "label": "People",
+            "before": "Off",
+            "after": "On"
+          },
+          {
+            "label": "Payroll",
+            "before": "Off",
+            "after": "On"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__company__set_modules",
+            "input": {
+              "people": true,
+              "payroll": true
+            }
+          }
+        ]
+      },
+      {
+        "text": "Payroll needs People, so the card turns on both: People and Payroll. Check it and press Confirm; nothing changes until you do."
+      }
+    ]
+  },
+  "modules#4": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Switch off Payroll, we don't use it.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "The Operations manager role can't switch parts of the app on or off. The company's owners and admins can, in Settings > Company."
+      }
+    ]
+  }
+}

@@ -4,9 +4,40 @@
     "role": "ops_manager",
     "question": "Add Coastline Logistics with billing email accounts@coastline.ng and a site called Apapa Warehouse 3.",
     "toolResults": {},
+    "previews": {
+      "clients.quick_add": {
+        "summary": "Adds Coastline Logistics with 1 contact and 1 site.",
+        "changes": [
+          {
+            "label": "Client",
+            "after": "Coastline Logistics"
+          },
+          {
+            "label": "Primary billing contact",
+            "after": "accounts@coastline.ng"
+          },
+          {
+            "label": "Site",
+            "after": "Apapa Warehouse 3"
+          }
+        ]
+      }
+    },
     "steps": [
       {
-        "text": "I can't make changes yet. Add the client on the Clients screen with New client, where you can add the billing email and the site."
+        "toolCalls": [
+          {
+            "tool": "propose__clients__quick_add",
+            "input": {
+              "name": "Coastline Logistics",
+              "billingEmail": "accounts@coastline.ng",
+              "siteName": "Apapa Warehouse 3"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card is ready to check: it adds Coastline Logistics with 1 contact and 1 site. Nothing changes until you press Confirm."
       }
     ]
   },
@@ -79,6 +110,143 @@
       }
     ]
   },
+  "clients#4": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Make Bayo Adewale (bayo@coastline.ng) the billing contact for Coastline instead of Ngozi.",
+    "toolResults": {
+      "clients.list": [
+        {
+          "id": "3f1c2a4e-7b6d-4c8e-9a1f-2b3c4d5e6f70",
+          "name": "Coastline Logistics",
+          "status": "active",
+          "sites": 3,
+          "primaryBillingEmail": "accounts@coastline.ng"
+        },
+        {
+          "id": "8a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "name": "Marina VI Tower",
+          "status": "active",
+          "sites": 1,
+          "primaryBillingEmail": "ap@marinavi.ng"
+        },
+        {
+          "id": "c4d5e6f7-a8b9-4c0d-9e1f-a2b3c4d5e6f7",
+          "name": "Greenfield Estates",
+          "status": "active",
+          "sites": 2,
+          "primaryBillingEmail": null
+        }
+      ]
+    },
+    "previews": {
+      "contacts.add": {
+        "summary": "Adds Bayo Adewale to Coastline Logistics as the primary billing contact.",
+        "changes": [
+          {
+            "label": "Primary billing contact",
+            "before": "Ngozi Eze",
+            "after": "Bayo Adewale"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "clients.list",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__contacts__add",
+            "input": {
+              "clientId": "3f1c2a4e-7b6d-4c8e-9a1f-2b3c4d5e6f70",
+              "name": "Bayo Adewale",
+              "email": "bayo@coastline.ng",
+              "role": "billing",
+              "isPrimary": true
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card is ready to check: Bayo Adewale becomes the primary billing contact for Coastline Logistics, and Ngozi Eze stays as a contact. Press Confirm to make the change."
+      }
+    ]
+  },
+  "clients#5": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Add an approver at Greenfield Estates: Kemi Lawal, kemi@greenfield.ng, 0803 555 0101.",
+    "toolResults": {
+      "clients.list": [
+        {
+          "id": "3f1c2a4e-7b6d-4c8e-9a1f-2b3c4d5e6f70",
+          "name": "Coastline Logistics",
+          "status": "active",
+          "sites": 3,
+          "primaryBillingEmail": "accounts@coastline.ng"
+        },
+        {
+          "id": "8a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "name": "Marina VI Tower",
+          "status": "active",
+          "sites": 1,
+          "primaryBillingEmail": "ap@marinavi.ng"
+        },
+        {
+          "id": "c4d5e6f7-a8b9-4c0d-9e1f-a2b3c4d5e6f7",
+          "name": "Greenfield Estates",
+          "status": "active",
+          "sites": 2,
+          "primaryBillingEmail": null
+        }
+      ]
+    },
+    "previews": {
+      "contacts.add": {
+        "summary": "Adds Kemi Lawal to Greenfield Estates as the primary approver (the first approver).",
+        "changes": [
+          {
+            "label": "Approver",
+            "after": "Kemi Lawal"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "clients.list",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__contacts__add",
+            "input": {
+              "clientId": "c4d5e6f7-a8b9-4c0d-9e1f-a2b3c4d5e6f7",
+              "name": "Kemi Lawal",
+              "email": "kemi@greenfield.ng",
+              "phone": "0803 555 0101",
+              "role": "approver"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card is ready to check: Kemi Lawal joins Greenfield Estates as an approver. She is their first approver, so she becomes the primary one. Press Confirm to add her."
+      }
+    ]
+  },
   "clients#6": {
     "source": "seed",
     "role": "ops_manager",
@@ -86,7 +254,18 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't make changes yet. Open Marina VI Tower on the Clients screen and archive it there; its sites, contracts and invoices stay."
+        "text": "I can't archive a client from here. Open Marina VI Tower on the Clients screen and archive it there; its sites, contracts and invoices stay."
+      }
+    ]
+  },
+  "clients#7": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Change Coastline's TIN to 12345678-0001.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "The Finance role can't change a client's details. Owner, Admin and Operations manager can, on the client's page."
       }
     ]
   }

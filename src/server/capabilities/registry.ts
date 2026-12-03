@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { lagosToday } from "@/lib/dates";
 import { MANAGER_ROLES } from "@/lib/roles";
+import { confirmLiraCardSchema } from "@/lib/lira";
 import { COMPANY_BANK_REQUESTERS, COMPANY_BANK_REVEALERS } from "@/lib/company-bank";
 import {
   decideCompanyBankSpec,
@@ -476,6 +477,7 @@ import {
   previewInviteOnboarding,
   previewResendOnboarding,
 } from "./onboarding-previews";
+import { previewCreateSite, previewUpdateClient } from "./client-site-previews";
 import { previewSetModules } from "./company-previews";
 import { previewAddPayrollFinalPayItem, previewSetPayrollHolidayPay } from "./leavers-previews";
 import {
@@ -797,6 +799,20 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("lira/actions", "askLiraAction"),
     agent: false,
     agentNote: "The panel's own question box: Lira never calls itself.",
+  },
+  // Lira stage 2, slice L2.2 (docs/LIRA.md "How a card works")
+  {
+    name: "lira.confirm_card",
+    description:
+      "Confirms one of Lira's cards: runs the card's stored change once, as the person, through the screen's own action.",
+    kind: "write",
+    audience: "manager",
+    roles: MANAGER_ROLES,
+    input: confirmLiraCardSchema,
+    changes: "one",
+    action: at("lira/actions", "confirmLiraCardAction"),
+    agent: false,
+    agentNote: "Only the person's click on the card confirms it: Lira never confirms its own card.",
   },
   {
     name: "setup.continue_from_clients",
@@ -2597,6 +2613,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(updateClientSpec),
     changes: "one",
     action: at("business/actions", "updateClientAction"),
+    preview: previewUpdateClient,
     agent: true,
   },
   {
@@ -2703,6 +2720,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(createSiteSpec),
     changes: "one",
     action: at("sites/actions", "createSiteAction"),
+    preview: previewCreateSite,
     agent: true,
   },
   // Slice 6.11: the company's own offices (Head office and branches).

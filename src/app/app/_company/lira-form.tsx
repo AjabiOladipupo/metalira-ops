@@ -43,7 +43,8 @@ export function LiraForm({
           Lira answers managers&apos; questions from the same records and screens they can open.
         </li>
         <li>
-          It never sees full NIN, BVN, bank or RSA numbers, and it can&apos;t make changes yet.
+          It never sees full NIN, BVN, bank or RSA numbers. It can prepare a change as a card, and
+          nothing changes until the person presses Confirm.
         </li>
         <li>Questions are sent to an AI model host that doesn&apos;t keep or train on them.</li>
       </ul>
