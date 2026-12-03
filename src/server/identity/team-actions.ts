@@ -44,6 +44,12 @@ import {
   type IssuedInvite,
 } from "./team";
 import { lookupTeamInvite } from "./team-invite-lookup";
+import {
+  archiveCustomRoleSpec,
+  createCustomRoleSpec,
+  updateCustomRoleSpec,
+  type SavedCustomRole,
+} from "./custom-roles";
 import type { JoinActionState, TeamActionState } from "./team-state";
 
 /**
@@ -414,6 +420,79 @@ export async function confirmPayrollApproverAction(
   }
   revalidatePath(TEAM_PATH);
   return { ok: true, status: 200, message: "Confirmed. Their approvals count now." };
+}
+
+// ---------------------------------------------------------------------------
+// Custom roles (slice CR.3): owners and super admins; only owners add Admin, HR or Finance.
+// ---------------------------------------------------------------------------
+
+/** Creates one of the company's own roles. */
+export async function createCustomRoleAction(
+  _prev: TeamActionState,
+  formData: FormData,
+): Promise<TeamActionState> {
+  const input = {
+    name: String(formData.get("name") ?? ""),
+    packs: formData.getAll("packs").map(String),
+  };
+  let saved: SavedCustomRole;
+  try {
+    saved = await mutate(createCustomRoleSpec, input);
+  } catch (error) {
+    return refusal(error, { name: input.name });
+  }
+  revalidatePath(TEAM_PATH);
+  return {
+    ok: true,
+    status: 200,
+    message: `${saved.name} created. Choose it when you invite someone or change a role.`,
+  };
+}
+
+/** Renames a custom role or changes its packs; its holders change with it. */
+export async function updateCustomRoleAction(
+  _prev: TeamActionState,
+  formData: FormData,
+): Promise<TeamActionState> {
+  const input = {
+    customRoleId: String(formData.get("customRoleId") ?? ""),
+    name: String(formData.get("name") ?? ""),
+    packs: formData.getAll("packs").map(String),
+  };
+  let saved: SavedCustomRole;
+  try {
+    saved = await mutate(updateCustomRoleSpec, input);
+  } catch (error) {
+    return refusal(error, { name: input.name });
+  }
+  const session = await getSession();
+  if (session?.active) {
+    const organisationId = session.active.organisationId;
+    // Holders who gained admin, HR or Finance: every owner hears (packs gained, CR.3). Approvers
+    // who lost Finance or HR, leaving one or none: the owners hear at once (FP.3 H2).
+    after(() => sendRoleGrantNotices(organisationId).then(() => undefined));
+    after(() => sendApproverLeftNotices(organisationId).then(() => undefined));
+  }
+  revalidatePath(TEAM_PATH);
+  return {
+    ok: true,
+    status: 200,
+    message: `${saved.name} saved. Everyone with this role has the change now.`,
+  };
+}
+
+/** Archives a custom role nobody holds. */
+export async function archiveCustomRoleAction(
+  _prev: TeamActionState,
+  formData: FormData,
+): Promise<TeamActionState> {
+  try {
+    await mutate(archiveCustomRoleSpec, formFields(formData));
+  } catch (error) {
+    return refusal(error);
+  }
+  revalidatePath(TEAM_PATH);
+  return { ok: true, status: 200, message: "Role archived. Its pending invites were cancelled." };
 }
 
 // ---------------------------------------------------------------------------

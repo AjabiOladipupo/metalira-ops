@@ -301,6 +301,11 @@ export function customRolePacksRefusal(
   return null;
 }
 
+/** "Operations manager, Line manager": a custom role's packs as they read on screen. */
+export function customRolePackList(packs: readonly Role[]): string {
+  return packs.map((p) => ROLE_LABELS[p]).join(", ");
+}
+
 /** A role picker value for a custom role: `custom:<id>`. */
 export function customRoleValue(id: string): string {
   return `${CUSTOM}:${id}`;

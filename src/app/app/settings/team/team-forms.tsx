@@ -5,8 +5,8 @@ import { useActionState, useState } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
-import { ROLE_LABELS, type Role } from "@/lib/roles";
-import { isTeamRole, memberRefusal, TEAM_ROLE_HINTS, type TeamRole } from "@/lib/team";
+import type { Role } from "@/lib/roles";
+import { customRoleValue, isTeamRole, memberRefusal, TEAM_ROLE_HINTS } from "@/lib/team";
 import { lagosDate } from "@/lib/worker-invites";
 import type { PendingInvite, TeamMember } from "@/server/identity/team";
 import {
@@ -19,7 +19,8 @@ import {
 } from "@/server/identity/team-actions";
 import type { TeamActionState } from "@/server/identity/team-state";
 
-type Option = { value: TeamRole | "owner"; label: string };
+/** A role choice: a built-in role, owner, or `custom:<id>` with its packs as the hint (CR.3). */
+export type Option = { value: string; label: string; hint?: string };
 
 const OWNER_HINT =
   "Everything, including changing the owners. With two or more owners, another owner approves.";
@@ -78,7 +79,11 @@ export function InviteForm({ options }: { options: Option[] }) {
   const [state, action] = useActionState(inviteManagerAction, null);
   const failed = state && !state.ok ? state : null;
   const [role, setRole] = useState<string>(failed?.values?.role ?? "hr");
-  const hint = isTeamRole(role) ? TEAM_ROLE_HINTS[role] : role === "owner" ? OWNER_HINT : undefined;
+  const hint = isTeamRole(role)
+    ? TEAM_ROLE_HINTS[role]
+    : role === "owner"
+      ? OWNER_HINT
+      : options.find((o) => o.value === role)?.hint;
   return (
     <form
       key={state?.ok ? state.message : "invite"}
@@ -148,7 +153,7 @@ function ChangeRoleForm({ member, options }: { member: TeamMember; options: Opti
           label="Role"
           name="role"
           options={roles}
-          defaultValue={member.role}
+          defaultValue={member.customRoleId ? customRoleValue(member.customRoleId) : member.role}
           className="min-w-0 flex-[1_1_180px]"
         />
         <SubmitButton pendingLabel="Saving…" className="w-auto px-4">
@@ -243,7 +248,7 @@ export function MemberRow({
       </div>
       <div className="flex flex-col gap-0.5 text-sm">
         <span data-testid="team-member-role" className="font-medium">
-          {ROLE_LABELS[member.role]}
+          {member.roleLabel}
         </span>
         <span className="text-fg-muted">Joined {lagosDate(member.joinedAt)}</span>
       </div>
@@ -342,7 +347,7 @@ export function InviteRow({
         </span>
       </div>
       <div className="flex flex-col gap-0.5 text-sm">
-        <span className="font-medium">{ROLE_LABELS[invite.role]}</span>
+        <span className="font-medium">{invite.roleLabel}</span>
         {expired ? (
           <Status tone="action">Expired</Status>
         ) : (
@@ -357,7 +362,7 @@ export function InviteRow({
       ) : (
         <p className="m-0 text-sm text-fg-muted">
           Only an owner can change an owner or super admin invite, and only an owner or super admin
-          an admin, HR or finance invite.
+          an admin, HR, finance or custom role invite.
         </p>
       )}
     </li>

@@ -65,7 +65,7 @@ async function Join({ token }: { token: string }) {
     );
   }
 
-  const role = ROLE_LABELS[invite.role];
+  const role = invite.roleLabel;
   const who = invite.inviterName ?? `Someone at ${invite.organisationName}`;
   const path = teamInvitePath(token);
   const session = await getPageSession();
