@@ -298,7 +298,7 @@ export async function previewCreateRun(
 export async function planCreateRun(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   data: z.output<typeof createRunSchema>,
-): Promise<{ preview: CapabilityPreview; inputsSha256: string }> {
+): Promise<{ preview: CapabilityPreview; inputsSha256: string; totals: RunTotals }> {
   const { data: period, error } = await ctx.supabase.rpc("payroll_period", {
     p_organisation_id: ctx.organisationId,
     p_date: data.periodStart,
@@ -329,7 +329,7 @@ export async function planCreateRun(
     summary: `Prepares ${range} for ${calc.totals.workerCount} ${calc.totals.workerCount === 1 ? "worker" : "workers"}, paid ${formatDate(payDate)}, with ${calc.ruleSet.name}: net pay ${money(calc.totals.netKobo)}, ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${carried.length > 0 ? ` ${carried.length} ${carried.length === 1 ? "adjustment comes" : "adjustments come"} across from the reversed run of this period.` : ""} ${last ? `Compared with ${formatLeaveRange(last.periodStart, last.periodEnd)}.` : "No earlier posted run to compare with."}`,
     changes: totalsChanges(last?.totals ?? null, calc.totals),
   };
-  return { preview, inputsSha256: calc.inputsSha256 };
+  return { preview, inputsSha256: calc.inputsSha256, totals: calc.totals };
 }
 
 /** "New off-cycle run": the run worked out for the chosen workers, nothing saved. */

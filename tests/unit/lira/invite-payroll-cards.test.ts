@@ -1,9 +1,10 @@
 /**
  * Lira's cards for worker invites and payroll (slice L2.6, docs/LIRA.md stage 2 decisions 5, 6
  * and 18): invites are for the Guard, Cleaner and Supervisor roles only, checked when the card is
- * made and again at Confirm; the model never gets an invitee's address or a list of names; Lira
- * prepares a regular run and submits a draft for approval with the payroll engine's own figures,
- * pinned; approval, the bank file, release and mark-paid are never reachable from Lira.
+ * made and again at Confirm; the chase card resends to every active worker who isn't a manager;
+ * the model never gets an invitee's address or a list of names; Lira prepares a regular run and
+ * submits a calculated draft for approval with the payroll engine's own figures, pinned;
+ * approval, the bank file, release and mark-paid are never reachable from Lira.
  *
  * The engine's plan, the specs' database calls and the emails are replaced here (their own suites
  * test them); the card path's checks run as they are.
@@ -84,6 +85,7 @@ import {
 } from "@/server/lira/cards";
 import { LIRA_MONEY_CARDS, WORKERS_ONLY } from "@/server/lira/invite-payroll-cards";
 import type { LiraToolContext } from "@/server/lira/tools";
+import { inviteOnboardingSpec, resendOnboardingSpec } from "@/server/people/self-onboarding";
 import type { CardStore } from "@/server/supabase/lira-cards";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -96,9 +98,39 @@ const RUN_ID = "00000000-0000-4000-8000-0000000000f1";
 const W1 = "00000000-0000-4000-8000-0000000000a1";
 const W2 = "00000000-0000-4000-8000-0000000000a2";
 const W3 = "00000000-0000-4000-8000-0000000000a3";
+const W4 = "00000000-0000-4000-8000-0000000000a4";
 const TOKEN = `${CARD}.${"A".repeat(43)}`;
 
 type Row = Record<string, unknown>;
+
+/** The engine's totals for the golden October run (net ₦745,250 to 6 workers). */
+const TOTALS = {
+  grossKobo: 90_000_000n,
+  payeKobo: 5_000_000n,
+  pensionEmployeeKobo: 7_200_000n,
+  pensionEmployerKobo: 9_000_000n,
+  nhfKobo: 1_275_000n,
+  otherDeductionsKobo: 2_000_000n,
+  netKobo: 74_525_000n,
+  nsitfKobo: 900_000n,
+  itfKobo: 900_000n,
+  employerCostKobo: 100_800_000n,
+  carriedForwardKobo: 0n,
+  workerCount: 6,
+};
+
+/** The saved run as `loadRun` reads it: a calculated regular draft. */
+const savedRun = (over: Row = {}) => ({
+  id: RUN_ID,
+  kind: "regular",
+  status: "draft",
+  inputsSha256: "f".repeat(64),
+  payDate: "2026-10-25",
+  needsRecalculation: false,
+  calculatedAt: "2026-10-20T09:00:00Z",
+  totals: TOTALS,
+  ...over,
+});
 
 /** A Supabase stand-in over a few tables (`eq` and `in` filter); `rpc` is recorded, never run. */
 function fakeDb(tables: Record<string, Row[]>) {
@@ -240,6 +272,7 @@ beforeEach(() => {
   m.finishResends.mockImplementation(async (_s: unknown, _o: unknown, claimed: unknown) => claimed);
   m.planCreateRun.mockResolvedValue({
     inputsSha256: "e".repeat(64),
+    totals: TOTALS,
     preview: {
       summary:
         "Prepares 20 Sep to 19 Oct 2026 for 6 workers, paid 25 Oct 2026, with NTA 2025: net pay ₦745,250, 0 anomalies (0 blocking).",
@@ -247,13 +280,7 @@ beforeEach(() => {
     },
   });
   m.createRun.mockResolvedValue({ runId: RUN_ID, calculated: true });
-  m.loadRun.mockResolvedValue({
-    id: RUN_ID,
-    kind: "regular",
-    status: "draft",
-    inputsSha256: "f".repeat(64),
-    payDate: "2026-10-25",
-  });
+  m.loadRun.mockResolvedValue(savedRun());
   m.previewSubmit.mockResolvedValue({
     summary:
       "Submits 20 Sep to 19 Oct 2026 to Finance: net pay ₦745,250 to 6 workers; 3 of 3 anomalies acknowledged.",
@@ -392,16 +419,24 @@ describe("resending an onboarding invite (decision 18)", () => {
 });
 
 describe("chasing workers who haven't joined (decision 18)", () => {
-  const workers = () =>
+  // W1 has no login yet, W2 signs in to the worker app, W3 is also the HR manager. Job titles
+  // never decide it (owner decision, 3 Dec 2026): W3's title says "Guard".
+  const workers = (memberships: Row[] = [{ worker_id: W3, role: "hr" }]) =>
     fakeDb({
       workers: [
-        { id: W1, job_title: "Guard", status: "active" },
-        { id: W2, job_title: " supervisor ", status: "active" },
-        { id: W3, job_title: "HR officer", status: "active" },
+        { id: W1, job_title: "Gardener", status: "active" },
+        { id: W2, job_title: null, status: "active" },
+        { id: W3, job_title: "Guard", status: "active" },
+        { id: W4, job_title: "Cleaner", status: "left" },
+      ],
+      memberships: [
+        ...memberships,
+        { worker_id: W2, role: "worker" },
+        { worker_id: null, role: "owner" },
       ],
     });
 
-  it("resends to the guards, cleaners and supervisors only; the model gets counts, never names", async () => {
+  it("resends to every active worker who isn't a manager; the model gets counts, never names", async () => {
     const { out, stored } = await proposeAndTake(
       "people.bulk_invites",
       "hr",
@@ -417,9 +452,18 @@ describe("chasing workers who haven't joined (decision 18)", () => {
     ]);
     expect(out.card.changes[0]!.label).toContain("Bisi Ade");
     expect(out.summary).toBe(
-      "2 workers will be emailed a fresh worker app link. Guards, cleaners and supervisors only.",
+      "2 workers will be emailed a fresh worker app link. Managers are left out.",
     );
     expect(out.summary).not.toMatch(/Bisi|CS-0/);
+  });
+
+  it("tells the model the card resends only, to everyone eligible", () => {
+    const tool = createProposeTools(ctx("hr"), fakeStore().store).tools[
+      proposeToolName("people.bulk_invites")
+    ] as { description?: string };
+    expect(tool.description).toMatch(/: Resends worker app invites to every active worker/);
+    expect(tool.description).toMatch(/never cancels/);
+    expect(tool.description).not.toMatch(/choose|Cancels/);
   });
 
   it("refuses cancelling and choosing workers: those stay on People > Invites", async () => {
@@ -436,26 +480,28 @@ describe("chasing workers who haven't joined (decision 18)", () => {
     }
   });
 
-  it("Confirm refuses when a chosen worker is no longer a guard, cleaner or supervisor", async () => {
+  it("Confirm refuses when a chosen worker became a manager meanwhile", async () => {
     const { stored, taken } = await proposeAndTake(
       "people.bulk_invites",
       "hr",
       { action: "resend" },
       workers(),
     );
-    const changed = fakeDb({
-      workers: [
-        { id: W1, job_title: "Line manager", status: "active" },
-        { id: W2, job_title: "Supervisor", status: "active" },
-      ],
-    });
+    expect(stored).toMatchObject({ workerIds: [W1, W2] });
+    const promoted = workers([
+      { worker_id: W3, role: "hr" },
+      { worker_id: W1, role: "line_manager" },
+    ]);
     const out = await confirmCard(session("hr"), TOKEN, {
       store: taken.store,
-      run: runAs("hr", changed),
+      run: runAs("hr", promoted),
     });
-    expect(out.ok).toBe(false);
+    expect(out).toEqual({
+      ok: false,
+      message:
+        "One of those workers is now a manager. Lira never resends a manager's invite: ask Lira again.",
+    });
     expect(m.inviteBulk).not.toHaveBeenCalled();
-    expect(stored).toBeDefined();
   });
 
   it("Confirm refuses when the list moved, and otherwise emails exactly the workers shown", async () => {
@@ -544,6 +590,29 @@ describe("payroll: prepare a run (decision 6)", () => {
     });
   });
 
+  it("says so when the saved run's totals differ from the card's", async () => {
+    const { taken } = await proposeAndTake(
+      "payroll.create_run",
+      "hr",
+      { periodStart: "2026-09-20" },
+      fakeDb({}),
+    );
+    // A punch landed between the card's re-check and the run being saved.
+    m.loadRun.mockResolvedValueOnce(
+      savedRun({ totals: { ...TOTALS, netKobo: 75_000_000n, workerCount: 7 } }),
+    );
+    const done = await confirmCard(session("hr"), TOKEN, {
+      store: taken.store,
+      run: runAs("hr", fakeDb({})),
+    });
+    expect(done).toMatchObject({
+      ok: true,
+      message: "The figures moved while the run was made; open it and check before submitting.",
+      link: { href: `/app/payroll/${RUN_ID}?step=gross-to-net` },
+    });
+    expect(m.loadRun).toHaveBeenCalledWith(expect.anything(), ORG, RUN_ID);
+  });
+
   it("Confirm refuses when the inputs or the figures moved after the card was made", async () => {
     for (const moved of [
       { inputsSha256: "1".repeat(64) },
@@ -604,6 +673,59 @@ describe("payroll: submit for approval (decision 6)", () => {
     expect(m.notify).toHaveBeenCalledWith(ORG, "00000000-0000-4000-8000-0000000000d1");
   });
 
+  it("tells Finance only after the submit is saved: a failed submit sends nothing", async () => {
+    const { taken } = await proposeAndTake("payroll.submit_run", "hr", {}, runs());
+    m.submitRun.mockRejectedValueOnce(new Error("submit_payroll_run failed"));
+    const out = await confirmCard(session("hr"), TOKEN, {
+      store: taken.store,
+      run: runAs("hr", runs()),
+    });
+    expect(out.ok).toBe(false);
+    expect(m.after).not.toHaveBeenCalled();
+    expect(m.notify).not.toHaveBeenCalled();
+  });
+
+  it("refuses a run that needs recalculating, when the card is made and at Confirm", async () => {
+    for (const stale of [{ needsRecalculation: true }, { calculatedAt: null }]) {
+      m.loadRun.mockResolvedValueOnce(savedRun(stale));
+      const { store, issued } = fakeStore();
+      const out = await proposeCard(
+        ctx("hr", runs()),
+        findCapability("payroll.submit_run")!,
+        {},
+        store,
+      );
+      expect(out, JSON.stringify(stale)).toEqual({
+        ok: false,
+        refusal: "Recalculate the run before submitting it.",
+      });
+      expect(issued).toEqual([]);
+    }
+    const { taken } = await proposeAndTake("payroll.submit_run", "hr", {}, runs());
+    m.loadRun.mockResolvedValueOnce(savedRun({ needsRecalculation: true }));
+    const out = await confirmCard(session("hr"), TOKEN, {
+      store: taken.store,
+      run: runAs("hr", runs()),
+    });
+    expect(out.ok).toBe(false);
+    expect(m.submitRun).not.toHaveBeenCalled();
+  });
+
+  it("refuses an off-cycle draft named by its id: only regular runs", async () => {
+    m.loadRun.mockResolvedValue(savedRun({ kind: "off_cycle" }));
+    const { store, issued } = fakeStore();
+    const out = await proposeCard(
+      ctx("hr", runs()),
+      findCapability("payroll.submit_run")!,
+      { runId: RUN_ID },
+      store,
+    );
+    expect(out.ok).toBe(false);
+    expect(issued).toEqual([]);
+    expect(m.previewSubmit).not.toHaveBeenCalled();
+    expect(m.submitRun).not.toHaveBeenCalled();
+  });
+
   it("refuses a run with blocking or unacknowledged anomalies: Lira never acknowledges them", async () => {
     for (const anomaly of [
       { severity: "blocking", acknowledged_at: null },
@@ -643,13 +765,7 @@ describe("payroll: submit for approval (decision 6)", () => {
 
   it("Confirm refuses when the run changed after the card was made", async () => {
     const { taken } = await proposeAndTake("payroll.submit_run", "owner", {}, runs());
-    m.loadRun.mockResolvedValueOnce({
-      id: RUN_ID,
-      kind: "regular",
-      status: "draft",
-      inputsSha256: "2".repeat(64),
-      payDate: "2026-10-25",
-    });
+    m.loadRun.mockResolvedValueOnce(savedRun({ inputsSha256: "2".repeat(64) }));
     const out = await confirmCard(session("owner"), TOKEN, {
       store: taken.store,
       run: runAs("owner", runs()),
@@ -723,6 +839,14 @@ describe("approve, release, the bank file and mark-paid stay unreachable from Li
       expect(run).not.toHaveBeenCalled();
       expect(finished).toEqual(["refused"]);
     }
+  });
+
+  it("the invite cards' specs add no audit event of their own: one audit row, as the screen", () => {
+    for (const name of ["onboarding.invite", "onboarding.resend"]) {
+      expect(LIRA_CARDS[name]!.spec.event, name).toBeUndefined();
+    }
+    expect(inviteOnboardingSpec.event).toBeUndefined();
+    expect(resendOnboardingSpec.event).toBeUndefined();
   });
 
   it("only prepare and submit are money cards", () => {

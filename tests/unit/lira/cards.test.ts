@@ -46,6 +46,8 @@ const l26 = vi.hoisted(() => ({
     status: "draft",
     inputsSha256: "f".repeat(64),
     payDate: "2026-10-25",
+    needsRecalculation: false,
+    calculatedAt: "2026-10-20T09:00:00Z",
   })),
   dryRun: vi.fn(async ({ data }: { data: { workerIds: string[] } }) => ({
     action: "resend",
@@ -1107,9 +1109,10 @@ describe("every value a card leaves to its preview is on the card", () => {
           { id: INVITE_ID, email: "ada@example.ng", role: "guard", status: "sent" },
         ],
         workers: [
-          { id: WORKER_1, job_title: "Guard", status: "active" },
-          { id: WORKER_2, job_title: "Cleaner", status: "active" },
+          { id: WORKER_1, status: "active" },
+          { id: WORKER_2, status: "active" },
         ],
+        memberships: [{ worker_id: null, role: "owner" }],
         payroll_runs: [
           { id: RUN_ID, kind: "regular", status: "draft", period_start: "2026-09-20" },
         ],

@@ -123,7 +123,6 @@ export interface CardConfig {
    * the input: an update keeps the fields it doesn't mention, and so on. A string is a refusal.
    */
   prepare?: (ctx: Ctx, raw: Raw) => Promise<Raw | string>;
-  /** What the panel says once the change is made, and the screen to open. */
   /**
    * The sentence the model gets in place of the card's, when the card's names a person's contact
    * details or lists people (worker invites): the person sees the card in full, the model the
@@ -131,7 +130,18 @@ export interface CardConfig {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   forModel?: (data: any, shown: CapabilityPreview) => string;
+  /**
+   * The tool description the model gets for this card, when the capability's own describes more
+   * than the card does (the resend-only chase card).
+   */
+  toolDescription?: string;
+  /** What the panel says once the change is made, and the screen to open. */
   done: (result: unknown, input: Raw) => { message: string; link: LiraLink | null };
+  /**
+   * What the screen's action does after its change is saved (telling Finance a run was
+   * submitted). Runs only after the change succeeded and the card is finished; never throws.
+   */
+  followUp?: (result: unknown, session: ConfirmSession) => void;
   /** Pages the screen's own action refreshes after this change. */
   revalidate: readonly { path: string; type?: "layout" | "page" }[];
 }
@@ -821,7 +831,7 @@ export function createProposeTools(
   for (const capability of cardCapabilities()) {
     if (offerRefusal(ctx, capability)) continue;
     tools[proposeToolName(capability.name)] = tool({
-      description: `Proposes this change as a card the person confirms: ${capability.description} Nothing changes until they press Confirm.`,
+      description: `Proposes this change as a card the person confirms: ${LIRA_CARDS[capability.name]?.toolDescription ?? capability.description} Nothing changes until they press Confirm.`,
       inputSchema: inputJsonSchema(capability),
       execute: async (input: unknown): Promise<ToolOutput> => {
         if (cards.length >= MAX_CARDS_PER_ANSWER) {
@@ -950,6 +960,17 @@ export async function confirmCard(
   try {
     const result = await deps.run(spec, stored, armToken);
     await deps.store.finish(cardId, "done");
+    if (config.followUp) {
+      try {
+        config.followUp(result, session);
+      } catch (error) {
+        // The change is saved; a failed follow-up is logged by name only.
+        console.error(
+          "lira.card_follow_up_failed:",
+          error instanceof Error ? error.name : "unknown",
+        );
+      }
+    }
     return { ok: true, ...config.done(result, stored), revalidate: config.revalidate };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {

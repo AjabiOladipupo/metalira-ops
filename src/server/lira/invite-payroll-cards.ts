@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 import { after } from "next/server";
 
 import { bulkSummary } from "@/lib/bulk-approve";
+import type { RunTotals } from "@/lib/payroll/run";
+import { isManagerRole } from "@/lib/roles";
 import { ONBOARDING_ROLE_LABELS, isOnboardingRole, onboardingPath } from "@/lib/self-onboarding";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { LIST_BULK_LIMIT } from "@/server/identity/bulk-selection";
@@ -41,11 +43,15 @@ import type { CardConfig, CardContext, CardPlan } from "./cards";
  *
  * - **Invites (5, 18)** are for the Guard, Cleaner and Supervisor roles only, never a manager
  *   role: checked when the card is made and again inside the change at Confirm. The model never
- *   gets an email address it wasn't given: the sentence it sees names the role only.
+ *   gets an email address it wasn't given: the sentence it sees names the role only. The chase
+ *   card resends to every active worker who isn't a manager (a worker record linked to a
+ *   manager membership), whatever the job title (owner decision, 3 Dec 2026).
  * - **Payroll (6)**: Lira may prepare a regular run and submit a draft for approval, nothing
  *   else. Approving, the bank file, release and mark-paid stay `agent: false` and have no card.
  *   Every figure comes from the payroll engine's own tested functions (`planCreateRun`,
  *   `previewSubmit`); the card pins them with the inputs' hash, and Confirm refuses if they moved.
+ *   A run that needs recalculating is never submitted, and the submit notice goes out only
+ *   after the change is saved.
  */
 
 type Raw = Record<string, unknown>;
@@ -56,11 +62,6 @@ export const LIRA_INVITE_ROLES = ["guard", "cleaner", "supervisor"] as const;
 
 export function isLiraInviteRole(role: unknown): boolean {
   return typeof role === "string" && (LIRA_INVITE_ROLES as readonly string[]).includes(role.trim());
-}
-
-/** A worker's job title that counts as one of those roles ("Guard", " cleaner "). */
-export function isLiraInviteTitle(title: string | null | undefined): boolean {
-  return isLiraInviteRole((title ?? "").trim().toLowerCase());
 }
 
 export const WORKERS_ONLY =
@@ -230,40 +231,68 @@ const RESEND_CARD: CardConfig = {
 };
 
 // ---------------------------------------------------------------------------
-// Worker app invites: chase the guards, cleaners and supervisors who haven't joined (decision 18)
+// Worker app invites: chase the workers who haven't joined (decision 18)
 // ---------------------------------------------------------------------------
 
 const CHASE_SCREEN =
-  "To choose people, or to cancel invites, use People > Invites. Lira resends to the guards, cleaners and supervisors who haven't joined.";
+  "To choose people, or to cancel invites, use People > Invites. Lira resends only, to every worker who hasn't joined, managers excepted.";
+const MANAGERS_LEFT_OUT =
+  "One of those workers is now a manager. Lira never resends a manager's invite: ask Lira again.";
 
-/** The active workers the person can see whose job title is Guard, Cleaner or Supervisor. */
+/**
+ * The workers who are also managers: their worker record is linked to a membership with a
+ * manager role (`memberships.worker_id`). Owner decision (3 Dec 2026): "not a manager" comes from
+ * that link, never from the free-text job title.
+ */
+async function managerWorkerIds(ctx: ReadCtx): Promise<Set<string>> {
+  const { data, error } = await ctx.supabase
+    .from("memberships")
+    .select("worker_id, role")
+    .eq("organisation_id", ctx.organisationId)
+    .limit(5000);
+  if (error) {
+    throw new MutationError("failed", "Could not read the managers.", {}, { cause: error });
+  }
+  return new Set(
+    (data ?? [])
+      .filter((m) => typeof m.worker_id === "string" && isManagerRole(m.role))
+      .map((m) => m.worker_id as string),
+  );
+}
+
+/** The active workers the person can see who aren't managers. */
 async function inviteWorkerIds(ctx: ReadCtx): Promise<string[] | string> {
   const { data, error } = await ctx.supabase
     .from("workers")
-    .select("id, job_title")
+    .select("id")
     .eq("organisation_id", ctx.organisationId)
     .eq("status", "active")
     .order("id")
     .limit(5000);
   if (error) return "The workers couldn't be read just now. Try again in a minute.";
-  const ids = (data ?? []).filter((w) => isLiraInviteTitle(w.job_title)).map((w) => w.id);
-  if (ids.length === 0) return "No active guards, cleaners or supervisors were found.";
+  const managers = await managerWorkerIds(ctx);
+  const ids = (data ?? []).map((w) => w.id).filter((id) => !managers.has(id));
+  if (ids.length === 0) return "No active workers were found.";
   if (ids.length > LIST_BULK_LIMIT) {
     return `More than ${LIST_BULK_LIMIT} workers to check at once. Resend in groups on People > Invites.`;
   }
   return ids;
 }
 
-/** Whether every chosen worker is still a guard, cleaner or supervisor (checked at Confirm too). */
-async function stillWorkerTitles(ctx: ReadCtx, ids: readonly string[]): Promise<boolean> {
+/** Whether the chosen workers are all still active workers who aren't managers (at Confirm too). */
+async function stillNotManagers(ctx: ReadCtx, ids: readonly string[]): Promise<boolean> {
   const { data, error } = await ctx.supabase
     .from("workers")
-    .select("id, job_title")
+    .select("id, status")
     .eq("organisation_id", ctx.organisationId)
     .in("id", [...ids]);
   if (error) throw new MutationError("failed", "Could not read the workers.", {}, { cause: error });
   const rows = data ?? [];
-  return rows.length === new Set(ids).size && rows.every((w) => isLiraInviteTitle(w.job_title));
+  const managers = await managerWorkerIds(ctx);
+  return (
+    rows.length === new Set(ids).size &&
+    rows.every((w) => w.status === "active" && !managers.has(w.id))
+  );
 }
 
 type DryRunCtx = Parameters<typeof previewInviteBulkSpec.run>[0];
@@ -282,7 +311,7 @@ function dryRunCtx(ctx: ReadCtx & Partial<MutationContext>, workerIds: string[])
 }
 
 /**
- * Picks who to chase, on the server: the guards, cleaners and supervisors the screen's own dry
+ * Picks who to chase, on the server: the workers who aren't managers whom the screen's own dry
  * run would email now (not joined, not resent today, under the email caps). The second dry run
  * covers those workers only, so the card lists exactly who is emailed.
  */
@@ -313,10 +342,10 @@ interface ChasePlan {
 }
 
 const CHASE_PLAN: CardPlan<ChasePlan> = {
-  // Made again at Confirm as the person: the same workers, still guards, cleaners or supervisors.
+  // Made again at Confirm as the person: the same workers, still active and still not managers.
   make: async (ctx, data: { workerIds: string[] }) => {
-    if (!(await stillWorkerTitles(ctx, data.workerIds))) {
-      throw new MutationError("invalid", RESEND_WORKERS_ONLY.replace("this one", "these"));
+    if (!(await stillNotManagers(ctx, data.workerIds))) {
+      throw new MutationError("invalid", MANAGERS_LEFT_OUT);
     }
     return { preview: await previewInviteBulkSpec.run(dryRunCtx(ctx, data.workerIds)) };
   },
@@ -369,8 +398,11 @@ const CHASE_CARD: CardConfig = {
   forModel: (_data: unknown, shown: CapabilityPreview) => {
     const sent = shown.changes.filter((c) => !c.after.startsWith("Skipped")).length;
     const skipped = shown.changes.length - sent;
-    return `${sent} ${sent === 1 ? "worker" : "workers"} will be emailed a fresh worker app link${skipped > 0 ? `, ${skipped} skipped` : ""}. Guards, cleaners and supervisors only.`;
+    return `${sent} ${sent === 1 ? "worker" : "workers"} will be emailed a fresh worker app link${skipped > 0 ? `, ${skipped} skipped` : ""}. Managers are left out.`;
   },
+  // The capability also cancels and takes chosen workers; this card does neither.
+  toolDescription:
+    "Resends worker app invites to every active worker who hasn't joined, managers excepted; the server picks who. It never cancels invites and takes no list of workers.",
   done: (result) => {
     const r = result as Partial<InviteBulkPreview> | null;
     const done = Array.isArray(r?.done) ? r.done.length : 0;
@@ -391,17 +423,36 @@ interface PreparePlan {
   data: { periodStart: string; payDate: string | null };
   preview: CapabilityPreview;
   pin: string;
+  /** The engine's totals behind the card, compared with the saved run's after the change. */
+  totals: RunTotals;
+}
+
+/** A prepared run, and whether its saved totals differ from the ones the card showed. */
+export interface PreparedRun extends CreatedRun {
+  figuresMoved: boolean;
+}
+
+/** Whether two sets of engine totals are the same, kobo for kobo. */
+function sameTotals(a: RunTotals, b: RunTotals): boolean {
+  return (Object.keys(a) as (keyof RunTotals)[]).every((k) => String(a[k]) === String(b[k]));
 }
 
 /** The engine's own plan: the figures shown are the figures pinned. */
 const PREPARE_PLAN: CardPlan<PreparePlan> = {
   make: async (ctx, data: PreparePlan["data"]) => {
-    const { preview, inputsSha256 } = await planCreateRun(ctx, data);
-    return { data, preview, pin: sha256Hex(JSON.stringify([inputsSha256, preview])) };
+    const { preview, inputsSha256, totals } = await planCreateRun(ctx, data);
+    return { data, preview, totals, pin: sha256Hex(JSON.stringify([inputsSha256, preview])) };
   },
   preview: async (_ctx, _data, plan) => plan.preview,
   pin: (plan) => plan.pin,
-  write: (ctx, plan) => createRunSpec.run({ ...ctx, data: plan.data }),
+  // The saved run's inputs hash names the run itself, so it never equals the plan's: the check
+  // compares the engine's totals instead. A run that couldn't be worked out says so already.
+  write: async (ctx, plan): Promise<PreparedRun> => {
+    const created = await createRunSpec.run({ ...ctx, data: plan.data });
+    if (!created.calculated) return { ...created, figuresMoved: false };
+    const run = await loadRun(ctx.supabase, ctx.organisationId, created.runId);
+    return { ...created, figuresMoved: !run || !sameTotals(run.totals, plan.totals) };
+  },
 };
 
 const PREPARE_CARD: CardConfig = {
@@ -411,12 +462,14 @@ const PREPARE_CARD: CardConfig = {
   plan: PREPARE_PLAN,
   pinMessage: "The pay figures changed since the card was made. Ask Lira again.",
   done: (result) => {
-    const r = result as Partial<CreatedRun> | null;
+    const r = result as Partial<PreparedRun> | null;
     const runId = typeof r?.runId === "string" && UUID.test(r.runId) ? r.runId : null;
     return {
-      message: r?.calculated
-        ? "Pay run prepared as a draft. Nothing is submitted, approved or paid."
-        : "The run was made, but it couldn't be worked out yet. Open it and press Recalculate.",
+      message: !r?.calculated
+        ? "The run was made, but it couldn't be worked out yet. Open it and press Recalculate."
+        : r.figuresMoved !== false
+          ? "The figures moved while the run was made; open it and check before submitting."
+          : "Pay run prepared as a draft. Nothing is submitted, approved or paid.",
       link: runId
         ? { href: `/app/payroll/${runId}?step=gross-to-net`, label: "Open the run" }
         : { href: "/app/payroll", label: "Open payroll" },
@@ -483,6 +536,9 @@ const SUBMIT_PLAN: CardPlan<SubmitPlan> = {
     if (!run || run.status !== "draft" || run.kind !== "regular") {
       throw new MutationError("invalid", NO_DRAFT);
     }
+    if (run.needsRecalculation || !run.calculatedAt) {
+      throw new MutationError("invalid", "Recalculate the run before submitting it.");
+    }
     const refusal = await anomaliesRefusal(ctx, run.id);
     if (refusal) throw new MutationError("invalid", refusal);
     const preview = await previewSubmit(ctx, data);
@@ -494,13 +550,7 @@ const SUBMIT_PLAN: CardPlan<SubmitPlan> = {
   },
   preview: async (_ctx, _data, plan) => plan.preview,
   pin: (plan) => plan.pin,
-  write: async (ctx, plan) => {
-    const submitted = await submitRunSpec.run({ ...ctx, data: { runId: plan.runId } });
-    const organisationId = ctx.organisationId;
-    // As the screen: Finance and the owners are told after the change is saved.
-    after(() => notifyRunSubmitted(organisationId, submitted.decisionId));
-    return submitted;
-  },
+  write: (ctx, plan) => submitRunSpec.run({ ...ctx, data: { runId: plan.runId } }),
 };
 
 const SUBMIT_CARD: CardConfig = {
@@ -521,6 +571,13 @@ const SUBMIT_CARD: CardConfig = {
         ? { href: `/app/payroll/${runId}`, label: "Open the run" }
         : { href: "/app/payroll", label: "Open payroll" },
     };
+  },
+  // As the screen: Finance and the owners are told, only once the submit is saved.
+  followUp: (result, session) => {
+    const r = result as { decisionId?: unknown } | null;
+    if (typeof r?.decisionId !== "string" || !UUID.test(r.decisionId)) return;
+    const decisionId = r.decisionId;
+    after(() => notifyRunSubmitted(session.organisationId, decisionId));
   },
   revalidate: [{ path: "/app/payroll", type: "layout" }],
 };
