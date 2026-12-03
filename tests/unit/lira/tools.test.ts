@@ -1,18 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { ALL_MODULES_ON } from "@/lib/modules";
-import { canAccessHref } from "@/lib/nav";
+import { ALL_MODULES_ON, type BusinessType, type Modules } from "@/lib/modules";
+import { canAccessHref, moduleForHref } from "@/lib/nav";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
 import type { Capability } from "@/server/capabilities/types";
 import type { MutationContext } from "@/server/identity/mutate";
 import { cleanResult, HIDDEN, isSensitiveKey, MAX_RESULT_CHARS } from "@/server/lira/clean";
 import { LIRA_LINKS } from "@/server/lira/links";
+import { FIXTURE_COMPANIES } from "@/server/lira/eval/companies";
 import {
   capabilityForTool,
   createLiraToolbox,
   liraCapabilities,
+  liraCapabilitiesFor,
+  liraToolAvailability,
+  READ_MODULE,
   runLiraRead,
+  SITE_STAFF_READS,
   toolNameFor,
   type LiraToolContext,
 } from "@/server/lira/tools";
@@ -22,14 +27,28 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const supabase = { marker: "the user's own client" } as unknown as MutationContext["supabase"];
 
-function ctx(role: LiraToolContext["role"], modules = ALL_MODULES_ON): LiraToolContext {
+function ctx(
+  role: LiraToolContext["role"],
+  modules: Modules = ALL_MODULES_ON,
+  businessType: BusinessType = "workforce",
+): LiraToolContext {
   return {
     supabase,
     userId: "00000000-0000-4000-8000-000000000001",
     organisationId: "00000000-0000-4000-8000-0000000000aa",
     role,
     modules,
+    businessType,
   };
+}
+
+const ALL_OFF: Modules = { shifts: false, people: false, payroll: false };
+
+/** The parts a read belongs to: its screen's, and READ_MODULE's. */
+function partsOf(name: string): string[] {
+  return [moduleForHref(LIRA_LINKS[name]!.href), READ_MODULE[name]].filter(
+    (p): p is NonNullable<typeof p> => Boolean(p),
+  );
 }
 
 function withRead(name: string, read: Capability["read"]): Capability {
@@ -76,6 +95,136 @@ describe("Lira's tools", () => {
       expect(() => z.toJSONSchema(c.input ?? z.object({}), { io: "input" }), c.name).not.toThrow();
     }
     expect(Object.keys(toolbox.tools)).toHaveLength(liraCapabilities().length);
+  });
+});
+
+describe("every agent read has a screen", () => {
+  it("LIRA_LINKS names a screen for every read with agent: true, and nothing else", () => {
+    const agentReads = CAPABILITIES.filter((c) => c.kind === "read" && c.agent).map((c) => c.name);
+    expect(agentReads.filter((n) => !LIRA_LINKS[n])).toEqual([]);
+    for (const name of Object.keys(LIRA_LINKS)) {
+      const cap = findCapability(name);
+      expect(cap?.kind, name).toBe("read");
+      expect(cap?.agent, name).toBe(true);
+      expect(LIRA_LINKS[name]!.href, name).toMatch(/^\/app(\/|$)/);
+    }
+  });
+
+  it("READ_MODULE and SITE_STAFF_READS name only Lira's reads", () => {
+    const names = new Set(liraCapabilities().map((c) => c.name));
+    for (const name of [...Object.keys(READ_MODULE), ...SITE_STAFF_READS]) {
+      expect(names.has(name), name).toBe(true);
+    }
+  });
+});
+
+describe("payroll.inputs (L2.1)", () => {
+  it("is offered to Lira, counts only, for owner, HR and finance", () => {
+    const cap = findCapability("payroll.inputs")!;
+    expect(cap.agent).toBe(true);
+    expect([...cap.roles].sort()).toEqual(["finance", "hr", "owner"]);
+    expect(liraCapabilities().map((c) => c.name)).toContain("payroll.inputs");
+    expect(LIRA_LINKS["payroll.inputs"]?.href).toBe("/app/payroll");
+  });
+
+  it("is refused for a line manager without reading", async () => {
+    const read = vi.fn(async () => ({ workers: 1 }));
+    const out = await runLiraRead(ctx("line_manager"), withRead("payroll.inputs", read), {});
+    expect(out.ok).toBe(false);
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tool list is built for the company (L2.1)", () => {
+  it("offers every read to a workforce company with everything on", () => {
+    expect(liraCapabilitiesFor({ modules: ALL_MODULES_ON, businessType: "workforce" })).toEqual(
+      liraCapabilities(),
+    );
+  });
+
+  it("gives a services company with only invoicing on no roster, people, payroll or clock-in tools", () => {
+    const offered = liraCapabilitiesFor({ modules: ALL_OFF, businessType: "services" }).map(
+      (c) => c.name,
+    );
+    for (const name of offered) {
+      expect(partsOf(name), name).toEqual([]);
+      expect(SITE_STAFF_READS.has(name), name).toBe(false);
+      expect(name).not.toMatch(/^(roster|team|attendance|patrols|payroll|timesheets|leave)\./);
+    }
+    for (const name of [
+      "invoices.summary",
+      "ageing.summary",
+      "payments.summary",
+      "statements.summary",
+      "clients.summary",
+      "unbilled.summary",
+    ]) {
+      expect(offered, name).toContain(name);
+    }
+    const toolbox = createLiraToolbox(ctx("owner", ALL_OFF, "services"));
+    expect(Object.keys(toolbox.tools).sort()).toEqual(offered.map(toolNameFor).sort());
+  });
+
+  it("hides each part's reads when that part is off, and only those", () => {
+    for (const part of ["shifts", "people", "payroll"] as const) {
+      const modules = { ...ALL_MODULES_ON, [part]: false };
+      const offered = new Set(
+        liraCapabilitiesFor({ modules, businessType: "workforce" }).map((c) => c.name),
+      );
+      for (const c of liraCapabilities()) {
+        expect(offered.has(c.name), `${part} off: ${c.name}`).toBe(
+          !partsOf(c.name).includes(part),
+        );
+      }
+    }
+  });
+
+  it("offers clock-in, post and headcount reads to a services company only with Shifts on", () => {
+    const people = { shifts: false, people: true, payroll: true };
+    const names = (modules: Modules, businessType: BusinessType) =>
+      liraCapabilitiesFor({ modules, businessType }).map((c) => c.name);
+    for (const name of SITE_STAFF_READS) {
+      expect(names(people, "services"), name).not.toContain(name);
+      expect(names(people, "workforce"), name).toContain(name);
+      expect(names(ALL_MODULES_ON, "services"), name).toContain(name);
+    }
+  });
+
+  it("has the dispatcher refuse a read the company isn't offered, without reading", async () => {
+    const read = vi.fn(async () => ({}));
+    const services = ctx("owner", { shifts: false, people: true, payroll: true }, "services");
+    expect(liraToolAvailability(findCapability("sites.without_geofence")!, services)).toBe(
+      "not_applicable",
+    );
+    expect(await runLiraRead(services, withRead("sites.without_geofence", read), {})).toEqual({
+      ok: false,
+      refusal: "That doesn't apply to this company: it doesn't use Shifts.",
+    });
+    const noPayroll = ctx("owner", { shifts: true, people: true, payroll: false });
+    expect(await runLiraRead(noPayroll, withRead("payout_matches.summary", read), {})).toEqual({
+      ok: false,
+      refusal: "That part of the app is switched off for this company.",
+    });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("gives each fixture company the tools its switches and business type allow", () => {
+    const names = (id: string) =>
+      liraCapabilitiesFor(FIXTURE_COMPANIES.find((c) => c.id === id)!).map((c) => c.name);
+    expect(names("hospital")).toEqual(liraCapabilities().map((c) => c.name));
+    expect(names("riders")).toEqual(liraCapabilities().map((c) => c.name));
+    expect(names("retail")).not.toContain("payroll.inputs");
+    expect(names("retail")).toContain("attendance.today_summary");
+    expect(names("construction")).toContain("payroll.inputs");
+    expect(names("construction")).toContain("team.summary");
+    expect(names("construction")).not.toContain("roster.summary");
+    expect(names("construction")).not.toContain("sites.without_geofence");
+    expect(names("construction")).not.toContain("headcount.summary");
+    expect(names("freelancer")).not.toContain("team.summary");
+    expect(names("freelancer")).not.toContain("leave.setup_summary");
+    expect(names("freelancer")).toContain("ageing.summary");
+    // Fewer tokens: the freelancer's list is well under half the full one.
+    expect(names("freelancer").length).toBeLessThan(liraCapabilities().length / 2);
   });
 });
 
