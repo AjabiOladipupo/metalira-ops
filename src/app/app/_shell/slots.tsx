@@ -8,6 +8,7 @@ import { SwitchedOffPage } from "@/components/shell/switched-off-page";
 import { UserMenu, UserMenuFallback } from "@/components/shell/user-menu";
 import { planName } from "@/lib/company";
 import { liraButtonStatus } from "@/lib/lira";
+import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { moduleForHref, navForRole } from "@/lib/nav";
 import { ROLE_LABELS } from "@/lib/roles";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
@@ -113,7 +114,13 @@ async function LiraSlotInner() {
     liraEnabled: company?.liraEnabled ?? false,
     connected: liraConnected() || testModel,
   });
-  return status ? <LiraPanel status={status} /> : null;
+  // Slice L2.5: an owner or HR, with People on, can attach an employee file.
+  const role = session?.active?.role;
+  const canImport =
+    role !== undefined &&
+    (PEOPLE_IMPORTERS as readonly string[]).includes(role) &&
+    (company?.modules.people ?? false);
+  return status ? <LiraPanel status={status} canImport={canImport} /> : null;
 }
 
 /**

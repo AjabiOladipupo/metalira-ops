@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -659,6 +659,93 @@ export const commitImportSpec: MutationSpec<typeof commitImportSchema, Committed
     };
   },
 };
+
+// ---------------------------------------------------------------------------------------------
+// Commit plan (slice L2.5): what "Import N employees" would do now, without doing it
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * What committing a batch would do now: the same fresh check commit runs (`recheck`, against the
+ * account as it is), read only. Counts and new names only; no personal data. Lira's import card
+ * shows it, and `pin` (a hash of every open row as checked: its id, status, problem and warning
+ * codes, clear cells and fixes) lets Confirm refuse when the rows moved since the card was made.
+ * Personal-data cells are never in the hash; only whether each is filled.
+ */
+export interface ImportCommitPlan {
+  batchId: string;
+  fileName: string;
+  /** Rows that import now (the number on the screen's button). */
+  importable: number;
+  held: number;
+  alreadyImported: number;
+  withPayRate: number;
+  needsPayDetails: number;
+  /** Rows that carry bank details: they wait for a second approver after a Lira import. */
+  withBankDetails: number;
+  newNames: { departments: string[]; clients: string[]; sites: string[]; projects: string[] };
+  pin: string;
+}
+
+const PII_KEYS: ReadonlySet<string> = new Set(["nin", "bank_account_number", "rsa_pin"]);
+
+export async function planImportCommit(
+  supabase: Client,
+  organisationId: string,
+  batchId: string,
+): Promise<ImportCommitPlan> {
+  const batch = await loadBatch(supabase, organisationId, batchIdSchema.parse(batchId));
+  if (batch.status === "uploaded") {
+    throw new MutationError("invalid", "Check the file before importing it.");
+  }
+  if (batch.status === "cancelled") {
+    throw new MutationError("invalid", "This import was cancelled. Upload the file again.");
+  }
+  const { count: imported, error: countError } = await supabase
+    .from("import_rows")
+    .select("id", { count: "exact", head: true })
+    .eq("batch_id", batch.id)
+    .eq("organisation_id", organisationId)
+    .eq("status", "imported");
+  if (countError) throw new Error(`Could not read the import rows: ${countError.message}`);
+
+  const fresh = await recheck(supabase, organisationId, batch, null);
+  const results = fresh.rows.map((r) => r.result);
+  const open = results.filter((r) => r.status !== "held" && r.normalised !== null);
+  const names = fresh.result?.summary.newNames;
+  const pinRows = fresh.rows
+    .map(({ stored, result }) => ({
+      id: stored.id,
+      row: result.rowNumber,
+      status: result.status,
+      problems: result.problems.map((p) => p.code),
+      warnings: result.warnings.map((w) => w.code),
+      cells: Object.fromEntries(
+        Object.entries(result.raw).map(([key, value]) => [
+          key,
+          PII_KEYS.has(key) ? value !== "" : value,
+        ]),
+      ),
+      fixes: readFixes(stored.fixes).map((f) => f.label),
+    }))
+    .sort((a, b) => a.row - b.row);
+  return {
+    batchId: batch.id,
+    fileName: batch.file_name,
+    importable: importableCount(results),
+    held: results.length - importableCount(results),
+    alreadyImported: imported ?? 0,
+    withPayRate: open.filter((r) => r.normalised?.payRate).length,
+    needsPayDetails: open.filter((r) => r.normalised?.worker.needsPayDetails).length,
+    withBankDetails: open.filter((r) => r.normalised?.worker.bankAccountNumber).length,
+    newNames: {
+      departments: names?.departments ?? [],
+      clients: names?.clients ?? [],
+      sites: (names?.sites ?? []).map((s) => `${s.name} (${s.client})`),
+      projects: (names?.projects ?? []).map((p) => `${p.name} (${p.client})`),
+    },
+    pin: createHash("sha256").update(JSON.stringify(pinRows)).digest("hex"),
+  };
+}
 
 // ---------------------------------------------------------------------------------------------
 // Cancel

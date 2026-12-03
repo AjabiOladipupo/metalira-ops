@@ -33,6 +33,7 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
+import { ONBOARDING_CARDS } from "./onboarding-cards";
 import type { LiraToolContext, ToolOutput } from "./tools";
 
 /**
@@ -120,6 +121,18 @@ export interface CardConfig {
    * the input: an update keeps the fields it doesn't mention, and so on. A string is a refusal.
    */
   prepare?: (ctx: Ctx, raw: Raw) => Promise<Raw | string>;
+  /**
+   * The input the model sees, when it isn't the spec's own schema: the card's `prepare` step turns
+   * it into the spec's input on the server (names found as the person, a selection's digest, an
+   * import's count). Its keys are the card's `fields`.
+   */
+  toolInput?: z.ZodType;
+  /**
+   * What the screen's own action does after the change is saved (slice L2.5): the notices to the
+   * people it affects. Runs once the change is made; a sentence it returns is added to the
+   * message, and a failure never undoes or fails the change.
+   */
+  follow?: (result: unknown) => Promise<string | null>;
   /** What the panel says once the change is made, and the screen to open. */
   done: (result: unknown, input: Raw) => { message: string; link: LiraLink | null };
   /** Pages the screen's own action refreshes after this change. */
@@ -489,6 +502,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     },
     revalidate: [{ path: "/app/invoices", type: "layout" }],
   },
+  // Slice L2.5 (decisions 1 to 3): CSV onboarding, mapping and bulk people, roster copy and publish.
+  ...ONBOARDING_CARDS,
 };
 
 /** Whether Lira may ever offer this capability as a card. */
@@ -675,9 +690,10 @@ export async function proposeCard(
   store: CardStore,
   /**
    * The eval replay has no database: its recorded preview stands in for the plan and the rows
-   * read on the server, and its pin is fixed.
+   * read on the server, and its pin is fixed. `prepared` (L2.5) is what a prepare step that reads
+   * more than one row returned, used in place of running it.
    */
-  options: { recorded?: { pin: string } } = {},
+  options: { recorded?: { pin: string; prepared?: Raw } } = {},
 ): Promise<ProposeOutcome> {
   const refusal = offerRefusal(ctx, capability);
   if (refusal) return { ok: false, refusal };
@@ -697,7 +713,9 @@ export async function proposeCard(
     const notShown = fieldRefusal(config, raw);
     if (notShown) return { ok: false, refusal: notShown };
     const extra = extraRows(config, raw);
-    if (config.prepare) {
+    if (config.prepare && options.recorded?.prepared) {
+      raw = { ...options.recorded.prepared };
+    } else if (config.prepare) {
       const prepared = await config.prepare(cctx, raw);
       if (typeof prepared === "string") return { ok: false, refusal: prepared };
       raw = prepared;
@@ -785,7 +803,8 @@ export async function proposeCard(
 
 /** Plain JSON Schema for the model, from the schema's input side (form strings). */
 function inputJsonSchema(capability: Capability) {
-  const schema = z.toJSONSchema(capability.input!, { io: "input", unrepresentable: "any" }) as Raw;
+  const input = LIRA_CARDS[capability.name]?.toolInput ?? capability.input!;
+  const schema = z.toJSONSchema(input, { io: "input", unrepresentable: "any" }) as Raw;
   delete schema.$schema;
   return jsonSchema<Raw>(schema as Parameters<typeof jsonSchema>[0]);
 }
@@ -937,7 +956,24 @@ export async function confirmCard(
   try {
     const result = await deps.run(spec, stored, armToken);
     await deps.store.finish(cardId, "done");
-    return { ok: true, ...config.done(result, stored), revalidate: config.revalidate };
+    const done = config.done(result, stored);
+    let more: string | null = null;
+    if (config.follow) {
+      try {
+        more = await config.follow(result);
+      } catch (error) {
+        // The change is made; only a notice failed, as on the screens. The name only.
+        console.error(
+          `lira.card_follow_failed: ${taken.capability} ${error instanceof Error ? error.name : "unknown"}`,
+        );
+      }
+    }
+    return {
+      ok: true,
+      ...done,
+      message: more ? `${done.message} ${more}` : done.message,
+      revalidate: config.revalidate,
+    };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {
       await deps.store.finish(cardId, "refused");

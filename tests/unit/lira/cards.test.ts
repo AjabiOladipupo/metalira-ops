@@ -24,6 +24,103 @@ vi.mock("@/server/business/invoicing/invoices", async (original) => ({
   writeRefresh: plans.writeRefresh,
 }));
 
+// The L2.5 cards' reads (slice L2.5): the people, mapping, import and roster loaders the screens
+// use, replaced with one small company so the card path's checks can be tested alone. Their own
+// tests cover them; tests/unit/lira/onboarding-cards.test.ts covers the L2.5 cards in depth.
+const l25 = vi.hoisted(() => {
+  const W1 = "00000000-0000-4000-8000-0000000000b1";
+  const W2 = "00000000-0000-4000-8000-0000000000b2";
+  const W3 = "00000000-0000-4000-8000-0000000000b3";
+  const person = (id: string, first: string, last: string, staffId: string) => ({
+    id,
+    staffId,
+    firstName: first,
+    lastName: last,
+    name: `${first} ${last}`,
+    jobTitle: "Guard",
+    departmentId: null,
+    departmentName: null,
+    lineManagerName: null,
+    lineManager: "",
+    siteIds: [] as string[],
+    siteNames: [] as string[],
+    projectIds: [] as string[],
+    projectNames: [] as string[],
+    changesFrom: null,
+    mapped: false,
+    status: "active",
+    employmentType: "permanent",
+    startDate: "2026-01-05",
+    endDate: null,
+    appRole: null,
+    payType: null,
+    invited: false,
+  });
+  const people = [
+    person(W1, "Bisi", "Ade", "CS-0001"),
+    person(W2, "Tunde", "Bakare", "CS-0002"),
+    person(W3, "Kola", "Adebayo", "CS-0003"),
+  ];
+  const nameOf = (id: string) => people.find((p) => p.id === id);
+  return {
+    W1,
+    W2,
+    W3,
+    people,
+    nameOf,
+    directory: vi.fn(),
+    reassign: vi.fn(),
+    bulkMap: vi.fn(),
+    planImport: vi.fn(),
+    copyWeek: vi.fn(),
+    publishWeek: vi.fn(),
+  };
+});
+vi.mock("@/server/people/people-data", async (original) => ({
+  ...(await original<typeof import("@/server/people/people-data")>()),
+  loadPeopleDirectory: l25.directory,
+  loadManagerUsers: async () => [],
+  loadWorkerFormOptions: async () => ({
+    departments: [{ value: "00000000-0000-4000-8000-0000000000d1", label: "Security" }],
+    lineManagers: [{ value: `w:${l25.W3}`, label: "Kola Adebayo · CS-0003" }],
+  }),
+  loadMappingTargets: async () => ({
+    sites: [
+      {
+        value: "00000000-0000-4000-8000-0000000000f1",
+        label: "Apapa Warehouse 1 · Greenfield Foods",
+        office: false,
+      },
+    ],
+    projects: [
+      { value: "00000000-0000-4000-8000-0000000000f2", label: "Night patrol · Greenfield Foods" },
+    ],
+  }),
+}));
+vi.mock("@/server/people/bulk", async (original) => {
+  const mod = await original<typeof import("@/server/people/bulk")>();
+  return {
+    ...mod,
+    previewBulkReassignSpec: { ...mod.previewBulkReassignSpec, run: l25.reassign },
+  };
+});
+vi.mock("@/server/people/bulk-mapping", async (original) => {
+  const mod = await original<typeof import("@/server/people/bulk-mapping")>();
+  return { ...mod, previewBulkMapSpec: { ...mod.previewBulkMapSpec, run: l25.bulkMap } };
+});
+vi.mock("@/server/people/imports/batches", async (original) => ({
+  ...(await original<typeof import("@/server/people/imports/batches")>()),
+  planImportCommit: l25.planImport,
+}));
+vi.mock("@/server/workforce/roster-data", async (original) => ({
+  ...(await original<typeof import("@/server/workforce/roster-data")>()),
+  previewCopyLastWeek: l25.copyWeek,
+}));
+vi.mock("@/server/workforce/roster-publish-data", async (original) => ({
+  ...(await original<typeof import("@/server/workforce/roster-publish-data")>()),
+  previewPublishRoster: l25.publishWeek,
+}));
+
 import { LIRA_CARD_TOKEN } from "@/lib/lira";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
@@ -93,7 +190,7 @@ const QUICK_ADD = {
 };
 
 describe("which capabilities can be cards", () => {
-  it("are exactly the first cards for decisions 4, 11 and 42", () => {
+  it("are exactly the cards for decisions 1 to 4, 11 and 42", () => {
     expect(
       cardCapabilities()
         .map((c) => c.name)
@@ -108,6 +205,15 @@ describe("which capabilities can be cards", () => {
         "invoices.draft_from_unbilled",
         "invoices.refresh_draft",
         "sites.create",
+        // Slice L2.5: decisions 1 to 3.
+        "imports.apply_fix",
+        "imports.commit",
+        "people.bulk_map",
+        "people.bulk_set_department",
+        "people.bulk_set_line_manager",
+        "people.save_mapping",
+        "roster.copy_last_week",
+        "roster.publish",
       ].sort(),
     );
   });
@@ -387,6 +493,8 @@ const SHA_MODEL = "b".repeat(64);
 const PIN_1 = "c".repeat(64);
 const PIN_2 = "d".repeat(64);
 const INVOICE = "00000000-0000-4000-8000-0000000000ee";
+const L25_BATCH = "00000000-0000-4000-8000-0000000000e5";
+const L25_SITE = "00000000-0000-4000-8000-0000000000f1";
 const CLIENT_ID = "00000000-0000-4000-8000-0000000000c1";
 
 /** A capability with its preview replaced (the card path's own checks still run). */
@@ -986,13 +1094,185 @@ const SHOWN: Record<string, { input: Row; texts: Record<string, string> }> = {
     input: { invoiceId: INVOICE },
     texts: { invoiceId: "Greenfield Foods" },
   },
+  // Slice L2.5.
+  "imports.apply_fix": {
+    input: { batchId: L25_BATCH, rowNumber: 12, column: "Line manager" },
+    texts: { batchId: "staff-december.csv", rowNumber: "Row 12", column: "Line manager" },
+  },
+  "imports.commit": {
+    input: { batchId: L25_BATCH },
+    texts: { batchId: "staff-december.csv" },
+  },
+  "people.bulk_set_department": {
+    input: { people: "Bisi Ade, CS-0002", department: "Security" },
+    texts: { people: "Tunde Bakare", department: "Security" },
+  },
+  "people.bulk_set_line_manager": {
+    input: { people: ["Bisi Ade"], lineManager: "Kola Adebayo" },
+    texts: { people: "Bisi Ade", lineManager: "Kola Adebayo" },
+  },
+  "people.bulk_map": {
+    input: {
+      people: "Bisi Ade",
+      site: "Apapa Warehouse 1",
+      client: "Greenfield Foods",
+      projects: "Night patrol",
+      mode: "replace",
+    },
+    texts: {
+      people: "Bisi Ade",
+      site: "Apapa Warehouse 1",
+      client: "Greenfield Foods",
+      projects: "Night patrol",
+      mode: "Replace",
+    },
+  },
+  "people.save_mapping": {
+    input: {
+      person: "CS-0001",
+      department: "Security",
+      lineManager: "Kola Adebayo",
+      site: "Apapa Warehouse 1",
+      client: "Greenfield Foods",
+      projects: "Night patrol",
+    },
+    texts: {
+      person: "Bisi Ade",
+      department: "Security",
+      lineManager: "Kola Adebayo",
+      site: "Apapa Warehouse 1",
+      client: "Greenfield Foods",
+      projects: "Night patrol",
+    },
+  },
+  "roster.copy_last_week": {
+    input: { siteId: L25_SITE, weekStart: "2026-12-07" },
+    texts: { siteId: "Apapa Warehouse 1 · Greenfield Foods", weekStart: "7 Dec 2026" },
+  },
+  "roster.publish": {
+    input: { siteId: L25_SITE, weekStart: "2026-12-07" },
+    texts: { siteId: "Apapa Warehouse 1 · Greenfield Foods", weekStart: "7 Dec 2026" },
+  },
 };
+
+/** The rows the L2.5 cards read through the person's client. */
+const L25_TABLES: Record<string, Row[]> = {
+  sites: [{ id: L25_SITE, name: "Apapa Warehouse 1", client_id: CLIENT_ROW.id, status: "active" }],
+  projects: [
+    { id: "00000000-0000-4000-8000-0000000000f2", name: "Night patrol", client_id: CLIENT_ROW.id },
+  ],
+  import_batches: [{ id: L25_BATCH, file_name: "staff-december.csv", status: "validated" }],
+  import_rows: [
+    {
+      row_number: 12,
+      status: "held",
+      errors: [
+        {
+          code: "line_manager_unknown",
+          column: "line_manager_employee_id",
+          message: "Line manager ID MO-0090 is not in the file or in your account.",
+          fix: { label: "Set to Kola Adebayo" },
+        },
+      ],
+    },
+  ],
+};
+
+/** The L2.5 loaders' answers for the sample company. */
+function mockL25() {
+  l25.directory.mockResolvedValue({
+    everyone: l25.people,
+    departments: [
+      {
+        id: "00000000-0000-4000-8000-0000000000d1",
+        name: "Security",
+        headWorkerId: null,
+        headName: null,
+        count: 0,
+      },
+    ],
+  });
+  l25.reassign.mockImplementation(
+    async (c: { data: { change: string; selection: { ids: string[] } } }) => ({
+      field: c.data.change === "department" ? "Department" : "Line manager",
+      to: c.data.change === "department" ? "Security" : "Kola Adebayo",
+      people: c.data.selection.ids.map((id) => ({
+        workerId: id,
+        name: l25.nameOf(id)?.name ?? "",
+        staffId: l25.nameOf(id)?.staffId ?? "",
+        before: null,
+        refusal: null,
+      })),
+      notFound: 0,
+      selection: { ids: c.data.selection.ids, count: 1, digest: "e".repeat(64) },
+    }),
+  );
+  l25.bulkMap.mockImplementation(
+    async (c: { data: { mode: "replace" | "add"; selection: { ids: string[] } } }) => ({
+      mode: c.data.mode,
+      siteName: "Apapa Warehouse 1",
+      rows: c.data.selection.ids.map((id) => ({
+        workerId: id,
+        name: l25.nameOf(id)?.name ?? null,
+        staffId: l25.nameOf(id)?.staffId ?? null,
+        before: { sites: "No site", projects: "No projects" },
+        after: { sites: "Apapa Warehouse 1", projects: "Night patrol" },
+        effectiveFrom: "2026-12-05",
+        changed: true,
+        refusal: null,
+      })),
+      selection: {
+        ids: c.data.selection.ids,
+        count: c.data.selection.ids.length,
+        act: c.data.selection.ids,
+        digest: `${Date.now()}.${"a".repeat(64)}`,
+      },
+    }),
+  );
+  l25.planImport.mockResolvedValue({
+    batchId: L25_BATCH,
+    fileName: "staff-december.csv",
+    importable: 3,
+    held: 1,
+    alreadyImported: 0,
+    withPayRate: 3,
+    needsPayDetails: 0,
+    withBankDetails: 2,
+    newNames: { departments: ["Security"], clients: [], sites: [], projects: [] },
+    pin: PIN_1,
+  });
+  l25.copyWeek.mockResolvedValue({
+    weekStart: "2026-12-07",
+    source: 5,
+    copied: 4,
+    already: 0,
+    skipped: [{ postName: "Gate", date: "2026-12-08", workerName: "Bisi Ade", reason: "on leave" }],
+    dryRun: true,
+  });
+  l25.publishWeek.mockResolvedValue({
+    publicationId: null,
+    version: 2,
+    previousVersion: 1,
+    publishedAt: null,
+    siteId: L25_SITE,
+    siteName: "Apapa Warehouse 1",
+    timeZone: "Africa/Lagos",
+    weekStart: "2026-12-07",
+    assigned: 4,
+    open: 0,
+    dryRun: true,
+    nothingChanged: false,
+    counts: { added: 1, removed: 0, changed: 0 },
+    affected: [{ workerId: l25.W1, workerName: "Bisi Ade", kind: "added", shifts: [] }],
+  });
+}
 
 describe("every value a card leaves to its preview is on the card", () => {
   beforeEach(() => {
     for (const fn of Object.values(plans)) fn.mockReset();
     plans.planDrafts.mockResolvedValue(draftPlan(pricedDraft(PIN_1)));
     plans.refreshPlan.mockResolvedValue(refreshPlanOf(PIN_1));
+    mockL25();
   });
 
   it("has a sample for exactly the fields marked null", () => {
@@ -1015,6 +1295,7 @@ describe("every value a card leaves to its preview is on the card", () => {
         organisations: [
           { id: ORG, shifts_enabled: false, people_enabled: false, payroll_enabled: false },
         ],
+        ...L25_TABLES,
       });
       const { store } = fakeStore();
       const out = await proposeCard(ctx("owner", db), findCapability(name)!, sample.input, store);

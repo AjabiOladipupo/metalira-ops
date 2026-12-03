@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { lagosToday } from "@/lib/dates";
+import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { MANAGER_ROLES } from "@/lib/roles";
 import { confirmLiraCardSchema } from "@/lib/lira";
 import { COMPANY_BANK_REQUESTERS, COMPANY_BANK_REVEALERS } from "@/lib/company-bank";
@@ -531,6 +532,8 @@ import {
 } from "./people-bulk-previews";
 import { previewBulkLeave, previewBulkTimesheet, previewInviteBulk } from "./list-bulk-previews";
 import { previewCopyWeek, previewPublishWeek } from "./roster-previews";
+import { loadImportReview, previewApplyImportFix, previewCommitImport } from "./import-previews";
+import { previewSaveMapping } from "./mapping-previews";
 import { previewApproveClean, previewCorrection } from "./timesheet-previews";
 import { fromSpec, type ActionRef, type Capability } from "./types";
 
@@ -588,10 +591,6 @@ const GO_LIVE =
   "Makes a contract live or ends it, which starts or stops rosters and billing: kept to people for now (the owner may enable it later).";
 const LIVE_CHANGE =
   "Changes a live contract's staffing over several dated rows, which rosters and billing follow: kept to people for now (the owner may enable it later).";
-const COPY_WEEK =
-  "Writes a whole week of assignments at once: kept to people for now, with its preview on the screen (the owner may enable it later).";
-const PUBLISH_WEEK =
-  "Publishes a whole week and tells every affected worker by inbox and email: kept to people for now, with its preview on the screen (the owner may enable it later).";
 const QUERY_DECISION =
   "A query is a disciplinary record about a person: raising, following up and closing one are a manager's decision.";
 const APPROVE_TIMESHEET =
@@ -607,6 +606,9 @@ const PERSONAL =
 
 /** A contract's id, for the document reads. */
 const contractIdInput = z.object({ contractId: z.uuid("Choose a contract") });
+
+/** An attached employee file (slice L2.5). */
+const importReviewInput = z.object({ batchId: z.uuid("Attach the employee file again.") });
 const documentIdInput = z.object({ documentId: z.uuid("Choose a document") });
 
 /** A site and week on the roster (slice 3.2). */
@@ -1180,8 +1182,9 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(saveMappingSpec),
     changes: "many",
     action: at("people/actions", "saveMappingAction"),
-    agent: false,
-    agentNote: NO_PREVIEW,
+    // Slice L2.5, owner decision 2: a Lira card from this preview.
+    preview: previewSaveMapping,
+    agent: true,
   },
 
   // -------------------------------------------------------------------------
@@ -1221,8 +1224,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("people/bulk-actions", "bulkSetLineManagerAction"),
     preview: previewBulkLineManager,
-    agent: false,
-    agentNote: BULK_PEOPLE,
+    // Slice L2.5, owner decision 2: a Lira card from this preview.
+    agent: true,
   },
   {
     name: "people.bulk_set_department",
@@ -1233,8 +1236,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("people/bulk-actions", "bulkSetDepartmentAction"),
     preview: previewBulkDepartment,
-    agent: false,
-    agentNote: BULK_PEOPLE,
+    // Slice L2.5, owner decision 2: a Lira card from this preview.
+    agent: true,
   },
   {
     name: "people.preview_bulk_reassign",
@@ -1260,8 +1263,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("people/bulk-actions", "bulkMapAction"),
     preview: previewBulkMap,
-    agent: false,
-    agentNote: BULK_PEOPLE,
+    // Slice L2.5, owner decision 2: a Lira card from this preview.
+    agent: true,
   },
   // The preview is a dry run of public.bulk_map_workers: it locks the selected workers' rows and
   // writes assignment and audit rows before rolling them back (security review L4). It must stay
@@ -2002,7 +2005,22 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("people/imports/actions", "checkImportUpload"),
     agent: false,
-    agentNote: PERSONAL,
+    agentNote:
+      "Reads the uploaded file, which holds personal data. In Lira's panel it runs on the person's own click when they attach a file (slice L2.5), as on the import screen; the model reads only `imports.review`.",
+  },
+  {
+    name: "imports.review",
+    description:
+      "Counts an attached employee file's rows ready, held back and imported, and why each held row is held.",
+    kind: "read",
+    audience: "manager",
+    roles: PEOPLE_IMPORTERS,
+    input: importReviewInput,
+    changes: "none",
+    action: null,
+    // Slice L2.5, decision 1: row numbers, columns and a fixed sentence per problem code only.
+    read: async (ctx, input) => loadImportReview(ctx, importReviewInput.parse(input).batchId),
+    agent: true,
   },
   {
     name: "imports.apply_fix",
@@ -2012,19 +2030,24 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(applyImportFixSpec),
     changes: "many",
     action: at("people/imports/actions", "applyImportFix"),
-    agent: false,
-    agentNote: NO_PREVIEW,
+    // Slice L2.5, owner decision 1: a Lira card for the row's own suggested fix.
+    preview: previewApplyImportFix,
+    agent: true,
   },
   {
     name: "imports.commit",
     description: "Imports the checked rows: employees, first pay rates and mapping.",
-    kind: "money",
+    // Slice L2.5, owner decision 1 ("committing the import is a confirmation card"): a write, not
+    // `money`. It creates employees and their first dated pay versions (rule 3); it pays nothing
+    // and moves no money. Bank details from a Lira import always wait for a second approver
+    // (migration 20261204120000). Reviewed by the money reviewer as touching pay.
+    kind: "write",
     audience: "manager",
     ...fromSpec(commitImportSpec),
     changes: "many",
     action: at("people/imports/actions", "commitImport"),
-    agent: false,
-    agentNote: NO_PREVIEW,
+    preview: previewCommitImport,
+    agent: true,
   },
   {
     name: "imports.cancel",
@@ -3385,8 +3408,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("workforce/roster-actions", "copyLastWeekAction"),
     preview: previewCopyWeek,
-    agent: false,
-    agentNote: COPY_WEEK,
+    // Slice L2.5, owner decision 3: a Lira card from this preview.
+    agent: true,
   },
   {
     name: "roster.publication_status",
@@ -3414,8 +3437,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("workforce/roster-actions", "publishRosterAction"),
     preview: previewPublishWeek,
-    agent: false,
-    agentNote: PUBLISH_WEEK,
+    // Slice L2.5, owner decision 3: a Lira card that lists who is told, in the app and by email.
+    agent: true,
   },
   {
     name: "roster.resend_notices",
