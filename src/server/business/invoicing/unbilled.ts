@@ -207,6 +207,15 @@ export async function loadUnbilledQueue(
   organisationId: string,
   options: { upTo: string; billToToday: boolean; clientIds?: string[] },
 ): Promise<UnbilledQueue> {
+  return (await loadUnbilledInputsAndQueue(supabase, organisationId, options)).queue;
+}
+
+/** The queue with the inputs it was priced from (Lira's invoice readiness, L2.3). */
+export async function loadUnbilledInputsAndQueue(
+  supabase: Client,
+  organisationId: string,
+  options: { upTo: string; billToToday: boolean; clientIds?: string[] },
+): Promise<{ inputs: UnbilledInputs; queue: UnbilledQueue }> {
   const { data, error } = await supabase.rpc("unbilled_inputs", {
     p_organisation_id: organisationId,
     p_up_to: options.upTo,
@@ -214,7 +223,10 @@ export async function loadUnbilledQueue(
   });
   if (error) throw new UnbilledReadError(error.code, error.message);
   const inputs = parseUnbilledInputs(data);
-  return buildUnbilledQueue(inputs, { upTo: options.upTo, billToToday: options.billToToday });
+  return {
+    inputs,
+    queue: buildUnbilledQueue(inputs, { upTo: options.upTo, billToToday: options.billToToday }),
+  };
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { z } from "zod";
 
+import type { BusinessType, Modules } from "@/lib/modules";
 import { isManagerRole, type ManagerRole } from "@/lib/roles";
 import type { MutationContext, MutationSpec } from "@/server/identity/mutate";
 
@@ -57,6 +58,22 @@ export interface ActionRef {
   export: string;
 }
 
+/**
+ * Who is asking, for a read that answers across areas (Lira's composite reads, L2.3): each of
+ * its sections checks the role of the read it reuses and whether that part of the app is on, so
+ * the person sees only what they could already see. Set by Lira's dispatcher from the signed-in
+ * session (never from input); a plain read ignores it, and a composite read refuses without it.
+ */
+export interface ReadViewer {
+  userId: string;
+  role: ManagerRole;
+  modules: Modules;
+  businessType: BusinessType;
+}
+
+/** What a read gets: the person's own client and company, and who they are when known. */
+export type ReadContext = Omit<MutationContext, "role" | "userId"> & { viewer?: ReadViewer };
+
 export interface Capability<S extends z.ZodType = z.ZodType> {
   name: string;
   /** One line of plain English: what it does, for whom. */
@@ -73,7 +90,7 @@ export interface Capability<S extends z.ZodType = z.ZodType> {
   /** Required for `changes: "many"` and `kind: "money"` unless `agent` is false. */
   preview?: PreviewFn<S>;
   /** For reads: the function that answers it, with the user's own client. */
-  read?: (ctx: Omit<MutationContext, "role" | "userId">, input: z.output<S>) => Promise<unknown>;
+  read?: (ctx: ReadContext, input: z.output<S>) => Promise<unknown>;
   /** Whether the ops agent may ever offer this (see the rules above). */
   agent: boolean;
   /** Why `agent` is false, when it is. */

@@ -13,6 +13,7 @@ import { MutationError, type MutationContext } from "@/server/identity/mutate";
 
 import { cleanResult } from "./clean";
 import { LIRA_LINKS } from "./links";
+import { COMPOSITE_READS } from "./reads/names";
 
 /**
  * Lira's tools (docs/LIRA_STAGE_1.md decision 7): the registry's reads that the agent may use,
@@ -173,8 +174,21 @@ export async function runLiraRead(
     };
   }
   try {
+    // Only a composite read (L2.3) is told who is asking, from the session, never from input:
+    // its sections check the role of each read they reuse.
     const data = await capability.read!(
-      { supabase: ctx.supabase, organisationId: ctx.organisationId },
+      COMPOSITE_READS.has(capability.name)
+        ? {
+            supabase: ctx.supabase,
+            organisationId: ctx.organisationId,
+            viewer: {
+              userId: ctx.userId,
+              role: ctx.role,
+              modules: ctx.modules,
+              businessType: ctx.businessType,
+            },
+          }
+        : { supabase: ctx.supabase, organisationId: ctx.organisationId },
       parsed.data,
     );
     return { ok: true, data: cleanResult(data) };
@@ -197,6 +211,8 @@ export function createLiraToolbox(
     runLiraRead(ctx, capability, input),
 ): LiraToolbox {
   const used: string[] = [];
+  // Screens a composite read's sections point at (L2.3), in the order they came.
+  const sectionLinks = new Map<string, LiraLink[]>();
   const tools: ToolSet = {};
   for (const capability of liraCapabilitiesFor(ctx)) {
     tools[toolNameFor(capability.name)] = tool({
@@ -205,6 +221,9 @@ export function createLiraToolbox(
       execute: async (input: unknown) => {
         const output = await run(capability, input);
         if (output.ok && !used.includes(capability.name)) used.push(capability.name);
+        if (output.ok && COMPOSITE_READS.has(capability.name)) {
+          sectionLinks.set(capability.name, linksIn(output.data));
+        }
         return output;
       },
     });
@@ -214,14 +233,41 @@ export function createLiraToolbox(
     links: () => {
       const seen = new Set<string>();
       const links: LiraLink[] = [];
-      for (const name of used) {
-        const link = LIRA_LINKS[name];
-        if (!link || seen.has(link.href)) continue;
-        if (!canAccessHref(ctx.role, link.href, ctx.modules)) continue;
+      const add = (link: LiraLink | undefined) => {
+        if (!link || seen.has(link.href)) return;
+        if (!canAccessHref(ctx.role, link.href, ctx.modules)) return;
         seen.add(link.href);
         links.push(link);
+      };
+      for (const name of used) {
+        add(LIRA_LINKS[name]);
+        for (const link of sectionLinks.get(name) ?? []) add(link);
       }
       return links;
     },
   };
+}
+
+/** At most this many links a composite read adds under an answer. */
+export const MAX_SECTION_LINKS = 8;
+
+/**
+ * The `links` a composite read returned: internal `/app/` paths with a short label only, at most
+ * `MAX_SECTION_LINKS`. The read builds them on the server from `LIRA_LINKS` and the nav (never
+ * from a record or the model), and the panel still shows only those the role may open.
+ */
+export function linksIn(data: unknown): LiraLink[] {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return [];
+  const raw = (data as { links?: unknown }).links;
+  if (!Array.isArray(raw)) return [];
+  const out: LiraLink[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { href, label } = item as { href?: unknown; label?: unknown };
+    if (typeof href !== "string" || typeof label !== "string") continue;
+    if (!/^\/app(\/[a-z0-9-]+)*$/.test(href) || label.length === 0 || label.length > 60) continue;
+    out.push({ href, label });
+    if (out.length >= MAX_SECTION_LINKS) break;
+  }
+  return out;
 }
