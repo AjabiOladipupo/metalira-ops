@@ -309,6 +309,39 @@ describe("notifyOwnerChange", () => {
     expect(recipients).toEqual(["n-1/u-a", "n-1/u-b"]);
   });
 
+  it("keeps a row for the next sweep when no email key is set (re-review L-3)", async () => {
+    const { sendRoleGrantNotices } = await import("@/server/identity/owner-notices");
+    const marked: string[] = [];
+    const admin = {
+      ...fakeAdmin({}),
+      rpc: async (fn: string, args: Record<string, string>) => {
+        if (fn === "role_grant_notices_due") {
+          return {
+            data: [
+              {
+                id: "n-9",
+                organisation_id: ORG,
+                member_user_id: "u-gone",
+                pack: "finance",
+                actor_id: "u-a",
+                needs_payroll_confirmation: false,
+                sent_to: [],
+              },
+            ],
+            error: null,
+          };
+        }
+        if (fn === "mark_role_grant_notice_sent") marked.push(args.p_id!);
+        return { data: null, error: null };
+      },
+    };
+    const send = vi.fn(async () => ({ status: "skipped" as const, reason: "no_api_key" as const }));
+    const sent = await sendRoleGrantNotices(ORG, { admin: admin as never, send: send as never });
+    expect(sent).toBe(0);
+    expect(send).toHaveBeenCalled();
+    expect(marked).toEqual([]);
+  });
+
   it("skips owners already emailed for a row, and keeps a row whose address or company read failed (review L1, L2)", async () => {
     const { sendRoleGrantNotices } = await import("@/server/identity/owner-notices");
     const marked: string[] = [];

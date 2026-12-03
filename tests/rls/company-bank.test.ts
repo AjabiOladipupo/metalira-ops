@@ -637,4 +637,16 @@ describe("Finance a super admin gave waits for an owner before approving (owner,
     expect(error).toBeNull();
     expect(data![0]!.status).toBe("approved");
   });
+
+  it("refuses Finance the secret key added (it never confirms)", async () => {
+    const c = await company("sk-fin", true);
+    const skFin = await createTestUser("ob-sk-fin", "Sk Finance");
+    const { error } = await admin
+      .from("memberships")
+      .insert({ organisation_id: c.owner.orgId, user_id: skFin.id, role: "finance" });
+    expect(error).toBeNull();
+    const pending = await mustRequest(c, c.owner.client);
+    expect((await decide(c, pending.id, "approve", skFin.client)).error?.code).toBe("MLCR8");
+    expect((await row(pending.id)).status).toBe("pending");
+  });
 });

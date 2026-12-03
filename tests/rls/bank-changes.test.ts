@@ -909,4 +909,25 @@ describe("HR or Finance a super admin gave waits for an owner before approving (
       expect(ok.data).toHaveLength(1);
     }
   });
+
+  it("refuses HR and Finance the secret key added (it never confirms)", async () => {
+    const [skHr, skFin] = await Promise.all([
+      createTestUser("bk-sk-hr"),
+      createTestUser("bk-sk-fin"),
+    ]);
+    for (const [u, role] of [
+      [skHr, "hr"],
+      [skFin, "finance"],
+    ] as const) {
+      const { error } = await admin
+        .from("memberships")
+        .insert({ organisation_id: owner.orgId, user_id: u.id, role });
+      expect(error).toBeNull();
+    }
+    const change = await mustRequest(await addWorker());
+    for (const u of [skHr, skFin]) {
+      expect((await decide(change.id, "approved", u.client)).error?.code).toBe("MLCR8");
+    }
+    expect((await changeRow(change.id)).status).toBe("pending");
+  });
 });

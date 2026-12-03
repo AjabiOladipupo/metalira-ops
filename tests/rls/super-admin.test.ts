@@ -17,6 +17,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createClient } from "@supabase/supabase-js";
+
 import type { Database } from "@/types/db";
 
 import { makeLookup } from "./helpers/bank-lookup";
@@ -26,6 +28,7 @@ import {
   adminClient,
   createTenantUser,
   createTestUser,
+  loadLocalEnv,
   pgClient,
   type Client,
   type TenantUser,
@@ -791,6 +794,13 @@ describe("who counts as giving Finance (CR.2 review M1)", () => {
       ).error,
     ).toBeNull();
     expect(await confirmed(o.orgId, faked.id)).toBe(false);
+    // The owners' email doesn't name the faked giver either (re-review L-2).
+    const { rows: fakedNotice } = await db.query<{ actor_id: string | null }>(
+      `select actor_id from public.role_grant_notices
+       where organisation_id = $1 and member_user_id = $2`,
+      [o.orgId, faked.id],
+    );
+    expect(fakedNotice).toEqual([{ actor_id: null }]);
     // HR changed to Finance by the secret key.
     expect(
       (
@@ -980,5 +990,81 @@ describe("who counts as giving Finance (CR.2 review M1)", () => {
     expect(await confirmed(o.orgId, sa.id)).toBe(true);
     const run = await seedSubmittedRun(admin, o);
     await approveRun(admin, o.orgId, run.runId, sa);
+  });
+});
+
+describe("re-review of CR.2 (3 Dec 2026)", () => {
+  const confirmedAt = async (orgId: string, userId: string) =>
+    (
+      await db.query<{ at: Date | null }>(
+        `select payroll_approver_confirmed_at as at from public.memberships
+         where organisation_id = $1 and user_id = $2`,
+        [orgId, userId],
+      )
+    ).rows[0]!.at;
+
+  it("keeps the confirmation when a super admin takes hr away from a confirmed hr and finance member (L-1)", async () => {
+    const o = await createTenantUser("sa-rr-l1", "Re-review Keep Ltd");
+    const sa = await createTestUser("sa-rr-l1-sa");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    const { rows } = await db.query<{ id: string }>(
+      `insert into public.custom_roles (organisation_id, name, packs)
+       values ($1, 'People and pay', '{hr,finance}') returning id`,
+      [o.orgId],
+    );
+    const member = await createTestUser("sa-rr-l1-member");
+    await joinAs(o, member, "ops_manager", o.orgId);
+    // An owner gives hr and finance: confirmed.
+    const given = await o.client.rpc("change_member_role", {
+      p_organisation_id: o.orgId,
+      p_membership_id: await membershipId(member.id, o.orgId),
+      p_role: "custom",
+      p_custom_role_id: rows[0]!.id,
+    });
+    expect(given.error).toBeNull();
+    const before = await confirmedAt(o.orgId, member.id);
+    expect(before).not.toBeNull();
+    // The super admin takes hr away (finance only now): nothing was gained, so it stays.
+    expect((await changeRoleIn(sa, o.orgId, member.id, "finance")).error).toBeNull();
+    expect(await memberOf(member.id, o.orgId)).toMatchObject({ role: "finance" });
+    expect(await confirmedAt(o.orgId, member.id)).toEqual(before);
+    const run = await seedSubmittedRun(admin, o);
+    await approveRun(admin, o.orgId, run.runId, member);
+  });
+
+  it("refuses an owner's confirmation sent from a Lira card (L-4)", async () => {
+    const o = await createTenantUser("sa-rr-l4", "Re-review Lira Ltd");
+    const sa = await createTestUser("sa-rr-l4-sa");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    const fin = await createTestUser("sa-rr-l4-fin");
+    await joinAs(sa, fin, "finance", o.orgId);
+    const id = await membershipId(fin.id, o.orgId);
+    const { data } = await o.client.auth.getSession();
+    const { apiUrl, publishableKey } = loadLocalEnv();
+    const confirmWith = (card: string) =>
+      createClient<Database>(apiUrl, publishableKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        global: {
+          headers: {
+            Authorization: `Bearer ${data.session!.access_token}`,
+            "x-metalira-lira-card": card,
+          },
+        },
+      }).rpc("confirm_payroll_approver", { p_organisation_id: o.orgId, p_membership_id: id });
+    for (const card of ["made-up", randomUUID()]) {
+      const refused = await confirmWith(card);
+      expect(refused.error?.code, card).toBe(DENIED);
+    }
+    expect(await confirmedAt(o.orgId, fin.id)).toBeNull();
+    // Without the header the owner confirms as usual.
+    expect(
+      (
+        await o.client.rpc("confirm_payroll_approver", {
+          p_organisation_id: o.orgId,
+          p_membership_id: id,
+        })
+      ).error,
+    ).toBeNull();
+    expect(await confirmedAt(o.orgId, fin.id)).not.toBeNull();
   });
 });

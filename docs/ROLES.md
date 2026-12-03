@@ -300,8 +300,9 @@ Bank approvals wait for the owner's confirmation too (owner decision, 3 Dec 2026
 - HR or Finance a super admin gave can't approve a worker's bank-detail change or a company
   bank-account change until an owner confirms it on Settings > Team. Roles an owner gave work at
   once. Rejecting stays open to them.
-- One confirmation per member: `memberships_payroll_confirm` now sets or clears it whenever the
-  member gains or loses hr or finance (a change in another pack keeps it). The columns keep their
+- One confirmation per member: `memberships_payroll_confirm` asks who gave it again whenever the
+  member gains hr or finance, and clears it when they hold neither. Taking one of them away (the
+  other kept) or changing another pack keeps it (re-review L-1). The columns keep their
   `payroll_approver_confirmed_` names; members holding hr or finance before CR.2 are backfilled
   as confirmed. `confirm_payroll_approver` accepts hr or finance (MLCR7 otherwise). It leaves
   `approver_since` and the 7-day hold alone.
@@ -315,6 +316,15 @@ Bank approvals wait for the owner's confirmation too (owner decision, 3 Dec 2026
   "other approver" check are unchanged, so an owner confirms them (or another approver approves).
 - App: the Team page's button reads "Confirm access" and shows for HR as well; invite notes and
   the owners' email name HR as well as Finance.
+- A role given as the table owner counts as confirmed: migrations, and the Supabase SQL editor or
+  `execute_sql`, which run as postgres with no request. Only someone with database access can do
+  that; the secret key and the Data API never can.
+- Re-review fixes (3 Dec 2026): the grant-notice trigger detects the secret key the same way and
+  names no giver for it (its `created_by` is ignored), so the owners' email never names a faked
+  giver (L-2); a send skipped for want of an email key counts as failed, so the sweep retries
+  within its 7 days, while an owner with no confirmed address is still skipped (L-3);
+  `confirm_payroll_approver` refuses in the database whenever an `x-metalira-lira-card` header is
+  present or unreadable, as `private.import_single_approver` does (L-4).
 - Test setup seeds HR as the table owner too (`insertMembership`, e2e `addMembership`), and the
   bank tests use it. Tests: `bank-changes` (HR and Finance a super admin gave refused, then
   approve once confirmed; an owner's HR at once; the secret key and a super admin can't
@@ -336,6 +346,10 @@ Left for CR.3 to CR.5:
 - **Owner decision (3 Dec 2026)** (built in CR.1): the secret key can't add, make, change or
   remove a super admin; only an owner makes one, through the app.
 - Carried forward from the reviews (3 Dec 2026), for CR.3:
+  - **Must fix in CR.3 (re-review L-A, a latent medium):** an owner's pending invite to a custom
+    role picks up finance that a super admin adds to the role later, and the member arrives
+    already confirmed. Store the role's packs on the invite when it is sent, and at acceptance
+    leave the member unconfirmed if the role's packs gained hr or finance since.
   - approver and notice emails chosen by packs (`.overlaps("packs", ...)`), not kind;
   - only owners add hr, finance or admin to a custom role;
   - what archiving a custom role does to its members;

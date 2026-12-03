@@ -83,6 +83,10 @@ async function sendAll(
       if (result.status === "sent") {
         sent += 1;
         await ledger?.sent(recipientId);
+      } else if (failures) {
+        // Not sent (no email key configured): a retrying sweep tries again within its 7 days
+        // rather than marking the row done (re-review L-3).
+        failures.count += 1;
       }
     } catch (error) {
       logFailure("notice_failed", error);

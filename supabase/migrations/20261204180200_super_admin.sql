@@ -1089,7 +1089,7 @@ alter policy audit_log_select on public.audit_log
 -- Owner decision (3 Dec 2026, second): the same confirmation covers HR, and neither HR nor
 -- Finance a super admin gave approves a worker's bank-detail change or a company bank-account
 -- change until an owner confirms it (section 5b). One confirmation per member: it is set or
--- cleared again whenever the member gains or loses hr or finance. The columns keep their
+-- cleared again whenever the member gains hr or finance, and cleared when they hold neither. The columns keep their
 -- payroll_ names. approver_since and the 7-day hold are untouched, and an unconfirmed member
 -- still counts as a second person for the solo path and the approver count.
 --
@@ -1099,8 +1099,8 @@ alter policy audit_log_select on public.audit_log
 -- which survives definer calls such as custom_roles_propagate_packs) never confirms, and its
 -- created_by is ignored. With no request at all and the table owner connected (a migration, or
 -- test setup) it counts as confirmed; any other unknown giver leaves it unconfirmed. Giving
--- finance again (after losing it) resets the confirmation the same way; so does gaining or losing
--- hr.
+-- finance again (after losing it) resets the confirmation the same way; so does gaining hr.
+-- Losing hr or finance (keeping the other) keeps it.
 
 alter table public.memberships
   add column payroll_approver_confirmed_at timestamptz,
@@ -1161,8 +1161,9 @@ begin
     new.payroll_approver_confirmed_by := null;
     return new;
   end if;
-  -- Same hr and finance as before (another pack may have changed): keep it.
-  if tg_op = 'UPDATE' and v_new = v_old then
+  -- No hr or finance gained (the same, or some taken away; another pack may have changed): keep
+  -- it. Only a gain asks who gave it (re-review L-1).
+  if tg_op = 'UPDATE' and v_new <@ v_old then
     return new;
   end if;
 
@@ -1370,9 +1371,20 @@ declare
   v_uid uuid := private.session_uid();
   m public.memberships%rowtype;
   v_at timestamptz;
+  v_card text;
 begin
   if v_uid is null or p_organisation_id is null or not private.is_owner(p_organisation_id) then
     raise exception 'Only an owner can confirm HR or Finance access.' using errcode = '42501';
+  end if;
+  -- Never from a Lira card (re-review L-4). Fail closed, as private.import_single_approver: any
+  -- card header at all, or one that can't be read, refuses.
+  begin
+    v_card := nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-metalira-lira-card';
+  exception when others then
+    v_card := 'unreadable';
+  end;
+  if v_card is not null then
+    raise exception 'An owner confirms this on Settings, Team, not through Lira.' using errcode = '42501';
   end if;
   select * into m
   from public.memberships x
@@ -1496,8 +1508,20 @@ set search_path = ''
 as $$
 declare
   v_old public.membership_role[] := case when tg_op = 'INSERT' then '{}' else old.packs end;
+  -- The request's JWT role, as in memberships_payroll_confirm (re-review L-2).
+  v_jwt_role text := coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'
+  );
+  v_secret boolean := current_user = 'service_role'
+    or coalesce(v_jwt_role = 'service_role', false);
   -- A new membership's giver is its created_by (the inviter, or the self-onboarding approver).
-  v_actor uuid := case when tg_op = 'INSERT' then coalesce(new.created_by, auth.uid()) else auth.uid() end;
+  -- The secret key names nobody: its created_by is ignored, so no email names a faked giver.
+  v_actor uuid := case
+    when v_secret then null
+    when tg_op = 'INSERT' then coalesce(new.created_by, auth.uid())
+    else auth.uid()
+  end;
   v_pack public.membership_role;
 begin
   if 'super_admin' = any (new.packs) and not ('super_admin' = any (v_old)) then
