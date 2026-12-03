@@ -193,6 +193,12 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
         paymentsConfirmed: 11,
         paymentsConfirmedAutomatically: 8,
         paymentsKobo: "1262500000",
+        cameIn: {
+          month: "2026-12",
+          paymentsConfirmed: 1,
+          paymentsConfirmedAutomatically: 1,
+          paymentsKobo: "85000000",
+        },
         waitingByLevel: { ...NO_WAITING, exact: 1 },
       },
     },
@@ -236,6 +242,12 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
         paymentsConfirmed: 44,
         paymentsConfirmedAutomatically: 30,
         paymentsKobo: "4875000000",
+        cameIn: {
+          month: "2026-12",
+          paymentsConfirmed: 2,
+          paymentsConfirmedAutomatically: 1,
+          paymentsKobo: "96000000",
+        },
         waitingByLevel: { ...NO_WAITING, exact: 2, high: 3, medium: 1 },
       },
       "statements.summary": {
@@ -448,6 +460,12 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
         paymentsConfirmed: 15,
         paymentsConfirmedAutomatically: 12,
         paymentsKobo: "486000000",
+        cameIn: {
+          month: "2026-12",
+          paymentsConfirmed: 1,
+          paymentsConfirmedAutomatically: 1,
+          paymentsKobo: "15000000",
+        },
         waitingByLevel: { ...NO_WAITING, high: 1 },
       },
       "statements.summary": {
