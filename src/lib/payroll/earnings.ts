@@ -61,6 +61,7 @@ import { formatMinutes, periodEnd } from "@/lib/timesheets/minutes";
 import type { DeductionLine } from "./contract";
 import type { EarningCode, EarningLine, PaySourceRef, TraceStep } from "./earning-lines";
 import {
+  onOffice,
   outsidePattern,
   rosteredCalendar,
   type ArrearsDayInput,
@@ -369,11 +370,17 @@ function weekKey(date: string): string {
 /**
  * Shift days beyond `perWeek` in their ISO week: the latest days are the extra ones. Counts dates
  * with an approved shift line with minutes, the days before the cycle in the same week included.
+ * Slice HO.2 (owner decision 7, money re-review): office days never count. Office pay follows
+ * the usual days only, so a rostered sixth office day is not off-day work.
  */
-function extraShiftDates(days: Map<string, DayLines>, perWeek: number): Set<string> {
+function extraShiftDates(
+  days: Map<string, DayLines>,
+  perWeek: number,
+  isOffice: (date: string) => boolean,
+): Set<string> {
   const weeks = new Map<string, string[]>();
   for (const day of days.values()) {
-    if (!day.anyShift) continue;
+    if (!day.anyShift || isOffice(day.date)) continue;
     const key = weekKey(day.date);
     weeks.set(key, [...(weeks.get(key) ?? []), day.date]);
   }
@@ -684,7 +691,10 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   const workingOn = new Map(calendar.map((d) => [d.date, d.working]));
   if (
     calendar.some((d) => !d.employed) &&
-    (worker.lastRostered !== null || worker.shifts.length > 0) &&
+    // Slice HO.2 (owner, 3 Dec 2026): office shifts never count here; office pay follows the
+    // usual days, so a roster at an office is no reason to check the pattern.
+    ((worker.lastRostered !== null && !onOffice(worker, worker.lastRostered)) ||
+      worker.shifts.some((s) => !onOffice(worker, s.date))) &&
     outsidePattern(period, worker, input.defaultWorkDays).source === "company"
   ) {
     flags.add("roster_pattern_unknown");
@@ -780,7 +790,11 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
 
   // --- Worked days: daily and hourly pay, overtime, off days, public holidays ----------------
   const allDays = groupByDate(worker.lines);
-  const extra = extraShiftDates(allDays, policy.workDaysPerWeek);
+  const isOffice = (date: string) => onOffice(worker, date);
+  // Slice HO.2 (owner decision 7, money re-review): a shift on an office day doesn't decide its
+  // pay. The office's usual days do, so a rostered Saturday pays exactly as an unrostered one.
+  const countsShift = (day: DayLines) => day.anyShift && !isOffice(day.date);
+  const extra = extraShiftDates(allDays, policy.workDaysPerWeek, isOffice);
   interface Bucket {
     code: EarningCode;
     rate: PayRateInput | null;
@@ -828,7 +842,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     usedRates.add(rate.id);
     // A no-shift day is an off day only when the calendar has it off: a clock-in on a fallback
     // working day is covered by salary (its overtime minutes are still paid).
-    const offDay = (!day.anyShift && !workingOn.get(day.date)) || extra.has(day.date);
+    const offDay = (!countsShift(day) && !workingOn.get(day.date)) || extra.has(day.date);
     const p = dayPolicy(day.date);
     for (const c of dayContributions(day, rate, offDay, holidays.has(day.date), p)) {
       addTo(
@@ -851,7 +865,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     ),
   );
   for (const day of cycleDays) {
-    if (day.anyShift || !workingOn.get(day.date) || extra.has(day.date)) continue;
+    if (countsShift(day) || !workingOn.get(day.date) || extra.has(day.date)) continue;
     const rate = versionOn(worker.payRates, day.date);
     if (!rate || rate.payType !== "monthly") continue;
     const salary = lines.find(
@@ -897,7 +911,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   const arrearsOffDays = new Set<string>();
   const byWeek = new Map<string, ArrearsDayInput[]>();
   for (const a of worker.arrears) {
-    if (!a.hasShift || a.workedMinutes + a.otMinutes <= 0) continue;
+    if (!a.hasShift || a.workedMinutes + a.otMinutes <= 0 || isOffice(a.workDate)) continue;
     const key = weekKey(a.workDate);
     if (!byWeek.get(key)?.some((x) => x.workDate === a.workDate)) {
       byWeek.set(key, [...(byWeek.get(key) ?? []), a]);
@@ -924,7 +938,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     // days by the usual days). On a working day it is covered by that period's salary, so only
     // its overtime minutes are paid.
     const offDay =
-      (!day.anyShift && !arrearsWorking(meta.periodStart, day.date)) ||
+      (!countsShift(day) && !arrearsWorking(meta.periodStart, day.date)) ||
       arrearsOffDays.has(day.date);
     const p = dayPolicy(day.date);
     const owed = dayContributions(day, rate, offDay, holidays.has(day.date), p);
@@ -939,7 +953,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     }
     // A covered arrears day (a monthly worker's working day, nothing owed) is settled by this
     // run: recorded as a source of the salary line, so it doesn't come back every month.
-    if (owed.length === 0 && !day.anyShift && rate.payType === "monthly") {
+    if (owed.length === 0 && !countsShift(day) && rate.payType === "monthly") {
       const salary = lines.find(
         (l) =>
           COMPONENTS.some((c) => c.code === l.code) && l.sources.some((s) => s.kind === "pay_rate"),

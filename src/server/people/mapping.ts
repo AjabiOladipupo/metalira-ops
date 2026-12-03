@@ -3,7 +3,7 @@ import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { releasedShiftSchema, releasedShiftsText } from "@/lib/bulk-mapping";
+import { releasedOnly, releasedShiftSchema, releasedShiftsText } from "@/lib/bulk-mapping";
 import type { MappingSnapshot } from "@/lib/mapping";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 
@@ -146,7 +146,7 @@ export const saveMappingSpec: MutationSpec<typeof saveMappingSchema, SavedMappin
       before: result.before,
       after: result.after,
       releasedShifts: releasedShiftsText(result.released_shifts),
-      releasedShiftIds: result.released_shifts.map((r) => r.assignment_id),
+      releasedShiftIds: releasedOnly(result.released_shifts).map((r) => r.assignment_id),
     };
   },
   // One entry for the whole change, before and after by id and name. The row triggers log each

@@ -6,6 +6,9 @@ import {
   bulkMapRows,
   bulkMapSummary,
   bulkMapWhen,
+  releasedOnly,
+  releasedShiftSchema,
+  releasedShiftsText,
 } from "@/lib/bulk-mapping";
 
 /**
@@ -132,5 +135,47 @@ describe("bulk mapping preview", () => {
     for (const text of Object.values(BULK_MAP_MODE_TEXT)) {
       expect(text.hint).not.toMatch(/[!]/);
     }
+  });
+});
+
+/**
+ * Slice HO.2 (money re-review L2): moving someone to an office keeps a client shift on an
+ * approved day or in a payroll run under review, approved or released. The database returns it
+ * in the same list with `kept: true`; the words count it apart and never as released.
+ */
+describe("client shifts kept on a move to an office", () => {
+  const shift = (shift_date: string, kept?: boolean) => ({
+    assignment_id: `a-${shift_date}`,
+    shift_date,
+    site_id: apapa.id,
+    site_name: apapa.name,
+    ...(kept === undefined ? {} : { kept }),
+  });
+
+  it("says what was released and how many were kept", () => {
+    const text = releasedShiftsText([
+      shift("2026-12-05"),
+      shift("2026-12-06"),
+      shift("2026-12-07", true),
+    ]);
+    expect(text).toBe(
+      "Comes off 2 shifts at Apapa Gate from 5 Dec 2026. 1 client shift kept (approved or in payroll)",
+    );
+  });
+
+  it("says only how many were kept when nothing was released", () => {
+    expect(releasedShiftsText([shift("2026-12-07", true), shift("2026-12-08", true)])).toBe(
+      "2 client shifts kept (approved or in payroll)",
+    );
+  });
+
+  it("leaves kept shifts out of the released list", () => {
+    const all = [shift("2026-12-05"), shift("2026-12-07", true)];
+    expect(releasedOnly(all).map((r) => r.assignment_id)).toEqual(["a-2026-12-05"]);
+    expect(releasedShiftSchema.parse(all[1])).toMatchObject({ kept: true });
+  });
+
+  it("says nothing when no client shift was touched", () => {
+    expect(releasedShiftsText([])).toBeNull();
   });
 });
