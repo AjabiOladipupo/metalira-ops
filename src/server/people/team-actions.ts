@@ -25,7 +25,8 @@ const TEAM_PATH = "/app/team";
 function refusal(error: unknown, values?: Record<string, string>): CompanyFormState {
   if (error instanceof MutationError) {
     if (error.code === "unauthenticated") redirect(SIGN_IN_PATH);
-    if (error.code === "forbidden") return { ok: false, status: 403, formError: error.message, values };
+    if (error.code === "forbidden")
+      return { ok: false, status: 403, formError: error.message, values };
     if (error.code === "invalid") {
       const fieldErrors = error.fieldErrors;
       const first = Object.values(fieldErrors)[0];

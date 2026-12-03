@@ -32,7 +32,7 @@ function SectionTitle({ children, count }: { children: React.ReactNode; count: n
   return (
     <h2 className="m-0 flex items-baseline justify-between gap-2 pt-2 font-display text-lg font-bold">
       {children}
-      <span className="text-[15px] font-semibold tabular-nums text-fg-muted">{count}</span>
+      <span className="text-[15px] font-semibold text-fg-muted tabular-nums">{count}</span>
     </h2>
   );
 }
@@ -123,8 +123,8 @@ function LeaveCard({ request, timeZone }: { request: CrewLeave; timeZone: string
           <ul className="m-0 flex list-none flex-col gap-0.5 p-0 tabular-nums">
             {request.openShifts.slice(0, 5).map((s) => (
               <li key={`${s.startsAt}-${s.postName}`} className="break-words">
-                {formatShortDay(s.date)} · {timeIn(s.startsAt, timeZone)}–{timeIn(s.endsAt, timeZone)}{" "}
-                · {s.postName} at {s.siteName}
+                {formatShortDay(s.date)} · {timeIn(s.startsAt, timeZone)}–
+                {timeIn(s.endsAt, timeZone)} · {s.postName} at {s.siteName}
               </li>
             ))}
             {request.openShifts.length > 5 ? (
@@ -135,9 +135,7 @@ function LeaveCard({ request, timeZone }: { request: CrewLeave; timeZone: string
       ) : (
         <span className="text-sm text-fg-muted">No rostered shifts in these dates.</span>
       )}
-      {request.reason ? (
-        <p className="m-0 text-sm break-words">Reason: {request.reason}</p>
-      ) : null}
+      {request.reason ? <p className="m-0 text-sm break-words">Reason: {request.reason}</p> : null}
       <CrewLeaveActions requestId={request.id} needsCertificate={request.needsCertificate} />
     </li>
   );
@@ -160,7 +158,11 @@ function Sections({ queue }: { queue: CrewQueue }) {
       </div>
 
       {queue.shiftsEnabled ? (
-        <section className="flex flex-col gap-3" aria-label="Timesheet days" data-testid="team-days">
+        <section
+          className="flex flex-col gap-3"
+          aria-label="Timesheet days"
+          data-testid="team-days"
+        >
           <SectionTitle count={queue.days.length}>Timesheet days</SectionTitle>
           {!queue.refreshed ? (
             <p className="m-0 text-sm text-fg-muted">
@@ -194,7 +196,6 @@ function Sections({ queue }: { queue: CrewQueue }) {
           You decide step 1. HR decides next, and the worker is told at each step.
         </p>
       </section>
-
     </div>
   );
 }

@@ -224,9 +224,7 @@ async function PeopleList({
       ? countPendingBankChanges(ctx.supabase, ctx.organisationId)
       : Promise.resolve(0),
     ctx.canEdit ? loadWorkerFormOptions(ctx.supabase, ctx.organisationId) : Promise.resolve(null),
-    ctx.canEdit
-      ? loadBulkMappingTargets(ctx.supabase, ctx.organisationId)
-      : Promise.resolve(null),
+    ctx.canEdit ? loadBulkMappingTargets(ctx.supabase, ctx.organisationId) : Promise.resolve(null),
   ]);
   const actions = (
     <>

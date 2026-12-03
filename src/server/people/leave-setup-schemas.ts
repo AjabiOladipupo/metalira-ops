@@ -31,7 +31,13 @@ function plainName(max: number, label: string) {
 /** A whole number in range, from a form field or a number. */
 function whole(min: number, max: number, message: string) {
   return z
-    .union([z.number(), z.string().trim().regex(/^\d{1,3}$/, message)])
+    .union([
+      z.number(),
+      z
+        .string()
+        .trim()
+        .regex(/^\d{1,3}$/, message),
+    ])
     .transform((v) => (typeof v === "number" ? v : Number.parseInt(v, 10)))
     .pipe(z.number().int(message).min(min, message).max(max, message));
 }
@@ -59,7 +65,13 @@ const isoDate = (message: string) =>
     .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), message);
 
 const year = z
-  .union([z.number(), z.string().trim().regex(/^\d{4}$/, "Choose a year")])
+  .union([
+    z.number(),
+    z
+      .string()
+      .trim()
+      .regex(/^\d{4}$/, "Choose a year"),
+  ])
   .transform((v) => (typeof v === "number" ? v : Number.parseInt(v, 10)))
   .pipe(z.number().int().min(2000, "Choose a year").max(2100, "Choose a year"));
 

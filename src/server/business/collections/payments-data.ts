@@ -45,7 +45,7 @@ export class PaymentsReadError extends Error {
 // ---------------------------------------------------------------------------
 
 const BALANCE_COLUMNS =
-  "invoice_id, client_id, number, number_value, issue_date, due_date, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, client_deducts_wht, client_withholds_vat, paid_kobo::text, cash_paid_kobo::text, wht_recorded_kobo::text, vat_withheld_kobo::text, credited_kobo::text, outstanding_kobo::text";
+  "invoice_id, client_id, number, number_value, issue_date, due_date, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, client_deducts_wht, client_withholds_vat, paid_kobo::text, cash_paid_kobo::text, wht_recorded_kobo::text, vat_withheld_kobo::text, credited_kobo::text, released_kobo::text, outstanding_kobo::text";
 
 const balanceRow = z.object({
   invoice_id: z.uuid(),
@@ -64,6 +64,7 @@ const balanceRow = z.object({
   wht_recorded_kobo: kobo,
   vat_withheld_kobo: kobo,
   credited_kobo: kobo,
+  released_kobo: kobo,
   outstanding_kobo: kobo,
 });
 
@@ -85,7 +86,9 @@ export interface InvoiceBalance {
   cashPaidKobo: Kobo;
   whtRecordedKobo: Kobo;
   vatWithheldKobo: Kobo;
+  /** Credit notes (slice 6.7), and what they released beyond what was owed. */
   creditedKobo: Kobo;
+  releasedKobo: Kobo;
   outstandingKobo: Kobo;
   settlement: Settlement;
 }
@@ -109,6 +112,7 @@ function balanceOf(raw: unknown, today: string): InvoiceBalance {
     whtRecordedKobo: r.wht_recorded_kobo,
     vatWithheldKobo: r.vat_withheld_kobo,
     creditedKobo: r.credited_kobo,
+    releasedKobo: r.released_kobo,
     outstandingKobo: r.outstanding_kobo,
     settlement: settle(
       {
@@ -117,6 +121,7 @@ function balanceOf(raw: unknown, today: string): InvoiceBalance {
         whtRecordedKobo: r.wht_recorded_kobo,
         vatWithheldKobo: r.vat_withheld_kobo,
         creditedKobo: r.credited_kobo,
+        releasedKobo: r.released_kobo,
         expectedWhtKobo: r.expected_wht_kobo,
         clientDeductsWht: r.client_deducts_wht,
         dueDate: r.due_date,

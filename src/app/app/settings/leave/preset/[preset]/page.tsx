@@ -123,7 +123,10 @@ async function PresetPreview({
   );
 }
 
-export default function Page({ params, searchParams }: PageProps<"/app/settings/leave/preset/[preset]">) {
+export default function Page({
+  params,
+  searchParams,
+}: PageProps<"/app/settings/leave/preset/[preset]">) {
   return (
     <RouteGate href="/app/settings/leave">
       <PresetPreview params={params} searchParams={searchParams} />

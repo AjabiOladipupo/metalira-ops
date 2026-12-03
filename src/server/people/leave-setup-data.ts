@@ -67,7 +67,10 @@ async function companyCalendar(
 }
 
 /** The company's leave types with their entitlement versions, active first, then by name. */
-export async function loadLeaveSetup(supabase: Client, organisationId: string): Promise<LeaveSetup> {
+export async function loadLeaveSetup(
+  supabase: Client,
+  organisationId: string,
+): Promise<LeaveSetup> {
   const [calendar, types, versions] = await Promise.all([
     companyCalendar(supabase, organisationId),
     supabase
@@ -125,7 +128,9 @@ export async function loadLeaveSetup(supabase: Client, organisationId: string): 
 
 /** The version in force today, else the first scheduled one. */
 export function currentVersion(type: LeaveTypeRow, today: string): EntitlementVersion | null {
-  return versionOn(type.versions, today) ?? type.versions.find((v) => v.effectiveFrom > today) ?? null;
+  return (
+    versionOn(type.versions, today) ?? type.versions.find((v) => v.effectiveFrom > today) ?? null
+  );
 }
 
 /** A year's holidays: the live ones by date, and the removed ones (kept, never deleted). */
@@ -176,8 +181,7 @@ function asArray(value: unknown): JsonObject[] {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : String(v ?? ""));
 const num = (v: unknown): number => (typeof v === "number" ? v : Number(v ?? 0));
-const numOrNull = (v: unknown): number | null =>
-  v === null || v === undefined ? null : Number(v);
+const numOrNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
 function toValues(value: unknown): EntitlementValues | null {
   if (value === null || value === undefined) return null;

@@ -124,8 +124,8 @@ export async function TaxReliefsSection({
       <Card title="Reliefs">
         {records.reliefs.length === 0 ? (
           <p className="m-0 text-sm text-fg-muted">
-            None declared for {taxYear}. Rent relief is 20% of the annual rent, capped at
-            ₦500,000; NHIS and life assurance count as declared.
+            None declared for {taxYear}. Rent relief is 20% of the annual rent, capped at ₦500,000;
+            NHIS and life assurance count as declared.
           </p>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
