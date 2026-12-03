@@ -97,11 +97,23 @@ export const adjustLeaveSchema = z.object({
   workerId: z.uuid("Choose a worker"),
   leaveTypeId: z.uuid("Choose a leave type"),
   year: z
-    .union([z.number(), z.string().trim().regex(/^\d{4}$/, "Choose a year")])
+    .union([
+      z.number(),
+      z
+        .string()
+        .trim()
+        .regex(/^\d{4}$/, "Choose a year"),
+    ])
     .transform((v) => (typeof v === "number" ? v : Number.parseInt(v, 10)))
     .pipe(z.number().int().min(2000, "Choose a year").max(2100, "Choose a year")),
   days: z
-    .union([z.number(), z.string().trim().regex(/^[+-]?\d{1,3}$/, "A whole number of days, such as 2 or -1")])
+    .union([
+      z.number(),
+      z
+        .string()
+        .trim()
+        .regex(/^[+-]?\d{1,3}$/, "A whole number of days, such as 2 or -1"),
+    ])
     .transform((v) => (typeof v === "number" ? v : Number.parseInt(v, 10)))
     .pipe(
       z

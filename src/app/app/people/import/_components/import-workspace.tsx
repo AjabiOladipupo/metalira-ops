@@ -36,8 +36,8 @@ export async function ImportWorkspace({
   if (!role || !(PEOPLE_IMPORTERS as readonly string[]).includes(role)) {
     return (
       <p role="status" className="m-0 rounded-xl border border-line p-5 text-sm text-fg-muted">
-        Only the owner or HR can import employees, because the file carries pay. Ask them to
-        import your staff list, or add employees one at a time from People.
+        Only the owner or HR can import employees, because the file carries pay. Ask them to import
+        your staff list, or add employees one at a time from People.
       </p>
     );
   }

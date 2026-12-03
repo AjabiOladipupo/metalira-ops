@@ -59,7 +59,9 @@ async function CopyHolidays({
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {result.copied.map((c) => (
               <li key={c.date} className="flex gap-3 rounded-lg border border-line p-3 text-sm">
-                <span className="w-28 shrink-0 font-semibold tabular-nums">{formatDate(c.date)}</span>
+                <span className="w-28 shrink-0 font-semibold tabular-nums">
+                  {formatDate(c.date)}
+                </span>
                 <span className="min-w-0 break-words">{c.name}</span>
               </li>
             ))}
@@ -73,7 +75,10 @@ async function CopyHolidays({
           </h2>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {result.skipped.map((s) => (
-              <li key={`${s.date}|${s.name}`} className="flex flex-col gap-0.5 rounded-lg border border-line p-3">
+              <li
+                key={`${s.date}|${s.name}`}
+                className="flex flex-col gap-0.5 rounded-lg border border-line p-3"
+              >
                 <span className="text-sm font-semibold">
                   {formatDate(s.date)} · {s.name}
                 </span>
