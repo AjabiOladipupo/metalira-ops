@@ -188,7 +188,8 @@ Details and "What HO.2 built" are in `docs/PHASE_6.md` "HO.2 Office rosters".
 - Office pay follows the usual days, not the roster (decision 7): shifts on office days never decide paid
   working days or a joiner's or leaver's proration. A rostered office day pays exactly as the same
   unrostered clock-in (cycle and arrears), and the sixth-shift off-day rule never applies on office days.
-  Roster-based office pay is a later slice.
+  The payroll read leaves office days out of `last_rostered` and the arrears week counts, so a move from a
+  client's site to an office never changes the field days' pay. Roster-based office pay is a later slice.
 - No office rosters in the pilot company until after the 17 Dec 2026 run (owner approved "as suggested";
   a note only, nothing blocks it).
 - Owner answers (3 Dec 2026): a finance user who line-manages rosters their own team at offices like any line

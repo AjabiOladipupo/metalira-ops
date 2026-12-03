@@ -352,3 +352,51 @@ describe("a rostered office day pays as the same unrostered clock-in", () => {
     expect(field.lines.filter((l) => l.code === "off_day")).toHaveLength(1);
   });
 });
+
+/**
+ * Money re-check M1 (HO.2): a worker who moves from a client's site to an office. Their field
+ * days are paid by their field roster up to their last rostered field day; office shifts after
+ * the move never stretch that roster. public.payroll_inputs gives `last_rostered` off office
+ * days only (tests/rls/payroll-inputs.test.ts), so the engine sees the last client shift.
+ */
+describe("a worker who moves from a client's site to an office", () => {
+  const fieldWeek = ["2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24", "2026-09-25"];
+  const unrosteredWeek = ["2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02"];
+  const officeFrom = [{ from: "2026-10-05", to: OCT.end }];
+  const mover = (lastRostered: string) =>
+    worker({
+      officeDays: officeFrom,
+      shifts: [...fieldWeek, ...WEEK].map((date) => ({ date, onLeave: false })),
+      lastRostered,
+      lines: [
+        ...fieldWeek.map((d) => line(d, true)),
+        // Clocked in at the client's site with no shift, after the last client shift.
+        ...unrosteredWeek.map((d) => line(d, false)),
+        ...WEEK.map((d) => line(d, true)),
+      ],
+    });
+
+  it("pays the unrostered field week as salary days: ₦120,000, no off days", () => {
+    const r = run(mover("2026-09-25"));
+    expect(total(r.lines)).toBe(12_000_000n);
+    expect(r.lines.some((l) => l.code === "off_day")).toBe(false);
+  });
+
+  it("would pay five off days (₦150,000) if an office shift were read as the last rostered day", () => {
+    // What the read gave before the fix (last_rostered from office shifts too): the reason the
+    // database now leaves office days out.
+    expect(total(run(mover("2026-10-09")).lines)).toBe(15_000_000n);
+  });
+
+  it("raises no roster pattern check for an office leaver with no rostered field day", () => {
+    const r = run(
+      worker({
+        endDate: "2026-10-09",
+        ...rostered(WEEK),
+        // The read gives no last rostered day: their only shifts are at the office.
+        lastRostered: null,
+      }),
+    );
+    expect(r.flags).not.toContain("roster_pattern_unknown");
+  });
+});

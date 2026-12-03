@@ -1023,9 +1023,22 @@ describe("security review of HO.2", () => {
       p_site_id: headOffice,
     });
     expect(moved.error).toBeNull();
-    const released = (moved.data as { released_shifts: { assignment_id: string }[] })
-      .released_shifts;
-    expect(released.map((r) => r.assignment_id)).toEqual([ids[free]]);
+    const returned = (
+      moved.data as { released_shifts: { assignment_id: string; kept?: boolean }[] }
+    ).released_shifts;
+    // The kept shifts come back marked, after the released ones, and the audit row counts them.
+    expect(returned).toEqual([
+      expect.objectContaining({ assignment_id: ids[free] }),
+      expect.objectContaining({ assignment_id: ids[approvedDay], kept: true }),
+      expect.objectContaining({ assignment_id: ids[paidDay], kept: true }),
+    ]);
+    expect(returned[0]!.kept).toBeUndefined();
+    const audit = await db.query<{ after: { count: number; kept: number } }>(
+      `select after from public.audit_log
+       where organisation_id = $1 and entity_id = $2 and action = 'roster.office_mapping_released'`,
+      [owner.orgId, worker],
+    );
+    expect(audit.rows.map((r) => [r.after.count, r.after.kept])).toEqual([[1, 2]]);
     const { rows } = await db.query<{ id: string; status: string }>(
       "select id::text, status from public.shift_assignments where id = any($1::uuid[]) order by shift_date",
       [[ids[free], ids[approvedDay], ids[paidDay]]],
