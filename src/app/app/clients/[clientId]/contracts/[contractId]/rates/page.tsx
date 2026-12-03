@@ -79,6 +79,7 @@ async function RateCardPage({
         defaultFrom={defaultFrom}
         minFrom={firstAllowed}
         today={today}
+        businessType={ctx.businessType}
       />
     </>
   );

@@ -49,7 +49,14 @@ const rateKey = z
 
 export const recordJobSchema = z.object({
   contractId: z.uuid("Choose a contract"),
-  siteId: z.uuid("Choose a site"),
+  /**
+   * Blank for a services company's job with no site (FP.2): the database puts it on the client's
+   * hidden "No fixed site". A workforce company's blank site is refused there (MLJB4).
+   */
+  siteId: z
+    .union([z.uuid("Choose a site"), z.literal("")])
+    .optional()
+    .transform((v) => (v ? v : null)),
   workDate: z.iso.date("Choose the day the job was done"),
   rateKey,
   quantity: z.coerce
@@ -110,7 +117,8 @@ export const recordJobSpec: MutationSpec<typeof recordJobSchema, RecordJobResult
     const { data: result, error } = await supabase.rpc("record_job", {
       p_organisation_id: organisationId,
       p_contract_id: data.contractId,
-      p_site_id: data.siteId,
+      // Null is allowed for a services company (FP.2); the generated type can't say so.
+      p_site_id: data.siteId as string,
       p_work_date: data.workDate,
       p_role: data.rateKey.role,
       p_band: data.rateKey.band,
