@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 
 import { LiraAvatar } from "@/components/lira-avatar";
+import { LiraMarkdown } from "@/components/lira-markdown";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -42,10 +43,13 @@ import { LiraFab, useLiraPosition } from "./lira-fab";
  * L1.4, ./lira-fab.tsx). On wide screens the panel slides in from the side the button is on; on a
  * phone it fills the screen. The header's menu moves the button back to its corner. The
  * conversation lives only in this component's memory:
- * nothing is stored on the server, and a reload starts afresh. Lira's words are shown as plain
- * text. Lira's proposed changes show as confirmation cards (./lira-card.tsx, slice L2.2): nothing
- * changes until the person presses Confirm on one. Links come from the server (the screens behind the tools Lira used), never from the
- * model's text, and only links to the app's own screens are shown.
+ * nothing is stored on the server, and a reload starts afresh. Lira's answers are read as a small,
+ * safe Markdown (lists, bold, short tables; no HTML, no images, links only to `/app/` screens,
+ * src/components/lira-markdown.tsx, slice L2.R); the person's words and the app's notices stay
+ * plain text. Lira's proposed changes show as confirmation cards (src/components/lira/lira-card.tsx, slice L2.2): nothing
+ * changes until the person presses Confirm on one. The links under an answer come from the server
+ * (the screens behind the tools Lira used); a link inside the answer's own text is drawn only when
+ * it is exactly one of those, with no query string, and any other target shows as its label.
  *
  * Slice L2.5: an owner or HR can attach an employee file (CSV or Excel). It goes to private Storage
  * and is checked on the server by the People import's own actions, exactly as on the import
@@ -247,7 +251,27 @@ export function LiraPanel({
                     }
                   >
                     <span className="sr-only">{m.role === "user" ? "You:" : "Lira:"}</span>
-                    <p className="m-0 text-[15px] whitespace-pre-wrap">{m.content}</p>
+                    {m.role === "assistant" && !m.notice ? (
+                      // Lira's answer, read as safe Markdown: lists, bold, short tables; links
+                      // only to the app's own screens (slice L2.R).
+                      <LiraMarkdown
+                        text={m.content}
+                        links={(m.links ?? []).map((link) => link.href)}
+                        renderLink={({ href, text, key }) => (
+                          <Link
+                            key={key}
+                            href={href}
+                            onClick={() => setOpen(false)}
+                            className="font-medium text-signal"
+                          >
+                            {text}
+                          </Link>
+                        )}
+                      />
+                    ) : (
+                      // The person's own words and the app's notices stay plain text.
+                      <p className="m-0 text-[15px] whitespace-pre-wrap">{m.content}</p>
+                    )}
                     {m.links && m.links.length > 0 ? (
                       <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
                         {m.links

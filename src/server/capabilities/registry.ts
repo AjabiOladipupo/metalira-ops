@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { lagosToday } from "@/lib/dates";
-import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
+import { canReadPay, PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { MANAGER_ROLES } from "@/lib/roles";
 import {
   askSupervisorLiraSchema,
@@ -4376,19 +4376,23 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   // -------------------------------------------------------------------------
   // Lira's payroll checks (payroll/checks.ts, slice L2.4; docs/LIRA.md decisions 14, 15, 16, 23).
-  // Counts, dates and the engine's own figures only: no names, no amounts per person, no
-  // personal numbers. Account numbers are compared on the server; the model sees counts.
+  // Counts, dates and the engine's own figures, with the names and staff IDs behind each count
+  // (slice L2.R, owner decision B). A worker's pay is added next to their name only for a role
+  // that sees pay on screen (`canReadPay`, decision C); the viewer comes from the session
+  // (lira/reads/names.ts PAY_AWARE_READS). No personal numbers or contact details. Account
+  // numbers are compared on the server; the model sees counts and the names in each group.
   // -------------------------------------------------------------------------
   {
     name: "payroll.readiness",
     description:
-      "Counts what a pay period still needs: pending days, missing bank, pay rate, RSA PIN, TIN or manager, joiners, leavers.",
+      "Names who a pay period still needs: pending days, no bank, pay rate, RSA PIN, TIN or manager, joiners, leavers.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,
     input: periodInput,
     changes: "none",
     action: null,
+    // Names only: readiness carries no pay figure.
     read: ({ supabase, organisationId }, input) =>
       loadPayrollReadiness(supabase, organisationId, periodInput.parse(input ?? {}).period),
     agent: true,
@@ -4396,43 +4400,49 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.minimum_wage_check",
     description:
-      "Counts monthly workers whose basic plus allowances is below the rule set's floor, with the rule set's source note.",
+      "Names monthly workers paid below the rule set's minimum-wage floor, with pay for pay roles, and the source note.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,
     input: periodInput,
     changes: "none",
     action: null,
-    read: ({ supabase, organisationId }, input) =>
-      loadMinimumWageCheck(supabase, organisationId, periodInput.parse(input ?? {}).period),
+    read: ({ supabase, organisationId, viewer }, input) =>
+      loadMinimumWageCheck(supabase, organisationId, periodInput.parse(input ?? {}).period, {
+        seePay: viewer ? canReadPay(viewer.role) : false,
+      }),
     agent: true,
   },
   {
     name: "payroll.integrity_checks",
     description:
-      "Counts items to check in a run: paid with no approved day, a shared bank account, never signed in, no line manager.",
+      "Names items to check in a run: paid with no approved day, a shared bank account, no line manager; counts never signed in.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,
     input: periodInput,
     changes: "none",
     action: null,
-    read: ({ supabase, organisationId }, input) =>
-      loadIntegrityChecks(supabase, organisationId, periodInput.parse(input ?? {}).period),
+    read: ({ supabase, organisationId, viewer }, input) =>
+      loadIntegrityChecks(supabase, organisationId, periodInput.parse(input ?? {}).period, {
+        seePay: viewer ? canReadPay(viewer.role) : false,
+      }),
     agent: true,
   },
   {
     name: "payroll.run_variance",
     description:
-      "Says why a payroll run differs from the last posted one: headcount, days, overtime, adjustments, rule changes, totals.",
+      "Says why a payroll run differs from the last posted one: who joined or left, days, overtime, adjustments, rules, totals.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,
     input: periodInput,
     changes: "none",
     action: null,
-    read: ({ supabase, organisationId }, input) =>
-      loadRunVariance(supabase, organisationId, periodInput.parse(input ?? {}).period),
+    read: ({ supabase, organisationId, viewer }, input) =>
+      loadRunVariance(supabase, organisationId, periodInput.parse(input ?? {}).period, {
+        seePay: viewer ? canReadPay(viewer.role) : false,
+      }),
     agent: true,
   },
   {

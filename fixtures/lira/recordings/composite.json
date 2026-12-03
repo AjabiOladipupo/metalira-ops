@@ -73,7 +73,16 @@
         "total": 3,
         "items": [
           { "key": "payRuns", "label": "Pay runs to approve", "count": 1 },
-          { "key": "bankDetailChanges", "label": "Bank-detail changes", "count": 2 },
+          {
+            "key": "bankDetailChanges",
+            "label": "Bank-detail changes",
+            "count": 2,
+            "people": [
+              { "name": "Ngozi Eze", "staffId": "MLT-0042" },
+              { "name": "Yusuf Ali", "staffId": "MLT-0057" }
+            ],
+            "more": 0
+          },
           { "key": "companyBankAccount", "label": "Company bank account change", "count": 0 }
         ],
         "note": "Lira never approves. Open each screen to decide; nobody decides a request they raised.",
@@ -86,7 +95,7 @@
     "steps": [
       { "toolCalls": [{ "tool": "lira.approvals_waiting", "input": {} }] },
       {
-        "text": "3 decisions wait for you: 1 pay run to approve and 2 bank-detail changes. No company bank account change is waiting. I can't approve them for you; open Payroll and Bank-detail approvals to decide."
+        "text": "3 decisions wait for you:\n\n- 1 pay run to approve\n- 2 bank-detail changes: Ngozi Eze (MLT-0042) and Yusuf Ali (MLT-0057)\n\nNo company bank account change is waiting. I can't approve them for you; open Payroll and Bank-detail approvals to decide."
       }
     ]
   },

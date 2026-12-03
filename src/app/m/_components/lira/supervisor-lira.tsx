@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 
 import { LiraCardView } from "@/components/lira/lira-card";
+import { LiraMarkdown } from "@/components/lira-markdown";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -197,7 +198,15 @@ export function SupervisorLira({ variant = "row" }: { variant?: "row" | "header"
                     data-testid={m.role === "user" ? "supervisor-lira-question" : "supervisor-lira-answer"}
                   >
                     <span className="sr-only">{m.role === "user" ? "You:" : "Lira:"}</span>
-                    <p className="m-0 text-[15px] whitespace-pre-wrap">{m.content}</p>
+                    {m.role === "assistant" && !m.notice ? (
+                      // Lira's answer, read as the manager panel's safe Markdown (slice L2.R): lists,
+                      // bold, short tables. No links inside the text: the worker app's pages are
+                      // the server's links below the answer.
+                      <LiraMarkdown text={m.content} />
+                    ) : (
+                      // The person's own words and the app's notices stay plain text.
+                      <p className="m-0 text-[15px] whitespace-pre-wrap">{m.content}</p>
+                    )}
                     {m.links && m.links.length > 0 ? (
                       <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
                         {m.links
