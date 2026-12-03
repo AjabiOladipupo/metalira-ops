@@ -388,7 +388,7 @@ describe("office posts (owner decision 3)", () => {
     const { rows } = await db.query<{ action: string }>(
       `select action from public.audit_log
        where organisation_id = $1 and entity_id = $2 and action like 'office_post.%'
-       order by created_at`,
+       order by at, id`,
       [owner.orgId, post],
     );
     expect(rows.map((r) => r.action)).toEqual([
@@ -623,7 +623,9 @@ describe("clocking in on an office shift, and what it pays and bills", () => {
     const client = await signIn(workerId);
     const now = Date.now();
     // An office shift that started 3 hours ago and ended 30 minutes ago, and a leftover client
-    // shift covering the same time (seeded with the office guard off, as before 6.11).
+    // shift from then until an hour from now (seeded with the office guard off, as before 6.11).
+    // One worker can't hold two overlapping shifts, so the client shift starts as the office one
+    // ends: the clock-out is inside it and nearer its start, and must still meet the office shift.
     const office = await officeShift(
       post,
       headOffice,
@@ -634,41 +636,46 @@ describe("clocking in on an office shift, and what it pays and bills", () => {
     const { post: gate, contract } = await clientPost();
     const leftoverShift = randomUUID();
     await db.query("begin");
-    await db.query("set local session_replication_role = replica");
-    await db.query(
-      `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date, starts_at, ends_at, required_count)
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date, starts_at, ends_at, required_count)
        values ($1, $2, $3, $4, $5, $6, $7, $8, 1)`,
-      [
-        leftoverShift,
-        owner.orgId,
-        gate,
-        contract,
-        clientSite,
-        TODAY,
-        new Date(now - 3 * HOUR),
-        new Date(now + HOUR),
-      ],
-    );
-    await db.query(
-      "alter table public.shift_assignments disable trigger shift_assignments_00_office_guard",
-    );
-    await db.query(
-      `insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at)
+        [
+          leftoverShift,
+          owner.orgId,
+          gate,
+          contract,
+          clientSite,
+          TODAY,
+          new Date(now - HOUR / 2),
+          new Date(now + HOUR),
+        ],
+      );
+      await db.query(
+        "alter table public.shift_assignments disable trigger shift_assignments_00_office_guard",
+      );
+      await db.query(
+        `insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at)
        values ($1, $2, $3, $4, $5, $6, $7)`,
-      [
-        owner.orgId,
-        leftoverShift,
-        clientSite,
-        TODAY,
-        workerId,
-        new Date(now - 3 * HOUR),
-        new Date(now + HOUR),
-      ],
-    );
-    await db.query(
-      "alter table public.shift_assignments enable always trigger shift_assignments_00_office_guard",
-    );
-    await db.query("commit");
+        [
+          owner.orgId,
+          leftoverShift,
+          clientSite,
+          TODAY,
+          workerId,
+          new Date(now - HOUR / 2),
+          new Date(now + HOUR),
+        ],
+      );
+      await db.query(
+        "alter table public.shift_assignments enable always trigger shift_assignments_00_office_guard",
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
 
     const punch = (kind: "in" | "out", agoMs: number) =>
       client.rpc("record_punch", {
