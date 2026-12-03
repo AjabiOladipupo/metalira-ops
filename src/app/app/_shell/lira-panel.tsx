@@ -49,7 +49,7 @@ import { LiraFab, useLiraPosition } from "./lira-fab";
  * plain text. Lira's proposed changes show as confirmation cards (./lira-card.tsx, slice L2.2): nothing
  * changes until the person presses Confirm on one. The links under an answer come from the server
  * (the screens behind the tools Lira used); a link inside the answer's own text is drawn only when
- * it is an app path (`isSafeLiraHref`), and any other target shows as its label in plain text.
+ * it is exactly one of those, with no query string, and any other target shows as its label.
  *
  * Slice L2.5: an owner or HR can attach an employee file (CSV or Excel). It goes to private Storage
  * and is checked on the server by the People import's own actions, exactly as on the import
@@ -256,6 +256,7 @@ export function LiraPanel({
                       // only to the app's own screens (slice L2.R).
                       <LiraMarkdown
                         text={m.content}
+                        links={(m.links ?? []).map((link) => link.href)}
                         renderLink={({ href, text, key }) => (
                           <Link
                             key={key}

@@ -273,10 +273,14 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
           },
           sharedAccountGroups: {
             groups: [
-              [
-                { name: "Grace Ojo", staffId: "LSH-0077" },
-                { name: "Peter Udo", staffId: "LSH-0103" },
-              ],
+              {
+                size: 2,
+                people: [
+                  { name: "Grace Ojo", staffId: "LSH-0077" },
+                  { name: "Peter Udo", staffId: "LSH-0103" },
+                ],
+                more: 0,
+              },
             ],
             more: 0,
           },

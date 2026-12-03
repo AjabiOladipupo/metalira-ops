@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { parseLiraMarkdown, type LiraInline } from "@/lib/lira-markdown";
 
@@ -6,8 +6,9 @@ import { parseLiraMarkdown, type LiraInline } from "@/lib/lira-markdown";
  * Lira's answer as readable text (slice L2.R, owner decision A): paragraphs, bullet and numbered
  * lists, headings, bold and simple tables, from the safe reader in src/lib/lira-markdown.ts.
  * Every node is a React element with text children: no HTML string is ever injected, no image
- * is ever loaded, and a link is drawn only for the app's own `/app/...` screens (`renderLink`
- * lets the panel use Next's `Link`). Tables scroll sideways inside the answer on a phone, so the
+ * is ever loaded, and a link in the text is drawn only when it is exactly one of the screens the
+ * server sent with the answer (`links`), with no query string (`renderLink` lets the panel use
+ * Next's `Link`); any other link shows as its label. The parse is memoised per text. Tables scroll sideways inside the answer on a phone, so the
  * page never does.
  */
 
@@ -47,14 +48,21 @@ function inline(
   });
 }
 
+const NONE: readonly string[] = [];
+
 export function LiraMarkdown({
   text,
+  links = NONE,
   renderLink = defaultLink,
 }: {
   text: string;
+  /** The `/app/` paths the server sent with this answer: the only links drawn in the text. */
+  links?: readonly string[];
   renderLink?: LinkRenderer;
 }) {
-  const blocks = parseLiraMarkdown(text);
+  const linkKey = links.join("\n");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `linkKey` stands for `links`.
+  const blocks = useMemo(() => parseLiraMarkdown(text, links), [text, linkKey]);
   return (
     <div className="flex min-w-0 flex-col gap-2 text-[15px] leading-relaxed break-words">
       {blocks.map((block, b) => {

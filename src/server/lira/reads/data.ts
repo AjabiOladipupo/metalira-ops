@@ -2,8 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { fullName } from "@/lib/people";
-import { NAME_LIST_CAP, type PersonRef } from "@/lib/payroll/checks";
+import { liraPerson, NAME_LIST_CAP, type PersonRef } from "@/lib/payroll/checks";
 import { listRuns } from "@/server/payroll/run-data";
 import type { Database } from "@/types/db";
 
@@ -175,7 +174,7 @@ export async function namePendingRequests(
   const byId = new Map(
     (workers ?? []).map((w) => [
       w.id,
-      { name: fullName({ firstName: w.first_name, lastName: w.last_name }), staffId: w.staff_id },
+      liraPerson({ firstName: w.first_name, lastName: w.last_name, staffId: w.staff_id }),
     ]),
   );
   return ids.map((id) => byId.get(id) ?? { name: "A worker not visible to you", staffId: "" });

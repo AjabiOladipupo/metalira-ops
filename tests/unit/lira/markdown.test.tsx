@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { LiraMarkdown } from "@/components/lira-markdown";
-import { parseInline, parseLiraMarkdown } from "@/lib/lira-markdown";
+import { MAX_LINE_CHARS, parseInline, parseLiraMarkdown } from "@/lib/lira-markdown";
 
 const html = (text: string) => renderToStaticMarkup(<LiraMarkdown text={text} />);
 
@@ -47,10 +47,25 @@ describe("safety", () => {
     }
   });
 
-  it("links only the app's own screens", () => {
-    const out = html("Open [Payroll](/app/payroll) to check.");
+  it("links only a screen the server sent with the answer, exactly, with no query string", () => {
+    const withLinks = (text: string, links: string[]) =>
+      renderToStaticMarkup(<LiraMarkdown text={text} links={links} />);
+    const out = withLinks("Open [Payroll](/app/payroll) to check.", ["/app/payroll"]);
     expect(out).toContain('<a href="/app/payroll"');
     expect(out).toContain(">Payroll</a>");
+    // An app path the server didn't send, a query string or a near miss: plain text.
+    for (const [target, links] of [
+      ["/app/payroll", []],
+      ["/app/settings/team", ["/app/payroll"]],
+      ["/app/payroll?run=1", ["/app/payroll?run=1"]],
+      ["/app/payroll/", ["/app/payroll"]],
+    ] as const) {
+      const text = withLinks(`Open [the screen](${target}).`, [...links]);
+      expect(text, target).not.toMatch(/<a /);
+      expect(text, target).toContain("the screen");
+    }
+    // With no links given, nothing in the text is ever a link.
+    expect(html("Open [Payroll](/app/payroll).")).not.toMatch(/<a /);
   });
 
   it("escapes HTML inside bold, code, list items and table cells", () => {
@@ -125,5 +140,54 @@ describe("structure", () => {
 
   it("keeps asterisks that are not bold, and money with stars, as text", () => {
     expect(parseInline("5 * 3 and ₦1,000*")).toEqual([{ type: "text", text: "5 * 3 and ₦1,000*" }]);
+  });
+});
+
+describe("linear time (security review M1)", () => {
+  const fast = (text: string) => {
+    const started = performance.now();
+    parseLiraMarkdown(text);
+    renderToStaticMarkup(<LiraMarkdown text={text} />);
+    return performance.now() - started;
+  };
+
+  it("parses long runs of spaces, hashes, pipes, dashes and stars quickly", () => {
+    const spaces = " ".repeat(6000);
+    for (const text of [
+      `# a${spaces}#x`,
+      `#${spaces}`,
+      `# ${"#".repeat(6000)} x`,
+      `|${spaces}|${spaces}x`,
+      `| a | b |\n|${" -".repeat(3000)}|${spaces}x`,
+      `| a |\n|${"---|".repeat(1500)}${spaces}`,
+      `-${spaces}x`,
+      `1.${spaces}x`,
+      `**${"a".repeat(6000)}`,
+      `[${"a".repeat(6000)}`,
+      `![${"a".repeat(150)}](${"(".repeat(6000)}`,
+      `${"# a   \n".repeat(1500)}`,
+      `${"*".repeat(12000)}`,
+      `${"_".repeat(12000)}`,
+      `${"\` ".repeat(6000)}`,
+    ]) {
+      expect(fast(text), JSON.stringify(text.slice(0, 20))).toBeLessThan(250);
+    }
+  });
+
+  it("cuts each line before any pattern runs", () => {
+    const [block] = parseLiraMarkdown("a".repeat(MAX_LINE_CHARS + 200));
+    expect(block?.type === "paragraph" && block.lines[0]?.[0]).toEqual({
+      type: "text",
+      text: "a".repeat(MAX_LINE_CHARS),
+    });
+  });
+
+  it("still strips a heading's closing hashes and spaces", () => {
+    expect(parseLiraMarkdown("## Payroll checks ##   ")).toEqual([
+      { type: "heading", content: [{ type: "text", text: "Payroll checks" }] },
+    ]);
+    expect(parseLiraMarkdown("# C#")).toEqual([
+      { type: "heading", content: [{ type: "text", text: "C#" }] },
+    ]);
   });
 });

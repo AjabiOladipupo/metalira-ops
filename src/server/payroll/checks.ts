@@ -4,19 +4,20 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { toKobo, type Kobo } from "@/lib/money";
-import { fullName } from "@/lib/people";
 import {
   belowFloorList,
   countChange,
+  liraPerson,
   headcountChange,
   INTEGRITY_FRAMING,
   minimumWageCheck,
-  NAME_LIST_CAP,
+  INTEGRITY_LIST_CAP,
   namedList,
-  NOT_VISIBLE,
   payrollReadiness,
-  SHARED_GROUP_CAP,
   sharedAccountCounts,
+  sharedAccountGroups,
+  VARIANCE_LIST_CAP,
+  VARIANCE_LIST_CAP_WITH_PAY,
   totalsChange,
   workersBelowFloor,
   zeroApprovedDayIds,
@@ -91,11 +92,9 @@ async function loadNames(
   return out;
 }
 
+/** Name and staff ID as Lira may show them: cleaned and capped (`liraPerson`). */
 function personOf(w: { first_name: string; last_name: string; staff_id: string }): PersonRef {
-  return {
-    name: fullName({ firstName: w.first_name, lastName: w.last_name }),
-    staffId: w.staff_id,
-  };
+  return liraPerson({ firstName: w.first_name, lastName: w.last_name, staffId: w.staff_id });
 }
 
 /** The day the read is about: the one asked, else today in the company's time zone. */
@@ -461,13 +460,6 @@ export async function loadIntegrityChecks(
         ? zeroApprovedDayIds(paid, inputs.workers, inputs.period)
         : null;
   const { names } = accounts;
-  const groups = accounts.sharedIds
-    .map((g) =>
-      g
-        .map((id) => names.get(id) ?? NOT_VISIBLE)
-        .sort((a, b) => a.name.localeCompare(b.name, "en")),
-    )
-    .sort((a, b) => a[0]!.name.localeCompare(b[0]!.name, "en"));
 
   return {
     framing: INTEGRITY_FRAMING,
@@ -487,14 +479,14 @@ export async function loadIntegrityChecks(
       paidWithZeroApprovedDays: namedList<PersonRef & { netPayKobo?: Kobo }>(
         zeroIds ?? [],
         names,
-        NAME_LIST_CAP,
-        (id) => (seePay ? { netPayKobo: paidNet.get(id)! } : {}),
+        INTEGRITY_LIST_CAP,
+        (id) => {
+          const net = paidNet.get(id);
+          return seePay && net !== undefined ? { netPayKobo: net } : {};
+        },
       ),
-      sharedAccountGroups: {
-        groups: groups.slice(0, SHARED_GROUP_CAP),
-        more: Math.max(0, groups.length - SHARED_GROUP_CAP),
-      },
-      withoutLineManager: namedList(accounts.withoutLineManagerIds, names),
+      sharedAccountGroups: sharedAccountGroups(accounts.sharedIds, names),
+      withoutLineManager: namedList(accounts.withoutLineManagerIds, names, INTEGRITY_LIST_CAP),
     },
     payShown: seePay,
   };
@@ -557,8 +549,19 @@ export interface VariancePeople {
   joined: NamedList<PersonRef & { netPayKobo?: Kobo }>;
   /** Paid in the last posted run, not in this one; net pay in that run. */
   left: NamedList<PersonRef & { netPayKobo?: Kobo }>;
-  /** The run's own "net changed over 10%" warnings; net before and after as the engine saved. */
-  netChangedOver10Percent: NamedList<PersonRef & { netBeforeKobo?: Kobo; netAfterKobo?: Kobo }>;
+  /**
+   * The run's own "net changed over 10%" warnings with the engine's stored whole percent; net
+   * after as saved, and net before only when the last posted run is the one the engine compared
+   * with (money review L1).
+   */
+  netChangedOver10Percent: NamedList<NetChangePerson>;
+}
+
+export interface NetChangePerson extends PersonRef {
+  /** The engine's percent change of net pay, from the warning itself. */
+  percent: number | null;
+  netBeforeKobo?: Kobo;
+  netAfterKobo?: Kobo;
 }
 
 export const VARIANCE_NOTE =
@@ -593,21 +596,58 @@ async function payslipWorkers(
   return ids;
 }
 
-/** The workers the run's "net changed over 10%" warnings name (the engine's own finding). */
+/**
+ * The workers the run's "net changed over 10%" warnings name (the engine's own finding), with the
+ * engine's stored percent (`detail.percent`). At most `PAGE` rows are read; the caller counts the
+ * rest from the warning count.
+ */
 async function netChangeWorkers(
   supabase: Client,
   organisationId: string,
   runId: string,
-): Promise<string[]> {
+): Promise<Map<string, number | null>> {
   const { data, error } = await supabase
     .from("payroll_anomalies")
-    .select("worker_id")
+    .select("worker_id, detail")
     .eq("organisation_id", organisationId)
     .eq("run_id", runId)
     .eq("code", "net_change")
+    .order("id")
     .limit(PAGE);
   if (error) throw new Error(`Could not read anomalies (${error.code})`);
-  return [...new Set((data ?? []).flatMap((r) => (r.worker_id ? [r.worker_id] : [])))];
+  const out = new Map<string, number | null>();
+  for (const r of data ?? []) {
+    if (!r.worker_id || out.has(r.worker_id)) continue;
+    const detail = r.detail as { percent?: unknown } | null;
+    const pct = detail && typeof detail.percent === "number" ? detail.percent : null;
+    out.set(r.worker_id, pct !== null && Number.isFinite(pct) ? pct : null);
+  }
+  return out;
+}
+
+/**
+ * The run the engine compared each worker's net with: the latest regular run of an earlier period
+ * (a reversed one gives way to its period's new run), only when it is posted (src/server/payroll/
+ * run.ts, loadWorkerHistory). Null when there is none or it isn't posted.
+ */
+function engineComparisonRunId(runs: readonly PayrollRunRow[], run: PayrollRunRow): string | null {
+  const regular = runs
+    .filter((r) => r.id !== run.id && r.kind === "regular" && r.periodStart < run.periodStart)
+    .sort((a, b) =>
+      a.periodStart !== b.periodStart
+        ? a.periodStart < b.periodStart
+          ? 1
+          : -1
+        : a.createdAt < b.createdAt
+          ? 1
+          : a.createdAt > b.createdAt
+            ? -1
+            : 0,
+    );
+  const top = regular[0]?.periodStart;
+  const atTop = regular.filter((r) => r.periodStart === top);
+  const prev = atTop.find((r) => r.status !== "reversed") ?? atTop[0];
+  return prev && (prev.status === "approved" || prev.status === "released") ? prev.id : null;
 }
 
 async function adjustmentCounts(supabase: Client, organisationId: string, runId: string) {
@@ -701,7 +741,8 @@ export async function loadRunVariance(
     firstPay,
     finalPay,
     netChange,
-    netChangeIds,
+    netChanged,
+    allRuns,
   ] = await Promise.all([
     payslipWorkers(supabase, organisationId, run.id),
     payslipWorkers(supabase, organisationId, previous.id),
@@ -713,7 +754,12 @@ export async function loadRunVariance(
     warningCount(supabase, organisationId, run.id, "final_pay"),
     warningCount(supabase, organisationId, run.id, "net_change"),
     netChangeWorkers(supabase, organisationId, run.id),
+    listRuns(supabase, organisationId),
   ]);
+  const netChangeIds = [...netChanged.keys()];
+  // Money review L1: the net before is shown only when it is the run the engine compared with.
+  const sameComparison = engineComparisonRunId(allRuns, run) === previous.id;
+  const cap = seePay ? VARIANCE_LIST_CAP_WITH_PAY : VARIANCE_LIST_CAP;
   const joinedIds = [...afterIds.keys()].filter((id) => !beforeIds.has(id));
   const leftIds = [...beforeIds.keys()].filter((id) => !afterIds.has(id));
   const names = await loadNames(supabase, organisationId, [
@@ -722,27 +768,31 @@ export async function loadRunVariance(
     ...netChangeIds,
   ]);
   const people: VariancePeople = {
-    joined: namedList<PersonRef & { netPayKobo?: Kobo }>(joinedIds, names, NAME_LIST_CAP, (id) =>
-      seePay ? { netPayKobo: afterIds.get(id)! } : {},
-    ),
-    left: namedList<PersonRef & { netPayKobo?: Kobo }>(leftIds, names, NAME_LIST_CAP, (id) =>
-      seePay ? { netPayKobo: beforeIds.get(id)! } : {},
-    ),
-    netChangedOver10Percent: namedList<PersonRef & { netBeforeKobo?: Kobo; netAfterKobo?: Kobo }>(
-      netChangeIds,
-      names,
-      NAME_LIST_CAP,
-      (id) => {
-        if (!seePay) return {};
-        const before = beforeIds.get(id);
-        const after = afterIds.get(id);
-        return {
-          ...(before === undefined ? {} : { netBeforeKobo: before }),
-          ...(after === undefined ? {} : { netAfterKobo: after }),
-        };
-      },
-    ),
+    joined: namedList<PersonRef & { netPayKobo?: Kobo }>(joinedIds, names, cap, (id) => {
+      const net = afterIds.get(id);
+      return seePay && net !== undefined ? { netPayKobo: net } : {};
+    }),
+    left: namedList<PersonRef & { netPayKobo?: Kobo }>(leftIds, names, cap, (id) => {
+      const net = beforeIds.get(id);
+      return seePay && net !== undefined ? { netPayKobo: net } : {};
+    }),
+    netChangedOver10Percent: netChangeList(),
   };
+  function netChangeList(): VariancePeople["netChangedOver10Percent"] {
+    const list = namedList<NetChangePerson>(netChangeIds, names, cap, (id) => {
+      const percent = netChanged.get(id) ?? null;
+      if (!seePay) return { percent };
+      const before = sameComparison ? beforeIds.get(id) : undefined;
+      const after = afterIds.get(id);
+      return {
+        percent,
+        ...(before === undefined ? {} : { netBeforeKobo: before }),
+        ...(after === undefined ? {} : { netAfterKobo: after }),
+      };
+    });
+    // Money review L2: more than one page of warnings is still counted.
+    return { people: list.people, more: Math.max(0, netChange - list.people.length) };
+  }
   const after = summarisePayInputs(afterInputs);
   const before = summarisePayInputs(beforeInputs);
   const inputs = Object.fromEntries(

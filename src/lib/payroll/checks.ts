@@ -51,10 +51,48 @@ export interface PersonRef {
   staffId: string;
 }
 
+/** A name Lira shows is cut to this many characters. */
+export const MAX_NAME_CHARS = 80;
+/** A staff ID Lira shows is cut to this many characters. */
+export const MAX_STAFF_ID_CHARS = 40;
+
+/**
+ * A person's name or staff ID as Lira may show it (security review L2): workers type their own
+ * names, so line breaks, control characters and the characters Markdown or HTML would read
+ * (`[ ] ( ) * _ \` | # < >`) are dropped, spaces are collapsed and the value is capped.
+ */
+export function liraSafeText(value: string, max: number = MAX_NAME_CHARS): string {
+  return value
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/[[\]()*_`|#<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max)
+    .trim();
+}
+
+/** A worker as Lira may name them, from the stored first and last name and staff ID. */
+export function liraPerson(w: { firstName: string; lastName: string; staffId: string }): PersonRef {
+  return {
+    name: liraSafeText(`${w.firstName} ${w.lastName}`) || "Unnamed worker",
+    staffId: liraSafeText(w.staffId, MAX_STAFF_ID_CHARS),
+  };
+}
+
 /** At most this many names in one list; the rest are counted in `more`. */
 export const NAME_LIST_CAP = 30;
-/** Readiness has seven lists, so each is shorter to keep the answer small. */
+/** Readiness has eight lists, so each is shorter to keep the answer small. */
 export const READINESS_LIST_CAP = 15;
+/**
+ * And at most this many names across all of readiness's lists, filled in order (money review M1:
+ * every list full with long names must still fit Lira's result size, `MAX_RESULT_CHARS`).
+ */
+export const READINESS_TOTAL_CAP = 50;
+/** The integrity check's two plain lists. */
+export const INTEGRITY_LIST_CAP = 15;
+/** The variance lists without pay, and with pay (each row is longer). */
+export const VARIANCE_LIST_CAP = 15;
+export const VARIANCE_LIST_CAP_WITH_PAY = 10;
 
 /** Up to `cap` people, and how many more there are. */
 export interface NamedList<T extends PersonRef = PersonRef> {
@@ -179,7 +217,6 @@ export function payrollReadiness(
     if (inPeriod(w.startDate, period)) ids.joiners.push(id);
     if (inPeriod(w.endDate, period)) ids.leavers.push(id);
   }
-  const list = (which: readonly string[]) => namedList(which, names!, READINESS_LIST_CAP);
   return {
     periodStart: period.start,
     periodEnd: period.end,
@@ -196,25 +233,43 @@ export function payrollReadiness(
     leavers: ids.leavers.length,
     run: run ? { status: run.status, needsRecalculation: run.needsRecalculation } : null,
     anomaliesOpen: run ? anomaliesOpen : null,
-    ...(names
-      ? {
-          people: {
-            timesheetDaysPending: namedList<PersonRef & { days: number }>(
-              ids.pending,
-              names,
-              READINESS_LIST_CAP,
-              (id) => ({ days: pendingDays.get(id) ?? 0 }),
-            ),
-            missingBankDetails: list(ids.noBank),
-            missingPayRate: list(ids.noRate),
-            missingPensionNumber: list(ids.noRsa),
-            missingTaxId: list(ids.noTin),
-            withoutLineManager: list(ids.noManager),
-            joiners: list(ids.joiners),
-            leavers: list(ids.leavers),
-          },
-        }
-      : {}),
+    ...(names ? { people: readinessPeople(ids, pendingDays, names) } : {}),
+  };
+}
+
+/**
+ * Readiness's named lists: each at most `READINESS_LIST_CAP`, and at most `READINESS_TOTAL_CAP`
+ * names across them, filled in order; every name left out is counted in its list's `more`.
+ */
+function readinessPeople(
+  ids: Record<
+    "pending" | "noBank" | "noRate" | "noRsa" | "noTin" | "noManager" | "joiners" | "leavers",
+    string[]
+  >,
+  pendingDays: ReadonlyMap<string, number>,
+  names: ReadonlyMap<string, PersonRef>,
+): ReadinessPeople {
+  let left = READINESS_TOTAL_CAP;
+  const take = <T extends PersonRef>(
+    which: readonly string[],
+    extra?: (id: string) => Omit<T, keyof PersonRef>,
+  ): NamedList<T> => {
+    const cap = Math.min(READINESS_LIST_CAP, left);
+    const list = namedList<T>(which, names, cap, extra);
+    left -= list.people.length;
+    return list;
+  };
+  return {
+    timesheetDaysPending: take<PersonRef & { days: number }>(ids.pending, (id) => ({
+      days: pendingDays.get(id) ?? 0,
+    })),
+    missingBankDetails: take(ids.noBank),
+    missingPayRate: take(ids.noRate),
+    missingPensionNumber: take(ids.noRsa),
+    missingTaxId: take(ids.noTin),
+    withoutLineManager: take(ids.noManager),
+    joiners: take(ids.joiners),
+    leavers: take(ids.leavers),
   };
 }
 
@@ -431,13 +486,49 @@ export interface IntegrityChecks {
 export interface IntegrityPeople {
   /** With their net pay in the run when the reader may see pay. */
   paidWithZeroApprovedDays: NamedList<PersonRef & { netPayKobo?: Kobo }>;
-  /** Each group holds one account number (never shown) that these paid workers share. */
-  sharedAccountGroups: { groups: PersonRef[][]; more: number };
+  /**
+   * Each group holds one account number (never shown) that `size` paid workers share; at most
+   * `SHARED_GROUP_NAME_CAP` of them are named, the rest counted in the group's `more`. At most
+   * `SHARED_NAMES_TOTAL_CAP` names across groups; groups left out are counted in `more`.
+   */
+  sharedAccountGroups: { groups: SharedGroup[]; more: number };
   withoutLineManager: NamedList;
+}
+
+export interface SharedGroup {
+  size: number;
+  people: PersonRef[];
+  more: number;
 }
 
 /** At most this many shared-account groups are named. */
 export const SHARED_GROUP_CAP = 10;
+/** At most this many names in one shared-account group (money review M2). */
+export const SHARED_GROUP_NAME_CAP = 5;
+/** At most this many names across all shared-account groups. */
+export const SHARED_NAMES_TOTAL_CAP = 30;
+
+/**
+ * Shared-account groups as names, each group sorted by name and the groups by their first name,
+ * capped per group, in total and in number of groups. Ids never leave here.
+ */
+export function sharedAccountGroups(
+  idGroups: readonly (readonly string[])[],
+  names: ReadonlyMap<string, PersonRef>,
+): { groups: SharedGroup[]; more: number } {
+  const sorted = idGroups
+    .map((g) => g.map((id) => names.get(id) ?? NOT_VISIBLE).sort(byName))
+    .sort((a, b) => byName(a[0] ?? NOT_VISIBLE, b[0] ?? NOT_VISIBLE));
+  const groups: SharedGroup[] = [];
+  let left = SHARED_NAMES_TOTAL_CAP;
+  for (const g of sorted) {
+    if (groups.length >= SHARED_GROUP_CAP || left <= 0) break;
+    const people = g.slice(0, Math.min(SHARED_GROUP_NAME_CAP, left));
+    left -= people.length;
+    groups.push({ size: g.length, people, more: g.length - people.length });
+  }
+  return { groups, more: sorted.length - groups.length };
+}
 
 /** Paid workers with no approved timesheet day in the period, by id (server-side). */
 export function zeroApprovedDayIds(
