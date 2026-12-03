@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
+import { whatsappLink } from "@/lib/billing/reminder-text";
 import { isSafeLiraHref, type LiraCard, type LiraLink } from "@/lib/lira";
 import { confirmLiraCardAction } from "@/server/lira/actions";
 
@@ -12,11 +13,15 @@ import { confirmLiraCardAction } from "@/server/lira/actions";
  * the capability's own preview, and Confirm and Cancel. Nothing changes until the person presses
  * Confirm, which sends only the card's token; the server holds what will change. A card works
  * once and for 10 minutes. Values are shown as plain text.
+ *
+ * A card whose button says Copy (slice L2.8, the payment reminder) makes no change: pressing it
+ * asks the server for the finished message, which the panel copies and shows for the person to
+ * send themselves, with a WhatsApp link. The text stays in this card only.
  */
 
 type CardState =
   | { kind: "open" }
-  | { kind: "done"; message: string; link: LiraLink | null }
+  | { kind: "done"; message: string; link: LiraLink | null; copy: string | null; copied: boolean }
   | { kind: "refused"; message: string }
   | { kind: "cancelled" };
 
@@ -24,18 +29,31 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
   const [state, setState] = useState<CardState>({ kind: "open" });
   const [pending, startTransition] = useTransition();
 
+  const isCopy = card.confirmLabel === "Copy";
+
+  async function copyText(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function confirm() {
     if (pending || state.kind !== "open") return;
     startTransition(async () => {
       const result = await confirmLiraCardAction({ token: card.token }).catch(() => null);
-      setState(
-        result?.ok
-          ? { kind: "done", message: result.message, link: result.link }
-          : {
-              kind: "refused",
-              message: result?.message ?? "That wasn't saved. Try again in a minute.",
-            },
-      );
+      if (!result?.ok) {
+        setState({
+          kind: "refused",
+          message: result?.message ?? "That wasn't saved. Try again in a minute.",
+        });
+        return;
+      }
+      const copy = result.copy ?? null;
+      const copied = copy ? await copyText(copy) : false;
+      setState({ kind: "done", message: result.message, link: result.link, copy, copied });
     });
   }
 
@@ -87,11 +105,14 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
       {state.kind === "open" ? (
         <div className="flex flex-col gap-2">
           <p className="m-0 text-xs text-fg-muted">
-            Nothing changes until you press Confirm. This card works until {expires}.
+            {isCopy
+              ? "Nothing is sent. Copy adds the bank account in full for you to send yourself."
+              : "Nothing changes until you press Confirm."}{" "}
+            This card works until {expires}.
           </p>
           <div className="flex gap-2">
             <Button type="button" onClick={confirm} disabled={pending} className="min-h-11 flex-1">
-              {pending ? "Confirming…" : "Confirm"}
+              {pending ? (isCopy ? "Copying…" : "Confirming…") : isCopy ? "Copy" : "Confirm"}
             </Button>
             <Button
               type="button"
@@ -113,6 +134,13 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
                 ? state.message
                 : "Cancelled. Nothing changed."}
           </p>
+          {state.kind === "done" && state.copy ? (
+            <CopiedText
+              text={state.copy}
+              copied={state.copied}
+              onCopy={() => void copyText(state.copy ?? "")}
+            />
+          ) : null}
           {state.kind === "done" && state.link && isSafeLiraHref(state.link.href) ? (
             <Link
               href={state.link.href}
@@ -125,5 +153,45 @@ export function LiraCardView({ card, onNavigate }: { card: LiraCard; onNavigate:
         </div>
       )}
     </section>
+  );
+}
+
+/** The finished reminder: shown in full for the person to check, copy again or open in WhatsApp. */
+function CopiedText({
+  text,
+  copied,
+  onCopy,
+}: {
+  text: string;
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2" data-testid="lira-card-copy">
+      <p className="m-0 text-xs text-fg-muted">
+        {copied ? "Copied. Paste it into your own email or chat." : "Select the text below to copy it."}
+      </p>
+      <textarea
+        readOnly
+        value={text}
+        rows={6}
+        aria-label="Reminder to send"
+        className="w-full resize-none rounded-lg border border-line bg-background p-2 text-sm"
+        onFocus={(e) => e.currentTarget.select()}
+      />
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" onClick={onCopy} className="min-h-11 flex-1">
+          Copy again
+        </Button>
+        <a
+          href={whatsappLink(text)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-line text-sm font-medium"
+        >
+          Open in WhatsApp
+        </a>
+      </div>
+    </div>
   );
 }

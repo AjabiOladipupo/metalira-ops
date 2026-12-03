@@ -691,14 +691,14 @@ isOneToOne: false
                   ]
                 },"inbox_items": {
                   Row: {
-                    "body": string,"created_at": string,"emailed_at": string | null,"id": string,"kind": string,"link_path": string | null,"organisation_id": string,"payslip_id": string | null,"read_at": string | null,"roster_publication_id": string | null,"title": string,"worker_id": string
+                    "body": string,"created_at": string,"emailed_at": string | null,"id": string,"kind": string,"link_path": string | null,"no_show_assignment_id": string | null,"organisation_id": string,"payslip_id": string | null,"read_at": string | null,"roster_publication_id": string | null,"title": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"created_at"?: string,"emailed_at"?: string | null,"id"?: string,"kind": string,"link_path"?: string | null,"organisation_id": string,"payslip_id"?: string | null,"read_at"?: string | null,"roster_publication_id"?: string | null,"title": string,"worker_id": string
+                    "body": string,"created_at"?: string,"emailed_at"?: string | null,"id"?: string,"kind": string,"link_path"?: string | null,"no_show_assignment_id"?: string | null,"organisation_id": string,"payslip_id"?: string | null,"read_at"?: string | null,"roster_publication_id"?: string | null,"title": string,"worker_id": string
                   }
                   Update: {
-                    "body"?: string,"created_at"?: string,"emailed_at"?: string | null,"id"?: string,"kind"?: string,"link_path"?: string | null,"organisation_id"?: string,"payslip_id"?: string | null,"read_at"?: string | null,"roster_publication_id"?: string | null,"title"?: string,"worker_id"?: string
+                    "body"?: string,"created_at"?: string,"emailed_at"?: string | null,"id"?: string,"kind"?: string,"link_path"?: string | null,"no_show_assignment_id"?: string | null,"organisation_id"?: string,"payslip_id"?: string | null,"read_at"?: string | null,"roster_publication_id"?: string | null,"title"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -4162,6 +4162,9 @@ isOneToOne: false
                            },
 "open_wht_credit_note_scan":
 { Args: { "p_id": string,"p_organisation_id": string }; Returns: Json
+                           },
+"no_show_nudge":
+{ Args: { "p_assignment_id": string,"p_organisation_id": string }; Returns: Json
                            },
 "org_bank_account_as_of":
 { Args: { "p_at"?: string,"p_organisation_id": string }; Returns: {

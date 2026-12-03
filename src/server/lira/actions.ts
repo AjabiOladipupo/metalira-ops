@@ -92,7 +92,12 @@ export async function confirmLiraCardAction(input: unknown): Promise<ConfirmLira
     );
     if (!outcome.ok) return outcome;
     for (const page of outcome.revalidate) revalidatePath(page.path, page.type);
-    return { ok: true, message: outcome.message, link: outcome.link };
+    return {
+      ok: true,
+      message: outcome.message,
+      link: outcome.link,
+      ...(outcome.copy ? { copy: outcome.copy } : {}),
+    };
   } catch {
     // Never log the error: it may carry the card's input.
     return { ok: false, message: "That wasn't saved. Try again in a minute." };

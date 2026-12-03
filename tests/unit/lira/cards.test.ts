@@ -191,6 +191,76 @@ vi.mock("@/server/workforce/roster-publish-data", async (original) => ({
   previewPublishRoster: l25.publishWeek,
 }));
 
+// Slice L2.8: the live board, the person's team, invoice balances and the company's day, which
+// the nudge and reminder cards read (their own suites test them); tests/unit/lira/message-cards
+// covers those cards.
+const l28 = vi.hoisted(() => {
+  const W = "00000000-0000-4000-8000-0000000000b8";
+  const A = "00000000-0000-4000-8000-0000000000a8";
+  const boardRow = {
+    assignmentId: A,
+    shiftDate: "2026-12-04",
+    startsAt: "2026-12-04T06:00:00.000Z",
+    endsAt: "2026-12-04T18:00:00.000Z",
+    siteId: "00000000-0000-4000-8000-0000000000f1",
+    siteName: "Apapa Warehouse 1",
+    postId: "00000000-0000-4000-8000-0000000000f3",
+    postName: "Gate · Day",
+    workerId: W,
+    workerName: "Bisi Ade",
+    staffId: "CS-0001",
+    phone: null,
+    phoneLast4: null,
+    published: true,
+    firstInAt: null,
+    lastPunchKind: null,
+    lastPunchAt: null,
+    flags: [],
+    bySupervisor: false,
+    status: "no_show",
+    lateMinutes: 90,
+    siteLastSyncAt: null,
+    siteLateSyncs: 0,
+  };
+  return {
+    W,
+    A,
+    board: vi.fn(async () => ({
+      at: "2026-12-04T08:30:00.000Z",
+      timeZone: "Africa/Lagos",
+      lateGraceMinutes: 10,
+      noShowAfterMinutes: 60,
+      rows: [boardRow],
+    })),
+    team: vi.fn(async () => [{ id: W }]),
+    balances: vi.fn(async (_s: unknown, _o: unknown, opts: { invoiceIds?: string[] }) =>
+      (opts.invoiceIds ?? []).map((invoiceId) => ({
+        invoiceId,
+        number: "INV-0412",
+        dueDate: "2026-11-30",
+        totalKobo: 64231250n,
+        outstandingKobo: 64231250n,
+      })),
+    ),
+  };
+});
+vi.mock("@/server/workforce/attendance-board", async (original) => ({
+  ...(await original<typeof import("@/server/workforce/attendance-board")>()),
+  loadAttendanceBoard: l28.board,
+}));
+vi.mock("@/server/people/team", async (original) => ({
+  ...(await original<typeof import("@/server/people/team")>()),
+  loadTeamMembers: l28.team,
+}));
+vi.mock("@/server/business/collections/payments-data", async (original) => ({
+  ...(await original<typeof import("@/server/business/collections/payments-data")>()),
+  loadInvoiceBalances: l28.balances,
+}));
+vi.mock("@/server/business/contracts-data", async (original) => ({
+  ...(await original<typeof import("@/server/business/contracts-data")>()),
+  organisationToday: async () => "2026-12-04",
+}));
+
 import { LIRA_CARD_TOKEN } from "@/lib/lira";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
@@ -291,6 +361,10 @@ describe("which capabilities can be cards", () => {
         "people.save_mapping",
         "roster.copy_last_week",
         "roster.publish",
+        // Slice L2.8: decisions 21, 34 and 38.
+        "invoices.discard_draft",
+        "team.nudge_no_show",
+        "invoices.reminder_text",
       ].sort(),
     );
   });
@@ -597,7 +671,12 @@ function fakeDb(tables: Record<string, Row[]>) {
   return {
     // The billing columns come only through client_billing (they aren't granted on clients).
     rpc: async (fn: string, args: { p_client_id?: string }) => {
-      if (fn !== "client_billing") return { data: null, error: { code: "42883" } };
+      // Other functions answer from a table of the same name (slice L2.8's masked bank account).
+      if (fn !== "client_billing") {
+        return Object.hasOwn(tables, fn)
+          ? { data: tables[fn], error: null }
+          : { data: null, error: { code: "42883" } };
+      }
       const rows = (tables.clients ?? []).filter(
         (r) => args.p_client_id === undefined || r.id === args.p_client_id,
       );
@@ -1078,11 +1157,45 @@ describe("the card store", () => {
   });
 });
 
+/** Slice L2.8: a draft as readHead reads it, a posted invoice, the masked account in force. */
+const DRAFT_ROW: Row = {
+  id: INVOICE,
+  contract_id: "00000000-0000-4000-8000-0000000000c9",
+  client_id: CLIENT_ID,
+  lifecycle: "draft",
+  period_from: "2026-10-01",
+  period_to: "2026-10-31",
+  inputs_sha256: SHA_STORED,
+  billed_early_reason: null,
+  subtotal_kobo: "59750000",
+  vat_kobo: "4481250",
+  total_kobo: "64231250",
+  invoice_lines: [{ count: 2 }],
+};
+const BANK_ID = "00000000-0000-4000-8000-0000000000ba";
+const POSTED_ROW: Row = {
+  id: "00000000-0000-4000-8000-0000000000e4",
+  lifecycle: "posted",
+  number: "INV-0412",
+  organisation_bank_account_id: BANK_ID,
+  clients: { name: "Greenfield Foods" },
+};
+const BANK_MASKED: Row = {
+  id: BANK_ID,
+  bank_name: "GTBank",
+  account_name: "Coastline Security Ltd",
+  bank_account_last4: "4410",
+  in_force_from: "2026-01-05T00:00:00Z",
+};
+
 /**
  * Every field a card leaves to its preview (`null` in LIRA_CARDS) must be on the card, so the
  * person sees everything Confirm writes. One sample per card, with the text each field puts on it.
  */
-const SHOWN: Record<string, { input: Row; texts: Record<string, string> }> = {
+const SHOWN: Record<
+  string,
+  { input: Row; texts: Record<string, string>; tables?: Record<string, Row[]> }
+> = {
   "clients.create": {
     input: {
       name: "Coastline Logistics",
@@ -1250,7 +1363,29 @@ const SHOWN: Record<string, { input: Row; texts: Record<string, string> }> = {
     input: { site: "Apapa Warehouse 1", client: "Greenfield Foods", weekStart: "2026-12-07" },
     texts: { site: "Apapa Warehouse 1", client: "Greenfield Foods", weekStart: "7 Dec 2026" },
   },
+  // Slice L2.8.
+  "invoices.discard_draft": {
+    input: { client: "Greenfield Foods", reason: "Raised twice by mistake" },
+    texts: { client: "Greenfield Foods", invoiceId: "Draft, no number yet" },
+    tables: { invoices: [DRAFT_ROW] },
+  },
+  "team.nudge_no_show": {
+    input: { worker: "Bisi Ade", site: "Apapa Warehouse 1" },
+    texts: { worker: "Bisi Ade", site: "You were due at Apapa Warehouse 1 at 07:00." },
+  },
+  "invoices.reminder_text": {
+    input: {
+      invoiceNumber: "inv 412",
+      wording: "Good morning, a gentle reminder about the invoice below.",
+    },
+    texts: {
+      invoiceNumber: "INV-0412",
+      wording: "Good morning, a gentle reminder about the invoice below.",
+    },
+    tables: { invoices: [POSTED_ROW], org_bank_account_masked: [BANK_MASKED] },
+  },
 };
+
 
 /** The rows the L2.5 cards read through the person's client. */
 const L25_TABLES: Record<string, Row[]> = {
@@ -1411,6 +1546,7 @@ describe("every value a card leaves to its preview is on the card", () => {
         ],
         payroll_anomalies: [],
         ...L25_TABLES,
+        ...(sample.tables ?? {}),
       });
       const { store } = fakeStore();
       const out = await proposeCard(ctx("owner", db), findCapability(name)!, sample.input, store);

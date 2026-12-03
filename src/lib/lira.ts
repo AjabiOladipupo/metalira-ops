@@ -58,6 +58,11 @@ export interface LiraCard {
   link?: LiraLink;
   /** ISO time the card stops working. */
   expiresAt: string;
+  /**
+   * The button's word when it isn't "Confirm" (slice L2.8): "Copy" for a payment reminder the
+   * person sends themselves. Pressing it is still the card's one Confirm.
+   */
+  confirmLabel?: "Copy";
 }
 
 /** Card tokens: the card's id and a random secret, `<uuid>.<43 base64url characters>`. */
@@ -69,7 +74,14 @@ export const confirmLiraCardSchema = z.object({
 });
 
 export type ConfirmLiraCardResult =
-  { ok: true; message: string; link: LiraLink | null } | { ok: false; message: string };
+  | {
+      ok: true;
+      message: string;
+      link: LiraLink | null;
+      /** Text the panel copies for the person (slice L2.8's payment reminder). */
+      copy?: string;
+    }
+  | { ok: false; message: string };
 
 export type AskLiraResult =
   | { ok: true; answer: string; links: LiraLink[]; cards: LiraCard[] }
