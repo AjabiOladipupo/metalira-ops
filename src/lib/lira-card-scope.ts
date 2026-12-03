@@ -9,7 +9,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * audit rows `lira` while that card is armed (private.audit_log_set_channel). The arm token is
  * made on the server for each Confirm and never sent to the browser.
  *
- * A label only: it never decides a permission.
+ * It decides one permission, and only to make it stricter: while the header is present (any
+ * value), an owner's import never saves bank details without a second approver
+ * (private.import_single_approver, migration 20261204120000, slice L2.5). Otherwise it is a label
+ * only. Set it only inside `runWithLiraCard`, never anywhere else.
  */
 export const LIRA_CARD_HEADER = "x-metalira-lira-card";
 

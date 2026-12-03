@@ -286,15 +286,38 @@ describe("the lira channel", () => {
     }
   });
 
-  it("never lets an import confirmed from a card save bank details without a second approver (L2.5)", async () => {
-    const s = secret();
-    const arm = secret();
-    const { data: id } = await issue(a.orgId, a.id, s);
-    expect((await take(id as string, a.orgId, a.id, s, arm)).error).toBeNull();
+  it("an owner's import with any card header never skips the second approver (L2.5, fails closed)", async () => {
+    // Armed now.
+    const armed = secret();
+    const s1 = secret();
+    const { data: id1 } = await issue(a.orgId, a.id, s1);
+    expect((await take(id1 as string, a.orgId, a.id, s1, armed)).error).toBeNull();
+    // Taken, then its arm window passed.
+    const expired = secret();
+    const s2 = secret();
+    const { data: id2 } = await issue(a.orgId, a.id, s2);
+    expect((await take(id2 as string, a.orgId, a.id, s2, expired)).error).toBeNull();
+    await sql(
+      "update private.lira_cards set armed_until = now() - interval '1 second' where id = $1",
+      [id2],
+    );
+    // Taken, then finished (its arm hash is cleared).
+    const finished = secret();
+    const s3 = secret();
+    const { data: id3 } = await issue(a.orgId, a.id, s3);
+    expect((await take(id3 as string, a.orgId, a.id, s3, finished)).error).toBeNull();
+    expect(
+      (await admin.rpc("lira_card_finish", { p_card_id: id3 as string, p_outcome: "done" })).error,
+    ).toBeNull();
+    const { rows: cleared } = await sql("select arm_sha256 from private.lira_cards where id = $1", [
+      id3,
+    ]);
+    expect(cleared[0]?.arm_sha256).toBeNull();
+
     const db = await pgClient();
-    const singleApprover = async (header: string | null) => {
+    const singleApprover = async (headers: Record<string, string> | string) => {
       await db.query("select set_config('request.headers', $1, true)", [
-        JSON.stringify(header ? { "x-metalira-lira-card": header } : {}),
+        typeof headers === "string" ? headers : JSON.stringify(headers),
       ]);
       const { rows } = await db.query("select private.import_single_approver($1, $2) as ok", [
         a.orgId,
@@ -311,10 +334,15 @@ describe("the lira channel", () => {
       await db.query("select set_config('request.jwt.claims', $1, true)", [
         JSON.stringify({ sub: a.id, role: "authenticated" }),
       ]);
-      expect(await singleApprover(null)).toBe(true);
-      // A made-up card token changes nothing; the owner's armed card does.
-      expect(await singleApprover(secret())).toBe(true);
-      expect(await singleApprover(arm)).toBe(false);
+      expect(await singleApprover({})).toBe(true);
+      const header = (value: string) => ({ "x-metalira-lira-card": value });
+      expect(await singleApprover(header(armed))).toBe(false);
+      expect(await singleApprover(header(expired))).toBe(false);
+      expect(await singleApprover(header(finished))).toBe(false);
+      expect(await singleApprover(header(secret()))).toBe(false);
+      expect(await singleApprover(header("x"))).toBe(false);
+      // Headers that can't be read also say no.
+      expect(await singleApprover("not json")).toBe(false);
     } finally {
       await db.query("rollback");
       await db.end();
