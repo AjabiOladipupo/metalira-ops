@@ -122,14 +122,13 @@ export async function lookupSoloCancel(raw: unknown): Promise<SoloCancelLookup> 
     appliesAfter: row.applies_after,
   };
   if (row.used_at) return { state: "used", ...about };
-  if (Date.parse(row.expires_at) <= Date.now()) return { state: "expired", ...about };
-  // A link belongs to one hold: if the change went back to waiting and was confirmed again, the
-  // owner has a newer link (the database checks this again when it is used).
+  // A link belongs to one hold: if the change went back to waiting (and maybe was confirmed
+  // again), this link is spent; the database checks this again when a link is used.
   const sameHold =
     row.applies_after !== null && Date.parse(row.applies_after) === Date.parse(row.expires_at);
-  if (row.status !== "approved" || !row.solo_change || !sameHold) {
-    return { state: "not_on_hold", ...about };
-  }
+  if (!sameHold) return { state: "not_on_hold", ...about };
+  if (Date.parse(row.expires_at) <= Date.now()) return { state: "expired", ...about };
+  if (row.status !== "approved" || !row.solo_change) return { state: "not_on_hold", ...about };
   return { state: "ready", ...about };
 }
 

@@ -1455,7 +1455,9 @@ declare
   v_vat_id uuid;
   v_vat_bps integer;
   v_bad integer;
-  -- FP.3: the moment the bank account is read at (and posted_at).
+  -- FP.3: when it is posted (the clock, after the bank account lock), and the moment the bank
+  -- account is read at (that, or the end of a backdated issue day).
+  v_posted_at timestamptz;
   v_at timestamptz;
 begin
   perform private.invoice_server_actor(
@@ -1558,16 +1560,19 @@ begin
   -- FP.3 (security review, medium): lock the company's bank account rows that can change state
   -- (on hold or in use) before reading which one is in force, so a cancel or an activation in
   -- flight finishes first; then read at the clock, not the transaction's start, so an account
-  -- whose hold ended while this waited is read as it now stands. posted_at is the same moment,
-  -- so the PDF reads the same account (private.invoice_document_bank_at).
+  -- whose hold ended while this waited is read as it now stands. posted_at is that clock moment,
+  -- so the PDF, which reads at least(posted_at, end of the issue day), reads the same account
+  -- (private.invoice_document_bank_at). Rows on hold are locked before the one in use, the order
+  -- private.apply_due_org_bank_accounts takes them in, so the two never deadlock.
   perform 1
   from public.organisation_bank_accounts a
   where a.organisation_id = p_organisation_id
     and a.status in ('approved', 'active')
-  order by a.id
+  order by a.status = 'active', a.id
   for share;
+  v_posted_at := clock_timestamp();
   v_at := least(
-    clock_timestamp(),
+    v_posted_at,
     ((p_issue_date + 1)::timestamp at time zone coalesce(v_org.timezone, 'Africa/Lagos'))
       - interval '1 microsecond'
   );
@@ -1614,7 +1619,7 @@ begin
       contract_reference = v_contract.reference,
       contract_name = v_contract.name,
       posted_by = p_actor,
-      posted_at = v_at
+      posted_at = v_posted_at
   where i.organisation_id = p_organisation_id and i.id = p_invoice_id;
   perform set_config('metalira.invoice_write', '', true);
 
