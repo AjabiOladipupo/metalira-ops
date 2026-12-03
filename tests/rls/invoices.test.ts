@@ -240,6 +240,7 @@ describe("roles and grants", () => {
       p_invoice_id: (await invoiceOf(seed.marina.contractId))!.id,
       p_issue_date: today,
       p_inputs_sha256: "0".repeat(64),
+      p_terms_days: 30,
     });
     expect(forged.error?.code).toBe("42501");
     for (const table of ["invoices", "invoice_lines", "invoice_line_sources"]) {
@@ -356,6 +357,52 @@ describe("stale drafts, refresh and discard", () => {
     );
     // (41,800,000 + 999,999) × 7.5% = 3,209,999.925 → 3,210,000, once on the invoice.
     expect(inv.rows[0]).toEqual({ sub: "42799999", vat: "3210000", withheld: "3210000" });
+  });
+
+  it("refuses payment terms that aren't the ones it posts with, giving no number (6.10b, money L1)", async () => {
+    const marina = (await invoiceOf(seed.marina.contractId))!;
+    const { rows: terms } = await db.query<{ t: number }>(
+      `select coalesce(c.billing_terms_days, cl.billing_terms_days, o.payment_terms_days) as t
+       from public.invoices i
+       join public.contracts c on c.id = i.contract_id
+       join public.clients cl on cl.id = i.client_id
+       join public.organisations o on o.id = i.organisation_id
+       where i.id = $1`,
+      [marina.id],
+    );
+    const seqBefore = await db.query<{ v: string | null }>(
+      `select (select next_value::text from public.billing_sequences
+        where organisation_id = $1 and kind = 'invoice') as v`,
+      [owner.orgId],
+    );
+    for (const wrong of [terms[0]!.t + 1, null]) {
+      const refused = await admin.rpc("post_invoice", {
+        p_organisation_id: owner.orgId,
+        p_actor: finance.id,
+        p_invoice_id: marina.id,
+        p_issue_date: today,
+        p_inputs_sha256: await shaOf(marina.id),
+        p_terms_days: wrong as number,
+      });
+      expect(refused.error?.code, String(wrong)).toBe("MLIN9");
+      expect(refused.error?.message).toBe(
+        "Something changed since this draft was made: refresh it.",
+      );
+    }
+    expect((await invoiceOf(seed.marina.contractId))?.id).toBe(marina.id);
+    const seqAfter = await db.query<{ v: string | null }>(
+      `select (select next_value::text from public.billing_sequences
+        where organisation_id = $1 and kind = 'invoice') as v`,
+      [owner.orgId],
+    );
+    expect(seqAfter.rows[0]!.v).toBe(seqBefore.rows[0]!.v);
+    // The refused postings left no "posted" audit row.
+    const { rows: audit } = await db.query(
+      `select 1 from public.audit_log
+       where organisation_id = $1 and action = 'invoice.posted' and entity_id = $2`,
+      [owner.orgId, marina.id],
+    );
+    expect(audit).toEqual([]);
   });
 
   it("gives no number to a refused posting, then the next posting takes the next number", async () => {
@@ -538,6 +585,7 @@ describe("review follow-ups", () => {
       p_invoice_id: (await invoiceOf(seed.coastline.contractId, "posted"))!.id,
       p_issue_date: today,
       p_inputs_sha256: "0".repeat(64),
+      p_terms_days: 30,
     });
     expect(own.error?.code).toBe("42501");
     // The database checks the actor's role too: an ops manager can't post.
@@ -547,6 +595,7 @@ describe("review follow-ups", () => {
       p_invoice_id: (await invoiceOf(seed.coastline.contractId, "posted"))!.id,
       p_issue_date: today,
       p_inputs_sha256: "0".repeat(64),
+      p_terms_days: 30,
     });
     expect(opsActor.error?.code).toBe("42501");
   });

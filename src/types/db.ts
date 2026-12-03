@@ -4256,7 +4256,7 @@ isOneToOne: false
 { Args: { "p_expected_outstanding_kobo": string,"p_expected_total_kobo": string,"p_invoice_id": string,"p_lines": Json,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
 "post_invoice":
-{ Args: { "p_actor": string,"p_inputs_sha256": string,"p_invoice_id": string,"p_issue_date": string,"p_organisation_id": string }; Returns: Json
+{ Args: { "p_actor": string,"p_inputs_sha256": string,"p_invoice_id": string,"p_issue_date": string,"p_organisation_id": string,"p_terms_days": number }; Returns: Json
                            },
 "preview_statement_import":
 { Args: { "p_account_id": string,"p_lines": Json,"p_organisation_id": string,"p_sha256": string }; Returns: Json

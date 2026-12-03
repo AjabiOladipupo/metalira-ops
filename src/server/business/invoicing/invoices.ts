@@ -29,8 +29,8 @@ import { loadUnbilledQueue, UnbilledReadError } from "./unbilled";
  *   refresh_invoice_draft, naming the user; the database checks the role again and every figure
  *   it can. A signed-in user can't write invoice figures at all.
  * - Posting: the server re-gathers the inputs as the user for the chosen issue date, prices the
- *   draft again and passes the hash it got to post_invoice (secret key, naming the user, owner or
- *   Finance); a different hash is refused ("Something changed since this draft was made: refresh
+ *   draft again and passes the hash it got and the draft's payment terms to post_invoice (secret
+ *   key, naming the user, owner or Finance); a different hash or different terms are refused ("Something changed since this draft was made: refresh
  *   it"), and the database re-checks the sources, VAT and posting facts under locks.
  * - Discarding is the user's own call (public.discard_invoice_draft), with a reason.
  * Every write has a preview, used by the screen's confirm step and the capability registry.
@@ -889,6 +889,9 @@ export const postInvoiceSpec: MutationSpec<
       p_invoice_id: plan.head.id,
       p_issue_date: plan.issueDate,
       p_inputs_sha256: plan.priced.inputsSha256,
+      // Slice 6.10 follow-up (money review L1): the terms the re-gathered draft shows; the
+      // database refuses (MLIN9) when they aren't the terms it posts with.
+      p_terms_days: plan.priced.draft.termsDays,
     });
     if (error) fromInvoiceDbError(error);
     const number = ((data ?? {}) as { number?: string }).number ?? plan.number;

@@ -90,9 +90,6 @@ Plan in `docs/FREELANCER_PACK.md`. Owner answers (2 Dec 2026):
 - FP.2 review lows accepted as they are (owner, 3 Dec 2026): L2 (invoice lines filter the placeholder by
   name, so a pre-existing real site named exactly "No fixed site" would lose its name there) and L5 (a
   Finance user recording a job can create and link the hidden placeholder; it is audited).
-- Later, not now (owner, 3 Dec 2026): in `tests/rls/bank-changes.test.ts`, make "never the account number"
-  check a longer, rarer account-number fragment; "9031" can turn up by chance in random IDs and timestamps
-  and made CI flaky once.
 
 ## Simulation pilot
 
@@ -102,13 +99,15 @@ supervisors through crew clock-in. Two client sites share the name "Apapa Wareho
 
 ## Where work stands (3 Dec 2026)
 
-Phase 6 (invoicing and collections): every slice is merged, including 6.10 (PR #121). All agents were
+Phase 6 (invoicing and collections): every slice is merged, including 6.10 (PR #121); the 6.10b
+follow-ups PR (#122) is open. All agents were
 paused by the owner on 3 Dec and resumed later that day. Each branch is pushed: check out the branch,
 merge `origin/main`, then carry on from the notes below.
 
 | Slice | Branch | Done | What's left |
 |---|---|---|---|
 | 6.10 Fix-ups and Phase 6 sign-off | `slice/6-10-signoff` | merged | Merged (PR #121). **Owner decision (3 Dec 2026):** the client statement-of-account PDF and the VAT report are NOT in Phase 6; they are carried forward. |
+| 6.10b Follow-ups (the 6.10 review lows, owner-approved) | `slice/6-10b-followups` (PR #122) | PR open | Migration `20261203140000_phase_6_followups.sql`: `record_punch` office check only on the punch's own day inside today ± 1, `public.post_invoice` takes `p_terms_days` (wrapper only; it calls FP.3's `private.post_invoice` by name), cross-site check on the cancelled-receipt GET, MLRT7 and day-total tests, the bank-changes flaky test, and the one-off WHT credit-note query in `docs/PHASE_6.md` for the owner to run in production. Owner: push the database straight after merge (posting fails between deploy and push). |
 | FP.1 + FP.2: 5% WHT, jobs without a site | `slice/fp-1-2-no-site` | merged | Merged (PR #116). |
 | FP.3: solo bank-account change | `slice/fp-3-solo-bank` (PR #120) | ~95% | Built and tested: H1–H3, the mediums, the 24-hour reminder, rule 10 applied, the new-member 7-day hold, and the second-pass money and security review fixes (3 Dec), and the re-review fixes (approver counted from `memberships.approver_since`; a held change's email counts only with 24 hours of the hold left). Left: CI green. **Owner, before production:** turn on "Secure password change" and "Require current password" in the production Supabase Auth dashboard (Authentication settings) and keeps Resend click tracking off for the sending domain. `post_invoice` here keeps FP.3's lock, clock and replaced-account lines; any later redefinition must keep them. |
 | L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | merged | Merged (PR #118). |

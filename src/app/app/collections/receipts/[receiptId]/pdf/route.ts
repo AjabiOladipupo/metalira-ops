@@ -1,3 +1,4 @@
+import { isCrossSiteRequest } from "@/lib/cross-site";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { cancelledReceiptPdfSpec } from "@/server/business/collections/receipts";
 
@@ -7,6 +8,10 @@ import { cancelledReceiptPdfSpec } from "@/server/business/collections/receipts"
  * be cancelled; `open_receipt_document` audits the download as the user before the copy is
  * rendered. The copy is streamed in this response only: never stored, `no-store`, saved as an
  * attachment. Nothing here is logged.
+ *
+ * It is a GET that writes an audit row, so a request from another site is refused before any
+ * work (6.10 follow-up, security review L3): `Sec-Fetch-Site` cross-site or same-site, or an
+ * Origin or Referer that isn't this app. A same-origin click and a typed or bookmarked link work.
  */
 
 function plain(message: string, status: number): Response {
@@ -17,9 +22,12 @@ function plain(message: string, status: number): Response {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ receiptId: string }> },
 ) {
+  if (isCrossSiteRequest(request)) {
+    return plain("Open the receipt from its payment in Metalira to download it.", 403);
+  }
   const { receiptId } = await params;
   let file;
   try {

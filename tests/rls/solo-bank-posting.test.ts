@@ -197,6 +197,8 @@ describe("the account a posted invoice prints", () => {
       p_invoice_id: draft.id,
       p_issue_date: backdated,
       p_inputs_sha256: draft.sha,
+      // Slice 6.10b: the terms the server would send; private.post_invoice refuses first.
+      p_terms_days: 30,
     });
     expect(error?.code).toBe("MLINO");
     const { rows } = await db.query<{ lifecycle: string }>(
