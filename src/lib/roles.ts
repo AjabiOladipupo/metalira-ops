@@ -9,6 +9,8 @@ export const ROLES: readonly Role[] = Constants.public.Enums.membership_role;
 /** Roles that use the manager app at /app. Workers use /m; client approvers have no app yet. */
 export const MANAGER_ROLES = [
   "owner",
+  // Slice CR.1: nothing can make a super admin until CR.2.
+  "super_admin",
   "admin",
   "hr",
   "finance",
@@ -27,6 +29,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   line_manager: "Line manager",
   worker: "Worker",
   client_approver: "Client approver",
+  super_admin: "Super admin",
+  custom: "Custom role",
 };
 
 export function isRole(value: unknown): value is Role {

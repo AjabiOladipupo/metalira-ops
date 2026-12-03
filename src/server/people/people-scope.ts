@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { hasOnlyPacks } from "@/lib/access";
 import { encodeLineManager } from "@/lib/people";
 import {
   appRoleOf,
@@ -29,6 +30,7 @@ type Client = SupabaseClient<Database>;
 /** The roles that open the People list (src/lib/nav.ts). */
 export const PEOPLE_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   "ops_manager",
@@ -126,7 +128,7 @@ export async function loadScopedPeople(
   role: ManagerRole,
   today: string,
 ): Promise<ScopedPerson[]> {
-  if (role === "line_manager") {
+  if (hasOnlyPacks(role, ["line_manager"])) {
     return (await loadTeamPeople(supabase, organisationId)).people;
   }
   const directory = await loadPeopleDirectory(supabase, organisationId, today, {}, role);

@@ -1,3 +1,4 @@
+import { isOwner } from "@/lib/access";
 import { formatDateTime } from "@/lib/dates";
 import { last4, maskAccount } from "@/lib/mask";
 import type { ManagerRole, Role } from "@/lib/roles";
@@ -16,17 +17,20 @@ import type { ManagerRole, Role } from "@/lib/roles";
 /** Who may ask to add or change the account. */
 export const COMPANY_BANK_REQUESTERS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];
 /** Who may approve, reject or stop a request (never their own). */
 export const COMPANY_BANK_APPROVERS = [
   "owner",
+  "super_admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];
 /** Who may see the account number in full, through an audited reveal. */
 export const COMPANY_BANK_REVEALERS = [
   "owner",
+  "super_admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];
 
@@ -116,7 +120,7 @@ export interface CompanyBankState {
  * (under a lock, so two requests at once can't both use it); this mirrors it for the preview.
  */
 export function firstAccountAllowed(role: Role, state: CompanyBankState): boolean {
-  return role === "owner" && !state.setupCompleted && !state.firstAccountUsed;
+  return isOwner(role) && !state.setupCompleted && !state.firstAccountUsed;
 }
 
 export interface CompanyBankRequestDraft {

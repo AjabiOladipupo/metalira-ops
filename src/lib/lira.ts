@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isOwner } from "@/lib/access";
 import { isManagerRole, type Role } from "@/lib/roles";
 
 /**
@@ -108,7 +109,7 @@ export function liraButtonStatus({
   connected: boolean;
 }): LiraStatus | null {
   if (!role || !isManagerRole(role) || !hasCompany) return null;
-  if (!liraEnabled) return role === "owner" ? "off" : null;
+  if (!liraEnabled) return isOwner(role) ? "off" : null;
   return connected ? "ready" : "not_connected";
 }
 

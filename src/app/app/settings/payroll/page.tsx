@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { hasAnyPack } from "@/lib/access";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
@@ -184,7 +185,7 @@ async function PayrollRulesPage({
         <FigureList set={v.ruleSet} />
         <p className="m-0 text-[13px] text-fg-muted">
           The pay cycle (20th to 19th, paid on the 25th) and the hourly-rate divisor are in{" "}
-          {ctx.role === "owner" ? (
+          {hasAnyPack(ctx.role, ["owner", "super_admin", "admin"]) ? (
             <Link href="/app/settings/company" className="text-signal">
               company settings
             </Link>

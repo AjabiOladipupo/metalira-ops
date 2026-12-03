@@ -90,7 +90,7 @@ afterEach(() => {
 
 describe("roles", () => {
   it("lets owner, hr and finance approve, never admin, operations or line managers", () => {
-    expect([...BANK_CHANGE_APPROVERS].sort()).toEqual(["finance", "hr", "owner"]);
+    expect([...BANK_CHANGE_APPROVERS].sort()).toEqual(["finance", "hr", "owner", "super_admin"]);
     for (const role of ["admin", "ops_manager", "line_manager"] as const) {
       expect(isBankChangeApprover(role)).toBe(false);
     }

@@ -57,6 +57,7 @@ export const INVOICE_SENDERS = INVOICE_POSTERS;
 /** Who downloads invoice PDFs ("Roles and access": no PDF for admin). */
 export const INVOICE_PDF_READERS = [
   "owner",
+  "super_admin",
   "finance",
   "ops_manager",
 ] as const satisfies readonly ManagerRole[];

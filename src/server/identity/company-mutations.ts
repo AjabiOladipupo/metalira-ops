@@ -27,7 +27,11 @@ import { MutationError, type MutationContext, type MutationSpec } from "./mutate
  * logo with one of the same type leaves logo_path unchanged.
  */
 
-export const COMPANY_ROLES = ["owner", "admin"] as const satisfies readonly ManagerRole[];
+export const COMPANY_ROLES = [
+  "owner",
+  "super_admin",
+  "admin",
+] as const satisfies readonly ManagerRole[];
 
 type OrganisationPatch = Database["public"]["Tables"]["organisations"]["Update"];
 

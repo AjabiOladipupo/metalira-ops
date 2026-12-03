@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { z } from "zod";
 
+import { accessFromRole, hasAnyPack, type Access } from "@/lib/access";
 import type { SendableAuditChannel } from "@/lib/audit-channel";
 import { moduleName, type ModuleId } from "@/lib/modules";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -51,12 +52,17 @@ export interface MutationContext {
    * clock-in (slice 3.6) passes `worker` for a worker-supervisor.
    */
   role: Role;
+  /**
+   * What the caller may do (slice CR.1): their packs. `mutate()` sets it from the session; a
+   * context without it (tests, the worker app) gets the access its `role` gives.
+   */
+  access?: Access;
 }
 
 export interface MutationSpec<S extends z.ZodType, R> {
   /** Validates the raw input (usually form fields). */
   schema: S;
-  /** Roles in the active organisation that may make this change. */
+  /** Roles in the active organisation that may make this change: any pack of the caller's. */
   roles: readonly Role[];
   /**
    * Audit channel for the rows this change writes (src/lib/audit-channel.ts). Leave out for
@@ -84,7 +90,7 @@ export async function runMutation<S extends z.ZodType, R>(
   spec: MutationSpec<S, R>,
   input: unknown,
 ): Promise<R> {
-  if (!spec.roles.includes(ctx.role)) {
+  if (!hasAnyPack(ctx.access ?? accessFromRole(ctx.role), spec.roles)) {
     throw new MutationError("forbidden", "Your role can't make this change.");
   }
 
@@ -164,6 +170,7 @@ export async function mutate<S extends z.ZodType, R>(
       userId: session.user.id,
       organisationId: session.active.organisationId,
       role: session.active.role,
+      access: accessFromRole(session.active.role),
     },
     spec,
     input,

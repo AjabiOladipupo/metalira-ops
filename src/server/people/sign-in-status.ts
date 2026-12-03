@@ -18,13 +18,19 @@ import type { Database } from "@/types/db";
 /** Roles that may try an unlock. The database narrows line managers to their own reportees. */
 export const SIGN_IN_UNLOCKERS = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   "line_manager",
 ] as const satisfies readonly ManagerRole[];
 
 /** Roles that may send a new invite (and so lift a hold): the invite page's roles. */
-export const NEW_PIN_ROLES = ["owner", "admin", "hr"] as const satisfies readonly ManagerRole[];
+export const NEW_PIN_ROLES = [
+  "owner",
+  "super_admin",
+  "admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
 
 type Client = SupabaseClient<Database>;
 

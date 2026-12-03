@@ -33,11 +33,17 @@ import {
  * in src/server/capabilities/registry.ts. Module: people.
  */
 
-export const LEAVE_SETUP_ROLES = ["owner", "admin", "hr"] as const satisfies readonly ManagerRole[];
+export const LEAVE_SETUP_ROLES = [
+  "owner",
+  "super_admin",
+  "admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
 
 /** Every manager reads the holiday list; every member reads leave types (RLS). */
 export const CALENDAR_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   "finance",

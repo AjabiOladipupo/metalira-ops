@@ -1,5 +1,6 @@
 import type { z } from "zod";
 
+import type { Access } from "@/lib/access";
 import type { BusinessType, Modules } from "@/lib/modules";
 import { isManagerRole, type ManagerRole } from "@/lib/roles";
 import type { MutationContext, MutationSpec } from "@/server/identity/mutate";
@@ -67,6 +68,8 @@ export interface ActionRef {
 export interface ReadViewer {
   userId: string;
   role: ManagerRole;
+  /** Their packs (slice CR.1); without it, the access `role` gives. */
+  access?: Access;
   modules: Modules;
   businessType: BusinessType;
 }

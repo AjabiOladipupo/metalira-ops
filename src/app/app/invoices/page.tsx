@@ -64,7 +64,7 @@ async function InvoicesPage({
     : "all";
   const rows = await listInvoices(supabase, organisationId, { filter, today });
   // Credit notes (slice 6.7): owner, admin and Finance read them.
-  const creditNotes = ["owner", "admin", "finance"].includes(role)
+  const creditNotes = ["owner", "super_admin", "admin", "finance"].includes(role)
     ? await listCreditNotes(supabase, organisationId, { limit: 20 })
     : [];
   const drafted = Number(one(query.drafted));

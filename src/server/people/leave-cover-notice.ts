@@ -3,6 +3,7 @@ import "server-only";
 import { createElement } from "react";
 import { z } from "zod";
 
+import { hasAnyPack } from "@/lib/access";
 import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatOpenedAtSites, formatOpenedShifts, type OpenedShift } from "@/lib/leave/roster";
@@ -109,12 +110,16 @@ async function recipients(
     .from("memberships")
     .select("user_id, role, worker_id")
     .eq("organisation_id", organisationId)
-    .in("role", ["owner", "admin", "ops_manager"]);
+    .in("role", ["owner", "super_admin", "admin", "ops_manager"]);
   if (error) throw new Error(`Could not read managers (${error.code})`);
   const members = (data ?? []).filter((m) => m.worker_id !== workerId);
-  let users = members.filter((m) => m.role === "ops_manager").map((m) => m.user_id);
+  let users = members
+    .filter((m) => hasAnyPack(m.role, ["ops_manager"]) && !hasAnyPack(m.role, ["admin"]))
+    .map((m) => m.user_id);
   if (users.length === 0) {
-    users = members.filter((m) => m.role === "admin" || m.role === "owner").map((m) => m.user_id);
+    users = members
+      .filter((m) => hasAnyPack(m.role, ["owner", "super_admin", "admin"]))
+      .map((m) => m.user_id);
   }
   return [...new Set(users)].slice(0, MAX_RECIPIENTS);
 }

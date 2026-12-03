@@ -62,10 +62,18 @@ afterEach(() => {
 
 describe("roles", () => {
   it("lets owner, admin and finance ask; only owner and finance approve and reveal", () => {
-    expect([...COMPANY_BANK_REQUESTERS].sort()).toEqual(["admin", "finance", "owner"]);
-    expect([...COMPANY_BANK_APPROVERS].sort()).toEqual(["finance", "owner"]);
+    // Slice CR.1: a super admin is listed wherever an owner is.
+    expect([...COMPANY_BANK_REQUESTERS].sort()).toEqual([
+      "admin",
+      "finance",
+      "owner",
+      "super_admin",
+    ]);
+    expect([...COMPANY_BANK_APPROVERS].sort()).toEqual(["finance", "owner", "super_admin"]);
     for (const role of MANAGER_ROLES) {
-      expect(canRevealCompanyBank(role)).toBe(role === "owner" || role === "finance");
+      expect(canRevealCompanyBank(role)).toBe(
+        role === "owner" || role === "super_admin" || role === "finance",
+      );
     }
   });
 });

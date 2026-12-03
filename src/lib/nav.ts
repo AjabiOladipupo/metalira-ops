@@ -1,3 +1,4 @@
+import { hasAnyPack, type Access } from "@/lib/access";
 import { ALL_MODULES_ON, type ModuleId, type Modules } from "@/lib/modules";
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
 
@@ -72,7 +73,7 @@ export const NAV: NavGroup[] = [
         label: "Roster",
         module: "shifts",
         href: "/app/roster",
-        roles: ["owner", "admin", "ops_manager"],
+        roles: ["owner", "super_admin", "admin", "ops_manager"],
         icon: "roster",
         description: "Who works where, and when.",
         empty: "No shifts yet. Publish a roster to start tracking attendance.",
@@ -82,7 +83,7 @@ export const NAV: NavGroup[] = [
         module: "shifts",
         href: "/app/attendance",
         // Slice 3.7: the Phase 3 access table's punch readers (hr included).
-        roles: ["owner", "admin", "hr", "ops_manager", "line_manager"],
+        roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
         icon: "attendance",
         description: "Clock-ins as they happen, by site.",
         empty: "No one is on shift right now.",
@@ -103,7 +104,7 @@ export const NAV: NavGroup[] = [
         // Slice 4.0b (owner, 21 Nov 2026): line managers get the list, showing only their
         // reportees (public.my_reportees). Adding, importing, editing and invites stay closed
         // to them in EXTRA_PAGES, and every write action checks its own roles.
-        roles: ["owner", "admin", "hr", "ops_manager", "line_manager"],
+        roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
         icon: "people",
         description: "Every worker, their pay rate and where they are mapped.",
         empty: "No people yet. Import a staff list to add your team.",
@@ -123,7 +124,7 @@ export const NAV: NavGroup[] = [
         label: "Leave",
         module: "people",
         href: "/app/leave",
-        roles: ["owner", "admin", "hr", "ops_manager", "line_manager"],
+        roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
         icon: "leave",
         description: "Requests, balances and who is away.",
         empty: "No leave requests waiting.",
@@ -138,7 +139,7 @@ export const NAV: NavGroup[] = [
         module: "payroll",
         href: "/app/payroll",
         // Slice 5.2: owner, hr and finance (admins see no payroll, PHASE_5 decision 8).
-        roles: ["owner", "hr", "finance"],
+        roles: ["owner", "super_admin", "hr", "finance"],
         icon: "payroll",
         description: "Pay cycle 20th to 19th, paid on the 25th.",
         empty: "No payroll runs yet. Approve timesheets to prepare the first run.",
@@ -151,7 +152,7 @@ export const NAV: NavGroup[] = [
       {
         label: "Clients",
         href: "/app/clients",
-        roles: ["owner", "admin", "finance", "ops_manager"],
+        roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
         icon: "clients",
         description: "The companies you work for, their billing details and contacts.",
         empty: "No clients yet. Add the first company you work for.",
@@ -159,7 +160,7 @@ export const NAV: NavGroup[] = [
       {
         label: "Projects",
         href: "/app/projects",
-        roles: ["owner", "admin", "ops_manager"],
+        roles: ["owner", "super_admin", "admin", "ops_manager"],
         icon: "projects",
         description: "Phases, deadlines and milestones by client.",
         empty: "No projects yet.",
@@ -167,7 +168,7 @@ export const NAV: NavGroup[] = [
       {
         label: "Unbilled work",
         href: "/app/unbilled",
-        roles: ["owner", "admin", "finance", "ops_manager"],
+        roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
         icon: "unbilled",
         description: "Approved work that is not on an invoice yet.",
         empty: "No unbilled work.",
@@ -175,7 +176,7 @@ export const NAV: NavGroup[] = [
       {
         label: "Invoices",
         href: "/app/invoices",
-        roles: ["owner", "admin", "finance", "ops_manager"],
+        roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
         icon: "invoices",
         description: "Draft invoices from unbilled work, check them and post them.",
         empty: "No invoices yet.",
@@ -183,7 +184,7 @@ export const NAV: NavGroup[] = [
       {
         label: "Collections",
         href: "/app/collections",
-        roles: ["owner", "admin", "finance"],
+        roles: ["owner", "super_admin", "admin", "finance"],
         icon: "collections",
         description: "Invoices, payments received and what is overdue.",
         empty: "No invoices yet.",
@@ -196,7 +197,7 @@ export const NAV: NavGroup[] = [
       {
         label: "Revenue",
         href: "/app/revenue",
-        roles: ["owner", "admin", "finance"],
+        roles: ["owner", "super_admin", "admin", "finance"],
         icon: "revenue",
         description: "Labour, contribution and true margin by site and client.",
         empty: "No revenue yet. Margins appear once invoices are posted.",
@@ -209,7 +210,7 @@ export const NAV: NavGroup[] = [
       {
         label: "Settings",
         href: "/app/settings",
-        roles: ["owner", "admin", "hr", "finance"],
+        roles: ["owner", "super_admin", "admin", "hr", "finance"],
         icon: "settings",
         description: "Company details, pay cycle, team and connections.",
         empty: "Connections arrive in a later phase.",
@@ -239,13 +240,13 @@ function moduleOn(item: NavItem, modules: Modules): boolean {
 }
 
 /**
- * The sidebar for `role` in a company with `modules` on: items the role may open whose module
- * is on, with empty groups dropped.
+ * The sidebar for `who` (an access, or a bare role) in a company with `modules` on: items any
+ * of their packs may open whose module is on, with empty groups dropped.
  */
-export function navForRole(role: Role, modules: Modules = ALL_MODULES_ON): NavGroup[] {
+export function navForRole(who: Access | Role, modules: Modules = ALL_MODULES_ON): NavGroup[] {
   return NAV.map((group) => ({
     label: group.label,
-    items: group.items.filter((item) => item.roles.includes(role) && moduleOn(item, modules)),
+    items: group.items.filter((item) => hasAnyPack(who, item.roles) && moduleOn(item, modules)),
   })).filter((group) => group.items.length > 0);
 }
 
@@ -280,102 +281,145 @@ export const EXTRA_PAGES: readonly {
   /** The module the page belongs to when it isn't its nav item's (Settings > Payroll rules). */
   module?: ModuleId;
 }[] = [
-  { href: "/app/setup", roles: ["owner", "admin"] },
-  { href: "/app/settings/company", roles: ["owner", "admin"] },
+  { href: "/app/setup", roles: ["owner", "super_admin", "admin"] },
+  { href: "/app/settings/company", roles: ["owner", "super_admin", "admin"] },
   // Slice 6.11: the company's own offices (Head office and branches), edited by the roles that
   // edit sites. Listed on Settings > Company.
-  { href: "/app/settings/offices", roles: ["owner", "admin", "ops_manager"] },
-  { href: "/app/settings/offices/new", roles: ["owner", "admin", "ops_manager"] },
-  { href: "/app/settings/offices/[id]", roles: ["owner", "admin", "ops_manager"] },
+  { href: "/app/settings/offices", roles: ["owner", "super_admin", "admin", "ops_manager"] },
+  { href: "/app/settings/offices/new", roles: ["owner", "super_admin", "admin", "ops_manager"] },
+  { href: "/app/settings/offices/[id]", roles: ["owner", "super_admin", "admin", "ops_manager"] },
   {
     href: "/app/settings/offices/[id]/checkpoints/print",
-    roles: ["owner", "admin", "ops_manager"],
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
   },
   // Slice 2.3: the company's collection bank account. Finance approves changes to it.
-  { href: "/app/settings/bank-account", roles: ["owner", "admin", "finance"] },
+  { href: "/app/settings/bank-account", roles: ["owner", "super_admin", "admin", "finance"] },
   // Slice 6.0: VAT rates, numbering, reminders and the accountant line. Owner, admin and finance
   // read; owner and finance change (the owner alone records the accountant's confirmation).
-  { href: "/app/settings/billing", roles: ["owner", "admin", "finance"] },
-  { href: "/app/settings/departments", roles: ["owner", "admin", "hr"] },
+  { href: "/app/settings/billing", roles: ["owner", "super_admin", "admin", "finance"] },
+  { href: "/app/settings/departments", roles: ["owner", "super_admin", "admin", "hr"] },
   // Slice 4.1: leave types, presets, holidays and the working week.
-  { href: "/app/settings/leave", roles: ["owner", "admin", "hr"] },
-  { href: "/app/settings/holidays", roles: ["owner", "admin", "hr"] },
+  { href: "/app/settings/leave", roles: ["owner", "super_admin", "admin", "hr"] },
+  { href: "/app/settings/holidays", roles: ["owner", "super_admin", "admin", "hr"] },
   // Slice 5.0: payroll rules. Owner, hr and finance read; owner and hr add a version (admins see
   // no payroll, PHASE_5 decision 8). Part of Payroll: hidden when the company has it off.
-  { href: "/app/settings/payroll", roles: ["owner", "hr", "finance"], module: "payroll" },
-  { href: "/app/settings/payroll/new", roles: ["owner", "hr"], module: "payroll" },
+  {
+    href: "/app/settings/payroll",
+    roles: ["owner", "super_admin", "hr", "finance"],
+    module: "payroll",
+  },
+  { href: "/app/settings/payroll/new", roles: ["owner", "super_admin", "hr"], module: "payroll" },
   // Slice 5.6: statutory remittances (owner, hr and finance record payments and download
   // schedules). Listed before the run's page so the static path wins the tie.
-  { href: "/app/payroll/remittances", roles: ["owner", "hr", "finance"], module: "payroll" },
+  {
+    href: "/app/payroll/remittances",
+    roles: ["owner", "super_admin", "hr", "finance"],
+    module: "payroll",
+  },
   // Slice 5.2: a payroll run's page (owner, hr, finance; hr and owner prepare, finance decides).
-  { href: "/app/payroll/[id]", roles: ["owner", "hr", "finance"], module: "payroll" },
+  {
+    href: "/app/payroll/[id]",
+    roles: ["owner", "super_admin", "hr", "finance"],
+    module: "payroll",
+  },
   // Slice 5.5: a run's payslips with their PDFs (owner, hr, finance).
-  { href: "/app/payroll/[id]/payslips", roles: ["owner", "hr", "finance"], module: "payroll" },
+  {
+    href: "/app/payroll/[id]/payslips",
+    roles: ["owner", "super_admin", "hr", "finance"],
+    module: "payroll",
+  },
   // Slice 4.4: leave balances (and HR's adjustments). Ops managers read requests' dates and type
   // only, never balances. A request's own page follows Leave.
-  { href: "/app/leave/balances", roles: ["owner", "admin", "hr", "line_manager"] },
+  { href: "/app/leave/balances", roles: ["owner", "super_admin", "admin", "hr", "line_manager"] },
   // Slice 1.12: inviting, re-roling and removing managers.
-  { href: "/app/settings/team", roles: ["owner", "admin"] },
-  { href: "/app/people/new", roles: ["owner", "admin", "hr"] },
+  { href: "/app/settings/team", roles: ["owner", "super_admin", "admin"] },
+  { href: "/app/people/new", roles: ["owner", "super_admin", "admin", "hr"] },
   // Slice 2.1: adding and editing clients. Contacts are changed on the client page, which
   // finance opens too.
-  { href: "/app/clients/new", roles: ["owner", "admin", "ops_manager"] },
-  { href: "/app/clients/[id]/edit", roles: ["owner", "admin", "ops_manager"] },
+  { href: "/app/clients/new", roles: ["owner", "super_admin", "admin", "ops_manager"] },
+  { href: "/app/clients/[id]/edit", roles: ["owner", "super_admin", "admin", "ops_manager"] },
   // Slice 2.2: adding a site, and the checkpoint QR sheet (only these roles read the codes).
   // The site page itself follows Clients, so finance reads it.
-  { href: "/app/clients/[id]/sites/new", roles: ["owner", "admin", "ops_manager"] },
+  { href: "/app/clients/[id]/sites/new", roles: ["owner", "super_admin", "admin", "ops_manager"] },
   {
     href: "/app/clients/[id]/sites/[id]/checkpoints/print",
-    roles: ["owner", "admin", "ops_manager"],
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
   },
   // Slice 2.4: adding and editing contracts and their rate cards. The contract page itself is
   // read by every Clients reader (finance sets WHT rates there).
-  { href: "/app/clients/[id]/contracts/new", roles: ["owner", "admin", "ops_manager"] },
-  { href: "/app/clients/[id]/contracts/[id]/edit", roles: ["owner", "admin", "ops_manager"] },
-  { href: "/app/clients/[id]/contracts/[id]/rates", roles: ["owner", "admin", "ops_manager"] },
+  {
+    href: "/app/clients/[id]/contracts/new",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+  },
+  {
+    href: "/app/clients/[id]/contracts/[id]/edit",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+  },
+  {
+    href: "/app/clients/[id]/contracts/[id]/rates",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+  },
   // Slice 2.5: adding and changing a draft contract's headcount rows.
-  { href: "/app/clients/[id]/contracts/[id]/headcount", roles: ["owner", "admin", "ops_manager"] },
+  {
+    href: "/app/clients/[id]/contracts/[id]/headcount",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+  },
   // Slice 2.7: activating and ending a contract.
-  { href: "/app/clients/[id]/contracts/[id]/activate", roles: ["owner", "admin", "ops_manager"] },
-  { href: "/app/clients/[id]/contracts/[id]/end", roles: ["owner", "admin", "ops_manager"] },
+  {
+    href: "/app/clients/[id]/contracts/[id]/activate",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+  },
+  {
+    href: "/app/clients/[id]/contracts/[id]/end",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+  },
   // Slice 2.8: changes to a live contract. A post's history page follows Clients (finance reads).
-  { href: "/app/clients/[id]/contracts/[id]/posts/new", roles: ["owner", "admin", "ops_manager"] },
+  {
+    href: "/app/clients/[id]/contracts/[id]/posts/new",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+  },
   {
     href: "/app/clients/[id]/contracts/[id]/posts/[id]/change",
-    roles: ["owner", "admin", "ops_manager"],
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
   },
   {
     href: "/app/clients/[id]/contracts/[id]/posts/[id]/close",
-    roles: ["owner", "admin", "ops_manager"],
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
   },
   // Slice 6.1: recording a completed job on a per_job contract (owner, finance, ops_manager).
   {
     href: "/app/clients/[id]/contracts/[id]/jobs/new",
-    roles: ["owner", "finance", "ops_manager"],
+    roles: ["owner", "super_admin", "finance", "ops_manager"],
   },
-  { href: "/app/people/[id]/edit", roles: ["owner", "admin", "hr"] },
+  { href: "/app/people/[id]/edit", roles: ["owner", "super_admin", "admin", "hr"] },
   // Slice 1.8: importing employees writes workers, pay and bank details. Owner and HR only since
   // pay is theirs (owner decision, 23 Nov 2026).
-  { href: "/app/people/import", roles: ["owner", "hr"] },
+  { href: "/app/people/import", roles: ["owner", "super_admin", "hr"] },
   // Worker invites and PIN resets (slice 1.9): the roles that may create invites.
-  { href: "/app/people/invites", roles: ["owner", "admin", "hr"] },
+  { href: "/app/people/invites", roles: ["owner", "super_admin", "admin", "hr"] },
   // Self-onboarding invites and their review (slice U.4): the owner or HR.
-  { href: "/app/people/onboarding", roles: ["owner", "hr"] },
+  { href: "/app/people/onboarding", roles: ["owner", "super_admin", "hr"] },
   // Bank-detail approvals (slice 1.7): finance approves too, without the People list.
-  { href: "/app/people/approvals", roles: ["owner", "admin", "hr", "finance"] },
+  { href: "/app/people/approvals", roles: ["owner", "super_admin", "admin", "hr", "finance"] },
   // "Export CSV" from the People list (slice U.1, a route handler): every role that reads the
   // list, in its own scope (a line manager exports only their reportees; the route checks again).
-  { href: "/app/people/export", roles: ["owner", "admin", "hr", "ops_manager", "line_manager"] },
+  {
+    href: "/app/people/export",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
+  },
   // "Export selected to CSV" on the other lists (slice U.2, one route handler for clients, sites,
   // attendance, timesheets, leave and the payroll lists): every role that reads one of them. The
   // route checks each list's own readers and builds the file in the caller's scope.
   {
     href: "/app/export",
-    roles: ["owner", "admin", "hr", "finance", "ops_manager", "line_manager"],
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
   },
   // A worker's page (slice 1.11): line managers open their own reportees to unlock phone
   // sign-in; RLS shows them no one else. Last, so the named People pages above win the tie.
-  { href: "/app/people/[id]", roles: ["owner", "admin", "hr", "ops_manager", "line_manager"] },
+  {
+    href: "/app/people/[id]",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
+  },
 ];
 
 function segments(path: string): string[] {
@@ -398,13 +442,13 @@ function extraPage(pathname: string) {
   )[0];
 }
 
-/** True when `role` may open `pathname` by role alone (see canAccessHref). */
-function roleMayOpen(role: Role, pathname: string): boolean {
+/** True when `who` may open `pathname` by their packs alone (see canAccessHref). */
+function roleMayOpen(who: Access | Role, pathname: string): boolean {
   const extra = extraPage(pathname);
-  if (extra) return extra.roles.includes(role);
+  if (extra) return hasAnyPack(who, extra.roles);
   const href = activeNavHref(pathname);
   if (!href || (href === "/app" && pathname !== "/app")) return false;
-  return findNavItem(href).roles.includes(role);
+  return hasAnyPack(who, findNavItem(href).roles);
 }
 
 /**
@@ -428,7 +472,7 @@ export type PageAccess = "allow" | "forbidden" | "switched_off";
  * the role may open whose module is off is "switched_off".
  */
 export function pageAccess(
-  role: Role,
+  role: Access | Role,
   pathname: string,
   modules: Modules = ALL_MODULES_ON,
 ): PageAccess {
@@ -445,7 +489,7 @@ export function pageAccess(
  * before anyone can reach it.
  */
 export function canAccessHref(
-  role: Role,
+  role: Access | Role,
   pathname: string,
   modules: Modules = ALL_MODULES_ON,
 ): boolean {

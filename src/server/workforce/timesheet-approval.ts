@@ -31,6 +31,7 @@ type Client = SupabaseClient<Database>;
 /** Who decides a day (owner decision 6); a line manager only for their reportees. */
 export const TIMESHEET_DECIDERS: readonly ManagerRole[] = [
   "owner",
+  "super_admin",
   "admin",
   // Slice U.5: hr and finance decide their reportees' days when named as line manager.
   "hr",
@@ -40,7 +41,12 @@ export const TIMESHEET_DECIDERS: readonly ManagerRole[] = [
 ];
 
 /** Who reopens a decided day. */
-export const TIMESHEET_REOPENERS: readonly ManagerRole[] = ["owner", "admin", "ops_manager"];
+export const TIMESHEET_REOPENERS: readonly ManagerRole[] = [
+  "owner",
+  "super_admin",
+  "admin",
+  "ops_manager",
+];
 
 /** At most this many days in one "Approve N clean". */
 export const CLEAN_BATCH_MAX = 500;

@@ -279,7 +279,7 @@ interface WorkerListRow {
 }
 
 /** Who reads invites (owner, admin, hr: worker_invites and worker_credentials RLS). */
-const INVITE_READERS: readonly ManagerRole[] = ["owner", "admin", "hr"];
+const INVITE_READERS: readonly ManagerRole[] = ["owner", "super_admin", "admin", "hr"];
 
 /**
  * App access by worker id: the role of the login linked to each worker record (memberships are

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 
+import { isOwner } from "@/lib/access";
 import { NameCheckDetails } from "@/components/name-check";
 import { PageHeader } from "@/components/page-header";
 import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
@@ -281,7 +282,7 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
   const open = detail.open;
   // FP.3: the owner's own pending request may be confirmed alone when they are the only approver.
   const solo =
-    open?.status === "pending" && open.requestedBy === viewer.userId && role === "owner"
+    open?.status === "pending" && open.requestedBy === viewer.userId && isOwner(role)
       ? await (async () => {
           const status = await loadSoloStatus(supabase, organisationId);
           const unpaidCount =

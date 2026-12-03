@@ -40,7 +40,12 @@ import { loadRetiredStaffIds } from "./staff-id-corrections";
  * Who may add and edit workers (owner, admin, hr; docs/PHASE_1.md 1.3). Pay is narrower: owner
  * and hr only (`PAY_EDITORS`, owner decision 23 Nov 2026), so an admin adds a worker without pay.
  */
-export const PEOPLE_EDITORS = ["owner", "admin", "hr"] as const satisfies readonly ManagerRole[];
+export const PEOPLE_EDITORS = [
+  "owner",
+  "super_admin",
+  "admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
 
 const RENT_MESSAGE = "Only the owner or HR can change the declared rent.";
 

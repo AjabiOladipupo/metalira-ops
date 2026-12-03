@@ -55,12 +55,14 @@ export const BANK_CHANGE_REQUESTERS = PEOPLE_EDITORS;
 /** Who may approve, reject or stop a request (never their own, never for themselves). */
 export const BANK_CHANGE_APPROVERS = [
   "owner",
+  "super_admin",
   "hr",
   "finance",
 ] as const satisfies readonly ManagerRole[];
 /** Who may open the approvals list. Admins see it without deciding. */
 export const BANK_CHANGE_VIEWERS = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   "finance",

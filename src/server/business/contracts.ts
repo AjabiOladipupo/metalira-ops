@@ -32,6 +32,7 @@ import {
 /** Add and change contracts, their sites and rate cards. */
 export const CONTRACT_EDITORS = [
   "owner",
+  "super_admin",
   "admin",
   "ops_manager",
 ] as const satisfies readonly ManagerRole[];
@@ -39,6 +40,7 @@ export const CONTRACT_EDITORS = [
 /** Read contracts and rate cards. */
 export const CONTRACT_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
   "ops_manager",

@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
+import { hasAnyPack } from "@/lib/access";
 import { resumeSetupSlug, setupStepHref } from "@/lib/company";
 import { isBusinessType, type BusinessType, type Modules } from "@/lib/modules";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -137,7 +138,7 @@ export const getActiveCompanyLogoUrl = cache(async (): Promise<string | null> =>
 export async function pendingSetupHref(): Promise<string | null> {
   const session = await getPageSession();
   const role = session?.active?.role;
-  if (role !== "owner" && role !== "admin") return null;
+  if (!role || !hasAnyPack(role, ["owner", "super_admin", "admin"])) return null;
   const company = await getActiveCompany();
   if (!company || company.setupCompletedAt !== null) return null;
   return setupStepHref(resumeSetupSlug(company.setupStep, false, company.businessType));

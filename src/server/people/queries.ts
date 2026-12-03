@@ -33,6 +33,7 @@ type Client = SupabaseClient<Database>;
 /** Who may raise, follow up and close queries (the database narrows line managers to reportees). */
 export const QUERY_RAISERS = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   // Slice U.5: finance and ops_manager raise and act on queries for their reportees only.
@@ -47,6 +48,7 @@ export const QUERY_RAISERS = [
  */
 export const HR_FILE_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   "line_manager",

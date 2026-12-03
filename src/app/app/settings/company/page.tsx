@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { isOwner } from "@/lib/access";
 import { PageHeader } from "@/components/page-header";
 import { planName } from "@/lib/company";
 import { lagosToday } from "@/lib/dates";
@@ -164,7 +165,7 @@ async function CompanySettings() {
       >
         <LiraForm
           enabled={company.liraEnabled}
-          canSwitch={session.active.role === "owner"}
+          canSwitch={isOwner(session.active.role)}
           connected={liraConnected()}
           usage={liraUsage}
         />

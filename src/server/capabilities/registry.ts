@@ -564,10 +564,7 @@ import {
 import { loadImportReview, previewApplyImportFix, previewCommitImport } from "./import-previews";
 import { previewSaveMapping } from "./mapping-previews";
 import { previewApproveClean, previewCorrection } from "./timesheet-previews";
-import {
-  reminderTextPreview,
-  reminderTextSpec,
-} from "@/server/business/collections/reminder-text";
+import { reminderTextPreview, reminderTextSpec } from "@/server/business/collections/reminder-text";
 import { nudgeNoShowPreview, nudgeNoShowSpec } from "@/server/workforce/no-show-nudge";
 import { fromSpec, type ActionRef, type Capability } from "./types";
 
@@ -670,7 +667,7 @@ const RECORD_JOB =
 
 /** The unbilled read: up to a day (the latest month end when left out) and some clients. */
 /** billing.cash_pipeline (L2.3): every role that reads at least one of its stages. */
-const CASH_PIPELINE_READERS = ["owner", "admin", "finance", "ops_manager"] as const;
+const CASH_PIPELINE_READERS = ["owner", "super_admin", "admin", "finance", "ops_manager"] as const;
 
 /** payments.summary (L2.3, decision 40): "what came in" for a month, this month by default. */
 const paymentsSummaryInput = z.object({
@@ -683,7 +680,15 @@ const unbilledInput = z.object({
 });
 
 /** Posts, roster requirements and required shifts are read by every manager role (slice 2.7). */
-const POST_READERS = ["owner", "admin", "hr", "finance", "ops_manager", "line_manager"] as const;
+const POST_READERS = [
+  "owner",
+  "super_admin",
+  "admin",
+  "hr",
+  "finance",
+  "ops_manager",
+  "line_manager",
+] as const;
 
 export const CAPABILITIES: readonly Capability[] = [
   // -------------------------------------------------------------------------
@@ -1006,7 +1011,7 @@ export const CAPABILITIES: readonly Capability[] = [
     description: "Reads the late grace period and the no-show time, in minutes.",
     kind: "read",
     audience: "manager",
-    roles: ["owner", "admin", "hr", "finance", "ops_manager", "line_manager"],
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
     input: null,
     changes: "none",
     action: null,
@@ -1287,7 +1292,7 @@ export const CAPABILITIES: readonly Capability[] = [
     description: "Shows one personal data field of an employee in full, and audits it.",
     kind: "read",
     audience: "manager",
-    roles: ["owner", "hr", "finance"],
+    roles: ["owner", "super_admin", "hr", "finance"],
     input: null,
     changes: "none",
     action: at("people/actions", "revealWorkerPii"),
@@ -1565,7 +1570,7 @@ export const CAPABILITIES: readonly Capability[] = [
     description: "Shows the new account number of a bank-detail change in full, and audits it.",
     kind: "read",
     audience: "manager",
-    roles: ["owner", "hr", "finance"],
+    roles: ["owner", "super_admin", "hr", "finance"],
     input: null,
     changes: "none",
     action: at("people/bank-change-actions", "revealBankChangeAccount"),
@@ -1842,7 +1847,7 @@ export const CAPABILITIES: readonly Capability[] = [
       "Counts and totals of money in: outstanding, overdue, payments confirmed, what came in a month, credits waiting.",
     kind: "read",
     audience: "manager",
-    roles: ["owner", "admin", "finance"],
+    roles: ["owner", "super_admin", "admin", "finance"],
     input: paymentsSummaryInput,
     changes: "none",
     action: null,

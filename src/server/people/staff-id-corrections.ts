@@ -23,6 +23,7 @@ import { normaliseStaffId } from "./import/staff-id";
 
 export const STAFF_ID_CORRECTORS = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
 ] as const satisfies readonly ManagerRole[];

@@ -543,8 +543,8 @@ function fakeStore(overrides: Partial<CardStore> = {}) {
 
 describe("who may have the card (owner's answer 4)", () => {
   it("is owner, hr and ops_manager only", () => {
-    expect(findCapability(CAP)!.roles).toEqual(["owner", "hr", "ops_manager"]);
-    expect(FILL_APPROVERS).toEqual(["owner", "hr", "ops_manager"]);
+    expect(findCapability(CAP)!.roles).toEqual(["owner", "super_admin", "hr", "ops_manager"]);
+    expect(FILL_APPROVERS).toEqual(["owner", "super_admin", "hr", "ops_manager"]);
     expect(findCapability(CAP)!.agent).toBe(true);
   });
 

@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { formatDate } from "@/lib/dates";
 import { LIRA_CARD_TOKEN, LIRA_COPY, type LiraCard, type LiraLink } from "@/lib/lira";
+import { hasAnyPack } from "@/lib/access";
 import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
 import {
   createClientSpec,
@@ -483,7 +484,6 @@ async function draftContext(ctx: ReadCtx, data: { invoiceId: string }): Promise<
 }
 
 export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
-
   "clients.create": {
     spec: createClientSpec,
     title: "Add a client",
@@ -827,7 +827,7 @@ const CANT = "Lira can't offer that change.";
 /** Whether the person could make this change at all: role and part of the app. */
 function offerRefusal(ctx: LiraToolContext, capability: Capability): string | null {
   if (!isCardCapability(capability)) return CANT;
-  if (!capability.roles.includes(ctx.role)) {
+  if (!hasAnyPack(ctx.role, capability.roles)) {
     return `The ${ROLE_LABELS[ctx.role]} role can't make this change. ${roleList(capability.roles)} can.`;
   }
   const part = LIRA_CARDS[capability.name]?.spec.module;
@@ -1078,7 +1078,7 @@ export async function confirmCard(
     await deps.store.finish(cardId, "refused");
     return { ok: false, message: REFUSALS.not_found };
   }
-  if (!capability.roles.includes(session.role)) {
+  if (!hasAnyPack(session.role, capability.roles)) {
     await deps.store.finish(cardId, "refused");
     return { ok: false, message: REFUSALS.forbidden };
   }

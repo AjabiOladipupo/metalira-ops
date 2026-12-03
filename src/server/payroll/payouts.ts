@@ -55,7 +55,11 @@ import { loadRun, type PayrollRunRow } from "./run-data";
 type Client = SupabaseClient<Database>;
 
 /** Owner and finance make, download and release the bank file (docs/PHASE_5.md "Roles and access"). */
-export const PAYOUT_MAKERS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+export const PAYOUT_MAKERS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
 
 export function canMakeBankFile(role: ManagerRole): boolean {
   return (PAYOUT_MAKERS as readonly ManagerRole[]).includes(role);

@@ -85,7 +85,7 @@ async function recipients(
   admin: Admin,
   organisationId: string,
   except: string | null,
-  roles: readonly ("owner" | "finance")[] = COMPANY_BANK_APPROVERS,
+  roles: readonly ("owner" | "super_admin" | "finance")[] = COMPANY_BANK_APPROVERS,
 ): Promise<{ userId: string; email: string }[]> {
   const { data, error } = await admin
     .from("memberships")
@@ -165,7 +165,7 @@ async function sweep(kind: Kind, organisationId: string | null): Promise<number>
         };
         let send: ((to: { userId: string; email: string }) => Promise<unknown>) | null = null;
         let except: string | null = null;
-        let roles: readonly ("owner" | "finance")[] = COMPANY_BANK_APPROVERS;
+        let roles: readonly ("owner" | "super_admin" | "finance")[] = COMPANY_BANK_APPROVERS;
         if (kind === "requested") {
           const { data: profile } = await admin
             .from("profiles")

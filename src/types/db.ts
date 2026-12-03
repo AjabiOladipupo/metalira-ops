@@ -579,6 +579,26 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"custom_roles": {
+                  Row: {
+                    "archived_at": string | null,"areas": string[],"created_at": string,"created_by": string | null,"id": string,"lira_enabled": boolean,"name": string,"organisation_id": string,"packs": Database["public"]['Enums']["membership_role"][],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_at"?: string | null,"areas"?: string[],"created_at"?: string,"created_by"?: string | null,"id"?: string,"lira_enabled"?: boolean,"name": string,"organisation_id": string,"packs": Database["public"]['Enums']["membership_role"][],"updated_at"?: string
+                  }
+                  Update: {
+                    "archived_at"?: string | null,"areas"?: string[],"created_at"?: string,"created_by"?: string | null,"id"?: string,"lira_enabled"?: boolean,"name"?: string,"organisation_id"?: string,"packs"?: Database["public"]['Enums']["membership_role"][],"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "custom_roles_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"departments": {
                   Row: {
                     "created_at": string,"created_by": string | null,"head_worker_id": string | null,"id": string,"name": string,"organisation_id": string,"updated_at": string
@@ -1203,17 +1223,23 @@ isOneToOne: false
                   ]
                 },"memberships": {
                   Row: {
-                    "approver_since": string | null,"created_at": string,"created_by": string | null,"id": string,"organisation_id": string,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id": string | null
+                    "approver_since": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"id": string,"organisation_id": string,"packs": Database["public"]['Enums']["membership_role"][],"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"organisation_id": string,"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id"?: string | null
+                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id": string,"packs"?: Database["public"]['Enums']["membership_role"][],"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id"?: string | null
                   }
                   Update: {
-                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"organisation_id"?: string,"role"?: Database["public"]['Enums']["membership_role"],"user_id"?: string,"worker_id"?: string | null
+                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id"?: string,"packs"?: Database["public"]['Enums']["membership_role"][],"role"?: Database["public"]['Enums']["membership_role"],"user_id"?: string,"worker_id"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "memberships_custom_role_fk"
+      columns: ["organisation_id","custom_role_id"]
+isOneToOne: false
+      referencedRelation: "custom_roles"
+      referencedColumns: ["organisation_id","id"]
+    },{
       foreignKeyName: "memberships_organisation_id_fkey"
       columns: ["organisation_id"]
 isOneToOne: false
@@ -4588,7 +4614,7 @@ isOneToOne: false
                            },
 "team_members":
 { Args: { "p_organisation_id": string }; Returns: {
-              "email": string,"full_name": string,"joined_at": string,"membership_id": string,"role": Database["public"]['Enums']["membership_role"],"user_id": string
+              "custom_role_id": string,"email": string,"full_name": string,"joined_at": string,"membership_id": string,"packs": Database["public"]['Enums']["membership_role"][],"role": Database["public"]['Enums']["membership_role"],"role_name": string,"user_id": string
             }[]
                            },
 "team_open_shifts":
@@ -4673,7 +4699,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "bank_detail_change_status": "pending"|"approved"|"rejected"|"applied"|"cancelled","bank_lookup_purpose": "company_bank"|"worker_bank"|"worker_check","bank_lookup_status": "pending"|"resolved"|"not_found"|"failed","bank_name_check": "match"|"near"|"no_match"|"not_checked","employment_type": "permanent"|"contract"|"casual"|"daily","import_batch_status": "uploaded"|"validated"|"committed"|"cancelled","import_row_status": "ready"|"held"|"fixed"|"imported","membership_role": "owner"|"admin"|"hr"|"finance"|"ops_manager"|"line_manager"|"worker"|"client_approver","org_bank_account_status": "pending"|"approved"|"active"|"retired"|"rejected"|"cancelled","owner_change_kind": "add"|"invite"|"remove"|"demote","owner_change_status": "pending"|"approved"|"rejected"|"cancelled","pay_type": "monthly"|"daily"|"hourly","staff_id_correction_status": "pending"|"approved"|"rejected"|"cancelled","worker_change_request_status": "open"|"done"|"declined","worker_change_topic": "name"|"phone"|"email"|"next_of_kin"|"nin"|"tax_pension"|"work"|"other","worker_status": "active"|"ended"
+            "bank_detail_change_status": "pending"|"approved"|"rejected"|"applied"|"cancelled","bank_lookup_purpose": "company_bank"|"worker_bank"|"worker_check","bank_lookup_status": "pending"|"resolved"|"not_found"|"failed","bank_name_check": "match"|"near"|"no_match"|"not_checked","employment_type": "permanent"|"contract"|"casual"|"daily","import_batch_status": "uploaded"|"validated"|"committed"|"cancelled","import_row_status": "ready"|"held"|"fixed"|"imported","membership_role": "owner"|"admin"|"hr"|"finance"|"ops_manager"|"line_manager"|"worker"|"client_approver"|"super_admin"|"custom","org_bank_account_status": "pending"|"approved"|"active"|"retired"|"rejected"|"cancelled","owner_change_kind": "add"|"invite"|"remove"|"demote","owner_change_status": "pending"|"approved"|"rejected"|"cancelled","pay_type": "monthly"|"daily"|"hourly","staff_id_correction_status": "pending"|"approved"|"rejected"|"cancelled","worker_change_request_status": "open"|"done"|"declined","worker_change_topic": "name"|"phone"|"email"|"next_of_kin"|"nin"|"tax_pension"|"work"|"other","worker_status": "active"|"ended"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -4789,7 +4815,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "bank_detail_change_status": ["pending", "approved", "rejected", "applied", "cancelled"],"bank_lookup_purpose": ["company_bank", "worker_bank", "worker_check"],"bank_lookup_status": ["pending", "resolved", "not_found", "failed"],"bank_name_check": ["match", "near", "no_match", "not_checked"],"employment_type": ["permanent", "contract", "casual", "daily"],"import_batch_status": ["uploaded", "validated", "committed", "cancelled"],"import_row_status": ["ready", "held", "fixed", "imported"],"membership_role": ["owner", "admin", "hr", "finance", "ops_manager", "line_manager", "worker", "client_approver"],"org_bank_account_status": ["pending", "approved", "active", "retired", "rejected", "cancelled"],"owner_change_kind": ["add", "invite", "remove", "demote"],"owner_change_status": ["pending", "approved", "rejected", "cancelled"],"pay_type": ["monthly", "daily", "hourly"],"staff_id_correction_status": ["pending", "approved", "rejected", "cancelled"],"worker_change_request_status": ["open", "done", "declined"],"worker_change_topic": ["name", "phone", "email", "next_of_kin", "nin", "tax_pension", "work", "other"],"worker_status": ["active", "ended"]
+            "bank_detail_change_status": ["pending", "approved", "rejected", "applied", "cancelled"],"bank_lookup_purpose": ["company_bank", "worker_bank", "worker_check"],"bank_lookup_status": ["pending", "resolved", "not_found", "failed"],"bank_name_check": ["match", "near", "no_match", "not_checked"],"employment_type": ["permanent", "contract", "casual", "daily"],"import_batch_status": ["uploaded", "validated", "committed", "cancelled"],"import_row_status": ["ready", "held", "fixed", "imported"],"membership_role": ["owner", "admin", "hr", "finance", "ops_manager", "line_manager", "worker", "client_approver", "super_admin", "custom"],"org_bank_account_status": ["pending", "approved", "active", "retired", "rejected", "cancelled"],"owner_change_kind": ["add", "invite", "remove", "demote"],"owner_change_status": ["pending", "approved", "rejected", "cancelled"],"pay_type": ["monthly", "daily", "hourly"],"staff_id_correction_status": ["pending", "approved", "rejected", "cancelled"],"worker_change_request_status": ["open", "done", "declined"],"worker_change_topic": ["name", "phone", "email", "next_of_kin", "nin", "tax_pension", "work", "other"],"worker_status": ["active", "ended"]
           }
         }
 } as const

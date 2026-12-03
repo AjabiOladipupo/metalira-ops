@@ -67,7 +67,7 @@ describe("requestStaffIdCorrectionSchema", () => {
 
 describe("who corrects staff IDs", () => {
   it("is owner, admin and hr: finance, operations and line managers can't", () => {
-    expect([...STAFF_ID_CORRECTORS]).toEqual(["owner", "admin", "hr"]);
+    expect([...STAFF_ID_CORRECTORS]).toEqual(["owner", "super_admin", "admin", "hr"]);
     for (const role of ["finance", "ops_manager", "line_manager"] as const) {
       expect(isStaffIdCorrector(role)).toBe(false);
     }

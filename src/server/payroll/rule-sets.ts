@@ -24,11 +24,19 @@ import {
 
 export const PAYROLL_RULES_READERS = [
   "owner",
+  "super_admin",
   "hr",
   "finance",
 ] as const satisfies readonly ManagerRole[];
-export const PAYROLL_RULES_WRITERS = ["owner", "hr"] as const satisfies readonly ManagerRole[];
-export const PAYROLL_RULES_CONFIRMERS = ["owner"] as const satisfies readonly ManagerRole[];
+export const PAYROLL_RULES_WRITERS = [
+  "owner",
+  "super_admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
+export const PAYROLL_RULES_CONFIRMERS = [
+  "owner",
+  "super_admin",
+] as const satisfies readonly ManagerRole[];
 
 export function canEditPayrollRules(role: ManagerRole): boolean {
   return (PAYROLL_RULES_WRITERS as readonly ManagerRole[]).includes(role);

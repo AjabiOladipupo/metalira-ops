@@ -92,7 +92,7 @@ export const ONBOARDING_STATUS_LABELS: Record<OnboardingListStatus, string> = {
 };
 
 /** Who may invite and approve: the owner or HR (none of the roles offered is owner or admin). */
-export const ONBOARDING_STAFF = ["owner", "hr"] as const;
+export const ONBOARDING_STAFF = ["owner", "super_admin", "hr"] as const;
 
 export const MANAGERS_OWNER_ONLY =
   "Only the owner can invite managers. HR invites supervisors, guards and cleaners.";

@@ -555,11 +555,12 @@ describe("payroll: prepare a run (decision 6)", () => {
   it("is offered to owner and HR only: Finance approves, it never prepares", () => {
     for (const role of MANAGER_ROLES) {
       const names = Object.keys(createProposeTools(ctx(role), fakeStore().store).tools);
+      // Slice CR.1: a super admin holds the hr pack.
       expect(names.includes(proposeToolName("payroll.create_run")), role).toBe(
-        role === "owner" || role === "hr",
+        role === "owner" || role === "super_admin" || role === "hr",
       );
       expect(names.includes(proposeToolName("payroll.submit_run")), role).toBe(
-        role === "owner" || role === "hr",
+        role === "owner" || role === "super_admin" || role === "hr",
       );
     }
   });

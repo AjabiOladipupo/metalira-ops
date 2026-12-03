@@ -18,7 +18,7 @@ import type { Database } from "@/types/db";
  */
 
 /** Who hears about it. */
-export const SIGN_IN_ALERT_ROLES = ["owner", "hr"] as const;
+export const SIGN_IN_ALERT_ROLES = ["owner", "super_admin", "hr"] as const;
 
 type Admin = SupabaseClient<Database>;
 

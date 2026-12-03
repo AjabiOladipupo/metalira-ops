@@ -24,10 +24,38 @@ const serverModuleImport = {
   message: "src/components and src/lib run in the browser too: keep src/server imports out.",
 };
 
+// Slice CR.1 (docs/ROLES.md): what a manager may do is read from their packs. Comparing a
+// member's kind with a manager role (`x.role === "owner"`) leaves super admins and custom roles
+// out; use hasAnyPack, hasOnlyPacks, isOwner or actsAsOwner from src/lib/access.ts. A comparison
+// about someone else's role (an invite, a target) may disable it with the reason.
+const MANAGER_ROLE_LITERAL =
+  "/^(owner|super_admin|admin|hr|finance|ops_manager|line_manager|custom)$/";
+const kindComparison = (side) =>
+  `BinaryExpression[operator=/^[!=]==$/][${side}.type='MemberExpression'][${side}.property.name='role']`;
+const roleComparison = [
+  {
+    selector: `${kindComparison("left")}[right.value=${MANAGER_ROLE_LITERAL}]`,
+    message:
+      "Compare packs, not a member's kind: use hasAnyPack, isOwner or actsAsOwner (src/lib/access.ts).",
+  },
+  {
+    selector: `${kindComparison("right")}[left.value=${MANAGER_ROLE_LITERAL}]`,
+    message:
+      "Compare packs, not a member's kind: use hasAnyPack, isOwner or actsAsOwner (src/lib/access.ts).",
+  },
+];
+
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
   prettier,
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/access.ts", "src/types/db.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...roleComparison],
+    },
+  },
   {
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/server/**"],

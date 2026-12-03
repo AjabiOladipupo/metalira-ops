@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
 
+import { hasOnlyPacks } from "@/lib/access";
 import { BackLink } from "@/components/back-link";
 import { DataTable, type Column } from "@/components/data-table";
 import { NameCheckStatus, TestLookupBadge } from "@/components/name-check";
@@ -202,7 +203,7 @@ function Profile({
   const { today, canEdit, canSeePay, canEditPay, role } = ctx;
   const active = worker.status === "active";
   // Line managers see their own reportees (slice 1.11): job, contact and sign-in, no pay.
-  const limited = role === "line_manager";
+  const limited = hasOnlyPacks(role, ["line_manager"]);
   const pendingCorrection = corrections.find((c) => c.status === "pending") ?? null;
   const current = currentPayVersion(worker.payRates, today);
   const latest = worker.payRates.at(-1) ?? null;
@@ -542,7 +543,7 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
   after(() => sendAppliedBankChangeNotices(ctx.organisationId));
   // A line manager loads only what their page shows: no bank, tax, pension or next of kin.
   const worker = await loadWorkerProfile(ctx.supabase, ctx.organisationId, id, ctx.today, {
-    viewer: ctx.role === "line_manager" ? "line_manager" : "manager",
+    viewer: hasOnlyPacks(ctx.role, ["line_manager"]) ? "line_manager" : "manager",
     seePay: ctx.canSeePay,
   });
   if (!worker) notFound();

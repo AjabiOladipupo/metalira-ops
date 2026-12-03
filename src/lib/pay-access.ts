@@ -6,8 +6,13 @@ import type { ManagerRole } from "@/lib/roles";
  * owner and hr add and cancel pay versions and import the people file, which carries pay. Admin,
  * ops_manager and line managers see no pay. RLS on pay_rates holds the same line.
  */
-export const PAY_READERS = ["owner", "hr", "finance"] as const satisfies readonly ManagerRole[];
-export const PAY_EDITORS = ["owner", "hr"] as const satisfies readonly ManagerRole[];
+export const PAY_READERS = [
+  "owner",
+  "super_admin",
+  "hr",
+  "finance",
+] as const satisfies readonly ManagerRole[];
+export const PAY_EDITORS = ["owner", "super_admin", "hr"] as const satisfies readonly ManagerRole[];
 /** The people import carries pay columns, so it follows PAY_EDITORS. */
 export const PEOPLE_IMPORTERS = PAY_EDITORS;
 /** Who reads payroll inputs and runs (docs/PHASE_5.md "Roles and access"). */

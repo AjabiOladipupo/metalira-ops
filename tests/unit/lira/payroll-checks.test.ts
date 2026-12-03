@@ -647,7 +647,7 @@ describe("the four reads as Lira tools", () => {
       expect(cap.kind).toBe("read");
       expect(cap.agent).toBe(true);
       expect(cap.changes).toBe("none");
-      expect([...cap.roles].sort()).toEqual(["finance", "hr", "owner"]);
+      expect([...cap.roles].sort()).toEqual(["finance", "hr", "owner", "super_admin"]);
       expect(LIRA_LINKS[name]?.href).toMatch(/^\/app\/(settings\/)?payroll$/);
     }
   });

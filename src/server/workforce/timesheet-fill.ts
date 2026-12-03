@@ -60,7 +60,7 @@ import { loadTimesheetSettings, refreshTimesheetRange } from "./timesheets-data"
  */
 
 /** The roles that may ask for this card (owner's answer 4, 3 Dec 2026). */
-export const FILL_APPROVERS: readonly ManagerRole[] = ["owner", "hr", "ops_manager"];
+export const FILL_APPROVERS: readonly ManagerRole[] = ["owner", "super_admin", "hr", "ops_manager"];
 
 /** The widest range the screen's read allows. */
 export const FILL_MAX_RANGE_DAYS = 62;

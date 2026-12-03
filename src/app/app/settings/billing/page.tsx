@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { hasAnyPack } from "@/lib/access";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
@@ -127,7 +128,7 @@ async function BillingSettingsPage({
               : s.registration.registered && s.registration.registeredFrom
                 ? `VAT registered from ${formatDate(s.registration.registeredFrom)}. Invoices issued before then show no VAT line.`
                 : `Not VAT registered. Invoices show no VAT line and say: "${SMALL_BUSINESS_FOOTER}"`}{" "}
-            {role === "owner" || role === "admin" ? (
+            {hasAnyPack(role, ["owner", "super_admin", "admin"]) ? (
               <Link href="/app/settings/company" className="text-signal">
                 Change in company settings
               </Link>
@@ -223,7 +224,7 @@ async function BillingSettingsPage({
         <p className="m-0 text-[13px] text-fg-muted">
           {s.numbering[0]?.started
             ? "Invoice numbers have started, so the first number is kept as it is."
-            : role === "owner" || role === "admin"
+            : hasAnyPack(role, ["owner", "super_admin", "admin"])
               ? "Set where invoice numbers start in company settings, until the first invoice is posted."
               : "Where invoice numbers start is set in company settings, until the first invoice is posted."}
         </p>

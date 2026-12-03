@@ -155,6 +155,7 @@ export async function inviteManagerAction(
 ): Promise<TeamActionState> {
   const fields = formFields(formData);
   const values = { email: fields.email ?? "", role: fields.role ?? "" };
+  // eslint-disable-next-line no-restricted-syntax -- the invite's role, not the viewer (CR.2)
   if (fields.role === "owner") {
     return ownerChangeResult({ kind: "invite", email: fields.email ?? "" }, values);
   }
@@ -491,6 +492,7 @@ export async function acceptTeamInviteAction(
     return { ok: false, formError: message ?? FAILED };
   }
 
+  // eslint-disable-next-line no-restricted-syntax -- the invite's role, not the viewer (CR.2)
   if (invite.state === "pending" && invite.role === "owner") {
     const organisationId = data;
     after(() => notifyOwnerJoined(organisationId, session.user.id).then(() => undefined));

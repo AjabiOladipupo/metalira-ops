@@ -26,6 +26,7 @@ type Client = SupabaseClient<Database>;
 /** Who may open the board: the slice 3 access table's punch readers. */
 export const BOARD_READERS: readonly ManagerRole[] = [
   "owner",
+  "super_admin",
   "admin",
   "hr",
   "ops_manager",

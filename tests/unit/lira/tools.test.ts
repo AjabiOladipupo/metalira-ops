@@ -157,7 +157,7 @@ describe("payroll.inputs (L2.1)", () => {
   it("is offered to Lira, counts only, for owner, HR and finance", () => {
     const cap = findCapability("payroll.inputs")!;
     expect(cap.agent).toBe(true);
-    expect([...cap.roles].sort()).toEqual(["finance", "hr", "owner"]);
+    expect([...cap.roles].sort()).toEqual(["finance", "hr", "owner", "super_admin"]);
     expect(liraCapabilities().map((c) => c.name)).toContain("payroll.inputs");
     expect(LIRA_LINKS["payroll.inputs"]?.href).toBe("/app/payroll");
   });

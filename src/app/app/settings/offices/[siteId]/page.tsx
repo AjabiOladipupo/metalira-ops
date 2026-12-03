@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { hasAnyPack } from "@/lib/access";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
@@ -52,10 +53,9 @@ async function OfficePage({
   const missing = [!site.address && "an address", site.geofence === null && "a geofence"].filter(
     Boolean,
   );
-  const back =
-    ctx.role === "owner" || ctx.role === "admin"
-      ? { href: "/app/settings/company#head-office", label: "Company" }
-      : { href: "/app/settings/offices", label: "Your offices" };
+  const back = hasAnyPack(ctx.role, ["owner", "super_admin", "admin"])
+    ? { href: "/app/settings/company#head-office", label: "Company" }
+    : { href: "/app/settings/offices", label: "Your offices" };
 
   return (
     <>

@@ -19,7 +19,11 @@ const PAGE = 1000;
 /** Who opens any payslip's PDF on the manager side. */
 export const PAYSLIP_READERS = PAYROLL_READERS;
 /** Who may finish publishing a released run's payslips (those who release: owner, finance). */
-export const PAYSLIP_PUBLISHERS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+export const PAYSLIP_PUBLISHERS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
 
 function chunks<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = [];

@@ -49,9 +49,14 @@ import { loadClientCredit } from "./payments-data";
  * number; scans, URLs and narrations are never logged.
  */
 
-export const CREDIT_EDITORS = ["owner", "finance"] as const satisfies readonly ManagerRole[];
+export const CREDIT_EDITORS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
 export const CREDIT_READERS = [
   "owner",
+  "super_admin",
   "admin",
   "finance",
 ] as const satisfies readonly ManagerRole[];

@@ -15,6 +15,7 @@ import { getSession } from "@/server/identity/session";
 
 export const SELFIE_READERS: readonly ManagerRole[] = [
   "owner",
+  "super_admin",
   "admin",
   "ops_manager",
   "hr",
