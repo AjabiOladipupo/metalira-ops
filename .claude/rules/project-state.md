@@ -186,13 +186,16 @@ Details and "What HO.2 built" are in `docs/PHASE_6.md` "HO.2 Office rosters".
 - Field workers can go on office shifts ("not mapped here"); someone mapped to an office still can't take a
   client's shift (MLHO6). The office payroll calendar stays on the usual days.
 - Office pay follows the usual days, not the roster (decision 7): shifts on office days never decide paid
-  working days or a joiner's or leaver's proration. Roster-based office pay is a later slice.
+  working days or a joiner's or leaver's proration. A rostered office day pays exactly as the same
+  unrostered clock-in (cycle and arrears), and the sixth-shift off-day rule never applies on office days.
+  Roster-based office pay is a later slice.
 - No office rosters in the pilot company until after the 17 Dec 2026 run (owner approved "as suggested";
   a note only, nothing blocks it).
 - Owner answers (3 Dec 2026): a finance user who line-manages rosters their own team at offices like any line
   manager (Roster in the finance menu); office shifts are left out of the "roster pattern unknown" check.
 - HR never changes their own shifts; nobody removes a shift on an approved timesheet day or in a submitted,
-  approved or released payroll run; a line manager's copy counts people outside their team, never names them.
+  approved or released payroll run (moving someone to an office keeps such client shifts too); a line
+  manager's copy counts people outside their team, never names them.
 
 ## Simulation pilot
 

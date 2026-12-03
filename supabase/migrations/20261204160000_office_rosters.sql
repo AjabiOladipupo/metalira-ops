@@ -374,6 +374,7 @@ begin
     and extract(isodow from d.day)::smallint = any (r.days_of_week)
   join public.posts p
     on p.id = r.post_id
+    and p.organisation_id = r.organisation_id
     and p.opened_on <= d.day
     and (p.closed_on is null or p.closed_on >= d.day)
   left join public.contracts c
@@ -440,7 +441,9 @@ $$;
 
 -- private.release_shifts_for_office: its only definition (20261127090000_head_office.sql),
 -- unchanged except that it releases shifts at clients' sites only: someone moved to an office
--- keeps their office shifts.
+-- keeps their office shifts. It also keeps (skips, never removes) a client shift whose day is
+-- approved or in a submitted, approved or released payroll run: remove_assignment's MLRSA and
+-- MLRSP checks (money re-review L2).
 create or replace function private.release_shifts_for_office(
   p_organisation_id uuid,
   p_worker_id uuid,
@@ -485,6 +488,28 @@ begin
       and exists (
         select 1 from public.sites cs
         where cs.organisation_id = a.organisation_id and cs.id = a.site_id and cs.kind = 'client'
+      )
+      -- Money re-review L2: a decided or paid day keeps its shift (as remove_assignment's
+      -- MLRSA and MLRSP).
+      and not exists (
+        select 1 from public.timesheet_lines l
+        where l.organisation_id = a.organisation_id
+          and l.shift_assignment_id = a.id
+          and l.status = 'approved'
+      )
+      and not exists (
+        select 1 from public.payroll_runs r
+        where r.organisation_id = a.organisation_id
+          and r.status in ('review', 'approved', 'released')
+          and a.shift_date between r.period_start and r.period_end
+          and (
+            r.kind = 'regular'
+            or exists (
+              select 1 from public.payroll_run_workers rw
+              where rw.organisation_id = a.organisation_id
+                and rw.run_id = r.id and rw.worker_id = a.worker_id
+            )
+          )
       )
     returning a.id, a.shift_date, a.site_id
   )
@@ -1053,9 +1078,9 @@ begin
       select a.worker_id, s.post_id, s.shift_date, p.name as post_name,
         w.first_name || ' ' || w.last_name as worker_name
       from public.shift_assignments a
-      join public.shifts s on s.id = a.shift_id
-      join public.posts p on p.id = s.post_id
-      join public.workers w on w.id = a.worker_id
+      join public.shifts s on s.id = a.shift_id and s.organisation_id = a.organisation_id
+      join public.posts p on p.id = s.post_id and p.organisation_id = a.organisation_id
+      join public.workers w on w.id = a.worker_id and w.organisation_id = a.organisation_id
       where a.organisation_id = p_organisation_id
         and a.site_id = p_site_id
         and a.status = 'assigned'

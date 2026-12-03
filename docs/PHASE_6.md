@@ -343,10 +343,13 @@ The owner wants staff who don't work at a client's site (HR, finance, the operat
 - Unpaid leave on a rostered day that isn't a usual day (an office Saturday shift): nothing is deducted for an office worker, because the day isn't a working day; a field worker rostered that day loses it.
 - A no-shift clock-in on a day that isn't a usual day: an office worker is paid it as off-day work. A field worker is paid by their roster: the day is off-day work only if it isn't a rostered working day.
 - A joiner or leaver on office shifts of more days than their usual week (Mon to Sat against Mon to Fri): prorated on the usual days (11 of 21 working days, not 11 of 23). A field worker's own roster pattern counts.
+- A rostered day pays exactly as the same day clocked in without a shift (money re-review, 3 Dec 2026). Mon to Fri clock-ins plus a rostered Saturday office shift pay ₦126,000 with an off-day line, the same as an unrostered Saturday; before the fix the rostered Saturday paid ₦120,000. The same holds for a day approved late and paid as arrears.
+- The sixth-shift rule (shifts past `work_days_per_week` in an ISO week are off-day work) never applies on office days, and office days don't count toward a week's shifts. So decision 7's "a sixth shift in a week is off-day work" holds at an office only when the sixth day isn't a usual day: with usual days Mon to Fri, a rostered Saturday is off-day work; with usual days Mon to Sat, it is a salaried working day, as it would be unrostered. A field worker on six shifts still gets the sixth as off-day work.
 - Unit tests: `tests/unit/payroll/office-shifts.test.ts`.
 
 **Review fixes (3 Dec 2026):**
 - Money: the joiner/leaver pattern ignores office shifts (above). The 7-day required-shifts summary counts client shifts only and gives office shifts apart. Timesheets read every office (not the first 500). The contract joins in `post_day_requirement` and `required_shifts` match the organisation too.
+- Money re-review: a rostered office day pays as unrostered (above). The post join in `required_shifts` and `copy_last_week`'s source joins match the organisation. Moving someone to an office keeps (never removes) a client shift whose day is approved or in a submitted, approved or released payroll run, the same rule as MLRSA and MLRSP.
 - Security:
   - HR can't put themselves on an office shift or take themselves off one (42501), and a started shift of one's own is never removed outside ops (MLRS6).
   - No one (any role) takes someone off a shift whose timesheet day is approved (MLRSA: reopen the day first) or that falls in a submitted, approved or released payroll run (MLRSP).

@@ -235,6 +235,31 @@ async function clientPost(): Promise<{ post: string; contract: string }> {
   return { post, contract };
 }
 
+/**
+ * A regular payroll run in review over `day` ± 10 days, seeded with its guard off. The guard is
+ * switched back on in `finally`, so a failed insert never leaves it off for later tests.
+ */
+async function reviewRunOver(day: string) {
+  await db.query("begin");
+  try {
+    await db.query("set local session_replication_role = replica");
+    await db.query("alter table public.payroll_runs disable trigger payroll_runs_guard");
+    await db.query(
+      `insert into public.payroll_runs (organisation_id, kind, status, period_start, period_end,
+         pay_date, rule_set_id, prepared_by, submitted_at, submitted_by, inputs_sha256)
+       values ($1, 'regular', 'review', $2::date - 10, $2::date + 10, $2::date + 10,
+         gen_random_uuid(), gen_random_uuid(), now(), gen_random_uuid(), repeat('a', 64))`,
+      [owner.orgId, day],
+    );
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  } finally {
+    await db.query("alter table public.payroll_runs enable always trigger payroll_runs_guard");
+  }
+}
+
 /** An office shift and assignment with exact times, seeded directly; returns the assignment. */
 async function officeShift(
   post: string,
@@ -942,29 +967,67 @@ describe("security review of HO.2", () => {
       new Date(`${day}T08:00:00+01:00`),
       new Date(`${day}T17:00:00+01:00`),
     );
-    // A regular run in review over that day, seeded with its guard off for the transaction.
-    await db.query("begin");
-    try {
-      await db.query("set local session_replication_role = replica");
-      await db.query("alter table public.payroll_runs disable trigger payroll_runs_guard");
-      await db.query(
-        `insert into public.payroll_runs (organisation_id, kind, status, period_start, period_end,
-           pay_date, rule_set_id, prepared_by, submitted_at, submitted_by, inputs_sha256)
-         values ($1, 'regular', 'review', $2::date - 10, $2::date + 10, $2::date + 10,
-           gen_random_uuid(), gen_random_uuid(), now(), gen_random_uuid(), repeat('a', 64))`,
-        [owner.orgId, day],
-      );
-      await db.query("alter table public.payroll_runs enable always trigger payroll_runs_guard");
-      await db.query("commit");
-    } catch (error) {
-      await db.query("rollback");
-      throw error;
-    }
+    await reviewRunOver(day);
     const off = await owner.client.rpc("remove_assignment", {
       p_organisation_id: owner.orgId,
       p_assignment_id: assignment,
     });
     expect(off.error?.code).toBe("MLRSP");
+  });
+
+  it("keeps a client shift on an approved or paid day when someone moves to an office (money L2)", async () => {
+    const { post, contract } = await clientPost();
+    const worker = await addEmployee(clientSite);
+    const free = addDays(TODAY, 2);
+    const approvedDay = addDays(TODAY, 3);
+    const paidDay = addDays(TODAY, 130);
+    const ids: Record<string, string> = {};
+    const shifts: Record<string, string> = {};
+    for (const day of [free, approvedDay, paidDay]) {
+      const shift = randomUUID();
+      shifts[day] = shift;
+      ids[day] = randomUUID();
+      await seedRaw(
+        `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date,
+           starts_at, ends_at, required_count)
+         values ($1, $2, $3, $4, $5, $6::date, $6::date + time '08:00', $6::date + time '17:00', 1)`,
+        [shift, owner.orgId, post, contract, clientSite, day],
+      );
+      await seedRaw(
+        `insert into public.shift_assignments (id, organisation_id, shift_id, site_id, shift_date,
+           worker_id, starts_at, ends_at, status)
+         values ($1, $2, $3, $4, $5::date, $6, $5::date + time '08:00', $5::date + time '17:00',
+           'assigned')`,
+        [ids[day], owner.orgId, shift, clientSite, day, worker],
+      );
+    }
+    await seedRaw(
+      `insert into public.timesheet_lines (organisation_id, timesheet_id, worker_id, work_date,
+         shift_assignment_id, shift_id, post_id, scheduled_minutes, worked_minutes, ot_minutes,
+         status, exceptions)
+       values ($1, gen_random_uuid(), $2, $3::date, $4, $5, $6, 540, 540, 0, 'approved', '{}')`,
+      [owner.orgId, worker, approvedDay, ids[approvedDay], shifts[approvedDay], post],
+    );
+    await reviewRunOver(paidDay);
+
+    const moved = await hr.client.rpc("save_worker_mapping", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: worker,
+      p_site_id: headOffice,
+    });
+    expect(moved.error).toBeNull();
+    const released = (moved.data as { released_shifts: { assignment_id: string }[] })
+      .released_shifts;
+    expect(released.map((r) => r.assignment_id)).toEqual([ids[free]]);
+    const { rows } = await db.query<{ id: string; status: string }>(
+      "select id::text, status from public.shift_assignments where id = any($1::uuid[]) order by shift_date",
+      [[ids[free], ids[approvedDay], ids[paidDay]]],
+    );
+    expect(rows).toEqual([
+      { id: ids[free], status: "removed" },
+      { id: ids[approvedDay], status: "assigned" },
+      { id: ids[paidDay], status: "assigned" },
+    ]);
   });
 
   it("answers another company's site with P0002 for HR and a line manager (L4)", async () => {

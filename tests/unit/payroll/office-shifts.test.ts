@@ -3,7 +3,8 @@
  * Office shifts reach payroll through timesheet_lines like any shift (hasShift true), and the
  * worker's calendar on office days stays their usual days (owner decision 7: roster-based office
  * pay is a later slice). So Mon to Fri office shifts pay the same payslip as Mon to Fri no-shift
- * clock-ins, overtime on them is paid, and a sixth shift in a week is off-day work.
+ * clock-ins, overtime on them is paid, and a day that isn't a usual day (a Saturday) is off-day
+ * work, rostered or not. A rostered day always pays as the same unrostered clock-in.
  */
 import { randomUUID } from "node:crypto";
 
@@ -251,5 +252,103 @@ describe("office pay follows the usual days, not the roster", () => {
     );
     expect(r.lines.filter((l) => l.code === "off_day")).toHaveLength(1);
     expect(total(r.lines)).toBe(12_600_000n);
+  });
+});
+
+/**
+ * Money re-review (HO.2, owner decision 7): a shift on an office day never changes its pay. The
+ * usual days decide it, so a rostered day pays exactly as the same unrostered clock-in, in the
+ * cycle and through arrears, and a rostered sixth day at an office is not off-day work.
+ */
+describe("a rostered office day pays as the same unrostered clock-in", () => {
+  const SAT = "2026-10-10";
+  const NOV = { start: "2026-10-20", end: "2026-11-19" };
+  const OCT_NOV = [{ from: OCT.start, to: NOV.end }];
+
+  it("Mon to Fri clock-ins and a rostered Saturday: ₦126,000 with an off-day line, as unrostered", () => {
+    const weekdays = WEEK.map((d) => line(d, false));
+    const rosteredSat = run(
+      worker({
+        lines: [...weekdays, line(SAT, true)],
+        shifts: [{ date: SAT, onLeave: false }],
+        lastRostered: SAT,
+      }),
+    );
+    const unrosteredSat = run(worker({ lines: [...weekdays, line(SAT, false)] }));
+    expect(total(unrosteredSat.lines)).toBe(12_600_000n);
+    expect(total(rosteredSat.lines)).toBe(12_600_000n);
+    expect(rosteredSat.lines.filter((l) => l.code === "off_day")).toHaveLength(1);
+  });
+
+  it("Mon to Thu and Saturday rostered pays as the same days not rostered", () => {
+    const days = [...WEEK.slice(0, 4), SAT];
+    const onShifts = run(worker(rostered(days)));
+    const noShift = run(worker({ lines: days.map((d) => line(d, false)) }));
+    expect(total(noShift.lines)).toBe(12_600_000n);
+    expect(total(onShifts.lines)).toBe(total(noShift.lines));
+    expect(onShifts.lines.filter((l) => l.code === "off_day")).toHaveLength(1);
+  });
+
+  it("brings a late-approved rostered Saturday as the same off-day arrears as an unrostered one", () => {
+    const arrearsDay = (hasShift: boolean) => ({
+      ...line(SAT, hasShift),
+      periodStart: OCT.start,
+      weekShiftDays: hasShift ? 1 : 0,
+      weekShiftRank: hasShift ? 1 : 0,
+      weekOffDaysPaid: 0,
+    });
+    const november = (hasShift: boolean) =>
+      computeEarnings(
+        {
+          period: NOV,
+          holidays: [],
+          defaultWorkDays: MON_FRI,
+          worker: worker({
+            officeDays: OCT_NOV,
+            arrears: [arrearsDay(hasShift)],
+            arrearsShifts: hasShift ? [{ date: SAT, onLeave: false }] : [],
+          }),
+        },
+        POLICY,
+      );
+    const rosteredArrears = november(true).lines.filter((l) => l.code === "arrears");
+    const unrosteredArrears = november(false).lines.filter((l) => l.code === "arrears");
+    expect(unrosteredArrears).toHaveLength(1);
+    expect(unrosteredArrears[0]!.amountKobo).toBe(600_000n);
+    expect(rosteredArrears.map((l) => l.amountKobo)).toEqual([600_000n]);
+  });
+
+  it("brings no arrears for a late-approved sixth office shift on a usual Saturday", () => {
+    const sat = {
+      ...line(SAT, true),
+      periodStart: OCT.start,
+      weekShiftDays: 6,
+      weekShiftRank: 6,
+      weekOffDaysPaid: 0,
+    };
+    const r = computeEarnings(
+      {
+        period: NOV,
+        holidays: [],
+        defaultWorkDays: MON_FRI,
+        worker: worker({
+          officeDays: OCT_NOV,
+          usualWorkDays: [1, 2, 3, 4, 5, 6],
+          arrears: [sat],
+          arrearsShifts: [...WEEK, SAT].map((date) => ({ date, onLeave: false })),
+        }),
+      },
+      POLICY,
+    );
+    expect(r.lines.filter((l) => l.code === "arrears")).toEqual([]);
+  });
+
+  it("pays a rostered sixth day on usual Mon to Sat days as salary at an office, off-day work in the field", () => {
+    const sixDays = rostered([...WEEK, SAT]);
+    const office = run(worker({ ...sixDays, usualWorkDays: [1, 2, 3, 4, 5, 6] }));
+    expect(office.lines.some((l) => l.code === "off_day")).toBe(false);
+    expect(total(office.lines)).toBe(12_000_000n);
+    const field = run(worker({ ...sixDays, usualWorkDays: [1, 2, 3, 4, 5, 6], officeDays: [] }));
+    expect(field.lines.filter((l) => l.code === "off_day")).toHaveLength(1);
   });
 });
