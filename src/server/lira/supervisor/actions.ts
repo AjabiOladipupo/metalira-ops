@@ -27,7 +27,7 @@ import { makeAskSupervisorLiraSpec, SUPERVISOR_ONLY } from "./specs";
  * verified with the Auth server (lookupCrewSession) and accept a worker login only: a
  * line_manager login uses the manager app's Lira. Each runs through `runMutation()` with role
  * `worker`, on the supervisor's own client with the `worker_app` audit channel; the database
- * decides whom they supervise. The deploy flag LIRA_SUPERVISORS=1 must be on. Nothing of a
+ * decides whom they supervise. The deploy flag must not be LIRA_SUPERVISORS=0. Nothing of a
  * question, an answer, a card's input or the phone's location is logged.
  */
 

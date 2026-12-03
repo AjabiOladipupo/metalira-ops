@@ -360,7 +360,7 @@ Status: S.1 (access, migration, reads and the worker-app sheet) on `slice/lira-s
 
 **Owner decisions (3 Dec 2026).**
 1. Lira's crew clock-in counts only "inside" the geofence, with an accuracy of 100 m or better. A site with no geofence is refused (MLCR5, "This site has no geofence. Use Crew clock-in.").
-2. A server-only flag, `LIRA_SUPERVISORS=1`, off in production until the owner says so. The company's Lira switch must be on as well.
+2. On by default (owner, 3 Dec 2026), with the server-only flag `LIRA_SUPERVISORS=0` as a kill switch. The company's Lira switch must be on as well.
 3. Caps: 10 questions an hour and 30 a day per supervisor, inside the company's 300 a day.
 4. Bulk approval (S.2) leaves disputed, needs-review, running, no-location and outside days for the screen.
 7. **Answer to money review M1 (3 Dec 2026): yes.** Bulk approval also leaves for My team, each with its reason on the card: days clocked in by the supervisor (the `supervisor` flag), overtime, no-show, no clock-out, clock-out without clock-in, near the site, and no shift.
@@ -395,7 +395,7 @@ Status: S.1 (access, migration, reads and the worker-app sheet) on `slice/lira-s
 - **Registry test.** The blanket "no decide" rule is now a named list: `LIRA_DECISION_CARDS` (`crew_team.approve_days`, `crew_team.reject_day`, `crew_team.decide_leave`), each a supervisor card and never a manager card. Bank, company bank, owners, staff ID corrections, HR and line-manager leave decisions, the single-day screen approval and the plain crew punch stay `agent: false`.
 - **Tests.** `tests/unit/lira/supervisor-cards.test.ts` (each skip rule, shared names, partial finish), `tests/unit/lira/supervisor-confirm.test.ts` (the phone clock), supervisor fixture rows 8 and 11 to 14 with recorded replays, `tests/rls/lira-supervisor.test.ts` "Lira's crew cards, confirmed" (one Work Unit per approved day on the `lira` channel, none for a rejected day, MLTA1 on the supervisor's own day, `posted` for a day in an approved run, leave step 1 left `pending_hr` with the certificate not seen) and `tests/e2e/lira-supervisor-cards.spec.ts` (at 390px: refused from outside the fence, two clocked in from inside; two days approved, one rejected with a reason, leave step 1 approved).
 
-**Open for the owner.** The owner later asked (3 Dec 2026) for the flag to be on by default, with `LIRA_SUPERVISORS=0` as a kill switch. That change isn't in S.1: the flag is still off unless set to `1`, so turning it on in production is the Vercel variable `LIRA_SUPERVISORS=1` until the owner confirms the change.
+**Default on (owner, 3 Dec 2026).** Supervisor Lira is on by default; set the Vercel variable `LIRA_SUPERVISORS=0` to turn it off. The company's Lira switch (off by default) still decides whether any supervisor sees it.
 
 ### Stage 2 done when
 - A services company with only invoicing on sees no roster, people or payroll tools.

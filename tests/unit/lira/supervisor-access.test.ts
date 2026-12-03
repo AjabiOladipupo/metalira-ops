@@ -216,10 +216,11 @@ describe("a disputed day as the model sees it (security review L2)", () => {
 });
 
 describe("the release switch", () => {
-  it("is off unless LIRA_SUPERVISORS=1", () => {
-    expect(liraSupervisorsOn({} as NodeJS.ProcessEnv)).toBe(false);
-    expect(liraSupervisorsOn({ LIRA_SUPERVISORS: "0" } as unknown as NodeJS.ProcessEnv)).toBe(false);
+  it("is on by default and off only with LIRA_SUPERVISORS=0", () => {
+    expect(liraSupervisorsOn({} as NodeJS.ProcessEnv)).toBe(true);
     expect(liraSupervisorsOn({ LIRA_SUPERVISORS: "1" } as unknown as NodeJS.ProcessEnv)).toBe(true);
+    expect(liraSupervisorsOn({ LIRA_SUPERVISORS: "0" } as unknown as NodeJS.ProcessEnv)).toBe(false);
+    expect(liraSupervisorsOn({ LIRA_SUPERVISORS: " 0 " } as unknown as NodeJS.ProcessEnv)).toBe(false);
   });
 
   it("shows the entry only with a crew, Lira on, the flag on and a model", () => {
