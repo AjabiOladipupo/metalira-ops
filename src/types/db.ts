@@ -702,6 +702,12 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
+      foreignKeyName: "inbox_items_no_show_assignment_fkey"
+      columns: ["organisation_id","no_show_assignment_id"]
+isOneToOne: false
+      referencedRelation: "shift_assignments"
+      referencedColumns: ["organisation_id","id"]
+    },{
       foreignKeyName: "inbox_items_organisation_id_fkey"
       columns: ["organisation_id"]
 isOneToOne: false
@@ -4146,6 +4152,9 @@ isOneToOne: false
               "can_dispute": boolean,"early_minutes": number,"ends_at": string,"exceptions": (string)[],"in_recorded_at": string,"last_correction_reason": string,"last_decision": string,"last_decision_reason": string,"late_minutes": number,"line_id": string,"ot_minutes": number,"out_recorded_at": string,"post_name": string,"scheduled_minutes": number,"site_name": string,"starts_at": string,"status": string,"work_date": string,"worked_minutes": number
             }[]
                            },
+"no_show_nudge":
+{ Args: { "p_assignment_id": string,"p_organisation_id": string }; Returns: Json
+                           },
 "official_holidays_between":
 { Args: { "p_from": string,"p_to": string }; Returns: {
               "holiday_date": string,"id": string,"name": string,"scope": string,"source": string,"state_key": string
@@ -4168,9 +4177,6 @@ isOneToOne: false
                            },
 "open_wht_credit_note_scan":
 { Args: { "p_id": string,"p_organisation_id": string }; Returns: Json
-                           },
-"no_show_nudge":
-{ Args: { "p_assignment_id": string,"p_organisation_id": string }; Returns: Json
                            },
 "org_bank_account_as_of":
 { Args: { "p_at"?: string,"p_organisation_id": string }; Returns: {
