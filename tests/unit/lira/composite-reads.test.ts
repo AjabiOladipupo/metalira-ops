@@ -549,7 +549,7 @@ describe("lira.approvals_waiting (decision 8)", () => {
 describe("billing.cash_pipeline (decisions 9 and 40)", () => {
   it("gives an owner the stages in money order with the reused reads' own totals", async () => {
     const reg = fakeRegistry(READS);
-    const out = await cashPipeline(readCtx("owner"), {}, { lookup: reg.lookup, today: "2026-12-03" });
+    const out = await cashPipeline(readCtx("owner"), {}, { lookup: reg.lookup });
     expect(out.stages.map((s) => s.key)).toEqual([
       "unbilled",
       "drafts",
@@ -563,10 +563,8 @@ describe("billing.cash_pipeline (decisions 9 and 40)", () => {
     expect(out.stages[2]).toMatchObject({ totalKobo: "545000000", overdueKobo: "275000000" });
     expect(out.stages[3]).toMatchObject({ waiting: 3 });
     expect(out.stages[4]).toMatchObject({ month: "2026-12", payments: 2, totalKobo: "185000000" });
-    // The month goes to payments.summary's own schema: this month by default.
-    expect(reg.calls.find((c) => c.name === "payments.summary")?.input).toEqual({
-      month: "2026-12",
-    });
+    // No month asked: payments.summary picks this month in the company's own calendar day.
+    expect(reg.calls.find((c) => c.name === "payments.summary")?.input).toEqual({});
   });
 
   it("passes a chosen month to payments.summary and refuses a malformed one", async () => {

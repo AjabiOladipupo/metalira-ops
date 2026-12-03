@@ -28,6 +28,7 @@ import { loadPayoutMatchSummary } from "@/server/business/collections/payout-mat
 import {
   MONTH_PATTERN,
   loadPaymentsSummary,
+  monthUpTo,
 } from "@/server/business/collections/payments-data";
 import { approvalsWaiting } from "@/server/lira/reads/approvals";
 import { liraBrief } from "@/server/lira/reads/brief";
@@ -1816,16 +1817,10 @@ export const CAPABILITIES: readonly Capability[] = [
     input: paymentsSummaryInput,
     changes: "none",
     action: null,
-    read: ({ supabase, organisationId }, input) => {
+    read: async ({ supabase, organisationId }, input) => {
       const { month } = paymentsSummaryInput.parse(input ?? {});
-      const today = lagosToday();
-      // Never a month after this one: nothing has come in yet.
-      return loadPaymentsSummary(
-        supabase,
-        organisationId,
-        today,
-        month && month <= today.slice(0, 7) ? month : today.slice(0, 7),
-      );
+      const today = await organisationToday(supabase, organisationId);
+      return loadPaymentsSummary(supabase, organisationId, today, monthUpTo(month, today));
     },
     agent: true,
   },

@@ -251,8 +251,8 @@
       "collections.call_list": {
         "today": "2026-12-01",
         "clients": [
-          { "client": "Tasty Bites Kitchen", "overdueInvoices": 1, "overdueKobo": "37500000", "outstandingInvoices": 1, "outstandingKobo": "37500000", "oldestDaysPastDue": 41, "oldestInvoice": "AO-0014" },
-          { "client": "Kola Ventures", "overdueInvoices": 1, "overdueKobo": "30000000", "outstandingInvoices": 2, "outstandingKobo": "75000000", "oldestDaysPastDue": 12, "oldestInvoice": "AO-0017" }
+          { "client": "Tasty Bites Kitchen", "overdueInvoices": 1, "overdueKobo": "37500000", "outstandingInvoices": 1, "outstandingKobo": "37500000", "oldestDaysPastDue": 41, "oldestInvoice": "AO-0014", "remindersPaused": false },
+          { "client": "Kola Ventures", "overdueInvoices": 1, "overdueKobo": "30000000", "outstandingInvoices": 2, "outstandingKobo": "75000000", "oldestDaysPastDue": 12, "oldestInvoice": "AO-0017", "remindersPaused": false }
         ],
         "more": 0,
         "links": [{ "href": "/app/collections/ageing", "label": "Ageing" }]

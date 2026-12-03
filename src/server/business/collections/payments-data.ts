@@ -672,6 +672,15 @@ export { formatInvoiceNumber };
 /** A calendar month, "2026-12". */
 export const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+/**
+ * The month to read, given the company's `today` ("2026-12-03"): the asked month, or this month
+ * when none is asked or the asked one is still to come (nothing has come in yet).
+ */
+export function monthUpTo(month: string | undefined, today: string): string {
+  const thisMonth = today.slice(0, 7);
+  return month && month <= thisMonth ? month : thisMonth;
+}
+
 export interface MonthIn {
   /** "2026-12". */
   month: string;

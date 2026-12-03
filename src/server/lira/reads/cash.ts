@@ -2,7 +2,6 @@ import "server-only";
 
 import { z } from "zod";
 
-import { lagosToday } from "@/lib/dates";
 import type { LiraLink } from "@/lib/lira";
 import type { ReadContext } from "@/server/capabilities/types";
 import type { loadAgeingSummary } from "@/server/business/collections/ageing-data";
@@ -82,20 +81,24 @@ export interface CashPipeline {
 export async function cashPipeline(
   readCtx: ReadContext,
   input: z.input<typeof cashPipelineInput>,
-  deps: { lookup?: CapabilityLookup; today?: string } = {},
+  deps: { lookup?: CapabilityLookup } = {},
 ): Promise<CashPipeline> {
   const ctx: CompositeContext = withViewer(readCtx);
   const lookup = deps.lookup ?? (await registryLookup());
   const { month } = cashPipelineInput.parse(input ?? {});
-  const thisMonth = (deps.today ?? lagosToday()).slice(0, 7);
 
   const [unbilled, invoices, ageing, payments] = await Promise.all([
     readSection<ReturnType<typeof summariseQueue>>(ctx, lookup, "unbilled.summary"),
     readSection<Loaded<typeof loadInvoiceSummary>>(ctx, lookup, "invoices.summary"),
     readSection<Loaded<typeof loadAgeingSummary>>(ctx, lookup, "ageing.summary"),
-    readSection<Loaded<typeof loadPaymentsSummary>>(ctx, lookup, "payments.summary", {
-      month: month ?? thisMonth,
-    }),
+    // With no month asked, payments.summary takes this month in the company's own calendar day
+    // (organisationToday), so "this month" has one source.
+    readSection<Loaded<typeof loadPaymentsSummary>>(
+      ctx,
+      lookup,
+      "payments.summary",
+      month ? { month } : {},
+    ),
   ]);
 
   const stages: CashStage[] = [];
