@@ -262,8 +262,20 @@ describe("FP.2 a services company's job without a site", () => {
     await expect(
       db.query("update public.sites set name = 'Somewhere' where id = $1", [placeholderId]),
     ).rejects.toMatchObject({ code: "MLNS1" });
+    // A live contract's sites never come off (MLCO3, slice 2.8); on a draft, where sites may be
+    // taken off, the placeholder link still stays (MLNS1).
     await expect(
-      db.query("delete from public.contract_sites where site_id = $1", [placeholderId]),
+      db.query("delete from public.contract_sites where contract_id = $1 and site_id = $2", [
+        contractId,
+        placeholderId,
+      ]),
+    ).rejects.toMatchObject({ code: "MLCO3" });
+    const draft = await perJobContract(owner, clientId);
+    await expect(
+      db.query("delete from public.contract_sites where contract_id = $1 and site_id = $2", [
+        draft,
+        placeholderId,
+      ]),
     ).rejects.toMatchObject({ code: "MLNS1" });
     await expect(
       db.query(
