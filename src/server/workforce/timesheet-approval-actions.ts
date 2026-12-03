@@ -20,6 +20,7 @@ import {
   runDisputeLine,
   type CleanResult,
 } from "./timesheet-approval";
+import { fillApproveSpec } from "./timesheet-fill";
 
 /**
  * Server Actions for timesheet approval (slice 4.3). Manager actions go through `mutate()` (role,
@@ -183,4 +184,18 @@ export async function disputeTimesheetLineAction(
   }
   revalidatePath("/m/hours");
   return { ok: true, message: "Sent to your manager. You will see their decision here." };
+}
+
+/**
+ * Fill and approve (slice L2.7): only Lira's confirmation card runs this change, after showing
+ * every day; the spec itself refuses any other caller (src/server/workforce/timesheet-fill.ts).
+ * The action exists so the capability registry names it.
+ */
+export async function fillAndApproveTimesheetsAction(input: unknown): Promise<CompanyFormState> {
+  try {
+    await mutate(fillApproveSpec, input);
+  } catch (error) {
+    return refusal(error);
+  }
+  return { ok: true, status: 200, message: "Saved" };
 }

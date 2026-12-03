@@ -33,6 +33,7 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
+import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import type { LiraToolContext, ToolOutput } from "./tools";
 
 /**
@@ -120,6 +121,13 @@ export interface CardConfig {
    * the input: an update keeps the fields it doesn't mention, and so on. A string is a refusal.
    */
   prepare?: (ctx: Ctx, raw: Raw) => Promise<Raw | string>;
+  /**
+   * The sentence the model gets in place of the card's, when the card's names a person's contact
+   * details or lists people (worker invites): the person sees the card in full, the model the
+   * role or the counts.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  forModel?: (data: any, shown: CapabilityPreview) => string;
   /** What the panel says once the change is made, and the screen to open. */
   done: (result: unknown, input: Raw) => { message: string; link: LiraLink | null };
   /** Pages the screen's own action refreshes after this change. */
@@ -489,6 +497,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     },
     revalidate: [{ path: "/app/invoices", type: "layout" }],
   },
+  // Roster, team, leave and timesheet cards (slice L2.7).
+  ...ROSTER_TIMESHEET_CARDS,
 };
 
 /** Whether Lira may ever offer this capability as a card. */
@@ -765,7 +775,8 @@ export async function proposeCard(
     const summary = clip(shown.summary);
     return {
       ok: true,
-      summary,
+      // The model's sentence: the card's, unless it names a person's contact details or people.
+      summary: config.forModel ? clip(config.forModel(parsed.data, shown)) : summary,
       card: {
         token: `${issued.id}.${secret}`,
         title: config.title,

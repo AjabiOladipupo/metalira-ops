@@ -4074,6 +4074,9 @@ isOneToOne: false
 "lira_run_sign_in_counts":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: Json
                            },
+"lira_timesheet_posted_days":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: string[]
+                           },
 "list_import_managers":
 { Args: { "p_organisation_id": string }; Returns: {
               "email": string,"full_name": string,"membership_id": string

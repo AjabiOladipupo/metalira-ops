@@ -387,6 +387,7 @@ import {
   reopenLineSpec,
 } from "@/server/workforce/timesheet-approval";
 import { loadReviewSummary, periodInput } from "@/server/workforce/timesheet-review-data";
+import { fillApproveSpec, previewFillApprove } from "@/server/workforce/timesheet-fill";
 import { PAYROLL_READERS, loadPayInputsSummary } from "@/server/payroll/inputs";
 import {
   loadIntegrityChecks,
@@ -4122,6 +4123,20 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/timesheet-approval-actions", "disputeTimesheetLineAction"),
     agent: false,
     agentNote: "A worker's own statement about their day, sent from their phone.",
+  },
+  // Lira's fill-and-approve card (slice L2.7, owner's answers of 3 Dec 2026): reverses the Phase 4
+  // rule for this one card only. Every day is shown with before and after hours; a person confirms.
+  {
+    name: "timesheets.fill_and_approve",
+    description:
+      "Fills incomplete rostered days to the shift's hours with a reason, then approves them and the clean days.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(fillApproveSpec),
+    changes: "many",
+    action: at("workforce/timesheet-approval-actions", "fillAndApproveTimesheetsAction"),
+    preview: previewFillApprove,
+    agent: true,
   },
   // -------------------------------------------------------------------------
   // Payroll inputs (payroll/inputs.ts, slice 5.1)

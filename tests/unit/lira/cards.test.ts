@@ -24,6 +24,15 @@ vi.mock("@/server/business/invoicing/invoices", async (original) => ({
   writeRefresh: plans.writeRefresh,
 }));
 
+// The timesheet fill-and-approve plan (slice L2.7) reads the database; its selection and card are
+// tested in tests/unit/lira/fill-approve.test.ts. Here a fixed plan stands in.
+const fill = vi.hoisted(() => ({ planFillApprove: vi.fn() }));
+vi.mock("@/server/workforce/timesheet-fill", async (original) => ({
+  ...(await original<typeof import("@/server/workforce/timesheet-fill")>()),
+  planFillApprove: fill.planFillApprove,
+}));
+
+import { selectFillDays } from "@/lib/timesheets/fill";
 import { LIRA_CARD_TOKEN } from "@/lib/lira";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
@@ -108,6 +117,8 @@ describe("which capabilities can be cards", () => {
         "invoices.draft_from_unbilled",
         "invoices.refresh_draft",
         "sites.create",
+        // Slice L2.7.
+        "timesheets.fill_and_approve",
       ].sort(),
     );
   });
@@ -986,13 +997,68 @@ const SHOWN: Record<string, { input: Row; texts: Record<string, string> }> = {
     input: { invoiceId: INVOICE },
     texts: { invoiceId: "Greenfield Foods" },
   },
+  "timesheets.fill_and_approve": {
+    input: {
+      from: "2026-11-20",
+      to: "2026-11-21",
+      client: "Greenfield Foods",
+      site: "Apapa Warehouse 1",
+      team: "Night guards",
+    },
+    texts: {
+      from: "20 Nov 2026",
+      to: "21 Nov 2026",
+      client: "Greenfield Foods",
+      site: "Apapa Warehouse 1",
+      team: "Night guards",
+    },
+  },
 };
+
+/** A plan with one filled day, as planFillApprove would return it for the sample above. */
+function fillPlanSample() {
+  return {
+    range: { from: "2026-11-20", to: "2026-11-21" },
+    scope: { client: "Greenfield Foods", site: "Apapa Warehouse 1", team: "Night guards" },
+    reason: "Filled to rostered hours via Lira on request of Ada Obi",
+    approveReason: "Approved via Lira on request of Ada Obi",
+    selection: selectFillDays([
+      {
+        id: "00000000-0000-4000-8000-0000000000f1",
+        workerId: "00000000-0000-4000-8000-0000000000f2",
+        workerName: "Musa Bello",
+        staffId: "EMP-1",
+        workDate: "2026-11-20",
+        status: "pending",
+        hasShift: true,
+        siteId: null,
+        siteName: "Apapa Warehouse 1",
+        clientName: "Greenfield Foods",
+        contractType: "manned_post",
+        postUnit: "shift",
+        scheduledMinutes: 720,
+        workedMinutes: 0,
+        otMinutes: 0,
+        exceptions: ["no_clock_out"],
+        needsReview: false,
+        running: false,
+        canDecide: true,
+        inPunch: { id: "00000000-0000-4000-8000-0000000000f3", geofence: "inside", source: "self" },
+        outPunch: null,
+        own: false,
+        posted: false,
+      },
+    ]),
+  };
+}
 
 describe("every value a card leaves to its preview is on the card", () => {
   beforeEach(() => {
     for (const fn of Object.values(plans)) fn.mockReset();
     plans.planDrafts.mockResolvedValue(draftPlan(pricedDraft(PIN_1)));
     plans.refreshPlan.mockResolvedValue(refreshPlanOf(PIN_1));
+    fill.planFillApprove.mockReset();
+    fill.planFillApprove.mockResolvedValue(fillPlanSample());
   });
 
   it("has a sample for exactly the fields marked null", () => {
