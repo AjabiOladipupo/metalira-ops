@@ -113,7 +113,8 @@ test("ask, see the card, confirm: the client is added and audited as lira", asyn
     .eq("organisation_id", owner.orgId)
     .in("entity", ["client_contacts", "sites"])
     .gte("at", new Date(Date.now() - 10 * 60_000).toISOString());
-  expect(related!.map((r) => r.entity).sort()).toEqual(["client_contacts", "sites"]);
+  // A new site can write more than one audit row, so compare the set of entities.
+  expect([...new Set(related!.map((r) => r.entity))].sort()).toEqual(["client_contacts", "sites"]);
   expect(related!.every((r) => r.channel === "lira")).toBe(true);
 
   // The link on the card opens the new client.
