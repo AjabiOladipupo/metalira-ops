@@ -2669,6 +2669,26 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"role_grant_notices": {
+                  Row: {
+                    "actor_id": string | null,"created_at": string,"id": string,"member_user_id": string,"notified_at": string | null,"organisation_id": string,"pack": Database["public"]['Enums']["membership_role"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"created_at"?: string,"id"?: string,"member_user_id": string,"notified_at"?: string | null,"organisation_id": string,"pack": Database["public"]['Enums']["membership_role"]
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"created_at"?: string,"id"?: string,"member_user_id"?: string,"notified_at"?: string | null,"organisation_id"?: string,"pack"?: Database["public"]['Enums']["membership_role"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "role_grant_notices_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"roster_publications": {
                   Row: {
                     "assigned_count": number,"id": string,"open_count": number,"organisation_id": string,"published_at": string,"published_by": string | null,"site_id": string,"snapshot": NonNullable<Json>,"version": number,"week_start": string
@@ -4141,6 +4161,9 @@ isOneToOne: false
 "mark_paid_outside_file":
 { Args: { "p_item_id": string,"p_line_id"?: string,"p_organisation_id": string,"p_paid_on"?: string,"p_reason": string }; Returns: string
                            },
+"mark_role_grant_notice_sent":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
 "mark_solo_bank_reminder_sent":
 { Args: { "p_account_id": string,"p_hold_ends_at": string }; Returns: boolean
                            },
@@ -4490,6 +4513,11 @@ isOneToOne: false
                            },
 "revoke_membership_invite":
 { Args: { "p_invite_id": string,"p_organisation_id": string }; Returns: undefined
+                           },
+"role_grant_notices_due":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "actor_id": string,"id": string,"member_user_id": string,"organisation_id": string,"pack": Database["public"]['Enums']["membership_role"]
+            }[]
                            },
 "roster_assignment_details":
 { Args: { "p_from": string,"p_organisation_id": string,"p_site_id": string,"p_to": string }; Returns: {

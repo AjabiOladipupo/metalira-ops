@@ -231,7 +231,11 @@ describe("two people approve (rule 10)", () => {
     // A super admin who touched nothing could approve too (CR.2; super-admin.test.ts approves
     // with one); hr's submit doesn't make them the preparer.
     const sa = await createTestUser("pappr-ack-sa");
-    await addMember(sa, "super_admin", o.orgId);
+    // As the table owner: the secret key can't make super admins.
+    await db.query(
+      "insert into public.memberships (organisation_id, user_id, role) values ($1, $2, 'super_admin')",
+      [o.orgId, sa.id],
+    );
     expect((await check(o.orgId, run.runId, sa.id)).error).toBeNull();
 
     // Finance touched nothing: approved.

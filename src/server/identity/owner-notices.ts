@@ -59,6 +59,7 @@ async function sendAll(
   deps: OwnerNoticeDeps,
   recipients: Iterable<string>,
   build: (to: string, recipientId: string) => Parameters<typeof sendOwnerChangeEmail>[0],
+  failures?: { count: number },
 ): Promise<number> {
   let sent = 0;
   for (const recipientId of new Set(recipients)) {
@@ -69,6 +70,7 @@ async function sendAll(
       if (result.status === "sent") sent += 1;
     } catch (error) {
       logFailure("notice_failed", error);
+      if (failures) failures.count += 1;
     }
   }
   return sent;
@@ -194,6 +196,7 @@ export async function notifyOwnerGrantedRole(
   actorId: string | null,
   eventId: string,
   deps?: Partial<OwnerNoticeDeps>,
+  failures?: { count: number },
 ): Promise<number> {
   if (!OWNER_GRANTED.has(role) || !isRole(role)) return 0;
   try {
@@ -212,17 +215,62 @@ export async function notifyOwnerGrantedRole(
       nameOf(all.admin, actorId),
     ]);
     const summary = `${memberName ?? "A team member"} is now ${ROLE_LABELS[role]}`;
-    return await sendAll(all, await ownerIds(all.admin, organisationId), (to, recipientId) => ({
-      to,
-      idempotencyKey: `role-given/${eventId}/${role}/${recipientId}`,
-      organisationName: org.name,
-      event: "role_given",
-      summary,
-      actorName,
-      singleOwner: false,
-    }));
+    return await sendAll(
+      all,
+      await ownerIds(all.admin, organisationId),
+      (to, recipientId) => ({
+        to,
+        idempotencyKey: `role-given/${eventId}/${role}/${recipientId}`,
+        organisationName: org.name,
+        event: "role_given",
+        summary,
+        actorName,
+        singleOwner: false,
+      }),
+      failures,
+    );
   } catch (error) {
     logFailure("notice_failed", error);
+    if (failures) failures.count += 1;
     return 0;
   }
+}
+
+/**
+ * Sends every sensitive grant the database recorded (public.role_grant_notices, written by a
+ * trigger on memberships whatever path made the change; CR.2 review M1), for one company or
+ * (null, cron only) all of them. Each row is keyed by its id, so a retry never sends twice, and
+ * marked sent once every owner's email went (a failed send is retried for 7 days). Never
+ * throws; returns emails sent.
+ */
+export async function sendRoleGrantNotices(
+  organisationId: string | null,
+  deps?: Partial<OwnerNoticeDeps>,
+): Promise<number> {
+  let sent = 0;
+  try {
+    const admin = deps?.admin ?? createAdminSupabase();
+    const { data: due, error } = await admin.rpc("role_grant_notices_due", {
+      p_organisation_id: organisationId as string,
+    });
+    if (error) throw new Error(`Could not read grant notices: ${error.code}`);
+    for (const row of due ?? []) {
+      const failures = { count: 0 };
+      sent += await notifyOwnerGrantedRole(
+        row.organisation_id,
+        row.member_user_id,
+        row.pack,
+        row.actor_id,
+        row.id,
+        { ...deps, admin },
+        failures,
+      );
+      if (failures.count > 0) continue;
+      const { error: markError } = await admin.rpc("mark_role_grant_notice_sent", { p_id: row.id });
+      if (markError) logFailure("grant_notice_mark_failed", markError);
+    }
+  } catch (error) {
+    logFailure("grant_notices_failed", error);
+  }
+  return sent;
 }

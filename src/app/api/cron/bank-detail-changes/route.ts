@@ -1,4 +1,5 @@
 import { runCompanyBankJob } from "@/server/billing/company-bank-notices";
+import { sendRoleGrantNotices } from "@/server/identity/owner-notices";
 import { runBankChangeJob } from "@/server/people/bank-change-notices";
 import { expireOnboardingSubmissions } from "@/server/people/self-onboarding-sweep";
 import { isCronRequest } from "@/server/people/imports/sweep";
@@ -8,7 +9,8 @@ import { isCronRequest } from "@/server/people/imports/sweep";
 // not running, and sends the emails for each that applied. Vercel sends
 // `Authorization: Bearer <CRON_SECRET>`; without a configured secret, or with the wrong one,
 // every request gets an empty 404. It also closes self-onboarding submissions nobody decided
-// within 14 days and clears their personal data (slice U.4, security review L4).
+// within 14 days and clears their personal data (slice U.4, security review L4), and sends the
+// owners' emails about sensitive grants the actions didn't get to (CR.2 review M1).
 
 function notFound() {
   return new Response(null, { status: 404 });
@@ -18,10 +20,11 @@ export async function GET(request: Request) {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return notFound();
   }
-  const [workers, companyBank, onboardingExpired] = await Promise.all([
+  const [workers, companyBank, onboardingExpired, roleGrantNotices] = await Promise.all([
     runBankChangeJob(),
     runCompanyBankJob(),
     expireOnboardingSubmissions(),
+    sendRoleGrantNotices(null),
   ]);
-  return Response.json({ ...workers, companyBank, onboardingExpired });
+  return Response.json({ ...workers, companyBank, onboardingExpired, roleGrantNotices });
 }

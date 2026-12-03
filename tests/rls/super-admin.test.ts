@@ -12,11 +12,15 @@
  * - A super admin records the tax adviser's and the accountant's confirmations, and reads the
  *   whole audit log, payroll included.
  */
+import { randomBytes, randomUUID } from "node:crypto";
+
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Database } from "@/types/db";
 
+import { makeLookup } from "./helpers/bank-lookup";
+import { approveRun, makeBatch, release, seedSubmittedRun } from "./helpers/payout";
 import { seedPayrollRun, SHA } from "./helpers/payroll";
 import {
   adminClient,
@@ -368,5 +372,222 @@ describe("confirmations and the audit log", () => {
     expect(await seen(superAdmin.client)).toEqual(["payroll.test_seen", "test.seen"]);
     expect(await seen(owner.client)).toEqual(["payroll.test_seen", "test.seen"]);
     expect(await seen(orgAdmin.client)).toEqual(["test.seen"]);
+  });
+});
+
+describe("the approver clock and departures (CR.2 review)", () => {
+  /** Raises a company bank account request as `by`, with a resolved name lookup. */
+  async function requestAccount(orgId: string, by: TestUser, last4: string) {
+    const lookup = await makeLookup(admin, {
+      orgId,
+      userId: by.id,
+      purpose: "company_bank",
+      last4,
+    });
+    const { data, error } = await by.client.rpc("request_org_bank_account", {
+      p_organisation_id: orgId,
+      p_id: randomUUID(),
+      p_bank_name: "GTBank",
+      p_account_name: "Super Admin Bank Ltd",
+      p_bank_account_enc: `\\x${randomBytes(48).toString("hex")}`,
+      p_bank_account_last4: last4,
+      p_bank_code: lookup.bankCode,
+      p_bank_lookup_id: lookup.id,
+      p_bank_account_digest: lookup.digest,
+      p_name_check: "match",
+    });
+    expect(error).toBeNull();
+    return data![0]!;
+  }
+
+  it("starts the clock when an admin is made a super admin, so their approval gets the 7-day hold", async () => {
+    const o = await createTenantUser("sa-clock", "Super Admin Clock Ltd");
+    const adm = await createTestUser("sa-clock-admin");
+    await joinAs(o, adm, "admin", o.orgId);
+    // A long-standing owner and admin: joined 30 days ago.
+    await db.query("begin");
+    try {
+      await db.query(
+        "alter table public.memberships disable trigger memberships_set_approver_since",
+      );
+      await db.query(
+        `update public.memberships
+         set created_at = now() - interval '30 days',
+           approver_since = case when role::text = 'owner' then now() - interval '30 days' end
+         where organisation_id = $1`,
+        [o.orgId],
+      );
+      await db.query(
+        "alter table public.memberships enable always trigger memberships_set_approver_since",
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    // The first account during setup is the owner's alone; then setup is done.
+    expect((await requestAccount(o.orgId, o, "1101")).status).toBe("active");
+    await db.query("update public.organisations set setup_completed_at = now() where id = $1", [
+      o.orgId,
+    ]);
+
+    const id = await membershipId(adm.id, o.orgId);
+    expect(
+      (
+        await o.client.rpc("change_member_role", {
+          p_organisation_id: o.orgId,
+          p_membership_id: id,
+          p_role: "super_admin",
+        })
+      ).error,
+    ).toBeNull();
+    const { rows } = await db.query<{ fresh: boolean }>(
+      "select approver_since > now() - interval '5 minutes' as fresh from public.memberships where id = $1",
+      [id],
+    );
+    expect(rows[0]!.fresh).toBe(true);
+
+    const pending = await requestAccount(o.orgId, o, "2202");
+    expect(pending.status).toBe("pending");
+    const { data, error } = await adm.client.rpc("decide_org_bank_account", {
+      p_organisation_id: o.orgId,
+      p_id: pending.id,
+      p_decision: "approve",
+    });
+    expect(error).toBeNull();
+    expect(data![0]!.status).toBe("approved");
+    const held = await db.query<{ hold: boolean; seven: boolean }>(
+      `select new_approver_hold as hold, applies_after - decided_at = interval '7 days' as seven
+       from public.organisation_bank_accounts where id = $1`,
+      [pending.id],
+    );
+    expect(held.rows[0]).toEqual({ hold: true, seven: true });
+  });
+
+  it("closes the solo path for 30 days when a super admin is removed", async () => {
+    const o = await createTenantUser("sa-left", "Super Admin Left Ltd");
+    const sa = await createTestUser("sa-left-sa");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    expect(
+      (
+        await o.client.rpc("remove_member", {
+          p_organisation_id: o.orgId,
+          p_membership_id: await membershipId(sa.id, o.orgId),
+        })
+      ).error,
+    ).toBeNull();
+    const blocker = await db.query("select private.solo_bank_change_blocker($1, $2) as v", [
+      o.orgId,
+      o.id,
+    ]);
+    expect(blocker.rows[0].v).toBe("approver_left");
+    const { rows } = await db.query<{ old_role: string; new_role: string | null }>(
+      `select old_role, new_role from private.company_bank_approver_departures
+       where organisation_id = $1 and user_id = $2`,
+      [o.orgId, sa.id],
+    );
+    expect(rows).toEqual([{ old_role: "super_admin", new_role: null }]);
+  });
+
+  it("refuses a super admin releasing a payout for a run they prepared", async () => {
+    const o = await createTenantUser("sa-payout", "Super Admin Payout Ltd");
+    const sa = await createTestUser("sa-payout-sa");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    const run = await seedSubmittedRun(admin, { ...sa, orgId: o.orgId });
+    await approveRun(admin, o.orgId, run.runId, o);
+    // The owner approved it and makes the file; the super admin prepared it, so can't release.
+    const made = await makeBatch(admin, o.client, o.orgId, run.runId);
+    expect(made.error).toBeNull();
+    const own = await release(sa.client, o.orgId, run.runId, made.batchId);
+    expect(own.error?.code).toBe("MLBF8");
+  });
+});
+
+describe("owners hear about every sensitive grant (CR.2 review M1)", () => {
+  const notices = async (orgId: string, userId: string) =>
+    (
+      await db.query<{ pack: string; actor_id: string | null }>(
+        `select pack::text, actor_id from public.role_grant_notices
+         where organisation_id = $1 and member_user_id = $2 order by created_at, pack`,
+        [orgId, userId],
+      )
+    ).rows;
+
+  it("records them in the database, even when the RPC is called directly", async () => {
+    const o = await createTenantUser("sa-notice", "Super Admin Notice Ltd");
+    const ops = await createTestUser("sa-notice-ops");
+    await joinAs(o, ops, "ops_manager", o.orgId);
+    expect(await notices(o.orgId, ops.id)).toEqual([]);
+    const change = (role: Role) =>
+      membershipId(ops.id, o.orgId).then((id) =>
+        o.client.rpc("change_member_role", {
+          p_organisation_id: o.orgId,
+          p_membership_id: id,
+          p_role: role,
+        }),
+      );
+    expect((await change("line_manager")).error).toBeNull();
+    expect(await notices(o.orgId, ops.id)).toEqual([]);
+    expect((await change("finance")).error).toBeNull();
+    expect(await notices(o.orgId, ops.id)).toEqual([{ pack: "finance", actor_id: o.id }]);
+    expect((await change("super_admin")).error).toBeNull();
+    expect(await notices(o.orgId, ops.id)).toEqual([
+      { pack: "finance", actor_id: o.id },
+      { pack: "super_admin", actor_id: o.id },
+    ]);
+
+    // Accepting an invite records it too.
+    const invitee = await createTestUser("sa-notice-inv");
+    await joinAs(o, invitee, "hr", o.orgId);
+    expect(await notices(o.orgId, invitee.id)).toEqual([{ pack: "hr", actor_id: invitee.id }]);
+
+    // Owners read them; nobody signed in writes or changes them.
+    const { data } = await o.client
+      .from("role_grant_notices")
+      .select("pack")
+      .eq("member_user_id", ops.id);
+    expect((data ?? []).length).toBe(2);
+    const forged = await o.client
+      .from("role_grant_notices")
+      .insert({ organisation_id: o.orgId, member_user_id: ops.id, pack: "admin" });
+    expect(forged.error?.code).toBe(DENIED);
+    const marked = await o.client.rpc("mark_role_grant_notice_sent", { p_id: randomUUID() });
+    expect(marked.error?.code).toBe(DENIED);
+  });
+});
+
+describe("self-onboarding a manager (CR.2 review L4)", () => {
+  it("is approved by someone other than the super admin who invited them; an owner still may", async () => {
+    const o = await createTenantUser("sa-onb", "Super Admin Onboarding Ltd");
+    const sa = await createTestUser("sa-onb-sa");
+    await joinAs(o, sa, "super_admin", o.orgId);
+    const invitee = async (by: TestUser, label: string) => {
+      const person = await createTestUser(label, "Ngozi Eze");
+      const { data, error } = await by.client.rpc("create_self_onboarding_invite", {
+        p_organisation_id: o.orgId,
+        p_email: person.email,
+        p_role: "finance",
+        p_on_payroll: false,
+      });
+      expect(error).toBeNull();
+      const row = data![0]!;
+      const sent = await admin.rpc("submit_self_onboarding", {
+        p_token: row.token,
+        p_user_id: person.id,
+        p_details: { first_name: "Ngozi", last_name: "Eze", phone: "08031112222" } as never,
+      });
+      expect(sent.error).toBeNull();
+      return row.invite_id;
+    };
+    const approve = (by: TestUser, id: string) =>
+      by.client.rpc("approve_self_onboarding", { p_organisation_id: o.orgId, p_invite_id: id });
+
+    const bySa = await invitee(sa, "sa-onb-1");
+    expect((await approve(sa, bySa)).error?.code).toBe("MLSOA");
+    expect((await approve(o, bySa)).error).toBeNull();
+
+    // An owner who invited still approves alone, as before.
+    const byOwner = await invitee(o, "sa-onb-2");
+    expect((await approve(o, byOwner)).error).toBeNull();
   });
 });

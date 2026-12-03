@@ -29,6 +29,19 @@ export function isTeamRole(value: unknown): value is TeamRole {
   return typeof value === "string" && (TEAM_ROLES as readonly string[]).includes(value);
 }
 
+/**
+ * The roles an owner may step down or be moved to (CR.2 review L2): the built-in roles, never
+ * super admin. Making someone a super admin is the team page's own grant, by an owner, with every
+ * owner emailed; an owner change doesn't carry it.
+ */
+export const OWNER_DEMOTE_ROLES = [
+  "admin",
+  "hr",
+  "finance",
+  "ops_manager",
+  "line_manager",
+] as const satisfies readonly TeamRole[];
+
 export function canManageTeam(role: Role): boolean {
   return hasAnyPack(role, TEAM_MANAGERS);
 }

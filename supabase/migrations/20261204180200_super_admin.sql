@@ -915,10 +915,18 @@ begin
   end if;
 
   -- The membership, with the invite's role.
-  -- Security review H1, checked again here: the approver may not be who sent the invite.
+  -- Security review H1, checked again here: a manager is approved by an owner or a super admin
+  -- (CR.2). CR.2 review L4: a super admin may not approve a manager they invited themselves
+  -- (someone else, owner or super admin, must); an owner still may, as before, so a company with
+  -- one owner can onboard its managers.
   if private.onboarding_is_manager_role(inv.role)
-    and not private.has_role(p_organisation_id, array['owner', 'super_admin']) then
-    raise exception 'Only the owner can approve a manager.' using errcode = '42501';
+    and not private.acts_as_owner(p_organisation_id) then
+    raise exception 'Only an owner or a super admin can approve a manager.' using errcode = '42501';
+  end if;
+  if private.onboarding_is_manager_role(inv.role)
+    and inv.created_by = v_uid
+    and not private.is_owner(p_organisation_id) then
+    raise exception 'You invited this manager, so someone else approves them.' using errcode = 'MLSOA';
   end if;
 
   if private.onboarding_is_manager_role(inv.role) then
@@ -1069,3 +1077,184 @@ alter policy audit_log_select on public.audit_log
 -- account during setup (organisation_bank_accounts_before_insert), private.set_company_lira,
 -- private.import_single_approver, the solo bank path (solo_bank_change_blocker,
 -- issue_solo_bank_cancel_token), and owner invites.
+
+-- ---------------------------------------------------------------------------------------------
+-- 5. Owners hear about every sensitive grant, whatever path made it (review M1)
+-- ---------------------------------------------------------------------------------------------
+-- Someone becoming a super admin, or gaining the admin, hr or finance pack (by kind today, or a
+-- custom role from CR.3), is recorded in the same transaction by a trigger on memberships, so a
+-- direct RPC or a definer path can't skip the owners' email. The server sends each row once
+-- (src/server/identity/owner-notices.ts, sendRoleGrantNotices, keyed by the row's id) from the
+-- team and onboarding actions and the daily billing sweep, and marks it sent.
+
+create table public.role_grant_notices (
+  id uuid primary key default gen_random_uuid(),
+  organisation_id uuid not null references public.organisations (id) on delete cascade,
+  member_user_id uuid not null,
+  -- super_admin when they became one; otherwise each of admin, hr, finance gained.
+  pack public.membership_role not null
+    constraint role_grant_notices_pack check (pack in ('super_admin', 'admin', 'hr', 'finance')),
+  -- Who made the change, when someone signed in did (null for the secret key or the database).
+  actor_id uuid,
+  created_at timestamptz not null default now(),
+  notified_at timestamptz
+);
+
+create index role_grant_notices_due_idx
+  on public.role_grant_notices (created_at)
+  where notified_at is null;
+create index role_grant_notices_org_idx on public.role_grant_notices (organisation_id, created_at desc);
+
+comment on table public.role_grant_notices is
+  'CR.2 (review M1): sensitive grants every owner is emailed about. Written only by the memberships trigger; the server marks each sent once.';
+
+alter table public.role_grant_notices enable row level security;
+revoke all on table public.role_grant_notices from public, anon, authenticated, service_role;
+grant select on table public.role_grant_notices to authenticated, service_role;
+
+-- Owners read their company's notices; nobody signed in writes them.
+create policy role_grant_notices_select on public.role_grant_notices
+  for select to authenticated
+  using (organisation_id in (select private.role_org_ids(array['owner'])));
+
+-- Insert-only, except marking a row sent, once. Never deleted.
+create function private.role_grant_notices_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE'
+    and (new.id, new.organisation_id, new.member_user_id, new.pack, new.actor_id, new.created_at)
+      is not distinct from
+        (old.id, old.organisation_id, old.member_user_id, old.pack, old.actor_id, old.created_at)
+    and old.notified_at is null and new.notified_at is not null then
+    return new;
+  end if;
+  raise exception 'Grant notices are kept as history.' using errcode = 'MLCR8';
+end;
+$$;
+
+create trigger role_grant_notices_guard
+  before update or delete on public.role_grant_notices
+  for each row execute function private.role_grant_notices_guard();
+create trigger role_grant_notices_no_truncate
+  before truncate on public.role_grant_notices
+  for each statement execute function private.role_grant_notices_guard();
+alter table public.role_grant_notices enable always trigger role_grant_notices_guard;
+alter table public.role_grant_notices enable always trigger role_grant_notices_no_truncate;
+
+-- AFTER INSERT or UPDATE on memberships: the sensitive packs this change gave.
+create function private.memberships_role_grant_notice()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old public.membership_role[] := case when tg_op = 'INSERT' then '{}' else old.packs end;
+  v_pack public.membership_role;
+begin
+  if 'super_admin' = any (new.packs) and not ('super_admin' = any (v_old)) then
+    insert into public.role_grant_notices (organisation_id, member_user_id, pack, actor_id)
+    values (new.organisation_id, new.user_id, 'super_admin', auth.uid());
+    return null;
+  end if;
+  foreach v_pack in array array['admin', 'hr', 'finance']::public.membership_role[] loop
+    if v_pack = any (new.packs) and not (v_pack = any (v_old)) then
+      insert into public.role_grant_notices (organisation_id, member_user_id, pack, actor_id)
+      values (new.organisation_id, new.user_id, v_pack, auth.uid());
+    end if;
+  end loop;
+  return null;
+end;
+$$;
+
+revoke all on function private.memberships_role_grant_notice() from public, anon, authenticated;
+
+create trigger memberships_role_grant_notice
+  after insert or update of role, packs, custom_role_id on public.memberships
+  for each row execute function private.memberships_role_grant_notice();
+alter table public.memberships enable always trigger memberships_role_grant_notice;
+
+-- For the email sweep (secret key): unsent notices from the last 7 days (a failed send is retried
+-- that long), oldest first.
+create function private.role_grant_notices_due(p_organisation_id uuid)
+returns table (
+  id uuid,
+  organisation_id uuid,
+  member_user_id uuid,
+  pack public.membership_role,
+  actor_id uuid
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null then
+    raise exception 'Only the server reads grant notices.' using errcode = '42501';
+  end if;
+  return query
+  select n.id, n.organisation_id, n.member_user_id, n.pack, n.actor_id
+  from public.role_grant_notices n
+  where n.notified_at is null
+    and n.created_at > now() - interval '7 days'
+    and (p_organisation_id is null or n.organisation_id = p_organisation_id)
+  order by n.created_at
+  limit 200;
+end;
+$$;
+
+create function private.mark_role_grant_notice_sent(p_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null then
+    raise exception 'Only the server marks grant notices.' using errcode = '42501';
+  end if;
+  update public.role_grant_notices n
+  set notified_at = now()
+  where n.id = p_id and n.notified_at is null;
+end;
+$$;
+
+create function public.role_grant_notices_due(p_organisation_id uuid)
+returns table (
+  id uuid,
+  organisation_id uuid,
+  member_user_id uuid,
+  pack public.membership_role,
+  actor_id uuid
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.role_grant_notices_due(p_organisation_id)
+$$;
+
+create function public.mark_role_grant_notice_sent(p_id uuid)
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.mark_role_grant_notice_sent(p_id)
+$$;
+
+revoke all on function private.role_grant_notices_due(uuid) from public, anon, authenticated;
+grant execute on function private.role_grant_notices_due(uuid) to service_role;
+revoke all on function public.role_grant_notices_due(uuid) from public, anon, authenticated;
+grant execute on function public.role_grant_notices_due(uuid) to service_role;
+revoke all on function private.mark_role_grant_notice_sent(uuid) from public, anon, authenticated;
+grant execute on function private.mark_role_grant_notice_sent(uuid) to service_role;
+revoke all on function public.mark_role_grant_notice_sent(uuid) from public, anon, authenticated;
+grant execute on function public.mark_role_grant_notice_sent(uuid) to service_role;

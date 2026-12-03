@@ -199,6 +199,31 @@ Super admins exist from here: an owner makes one from Settings > Team.
   `company-bank` and `payroll-approval`, `tests/e2e/super-admin.spec.ts`, and unit tests for the
   team rules and the notice.
 
+Review fixes (3 Dec 2026):
+
+- **Owners hear about every sensitive grant, whatever path made it.** A trigger on memberships
+  (`memberships_role_grant_notice`, ENABLE ALWAYS) writes `public.role_grant_notices` in the same
+  transaction when someone becomes a super admin or gains admin, hr or finance (by kind, or by a
+  custom role's packs from CR.3). A trigger rather than lines in each function, so a direct RPC,
+  `accept_membership_invite`, `change_member_role`, `approve_self_onboarding` and later paths all
+  write it. Owners can read the rows; nobody signed in writes them. The server sends each row
+  once (`sendRoleGrantNotices`, idempotency key `role-given/<row id>/<pack>/<owner>`), from the
+  team and onboarding actions and the daily bank-detail-changes cron, and marks it sent; a
+  failed send is retried for 7 days.
+- An owner change can't make someone a super admin: the demote choices are the built-in roles
+  (`OWNER_DEMOTE_ROLES`); the database's list is unchanged.
+- `approve_self_onboarding`: a super admin can't approve a manager they invited themselves
+  (MLSOA); an owner or another super admin does. An owner who invited still approves alone, as
+  before, so a company with one owner can onboard its managers.
+- CLAUDE.md rule 10 counts super admins in the new-approver hold and the 30-day closure.
+- Tests: the 7-day hold when an admin is made a super admin and approves at once; the solo path
+  closing when a super admin is removed; a super admin refused releasing a payout for a run they
+  prepared; the grant notices written by a direct RPC.
+
+Known trade-off (money review L1, per the owner's decision): a super admin can make someone a
+finance user, who can approve payroll the same day. Every owner is emailed about the grant, and
+the new approver's company bank approvals get the 7-day hold; payroll approval has no such hold.
+
 Left for CR.3 to CR.5:
 
 - The session reads `packs` and the custom role (`accessFromRole(kind, custom)`), so custom
@@ -211,5 +236,12 @@ Left for CR.3 to CR.5:
 - Notice recipients still chosen by kind (`.in("role", ...)`), the People filter's app roles.
 - Areas (CR.4, including "finance with the payroll area hidden can't approve payroll") and Lira
   per role (CR.5).
-- Open: whether the secret key should be refused when it inserts a super admin membership (it
-  can today, as for other non-owner kinds).
+- **Default, pending the owner** (built in CR.1): the secret key can't add, make, change or
+  remove a super admin.
+- Carried forward from the reviews (3 Dec 2026), for CR.3:
+  - approver and notice emails chosen by packs (`.overlaps("packs", ...)`), not kind;
+  - only owners add hr, finance or admin to a custom role;
+  - what archiving a custom role does to its members;
+  - an admin pack in a custom role makes its holders team managers;
+  - owners' emails for custom-role grants come from packs gained (the trigger already records
+    them; the edit path must not bypass it).

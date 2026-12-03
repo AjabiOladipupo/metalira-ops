@@ -239,10 +239,11 @@ describe("a super admin (CR.2)", () => {
   it("is not the first-account exception, and approves someone else's request", async () => {
     const c = await company("super", false);
     const sa = await createTestUser("ob-super-sa", "Sade Super");
-    const { error } = await admin
-      .from("memberships")
-      .insert({ organisation_id: c.owner.orgId, user_id: sa.id, role: "super_admin" });
-    expect(error).toBeNull();
+    // As the table owner: the secret key can't make super admins.
+    await db.query(
+      "insert into public.memberships (organisation_id, user_id, role) values ($1, $2, 'super_admin')",
+      [c.owner.orgId, sa.id],
+    );
     // During setup, from a super admin: waits for a second person.
     const theirs = await mustRequest(c, sa.client);
     expect(theirs).toMatchObject({ status: "pending", single_approver: false });

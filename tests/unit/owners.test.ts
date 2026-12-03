@@ -210,3 +210,19 @@ describe("the proxy sends a manager without a trusted password to choose one", (
     expect(safeNextPath("//evil.example/set-password")).toBe("/app");
   });
 });
+
+describe("an owner change never makes a super admin (CR.2 review L2)", () => {
+  it("offers and accepts only the built-in roles for a demotion", async () => {
+    const { OWNER_DEMOTE_ROLES } = await import("@/lib/team");
+    const { requestOwnerChangeSchema } = await import("@/server/identity/owners");
+    expect(OWNER_DEMOTE_ROLES).not.toContain("super_admin");
+    const demote = (newRole: string) =>
+      requestOwnerChangeSchema.safeParse({
+        kind: "demote",
+        membershipId: "6f1c2a52-6a1d-4d55-9a57-3f8b1f0d7c11",
+        newRole,
+      }).success;
+    expect(demote("finance")).toBe(true);
+    expect(demote("super_admin")).toBe(false);
+  });
+});
