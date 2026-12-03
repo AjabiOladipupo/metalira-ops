@@ -4082,7 +4082,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.minimum_wage_check",
     description:
-      "Counts monthly workers paid below the minimum-wage floor in the payroll rule set in force, with its source note.",
+      "Counts monthly workers whose basic plus allowances is below the rule set's floor, with the rule set's source note.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,

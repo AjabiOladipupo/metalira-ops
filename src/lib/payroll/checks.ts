@@ -4,9 +4,11 @@
  * signed-in member's own RLS and hand them here.
  *
  * Everything returned is a count, a date, a flag or a figure the payroll engine already worked
- * out. Nothing here adds up money: amounts are compared (below a floor or not) and run totals are
- * passed through as the engine saved them, with the engine's own `percentChange`. Lira explains;
- * it never adds up.
+ * out. No money is added up for the result: run totals are passed through as the engine saved
+ * them, with the engine's own `percentChange`. The one sum is `payHeadline` (src/lib/people.ts,
+ * the shared, tested helper the People screens use for a pay version's monthly amount), and it
+ * is used only to compare a pay version with the minimum-wage floor; the sum itself is never
+ * returned. Lira explains; it never adds up.
  */
 
 import type { Kobo } from "@/lib/money";
@@ -63,7 +65,9 @@ export interface OpenAnomalyCounts {
 export interface PayrollReadiness {
   periodStart: string;
   periodEnd: string;
+  /** The run's pay date when the period has a run, else the period's default (money review M1). */
   payDate: string;
+  payDateFrom: PayDateFrom;
   workers: number;
   /** Timesheet days in the period still pending or disputed. */
   timesheetDaysPending: number;
@@ -88,7 +92,7 @@ export interface PayrollReadiness {
 export function payrollReadiness(
   inputs: PayrollInputs,
   facts: ReadonlyMap<string, WorkerRecordFacts>,
-  run: PayrollReadiness["run"],
+  run: (PayrollReadiness["run"] & { payDate: string }) | null,
   anomaliesOpen: OpenAnomalyCounts | null,
 ): PayrollReadiness {
   const { period } = inputs;
@@ -114,7 +118,8 @@ export function payrollReadiness(
   return {
     periodStart: period.start,
     periodEnd: period.end,
-    payDate: period.payDate,
+    payDate: run ? run.payDate : period.payDate,
+    payDateFrom: run ? "run" : "period_default",
     workers: inputs.workers.length,
     timesheetDaysPending: pending,
     workersMissingBankDetails: noBank,
@@ -124,7 +129,7 @@ export function payrollReadiness(
     workersWithoutLineManager: noManager,
     joiners,
     leavers,
-    run,
+    run: run ? { status: run.status, needsRecalculation: run.needsRecalculation } : null,
     anomaliesOpen: run ? anomaliesOpen : null,
   };
 }
@@ -134,22 +139,40 @@ export function payrollReadiness(
 // ---------------------------------------------------------------------------
 
 /**
- * What a monthly worker's pay is compared on: the full monthly pay of the pay version in force at
- * the end of the period (basic plus allowances, before deductions, `payHeadline`). This is the
- * same "regular monthly pay" the engine tests NHF against (docs/RULES_NIGERIA.md product reading
- * 6), not a payslip's prorated gross, so a joiner or leaver isn't flagged for a part month.
+ * What a monthly worker's pay is compared on: the full contracted monthly amount of the pay
+ * version in force at the end of the period (basic plus allowances, before deductions,
+ * `payHeadline`). Unlike the engine's NHF test (docs/RULES_NIGERIA.md product reading 6), which
+ * uses the regular lines of the month's payslip, this reads the pay version itself, so a joiner
+ * or leaver isn't flagged for a part month. Product reading 16, pending an employment lawyer.
  */
 export const MINIMUM_WAGE_BASIS =
-  "Full monthly pay (basic plus allowances, before deductions) on each monthly worker's pay version in force at the end of the period. Daily and hourly rates are not compared: the app has no rule for turning them into a monthly figure.";
+  "Full contracted monthly amount (basic plus allowances, before deductions) on each monthly worker's pay version in force at the end of the period. Daily and hourly rates are not compared: the app has no rule for turning them into a monthly figure.";
+
+/** Say this with any answer from the check (money review M2). */
+export const MINIMUM_WAGE_BASIS_STATUS =
+  "Product reading, pending an employment lawyer: whether allowances count, and how the floor applies to daily, hourly and part-time workers.";
+
+/** Where a check's pay date came from: the period's run, else the period's default pay date. */
+export type PayDateFrom = "run" | "period_default";
 
 export interface MinimumWageCheck {
   periodStart: string;
   periodEnd: string;
+  /** The run's pay date when the period has a run, else the period's default (money review M1). */
   payDate: string;
-  /** The dated rule set in force on the pay date, and its source note (null when it has none). */
+  payDateFrom: PayDateFrom;
+  /**
+   * The run's own rule set when the period has a run, else the version in force on the pay date,
+   * and its source note (null when it has none).
+   */
   ruleSet: {
     title: string;
     effectiveFrom: string;
+    /**
+     * False when the company has saved no version yet, so the floor is the app's starting
+     * template (NTA 2025 v2); true when it is a version the owner or HR saved.
+     */
+    saved: boolean;
     adviserConfirmed: boolean;
     sourceNote: string | null;
     /** The version has no source note: a new version with one can be added in Settings. */
@@ -158,6 +181,7 @@ export interface MinimumWageCheck {
   /** The floor from the rule set; null when the rule set has none (before the adviser engine). */
   floorMonthlyKobo: Kobo | null;
   basis: string;
+  basisStatus: string;
   workers: number;
   monthlyCompared: number;
   monthlyBelowFloor: number;
@@ -170,6 +194,10 @@ export function minimumWageCheck(
   inputs: Pick<PayrollInputs, "period" | "workers">,
   ruleSet: MinimumWageCheck["ruleSet"],
   floorMonthlyKobo: Kobo | null,
+  payDate: { date: string; from: PayDateFrom } = {
+    date: inputs.period.payDate,
+    from: "period_default",
+  },
 ): MinimumWageCheck {
   let compared = 0;
   let below = 0;
@@ -193,10 +221,12 @@ export function minimumWageCheck(
   return {
     periodStart: inputs.period.start,
     periodEnd: inputs.period.end,
-    payDate: inputs.period.payDate,
+    payDate: payDate.date,
+    payDateFrom: payDate.from,
     ruleSet,
     floorMonthlyKobo,
     basis: MINIMUM_WAGE_BASIS,
+    basisStatus: MINIMUM_WAGE_BASIS_STATUS,
     workers: inputs.workers.length,
     monthlyCompared: compared,
     monthlyBelowFloor: below,
@@ -288,8 +318,13 @@ const TOTALS = [
   ["gross", (t: RunTotals) => t.grossKobo],
   ["paye", (t: RunTotals) => t.payeKobo],
   ["pensionEmployee", (t: RunTotals) => t.pensionEmployeeKobo],
+  // The NHF deduction. Not "nhf": Lira's result cleaner hides any key naming an NHF number.
+  ["housingFund", (t: RunTotals) => t.nhfKobo],
   ["otherDeductions", (t: RunTotals) => t.otherDeductionsKobo],
   ["net", (t: RunTotals) => t.netKobo],
+  ["pensionEmployer", (t: RunTotals) => t.pensionEmployerKobo],
+  ["nsitf", (t: RunTotals) => t.nsitfKobo],
+  ["itf", (t: RunTotals) => t.itfKobo],
   ["employerCost", (t: RunTotals) => t.employerCostKobo],
 ] as const;
 

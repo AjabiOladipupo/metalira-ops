@@ -138,6 +138,7 @@ describe("payrollReadiness (decision 14)", () => {
       periodStart: "2026-11-20",
       periodEnd: "2026-12-19",
       payDate: "2026-12-25",
+      payDateFrom: "period_default",
       workers: 4,
       timesheetDaysPending: 4,
       workersMissingBankDetails: 2,
@@ -157,10 +158,12 @@ describe("payrollReadiness (decision 14)", () => {
     const r = payrollReadiness(
       inputs([]),
       new Map(),
-      { status: "draft", needsRecalculation: true },
+      { status: "draft", needsRecalculation: true, payDate: "2026-12-24" },
       { blocking: 0, warnings: 5 },
     );
     expect(r.run).toEqual({ status: "draft", needsRecalculation: true });
+    // The run's pay date, not the period's default (money review M1).
+    expect(r).toMatchObject({ payDate: "2026-12-24", payDateFrom: "run" });
     expect(r.anomaliesOpen).toEqual({ blocking: 0, warnings: 5 });
   });
 
@@ -175,6 +178,7 @@ describe("minimumWageCheck (decision 15)", () => {
   const ruleSet = {
     title: "NTA 2025 v2",
     effectiveFrom: "2026-01-01",
+    saved: true,
     adviserConfirmed: true,
     sourceNote: "National Minimum Wage (Amendment) Act 2024",
     sourceNoteMissing: false,
@@ -208,6 +212,16 @@ describe("minimumWageCheck (decision 15)", () => {
       ruleSet,
     });
     expect(r.basis).toMatch(/Daily and hourly rates are not compared/);
+    expect(r.basisStatus).toMatch(/^Product reading, pending an employment lawyer/);
+    expect(r).toMatchObject({ payDate: "2026-12-25", payDateFrom: "period_default" });
+  });
+
+  it("reports the run's pay date when one is given", () => {
+    const r = minimumWageCheck(inputs([worker()]), ruleSet, FLOOR, {
+      date: "2027-01-04",
+      from: "run",
+    });
+    expect(r).toMatchObject({ payDate: "2027-01-04", payDateFrom: "run" });
   });
 
   it("follows whatever floor the rule set holds", () => {
@@ -290,8 +304,12 @@ describe("variance (decision 23)", () => {
       "gross",
       "paye",
       "pensionEmployee",
+      "housingFund",
       "otherDeductions",
       "net",
+      "pensionEmployer",
+      "nsitf",
+      "itf",
       "employerCost",
     ]);
   });

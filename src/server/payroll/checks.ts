@@ -90,6 +90,27 @@ async function openAnomalies(
   return { blocking, warnings };
 }
 
+/**
+ * The period's regular run that isn't reversed or discarded, if there is one. Its pay date and
+ * rule set are the ones the readiness and minimum-wage checks use (money review M1).
+ */
+async function periodRun(
+  supabase: Client,
+  organisationId: string,
+  periodStart: string,
+): Promise<PayrollRunRow | null> {
+  const runs = await listRuns(supabase, organisationId);
+  return (
+    runs.find(
+      (r) =>
+        r.kind === "regular" &&
+        r.status !== "reversed" &&
+        r.discardedAt === null &&
+        r.periodStart === periodStart,
+    ) ?? null
+  );
+}
+
 /** Bank details on file and a line manager named, per worker. No number is read. */
 async function workerFacts(
   supabase: Client,
@@ -129,27 +150,21 @@ export async function loadPayrollReadiness(
     organisationId,
     await dayFor(supabase, organisationId, date),
   );
-  const [facts, runs] = await Promise.all([
+  const [facts, run] = await Promise.all([
     workerFacts(
       supabase,
       organisationId,
       inputs.workers.map((w) => w.workerId),
     ),
-    listRuns(supabase, organisationId),
+    periodRun(supabase, organisationId, inputs.period.start),
   ]);
-  const run =
-    runs.find(
-      (r) =>
-        r.kind === "regular" &&
-        r.status !== "reversed" &&
-        r.discardedAt === null &&
-        r.periodStart === inputs.period.start,
-    ) ?? null;
   const anomalies = run ? await openAnomalies(supabase, organisationId, run.id) : null;
   return payrollReadiness(
     inputs,
     facts,
-    run ? { status: run.status, needsRecalculation: run.needsRecalculation } : null,
+    run
+      ? { status: run.status, needsRecalculation: run.needsRecalculation, payDate: run.payDate }
+      : null,
     anomalies,
   );
 }
@@ -168,20 +183,48 @@ export async function loadMinimumWageCheck(
     organisationId,
     await dayFor(supabase, organisationId, date),
   );
-  // The rule set in force on the pay date, as the run uses (PHASE_5 decision 15).
-  const rules = await loadPayrollRules(supabase, organisationId, inputs.period.payDate);
-  const version = rules.inForce;
+  // Money review M1: the period's run decides. With a run, its own rule set and pay date (the
+  // rule set it was worked out with); without one, the version in force on the period's default
+  // pay date, as a new run would pick (PHASE_5 decision 15).
+  const run = await periodRun(supabase, organisationId, inputs.period.start);
+  const payDate = run ? run.payDate : inputs.period.payDate;
+  const rules = await loadPayrollRules(supabase, organisationId, payDate);
+  const version =
+    run && rules.inForce.id !== run.ruleSetId
+      ? await ruleSetVersion(supabase, organisationId, run.ruleSetId)
+      : rules.inForce;
   return minimumWageCheck(
     inputs,
     {
       title: version.name,
       effectiveFrom: version.effectiveFrom,
+      saved: rules.stored,
       adviserConfirmed: version.adviserConfirmedAt !== null,
       sourceNote: version.sourceLabel,
       sourceNoteMissing: version.sourceLabel === null,
     },
     version.ruleSet.rules.adviser?.minimumWageMonthlyKobo ?? null,
+    { date: payDate, from: run ? "run" : "period_default" },
   );
+}
+
+/** One stored rule set version by id, read under RLS like the Payroll rules screen. */
+async function ruleSetVersion(supabase: Client, organisationId: string, id: string) {
+  const { data, error } = await supabase
+    .from("tax_rule_sets")
+    .select("name, effective_from, rules, policy, source_label, adviser_confirmed_at")
+    .eq("organisation_id", organisationId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(`Could not read a rule set (${error.code})`);
+  if (!data) throw new Error("A run's rule set wasn't found");
+  return {
+    name: data.name,
+    effectiveFrom: data.effective_from,
+    ruleSet: parseRuleSet(data.name, data.rules, data.policy),
+    sourceLabel: data.source_label,
+    adviserConfirmedAt: data.adviser_confirmed_at,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -212,32 +255,26 @@ async function paidWorkerIds(
   return [...ids].sort();
 }
 
-export interface AccountComparison {
-  /** Digits by worker id, held only for the comparison. */
-  numbers: Map<string, string>;
-  noBankDetails: number;
-  unreadable: number;
+interface AccountCounts {
+  /** Null when the encryption key isn't configured, so nothing was compared. */
+  shared: IntegrityChecks["sharedAccounts"];
   withoutLineManager: number;
-  /** False when the encryption key isn't configured, so nothing was compared. */
-  compared: boolean;
 }
 
 /**
- * Reads the paid workers' stored numbers under RLS and decrypts them in memory. The map lives
- * only until the caller turns it into counts.
+ * Reads the paid workers' stored numbers under RLS, decrypts them in memory, compares them and
+ * returns counts only (security review L1): the numbers never leave this function. A paid worker
+ * RLS doesn't return counts as having no bank details and no line manager, as readiness does
+ * (security review I3).
  */
-export async function readAccountsForComparison(
+async function compareAccounts(
   supabase: Client,
   organisationId: string,
   workerIds: readonly string[],
-): Promise<AccountComparison> {
-  const out: AccountComparison = {
-    numbers: new Map(),
-    noBankDetails: 0,
-    unreadable: 0,
-    withoutLineManager: 0,
-    compared: true,
-  };
+): Promise<AccountCounts> {
+  const numbers = new Map<string, string>();
+  const seen = new Set<string>();
+  const out = { noBankDetails: 0, unreadable: 0, withoutLineManager: 0, compared: true };
   for (let i = 0; i < workerIds.length; i += CHUNK) {
     const { data, error } = await supabase
       .from("workers")
@@ -247,6 +284,7 @@ export async function readAccountsForComparison(
     // The code only: a message can carry values.
     if (error) throw new Error(`Could not read workers (${error.code})`);
     for (const w of data ?? []) {
+      seen.add(w.id);
       if (w.line_manager_worker_id === null && w.line_manager_membership_id === null) {
         out.withoutLineManager += 1;
       }
@@ -263,20 +301,30 @@ export async function readAccountsForComparison(
           column: "bank_account_enc",
           rowId: w.id,
         });
-        out.numbers.set(w.id, plain.replace(/\s+/g, ""));
+        numbers.set(w.id, plain.replace(/\s+/g, ""));
       } catch (e) {
         if (e instanceof PiiKeyError) {
           out.compared = false;
-          out.numbers.clear();
+          numbers.clear();
         } else if (e instanceof PiiDecryptError) {
           out.unreadable += 1;
         } else {
+          // No cause and no message from the original: it could carry a value.
+          numbers.clear();
           throw new Error("Bank details could not be checked");
         }
       }
     }
   }
-  return out;
+  const missing = workerIds.filter((id) => !seen.has(id)).length;
+  out.noBankDetails += missing;
+  out.withoutLineManager += missing;
+  const shared = out.compared
+    ? sharedAccountCounts(numbers, out.noBankDetails, out.unreadable)
+    : null;
+  // Drop the numbers as soon as they are counts.
+  numbers.clear();
+  return { shared, withoutLineManager: out.withoutLineManager };
 }
 
 const signInCounts = z.object({
@@ -308,19 +356,12 @@ export async function loadIntegrityChecks(
     paid.length > 0
       ? loadPayInputs(supabase, organisationId, run.periodStart, paid.slice(0, 2000))
       : null,
-    readAccountsForComparison(supabase, organisationId, paid),
+    compareAccounts(supabase, organisationId, paid),
     supabase.rpc("lira_run_sign_in_counts", {
       p_organisation_id: organisationId,
       p_run_id: run.id,
     }),
   ]);
-
-  let shared: IntegrityChecks["sharedAccounts"] = null;
-  if (accounts.compared) {
-    shared = sharedAccountCounts(accounts.numbers, accounts.noBankDetails, accounts.unreadable);
-  }
-  // Drop the numbers as soon as they are counts.
-  accounts.numbers.clear();
 
   const parsedSignIns = signIns.error ? null : signInCounts.safeParse(signIns.data);
   const never = parsedSignIns?.success ? parsedSignIns.data.never_signed_in : null;
@@ -341,7 +382,7 @@ export async function loadIntegrityChecks(
         : inputs.organisation.shiftsEnabled && paid.length <= 2000
           ? zeroApprovedDays(paid, inputs.workers, inputs.period)
           : null,
-    sharedAccounts: shared,
+    sharedAccounts: accounts.shared,
     neverSignedInToWorkerApp: never,
     workerAppUnused: never === null ? null : paid.length > 0 && never === paid.length,
     withoutLineManager: accounts.withoutLineManager,
@@ -383,6 +424,8 @@ export interface RunVariance {
   previous: { periodStart: string; periodEnd: string; payDate: string; status: string } | null;
   headcount: ReturnType<typeof headcountChange> | null;
   totals: Record<TotalKey, TotalChange> | null;
+  /** Why `totals` is null when both runs exist: the run hasn't been worked out yet. */
+  totalsReason: string | null;
   /** Approved timesheet days, minutes, no-shows, leave and holidays in each period, as now. */
   inputs: Record<InputCountKey, CountChange> | null;
   adjustments: { earnings: CountChange; deductions: CountChange; workers: CountChange } | null;
@@ -392,7 +435,10 @@ export interface RunVariance {
 }
 
 export const VARIANCE_NOTE =
-  "Every figure is the payroll engine's: run totals as saved when each run was worked out, percent changes from the engine. Quote the before and after; don't work out differences.";
+  "Every figure is the payroll engine's: run totals as saved when each run was worked out, percent changes from the engine. Quote the before and after; don't work out differences. When run.needsRecalculation is true, say the run needs working out again before quoting any total, because its totals are out of date.";
+
+export const TOTALS_NOT_WORKED_OUT =
+  "This run hasn't been worked out yet, so it has no totals to compare.";
 
 async function payslipWorkers(
   supabase: Client,
@@ -478,6 +524,7 @@ export async function loadRunVariance(
     previous: null,
     headcount: null,
     totals: null,
+    totalsReason: null,
     inputs: null,
     adjustments: null,
     runWarnings: null,
@@ -544,7 +591,9 @@ export async function loadRunVariance(
       status: previous.status,
     },
     headcount: headcountChange(beforeIds, afterIds),
-    totals: totalsChange(previous.totals, run.totals),
+    // Money review M3: an uncalculated run's saved totals are zero, not a 100% drop.
+    totals: run.calculatedAt === null ? null : totalsChange(previous.totals, run.totals),
+    totalsReason: run.calculatedAt === null ? TOTALS_NOT_WORKED_OUT : null,
     inputs,
     adjustments: {
       earnings: countChange(beforeAdj.earnings, afterAdj.earnings),
