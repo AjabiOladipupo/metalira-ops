@@ -50,6 +50,11 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   // L2.1: counts only (workers by pay type, approved days, leave, holidays); owner, HR, finance.
   "payroll.inputs": { href: "/app/payroll", label: "Payroll" },
   "payroll.remittances_summary": { href: "/app/payroll/remittances", label: "Remittances" },
+  // L2.4: payroll checks, counts only (owner, HR, finance).
+  "payroll.readiness": { href: "/app/payroll", label: "Payroll" },
+  "payroll.minimum_wage_check": { href: "/app/settings/payroll", label: "Payroll rules" },
+  "payroll.integrity_checks": { href: "/app/payroll", label: "Payroll" },
+  "payroll.run_variance": { href: "/app/payroll", label: "Payroll" },
   "leave.summary": { href: "/app/leave", label: "Leave" },
   "leave.requests": { href: "/app/leave", label: "Leave" },
   "leave.balances": { href: "/app/leave/balances", label: "Leave balances" },
