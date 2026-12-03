@@ -723,7 +723,7 @@ Related: Lira stage 1 (#96, #98, #101, #103, #106), L2.1 (#118), FP.1 + FP.2 (#1
 - The pull requests of the five resumed slices merge once CI is green (3 Dec 2026).
 
 ### Production database push
-Phase 6 migrations are numbered `20261127*` but landed after `20261201*` ones, so production needs `supabase db push --include-all`. The owner runs production pushes; Claude never does.
+Phase 6 migrations are numbered `20261127*` but landed after `20261201*` ones, so production needs `supabase db push --include-all`. Since 3 Dec 2026 Claude applies production migrations (see `.claude/rules/project-state.md`).
 
 ### Open points
 - The accountant's three credit-note items from 6.7 and the five deposit questions for FP.5 (`docs/FREELANCER_PACK.md`).
