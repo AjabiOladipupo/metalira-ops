@@ -33,7 +33,8 @@
 --    consent. Never pay, bank, tax, phone or location. Ids are for the server's card checks;
 --    the app never gives them to the model.
 --    public.crew_day_clients(org): the client of each crew timesheet day in the last 35 days, by
---    line id, so Lira names the client with the site (two pilot sites share a name). Worker
+--    line id, so Lira names the client with the site (two pilot sites share a name), and
+--    whether the day is in a posted pay period (bulk approve leaves those for My team). Worker
 --    logins only, the same crew.
 -- 6. public.record_crew_punch_on_site: a definer that only narrows private.record_crew_punch, for
 --    Lira's crew clock-in card. In order: the company and a worker login whose crew holds every
@@ -590,9 +591,12 @@ revoke all on function public.crew_today(uuid) from public, anon;
 grant execute on function public.crew_today(uuid) to authenticated;
 
 -- The client of each of the crew's timesheet days in the last 35 days (crew_timesheet_days's
--- window), by line id. Worker logins only, their supervised crew only, never their own days.
+-- window), by line id, and whether the day is in a posted pay period (an approved or released
+-- run: private.timesheet_period_posted), which Lira's bulk approve leaves for My team (money
+-- review M2). Every crew day has a row; the client is null for a day with no site. Worker
+-- logins only, their supervised crew only, never their own days.
 create function private.crew_day_clients(p_organisation_id uuid)
-returns table (line_id uuid, client_name text)
+returns table (line_id uuid, client_name text, posted boolean)
 language plpgsql
 stable
 security definer
@@ -609,14 +613,22 @@ begin
     raise exception 'Only a crew supervisor can read the crew.' using errcode = 'MLCR1';
   end if;
   return query
-    select l.id, c.name
-    from public.timesheet_lines l
-    join public.sites s on s.organisation_id = l.organisation_id and s.id = l.site_id
-    join public.clients c on c.organisation_id = s.organisation_id and c.id = s.client_id
-    where l.organisation_id = p_organisation_id
-      and l.work_date >= private.org_today(p_organisation_id) - 35
-      and l.worker_id in (select private.my_supervised_crew_ids())
-    limit 2000;
+    with lines as (
+      select l.id, l.site_id, l.work_date
+      from public.timesheet_lines l
+      where l.organisation_id = p_organisation_id
+        and l.work_date >= private.org_today(p_organisation_id) - 35
+        and l.worker_id in (select private.my_supervised_crew_ids())
+      limit 2000
+    ), dates as (
+      select d.work_date, private.timesheet_period_posted(p_organisation_id, d.work_date) as posted
+      from (select distinct work_date from lines) d
+    )
+    select l.id, c.name, coalesce(d.posted, false)
+    from lines l
+    join dates d on d.work_date = l.work_date
+    left join public.sites s on s.organisation_id = p_organisation_id and s.id = l.site_id
+    left join public.clients c on c.organisation_id = s.organisation_id and c.id = s.client_id;
 end;
 $$;
 
@@ -624,7 +636,7 @@ revoke all on function private.crew_day_clients(uuid) from public, anon;
 grant execute on function private.crew_day_clients(uuid) to authenticated;
 
 create function public.crew_day_clients(p_organisation_id uuid)
-returns table (line_id uuid, client_name text)
+returns table (line_id uuid, client_name text, posted boolean)
 language sql
 stable
 security invoker

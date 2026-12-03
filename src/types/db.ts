@@ -3947,7 +3947,7 @@ isOneToOne: false
                            },
 "crew_day_clients":
 { Args: { "p_organisation_id": string }; Returns: {
-              "client_name": string,"line_id": string
+              "client_name": string,"line_id": string,"posted": boolean
             }[]
                            },
 "crew_leave_requests":
