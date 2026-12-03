@@ -581,14 +581,14 @@ isOneToOne: false
                   ]
                 },"custom_roles": {
                   Row: {
-                    "archived_at": string | null,"areas": string[],"created_at": string,"created_by": string | null,"id": string,"lira_enabled": boolean,"name": string,"organisation_id": string,"packs": Database["public"]['Enums']["membership_role"][],"updated_at": string
+                    "archived_at": string | null,"areas": (string)[],"created_at": string,"created_by": string | null,"id": string,"lira_enabled": boolean,"name": string,"organisation_id": string,"packs": (Database["public"]['Enums']["membership_role"])[],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"areas"?: string[],"created_at"?: string,"created_by"?: string | null,"id"?: string,"lira_enabled"?: boolean,"name": string,"organisation_id": string,"packs": Database["public"]['Enums']["membership_role"][],"updated_at"?: string
+                    "archived_at"?: string | null,"areas"?: (string)[],"created_at"?: string,"created_by"?: string | null,"id"?: string,"lira_enabled"?: boolean,"name": string,"organisation_id": string,"packs": (Database["public"]['Enums']["membership_role"])[],"updated_at"?: string
                   }
                   Update: {
-                    "archived_at"?: string | null,"areas"?: string[],"created_at"?: string,"created_by"?: string | null,"id"?: string,"lira_enabled"?: boolean,"name"?: string,"organisation_id"?: string,"packs"?: Database["public"]['Enums']["membership_role"][],"updated_at"?: string
+                    "archived_at"?: string | null,"areas"?: (string)[],"created_at"?: string,"created_by"?: string | null,"id"?: string,"lira_enabled"?: boolean,"name"?: string,"organisation_id"?: string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1223,14 +1223,14 @@ isOneToOne: false
                   ]
                 },"memberships": {
                   Row: {
-                    "approver_since": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"id": string,"organisation_id": string,"packs": Database["public"]['Enums']["membership_role"][],"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id": string | null
+                    "approver_since": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"id": string,"organisation_id": string,"packs": (Database["public"]['Enums']["membership_role"])[],"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id": string,"packs"?: Database["public"]['Enums']["membership_role"][],"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id"?: string | null
+                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id": string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"role": Database["public"]['Enums']["membership_role"],"user_id": string,"worker_id"?: string | null
                   }
                   Update: {
-                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id"?: string,"packs"?: Database["public"]['Enums']["membership_role"][],"role"?: Database["public"]['Enums']["membership_role"],"user_id"?: string,"worker_id"?: string | null
+                    "approver_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"id"?: string,"organisation_id"?: string,"packs"?: (Database["public"]['Enums']["membership_role"])[],"role"?: Database["public"]['Enums']["membership_role"],"user_id"?: string,"worker_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -4614,7 +4614,7 @@ isOneToOne: false
                            },
 "team_members":
 { Args: { "p_organisation_id": string }; Returns: {
-              "custom_role_id": string,"email": string,"full_name": string,"joined_at": string,"membership_id": string,"packs": Database["public"]['Enums']["membership_role"][],"role": Database["public"]['Enums']["membership_role"],"role_name": string,"user_id": string
+              "custom_role_id": string,"email": string,"full_name": string,"joined_at": string,"membership_id": string,"packs": (Database["public"]['Enums']["membership_role"])[],"role": Database["public"]['Enums']["membership_role"],"role_name": string,"user_id": string
             }[]
                            },
 "team_open_shifts":
