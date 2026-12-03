@@ -4164,6 +4164,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("workforce/timesheet-approval-actions", "fillAndApproveTimesheetsAction"),
     preview: previewFillApprove,
+    // The owner's request of 3 Dec 2026 reverses APPROVE_TIMESHEET's Phase 4 rule for this one
+    // card (docs/PHASE_4.md, docs/LIRA.md "Timesheet fill-and-approve"): a person still checks
+    // every day on the card and confirms; the screen's single-day writes stay agent false.
     agent: true,
   },
   // -------------------------------------------------------------------------
