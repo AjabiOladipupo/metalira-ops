@@ -233,8 +233,10 @@ test("draft invoices from unbilled work through a card: drafts only, audited as 
     );
   // The drafting events, plus the row triggers' own insert and update rows: all lira.
   expect(audit!.filter((r) => r.action === "invoice.drafted")).toHaveLength(2);
-  for (const row of audit!) {
-    expect(row.channel).toBe("lira");
+  for (const row of audit!) expect(row.channel, row.action).toBe("lira");
+  // The drafting events name the person. (The row triggers' rows inside the secret-key function
+  // have no signed-in user, exactly as when the Unbilled screen drafts.)
+  for (const row of audit!.filter((r) => r.action === "invoice.drafted")) {
     expect(row.actor_id).toBe(owner.userId);
   }
 });
