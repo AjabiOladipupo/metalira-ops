@@ -107,13 +107,19 @@ test("ask, see the card, confirm: the client is added and audited as lira", asyn
     expect(row.actor_id, row.action).toBe(owner.userId);
   }
   // The contact and the site written in the same change are audited as lira too.
+  // Only this client's rows: the company's own Head office site, made at sign-up, is audited
+  // `system` and isn't part of the card.
+  const [{ data: contacts }, { data: sites }] = await Promise.all([
+    admin.from("client_contacts").select("id").eq("client_id", clientId),
+    admin.from("sites").select("id").eq("client_id", clientId).eq("name", "Apapa Warehouse 3"),
+  ]);
+  expect(contacts).toHaveLength(1);
+  expect(sites).toHaveLength(1);
   const { data: related } = await admin
     .from("audit_log")
     .select("entity, channel")
     .eq("organisation_id", owner.orgId)
-    .in("entity", ["client_contacts", "sites"])
-    .gte("at", new Date(Date.now() - 10 * 60_000).toISOString());
-  // A new site can write more than one audit row, so compare the set of entities.
+    .in("entity_id", [contacts![0]!.id, sites![0]!.id]);
   expect([...new Set(related!.map((r) => r.entity))].sort()).toEqual(["client_contacts", "sites"]);
   expect(related!.every((r) => r.channel === "lira")).toBe(true);
 
