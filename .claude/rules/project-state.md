@@ -185,7 +185,14 @@ Details and "What HO.2 built" are in `docs/PHASE_6.md` "HO.2 Office rosters".
   Client sites are unchanged.
 - Field workers can go on office shifts ("not mapped here"); someone mapped to an office still can't take a
   client's shift (MLHO6). The office payroll calendar stays on the usual days.
-- No office rosters in the pilot company until after the 17 Dec 2026 run (a note only, nothing blocks it).
+- Office pay follows the usual days, not the roster (decision 7): shifts on office days never decide paid
+  working days or a joiner's or leaver's proration. Roster-based office pay is a later slice.
+- No office rosters in the pilot company until after the 17 Dec 2026 run (owner approved "as suggested";
+  a note only, nothing blocks it).
+- Owner answers (3 Dec 2026): a finance user who line-manages rosters their own team at offices like any line
+  manager (Roster in the finance menu); office shifts are left out of the "roster pattern unknown" check.
+- HR never changes their own shifts; nobody removes a shift on an approved timesheet day or in a submitted,
+  approved or released payroll run; a line manager's copy counts people outside their team, never names them.
 
 ## Simulation pilot
 
@@ -214,7 +221,7 @@ merge `origin/main`, then carry on from the notes below.
 | L2.6: Lira worker invites, payroll prepare and submit (decisions 5, 6, 18) | `slice/lira-2-6-payroll` | merged | Merged (PR #127). |
 | L2.8: Lira discard-draft card, no-show nudge, payment reminder text (decisions 21, 34, 38) | `slice/lira-2-8` | merged | Merged (PR #131; migration `20261204150000`). Defaults pending the owner are in `docs/LIRA.md` "What L2.8 built". |
 | L2.R: readable answers and names in reads (owner decisions A–E, 3 Dec 2026) | `slice/lira-readable` | PR open | Safe Markdown in the panel and format guidance in the prompt; names (and pay for `canReadPay` roles) in the four payroll checks and the approvals list. No migration. Open questions: name who never signed in (needs a new SQL function); whether the brief names people. Left: CI green, owner merge. |
-| HO.2: office rosters for head office staff | `slice/ho-2-office-rosters` | PR open | Migration `20261204160000_office_rosters.sql` (office posts with no contract, HR and line-manager roster scope, office clock-in matching, no Work Unit for office days), Settings > Offices > Posts, Roster for HR and line managers, Lira cards at offices. Left: CI green, money and security reviews, owner merge. Questions: finance as a line manager on the Roster; the "roster pattern unknown" payroll check for office joiners and leavers with shifts and no usual days. |
+| HO.2: office rosters for head office staff | `slice/ho-2-office-rosters` | PR open | Migration `20261204160000_office_rosters.sql` (office posts with no contract, HR and line-manager roster scope, office clock-in matching, no Work Unit for office days), Settings > Offices > Posts, Roster for HR and line managers, Lira cards at offices. Money and security review fixes done 3 Dec. Left: CI green, owner merge. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
 items from 6.7, and five deposit questions for FP.5.

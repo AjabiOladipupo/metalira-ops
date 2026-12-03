@@ -7,7 +7,8 @@
  *   post's (MLHO8). required_shifts lists office posts with a null contract.
  * - Who rosters: HR at every office, never a client's site; a line manager their reportees at
  *   their team's office; a line manager's publish with people outside their team is refused
- *   (MLRPT) and a copy skips them (MLRSM). HR reads office shifts, never a client's.
+ *   (MLRPT) and a copy skips them (MLRSM), counting them without names. HR reads office
+ *   shifts, never a client's, and never changes their own shifts.
  * - Anyone can go on an office shift; someone mapped to an office still can't go on a client's
  *   shift (MLHO6). A move between offices releases no office shift.
  * - An office clock-in meets the worker's shift at that office (late and overtime judged
@@ -531,13 +532,11 @@ describe("who rosters an office (owner decisions 1 to 5)", () => {
       p_dry_run: false,
     });
     expect(copied.error).toBeNull();
-    const result = copied.data as {
-      copied: number;
-      skipped: { code: string; worker_id: string }[];
-    };
-    expect(result.skipped.filter((s) => s.code === "MLRSM").map((s) => s.worker_id)).toContain(
-      outsider,
-    );
+    const result = copied.data as { copied: number; outside_team: number };
+    // Security review L2: counted, never named.
+    expect(result.outside_team).toBeGreaterThanOrEqual(1);
+    expect(JSON.stringify(copied.data)).not.toContain(outsider);
+    expect(JSON.stringify(copied.data)).not.toContain("worker_name");
     expect(result.copied).toBeGreaterThanOrEqual(2);
     // The next week holds only the team, so the line manager publishes it.
     const published = await lm.client.rpc("publish_roster", {
@@ -730,6 +729,12 @@ describe("clocking in on an office shift, and what it pays and bills", () => {
       [owner.orgId, workerId],
     );
     expect(units.rows).toEqual([]);
+    // Security review L1: an approved day keeps its shift, for every role.
+    const removed = await owner.client.rpc("remove_assignment", {
+      p_organisation_id: owner.orgId,
+      p_assignment_id: office,
+    });
+    expect(removed.error?.code).toBe("MLRSA");
 
     // Payroll inputs carry the day as a shift day with its minutes.
     const periodStart =
@@ -843,5 +848,244 @@ describe("clocking in on an office shift, and what it pays and bills", () => {
       [owner.orgId, workerId],
     );
     expect(units.rows).toEqual([]);
+  });
+});
+
+describe("security review of HO.2", () => {
+  it("never lets HR put themselves on, or take themselves off, an office shift (M1)", async () => {
+    const hrSelf = await createTestUser("or-hr-self");
+    const own = await addEmployee(headOffice);
+    const member = await admin
+      .from("memberships")
+      .insert({ organisation_id: owner.orgId, user_id: hrSelf.id, role: "hr", worker_id: own });
+    expect(member.error).toBeNull();
+    const post = await officePost(headOffice, `Self desk ${randomUUID().slice(0, 4)}`);
+    const self = await assign(hrSelf.client, post, WEEK_1, own);
+    expect(self.error?.code).toBe("42501");
+    expect(self.error?.message).toBe(
+      "You can't change your own shifts. Ask your operations manager.",
+    );
+    // Ops puts them on a shift that has started; HR can't take themselves off it.
+    const now = Date.now();
+    const started = await officeShift(
+      post,
+      headOffice,
+      own,
+      new Date(now - HOUR),
+      new Date(now + 7 * HOUR),
+    );
+    const off = await hrSelf.client.rpc("remove_assignment", {
+      p_organisation_id: owner.orgId,
+      p_assignment_id: started,
+    });
+    expect(off.error?.code).toBe("42501");
+    // Another HR person can still take someone else off a started office shift.
+    const other = await addEmployee(headOffice);
+    const theirs = await officeShift(
+      post,
+      headOffice,
+      other,
+      new Date(now - HOUR),
+      new Date(now + 7 * HOUR),
+    );
+    const byHr = await hr.client.rpc("remove_assignment", {
+      p_organisation_id: owner.orgId,
+      p_assignment_id: theirs,
+    });
+    expect(byHr.error).toBeNull();
+  });
+
+  it("refuses a line manager taking a reportee off a started office shift (MLRS6)", async () => {
+    const post = await officePost(headOffice, `Started desk ${randomUUID().slice(0, 4)}`);
+    const reportee = await addEmployee(headOffice, true);
+    const now = Date.now();
+    const started = await officeShift(
+      post,
+      headOffice,
+      reportee,
+      new Date(now - HOUR),
+      new Date(now + 7 * HOUR),
+    );
+    const off = await lm.client.rpc("remove_assignment", {
+      p_organisation_id: owner.orgId,
+      p_assignment_id: started,
+    });
+    expect(off.error?.code).toBe("MLRS6");
+  });
+
+  it("keeps a shift in a submitted payroll run, for every role (L1)", async () => {
+    const post = await officePost(headOffice, `Paid desk ${randomUUID().slice(0, 4)}`);
+    const worker = await addEmployee(headOffice);
+    const day = addDays(TODAY, 70);
+    const assignment = await officeShift(
+      post,
+      headOffice,
+      worker,
+      new Date(`${day}T08:00:00+01:00`),
+      new Date(`${day}T17:00:00+01:00`),
+    );
+    // A regular run in review over that day, seeded with its guard off for the transaction.
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query("alter table public.payroll_runs disable trigger payroll_runs_guard");
+      await db.query(
+        `insert into public.payroll_runs (organisation_id, kind, status, period_start, period_end,
+           pay_date, rule_set_id, prepared_by, submitted_at, submitted_by, inputs_sha256)
+         values ($1, 'regular', 'review', $2::date - 10, $2::date + 10, $2::date + 10,
+           gen_random_uuid(), gen_random_uuid(), now(), gen_random_uuid(), repeat('a', 64))`,
+        [owner.orgId, day],
+      );
+      await db.query("alter table public.payroll_runs enable always trigger payroll_runs_guard");
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    const off = await owner.client.rpc("remove_assignment", {
+      p_organisation_id: owner.orgId,
+      p_assignment_id: assignment,
+    });
+    expect(off.error?.code).toBe("MLRSP");
+  });
+
+  it("answers another company's site with P0002 for HR and a line manager (L4)", async () => {
+    const theirs = await officeOf(other.orgId);
+    for (const as of [hr.client, lm.client]) {
+      for (const fn of ["copy_last_week", "publish_roster"] as const) {
+        const r = await as.rpc(fn, {
+          p_organisation_id: owner.orgId,
+          p_site_id: theirs,
+          p_week_start: WEEK_1,
+          p_dry_run: true,
+        });
+        expect(r.error?.code, fn).toBe("P0002");
+      }
+      const leave = await as.rpc("roster_leave", {
+        p_organisation_id: owner.orgId,
+        p_from: WEEK_1,
+        p_to: addDays(WEEK_1, 6),
+        p_site_id: theirs,
+      });
+      expect(leave.error?.code).toBe("P0002");
+    }
+  });
+
+  it("reads a line manager's reportees only in assignment details, leave removals and leave (L4)", async () => {
+    const post = await officePost(headOffice, `Read desk ${randomUUID().slice(0, 4)}`);
+    const reportee = await addEmployee(headOffice, true);
+    const outsider = await addEmployee(headOffice);
+    const day = addDays(WEEK_2, 2);
+    const mine = await assign(lm.client, post, day, reportee);
+    expect(mine.error).toBeNull();
+    const theirs = await assign(hr.client, post, day, outsider);
+    expect(theirs.error).toBeNull();
+    const details = await lm.client.rpc("roster_assignment_details", {
+      p_organisation_id: owner.orgId,
+      p_site_id: headOffice,
+      p_from: day,
+      p_to: day,
+    });
+    expect(details.error).toBeNull();
+    const ids = (details.data ?? []).map((r) => r.id);
+    expect(ids).toContain((mine.data as { assignment_id: string }).assignment_id);
+    expect(ids).not.toContain((theirs.data as { assignment_id: string }).assignment_id);
+
+    // Both taken off for approved leave that day (seeded): the line manager sees their own.
+    const leaveDay = addDays(WEEK_2, 3);
+    const leaveType = randomUUID();
+    for (const worker of [reportee, outsider]) {
+      await seedRaw(
+        `insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year,
+           start_date, end_date, days, status)
+         values ($1, $2, $3, extract(year from $4::date)::int, $4::date, $4::date, 1, 'approved')`,
+        [owner.orgId, worker, leaveType, leaveDay],
+      );
+      const shift = randomUUID();
+      await seedRaw(
+        `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date,
+           starts_at, ends_at, required_count)
+         values ($1, $2, $3, null, $4, $5::date, $5::date + time '08:00', $5::date + time '17:00', 3)
+         on conflict do nothing`,
+        [shift, owner.orgId, post, headOffice, leaveDay],
+      );
+      const { rows } = await db.query<{ id: string }>(
+        "select id::text from public.shifts where post_id = $1 and shift_date = $2",
+        [post, leaveDay],
+      );
+      await seedRaw(
+        `insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date,
+           worker_id, starts_at, ends_at, status, removed_at, removed_reason)
+         values ($1, $2, $3, $4::date, $5, $4::date + time '08:00', $4::date + time '17:00',
+           'removed', now(), 'on_leave')`,
+        [owner.orgId, rows[0]!.id, headOffice, leaveDay, worker],
+      );
+    }
+    const removals = await lm.client.rpc("roster_leave_removals", {
+      p_organisation_id: owner.orgId,
+      p_site_id: headOffice,
+      p_from: leaveDay,
+      p_to: leaveDay,
+    });
+    expect(removals.error).toBeNull();
+    expect((removals.data ?? []).map((r) => r.worker_id)).toEqual([reportee]);
+    const byHr = await hr.client.rpc("roster_leave_removals", {
+      p_organisation_id: owner.orgId,
+      p_site_id: headOffice,
+      p_from: leaveDay,
+      p_to: leaveDay,
+    });
+    expect((byHr.data ?? []).map((r) => r.worker_id).sort()).toEqual([reportee, outsider].sort());
+    const leave = await lm.client.rpc("roster_leave", {
+      p_organisation_id: owner.orgId,
+      p_from: leaveDay,
+      p_to: leaveDay,
+      p_site_id: headOffice,
+    });
+    expect(leave.error).toBeNull();
+    expect((leave.data ?? []).map((r) => r.worker_id)).toEqual([reportee]);
+  });
+
+  it("lets a finance user who line-manages roster their team at offices, like any line manager", async () => {
+    const fin = await createTestUser("or-finance-lm");
+    // A line manager isn't on the worker list, so the membership has no worker record.
+    const member = await admin
+      .from("memberships")
+      .insert({ organisation_id: owner.orgId, user_id: fin.id, role: "finance" })
+      .select("id")
+      .single();
+    expect(member.error).toBeNull();
+    const reportee = await addEmployee(headOffice);
+    const linked = await admin
+      .from("workers")
+      .update({ line_manager_membership_id: member.data!.id })
+      .eq("id", reportee);
+    expect(linked.error).toBeNull();
+    const outsider = await addEmployee(headOffice);
+    const post = await officePost(headOffice, `Finance desk ${randomUUID().slice(0, 4)}`);
+
+    const sites = await fin.client.rpc("roster_manageable_sites", {
+      p_organisation_id: owner.orgId,
+    });
+    expect(sites.data).toEqual([expect.objectContaining({ site_id: headOffice, scope: "team" })]);
+    expect((await assign(fin.client, post, WEEK_2, reportee)).error).toBeNull();
+    expect((await assign(fin.client, post, WEEK_2, outsider)).error?.code).toBe("42501");
+    // A client's site stays closed to them.
+    const atClient = await fin.client.rpc("publish_roster", {
+      p_organisation_id: owner.orgId,
+      p_site_id: clientSite,
+      p_week_start: WEEK_2,
+      p_dry_run: true,
+    });
+    expect(atClient.error?.code).toBe("42501");
+    // HR adds the outsider to that week: the finance line manager's publish is refused (MLRPT).
+    expect((await assign(hr.client, post, WEEK_2, outsider)).error).toBeNull();
+    const refused = await fin.client.rpc("publish_roster", {
+      p_organisation_id: owner.orgId,
+      p_site_id: headOffice,
+      p_week_start: WEEK_2,
+      p_dry_run: true,
+    });
+    expect(refused.error?.code).toBe("MLRPT");
   });
 });

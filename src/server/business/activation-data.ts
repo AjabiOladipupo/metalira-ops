@@ -300,11 +300,12 @@ export async function loadRequiredShifts(
 export interface RequiredShiftsSummary {
   from: string;
   to: string;
+  /** Client shifts only: office shifts are counted apart (slice HO.2, money review L1). */
   shifts: number;
   personShifts: number;
   posts: number;
   contracts: number;
-  /** Of `shifts`, those at an office (slice HO.2); never billed. */
+  /** Shifts at an office (slice HO.2): never billed, not in the counts above. */
   officeShifts: number;
 }
 
@@ -315,14 +316,15 @@ export async function loadRequiredShiftsSummary(
 ): Promise<RequiredShiftsSummary> {
   const start = from ?? (await organisationToday(supabase, organisationId));
   const to = addDays(start, 6);
-  const rows = await loadRequiredShifts(supabase, organisationId, start, to);
+  const all = await loadRequiredShifts(supabase, organisationId, start, to);
+  const rows = all.filter((r) => r.contractId !== null);
   return {
     from: start,
     to,
     shifts: rows.length,
     personShifts: rows.reduce((sum, r) => sum + r.requiredCount, 0),
     posts: new Set(rows.map((r) => r.postId)).size,
-    contracts: new Set(rows.flatMap((r) => (r.contractId ? [r.contractId] : []))).size,
-    officeShifts: rows.filter((r) => r.contractId === null).length,
+    contracts: new Set(rows.map((r) => r.contractId)).size,
+    officeShifts: all.length - rows.length,
   };
 }

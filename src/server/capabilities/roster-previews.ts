@@ -15,18 +15,26 @@ import type { CapabilityPreview, PreviewFn } from "./types";
  * disagree. Worker names only; no personal data.
  */
 
+/** Slice HO.2: a line manager's copy names no one outside their team, only how many shifts. */
+export function outsideTeamText(n: number): string {
+  return `${n} ${n === 1 ? "shift" : "shifts"} of people outside your team not copied, ask HR`;
+}
+
 export function describeCopyPreview(result: {
   weekStart: string;
   source: number;
   copied: number;
   already: number;
   skipped: { postName: string; date: string; workerName: string; reason: string }[];
+  outsideTeam?: number;
 }): CapabilityPreview {
   const week = formatDate(result.weekStart);
   const noun = (n: number) => (n === 1 ? "assignment" : "assignments");
   const parts = [`Copies ${result.copied} ${noun(result.copied)} into the week of ${week}`];
   if (result.skipped.length > 0) parts.push(`${result.skipped.length} can't be copied`);
   if (result.already > 0) parts.push(`${result.already} already on the roster`);
+  const outside = result.outsideTeam ?? 0;
+  if (outside > 0) parts.push(outsideTeamText(outside));
   const summary =
     result.source === 0
       ? `Last week has no assignments at this site, so nothing is copied into the week of ${week}.`

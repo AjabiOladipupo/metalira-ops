@@ -31,10 +31,16 @@ export function canEditRoster(role: ManagerRole): boolean {
  * ROSTER_EDITORS everywhere; HR at every office; a line manager for their own team at their
  * team's offices. The database narrows it per site (private.roster_site_scope): HR has no client
  * roster, and a line manager's publish with people outside their team is refused (MLRPT) and a
- * copy skips them (MLRSM). Finance and HR who line-manage keep assigning their reportees from My
- * team (src/server/people/team-roster.ts).
+ * copy skips them (MLRSM). A finance user who line-manages rosters their team at offices like
+ * any line manager (owner, 3 Dec 2026); finance with no team has no site to roster. They also
+ * keep assigning their reportees from My team (src/server/people/team-roster.ts).
  */
-export const ROSTER_SITE_ROLES: readonly ManagerRole[] = [...ROSTER_EDITORS, "hr", "line_manager"];
+export const ROSTER_SITE_ROLES: readonly ManagerRole[] = [
+  ...ROSTER_EDITORS,
+  "hr",
+  "line_manager",
+  "finance",
+];
 
 const NO_URL = /:\/\/|www\./i;
 
@@ -69,6 +75,7 @@ const SCOPE_REFUSALS = new Set([
   "HR changes office rosters only. Ask ops about a client's site.",
   "Copying and publishing a client's roster is for ops. Ask your operations manager.",
   "You can assign only people who report to you, at your team's sites.",
+  "You can't change your own shifts. Ask your operations manager.",
 ]);
 
 /** Database refusals in plain English. */
@@ -104,6 +111,10 @@ export function fromRosterDbError(error: PostgrestError): never {
   if (
     /^MLR[SP]\d$/.test(error.code) ||
     error.code === "MLRPT" ||
+    // MLRSA and MLRSP (slice HO.2, security review L1): the day's timesheet is approved, or the
+    // day is in a submitted, approved or released payroll run.
+    error.code === "MLRSA" ||
+    error.code === "MLRSP" ||
     error.code === "MLRSL" ||
     error.code === "MLHO6" ||
     error.code === "22023"
@@ -180,6 +191,11 @@ export interface CopyWeekResult {
   /** Already on the roster this week (not copied twice). */
   already: number;
   skipped: CopySkip[];
+  /**
+   * Slice HO.2 (security review L2): a line manager's copy skips people outside their team
+   * (MLRSM) and says only how many shifts; never who.
+   */
+  outsideTeam: number;
   dryRun: boolean;
 }
 
@@ -191,6 +207,7 @@ export function toCopyWeekResult(value: unknown, weekStart: string): CopyWeekRes
     source: Number(r.source ?? 0),
     copied: Number(r.copied ?? 0),
     already: Number(r.already ?? 0),
+    outsideTeam: Number(r.outside_team ?? 0),
     dryRun: r.dry_run === true,
     skipped: skipped.map((item) => {
       const s = record(item);

@@ -969,7 +969,7 @@ function fakeDb(db: FakeDb = {}) {
   const from = (table: string) => {
     const rows = tables[table] ?? [];
     const chain: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "in", "limit", "order"]) chain[m] = () => chain;
+    for (const m of ["select", "eq", "in", "limit", "order", "range"]) chain[m] = () => chain;
     chain.maybeSingle = async () => ({ data: rows[0] ?? null, error: null });
     chain.then = (resolve: (v: unknown) => unknown) => resolve({ data: rows, error: null });
     return chain;

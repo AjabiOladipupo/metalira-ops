@@ -172,14 +172,21 @@ export async function loadOfficeSiteIds(
   supabase: Client,
   organisationId: string,
 ): Promise<Set<string>> {
-  const { data, error } = await supabase
-    .from("sites")
-    .select("id")
-    .eq("organisation_id", organisationId)
-    .eq("kind", "office")
-    .limit(500);
-  if (error) throw new Error(`Could not read offices (${error.code})`);
-  return new Set((data ?? []).map((row) => row.id));
+  // Every office, page by page (money review L2): a missed office would read as billable.
+  const ids = new Set<string>();
+  const PAGE = 1000;
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("sites")
+      .select("id")
+      .eq("organisation_id", organisationId)
+      .eq("kind", "office")
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`Could not read offices (${error.code})`);
+    for (const row of data ?? []) ids.add(row.id);
+    if ((data ?? []).length < PAGE) return ids;
+  }
 }
 
 /**

@@ -52,9 +52,11 @@
 --
 -- Refusals (SQLSTATE): MLHO4 a contract on an office's post, requirement or shift (as before);
 -- MLHO8 no contract at a client's site, or a contract that isn't the post's; MLRPT a line
--- manager's publish with people outside their team; MLRSM (in a copy's skipped list) someone
--- outside the line manager's team; MLPC2, MLPC3, MLPC5 to MLPC9 for office posts as for
--- contract posts (src/server/sites/office-posts.ts maps them); 42501 the wrong role or scope.
+-- manager's publish with people outside their team; MLRSM: a line manager's copy skips people
+-- outside their team and returns only how many (`outside_team`); MLPC2, MLPC3, MLPC5 to MLPC9 for office posts as for
+-- contract posts (src/server/sites/office-posts.ts maps them); MLRSA taking someone off a shift
+-- whose timesheet day is approved, MLRSP off a shift in a submitted, approved or released payroll
+-- run (any role); 42501 the wrong role or scope, or HR changing their own shifts.
 --
 -- Operational note (owner, 3 Dec 2026): no office rosters in the pilot company until after the
 -- 17 Dec payroll run. Nothing in code enforces it.
@@ -281,7 +283,8 @@ as $$
     and r.effective_from <= p_date
     and (r.effective_to is null or r.effective_to >= p_date)
     and extract(isodow from p_date)::smallint = any (r.days_of_week)
-  left join public.contracts c on c.id = p.contract_id
+  left join public.contracts c
+    on c.id = p.contract_id and c.organisation_id = p.organisation_id
   cross join lateral (
     select coalesce(
       (select o.timezone from public.organisations o where o.id = p_organisation_id),
@@ -370,7 +373,8 @@ begin
     on p.id = r.post_id
     and p.opened_on <= d.day
     and (p.closed_on is null or p.closed_on >= d.day)
-  left join public.contracts c on c.id = p.contract_id
+  left join public.contracts c
+    on c.id = p.contract_id and c.organisation_id = p.organisation_id
   where
     -- Slice HO.2: an office post (no contract) is staffed by its own dates and requirement.
     (
@@ -980,7 +984,8 @@ revoke all on function private.require_site_roster_role(uuid, uuid) from public,
 
 -- private.copy_last_week: its latest definition (20261127090000_head_office.sql), unchanged
 -- except for the role check (private.require_site_roster_role) and, in a line manager's team
--- scope, skipping anyone who isn't their reportee (MLRSM) instead of copying them.
+-- scope, skipping anyone who isn't their reportee (MLRSM) instead of copying them: counted in
+-- `outside_team`, never named.
 create or replace function private.copy_last_week(
   p_organisation_id uuid,
   p_site_id uuid,
@@ -1009,6 +1014,7 @@ declare
   v_leave record;
   v_lock_worker uuid;
   v_scope text;
+  v_outside integer := 0;
 begin
   -- Slice HO.2: owner, admin and ops_manager anywhere; HR at an office; a line manager at their
   -- team's office (reportees only, below).
@@ -1057,21 +1063,13 @@ begin
       v_total := v_total + 1;
       v_target := v_source.shift_date + 7;
 
-      -- Slice HO.2: a line manager copies their own team only, never themselves; the others are
-      -- listed for HR.
+      -- Slice HO.2: a line manager copies their own team only, never themselves. The others are
+      -- only counted (security review L2: no names or ids of people outside their team).
       if v_scope = 'team' and (
         v_source.worker_id not in (select private.my_reportee_ids())
         or v_source.worker_id in (select private.my_worker_ids())
       ) then
-        v_skipped := v_skipped || jsonb_build_object(
-          'post_id', v_source.post_id,
-          'post_name', v_source.post_name,
-          'shift_date', v_target,
-          'worker_id', v_source.worker_id,
-          'worker_name', v_source.worker_name,
-          'code', 'MLRSM',
-          'reason', v_source.worker_name || ' isn''t in your team. Ask HR to roster them.'
-        );
+        v_outside := v_outside + 1;
         continue;
       end if;
 
@@ -1175,6 +1173,8 @@ begin
       'copied', v_copied,
       'already', v_already,
       'skipped', v_skipped,
+      -- Slice HO.2: shifts of people outside a line manager's team, not copied (MLRSM).
+      'outside_team', v_outside,
       'dry_run', coalesce(p_dry_run, false)
     );
 
@@ -1192,7 +1192,7 @@ begin
       p_organisation_id, 'roster.week_copied', 'sites', p_site_id, null,
       jsonb_build_object(
         'week_start', p_week_start, 'copied', v_copied, 'already', v_already,
-        'skipped', jsonb_array_length(v_skipped)
+        'skipped', jsonb_array_length(v_skipped), 'outside_team', v_outside
       ),
       null
     );
@@ -1612,8 +1612,8 @@ revoke all on function public.roster_leave(uuid, date, date, uuid) from public, 
 grant execute on function public.roster_leave(uuid, date, date, uuid) to authenticated;
 
 -- private.roster_may_assign: its latest definition (20261201300000_line_manager_any_role.sql),
--- plus HR at an office. A line manager keeps their reportees at their team's sites (offices and
--- clients' sites alike), never themselves.
+-- plus HR at an office (never their own shifts). A line manager keeps their reportees at their
+-- team's sites (offices and clients' sites alike), never themselves.
 create or replace function private.roster_may_assign(p_organisation_id uuid, p_worker_id uuid, p_site_id uuid)
 returns boolean
 language sql
@@ -1625,9 +1625,11 @@ as $$
     and p_organisation_id is not null
     and (
       private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager'])
-      -- Slice HO.2: HR at any of the company's offices.
+      -- Slice HO.2: HR at any of the company's offices, never on their own shifts (security
+      -- review M1: HR can't put themselves on, or take themselves off, a shift).
       or (
         private.has_role(p_organisation_id, array['hr'])
+        and p_worker_id not in (select private.my_worker_ids())
         and exists (
           select 1 from public.sites s
           where s.organisation_id = p_organisation_id and s.id = p_site_id and s.kind = 'office'
@@ -1662,7 +1664,12 @@ begin
     raise exception 'You can assign only people who report to you, at your team''s sites.'
       using errcode = '42501';
   end if;
-  -- Slice HO.2: HR rosters offices only.
+  -- Slice HO.2: HR rosters offices only, and never their own shifts.
+  if private.has_role(p_organisation_id, array['hr'])
+    and p_worker_id in (select private.my_worker_ids()) then
+    raise exception 'You can''t change your own shifts. Ask your operations manager.'
+      using errcode = '42501';
+  end if;
   if private.has_role(p_organisation_id, array['hr']) then
     raise exception 'HR changes office rosters only. Ask ops about a client''s site.'
       using errcode = '42501';
@@ -1769,14 +1776,47 @@ begin
   perform private.roster_assert_may_assign(p_organisation_id, v_row.worker_id, v_row.site_id);
   -- A line manager (not owner, admin or ops_manager) takes people off shifts that haven't
   -- started only, so a started or finished shift (and a no-show on it) can't be hidden.
-  -- (Slice HO.2: HR at an office, who manages its roster, is treated as ops is.)
+  -- (Slice HO.2: HR at an office, who manages its roster, is treated as ops is, except on their
+  -- own shifts: security review M1.)
   if not private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager'])
-    and private.roster_site_scope(p_organisation_id, v_row.site_id) is distinct from 'office'
+    and (
+      private.roster_site_scope(p_organisation_id, v_row.site_id) is distinct from 'office'
+      or v_row.worker_id in (select private.my_worker_ids())
+    )
     and v_row.starts_at <= now() then
     raise exception 'This shift has started. Ask ops to change it.' using errcode = 'MLRS6';
   end if;
   if v_row.status = 'removed' then
     raise exception 'This assignment was already removed.' using errcode = 'MLRS8';
+  end if;
+  -- Slice HO.2 (security review L1), every role: a day that is decided or being paid keeps its
+  -- shift. An approved timesheet day is reopened first; a day in a submitted, approved or
+  -- released payroll run stays as it is.
+  if exists (
+    select 1 from public.timesheet_lines l
+    where l.organisation_id = p_organisation_id
+      and l.shift_assignment_id = v_row.id
+      and l.status = 'approved'
+  ) then
+    raise exception 'This day''s timesheet is approved. Reopen the day before changing the shift.'
+      using errcode = 'MLRSA';
+  end if;
+  if exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = p_organisation_id
+      and r.status in ('review', 'approved', 'released')
+      and v_row.shift_date between r.period_start and r.period_end
+      and (
+        r.kind = 'regular'
+        or exists (
+          select 1 from public.payroll_run_workers w
+          where w.organisation_id = p_organisation_id
+            and w.run_id = r.id and w.worker_id = v_row.worker_id
+        )
+      )
+  ) then
+    raise exception 'This day is in a payroll run that has been submitted or approved. Ask finance.'
+      using errcode = 'MLRSP';
   end if;
   if v_reason is not null and (
     char_length(v_reason) > 500 or v_reason ~ '[\x01-\x1f\x7f-\x9f<>]' or v_reason ~* '(://|www\.)'
@@ -2106,7 +2146,7 @@ begin
   );
 
   return jsonb_build_object(
-    'post_id', p_post_id, 'requirement_id', v_new, 'closed_id', v_closed,
+    'post_id', p_post_id, 'site_id', v_post.site_id, 'requirement_id', v_new, 'closed_id', v_closed,
     'replaced_id', v_replaced, 'effective_from', p_from, 'effective_to', v_current.effective_to
   );
 end;
@@ -2217,7 +2257,8 @@ begin
   );
 
   return jsonb_build_object(
-    'post_id', p_post_id, 'closed_on', p_last_day, 'requirements_closed', v_closed,
+    'post_id', p_post_id, 'site_id', v_post.site_id, 'closed_on', p_last_day,
+    'requirements_closed', v_closed,
     'requirements_cancelled', v_cancelled
   );
 end;
@@ -2315,7 +2356,8 @@ begin
   );
 
   return jsonb_build_object(
-    'post_id', v_req.post_id, 'cancelled_id', v_req.id, 'restored_id', v_previous.id,
+    'post_id', v_req.post_id, 'site_id', v_req.site_id, 'cancelled_id', v_req.id,
+    'restored_id', v_previous.id,
     'effective_from', v_req.effective_from, 'effective_to', v_req.effective_to
   );
 end;

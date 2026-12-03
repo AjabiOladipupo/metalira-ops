@@ -8,7 +8,7 @@ import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { addDays, formatDate, todayIn } from "@/lib/dates";
 import { formatShortDay, parseWeekParam } from "@/lib/roster";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { describeCopyPreview } from "@/server/capabilities/roster-previews";
+import { describeCopyPreview, outsideTeamText } from "@/server/capabilities/roster-previews";
 import { getPageSession } from "@/server/identity/session";
 import {
   loadRosterSettings,
@@ -63,6 +63,11 @@ async function CopyPage({
       <p className="m-0 text-[15px] font-medium" data-testid="copy-preview">
         {preview.summary}
       </p>
+      {result.outsideTeam > 0 ? (
+        <p className="m-0 text-sm text-fg-muted" data-testid="copy-outside-team">
+          {outsideTeamText(result.outsideTeam)}.
+        </p>
+      ) : null}
       {result.skipped.length > 0 ? (
         <section aria-labelledby="skipped" className="flex flex-col gap-2">
           <h2 id="skipped" className="m-0 type-h3">

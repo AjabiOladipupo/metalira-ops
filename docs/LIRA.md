@@ -344,6 +344,7 @@ Slice HO.2 lets companies roster their own offices (see `docs/PHASE_6.md` "HO.2 
 - Cards use the same site scope as the screen (`roster_manageable_sites`). HR prepares cards for offices only. A line manager prepares them for their team at offices only. Anyone else asking about a site they don't roster gets "You don't roster X. Ask your operations manager." (or "Ask HR." at an office). The database checks again at Confirm; a line manager's publish with people outside their team is refused (MLRPT).
 - The timesheet fill-and-approve and adjust-day cards treat an office day like any shift day. The preview shows "Office days filled | N, never billed", and the adjust preview says "Office day: Paid, never billed". The card pin includes whether the day is at an office.
 - Coverage reads (gaps, uncovered shifts) leave offices out: they are about client service.
+- A line manager's copy card counts shifts of people outside their team ("2 shifts of people outside your team not copied, ask HR") and never names them.
 - Office post setup (add, change hours, close, cancel a change) is screen-only: `office_posts.*` capabilities are `agent: false` (owner decision 9).
 - No change to the safety rules: every write is still a card the person clicks, and Lira never bills an office day.
 

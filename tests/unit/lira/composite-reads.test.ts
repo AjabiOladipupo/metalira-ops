@@ -326,7 +326,8 @@ describe("the dispatcher and composite reads", () => {
       data: {
         links: [
           { href: "/app/invoices", label: "Invoices" },
-          { href: "/app/roster", label: "Roster" },
+          // Finance may open Roster since HO.2 (their team at offices); never Live attendance.
+          { href: "/app/attendance", label: "Live attendance" },
           { href: "https://evil.example", label: "Click" },
         ],
       },
@@ -1013,9 +1014,8 @@ describe("coverage.vs_contract (decision 27)", () => {
     expect(out.sites.map((s) => s.site)).toEqual(["Marina Tower"]);
     expect(out.links).toEqual([{ href: "/app/roster", label: "Roster" }]);
     expect(keys(out).filter((k) => PERSONAL_KEY.test(k))).toEqual([]);
-    await expect(
-      coverageVsContract(readCtx("finance"), {}, { lookup: reg.lookup, weeks }),
-    ).rejects.toThrow(/can't see the roster/);
+    // Since HO.2 every manager role may read the roster (finance for a team they line-manage;
+    // the database lists only the sites they roster), so the refusal left is Shifts off.
     await expect(
       coverageVsContract(readCtx("owner", ALL_OFF), {}, { lookup: reg.lookup, weeks }),
     ).rejects.toThrow(/can't see the roster/);

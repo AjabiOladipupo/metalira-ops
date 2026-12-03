@@ -72,8 +72,10 @@ export const NAV: NavGroup[] = [
         label: "Roster",
         module: "shifts",
         href: "/app/roster",
-        // Slice HO.2: HR rosters the offices, a line manager their team at their offices.
-        roles: ["owner", "admin", "ops_manager", "hr", "line_manager"],
+        // Slice HO.2: HR rosters the offices, a line manager their team at their offices, and so
+        // does a finance user who line-manages (owner, 3 Dec 2026); finance with no team sees an
+        // empty page.
+        roles: ["owner", "admin", "ops_manager", "hr", "line_manager", "finance"],
         icon: "roster",
         description: "Who works where, and when.",
         empty: "No shifts yet. Publish a roster to start tracking attendance.",

@@ -10,7 +10,11 @@ import { importReviewHref } from "@/lib/people-import";
 import type { ManagerRole } from "@/lib/roles";
 import { describeImportCommit } from "@/server/capabilities/import-previews";
 import { chooseImportFix } from "@/server/capabilities/import-previews";
-import { describeCopyPreview, describePublishPreview } from "@/server/capabilities/roster-previews";
+import {
+  describeCopyPreview,
+  describePublishPreview,
+  outsideTeamText,
+} from "@/server/capabilities/roster-previews";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
 import {
   bulkDepartmentSpec,
@@ -887,7 +891,10 @@ const COPY_PLAN: CardPlan<CopyPlan> = {
           plan.source === 0
             ? described.summary
             : `Nothing new can be copied into the week of ${formatDate(data.weekStart)}: last week's assignments are already on the roster or can't be copied. Open the roster to see why.`,
-        changes: [],
+        changes:
+          plan.outsideTeam > 0
+            ? [{ label: "Outside your team", after: `${outsideTeamText(plan.outsideTeam)}.` }]
+            : [],
       };
     }
     return {
@@ -906,6 +913,7 @@ const COPY_PLAN: CardPlan<CopyPlan> = {
         copied: plan.copied,
         already: plan.already,
         skipped: plan.skipped,
+        outsideTeam: plan.outsideTeam,
         // Which rows, not only how many (money review L4, security review L6).
         rowKeys: plan.rowKeys,
       }),

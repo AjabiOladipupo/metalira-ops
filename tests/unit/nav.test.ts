@@ -101,6 +101,9 @@ describe("nav by role", () => {
     ]);
     expect(labels("finance")).toEqual([
       "Home",
+      // Slice HO.2 (owner, 3 Dec 2026): a finance user who line-manages rosters their team at
+      // offices; finance with no team sees an empty Roster.
+      "Roster",
       "Timesheets",
       "My team",
       "Payroll run",
@@ -170,7 +173,8 @@ describe("nav by role", () => {
       true,
     );
     expect(canAccessHref("line_manager", "/app/timesheets")).toBe(true);
-    expect(canAccessHref("finance", "/app/roster")).toBe(false);
+    expect(canAccessHref("finance", "/app/roster")).toBe(true);
+    expect(canAccessHref("finance", "/app/roster/publish")).toBe(true);
     expect(canAccessHref("finance", "/app/collections/inv-0001")).toBe(true);
     expect(canAccessHref("hr", "/app/revenue")).toBe(false);
     for (const role of MANAGER_ROLES) expect(canAccessHref(role, "/app")).toBe(true);
@@ -418,7 +422,8 @@ describe("module switches (slice 3.0)", () => {
   it("says switched_off for a page the role may open, and forbidden for one it never may", () => {
     expect(pageAccess("owner", "/app/roster", OFF)).toBe("switched_off");
     expect(pageAccess("ops_manager", "/app/roster", OFF)).toBe("switched_off");
-    expect(pageAccess("finance", "/app/roster", OFF)).toBe("forbidden");
+    // Finance never opens Live attendance (the Roster is theirs since HO.2, for their team).
+    expect(pageAccess("finance", "/app/attendance", OFF)).toBe("forbidden");
     expect(pageAccess("owner", "/app/people/import", OFF)).toBe("switched_off");
     expect(pageAccess("owner", "/app/clients", OFF)).toBe("allow");
     expect(pageAccess("owner", "/app/roster", ALL_MODULES_ON)).toBe("allow");

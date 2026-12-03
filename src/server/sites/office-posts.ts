@@ -215,6 +215,18 @@ export interface OfficePostChangeResult {
   postId: string;
 }
 
+/**
+ * The post's own office, from the database's answer (security review, slice HO.2): the form's
+ * siteId is never trusted for which office's pages to refresh.
+ */
+export function officeOf(result: unknown): string {
+  const site = record(result).site_id;
+  if (typeof site !== "string" || site === "") {
+    throw new Error("The office post change didn't say which office it was at.");
+  }
+  return site;
+}
+
 export const changeOfficePostSpec: MutationSpec<
   typeof changeOfficePostSchema,
   OfficePostChangeResult
@@ -223,7 +235,7 @@ export const changeOfficePostSpec: MutationSpec<
   schema: changeOfficePostSchema,
   roles: OFFICE_POST_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
-    const { error } = await supabase.rpc("change_office_post_requirement", {
+    const { data: result, error } = await supabase.rpc("change_office_post_requirement", {
       p_organisation_id: organisationId,
       p_post_id: data.postId,
       p_from: data.from,
@@ -234,7 +246,7 @@ export const changeOfficePostSpec: MutationSpec<
       ...(data.note ? { p_note: data.note } : {}),
     });
     if (error) fromOfficePostDbError(error);
-    return { siteId: data.siteId, postId: data.postId };
+    return { siteId: officeOf(result), postId: data.postId };
   },
 };
 
@@ -250,14 +262,14 @@ export const closeOfficePostSpec: MutationSpec<
   schema: closeOfficePostSchema,
   roles: OFFICE_POST_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
-    const { error } = await supabase.rpc("close_office_post", {
+    const { data: result, error } = await supabase.rpc("close_office_post", {
       p_organisation_id: organisationId,
       p_post_id: data.postId,
       p_last_day: data.lastDay,
       p_reason: data.reason,
     });
     if (error) fromOfficePostDbError(error, { MLPC2: "lastDay", MLPC6: "lastDay" });
-    return { siteId: data.siteId, postId: data.postId, closedOn: data.lastDay };
+    return { siteId: officeOf(result), postId: data.postId, closedOn: data.lastDay };
   },
 };
 
@@ -279,7 +291,7 @@ export const cancelOfficeChangeSpec: MutationSpec<
       ...(data.note ? { p_note: data.note } : {}),
     });
     if (error) fromOfficePostDbError(error, { MLPC2: "requirementId", MLPC3: "requirementId" });
-    return { siteId: data.siteId, postId: String(record(result).post_id ?? "") };
+    return { siteId: officeOf(result), postId: String(record(result).post_id ?? "") };
   },
 };
 

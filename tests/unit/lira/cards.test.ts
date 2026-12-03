@@ -1689,6 +1689,7 @@ function mockL25() {
     copied: 4,
     already: 0,
     skipped: [{ postName: "Gate", date: "2026-12-08", workerName: "Bisi Ade", reason: "on leave" }],
+    outsideTeam: 0,
     dryRun: true,
   });
   l25.publishWeek.mockResolvedValue({
@@ -2404,6 +2405,69 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
     expect(JSON.stringify(office)).toContain("Head office · Your office");
   });
 
+  it("a line manager's copy card counts people outside their team, never names them (HO.2)", async () => {
+    const OFFICE = "00000000-0000-4000-8000-0000000000f9";
+    const officeDb = () =>
+      fakeDb({
+        clients: [CLIENT_ROW],
+        ...L25_TABLES,
+        sites: [
+          ...L25_TABLES.sites!,
+          { id: OFFICE, name: "Head office", client_id: null, status: "active" },
+        ],
+      });
+    const teamOffice = [
+      {
+        id: OFFICE,
+        name: "Head office",
+        clientName: "",
+        archived: false,
+        kind: "office",
+        scope: "team",
+      },
+    ];
+    l25.rosterSites.mockResolvedValueOnce(teamOffice);
+    l25.copyWeek.mockResolvedValueOnce({
+      weekStart: "2026-12-07",
+      source: 5,
+      copied: 3,
+      already: 0,
+      skipped: [],
+      outsideTeam: 2,
+      dryRun: true,
+    });
+    const { store } = fakeStore();
+    const cap = findCapability("roster.copy_last_week")!;
+    const out = await proposeCard(
+      ctx("line_manager", officeDb()),
+      cap,
+      { site: "Head office", client: "office", weekStart: "2026-12-07" },
+      store,
+    );
+    expect(out.ok).toBe(true);
+    const text = JSON.stringify(out);
+    expect(text).toContain("2 shifts of people outside your team not copied, ask HR");
+    expect(text).not.toContain("Bisi");
+    l25.rosterSites.mockResolvedValueOnce(teamOffice);
+    l25.copyWeek.mockResolvedValueOnce({
+      weekStart: "2026-12-07",
+      source: 2,
+      copied: 0,
+      already: 0,
+      skipped: [],
+      outsideTeam: 2,
+      dryRun: true,
+    });
+    const none = await proposeCard(
+      ctx("line_manager", officeDb()),
+      cap,
+      { site: "Head office", client: "office", weekStart: "2026-12-07" },
+      store,
+    );
+    expect(JSON.stringify(none)).toContain("outside your team");
+    expect(JSON.stringify(none)).not.toContain("Bisi");
+  });
+
   it("one person's mapping is refused for someone at more than one site", async () => {
     l25.directory.mockResolvedValue({
       everyone: [{ ...l25.people[0]!, siteIds: [L25_SITE, P1] }, ...l25.people.slice(1)],
@@ -2430,6 +2494,7 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
       copied: 0,
       already: 0,
       skipped: [],
+      outsideTeam: 0,
       dryRun: true,
     });
     const { store, calls } = fakeStore();

@@ -61,6 +61,7 @@ import { formatMinutes, periodEnd } from "@/lib/timesheets/minutes";
 import type { DeductionLine } from "./contract";
 import type { EarningCode, EarningLine, PaySourceRef, TraceStep } from "./earning-lines";
 import {
+  onOffice,
   outsidePattern,
   rosteredCalendar,
   type ArrearsDayInput,
@@ -684,7 +685,10 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   const workingOn = new Map(calendar.map((d) => [d.date, d.working]));
   if (
     calendar.some((d) => !d.employed) &&
-    (worker.lastRostered !== null || worker.shifts.length > 0) &&
+    // Slice HO.2 (owner, 3 Dec 2026): office shifts never count here; office pay follows the
+    // usual days, so a roster at an office is no reason to check the pattern.
+    ((worker.lastRostered !== null && !onOffice(worker, worker.lastRostered)) ||
+      worker.shifts.some((s) => !onOffice(worker, s.date))) &&
     outsidePattern(period, worker, input.defaultWorkDays).source === "company"
   ) {
     flags.add("roster_pattern_unknown");
