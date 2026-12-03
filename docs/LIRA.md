@@ -287,6 +287,15 @@ Status: built on `slice/lira-2-8` (PR open). Cards are in `src/server/lira/cards
 - No write runs without a click, every confirmed change is audited `lira`, and Lira can't confirm a card the browser altered.
 - The model never receives a bank account number, contact detail, NIN, BVN or RSA PIN.
 
+### What HO.2 changed for Lira (office rosters, owner decisions 3 Dec 2026)
+Slice HO.2 lets companies roster their own offices (see `docs/PHASE_6.md` "HO.2 Office rosters"). For Lira:
+- The roster cards (copy last week, publish, assign) work at offices. "office", "head office" or "our office" in the client slot picks the company's own office, shown as "Head office · Your office".
+- Cards use the same site scope as the screen (`roster_manageable_sites`). HR prepares cards for offices only. A line manager prepares them for their team at offices only. Anyone else asking about a site they don't roster gets "You don't roster X. Ask your operations manager." (or "Ask HR." at an office). The database checks again at Confirm; a line manager's publish with people outside their team is refused (MLRPT).
+- The timesheet fill-and-approve and adjust-day cards treat an office day like any shift day. The preview shows "Office days filled | N, never billed", and the adjust preview says "Office day: Paid, never billed". The card pin includes whether the day is at an office.
+- Coverage reads (gaps, uncovered shifts) leave offices out: they are about client service.
+- Office post setup (add, change hours, close, cancel a change) is screen-only: `office_posts.*` capabilities are `agent: false` (owner decision 9).
+- No change to the safety rules: every write is still a card the person clicks, and Lira never bills an office day.
+
 ## Owner's extended decisions (3 Dec 2026)
 
 On 3 Dec 2026 the owner approved adding the items below to Lira. They come on top of the stage 2 items already planned in L2.3 to L2.8, which are built straight from the slices table above. The plan for the extended items (L2.10 onwards, below) is a proposal: nothing in it is built until the owner approves the plan. As before, no registry flag changes until each item's own slice.

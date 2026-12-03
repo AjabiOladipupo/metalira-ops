@@ -311,6 +311,40 @@ The owner wants staff who don't work at a client's site (HR, finance, the operat
 
 **Accept:** HR selects the finance, HR and operations staff, uses **Map to site and project** with "Head office", and each person's page shows "Head office"; the unbilled queue and invoices never list Head office, and a contract can't be created on it.
 
+### HO.2 Office rosters for head office staff (owner decisions, 3 Dec 2026; after 6.11)
+6.11 left office staff on the no-shift clock-in. HO.2 lets a company roster its own offices ("Front desk" Mon to Fri 08:00–17:00) with the same roster machinery as client sites. Office shifts feed clock-in, timesheets and payroll and are never billed.
+
+**Owner decisions (3 Dec 2026):**
+1. An office (`sites.kind = 'office'`) has non-billable posts with no contract.
+2. The roster machinery and Lira's roster cards work for office staff. Office shifts feed clock-in, timesheets and payroll, and are never billed.
+3. Who manages what: owner and admin manage everything. HR manages every office roster. A line manager assigns, removes, copies and publishes for their own team at offices. Office post setup is for owner, admin, ops_manager and HR.
+4. A line manager's publish of a week with people outside their team is refused (MLRPT: "Ask HR to publish it."). Their copy skips those people (MLRSM).
+5. Client sites are unchanged: ops_manager, owner and admin roster them as before. HR and line managers can't roster a client's site.
+6. Field workers can go on office shifts (shown as "not mapped here"). Someone mapped to an office still can't take a client's shift (MLHO6, from 6.11).
+7. The office payroll calendar stays on the usual days. An office worker's paid days and proration don't change because they're rostered; overtime on an office shift is paid; a sixth shift in a week is off-day work. Roster-based office pay is a later slice.
+8. **Pilot company:** no office rosters in the simulated pilot company until after the 17 Dec 2026 payroll run. This is a note for whoever runs the pilot; nothing in the code blocks it.
+9. Office post setup is screen-only. The four office-post capabilities are registered `agent: false`, so Lira can't add, change or close an office post.
+
+**What HO.2 built:**
+- Migration `20261204160000_office_rosters.sql`:
+  - `posts`, `roster_requirements` and `shifts` take a null `contract_id` at an office only. An always-on guard (`private.post_site_kind_guard`, runs even with triggers off) refuses a contract at an office (MLHO4), refuses a client's post without one (MLHO8), and keeps a requirement's or shift's contract equal to its post's (MLHO8). Work Units and invoice lines still refuse an office (6.11's MLHO4).
+  - Office post functions with public wrappers, each audited `office_post.*`: `add_office_post`, `change_office_post_requirement` (from tomorrow; a new dated requirement, the old one closes the day before), `close_office_post` and `cancel_office_requirement_change`. One open post per name at an office (MLPC8).
+  - Who rosters a site: `private.roster_site_scope` (`all`, `office`, `team` or none) and `public.roster_manageable_sites`. Assign, remove, copy, publish and resend check it. HR reads office shifts and assignments through the select policies; a line manager reads their reportees' as before.
+  - `required_shifts` lists office posts with a null contract. `record_punch` matches an office clock-in to the worker's shift at that office (late, early and overtime judged against it), never a client's shift. A mapping save releases client shifts only; office shifts stay when someone moves between offices.
+  - `timesheet_approve_one` makes no Work Unit for an office day (it needs a contract), so approved office days never reach Unbilled.
+- Screens:
+  - Settings > Offices > an office has a **Posts** section: add a post, change hours from a date, close it, cancel a change. HR opens this page from the Roster.
+  - Roster is in the menu for HR and line managers. The site picker groups "Your offices" and client sites, and only lists sites the person can roster. A refused publish shows the database's reason.
+  - Timesheets show "Office · not billed" on office days (the row and the day's Work Unit line).
+- Lira: the roster copy, publish and assign cards accept "office" or "head office" for the company's own office ("Head office · Your office"). A site the person doesn't roster gets "You don't roster X. Ask your operations manager." (or "Ask HR."). The fill-and-approve and adjust-day cards fill office days like any shift and show them as "never billed". Coverage reads leave offices out.
+- Tests: `tests/rls/office-rosters.test.ts`, `tests/e2e/office-roster.spec.ts`, and unit tests for office days in timesheets, Lira's fill card and payroll (`tests/unit/payroll/office-shifts.test.ts`).
+
+**Open questions for the owner:**
+- A finance user who line-manages staff doesn't get the Roster (finance has no roster role). They keep My team. Should they roster their team at an office?
+- Joiner and leaver proration counts rostered days for workers with shifts. Office workers with shifts now count those days too. Is that what you want, or should office workers stay on the usual-days proration only?
+
+**Accept:** HR adds "Front desk" at Head office, builds next week and publishes; a line manager rosters a reportee and publishes their team's week; a late office clock-in is flagged on Timesheets, reads "Office · not billed", and approving it bills nothing.
+
 ### 6.4 Bank statement import (independent of 6.0 to 6.3; wave 1)
 - Migration `20261127120000_bank_statements.sql`.
 - Private bucket `bank-statements` (CSV and XLSX by magic bytes, 10 MB), path `{organisation_id}/{account_id}/{import_id}.{ext}`, no Storage policy (the 5.4 pattern): the browser uploads through a signed upload token for one path; the server checks the bytes and records it with the secret key.
