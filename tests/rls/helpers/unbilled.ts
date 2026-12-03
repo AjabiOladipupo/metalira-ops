@@ -158,7 +158,7 @@ export async function seedGoldenUnbilled(
         `insert into public.contracts (
            id, organisation_id, client_id, reference, name, type, start_date, go_live_date,
            billing_frequency, vat_applies, status, activated_at
-         ) values ($1, $2, $3, $4, $5, $6, '2026-09-01', '2026-09-01', $7, true, 'active', now())`,
+         ) values ($1, $2, $3, $4, $5, $6, '2026-09-01', '2026-09-01', $7, true, 'draft', now())`,
         [
           contractId,
           orgId,
@@ -188,6 +188,9 @@ export async function seedGoldenUnbilled(
           [orgId, cardId, line.role, line.band, line.unit, line.rate, line.ot ?? null, i],
         );
       }
+      // The rate card guard runs even in replica mode (slice 6.10): the past-dated card goes on
+      // while the contract is a draft, then the contract goes live.
+      await db.query(`update public.contracts set status = 'active' where id = $1`, [contractId]);
       return contractId;
     }
 
