@@ -3394,7 +3394,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "required_shifts.summary",
     description:
-      "Counts the shifts and people required over the next 7 days across live contracts.",
+      "Counts the shifts and people required over the next 7 days across live contracts and offices (office shifts are never billed).",
     kind: "read",
     audience: "manager",
     roles: POST_READERS,

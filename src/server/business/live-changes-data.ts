@@ -163,9 +163,11 @@ export async function loadPostDetail(
     .eq("id", postId)
     .maybeSingle();
   if (error) throw new Error(`Could not read the post: ${error.message}`);
-  if (!row) return null;
+  // An office post (slice HO.2) has no contract; it is changed in Settings > Offices.
+  if (!row?.contract_id) return null;
+  const contractId = row.contract_id;
   const [contract, changes, site] = await Promise.all([
-    loadLiveContract(supabase, organisationId, row.contract_id),
+    loadLiveContract(supabase, organisationId, contractId),
     supabase
       .from("contract_changes")
       .select("id, kind, post_id, site_id, effective_on, reason, created_at, detail")
@@ -189,7 +191,7 @@ export async function loadPostDetail(
     contract,
     post: {
       id: row.id,
-      contractId: row.contract_id,
+      contractId,
       siteId: row.site_id,
       siteName: site.data?.name ?? "",
       name: row.name,

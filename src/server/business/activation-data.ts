@@ -254,7 +254,8 @@ export interface RequiredShiftRow {
   requirementId: string;
   postId: string;
   siteId: string;
-  contractId: string;
+  /** Null at an office (slice HO.2): an office post has no contract and is never billed. */
+  contractId: string | null;
   postName: string;
   role: string;
   band: string;
@@ -303,6 +304,8 @@ export interface RequiredShiftsSummary {
   personShifts: number;
   posts: number;
   contracts: number;
+  /** Of `shifts`, those at an office (slice HO.2); never billed. */
+  officeShifts: number;
 }
 
 export async function loadRequiredShiftsSummary(
@@ -319,6 +322,7 @@ export async function loadRequiredShiftsSummary(
     shifts: rows.length,
     personShifts: rows.reduce((sum, r) => sum + r.requiredCount, 0),
     posts: new Set(rows.map((r) => r.postId)).size,
-    contracts: new Set(rows.map((r) => r.contractId)).size,
+    contracts: new Set(rows.flatMap((r) => (r.contractId ? [r.contractId] : []))).size,
+    officeShifts: rows.filter((r) => r.contractId === null).length,
   };
 }
