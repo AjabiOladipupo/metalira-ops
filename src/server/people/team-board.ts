@@ -15,6 +15,13 @@ import {
   type TodayBoardRow,
   type TodayStatus,
 } from "@/lib/my-team";
+import {
+  liraPerson,
+  peopleList,
+  SUMMARY_LIST_CAP,
+  type NamedList,
+  type PersonRef,
+} from "@/lib/payroll/checks";
 import { isQueryOpen, isQueryOverdue } from "@/lib/queries";
 import { mondayOf } from "@/lib/roster";
 import { periodFor } from "@/lib/timesheets/minutes";
@@ -70,6 +77,8 @@ export interface TeamBoard {
   /** Available days per worker and leave type this year. */
   balances: Map<string, number>;
   queries: QueryView[];
+  /** Pending or disputed timesheet days in the current pay period, per reportee. */
+  timesheetDaysOpenByWorker: Map<string, number>;
   summary: MyTeamSummary;
   /** The sites the reportees are mapped to (for the subtitle). */
   siteNames: string[];
@@ -335,16 +344,69 @@ export async function loadTeamBoard(
     leaveOpens,
     balances: available,
     queries: teamQueries,
+    timesheetDaysOpenByWorker: countBy(
+      teamLines
+        .filter(
+          (l) => l.workDate >= period.start && (l.status === "pending" || l.status === "disputed"),
+        )
+        .map((l) => l.workerId),
+    ),
     summary,
     siteNames: [...new Set(members.flatMap((m) => m.siteNames))].sort(),
   };
 }
 
-/** Lira's read (`team.board_summary`): counts only, no names or ids. */
+function countBy(ids: readonly string[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const id of ids) out.set(id, (out.get(id) ?? 0) + 1);
+  return out;
+}
+
+/**
+ * Who is behind My team's counts (slice L2.R follow-up, owner 3 Dec 2026): names and staff IDs
+ * cleaned with `liraPerson`, at most `SUMMARY_LIST_CAP` a list. No ids, contact details or pay.
+ */
+export type MyTeamPeople = {
+  late: NamedList;
+  noShow: NamedList;
+  leaveToDecide: NamedList;
+  /** Most open days first. */
+  timesheetDaysOpen: NamedList<PersonRef & { days: number }>;
+};
+
+/** Lira's read (`team.board_summary`): the counts, and the reportees behind them by name. */
 export async function loadMyTeamSummary(
   supabase: Client,
   organisationId: string,
-): Promise<MyTeamSummary> {
+): Promise<MyTeamSummary & { people: MyTeamPeople }> {
   // No refresh: an agent read writes nothing (the hours are as of the last refresh or cron).
-  return (await loadTeamBoard(supabase, organisationId, new Date(), { refresh: false })).summary;
+  const board = await loadTeamBoard(supabase, organisationId, new Date(), { refresh: false });
+  const person = (m: TeamMember) =>
+    liraPerson({ firstName: m.firstName, lastName: m.lastName, staffId: m.staffId });
+  const byKind = (kind: TeamRow["today"]["kind"]) =>
+    peopleList(
+      board.rows.filter((r) => r.today.kind === kind).map((r) => person(r.member)),
+      SUMMARY_LIST_CAP,
+    );
+  const members = new Map(board.rows.map((r) => [r.member.id, r.member]));
+  const openDays = [...board.timesheetDaysOpenByWorker]
+    .flatMap(([id, days]) => {
+      const m = members.get(id);
+      return m ? [{ ...person(m), days }] : [];
+    })
+    .sort((a, b) => b.days - a.days || a.name.localeCompare(b.name, "en"));
+  return {
+    ...board.summary,
+    people: {
+      late: byKind("late"),
+      noShow: byKind("no_show"),
+      leaveToDecide: peopleList(
+        board.leave
+          .filter((r) => r.status === "pending_line_manager" && r.canDecideStep1)
+          .map((r) => liraPerson({ firstName: r.workerName, lastName: "", staffId: r.staffId })),
+        SUMMARY_LIST_CAP,
+      ),
+      timesheetDaysOpen: peopleList(openDays, SUMMARY_LIST_CAP, true),
+    },
+  };
 }

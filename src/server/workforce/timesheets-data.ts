@@ -4,6 +4,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
+import {
+  liraPerson,
+  NOT_VISIBLE,
+  SUMMARY_LIST_CAP,
+  type NamedList,
+  type PersonRef,
+} from "@/lib/payroll/checks";
 import { periodFor, type TimesheetException } from "@/lib/timesheets/minutes";
 import type { Database } from "@/types/db";
 
@@ -215,14 +222,72 @@ export function summariseLines(
   };
 }
 
-/** The pay period holding `date` (today when left out) and its counts. Reads, never refreshes. */
+/** A worker with their open (pending or disputed) days in the period. */
+export type OpenDaysPerson = PersonRef & { pending: number; disputed: number };
+
+/**
+ * The pay period holding `date` (today when left out), its counts, and the workers with the most
+ * open days by name (slice L2.R follow-up, owner 3 Dec 2026): at most `SUMMARY_LIST_CAP`, names
+ * read under the caller's own RLS and cleaned with `liraPerson`. Reads, never refreshes.
+ */
 export async function loadTimesheetSummary(
   supabase: Client,
   organisationId: string,
   date?: string,
-): Promise<TimesheetSummary> {
+): Promise<TimesheetSummary & { people: { openDays: NamedList<OpenDaysPerson> } }> {
   const settings = await loadTimesheetSettings(supabase, organisationId);
   const period = periodFor(date ?? todayIn(settings.timeZone), settings.payCycleStartDay);
   const lines = await loadTimesheetLines(supabase, organisationId, period.start, period.end);
-  return summariseLines(lines, period);
+  const open = new Map<string, { pending: number; disputed: number }>();
+  for (const l of lines) {
+    if (l.status !== "pending" && l.status !== "disputed") continue;
+    const row = open.get(l.workerId) ?? { pending: 0, disputed: 0 };
+    row[l.status] += 1;
+    open.set(l.workerId, row);
+  }
+  // Disputed first, then the most open days; the id only breaks ties, before names are read.
+  const ranked = [...open].sort(
+    ([a, x], [b, y]) =>
+      y.disputed - x.disputed ||
+      y.pending + y.disputed - (x.pending + x.disputed) ||
+      a.localeCompare(b),
+  );
+  const top = ranked.slice(0, SUMMARY_LIST_CAP);
+  const names = await workerNames(
+    supabase,
+    organisationId,
+    top.map(([id]) => id),
+  );
+  return {
+    ...summariseLines(lines, period),
+    people: {
+      openDays: {
+        people: top.map(([id, days]) => ({ ...(names.get(id) ?? NOT_VISIBLE), ...days })),
+        more: ranked.length - top.length,
+      },
+    },
+  };
+}
+
+/** Names and staff IDs for `ids`, as the caller's RLS returns them. */
+async function workerNames(
+  supabase: Client,
+  organisationId: string,
+  ids: readonly string[],
+): Promise<Map<string, PersonRef>> {
+  const out = new Map<string, PersonRef>();
+  if (ids.length === 0) return out;
+  const { data, error } = await supabase
+    .from("workers")
+    .select("id, first_name, last_name, staff_id")
+    .eq("organisation_id", organisationId)
+    .in("id", [...ids]);
+  if (error) throw new Error(`Could not read the workers (${error.code})`);
+  for (const w of data ?? []) {
+    out.set(
+      w.id,
+      liraPerson({ firstName: w.first_name, lastName: w.last_name, staffId: w.staff_id }),
+    );
+  }
+  return out;
 }

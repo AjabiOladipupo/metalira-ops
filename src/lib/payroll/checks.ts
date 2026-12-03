@@ -100,6 +100,20 @@ export interface NamedList<T extends PersonRef = PersonRef> {
   more: number;
 }
 
+/** The lists the summary reads the daily brief reuses carry (team, leave, timesheets). */
+export const SUMMARY_LIST_CAP = 10;
+
+/** People already cleaned with `liraPerson`, sorted by name unless `keepOrder`, capped. */
+export function peopleList<T extends PersonRef>(
+  people: readonly T[],
+  cap: number = NAME_LIST_CAP,
+  keepOrder = false,
+): NamedList<T> {
+  const all = [...people];
+  if (!keepOrder) all.sort(byName);
+  return { people: all.slice(0, cap), more: Math.max(0, all.length - cap) };
+}
+
 /** Shown for a worker the reader's row-level security doesn't return (it never should here). */
 export const NOT_VISIBLE: PersonRef = { name: "A worker not visible to you", staffId: "" };
 
