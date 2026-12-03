@@ -66,7 +66,26 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
 - Stage 2 approved decisions: 1–6 (CSV onboarding with the file kept server-side; bulk mapping; roster copy
   and publish; invoice drafts; worker invites for guard/cleaner/supervisor only; payroll prepare and submit)
   and 7–11, 14–18, 20–23, 25, 27–29, 33–38, 40, 42, plus tool filtering by enabled modules. Details and the
-  slice plan (L2.1–L2.9) are in `docs/LIRA.md`. Not approved now: 12, 13, 19, 24, 26, 30–32, 39, 41, 43–47.
+  slice plan (L2.1–L2.9) are in `docs/LIRA.md`.
+- **3 Dec 2026, owner approvals (extended list).** The owner approved:
+  - 12, 13, 19, 24, 26, 30, 31 (service report PDF, download only, never emailed), 32, 39 (services or project businesses only) and 41 (accountant pack, download only);
+  - the optional set 43–47;
+  - the "later" features: certificate and licence expiry, incident log, probation dates, rotation patterns, and worker-facing Lira (last, as its own stage).
+
+  Details are in `docs/LIRA.md` "Owner's extended decisions (3 Dec 2026)". The proposed slices are L2.10–L2.20 and stage W; the owner approves that plan before any of it is built. The owner's answers:
+  - **44 "clean" day:** no flags at all. A rostered shift, clock-in and clock-out both inside the geofence, no late, early, missing-punch or overtime flag, and no device-time warning. Any flag keeps the day on screen for a person. Lira proposes; a person confirms. This reverses the Phase 4 rule that kept timesheet approval away from the agent (recorded in `docs/PHASE_4.md`).
+  - **19 and probation:** three best-fit Nigerian-practice presets each, with sources, in `docs/RULES_NIGERIA.md`, marked "confirm with an adviser". The owner drops two after testing.
+  - **45:** only HR and the owner may ask Lira to draft a query; line managers ask HR.
+  - **The safety rules are unchanged:**
+    - never the second approver;
+    - never releases payroll or moves money;
+    - every write is a card the person clicks;
+    - masked or aggregate data only;
+    - no emails from Lira (31 and 41 are downloads);
+    - 47 inserts a new dated rate-card version;
+    - posted documents are never edited.
+- **Build L2.3–L2.8 straight from the `docs/LIRA.md` slices table** (owner, 3 Dec 2026).
+- **Order (owner, 3 Dec 2026):** L2.3–L2.8 first, then the extended items once their plan is approved, all before Phase 7.
 
 ## Freelancer pack (services companies)
 

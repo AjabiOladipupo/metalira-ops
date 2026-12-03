@@ -366,3 +366,90 @@ Sources (web search 20 and 21 Nov 2026):
 - Payoneer, Leave policy in Nigeria: payoneer.com/en-in/resources/workforce-management/leave-policy/nigeria/
 - CXC Global, Nigeria employment guide (cited in the 20 Nov search; not re-checked on 21 Nov)
 - Labour Act, Cap L1 LFN 2004 (PLAC): lawsofnigeria.placng.org/laws/L1.pdf (not read in full)
+
+## Leavers and offboarding presets (Lira 19, slice L2.14; proposed 3 Dec 2026)
+
+**Confirm with an adviser.** Owner rule (3 Dec 2026): build the three best-fit options as editable presets; the owner tests them and drops two. These are starting values, not legal advice, and every preset card in the app says so. Nothing here changes the final-pay items above ("Leavers' final pay"), which the tax adviser confirmed (answer 19). The presets only pre-fill the **notice days** that HR can still change with a reason, and they set what the offboarding card checks.
+
+**How these sources were read (3 Dec 2026).** The session's network blocked every legal site (jurist.ng, PLAC's lawsofnigeria.placng.org, mondaq.com, wageindicator.org), so **no statute text and no article was opened**. Every figure below comes from web-search result summaries of the sources named, and is marked that way. Read the Labour Act text (Cap L1 LFN 2004) before any of this ships.
+
+### Preset A, "Labour Act minimum notice"
+
+For "workers" as the Labour Act defines them (manual and clerical staff). Administrative, executive, technical and professional staff are outside the Act (s.91, per search summaries) and follow their contracts: use preset B for them.
+
+| Rule | Figure | Source | Check |
+| --- | --- | --- | --- |
+| Notice by length of continuous service | 1 day under 3 months; 1 week from 3 months to under 2 years; 2 weeks from 2 years to under 5 years; 1 month from 5 years | Labour Act s.11(2), as summarised by WageIndicator ("Notice and severance"), Teamed's Nigeria termination guide and a Mondaq article on termination | Search summaries only; the sources word the edges slightly differently ("up to" or "under"). Statute text not read |
+| Notice days the app pre-fills | 1, 5, 10, 20 working days (1 week = 5 and 1 month = 20, the convention "Leavers' final pay" already uses) | Product reading | Owner to confirm |
+| Pay in lieu of notice | Allowed; basic money wages only, no overtime or allowances | Labour Act s.11(6) and s.11(9), per search summary of the jurist.ng copy; already in "Leavers' final pay" (adviser answer 19) | Adviser-confirmed item; s.11(9) text not read by Claude |
+| Untaken leave | Paid after 6 months' continuous service | Labour Act s.18(4) (adviser answer 19) | As "Leavers' final pay" |
+| Redundancy | Inform the union or workers' representatives of the reasons and scale; apply "last in, first out" within the category, weighing skill, ability and reliability; use best endeavours to negotiate redundancy pay | Labour Act s.20(1)(a) to (c), per search summaries of Mondaq ("Redundancy: a synopsis"), BusinessDay ("Redundancy procedure under Nigerian labour law") and the Aelex note | Search summaries only. The app shows these as a checklist the person ticks; it never judges them |
+
+### Preset B, "Contract terms"
+
+For staff whose contracts set notice (commonly managers and professionals), and for any company that wants its own figures. **Metalira supplies no figure here:** the company types its notice days for confirmed staff and for staff on probation (blank until set, and the card refuses to pre-fill until they are). Searches found no reliable common figure to offer:
+- one LinkedIn post repeats the s.11 bands;
+- one commercial guide (RemotePass) gives a 14-day probation notice citing a "Decree-Law No. 33 of 2021" that could not be traced to Nigerian law, so it is not used.
+
+Sources:
+- Chambers Employment 2025, Nigeria: contracts may set longer notice than the Act. Search summary only.
+- BusinessDay, "The law governing probation period of employees in Nigeria": a shorter notice is usually used during probation. Search summary only.
+
+### Preset C, "Fixed term or end of season"
+
+For contracts that end on an agreed date (seasonal cleaners, project crews, temporary guards).
+
+| Rule | Figure | Source | Check |
+| --- | --- | --- | --- |
+| Ending on the agreed date | No notice pre-filled (0 days), no pay in lieu | NICN 2025 decisions, per search summary: a fixed-term contract ends on its date without further action unless renewed (Alimonos v Honeywell Flour Mills, 2025; a 2025 judgment citing Dixon v BBC (1979)) | Search summaries only; judgments not read |
+| Ending before the agreed date | Not pre-filled: HR enters notice and any compensation with a reason | One uncited guide says early termination needs compensation for the rest of the term; **not used** as a rule | Lawyer |
+| Untaken leave | As preset A (s.18(4)) | Adviser answer 19 | |
+
+### Rules all three share
+
+- **A reason for every leaver.** The card asks for a category (resigned, dismissed, redundancy, contract ended, end of season, other) and a short reason. Recent NICN decisions treat ending employment without a valid reason as an unfair labour practice, citing ILO Convention 158 (Chambers Employment 2025 trends; search summary only). The app records the reason; it doesn't judge it.
+- **When final pay is paid.** No statutory deadline was found. Commercial guides disagree ("on the last working day" or "within 7 days", both uncited). App default: the next regular run, or a final-pay off-cycle run when HR chooses one. Lawyer.
+- **Company property not returned.** Not deducted from final pay. Deductions from wages are limited by the Labour Act (s.5, "Deductions from wages" above); this is a lawyer question.
+- **Rule 6 and rule 9 apply.** Final pay goes in the bank file the company uploads.
+
+## Probation presets (slice L2.18; proposed 3 Dec 2026)
+
+**Confirm with an adviser.** Same owner rule: three options, the owner drops two. The same source caveat applies (search summaries only, no page opened, 3 Dec 2026).
+
+What the searches agree on:
+- No Nigerian statute sets a probation length. Probation exists only by contract and must be written into it (BusinessDay legal digest on probation; the ALP note "The practice of probationary employment in Nigeria"; Deloitte's international employment law guide, Nigeria).
+- Three months is the most common length, and three to six months the usual range (the same sources and RemotePeople; search summaries).
+- **Extensions are risky.**
+  - In *Ann Chiamaka Nwanguma v Artee Industries Ltd & Ors* (NICN, Enugu division, judgment 15 Oct 2024, per DLA Piper and Mondaq summaries; suit number not found), a 6-month probation was kept going for about 17 months. The court held there is no room to extend probation beyond what the contract stipulates, and awarded ₦500,000 damages.
+  - Commentators contrast it with *Adefisoye Stephen Abiodun v Safari Support West Ltd*, where a one-sided extension without written notice was held unjust.
+  - The commentators differ on whether a contract clause allowing extension is still valid after Nwanguma.
+- The Labour Act s.7(1) requires a written statement of the main terms (including wages and notice) within 3 months of the start. Some commentators liken this to probation; it is not a probation rule (jurist.ng copy of s.7 and practitioner summaries; search summaries only).
+
+| Preset | Length | Extension | Source |
+| --- | --- | --- | --- |
+| A, "3 months" | 3 months from the start date | None | Most common practice (BusinessDay, ALP, RemotePeople; search summaries) |
+| B, "6 months" | 6 months from the start date | None | Upper end of common practice; the length in Nwanguma (DLA Piper summary) |
+| C, "As the contract says" | Company-set, 1 to 12 months | One extension, only if the company says its signed contracts allow it, recorded in writing before the end date with a reason; the app refuses it after the end date | Abiodun v Safari Support West (written notice); **high risk after Nwanguma**: lawyer before use |
+
+Rules all three share (product rules, not law):
+- **People decide.** The app never confirms or ends a probation on its own. A probation past its end date with no decision shows "Decision overdue".
+- **Reminders.** A reminder goes to HR 14 days before the end date. A separate reminder for the s.7 written statement goes 3 months from the start.
+- **Notice during probation** comes from the company's offboarding preset. Under preset A, the s.11(2) band for under 3 months is 1 day; staff on probation longer than 3 months move into the next band by length of service.
+- **Leave.** Probation doesn't change leave entitlements; the leave presets' minimum service rules apply as they are.
+
+### Sources (web search, 3 Dec 2026; no page opened)
+- Labour Act, Cap L1 LFN 2004, ss.7, 11, 18, 20, 91: PLAC copy lawsofnigeria.placng.org/laws/L1.pdf and jurist.ng mirror (jurist.ng/labour_act/sec-7, sec-11, sec-20). Not read: blocked by the session's network.
+- WageIndicator Nigeria, "Notice and severance": wageindicator.org/en-ng/work-in-nigeria/labour-law/contracts-and-dismissals/notice-and-severance/
+- Teamed, Nigeria termination and severance: teamed.global/country-hiring-guides/nigeria/termination-and-severance
+- Mondaq, "The position of the Nigerian courts on termination of employment (part I)": mondaq.com/nigeria/employment-litigation-tribunals/1223988
+- Mondaq, "Redundancy: a synopsis of the law and practice in Nigeria": mondaq.com/nigeria/redundancylayoff/1154400
+- BusinessDay, "Redundancy procedure under Nigerian labour law": businessday.ng/news/legal-business/article/redundancy-procedure-under-nigerian-labour-law/
+- Aelex, "Redundancy procedure under Nigerian labour law" (PDF): aelex.com/wp-content/uploads/2023/06/REDUNDANCY-PROCEDURE-UNDER-NIGERIAN-LABOUR-LAW-2.pdf
+- Chambers and Partners, Employment 2025, Nigeria (law and practice; trends and developments): practiceguides.chambers.com/practice-guides/employment-2025/nigeria
+- BusinessDay, "The trusted advisors legal digest: the law governing probation period of employees in Nigeria": businessday.ng/news/legal-business/article/the-trusted-advisors-legal-digest-the-law-governing-probation-period-of-employees-in-nigeria/
+- ALP, "The practice of probationary employment in Nigeria" (PDF): alp.company/sites/default/files/The%20Practice%20of%20Probationary%20Employment%20in%20Nigeria_0.pdf
+- DLA Piper, "An employer's right to extend probationary periods: analysis of Ann Chiamaka Nwanguma v Artee Industries Limited & Ors" (2025): dlapiperafrica.com/en/nigeria/insights/2025/
+- Mondaq, "Extension of probation period: analysis of Ann Chiamaka Nwanguma v Artee Industries Ltd's case": mondaq.com/nigeria/employment-litigation-tribunals/1617430
+- Deloitte, International employment law guide: Nigeria: deloitte.com/global/en/services/legal/analysis/international-employment-law-guide/international-employment-law-guide-nigeria.html
+- RemotePeople, Probation period in Nigeria: remotepeople.com/countries/nigeria/employer-of-record/probation-period/
+- RemotePass, Terminating employees in Nigeria (used only to show what was **not** relied on): remotepass.com/country/nigeria/termination
