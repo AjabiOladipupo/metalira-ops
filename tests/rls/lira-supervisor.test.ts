@@ -844,39 +844,38 @@ describe("Lira's crew cards, confirmed (S.2)", () => {
     const postedDay = addDays(lagosToday(), -back);
     const posted = await workedDay(crew[0]!.id, back);
     const open = await workedDay(crew[0]!.id);
-    // An approved regular run for that one day, seeded as the database owner.
-    const [preparer, approver] = [owner.id, ops.id];
+    // An approved regular run for that one day, seeded inside a transaction that is rolled back:
+    // the run guard (enabled always) is off only there, and the read runs as the supervisor.
     await db.query("begin");
     try {
+      await db.query("alter table public.payroll_runs disable trigger payroll_runs_guard");
       await db.query("set local session_replication_role = replica");
       await db.query(
         `insert into public.payroll_runs (organisation_id, kind, status, period_start, period_end, pay_date,
            rule_set_id, prepared_by, submitted_at, submitted_by, approved_at, approved_by)
          values ($1, 'regular', 'approved', $2, $2, $2, $3, $4, now(), $4, now(), $5)`,
-        [owner.orgId, postedDay, randomUUID(), preparer, approver],
+        [owner.orgId, postedDay, randomUUID(), owner.id, ops.id],
       );
-      await db.query("commit");
-    } catch (error) {
-      await db.query("rollback");
-      throw error;
-    }
-    try {
-      const { data, error } = await supervisor.client.rpc("crew_day_clients", {
-        p_organisation_id: owner.orgId,
-      });
-      expect(error).toBeNull();
-      const byLine = new Map((data ?? []).map((r) => [r.line_id, r]));
+      await db.query("set local session_replication_role = origin");
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: supervisor.userId, role: "authenticated", amr: [{ method: "otp" }] }),
+      ]);
+      const { rows } = await db.query<{ line_id: string; client_name: string | null; posted: boolean }>(
+        "select line_id::text, client_name, posted from public.crew_day_clients($1)",
+        [owner.orgId],
+      );
+      const byLine = new Map(rows.map((r) => [r.line_id, r]));
       expect(byLine.get(posted)).toMatchObject({ posted: true, client_name: "Coastline Logistics" });
       expect(byLine.get(open)).toMatchObject({ posted: false, client_name: "Coastline Logistics" });
     } finally {
-      await db.query("begin");
-      await db.query("set local session_replication_role = replica");
-      await db.query(
-        "delete from public.payroll_runs where organisation_id = $1 and period_start = $2",
-        [owner.orgId, postedDay],
-      );
-      await db.query("commit");
+      await db.query("rollback");
     }
+    // Outside that transaction nothing is posted.
+    const { data, error } = await supervisor.client.rpc("crew_day_clients", {
+      p_organisation_id: owner.orgId,
+    });
+    expect(error).toBeNull();
+    expect((data ?? []).find((r) => r.line_id === posted)?.posted).toBe(false);
   });
 
   it("approves leave at step 1 for HR to decide, with the certificate not seen", async () => {
