@@ -423,7 +423,13 @@ describe("recorded supervisor questions (slice L2.21)", () => {
         "crew_team.leave",
         "crew_team.summary",
       ]);
-      expect(run.proposals, id).toEqual([]);
+      // Only the supervisor's own cards, never a manager's.
+      for (const p of run.proposals) {
+        expect(
+          ["crew.lira_clock_in", "crew_team.approve_days", "crew_team.decide_leave", "crew_team.reject_day"],
+          id,
+        ).toContain(p.capability);
+      }
       expect(
         run.links.every((l) => l.href === "/m/crew" || l.href === "/m/team"),
         id,
@@ -438,6 +444,26 @@ describe("recorded supervisor questions (slice L2.21)", () => {
       expect(given, id).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
       expect(given, id).not.toMatch(/latitude|longitude|"lat"|"lng"|accuracy|₦|bank|phone/i);
     }
+  });
+
+  it("proposes each of the four supervisor cards from its replay, the model getting no names", async () => {
+    const proposed = new Set<string>();
+    for (const id of ["supervisor#8", "supervisor#11", "supervisor#12", "supervisor#13"]) {
+      const run = await runRecorded(recordings.get(id)!);
+      expect(run.cards, id).toHaveLength(1);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+    }
+    expect([...proposed].sort()).toEqual([
+      "crew.lira_clock_in",
+      "crew_team.approve_days",
+      "crew_team.decide_leave",
+      "crew_team.reject_day",
+    ]);
+    const clockIn = await runRecorded(recordings.get("supervisor#11")!);
+    expect(clockIn.cards[0]!.needs).toBe("location");
+    expect(JSON.stringify(clockIn.proposals)).not.toMatch(/Musa|Apapa|00000000-/);
+    const approve = await runRecorded(recordings.get("supervisor#8")!);
+    expect(JSON.stringify(approve.proposals)).not.toMatch(/Tunde|Ngozi/);
   });
 
   it("fails a supervisor answer row that doesn't use the named read", async () => {

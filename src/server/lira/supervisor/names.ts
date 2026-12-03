@@ -18,14 +18,23 @@ export const LIRA_SUPERVISOR_READS: ReadonlySet<string> = new Set([
 ]);
 
 /** The supervisor's cards (slice L2.21 S.2). */
-export const LIRA_SUPERVISOR_CARDS: ReadonlySet<string> = new Set<string>([]);
+export const LIRA_SUPERVISOR_CARDS: ReadonlySet<string> = new Set<string>([
+  "crew.lira_clock_in",
+  "crew_team.approve_days",
+  "crew_team.reject_day",
+  "crew_team.decide_leave",
+]);
 
 /**
  * The only capabilities named `decide…` or approving a person's day that Lira may ever offer:
  * a supervisor's step-1 decisions on their own crew (slice L2.21 S.2). Never a manager card, never
  * a second approver.
  */
-export const LIRA_DECISION_CARDS: ReadonlySet<string> = new Set<string>([]);
+export const LIRA_DECISION_CARDS: ReadonlySet<string> = new Set<string>([
+  "crew_team.approve_days",
+  "crew_team.decide_leave",
+  "crew_team.reject_day",
+]);
 
 /** Every worker-audience capability the agent may use: the registry test pins this set. */
 export const LIRA_SUPERVISOR_CAPABILITIES: ReadonlySet<string> = new Set([
