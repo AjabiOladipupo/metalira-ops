@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
+import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { Status } from "@/components/status";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { whtNoteLabel } from "@/lib/billing/credit-notes";
@@ -250,7 +251,7 @@ async function WhtPage() {
 export default function Page() {
   return (
     <RouteGate href={PATH}>
-      <WhtPage />
+      <OrTooManyRows render={() => WhtPage()} />
     </RouteGate>
   );
 }

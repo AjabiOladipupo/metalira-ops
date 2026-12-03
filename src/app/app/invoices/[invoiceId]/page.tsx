@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import type { DraftWarning } from "@/lib/billing/drafts";
 import { printedQuantity, printedRate } from "@/lib/billing/invoice-document";
@@ -911,7 +912,7 @@ export default function Page({
 }) {
   return (
     <RouteGate href="/app/invoices">
-      <InvoicePage params={params} searchParams={searchParams} />
+      <OrTooManyRows render={() => InvoicePage({ params, searchParams })} />
     </RouteGate>
   );
 }

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
+import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { Status } from "@/components/status";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { MATCH_LEVEL_LABEL } from "@/lib/billing/matching";
@@ -548,7 +549,7 @@ async function CollectionsPage({
 export default function Page({ searchParams }: PageProps<"/app/collections">) {
   return (
     <RouteGate href={PATH}>
-      <CollectionsPage searchParams={searchParams} />
+      <OrTooManyRows render={() => CollectionsPage({ searchParams })} />
     </RouteGate>
   );
 }

@@ -10,10 +10,15 @@ import {
   type Ageing,
   type AgeingBucket,
 } from "@/lib/billing/ageing";
-import { readAllPages } from "@/server/supabase/read-all";
+import { compareByTime, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
-import { PaymentsReadError, loadInvoiceBalances, type InvoiceBalance } from "./payments-data";
+import {
+  PaymentsReadError,
+  loadClientNames,
+  loadInvoiceBalances,
+  type InvoiceBalance,
+} from "./payments-data";
 
 /**
  * Ageing and reminder reads (slice 6.8), with the signed-in user's own client under RLS:
@@ -101,22 +106,26 @@ export async function loadReminderPauses(
   if (!options.readable) {
     return { client: () => OFF, invoice: () => OFF, readable: false };
   }
-  // Paged (slice 6.10): the API returns at most 1,000 rows a request.
-  const { data, error } = await readAllPages((from, to) => {
-    let query = supabase
-      .from("reminder_pauses")
-      .select("id, client_id, invoice_id, action, reason, actor_id, created_at")
-      .eq("organisation_id", organisationId);
-    if (options.clientId) query = query.eq("client_id", options.clientId);
-    return query
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(from, to);
-  });
+  // Every row (slice 6.10): the API returns at most 1,000 rows a request. Newest first here.
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let query = supabase
+        .from("reminder_pauses")
+        .select("id, client_id, invoice_id, action, reason, actor_id, created_at")
+        .eq("organisation_id", organisationId);
+      if (options.clientId) query = query.eq("client_id", options.clientId);
+      if (after) query = query.gt("id", after);
+      return query.order("id").limit(limit);
+    },
+    (r) => r.id,
+  );
   if (error) throw new PaymentsReadError("reminder pauses", error.code);
+  const newestFirst = [...data].sort((a, b) =>
+    compareByTime({ at: b.created_at, key: b.id }, { at: a.created_at, key: a.id }),
+  );
   const clients = new Map<string, PauseState>();
   const invoices = new Map<string, PauseState>();
-  for (const raw of data ?? []) {
+  for (const raw of newestFirst) {
     const r = pauseRow.parse(raw);
     const target = r.invoice_id ? invoices : clients;
     const key = r.invoice_id ?? r.client_id;
@@ -227,19 +236,10 @@ export function reminderStatusText(r: Pick<InvoiceReminder, "status" | "refusedB
 // ---------------------------------------------------------------------------
 
 export async function loadAgeingSummary(supabase: Client, organisationId: string, today: string) {
-  const [{ ageing, balances }, clients] = await Promise.all([
+  const [{ ageing, balances }, names] = await Promise.all([
     loadAgeing(supabase, organisationId, { today }),
-    readAllPages((from, to) =>
-      supabase
-        .from("clients")
-        .select("id, name")
-        .eq("organisation_id", organisationId)
-        .order("id")
-        .range(from, to),
-    ),
+    loadClientNames(supabase, organisationId),
   ]);
-  if (clients.error) throw new PaymentsReadError("clients", clients.error.code);
-  const names = new Map((clients.data ?? []).map((c) => [c.id, c.name]));
   const bucket = (b: AgeingBucket) => {
     const list = ageing.invoices.filter((i) => i.bucket === b);
     return {
