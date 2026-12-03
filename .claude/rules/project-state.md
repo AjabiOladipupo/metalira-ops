@@ -12,8 +12,8 @@ Keep it up to date: when the owner decides something durable, add it here in the
   that contains current `main`, and the money/security reviews are addressed. Merge one PR at a time; the
   others merge `origin/main` back in.
 - **Standing merge approvals:** all Phase 6 work; all Lira work; all Freelancer pack work. Merging during the
-  pilot payroll week (14–17 Dec 2026) is allowed. Safeguard: on the day pilot payroll is approved and released,
-  hold any PR that changes payroll code until the run is done.
+  pilot payroll week (14–17 Dec 2026) is allowed, on any day (owner, 3 Dec 2026: no hold on pilot payroll
+  approval or release days, so builds are never delayed). The CI and review rules above still apply.
   On 3 Dec 2026 the owner approved merging the PRs of the five resumed slices (6.10, FP.1+FP.2, FP.3, L2.1,
   L2.2) once CI is green.
 - **Branches:** delete fully merged branches (local and GitHub) without asking, only if
@@ -40,8 +40,7 @@ Keep it up to date: when the owner decides something durable, add it here in the
   file in one `execute_sql` call wrapped in `begin; ... commit;` that also inserts its row into
   `supabase_migrations.schema_migrations` (version and name from the file name, statements = the file), so
   the history matches the CLI's. Never use `apply_migration` (it stamps its own version). Check the result
-  with `list_migrations` and tell the owner. Still never `supabase db push --linked`. Hold any payroll
-  migration on the day pilot payroll is approved or released.
+  with `list_migrations` and tell the owner. Still never `supabase db push --linked`.
 
 ## Product decisions (standing)
 
@@ -201,7 +200,7 @@ merge `origin/main`, then carry on from the notes below.
 | L2.5: Lira onboarding, bulk people and roster cards | `slice/lira-2-5-onboarding` | merged | Merged (PR #126). 8 cards (import fix and commit, bulk department, line manager and mapping, one person's mapping, roster copy and publish), the panel's file attach, migration `20261204120000` (a Lira-confirmed import always sends bank details to a second approver). `imports.commit` is a named money card. Owner questions recorded in the PR as defaults pending the owner. |
 | L2.6: Lira worker invites, payroll prepare and submit (decisions 5, 6, 18) | `slice/lira-2-6-payroll` | merged | Merged (PR #127). |
 | L2.8: Lira discard-draft card, no-show nudge, payment reminder text (decisions 21, 34, 38) | `slice/lira-2-8` | merged | Merged (PR #131; migration `20261204150000`). Defaults pending the owner are in `docs/LIRA.md` "What L2.8 built". |
-| L2.R: readable answers and names in reads (owner decisions A–E, 3 Dec 2026) | `slice/lira-readable` | PR open | Safe Markdown in the panel and format guidance in the prompt; names (and pay for `canReadPay` roles) in the four payroll checks and the approvals list. No migration. Open questions: name who never signed in (needs a new SQL function); whether the brief names people. Left: CI green, owner merge. **Payroll code:** hold the merge on the day pilot payroll is approved and released. |
+| L2.R: readable answers and names in reads (owner decisions A–E, 3 Dec 2026) | `slice/lira-readable` | PR open | Safe Markdown in the panel and format guidance in the prompt; names (and pay for `canReadPay` roles) in the four payroll checks and the approvals list. No migration. Open questions: name who never signed in (needs a new SQL function); whether the brief names people. Left: CI green, owner merge. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
 items from 6.7, and five deposit questions for FP.5.
