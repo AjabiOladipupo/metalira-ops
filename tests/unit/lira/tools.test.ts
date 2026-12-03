@@ -110,6 +110,33 @@ describe("every agent read has a screen", () => {
     }
   });
 
+  it("classifies every read whose screen has no switch (a new one fails here, not open)", () => {
+    // Reads under Clients, Collections, Invoices, Unbilled or Settings that belong to no part.
+    // A new read with a switchless screen must be added here, to READ_MODULE or to
+    // SITE_STAFF_READS, so a People or Payroll read is never offered with that part off.
+    const NO_PART_READS = new Set([
+      "ageing.summary",
+      "billing.settings_summary",
+      "clients.list",
+      "clients.summary",
+      "contract_documents.list",
+      "contract_documents.summary",
+      "contracts.list",
+      "contracts.summary",
+      "credit_notes.summary",
+      "invoices.summary",
+      "payments.summary",
+      "sites.summary",
+      "statements.summary",
+      "unbilled.summary",
+    ]);
+    const unclassified = liraCapabilities()
+      .map((c) => c.name)
+      .filter((n) => !moduleForHref(LIRA_LINKS[n]!.href))
+      .filter((n) => !(n in READ_MODULE) && !SITE_STAFF_READS.has(n) && !NO_PART_READS.has(n));
+    expect(unclassified).toEqual([]);
+  });
+
   it("READ_MODULE and SITE_STAFF_READS name only Lira's reads", () => {
     const names = new Set(liraCapabilities().map((c) => c.name));
     for (const name of [...Object.keys(READ_MODULE), ...SITE_STAFF_READS]) {
