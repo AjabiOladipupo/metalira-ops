@@ -3,8 +3,11 @@
  * and isomorphic: the server loaders in src/server/payroll/checks.ts gather the inputs under the
  * signed-in member's own RLS and hand them here.
  *
- * Everything returned is a count, a date, a flag or a figure the payroll engine already worked
- * out. No money is added up for the result: run totals are passed through as the engine saved
+ * Everything returned is a count, a date, a flag, a figure the payroll engine already worked
+ * out, or (slice L2.R, owner decision 3 Dec 2026) the names and staff IDs of the workers behind a
+ * count, capped at `NAME_LIST_CAP` with a "more" count. A worker's own pay figure is added next to
+ * their name only when the caller says the person may see pay on screen (`canReadPay`). No
+ * personal number, contact detail, worker id or account number is ever returned. No money is added up for the result: run totals are passed through as the engine saved
  * them, with the engine's own `percentChange`. The one sum is `payHeadline` (src/lib/people.ts,
  * the shared, tested helper the People screens use for a pay version's monthly amount), and it
  * is used only to compare a pay version with the minimum-wage floor; the sum itself is never
@@ -41,6 +44,80 @@ export function rateForPeriod(
 
 const inPeriod = (date: string | null, period: { start: string; end: string }) =>
   date !== null && date >= period.start && date <= period.end;
+
+/** A worker as Lira may name them: full name and staff ID, nothing else. */
+export interface PersonRef {
+  name: string;
+  staffId: string;
+}
+
+/** A name Lira shows is cut to this many characters. */
+export const MAX_NAME_CHARS = 80;
+/** A staff ID Lira shows is cut to this many characters. */
+export const MAX_STAFF_ID_CHARS = 40;
+
+/**
+ * A person's name or staff ID as Lira may show it (security review L2): workers type their own
+ * names, so line breaks, control characters and the characters Markdown or HTML would read
+ * (`[ ] ( ) * _ \` | # < >`) are dropped, spaces are collapsed and the value is capped.
+ */
+export function liraSafeText(value: string, max: number = MAX_NAME_CHARS): string {
+  return value
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/[[\]()*_`|#<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max)
+    .trim();
+}
+
+/** A worker as Lira may name them, from the stored first and last name and staff ID. */
+export function liraPerson(w: { firstName: string; lastName: string; staffId: string }): PersonRef {
+  return {
+    name: liraSafeText(`${w.firstName} ${w.lastName}`) || "Unnamed worker",
+    staffId: liraSafeText(w.staffId, MAX_STAFF_ID_CHARS),
+  };
+}
+
+/** At most this many names in one list; the rest are counted in `more`. */
+export const NAME_LIST_CAP = 30;
+/** Readiness has eight lists, so each is shorter to keep the answer small. */
+export const READINESS_LIST_CAP = 15;
+/**
+ * And at most this many names across all of readiness's lists, filled in order (money review M1:
+ * every list full with long names must still fit Lira's result size, `MAX_RESULT_CHARS`).
+ */
+export const READINESS_TOTAL_CAP = 50;
+/** The integrity check's two plain lists. */
+export const INTEGRITY_LIST_CAP = 15;
+/** The variance lists without pay, and with pay (each row is longer). */
+export const VARIANCE_LIST_CAP = 15;
+export const VARIANCE_LIST_CAP_WITH_PAY = 10;
+
+/** Up to `cap` people, and how many more there are. */
+export interface NamedList<T extends PersonRef = PersonRef> {
+  people: T[];
+  more: number;
+}
+
+/** Shown for a worker the reader's row-level security doesn't return (it never should here). */
+export const NOT_VISIBLE: PersonRef = { name: "A worker not visible to you", staffId: "" };
+
+const byName = (a: PersonRef, b: PersonRef) =>
+  a.name.localeCompare(b.name, "en") || a.staffId.localeCompare(b.staffId, "en");
+
+/** Names for `ids`, sorted by name unless `keepOrder`, capped with a "more" count. */
+export function namedList<T extends PersonRef = PersonRef>(
+  ids: readonly string[],
+  names: ReadonlyMap<string, PersonRef>,
+  cap: number = NAME_LIST_CAP,
+  extra: (id: string) => Omit<T, keyof PersonRef> = () => ({}) as Omit<T, keyof PersonRef>,
+  keepOrder = false,
+): NamedList<T> {
+  const all = ids.map((id) => ({ ...(names.get(id) ?? NOT_VISIBLE), ...extra(id) }) as T);
+  if (!keepOrder) all.sort(byName);
+  return { people: all.slice(0, cap), more: Math.max(0, all.length - cap) };
+}
 
 // ---------------------------------------------------------------------------
 // Decision 14: readiness for the coming run
@@ -82,6 +159,21 @@ export interface PayrollReadiness {
   run: { status: string; needsRecalculation: boolean } | null;
   /** Null until a run is prepared: anomalies are found when the run is worked out. */
   anomaliesOpen: OpenAnomalyCounts | null;
+  /** Who is behind each count (slice L2.R); present when the loader read names. */
+  people?: ReadinessPeople;
+}
+
+export interface ReadinessPeople {
+  timesheetDaysPending: NamedList<PersonRef & { days: number }>;
+  missingBankDetails: NamedList;
+  missingPayRate: NamedList;
+  /** No RSA PIN on file (named so the result cleaner keeps the list). */
+  missingPensionNumber: NamedList;
+  /** No TIN on file. */
+  missingTaxId: NamedList;
+  withoutLineManager: NamedList;
+  joiners: NamedList;
+  leavers: NamedList;
 }
 
 /**
@@ -94,26 +186,36 @@ export function payrollReadiness(
   facts: ReadonlyMap<string, WorkerRecordFacts>,
   run: (PayrollReadiness["run"] & { payDate: string }) | null,
   anomaliesOpen: OpenAnomalyCounts | null,
+  names?: ReadonlyMap<string, PersonRef>,
 ): PayrollReadiness {
   const { period } = inputs;
+  const ids = {
+    pending: [] as string[],
+    noBank: [] as string[],
+    noRate: [] as string[],
+    noRsa: [] as string[],
+    noTin: [] as string[],
+    noManager: [] as string[],
+    joiners: [] as string[],
+    leavers: [] as string[],
+  };
+  const pendingDays = new Map<string, number>();
   let pending = 0;
-  let noBank = 0;
-  let noRate = 0;
-  let noRsa = 0;
-  let noTin = 0;
-  let noManager = 0;
-  let joiners = 0;
-  let leavers = 0;
   for (const w of inputs.workers) {
+    const id = w.workerId;
     pending += w.openLineCount;
-    const f = facts.get(w.workerId);
-    if (!f?.bankOnFile) noBank += 1;
-    if (!f?.hasLineManager) noManager += 1;
-    if (!rateForPeriod(w.payRates, period)) noRate += 1;
-    if (!w.statutory.hasRsaPin) noRsa += 1;
-    if (!w.statutory.hasTin) noTin += 1;
-    if (inPeriod(w.startDate, period)) joiners += 1;
-    if (inPeriod(w.endDate, period)) leavers += 1;
+    if (w.openLineCount > 0) {
+      ids.pending.push(id);
+      pendingDays.set(id, w.openLineCount);
+    }
+    const f = facts.get(id);
+    if (!f?.bankOnFile) ids.noBank.push(id);
+    if (!f?.hasLineManager) ids.noManager.push(id);
+    if (!rateForPeriod(w.payRates, period)) ids.noRate.push(id);
+    if (!w.statutory.hasRsaPin) ids.noRsa.push(id);
+    if (!w.statutory.hasTin) ids.noTin.push(id);
+    if (inPeriod(w.startDate, period)) ids.joiners.push(id);
+    if (inPeriod(w.endDate, period)) ids.leavers.push(id);
   }
   return {
     periodStart: period.start,
@@ -122,15 +224,52 @@ export function payrollReadiness(
     payDateFrom: run ? "run" : "period_default",
     workers: inputs.workers.length,
     timesheetDaysPending: pending,
-    workersMissingBankDetails: noBank,
-    workersMissingPayRate: noRate,
-    workersMissingRsaPin: noRsa,
-    workersMissingTin: noTin,
-    workersWithoutLineManager: noManager,
-    joiners,
-    leavers,
+    workersMissingBankDetails: ids.noBank.length,
+    workersMissingPayRate: ids.noRate.length,
+    workersMissingRsaPin: ids.noRsa.length,
+    workersMissingTin: ids.noTin.length,
+    workersWithoutLineManager: ids.noManager.length,
+    joiners: ids.joiners.length,
+    leavers: ids.leavers.length,
     run: run ? { status: run.status, needsRecalculation: run.needsRecalculation } : null,
     anomaliesOpen: run ? anomaliesOpen : null,
+    ...(names ? { people: readinessPeople(ids, pendingDays, names) } : {}),
+  };
+}
+
+/**
+ * Readiness's named lists: each at most `READINESS_LIST_CAP`, and at most `READINESS_TOTAL_CAP`
+ * names across them, filled in order; every name left out is counted in its list's `more`.
+ */
+function readinessPeople(
+  ids: Record<
+    "pending" | "noBank" | "noRate" | "noRsa" | "noTin" | "noManager" | "joiners" | "leavers",
+    string[]
+  >,
+  pendingDays: ReadonlyMap<string, number>,
+  names: ReadonlyMap<string, PersonRef>,
+): ReadinessPeople {
+  let left = READINESS_TOTAL_CAP;
+  const take = <T extends PersonRef>(
+    which: readonly string[],
+    extra?: (id: string) => Omit<T, keyof PersonRef>,
+  ): NamedList<T> => {
+    const cap = Math.min(READINESS_LIST_CAP, left);
+    const list = namedList<T>(which, names, cap, extra);
+    left -= list.people.length;
+    return list;
+  };
+  return {
+    timesheetDaysPending: take<PersonRef & { days: number }>(ids.pending, (id) => ({
+      days: pendingDays.get(id) ?? 0,
+    })),
+    missingBankDetails: take(ids.noBank),
+    missingPayRate: take(ids.noRate),
+    missingPensionNumber: take(ids.noRsa),
+    missingTaxId: take(ids.noTin),
+    withoutLineManager: take(ids.noManager),
+    joiners: take(ids.joiners),
+    leavers: take(ids.leavers),
   };
 }
 
@@ -188,6 +327,55 @@ export interface MinimumWageCheck {
   monthlyAtOrAboveFloor: number;
   dailyOrHourlyNotCompared: number;
   noPayRate: number;
+  /**
+   * The monthly workers below the floor, lowest pay first (slice L2.R). `monthlyPayKobo` (the
+   * full monthly amount compared) is there only when the reader may see pay on screen.
+   */
+  belowFloor?: NamedList<BelowFloorPerson>;
+  /** Whether pay figures are shown next to names for this reader. */
+  payShown?: boolean;
+}
+
+export interface BelowFloorPerson extends PersonRef {
+  monthlyPayKobo?: Kobo;
+}
+
+/**
+ * The monthly workers whose full contracted monthly amount is below the floor, by worker id,
+ * lowest first. Server-side only: the ids never leave the server.
+ */
+export function workersBelowFloor(
+  inputs: Pick<PayrollInputs, "period" | "workers">,
+  floorMonthlyKobo: Kobo | null,
+): { workerId: string; monthlyKobo: Kobo }[] {
+  if (floorMonthlyKobo === null) return [];
+  const out: { workerId: string; monthlyKobo: Kobo }[] = [];
+  for (const w of inputs.workers) {
+    const rate = rateForPeriod(w.payRates, inputs.period);
+    if (!rate || rate.payType !== "monthly") continue;
+    const monthly = payHeadline(rate);
+    if (monthly < floorMonthlyKobo) out.push({ workerId: w.workerId, monthlyKobo: monthly });
+  }
+  return out.sort((a, b) =>
+    a.monthlyKobo < b.monthlyKobo ? -1 : a.monthlyKobo > b.monthlyKobo ? 1 : 0,
+  );
+}
+
+/** The named list for the check: names always, pay only when `seePay`. */
+export function belowFloorList(
+  below: readonly { workerId: string; monthlyKobo: Kobo }[],
+  names: ReadonlyMap<string, PersonRef>,
+  seePay: boolean,
+): NamedList<BelowFloorPerson> {
+  const pay = new Map(below.map((b) => [b.workerId, b.monthlyKobo]));
+  return namedList<BelowFloorPerson>(
+    below.map((b) => b.workerId),
+    names,
+    NAME_LIST_CAP,
+    (id) => (seePay ? { monthlyPayKobo: pay.get(id)! } : {}),
+    // Lowest pay first when pay is shown; by name when it isn't, so the order gives no pay away.
+    seePay,
+  );
 }
 
 export function minimumWageCheck(
@@ -198,6 +386,7 @@ export function minimumWageCheck(
     date: inputs.period.payDate,
     from: "period_default",
   },
+  named?: { belowFloor: NamedList<BelowFloorPerson>; payShown: boolean },
 ): MinimumWageCheck {
   let compared = 0;
   let below = 0;
@@ -233,6 +422,7 @@ export function minimumWageCheck(
     monthlyAtOrAboveFloor: compared - below,
     dailyOrHourlyNotCompared: notCompared,
     noPayRate: noRate,
+    ...(named ?? {}),
   };
 }
 
@@ -287,6 +477,71 @@ export interface IntegrityChecks {
   /** True when no paid worker has ever signed in: the company may not use the worker app. */
   workerAppUnused: boolean | null;
   withoutLineManager: number;
+  /** Who is behind each count (slice L2.R). Never an account number or a worker id. */
+  people?: IntegrityPeople;
+  /** Whether pay figures are shown next to names for this reader. */
+  payShown?: boolean;
+}
+
+export interface IntegrityPeople {
+  /** With their net pay in the run when the reader may see pay. */
+  paidWithZeroApprovedDays: NamedList<PersonRef & { netPayKobo?: Kobo }>;
+  /**
+   * Each group holds one account number (never shown) that `size` paid workers share; at most
+   * `SHARED_GROUP_NAME_CAP` of them are named, the rest counted in the group's `more`. At most
+   * `SHARED_NAMES_TOTAL_CAP` names across groups; groups left out are counted in `more`.
+   */
+  sharedAccountGroups: { groups: SharedGroup[]; more: number };
+  withoutLineManager: NamedList;
+}
+
+export interface SharedGroup {
+  size: number;
+  people: PersonRef[];
+  more: number;
+}
+
+/** At most this many shared-account groups are named. */
+export const SHARED_GROUP_CAP = 10;
+/** At most this many names in one shared-account group (money review M2). */
+export const SHARED_GROUP_NAME_CAP = 5;
+/** At most this many names across all shared-account groups. */
+export const SHARED_NAMES_TOTAL_CAP = 30;
+
+/**
+ * Shared-account groups as names, each group sorted by name and the groups by their first name,
+ * capped per group, in total and in number of groups. Ids never leave here.
+ */
+export function sharedAccountGroups(
+  idGroups: readonly (readonly string[])[],
+  names: ReadonlyMap<string, PersonRef>,
+): { groups: SharedGroup[]; more: number } {
+  const sorted = idGroups
+    .map((g) => g.map((id) => names.get(id) ?? NOT_VISIBLE).sort(byName))
+    .sort((a, b) => byName(a[0] ?? NOT_VISIBLE, b[0] ?? NOT_VISIBLE));
+  const groups: SharedGroup[] = [];
+  let left = SHARED_NAMES_TOTAL_CAP;
+  for (const g of sorted) {
+    if (groups.length >= SHARED_GROUP_CAP || left <= 0) break;
+    const people = g.slice(0, Math.min(SHARED_GROUP_NAME_CAP, left));
+    left -= people.length;
+    groups.push({ size: g.length, people, more: g.length - people.length });
+  }
+  return { groups, more: sorted.length - groups.length };
+}
+
+/** Paid workers with no approved timesheet day in the period, by id (server-side). */
+export function zeroApprovedDayIds(
+  paidWorkerIds: readonly string[],
+  workers: readonly Pick<WorkerPayInputs, "workerId" | "lines">[],
+  period: { start: string; end: string },
+): string[] {
+  const withDays = new Set(
+    workers
+      .filter((w) => w.lines.some((l) => l.workDate >= period.start && l.workDate <= period.end))
+      .map((w) => w.workerId),
+  );
+  return paidWorkerIds.filter((id) => !withDays.has(id));
 }
 
 export function zeroApprovedDays(
@@ -294,12 +549,7 @@ export function zeroApprovedDays(
   workers: readonly Pick<WorkerPayInputs, "workerId" | "lines">[],
   period: { start: string; end: string },
 ): number {
-  const withDays = new Set(
-    workers
-      .filter((w) => w.lines.some((l) => l.workDate >= period.start && l.workDate <= period.end))
-      .map((w) => w.workerId),
-  );
-  return paidWorkerIds.filter((id) => !withDays.has(id)).length;
+  return zeroApprovedDayIds(paidWorkerIds, workers, period).length;
 }
 
 // ---------------------------------------------------------------------------

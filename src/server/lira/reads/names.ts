@@ -13,3 +13,19 @@ export const COMPOSITE_READS: ReadonlySet<string> = new Set([
   "collections.call_list",
   "coverage.vs_contract",
 ]);
+
+/**
+ * Reads that put pay figures next to names (slice L2.R, owner decision C, 3 Dec 2026): they are
+ * told who is asking too, from the session and never from input, so they add pay only for a role
+ * that sees it on screen (`canReadPay`, src/lib/pay-access.ts). Without a viewer they show none.
+ */
+export const PAY_AWARE_READS: ReadonlySet<string> = new Set([
+  "payroll.minimum_wage_check",
+  "payroll.integrity_checks",
+  "payroll.run_variance",
+]);
+
+/** Whether a read is told who is asking: composite reads and pay-aware reads only. */
+export function toldWhoIsAsking(name: string): boolean {
+  return COMPOSITE_READS.has(name) || PAY_AWARE_READS.has(name);
+}

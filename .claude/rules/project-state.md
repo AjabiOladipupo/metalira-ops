@@ -12,8 +12,8 @@ Keep it up to date: when the owner decides something durable, add it here in the
   that contains current `main`, and the money/security reviews are addressed. Merge one PR at a time; the
   others merge `origin/main` back in.
 - **Standing merge approvals:** all Phase 6 work; all Lira work; all Freelancer pack work. Merging during the
-  pilot payroll week (14–17 Dec 2026) is allowed. Safeguard: on the day pilot payroll is approved and released,
-  hold any PR that changes payroll code until the run is done.
+  pilot payroll week (14–17 Dec 2026) is allowed, on any day (owner, 3 Dec 2026: no hold on pilot payroll
+  approval or release days, so builds are never delayed). The CI and review rules above still apply.
   On 3 Dec 2026 the owner approved merging the PRs of the five resumed slices (6.10, FP.1+FP.2, FP.3, L2.1,
   L2.2) once CI is green.
 - **Branches:** delete fully merged branches (local and GitHub) without asking, only if
@@ -40,8 +40,7 @@ Keep it up to date: when the owner decides something durable, add it here in the
   file in one `execute_sql` call wrapped in `begin; ... commit;` that also inserts its row into
   `supabase_migrations.schema_migrations` (version and name from the file name, statements = the file), so
   the history matches the CLI's. Never use `apply_migration` (it stamps its own version). Check the result
-  with `list_migrations` and tell the owner. Still never `supabase db push --linked`. Hold any payroll
-  migration on the day pilot payroll is approved or released.
+  with `list_migrations` and tell the owner. Still never `supabase db push --linked`.
 
 ## Product decisions (standing)
 
@@ -66,7 +65,8 @@ Keep it up to date: when the owner decides something durable, add it here in the
 
 Design: tools wrap existing server actions and run as the signed-in user (RLS, Zod, `mutate()`, audit),
 never the secret key. Reads are instant; every write is a confirmation card the person clicks. Lira is never
-the second approver, never releases payroll or moves money, sees masked or aggregate data only, is off by
+the second approver, never releases payroll or moves money, sees names and work details but never personal
+numbers or contact details (pay only for roles that see it on screen; L2.R, 3 Dec 2026), is off by
 default (owner turns it on in Settings > Company > Lira), and audit rows are marked `lira`. Model via an
 OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys live in Vercel only.
 
@@ -88,7 +88,8 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
     - never the second approver;
     - never releases payroll or moves money;
     - every write is a card the person clicks;
-    - masked or aggregate data only;
+    - names and work details allowed; NIN, BVN, bank, RSA PIN, selfies, exact locations, phone and email
+      hidden; pay only for roles that see it on screen (changed by L2.R, 3 Dec 2026);
     - no emails from Lira (31 and 41 are downloads);
     - 47 inserts a new dated rate-card version;
     - posted documents are never edited.
@@ -103,14 +104,33 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   - Rotations: cycle 20th–19th, 5 on and 2 off per 7 days, off days can move. Approved off days and leave are paid; unapproved off days are deducted at monthly gross × days ÷ rostered working days in the cycle (owner confirmed the base; adviser).
   - Worker Lira is English only, with the proposed caps.
   - The four product features come before the cards.
-- L2.4 (payroll checks: readiness, minimum wage, integrity, variance) built 3 Dec 2026 on
-  `slice/lira-2-4-payroll`, PR #124 open; money and security review fixes done 3 Dec, waiting for merge.
+- L2.4 (payroll checks: readiness, minimum wage, integrity, variance) merged 3 Dec 2026 (PR #124).
   Three questions are on defaults pending the owner's answer (docs/LIRA.md "What L2.4 built"): keep the
   minimum-wage check with its caveat, no audit row for these reads, small counts accepted for payroll
   roles. Shared bank accounts are
   compared by decrypting in `src/server/` from rows read under the member's own RLS (no secret key, no new
   column). The minimum-wage check compares monthly workers' full monthly pay only (product reading 16 in
   `docs/RULES_NIGERIA.md`, pending the employment lawyer); daily and hourly workers are not compared.
+- **L2.R readable answers and names (owner, 3 Dec 2026)**, in full in `docs/LIRA.md` "What L2.R built":
+  - A. Answers are structured (numbered lists, bullets, short paragraphs, headings only when needed): format
+    guidance in the prompt plus an in-house safe Markdown renderer in the panel (no HTML, no images, links
+    only to `/app/` paths).
+  - B. Names, staff IDs, job titles, sites and similar work details may be returned and listed by reads;
+    NIN, BVN, bank account numbers, RSA PIN, selfies, exact locations, phone and email stay hidden (rule 9).
+  - C. Pay next to names only for roles that see pay on screen (`canReadPay`: owner, HR, Finance); others
+    get names without pay, or counts. Money stays kobo, formatted with `formatNaira()` at the edge.
+  - D. Names go to the AI service (no training, zero data retention); the owner accepts this.
+  - E. Unchanged: never the second approver; never approves or releases payroll, makes or uploads bank
+    files, or marks pay paid; never changes bank details, roles or owners; every write is a card.
+- **Role parity (owner, 3 Dec 2026, planned, not built)**, in full in `docs/LIRA.md` "Owner's role-parity
+  decisions": every on-screen action becomes a read or a card, except second approvals, payroll approve,
+  return, reverse and release, bank files and mark-paid, bank-detail changes, manager invites and role or
+  owner changes, and PII reveal. Timesheet, leave and change-request decisions become cards (the clicker is
+  the approver; the registry's "no decide" rule becomes a named list). Finance cards: post an invoice,
+  record and allocate statement payments, payroll adjustments, recalculate and publish payslips; no emailing
+  client documents. Workers added and edited with ordinary fields only. Order: L2.R, head office rosters,
+  supervisors (worker app), then HR, ops manager, Finance, owner and admin. Planned: custom roles as role
+  packs and a super admin (details pending the owner).
 - **Timesheet fill-and-approve (owner, 3 Dec 2026)**, in full in `docs/LIRA.md` "Timesheet fill-and-approve":
   - Incomplete days: pending days on a rostered shift with a punch missing, or short of the shift, are
     filled to the rostered hours. No-shows are never filled. Each fill is a correction with the reason
@@ -188,11 +208,12 @@ merge `origin/main`, then carry on from the notes below.
 | FP.3: solo bank-account change | `slice/fp-3-solo-bank` (PR #120) | ~95% | Built and tested: H1–H3, the mediums, the 24-hour reminder, rule 10 applied, the new-member 7-day hold, and the second-pass money and security review fixes (3 Dec), and the re-review fixes (approver counted from `memberships.approver_since`; a held change's email counts only with 24 hours of the hold left). Left: CI green. **Owner, before production:** turn on "Secure password change" and "Require current password" in the production Supabase Auth dashboard (Authentication settings) and keeps Resend click tracking off for the sending domain. `post_invoice` here keeps FP.3's lock, clock and replaced-account lines; any later redefinition must keep them. |
 | L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | merged | Merged (PR #118). |
 | L2.3: Lira composite reads (decisions 7–10, 20, 22, 27, and 40's month filter) | `slice/lira-2-3-reads` (PR #125) | merged | Merged 3 Dec (no migration). Owner confirmed (3 Dec): "not VAT registered" counts as ready; "contracts not charging VAT" is a check, not a blocker; call list ordered by overdue amount, then days late, paused clients last. |
-| L2.7: Lira roster and timesheet cards (decisions 29, 35 and the timesheet fill-and-approve card) | `slice/lira-2-7-roster-timesheets` | PR open | Built and tested (migration `20261204140000_lira_roster_timesheets.sql`). Left: CI green, money and security reviews. Questions for the owner: decision 28's untickable rows; a named registry-test exception for 36; whether "Workers told" (the screen's usual hours-corrected email) is fine for Lira's fills; "team" read as a department. Don't merge on the pilot payroll approval or release day (touches timesheets). |
+| L2.7: Lira roster and timesheet cards (decisions 29, 35 and the timesheet fill-and-approve card) | `slice/lira-2-7-roster-timesheets` | merged | Merged (PR #129; migration `20261204140000_lira_roster_timesheets.sql`). Owner questions recorded in `docs/LIRA.md` "What L2.7 built". |
 | L2.2: Lira confirmation cards | `slice/lira-2-2-cards` | merged | Merged (PR #119); migrations pushed to production 3 Dec. Follow-ups (low): look-alike clients with the same state, refresh card terms/WHT rows. |
 | L2.5: Lira onboarding, bulk people and roster cards | `slice/lira-2-5-onboarding` | merged | Merged (PR #126). 8 cards (import fix and commit, bulk department, line manager and mapping, one person's mapping, roster copy and publish), the panel's file attach, migration `20261204120000` (a Lira-confirmed import always sends bank details to a second approver). `imports.commit` is a named money card. Owner questions recorded in the PR as defaults pending the owner. |
-| L2.6: Lira worker invites, payroll prepare and submit (decisions 5, 6, 18) | `slice/lira-2-6-payroll` | ~90% | Built from `main` after L2.2 (owner approved building it from the slice table, 3 Dec 2026): cards for `onboarding.invite`, `onboarding.resend`, `people.bulk_invites` (resend only), `payroll.create_run`, `payroll.submit_run`; invites for Guard, Cleaner and Supervisor only, checked at propose and at Confirm; approve, bank file, release and mark-paid stay `agent: false`. The named money cards are one set, `LIRA_MONEY_CARDS` in `src/server/lira/cards.ts`: `imports.commit` (L2.5), `payroll.create_run`, `payroll.submit_run`; card notices use one `follow` hook that runs only after the change is saved. No migration. Owner decisions (3 Dec 2026): the bulk resend covers every active worker who isn't a manager, whatever the job title (decided from the worker's manager login, `memberships.worker_id`, never the title); invites leave department and line manager unset; new invites cover all worker roles (Guard, Cleaner, Supervisor), manager invites stay on the screen. Money and security reviews: nothing blocking, lows fixed. `origin/main` (with L2.5) merged in. Left: CI green, owner merge. **Payroll code:** hold the merge on the day pilot payroll is approved and released. Details: `docs/LIRA.md` "What L2.6 built" (PR #127). |
-| L2.8: Lira discard-draft card, no-show nudge, payment reminder text (decisions 21, 34, 38) | `slice/lira-2-8` | ~90% | Built from `main` after L2.6: `invoices.discard_draft` becomes a card (found by client, pinned to the stored hash, with the reason); `team.nudge_no_show` (fixed inbox and email message from the worker's own line manager, one per shift, migration `20261204150000`); `invoices.reminder_text` (the model writes a short opening only; Copy adds the company account in full for owner and Finance, audited `pii.reveal`; nothing is sent). `LIRA_MONEY_CARDS` unchanged. Money and security reviews: nothing blocking; their fixes are in (strict opening filter after NFKC, WhatsApp link without the account, discard by client only with the hash checked under the row lock, paused and non-naira invoices refused). Six defaults pending the owner (docs/LIRA.md "What L2.8 built"). Left: CI green, owner merge; L2.7 touches `cards.ts` too, so the second to merge takes `origin/main` in. |
+| L2.6: Lira worker invites, payroll prepare and submit (decisions 5, 6, 18) | `slice/lira-2-6-payroll` | merged | Merged (PR #127). |
+| L2.8: Lira discard-draft card, no-show nudge, payment reminder text (decisions 21, 34, 38) | `slice/lira-2-8` | merged | Merged (PR #131; migration `20261204150000`). Defaults pending the owner are in `docs/LIRA.md` "What L2.8 built". |
+| L2.R: readable answers and names in reads (owner decisions A–E, 3 Dec 2026) | `slice/lira-readable` | PR open | Safe Markdown in the panel and format guidance in the prompt; names (and pay for `canReadPay` roles) in the four payroll checks and the approvals list. No migration. Open questions: name who never signed in (needs a new SQL function); whether the brief names people. Left: CI green, owner merge. |
 | HO.2: office rosters for head office staff | `slice/ho-2-office-rosters` | PR open | Migration `20261204160000_office_rosters.sql` (office posts with no contract, HR and line-manager roster scope, office clock-in matching, no Work Unit for office days), Settings > Offices > Posts, Roster for HR and line managers, Lira cards at offices. Left: CI green, money and security reviews, owner merge. Questions: finance as a line manager on the Roster; the "roster pattern unknown" payroll check for office joiners and leavers with shifts and no usual days. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note

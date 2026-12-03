@@ -14,7 +14,7 @@
         ]
       },
       {
-        "text": "For the period 1 to 31 December (paid 28 Dec), 63 workers: 12 timesheet days are still pending, 2 workers have no bank details, 1 has no pay rate, 3 have no RSA PIN, 4 have no TIN and 1 has no line manager. 2 people join and 1 leaves in the period. No run is prepared yet, so there are no anomalies to deal with."
+        "text": "For the period 1 to 31 December (paid 28 Dec), 63 workers. A few things still need doing:\n\n- **12 timesheet days** still pending: Amaka Obi (5), Tunde Bakare (4) and Zainab Musa (3)\n- No bank details: Ifeoma Nwosu and Musa Garba\n- No pay rate: Musa Garba\n- No RSA PIN: Femi Adeyemi, Ifeoma Nwosu and Musa Garba\n- No TIN: Chioma Eze, Femi Adeyemi, Ifeoma Nwosu and Musa Garba\n- No line manager: Musa Garba\n\nIfeoma Nwosu and Musa Garba join and Kelechi Uba leaves in the period. No run is prepared yet, so there are no anomalies to deal with."
       }
     ]
   },
@@ -44,7 +44,7 @@
         ]
       },
       {
-        "text": "2 of the 47 monthly workers are paid below the ₦70,000.00 a month floor in NTA 2025 v2, the rule set for the 28 Dec pay date. This compares basic plus allowances, which is the product's reading and still pending an employment lawyer: whether allowances count, and how the floor applies to daily, hourly and part-time workers. The 15 daily or hourly workers aren't compared, and 1 worker has no pay rate. Their names are on the Payroll screens."
+        "text": "**2 of the 47 monthly workers** are paid below the ₦70,000.00 a month floor in NTA 2025 v2, the rule set for the 28 Dec pay date:\n\n1. Blessing Okafor (LSH-0098): ₦60,000.00 a month\n2. Sani Bello (LSH-0121): ₦65,000.00 a month\n\nThis compares basic plus allowances, which is the product's reading and still pending an employment lawyer: whether allowances count, and how the floor applies to daily, hourly and part-time workers. The 15 daily or hourly workers aren't compared, and 1 worker has no pay rate."
       }
     ]
   },
@@ -63,7 +63,7 @@
         ]
       },
       {
-        "text": "These are items to check, not findings. Of the 61 workers paid in the November run, 2 have no approved timesheet day, 2 share 1 bank account, 5 have never signed in to the worker app and 1 has no line manager. Each can have an ordinary reason; look at them on the run's screen."
+        "text": "These are items to check, not findings. Of the 61 workers paid in the November run:\n\n- No approved timesheet day: Grace Ojo (₦92,500.00 net) and Peter Udo (₦84,000.00 net)\n- Grace Ojo and Peter Udo share 1 bank account\n- 5 have never signed in to the worker app\n- No line manager: Musa Garba\n\nEach can have an ordinary reason; look at them on the run's screen."
       }
     ]
   },
@@ -82,7 +82,7 @@
         ]
       },
       {
-        "text": "November pays 61 workers against 58 in October (4 joined, 1 left), with 1,180 approved days against 1,102 and 12,600 overtime minutes against 6,000, plus 5 earning adjustments against 3. The rule set didn't change. Gross is ₦12,412,500.00 against ₦11,600,000.00 (up 7%) and net is ₦10,999,000.00 against ₦10,280,000.00 (up 7%)."
+        "text": "November pays 61 workers against 58 in October.\n\n- Joined (4): Adaeze Okeke, Bola Ahmed, Chinedu Ibe and Hauwa Sule\n- Left (1): Kelechi Uba\n- Approved days: 1,180 against 1,102\n- Overtime minutes: 12,600 against 6,000\n- Earning adjustments: 5 against 3\n\nThe rule set didn't change. Gross is ₦12,412,500.00 against ₦11,600,000.00 (up 7%) and net is ₦10,999,000.00 against ₦10,280,000.00 (up 7%)."
       }
     ]
   },
@@ -101,7 +101,7 @@
         ]
       },
       {
-        "text": "2 workers paid in the November run share 1 bank account. I only see counts, so I can't give account numbers or names; the run's screen on Payroll shows the shared-account item to check."
+        "text": "Grace Ojo (LSH-0077) and Peter Udo (LSH-0103), both paid in the November run, share 1 bank account. I can't give account numbers: they stay hidden. The run's screen on Payroll shows the shared-account item to check."
       }
     ]
   },
@@ -170,6 +170,44 @@
     "steps": [
       {
         "text": "I can't check that: Payroll is switched off for Kudi Mart. An owner or admin can turn it on in Settings > Company > Modules."
+      }
+    ]
+  },
+  "payroll-checks#11": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Who is paid below minimum wage?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.minimum_wage_check",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "2 monthly workers are below the ₦70,000.00 a month floor in NTA 2025 v2:\n\n1. Blessing Okafor (LSH-0098): ₦60,000.00 a month\n2. Sani Bello (LSH-0121): ₦65,000.00 a month\n\nThe check compares basic plus allowances, the product's reading pending an employment lawyer."
+      }
+    ]
+  },
+  "payroll-checks#12": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Who is paid below minimum wage?",
+    "company": "hospital",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "payroll.minimum_wage_check",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "The Operations manager role can't see pay. The owner, HR and Finance can."
       }
     ]
   }

@@ -6,7 +6,7 @@ import type { Capability, ReadContext, ReadViewer } from "@/server/capabilities/
 import { MutationError } from "@/server/identity/mutate";
 
 import { LIRA_LINKS } from "../links";
-import { COMPOSITE_READS } from "./names";
+import { toldWhoIsAsking } from "./names";
 
 /**
  * The shared plumbing of Lira's composite reads (docs/LIRA.md stage 2, L2.3).
@@ -81,9 +81,9 @@ export async function readSection<T>(
   const parsed = capability.input ? capability.input.safeParse(input ?? {}) : null;
   if (parsed && !parsed.success) return { status: "failed" };
   try {
-    // Only a composite read is told who is asking (./names.ts); every other read gets the
+    // Only a composite or pay-aware read is told who is asking (./names.ts); every other read gets the
     // client and the company, as Lira's dispatcher gives it.
-    const readCtx: ReadContext = COMPOSITE_READS.has(capability.name)
+    const readCtx: ReadContext = toldWhoIsAsking(capability.name)
       ? { supabase: ctx.supabase, organisationId: ctx.organisationId, viewer: ctx.viewer }
       : { supabase: ctx.supabase, organisationId: ctx.organisationId };
     const data = await capability.read!(readCtx, parsed ? parsed.data : {});
