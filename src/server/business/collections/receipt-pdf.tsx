@@ -18,7 +18,9 @@ import { registerPdfFonts } from "@/server/pdf/fonts";
  * Bank transfer to GTBank ••••4410" (masked, decision 17). Words and figures come from
  * src/lib/billing/receipt-document.ts. No illustration (DESIGN_SYSTEM "Illustrations").
  *
- * A cancelled receipt's PDF stays as it was made: it says what was received at the time.
+ * A cancelled receipt's stored PDF stays as it was made: it says what was received at the time.
+ * Slice 6.10: downloading a cancelled receipt renders a copy marked "Cancelled" on the fly (never
+ * stored), and a replacement receipt names the receipt it replaces.
  */
 
 const FG = "#0A0A0A";
@@ -82,6 +84,21 @@ const s = StyleSheet.create({
   cInvoice: { flex: 1, paddingRight: 8 },
   cAmount: { width: 110, textAlign: "right", paddingLeft: 4 },
   note: { marginTop: 8, fontSize: 9, color: MUTED },
+  // Slice 6.10: a cancelled receipt's copy is marked so it can't pass as one that stands.
+  cancelled: {
+    marginTop: 18,
+    padding: 12,
+    borderWidth: 2,
+    borderColor: FG,
+    borderRadius: 8,
+  },
+  cancelledMark: {
+    fontSize: 16,
+    fontWeight: 700,
+    letterSpacing: 2,
+    textTransform: "uppercase",
+    marginBottom: 2,
+  },
   footer: {
     position: "absolute",
     bottom: 24,
@@ -136,6 +153,14 @@ export function ReceiptDocument({
             <Text>{view.numberLine}</Text>
           </View>
         </View>
+
+        {view.cancelledLine ? (
+          <View style={s.cancelled}>
+            <Text style={s.cancelledMark}>Cancelled</Text>
+            <Text>{view.cancelledLine}</Text>
+          </View>
+        ) : null}
+        {view.replacesLine ? <Text style={s.note}>{view.replacesLine}</Text> : null}
 
         <View style={s.summary}>
           <View style={s.summaryCol}>

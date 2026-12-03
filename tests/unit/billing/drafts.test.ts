@@ -147,6 +147,23 @@ describe("the canonical inputs", () => {
     expect(sha(withManual.canonical)).not.toBe(base);
   });
 
+  it("change when the payment terms change, so the due date can't move after the preview", () => {
+    const base = computeDraft(draftInputs(), {
+      contractId: IDS.cContract,
+      period: OCTOBER,
+      issueDate: ISSUE,
+    });
+    const inputs14 = draftInputs();
+    inputs14.posting = { ...inputs14.posting, termsDays: 14 };
+    const d14 = computeDraft(inputs14, {
+      contractId: IDS.cContract,
+      period: OCTOBER,
+      issueDate: ISSUE,
+    });
+    expect(d14.dueDate).not.toBe(base.dueDate);
+    expect(sha(d14.canonical)).not.toBe(sha(base.canonical));
+  });
+
   it("don't change when a later rate card version is scheduled after the period", () => {
     const base = sha(
       computeDraft(draftInputs(), { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE })

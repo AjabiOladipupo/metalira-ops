@@ -28,7 +28,12 @@ import {
   matchStatementCredits,
   reverseAllocationSpec,
 } from "@/server/business/collections/payments";
-import { downloadReceiptPdfSpec } from "@/server/business/collections/receipts";
+import {
+  cancelledReceiptPdfPath,
+  cancelledReceiptPdfSpec,
+  downloadReceiptPdfSpec,
+  loadStoredReceipt,
+} from "@/server/business/collections/receipts";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
@@ -603,5 +608,68 @@ describe("who reads receipts", () => {
         runMutation(ctxOf(adminUser, "admin"), downloadReceiptPdfSpec, { receiptId: r!.id }),
       ),
     ).toBe("forbidden");
+  });
+
+  it("an operations manager reads invoice sends but no receipt sends (slice 6.10)", async () => {
+    const { rows } = await db.query<{ kind: string; n: number }>(
+      `select kind, count(*)::int as n from public.invoice_sends
+       where organisation_id = $1 group by kind order by kind`,
+      [owner.orgId],
+    );
+    const receiptSends = rows.find((r) => r.kind === "receipt")?.n ?? 0;
+    expect(receiptSends).toBeGreaterThan(0);
+    const read = async (user: typeof ops, kind: string) => {
+      const { data, error } = await user.client
+        .from("invoice_sends")
+        .select("id")
+        .eq("organisation_id", owner.orgId)
+        .eq("kind", kind);
+      expect(error).toBeNull();
+      return data?.length ?? 0;
+    };
+    expect(await read(ops, "receipt")).toBe(0);
+    expect(await read(finance, "receipt")).toBe(receiptSends);
+    expect(await read(adminUser, "receipt")).toBe(receiptSends);
+    expect(await read(hr, "receipt")).toBe(0);
+    const invoiceSends = rows.find((r) => r.kind === "invoice")?.n ?? 0;
+    expect(await read(ops, "invoice")).toBe(invoiceSends);
+  });
+
+  it("a cancelled receipt downloads as a marked copy, audited; a replacement names it (slice 6.10)", async () => {
+    const all = await receipts();
+    const r3 = all.find((x) => x.number === "RCT-0003")!;
+    const r4 = all.find((x) => x.number === "RCT-0004")!;
+    const link = await runMutation(ctxOf(finance, "finance"), downloadReceiptPdfSpec, {
+      receiptId: r3.id,
+    });
+    expect(link).toEqual({ ok: true, url: cancelledReceiptPdfPath(r3.id) });
+    const copy = await runMutation(ctxOf(finance, "finance"), cancelledReceiptPdfSpec, {
+      receiptId: r3.id,
+    });
+    expect(copy.ok).toBe(true);
+    if (copy.ok) {
+      expect(Buffer.from(copy.bytes.slice(0, 5)).toString("latin1")).toBe("%PDF-");
+      expect(copy.fileName).toBe("RCT-0003-cancelled.pdf");
+    }
+    const { rows } = await db.query(
+      `select count(*)::int as n from public.audit_log
+       where organisation_id = $1 and action = 'receipt.pdf_downloaded' and entity_id = $2`,
+      [owner.orgId, r3.id],
+    );
+    expect(rows[0]!.n).toBe(1);
+    // A receipt that stands has no marked copy, and only the owner and Finance get one.
+    expect(
+      await runMutation(ctxOf(finance, "finance"), cancelledReceiptPdfSpec, { receiptId: r4.id }),
+    ).toEqual({ ok: false, reason: "not_cancelled" });
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(adminUser, "admin"), cancelledReceiptPdfSpec, { receiptId: r3.id }),
+      ),
+    ).toBe("forbidden");
+    const stored3 = await loadStoredReceipt(admin, owner.orgId, r3.id);
+    expect(stored3.document.cancelledOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const stored4 = await loadStoredReceipt(admin, owner.orgId, r4.id);
+    expect(stored4.document.replacesNumber).toBe("RCT-0003");
+    expect(stored4.document.cancelledOn).toBeNull();
   });
 });

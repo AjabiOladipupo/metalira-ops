@@ -140,6 +140,62 @@ describe("overtime", () => {
   });
 });
 
+describe("units with no minutes (slice 6.10)", () => {
+  const cards = [
+    card("v1", "2026-01-01", null, [
+      line({ id: "d", otRateKobo: kobo(1875) }),
+      line({ id: "h", unit: "hour", rateKobo: kobo(1500) }),
+      line({ id: "v", role: "Patrol", band: "", unit: "visit" }),
+    ]),
+  ];
+
+  it("holds out a shift, an hour and a visit with 0 normal and 0 overtime minutes", () => {
+    const { lines, heldOut } = priceWork(
+      [
+        unit("ok", "2026-10-01"),
+        unit("s0", "2026-10-02", { quantityMinutes: 0 }),
+        unit("h0", "2026-10-03", { unit: "hour", quantityMinutes: 0 }),
+        unit("v0", "2026-10-04", { role: "Patrol", band: "", unit: "visit", quantityMinutes: 0 }),
+      ],
+      cards,
+      CONTRACT,
+    );
+    expect(lines.map((l) => [l.unit, l.amountKobo])).toEqual([["shift", kobo(12500)]]);
+    expect(heldOut.map((h) => [h.workUnitId, h.reason, h.workDate])).toEqual([
+      ["s0", "no_minutes", "2026-10-02"],
+      ["h0", "no_minutes", "2026-10-03"],
+      ["v0", "no_minutes", "2026-10-04"],
+    ]);
+  });
+
+  it("still bills an overtime-only shift as its overtime, and a job by quantity", () => {
+    const { lines, heldOut } = priceWork(
+      [
+        unit("ot", "2026-10-01", { quantityMinutes: 0, otMinutes: 60 }),
+        unit("j", "2026-10-02", {
+          role: "Deep clean",
+          band: "standard",
+          unit: "job",
+          quantityMinutes: 0,
+          quantity: 2,
+        }),
+      ],
+      [
+        card("v1", "2026-01-01", null, [
+          line({ id: "d", otRateKobo: kobo(1875) }),
+          line({ id: "j", role: "Deep clean", band: "standard", unit: "job" }),
+        ]),
+      ],
+      CONTRACT,
+    );
+    expect(heldOut).toEqual([]);
+    expect(lines.map((l) => [l.unit, l.amountKobo])).toEqual([
+      ["overtime_hour", kobo(1875)],
+      ["job", kobo(25000)],
+    ]);
+  });
+});
+
 describe("rate card versions", () => {
   it("split lines where the rate changes mid-month, each priced at the version in force that day", () => {
     const cards = [

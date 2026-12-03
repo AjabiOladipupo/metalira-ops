@@ -81,13 +81,15 @@ export interface PricedLine {
 }
 
 /**
- * A Work Unit not billed, with why. `no_rate_line` and `after_contract_end` units are on no line.
- * A `no_ot_rate` unit IS billed for its normal time (it is in that line's sources) and only its
- * overtime is left out: it is not unbilled work.
+ * A Work Unit not billed, with why. `no_rate_line`, `after_contract_end` and `no_minutes` units
+ * are on no line. A `no_ot_rate` unit IS billed for its normal time (it is in that line's sources)
+ * and only its overtime is left out: it is not unbilled work. A `no_minutes` unit is a shift, visit
+ * or hour with no normal and no overtime minutes (slice 6.10): nothing of it bills, and it is
+ * listed rather than dropped so the timesheet can be checked.
  */
 export interface HeldOut {
   workUnitId: string;
-  reason: "no_rate_line" | "no_ot_rate" | "after_contract_end";
+  reason: "no_rate_line" | "no_ot_rate" | "after_contract_end" | "no_minutes";
   /** Slice 6.0 addition: the unit's work date, for "No rate for Guard · Night on 14 Oct". */
   workDate: string;
   /** Slice 6.0 addition: the unit's rate key. */
@@ -338,6 +340,11 @@ export function priceWork(
         workDate: u.workDate,
         rateKey,
       });
+      continue;
+    }
+    // No normal and no overtime minutes: nothing to bill (slice 6.10). Held out, never dropped.
+    if (u.unit !== "job" && u.quantityMinutes === 0 && u.otMinutes === 0) {
+      heldOut.push({ workUnitId: u.id, reason: "no_minutes", workDate: u.workDate, rateKey });
       continue;
     }
     const card = rateCardInForce(rateCards, u.workDate, contract.endDate);

@@ -34,7 +34,7 @@ async function seedInvoice(orgId: string, ownerId: string) {
       `insert into public.contracts (id, organisation_id, client_id, reference, name, type,
          start_date, go_live_date, billing_frequency, vat_applies, status, activated_at)
        values ($1, $2, $3, $4, 'Isolation FM', 'fixed_monthly', '2026-09-01', '2026-09-01',
-         'monthly', true, 'active', now())`,
+         'monthly', true, 'draft', now())`,
       [contract, orgId, client, `ISO-${contract.slice(0, 6)}`],
     );
     await db.query(
@@ -48,6 +48,9 @@ async function seedInvoice(orgId: string, ownerId: string) {
        values ($1, $2, $3, 'Facility management', 'standard', 'month', 10000000, 'services', 200, 0)`,
       [rateLine, orgId, card],
     );
+    // The rate card guard runs even in replica mode (slice 6.10): a past-dated card goes on while
+    // the contract is a draft, then the contract goes live.
+    await db.query(`update public.contracts set status = 'active' where id = $1`, [contract]);
     await db.query("commit");
     await db.query("begin");
     await db.query("select set_config('metalira.invoice_write', 'on', true)");
