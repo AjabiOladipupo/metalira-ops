@@ -74,7 +74,7 @@ Plan in `docs/FREELANCER_PACK.md`. Owner answers (2 Dec 2026):
   7-day hold; emailed cancel link that works signed out and signs that user out everywhere; a second approver
   joining mid-hold sends it back to normal two-person approval; warn (not block) on unpaid invoices; support
   not notified; Lira never involved. 3 Dec 2026: the owner approved the rule 10 wording
-  (in `docs/FREELANCER_PACK.md`) and CLAUDE.md rule 10 now names the exception. 3 Dec 2026: yes to a reminder email about 24 hours before the 7-day hold ends, with
+  (in `docs/FREELANCER_PACK.md`) and CLAUDE.md rule 10 now names the exception. Same day: the owner approved adding the new-member 7-day hold and the 30-day closure after a cancel by link to rule 10. 3 Dec 2026: yes to a reminder email about 24 hours before the 7-day hold ends, with
   the cancel link, sent once per hold.
 - 3 Dec 2026, owner answers on FP.3: emailed sign-in links close the solo path for 14 days (as built);
   a company bank-account change approved when the approver OR the requester joined the company less than
