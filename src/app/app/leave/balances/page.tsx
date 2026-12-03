@@ -38,11 +38,11 @@ async function BalancesPage({
 }) {
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const year = Number(ctx.today.slice(0, 4));
-  const canAdjust = canEditLeaveSetup(ctx.role);
+  const canAdjust = canEditLeaveSetup(ctx.access);
 
   // Names: HR roles read workers; line managers read their reportees (slice 4.0).
   let people: Person[];
-  if (hasOnlyPacks(ctx.role, ["line_manager"])) {
+  if (hasOnlyPacks(ctx.access, ["line_manager"])) {
     const { data, error } = await ctx.supabase.rpc("my_reportees", {
       p_organisation_id: ctx.organisationId,
     });

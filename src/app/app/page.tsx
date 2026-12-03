@@ -59,11 +59,11 @@ async function Home() {
   // Line managers clock in their crew from the worker app (slice 3.6).
   const crew =
     !!session?.active &&
-    hasAnyPack(session.active.role, ["line_manager"]) &&
+    hasAnyPack(session.active.access, ["line_manager"]) &&
     company?.modules.shifts !== false;
   const active = session?.active ?? null;
   const readsOverdue =
-    active !== null && (AGEING_READERS as readonly string[]).includes(active.role);
+    active !== null && hasAnyPack(active.access, AGEING_READERS);
   return (
     <>
       {readsOverdue ? <OverdueTile organisationId={active.organisationId} /> : null}

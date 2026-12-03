@@ -1,4 +1,5 @@
 import "server-only";
+import { hasAnyPack } from "@/lib/access";
 
 import { z } from "zod";
 
@@ -56,7 +57,7 @@ async function editorSession(): Promise<
 > {
   const session = await getSession();
   if (!session?.active) return fail("Sign in again to check bank details.");
-  if (!(PEOPLE_EDITORS as readonly ManagerRole[]).includes(session.active.role)) {
+  if (!hasAnyPack(session.active.access, PEOPLE_EDITORS)) {
     return fail("Only an owner, an admin or HR can check bank details.");
   }
   return {

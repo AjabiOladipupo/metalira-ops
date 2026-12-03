@@ -66,7 +66,7 @@ async function CompanySettings() {
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
   const [rails, attendance, offices, ctx, liraUsage] = await Promise.all([
-    loadCollectionRails(supabase, company.id, session.active.role),
+    loadCollectionRails(supabase, company.id, session.active.access),
     loadAttendanceSettings(company.id),
     listOffices(supabase, company.id),
     clientsPageContext(),
@@ -165,7 +165,7 @@ async function CompanySettings() {
       >
         <LiraForm
           enabled={company.liraEnabled}
-          canSwitch={isOwner(session.active.role)}
+          canSwitch={isOwner(session.active.access)}
           connected={liraConnected()}
           usage={liraUsage}
         />

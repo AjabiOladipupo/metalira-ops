@@ -1,4 +1,5 @@
 import "server-only";
+import { type Access } from "@/lib/access";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -39,7 +40,7 @@ const BODY =
 export async function loadCollectionRails(
   supabase: SupabaseClient<Database>,
   organisationId: string,
-  role: ManagerRole,
+  role: Access | ManagerRole,
   options: { fromSetup?: boolean } = {},
 ): Promise<CollectionRail[]> {
   const now = new Date();

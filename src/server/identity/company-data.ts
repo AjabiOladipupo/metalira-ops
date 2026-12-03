@@ -137,8 +137,8 @@ export const getActiveCompanyLogoUrl = cache(async (): Promise<string | null> =>
  */
 export async function pendingSetupHref(): Promise<string | null> {
   const session = await getPageSession();
-  const role = session?.active?.role;
-  if (!role || !hasAnyPack(role, ["owner", "super_admin", "admin"])) return null;
+  const access = session?.active?.access;
+  if (!access || !hasAnyPack(access, ["owner", "super_admin", "admin"])) return null;
   const company = await getActiveCompany();
   if (!company || company.setupCompletedAt !== null) return null;
   return setupStepHref(resumeSetupSlug(company.setupStep, false, company.businessType));

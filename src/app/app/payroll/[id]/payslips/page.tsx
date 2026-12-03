@@ -50,12 +50,12 @@ async function PayslipsPage({
     d.run.id,
     d.payslips.map((p) => p.id),
     // Inboxes are read by owner, admin and hr; finance sees no notices.
-    { canSeeNotices: hasAnyPack(ctx.role, ["owner", "super_admin", "hr"]) },
+    { canSeeNotices: hasAnyPack(ctx.access, ["owner", "super_admin", "hr"]) },
   );
   const made = [...docs.values()].filter((x) => x.documentId).length;
   const notified = [...docs.values()].filter((x) => x.notified).length;
-  const canSeeNotices = hasAnyPack(ctx.role, ["owner", "super_admin", "hr"]);
-  const canPublish = (PAYSLIP_PUBLISHERS as readonly ManagerRole[]).includes(ctx.role);
+  const canSeeNotices = hasAnyPack(ctx.access, ["owner", "super_admin", "hr"]);
+  const canPublish = hasAnyPack(ctx.access, PAYSLIP_PUBLISHERS);
   const status = RUN_STATUS[d.run.status];
   const payslips = [...d.payslips].sort((a, b) => a.workerName.localeCompare(b.workerName));
 

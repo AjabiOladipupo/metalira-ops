@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -69,7 +70,7 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
           request.endDate,
         )
       : Promise.resolve(null),
-    ["owner", "super_admin", "admin", "hr", "line_manager"].includes(ctx.role)
+    hasAnyPack(ctx.access, ["owner", "super_admin", "admin", "hr", "line_manager"])
       ? loadBalances(ctx.supabase, ctx.organisationId, request.leaveYear, [request.workerId]).catch(
           () => [],
         )

@@ -39,7 +39,7 @@ async function PresetPreview({
     peoplePageContext(),
   ]);
   if (!isPresetId(raw)) notFound();
-  if (!canEditLeaveSetup(ctx.role)) redirect("/app/settings/leave");
+  if (!canEditLeaveSetup(ctx.access)) redirect("/app/settings/leave");
   const preset = findPreset(raw);
   const calendar = await loadCalendar(ctx.supabase, ctx.organisationId);
   const choices = changeDateChoices(calendar.today);

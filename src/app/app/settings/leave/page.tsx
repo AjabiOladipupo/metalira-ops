@@ -82,7 +82,7 @@ async function LeaveSettings({
 }) {
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const setup = await loadLeaveSetup(ctx.supabase, ctx.organisationId);
-  const canEdit = canEditLeaveSetup(ctx.role);
+  const canEdit = canEditLeaveSetup(ctx.access);
   const applied = first(query.applied);
   const active = setup.types.filter((t) => t.status === "active").length;
 

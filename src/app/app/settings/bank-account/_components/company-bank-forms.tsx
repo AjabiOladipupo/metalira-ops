@@ -13,6 +13,7 @@ import {
   type CompanyBankPreview,
   type CompanyBankState,
 } from "@/lib/company-bank";
+import type { Access } from "@/lib/access";
 import type { Role } from "@/lib/roles";
 import {
   confirmSoloCompanyBankAction,
@@ -33,7 +34,7 @@ export function CompanyBankRequestForm({
   state: bankState,
   hasAccount,
 }: {
-  role: Role;
+  role: Access | Role;
   state: CompanyBankState;
   hasAccount: boolean;
 }) {

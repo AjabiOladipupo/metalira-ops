@@ -296,7 +296,7 @@ async function RemittancesPage({
     loadRemittances(ctx.supabase, ctx.organisationId, ctx.today, { runId }),
     loadVoidedPayments(ctx.supabase, ctx.organisationId),
   ]);
-  const canRecord = canRecordRemittances(ctx.role);
+  const canRecord = canRecordRemittances(ctx.access);
   const all = runs.flatMap((r) => r.remittances);
   const overdue = all.filter((r) => r.overdue).length;
   const pastPenalty = all.filter((r) => r.pastPenalty).length;

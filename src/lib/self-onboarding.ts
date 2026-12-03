@@ -6,6 +6,9 @@
  * become a worker with that job title. The invitee never chooses or changes it.
  */
 
+import { isOwner, type Access } from "@/lib/access";
+import type { Role } from "@/lib/roles";
+
 export const ONBOARDING_ROLES = [
   "hr",
   "finance",
@@ -101,13 +104,13 @@ export const MANAGERS_OWNER_ONLY =
  * Security review H1: manager roles (HR, finance, ops manager, line manager) are the owner's to
  * invite and approve; HR onboards worker roles only. The database checks the same.
  */
-export function canOnboardRole(callerRole: string, role: OnboardingRole): boolean {
-  return callerRole === "owner" || !isManagerOnboardingRole(role);
+export function canOnboardRole(caller: Access | Role, role: OnboardingRole): boolean {
+  return isOwner(caller) || !isManagerOnboardingRole(role);
 }
 
 /** The roles a caller may offer: all for the owner, worker roles for HR. */
-export function rolesFor(callerRole: string): OnboardingRole[] {
-  return ONBOARDING_ROLES.filter((role) => canOnboardRole(callerRole, role));
+export function rolesFor(caller: Access | Role): OnboardingRole[] {
+  return ONBOARDING_ROLES.filter((role) => canOnboardRole(caller, role));
 }
 
 /** Invite links: /onboard/<64 hex characters>. */

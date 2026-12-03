@@ -1,4 +1,5 @@
 import "server-only";
+import { type Access } from "@/lib/access";
 
 import { randomUUID } from "node:crypto";
 
@@ -571,7 +572,7 @@ export interface CompanyBankSummary {
 export async function loadCompanyBankSummary(
   supabase: Client,
   organisationId: string,
-  role: ManagerRole,
+  role: Access | ManagerRole,
   now: Date = new Date(),
 ): Promise<CompanyBankSummary> {
   const { data, error } = await supabase.rpc("org_bank_account_masked", {
@@ -634,7 +635,11 @@ export interface CompanyBankViewer {
   now: string;
 }
 
-export function companyBankViewer(userId: string, role: ManagerRole, now: Date): CompanyBankViewer {
+export function companyBankViewer(
+  userId: string,
+  role: Access | ManagerRole,
+  now: Date,
+): CompanyBankViewer {
   return {
     userId,
     canRequest: canRequestCompanyBank(role),

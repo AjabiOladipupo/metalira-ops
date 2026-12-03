@@ -119,7 +119,7 @@ export interface CompanyBankState {
  * setup unfinished, and no account approved or added that way before. The database decides
  * (under a lock, so two requests at once can't both use it); this mirrors it for the preview.
  */
-export function firstAccountAllowed(role: Role, state: CompanyBankState): boolean {
+export function firstAccountAllowed(role: Access | Role, state: CompanyBankState): boolean {
   return isOwner(role) && !state.setupCompleted && !state.firstAccountUsed;
 }
 
@@ -156,7 +156,7 @@ export type CompanyBankPreview =
  */
 export function previewCompanyBankRequest(
   draft: CompanyBankRequestDraft,
-  role: Role,
+  role: Access | Role,
   state: CompanyBankState,
   now: string | Date = new Date(),
 ): CompanyBankPreview {

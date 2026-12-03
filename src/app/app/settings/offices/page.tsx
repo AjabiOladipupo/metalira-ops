@@ -28,7 +28,7 @@ async function Offices() {
     <>
       <PageHeader
         back={
-          hasOnlyPacks(ctx.role, ["hr"])
+          hasOnlyPacks(ctx.access, ["hr"])
             ? { href: "/app/roster", label: "Roster" }
             : { href: "/app/clients", label: "Clients" }
         }

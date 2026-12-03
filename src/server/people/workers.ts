@@ -1,4 +1,5 @@
 import "server-only";
+import { accessFromRole } from "@/lib/access";
 
 import { randomUUID } from "node:crypto";
 
@@ -180,8 +181,8 @@ export const createWorkerSpec: MutationSpec<typeof createWorkerSchema, CreatedWo
   module: "people",
   schema: createWorkerSchema,
   roles: PEOPLE_EDITORS,
-  run: async ({ supabase, organisationId, role, data }) => {
-    if (data.payType && !(isManagerRole(role) && canEditPay(role))) {
+  run: async ({ supabase, organisationId, role, access = accessFromRole(role), data }) => {
+    if (data.payType && !canEditPay(access)) {
       throw new MutationError("forbidden", "Only the owner or HR can set pay.", {
         payType: "Only the owner or HR can set pay. Leave pay blank; HR adds it later.",
       });
@@ -192,7 +193,7 @@ export const createWorkerSpec: MutationSpec<typeof createWorkerSchema, CreatedWo
       data.annualRentDeclared !== null &&
       data.annualRentDeclared !== undefined &&
       data.annualRentDeclared !== 0n &&
-      !(isManagerRole(role) && canEditPay(role))
+      !canEditPay(access)
     ) {
       throw new MutationError("forbidden", RENT_MESSAGE, { annualRentDeclared: RENT_MESSAGE });
     }
@@ -368,7 +369,7 @@ export const updateWorkerSpec: MutationSpec<typeof updateWorkerSchema, UpdatedWo
   module: "people",
   schema: updateWorkerSchema,
   roles: PEOPLE_EDITORS,
-  run: async ({ supabase, organisationId, userId, role, data }) => {
+  run: async ({ supabase, organisationId, userId, role, access = accessFromRole(role), data }) => {
     const id = data.workerId;
     const ctx = (column: string) => piiContext(organisationId, id, column);
     const patch: WorkerUpdate = {};
@@ -390,7 +391,7 @@ export const updateWorkerSpec: MutationSpec<typeof updateWorkerSchema, UpdatedWo
     if (data.supervisorClockIn !== undefined) patch.supervisor_clock_in = data.supervisorClockIn;
     if (data.usualWorkDays !== undefined) patch.usual_work_days = data.usualWorkDays;
     if (data.annualRentDeclared !== undefined) {
-      if (isManagerRole(role) && canEditPay(role)) {
+      if (canEditPay(access)) {
         patch.annual_rent_declared_kobo = data.annualRentDeclared?.toString() ?? null;
       } else {
         // Slice 5.10 (security review round 2, M1): an admin's form sends the rent it was shown;

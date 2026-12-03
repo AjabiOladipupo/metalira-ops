@@ -59,15 +59,15 @@ async function OfficePage({
   const site = await loadOfficeSite(ctx.supabase, ctx.organisationId, siteId);
   if (!site) notFound();
   const posts = await loadOfficePosts(ctx.supabase, ctx.organisationId, site.id, ctx.today);
-  const canEditPosts = canEditOfficePosts(ctx.role) && site.status === "active";
+  const canEditPosts = canEditOfficePosts(ctx.access) && site.status === "active";
   const canEdit = ctx.canEdit && site.status === "active";
   const geofence = geofenceText(site);
   const missing = [!site.address && "an address", site.geofence === null && "a geofence"].filter(
     Boolean,
   );
-  const back = hasAnyPack(ctx.role, ["owner", "super_admin", "admin"])
+  const back = hasAnyPack(ctx.access, ["owner", "super_admin", "admin"])
     ? { href: "/app/settings/company#head-office", label: "Company" }
-    : hasOnlyPacks(ctx.role, ["hr"])
+    : hasOnlyPacks(ctx.access, ["hr"])
       ? { href: "/app/roster", label: "Roster" }
       : { href: "/app/settings/offices", label: "Your offices" };
 

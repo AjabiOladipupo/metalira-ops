@@ -200,7 +200,7 @@ async function PeopleList({
   // Slice 4.0b: a line manager sees only their reportees, from public.my_reportees (safe
   // columns only). They no longer read public.workers, so the directory below would be empty.
   // The filters (slice U.1) only ever narrow that list.
-  if (hasOnlyPacks(ctx.role, ["line_manager"])) {
+  if (hasOnlyPacks(ctx.access, ["line_manager"])) {
     const team = await loadTeamPeople(ctx.supabase, ctx.organisationId);
     return (
       <TeamPeopleList
@@ -219,9 +219,9 @@ async function PeopleList({
       ctx.organisationId,
       ctx.today,
       { ...filters, selectedId: mapId || undefined },
-      ctx.role,
+      ctx.access,
     ),
-    canViewBankChanges(ctx.role)
+    canViewBankChanges(ctx.access)
       ? countPendingBankChanges(ctx.supabase, ctx.organisationId)
       : Promise.resolve(0),
     ctx.canEdit ? loadWorkerFormOptions(ctx.supabase, ctx.organisationId) : Promise.resolve(null),
@@ -233,8 +233,8 @@ async function PeopleList({
       <PeopleActions
         canEdit={ctx.canEdit}
         canImport={ctx.canEditPay}
-        canInvite={canAccessHref(ctx.role, "/app/people/invites")}
-        canOnboard={canAccessHref(ctx.role, "/app/people/onboarding")}
+        canInvite={canAccessHref(ctx.access, "/app/people/invites")}
+        canOnboard={canAccessHref(ctx.access, "/app/people/onboarding")}
       />
     </>
   );

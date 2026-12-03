@@ -89,9 +89,9 @@ async function PayrollRulesPage({
     loadHolidayPay(ctx.supabase, ctx.organisationId),
     loadLossOfOfficeCap(ctx.supabase, ctx.organisationId),
   ]);
-  const canEditTax = canWriteTaxRecords(ctx.role);
-  const canEdit = canEditPayrollRules(ctx.role);
-  const canConfirm = canConfirmPayrollRules(ctx.role);
+  const canEditTax = canWriteTaxRecords(ctx.access);
+  const canEdit = canEditPayrollRules(ctx.access);
+  const canConfirm = canConfirmPayrollRules(ctx.access);
   const added = first(query.added);
   const v = rules.inForce;
   const confirmed = v.adviserConfirmedAt !== null;
@@ -185,7 +185,7 @@ async function PayrollRulesPage({
         <FigureList set={v.ruleSet} />
         <p className="m-0 text-[13px] text-fg-muted">
           The pay cycle (20th to 19th, paid on the 25th) and the hourly-rate divisor are in{" "}
-          {hasAnyPack(ctx.role, ["owner", "super_admin", "admin"]) ? (
+          {hasAnyPack(ctx.access, ["owner", "super_admin", "admin"]) ? (
             <Link href="/app/settings/company" className="text-signal">
               company settings
             </Link>
@@ -199,7 +199,7 @@ async function PayrollRulesPage({
       <HolidayPaySection
         settings={holidayPay}
         exemptCapKobo={exemptCap}
-        canEdit={canSetHolidayPay(ctx.role)}
+        canEdit={canSetHolidayPay(ctx.access)}
         minDate={addDays(lagosToday(), 1)}
       />
 
@@ -292,7 +292,7 @@ async function PayrollRulesPage({
             applies to every remittance still owed.
           </p>
         </div>
-        {canSetRemittanceDueDays(ctx.role) ? (
+        {canSetRemittanceDueDays(ctx.access) ? (
           <RemitDueDaysForm values={dueDays} />
         ) : (
           <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 rounded-xl border border-line p-4 text-sm">

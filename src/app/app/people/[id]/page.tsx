@@ -543,33 +543,33 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
   after(() => sendAppliedBankChangeNotices(ctx.organisationId));
   // A line manager loads only what their page shows: no bank, tax, pension or next of kin.
   const worker = await loadWorkerProfile(ctx.supabase, ctx.organisationId, id, ctx.today, {
-    viewer: hasOnlyPacks(ctx.role, ["line_manager"]) ? "line_manager" : "manager",
+    viewer: hasOnlyPacks(ctx.access, ["line_manager"]) ? "line_manager" : "manager",
     seePay: ctx.canSeePay,
   });
   if (!worker) notFound();
   const [bankChanges, viewer, changeRequests, credential, corrections] = await Promise.all([
-    canViewBankChanges(ctx.role)
+    canViewBankChanges(ctx.access)
       ? loadBankChanges(ctx.supabase, ctx.organisationId, { workerId: id, limit: 5 })
       : Promise.resolve([]),
     loadBankChangeViewer(
       ctx.supabase,
       ctx.organisationId,
       ctx.userId,
-      ctx.role,
-      canSeePii(ctx.role, "bank_account"),
+      ctx.access,
+      canSeePii(ctx.access, "bank_account"),
     ),
     ctx.canEdit ? loadChangeRequests(ctx.supabase, ctx.organisationId, id) : Promise.resolve([]),
-    has(SIGN_IN_VIEWERS, ctx.role)
+    has(SIGN_IN_VIEWERS, ctx.access)
       ? loadSignInCredential(ctx.supabase, ctx.organisationId, id)
       : Promise.resolve(null),
-    isStaffIdCorrector(ctx.role)
+    isStaffIdCorrector(ctx.access)
       ? loadStaffIdCorrections(ctx.supabase, ctx.organisationId, { workerId: id, limit: 10 })
       : Promise.resolve([]),
   ]);
   // The HR file (slice 4.6): RLS gives a line manager only their current reportees' queries
   // and the ones they raised.
   const [queries, payFloor] = await Promise.all([
-    has(HR_FILE_READERS, ctx.role)
+    has(HR_FILE_READERS, ctx.access)
       ? loadWorkerQueries(ctx.supabase, ctx.organisationId, id)
       : Promise.resolve(null),
     ctx.canEditPay
@@ -587,7 +587,7 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
       corrections={corrections}
       staffIdViewer={{
         userId: ctx.userId,
-        canDecide: isStaffIdCorrector(ctx.role),
+        canDecide: isStaffIdCorrector(ctx.access),
         ownWorkerIds: viewer.ownWorkerIds,
       }}
       queries={queries}

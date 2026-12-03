@@ -55,7 +55,7 @@ export async function crewSessionFrom(
   if (worker.type === "signed_out") return { type: "signed_out" };
   const session = await manager();
   if (!session) return { type: "signed_out" };
-  if (!session.active || !hasAnyPack(session.active.role, ["line_manager"])) {
+  if (!session.active || !hasAnyPack(session.active.access, ["line_manager"])) {
     return { type: "not_supervisor" };
   }
   // The line manager's own membership, read under RLS with their session.

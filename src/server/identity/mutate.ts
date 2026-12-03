@@ -90,7 +90,8 @@ export async function runMutation<S extends z.ZodType, R>(
   spec: MutationSpec<S, R>,
   input: unknown,
 ): Promise<R> {
-  if (!hasAnyPack(ctx.access ?? accessFromRole(ctx.role), spec.roles)) {
+  const access = ctx.access ?? accessFromRole(ctx.role);
+  if (!hasAnyPack(access, spec.roles)) {
     throw new MutationError("forbidden", "Your role can't make this change.");
   }
 
@@ -107,7 +108,7 @@ export async function runMutation<S extends z.ZodType, R>(
 
   let result: R;
   try {
-    result = await spec.run({ ...ctx, data });
+    result = await spec.run({ ...ctx, access, data });
   } catch (error) {
     if (error instanceof MutationError) throw error;
     throw new MutationError("failed", "The change was not saved.", {}, { cause: error });

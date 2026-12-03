@@ -61,10 +61,10 @@ const SECTIONS = [
  */
 async function SettingsSections() {
   const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
-  const role = session?.active?.role;
+  const access = session?.active?.access;
   // Payroll rules belong to Payroll: hidden when the company has it off.
-  const sections = role
-    ? SECTIONS.filter((s) => canAccessHref(role, s.href, company?.modules))
+  const sections = access
+    ? SECTIONS.filter((s) => canAccessHref(access, s.href, company?.modules))
     : [];
   if (sections.length === 0) return null;
   return (

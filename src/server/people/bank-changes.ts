@@ -553,7 +553,7 @@ export async function loadBankChangeViewer(
   supabase: Client,
   organisationId: string,
   userId: string,
-  role: ManagerRole,
+  role: Access | ManagerRole,
   canRevealAccount: boolean,
 ): Promise<BankChangeViewer> {
   const { data, error } = await supabase

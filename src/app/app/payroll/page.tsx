@@ -30,7 +30,7 @@ export const metadata: Metadata = { title: "Payroll run" };
 async function PayrollRunsPage() {
   const ctx = await peoplePageContext();
   const runs = await listRuns(ctx.supabase, ctx.organisationId);
-  const canPrepare = canPreparePayroll(ctx.role);
+  const canPrepare = canPreparePayroll(ctx.access);
   // The panel degrades to its error state; the run list never fails because of it.
   const carried = await loadCarriedDeductions(ctx.supabase, ctx.organisationId).catch(
     (e: unknown) => {
