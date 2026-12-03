@@ -120,7 +120,7 @@ export async function confirmSupervisorCardAction(input: unknown): Promise<Confi
  * `crew.lira_clock_in` called directly: refused. Lira's card is the only way, so the person
  * sees everyone first and Confirm takes the phone's location (owner decision 1, 3 Dec 2026).
  */
-export async function liraClockInAction(_input: unknown): Promise<ConfirmLiraCardResult> {
+export async function liraClockInAction(): Promise<ConfirmLiraCardResult> {
   return {
     ok: false,
     message:
@@ -129,7 +129,7 @@ export async function liraClockInAction(_input: unknown): Promise<ConfirmLiraCar
 }
 
 /** `crew_team.approve_days` called directly: refused. Lira's card shows every day first. */
-export async function approveCrewDaysAction(_input: unknown): Promise<ConfirmLiraCardResult> {
+export async function approveCrewDaysAction(): Promise<ConfirmLiraCardResult> {
   return {
     ok: false,
     message: "Ask Lira to approve your crew's days: it shows every day before you confirm.",
