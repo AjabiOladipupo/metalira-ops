@@ -300,6 +300,7 @@ import {
 import { unlockSignInSpec } from "@/server/people/sign-in-status";
 import { TEAM_READERS, loadTeamMembers, loadTeamSummary } from "@/server/people/team";
 import { loadMyTeamSummary } from "@/server/people/team-board";
+import { loadTeamRosterForLira, teamRosterInput } from "@/server/people/team-roster-read";
 import { teamAssignShiftSpec, teamRemoveAssignmentSpec } from "@/server/people/team-roster";
 import {
   HR_FILE_READERS,
@@ -388,6 +389,12 @@ import {
   reopenLineSpec,
 } from "@/server/workforce/timesheet-approval";
 import { loadReviewSummary, periodInput } from "@/server/workforce/timesheet-review-data";
+import {
+  adjustDaySpec,
+  fillApproveSpec,
+  previewAdjustDay,
+  previewFillApprove,
+} from "@/server/workforce/timesheet-fill";
 import { PAYROLL_READERS, loadPayInputsSummary } from "@/server/payroll/inputs";
 import {
   loadIntegrityChecks,
@@ -548,6 +555,12 @@ import {
 } from "./people-bulk-previews";
 import { previewBulkLeave, previewBulkTimesheet, previewInviteBulk } from "./list-bulk-previews";
 import { previewCopyWeek, previewPublishWeek } from "./roster-previews";
+import {
+  previewRosterAssign,
+  previewRosterRemove,
+  previewTeamAssign,
+  previewTeamRemove,
+} from "./roster-card-previews";
 import { loadImportReview, previewApplyImportFix, previewCommitImport } from "./import-previews";
 import { previewSaveMapping } from "./mapping-previews";
 import { previewApproveClean, previewCorrection } from "./timesheet-previews";
@@ -2330,8 +2343,9 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(teamAssignShiftSpec),
     changes: "one",
     action: at("people/team-actions", "assignTeamShiftAction"),
-    agent: false,
-    agentNote: "Changes a person's roster: the line manager picks the shift.",
+    // Slice L2.7 (decision 35): a one-row card; the line manager confirms each change.
+    preview: previewTeamAssign,
+    agent: true,
   },
   {
     name: "team.remove_shift",
@@ -2342,8 +2356,24 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(teamRemoveAssignmentSpec),
     changes: "one",
     action: at("people/team-actions", "removeTeamShiftAction"),
-    agent: false,
-    agentNote: "Changes a person's roster: the line manager decides.",
+    // Slice L2.7 (decision 35): a one-row card; the line manager confirms each change.
+    preview: previewTeamRemove,
+    agent: true,
+  },
+  {
+    name: "team.shifts",
+    description:
+      "Lists the reportees' coming shifts and the open shifts at the team's sites, up to 14 days ahead.",
+    kind: "read",
+    audience: "manager",
+    roles: TEAM_READERS,
+    input: teamRosterInput,
+    changes: "none",
+    action: null,
+    // Names, posts, sites and hours with the ids the team shift cards take; no contact details.
+    read: ({ supabase, organisationId }, input) =>
+      loadTeamRosterForLira(supabase, organisationId, teamRosterInput.parse(input ?? {})),
+    agent: true,
   },
   {
     name: "team.board_summary",
@@ -3545,6 +3575,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(assignShiftSpec),
     changes: "one",
     action: at("workforce/roster-actions", "assignShiftAction"),
+    // Slice L2.7 (decision 29): a one-row card.
+    preview: previewRosterAssign,
     agent: true,
   },
   {
@@ -3556,6 +3588,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(removeAssignmentSpec),
     changes: "one",
     action: at("workforce/roster-actions", "removeAssignmentAction"),
+    // Slice L2.7 (decision 29): a one-row card, with the reason ("Sick") on it.
+    preview: previewRosterRemove,
     agent: true,
   },
   {
@@ -4181,6 +4215,38 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/timesheet-approval-actions", "disputeTimesheetLineAction"),
     agent: false,
     agentNote: "A worker's own statement about their day, sent from their phone.",
+  },
+  // Lira's fill-and-approve card (slice L2.7, owner's answers of 3 Dec 2026): reverses the Phase 4
+  // rule for this one card only. Every day is shown with before and after hours; a person confirms.
+  {
+    name: "timesheets.fill_and_approve",
+    description:
+      "Fills incomplete rostered days to the shift's hours with a reason, then approves them and the clean days.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(fillApproveSpec),
+    changes: "many",
+    action: at("workforce/timesheet-approval-actions", "fillAndApproveTimesheetsAction"),
+    preview: previewFillApprove,
+    // The owner's request of 3 Dec 2026 reverses APPROVE_TIMESHEET's Phase 4 rule for this one
+    // card (docs/PHASE_4.md, docs/LIRA.md "Timesheet fill-and-approve"): a person still checks
+    // every day on the card and confirms; the screen's single-day writes stay agent false.
+    agent: true,
+  },
+  // Lira's adjust-day card (owner's decision of 3 Dec 2026): a no-show (no clock-in) or other
+  // day the person names is set to its rostered hours with their reason, and approved only when
+  // they asked. Whoever may correct the day on the screen; never their own day or a posted period.
+  {
+    name: "timesheets.adjust_day",
+    description:
+      "Sets one named employee's day to its rostered hours, no overtime, with your reason; approves it only if you ask.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(adjustDaySpec),
+    changes: "one",
+    action: at("workforce/timesheet-approval-actions", "adjustTimesheetDayAction"),
+    preview: previewAdjustDay,
+    agent: true,
   },
   // -------------------------------------------------------------------------
   // Payroll inputs (payroll/inputs.ts, slice 5.1)

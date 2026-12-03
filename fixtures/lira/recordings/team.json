@@ -25,5 +25,76 @@
         "text": "9 people report to you: 8 active, 1 ended."
       }
     ]
+  },
+  "team#9": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Put Musa on the Gate A night shift on Saturday.",
+    "toolResults": {
+      "team.shifts": {
+        "from": "2026-12-01",
+        "to": "2026-12-15",
+        "shifts": [],
+        "openShifts": [
+          {
+            "postId": "6b1c2a4e-7b6d-4c8e-9a1f-2b3c4d5e6f71",
+            "postName": "Gate A · Night",
+            "siteName": "Apapa Warehouse 3",
+            "date": "2026-12-05",
+            "hours": "18:00–06:00",
+            "required": 1,
+            "assigned": 0
+          }
+        ]
+      },
+      "team.members": [
+        {
+          "id": "9a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5e",
+          "staffId": "EMP-104",
+          "firstName": "Musa",
+          "lastName": "Bello",
+          "phone": null,
+          "email": null,
+          "status": "active",
+          "siteNames": ["Apapa Warehouse 3"]
+        }
+      ]
+    },
+    "previews": {
+      "team.assign_shift": {
+        "summary": "Assigns Musa Bello (EMP-104) to Gate A · Night at Apapa Warehouse 3 on Sat 5 Dec, 18:00 to 06:00.",
+        "changes": [
+          { "label": "Person", "after": "Musa Bello (EMP-104)" },
+          {
+            "label": "Shift",
+            "after": "Gate A · Night, Apapa Warehouse 3, Sat 5 Dec, 18:00 to 06:00"
+          },
+          { "label": "People on this shift", "before": "0 of 1", "after": "One more" }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          { "tool": "team.shifts", "input": {} },
+          { "tool": "team.members", "input": {} }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__team__assign_shift",
+            "input": {
+              "postId": "6b1c2a4e-7b6d-4c8e-9a1f-2b3c4d5e6f71",
+              "date": "2026-12-05",
+              "workerId": "9a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5e"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card is ready to check: Musa Bello on Gate A · Night at Apapa Warehouse 3, Saturday 5 Dec, 18:00 to 06:00. Nothing changes until you press Confirm."
+      }
+    ]
   }
 }

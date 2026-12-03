@@ -24,6 +24,88 @@ vi.mock("@/server/business/invoicing/invoices", async (original) => ({
   writeRefresh: plans.writeRefresh,
 }));
 
+// The timesheet fill-and-approve plan (slice L2.7) reads the database; its selection and card are
+// tested in tests/unit/lira/fill-approve.test.ts. Here a fixed plan stands in.
+const fill = vi.hoisted(() => ({ planFillApprove: vi.fn(), planAdjustDay: vi.fn() }));
+vi.mock("@/server/workforce/timesheet-fill", async (original) => ({
+  ...(await original<typeof import("@/server/workforce/timesheet-fill")>()),
+  planFillApprove: fill.planFillApprove,
+  planAdjustDay: fill.planAdjustDay,
+}));
+
+// The roster cards' previews (slice L2.7, decisions 29 and 35) read shifts through loaders that
+// call SQL functions; fixed rows stand in here. The previews themselves are tested in
+// tests/unit/lira/roster-cards.test.ts.
+const roster = vi.hoisted(() => {
+  const ids = {
+    post: "00000000-0000-4000-8000-0000000000a1",
+    site: "00000000-0000-4000-8000-0000000000a2",
+    shift: "00000000-0000-4000-8000-0000000000a3",
+    assignment: "00000000-0000-4000-8000-0000000000a4",
+    bisi: "00000000-0000-4000-8000-0000000000a5",
+    musa: "00000000-0000-4000-8000-0000000000a6",
+  };
+  const shift = {
+    postId: ids.post,
+    postName: "Gate A · Day",
+    siteId: ids.site,
+    siteName: "Apapa Warehouse 3",
+    shiftDate: "2026-12-04",
+    startsAt: "2026-12-04T06:00:00Z",
+    endsAt: "2026-12-04T18:00:00Z",
+  };
+  const member = (id: string, firstName: string, lastName: string, staffId: string) => ({
+    id,
+    firstName,
+    lastName,
+    staffId,
+  });
+  return {
+    ids,
+    loadRequiredShifts: vi.fn(async () => [
+      {
+        requirementId: ids.post,
+        postId: ids.post,
+        siteId: ids.site,
+        contractId: ids.post,
+        postName: shift.postName,
+        role: "Guard",
+        band: "Day",
+        date: shift.shiftDate,
+        startsAt: "2026-12-04T07:00",
+        endsAt: "2026-12-04T19:00",
+        requiredCount: 1,
+      },
+    ]),
+    loadRosterSettings: vi.fn(async () => ({
+      timeZone: "Africa/Lagos",
+      weeklyStandardMinutes: 2400,
+    })),
+    loadOpenShifts: vi.fn(async () => [{ ...shift, required: 1, assigned: 0 }]),
+    loadTeamShifts: vi.fn(async () => [
+      { ...shift, assignmentId: ids.assignment, workerId: ids.musa, canRemove: true },
+    ]),
+    loadTeamMembers: vi.fn(async () => [
+      member(ids.bisi, "Bisi", "Ade", "EMP-7"),
+      member(ids.musa, "Musa", "Bello", "EMP-1"),
+    ]),
+  };
+});
+vi.mock("@/server/business/activation-data", async (original) => ({
+  ...(await original<typeof import("@/server/business/activation-data")>()),
+  loadRequiredShifts: roster.loadRequiredShifts,
+}));
+vi.mock("@/server/people/team-board", async (original) => ({
+  ...(await original<typeof import("@/server/people/team-board")>()),
+  loadOpenShifts: roster.loadOpenShifts,
+  loadTeamShifts: roster.loadTeamShifts,
+}));
+vi.mock("@/server/people/team", async (original) => ({
+  ...(await original<typeof import("@/server/people/team")>()),
+  loadTeamMembers: roster.loadTeamMembers,
+}));
+
+import { selectFillDays } from "@/lib/timesheets/fill";
 // Slice L2.6: the payroll engine's plan and the invites' dry run, replaced here as above (their
 // own suites test them); tests/unit/lira/invite-payroll-cards.test.ts covers those cards.
 const l26 = vi.hoisted(() => ({
@@ -185,6 +267,8 @@ vi.mock("@/server/workforce/roster-data", async (original) => ({
   ...(await original<typeof import("@/server/workforce/roster-data")>()),
   previewCopyLastWeek: l25.copyWeek,
   copyWeekRowKeys: l25.rowKeys,
+  // Slice L2.7's roster cards.
+  loadRosterSettings: roster.loadRosterSettings,
 }));
 vi.mock("@/server/workforce/roster-publish-data", async (original) => ({
   ...(await original<typeof import("@/server/workforce/roster-publish-data")>()),
@@ -195,7 +279,8 @@ vi.mock("@/server/workforce/roster-publish-data", async (original) => ({
 // the nudge and reminder cards read (their own suites test them); tests/unit/lira/message-cards
 // covers those cards.
 const l28 = vi.hoisted(() => {
-  const W = "00000000-0000-4000-8000-0000000000b8";
+  // Bisi from the roster cards' team (slice L2.7), so one team mock serves both slices.
+  const W = roster.ids.bisi;
   const A = "00000000-0000-4000-8000-0000000000a8";
   const boardRow = {
     assignmentId: A,
@@ -232,7 +317,6 @@ const l28 = vi.hoisted(() => {
       noShowAfterMinutes: 60,
       rows: [boardRow],
     })),
-    team: vi.fn(async () => [{ id: W }]),
     balances: vi.fn(async (_s: unknown, _o: unknown, opts: { invoiceIds?: string[] }) =>
       (opts.invoiceIds ?? []).map((invoiceId) => ({
         invoiceId,
@@ -247,10 +331,6 @@ const l28 = vi.hoisted(() => {
 vi.mock("@/server/workforce/attendance-board", async (original) => ({
   ...(await original<typeof import("@/server/workforce/attendance-board")>()),
   loadAttendanceBoard: l28.board,
-}));
-vi.mock("@/server/people/team", async (original) => ({
-  ...(await original<typeof import("@/server/people/team")>()),
-  loadTeamMembers: l28.team,
 }));
 vi.mock("@/server/business/collections/payments-data", async (original) => ({
   ...(await original<typeof import("@/server/business/collections/payments-data")>()),
@@ -346,6 +426,14 @@ describe("which capabilities can be cards", () => {
         "invoices.draft_from_unbilled",
         "invoices.refresh_draft",
         "sites.create",
+        // Slice L2.7.
+        "roster.assign",
+        "roster.remove_assignment",
+        "team.assign_shift",
+        "team.remove_shift",
+        "timesheets.fill_and_approve",
+        // Owner's decision of 3 Dec 2026.
+        "timesheets.adjust_day",
         // Slice L2.6.
         "onboarding.invite",
         "onboarding.resend",
@@ -1284,6 +1372,53 @@ const SHOWN: Record<
     input: { invoiceId: INVOICE },
     texts: { invoiceId: "Greenfield Foods" },
   },
+  "timesheets.fill_and_approve": {
+    input: {
+      from: "2026-11-20",
+      to: "2026-11-21",
+      client: "Greenfield Foods",
+      site: "Apapa Warehouse 1",
+      team: "Night guards",
+    },
+    texts: {
+      from: "20 Nov 2026",
+      to: "21 Nov 2026",
+      client: "Greenfield Foods",
+      site: "Apapa Warehouse 1",
+      team: "Night guards",
+    },
+  },
+  "timesheets.adjust_day": {
+    input: {
+      worker: "Musa Bello",
+      date: "2026-11-20",
+      reason: "Was on post, phone battery was flat",
+      approve: true,
+    },
+    texts: {
+      worker: "Musa Bello (EMP-1)",
+      date: "20 Nov 2026",
+      reason: "Was on post, phone battery was flat (via Lira)",
+      approve: "Yes, as you asked",
+    },
+  },
+  // Slice L2.7: the card names the person, post, site and day, never the ids.
+  "roster.assign": {
+    input: { postId: roster.ids.post, date: "2026-12-04", workerId: roster.ids.bisi },
+    texts: { postId: "Gate A · Day", date: "Fri 4 Dec", workerId: "Bisi Ade (EMP-7)" },
+  },
+  "roster.remove_assignment": {
+    input: { assignmentId: roster.ids.assignment, reason: "Sick" },
+    texts: { assignmentId: "Musa Bello (EMP-1)", reason: "Sick" },
+  },
+  "team.assign_shift": {
+    input: { postId: roster.ids.post, date: "2026-12-04", workerId: roster.ids.bisi },
+    texts: { postId: "Gate A · Day", date: "Fri 4 Dec", workerId: "Bisi Ade (EMP-7)" },
+  },
+  "team.remove_shift": {
+    input: { assignmentId: roster.ids.assignment, reason: "Sick" },
+    texts: { assignmentId: "Musa Bello (EMP-1)", reason: "Sick" },
+  },
   "onboarding.invite": {
     input: { email: "ada@example.ng", role: "guard" },
     texts: { email: "ada@example.ng", role: "Guard" },
@@ -1386,6 +1521,56 @@ const SHOWN: Record<
   },
 };
 
+/** A plan with one filled day, as planFillApprove would return it for the sample above. */
+function fillPlanSample() {
+  return {
+    range: { from: "2026-11-20", to: "2026-11-21" },
+    scope: { client: "Greenfield Foods", site: "Apapa Warehouse 1", team: "Night guards" },
+    reason: "Filled to rostered hours via Lira on request of Ada Obi",
+    approveReason: "Approved via Lira on request of Ada Obi",
+    selection: selectFillDays([
+      {
+        id: "00000000-0000-4000-8000-0000000000f1",
+        workerId: "00000000-0000-4000-8000-0000000000f2",
+        workerName: "Musa Bello",
+        staffId: "EMP-1",
+        workDate: "2026-11-20",
+        status: "pending",
+        hasShift: true,
+        shiftAssignmentId: "00000000-0000-4000-8000-0000000000f5",
+        postId: "00000000-0000-4000-8000-0000000000f6",
+        siteId: null,
+        siteName: "Apapa Warehouse 1",
+        clientId: "00000000-0000-4000-8000-0000000000f4",
+        clientName: "Greenfield Foods",
+        contractType: "manned_post",
+        postUnit: "shift",
+        scheduledMinutes: 720,
+        workedMinutes: 0,
+        otMinutes: 0,
+        exceptions: ["no_clock_out"],
+        needsReview: false,
+        running: false,
+        canDecide: true,
+        inPunch: { id: "00000000-0000-4000-8000-0000000000f3", geofence: "inside", source: "self" },
+        outPunch: null,
+        own: false,
+        posted: false,
+      },
+    ]),
+  };
+}
+
+/** The adjust-day card's plan for Musa's no-show on 20 Nov (a clock-out only). */
+function adjustPlanSample() {
+  const day = fillPlanSample().selection.fills[0]!.day;
+  return {
+    day: { ...day, exceptions: ["no_show", "out_without_in"], inPunch: null },
+    approve: true,
+    reason: "Was on post, phone battery was flat (via Lira)",
+    approveReason: "Approved via Lira on request of Ada Obi",
+  };
+}
 
 /** The rows the L2.5 cards read through the person's client. */
 const L25_TABLES: Record<string, Row[]> = {
@@ -1510,6 +1695,10 @@ describe("every value a card leaves to its preview is on the card", () => {
     for (const fn of Object.values(plans)) fn.mockReset();
     plans.planDrafts.mockResolvedValue(draftPlan(pricedDraft(PIN_1)));
     plans.refreshPlan.mockResolvedValue(refreshPlanOf(PIN_1));
+    fill.planFillApprove.mockReset();
+    fill.planFillApprove.mockResolvedValue(fillPlanSample());
+    fill.planAdjustDay.mockReset();
+    fill.planAdjustDay.mockResolvedValue(adjustPlanSample());
     mockL25();
   });
 
@@ -1536,16 +1725,37 @@ describe("every value a card leaves to its preview is on the card", () => {
         onboarding_invites: [
           { id: INVITE_ID, email: "ada@example.ng", role: "guard", status: "sent" },
         ],
-        workers: [
-          { id: WORKER_1, status: "active" },
-          { id: WORKER_2, status: "active" },
-        ],
         memberships: [{ worker_id: null, role: "owner" }],
         payroll_runs: [
           { id: RUN_ID, kind: "regular", status: "draft", period_start: "2026-09-20" },
         ],
         payroll_anomalies: [],
         ...L25_TABLES,
+        // The roster cards' rows (slice L2.7) for those cards; the invites' (L2.6) for the rest.
+        workers: /^(roster|team)\./.test(name)
+          ? [
+              { id: roster.ids.bisi, first_name: "Bisi", last_name: "Ade", staff_id: "EMP-7" },
+              { id: roster.ids.musa, first_name: "Musa", last_name: "Bello", staff_id: "EMP-1" },
+            ]
+          : [
+              { id: WORKER_1, status: "active" },
+              { id: WORKER_2, status: "active" },
+            ],
+        sites: [...L25_TABLES.sites!, { id: roster.ids.site, name: "Apapa Warehouse 3" }],
+        posts: [{ id: roster.ids.post, name: "Gate A · Day" }],
+        shifts: [{ id: roster.ids.shift, post_id: roster.ids.post, shift_date: "2026-12-04" }],
+        shift_assignments: [
+          {
+            id: roster.ids.assignment,
+            worker_id: roster.ids.musa,
+            shift_id: roster.ids.shift,
+            site_id: roster.ids.site,
+            shift_date: "2026-12-04",
+            starts_at: "2026-12-04T06:00:00Z",
+            ends_at: "2026-12-04T18:00:00Z",
+            status: "assigned",
+          },
+        ],
         ...(sample.tables ?? {}),
       });
       const { store } = fakeStore();

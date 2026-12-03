@@ -4068,11 +4068,17 @@ isOneToOne: false
 "lira_card_take":
 { Args: { "p_arm_sha256": string,"p_card_id": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: Json
                            },
+"lira_fill_approve_day":
+{ Args: { "p_approve_reason": string,"p_kind": string,"p_line_id": string,"p_minutes": number,"p_organisation_id": string,"p_pinned": Json,"p_reason": string }; Returns: Json
+                           },
 "lira_finish_question":
 { Args: { "p_finish_token": string,"p_input_tokens": number,"p_output_tokens": number,"p_status": string,"p_tool_calls": number,"p_usage_id": string }; Returns: undefined
                            },
 "lira_run_sign_in_counts":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: Json
+                           },
+"lira_timesheet_posted_days":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: string[]
                            },
 "list_import_managers":
 { Args: { "p_organisation_id": string }; Returns: {
