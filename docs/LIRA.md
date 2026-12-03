@@ -199,7 +199,7 @@ On 3 Dec 2026 the owner approved adding the items below to Lira. They come on to
    - Versioned rates: 47 adds a new dated rate-card version and never edits an old one.
    - Rule 5: posted documents are never edited.
 
-## Extended plan: slices L2.10 onwards (proposed 3 Dec 2026, for the owner's approval)
+## Extended plan: slices L2.10 onwards (approved by the owner 3 Dec 2026)
 
 The same rules as L2.1 to L2.9 apply:
 - One pull request per slice.
@@ -639,7 +639,7 @@ The owner answered the open questions above on 3 Dec 2026. Where an answer diffe
 10. **Rate changes (47):** may go down as well as up. Each is a new dated rate-card version; a past version is never edited.
 11. **Certificates (L2.16):** a missing or expired required certificate warns; it never blocks a roster assignment.
 12. **"Share with client" on an incident (L2.17):** ops_manager. (The owner holds every role's rights, as elsewhere in the app.)
-13. **Rotations and pay (L2.19):** the pay cycle stays the 20th to the 19th (Phase 5 decision 3). A rotation is 5 working days and 2 off days in each 7 days, and the off days can move. Monthly pay covers the worked days, the approved off days and approved leave. **Any unapproved day off is deducted from the monthly pay.** This changes Phase 5 decision 8 (no automatic deduction for absence) for rotation workers. The plan proposes the same deduction base as unpaid leave (Phase 5 open question 4): monthly gross × unapproved days ÷ rostered working days in the cycle. HR sees each deduction in the run with its days before submitting. **Owner to confirm the base; confirm with an adviser.**
+13. **Rotations and pay (L2.19):** the pay cycle stays the 20th to the 19th (Phase 5 decision 3). A rotation is 5 working days and 2 off days in each 7 days, and the off days can move. Monthly pay covers the worked days, the approved off days and approved leave. **Any unapproved day off is deducted from the monthly pay.** This changes Phase 5 decision 8 (no automatic deduction for absence) for rotation workers. The plan proposes the same deduction base as unpaid leave (Phase 5 open question 4): monthly gross × unapproved days ÷ rostered working days in the cycle. HR sees each deduction in the run with its days before submitting. **The owner confirmed this base (3 Dec 2026); confirm with an adviser.**
 14. **Presets:** the owner chose **offboarding preset A ("Labour Act minimum notice")** and **probation preset A (3 months, no extension)**. Presets B and C are dropped. An employment lawyer confirms preset A before it ships to customers. Two gaps to confirm with the owner when L2.14 starts:
     - Preset A covers "workers" as the Labour Act defines them. Managerial and professional staff follow their contracts, so the notice days stay editable by HR with a reason.
     - End-of-season leavers now follow preset A's notice unless HR changes it with a reason.

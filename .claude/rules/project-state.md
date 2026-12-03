@@ -72,7 +72,7 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   - the optional set 43–47;
   - the "later" features: certificate and licence expiry, incident log, probation dates, rotation patterns, and worker-facing Lira (last, as its own stage).
 
-  Details are in `docs/LIRA.md` "Owner's extended decisions (3 Dec 2026)". The proposed slices are L2.10–L2.20 and stage W; the owner approves that plan before any of it is built. The owner's answers:
+  Details are in `docs/LIRA.md` "Owner's extended decisions (3 Dec 2026)". The slices are L2.10–L2.20 and stage W; the owner approved the plan on 3 Dec 2026 (standing Lira merge approval applies). The owner's answers:
   - **44 "clean" day:** no flags at all. A rostered shift, clock-in and clock-out both inside the geofence, no late, early, missing-punch or overtime flag, and no device-time warning. Any flag keeps the day on screen for a person. Lira proposes; a person confirms. This reverses the Phase 4 rule that kept timesheet approval away from the agent (recorded in `docs/PHASE_4.md`).
   - **19 and probation:** three best-fit Nigerian-practice presets each, with sources, in `docs/RULES_NIGERIA.md`, marked "confirm with an adviser". The owner drops two after testing.
   - **45:** only HR and the owner may ask Lira to draft a query; line managers ask HR.
@@ -92,7 +92,7 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   - The service report is made by owner and ops_manager only, with full worker names, as a download.
   - The accountant pack includes a per-worker payroll schedule and the VAT report.
   - Lira prepares the final-pay run as a second card. Rates may go down. A missing certificate warns, never blocks. ops_manager shares incidents with clients.
-  - Rotations: cycle 20th–19th, 5 on and 2 off per 7 days, off days can move. Approved off days and leave are paid; unapproved off days are deducted (base to confirm; adviser).
+  - Rotations: cycle 20th–19th, 5 on and 2 off per 7 days, off days can move. Approved off days and leave are paid; unapproved off days are deducted at monthly gross × days ÷ rostered working days in the cycle (owner confirmed the base; adviser).
   - Worker Lira is English only, with the proposed caps.
   - The four product features come before the cards.
 
