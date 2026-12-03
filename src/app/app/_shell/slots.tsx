@@ -14,6 +14,7 @@ import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { liraConnected } from "@/server/lira/config";
+import { liraTestModelActive } from "@/server/lira/test-model";
 
 import { LiraPanel } from "./lira-panel";
 
@@ -100,12 +101,17 @@ export function UserMenuSlot() {
 }
 
 async function LiraSlotInner() {
-  const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
+  const [session, company, testModel] = await Promise.all([
+    getPageSession(),
+    getActiveCompany(),
+    // The card e2e specs' scripted model (never on Vercel; src/server/lira/test-model.ts).
+    liraTestModelActive(),
+  ]);
   const status = liraButtonStatus({
     role: session?.active?.role,
     hasCompany: company !== null,
     liraEnabled: company?.liraEnabled ?? false,
-    connected: liraConnected(),
+    connected: liraConnected() || testModel,
   });
   return status ? <LiraPanel status={status} /> : null;
 }
