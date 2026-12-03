@@ -16,6 +16,7 @@ import {
 } from "@/server/business/clients";
 import {
   createDraftsSpec,
+  discardDraftSpec,
   draftsPreviewOf,
   planDrafts,
   refreshDraftSpec,
@@ -35,6 +36,7 @@ import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
+import { MESSAGE_CARDS } from "./message-cards";
 import { ONBOARDING_CARDS } from "./onboarding-cards";
 import type { LiraToolContext, ToolOutput } from "./tools";
 
@@ -153,6 +155,17 @@ export interface CardConfig {
     result: unknown,
     session: ConfirmSession,
   ) => Promise<string | null | void> | string | null | void;
+  /**
+   * The card's button, when it isn't "Confirm": "Copy" for a message the person sends
+   * themselves (slice L2.8, the payment reminder). Pressing it is still the one Confirm click.
+   */
+  confirmLabel?: LiraCard["confirmLabel"];
+  /**
+   * Text the panel copies for the person once the change has run (slice L2.8): the payment
+   * reminder with the bank account in full. Only the person's panel gets it; never the model,
+   * never a log.
+   */
+  copy?: (result: unknown) => string | null;
   /** A screen to look at before confirming, from the card's own input (the import review). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   look?: (data: any) => LiraLink;
@@ -399,7 +412,78 @@ const FIGURES_CHANGED = "The figures changed. Ask Lira again.";
 const BILL_EARLY =
   "Lira can't bill a period that is still running. Use Bill to today on the Unbilled screen and give the reason in your own words.";
 
+/** The draft to discard, found on the server: by its id, or as the client's only draft. */
+const DISCARD_INPUT = z.object({
+  client: z
+    .string()
+    .describe("The draft's client, by name, as the person said it. A draft has no number yet."),
+  reason: z
+    .string()
+    .describe("Why it is discarded, in the person's own words (3 to 500 characters)."),
+});
+
+/** A draft has no number: Lira finds it by its client, and only when there is one. */
+async function prepareDiscard(ctx: Ctx, raw: Raw): Promise<Raw | string> {
+  const reason = typeof raw.reason === "string" ? raw.reason : "";
+  if (!reason.trim()) return "Say why the draft is discarded, in the person's own words.";
+  // By the client the person named only (L2.8 review): never an id from the model, so the draft
+  // discarded is always the named client's.
+  const name = typeof raw.client === "string" ? raw.client.trim() : "";
+  if (!name) return "Say which client's draft to discard.";
+  const { data: clients, error } = await ctx.supabase
+    .from("clients")
+    .select("id, name")
+    .eq("organisation_id", ctx.organisationId)
+    .limit(5000);
+  if (error) return "The clients couldn't be read just now. Try again in a minute.";
+  const key = nameKey(name);
+  const found = (clients ?? []).filter((c) => nameKey(c.name) === key);
+  if (found.length !== 1) {
+    return found.length === 0
+      ? `No client called ${name} was found.`
+      : `More than one client is called ${name}. Discard the draft on Invoices.`;
+  }
+  const client = found[0]!;
+  const { data: drafts, error: draftError } = await ctx.supabase
+    .from("invoices")
+    .select("id")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("client_id", client.id)
+    .eq("lifecycle", "draft")
+    .limit(50);
+  if (draftError) return "The drafts couldn't be read just now. Try again in a minute.";
+  if (!drafts || drafts.length === 0) return `${client.name} has no draft invoice.`;
+  if (drafts.length > 1) {
+    return `${client.name} has ${drafts.length} draft invoices. Discard the one you mean on Invoices.`;
+  }
+  const pinned = await pinDraft(ctx, { invoiceId: drafts[0]!.id });
+  if (typeof pinned === "string") return pinned;
+  return { ...pinned, reason };
+}
+
+/** Which draft: its client and period, as on the refresh card. */
+async function draftContext(ctx: ReadCtx, data: { invoiceId: string }): Promise<CardContext> {
+  const { data: row, error } = await ctx.supabase
+    .from("invoices")
+    .select("client_id, period_from, period_to")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("id", data.invoiceId)
+    .eq("lifecycle", "draft")
+    .maybeSingle();
+  if (error || !row) throw new MutationError("invalid", DRAFT_GONE);
+  const { name, ...client } = await clientRow(ctx, row.client_id);
+  return {
+    rows: [
+      client,
+      { label: "Period", after: `${formatDate(row.period_from)} to ${formatDate(row.period_to)}` },
+      { label: "Invoice", after: "Draft, no number yet" },
+    ],
+    note: `Client: ${name}.`,
+  };
+}
+
 export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
+
   "clients.create": {
     spec: createClientSpec,
     title: "Add a client",
@@ -525,6 +609,31 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     },
     revalidate: [{ path: "/app/invoices", type: "layout" }],
   },
+  // Slice L2.8 (decision 21): discard a draft, with the person's reason. Drafts only: a posted
+  // invoice is never discarded (the database refuses it, and draftHead does before).
+  "invoices.discard_draft": {
+    spec: discardDraftSpec,
+    title: "Discard a draft invoice",
+    toolInput: DISCARD_INPUT,
+    fields: { client: null, invoiceId: null, reason: "Reason" },
+    // The draft's hash is the stored one (pinDraft): the model can't set it, and the spec
+    // refuses a draft changed since the card was made.
+    refuse: {
+      expectedSha: "Lira reads the draft as it is now. Ask again without a hash.",
+      invoiceId: "Name the draft by its client; Lira finds it.",
+    },
+    prepare: prepareDiscard,
+    context: draftContext,
+    toolDescription:
+      "Discards one draft invoice (no number yet) with the person's own reason; its work goes back to the unbilled queue. Name the draft by its client; a client with several drafts is refused. Never a posted invoice.",
+    done: () => ({
+      message: "Draft discarded. Its work is back in the unbilled queue; no number was used.",
+      link: { href: "/app/invoices", label: "Open invoices" },
+    }),
+    revalidate: [{ path: "/app/invoices", type: "layout" }, { path: "/app/unbilled" }],
+  },
+  // Slice L2.8 (decisions 34 and 38): the no-show nudge and the payment reminder text.
+  ...MESSAGE_CARDS,
   // Roster, team, leave and timesheet cards (slice L2.7).
   ...ROSTER_TIMESHEET_CARDS,
   // Slice L2.5 (decisions 1 to 3): CSV onboarding, mapping and bulk people, roster copy and publish.
@@ -835,6 +944,7 @@ export async function proposeCard(
         summary,
         changes,
         ...(config.look ? { link: config.look(parsed.data) } : {}),
+        ...(config.confirmLabel ? { confirmLabel: config.confirmLabel } : {}),
         expiresAt: new Date(Date.now() + CARD_MINUTES * 60_000).toISOString(),
       },
     };
@@ -915,6 +1025,8 @@ export type ConfirmOutcome =
       message: string;
       link: LiraLink | null;
       revalidate: CardConfig["revalidate"];
+      /** Text for the person's panel to copy (the payment reminder); never logged. */
+      copy?: string;
     }
   | { ok: false; message: string };
 
@@ -1015,11 +1127,13 @@ export async function confirmCard(
         );
       }
     }
+    const copy = config.copy?.(result) ?? null;
     return {
       ok: true,
       ...done,
       message: more ? `${done.message} ${more}` : done.message,
       revalidate: config.revalidate,
+      ...(copy ? { copy } : {}),
     };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {

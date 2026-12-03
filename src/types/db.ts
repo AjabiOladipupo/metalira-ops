@@ -691,17 +691,23 @@ isOneToOne: false
                   ]
                 },"inbox_items": {
                   Row: {
-                    "body": string,"created_at": string,"emailed_at": string | null,"id": string,"kind": string,"link_path": string | null,"organisation_id": string,"payslip_id": string | null,"read_at": string | null,"roster_publication_id": string | null,"title": string,"worker_id": string
+                    "body": string,"created_at": string,"emailed_at": string | null,"id": string,"kind": string,"link_path": string | null,"no_show_assignment_id": string | null,"organisation_id": string,"payslip_id": string | null,"read_at": string | null,"roster_publication_id": string | null,"title": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"created_at"?: string,"emailed_at"?: string | null,"id"?: string,"kind": string,"link_path"?: string | null,"organisation_id": string,"payslip_id"?: string | null,"read_at"?: string | null,"roster_publication_id"?: string | null,"title": string,"worker_id": string
+                    "body": string,"created_at"?: string,"emailed_at"?: string | null,"id"?: string,"kind": string,"link_path"?: string | null,"no_show_assignment_id"?: string | null,"organisation_id": string,"payslip_id"?: string | null,"read_at"?: string | null,"roster_publication_id"?: string | null,"title": string,"worker_id": string
                   }
                   Update: {
-                    "body"?: string,"created_at"?: string,"emailed_at"?: string | null,"id"?: string,"kind"?: string,"link_path"?: string | null,"organisation_id"?: string,"payslip_id"?: string | null,"read_at"?: string | null,"roster_publication_id"?: string | null,"title"?: string,"worker_id"?: string
+                    "body"?: string,"created_at"?: string,"emailed_at"?: string | null,"id"?: string,"kind"?: string,"link_path"?: string | null,"no_show_assignment_id"?: string | null,"organisation_id"?: string,"payslip_id"?: string | null,"read_at"?: string | null,"roster_publication_id"?: string | null,"title"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "inbox_items_no_show_assignment_fkey"
+      columns: ["organisation_id","no_show_assignment_id"]
+isOneToOne: false
+      referencedRelation: "shift_assignments"
+      referencedColumns: ["organisation_id","id"]
+    },{
       foreignKeyName: "inbox_items_organisation_id_fkey"
       columns: ["organisation_id"]
 isOneToOne: false
@@ -3977,7 +3983,7 @@ isOneToOne: false
 { Args: { "p_annual_kobo": string,"p_kind": string,"p_organisation_id": string,"p_reason": string,"p_supersedes_id"?: string,"p_tax_year": number,"p_worker_id": string }; Returns: string
                            },
 "discard_invoice_draft":
-{ Args: { "p_invoice_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
+{ Args: { "p_expected_sha": string,"p_invoice_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
 "discard_off_cycle_run":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: undefined
@@ -4145,6 +4151,9 @@ isOneToOne: false
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
               "can_dispute": boolean,"early_minutes": number,"ends_at": string,"exceptions": (string)[],"in_recorded_at": string,"last_correction_reason": string,"last_decision": string,"last_decision_reason": string,"late_minutes": number,"line_id": string,"ot_minutes": number,"out_recorded_at": string,"post_name": string,"scheduled_minutes": number,"site_name": string,"starts_at": string,"status": string,"work_date": string,"worked_minutes": number
             }[]
+                           },
+"no_show_nudge":
+{ Args: { "p_assignment_id": string,"p_organisation_id": string }; Returns: Json
                            },
 "official_holidays_between":
 { Args: { "p_from": string,"p_to": string }; Returns: {

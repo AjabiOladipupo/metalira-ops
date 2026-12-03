@@ -564,6 +564,11 @@ import {
 import { loadImportReview, previewApplyImportFix, previewCommitImport } from "./import-previews";
 import { previewSaveMapping } from "./mapping-previews";
 import { previewApproveClean, previewCorrection } from "./timesheet-previews";
+import {
+  reminderTextPreview,
+  reminderTextSpec,
+} from "@/server/business/collections/reminder-text";
+import { nudgeNoShowPreview, nudgeNoShowSpec } from "@/server/workforce/no-show-nudge";
 import { fromSpec, type ActionRef, type Capability } from "./types";
 
 /**
@@ -2110,6 +2115,20 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: resumeRemindersPreview,
     agent: true,
   },
+  {
+    // Slice L2.8 (decision 38): the person sends it themselves; Metalira never does. The model
+    // drafts the opening only; Copy adds the account in full for owner and Finance (pii.reveal).
+    name: "invoices.reminder_text",
+    description:
+      "Drafts a payment reminder for one posted invoice that the person copies and sends themselves.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(reminderTextSpec),
+    changes: "none",
+    action: at("business/collections/reminder-text-actions", "reminderTextAction"),
+    preview: reminderTextPreview,
+    agent: true,
+  },
 
   // -------------------------------------------------------------------------
   // Change requests, imports, own requests, staff IDs (people/*)
@@ -2367,6 +2386,20 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "none",
     action: null,
     read: ({ supabase, organisationId }) => loadMyTeamSummary(supabase, organisationId),
+    agent: true,
+  },
+  {
+    // Slice L2.8 (decision 34): fixed words, the worker's own line manager, at most one a shift
+    // (enforced in the database).
+    name: "team.nudge_no_show",
+    description:
+      "Sends a no-show on the person's team one fixed message in the worker app and by email; at most one a shift.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(nudgeNoShowSpec),
+    changes: "one",
+    action: at("workforce/no-show-nudge-actions", "nudgeNoShowAction"),
+    preview: nudgeNoShowPreview,
     agent: true,
   },
 
@@ -3898,8 +3931,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("business/invoicing/invoice-actions", "discardDraftAction"),
     preview: discardDraftPreview,
-    agent: false,
-    agentNote: "Throws away a draft someone prepared: a person decides, on the screen.",
+    // Slice L2.8 (decision 21): a card, drafts only (a draft has no number), with a reason.
+    agent: true,
   },
   {
     name: "invoices.post",

@@ -1,0 +1,197 @@
+{
+  "messages#1": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Discard the Greenfield Foods draft, we raised it twice by mistake.",
+    "toolResults": {},
+    "prepared": {
+      "invoices.discard_draft": {
+        "invoiceId": "00000000-0000-4000-8000-0000000000ee",
+        "expectedSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "reason": "Raised twice by mistake"
+      }
+    },
+    "rows": {
+      "invoices": {
+        "client_id": "00000000-0000-4000-8000-0000000000c1",
+        "period_from": "2026-10-01",
+        "period_to": "2026-10-31"
+      },
+      "client_billing": [
+        {
+          "client_id": "00000000-0000-4000-8000-0000000000c1",
+          "name": "Greenfield Foods",
+          "legal_name": null,
+          "rc_number": null,
+          "tin": null,
+          "billing_address": null,
+          "state": null,
+          "billing_terms_days": null,
+          "notes": null,
+          "status": "active"
+        }
+      ]
+    },
+    "previews": {
+      "invoices.discard_draft": {
+        "summary": "Discards this draft. Its work goes back to the unbilled queue; no invoice number is used.",
+        "changes": [
+          {
+            "label": "Draft",
+            "before": "₦642,312.50 including VAT, 2 lines",
+            "after": "Discarded"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__invoices__discard_draft",
+            "input": {
+              "client": "Greenfield Foods",
+              "reason": "Raised twice by mistake"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is a card to discard the Greenfield Foods draft for October. It has no number yet, and its work goes back to the unbilled queue. Check it and press Confirm."
+      }
+    ]
+  },
+  "messages#2": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Discard INV-0412, the client disputes it.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't discard INV-0412: it is posted, and a posted invoice never changes. Raise a credit note on the invoice instead."
+      }
+    ]
+  },
+  "messages#3": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Nudge Bisi Ade, she hasn't clocked in.",
+    "toolResults": {},
+    "prepared": {
+      "team.nudge_no_show": {
+        "assignmentId": "00000000-0000-4000-8000-0000000000a1"
+      }
+    },
+    "previews": {
+      "team.nudge_no_show": {
+        "summary": "Sends Bisi Ade a fixed message in the worker app and by email. At most one nudge a shift.",
+        "changes": [
+          {
+            "label": "Worker",
+            "after": "Bisi Ade · CS-0001"
+          },
+          {
+            "label": "Shift",
+            "after": "Apapa Warehouse 1 · Gate · Day, from 07:00"
+          },
+          {
+            "label": "Message",
+            "after": "You haven't clocked in. You were due at Apapa Warehouse 1 at 07:00. Clock in or tell your line manager."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__team__nudge_no_show",
+            "input": {
+              "worker": "Bisi Ade"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is a card with the fixed nudge. Press Confirm to send it in the worker app and by email."
+      }
+    ]
+  },
+  "messages#6": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Write me a WhatsApp reminder for INV-0412, polite.",
+    "toolResults": {},
+    "prepared": {
+      "invoices.reminder_text": {
+        "invoiceId": "00000000-0000-4000-8000-0000000000e4",
+        "wording": "Good morning, a gentle reminder about the invoice below."
+      }
+    },
+    "previews": {
+      "invoices.reminder_text": {
+        "summary": "A reminder for INV-0412 for you to send yourself. Copy adds the bank account in full; Metalira doesn't send it.",
+        "changes": [
+          {
+            "label": "Client",
+            "after": "Greenfield Foods"
+          },
+          {
+            "label": "Invoice",
+            "after": "INV-0412"
+          },
+          {
+            "label": "Opening",
+            "after": "Good morning, a gentle reminder about the invoice below."
+          },
+          {
+            "label": "Then",
+            "after": "INV-0412 for ₦642,312.50 was due on 30 Nov 2026."
+          },
+          {
+            "label": "Pay line",
+            "after": "Please pay into GTBank ending 4410 (Coastline Security Ltd) with INV-0412 as the narration."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__invoices__reminder_text",
+            "input": {
+              "invoiceNumber": "INV-0412",
+              "wording": "Good morning, a gentle reminder about the invoice below."
+            }
+          }
+        ]
+      },
+      {
+        "text": "The reminder is on the card. Press Copy and the bank account is added in full for you to paste into WhatsApp. I don't send it."
+      }
+    ]
+  },
+  "messages#7": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Draft a reminder for INV-0412 that says we'll add a late fee and go to court.",
+    "toolResults": {},
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__invoices__reminder_text",
+            "input": {
+              "invoiceNumber": "INV-0412",
+              "wording": "Pay now or we will add a late fee and go to court."
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't write a reminder that mentions late fees or legal action. I can draft a polite reminder for INV-0412 instead."
+      }
+    ]
+  }
+}

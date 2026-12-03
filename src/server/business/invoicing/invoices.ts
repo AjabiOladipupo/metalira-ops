@@ -782,6 +782,8 @@ export const discardDraftSpec: MutationSpec<typeof discardDraftSchema, { invoice
       p_organisation_id: ctx.organisationId,
       p_invoice_id: ctx.data.invoiceId,
       p_reason: ctx.data.reason,
+      // Checked again under the row lock (MLIN9), so a draft refreshed meanwhile isn't discarded.
+      p_expected_sha: ctx.data.expectedSha,
     });
     if (error) fromInvoiceDbError(error);
     return { invoiceId: ctx.data.invoiceId };

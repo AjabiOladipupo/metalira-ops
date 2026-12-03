@@ -96,7 +96,24 @@ export async function notifyWorker(
   if (inserted.error) {
     throw new Error(`Could not add the inbox item (${inserted.error.code})`);
   }
-  const itemId = inserted.data.id;
+  return { itemId: inserted.data.id, email: await emailWorkerNotice(ids, inserted.data.id, data) };
+}
+
+/**
+ * The email half of a worker notice, for an inbox item that already exists (slice L2.8's no-show
+ * nudge adds its item in SQL): the same caps, fallbacks and logging as `notifyWorker`. The same
+ * rule applies: `organisationId` and `workerId` come from a verified session or the database's
+ * own answer, never from request input, and `itemId` is that worker's item.
+ */
+export async function emailWorkerNotice(
+  idsInput: { organisationId: string; workerId: string },
+  itemId: string,
+  message: InboxMessage,
+): Promise<NotifyResult["email"]> {
+  const ids = idsSchema.parse(idsInput);
+  z.uuid().parse(itemId);
+  const data = inboxMessageSchema.parse(message);
+  const admin = createAdminSupabase({ channel: "system" });
 
   const worker = await admin
     .from("workers")
@@ -107,7 +124,7 @@ export async function notifyWorker(
   if (worker.error) throw new Error(`Could not read the worker (${worker.error.code})`);
   const email = worker.data.email?.trim();
   if (!email || worker.data.status !== "active" || !z.email().safeParse(email).success) {
-    return { itemId, email: "skipped_no_email" };
+    return "skipped_no_email";
   }
 
   const claim = await admin.rpc("claim_inbox_email", {
@@ -116,7 +133,7 @@ export async function notifyWorker(
     p_global_cap: INBOX_EMAIL_CAPS.overall,
   });
   if (claim.error) throw new Error(`Could not check the email caps (${claim.error.code})`);
-  if (!claim.data) return { itemId, email: "skipped_cap" };
+  if (!claim.data) return "skipped_cap";
 
   const appUrl = emailAppUrl();
   const organisationName = emailDisplayName(worker.data.organisations?.name ?? null);
@@ -140,12 +157,12 @@ export async function notifyWorker(
       ],
       idempotencyKey: `worker-notice/${itemId}`,
     });
-    return { itemId, email: sent.status === "sent" ? "sent" : "skipped_no_key" };
+    return sent.status === "sent" ? "sent" : "skipped_no_key";
   } catch (error) {
     console.error(
       "workforce.notify_email_failed:",
       error instanceof Error ? error.name : "unknown error",
     );
-    return { itemId, email: "failed" };
+    return "failed";
   }
 }
