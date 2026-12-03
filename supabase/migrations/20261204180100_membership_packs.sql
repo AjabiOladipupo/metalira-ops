@@ -2784,7 +2784,9 @@ begin
 end;
 $function$;
 
--- lira_card_take: packs, not kinds (same roles).
+-- lira_card_take: packs, not kinds (same roles). It also keeps slice lira-sup-1's check that the
+-- card is a manager's (lira_cards.audience), read through to_jsonb so this definition is right
+-- whichever of the two migrations lands first: without the column every card is a manager's.
 CREATE OR REPLACE FUNCTION private.lira_card_take(p_card_id uuid, p_organisation_id uuid, p_user_id uuid, p_token_sha256 text, p_arm_sha256 text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -2804,6 +2806,7 @@ begin
   select * into v_card from private.lira_cards c where c.id = p_card_id for update;
   -- One answer for every mismatch, so a probe learns nothing about other people's cards.
   if not found
+    or coalesce(to_jsonb(v_card) ->> 'audience', 'manager') <> 'manager'
     or v_card.organisation_id <> p_organisation_id
     or v_card.user_id <> p_user_id
     or v_card.token_sha256 <> p_token_sha256 then
