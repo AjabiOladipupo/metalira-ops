@@ -465,7 +465,14 @@ describe("lira_fill_approve_day", () => {
     const { error } = await fillDay(staff.ops_manager.client, owner.orgId, line);
     expect(error?.code).toBe("MLTF1");
     await untouched(line.id);
-    // The refreshed day keeps its clock-out and overtime for a person.
+    // The refusal rolled back the function's own refresh too. Once the day is refreshed (as
+    // opening Timesheets does), it shows the clock-out and its overtime for a person.
+    const refreshed = await owner.client.rpc("refresh_timesheet_lines", {
+      p_organisation_id: owner.orgId,
+      p_from: DAY,
+      p_to: DAY,
+    });
+    expect(refreshed.error).toBeNull();
     const { rows } = await db.query<{ out_punch_id: string | null; ot_minutes: number }>(
       "select out_punch_id, ot_minutes from public.timesheet_lines where id = $1",
       [line.id],
