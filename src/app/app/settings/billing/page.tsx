@@ -14,6 +14,7 @@ import {
   type VatRateVersion,
 } from "@/lib/billing/vat";
 import { addDays, formatDate, formatDateTime } from "@/lib/dates";
+import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { createServerSupabase } from "@/lib/supabase/server";
 import {
   canConfirmAccountant,
@@ -85,6 +86,7 @@ async function BillingSettingsPage({
         title="Billing"
         description={`${v ? `VAT ${formatVatRate(v.rateBps)} from ${formatDate(v.effectiveFrom)}.` : "No VAT rate in force today."} An invoice uses the rate in force on its issue date; a change is a new version from tomorrow or later.`}
       />
+      <SoloBankChangeBanner organisationId={organisationId} />
       {added ? (
         <p role="status" className="m-0 rounded-lg border border-line px-3 py-2.5 text-sm">
           Version saved · starts {added}. Invoices issued before then keep the rate in force on

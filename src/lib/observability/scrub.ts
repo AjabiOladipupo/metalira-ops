@@ -68,6 +68,20 @@ const LONG_DIGITS = /(?<!\d)(?:\+?234\d{10}|\d{10,})(?!\d)/g;
  */
 const HEX_SECRET = /(?<![0-9a-f])[0-9a-f]{64,}(?![0-9a-f])/gi;
 
+/**
+ * FP.3: the solo bank-change cancel link, `/bank-change/cancel/<uuid>.<secret>`. Anyone holding it
+ * can cancel the change and sign the owner out, so the whole path segment goes wherever it
+ * appears (URLs, breadcrumbs, transaction and span names, headers), and so does a bare token.
+ */
+const CANCEL_LINK_PATH = /(\/bank-change\/cancel\/)[^\s/?#"'<>&]+/gi;
+const CANCEL_TOKEN =
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/gi;
+
+/** Removes path tokens (the cancel link) from any string, SDK metadata included. */
+export function scrubPathTokens(text: string): string {
+  return text.replace(CANCEL_LINK_PATH, `$1${FILTERED}`).replace(CANCEL_TOKEN, FILTERED);
+}
+
 /** Email addresses in free text. */
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
@@ -92,7 +106,7 @@ export function isSensitiveKey(key: string): boolean {
 }
 
 export function scrubText(text: string): string {
-  return text
+  return scrubPathTokens(text)
     .replace(HEX_SECRET, FILTERED)
     .replace(URL_QUERY, `$1?${FILTERED}`)
     .replace(RSA_PIN, FILTERED)
@@ -105,7 +119,7 @@ export function scrubText(text: string): string {
  * can carry tokens (password reset links) and filters.
  */
 export function scrubUrl(url: string): string {
-  const path = url.replace(HEX_SECRET, FILTERED);
+  const path = scrubPathTokens(url).replace(HEX_SECRET, FILTERED);
   const q = path.indexOf("?");
   return q === -1 ? path : `${path.slice(0, q)}?${FILTERED}`;
 }
@@ -116,7 +130,8 @@ export function scrubUrl(url: string): string {
  * redacted too; turn it off for SDK metadata such as trace ids.
  */
 export function scrubValue(value: unknown, { text = true } = {}, depth = 0): unknown {
-  if (typeof value === "string") return text ? scrubText(value) : value;
+  // Path tokens go even from SDK metadata: a transaction name or span can carry the cancel link.
+  if (typeof value === "string") return text ? scrubText(value) : scrubPathTokens(value);
   if (value === null || typeof value !== "object") return value;
   if (depth >= MAX_DEPTH) return FILTERED;
   if (Array.isArray(value)) return value.map((item) => scrubValue(item, { text }, depth + 1));
@@ -152,7 +167,9 @@ function scrubHeaders(headers: Record<string, string>): Record<string, string> {
     if (isSensitiveHeader(name)) out[name] = FILTERED;
     else if (URL_HEADERS.has(lower) && typeof value === "string") out[name] = scrubUrl(value);
     // Other headers (such as Next's encoded router state) can still carry the path's token.
-    else out[name] = typeof value === "string" ? value.replace(HEX_SECRET, FILTERED) : value;
+    else
+      out[name] =
+        typeof value === "string" ? scrubPathTokens(value).replace(HEX_SECRET, FILTERED) : value;
   }
   return out;
 }

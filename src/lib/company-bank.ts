@@ -220,3 +220,86 @@ export function previewCompanyBankRequest(
     lines: [approval, effective, meanwhile],
   };
 }
+
+// ---------------------------------------------------------------------------
+// The solo path (Freelancer pack FP.3, owner decisions of 2 Dec 2026)
+// ---------------------------------------------------------------------------
+// An owner who is the company's only approver (no second owner, no finance user) may confirm
+// their own change after signing in again. It takes effect 7 days later; an email with a cancel
+// link goes to the owner, and invoice screens show a banner meanwhile. The database decides and
+// enforces all of it (migration 20261203130000); this is what the screen says.
+
+/** Days between a solo confirmation and the account taking effect. */
+export const SOLO_HOLD_DAYS = 7;
+/** How recent the sign-in must be to confirm alone. */
+export const SOLO_FRESH_SIGN_IN_MINUTES = 5;
+
+export const SOLO_BANK_STATUSES = [
+  "open",
+  "not_owner",
+  "other_approver",
+  "no_account",
+  "too_new",
+  "email_changed",
+  "approver_left",
+  "recent_recovery",
+  "cancelled_by_link",
+  "recent_solo_change",
+] as const;
+export type SoloBankStatus = (typeof SOLO_BANK_STATUSES)[number];
+
+/** Why the solo path is closed, in the screen's words. */
+export const SOLO_BLOCKED: Record<Exclude<SoloBankStatus, "open">, string> = {
+  not_owner: "Only an owner can confirm a change alone.",
+  other_approver: "Another owner or finance user can approve this, so it needs them.",
+  no_account: "The company has no account in use yet, so this needs a second approver.",
+  too_new:
+    "You became an owner of this company less than 7 days ago, so you can't confirm a change alone yet.",
+  email_changed:
+    "Your sign-in email was changed in the last 14 days, so you can't confirm a change alone yet.",
+  approver_left:
+    "An owner or finance user was removed or given another role in the last 30 days, so this needs a second approver for now.",
+  recent_recovery:
+    "Your password was reset or changed, or you signed in with an emailed link, in the last 14 days. You can confirm a change alone 14 days after the last one.",
+  cancelled_by_link:
+    "A change was cancelled from the emailed link in the last 30 days, so this needs a second approver for now.",
+  recent_solo_change:
+    "The account was changed alone in the last 30 days. Wait, or add a second owner or finance user.",
+};
+
+/** Reads the database's answer; anything unknown counts as closed. */
+export function parseSoloStatus(value: unknown): SoloBankStatus {
+  return (SOLO_BANK_STATUSES as readonly unknown[]).includes(value)
+    ? (value as SoloBankStatus)
+    : "not_owner";
+}
+
+/** "Your bank account on invoices changes to ••••1234 on 9 Dec 2026, 10:00." */
+export function soloBannerText(newLast4: string, appliesAfter: string): string {
+  return `Your bank account on invoices changes to ${maskAccount(newLast4)} on ${formatDateTime(appliesAfter)}.`;
+}
+
+// ---------------------------------------------------------------------------
+// A new member (owner decision, 3 Dec 2026)
+// ---------------------------------------------------------------------------
+// When the approver or the requester joined the company less than 7 days before the approval,
+// the change waits 7 days instead of 72 hours, and every owner is emailed a cancel link and a
+// reminder, as on the solo path. The database decides from the membership dates.
+
+/** Days a member counts as new for the company bank account. */
+export const NEW_MEMBER_DAYS = 7;
+
+/** True when a membership that began at `joinedAt` is still new at `now`. */
+export function joinedRecently(joinedAt: string | null, now: string | Date): boolean {
+  if (!joinedAt) return false;
+  const joined = Date.parse(joinedAt);
+  if (Number.isNaN(joined)) return false;
+  return new Date(now).getTime() - joined < NEW_MEMBER_DAYS * 86_400_000;
+}
+
+/** Shown to an approver before they approve a change that will get the longer hold. */
+export const NEW_MEMBER_HOLD_NOTE =
+  "You became an owner or finance user, or the person who asked joined, less than 7 days ago, so if you approve, it waits 7 days instead of 72 hours and every owner is emailed a link to cancel it.";
+
+/** What the cancel page's button returns (src/server/billing/solo-bank-cancel-actions.ts). */
+export type SoloCancelState = { ok: boolean; message: string } | null;

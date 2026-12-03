@@ -58,6 +58,28 @@ async function company(label: string, setupDone: boolean): Promise<Company> {
     expect(error).toBeNull();
     people[key] = user;
   }
+  // A long-standing team: everyone joined 8 days ago, so a change gets the 72-hour hold, not the
+  // new-member 7-day one (FP.3; covered in solo-bank-change.test.ts). approver_since is kept by an
+  // ENABLE ALWAYS trigger, paused here only to backdate it.
+  await db.query("begin");
+  try {
+    await db.query("alter table public.memberships disable trigger memberships_set_approver_since");
+    await db.query(
+      `update public.memberships
+       set created_at = now() - interval '8 days',
+         approver_since = case when role::text in ('owner', 'finance')
+           then now() - interval '8 days' end
+       where organisation_id = $1`,
+      [owner.orgId],
+    );
+    await db.query(
+      "alter table public.memberships enable always trigger memberships_set_approver_since",
+    );
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
   if (setupDone) {
     await db.query("update public.organisations set setup_completed_at = now() where id = $1", [
       owner.orgId,
@@ -144,7 +166,7 @@ async function endHold(id: string) {
       [id],
     );
     await db.query(
-      "alter table public.organisation_bank_accounts enable trigger organisation_bank_accounts_before_update",
+      "alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_before_update",
     );
     await db.query("commit");
   } catch (error) {

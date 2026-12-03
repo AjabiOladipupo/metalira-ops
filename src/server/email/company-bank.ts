@@ -9,10 +9,16 @@ import { emailDisplayName } from "./team";
 import {
   CompanyBankAppliedEmail,
   CompanyBankApprovedEmail,
+  CompanyBankApproverLeftEmail,
   CompanyBankRequestedEmail,
+  CompanyBankSoloEmail,
+  CompanyBankSoloReminderEmail,
   companyBankAppliedSubject,
   companyBankApprovedSubject,
+  companyBankApproverLeftSubject,
   companyBankRequestedSubject,
+  companyBankSoloReminderSubject,
+  companyBankSoloSubject,
 } from "./templates/company-bank";
 
 /**
@@ -60,7 +66,11 @@ export async function sendCompanyBankRequestedEmail(
   });
 }
 
-const approvedSchema = commonSchema.extend({ at: dateTime });
+const approvedSchema = commonSchema.extend({
+  at: dateTime,
+  // Owner decision, 3 Dec 2026: a new member was involved, so the hold is 7 days.
+  newMember: z.boolean().optional(),
+});
 
 /** To an owner or finance user: a second person approved; it takes effect after the hold. */
 export async function sendCompanyBankApprovedEmail(
@@ -69,13 +79,14 @@ export async function sendCompanyBankApprovedEmail(
   const data = approvedSchema.parse(input);
   return sendEmail({
     to: data.to,
-    subject: companyBankApprovedSubject(data.last4),
+    subject: companyBankApprovedSubject(data.last4, data.newMember === true),
     react: createElement(CompanyBankApprovedEmail, {
       organisationName: emailDisplayName(data.organisationName),
       bankName: emailDisplayName(data.bankName),
       last4: data.last4,
       appliesAt: data.at,
       appUrl: emailAppUrl(),
+      newMember: data.newMember === true,
     }),
     tags: [{ name: "type", value: "company_bank_approved" }],
     idempotencyKey: `company-bank-approved/${data.accountId}/${data.recipientId}`,
@@ -99,5 +110,95 @@ export async function sendCompanyBankAppliedEmail(
     }),
     tags: [{ name: "type", value: "company_bank_applied" }],
     idempotencyKey: `company-bank-applied/${data.accountId}/${data.recipientId}`,
+  });
+}
+
+const soloSchema = approvedSchema.extend({
+  // The cancel link: our own app's URL with the token in the path.
+  cancelUrl: z
+    .url()
+    .max(400)
+    .refine((url) => url.startsWith(`${emailAppUrl()}/`), "Not this app's link"),
+  // When the hold ends (ISO), so each hold is its own email.
+  holdEndsAt: z.iso.datetime({ offset: true }),
+});
+
+/**
+ * To the owner (FP.3): they changed the account alone; it takes effect after 7 days, and the
+ * cancel link stops it without signing in. The link is never logged.
+ */
+export async function sendCompanyBankSoloEmail(
+  input: z.input<typeof soloSchema>,
+): Promise<SendEmailResult> {
+  const data = soloSchema.parse(input);
+  return sendEmail({
+    to: data.to,
+    subject: companyBankSoloSubject(data.last4),
+    react: createElement(CompanyBankSoloEmail, {
+      organisationName: emailDisplayName(data.organisationName),
+      bankName: emailDisplayName(data.bankName),
+      last4: data.last4,
+      appliesAt: data.at,
+      cancelUrl: data.cancelUrl,
+      appUrl: emailAppUrl(),
+      newMember: data.newMember === true,
+    }),
+    tags: [{ name: "type", value: "company_bank_solo" }],
+    // Per hold: a change sent back to waiting and confirmed alone again gets its own email.
+    idempotencyKey: `company-bank-solo/${data.accountId}/${data.holdEndsAt}/${data.recipientId}`,
+  });
+}
+
+/**
+ * To the owner about a day before a solo change takes effect (FP.3; owner decision, 3 Dec 2026),
+ * with the same cancel link. Once per change, hold and owner.
+ */
+export async function sendCompanyBankSoloReminderEmail(
+  input: z.input<typeof soloSchema>,
+): Promise<SendEmailResult> {
+  const data = soloSchema.parse(input);
+  return sendEmail({
+    to: data.to,
+    subject: companyBankSoloReminderSubject(data.last4),
+    react: createElement(CompanyBankSoloReminderEmail, {
+      organisationName: emailDisplayName(data.organisationName),
+      bankName: emailDisplayName(data.bankName),
+      last4: data.last4,
+      appliesAt: data.at,
+      cancelUrl: data.cancelUrl,
+      appUrl: emailAppUrl(),
+      newMember: data.newMember === true,
+    }),
+    tags: [{ name: "type", value: "company_bank_solo_reminder" }],
+    idempotencyKey: `company-bank-solo-reminder/${data.accountId}/${data.holdEndsAt}/${data.recipientId}`,
+  });
+}
+
+const approverLeftSchema = z.object({
+  to: z.email(),
+  departureId: z.uuid(),
+  organisationName: name,
+  removed: z.boolean(),
+});
+
+/**
+ * To an owner or finance user who was removed or demoted, leaving the company with one approver
+ * or none (FP.3, security review H2). Once per departure.
+ */
+export async function sendCompanyBankApproverLeftEmail(
+  input: z.input<typeof approverLeftSchema>,
+): Promise<SendEmailResult> {
+  const data = approverLeftSchema.parse(input);
+  const organisationName = emailDisplayName(data.organisationName);
+  return sendEmail({
+    to: data.to,
+    subject: companyBankApproverLeftSubject(organisationName),
+    react: createElement(CompanyBankApproverLeftEmail, {
+      organisationName,
+      removed: data.removed,
+      appUrl: emailAppUrl(),
+    }),
+    tags: [{ name: "type", value: "company_bank_approver_left" }],
+    idempotencyKey: `company-bank-approver-left/${data.departureId}`,
   });
 }

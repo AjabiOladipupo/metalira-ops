@@ -310,6 +310,38 @@ describe("VAT on the issue date", () => {
   });
 });
 
+describe("the bank account a draft prints (FP.3 money review L2, M3)", () => {
+  const ACCOUNT_A = "aaaaaaaa-0000-4000-8000-00000000000a";
+  const ACCOUNT_B = "bbbbbbbb-0000-4000-8000-00000000000b";
+  const withBank = (bankAccountId: string | null, bankReplacedOn: string | null = null) => {
+    const base = draftInputs();
+    return { ...base, posting: { ...base.posting, bankAccountId, bankReplacedOn } };
+  };
+  const draftWith = (inputs: DraftInputs) =>
+    computeDraft(inputs, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE });
+
+  it("puts the account id in the hash, so another account makes the draft stale", () => {
+    const a = draftWith(withBank(ACCOUNT_A));
+    const b = draftWith(withBank(ACCOUNT_B));
+    expect(sha(a.canonical)).not.toBe(sha(b.canonical));
+    expect(sha(a.canonical)).toBe(sha(draftWith(withBank(ACCOUNT_A)).canonical));
+    // Inputs that don't carry it (older fixtures) hash as before.
+    expect(sha(draftWith(draftInputs()).canonical)).not.toBe(sha(a.canonical));
+  });
+
+  it("blocks posting when the issue day's account has been replaced since", () => {
+    const d = draftWith(withBank(ACCOUNT_A, "2026-12-01T09:00:00+01:00"));
+    const warning = d.warnings.find((w) => w.code === "bank_account_replaced");
+    expect(warning).toMatchObject({ blocksPosting: true });
+    expect(warning!.message).toBe(
+      "Your company bank account changed on 1 Dec 2026, after this issue date. Use today's date, or 1 Dec 2026 or later, so the invoice shows the account in use.",
+    );
+    expect(draftWith(withBank(ACCOUNT_A)).warnings.map((w) => w.code)).not.toContain(
+      "bank_account_replaced",
+    );
+  });
+});
+
 describe("held-out work", () => {
   it("leaves Greenfield's night shifts with no rate line off the draft", () => {
     const d = computeDraft(draftInputs(), {

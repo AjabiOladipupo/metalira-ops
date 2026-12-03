@@ -9,6 +9,7 @@ import { formatPeriod } from "@/lib/billing/pricing";
 import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { listCreditNotes } from "@/server/business/collections/credit-notes-data";
 import { organisationToday } from "@/server/business/contracts-data";
@@ -85,6 +86,8 @@ async function InvoicesPage({
           Draft from unbilled work
         </Link>
       </header>
+
+      <SoloBankChangeBanner organisationId={organisationId} />
 
       {Number.isSafeInteger(drafted) && drafted > 0 ? (
         <p role="status" className="m-0 text-sm font-medium" data-testid="drafted-notice">
