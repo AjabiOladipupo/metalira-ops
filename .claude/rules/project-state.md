@@ -34,13 +34,17 @@ Keep it up to date: when the owner decides something durable, add it here in the
   `../metalira-ops-wt/.supabase-lock` guards the local Supabase stack when several agents share a machine.
 - **Migrations:** Phase 6 migrations are numbered `20261127*` but landed after `20261201*` ones, so a
   CLI push needs `supabase db push --include-all`.
-- **Production migrations (owner, 3 Dec 2026): Claude applies them**, so the owner no longer runs the push.
-  Only a migration merged into `main` with CI green, straight after its PR merges, in version order. First
-  check the production list (Supabase MCP `list_migrations`) and apply only files missing from it. Apply each
-  file in one `execute_sql` call wrapped in `begin; ... commit;` that also inserts its row into
-  `supabase_migrations.schema_migrations` (version and name from the file name, statements = the file), so
-  the history matches the CLI's. Never use `apply_migration` (it stamps its own version). Check the result
-  with `list_migrations` and tell the owner. Still never `supabase db push --linked`.
+- **Production migrations (owner, 3 Dec 2026): automatic deploys stay on.** The Supabase GitHub
+  integration applies each migration to production when its PR merges into `main` (seen 3 Dec 2026 with
+  `20261204160000`, `20261204170000` and `20261204190000`, recorded CLI-style in
+  `supabase_migrations.schema_migrations`). So merging a PR with a migration changes the production
+  database: merge only with CI green and the reviews addressed, one PR at a time. After each merge Claude
+  checks, and does not apply: the version is in `schema_migrations`, and the production function bodies
+  match the merged file (compare `md5(pg_proc.prosrc)` with the dollar-quoted bodies in the file). Tell the
+  owner the result. A migration edited after it reached production is not re-run: add a new migration
+  instead. Only if a merged migration is missing after the deploy has had time to run, apply it with one
+  `execute_sql` call wrapped in `begin; ... commit;` that also inserts its `schema_migrations` row (never
+  `apply_migration`, which stamps its own version), then tell the owner. Still never `supabase db push --linked`.
 
 ## Product decisions (standing)
 
