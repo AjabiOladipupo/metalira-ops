@@ -38,9 +38,20 @@ const ALLOWED: Record<string, string> = {
   // Team management (CR.2 rewrites these with the super admin levels).
   "private.accept_membership_invite_impl": "the inviter re-check by kind (CR.2)",
   "private.create_membership_invite_impl": "the inviter's kind (CR.2)",
+  // The member being changed: their kind (owner, a team role, a worker) decides what may happen.
+  "private.team_target": "the target's kind sets who may change them",
+  "private.change_member_role_impl": "the target's old and new kind",
+  "private.remove_member_impl": "the target's kind",
 };
 
 const MEMBERSHIP_ALIAS = /\bpublic\.memberships\s+(?:as\s+)?([a-z_][a-z0-9_]*)/g;
+/** Policies are deparsed with the search path's schema left off. */
+const POLICY_ALIAS = /\b(?:public\.)?memberships\s+(?:as\s+)?([a-z_][a-z0-9_]*)/g;
+/** A variable holding a whole membership row: `target public.memberships%rowtype`. */
+const ROWTYPE_VAR = /\b([a-z_][a-z0-9_]*)\s+public\.memberships%rowtype/g;
+/** A whole membership row read into a variable: `select * into v from public.memberships`. */
+const SELECT_STAR_INTO =
+  /\bselect\s+(?:[a-z_][a-z0-9_]*\.)?\*\s+into\s+(?:strict\s+)?([a-z_][a-z0-9_]*)\s+from\s+public\.memberships\b/g;
 const NOT_ALIAS = new Set([
   "where",
   "on",
@@ -53,11 +64,14 @@ const NOT_ALIAS = new Set([
   "values",
 ]);
 
-function kindReads(src: string, onMemberships: boolean): string[] {
+function kindReads(src: string, onMemberships: boolean, policy = false): string[] {
   const code = src.replace(/--[^\n]*/g, "");
   const aliases = new Set<string>();
-  for (const m of code.matchAll(MEMBERSHIP_ALIAS)) {
-    if (m[1] && !NOT_ALIAS.has(m[1])) aliases.add(m[1]);
+  const patterns = policy ? [POLICY_ALIAS] : [MEMBERSHIP_ALIAS, ROWTYPE_VAR, SELECT_STAR_INTO];
+  for (const pattern of patterns) {
+    for (const m of code.matchAll(pattern)) {
+      if (m[1] && !NOT_ALIAS.has(m[1])) aliases.add(m[1]);
+    }
   }
   if (onMemberships) {
     aliases.add("new");
@@ -108,6 +122,21 @@ describe("manager checks read packs, not the kind (CR.1)", () => {
     expect(offenders).toEqual({});
   });
 
+  it("no policy reads a manager's kind", async () => {
+    const { rows } = await db.query<{ name: string; src: string }>(
+      `select schemaname || '.' || tablename || '.' || policyname as name,
+         coalesce(qual, '') || ' ' || coalesce(with_check, '') as src
+       from pg_policies where schemaname in ('public', 'private', 'storage')`,
+    );
+    expect(rows.length).toBeGreaterThan(100);
+    const offenders: Record<string, string[]> = {};
+    for (const row of rows) {
+      const reads = kindReads(row.src, false, true);
+      if (reads.length > 0) offenders[row.name] = reads;
+    }
+    expect(offenders).toEqual({});
+  });
+
   it("finds a kind read when there is one", () => {
     expect(
       kindReads(
@@ -123,5 +152,18 @@ describe("manager checks read packs, not the kind (CR.1)", () => {
       [],
     );
     expect(kindReads("if coalesce(auth.role(), '') <> 'service_role'", false)).toEqual([]);
+    expect(
+      kindReads("declare target public.memberships%rowtype; begin if target.role = 'hr'", false),
+    ).toEqual(["target.role = 'hr'"]);
+    expect(
+      kindReads("select * into me from public.memberships where x; if me.role in ('owner')", false),
+    ).toEqual(["me.role"]);
+    expect(
+      kindReads(
+        "(EXISTS ( SELECT 1 FROM memberships m WHERE (m.role = 'finance'::membership_role)))",
+        false,
+        true,
+      ),
+    ).toEqual(["m.role = 'finance'"]);
   });
 });

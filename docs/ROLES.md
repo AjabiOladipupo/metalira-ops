@@ -126,6 +126,24 @@ packs equal their role.
   (`company-bank-actions.ts`, the bank account page, `lib/company-bank.ts`, the import
   workspace, `lib/owners.ts`, the company page's Lira switch, `lib/lira.ts`, the owners section of
   the team page) use `isOwner`.
+- Review fixes (3 Dec 2026):
+  - The backfill pauses only `memberships_audit`; `memberships_packs`, `memberships_set_approver_since`,
+    `memberships_record_approver_departure` and `memberships_solo_bank_revert` are ENABLE ALWAYS
+    (tested through `pg_trigger.tgenabled`).
+  - The departure and solo-revert triggers also fire on `custom_role_id`, so moving a member
+    between custom roles (packs change in the BEFORE trigger) records the departure and the
+    approver clock.
+  - **Default, pending the owner:** the secret key can't add, make, change or remove a super admin
+    (`memberships_owner_not_service_role`, as for owners), and no worker sign-in can be one
+    (`memberships_owner_not_worker`). The definer functions that grant it run as their owner,
+    never as `service_role`, so they pass without a flag; called with the secret key they have no
+    signed-in user and refuse. Tests seed super admins as the table owner.
+  - `set_company_lira`, `assert_team_manager(needs_owner)` and `approve_self_onboarding` name the
+    strict owner with `private.is_owner`.
+  - `role-reads.test.ts` also finds `%rowtype` and `select * into` reads of memberships, and
+    scans every policy.
+  - `lira_card_take` keeps slice lira-sup's manager-card check (`audience`) through `to_jsonb`
+    until that slice merges; then CR.1 takes main and redefines lira-sup's final version.
 - Tests: `tests/rls/packs-equivalence.test.ts` (has_role and role_org_ids answer as the kind did
   for every membership, single roles and pairs; the custom role constraints and propagation),
   `tests/rls/role-reads.test.ts`, `tests/unit/access.test.ts`. Unit tests that list a role set
