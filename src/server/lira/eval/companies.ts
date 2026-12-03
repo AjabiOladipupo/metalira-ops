@@ -285,6 +285,16 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
             more: 0,
           },
           withoutLineManager: { people: [{ name: "Musa Garba", staffId: "LSH-0162" }], more: 0 },
+          neverSignedIn: {
+            people: [
+              { name: "Amaka Obi", staffId: "LSH-0142" },
+              { name: "Ifeoma Nwosu", staffId: "LSH-0161" },
+              { name: "Kemi Adeleke", staffId: "LSH-0140" },
+              { name: "Sani Bello", staffId: "LSH-0143" },
+              { name: "Tunde Bakare", staffId: "LSH-0141" },
+            ],
+            more: 0,
+          },
         },
         payShown: true,
       },

@@ -123,6 +123,10 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   - D. Names go to the AI service (no training, zero data retention); the owner accepts this.
   - E. Unchanged: never the second approver; never approves or releases payroll, makes or uploads bank
     files, or marks pay paid; never changes bank details, roles or owners; every write is a card.
+  - Follow-up (owner, 3 Dec 2026, yes to both open questions): Lira names the paid workers who never
+    signed in to the worker app (new `lira_run_never_signed_in`, owner/HR/Finance, 15 names + `more`), and
+    the daily brief names the people behind the team, leave and timesheet counts (5 a list, 30 in all, no
+    pay). Details in `docs/LIRA.md` "L2.R follow-up".
 - **Role parity (owner, 3 Dec 2026, planned, not built)**, in full in `docs/LIRA.md` "Owner's role-parity
   decisions": every on-screen action becomes a read or a card, except second approvals, payroll approve,
   return, reverse and release, bank files and mark-paid, bank-detail changes, manager invites and role or
@@ -201,7 +205,8 @@ merge `origin/main`, then carry on from the notes below.
 | L2.5: Lira onboarding, bulk people and roster cards | `slice/lira-2-5-onboarding` | merged | Merged (PR #126). 8 cards (import fix and commit, bulk department, line manager and mapping, one person's mapping, roster copy and publish), the panel's file attach, migration `20261204120000` (a Lira-confirmed import always sends bank details to a second approver). `imports.commit` is a named money card. Owner questions recorded in the PR as defaults pending the owner. |
 | L2.6: Lira worker invites, payroll prepare and submit (decisions 5, 6, 18) | `slice/lira-2-6-payroll` | merged | Merged (PR #127). |
 | L2.8: Lira discard-draft card, no-show nudge, payment reminder text (decisions 21, 34, 38) | `slice/lira-2-8` | merged | Merged (PR #131; migration `20261204150000`). Defaults pending the owner are in `docs/LIRA.md` "What L2.8 built". |
-| L2.R: readable answers and names in reads (owner decisions A–E, 3 Dec 2026) | `slice/lira-readable` | PR open | Safe Markdown in the panel and format guidance in the prompt; names (and pay for `canReadPay` roles) in the four payroll checks and the approvals list. No migration. Open questions: name who never signed in (needs a new SQL function); whether the brief names people. Left: CI green, owner merge. |
+| L2.R: readable answers and names in reads (owner decisions A–E, 3 Dec 2026) | `slice/lira-readable` | merged | Merged (PR #132). Safe Markdown in the panel and format guidance in the prompt; names (and pay for `canReadPay` roles) in the four payroll checks and the approvals list. No migration. |
+| L2.R follow-up: never signed in by name, names in the brief (owner, 3 Dec 2026) | `slice/lira-readable-2` | PR open | Migration `20261204190000_lira_never_signed_in.sql`; integrity checks name who never signed in; team, leave and timesheet summaries and the brief name people (capped, no pay). Left: CI green, owner merge. |
 | CR.1: role packs, no change in behaviour (docs/ROLES.md) | `slice/cr-1-packs` | PR open | Migrations `20261204180000_membership_kinds_enum.sql` (enum values only, own transaction) and `20261204180100_membership_packs.sql`: `memberships.packs` set by a trigger, empty `custom_roles`, `has_role` and `role_org_ids` on packs, every manager-kind read moved to packs (owner machinery stays strict). App: `src/lib/access.ts`, ESLint rule against kind comparisons, `super_admin` added to owner lists. Left: CI green, merge. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
