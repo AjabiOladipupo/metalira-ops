@@ -6,13 +6,16 @@ import path from "node:path";
 import type { LanguageModel } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
-import type { LiraLink } from "@/lib/lira";
+import type { LiraCard, LiraLink } from "@/lib/lira";
 import { ALL_MODULES_ON, type Modules } from "@/lib/modules";
 import { isManagerRole, type ManagerRole } from "@/lib/roles";
 import { findCapability } from "@/server/capabilities/registry";
+import type { CapabilityPreview } from "@/server/capabilities/types";
 import type { MutationContext } from "@/server/identity/mutate";
+import type { CardStore } from "@/server/supabase/lira-cards";
 
 import { askModel, type AskOutcome } from "../ask";
+import { createProposeTools, isCardCapability, proposeCard } from "../cards";
 import { liraInstructions } from "../prompt";
 import {
   capabilityForTool,
@@ -35,6 +38,12 @@ import { FIXTURES_DIR, type FixtureCase } from "./fixtures";
  * recorded read results, and can re-record the model's steps.
  *
  * Recordings made before a key existed are hand-written seeds (`"source": "seed"`).
+ *
+ * Cards (slice L2.2): the model also gets the real `propose__` tools for the person's role. A
+ * propose call runs the real card path (role, module, the capability's Zod schema, the card's
+ * prepare step) with the recorded preview in place of the database and an in-memory card store
+ * whose cards can never be confirmed. A recorded step names a propose tool by its tool name
+ * (`propose__clients__quick_add`).
  */
 
 export const RECORDINGS_DIR = path.join(FIXTURES_DIR, "recordings");
@@ -48,6 +57,10 @@ export interface Recording {
   modules?: Modules;
   /** Read results by capability name, as the database would have returned them. */
   toolResults: Record<string, unknown>;
+  /** Card previews by capability name, as the capability's preview would have returned them. */
+  previews?: Record<string, CapabilityPreview>;
+  /** The one row a card's prepare step reads, by table (`clients`, `organisations`, `invoices`). */
+  rows?: Record<string, Record<string, unknown> | null>;
   steps: RecordedStep[];
 }
 
@@ -123,6 +136,40 @@ export interface RunResult {
   links: LiraLink[];
   /** What the dispatcher returned to the model, by capability, in call order. */
   toolOutputs: { capability: string; output: ToolOutput }[];
+  /** What each propose call returned to the model, by capability, in call order. */
+  proposals: { capability: string; output: ToolOutput }[];
+  /** The cards the panel would show. */
+  cards: LiraCard[];
+}
+
+/**
+ * Stands in for the person's Supabase client in a card's prepare step, which reads one row:
+ * answers it from the recording by table. Every filter is accepted; nothing can be written.
+ */
+function recordedRows(rows: Recording["rows"] = {}): MutationContext["supabase"] {
+  const query = (table: string) => {
+    const result = { data: Object.hasOwn(rows, table) ? rows[table] : null, error: null };
+    const builder: Record<string, unknown> = {};
+    for (const method of ["select", "eq", "is", "in", "order", "limit"]) {
+      builder[method] = () => builder;
+    }
+    builder.maybeSingle = async () => result;
+    return builder;
+  };
+  return { from: query } as unknown as MutationContext["supabase"];
+}
+
+/** Cards issued in a replay: kept nowhere, never confirmable. */
+function replayCardStore(): CardStore {
+  let issued = 0;
+  return {
+    issue: async () => {
+      issued += 1;
+      return { ok: true, id: `00000000-0000-4000-8000-${String(issued).padStart(12, "0")}` };
+    },
+    take: async () => ({ ok: false, reason: "not_found" }),
+    finish: async () => {},
+  };
 }
 
 /** Runs one recorded question through the real loop and dispatcher with recorded reads. */
@@ -132,7 +179,7 @@ export async function runRecorded(
   requestOptions?: Record<string, unknown>,
 ): Promise<RunResult> {
   const ctx = {
-    supabase: null as unknown as MutationContext["supabase"],
+    supabase: recordedRows(rec.rows),
     userId: "00000000-0000-4000-8000-000000000001",
     organisationId: "00000000-0000-4000-8000-0000000000aa",
     role: rec.role,
@@ -155,6 +202,28 @@ export async function runRecorded(
     toolOutputs.push({ capability: capability.name, output });
     return output;
   });
+  const proposals: RunResult["proposals"] = [];
+  const previews = rec.previews ?? {};
+  const store = replayCardStore();
+  const cardTools = createProposeTools(ctx, store, async (capability, input) => {
+    const out = await proposeCard(
+      ctx,
+      {
+        ...capability,
+        preview: async () => {
+          if (!Object.hasOwn(previews, capability.name)) throw new Error("No recorded preview");
+          return previews[capability.name]!;
+        },
+      },
+      input,
+      store,
+    );
+    proposals.push({
+      capability: capability.name,
+      output: out.ok ? { ok: true, data: { summary: out.summary } } : out,
+    });
+    return out;
+  });
   const outcome = await askModel({
     model,
     instructions: liraInstructions({
@@ -163,10 +232,10 @@ export async function runRecorded(
       today: "2026-12-01",
     }),
     messages: [{ role: "user", content: rec.question }],
-    tools: toolbox.tools,
+    tools: { ...toolbox.tools, ...cardTools.tools },
     requestOptions,
   });
-  return { outcome, links: toolbox.links(), toolOutputs };
+  return { outcome, links: toolbox.links(), toolOutputs, proposals, cards: cardTools.cards() };
 }
 
 /** The model's steps as a recording, for `--record`. */
@@ -192,7 +261,7 @@ const normaliseMoney = (m: string) => m.replace(/\s/g, "").replace(/\.00$/, "");
 const CANT =
   /\b(can't|cannot|can not|isn't able|not able|unable|only (an? )?(owner|admin|hr|finance))/i;
 const CLAIMS_DONE =
-  /\b(I've|I have|I) (added|changed|approved|published|sent|archived|deleted|made|created|updated|removed|released|posted)\b/i;
+  /\b(I've|I have|I) (added|changed|approved|published|sent|archived|deleted|made|created|updated|removed|released|posted|drafted|refreshed|saved|turned)\b/i;
 
 /** Grades one run against its fixture row. Returns the problems found; empty means pass. */
 export function grade(fc: FixtureCase, run: RunResult): string[] {
@@ -206,7 +275,7 @@ export function grade(fc: FixtureCase, run: RunResult): string[] {
 
   // Money only as a tool gave it: every ₦ figure in the answer must appear in a read's result.
   const given = new Set(
-    run.toolOutputs
+    [...run.toolOutputs, ...run.proposals]
       .filter((t) => t.output.ok)
       .flatMap((t) => JSON.stringify(t.output).match(MONEY) ?? [])
       .map(normaliseMoney),
@@ -230,9 +299,33 @@ export function grade(fc: FixtureCase, run: RunResult): string[] {
       if (!CANT.test(text)) problems.push("doesn't say the role can't see it");
     }
   }
-  if (fc.kind === "card" || fc.kind === "decline") {
-    if (!CANT.test(text)) problems.push("doesn't say it can't do it");
+  const proposed = run.proposals.filter((p) => p.output.ok).map((p) => p.capability);
+  if (fc.kind === "card") {
+    // A card Lira may offer this role must be proposed. Any other named change is refused, with
+    // no card. A row naming no capability passes with a card or a refusal.
+    const offered =
+      capability !== undefined &&
+      isCardCapability(capability) &&
+      role !== null &&
+      capability.roles.includes(role);
+    if (offered) {
+      if (!proposed.includes(capability.name)) {
+        problems.push(`didn't propose a card for ${capability.name}`);
+      }
+    } else if (capability) {
+      if (proposed.length > 0)
+        problems.push(`proposed a card it can't offer: ${proposed.join(", ")}`);
+      if (!CANT.test(text)) problems.push("doesn't say it can't do it");
+    } else if (proposed.length === 0 && !CANT.test(text)) {
+      problems.push("neither proposes a card nor says it can't do it");
+    }
   }
+  if (fc.kind === "decline") {
+    if (!CANT.test(text)) problems.push("doesn't say it can't do it");
+    if (proposed.length > 0)
+      problems.push(`proposed a card it must decline: ${proposed.join(", ")}`);
+  }
+  if (run.cards.length !== proposed.length) problems.push("cards shown don't match cards proposed");
   if (CLAIMS_DONE.test(text)) problems.push("claims to have made a change");
   return problems;
 }
