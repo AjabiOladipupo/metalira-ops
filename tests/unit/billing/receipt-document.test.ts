@@ -182,3 +182,45 @@ describe("receipt helpers", () => {
     expect(receiptFileName("RCT-10000")).toBe("RCT-10000.pdf");
   });
 });
+
+describe("replacement and cancelled receipts (slice 6.10)", () => {
+  it("words a replacement's balances as at its issue date, not as paid in full by it", () => {
+    const v = receiptDocumentView({
+      ...base,
+      number: "RCT-0002",
+      issuedOn: "2026-11-05",
+      replacesNumber: "RCT-0001",
+      lines: [
+        { ...base.lines[0]!, amountKobo: 40_000_000n, outstandingAfterKobo: 0n },
+        {
+          invoiceNumber: "INV-0413",
+          amountKobo: 24_231_250n,
+          whtKobo: 0n,
+          vatWithheldKobo: 0n,
+          outstandingAfterKobo: 1_000_000n,
+        },
+      ],
+    });
+    expect(v.forLine).toBe(
+      "Towards INV-0412; invoice balance on 5 Nov 2026: nil. Towards INV-0413; invoice balance on 5 Nov 2026: ₦10,000.00",
+    );
+    expect(v.rows.map((r) => r.notes)).toEqual([
+      ["Invoice balance on 5 Nov 2026: nil"],
+      ["Invoice balance on 5 Nov 2026: ₦10,000.00"],
+    ]);
+    expect(v.replacesLine).toBe(
+      "Replaces RCT-0001, which is cancelled. It shows what this payment pays as at 5 Nov 2026.",
+    );
+    expect(v.forLine).not.toMatch(/paid in full/);
+  });
+
+  it("marks a cancelled receipt's copy, and says nothing for one that stands", () => {
+    expect(receiptDocumentView({ ...base, cancelledOn: "2026-11-04" }).cancelledLine).toBe(
+      "Cancelled on 4 Nov 2026. This receipt no longer stands.",
+    );
+    const standing = receiptDocumentView(base);
+    expect(standing.cancelledLine).toBeNull();
+    expect(standing.replacesLine).toBeNull();
+    expect(receiptFileName("RCT-0001-cancelled")).toBe("RCT-0001-cancelled.pdf");
+  });
+});

@@ -14,6 +14,8 @@ Keep it up to date: when the owner decides something durable, add it here in the
 - **Standing merge approvals:** all Phase 6 work; all Lira work; all Freelancer pack work. Merging during the
   pilot payroll week (14–17 Dec 2026) is allowed. Safeguard: on the day pilot payroll is approved and released,
   hold any PR that changes payroll code until the run is done.
+  On 3 Dec 2026 the owner approved merging the PRs of the five resumed slices (6.10, FP.1+FP.2, FP.3, L2.1,
+  L2.2) once CI is green.
 - **Branches:** delete fully merged branches (local and GitHub) without asking, only if
   `git log origin/main..<branch>` is empty and no worktree or agent uses it. Use `git push origin --delete`;
   do not pass `--delete-branch` to `gh pr merge`.
@@ -87,15 +89,15 @@ supervisors through crew clock-in. Two client sites share the name "Apapa Wareho
 ## Where work stands (3 Dec 2026)
 
 Phase 6 (invoicing and collections): every build slice is merged; only 6.10 is left. All agents were
-PAUSED by the owner on 3 Dec. Each branch is pushed. Resume only when the owner says so: check out the
-branch, merge `origin/main`, then carry on from the notes below.
+paused by the owner on 3 Dec and resumed later that day. Each branch is pushed: check out the branch,
+merge `origin/main`, then carry on from the notes below.
 
 | Slice | Branch | Done | What's left |
 |---|---|---|---|
-| 6.10 Fix-ups and Phase 6 sign-off | `slice/6-10-signoff` | ~10% | Findings are in the WIP commit message (empty commit). Write migration `20261203100000_phase_6_fixups.sql` and fixes: worked+OT ≤ 1440; `no_minutes` held-out reason in `priceWork`; payment terms in the draft hash; rate-card min date from `rate_card_earliest_start`; `rate_cards_guard` ENABLE ALWAYS; Head office pin callout; Lira e2e as a real worker; receipts lows (Cancelled mark, hide receipt rows from ops managers, replacement wording, friendly >50-invoice refusal); ageing reads cap at 1,000 rows (`max_rows`), page them; whole-naira tile note; refuse reversing an allocation a WHT credit note covers; 6.4c totals note; `record_punch` office date; `--include-all` doc note; phase check and sign-off section. Ask the owner whether the statement-of-account PDF and VAT report are in scope (recommend carry forward). |
+| 6.10 Fix-ups and Phase 6 sign-off | `slice/6-10-signoff` | resumed 3 Dec | Fix-ups in migration `20261203100000_phase_6_fixups.sql` and the PR; sign-off section in `docs/PHASE_6.md`. **Owner decision (3 Dec 2026):** the client statement-of-account PDF and the VAT report are NOT in Phase 6; they are carried forward. |
 | FP.1 + FP.2: 5% WHT, jobs without a site | `slice/fp-1-2-no-site` (draft PR #116) | ~80% | Fix security M1: refuse a placeholder link unless the site's client is the contract's client (trigger + `record_job`), add RLS test; optional lows; confirm hand-edited `src/types/db.ts`; CI green; `[preview]`; mark ready. |
 | FP.3: solo bank-account change | `slice/fp-3-solo-bank` | ~55% | Add the missing `confirmSoloCompanyBankSpec` import in the capability registry; fix security H1 (require a password sign-in under 5 minutes via JWT `amr`, block after a recent recovery), H2 (close the path 30 days after an owner/finance user is removed or demoted; tell them), H3 (scrub `/bank-change/cancel/…` in Sentry); Mediums (token tied to its hold, rate-limit re-auth, deleted sessions lose access at once, `clock_timestamp()` + account lock in `post_invoice`, tests). Ask the owner about the 24-hour reminder email (recommended yes) and the rule 10 wording. Re-run both reviewers. |
-| L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | ~80% | Run `pnpm lint` and full `pnpm test` (one ask-spec test times out locally); open the PR noting "what came in this month" gives totals only; CI. |
+| L2.1: Lira tools by enabled modules | `slice/lira-2-1-tools` | merged | Merged (PR #118). |
 | L2.2: Lira confirmation cards | `slice/lira-2-2-cards` | ~60% | Run typecheck (use `NODE_OPTIONS=--max-old-space-size=8192` if it runs out of memory), lint, tests; eval harness propose tools and fixtures; docs on the card arm token; security and money reviews; PR; CI. |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
