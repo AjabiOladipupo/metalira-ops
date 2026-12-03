@@ -499,7 +499,9 @@ describe("add_post", () => {
     expect(error).toBeNull();
     const { data: post } = await admin
       .from("posts")
-      .select("status, closed_on, roster_requirements(effective_to)")
+      .select(
+        "status, closed_on, roster_requirements!roster_requirements_post_site_fkey(effective_to)",
+      )
       .eq("id", (data as { post_id: string }).post_id)
       .single();
     expect(post).toEqual({

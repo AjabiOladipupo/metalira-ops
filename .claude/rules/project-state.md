@@ -177,6 +177,34 @@ Plan in `docs/FREELANCER_PACK.md`. Owner answers (2 Dec 2026):
   name, so a pre-existing real site named exactly "No fixed site" would lose its name there) and L5 (a
   Finance user recording a job can create and link the hidden placeholder; it is audited).
 
+## Office rosters (slice HO.2, owner decisions 3 Dec 2026)
+
+Details and "What HO.2 built" are in `docs/PHASE_6.md` "HO.2 Office rosters".
+- An office (`sites.kind = 'office'`) has non-billable posts with no contract. Office shifts feed clock-in,
+  timesheets and payroll and are never billed; Lira's roster cards work there too.
+- Owner and admin manage everything; HR manages every office roster; a line manager assigns, removes, copies
+  and publishes for their own team at offices; office post setup is owner, admin, ops_manager and HR, on
+  screen only (`agent: false`). A line manager's publish with people outside their team is refused (MLRPT).
+  Client sites are unchanged.
+- Field workers can go on office shifts ("not mapped here"); someone mapped to an office still can't take a
+  client's shift (MLHO6). The office payroll calendar stays on the usual days.
+- Office pay follows the usual days, not the roster (decision 7): shifts on office days never decide paid
+  working days or a joiner's or leaver's proration. A rostered office day pays exactly as the same
+  unrostered clock-in (cycle and arrears), and the sixth-shift off-day rule never applies on office days.
+  The payroll read leaves office days out of `last_rostered` and the arrears week counts, so a move from a
+  client's site to an office never changes the field days' pay. Roster-based office pay is a later slice.
+- No office rosters in the pilot company until after the 17 Dec 2026 run (owner approved "as suggested";
+  a note only, nothing blocks it).
+- Owner answers (3 Dec 2026): a finance user who line-manages rosters their own team at offices like any line
+  manager (Roster in the finance menu); office shifts are left out of the "roster pattern unknown" check.
+- Owner answers (3 Dec 2026, security questions 16 and 17): a line manager's roster counts (publication
+  status and the publish dry run: assigned, open, workers affected) cover their own team only; owner, admin,
+  ops_manager and HR keep office-wide counts. HR may take someone off a started office shift until the day
+  is approved or in a payroll run (kept as built).
+- HR never changes their own shifts; nobody removes a shift on an approved timesheet day or in a submitted,
+  approved or released payroll run (moving someone to an office keeps such client shifts too); a line
+  manager's copy counts people outside their team, never names them.
+
 ## Simulation pilot
 
 Closed simulated pilot company, 30 Nov–13 Dec 2026, payroll run prepared 14 Dec and paid 17 Dec.
@@ -204,7 +232,8 @@ merge `origin/main`, then carry on from the notes below.
 | L2.6: Lira worker invites, payroll prepare and submit (decisions 5, 6, 18) | `slice/lira-2-6-payroll` | merged | Merged (PR #127). |
 | L2.8: Lira discard-draft card, no-show nudge, payment reminder text (decisions 21, 34, 38) | `slice/lira-2-8` | merged | Merged (PR #131; migration `20261204150000`). Defaults pending the owner are in `docs/LIRA.md` "What L2.8 built". |
 | L2.R: readable answers and names in reads (owner decisions A–E, 3 Dec 2026) | `slice/lira-readable` | merged | Merged (PR #132). Safe Markdown in the panel and format guidance in the prompt; names (and pay for `canReadPay` roles) in the four payroll checks and the approvals list. No migration. |
-| L2.R follow-up: never signed in by name, names in the brief (owner, 3 Dec 2026) | `slice/lira-readable-2` | PR open | Migration `20261204190000_lira_never_signed_in.sql`; integrity checks name who never signed in; team, leave and timesheet summaries and the brief name people (capped, no pay). Left: CI green, owner merge. |
+| L2.R follow-up: never signed in by name, names in the brief (owner, 3 Dec 2026) | `slice/lira-readable-2` | merged | Merged (PR #137); migration `20261204190000` applied to production. Integrity checks name who never signed in; team, leave and timesheet summaries and the brief name people (capped, no pay). |
+| HO.2: office rosters for head office staff | `slice/ho-2-office-rosters` | PR #135 | Migration `20261204160000_office_rosters.sql` (office posts with no contract, HR and line-manager roster scope, office clock-in matching, no Work Unit for office days; office pay follows usual days, never the roster), Settings > Offices > Posts, Roster for HR and line managers, Lira cards at offices. Money and security reviews and re-reviews addressed 3 Dec. Merges once CI is green; its migration is then applied to production (after 20261204190000, out of version order). |
 
 Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
 items from 6.7, and five deposit questions for FP.5.

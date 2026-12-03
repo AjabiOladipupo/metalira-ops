@@ -18,6 +18,8 @@
  *   days, days they can't decide, and days in a posted pay period are never touched.
  *
  * Minutes only, no money: what a day bills is priced from the rate card by the billing engine.
+ * A day at one of the company's offices (slice HO.2) is filled and approved like any day but is
+ * never a billing row: it makes no Work Unit and is counted only as "Office days filled".
  */
 
 import { makesWorkUnit, workUnitBillable, type LineStatus } from "./approval";
@@ -45,6 +47,8 @@ export interface FillDay {
   postId: string | null;
   siteId: string | null;
   siteName: string | null;
+  /** At one of the company's offices (slice HO.2): never a Work Unit, never billed. */
+  office: boolean;
   /** The site's client: billing is grouped by this id (two clients can share a name). */
   clientId: string | null;
   clientName: string | null;
@@ -189,6 +193,8 @@ export interface FillSelection {
   approved: { days: number; minutes: number };
   /** Per client (by id, never by name), for filled days only, sorted by name. */
   billing: ClientBilling[];
+  /** Filled days at the company's offices (slice HO.2): paid, never billed. */
+  officeFilled: number;
 }
 
 const order = (a: PlannedDay, b: PlannedDay) =>
@@ -214,7 +220,13 @@ export function selectFillDays(days: readonly FillDay[]): FillSelection {
 
   // Keyed by the client's id: two clients with the same name stay two rows (review, 3 Dec 2026).
   const billing = new Map<string, ClientBilling>();
+  let officeFilled = 0;
   for (const f of fills) {
+    // Slice HO.2: an office day is never a billing row.
+    if (f.day.office) {
+      officeFilled += 1;
+      continue;
+    }
     const clientId = f.day.clientId;
     const key = clientId ?? "";
     const row = billing.get(key) ?? {
@@ -230,6 +242,7 @@ export function selectFillDays(days: readonly FillDay[]): FillSelection {
       hasShift: f.day.hasShift,
       workedMinutes: f.afterMinutes,
       otMinutes: 0,
+      office: f.day.office,
     });
     if (unit && workUnitBillable(f.day.contractType)) {
       row.billedDays += 1;
@@ -264,6 +277,7 @@ export function selectFillDays(days: readonly FillDay[]): FillSelection {
         a.clientName.localeCompare(b.clientName) ||
         (a.clientId ?? "").localeCompare(b.clientId ?? ""),
     ),
+    officeFilled,
   };
 }
 
@@ -323,6 +337,7 @@ export function fillPinText(selection: Pick<FillSelection, "fills" | "cleans">):
       postUnit: p.day.postUnit,
       clientId: p.day.clientId,
       siteId: p.day.siteId,
+      office: p.day.office,
       shiftAssignmentId: p.day.shiftAssignmentId,
       postId: p.day.postId,
     }))
