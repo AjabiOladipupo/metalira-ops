@@ -28,7 +28,8 @@ export function rateForPeriod(
   period: { start: string; end: string },
 ): PayRateInput | null {
   const overlapping = rates.filter(
-    (r) => r.effectiveFrom <= period.end && (r.effectiveTo === null || r.effectiveTo >= period.start),
+    (r) =>
+      r.effectiveFrom <= period.end && (r.effectiveTo === null || r.effectiveTo >= period.start),
   );
   const onEnd = overlapping.filter(
     (r) => r.effectiveFrom <= period.end && (r.effectiveTo === null || r.effectiveTo >= period.end),
@@ -250,7 +251,7 @@ export interface IntegrityChecks {
   /** Paid with no approved timesheet day in the period; null when the company records none. */
   paidWithZeroApprovedDays: number | null;
   /** Null when the encryption key isn't set on the server, so no comparison ran. */
-  sharedBankAccount: SharedAccountResult | null;
+  sharedAccounts: SharedAccountResult | null;
   /** Null when the database refused the count. */
   neverSignedInToWorkerApp: number | null;
   /** True when no paid worker has ever signed in: the company may not use the worker app. */

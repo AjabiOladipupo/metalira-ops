@@ -6,6 +6,14 @@ import type { loadAgeingSummary } from "@/server/business/collections/ageing-dat
 import type { loadPaymentsSummary } from "@/server/business/collections/payments-data";
 import type { loadStatementSummary } from "@/server/business/collections/statements-data";
 import type { loadInvoiceSummary } from "@/server/business/invoicing/invoices-data";
+import {
+  INTEGRITY_FRAMING,
+  MINIMUM_WAGE_BASIS,
+  type IntegrityChecks,
+  type MinimumWageCheck,
+  type PayrollReadiness,
+} from "@/lib/payroll/checks";
+import { VARIANCE_NOTE, type RunVariance } from "@/server/payroll/checks";
 import type { PayInputsSummary } from "@/server/payroll/inputs";
 import type { RemittanceSummary } from "@/server/payroll/remittance-data";
 import type { TeamSummary } from "@/server/people/team";
@@ -36,6 +44,11 @@ export interface SectorReads {
   "attendance.today_summary"?: TodayPunchSummary;
   "payroll.inputs"?: PayInputsSummary;
   "payroll.remittances_summary"?: RemittanceSummary;
+  // L2.4: payroll checks (docs/LIRA.md decisions 14, 15, 16 and 23).
+  "payroll.readiness"?: PayrollReadiness;
+  "payroll.minimum_wage_check"?: MinimumWageCheck;
+  "payroll.integrity_checks"?: IntegrityChecks;
+  "payroll.run_variance"?: RunVariance;
   "payments.summary"?: Loaded<typeof loadPaymentsSummary>;
   "statements.summary"?: Loaded<typeof loadStatementSummary>;
   "invoices.summary"?: Loaded<typeof loadInvoiceSummary>;
@@ -141,12 +154,105 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
         outstandingKobo: "418750000",
         nextDueDate: "2026-12-10",
       },
+      "payroll.readiness": {
+        periodStart: "2026-12-01",
+        periodEnd: "2026-12-31",
+        payDate: "2026-12-28",
+        workers: 63,
+        timesheetDaysPending: 12,
+        workersMissingBankDetails: 2,
+        workersMissingPayRate: 1,
+        workersMissingRsaPin: 3,
+        workersMissingTin: 4,
+        workersWithoutLineManager: 1,
+        joiners: 2,
+        leavers: 1,
+        run: null,
+        anomaliesOpen: null,
+      },
+      "payroll.minimum_wage_check": {
+        periodStart: "2026-12-01",
+        periodEnd: "2026-12-31",
+        payDate: "2026-12-28",
+        ruleSet: {
+          title: "NTA 2025 v2",
+          effectiveFrom: "2026-01-01",
+          adviserConfirmed: true,
+          sourceNote: null,
+          sourceNoteMissing: true,
+        },
+        floorMonthlyKobo: 7_000_000n,
+        basis: MINIMUM_WAGE_BASIS,
+        workers: 63,
+        monthlyCompared: 47,
+        monthlyBelowFloor: 2,
+        monthlyAtOrAboveFloor: 45,
+        dailyOrHourlyNotCompared: 15,
+        noPayRate: 1,
+      },
+      "payroll.integrity_checks": {
+        framing: INTEGRITY_FRAMING,
+        run: {
+          periodStart: "2026-11-01",
+          periodEnd: "2026-11-30",
+          payDate: "2026-11-28",
+          status: "review",
+        },
+        paidWorkers: 61,
+        paidWithZeroApprovedDays: 2,
+        sharedAccounts: { workers: 2, accounts: 1, noBankDetails: 0, unreadable: 0 },
+        neverSignedInToWorkerApp: 5,
+        workerAppUnused: false,
+        withoutLineManager: 1,
+      },
+      "payroll.run_variance": {
+        note: VARIANCE_NOTE,
+        run: {
+          periodStart: "2026-11-01",
+          periodEnd: "2026-11-30",
+          payDate: "2026-11-28",
+          status: "review",
+          needsRecalculation: false,
+        },
+        previous: {
+          periodStart: "2026-10-01",
+          periodEnd: "2026-10-31",
+          payDate: "2026-10-28",
+          status: "released",
+        },
+        headcount: { before: 58, after: 61, joined: 4, left: 1, inBoth: 57 },
+        totals: {
+          gross: { beforeKobo: 1_160_000_000n, afterKobo: 1_241_250_000n, percent: 7 },
+          paye: { beforeKobo: 52_000_000n, afterKobo: 56_150_000n, percent: 8 },
+          pensionEmployee: { beforeKobo: 80_000_000n, afterKobo: 85_200_000n, percent: 7 },
+          otherDeductions: { beforeKobo: 0n, afterKobo: 0n, percent: 0 },
+          net: { beforeKobo: 1_028_000_000n, afterKobo: 1_099_900_000n, percent: 7 },
+          employerCost: { beforeKobo: 1_276_000_000n, afterKobo: 1_364_000_000n, percent: 7 },
+        },
+        inputs: {
+          approvedDays: { before: 1102, after: 1180 },
+          workedMinutes: { before: 793440, after: 849600 },
+          overtimeMinutes: { before: 6000, after: 12600 },
+          noShowDays: { before: 4, after: 3 },
+          approvedLeaveRequests: { before: 9, after: 6 },
+          publicHolidays: { before: 1, after: 0 },
+          arrearsDays: { before: 0, after: 0 },
+        },
+        adjustments: {
+          earnings: { before: 3, after: 5 },
+          deductions: { before: 1, after: 1 },
+          workers: { before: 4, after: 5 },
+        },
+        runWarnings: { firstPay: 4, finalPay: 1, netChangedOver10Percent: 6 },
+        ruleSet: { before: "NTA 2025 v2", after: "NTA 2025 v2", changed: false, figures: [] },
+      },
     },
   },
   {
     id: "retail",
     name: "Kudi Mart",
-    sector: "Retailer: cashiers and stock staff on shifts across six outlets; payroll run elsewhere.",
+    sector:
+      "Retailer: cashiers and stock staff on shifts across six outlets; payroll run elsewhere.",
     businessType: "workforce",
     modules: { shifts: true, people: true, payroll: false },
     fixtureFile: "sector-retail.md",

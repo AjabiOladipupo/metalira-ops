@@ -1,0 +1,593 @@
+/**
+ * Slice L2.4: Lira's payroll checks on the server (src/server/payroll/checks.ts). The database is
+ * a stand-in for the signed-in member's own client, so these tests prove what the module asks
+ * for and what leaves it:
+ * - account numbers are decrypted in memory from rows read with the member's client, compared,
+ *   and only counts come out (no number, last 4 digits, worker id or name);
+ * - a number that fails its integrity check is counted as unreadable, and a missing key skips the
+ *   comparison instead of failing the read;
+ * - the module never touches the secret key;
+ * - the four reads are Lira tools for owner, HR and finance only, linked and offered only with
+ *   Payroll on.
+ */
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ALL_MODULES_ON } from "@/lib/modules";
+import {
+  NTA_2025_V1,
+  NTA_2025_V2,
+  ruleSetPolicyJson,
+  ruleSetRulesJson,
+} from "@/lib/payroll/rule-set";
+import { findCapability } from "@/server/capabilities/registry";
+import { encryptPiiForDb } from "@/server/crypto/pii";
+import { cleanResult } from "@/server/lira/clean";
+import { loadFixtureCases } from "@/server/lira/eval/fixtures";
+import { loadRecordings } from "@/server/lira/eval/replay";
+import { LIRA_LINKS } from "@/server/lira/links";
+import { liraCapabilitiesFor, runLiraRead } from "@/server/lira/tools";
+import {
+  loadIntegrityChecks,
+  loadMinimumWageCheck,
+  loadPayrollReadiness,
+  loadRunVariance,
+  readAccountsForComparison,
+} from "@/server/payroll/checks";
+import type { Database } from "@/types/db";
+
+const ORG = "6f1c2a9e-4b7d-4c1e-9a3b-2d5e8f0a1b2c";
+const RUN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const PREV = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const W = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const READS = [
+  "payroll.readiness",
+  "payroll.minimum_wage_check",
+  "payroll.integrity_checks",
+  "payroll.run_variance",
+] as const;
+
+const ctxFor = (rowId: string) => ({
+  organisationId: ORG,
+  table: "workers",
+  column: "bank_account_enc",
+  rowId,
+});
+
+// ---------------------------------------------------------------------------
+// A stand-in for the member's Supabase client: every query resolves through `tables`.
+// ---------------------------------------------------------------------------
+
+type Filters = { eq: Record<string, unknown>; in: Record<string, unknown[]>; head: boolean };
+type TableFn = (f: Filters) => { data: unknown[]; error?: { code: string } | null };
+
+function stubClient(
+  tables: Record<string, TableFn>,
+  rpcs: Record<string, (args: Record<string, unknown>) => { data: unknown; error?: unknown }>,
+) {
+  const from = vi.fn((table: string) => {
+    const f: Filters = { eq: {}, in: {}, head: false };
+    let one = false;
+    let range: [number, number] | null = null;
+    const run = () => {
+      const fn = tables[table];
+      if (!fn) throw new Error(`unexpected table ${table}`);
+      const { data, error } = fn(f);
+      let rows = data;
+      if (range) rows = rows.slice(range[0], range[1] + 1);
+      if (f.head) return { data: null, count: rows.length, error: error ?? null };
+      return { data: one ? (rows[0] ?? null) : rows, error: error ?? null };
+    };
+    const builder: Record<string, unknown> = {
+      select: (_cols: string, opts?: { head?: boolean }) => {
+        if (opts?.head) f.head = true;
+        return builder;
+      },
+      eq: (c: string, v: unknown) => ((f.eq[c] = v), builder),
+      in: (c: string, v: unknown[]) => ((f.in[c] = v), builder),
+      is: (c: string, v: unknown) => ((f.eq[c] = v), builder),
+      lt: () => builder,
+      order: () => builder,
+      limit: () => builder,
+      range: (a: number, b: number) => ((range = [a, b]), builder),
+      maybeSingle: () => ((one = true), builder),
+      then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+        Promise.resolve().then(run).then(resolve, reject),
+    };
+    return builder;
+  });
+  const rpc = vi.fn(async (name: string, args: Record<string, unknown>) => {
+    const fn = rpcs[name];
+    if (!fn) throw new Error(`unexpected rpc ${name}`);
+    const out = fn(args);
+    return { data: out.data, error: out.error ?? null };
+  });
+  return { client: { from, rpc } as unknown as SupabaseClient<Database>, from, rpc };
+}
+
+function workerRow(n: number, over: Record<string, unknown> = {}) {
+  return {
+    id: W(n),
+    bank_account_enc: null as string | null,
+    bank_account_last4: null as string | null,
+    line_manager_worker_id: W(99),
+    line_manager_membership_id: null,
+    ...over,
+  };
+}
+
+function withAccount(n: number, digits: string, over: Record<string, unknown> = {}) {
+  return workerRow(n, {
+    bank_account_enc: encryptPiiForDb(digits, ctxFor(W(n))),
+    bank_account_last4: digits.slice(-4),
+    ...over,
+  });
+}
+
+const workersTable =
+  (rows: ReturnType<typeof workerRow>[]): TableFn =>
+  (f) => ({ data: rows.filter((r) => (f.in.id ?? []).includes(r.id)) });
+
+beforeEach(() => {
+  vi.stubEnv("PII_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+// ---------------------------------------------------------------------------
+
+describe("readAccountsForComparison", () => {
+  it("decrypts each number read under RLS, compares in memory and counts the gaps", async () => {
+    const rows = [
+      withAccount(1, "0123456789"),
+      withAccount(2, "0123 456 789"), // spaces don't hide a match
+      withAccount(3, "9999999999", { line_manager_worker_id: null }),
+      workerRow(4), // no bank details
+      // Ciphertext copied from worker 1's row: fails its integrity check here.
+      workerRow(5, {
+        bank_account_enc: encryptPiiForDb("0123456789", ctxFor(W(1))),
+        bank_account_last4: "6789",
+      }),
+    ];
+    const { client, from } = stubClient({ workers: workersTable(rows) }, {});
+    const out = await readAccountsForComparison(client, ORG, [1, 2, 3, 4, 5].map(W));
+    expect(from).toHaveBeenCalledWith("workers");
+    expect(out.compared).toBe(true);
+    expect(out.noBankDetails).toBe(1);
+    expect(out.unreadable).toBe(1);
+    expect(out.withoutLineManager).toBe(1);
+    expect(out.numbers.get(W(1))).toBe(out.numbers.get(W(2)));
+  });
+
+  it("skips the comparison when the key isn't configured, without failing", async () => {
+    const rows = [withAccount(1, "0123456789"), withAccount(2, "0123456789")];
+    vi.stubEnv("PII_ENCRYPTION_KEY", "");
+    const { client } = stubClient({ workers: workersTable(rows) }, {});
+    const out = await readAccountsForComparison(client, ORG, [W(1), W(2)]);
+    expect(out.compared).toBe(false);
+    expect(out.numbers.size).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The four loaders against one company
+// ---------------------------------------------------------------------------
+
+const PERIOD = { start: "2026-11-20", end: "2026-12-19", pay: "2026-12-25" };
+
+function runRow(id: string, over: Record<string, unknown> = {}) {
+  return {
+    id,
+    kind: "regular",
+    reverses_run_id: null,
+    status: "draft",
+    period_start: PERIOD.start,
+    period_end: PERIOD.end,
+    pay_date: PERIOD.pay,
+    rule_set_id: "rs-2",
+    itf_applies: false,
+    inputs_sha256: null,
+    needs_recalculation: false,
+    calculated_at: null,
+    calculated_by: null,
+    prepared_by: W(90),
+    submitted_at: null,
+    submitted_by: null,
+    approved_at: null,
+    approved_by: null,
+    released_at: null,
+    released_by: null,
+    created_at: "2026-12-01T09:00:00Z",
+    off_cycle_reason: null,
+    off_cycle_note: null,
+    discarded_at: null,
+    discarded_by: null,
+    discard_reason: null,
+    worker_count: 4,
+    gross_kobo: "40000000",
+    paye_kobo: "1000000",
+    pension_employee_kobo: "2000000",
+    pension_employer_kobo: "2500000",
+    nhf_kobo: "0",
+    other_deductions_kobo: "0",
+    net_kobo: "37000000",
+    nsitf_kobo: "400000",
+    itf_kobo: "0",
+    employer_cost_kobo: "42900000",
+    carried_forward_kobo: "0",
+    ...over,
+  };
+}
+
+const PREVIOUS = runRow(PREV, {
+  status: "released",
+  period_start: "2026-10-20",
+  period_end: "2026-11-19",
+  pay_date: "2026-11-25",
+  rule_set_id: "rs-1",
+  worker_count: 3,
+  gross_kobo: "30000000",
+  net_kobo: "28000000",
+});
+
+function rawRate(basic: string, over: Record<string, unknown> = {}) {
+  return {
+    id: crypto.randomUUID(),
+    pay_type: "monthly",
+    currency: "NGN",
+    basic_kobo: basic,
+    housing_kobo: "0",
+    transport_kobo: "0",
+    other_allowances_kobo: "0",
+    daily_rate_kobo: null,
+    hourly_rate_kobo: null,
+    effective_from: "2026-01-01",
+    effective_to: null,
+    ...over,
+  };
+}
+
+function rawWorker(n: number, over: Record<string, unknown> = {}) {
+  return {
+    worker_id: W(n),
+    employment_type: "permanent",
+    start_date: "2025-01-06",
+    end_date: null,
+    status: "active",
+    usual_work_days: null,
+    statutory: {
+      tax_state: "Lagos",
+      pfa_name: "A PFA",
+      nhf_opt_in: false,
+      annual_rent_declared_kobo: null,
+      has_tin: true,
+      has_rsa_pin: true,
+    },
+    pay_rates: [rawRate("8000000")],
+    shifts: [],
+    last_rostered: null,
+    lines: [
+      {
+        id: crypto.randomUUID(),
+        work_date: "2026-11-24",
+        worked_minutes: 480,
+        ot_minutes: 60,
+        has_shift: true,
+        project_id: null,
+      },
+    ],
+    arrears: [],
+    no_show_dates: [],
+    open_line_count: 0,
+    leave: [],
+    ...over,
+  };
+}
+
+function rawInputs(start: string, workers: unknown[]) {
+  const end = start === PERIOD.start ? PERIOD.end : "2026-11-19";
+  const pay = start === PERIOD.start ? PERIOD.pay : "2026-11-25";
+  return {
+    version: 1,
+    organisation: {
+      pay_cycle_start_day: 20,
+      pay_day: 25,
+      standard_shift_minutes: 480,
+      hourly_rate_divisor_days: 22,
+      work_days_per_week: 5,
+      default_work_days: [1, 2, 3, 4, 5],
+      shifts_enabled: true,
+    },
+    period: { start, end, pay_date: pay },
+    holidays: [],
+    workers,
+  };
+}
+
+/** Workers 1 to 4 paid this run; 1 and 2 share an account; 3 has no approved day. */
+function company() {
+  const thisRun = [
+    rawWorker(1, { open_line_count: 2 }),
+    rawWorker(2, { pay_rates: [rawRate("6000000")] }), // ₦60,000: below a ₦70,000 floor
+    rawWorker(3, { lines: [], start_date: "2026-11-25" }),
+    rawWorker(4, { statutory: { ...rawWorker(4).statutory, has_rsa_pin: false } }),
+  ];
+  const lastRun = [rawWorker(1), rawWorker(2), rawWorker(5)];
+  const workers = [
+    withAccount(1, "0123456789"),
+    withAccount(2, "0123456789"),
+    withAccount(3, "2222222222", { line_manager_worker_id: null }),
+    workerRow(4),
+  ];
+  const slips = (run: string) =>
+    (run === RUN ? [1, 2, 3, 4] : [1, 2, 5]).map((n) => ({
+      worker_id: W(n),
+      net_kobo: "9000000",
+    }));
+  const rules = {
+    "rs-1": { name: "NTA 2025 v1", rules: "v1", policy: "v1" },
+    "rs-2": { name: "NTA 2025 v2", rules: "v2", policy: "v2" },
+  } as const;
+  return stubClient(
+    {
+      organisations: () => ({ data: [{ timezone: "Africa/Lagos" }] }),
+      // listRuns reads every run; loadLastPostedRun filters by status with .in().
+      payroll_runs: (f) => (f.in.status ? { data: [PREVIOUS] } : { data: [runRow(RUN), PREVIOUS] }),
+      payslips: (f) => ({ data: slips(f.eq.run_id as string) }),
+      workers: workersTable(workers),
+      payroll_anomalies: (f) => {
+        if (f.eq.code === "first_pay") return { data: [{}] };
+        if (f.eq.code) return { data: [] };
+        return { data: f.eq.severity === "blocking" ? [{}] : [{}, {}, {}] };
+      },
+      payroll_adjustments: (f) => ({
+        data:
+          f.eq.run_id === RUN
+            ? [
+                { kind: "earning", worker_id: W(1) },
+                { kind: "deduction", worker_id: W(1) },
+              ]
+            : [],
+      }),
+      tax_rule_sets: (f) => {
+        if (f.eq.id) {
+          const r = rules[f.eq.id as keyof typeof rules];
+          return { data: [{ name: r.name, ...ruleJson(r.rules === "v2") }] };
+        }
+        return {
+          data: [
+            {
+              id: "rs-2",
+              name: "NTA 2025 v2",
+              effective_from: "2026-01-01",
+              effective_to: null,
+              ...ruleJson(true),
+              source_label: null,
+              reason: "Adviser answers",
+              adviser_confirmed_at: "2026-11-25T10:00:00Z",
+              adviser_note: null,
+              created_at: "2026-11-25T10:00:00Z",
+            },
+          ],
+        };
+      },
+    },
+    {
+      payroll_period: (args) =>
+        (args.p_date as string) >= PERIOD.start
+          ? { data: [{ period_start: PERIOD.start, period_end: PERIOD.end, pay_date: PERIOD.pay }] }
+          : {
+              data: [
+                { period_start: "2026-10-20", period_end: "2026-11-19", pay_date: "2026-11-25" },
+              ],
+            },
+      payroll_inputs: (args) =>
+        args.p_period_start === PERIOD.start
+          ? { data: rawInputs(PERIOD.start, thisRun) }
+          : { data: rawInputs("2026-10-20", lastRun) },
+      lira_run_sign_in_counts: (args) => {
+        expect(args).toEqual({ p_organisation_id: ORG, p_run_id: RUN });
+        return { data: { workers: 4, never_signed_in: 3 } };
+      },
+    },
+  );
+}
+
+/** The stored rule set jsonb, v1 or v2, from the engine's own serialisers. */
+function ruleJson(v2: boolean) {
+  const set = v2 ? NTA_2025_V2 : NTA_2025_V1;
+  return { rules: ruleSetRulesJson(set.rules), policy: ruleSetPolicyJson(set.policy) };
+}
+
+/** No uuid, no 10- or 11-digit number and no last-4 key in what the model would see. */
+function expectNothingPersonal(value: unknown) {
+  const json = JSON.stringify(cleanResult(value));
+  expect(json).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);
+  expect(json.replace(/,/g, "")).not.toMatch(/\d{10,}/);
+  expect(json).not.toMatch(/last4|account_?number|\[hidden\]/i);
+}
+
+describe("loadPayrollReadiness", () => {
+  it("counts the period's gaps from the inputs, the workers table and the run", async () => {
+    const { client } = company();
+    const r = await loadPayrollReadiness(client, ORG, "2026-12-01");
+    expect(r).toEqual({
+      periodStart: PERIOD.start,
+      periodEnd: PERIOD.end,
+      payDate: PERIOD.pay,
+      workers: 4,
+      timesheetDaysPending: 2,
+      workersMissingBankDetails: 1,
+      workersMissingPayRate: 0,
+      workersMissingRsaPin: 1,
+      workersMissingTin: 0,
+      workersWithoutLineManager: 1,
+      joiners: 1,
+      leavers: 0,
+      run: { status: "draft", needsRecalculation: false },
+      anomaliesOpen: { blocking: 1, warnings: 3 },
+    });
+    expectNothingPersonal(r);
+  });
+});
+
+describe("loadMinimumWageCheck", () => {
+  it("reads the floor from the rule set in force on the pay date and flags a missing note", async () => {
+    const { client } = company();
+    const r = await loadMinimumWageCheck(client, ORG, "2026-12-01");
+    expect(r.floorMonthlyKobo).toBe(7_000_000n);
+    expect(r.ruleSet).toEqual({
+      title: "NTA 2025 v2",
+      effectiveFrom: "2026-01-01",
+      adviserConfirmed: true,
+      sourceNote: null,
+      sourceNoteMissing: true,
+    });
+    expect(r).toMatchObject({ monthlyCompared: 4, monthlyBelowFloor: 1, noPayRate: 0 });
+    const cleaned = cleanResult(r) as { floorMonthly: string };
+    expect(cleaned.floorMonthly).toBe("₦70,000.00");
+    expectNothingPersonal(r);
+  });
+});
+
+describe("loadIntegrityChecks", () => {
+  it("gives counts only: zero days, a shared account, never signed in, no line manager", async () => {
+    const { client, rpc } = company();
+    const r = await loadIntegrityChecks(client, ORG);
+    expect(r).toMatchObject({
+      run: { periodStart: PERIOD.start, status: "draft" },
+      paidWorkers: 4,
+      paidWithZeroApprovedDays: 1,
+      sharedAccounts: { workers: 2, accounts: 1, noBankDetails: 1, unreadable: 0 },
+      neverSignedInToWorkerApp: 3,
+      workerAppUnused: false,
+      withoutLineManager: 1,
+    });
+    expect(r.framing).toMatch(/^Items to check, not findings/);
+    expect(rpc).toHaveBeenCalledWith("lira_run_sign_in_counts", {
+      p_organisation_id: ORG,
+      p_run_id: RUN,
+    });
+    expectNothingPersonal(r);
+  });
+
+  it("says nothing was compared when the key is missing, and no run means no counts", async () => {
+    vi.stubEnv("PII_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
+    const { client } = company();
+    vi.stubEnv("PII_ENCRYPTION_KEY", "");
+    const r = await loadIntegrityChecks(client, ORG);
+    expect(r.sharedAccounts).toBeNull();
+    expect(r.paidWorkers).toBe(4);
+
+    const empty = stubClient({ payroll_runs: () => ({ data: [] }) }, {});
+    const none = await loadIntegrityChecks(empty.client, ORG);
+    expect(none.run).toBeNull();
+    expect(none.paidWorkers).toBe(0);
+  });
+});
+
+describe("loadRunVariance", () => {
+  it("explains the run against the last posted one with the engine's figures", async () => {
+    const { client } = company();
+    const r = await loadRunVariance(client, ORG);
+    expect(r.previous).toMatchObject({ periodStart: "2026-10-20", status: "released" });
+    expect(r.headcount).toEqual({ before: 3, after: 4, joined: 2, left: 1, inBoth: 2 });
+    expect(r.totals?.gross).toEqual({
+      beforeKobo: 30_000_000n,
+      afterKobo: 40_000_000n,
+      percent: 33,
+    });
+    // The last run's workers' days fall outside its period here, so it counts none.
+    expect(r.inputs?.approvedDays).toEqual({ before: 0, after: 3 });
+    expect(r.inputs?.overtimeMinutes).toEqual({ before: 0, after: 180 });
+    expect(r.adjustments).toEqual({
+      earnings: { before: 0, after: 1 },
+      deductions: { before: 0, after: 1 },
+      workers: { before: 0, after: 1 },
+    });
+    expect(r.runWarnings).toEqual({ firstPay: 1, finalPay: 0, netChangedOver10Percent: 0 });
+    expect(r.ruleSet).toMatchObject({ before: "NTA 2025 v1", after: "NTA 2025 v2", changed: true });
+    expect(r.ruleSet?.figures.some((f) => f.label === "Minimum wage")).toBe(true);
+    const cleaned = cleanResult(r) as { totals: { gross: { before: string; after: string } } };
+    expect(cleaned.totals.gross).toEqual({
+      before: "₦300,000.00",
+      after: "₦400,000.00",
+      percent: 33,
+    });
+    expectNothingPersonal(r);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Registry, links, module filter and roles
+// ---------------------------------------------------------------------------
+
+describe("the four reads as Lira tools", () => {
+  it("are counts-only reads for owner, HR and finance, each with a screen", () => {
+    for (const name of READS) {
+      const cap = findCapability(name)!;
+      expect(cap, name).toBeDefined();
+      expect(cap.kind).toBe("read");
+      expect(cap.agent).toBe(true);
+      expect(cap.changes).toBe("none");
+      expect([...cap.roles].sort()).toEqual(["finance", "hr", "owner"]);
+      expect(LIRA_LINKS[name]?.href).toMatch(/^\/app\/(settings\/)?payroll$/);
+    }
+  });
+
+  it("are offered only when Payroll is on", () => {
+    const on = liraCapabilitiesFor({ modules: ALL_MODULES_ON, businessType: "workforce" });
+    const off = liraCapabilitiesFor({
+      modules: { ...ALL_MODULES_ON, payroll: false },
+      businessType: "workforce",
+    });
+    for (const name of READS) {
+      expect(on.map((c) => c.name)).toContain(name);
+      expect(off.map((c) => c.name)).not.toContain(name);
+    }
+  });
+
+  it("are refused for admin, ops manager and line manager without reading", async () => {
+    for (const name of READS) {
+      const read = vi.fn();
+      const cap = { ...findCapability(name)!, read };
+      for (const role of ["admin", "ops_manager", "line_manager"] as const) {
+        const out = await runLiraRead(
+          {
+            supabase: null as never,
+            userId: W(80),
+            organisationId: ORG,
+            role,
+            modules: ALL_MODULES_ON,
+            businessType: "workforce",
+          },
+          cap,
+          {},
+        );
+        expect(out.ok, `${name} ${role}`).toBe(false);
+      }
+      expect(read).not.toHaveBeenCalled();
+    }
+  });
+
+  it("never use the secret key", () => {
+    const src = readFileSync("src/server/payroll/checks.ts", "utf8");
+    expect(src).not.toMatch(/server\/supabase\/admin|createAdminSupabase|SUPABASE_SECRET_KEY/);
+  });
+});
+
+describe("fixtures (L2.4)", () => {
+  it("name each read in an answer row with a recorded replay", () => {
+    const cases = loadFixtureCases().filter((c) => c.file === "payroll-checks.md");
+    const recordings = loadRecordings();
+    for (const name of READS) {
+      const rows = cases.filter((c) => c.kind === "answer" && c.capability === name);
+      expect(rows.length, name).toBeGreaterThan(0);
+      for (const row of rows) expect(recordings.has(row.id), row.id).toBe(true);
+    }
+  });
+});

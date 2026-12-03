@@ -67,6 +67,11 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   and publish; invoice drafts; worker invites for guard/cleaner/supervisor only; payroll prepare and submit)
   and 7–11, 14–18, 20–23, 25, 27–29, 33–38, 40, 42, plus tool filtering by enabled modules. Details and the
   slice plan (L2.1–L2.9) are in `docs/LIRA.md`. Not approved now: 12, 13, 19, 24, 26, 30–32, 39, 41, 43–47.
+- L2.4 (payroll checks: readiness, minimum wage, integrity, variance) built 3 Dec 2026 on
+  `slice/lira-2-4-payroll`, PR open, waiting for the money and security reviews. Shared bank accounts are
+  compared by decrypting in `src/server/` from rows read under the member's own RLS (no secret key, no new
+  column). The minimum-wage check compares monthly workers' full monthly pay only (product reading 16 in
+  `docs/RULES_NIGERIA.md`, pending the employment lawyer); daily and hourly workers are not compared.
 
 ## Freelancer pack (services companies)
 

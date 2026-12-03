@@ -296,7 +296,7 @@ export async function loadIntegrityChecks(
       run: null,
       paidWorkers: 0,
       paidWithZeroApprovedDays: null,
-      sharedBankAccount: null,
+      sharedAccounts: null,
       neverSignedInToWorkerApp: null,
       workerAppUnused: null,
       withoutLineManager: 0,
@@ -315,7 +315,7 @@ export async function loadIntegrityChecks(
     }),
   ]);
 
-  let shared: IntegrityChecks["sharedBankAccount"] = null;
+  let shared: IntegrityChecks["sharedAccounts"] = null;
   if (accounts.compared) {
     shared = sharedAccountCounts(accounts.numbers, accounts.noBankDetails, accounts.unreadable);
   }
@@ -341,7 +341,7 @@ export async function loadIntegrityChecks(
         : inputs.organisation.shiftsEnabled && paid.length <= 2000
           ? zeroApprovedDays(paid, inputs.workers, inputs.period)
           : null,
-    sharedBankAccount: shared,
+    sharedAccounts: shared,
     neverSignedInToWorkerApp: never,
     workerAppUnused: never === null ? null : paid.length > 0 && never === paid.length,
     withoutLineManager: accounts.withoutLineManager,
