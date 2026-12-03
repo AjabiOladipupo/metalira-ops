@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { lagosToday } from "@/lib/dates";
 import { canReadPay, PEOPLE_IMPORTERS } from "@/lib/pay-access";
+import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
 import { MANAGER_ROLES } from "@/lib/roles";
 import { confirmLiraCardSchema } from "@/lib/lira";
 import { COMPANY_BANK_REQUESTERS, COMPANY_BANK_REVEALERS } from "@/lib/company-bank";
@@ -564,10 +565,7 @@ import {
 import { loadImportReview, previewApplyImportFix, previewCommitImport } from "./import-previews";
 import { previewSaveMapping } from "./mapping-previews";
 import { previewApproveClean, previewCorrection } from "./timesheet-previews";
-import {
-  reminderTextPreview,
-  reminderTextSpec,
-} from "@/server/business/collections/reminder-text";
+import { reminderTextPreview, reminderTextSpec } from "@/server/business/collections/reminder-text";
 import { nudgeNoShowPreview, nudgeNoShowSpec } from "@/server/workforce/no-show-nudge";
 import { fromSpec, type ActionRef, type Capability } from "./types";
 
@@ -4355,6 +4353,10 @@ export const CAPABILITIES: readonly Capability[] = [
     read: ({ supabase, organisationId, viewer }, input) =>
       loadIntegrityChecks(supabase, organisationId, periodInput.parse(input ?? {}).period, {
         seePay: viewer ? canReadPay(viewer.role) : false,
+        // Who never signed in: owner, HR and Finance only, from the session (security L2, #137).
+        readSignInNames: viewer
+          ? (SIGN_IN_NAME_READERS as readonly string[]).includes(viewer.role)
+          : false,
       }),
     agent: true,
   },

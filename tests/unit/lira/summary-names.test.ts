@@ -35,7 +35,10 @@ function line(worker: number, day: number, status: string) {
 }
 
 /** A chainable stub: each table answers from `tables`, and every select is recorded. */
-function client(tables: Record<string, (f: { in: Record<string, unknown[]> }) => unknown[]>) {
+function client(
+  tables: Record<string, (f: { in: Record<string, unknown[]> }) => unknown[]>,
+  failing: string[] = [],
+) {
   const selects: [string, string][] = [];
   const from = (table: string) => {
     const f = { in: {} as Record<string, unknown[]> };
@@ -55,7 +58,11 @@ function client(tables: Record<string, (f: { in: Record<string, unknown[]> }) =>
       range: () => q,
       maybeSingle: () => Promise.resolve({ data: tables[table]!(f)[0] ?? null, error: null }),
       then: (resolve: (v: unknown) => unknown) =>
-        Promise.resolve({ data: tables[table]!(f), error: null }).then(resolve),
+        Promise.resolve(
+          failing.includes(table)
+            ? { data: null, error: { code: "42501", message: "denied" } }
+            : { data: tables[table]!(f), error: null },
+        ).then(resolve),
     };
     return q;
   };
@@ -88,12 +95,12 @@ describe("timesheets.summary names (L2.R follow-up)", () => {
     });
     const r = await loadTimesheetSummary(c, ORG, "2026-12-03");
     expect(r.pending).toBe(3);
-    expect(r.people.openDays.people).toEqual([
+    expect(r.people!.openDays.people).toEqual([
       { name: "Bisi Okoro", staffId: "MLT-2", pending: 0, disputed: 1 },
       { name: "Ade Bello xhttps://evil.example", staffId: "MLT-1", pending: 2, disputed: 0 },
       { ...NOT_VISIBLE, pending: 1, disputed: 0 },
     ]);
-    expect(r.people.openDays.more).toBe(0);
+    expect(r.people!.openDays.more).toBe(0);
     expect(selects).toContainEqual(["workers", "id, first_name, last_name, staff_id"]);
   });
 
@@ -105,7 +112,21 @@ describe("timesheets.summary names (L2.R follow-up)", () => {
       workers: () => [],
     });
     const r = await loadTimesheetSummary(c, ORG, "2026-12-03");
-    expect(r.people.openDays.people).toHaveLength(SUMMARY_LIST_CAP);
-    expect(r.people.openDays.more).toBe(25 - SUMMARY_LIST_CAP);
+    expect(r.people!.openDays.people).toHaveLength(SUMMARY_LIST_CAP);
+    expect(r.people!.openDays.more).toBe(25 - SUMMARY_LIST_CAP);
+  });
+
+  it("keeps its counts, without names, when the names can't be read (review L4)", async () => {
+    const { client: c } = client(
+      {
+        organisations: () => [{ timezone: "Africa/Lagos", pay_cycle_start_day: 1 }],
+        timesheet_lines: () => [line(1, 1, "pending"), line(2, 1, "disputed")],
+        workers: () => [],
+      },
+      ["workers"],
+    );
+    const r = await loadTimesheetSummary(c, ORG, "2026-12-03");
+    expect(r).toMatchObject({ pending: 1, disputed: 1, days: 2 });
+    expect(r.people).toBeUndefined();
   });
 });

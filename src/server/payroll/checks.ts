@@ -7,6 +7,7 @@ import { toKobo, type Kobo } from "@/lib/money";
 import {
   belowFloorList,
   countChange,
+  capIntegrityPeople,
   liraPerson,
   headcountChange,
   INTEGRITY_FRAMING,
@@ -70,6 +71,11 @@ const CHUNK = 200;
 /** Whether the reader may see pay figures next to names (`canReadPay`). Fails closed. */
 export interface CheckOptions {
   seePay?: boolean;
+  /**
+   * The reader may read who never signed in (`SIGN_IN_NAME_READERS`, from the session's role;
+   * security review L2 on #137). Off by default: no call, no names.
+   */
+  readSignInNames?: boolean;
 }
 
 /** Name and staff ID per worker, read under the member's own RLS. Never another column. */
@@ -434,7 +440,10 @@ const neverSignedInNames = z.object({
  * Who never signed in, cleaned like every other name (owner, 3 Dec 2026). Null when the database
  * refused the read or gave something unexpected: the count still shows.
  */
-function neverSignedInList(result: { data: unknown; error: unknown }): NamedList | null {
+function neverSignedInList(result: {
+  data: unknown;
+  error: unknown;
+}): { count: number; list: NamedList } | null {
   if (result.error) return null;
   const parsed = neverSignedInNames.safeParse(result.data);
   if (!parsed.success) return null;
@@ -445,14 +454,15 @@ function neverSignedInList(result: { data: unknown; error: unknown }): NamedList
       staffId: p.staff_id ?? "",
     }),
   );
-  return { people, more: Math.max(0, parsed.data.never_signed_in - people.length) };
+  const count = parsed.data.never_signed_in;
+  return { count, list: { people, more: Math.max(0, count - people.length) } };
 }
 
 export async function loadIntegrityChecks(
   supabase: Client,
   organisationId: string,
   date?: string,
-  { seePay = false }: CheckOptions = {},
+  { seePay = false, readSignInNames = false }: CheckOptions = {},
 ): Promise<IntegrityChecks> {
   const run = await regularRunFor(supabase, organisationId, date);
   if (!run) {
@@ -470,7 +480,7 @@ export async function loadIntegrityChecks(
   const paidNet = await paidWorkers(supabase, organisationId, run.id);
   const paid = [...paidNet.keys()];
 
-  const [inputs, accounts, signIns, unsignedNames] = await Promise.all([
+  const [inputs, accounts, signIns] = await Promise.all([
     paid.length > 0
       ? loadPayInputs(supabase, organisationId, run.periodStart, paid.slice(0, 2000))
       : null,
@@ -479,15 +489,25 @@ export async function loadIntegrityChecks(
       p_organisation_id: organisationId,
       p_run_id: run.id,
     }),
-    supabase.rpc("lira_run_never_signed_in", {
-      p_organisation_id: organisationId,
-      p_run_id: run.id,
-      p_limit: INTEGRITY_LIST_CAP,
-    }),
   ]);
 
   const parsedSignIns = signIns.error ? null : signInCounts.safeParse(signIns.data);
-  const never = parsedSignIns?.success ? parsedSignIns.data.never_signed_in : null;
+  const counted = parsedSignIns?.success ? parsedSignIns.data.never_signed_in : null;
+  const unusedByCount = counted !== null && paid.length > 0 && counted === paid.length;
+  // Names only for roles that read sign-ins, and only when some paid worker did sign in: when
+  // nobody did, the count says it all (money review L3 on #137).
+  const named =
+    readSignInNames && counted !== null && counted > 0 && !unusedByCount
+      ? neverSignedInList(
+          await supabase.rpc("lira_run_never_signed_in", {
+            p_organisation_id: organisationId,
+            p_run_id: run.id,
+            p_limit: INTEGRITY_LIST_CAP,
+          }),
+        )
+      : null;
+  // The names read's own count when it worked, so the headline and `more` agree (review L1).
+  const never = named ? named.count : counted;
 
   // A company that records no timesheet days (Shifts off) pays from usual days: no check.
   const zeroIds =
@@ -512,7 +532,7 @@ export async function loadIntegrityChecks(
     neverSignedInToWorkerApp: never,
     workerAppUnused: never === null ? null : paid.length > 0 && never === paid.length,
     withoutLineManager: accounts.withoutLineManager,
-    people: {
+    people: capIntegrityPeople({
       paidWithZeroApprovedDays: namedList<PersonRef & { netPayKobo?: Kobo }>(
         zeroIds ?? [],
         names,
@@ -524,8 +544,8 @@ export async function loadIntegrityChecks(
       ),
       sharedAccountGroups: sharedAccountGroups(accounts.sharedIds, names),
       withoutLineManager: namedList(accounts.withoutLineManagerIds, names, INTEGRITY_LIST_CAP),
-      neverSignedIn: never === null ? null : neverSignedInList(unsignedNames),
-    },
+      neverSignedIn: named ? named.list : null,
+    }),
     payShown: seePay,
   };
 }

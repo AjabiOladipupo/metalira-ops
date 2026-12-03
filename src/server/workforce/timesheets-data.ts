@@ -234,7 +234,7 @@ export async function loadTimesheetSummary(
   supabase: Client,
   organisationId: string,
   date?: string,
-): Promise<TimesheetSummary & { people: { openDays: NamedList<OpenDaysPerson> } }> {
+): Promise<TimesheetSummary & { people?: { openDays: NamedList<OpenDaysPerson> } }> {
   const settings = await loadTimesheetSettings(supabase, organisationId);
   const period = periodFor(date ?? todayIn(settings.timeZone), settings.payCycleStartDay);
   const lines = await loadTimesheetLines(supabase, organisationId, period.start, period.end);
@@ -258,8 +258,11 @@ export async function loadTimesheetSummary(
     organisationId,
     top.map(([id]) => id),
   );
+  const summary = summariseLines(lines, period);
+  // The counts stand on their own: when the names can't be read, they come without names.
+  if (names === null) return summary;
   return {
-    ...summariseLines(lines, period),
+    ...summary,
     people: {
       openDays: {
         people: top.map(([id, days]) => ({ ...(names.get(id) ?? NOT_VISIBLE), ...days })),
@@ -269,12 +272,12 @@ export async function loadTimesheetSummary(
   };
 }
 
-/** Names and staff IDs for `ids`, as the caller's RLS returns them. */
+/** Names and staff IDs for `ids`, as the caller's RLS returns them; null when the read fails. */
 async function workerNames(
   supabase: Client,
   organisationId: string,
   ids: readonly string[],
-): Promise<Map<string, PersonRef>> {
+): Promise<Map<string, PersonRef> | null> {
   const out = new Map<string, PersonRef>();
   if (ids.length === 0) return out;
   const { data, error } = await supabase
@@ -282,7 +285,7 @@ async function workerNames(
     .select("id, first_name, last_name, staff_id")
     .eq("organisation_id", organisationId)
     .in("id", [...ids]);
-  if (error) throw new Error(`Could not read the workers (${error.code})`);
+  if (error) return null;
   for (const w of data ?? []) {
     out.set(
       w.id,

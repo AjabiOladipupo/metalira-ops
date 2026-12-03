@@ -4,8 +4,8 @@
 -- public.lira_run_never_signed_in(p_organisation_id, p_run_id, p_limit) returns, for one regular
 -- run of the company, the exact count of workers it pays more than 0 (reversal rows aside) with
 -- no worker-app sign-in on record (no login, or a login never used), and the first `p_limit` of
--- them (1 to 50, default 15) by last name, first name and staff ID: first name, last name and
--- staff ID only. No worker id, date, contact or personal number.
+-- them (1 to 50, default 15) by first name, last name and staff ID (the order Lira lists names
+-- in): first name, last name and staff ID only. No worker id, date, contact or personal number.
 --
 -- Same rules as public.lira_run_sign_in_counts (20261204110000): worker sign-ins
 -- (public.worker_credentials) are readable by owner, admin and hr only, so the body is a definer
@@ -68,11 +68,11 @@ begin
                   'last_name', n.last_name,
                   'staff_id', n.staff_id
                 )
-                order by n.last_name, n.first_name, n.staff_id
+                order by n.first_name, n.last_name, n.staff_id
               )
        from (
          select * from unsigned
-         order by last_name, first_name, staff_id
+         order by first_name, last_name, staff_id
          limit v_limit
        ) n),
       '[]'::jsonb
