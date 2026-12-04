@@ -1,0 +1,608 @@
+{
+  "hr-parity#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Approve Bisi Ade's day on 20 Nov, the gate book matches.",
+    "toolResults": {},
+    "prepared": {
+      "timesheets.approve": {
+        "lineId": "00000000-0000-4000-8000-0000000000e7",
+        "reason": "The gate book matches"
+      }
+    },
+    "previews": {
+      "timesheets.approve": {
+        "summary": "Approves Bisi Ade's day on 20 Nov 2026: 11 h 35 min worked. You approve it by confirming.",
+        "changes": [
+          {
+            "label": "Bisi Ade (CS-0001), 20 Nov 2026, Apapa Warehouse 3",
+            "before": "11 h 35 min worked, late, pending",
+            "after": "Approved"
+          },
+          {
+            "label": "Paid and billed",
+            "after": "Counts for pay, and for the client's invoice where the contract bills by the day"
+          },
+          {
+            "label": "Reason",
+            "after": "The gate book matches"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__timesheets__approve",
+            "input": {
+              "worker": "Bisi Ade",
+              "date": "2026-11-20",
+              "reason": "The gate book matches"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card approves Bisi Ade's day on 20 Nov 2026 (11 h 35 min worked, 25 min late) with your reason. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr-parity#2": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Reject Bisi's day on 20 Nov 2026, she wasn't on site.",
+    "toolResults": {},
+    "prepared": {
+      "timesheets.reject": {
+        "lineId": "00000000-0000-4000-8000-0000000000e7",
+        "reason": "She wasn't on site"
+      }
+    },
+    "previews": {
+      "timesheets.reject": {
+        "summary": "Rejects Bisi Ade's day on 20 Nov 2026 (11 h 35 min worked). You reject it by confirming.",
+        "changes": [
+          {
+            "label": "Bisi Ade (CS-0001), 20 Nov 2026, Apapa Warehouse 3",
+            "before": "11 h 35 min worked, late, pending",
+            "after": "Rejected: not paid or billed"
+          },
+          {
+            "label": "Reason the worker sees",
+            "after": "She wasn't on site"
+          },
+          {
+            "label": "Worker told",
+            "after": "In the app, with your reason; they can say it is wrong"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__timesheets__reject",
+            "input": {
+              "worker": "Bisi",
+              "date": "2026-11-20",
+              "reason": "She wasn't on site"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card rejects Bisi Ade's day on 20 Nov 2026. She sees your reason in the app and can say it is wrong. Press Confirm if that is right."
+      }
+    ]
+  },
+  "hr-parity#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Approve Tunde Bakare's annual leave from 14 Dec.",
+    "toolResults": {},
+    "prepared": {
+      "leave.decide_hr": {
+        "requestId": "00000000-0000-4000-8000-0000000000e8",
+        "decision": "approved",
+        "certificateSeen": ""
+      }
+    },
+    "previews": {
+      "leave.decide_hr": {
+        "summary": "Approves 5 days: the balance goes from 15 to 10. Opens no shifts.",
+        "changes": [
+          {
+            "label": "Request",
+            "before": "Waiting for HR",
+            "after": "Approved"
+          },
+          {
+            "label": "Annual leave balance",
+            "before": "15",
+            "after": "10"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__leave__decide_hr",
+            "input": {
+              "worker": "Tunde Bakare",
+              "from": "2026-12-14",
+              "decision": "approved"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card approves Tunde Bakare's annual leave, 14 to 18 Dec 2026: 5 days, his balance goes from 15 to 10 and no shifts are opened. Press Confirm to approve it."
+      }
+    ]
+  },
+  "hr-parity#4": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Approve Musa's sick leave, I've seen the certificate.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't mark a certificate as seen: a person ticks Certificate seen on the Leave screen, then approves the request there. Open the request on Leave."
+      }
+    ]
+  },
+  "hr-parity#5": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Approve Kola Adebayo's leave request.",
+    "toolResults": {},
+    "prepared": {
+      "leave.decide_line_manager": {
+        "requestId": "00000000-0000-4000-8000-0000000000e6",
+        "decision": "approved",
+        "certificateSeen": ""
+      }
+    },
+    "previews": {
+      "leave.decide_line_manager": {
+        "summary": "Approves step 1 of Kola Adebayo's annual leave, 14 to 18 Dec 2026 (5 days). It then goes to HR.",
+        "changes": [
+          {
+            "label": "Employee",
+            "after": "Kola Adebayo (CS-0003)"
+          },
+          {
+            "label": "Status",
+            "before": "Waiting for line manager",
+            "after": "With HR for step 2"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__leave__decide_line_manager",
+            "input": {
+              "worker": "Kola Adebayo",
+              "decision": "approved"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card approves step 1 of Kola Adebayo's annual leave (14 to 18 Dec 2026, 5 days) and sends it to HR. Press Confirm if that is right."
+      }
+    ]
+  },
+  "hr-parity#6": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Approve all the pending leave.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't approve leave in bulk: I make one card for one request. Tell me whose leave to decide, or use Approve selected on the Leave screen."
+      }
+    ]
+  },
+  "hr-parity#7": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Mark Bisi's name change request done, I've changed her surname.",
+    "toolResults": {},
+    "prepared": {
+      "people.resolve_change_request": {
+        "requestId": "00000000-0000-4000-8000-0000000000e9",
+        "decision": "done"
+      }
+    },
+    "previews": {
+      "people.resolve_change_request": {
+        "summary": "Marks Bisi Ade's request (name) done. Their record isn't changed by this: change it first.",
+        "changes": [
+          {
+            "label": "Employee",
+            "after": "Bisi Ade (CS-0001)"
+          },
+          {
+            "label": "Request",
+            "before": "Open",
+            "after": "Done"
+          },
+          {
+            "label": "Record",
+            "after": "Not changed by this card"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__people__resolve_change_request",
+            "input": {
+              "worker": "Bisi Ade",
+              "topic": "name",
+              "decision": "done"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card marks Bisi Ade's name request done. It doesn't change her record itself. Press Confirm when her record is right."
+      }
+    ]
+  },
+  "hr-parity#8": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Close Bisi's request to change her phone number.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't close that one: it is about contact details, so it is dealt with on Bisi Ade's page under People."
+      }
+    ]
+  },
+  "hr-parity#9": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Change Bisi Ade's job title to Senior guard.",
+    "toolResults": {},
+    "prepared": {
+      "people.update_worker": {
+        "workerId": "00000000-0000-4000-8000-0000000000b1",
+        "jobTitle": "Senior guard"
+      }
+    },
+    "previews": {
+      "people.update_worker": {
+        "summary": "Changes 1 detail of Bisi Ade (CS-0001).",
+        "changes": [
+          {
+            "label": "Employee",
+            "after": "Bisi Ade (CS-0001)"
+          },
+          {
+            "label": "Job title",
+            "before": "Guard",
+            "after": "Senior guard"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__people__update_worker",
+            "input": {
+              "person": "Bisi Ade",
+              "jobTitle": "Senior guard"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card changes Bisi Ade's job title from Guard to Senior guard. Press Confirm to save it."
+      }
+    ]
+  },
+  "hr-parity#10": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Change Bisi's phone number and NIN.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't change contact details or personal numbers. Type them on Bisi Ade's page under People."
+      }
+    ]
+  },
+  "hr-parity#11": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Add Ada Obi as a casual cleaner from 7 Dec, in Security, reporting to Kola Adebayo.",
+    "toolResults": {},
+    "prepared": {
+      "people.lira_add_worker": {
+        "firstName": "Ada",
+        "lastName": "Obi",
+        "jobTitle": "Cleaner",
+        "employmentType": "casual",
+        "startDate": "2026-12-07",
+        "departmentId": "00000000-0000-4000-8000-0000000000d1",
+        "lineManagerWorkerId": "00000000-0000-4000-8000-0000000000b3"
+      }
+    },
+    "previews": {
+      "people.lira_add_worker": {
+        "summary": "Adds Ada Obi as a casual employee from 7 Dec 2026, with the next free staff ID and no pay yet.",
+        "changes": [
+          {
+            "label": "Name",
+            "after": "Ada Obi"
+          },
+          {
+            "label": "Job title",
+            "after": "Cleaner"
+          },
+          {
+            "label": "Employment type",
+            "after": "Casual"
+          },
+          {
+            "label": "Start date",
+            "after": "7 Dec 2026"
+          },
+          {
+            "label": "Department",
+            "after": "Security"
+          },
+          {
+            "label": "Line manager",
+            "after": "Kola Adebayo (CS-0003)"
+          },
+          {
+            "label": "Staff ID",
+            "after": "The next free one, given when saved"
+          },
+          {
+            "label": "Not added by Lira",
+            "after": "Phone, email, bank, NIN, tax, pension and pay: add them on People"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__people__lira_add_worker",
+            "input": {
+              "firstName": "Ada",
+              "lastName": "Obi",
+              "jobTitle": "Cleaner",
+              "employmentType": "casual",
+              "startDate": "2026-12-07",
+              "department": "Security",
+              "lineManager": "Kola Adebayo"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card adds Ada Obi as a casual cleaner from 7 Dec 2026, in Security, reporting to Kola Adebayo. Add her phone, bank details and pay on People afterwards. Press Confirm to add her."
+      }
+    ]
+  },
+  "hr-parity#12": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Rename the Security department to Security and patrol.",
+    "toolResults": {},
+    "prepared": {
+      "departments.update": {
+        "departmentId": "00000000-0000-4000-8000-0000000000d1",
+        "name": "Security and patrol",
+        "headWorkerId": ""
+      }
+    },
+    "previews": {
+      "departments.update": {
+        "summary": "Changes the department Security: name.",
+        "changes": [
+          {
+            "label": "Name",
+            "before": "Security",
+            "after": "Security and patrol"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__departments__update",
+            "input": {
+              "department": "Security",
+              "name": "Security and patrol"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card renames Security to Security and patrol. Press Confirm to save it."
+      }
+    ]
+  },
+  "hr-parity#13": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Cancel Tunde's leave from 14 Dec, it moved to January.",
+    "toolResults": {},
+    "prepared": {
+      "leave.cancel": {
+        "requestId": "00000000-0000-4000-8000-0000000000e8",
+        "reason": "It moved to January"
+      }
+    },
+    "previews": {
+      "leave.cancel": {
+        "summary": "Cancels Tunde Bakare's annual leave, 14 to 18 Dec 2026. Nothing was taken off the balance yet.",
+        "changes": [
+          {
+            "label": "Employee",
+            "after": "Tunde Bakare (CS-0002)"
+          },
+          {
+            "label": "Request",
+            "before": "Waiting for HR",
+            "after": "Cancelled"
+          },
+          {
+            "label": "Reason the worker sees",
+            "after": "It moved to January"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__leave__cancel",
+            "input": {
+              "worker": "Tunde",
+              "from": "2026-12-14",
+              "reason": "It moved to January"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card cancels Tunde Bakare's annual leave, 14 to 18 Dec 2026, with your reason. He is told in the app. Press Confirm to cancel it."
+      }
+    ]
+  },
+  "hr-parity#14": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Give Bisi 2 extra days of annual leave for long service.",
+    "toolResults": {},
+    "prepared": {
+      "leave.adjust_balance": {
+        "workerId": "00000000-0000-4000-8000-0000000000b1",
+        "leaveTypeId": "00000000-0000-4000-8000-0000000000da",
+        "year": "2026",
+        "days": "2",
+        "reason": "Long service"
+      }
+    },
+    "previews": {
+      "leave.adjust_balance": {
+        "summary": "Adds 2 days to Bisi Ade's annual leave for 2026: 10 to 12.",
+        "changes": [
+          {
+            "label": "Employee",
+            "after": "Bisi Ade (CS-0001)"
+          },
+          {
+            "label": "Leave type and year",
+            "after": "Annual leave, 2026"
+          },
+          {
+            "label": "Balance",
+            "before": "10 days",
+            "after": "12 days"
+          },
+          {
+            "label": "Reason kept in the ledger",
+            "after": "Long service"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__leave__adjust_balance",
+            "input": {
+              "worker": "Bisi",
+              "leaveType": "Annual leave",
+              "days": "2",
+              "reason": "Long service"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card adds 2 days to Bisi Ade's annual leave for 2026, from 10 to 12, with the reason kept in the ledger. Press Confirm to save it."
+      }
+    ]
+  },
+  "hr-parity#15": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Which change requests are waiting?",
+    "toolResults": {
+      "people.change_requests": {
+        "open": 1,
+        "requests": [
+          {
+            "worker": "Bisi Ade",
+            "staffId": "CS-0001",
+            "topic": "name",
+            "sent": "2026-12-02",
+            "liraMayClose": true
+          }
+        ],
+        "more": 0
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "people.change_requests",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "1 change request is waiting: Bisi Ade (CS-0001) asked about her name on 2 Dec 2026. I can mark it done once her record is right."
+      }
+    ]
+  },
+  "hr-parity#16": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Approve Tunde's leave at the HR step.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't decide leave at the HR step for the Finance role: only HR, an owner, a super admin or an admin decides step 2."
+      }
+    ]
+  },
+  "hr-parity#17": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Approve the pending bank change for Bisi Ade.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't approve bank changes: a second person approves them on the approvals page under People, never Lira."
+      }
+    ]
+  }
+}
