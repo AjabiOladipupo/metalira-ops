@@ -601,9 +601,10 @@ describe("a deducted day is paid once (review H1)", () => {
       p_reason: "Wrong cycle",
     });
     expect(reversed.error).toBeNull();
+    // The second person approves the reversal run itself (its id comes back from the request).
     const approved = await finance2.client.rpc("approve_payroll_reversal", {
       p_organisation_id: owner.orgId,
-      p_run_id: octRun,
+      p_run_id: reversed.data!,
     });
     expect(approved.error).toBeNull();
     const { data: sources } = await admin
