@@ -241,7 +241,12 @@ Status: PR open, waiting for the security and money reviews. No migration: every
 8. **Nothing is published and nobody is told** by this card, as with the screen's assign; people see their new shifts when the week is published (`roster.publish` card or screen).
 9. **The model gets counts only** (people assigned, places left open), though names are allowed since L2.R: the names, shifts and reasons are on the card the person reads.
 
-**Tests.** `tests/unit/lira/fill-gaps.test.ts` (selection, the person asking, leave and leavers, offices, started and unfillable places, pins and each changed reason, Confirm with unticked, changed, refused and failed rows, the pick card's propose and Confirm checks), `tests/unit/lira/cards.test.ts` (the card list and the field-on-card sample), recorded replays `fixtures/lira/fill-gaps.md` with `fixtures/lira/recordings/fill-gaps.json` (ops manager, HR at an office, a line manager, a month refused), and `tests/e2e/lira-fill-gaps.spec.ts` (390 px and 1440 px: untick one row, Confirm assigns only the other, audited `lira`).
+**Tests.** `tests/unit/lira/fill-gaps.test.ts` (selection, the person asking, leave and leavers, offices, started and unfillable places, pins and each changed reason, Confirm with unticked, changed, refused and failed rows, the pick card's propose and Confirm checks), `tests/unit/lira/cards.test.ts` (the card list and the field-on-card sample), recorded replays `fixtures/lira/fill-gaps.md` with `fixtures/lira/recordings/fill-gaps.json` (ops manager, HR at an office, a line manager, a month refused), and `tests/e2e/lira-fill-gaps.spec.ts` (390 px and 1440 px: untick one row, Confirm assigns only the other, audited `lira`; two cards open, unticking a row on one leaves the other unchanged).
+
+**Security review fixes (4 Dec 2026).**
+- M1: each pick card prefixes its checkbox ids with React's `useId`. Two cards open in the panel no longer share an id, so a row's label can't toggle the other card. This is tested in `tests/unit/lira/card-pick.test.tsx` and the e2e test.
+- L1: `checkCardConfigs` refuses a card table in which a pick card also has a `pin` or a `plan`. It runs whenever the manager or supervisor table is built.
+- L3: each confirmed card writes one app event, `roster.fill_gaps_run`, holding counts only: ticked, assigned, unticked, changed, refused and not tried. It never holds names, places, reasons or ids. Each assignment's own row change is audited by the database as before.
 
 ### What L2.5 built
 Status: merged (PR #126).

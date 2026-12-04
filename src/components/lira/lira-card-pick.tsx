@@ -1,12 +1,15 @@
 "use client";
 
+import { useId } from "react";
+
 import type { LiraPick } from "@/lib/lira";
 
 /**
  * The rows of a Lira pick card (decision 28, "Fill tomorrow's gaps"; reusable by later cards):
  * every row starts ticked, and the person unticks any they don't want before Confirm. Only the
  * keys still ticked go back to the server, which changes those rows only and checks each again.
- * Values are plain text. Each row is a 44 px tap target, so it works at 390 px.
+ * Values are plain text. Each row is a 44 px tap target, so it works at 390 px. Ids are unique
+ * per card (`useId`), so two pick cards open in the panel never toggle each other's rows.
  */
 export function LiraCardPick({
   pick,
@@ -19,6 +22,7 @@ export function LiraCardPick({
   onToggle: (key: string) => void;
   disabled: boolean;
 }) {
+  const base = useId();
   const count = pick.rows.filter((r) => ticked.has(r.key)).length;
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0" data-testid="lira-card-pick">
@@ -30,7 +34,7 @@ export function LiraCardPick({
       </legend>
       <ul className="m-0 flex list-none flex-col gap-1 p-0">
         {pick.rows.map((row) => {
-          const id = `lira-pick-${row.key}`;
+          const id = `${base}-pick-${row.key}`;
           return (
             <li key={row.key}>
               <label

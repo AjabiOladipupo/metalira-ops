@@ -29,9 +29,11 @@ import { findCapability } from "@/server/capabilities/registry";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
 import {
   canonicalJson,
+  checkCardConfigs,
   confirmCard,
   isCardCapability,
   LIRA_CARDS,
+  managerCardTable,
   proposeCard,
   sha256Hex,
 } from "@/server/lira/cards";
@@ -361,6 +363,44 @@ describe("Confirm assigns the ticked, unchanged rows only", () => {
     expect(out.rows.map((r) => r.outcome)).toEqual(["assigned", "not_tried", "not_tried"]);
   });
 
+  it("writes one app event with counts only: no names, places, reasons or ids", async () => {
+    const assign = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new MutationError("invalid", "This employee is already on an overlapping shift."),
+      )
+      .mockResolvedValue({});
+    const moved = gapState({
+      slots: [DAY_SLOT, { ...NIGHT_SLOT, endsAt: lagos("2026-12-08", "07:00") }],
+    });
+    const out = await runFillGaps(ctx(data(["r1", "r3"])), load(moved), assign);
+    const event = fillGapsSpec.event!({ result: out, data: data(["r1", "r3"]) })!;
+    expect(event).toEqual({
+      action: "roster.fill_gaps_run",
+      entity: "shift_assignments",
+      after: {
+        date: GAP_DATE,
+        ticked: 2,
+        assigned: 0,
+        unticked: 1,
+        changed: 1,
+        refused: 1,
+        not_tried: 0,
+      },
+    });
+    const text = JSON.stringify(event);
+    for (const name of [
+      "Musa",
+      "Yusuf",
+      "Gate A",
+      "Apapa",
+      "overlapping",
+      ...Object.values(GAP_WORKERS),
+    ]) {
+      expect(text).not.toContain(name);
+    }
+  });
+
   it("an unexpected failure before anything is saved fails the card", async () => {
     const assign = vi.fn().mockRejectedValue(new Error("boom"));
     await expect(runFillGaps(ctx(data(["r1"])), load(), assign)).rejects.toThrow("boom");
@@ -666,5 +706,22 @@ describe("the card", () => {
     expect(config.pick).toBeDefined();
     expect(config.pin).toBeUndefined();
     expect(config.plan).toBeUndefined();
+  });
+
+  it("a card table with a pick card that also has a pin or a plan is refused when built", () => {
+    const config = LIRA_CARDS["roster.fill_gaps"]!;
+    expect(() => checkCardConfigs(LIRA_CARDS)).not.toThrow();
+    expect(() => managerCardTable(fakeStore().store)).not.toThrow();
+    expect(() =>
+      checkCardConfigs({ "roster.fill_gaps": { ...config, pin: async () => "x" } }),
+    ).toThrow(/pick card can't also have a pin or a plan/);
+    expect(() =>
+      checkCardConfigs({
+        "roster.fill_gaps": {
+          ...config,
+          plan: { make: async () => ({}), pin: () => "x", preview: () => ({}) } as never,
+        },
+      }),
+    ).toThrow(/pick card can't also have a pin or a plan/);
   });
 });

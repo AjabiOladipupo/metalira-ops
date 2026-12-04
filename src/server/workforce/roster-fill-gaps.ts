@@ -441,6 +441,28 @@ export const fillGapsSpec: MutationSpec<typeof fillGapsSchema, FillGapsResult> =
   schema: fillGapsSchema,
   roles: ROSTER_SITE_ROLES,
   run: (ctx) => runFillGaps(ctx),
+  event: ({ result }) => fillGapsEvent(result),
 };
+
+/**
+ * The app event for one confirmed card (security review of decision 28, L3): counts only, never
+ * names, places or reasons. Each assignment's own row change is audited by the database.
+ */
+export function fillGapsEvent(result: FillGapsResult) {
+  const count = (outcome: GapOutcome) => result.rows.filter((r) => r.outcome === outcome).length;
+  return {
+    action: "roster.fill_gaps_run",
+    entity: "shift_assignments",
+    after: {
+      date: result.date,
+      ticked: result.rows.length,
+      assigned: result.assigned,
+      unticked: result.unticked,
+      changed: count("changed"),
+      refused: count("refused"),
+      not_tried: count("not_tried"),
+    },
+  };
+}
 
 export { ONLY_THE_CARD as FILL_GAPS_ONLY_THE_CARD };

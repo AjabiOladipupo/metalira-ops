@@ -238,3 +238,35 @@ test("fill tomorrow's gaps: untick a row, Confirm assigns only the ticked one, a
     expect(row.actor_id).toBe(owner.userId);
   }
 });
+
+test("two fill-gaps cards open: unticking a row on one leaves the other unchanged", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { owner } = await seed();
+  await page.context().addCookies([{ name: "metalira-lira-test-model", value: "1", url: BASE }]);
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
+
+  const panel = await ask(page, "propose roster.fill_gaps {}");
+  await expect(panel.getByTestId("lira-card")).toHaveCount(1, { timeout: 30_000 });
+  await panel.getByRole("textbox", { name: "Your question" }).fill("propose roster.fill_gaps {}");
+  await panel.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(panel.getByTestId("lira-card")).toHaveCount(2, { timeout: 30_000 });
+
+  const first = panel.getByTestId("lira-card").first().getByTestId("lira-card-pick");
+  const second = panel.getByTestId("lira-card").last().getByTestId("lira-card-pick");
+  await expect(first.getByTestId("lira-card-pick-count")).toHaveText("2 of 2 ticked");
+  await expect(second.getByTestId("lira-card-pick-count")).toHaveText("2 of 2 ticked");
+
+  // Click the row's text (inside its label), not the box: it must toggle its own card's box.
+  await second
+    .getByRole("listitem")
+    .filter({ hasText: "Gate A · Night" })
+    .getByText("Gate A · Night")
+    .click();
+  await expect(second.getByTestId("lira-card-pick-count")).toHaveText("1 of 2 ticked");
+  await expect(first.getByTestId("lira-card-pick-count")).toHaveText("2 of 2 ticked");
+  await expect(first.getByRole("checkbox")).toHaveCount(2);
+  for (const box of await first.getByRole("checkbox").all()) await expect(box).toBeChecked();
+});

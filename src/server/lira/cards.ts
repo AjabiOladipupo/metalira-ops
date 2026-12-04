@@ -740,10 +740,27 @@ export interface CardTable<R extends Role = ManagerRole> {
   store: CardStore;
 }
 
+/**
+ * Refuses a card table with a pick card that also has a `pin` or a `plan` (security review of
+ * decision 28, L1): a pick card's rows carry their own pins and are checked again row by row at
+ * Confirm, while a whole-card pin or plan would be worked out without the ticked rows. Run
+ * whenever a table is built, so such a card can never be offered or confirmed.
+ */
+export function checkCardConfigs<R extends Role>(
+  cards: Readonly<Record<string, CardConfig<R>>>,
+): Readonly<Record<string, CardConfig<R>>> {
+  for (const [name, config] of Object.entries(cards)) {
+    if (config.pick && (config.pin || config.plan)) {
+      throw new Error(`Lira card ${name}: a pick card can't also have a pin or a plan.`);
+    }
+  }
+  return cards;
+}
+
 /** The manager app's cards: LIRA_CARDS, `isCardCapability` and the capability's `roles`. */
 export function managerCardTable(store: CardStore): CardTable {
   return {
-    cards: LIRA_CARDS,
+    cards: checkCardConfigs(LIRA_CARDS),
     isCard: isCardCapability,
     // By packs (CR.1): a super admin holds every manager pack.
     roleAllowed: (c, role) => hasAnyPack(role, c.roles),
