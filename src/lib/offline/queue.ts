@@ -35,6 +35,8 @@ export interface EnqueueInput<K extends QueueKind> {
   kind: K;
   payload: QueuePayloads[K];
   photo?: Blob;
+  /** Incident photos (slice L2.17). */
+  photos?: Blob[];
   /** Only for retries of an already built event; normally made here. */
   clientEventId?: string;
 }
@@ -68,6 +70,7 @@ export async function enqueue<K extends QueueKind>(
     device_time: elapsed.wall_ms,
     device_elapsed: elapsed,
     ...(input.photo ? { photo: input.photo } : {}),
+    ...(input.photos && input.photos.length > 0 ? { photos: input.photos } : {}),
     attempts: 0,
     last_error: null,
     status: "queued",

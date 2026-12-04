@@ -1,0 +1,331 @@
+import { z } from "zod";
+
+import type { SendResult } from "@/lib/offline/types";
+
+/**
+ * Incidents and occurrences (slice L2.17, docs/LIRA.md "What L2.17 built"). Pure rules shared by
+ * the worker app, the manager screens, the server and Lira. Isomorphic: no I/O, no React.
+ *
+ * The database checks the same rules (migration 20261205211700_incidents.sql,
+ * `private.incident_text_ok`), so the phone refuses a report before it is queued rather than
+ * after it has waited for the network.
+ */
+
+export const INCIDENT_SEVERITIES = ["low", "medium", "high"] as const;
+export type IncidentSeverity = (typeof INCIDENT_SEVERITIES)[number];
+
+export const SEVERITY_LABELS: Record<IncidentSeverity, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+};
+
+export const INCIDENT_STATUSES = ["open", "closed"] as const;
+export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
+
+export const INCIDENT_SOURCES = ["worker_app", "screen", "lira"] as const;
+export type IncidentSource = (typeof INCIDENT_SOURCES)[number];
+
+export const SOURCE_LABELS: Record<IncidentSource, string> = {
+  worker_app: "Worker app",
+  screen: "Logged on screen",
+  lira: "Logged with Lira",
+};
+
+export const NOTE_KINDS = ["note", "correction", "closed", "reopened", "shared", "unshared"] as const;
+export type IncidentNoteKind = (typeof NOTE_KINDS)[number];
+
+export const NOTE_KIND_LABELS: Record<IncidentNoteKind, string> = {
+  note: "Note",
+  correction: "Correction",
+  closed: "Closed",
+  reopened: "Reopened",
+  shared: "Shared with the client",
+  unshared: "No longer shared",
+};
+
+/** Longest texts, in characters (the database enforces the same). */
+export const TITLE_MAX = 120;
+export const DESCRIPTION_MAX = 4000;
+export const NOTE_MAX = 2000;
+export const REASON_MAX = 500;
+export const CLIENT_SUMMARY_MAX = 1000;
+export const KIND_NAME_MAX = 40;
+
+/** Most photos on one incident. */
+export const MAX_INCIDENT_PHOTOS = 4;
+/** The bucket's limit per photo (600 KB). The phone aims well below it. */
+export const MAX_INCIDENT_PHOTO_BYTES = 600 * 1024;
+/** The longer side of a photo the phone sends, in pixels. */
+export const INCIDENT_PHOTO_MAX_SIDE = 1280;
+
+/** How far back a report may be dated: the phone's queue keeps unsent items 14 days. */
+export const WORKER_BACKDATE_DAYS = 14;
+/** How far back a manager may log one. */
+export const MANAGER_BACKDATE_DAYS = 31;
+
+/** Text as stored: Windows line breaks made plain, outer spaces trimmed. */
+export function normaliseIncidentText(text: string): string {
+  return text.replace(/\r\n?/g, "\n").trim();
+}
+
+/**
+ * True when the text holds a run of 10 or more digits with only spaces or hyphens between
+ * them: a phone, account, NIN or BVN number (the worker inbox's rule). Times and dates such as
+ * "22:30 on 4/12/2026" stay allowed because a colon or slash breaks the run.
+ */
+export function hasLongNumber(text: string): boolean {
+  return /[0-9]([ -]*[0-9]){9,}/.test(text);
+}
+
+/** Plain text: line breaks only where allowed; other control characters and < > refused. */
+export function isPlainIncidentText(text: string, multiline: boolean): boolean {
+  const body = multiline ? text.replace(/\n/g, "") : text;
+  // eslint-disable-next-line no-control-regex
+  return !/[\u0000-\u001f\u007f-\u009f<>]/.test(body);
+}
+
+export type TextProblem = "required" | "too_long" | "not_plain" | "number";
+
+/** Why the database would refuse this text, or null when it takes it. */
+export function incidentTextProblem(
+  text: string,
+  max: number,
+  multiline: boolean,
+): TextProblem | null {
+  const value = normaliseIncidentText(text);
+  if (value.length === 0) return "required";
+  if (value.length > max) return "too_long";
+  if (!isPlainIncidentText(value, multiline)) return "not_plain";
+  if (hasLongNumber(value)) return "number";
+  return null;
+}
+
+export const TEXT_PROBLEM_MESSAGES: Record<TextProblem, (max: number) => string> = {
+  required: () => "Write something here.",
+  too_long: (max) => `Keep it to ${max.toLocaleString("en-NG")} characters.`,
+  not_plain: () => "Use plain words: no < or > signs.",
+  number: () => "Leave out phone, account and ID numbers.",
+};
+
+/** A Zod string for incident text, normalised, with the database's rules. */
+export function incidentText(max: number, multiline: boolean) {
+  return z
+    .string("Write something here.")
+    .transform(normaliseIncidentText)
+    .superRefine((value, ctx) => {
+      const problem = incidentTextProblem(value, max, multiline);
+      if (problem) ctx.addIssue({ code: "custom", message: TEXT_PROBLEM_MESSAGES[problem](max) });
+    });
+}
+
+/** A plausible phone clock: 2020 to 2100, in ms. */
+const epochMs = z
+  .number()
+  .int()
+  .min(Date.UTC(2020, 0, 1))
+  .max(Date.UTC(2100, 0, 1));
+
+/**
+ * One report as the phone queues it (`incident_report` in the offline queue). Photos travel as
+ * the queue item's `photos`, never in the payload. No location: an incident names its site.
+ */
+export const incidentReportPayloadSchema = z.object({
+  site_id: z.uuid(),
+  /** When it happened, by the phone's clock (ms epoch), chosen by the worker. */
+  occurred_at: epochMs,
+  kind_id: z.uuid(),
+  severity: z.enum(INCIDENT_SEVERITIES),
+  title: incidentText(TITLE_MAX, false),
+  description: incidentText(DESCRIPTION_MAX, true),
+});
+
+export type IncidentReportPayload = z.output<typeof incidentReportPayloadSchema>;
+
+declare module "@/lib/offline/types" {
+  interface QueuePayloads {
+    incident_report: IncidentReportPayload;
+  }
+}
+
+export const INCIDENT_QUEUE_KIND = "incident_report" as const;
+
+export function isIncidentQueueKind(kind: string): kind is typeof INCIDENT_QUEUE_KIND {
+  return kind === INCIDENT_QUEUE_KIND;
+}
+
+/** The storage path of an incident's photo: {organisation}/{incident}/{position}.{ext}. */
+export function incidentPhotoPath(input: {
+  organisationId: string;
+  incidentId: string;
+  position: number;
+  ext: "jpg" | "webp";
+}): string {
+  return `${input.organisationId}/${input.incidentId}/${input.position}.${input.ext}`;
+}
+
+/** "High · Security", the way lists show an incident's severity and kind. */
+export function formatSeverityKind(severity: IncidentSeverity, kind: string): string {
+  return `${SEVERITY_LABELS[severity]} · ${kind}`;
+}
+
+/** Counts by severity in words: "2 high, 1 medium, 4 low", or "None". */
+export function formatSeverityCounts(counts: Partial<Record<IncidentSeverity, number>>): string {
+  const parts = (["high", "medium", "low"] as const)
+    .filter((s) => (counts[s] ?? 0) > 0)
+    .map((s) => `${counts[s]} ${s}`);
+  return parts.length > 0 ? parts.join(", ") : "None";
+}
+
+/** "1 incident" or "3 incidents". */
+export function incidentCount(n: number): string {
+  return n === 1 ? "1 incident" : `${n.toLocaleString("en-NG")} incidents`;
+}
+
+const LOCAL_INPUT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+/** The zone's offset from UTC at an instant, in ms (Lagos: +1 hour). */
+function zoneOffsetMs(at: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(new Date(at));
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)?.value ?? "0");
+  const wall = Date.UTC(
+    get("year"),
+    get("month") - 1,
+    get("day"),
+    get("hour"),
+    get("minute"),
+    get("second"),
+  );
+  return wall - Math.floor(at / 1000) * 1000;
+}
+
+/**
+ * The instant a `datetime-local` value ("2026-12-04T22:30") means in the company's time zone, or
+ * null when it isn't one.
+ */
+export function instantFromLocal(local: string, timeZone: string): Date | null {
+  const m = LOCAL_INPUT.exec(local.trim());
+  if (!m) return null;
+  const [, y, mo, d, h, mi] = m.map(Number) as [number, number, number, number, number, number];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+  const wall = Date.UTC(y, mo - 1, d, h, mi);
+  let at = wall - zoneOffsetMs(wall, timeZone);
+  const again = wall - zoneOffsetMs(at, timeZone);
+  if (again !== at) at = again;
+  const back = localInputValue(new Date(at), timeZone);
+  return back === local.trim() ? new Date(at) : null;
+}
+
+/** An instant as a `datetime-local` value in the company's time zone ("2026-12-04T22:30"). */
+export function localInputValue(at: Date, timeZone: string): string {
+  const shifted = new Date(at.getTime() + zoneOffsetMs(at.getTime(), timeZone));
+  return shifted.toISOString().slice(0, 16);
+}
+
+/**
+ * The fixed codes a report from the worker app can end with. The phone's queue stores only the
+ * queue's own code made from these (never a server message, a name or the report's words).
+ */
+export const INCIDENT_ERROR_CODES = [
+  // Worth trying again.
+  "wrong_session",
+  "signed_out",
+  "failed",
+  "photo_failed",
+  // Refused for good.
+  "not_worker",
+  "left",
+  "shifts_off",
+  "conflict",
+  "invalid",
+  "bad_site",
+  "bad_kind",
+  "too_many",
+  "photo_invalid",
+  "photo_refused",
+] as const;
+
+export type IncidentErrorCode = (typeof INCIDENT_ERROR_CODES)[number];
+
+/** The database's refusal (SQLSTATE) as a fixed code. Anything unknown is a transient failure. */
+export function incidentCodeFromSqlState(sqlState: string | undefined | null): IncidentErrorCode {
+  switch (sqlState) {
+    case "MLPU1":
+    case "42501":
+      return "not_worker";
+    case "MLPU2":
+      return "conflict";
+    case "MLPU3":
+      return "left";
+    case "MLPU4":
+      return "shifts_off";
+    case "MLPU9":
+      return "wrong_session";
+    case "MLIN3":
+      return "bad_site";
+    case "MLIN4":
+      return "bad_kind";
+    case "MLIN5":
+      return "too_many";
+    case "MLPU5":
+    case "MLIN6":
+    case "MLIN9":
+    case "22023":
+    case "22P02":
+    case "22003":
+    case "22008":
+    case "23514":
+      return "invalid";
+    default:
+      return "failed";
+  }
+}
+
+/** What the report action answers. Never carries server text. */
+export type ReportIncidentResult =
+  | { ok: true; incidentId: string; duplicate: boolean }
+  | { ok: false; code: IncidentErrorCode };
+
+/** What a photo upload answers. */
+export type IncidentPhotoResult = { ok: true } | { ok: false; code: IncidentErrorCode };
+
+/** The queue's verdict for a report and its photos. */
+export function incidentSendOutcome(
+  report: ReportIncidentResult,
+  photos: readonly IncidentPhotoResult[],
+): SendResult {
+  if (!report.ok) {
+    switch (report.code) {
+      case "wrong_session":
+      case "signed_out":
+        return { ok: false, wrongSession: true };
+      case "failed":
+      case "photo_failed":
+        return { ok: false, retryable: true, error: "server_error" };
+      case "invalid":
+        return { ok: false, retryable: false, error: "invalid" };
+      default:
+        return { ok: false, retryable: false, error: "rejected" };
+    }
+  }
+  // The report is saved. A photo the server will never take is dropped rather than blocking the
+  // queue; a transient failure is retried, and the resend finds the report and earlier photos.
+  if (photos.some((p) => !p.ok && p.code === "wrong_session")) {
+    return { ok: false, wrongSession: true };
+  }
+  const retry = photos.some(
+    (p) => !p.ok && (p.code === "failed" || p.code === "photo_failed" || p.code === "signed_out"),
+  );
+  if (retry) return { ok: false, retryable: true, error: "server_error" };
+  return { ok: true };
+}

@@ -110,6 +110,8 @@ export interface QueueItem<K extends QueueKind = QueueKind> {
   device_elapsed: DeviceElapsed;
   /** Optional photo (selfie, crew photo). */
   photo?: Blob;
+  /** Optional photos of an incident (slice L2.17), at most 4, sent after the report. */
+  photos?: Blob[];
   /** Send attempts that ended in a failure. */
   attempts: number;
   last_error: QueueErrorCode | null;
