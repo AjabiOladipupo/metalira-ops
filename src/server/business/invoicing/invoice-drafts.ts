@@ -18,6 +18,11 @@ import { toKobo } from "@/lib/money";
 import { SERVICE_TYPES } from "@/lib/rate-cards";
 import type { Database } from "@/types/db";
 
+import {
+  SmallBusinessReadError,
+  loadInvoicedLast12Months,
+  loadLatestDeclaration,
+} from "./small-business-data";
 import { parseUnbilledInputs } from "./unbilled";
 
 /**
@@ -127,6 +132,25 @@ export async function loadDraftInputs(
   inputs.vatOff = offRow.vat_off_basis
     ? { basis: offRow.vat_off_basis, note: offRow.vat_off_note }
     : null;
+  // AC.2: the small-business declaration decides a not_registered invoice's footer (in the hash);
+  // what was invoiced in the 12 months to the issue date is a check only.
+  let declaration;
+  try {
+    declaration = await loadLatestDeclaration(supabase, organisationId);
+  } catch (error) {
+    if (error instanceof SmallBusinessReadError) {
+      throw new DraftReadError(error.code, error.message);
+    }
+    throw error;
+  }
+  inputs.smallBusiness = {
+    declaration,
+    invoicedLast12MonthsKobo: await loadInvoicedLast12Months(
+      supabase,
+      organisationId,
+      args.issueDate,
+    ),
+  };
   return inputs;
 }
 

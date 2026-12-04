@@ -202,5 +202,17 @@ describe("the invoice email", () => {
     ]) {
       expect(text, words).toContain(words);
     }
+    expect(text).not.toContain("VAT Exempt");
+  });
+
+  it("prints the VAT wording the PDF prints, the small-business footer among them (AC.2)", async () => {
+    const element = invoiceEmail();
+    const { text } = await renderEmail(
+      createElement(InvoiceEmail, {
+        ...(element.props as Parameters<typeof InvoiceEmail>[0]),
+        vatNote: "VAT Exempt – Small Business (NTA 2025)",
+      }),
+    );
+    expect(text).toContain("VAT Exempt – Small Business (NTA 2025)");
   });
 });

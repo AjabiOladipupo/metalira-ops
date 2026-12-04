@@ -305,6 +305,7 @@ import {
   BILLING_SETTINGS_READERS,
   addVatVersionSpec,
   confirmAccountantSpec,
+  declareSmallBusinessSpec,
   setContractVatOffSpec,
   setContractVatSpec,
   setRemindersSpec,
@@ -5083,6 +5084,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("business/invoicing/billing-settings-actions", "confirmAccountantAction"),
     agent: false,
     agentNote: "A statement about the accountant's advice: only the owner can make it.",
+  },
+  {
+    name: "billing.declare_small_business",
+    description:
+      "Records the company's dated yes or no to each of the three NTA 2025 small-business VAT conditions.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(declareSmallBusinessSpec),
+    changes: "one",
+    action: at("business/invoicing/billing-settings-actions", "declareSmallBusinessAction"),
+    agent: false,
+    agentNote:
+      "A tax declaration that decides the VAT wording on client invoices: made by the owner, a super admin or Finance on the screen.",
   },
   {
     name: "billing.set_reminders",

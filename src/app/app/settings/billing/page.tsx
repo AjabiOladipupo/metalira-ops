@@ -8,6 +8,12 @@ import { Status } from "@/components/status";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { BILLING_SEQUENCE_LABELS } from "@/lib/billing/numbers";
 import {
+  SMALL_BUSINESS_NOT_MET,
+  declarationAnswers,
+  declarationQualifies,
+  smallBusinessChecks,
+} from "@/lib/billing/small-business";
+import {
   ACCOUNTANT_LINE,
   SMALL_BUSINESS_FOOTER,
   formatVatRate,
@@ -15,6 +21,7 @@ import {
   type VatRateVersion,
 } from "@/lib/billing/vat";
 import { addDays, formatDate, formatDateTime } from "@/lib/dates";
+import { formatNaira } from "@/lib/money";
 import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { createServerSupabase } from "@/lib/supabase/server";
 import {
@@ -29,6 +36,7 @@ import {
   AddVatVersionForm,
   ConfirmAccountantForm,
   RemindersForm,
+  SmallBusinessDeclarationForm,
 } from "./_components/billing-forms";
 
 export const metadata: Metadata = { title: "Billing settings" };
@@ -78,6 +86,17 @@ async function BillingSettingsPage({
   const v = s.vat.inForce;
   const registeredToday = isVatRegisteredOn(s.registration, s.today);
   const confirmed = s.accountant.confirmedAt !== null;
+  // AC.2: the small-business test, only for a company not VAT registered today.
+  const declaration = s.smallBusiness.declaration;
+  const qualifies = declarationQualifies(declaration);
+  const smallBusiness = registeredToday
+    ? []
+    : smallBusinessChecks({
+        registered: false,
+        declaration,
+        invoicedLast12MonthsKobo: s.smallBusiness.invoicedLast12MonthsKobo,
+      });
+  const turnoverCheck = smallBusiness.find((c) => c.code === "small_business_turnover");
 
   return (
     <>
@@ -88,6 +107,16 @@ async function BillingSettingsPage({
         description={`${v ? `VAT ${formatVatRate(v.rateBps)} from ${formatDate(v.effectiveFrom)}.` : "No VAT rate in force today."} An invoice uses the rate in force on its issue date; a change is a new version from tomorrow or later.`}
       />
       <SoloBankChangeBanner organisationId={organisationId} />
+      {!registeredToday && declaration === null ? (
+        <p
+          role="status"
+          className="m-0 rounded-lg border border-signal px-3 py-2.5 text-sm"
+          data-testid="small-business-banner"
+        >
+          Not VAT registered: confirm the small-business conditions below, or register for VAT.
+          Until then invoices print no exemption wording.
+        </p>
+      ) : null}
       {added ? (
         <p role="status" className="m-0 rounded-lg border border-line px-3 py-2.5 text-sm">
           Version saved · starts {added}. Invoices issued before then keep the rate in force on
@@ -127,7 +156,11 @@ async function BillingSettingsPage({
               ? `VAT registered${s.registration.registeredFrom ? ` since ${formatDate(s.registration.registeredFrom)}` : ""}. Invoices show VAT as its own line.`
               : s.registration.registered && s.registration.registeredFrom
                 ? `VAT registered from ${formatDate(s.registration.registeredFrom)}. Invoices issued before then show no VAT line.`
-                : `Not VAT registered. Invoices show no VAT line and say: "${SMALL_BUSINESS_FOOTER}"`}{" "}
+                : qualifies
+                  ? `Not VAT registered. Invoices show no VAT line and say: "${SMALL_BUSINESS_FOOTER}"`
+                  : declaration
+                    ? "Not VAT registered. Invoices show no VAT line and no exemption wording: the latest declaration doesn't meet every small-business condition."
+                    : "Not VAT registered. Invoices show no VAT line and no exemption wording until the small-business conditions are confirmed below."}{" "}
             {hasAnyPack(access, ["owner", "super_admin", "admin"]) ? (
               <Link href="/app/settings/company" className="text-signal">
                 Change in company settings
@@ -202,6 +235,74 @@ async function BillingSettingsPage({
           with a reference number; set it on the contract&apos;s page.
         </p>
       </section>
+
+      {!registeredToday ? (
+        <section
+          aria-labelledby="small-business"
+          className="flex flex-col gap-3"
+          data-testid="small-business"
+        >
+          <div className="flex flex-col gap-1">
+            <h2 id="small-business" className="m-0 type-h2">
+              Small-business VAT exemption
+            </h2>
+            <p className="m-0 text-sm text-fg-muted">
+              Under the Nigeria Tax Act 2025 a business is exempt from VAT registration, charging
+              and filing only if all three hold: annual gross turnover of ₦100m or less, total fixed
+              assets of ₦250m or less, and no professional services. Professional service providers
+              are never exempt.
+            </p>
+          </div>
+          {declaration ? (
+            <div
+              className="flex flex-col gap-2 rounded-xl border border-line p-4"
+              data-testid="small-business-declaration"
+            >
+              <span className="text-[15px] font-semibold">
+                {qualifies ? "Meets all three conditions" : "Doesn't meet every condition"} ·
+                recorded {formatDateTime(declaration.declaredAt)}
+              </span>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+                {declarationAnswers(declaration).map((a) => (
+                  <li key={a.label} className="flex flex-wrap gap-x-2">
+                    <span className="font-medium">{a.yes ? "Yes" : "No"}</span>
+                    <span className="min-w-0 break-words">{a.label}</span>
+                  </li>
+                ))}
+              </ul>
+              {!qualifies ? <p className="m-0 text-sm">{SMALL_BUSINESS_NOT_MET}</p> : null}
+            </div>
+          ) : null}
+          {turnoverCheck ? (
+            <p
+              className="m-0 rounded-lg border border-signal px-3 py-2.5 text-sm"
+              data-testid="small-business-turnover"
+            >
+              {turnoverCheck.message} Speak to your accountant about VAT registration.
+            </p>
+          ) : s.smallBusiness.invoicedLast12MonthsKobo !== null ? (
+            <p className="m-0 text-[13px] text-fg-muted" data-testid="small-business-invoiced">
+              Invoiced in the last 12 months, before VAT and net of credit notes:{" "}
+              {formatNaira(s.smallBusiness.invoicedLast12MonthsKobo)}. Fixed assets aren&apos;t
+              known to Metalira, so they stay your declaration.
+            </p>
+          ) : null}
+          {canEdit ? (
+            <details className="rounded-xl border border-line p-4" open={declaration === null}>
+              <summary className="cursor-pointer text-[15px] font-semibold">
+                {declaration ? "Record a new declaration" : "Confirm the conditions"}
+              </summary>
+              <div className="mt-4">
+                <SmallBusinessDeclarationForm />
+              </div>
+            </details>
+          ) : declaration === null ? (
+            <p className="m-0 text-[13px] text-fg-muted">
+              The owner, a super admin or Finance records the declaration.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       <section aria-labelledby="numbering" className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">

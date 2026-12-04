@@ -61,8 +61,8 @@ export const VAT_REFERENCE_LABELS: Record<Exclude<ContractVatTreatment, "standar
  * - `standard`: a VAT line at the rate in force on the issue date;
  * - `exempt`: no VAT, prints "Exempt supply (diplomatic mission)" and the reference;
  * - `zero_rated`: VAT at 0.00%, prints "0.00% (zero-rated, humanitarian project)" and the reference;
- * - `not_registered`: the company isn't VAT registered on the issue date: no VAT line at all and
- *   the small-business footer;
+ * - `not_registered`: the company isn't VAT registered on the issue date: no VAT line at all, and
+ *   the small-business footer only while its latest declaration meets the NTA 2025 test (AC.2);
  * - `not_charged`: the company is registered and the contract is standard, but the contract was
  *   set up not to charge VAT (`contracts.vat_applies` off, before the accountant's answers). No VAT
  *   line. The accountant says these services are standard-rated, so 6.2 warns on the draft.
@@ -78,14 +78,36 @@ export interface InvoiceVat {
 /** The wording the accountant gave (docs/RULES_NIGERIA.md "Accountant's answers"). */
 export const EXEMPT_WORDING = "Exempt supply (diplomatic mission)";
 export const ZERO_RATED_WORDING = "0.00% (zero-rated, humanitarian project)";
-export const SMALL_BUSINESS_FOOTER =
+
+/**
+ * The small-business footer (the accountant's follow-up answer 1, 4 Dec 2026; slice AC.2). A
+ * not_registered invoice prints it only while the company's latest small-business declaration
+ * says yes to all three NTA 2025 conditions; the invoice keeps it from posting
+ * (`invoices.small_business_footer`, set by the database).
+ */
+export const SMALL_BUSINESS_FOOTER = "VAT Exempt – Small Business (NTA 2025)";
+
+/**
+ * The 1 Dec 2026 footer. Invoices posted before AC.2 printed it and keep printing it (their
+ * `small_business_footer` is null); nothing new prints it.
+ */
+export const SMALL_BUSINESS_FOOTER_V1 =
   "Supplier is a small business exempt from VAT registration under the Nigeria Tax Act 2025.";
+
+/**
+ * What a not_registered invoice prints from its stored footer: null (last written before AC.2)
+ * prints the 1 Dec 2026 footer it was posted with, "" prints nothing, else the stored wording.
+ */
+export function printedSmallBusinessFooter(stored: string | null): string | null {
+  if (stored === null) return SMALL_BUSINESS_FOOTER_V1;
+  return stored === "" ? null : stored;
+}
 
 /**
  * Why a standard contract of a VAT-registered company charges no VAT (`not_charged`; slice AC.1,
  * the accountant's answer 9). `exempt_supply` prints "VAT Exempt Supply"; `other` prints the
- * reason as written. A company that isn't VAT registered keeps the small-business footer (the
- * NTA 2025 test; the owner keeps it until the accountant confirms the threshold).
+ * reason as written. A company that isn't VAT registered prints the small-business footer
+ * instead, when its declaration meets the NTA 2025 test (AC.2).
  */
 export const VAT_OFF_BASES = ["exempt_supply", "other"] as const;
 export type VatOffBasis = (typeof VAT_OFF_BASES)[number];
@@ -156,15 +178,18 @@ export function formatVatRate(bps: number): string {
   return `${whole}.${String(fraction).padStart(2, "0").replace(/0$/, "")}%`;
 }
 
-/** The line or footer an invoice prints for its treatment, or null for none. */
+/**
+ * The line an invoice prints for its treatment, or null for none. A not_registered invoice's
+ * footer depends on the company's declaration and is kept on the invoice
+ * (`printedSmallBusinessFooter`); a not_charged invoice's reason is the contract's
+ * (`vatOffWording`).
+ */
 export function vatWording(treatment: InvoiceVatTreatment): string | null {
   switch (treatment) {
     case "exempt":
       return EXEMPT_WORDING;
     case "zero_rated":
       return ZERO_RATED_WORDING;
-    case "not_registered":
-      return SMALL_BUSINESS_FOOTER;
     default:
       return null;
   }
