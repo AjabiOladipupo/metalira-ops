@@ -966,14 +966,16 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
       overtime: z.string().optional().describe('For minutes: overtime, like "1h"; none when not said.'),
       reason: z.string().describe("Why, in the person's own words; the worker sees it."),
     }),
+    // The preview shows the day, what changes (date and time, or minutes) and the reason; the
+    // person's own words for the time are on the card as well.
     fields: {
       worker: null,
       date: null,
       change: null,
-      time: null,
-      nextDay: null,
-      minutes: null,
-      overtime: null,
+      time: "Time you gave",
+      nextDay: "On the next day",
+      minutes: "Time worked you gave",
+      overtime: "Overtime you gave",
       reason: null,
     },
     refuse: {

@@ -2,7 +2,7 @@ import "server-only";
 
 import type { PostgrestError } from "@supabase/supabase-js";
 
-import { hasAnyPack, type Access } from "@/lib/access";
+import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
 import { addDays } from "@/lib/dates";
 import { periodFor } from "@/lib/timesheets/minutes";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
@@ -240,7 +240,13 @@ export async function loadPayState(
 ): Promise<PayState | string> {
   const cant =
     "Lira couldn't check the pay runs for those dates. Make this change on Settings > Leave.";
-  if (!ctx.access || !hasAnyPack(ctx.access, PAY_RUN_READERS)) {
+  // A custom role that hides Payroll reads no pay runs (CR.4's restrictive read policy): an
+  // empty answer would look like "nothing in review", so it is refused the same way.
+  if (
+    !ctx.access ||
+    !hasAnyPack(ctx.access, PAY_RUN_READERS) ||
+    !canSeeArea(ctx.access, "payroll")
+  ) {
     return "Your role can't see pay runs, so Lira can't check what this does to pay. Make this change on Settings > Leave.";
   }
   if (dates.length === 0) return { periods: [], posted: [], locked: [], drafts: 0 };

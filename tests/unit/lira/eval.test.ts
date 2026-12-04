@@ -723,3 +723,67 @@ describe("recorded Finance cards (role parity Finance)", () => {
     }
   });
 });
+
+describe("recorded RP.HR-2 cards (staff IDs, calendar, leave setup, corrections)", () => {
+  const rows = cases.filter((c) => c.file === "hr2-parity.md");
+
+  it("records every row, proposes each card from its row and declines the screen-only ones", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(16);
+    const proposed = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) {
+        expect(p.output.ok, `${row.id}: ${JSON.stringify(p.output)}`).toBe(true);
+        proposed.add(p.capability);
+      }
+      if (row.kind === "decline") {
+        expect(run.proposals, row.id).toEqual([]);
+        expect(run.cards, row.id).toEqual([]);
+      }
+      if (row.kind === "card") expect(run.cards.length, row.id).toBe(1);
+    }
+    expect([...proposed].sort()).toEqual([
+      "calendar.add_holiday",
+      "calendar.copy_holidays",
+      "calendar.remove_holiday",
+      "calendar.set_work_week",
+      "leave.add_entitlement_version",
+      "leave.apply_preset",
+      "leave.create_type",
+      "leave.save_type",
+      "staff_ids.request_correction",
+      "staff_ids.withdraw_correction",
+      "timesheets.correct",
+    ]);
+  });
+
+  it("refuses an id from the model", async () => {
+    const rec = structuredClone(recordings.get("hr2-parity#12")!);
+    rec.steps = [
+      {
+        toolCalls: [
+          {
+            tool: "propose__timesheets__correct",
+            input: {
+              worker: "Bisi Ade",
+              date: "2026-11-20",
+              change: "clock_out",
+              reason: "Gate book",
+              lineId: "00000000-0000-4000-8000-0000000000e7",
+            },
+          },
+        ],
+      },
+      { text: "Tell me whose day it is." },
+    ];
+    expect((await runRecorded(rec)).proposals.map((p) => p.output.ok)).toEqual([false]);
+  });
+
+  it("never gives the model the person's correction reason", async () => {
+    const run = await runRecorded(recordings.get("hr2-parity#12")!);
+    expect(JSON.stringify(run.cards)).toContain("Gate book shows 19:00 (via Lira)");
+    expect(JSON.stringify(run.proposals)).not.toContain("Gate book");
+  });
+});

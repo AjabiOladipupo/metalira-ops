@@ -190,7 +190,7 @@ export function holidayEffectRows(
       after:
         effects.leaveRequests === 0
           ? "No leave request includes it"
-          : `${plural(effects.leaveRequests, "request includes", "requests include")} it: ${added ? "it stops counting as a leave day" : "it counts as a leave day again"}. Waiting requests are counted again when decided; unpaid leave already approved is deducted ${added ? "one day less" : "one day more"} when pay is next worked out.`,
+          : `${plural(effects.leaveRequests, "request includes", "requests include")} it: ${added ? "no longer a leave day" : "a leave day again"}. Waiting ones are counted when decided; approved unpaid leave is deducted ${added ? "a day less" : "a day more"} at the next pay calculation.`,
     },
     {
       label: "Monthly pay",
@@ -416,13 +416,13 @@ export const previewSaveLeaveTypeCard: PreviewFn<typeof saveLeaveTypeSchema> = a
   if (type.paid !== d.paid) {
     rows.push({
       label: "Leave pay",
-      after: `${d.paid ? "Paid" : "Unpaid"} from ${formatDate(tomorrow)}: a new dated version is added; today and before stay as they were. Requests approved from then that start on or after it are ${d.paid ? "paid" : "deducted from monthly pay"}; requests already approved keep the pay recorded when they were approved.`,
+      after: `${d.paid ? "Paid" : "Unpaid"} from ${formatDate(tomorrow)} as a new dated version; earlier days unchanged. Leave approved from then is ${d.paid ? "paid" : "deducted from monthly pay"}; approved leave keeps its pay.`,
     });
   }
   if (type.counting !== d.counting) {
     rows.push({
       label: "Leave days",
-      after: `${waiting} are counted in ${countingLabel(d.counting).toLowerCase()} when decided. Unpaid leave already approved and not yet paid${effects ? ` (${plural(effects.approvedFrom, "request", "requests")})` : ""} is deducted on the new counting when pay is next worked out; balances keep the days already taken.`,
+      after: `${waiting} are counted in ${countingLabel(d.counting).toLowerCase()} when decided; approved unpaid leave${effects ? ` (${plural(effects.approvedFrom, "request", "requests")})` : ""} is deducted on it at the next pay calculation. Days taken stay.`,
     });
   }
   if (type.status !== d.status) {
