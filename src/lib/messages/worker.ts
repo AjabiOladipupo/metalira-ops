@@ -532,6 +532,8 @@ export const workerMessages = {
     description: "What happened",
     descriptionHint:
       "Who, what and what you did. No phone, account or ID numbers. Your company reads this, not the client.",
+    aboutSupervisor: "This is about my supervisor",
+    aboutSupervisorHint: "Supervisors won't see this report. Your managers still do.",
     photos: (n: number, max: number) => `Photos (${n} of ${max})`,
     addPhoto: "Add a photo",
     removePhoto: "Remove photo",
