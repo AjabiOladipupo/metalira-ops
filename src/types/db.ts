@@ -1635,6 +1635,70 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"rotation_patterns": {
+                  Row: {
+                    "archived_at": string | null,"archived_by": string | null,"created_at": string,"created_by": string | null,"cycle": string,"cycle_days": number | null,"id": string,"name": string,"organisation_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_at"?: string | null,"archived_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"cycle": string,"cycle_days"?: never,"id"?: string,"name": string,"organisation_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "archived_at"?: string | null,"archived_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"cycle"?: string,"cycle_days"?: never,"id"?: string,"name"?: string,"organisation_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "rotation_patterns_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"worker_rotations": {
+                  Row: {
+                    "anchor_date": string,"created_at": string,"created_by": string | null,"effective_from": string,"effective_to": string | null,"id": string,"night_post_id": string | null,"organisation_id": string,"pattern_id": string,"post_id": string,"updated_at": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "anchor_date": string,"created_at"?: string,"created_by"?: string | null,"effective_from": string,"effective_to"?: string | null,"id"?: string,"night_post_id"?: string | null,"organisation_id": string,"pattern_id": string,"post_id": string,"updated_at"?: string,"worker_id": string
+                  }
+                  Update: {
+                    "anchor_date"?: string,"created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"night_post_id"?: string | null,"organisation_id"?: string,"pattern_id"?: string,"post_id"?: string,"updated_at"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_rotations_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_rotations_pattern_fkey"
+      columns: ["organisation_id","pattern_id"]
+isOneToOne: false
+      referencedRelation: "rotation_patterns"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_rotations_post_fkey"
+      columns: ["organisation_id","post_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_rotations_night_post_fkey"
+      columns: ["organisation_id","night_post_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_rotations_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"pay_rates": {
                   Row: {
                     "basic_kobo": number | null,"created_at": string,"created_by": string | null,"currency": string,"daily_rate_kobo": number | null,"effective_from": string,"effective_to": string | null,"hourly_rate_kobo": number | null,"housing_kobo": number | null,"id": string,"organisation_id": string,"other_allowances_kobo": number | null,"pay_type": Database["public"]['Enums']["pay_type"],"transport_kobo": number | null,"updated_at": string,"worker_id": string
@@ -5027,6 +5091,18 @@ isOneToOne: false
                            },
 "set_itf_turnover_flag":
 { Args: { "p_effective_from": string,"p_organisation_id": string,"p_reason": string,"p_value": boolean }; Returns: string
+                           },
+"set_worker_rotation":
+{ Args: { "p_anchor_date": string,"p_effective_from": string,"p_night_post_id": string,"p_organisation_id": string,"p_pattern_id": string,"p_post_id": string,"p_worker_id": string }; Returns: string
+                           },
+"stop_worker_rotation":
+{ Args: { "p_last_day": string,"p_organisation_id": string,"p_worker_id": string }; Returns: number
+                           },
+"rotation_plan_context":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_site_id"?: string,"p_to": string }; Returns: Json
+                           },
+"payroll_rotation_days":
+{ Args: { "p_organisation_id": string,"p_period_start": string,"p_worker_ids"?: (string)[] }; Returns: Json
                            },
 "set_patrol_schedule":
 { Args: { "p_checkpoint_ids": (string)[],"p_days_of_week": (number)[],"p_effective_from": string,"p_end_time": string,"p_every_minutes": number,"p_grace_minutes": number,"p_organisation_id": string,"p_site_id": string,"p_start_time": string }; Returns: string

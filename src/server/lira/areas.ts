@@ -107,6 +107,8 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   "roster.week": ["roster"],
   "roster.summary": ["roster"],
   "roster.suggestions": ["roster"],
+  // L2.19: who is on a rotation (Roster > Rotations).
+  "roster.rotations": ["roster"],
   "roster.publication_status": ["roster"],
 
   "timesheets.summary": ["timesheets"],
