@@ -150,7 +150,8 @@ set search_path = ''
 as $$
   select i.id
   from public.incidents i
-  where i.about_supervisor
+  where i.organisation_id in (select private.user_org_ids())
+    and i.about_supervisor
     and (
       i.about_user_id = (select private.session_uid())
       or i.about_worker_id in (select private.my_worker_ids())
@@ -163,6 +164,21 @@ $$;
 
 revoke all on function private.incidents_about_me() from public, anon;
 grant execute on function private.incidents_about_me() to authenticated, service_role;
+
+-- The same incidents as text, to match audit rows: an incident's own rows by entity_id, its
+-- notes' and photos' rows by the row image's incident_id (re-review M-1).
+create function private.incidents_about_me_keys()
+returns setof text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select x::text from private.incidents_about_me() x
+$$;
+
+revoke all on function private.incidents_about_me_keys() from public, anon;
+grant execute on function private.incidents_about_me_keys() to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- 3. Reports about a supervisor: every read path
@@ -596,9 +612,16 @@ begin
     raise exception 'Your role can''t change this incident.' using errcode = '42501';
   end if;
   -- The person a report names: the same refusal as above, before any status check, so nothing
-  -- tells them the report exists or what state it is in (security review M1, L6).
-  if v_incident.id in (select private.incidents_about_me())
-    and not private.has_role(p_organisation_id, array['owner']) then
+  -- tells them the report exists or what state it is in (security review M1, L6). Nor a line
+  -- manager who supervises a crew, who doesn't read reports about a supervisor (re-review L-2).
+  if (
+      v_incident.id in (select private.incidents_about_me())
+      and not private.has_role(p_organisation_id, array['owner'])
+    ) or (
+      v_incident.about_supervisor
+      and not private.has_role(p_organisation_id, array['owner', 'admin', 'hr', 'ops_manager'])
+      and p_organisation_id in (select private.incident_crew_supervisor_org_ids())
+    ) then
     raise exception 'Your role can''t change this incident.' using errcode = '42501';
   end if;
   if p_kind in ('closed', 'reopened')
@@ -676,6 +699,138 @@ begin
     where i.organisation_id = p_organisation_id and i.id = p_incident_id;
     perform set_config('metalira.incident_state', 'off', true);
   end if;
+  return v_id;
+end;
+$$;
+
+
+-- As 20261205211700_incidents.sql, refusing the person a report names and a line manager who
+-- supervises a crew (on a report about a supervisor) like any caller who can't add photos
+-- (re-review L-1, L-2). The guard on incident_photos still backs it.
+create or replace function private.attach_incident_photo(
+  p_organisation_id uuid,
+  p_incident_id uuid,
+  p_position smallint,
+  p_ext text
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_incident public.incidents;
+  v_path text;
+  v_object record;
+  v_existing public.incident_photos;
+  v_id uuid;
+begin
+  if v_uid is null or p_organisation_id is null or p_incident_id is null then
+    raise exception 'Sign in to add photos.' using errcode = '42501';
+  end if;
+  select i.* into v_incident
+  from public.incidents i
+  where i.organisation_id = p_organisation_id and i.id = p_incident_id
+  for update;
+  if not found then
+    raise exception 'You can''t add photos to this incident.' using errcode = '42501';
+  end if;
+  if not (
+    (v_incident.reporter_worker_id is not null
+      and v_incident.reporter_worker_id in (select private.my_worker_ids()))
+    or private.incident_noter(p_organisation_id, v_incident.site_id)
+  ) then
+    raise exception 'You can''t add photos to this incident.' using errcode = '42501';
+  end if;
+  -- The person a report names, and a line manager who supervises a crew on a report about a
+  -- supervisor: the same refusal as any caller who can't add photos, before any resend or
+  -- position check, so nothing tells them the report exists (re-review L-1, L-2). The reporter's
+  -- own path is unaffected.
+  if (v_incident.reporter_worker_id is null
+      or v_incident.reporter_worker_id not in (select private.my_worker_ids()))
+    and (
+      (
+        v_incident.id in (select private.incidents_about_me())
+        and not private.has_role(p_organisation_id, array['owner'])
+      ) or (
+        v_incident.about_supervisor
+        and not private.has_role(p_organisation_id, array['owner', 'admin', 'hr', 'ops_manager'])
+        and p_organisation_id in (select private.incident_crew_supervisor_org_ids())
+      )
+    ) then
+    raise exception 'You can''t add photos to this incident.' using errcode = '42501';
+  end if;
+  if v_incident.reporter_worker_id is not null
+    and v_incident.reporter_worker_id in (select private.my_worker_ids()) then
+    perform set_config('metalira.audit_channel', 'worker_app', true);
+    -- The reporter's own path is for the photos that travel with the report (security review
+    -- L4): only while they still work here, the incident is open and not shared with the client,
+    -- and within 24 hours of the report. A manager who may add notes adds photos at any time.
+    if not private.incident_noter(p_organisation_id, v_incident.site_id) and (
+      v_incident.status <> 'open'
+      or v_incident.client_visible
+      or now() > v_incident.reported_at + interval '24 hours'
+      or not exists (
+        select 1 from public.workers w
+        where w.organisation_id = p_organisation_id
+          and w.id = v_incident.reporter_worker_id
+          and w.status = 'active'
+      )
+    ) then
+      raise exception 'Photos can be added to a report for 24 hours, while it is open.'
+        using errcode = '42501';
+    end if;
+  end if;
+  if p_position is null or p_position not between 1 and 4 or p_ext not in ('jpg', 'webp') then
+    raise exception 'That photo doesn''t fit.' using errcode = 'MLIN8';
+  end if;
+  v_path := format('%s/%s/%s.%s', p_organisation_id, p_incident_id, p_position, p_ext);
+
+  select p.* into v_existing
+  from public.incident_photos p
+  where p.incident_id = p_incident_id and p.position = p_position;
+  if found then
+    if v_existing.storage_path = v_path then
+      return v_existing.id;
+    end if;
+    raise exception 'That photo doesn''t fit.' using errcode = 'MLIN8';
+  end if;
+  if v_incident.photo_count >= 4 then
+    raise exception 'An incident has at most 4 photos.' using errcode = 'MLIN8';
+  end if;
+  -- A worker's photo needs their open agreement to the photo notice (owner, 4 Dec 2026).
+  if v_incident.reporter_worker_id is not null
+    and v_incident.reporter_worker_id in (select private.my_worker_ids())
+    and not private.worker_has_consent(
+      p_organisation_id, v_incident.reporter_worker_id, 'incident_photo'
+    ) then
+    raise exception 'Agree to the photo notice before adding photos.' using errcode = 'MLINA';
+  end if;
+
+  select o.metadata into v_object
+  from storage.objects o
+  where o.bucket_id = 'incident-photos' and o.name = v_path;
+  if not found then
+    raise exception 'That photo wasn''t uploaded.' using errcode = 'MLIN8';
+  end if;
+
+  insert into public.incident_photos (
+    organisation_id, incident_id, position, storage_path, content_type, size_bytes, uploaded_by
+  ) values (
+    p_organisation_id, p_incident_id, p_position, v_path,
+    case p_ext when 'jpg' then 'image/jpeg' else 'image/webp' end,
+    greatest(1, least(614400, coalesce((v_object.metadata ->> 'size')::integer, 1))),
+    v_uid
+  )
+  returning id into v_id;
+
+  perform set_config('metalira.incident_state', 'on', true);
+  update public.incidents i
+  set photo_count = i.photo_count + 1
+  where i.organisation_id = p_organisation_id and i.id = p_incident_id;
+  perform set_config('metalira.incident_state', 'off', true);
   return v_id;
 end;
 $$;
@@ -775,15 +930,35 @@ create trigger audit_log_hide_probation_notes
 -- Fires under any session_replication_role too (security review L4).
 alter table public.audit_log enable always trigger audit_log_hide_probation_notes;
 
--- The whole audit log: owners and super admins, unchanged. Admins keep the non-payroll part, but
--- no longer the rows written before this migration that still hold a probation note or an
--- ended-in-probation reason (new rows never do: the trigger above hides the words, so admins see
--- that the event happened). Was 20261204180200_super_admin.sql.
+-- The whole audit log: owners, unchanged. Super admins the whole log too, except the rows of an
+-- incident that names them, its notes and its photos (re-review M-1: audit rows carry the
+-- report's words, and the person a report names never reads it unless an owner). Admins keep
+-- the non-payroll part, with the same exception, and no longer the rows written before this
+-- migration that still hold a probation note or an ended-in-probation reason (new rows never do:
+-- the trigger above hides the words, so admins see that the event happened). Was
+-- 20261204180200_super_admin.sql.
 alter policy audit_log_select on public.audit_log
   using (
-    organisation_id in (select private.role_org_ids(array['owner', 'super_admin']))
+    organisation_id in (select private.role_org_ids(array['owner']))
+    or (
+      organisation_id in (select private.role_org_ids(array['super_admin']))
+      and not (
+        entity in ('incidents', 'incident_notes', 'incident_photos')
+        and (
+          case when entity = 'incidents' then entity_id::text
+            else coalesce(after ->> 'incident_id', before ->> 'incident_id') end
+        ) in (select private.incidents_about_me_keys())
+      )
+    )
     or (
       organisation_id in (select private.role_org_ids(array['admin']))
+      and not (
+        entity in ('incidents', 'incident_notes', 'incident_photos')
+        and (
+          case when entity = 'incidents' then entity_id::text
+            else coalesce(after ->> 'incident_id', before ->> 'incident_id') end
+        ) in (select private.incidents_about_me_keys())
+      )
       and entity not in ('pay_rates', 'tax_rule_sets')
       and entity not like 'payroll\_%'
       and entity not like 'payslip%'

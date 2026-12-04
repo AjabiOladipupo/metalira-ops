@@ -33,6 +33,7 @@ import {
   anonClient,
   createTenantUser,
   createTestUser,
+  insertMembership,
   pgClient,
   type Client,
   type TenantUser,
@@ -1146,16 +1147,50 @@ describe("reports about a supervisor (owner, 4 Dec 2026, FU.1)", () => {
   it("never reach the person they name, whatever their role, unless an owner (review M1, L2, L6)", async () => {
     const opsNamed = await createTestUser("in-ops-named");
     const adminNamed = await createTestUser("in-admin-named");
+    const superNamed = await createTestUser("in-super-named");
     await addMember(opsNamed, "ops_manager");
     await addMember(adminNamed, "admin");
+    expect(
+      (
+        await insertMembership(admin, {
+          organisation_id: owner.orgId,
+          user_id: superNamed.id,
+          role: "super_admin",
+        })
+      ).error,
+    ).toBeNull();
+    const auditLog = (who: { client: Client }) => ({
+      incident: (id: string) =>
+        who.client.from("audit_log").select("id").eq("entity", "incidents").eq("entity_id", id),
+      notes: (id: string) =>
+        who.client
+          .from("audit_log")
+          .select("id")
+          .eq("entity", "incident_notes")
+          .eq("after->>incident_id", id),
+      photos: (id: string) =>
+        who.client
+          .from("audit_log")
+          .select("id")
+          .eq("entity", "incident_photos")
+          .eq("after->>incident_id", id),
+    });
+    const photoRefusal = await staff.ops.client.rpc("attach_incident_photo", {
+      p_organisation_id: owner.orgId,
+      p_incident_id: randomUUID(),
+      p_position: 1,
+      p_ext: "webp",
+    });
+    expect(photoRefusal.error?.code).toBe("42501");
     // The refusal for an incident they can't change at all: the person named gets the same one.
     const generic = await note(staff.ops.client, randomUUID(), "note", { body: "Hello." });
     expect(generic.error?.code).toBe("42501");
 
-    for (const named of [staff.hr, opsNamed, adminNamed]) {
+    for (const named of [staff.hr, opsNamed, adminNamed, superNamed]) {
       const membership = await membershipOf(named.id);
       const w = await addWorker(siteB, membership);
       const about = await reported(w, { site: siteB, about: true });
+      const plain = await reported(w, { site: siteB });
       expect(await incidentRow(about)).toMatchObject({
         about_supervisor: true,
         about_worker_id: null,
@@ -1197,6 +1232,33 @@ describe("reports about a supervisor (owner, 4 Dec 2026, FU.1)", () => {
         p_ext: "webp",
       });
       expect(attach.error?.code).toBe("42501");
+      expect(attach.error?.message).toBe(photoRefusal.error?.message);
+      // Nor a resend of the photo already there (re-review L-1).
+      const resend = await named.client.rpc("attach_incident_photo", {
+        p_organisation_id: owner.orgId,
+        p_incident_id: about,
+        p_position: 1,
+        p_ext: "webp",
+      });
+      expect(resend.error?.code).toBe("42501");
+      expect(resend.data ?? null).toBeNull();
+
+      // Nor through the audit log (re-review M-1): the report's, its notes' and its photo's rows
+      // are hidden from the person named; an owner reads them; other rows stay as they were.
+      for (const rows of [
+        await auditLog(named).incident(about),
+        await auditLog(named).notes(about),
+        await auditLog(named).photos(about),
+      ]) {
+        expect(rows.error).toBeNull();
+        expect(rows.data ?? []).toEqual([]);
+      }
+      expect((await auditLog(owner).incident(about)).data?.length).toBeGreaterThan(0);
+      expect((await auditLog(owner).notes(about)).data?.length).toBeGreaterThan(0);
+      expect((await auditLog(owner).photos(about)).data?.length).toBeGreaterThan(0);
+      if (named === adminNamed || named === superNamed) {
+        expect((await auditLog(named).incident(plain)).data?.length).toBeGreaterThan(0);
+      }
 
       // Everyone else who reads every incident still does, with the notes and photo.
       for (const who of [owner, staff.ops, staff.admin, staff.hr].filter((u) => u !== named)) {
@@ -1255,6 +1317,24 @@ describe("reports about a supervisor (owner, 4 Dec 2026, FU.1)", () => {
         .sort();
     expect(await read(lmw.client)).toEqual([plain]);
     expect(await read(staff.lineManager.client)).toEqual([about, plain].sort());
+
+    // Nor do they write to it blind or learn its state (re-review L-2): the generic refusals.
+    const generic = await note(lmw.client, randomUUID(), "note", { body: "Hello." });
+    const blind = await note(lmw.client, about, "note", { body: "Seen it." });
+    expect(blind.error?.code).toBe("42501");
+    expect(blind.error?.message).toBe(generic.error?.message);
+    expect((await note(lmw.client, plain, "note", { body: "Seen it." })).error).toBeNull();
+    const up = await admin.storage
+      .from("incident-photos")
+      .upload(`${owner.orgId}/${about}/3.webp`, WEBP, { contentType: "image/webp" });
+    expect(up.error).toBeNull();
+    const attach = await lmw.client.rpc("attach_incident_photo", {
+      p_organisation_id: owner.orgId,
+      p_incident_id: about,
+      p_position: 3,
+      p_ext: "webp",
+    });
+    expect(attach.error?.code).toBe("42501");
   });
 
   it("hides them from the line manager they name, who can't note or add photos to them", async () => {
