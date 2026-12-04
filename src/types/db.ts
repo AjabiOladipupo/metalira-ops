@@ -4182,6 +4182,12 @@ isOneToOne: false
 "lira_run_sign_in_counts":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: Json
                            },
+"lira_save_leave_type":
+{ Args: { "p_counting": string,"p_expected": Json,"p_leave_type_id": string,"p_min_service_months": number,"p_name": string,"p_needs_certificate": boolean,"p_organisation_id": string,"p_paid": boolean,"p_status": string }; Returns: string
+                           },
+"lira_set_work_week":
+{ Args: { "p_days": (number)[],"p_expected": (number)[],"p_organisation_id": string }; Returns: (number)[]
+                           },
 "lira_supervisor_card_issue":
 { Args: { "p_capability": string,"p_input": Json,"p_input_sha256": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: string
                            },
