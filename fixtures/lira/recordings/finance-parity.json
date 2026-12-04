@@ -13,7 +13,7 @@
     },
     "previews": {
       "invoices.post": {
-        "summary": "Posts INV-0414 to Greenfield Foods today: ₦425,700.00, due 3 Jan 2027. Once posted it never changes: corrections are credit notes. Nothing is emailed.",
+        "summary": "Posts INV-0414 to Greenfield Foods today: ₦425,700.00, due 3 Jan 2027. Once posted it never changes: corrections are credit notes. Not sent now. Your company's payment reminders will email the client, the first around 31 Dec 2026.",
         "changes": [
           {
             "label": "Client",
@@ -62,7 +62,11 @@
           },
           {
             "label": "Sent to the client",
-            "after": "No. Send it from the invoice yourself"
+            "after": "Not sent now. Send it from the invoice yourself"
+          },
+          {
+            "label": "Payment reminders",
+            "after": "On: first reminder around 31 Dec 2026"
           }
         ]
       }
@@ -80,7 +84,7 @@
         ]
       },
       {
-        "text": "The card posts Greenfield Foods' November draft as INV-0414: ₦425,700.00, due 3 Jan 2027. Nothing is emailed; press Confirm if that is right."
+        "text": "The card posts Greenfield Foods' November draft as INV-0414: ₦425,700.00, due 3 Jan 2027. It isn't sent now; your payment reminders will email the client from around 31 Dec 2026. Press Confirm if that is right."
       }
     ]
   },
@@ -123,7 +127,7 @@
           },
           {
             "label": "Receipt",
-            "after": "Numbered and made as a PDF; not emailed"
+            "after": "Numbered and made as a PDF. Not emailed, now or later: your company's receipt emails are off"
           }
         ]
       }

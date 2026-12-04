@@ -33,6 +33,8 @@ import {
   cancelledReceiptPdfSpec,
   downloadReceiptPdfSpec,
   loadStoredReceipt,
+  retryReceipts,
+  sendReceipt,
 } from "@/server/business/collections/receipts";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { MutationError, runMutation } from "@/server/identity/mutate";
@@ -315,6 +317,10 @@ describe("receipts for people's decisions", () => {
   let marinaPayment = "";
 
   it("Accept on INV-0414 issues RCT-0002 naming the ₦7,920 WHT", async () => {
+    // RCT-0002 is issued while the company doesn't email receipts (role parity review M1, below).
+    await db.query(`update public.organisations set auto_email_receipts = false where id = $1`, [
+      owner.orgId,
+    ]);
     const greenfield = await lineByNarration("GREENFIELD ESTATES LTD INV 0414 OCT");
     await runMutation(ctxOf(finance, "finance"), confirmPaymentSpec, {
       lineId: greenfield.id,
@@ -327,6 +333,43 @@ describe("receipts for people's decisions", () => {
     expect(await linesOf(r.id)).toEqual([
       { invoice_number: "INV-0414", amount: "41778000", wht: "792000", after: "0" },
     ]);
+  });
+
+  it("a receipt issued with emailing off is recorded as off and never sent later (review M1)", async () => {
+    const r = (await receipts()).find((x) => x.number === "RCT-0002")!;
+    const sendsOf = async () =>
+      (
+        await db.query<{
+          status: string;
+          recipients: number;
+          contacts: number;
+          sent_by: string | null;
+        }>(
+          `select status, recipients, cardinality(contact_ids)::int as contacts, sent_by::text
+           from public.invoice_sends where receipt_id = $1 order by created_at`,
+          [r.id],
+        )
+      ).rows;
+    expect(await sendsOf()).toEqual([{ status: "off", recipients: 0, contacts: 0, sent_by: null }]);
+    // The company switches receipt emails on; the daily job and the server's own send skip it.
+    await db.query(`update public.organisations set auto_email_receipts = true where id = $1`, [
+      owner.orgId,
+    ]);
+    await retryReceipts();
+    expect(await sendReceipt(owner.orgId, r.id, null)).toEqual({
+      status: "skipped",
+      reason: "already",
+    });
+    expect(await sendsOf()).toEqual([{ status: "off", recipients: 0, contacts: 0, sent_by: null }]);
+    // Only a receipt's skipped server send is recorded as off: never an invoice's.
+    await expect(
+      db.query(
+        `insert into public.invoice_sends (organisation_id, invoice_id, client_id, kind,
+           contact_ids, cc_invoice_email, recipients, status)
+         values ($1, $2, $3, 'invoice', '{}', false, 0, 'off')`,
+        [owner.orgId, inv["414"], seed.greenfield.clientId],
+      ),
+    ).rejects.toMatchObject({ code: "MLINL" });
   });
 
   it("a refused confirmation gives its receipt number back", async () => {

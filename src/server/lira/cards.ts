@@ -155,10 +155,15 @@ export interface CardConfig<R extends Role = ManagerRole> {
   /**
    * The sentence the model gets in place of the card's, when the card's names a person's contact
    * details or lists people (worker invites): the person sees the card in full, the model the
-   * role or the counts.
+   * role or the counts. `who` is the person asking (their role and packs), for a sentence that
+   * leaves out what their role doesn't see on screen (pay totals, role parity Finance L3).
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  forModel?: (data: any, shown: CapabilityPreview) => string;
+  forModel?: (
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    data: any,
+    shown: CapabilityPreview,
+    who: { role: R; access?: Access },
+  ) => string;
   /**
    * The tool description the model gets for this card, when the capability's own describes more
    * than the card does (the resend-only chase card).
@@ -1151,7 +1156,7 @@ export async function proposeWith<R extends Role>(
     return {
       ok: true,
       // The model's sentence: the card's, unless it names a person's contact details or people.
-      summary: config.forModel ? clip(config.forModel(parsed.data, shown)) : summary,
+      summary: config.forModel ? clip(config.forModel(parsed.data, shown, cctx)) : summary,
       card: {
         token: `${issued.id}.${secret}`,
         title: config.title,

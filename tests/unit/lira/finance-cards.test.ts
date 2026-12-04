@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FIN,
   GOLDEN,
+  REMINDERS_ON,
   RUN_REF,
   balance0414,
   draft0414,
@@ -54,6 +55,7 @@ vi.mock("@/server/lira/onboarding-cards", async (original) => ({
   loadIndex: index.loadIndex,
 }));
 
+import { accessFromRole } from "@/lib/access";
 import { formatNaira } from "@/lib/money";
 import { balanceChanges } from "@/server/business/collections/payments";
 import {
@@ -63,6 +65,8 @@ import {
   describePost,
   describePublish,
   describeRecalc,
+  describeRemoveAdjustment,
+  postReminders,
 } from "@/server/capabilities/finance-card-previews";
 import {
   EMAILS_RECEIPTS,
@@ -284,6 +288,7 @@ describe("post an invoice", () => {
       draft: draft0414(),
       bank: { name: "Moniepoint", last4: "4321" },
       bankKnown: true,
+      reminders: REMINDERS_ON,
     });
     const rows = Object.fromEntries(shown.changes.map((c) => [c.label, c.after]));
     expect(rows.Subtotal).toBe("₦396,000.00");
@@ -292,9 +297,14 @@ describe("post an invoice", () => {
     expect(Object.values(rows)).toContain("₦29,700.00");
     expect(rows["Pay into"]).toBe("Moniepoint account ending 4321");
     expect(rows.Due).toBe("3 Jan 2027");
-    expect(rows["Sent to the client"]).toMatch(/^No/);
+    expect(rows["Sent to the client"]).toBe("Not sent now. Send it from the invoice yourself");
+    // Due 3 Jan 2027 on 30-day terms: the company's first reminder goes 3 days before (M2).
+    expect(rows["Payment reminders"]).toBe("On: first reminder around 31 Dec 2026");
     expect(shown.summary).toContain("Posts INV-0414 to Greenfield Foods today: ₦425,700.00");
-    expect(shown.summary).toContain("Nothing is emailed");
+    expect(shown.summary).toContain(
+      "Not sent now. Your company's payment reminders will email the client, the first around 31 Dec 2026.",
+    );
+    expect(shown.summary).not.toContain("Nothing is emailed");
     // Never an account number: the bank and the last 4 digits only.
     expect(JSON.stringify(shown)).not.toMatch(/\d{10}/);
   });
@@ -308,6 +318,7 @@ describe("post an invoice", () => {
       periodFrom: "2026-11-01",
       periodTo: "2026-11-30",
       bank: null,
+      reminders: REMINDERS_ON,
     };
     expect(() => describePost({ ...base, draft: draft0414(), bankKnown: false })).toThrow(
       "no company bank account in force",
@@ -326,6 +337,36 @@ describe("post an invoice", () => {
     } as never;
     const shown = describePost({ ...base, draft: most, bankKnown: true });
     expect(shown.changes.length).toBeLessThanOrEqual(30);
+    expect(shown.changes.at(-1)?.label).toBe("Payment reminders");
+  });
+
+  it("says whether automatic payment reminders will email the client (review M2)", () => {
+    const due = { dueDate: "2027-01-03", termsDays: 30 };
+    expect(postReminders(REMINDERS_ON, due, FIN.today)).toEqual({
+      row: "On: first reminder around 31 Dec 2026",
+      sentence:
+        "Your company's payment reminders will email the client, the first around 31 Dec 2026.",
+    });
+    // Short terms skip the early reminder: the first is a day past due.
+    expect(
+      postReminders(REMINDERS_ON, { dueDate: "2026-12-10", termsDays: 7 }, FIN.today).row,
+    ).toBe("On: first reminder around 11 Dec 2026");
+    // A back-dated invoice already past its first step goes with the next daily run.
+    expect(
+      postReminders(REMINDERS_ON, { dueDate: "2026-11-01", termsDays: 0 }, FIN.today).row,
+    ).toBe("On: first reminder with the next daily run");
+    expect(postReminders({ state: "paused" }, due, FIN.today)).toEqual({
+      row: "Paused for this client",
+      sentence: "Payment reminders are paused for this client.",
+    });
+    expect(postReminders({ state: "off" }, due, FIN.today).row).toBe("Off for your company");
+    expect(
+      postReminders(
+        { state: "on", policy: { ...REMINDERS_ON.policy, enabled: false } },
+        due,
+        FIN.today,
+      ).row,
+    ).toBe("Off for your company");
   });
 });
 
@@ -393,9 +434,11 @@ describe("record a client payment from a statement credit", () => {
     expect(shown.summary).toContain(
       "Records the ₦417,780.00 credit of 2 Dec 2026 as Greenfield Foods' payment of INV-0414, with ₦7,920.00 WHT recorded.",
     );
+    // Offered only while receipt emails are off, and the receipt is recorded as off (M1).
     expect(shown.changes.at(-1)).toEqual({
       label: "Receipt",
-      after: "Numbered and made as a PDF; not emailed",
+      after:
+        "Numbered and made as a PDF. Not emailed, now or later: your company's receipt emails are off",
     });
   });
 
@@ -645,10 +688,27 @@ describe("payroll: the regular draft", () => {
       before: "₦104,740.00",
       after: "₦109,740.00",
     });
-    const forModel = card("payroll.add_adjustment").forModel!({}, shown);
+    const forModel = card("payroll.add_adjustment").forModel!({}, shown, { role: "hr" });
     expect(forModel).not.toContain("104,740");
     expect(forModel).not.toContain("109,740");
     expect(forModel).toContain("Night allowance");
+    // Built from the card's named rows, never from the summary (security review L2).
+    expect(forModel).toBe(
+      `Adds an earning (Night allowance: ₦5,000.00) to the pay of Musa Ibrahim (CS-0009) on ${shown.changes[0]!.after}. The run is worked out again; the card shows the result.`,
+    );
+    const removed = describeRemoveAdjustment({
+      run: RUN_REF,
+      worker: { name: "Musa Ibrahim", staffId: "CS-0009" },
+      kind: "deduction",
+      label: "Uniform",
+      amountKobo: nairaToKobo(2000),
+      reason: "Charged twice",
+      netBefore: nairaToKobo(104740),
+      netAfter: nairaToKobo(106740),
+    });
+    const saidRemoved = card("payroll.remove_adjustment").forModel!({}, removed, { role: "hr" });
+    expect(saidRemoved).toContain("Removes a deduction (Uniform: ₦2,000.00)");
+    expect(saidRemoved).not.toMatch(/104,740|106,740/);
     expect(() =>
       describeAdjustment({
         run: RUN_REF,
@@ -689,6 +749,18 @@ describe("payroll: the regular draft", () => {
     expect(rows["Net pay"]).toBe(formatNaira(nairaToKobo(745250)));
     expect(rows["Employer cost"]).toBe("₦974,400.00");
     expect(rows.Anomalies).toBe("1 (0 blocking)");
+    // The model hears pay totals only for someone who sees pay on screen (security review L3).
+    const forModel = card("payroll.recalculate_run").forModel!;
+    expect(forModel({}, shown, { role: "hr" })).toBe(shown.summary);
+    expect(forModel({}, shown, { role: "owner" })).toBe(shown.summary);
+    const blind = forModel({}, shown, {
+      role: "hr",
+      access: { ...accessFromRole("hr"), areas: new Set(["people"]) } as never,
+    });
+    expect(blind).not.toContain("₦");
+    expect(blind).toContain("for 8 workers");
+    expect(blind).toContain("anomalies: 1 (0 blocking)");
+    expect(blind).toContain("The totals before and after are on the card.");
   });
 });
 

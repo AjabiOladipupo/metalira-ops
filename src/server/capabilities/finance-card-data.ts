@@ -2,9 +2,11 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
+import { DEFAULT_REMINDER_POLICY, type ReminderPolicy } from "@/lib/billing/reminders";
 import { toKobo, type Kobo } from "@/lib/money";
 import type { RunTotals } from "@/lib/payroll/run";
 import { organisationToday } from "@/server/business/contracts-data";
+import { loadReminderPauses } from "@/server/business/collections/ageing-data";
 import type { AllocationInput } from "@/server/business/collections/payments";
 import {
   loadClientRows,
@@ -34,6 +36,7 @@ import {
   describePublish,
   describeRecalc,
   describeRemoveAdjustment,
+  type PostReminders,
   type RunRef,
 } from "./finance-card-previews";
 import type { CapabilityPreview, PreviewFn } from "./types";
@@ -285,6 +288,39 @@ const totalsPin = (t: RunTotals) =>
 // ---------------------------------------------------------------------------------------------
 
 /** Posting one draft: the screen's own plan (`planPost`) for the issue date, and its client. */
+/**
+ * Whether the automatic payment reminders (slice 6.8) will email this client about a posted
+ * invoice: the company's schedule from Settings > Billing (the defaults when never saved), unless
+ * the company has them off or the client is paused (review M2). Read as the person: invoice
+ * posters (owner, super admin, Finance) read both.
+ */
+export async function loadPostReminders(ctx: ReadCtx, clientId: string): Promise<PostReminders> {
+  const [settings, pauses] = await Promise.all([
+    ctx.supabase
+      .from("billing_settings")
+      .select(
+        "reminders_enabled, reminder_days_before_due, reminder_days_after_due, reminder_repeat_days, reminder_cap",
+      )
+      .eq("organisation_id", ctx.organisationId)
+      .maybeSingle(),
+    loadReminderPauses(ctx.supabase, ctx.organisationId, { clientId, readable: true }),
+  ]);
+  if (settings.error) failed(settings.error);
+  const s = settings.data;
+  const policy: ReminderPolicy = s
+    ? {
+        enabled: s.reminders_enabled,
+        daysBeforeDue: s.reminder_days_before_due,
+        daysAfterDue: s.reminder_days_after_due,
+        repeatDays: s.reminder_repeat_days,
+        cap: s.reminder_cap,
+      }
+    : DEFAULT_REMINDER_POLICY;
+  if (!policy.enabled) return { state: "off" };
+  if (pauses.client(clientId).paused) return { state: "paused" };
+  return { state: "on", policy };
+}
+
 export async function planPostCard(
   ctx: ReadCtx,
   data: { invoiceId: string; expectedSha: string; issueDate: string },
@@ -309,6 +345,7 @@ export async function planPostCard(
     draft: d,
     bank: p.bankName && p.bankLast4 ? { name: p.bankName, last4: p.bankLast4 } : null,
     bankKnown: p.bankKnown,
+    reminders: await loadPostReminders(ctx, post.head.clientId),
   });
   return {
     preview,

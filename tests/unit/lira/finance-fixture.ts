@@ -8,6 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 
+import { DEFAULT_REMINDER_POLICY } from "@/lib/billing/reminders";
 import { settle } from "@/lib/billing/settlement";
 import { toKobo, type Kobo } from "@/lib/money";
 import {
@@ -175,6 +176,9 @@ const ok = <F>(preview: ReturnType<typeof describePost>, facts: F) => ({
  * The loaders and plans of finance-card-data.ts, from the rows above. The plans build the card
  * with the real preview functions from the stored input, as the module's own plans do.
  */
+/** The company's reminder schedule at its defaults, the client not paused. */
+export const REMINDERS_ON = { state: "on" as const, policy: DEFAULT_REMINDER_POLICY };
+
 export function financeDataMock() {
   return {
     loadClientList: async () => [{ id: FIN.client, name: "Greenfield Foods" }],
@@ -226,6 +230,7 @@ export function financeDataMock() {
           draft: draft0414(),
           bank: { name: "Moniepoint", last4: "4321" },
           bankKnown: true,
+          reminders: REMINDERS_ON,
         }),
         { invoiceId: data.invoiceId },
       ),

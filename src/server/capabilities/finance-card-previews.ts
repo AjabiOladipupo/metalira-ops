@@ -1,7 +1,8 @@
 import "server-only";
 
 import { MATCH_LEVEL_LABEL, type MatchLevel } from "@/lib/billing/matching";
-import { formatDate } from "@/lib/dates";
+import { reminderSteps, type ReminderPolicy } from "@/lib/billing/reminders";
+import { addDays, formatDate } from "@/lib/dates";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira, type Kobo } from "@/lib/money";
 import type { RunTotals } from "@/lib/payroll/run";
@@ -28,7 +29,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const owns = (name: string) => (/s$/i.test(name) ? `${name}'` : `${name}'s`);
 
 /** More invoice lines than a card shows one by one: post it on the screen. */
-// 15 lines plus up to 13 fixed rows stays inside the card's 30 rows.
+// 15 lines plus up to 14 fixed rows stays inside the card's 30 rows.
 export const MAX_POST_LINES = 15;
 
 // ---------------------------------------------------------------------------------------------
@@ -49,6 +50,46 @@ export interface PostFacts {
   /** The account the invoice will print, masked; null when the person's role can't see it. */
   bank: { name: string; last4: string } | null;
   bankKnown: boolean;
+  /**
+   * The automatic payment reminders that will email the client about this invoice once it is
+   * posted (slice 6.8): the company's schedule, unless the company has them off or the client is
+   * paused (review M2).
+   */
+  reminders: PostReminders;
+}
+
+export type PostReminders =
+  { state: "on"; policy: ReminderPolicy } | { state: "paused" } | { state: "off" };
+
+/**
+ * The card's "Payment reminders" row ("On: first reminder around 31 Dec 2026", "Paused for this
+ * client", "Off for your company") and the summary's sentence saying the same.
+ */
+export function postReminders(
+  r: PostReminders,
+  invoice: { dueDate: string; termsDays: number },
+  today: string,
+): { row: string; sentence: string } {
+  if (r.state === "paused") {
+    return {
+      row: "Paused for this client",
+      sentence: "Payment reminders are paused for this client.",
+    };
+  }
+  if (r.state === "off" || !r.policy.enabled) {
+    return { row: "Off for your company", sentence: "Your company's payment reminders are off." };
+  }
+  const first = reminderSteps(invoice, r.policy, addDays(invoice.dueDate, 400))[0];
+  if (first === undefined || first <= today) {
+    return {
+      row: "On: first reminder with the next daily run",
+      sentence: "Your company's payment reminders will email the client from the next daily run.",
+    };
+  }
+  return {
+    row: `On: first reminder around ${formatDate(first)}`,
+    sentence: `Your company's payment reminders will email the client, the first around ${formatDate(first)}.`,
+  };
 }
 
 export function describePost(f: PostFacts): CapabilityPreview {
@@ -91,9 +132,14 @@ export function describePost(f: PostFacts): CapabilityPreview {
     after: f.bank ? `${f.bank.name} account ending ${f.bank.last4}` : "The account in force",
   });
   if (held > 0) rows.push({ label: "Work held out", after: plural(held, "unit", "units") });
-  rows.push({ label: "Sent to the client", after: "No. Send it from the invoice yourself" });
+  rows.push({
+    label: "Sent to the client",
+    after: "Not sent now. Send it from the invoice yourself",
+  });
+  const reminders = postReminders(f.reminders, d, f.today);
+  rows.push({ label: "Payment reminders", after: reminders.row });
   return {
-    summary: `Posts ${f.number} to ${f.clientName} ${when}: ${money(t.totalKobo)}, due ${due}. Once posted it never changes: corrections are credit notes. Nothing is emailed.`,
+    summary: `Posts ${f.number} to ${f.clientName} ${when}: ${money(t.totalKobo)}, due ${due}. Once posted it never changes: corrections are credit notes. Not sent now. ${reminders.sentence}`,
     changes: rows,
   };
 }
@@ -137,7 +183,11 @@ export function describeConfirm(f: ConfirmFacts): CapabilityPreview {
       ...(f.creditKeptKobo > 0n
         ? [{ label: "Client credit", after: `${money(f.creditKeptKobo)} kept` }]
         : []),
-      { label: "Receipt", after: "Numbered and made as a PDF; not emailed" },
+      {
+        label: "Receipt",
+        after:
+          "Numbered and made as a PDF. Not emailed, now or later: your company's receipt emails are off",
+      },
     ],
   };
 }

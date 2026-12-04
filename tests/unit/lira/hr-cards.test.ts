@@ -540,7 +540,9 @@ describe("change request cards", () => {
       prepare("people.resolve_change_request", { worker: "Bisi Ade", decision: "done" }),
     ).resolves.toMatch(/personal numbers/);
     const shown = describeResolveChange(hrChange(), { decision: "done", note: null });
-    const said = card("people.resolve_change_request").forModel!({ decision: "done" }, shown);
+    const said = card("people.resolve_change_request").forModel!({ decision: "done" }, shown, {
+      role: "hr",
+    });
     expect(JSON.stringify(shown)).toContain("Adeyemi");
     expect(JSON.stringify(said)).not.toContain("Adeyemi");
     const read = changeRequestsForModel([hrChange(), hrChange({ topic: "phone" as never })]);

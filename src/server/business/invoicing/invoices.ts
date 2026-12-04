@@ -905,6 +905,11 @@ export interface PostedResult {
  * Posts the planned draft (`planPost`): the database checks everything again under its locks
  * (the number, the inputs hash, the terms, the bank account in force: FP.3). Shared by the screen
  * and Lira's post card (role parity Finance), which writes the very plan it showed and pinned.
+ *
+ * Call only from inside a mutate() spec run: `postInvoiceSpec.run` or the card's plan write,
+ * which runs inside `postInvoiceSpec`'s mutate() (its roles, area, module and audit). It repeats
+ * nothing mutate() checks. tests/unit/business/write-post-callers.test.ts allows only those two callers
+ * (security review L1).
  */
 export async function writePost(
   ctx: Pick<MutationContext, "organisationId" | "userId">,

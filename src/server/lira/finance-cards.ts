@@ -3,7 +3,10 @@ import "server-only";
 import { after } from "next/server";
 import { z } from "zod";
 
+import { accessFromRole, canSeeArea, type Access } from "@/lib/access";
 import { formatDate } from "@/lib/dates";
+import { canReadPay } from "@/lib/pay-access";
+import type { ManagerRole } from "@/lib/roles";
 import { formatNaira, koboToMajorString, parseNairaToKobo, type Kobo } from "@/lib/money";
 import {
   allocatePaymentSpec,
@@ -197,7 +200,7 @@ const POST_CARD: CardConfig = {
   plan: POST_PLAN,
   pinMessage: FINANCE_FIGURES_CHANGED,
   toolDescription:
-    "Posts one draft invoice: the next number, the issue and due dates, and the company bank account it prints are fixed and it can never be edited again. Name the draft by its client (and the month its period ends when the client has several). It is not emailed; the person sends it from the invoice page.",
+    "Posts one draft invoice: the next number, the issue and due dates, and the company bank account it prints are fixed and it can never be edited again. Name the draft by its client (and the month its period ends when the client has several). It is not sent now; the person sends it from the invoice page. Once posted, the company's automatic payment reminders may email the client about it (the card says when).",
   // The PDF is made once the posting has committed, as on the screen; never emailed by Lira.
   follow: (result) => {
     const r = result as Partial<PostedResult> | null;
@@ -210,7 +213,7 @@ const POST_CARD: CardConfig = {
     const r = result as Partial<PostedResult> | null;
     const id = idOf(result, "invoiceId");
     return {
-      message: `Posted as ${typeof r?.number === "string" ? r.number : "a new invoice"}. It isn't sent: send it to the client from the invoice page.`,
+      message: `Posted as ${typeof r?.number === "string" ? r.number : "a new invoice"}. It isn't sent now: send it to the client from the invoice page.`,
       link: id
         ? { href: `/app/invoices/${id}`, label: "Open the invoice" }
         : { href: "/app/invoices", label: "Open invoices" },
@@ -311,9 +314,10 @@ const CONFIRM_CARD: CardConfig = {
   plan: CONFIRM_PLAN,
   pinMessage: FINANCE_FIGURES_CHANGED,
   toolDescription:
-    "Records one waiting bank credit as a payment exactly as Collections suggests: the same posted invoices, amounts, WHT and VAT withheld and any credit kept, with each invoice's balance before and after. Name the credit by its amount (and date when two match) and the invoice numbers. Anything else is decided on Collections. No receipt is emailed.",
+    "Records one waiting bank credit as a payment exactly as Collections suggests: the same posted invoices, amounts, WHT and VAT withheld and any credit kept, with each invoice's balance before and after. Name the credit by its amount (and date when two match) and the invoice numbers. Anything else is decided on Collections. No receipt is emailed, now or later (offered only while the company's receipt emails are off).",
   done: () => ({
-    message: "Payment recorded. No receipt was emailed; send one from the payment if needed.",
+    message:
+      "Payment recorded. The receipt isn't emailed, now or later; send it from the payment if needed.",
     link: { href: "/app/collections", label: "Open collections" },
   }),
   revalidate: [
@@ -400,9 +404,9 @@ const ALLOCATE_CARD: CardConfig = {
   plan: ALLOCATE_PLAN,
   pinMessage: FINANCE_FIGURES_CHANGED,
   toolDescription:
-    "Allocates cash a client's payment still has (after a reversal) to one of that client's posted invoices, with the invoice's balance before and after. No WHT or VAT withheld (record those on Collections). No receipt is emailed.",
+    "Allocates cash a client's payment still has (after a reversal) to one of that client's posted invoices, with the invoice's balance before and after. No WHT or VAT withheld (record those on Collections). No receipt is emailed, now or later (offered only while the company's receipt emails are off).",
   done: () => ({
-    message: "Allocated. No receipt was emailed.",
+    message: "Allocated. The receipt isn't emailed, now or later.",
     link: { href: "/app/collections", label: "Open collections" },
   }),
   revalidate: [
@@ -482,9 +486,47 @@ async function prepareAdjust(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   };
 }
 
-/** The model hears what changes, never a worker's net pay (that is on the card only). */
-function adjustmentForModel(_data: unknown, shown: CapabilityPreview): string {
-  return shown.summary.replace(/: net pay .*? becomes .*?\. /u, ". ");
+/** One row of the card by its label, or null; the model's sentences use named rows only. */
+const rowOf = (shown: CapabilityPreview, label: string) =>
+  shown.changes.find((c) => c.label === label) ?? null;
+
+/**
+ * The model hears which run, which worker and which item, from those rows of the card only:
+ * never a worker's net pay, which is on the card for the person (security review L2).
+ */
+export function adjustmentForModel(_data: unknown, shown: CapabilityPreview): string {
+  const run = rowOf(shown, "Run")?.after ?? "the draft run";
+  const worker = rowOf(shown, "Worker")?.after ?? "the worker";
+  const earning = rowOf(shown, "Earning");
+  const item = earning ?? rowOf(shown, "Deduction");
+  const what = earning ? "an earning" : "a deduction";
+  if (item?.after === "Removed") {
+    return `Removes ${what} (${item.before ?? "the item"}) from the pay of ${worker} on ${run}. The run is worked out again; the card shows the result.`;
+  }
+  return `Adds ${what} (${item?.after ?? "the item"}) to the pay of ${worker} on ${run}. The run is worked out again; the card shows the result.`;
+}
+
+/** Whether the person sees pay on screen: a pay-reading pack and, for a custom role, Payroll. */
+function seesPay(who: { role: ManagerRole; access?: Access }): boolean {
+  const access = who.access ?? accessFromRole(who.role);
+  return canReadPay(access) && canSeeArea(access, "payroll");
+}
+
+/**
+ * The recalculation card's sentence for the model: the card's, totals included, only for someone
+ * who sees pay on screen; anyone else's model gets the run, the worker count and the anomalies
+ * (security review L3).
+ */
+export function recalcForModel(
+  _data: unknown,
+  shown: CapabilityPreview,
+  who: { role: ManagerRole; access?: Access },
+): string {
+  if (seesPay(who)) return shown.summary;
+  const run = rowOf(shown, "Run")?.after ?? "the draft run";
+  const workers = rowOf(shown, "Workers")?.after;
+  const anomalies = rowOf(shown, "Anomalies")?.after;
+  return `Works out ${run} again${workers ? ` for ${workers} ${workers === "1" ? "worker" : "workers"}` : ""}${anomalies ? `; anomalies: ${anomalies}` : ""}. The totals before and after are on the card.`;
 }
 
 const ADJUST_PLAN = planned<{ runId: string }>(planAdjustmentCard, (ctx) =>
@@ -602,6 +644,7 @@ const RECALC_CARD: CardConfig = {
   prepare: prepareDraftRun,
   plan: RECALC_PLAN,
   pinMessage: FINANCE_FIGURES_CHANGED,
+  forModel: recalcForModel,
   toolDescription:
     "Works the regular draft pay run out again from current pay rates, timesheets, leave and adjustments, showing the totals before and after. Draft runs only; it never submits, approves or releases.",
   done: (result) => ({
