@@ -130,6 +130,59 @@ grant execute on function private.hidden_area_org_ids(text[]) to authenticated, 
 grant execute on function private.member_area_hidden(uuid, uuid, text) to authenticated, service_role;
 grant execute on function private.assert_area_visible(uuid, text) to authenticated, service_role;
 
+-- Refuses the signed-in member when their role shows none of p_areas in the company (MLAR1).
+-- One area is the usual case; a few name the parts that share a check (a roster is changed from
+-- Roster and from My team).
+create function private.assert_any_area_visible(p_organisation_id uuid, p_areas text[])
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := coalesce(private.session_uid(), auth.uid());
+begin
+  if p_organisation_id is null or v_uid is null then
+    return;
+  end if;
+  if exists (
+    select 1
+    from public.memberships m
+    join public.custom_roles r
+      on r.organisation_id = m.organisation_id and r.id = m.custom_role_id
+    where m.organisation_id = p_organisation_id
+      and m.user_id = v_uid
+      and m.custom_role_id is not null
+      and not (r.areas && p_areas)
+  ) then
+    raise exception 'This part of the app is hidden for your role (%). Ask an owner to show it in Settings, Team.',
+      array_to_string(p_areas, ' or ')
+      using errcode = 'MLAR1';
+  end if;
+end;
+$$;
+
+-- True when the signed-in member's role hides p_area in the company. For reads that leave rows
+-- out rather than refuse (payout_match_candidates).
+create function private.area_hidden_for_me(p_organisation_id uuid, p_area text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    private.member_area_hidden(
+      p_organisation_id, coalesce(private.session_uid(), auth.uid()), p_area),
+    false)
+$$;
+
+revoke all on function private.assert_any_area_visible(uuid, text[]) from public, anon;
+revoke all on function private.area_hidden_for_me(uuid, text) from public, anon;
+grant execute on function private.assert_any_area_visible(uuid, text[]) to authenticated, service_role;
+grant execute on function private.area_hidden_for_me(uuid, text) to authenticated, service_role;
+
 -- Areas written in the order of private.app_areas(), without repeats. Null keeps p_default.
 create function private.custom_role_clean_areas(p_areas text[], p_default text[])
 returns text[]
@@ -300,18 +353,22 @@ revoke all on function private.payroll_decision_confirmed_actor() from public, a
 -- private.payroll_run_notice_approvers (who hears a run waits) both read
 -- private.payroll_approver_confirmed, so they count only approvers who see payroll from here.
 
--- The write guard: any insert, update or delete on a payroll table by a signed-in member whose
--- role hides payroll in the row's company. Statement-level with transition tables, so a large
--- payroll save checks the caller once, and only scans the rows when the caller hides payroll
--- somewhere. Requests with no signed-in user (the secret key, cron jobs, migrations) pass.
-create function private.payroll_area_write_guard()
+-- The write guard: any insert, update or delete on an area's table by a signed-in member whose
+-- role shows none of the trigger's areas (its arguments) in the row's company. Statement-level
+-- with transition tables, so a large save checks the caller once, and only scans the rows when
+-- the caller's role hides one of the areas somewhere. Requests with no signed-in user (the secret
+-- key, cron jobs, migrations, a signed-out cancel link) pass. The member is the trusted session
+-- (private.session_uid()) or, failing that, the request's user (auth.uid()), so a session that
+-- isn't trusted yet is never let through on a technicality (money review L1).
+create function private.area_write_guard()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := auth.uid();
+  v_uid uuid := coalesce(private.session_uid(), auth.uid());
+  v_areas text[] := tg_argv::text[];
   v_orgs uuid[];
   v_hit boolean;
 begin
@@ -324,7 +381,7 @@ begin
     on r.organisation_id = m.organisation_id and r.id = m.custom_role_id
   where m.user_id = v_uid
     and m.custom_role_id is not null
-    and not ('payroll' = any (r.areas));
+    and not (r.areas && v_areas);
   if cardinality(v_orgs) = 0 then
     return null;
   end if;
@@ -334,60 +391,195 @@ begin
     select exists (select 1 from new_rows n where n.organisation_id = any (v_orgs)) into v_hit;
   end if;
   if v_hit then
-    raise exception 'This part of the app is hidden for your role (payroll). Ask an owner to show it in Settings, Team.'
+    raise exception 'This part of the app is hidden for your role (%). Ask an owner to show it in Settings, Team.',
+      array_to_string(v_areas, ' or ')
       using errcode = 'MLAR1';
   end if;
   return null;
 end;
 $$;
 
-revoke all on function private.payroll_area_write_guard() from public, anon, authenticated;
+revoke all on function private.area_write_guard() from public, anon, authenticated;
+
+-- Each area's tables: who may read them (a role that shows any of `read_areas` sees the rows)
+-- and who may write them (a role that shows any of `write_areas`), by any path. A table read
+-- across the app (a client's name on an invoice, a worker's name on a roster) lists every area
+-- whose screens show it; a table written by one part of the app lists that part. Tables left
+-- shared on purpose (punches, shifts, shift assignments, timesheet lines, work units, sites,
+-- the leave ledger) are guarded through their functions instead: see docs/ROLES.md "What CR.4
+-- built".
+create table private.area_tables (
+  table_name text primary key,
+  read_areas text[] not null,
+  write_areas text[] not null,
+  constraint area_tables_known check (
+    read_areas <@ private.app_areas() and write_areas <@ private.app_areas()
+    and cardinality(read_areas) >= 1 and cardinality(write_areas) >= 1
+  )
+);
+
+insert into private.area_tables (table_name, read_areas, write_areas) values
+  -- Payroll (owner decision: a role that hides payroll can't read or write any of it).
+  ('payroll_runs', '{payroll}', '{payroll}'),
+  ('payroll_run_decisions', '{payroll}', '{payroll}'),
+  ('payroll_run_workers', '{payroll}', '{payroll}'),
+  ('payroll_adjustments', '{payroll}', '{payroll}'),
+  ('payroll_anomalies', '{payroll}', '{payroll}'),
+  ('payroll_approval_checks', '{payroll}', '{payroll}'),
+  ('payroll_final_pay_items', '{payroll}', '{payroll}'),
+  ('payroll_holiday_pay_rates', '{payroll}', '{payroll}'),
+  ('payroll_itf_turnover', '{payroll}', '{payroll}'),
+  ('payroll_opening_balances', '{payroll}', '{payroll}'),
+  ('payroll_relief_declarations', '{payroll}', '{payroll}'),
+  ('payroll_relief_proofs', '{payroll}', '{payroll}'),
+  ('payroll_relief_verifications', '{payroll}', '{payroll}'),
+  ('payslips', '{payroll}', '{payroll}'),
+  ('payslip_lines', '{payroll}', '{payroll}'),
+  ('payslip_snapshots', '{payroll}', '{payroll}'),
+  ('payslip_sources', '{payroll}', '{payroll}'),
+  ('payslip_documents', '{payroll}', '{payroll}'),
+  ('payout_batches', '{payroll}', '{payroll}'),
+  ('payout_supplements', '{payroll}', '{payroll}'),
+  -- Paying payslips needs Payroll as well as Collections (money review H1): matching a payroll
+  -- debit, marking pay paid outside the file and reversing either write these.
+  ('payout_items', '{payroll}', '{payroll}'),
+  ('payout_supplement_items', '{payroll}', '{payroll}'),
+  ('payout_item_matches', '{payroll}', '{payroll}'),
+  ('statutory_payment_resolutions', '{payroll}', '{payroll}'),
+  ('statutory_payments', '{payroll}', '{payroll}'),
+  ('statutory_receipts', '{payroll}', '{payroll}'),
+  ('statutory_remittance_voids', '{payroll}', '{payroll}'),
+  ('statutory_remittances', '{payroll}', '{payroll}'),
+  -- Tax rule sets are Settings > Payroll rules, which needs both parts to open. The payroll run
+  -- reads them, so a role that hides Payroll neither reads nor writes them, and the rules writer
+  -- also needs Settings (private.require_payroll_rules_writer).
+  ('tax_rule_sets', '{payroll}', '{payroll}'),
+  -- Clients.
+  ('clients', '{clients,roster,attendance,timesheets,people,projects,unbilled,invoices,collections,revenue}', '{clients,people}'),
+  ('client_contacts', '{clients,invoices,collections}', '{clients}'),
+  ('contracts', '{clients,roster,timesheets,projects,unbilled,invoices,revenue}', '{clients}'),
+  ('contract_sites', '{clients,roster,timesheets,projects,unbilled,invoices,revenue}', '{clients}'),
+  ('contract_changes', '{clients,roster}', '{clients}'),
+  ('contract_documents', '{clients}', '{clients}'),
+  ('rate_cards', '{clients,unbilled,invoices,revenue}', '{clients}'),
+  ('rate_card_lines', '{clients,unbilled,invoices,revenue}', '{clients}'),
+  -- Invoices (drafting from unbilled work is part of Invoices; there is no quotes table yet).
+  ('invoices', '{invoices,collections,unbilled,clients,projects,revenue}', '{invoices}'),
+  ('invoice_lines', '{invoices,collections,unbilled,revenue}', '{invoices}'),
+  ('invoice_line_sources', '{invoices,collections,unbilled,revenue}', '{invoices,collections}'),
+  ('invoice_documents', '{invoices,collections}', '{invoices,collections}'),
+  ('invoice_sends', '{invoices,collections}', '{invoices,collections}'),
+  ('credit_notes', '{invoices,collections,revenue}', '{collections}'),
+  ('credit_note_lines', '{invoices,collections,revenue}', '{collections}'),
+  ('credit_note_documents', '{invoices,collections}', '{collections}'),
+  -- Collections.
+  ('payments', '{collections,invoices,revenue}', '{collections}'),
+  ('payment_allocations', '{collections,invoices,revenue}', '{collections}'),
+  ('bank_statement_imports', '{collections}', '{collections}'),
+  ('bank_statement_lines', '{collections}', '{collections}'),
+  ('match_proposals', '{collections}', '{collections}'),
+  ('statement_formats', '{collections}', '{collections}'),
+  ('receipts', '{collections,invoices}', '{collections}'),
+  ('receipt_lines', '{collections,invoices}', '{collections}'),
+  ('receipt_documents', '{collections,invoices}', '{collections}'),
+  ('receipt_cancellations', '{collections,invoices}', '{collections}'),
+  ('wht_credit_notes', '{collections,invoices}', '{collections}'),
+  ('wht_credit_note_items', '{collections,invoices}', '{collections}'),
+  ('wht_credit_note_voids', '{collections,invoices}', '{collections}'),
+  ('client_credit_entries', '{collections,invoices}', '{collections}'),
+  ('client_credit_refunds', '{collections,invoices}', '{collections}'),
+  ('credit_refund_matches', '{collections}', '{collections}'),
+  ('reminder_pauses', '{collections,invoices}', '{collections}'),
+  -- Leave (the ledger is shared: balances are topped up when any screen reads them).
+  ('leave_requests', '{leave,team,roster,timesheets,people,payroll}', '{leave,team}'),
+  ('leave_decisions', '{leave,team}', '{leave,team}'),
+  ('leave_request_pay', '{leave,team,payroll}', '{leave,team}'),
+  ('leave_entitlements', '{leave,settings,people}', '{leave,settings}'),
+  -- People.
+  ('workers', '{people,roster,attendance,timesheets,team,leave,payroll,projects,unbilled,revenue}', '{people}'),
+  ('pay_rates', '{people,payroll,unbilled,revenue}', '{people}'),
+  ('bank_detail_changes', '{people}', '{people}'),
+  ('import_batches', '{people}', '{people}'),
+  ('import_rows', '{people}', '{people}'),
+  ('worker_invites', '{people,team}', '{people}'),
+  ('onboarding_invites', '{people}', '{people}'),
+  ('bank_account_lookups', '{people,settings}', '{people,settings}'),
+  -- Settings.
+  ('organisation_bank_accounts', '{settings,invoices,collections}', '{settings}'),
+  ('billing_settings', '{settings,invoices,collections}', '{settings}'),
+  ('leave_types', '{settings,leave,people,team}', '{settings,leave}');
+
+revoke all on table private.area_tables from public, anon, authenticated;
+
+-- The companies where the signed-in member's custom role shows NONE of p_areas. For policies on
+-- a table several parts read: `organisation_id not in (select private.hidden_all_area_org_ids(
+-- array['clients', 'invoices']))`, run once per statement.
+create function private.hidden_all_area_org_ids(p_areas text[])
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.organisation_id
+  from public.memberships m
+  join public.custom_roles r
+    on r.organisation_id = m.organisation_id and r.id = m.custom_role_id
+  where m.user_id = (select private.session_uid())
+    and m.custom_role_id is not null
+    and not (r.areas && p_areas)
+$$;
+
+revoke all on function private.hidden_all_area_org_ids(text[]) from public, anon;
+grant execute on function private.hidden_all_area_org_ids(text[]) to authenticated, service_role;
 
 do $$
 declare
-  t text;
-  -- Every payroll table but payroll_nhf_numbers (written from People by a self-onboarding
-  -- approval) and the payout items and matches (written by Collections' statement matching).
-  v_guarded constant text[] := array[
-    'payroll_runs', 'payroll_run_decisions', 'payroll_run_workers', 'payroll_adjustments',
-    'payroll_anomalies', 'payroll_approval_checks', 'payroll_final_pay_items',
-    'payroll_holiday_pay_rates', 'payroll_itf_turnover', 'payroll_opening_balances',
-    'payroll_relief_declarations', 'payroll_relief_proofs', 'payroll_relief_verifications',
-    'payslips', 'payslip_lines', 'payslip_snapshots', 'payslip_sources', 'payslip_documents',
-    'payout_batches', 'payout_supplements', 'statutory_payment_resolutions',
-    'statutory_payments', 'statutory_receipts', 'statutory_remittance_voids',
-    'statutory_remittances', 'tax_rule_sets'
-  ];
-  -- Hidden from a member whose role hides payroll: every payroll table but payroll_nhf_numbers.
-  v_hidden constant text[] := v_guarded || array[
-    'payout_items', 'payout_supplement_items', 'payout_item_matches'
-  ];
+  t record;
+  v_args text;
+  v_reads text;
 begin
-  foreach t in array v_guarded loop
+  for t in select * from private.area_tables order by table_name loop
+    v_args := (select string_agg(quote_literal(a), ', ') from unnest(t.write_areas) a);
     execute format(
       'create trigger %I after insert on public.%I referencing new table as new_rows '
-      'for each statement execute function private.payroll_area_write_guard()',
-      t || '_area_ins', t);
+      'for each statement execute function private.area_write_guard(%s)',
+      t.table_name || '_area_ins', t.table_name, v_args);
     execute format(
       'create trigger %I after update on public.%I referencing new table as new_rows '
-      'for each statement execute function private.payroll_area_write_guard()',
-      t || '_area_upd', t);
+      'for each statement execute function private.area_write_guard(%s)',
+      t.table_name || '_area_upd', t.table_name, v_args);
     execute format(
       'create trigger %I after delete on public.%I referencing old table as old_rows '
-      'for each statement execute function private.payroll_area_write_guard()',
-      t || '_area_del', t);
-    execute format('alter table public.%I enable always trigger %I', t, t || '_area_ins');
-    execute format('alter table public.%I enable always trigger %I', t, t || '_area_upd');
-    execute format('alter table public.%I enable always trigger %I', t, t || '_area_del');
-  end loop;
-  foreach t in array v_hidden loop
+      'for each statement execute function private.area_write_guard(%s)',
+      t.table_name || '_area_del', t.table_name, v_args);
+    execute format('alter table public.%I enable always trigger %I',
+      t.table_name, t.table_name || '_area_ins');
+    execute format('alter table public.%I enable always trigger %I',
+      t.table_name, t.table_name || '_area_upd');
+    execute format('alter table public.%I enable always trigger %I',
+      t.table_name, t.table_name || '_area_del');
+    v_reads := (select string_agg(quote_literal(a), ', ') from unnest(t.read_areas) a);
     execute format(
       'create policy %I on public.%I as restrictive for select to authenticated '
-      'using (organisation_id not in (select private.hidden_area_org_ids(array[''payroll''])))',
-      t || '_payroll_area', t);
+      'using (organisation_id not in (select private.%s(array[%s])))',
+      t.table_name || '_area', t.table_name,
+      case when cardinality(t.read_areas) = 1 then 'hidden_area_org_ids'
+        else 'hidden_all_area_org_ids' end,
+      v_reads);
   end loop;
 end;
 $$;
+
+-- The contract documents' files are hidden with their rows (security review H1).
+create policy contract_docs_clients_area on storage.objects as restrictive for select
+  to authenticated
+  using (
+    bucket_id <> 'contract-docs'
+    or private.contract_doc_org_id(name) not in (
+      select private.hidden_area_org_ids(array['clients'])
+    )
+  );
 
 -- ---------------------------------------------------------------------------------------------
 -- 4. Create and edit take the areas (from 20261205090000)
@@ -486,6 +678,13 @@ begin
     raise exception 'Only an owner can give a role the Admin, HR or Finance area.'
       using errcode = 'MLCU4';
   end if;
+  -- Showing Payroll again on a role holding Finance gives its holders payroll approval back, so
+  -- it is owner-only like adding Finance (security review M2).
+  if 'payroll' = any (v_areas) and not ('payroll' = any (r.areas))
+    and 'finance' = any (v_packs) and not private.is_owner(p_organisation_id) then
+    raise exception 'Only an owner can show Payroll on a role that holds Finance.'
+      using errcode = 'MLCU4';
+  end if;
   if v_name = r.name and v_packs = r.packs and v_areas = r.areas then
     return;
   end if;
@@ -502,6 +701,18 @@ begin
   end;
   -- Hiding Payroll takes approvers away as taking Finance does (payroll_approver_confirmed).
   perform private.approver_guard_end(p_organisation_id, v_before);
+  -- Payroll shown again on a role that already held Finance: the owners hear of it as of a
+  -- Finance grant, one notice per holder (a Finance pack added by this edit has its own notice
+  -- from the membership trigger).
+  if 'payroll' = any (v_areas) and not ('payroll' = any (r.areas))
+    and 'finance' = any (v_packs) and 'finance' = any (r.packs) then
+    insert into public.role_grant_notices
+      (organisation_id, member_user_id, pack, actor_id, needs_payroll_confirmation)
+    select m.organisation_id, m.user_id, 'finance', auth.uid(),
+      m.payroll_approver_confirmed_at is null
+    from public.memberships m
+    where m.organisation_id = p_organisation_id and m.custom_role_id = r.id;
+  end if;
 end;
 $$;
 
@@ -544,3 +755,474 @@ grant execute on function private.create_custom_role_impl(uuid, text, public.mem
 grant execute on function private.update_custom_role_impl(uuid, uuid, text, public.membership_role[], text[]) to authenticated;
 grant execute on function public.create_custom_role(uuid, text, public.membership_role[], text[]) to authenticated;
 grant execute on function public.update_custom_role(uuid, uuid, text, public.membership_role[], text[]) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 5. Every area's checks (security review H1, H2): the shared role checks name their area
+-- ---------------------------------------------------------------------------------------------
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_billing_settings_writer(p_organisation_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'finance']) then
+    raise exception 'Only an owner or Finance can change billing settings.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['settings']);
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_credit_editor(p_organisation_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.session_uid();
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'finance']) then
+    raise exception 'Only the owner or Finance can credit invoices or record refunds.'
+      using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['collections']);
+  return v_uid;
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_job_role(p_organisation_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.session_uid();
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'finance', 'ops_manager']) then
+    raise exception 'Your role can''t record jobs.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['clients']);
+  return v_uid;
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_leave_setup_role(p_organisation_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'admin', 'hr']) then
+    raise exception 'Only an owner, an admin or HR can change leave settings.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['settings', 'leave']);
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_live_change_role(p_organisation_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager']) then
+    raise exception 'Your role can''t change live contracts.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['clients']);
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_office_post_role(p_organisation_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager', 'hr']) then
+    raise exception 'Your role can''t change office posts.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['settings']);
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_payment_editor(p_organisation_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.session_uid();
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'finance']) then
+    raise exception 'Only the owner or Finance can confirm payments.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['collections']);
+  return v_uid;
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_payroll_reader(p_organisation_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if coalesce(auth.role(), '') = 'service_role' and auth.uid() is null then
+    return;
+  end if;
+  if p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'hr', 'finance']) then
+    raise exception 'Only the owner, HR or finance can read payroll.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['payroll']);
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_payroll_rules_writer(p_organisation_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'hr']) then
+    raise exception 'Only an owner or HR can change the payroll rules.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  perform private.assert_any_area_visible(p_organisation_id, array['settings']);
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_payroll_tax_writer(p_organisation_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.session_uid();
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'hr']) then
+    raise exception 'Only an owner or HR can change payroll tax records.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  return v_uid;
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_remittance_recorder(p_organisation_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.session_uid();
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'hr', 'finance']) then
+    raise exception 'Only an owner, HR or Finance can record remittances.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  return v_uid;
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_roster_role(p_organisation_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager']) then
+    raise exception 'Your role can''t change rosters.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['roster', 'team']);
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_site_roster_role(p_organisation_id uuid, p_site_id uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_kind text;
+  v_scope text;
+begin
+  if private.session_uid() is null or p_organisation_id is null or not (
+    private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager', 'hr'])
+    or private.is_line_manager_in(p_organisation_id)
+  ) then
+    raise exception 'Your role can''t change rosters.' using errcode = '42501';
+  end if;
+  select s.kind into v_kind
+  from public.sites s
+  where s.id = p_site_id and s.organisation_id = p_organisation_id;
+  if v_kind is null then
+    raise exception 'That site wasn''t found.' using errcode = 'P0002';
+  end if;
+  v_scope := private.roster_site_scope(p_organisation_id, p_site_id);
+  if v_scope is null then
+    if v_kind = 'office' then
+      raise exception 'You can change only your team''s office rosters. Ask HR.' using errcode = '42501';
+    end if;
+    if private.has_role(p_organisation_id, array['hr']) then
+      raise exception 'HR changes office rosters only. Ask ops about a client''s site.'
+        using errcode = '42501';
+    end if;
+    raise exception 'Copying and publishing a client''s roster is for ops. Ask your operations manager.'
+      using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['roster', 'team']);
+  return v_scope;
+end;
+$function$;
+
+-- Was its last definition: plus the area (CR.4 review H1).
+create or replace function private.require_statement_editor(p_organisation_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.session_uid();
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'finance']) then
+    raise exception 'Only the owner or Finance can import bank statements.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['collections']);
+  return v_uid;
+end;
+$function$;
+
+
+-- ---------------------------------------------------------------------------------------------
+-- 6. Payroll reads and payout matching that check roles inline (security review H2, money H1)
+-- ---------------------------------------------------------------------------------------------
+
+-- A payslip's PDF: a member opening their own payslip (they are a worker here too) is never
+-- asked for the payroll area; anyone else is.
+create function private.assert_payslip_area(p_organisation_id uuid, p_payslip_id uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1 from public.payslips p
+    where p.organisation_id = p_organisation_id and p.id = p_payslip_id
+      and p.worker_id in (select private.my_worker_ids())
+  ) then
+    return;
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['payroll']);
+end;
+$$;
+
+revoke all on function private.assert_payslip_area(uuid, uuid) from public, anon;
+grant execute on function private.assert_payslip_area(uuid, uuid) to authenticated;
+
+create or replace function public.open_payslip_document(p_organisation_id uuid, p_payslip_id uuid)
+returns jsonb
+language sql
+set search_path = ''
+as $$
+  select private.assert_payslip_area(p_organisation_id, p_payslip_id);
+  select private.open_payslip_document(p_organisation_id, p_payslip_id)
+$$;
+
+create or replace function public.payout_file_downloads(p_organisation_id uuid, p_run_id uuid)
+returns table(batch_id uuid, actor_id uuid, downloaded_at timestamp with time zone)
+language sql
+stable
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  select * from private.payout_file_downloads(p_organisation_id, p_run_id)
+$$;
+
+create or replace function public.payout_supplement_downloads(p_organisation_id uuid, p_run_id uuid)
+returns table(supplement_id uuid, actor_id uuid, downloaded_at timestamp with time zone)
+language sql
+stable
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  select * from private.payout_supplement_downloads(p_organisation_id, p_run_id)
+$$;
+
+create or replace function public.payroll_final_pay_prefill(p_organisation_id uuid, p_run_id uuid)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  select private.payroll_final_pay_prefill(p_organisation_id, p_run_id)
+$$;
+
+create or replace function public.payroll_instalments_not_carried(p_organisation_id uuid)
+returns table(worker_id uuid, series_id uuid, instalment integer, of_count integer,
+  amount_kobo text, paid_by_run_id uuid, regular_run_id uuid, at timestamp with time zone)
+language sql
+stable
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  select * from private.payroll_instalments_not_carried(p_organisation_id)
+$$;
+
+create or replace function public.statutory_schedule_check(p_organisation_id uuid, p_remittance_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  select private.statutory_schedule_check(p_organisation_id, p_remittance_id)
+$$;
+
+-- Paying payslips needs Payroll as well as Collections (money review H1): the statement check
+-- (private.require_statement_editor) asks for Collections, these ask for Payroll, and the
+-- payout tables' write guard refuses the rest.
+create or replace function public.confirm_payout_match(p_organisation_id uuid, p_line_id uuid,
+  p_basis text, p_target_id uuid, p_reason text)
+returns uuid
+language sql
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  select private.confirm_payout_match(p_organisation_id, p_line_id, p_basis, p_target_id, p_reason)
+$$;
+
+create or replace function public.mark_paid_outside_file(p_organisation_id uuid, p_item_id uuid,
+  p_reason text, p_line_id uuid default null::uuid, p_paid_on date default null::date)
+returns uuid
+language sql
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  select private.mark_paid_outside_file(p_organisation_id, p_item_id, p_reason, p_line_id, p_paid_on)
+$$;
+
+create or replace function public.reverse_payout_match(p_organisation_id uuid, p_group_id uuid,
+  p_reason text)
+returns uuid
+language sql
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  select private.reverse_payout_match(p_organisation_id, p_group_id, p_reason)
+$$;
+
+-- A member whose role hides Payroll gets no payroll candidates (no names, no amounts) on the
+-- statement page; the bank's lines stay theirs to match to invoices.
+create or replace function public.payout_match_candidates(p_organisation_id uuid)
+returns table(basis text, target_id uuid, file_id uuid, run_id uuid, amount_kobo text,
+  made_on date, period_end date, off_cycle boolean, staff_id text, worker_name text,
+  item_count integer)
+language sql
+stable
+set search_path = ''
+as $$
+  select c.*
+  from private.payout_match_candidates(p_organisation_id) c
+  where not private.area_hidden_for_me(p_organisation_id, 'payroll')
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 7. Submitting a run nobody else could approve (money review M2)
+-- ---------------------------------------------------------------------------------------------
+
+-- A run is submitted only when someone other than the people who prepared or changed it could
+-- approve it. Refused (MLAR2) when roles that hide Payroll leave nobody: the message names the
+-- owners who can show Payroll again or confirm another Finance member. A company with no second
+-- approver at all keeps today's behaviour (it invites one while the run waits).
+create function private.payroll_submit_has_approver()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_owners text;
+begin
+  if new.decision <> 'submitted' then
+    return new;
+  end if;
+  if exists (
+    select 1 from private.payroll_run_notice_approvers(new.organisation_id, new.run_id) a
+    where a.user_id is distinct from new.actor_id
+  ) then
+    return new;
+  end if;
+  -- Would anyone approve it but for a role that hides Payroll?
+  if not exists (
+    select 1
+    from public.memberships m
+    where m.organisation_id = new.organisation_id
+      and m.user_id is distinct from new.actor_id
+      and not (m.user_id = any (private.payroll_run_touchers(new.organisation_id, new.run_id)))
+      and private.member_area_hidden(new.organisation_id, m.user_id, 'payroll')
+      and (
+        m.packs && array['owner', 'super_admin']::public.membership_role[]
+        or ('finance' = any (m.packs) and m.payroll_approver_confirmed_at is not null)
+      )
+  ) then
+    return new;
+  end if;
+  select string_agg(coalesce(nullif(btrim(p.full_name), ''), 'an owner'), ', ' order by m.created_at)
+  into v_owners
+  from public.memberships m
+  left join public.profiles p on p.user_id = m.user_id
+  where m.organisation_id = new.organisation_id and 'owner' = any (m.packs);
+  raise exception 'No one else can approve this run: the Finance members who could approve it have Payroll hidden. Ask % to show Payroll on their role in Settings, Team.',
+    coalesce(v_owners, 'an owner')
+    using errcode = 'MLAR2';
+end;
+$$;
+
+revoke all on function private.payroll_submit_has_approver() from public, anon, authenticated;
+
+create trigger payroll_run_decisions_submit_approver
+  before insert on public.payroll_run_decisions
+  for each row execute function private.payroll_submit_has_approver();
+alter table public.payroll_run_decisions enable always trigger payroll_run_decisions_submit_approver;
