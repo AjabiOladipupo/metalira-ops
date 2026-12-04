@@ -3,7 +3,7 @@ import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { CONTRACT_VAT_TREATMENTS, MAX_VAT_RATE_BPS } from "@/lib/billing/vat";
+import { CONTRACT_VAT_TREATMENTS, MAX_VAT_RATE_BPS, VAT_OFF_BASES } from "@/lib/billing/vat";
 import { hasAnyPack, type Access } from "@/lib/access";
 import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
@@ -161,6 +161,33 @@ export const contractVatSchema = z
 
 export type ContractVatInput = z.output<typeof contractVatSchema>;
 
+/**
+ * Why a standard contract with VAT switched off charges none (AC.1, the accountant's answer 9):
+ * exempt supply, or another reason the invoice prints; "none" clears it.
+ */
+export const contractVatOffSchema = z
+  .object({
+    contractId: z.uuid("Reload the page and try again"),
+    basis: z.enum(["none", ...VAT_OFF_BASES], "Choose why VAT isn't charged"),
+    note: z
+      .string()
+      .optional()
+      .transform((v) => (v ?? "").replace(/\s+/g, " ").trim()),
+    reason: reasonText,
+  })
+  .superRefine((data, ctx) => {
+    const bad =
+      data.note !== "" &&
+      (data.note.length < 3 || data.note.length > 200 || PLAIN.test(data.note) || WEB.test(data.note));
+    if (bad || (data.basis === "other" && data.note === "")) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["note"],
+        message: "Write the reason the invoice prints, in 3 to 200 characters, with no web addresses",
+      });
+    }
+  });
+
 // ---------------------------------------------------------------------------
 // Specs
 // ---------------------------------------------------------------------------
@@ -227,6 +254,23 @@ export const setRemindersSpec: MutationSpec<typeof setRemindersSchema, void> = {
     const { error } = await supabase.rpc("set_billing_reminders", {
       p_organisation_id: organisationId,
       p_enabled: data.enabled,
+      p_reason: data.reason,
+    });
+    if (error) fromBillingDbError(error);
+  },
+};
+
+/** Sets why a standard contract with VAT off charges none (AC.1). */
+export const setContractVatOffSpec: MutationSpec<typeof contractVatOffSchema, void> = {
+  area: "settings",
+  schema: contractVatOffSchema,
+  roles: CONTRACT_VAT_WRITERS,
+  run: async ({ supabase, organisationId, data }) => {
+    const { error } = await supabase.rpc("set_contract_vat_off_reason", {
+      p_organisation_id: organisationId,
+      p_contract_id: data.contractId,
+      p_basis: data.basis === "none" ? "" : data.basis,
+      p_note: data.basis === "none" ? "" : data.note,
       p_reason: data.reason,
     });
     if (error) fromBillingDbError(error);

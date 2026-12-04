@@ -22,7 +22,14 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 import {
+  namedPaymentShares,
+  wholeInvoiceWhtBound,
+  wholeInvoiceWhtShares,
+} from "@/lib/billing/withholding-evidence";
+
+import {
   loadCreditableInvoice,
+  loadInvoiceWhtBasis,
   loadRefunds,
   loadWhtTracker,
   type CreditableInvoiceView,
@@ -74,7 +81,7 @@ type Ctx = Pick<MutationContext, "supabase" | "organisationId">;
 // Schemas
 // ---------------------------------------------------------------------------
 
-const textOf = (min: number, max: number, what: string) =>
+export const textOf = (min: number, max: number, what: string) =>
   z
     .string()
     .transform((v) => v.trim().replace(/\s+/g, " "))
@@ -98,7 +105,7 @@ export function referenceSafe(v: string, strict: boolean): boolean {
   return true;
 }
 
-const reasonText = textOf(3, 500, "The reason");
+export const reasonText = textOf(3, 500, "The reason");
 const optionalReason = z
   .string()
   .optional()
@@ -122,9 +129,9 @@ const optionalNaira = z
     return z.NEVER;
   });
 
-const requiredNaira = optionalNaira.refine((v) => v !== null, "Enter an amount above ₦0.");
+export const requiredNaira = optionalNaira.refine((v) => v !== null, "Enter an amount above ₦0.");
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date");
+export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date");
 
 /**
  * The credit form: `whole` credits every line in full; otherwise each ticked `line_<id>` is
@@ -208,21 +215,43 @@ export const matchRefundSchema = z.object({
   lineId: z.uuid("Choose the debit"),
 });
 
-export const recordWhtCreditNoteSchema = z.object({
-  clientId: z.uuid(reload),
-  allocationIds: z
-    .string()
-    .transform((v) => [...new Set(v.split(/[\s,]+/).filter(Boolean))])
-    .pipe(
-      z
-        .array(z.uuid("Choose the payments it covers"))
-        .min(1, "Choose the payments it covers")
-        .max(200),
-    ),
-  reference: textOf(1, 100, "the credit note's number"),
-  issuedOn: isoDate,
-  amount: requiredNaira,
-});
+/**
+ * One WHT credit note (AC.1): `split: "invoice"` covers an invoice, spread over its part payments
+ * in proportion (the accountant's answer 2); `split: "payments"` covers the payments the client's
+ * remittance schedule names.
+ */
+export const recordWhtCreditNoteSchema = z
+  .object({
+    clientId: z.uuid(reload),
+    split: z.enum(["invoice", "payments"]).default("payments"),
+    invoiceId: z
+      .string()
+      .optional()
+      .transform((v) => (v ? v : null))
+      .pipe(z.uuid("Choose the invoice it covers").nullable()),
+    allocationIds: z
+      .string()
+      .optional()
+      .transform((v) => [...new Set((v ?? "").split(/[\s,]+/).filter(Boolean))])
+      .pipe(z.array(z.uuid("Choose the payments it covers")).max(200)),
+    reference: textOf(1, 100, "the credit note's number"),
+    issuedOn: isoDate,
+    amount: requiredNaira,
+  })
+  .superRefine((v, ctx) => {
+    if (v.split === "invoice" && !v.invoiceId) {
+      ctx.addIssue({ code: "custom", path: ["invoiceId"], message: "Choose the invoice it covers" });
+    }
+    if (v.split === "payments" && v.allocationIds.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["allocationIds"],
+        message: "Choose the payments it covers",
+      });
+    }
+  });
+
+export const spreadWhtCreditNoteSchema = z.object({ whtCreditNoteId: z.uuid(reload) });
 
 export const voidWhtCreditNoteSchema = z.object({
   whtCreditNoteId: z.uuid(reload),
@@ -241,7 +270,7 @@ export function fromCreditDbError(error: Pick<PostgrestError, "code" | "message"
     );
   }
   if (error.code === "P0002") throw new MutationError("invalid", `${error.message} ${reload}.`);
-  if (/^MLCX[1-9A-C]$/.test(error.code) || error.code === "22023") {
+  if (/^MLCX[1-9A-E]$/.test(error.code) || error.code === "22023") {
     throw new MutationError("invalid", error.message, {}, { cause: { code: error.code } });
   }
   throw new Error(`Database refused the change (${error.code})`);
@@ -560,7 +589,7 @@ export function scanType(bytes: Uint8Array): WhtScan["type"] | null {
   return null;
 }
 
-const SCAN_MIME = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg" } as const;
+export const SCAN_MIME = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg" } as const;
 
 export async function previewRecordWhtCreditNote(
   ctx: Ctx,
@@ -570,6 +599,58 @@ export async function previewRecordWhtCreditNote(
   const today = lagosToday();
   if (data.issuedOn > today) {
     throw new MutationError("invalid", "A credit note's date isn't in the future.");
+  }
+  const amount = data.amount!;
+  const scanText = hasScan ? ", with the scan" : "";
+  if (data.split === "invoice") {
+    const basis = await loadInvoiceWhtBasis(ctx.supabase, ctx.organisationId, data.invoiceId!, today);
+    if (!basis || basis.clientId !== data.clientId) {
+      throw new MutationError("invalid", `That invoice isn't this client's posted invoice. ${reload}.`);
+    }
+    if (basis.coveredByAnother) {
+      throw new MutationError(
+        "invalid",
+        "Another WHT credit note covers a payment on this invoice. Name the payments this one covers instead.",
+      );
+    }
+    if (basis.newPayments.length === 0) {
+      throw new MutationError("invalid", "No payment on this invoice is waiting for this WHT credit note.");
+    }
+    const bound = wholeInvoiceWhtBound(basis.expectedWhtKobo, basis.recordedWhtKobo);
+    if (amount > bound) {
+      throw new MutationError(
+        "invalid",
+        `The credit note is more than the ${formatNaira(bound)} WHT expected or recorded on ${basis.invoiceNumber}.`,
+      );
+    }
+    const spread = wholeInvoiceWhtShares({
+      noteLeftKobo: amount,
+      basisKobo: basis.basisKobo,
+      settledAllKobo: basis.settledAllKobo,
+      newPayments: basis.newPayments,
+    });
+    const dateOf = new Map(basis.newPayments.map((p) => [p.allocationId, p]));
+    return {
+      summary: `Records the client's WHT credit note ${data.reference} of ${formatDate(data.issuedOn)} for ${formatNaira(amount)} on ${basis.invoiceNumber}, spread over its ${spread.shares.length} ${spread.shares.length === 1 ? "payment" : "payments"} in proportion to what each paid${scanText}.`,
+      changes: [
+        ...spread.shares.map((sh) => {
+          const p = dateOf.get(sh.allocationId)!;
+          return {
+            label: `${basis.invoiceNumber} · paid ${formatDate(p.date)}`,
+            before: `WHT recorded ${formatNaira(p.whtKobo)}`,
+            after: `Share ${formatNaira(sh.shareKobo)} · received`,
+          };
+        }),
+        ...(spread.awaitingPaymentKobo > 0n
+          ? [
+              {
+                label: "Not paid yet",
+                after: `${formatNaira(spread.awaitingPaymentKobo)} waits on the note for the next payment`,
+              },
+            ]
+          : []),
+      ],
+    };
   }
   const tracker = await loadWhtTracker(ctx.supabase, ctx.organisationId, today, {
     clientId: data.clientId,
@@ -582,24 +663,108 @@ export async function previewRecordWhtCreditNote(
     );
   }
   const recorded = rows.reduce((s, r) => s + r!.whtKobo, 0n);
-  const amount = data.amount!;
-  if (amount !== recorded) {
+  if (amount > recorded) {
     throw new MutationError(
       "invalid",
-      `The credit note's amount must equal the ${formatNaira(recorded)} WHT recorded on the payments it covers. Leave out a payment it doesn't cover.`,
+      `The credit note is more than the ${formatNaira(recorded)} WHT recorded on the payments it covers. Add the payments it covers, or spread it over the invoice.`,
     );
   }
+  const shares = new Map(
+    namedPaymentShares(
+      amount,
+      rows.map((r) => ({ allocationId: r!.allocationId, recordedKobo: r!.whtKobo })),
+    ).map((sh) => [sh.allocationId, sh.shareKobo]),
+  );
   return {
-    summary: `Records the client's WHT credit note ${data.reference} of ${formatDate(data.issuedOn)} for ${formatNaira(amount)}, covering ${rows.length} ${rows.length === 1 ? "payment" : "payments"}${hasScan ? ", with the scan" : ""}.`,
+    summary: `Records the client's WHT credit note ${data.reference} of ${formatDate(data.issuedOn)} for ${formatNaira(amount)}, covering ${rows.length} ${rows.length === 1 ? "payment" : "payments"}${scanText}.${amount < recorded ? ` It is ${formatNaira(recorded - amount)} less than the WHT recorded on them: follow it up with the client.` : ""}`,
     changes: [
       ...rows.map((r) => ({
         label: `${r!.invoiceNumber} · ${formatDate(r!.date)}`,
         before: `Awaiting · ${formatNaira(r!.whtKobo)}`,
-        after: "Received",
+        after:
+          shares.get(r!.allocationId) === r!.whtKobo
+            ? "Received"
+            : `Received · share ${formatNaira(shares.get(r!.allocationId) ?? 0n)}`,
       })),
     ],
   };
 }
+
+export async function previewSpreadWhtCreditNote(
+  ctx: Ctx,
+  data: z.output<typeof spreadWhtCreditNoteSchema>,
+): Promise<CapabilityPreview> {
+  const today = lagosToday();
+  const tracker = await loadWhtTracker(ctx.supabase, ctx.organisationId, today);
+  const note = tracker.notes.find((n) => n.id === data.whtCreditNoteId);
+  if (!note || note.voided || !note.invoiceId) {
+    throw new MutationError("invalid", `That WHT credit note isn't standing on an invoice. ${reload}.`);
+  }
+  const basis = await loadInvoiceWhtBasis(
+    ctx.supabase,
+    ctx.organisationId,
+    note.invoiceId,
+    today,
+    note.id,
+  );
+  if (!basis || basis.newPayments.length === 0) {
+    throw new MutationError("invalid", "No payment on this invoice is waiting for this WHT credit note.");
+  }
+  if (basis.coveredByAnother) {
+    throw new MutationError(
+      "invalid",
+      "Another WHT credit note covers a payment on this invoice, so this one can't be spread further.",
+    );
+  }
+  const spread = wholeInvoiceWhtShares({
+    noteLeftKobo: note.amountKobo - basis.givenKobo,
+    basisKobo: basis.basisKobo,
+    settledAllKobo: basis.settledAllKobo,
+    newPayments: basis.newPayments,
+  });
+  const dateOf = new Map(basis.newPayments.map((p) => [p.allocationId, p]));
+  return {
+    summary: `Gives ${note.reference}'s ${formatNaira(note.amountKobo - basis.givenKobo)} still waiting to ${spread.shares.length} new ${spread.shares.length === 1 ? "payment" : "payments"} on ${basis.invoiceNumber}, in proportion to what each paid.`,
+    changes: [
+      ...spread.shares.map((sh) => {
+        const p = dateOf.get(sh.allocationId)!;
+        return {
+          label: `${basis.invoiceNumber} · paid ${formatDate(p.date)}`,
+          before: `WHT recorded ${formatNaira(p.whtKobo)}`,
+          after: `Share ${formatNaira(sh.shareKobo)} · received`,
+        };
+      }),
+      ...(spread.awaitingPaymentKobo > 0n
+        ? [
+            {
+              label: "Not paid yet",
+              after: `${formatNaira(spread.awaitingPaymentKobo)} still waits on the note`,
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
+export const spreadWhtCreditNoteSpec: MutationSpec<
+  typeof spreadWhtCreditNoteSchema,
+  { payments: number }
+> = {
+  area: "collections",
+  schema: spreadWhtCreditNoteSchema,
+  roles: CREDIT_EDITORS,
+  run: async ({ supabase, organisationId, data }) => {
+    const { data: count, error } = await supabase.rpc("spread_wht_credit_note", {
+      p_organisation_id: organisationId,
+      p_id: data.whtCreditNoteId,
+    });
+    if (error) fromCreditDbError(error);
+    return { payments: count ?? 0 };
+  },
+};
+
+export const spreadWhtCreditNotePreview: PreviewFn<typeof spreadWhtCreditNoteSchema> = (ctx) =>
+  previewSpreadWhtCreditNote(ctx, ctx.data);
 
 /** The spec for one WHT credit note; the scan (checked bytes) rides along when there is one. */
 export function recordWhtCreditNoteSpec(
@@ -632,7 +797,9 @@ export function recordWhtCreditNoteSpec(
         p_reference: data.reference,
         p_issued_on: data.issuedOn,
         p_amount_kobo: data.amount!.toString(),
-        p_allocation_ids: data.allocationIds,
+        ...(data.split === "invoice"
+          ? { p_invoice_id: data.invoiceId! }
+          : { p_allocation_ids: data.allocationIds }),
         ...(scan
           ? {
               p_scan_type: scan.type,

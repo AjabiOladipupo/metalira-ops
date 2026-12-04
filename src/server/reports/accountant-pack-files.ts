@@ -21,9 +21,10 @@ import { csvFile } from "@/server/exports/csv";
  * - Never in any file: NIN, BVN, bank or account numbers, RSA PIN, TIN of a person, phone,
  *   email, address, or a free-text reason. Payroll names a worker by first and last name and
  *   staff ID only (owner's answer 7: owner and Finance, as on the payroll screens).
- * - VAT is reported as invoiced (accrual) with VAT withheld by clients and the cash received;
- *   VAT collected on a cash basis is not worked out until the accountant confirms how a part
- *   payment splits into VAT (docs/RULES_NIGERIA.md "VAT report", gap).
+ * - VAT is reported as invoiced (accrual), with VAT withheld by clients, the cash received and
+ *   VAT collected on a cash basis (slice AC.1, the accountant's answer 3): per payment, cash
+ *   received x invoice VAT / the invoice's gross total, rounded half away from zero per payment
+ *   (`vatCollected`); 0 for a client that withholds VAT, whose VAT withheld has its own column.
  */
 
 export interface PackInvoice {
@@ -124,6 +125,11 @@ export interface PackAllocation {
   amountKobo: Kobo;
   whtKobo: Kobo;
   vatWithheldKobo: Kobo;
+  /**
+   * VAT collected on this cash (cash basis, AC.1): 0 for credit applied and for a client that
+   * withholds VAT. A reversal is negative.
+   */
+  vatCollectedKobo: Kobo;
 }
 
 export interface PackReceipt {
@@ -565,6 +571,7 @@ export const VAT_COLUMNS = [
   "VAT on invoices issued",
   "VAT on credit notes",
   "Net VAT invoiced",
+  "VAT collected (cash basis)",
   "VAT withheld by clients",
   "Cash paid to invoices",
 ] as const;
@@ -589,6 +596,7 @@ export function vatByMonthFile(
       naira(vat),
       naira(cnVat),
       naira(vat + cnVat),
+      naira(sumKobo(alloc, (r) => r.vatCollectedKobo)),
       naira(sumKobo(alloc, (r) => r.vatWithheldKobo)),
       naira(
         sumKobo(
@@ -799,7 +807,9 @@ function readme(input: AccountantPackInput, files: readonly PackFile[]): string 
     "- invoices.csv is the exception: Paid, WHT recorded, VAT withheld and Credited are positive amounts taken off the invoice's total, and Released (returned as credit) is what a credit note gave back beyond what was still owed (WHT or VAT withheld kept, or credit for the client). Each row adds up: Total = Paid + WHT recorded + VAT withheld + Credited − Released + Outstanding.",
     "- Paid, credited and outstanding on invoices are as they stood on the day the pack was made.",
     "- Payroll counts released runs only. Runs still in review or approved and not yet released are left out.",
-    "- VAT: vat-by-month.csv shows VAT on invoices issued (accrual), VAT on credit notes, VAT your clients withheld and the cash paid to invoices. VAT collected on a cash basis is not worked out: confirm with your accountant how a part payment splits into VAT.",
+    "- VAT: vat-by-month.csv shows VAT on invoices issued (accrual), VAT on credit notes, VAT collected on a cash basis, VAT your clients withheld and the cash paid to invoices.",
+    "- VAT collected (cash basis), as your accountant answered on 4 Dec 2026: for each payment, the cash paid to an invoice x the invoice's VAT / the invoice's gross total, rounded to the kobo per payment (half a kobo rounds away from zero, so a reversed payment takes back exactly what it counted). Never VAT first. Clients that withhold VAT at source pay no VAT in cash: their VAT collected is 0 and what they withheld is in VAT withheld by clients. Client credit applied to an invoice is not new cash and counts no VAT collected.",
+    "- Open point for your accountant: whether WHT a client deducts counts as consideration received for VAT collected. These figures count cash only.",
     "- No account numbers, NIN, BVN, RSA PIN, phone numbers or email addresses are in this pack.",
   ];
   if (input.leftOut.length > 0) {

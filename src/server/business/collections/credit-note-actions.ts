@@ -32,10 +32,19 @@ import {
   previewVoidWhtCreditNote,
   recordRefundSpec,
   recordWhtCreditNoteSpec,
+  previewSpreadWhtCreditNote,
   scanType,
+  spreadWhtCreditNoteSpec,
   voidWhtCreditNoteSpec,
   type WhtScan,
 } from "./credit-notes";
+import {
+  openVatProofScanSpec,
+  previewRecordVatProof,
+  previewVoidVatProof,
+  recordVatProofSpec,
+  voidVatProofSpec,
+} from "./vat-proofs";
 
 /**
  * Server Actions for credit notes, client credit refunds and WHT credit notes (slice 6.7). Each
@@ -293,6 +302,62 @@ export async function voidWhtCreditNoteAction(
   if (!result) return state;
   revalidate();
   return { ok: true, status: 200, message: "WHT credit note voided." };
+}
+
+/** Give an invoice-wide WHT credit note's waiting share to the invoice's new payments (AC.1). */
+export async function spreadWhtCreditNoteAction(
+  _prev: CreditFormState,
+  formData: FormData,
+): Promise<CreditFormState> {
+  const { state, result } = await twoStep(
+    formFields(formData),
+    spreadWhtCreditNoteSpec,
+    previewSpreadWhtCreditNote,
+  );
+  if (!result) return state;
+  revalidate();
+  return { ok: true, status: 200, message: "WHT credit note spread over the new payments." };
+}
+
+/** "Record proof of VAT withheld" for a client's payments with VAT withheld (AC.1). */
+export async function recordVatProofAction(
+  _prev: CreditFormState,
+  formData: FormData,
+): Promise<CreditFormState> {
+  const fields = formFields(formData);
+  const scan = await scanOf(formData);
+  if (typeof scan === "string") return { ok: false, status: 400, formError: scan, values: fields };
+  const { state, result } = await twoStep(fields, recordVatProofSpec(scan), (ctx, data) =>
+    previewRecordVatProof(ctx, data, scan !== null),
+  );
+  if (!result) return state;
+  revalidate(undefined, fields.clientId);
+  return { ok: true, status: 200, message: "Proof of VAT withheld recorded." };
+}
+
+/** Void a proof of VAT withheld recorded by mistake, with a reason (AC.1). */
+export async function voidVatProofAction(
+  _prev: CreditFormState,
+  formData: FormData,
+): Promise<CreditFormState> {
+  const { state, result } = await twoStep(formFields(formData), voidVatProofSpec, previewVoidVatProof);
+  if (!result) return state;
+  revalidate();
+  return { ok: true, status: 200, message: "Proof voided." };
+}
+
+/** Open a proof of VAT withheld's scan: a 60-second link (owner, Finance). */
+export async function openVatProofScanAction(input: unknown): Promise<CreditLinkState> {
+  try {
+    return await mutate(openVatProofScanSpec, input);
+  } catch (error) {
+    if (error instanceof MutationError) {
+      if (error.code === "unauthenticated") redirect(SIGN_IN_PATH);
+      return { ok: false, message: error.message };
+    }
+    console.error("vat_proof_scan.open_failed:", error instanceof Error ? error.name : "unknown");
+    return { ok: false, message: "The scan didn't open. Try again in a minute." };
+  }
 }
 
 /** Open a WHT credit note's scan: a 60-second link (owner, Finance). */

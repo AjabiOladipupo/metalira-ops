@@ -8,6 +8,7 @@ import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { Status } from "@/components/status";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { whtNoteLabel } from "@/lib/billing/credit-notes";
+import { VAT_PROOF_KIND_LABELS, vatProofLabel } from "@/lib/billing/withholding-evidence";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -16,12 +17,20 @@ import {
   loadWhtTracker,
   type WhtTrackerRow,
 } from "@/server/business/collections/credit-notes-data";
+import {
+  loadVatProofTracker,
+  type VatProofRow,
+} from "@/server/business/collections/vat-proofs-data";
 import { getPageSession } from "@/server/identity/session";
 
 import { RouteGate } from "../../_shell/slots";
 import {
   OpenScanButton,
+  OpenVatProofScanButton,
+  RecordVatProofForm,
   RecordWhtCreditNoteForm,
+  SpreadWhtCreditNoteForm,
+  VoidVatProofForm,
   VoidWhtCreditNoteForm,
 } from "./_components/wht-forms";
 
@@ -47,7 +56,9 @@ function varianceNote(r: WhtTrackerRow): string | null {
  * The WHT credit-note tracker (slice 6.7; decision 10 and the accountant: "WHT credit note
  * pending", then "received"). Every payment a client made with WHT deducted waits here as
  * awaiting its WHT credit note until Finance records it. Owner, admin and Finance read it; the
- * owner and Finance record and void.
+ * owner and Finance record and void. A note may cover an invoice, spread over its part payments
+ * in proportion (AC.1, the accountant's answer 2). Beside it, the proof a client that withholds
+ * VAT sends for the VAT it withheld (AC.1, answer 10), tracked the same way.
  */
 async function WhtPage() {
   const session = await getPageSession();
@@ -58,8 +69,19 @@ async function WhtPage() {
   const canEdit = hasAnyPack(access, CREDIT_EDITORS);
   const supabase = await createServerSupabase();
   const today = lagosToday();
-  const tracker = await loadWhtTracker(supabase, organisationId, today);
+  const [tracker, vat] = await Promise.all([
+    loadWhtTracker(supabase, organisationId, today),
+    loadVatProofTracker(supabase, organisationId, today),
+  ]);
   const awaited = tracker.rows.filter((r) => r.state === "awaited");
+  const awaitedInvoices = new Set(awaited.map((r) => r.invoiceId));
+  const vatAwaited = vat.rows.filter((r) => r.state === "awaited");
+  const vatByClient = new Map<string, { name: string; rows: VatProofRow[] }>();
+  for (const r of vatAwaited) {
+    const c = vatByClient.get(r.clientId) ?? { name: r.clientName, rows: [] };
+    c.rows.push(r);
+    vatByClient.set(r.clientId, c);
+  }
   const byClient = new Map<string, { name: string; rows: WhtTrackerRow[] }>();
   for (const r of awaited) {
     const c = byClient.get(r.clientId) ?? { name: r.clientName, rows: [] };
@@ -78,7 +100,7 @@ async function WhtPage() {
         back={{ href: "/app/collections", label: "Collections" }}
         eyebrow="Collections"
         title="WHT credit notes"
-        description="WHT your clients deducted from their payments. Each payment waits here until you record the client's WHT credit note: you need them for company income tax."
+        description="WHT your clients deducted from their payments. Each payment waits here until you record the client's WHT credit note: you need them for company income tax. Clients that withhold VAT send proof of it, tracked below."
       />
       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3 p-0">
         {tiles.map((t) => (
@@ -146,6 +168,9 @@ async function WhtPage() {
                         clientId={clientId}
                         clientName={c.name}
                         today={today}
+                        invoices={[...new Map(c.rows.map((r) => [r.invoiceId, r.invoiceNumber]))].map(
+                          ([invoiceId, number]) => ({ invoiceId, label: number }),
+                        )}
                         awaited={c.rows.map((r) => ({
                           allocationId: r.allocationId,
                           label: `${r.invoiceNumber} · paid ${formatDate(r.date)} · ${formatNaira(r.whtKobo)} WHT`,
@@ -215,10 +240,16 @@ async function WhtPage() {
                   <span className="font-semibold tabular-nums">{formatNaira(n.amountKobo)}</span>
                 </div>
                 <p className="m-0 text-[13px] text-fg-muted">
-                  Dated {formatDate(n.issuedOn)} · covers {n.allocations}{" "}
-                  {n.allocations === 1 ? "payment" : "payments"} with {formatNaira(n.coveredKobo)}{" "}
-                  WHT recorded
-                  {n.amountKobo !== n.coveredKobo ? " (amounts differ)" : ""}
+                  Dated {formatDate(n.issuedOn)}
+                  {n.invoiceNumber ? ` · covers ${n.invoiceNumber}, shared over` : " · covers"}{" "}
+                  {n.allocations} {n.allocations === 1 ? "payment" : "payments"} with{" "}
+                  {formatNaira(n.recordedKobo)} WHT recorded
+                  {n.coveredKobo !== n.recordedKobo
+                    ? ` (its shares come to ${formatNaira(n.coveredKobo)})`
+                    : ""}
+                  {n.awaitingPaymentKobo > 0n
+                    ? ` · ${formatNaira(n.awaitingPaymentKobo)} waits for the rest of the invoice to be paid`
+                    : ""}
                 </p>
                 {n.voided ? (
                   <Status tone="partial">Voided: {n.voidReason}</Status>
@@ -228,6 +259,16 @@ async function WhtPage() {
                 {canEdit ? (
                   <div className="flex flex-wrap items-start gap-4">
                     {n.hasScan ? <OpenScanButton id={n.id} /> : null}
+                    {!n.voided && n.invoiceId && awaitedInvoices.has(n.invoiceId) ? (
+                      <details>
+                        <summary className="cursor-pointer text-[13px] font-semibold">
+                          Spread over new payments
+                        </summary>
+                        <div className="mt-2">
+                          <SpreadWhtCreditNoteForm id={n.id} reference={n.reference} />
+                        </div>
+                      </details>
+                    ) : null}
                     {!n.voided ? (
                       <details>
                         <summary className="cursor-pointer text-[13px] font-semibold">
@@ -243,6 +284,120 @@ async function WhtPage() {
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+
+      {vat.rows.length > 0 || vat.proofs.length > 0 ? (
+        <section aria-labelledby="vat-heading" className="flex flex-col gap-3">
+          <h2 id="vat-heading" className="m-0 type-h3">
+            Proof of VAT withheld ({vat.totals.awaitedCount} awaited)
+          </h2>
+          <p className="m-0 text-sm text-fg-muted">
+            {formatNaira(vat.totals.withheldKobo)} VAT withheld by clients at source,{" "}
+            {formatNaira(vat.totals.receivedKobo)} with proof, {formatNaira(vat.totals.awaitedKobo)}{" "}
+            awaiting it. The proof is a VAT withholding schedule or remittance receipt (or the
+            TaxPro-Max VAT credit note) showing your TIN, the invoice number and the VAT amount.
+          </p>
+          {vatAwaited.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col gap-4 p-0">
+              {[...vatByClient].map(([clientId, c]) => (
+                <li
+                  key={clientId}
+                  className="flex flex-col gap-3 rounded-xl border border-line p-4"
+                  data-testid="vat-proof-client"
+                >
+                  <h3 className="m-0 text-base font-semibold">{c.name}</h3>
+                  <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                    {c.rows.map((r) => (
+                      <li
+                        key={r.allocationId}
+                        className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm"
+                        data-testid="vat-proof-awaited"
+                      >
+                        <span className="flex min-w-0 flex-col">
+                          <Link href={`/app/invoices/${r.invoiceId}`} className="font-medium">
+                            {r.invoiceNumber}
+                          </Link>
+                          <span className="text-[13px] text-fg-muted">Paid {formatDate(r.date)}</span>
+                        </span>
+                        <span className="flex items-center gap-3">
+                          <span className="font-semibold tabular-nums">
+                            {formatNaira(r.vatWithheldKobo)}
+                          </span>
+                          <Status tone="pending">{vatProofLabel(r.state)}</Status>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {canEdit ? (
+                    <details className="rounded-xl border border-line p-3">
+                      <summary className="cursor-pointer text-sm font-semibold">
+                        Record proof of VAT withheld
+                      </summary>
+                      <div className="mt-3">
+                        <RecordVatProofForm
+                          key={c.rows.map((r) => r.allocationId).join(",")}
+                          clientId={clientId}
+                          clientName={c.name}
+                          today={today}
+                          awaited={c.rows.map((r) => ({
+                            allocationId: r.allocationId,
+                            label: `${r.invoiceNumber} · paid ${formatDate(r.date)} · ${formatNaira(r.vatWithheldKobo)} VAT withheld`,
+                          }))}
+                        />
+                      </div>
+                    </details>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="m-0 text-sm text-fg-muted">Every VAT withholding has its proof.</p>
+          )}
+          {vat.proofs.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col gap-3 p-0">
+              {vat.proofs.map((p) => (
+                <li
+                  key={p.id}
+                  className="flex flex-col gap-2 rounded-xl border border-line p-4"
+                  data-testid="vat-proof"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <span className="font-semibold">
+                      {p.reference} · {p.clientName}
+                    </span>
+                    <span className="font-semibold tabular-nums">{formatNaira(p.amountKobo)}</span>
+                  </div>
+                  <p className="m-0 text-[13px] text-fg-muted">
+                    {VAT_PROOF_KIND_LABELS[p.kind]} · dated {formatDate(p.issuedOn)} · covers{" "}
+                    {p.allocations} {p.allocations === 1 ? "payment" : "payments"} with{" "}
+                    {formatNaira(p.recordedKobo)} VAT withheld
+                    {p.amountKobo !== p.recordedKobo ? " (amounts differ)" : ""}
+                  </p>
+                  {p.voided ? (
+                    <Status tone="partial">Voided: {p.voidReason}</Status>
+                  ) : (
+                    <Status tone="done">{vatProofLabel("received")}</Status>
+                  )}
+                  {canEdit ? (
+                    <div className="flex flex-wrap items-start gap-4">
+                      {p.hasScan ? <OpenVatProofScanButton id={p.id} /> : null}
+                      {!p.voided ? (
+                        <details>
+                          <summary className="cursor-pointer text-[13px] font-semibold">
+                            Void it
+                          </summary>
+                          <div className="mt-2">
+                            <VoidVatProofForm id={p.id} reference={p.reference} />
+                          </div>
+                        </details>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
       ) : null}
     </>

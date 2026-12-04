@@ -45,6 +45,7 @@ import { DocumentUploadForm, RemoveDocumentForm } from "../../../_components/doc
 import { CancelJobForm } from "../../../_components/job-forms";
 import { HeadcountTab } from "../../../_components/headcount-tab";
 import { ContractVatForm } from "../../../_components/contract-vat-form";
+import { ContractVatOffForm } from "../../../_components/contract-vat-off-form";
 import { CancelVersionButton } from "../../../_components/rate-forms";
 
 export const metadata: Metadata = { title: "Contract" };
@@ -327,6 +328,16 @@ function DetailsTab({
             This contract was set up not to charge VAT. Your accountant says these services are
             standard-rated: choose exempt or zero-rated with a reference if that applies.
           </p>
+        ) : null}
+        {!contract.vatApplies &&
+        contract.vatTreatment === "standard" &&
+        canSetVat &&
+        contract.status !== "ended" ? (
+          <ContractVatOffForm
+            contractId={contract.id}
+            basis={contract.vatOffBasis}
+            note={contract.vatOffNote}
+          />
         ) : null}
         {canSetVat && contract.status !== "ended" ? (
           <ContractVatForm

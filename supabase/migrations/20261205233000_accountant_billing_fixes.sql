@@ -1048,7 +1048,7 @@ create trigger invoices_vat_off_copy before insert or update on public.invoices
   for each row execute function private.invoices_vat_off_copy();
 alter table public.invoices enable always trigger invoices_vat_off_copy;
 
--- Sets (or, with p_basis null, clears) why a contract charges no VAT. Owner, admin or Finance,
+-- Sets (or, with p_basis null or empty, clears) why a contract charges no VAT. Owner, admin or Finance,
 -- as the contract's VAT treatment; refused on an ended contract; audited with a reason.
 create function private.set_contract_vat_off_reason(
   p_organisation_id uuid,
@@ -1064,6 +1064,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_basis text := nullif(btrim(coalesce(p_basis, '')), '');
   v_note text := nullif(btrim(coalesce(p_note, '')), '');
   v_reason text := private.tax_clean_text(p_reason, 500);
   v_row public.contracts%rowtype;
@@ -1073,7 +1074,7 @@ begin
     raise exception 'Your role can''t change a contract''s VAT settings.' using errcode = '42501';
   end if;
   perform private.assert_any_area_visible(p_organisation_id, array['settings']);
-  if p_basis is not null and p_basis not in ('exempt_supply', 'other') then
+  if v_basis is not null and v_basis not in ('exempt_supply', 'other') then
     raise exception 'Choose exempt supply or another reason.' using errcode = 'MLIN4';
   end if;
   if v_note is not null then
@@ -1083,11 +1084,11 @@ begin
         using errcode = 'MLIN4';
     end if;
   end if;
-  if p_basis = 'other' and v_note is null then
+  if v_basis = 'other' and v_note is null then
     raise exception 'Write the reason the invoice prints, in 3 to 200 characters.'
       using errcode = 'MLIN4';
   end if;
-  if p_basis is null then
+  if v_basis is null then
     v_note := null;
   end if;
   if v_reason is null then
@@ -1104,16 +1105,16 @@ begin
   if v_row.status = 'ended' then
     raise exception 'This contract has ended; its VAT settings are kept.' using errcode = 'MLIN4';
   end if;
-  if (v_row.vat_off_basis, v_row.vat_off_note) is not distinct from (p_basis, v_note) then
+  if (v_row.vat_off_basis, v_row.vat_off_note) is not distinct from (v_basis, v_note) then
     return;
   end if;
   update public.contracts c
-  set vat_off_basis = p_basis, vat_off_note = v_note
+  set vat_off_basis = v_basis, vat_off_note = v_note
   where c.id = v_row.id;
   perform private.log_audit_impl(
     p_organisation_id, 'billing.contract_vat_off_reason_set', 'contracts', v_row.id,
     jsonb_build_object('vat_off_basis', v_row.vat_off_basis, 'vat_off_note', v_row.vat_off_note),
-    jsonb_build_object('vat_off_basis', p_basis, 'vat_off_note', v_note),
+    jsonb_build_object('vat_off_basis', v_basis, 'vat_off_note', v_note),
     v_reason
   );
 end;

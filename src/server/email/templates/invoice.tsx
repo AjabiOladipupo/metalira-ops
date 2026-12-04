@@ -25,6 +25,8 @@ export interface InvoiceEmailProps {
   amountToTransfer: string | null;
   /** "If you deduct WHT: ₦11,950.00; please send the credit note.", as the PDF says. */
   whtNote?: string | null;
+  /** For a client that withholds VAT: the proof of VAT withheld to send (AC.1). */
+  vatProofNote?: string | null;
   /** "Due 30 Nov 2026" or "Due on receipt". */
   dueLine: string;
   period: string;
@@ -105,6 +107,7 @@ export function InvoiceEmail(props: InvoiceEmailProps) {
         </Text>
       </Section>
       {props.whtNote ? <EmailText>{props.whtNote}</EmailText> : null}
+      {props.vatProofNote ? <EmailText>{props.vatProofNote}</EmailText> : null}
       <EmailText muted>
         If you have already paid, thank you. Questions about this invoice go to {company}: reply to
         this email.
