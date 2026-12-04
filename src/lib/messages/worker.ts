@@ -537,6 +537,11 @@ export const workerMessages = {
     removePhoto: "Remove photo",
     photoFailed: "That photo couldn't be added. Try another one.",
     photosHint: "Photos of the scene only. No location is recorded.",
+    photoNoticeAgreeing: "Saving…",
+    photoNoticeOffline:
+      "To add photos, first agree to the photo notice. Open this page with network to do it. You can send the report without photos now.",
+    photoNoticeFailed: "That was not saved. Try again in a minute.",
+    photoNoticeLeft: "You have left this company, so you can't add photos.",
     send: "Send report",
     saving: "Saving…",
     future: "That time is in the future.",

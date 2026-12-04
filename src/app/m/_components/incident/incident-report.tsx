@@ -22,12 +22,14 @@ import {
 } from "@/lib/incidents";
 import { compressIncidentPhoto } from "@/lib/incidents-photo";
 import { incidentRefusal, subscribeIncidentRefusals } from "@/lib/incidents-sender";
+import { INCIDENT_PHOTO_NOTICE } from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
 import { getActiveQueue, lastQueueOwner, queueEvent } from "@/lib/offline/active-queue";
 import { queueDb, type QueueDb } from "@/lib/offline/db";
 import { enqueue } from "@/lib/offline/queue";
 import type { QueueOwner, QueueStatus } from "@/lib/offline/types";
 import {
+  acceptIncidentPhotoConsentAction,
   incidentReportContextAction,
   type IncidentReportContext,
 } from "@/server/workforce/incident-actions";
@@ -51,6 +53,8 @@ interface FormContext {
   userId: string | null;
   sites: Choice[];
   kinds: Choice[];
+  /** The worker agreed to the photo notice (owner, 4 Dec 2026); the database checks it again. */
+  photoConsent: boolean;
   recent: Recent | null;
 }
 
@@ -65,9 +69,16 @@ type Phase =
 const formKey = (owner: QueueOwner) =>
   `metalira.incidentForm.${owner.organisationId.toLowerCase()}.${owner.workerId.toLowerCase()}`;
 
-const choicesSchema = (value: unknown): value is { sites: Choice[]; kinds: Choice[] } => {
+interface Choices {
+  sites: Choice[];
+  kinds: Choice[];
+  photoConsent?: boolean;
+}
+
+const choicesSchema = (value: unknown): value is Choices => {
   if (!value || typeof value !== "object") return false;
-  const v = value as { sites?: unknown; kinds?: unknown };
+  const v = value as { sites?: unknown; kinds?: unknown; photoConsent?: unknown };
+  if (v.photoConsent !== undefined && typeof v.photoConsent !== "boolean") return false;
   const list = (x: unknown) =>
     Array.isArray(x) &&
     x.every(
@@ -80,7 +91,7 @@ const choicesSchema = (value: unknown): value is { sites: Choice[]; kinds: Choic
   return list(v.sites) && list(v.kinds);
 };
 
-function readChoices(owner: QueueOwner): { sites: Choice[]; kinds: Choice[] } | null {
+function readChoices(owner: QueueOwner): Choices | null {
   try {
     const raw = localStorage.getItem(formKey(owner));
     if (!raw) return null;
@@ -91,7 +102,7 @@ function readChoices(owner: QueueOwner): { sites: Choice[]; kinds: Choice[] } | 
   }
 }
 
-function writeChoices(owner: QueueOwner, choices: { sites: Choice[]; kinds: Choice[] }): void {
+function writeChoices(owner: QueueOwner, choices: Choices): void {
   try {
     localStorage.setItem(formKey(owner), JSON.stringify(choices));
   } catch {
@@ -224,6 +235,9 @@ function ReportForm({
   const [description, setDescription] = useState("");
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoConsent, setPhotoConsent] = useState(context.photoConsent);
+  const [agreeing, setAgreeing] = useState(false);
+  const [noticeError, setNoticeError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -248,6 +262,28 @@ function ReportForm({
       setPhotos((list) => (list.length >= MAX_INCIDENT_PHOTOS ? list : [...list, { blob, url }]));
     }
     if (fileInput.current) fileInput.current.value = "";
+  }
+
+  async function agreeToPhotos() {
+    setNoticeError(null);
+    setAgreeing(true);
+    try {
+      const result = await acceptIncidentPhotoConsentAction();
+      if (result.ok) {
+        setPhotoConsent(true);
+        writeChoices(context.owner, {
+          sites: context.sites,
+          kinds: context.kinds,
+          photoConsent: true,
+        });
+      } else {
+        setNoticeError(result.code === "left" ? copy.photoNoticeLeft : copy.photoNoticeFailed);
+      }
+    } catch {
+      setNoticeError(copy.photoNoticeFailed);
+    } finally {
+      setAgreeing(false);
+    }
   }
 
   function removePhoto(index: number) {
@@ -293,7 +329,7 @@ function ReportForm({
         await saveReport(
           context.owner,
           result.payload,
-          photos.map((p) => p.blob),
+          photoConsent ? photos.map((p) => p.blob) : [],
         ),
       );
     } catch {
@@ -453,7 +489,41 @@ function ReportForm({
             </div>
           ))}
         </div>
-        {photos.length < MAX_INCIDENT_PHOTOS ? (
+        {!photoConsent ? (
+          <section
+            aria-labelledby={id("photo-notice")}
+            className="flex flex-col gap-2 rounded-xl border border-line px-4 py-3"
+            data-testid="incident-photo-notice"
+          >
+            <h2 id={id("photo-notice")} className="m-0 text-[15px] font-semibold">
+              {INCIDENT_PHOTO_NOTICE.title}
+            </h2>
+            {INCIDENT_PHOTO_NOTICE.body.map((line) => (
+              <p key={line} className="m-0 text-[15px]">
+                {line}
+              </p>
+            ))}
+            {online ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={agreeing}
+                aria-disabled={agreeing}
+                onClick={() => void agreeToPhotos()}
+                className="h-12 rounded-xl text-base"
+              >
+                {agreeing ? copy.photoNoticeAgreeing : INCIDENT_PHOTO_NOTICE.agree}
+              </Button>
+            ) : (
+              <p className="m-0 text-[13px] text-fg-muted">{copy.photoNoticeOffline}</p>
+            )}
+            {noticeError ? (
+              <span role="alert" className="text-[13px] font-semibold">
+                {noticeError}
+              </span>
+            ) : null}
+          </section>
+        ) : photos.length < MAX_INCIDENT_PHOTOS ? (
           <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line text-base font-semibold">
             <ImagePlus strokeWidth={1.75} className="size-5" aria-hidden />
             {copy.addPhoto}
@@ -567,7 +637,14 @@ export function IncidentReport() {
         }
         setPhase({
           name: "form",
-          context: { owner: last, userId: null, ...choices, recent: null },
+          context: {
+            owner: last,
+            userId: null,
+            sites: choices.sites,
+            kinds: choices.kinds,
+            photoConsent: choices.photoConsent === true,
+            recent: null,
+          },
         });
         return;
       }
@@ -588,7 +665,11 @@ export function IncidentReport() {
         return;
       }
       const owner = { organisationId: context.organisationId, workerId: context.workerId };
-      writeChoices(owner, { sites: context.sites, kinds: context.kinds });
+      writeChoices(owner, {
+        sites: context.sites,
+        kinds: context.kinds,
+        photoConsent: context.photoConsent,
+      });
       if (context.left) {
         setPhase({ name: "blocked", message: copy.left });
         return;
@@ -608,6 +689,7 @@ export function IncidentReport() {
           userId: context.userId,
           sites: context.sites,
           kinds: context.kinds,
+          photoConsent: context.photoConsent,
           recent: context.recent,
         },
       });

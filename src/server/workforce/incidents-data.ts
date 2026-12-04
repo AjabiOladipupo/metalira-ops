@@ -567,6 +567,7 @@ const contextSchema = z.object({
   left: z.boolean(),
   shifts_enabled: z.boolean(),
   supervisor: z.boolean(),
+  photo_consent: z.boolean(),
   sites: z.array(z.object({ id: z.uuid(), name: z.string() })),
   kinds: z.array(z.object({ id: z.uuid(), name: z.string() })),
 });
@@ -576,6 +577,8 @@ export interface WorkerIncidentContext {
   left: boolean;
   shiftsEnabled: boolean;
   supervisor: boolean;
+  /** An open agreement to the incident photo notice (owner, 4 Dec 2026). */
+  photoConsent: boolean;
   sites: { id: string; name: string }[];
   kinds: { id: string; name: string }[];
 }
@@ -595,6 +598,7 @@ export async function loadWorkerIncidentContext(
     left: ctx.left,
     shiftsEnabled: ctx.shifts_enabled,
     supervisor: ctx.supervisor,
+    photoConsent: ctx.photo_consent,
     sites: ctx.sites,
     kinds: ctx.kinds,
   };

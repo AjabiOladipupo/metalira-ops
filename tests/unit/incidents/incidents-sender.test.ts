@@ -112,6 +112,14 @@ describe("incident sender", () => {
     );
   });
 
+  it("keeps the report and drops photos refused for the photo notice, without retrying", async () => {
+    const reportIncident = vi.fn().mockResolvedValue(saved);
+    const uploadIncidentPhoto = vi.fn().mockResolvedValue({ ok: false, code: "photo_consent" });
+    const sender = createIncidentSender({ reportIncident, uploadIncidentPhoto });
+    expect(await sender.send(report([photo(), photo()]), timing, owner)).toEqual({ ok: true });
+    expect(uploadIncidentPhoto).toHaveBeenCalledTimes(2);
+  });
+
   it("never sends more than 4 photos", async () => {
     const reportIncident = vi.fn().mockResolvedValue(saved);
     const uploadIncidentPhoto = vi.fn().mockResolvedValue({ ok: true });

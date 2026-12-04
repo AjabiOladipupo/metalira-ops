@@ -70,6 +70,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/workforce/incident-actions.ts incidentReportContextAction": "worker app",
   "src/server/workforce/incident-actions.ts reportIncidentAction": "worker app",
   "src/server/workforce/incident-actions.ts uploadIncidentPhotoAction": "worker app",
+  "src/server/workforce/incident-actions.ts acceptIncidentPhotoConsentAction": "worker app",
   "src/server/lira/incident-actions.ts liraLogIncidentAction": "always refuses",
 };
 

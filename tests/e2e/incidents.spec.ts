@@ -152,6 +152,18 @@ test.describe("incident log", () => {
     expect(await incidentsOf(setup.workerId)).toHaveLength(0);
 
     await page.goto("/m/incident");
+    // Photos wait for the one-time photo notice; agreeing shows the photo button.
+    const notice = page.getByTestId("incident-photo-notice");
+    await expect(notice).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("incident-photo-input")).toHaveCount(0);
+    await notice.getByRole("button", { name: "I agree to add photos to incident reports" }).click();
+    await expect(notice).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByTestId("incident-photo-input")).toBeAttached();
+    const consents = await adminClient()
+      .from("worker_consents")
+      .select("kind, notice_version")
+      .eq("worker_id", setup.workerId);
+    expect(consents.data).toEqual([{ kind: "incident_photo", notice_version: "1.0" }]);
     await fillReport(page, "Side gate forced", "High");
     await expect(page.getByTestId("incident-status")).toHaveText("Sent to your company.", {
       timeout: 20_000,

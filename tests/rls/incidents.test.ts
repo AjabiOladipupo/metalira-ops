@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { INCIDENT_PHOTO_CONSENT_KIND, INCIDENT_PHOTO_NOTICE } from "@/lib/messages/consent";
 import type { Database } from "@/types/db";
 import { loadSharedIncidentsForClient } from "@/server/workforce/incidents-data";
 
@@ -468,8 +469,87 @@ describe("who reads", () => {
 });
 
 describe("photos", () => {
+  it("need the worker's agreement to the photo notice; text-only reports never do", async () => {
+    const w = await addWorker(siteA);
+    // A report with no photos needs no agreement.
+    const id = await reported(w);
+    const context = async () =>
+      (
+        (await w.client.rpc("my_incident_context", { p_organisation_id: owner.orgId })).data as {
+          photo_consent: boolean;
+        }
+      ).photo_consent;
+    expect(await context()).toBe(false);
+    const upload = async (position: number) => {
+      const up = await admin.storage
+        .from("incident-photos")
+        .upload(`${owner.orgId}/${id}/${position}.webp`, WEBP, { contentType: "image/webp" });
+      expect(up.error).toBeNull();
+    };
+    const attach = (position: number) =>
+      w.client.rpc("attach_incident_photo", {
+        p_organisation_id: owner.orgId,
+        p_incident_id: id,
+        p_position: position,
+        p_ext: "webp",
+      });
+
+    // Uploaded by the server, but the worker hasn't agreed: refused in the database.
+    await upload(1);
+    expect((await attach(1)).error?.code).toBe("MLINA");
+    expect((await incidentRow(id)).photo_count).toBe(0);
+
+    // Only a version the database knows (the one in src/lib/messages/consent.ts).
+    const unknown = await w.client.rpc("accept_worker_consent", {
+      p_organisation_id: owner.orgId,
+      p_kind: INCIDENT_PHOTO_CONSENT_KIND,
+      p_notice_version: "9.9",
+    });
+    expect(unknown.error?.code).toBe("MLCN3");
+    const agreed = await w.client.rpc("accept_worker_consent", {
+      p_organisation_id: owner.orgId,
+      p_kind: INCIDENT_PHOTO_CONSENT_KIND,
+      p_notice_version: INCIDENT_PHOTO_NOTICE.version,
+    });
+    expect(agreed.error).toBeNull();
+    expect(await context()).toBe(true);
+    const { rows } = await db.query<{ kind: string; notice_version: string; channel: string }>(
+      "select kind, notice_version, channel from public.worker_consents where worker_id = $1",
+      [w.id],
+    );
+    expect(rows).toEqual([
+      { kind: "incident_photo", notice_version: INCIDENT_PHOTO_NOTICE.version, channel: "worker_app" },
+    ]);
+    // It doesn't count as the clock-in notices.
+    const clock = await db.query<{ location: boolean; selfie: boolean }>(
+      "select private.worker_has_consent($1, $2, 'location') as location, private.worker_has_consent($1, $2, 'selfie') as selfie",
+      [owner.orgId, w.id],
+    );
+    expect(clock.rows[0]).toEqual({ location: false, selfie: false });
+
+    expect((await attach(1)).error).toBeNull();
+    expect((await incidentRow(id)).photo_count).toBe(1);
+
+    // Withdrawn: the next photo is refused again; the one attached stays.
+    const withdrawn = await w.client.rpc("withdraw_worker_consent", {
+      p_organisation_id: owner.orgId,
+      p_kind: INCIDENT_PHOTO_CONSENT_KIND,
+    });
+    expect(withdrawn.data).toBe(true);
+    expect(await context()).toBe(false);
+    await upload(2);
+    expect((await attach(2)).error?.code).toBe("MLINA");
+    expect((await incidentRow(id)).photo_count).toBe(1);
+  });
+
   it("attach only after the upload, at most 4, and open only for a reader", async () => {
     const w = await addWorker(siteA);
+    const consent = await w.client.rpc("accept_worker_consent", {
+      p_organisation_id: owner.orgId,
+      p_kind: INCIDENT_PHOTO_CONSENT_KIND,
+      p_notice_version: INCIDENT_PHOTO_NOTICE.version,
+    });
+    expect(consent.error).toBeNull();
     const id = await reported(w);
     const path = `${owner.orgId}/${id}/1.webp`;
     // Not uploaded yet.

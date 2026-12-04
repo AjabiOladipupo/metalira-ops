@@ -3137,6 +3137,18 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote: "A photo is the worker's own, taken on their phone.",
   },
   {
+    name: "me.incident_photo_consent",
+    description: "The worker agrees to the incident photo notice before adding their first photo.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: z.object({}),
+    changes: "one",
+    action: at("workforce/incident-actions", "acceptIncidentPhotoConsentAction"),
+    agent: false,
+    agentNote: "Consent is the worker's own choice, never an agent's.",
+  },
+  {
     name: "incidents.summary",
     description:
       "Counts incidents over 1 to 31 days (default 7) by kind, severity and site, and the latest open or high ones.",

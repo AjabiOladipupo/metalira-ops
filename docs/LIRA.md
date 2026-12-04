@@ -1241,9 +1241,7 @@ Status: built; security review (4 Dec 2026): no High or Medium; the two Lows (L1
 3. **Notices.**
    - Managers have no inbox, so the in-app notice is the open high-severity banner and count on Incidents and Live attendance.
    - High incidents send one email each. The plan said "an inbox item and one email to the site's ops manager". There is no per-site ops manager, so the email goes to every ops manager (fallbacks above).
-4. **Photos.**
-   - Photos are scene photos only. No location is recorded and the EXIF data is stripped.
-   - No `worker_consents` check is made, because they are not selfies and carry no location (rule 9). **Owner to confirm**, since a scene photo can show people.
+4. **Photos.** Scene photos only. No location is recorded and the EXIF data is stripped. Consent is now an owner decision (below).
 5. **Free text.** Words with a 10+ digit number, `<` or `>` are refused, on the phone and in the database (no phone, account, NIN or BVN numbers).
 6. **Limits.**
    - Reports: 20 per worker a day and 50 logs per manager a day.
@@ -1253,6 +1251,32 @@ Status: built; security review (4 Dec 2026): no High or Medium; the two Lows (L1
 7. **Offline form.** The worker's site and kind names are cached on the phone per worker, so the form opens offline after one online visit.
 8. **Empty state.** The empty list reuses the "all-covered" illustration.
 9. **Lira's reach.** Lira logs incidents but never adds notes, corrects, closes, shares or attaches photos.
+10. **Withdrawing the photo notice.** The database lets a worker withdraw it (`withdraw_worker_consent` with kind `incident_photo`), but there is no screen for it yet. Me > Location and selfie lists only the clock-in notices. A follow-up adds it there.
+
+**Owner decisions (4 Dec 2026)**
+
+1. **Photo consent: a one-time notice.**
+   - The first time a worker adds a photo to an incident, they agree to a short notice. It is recorded like the selfie consent: a `worker_consents` row of the new kind `incident_photo`, notice version `1.0` (`INCIDENT_PHOTO_NOTICE` in `src/lib/messages/consent.ts`, known to `private.consent_notice_known`).
+   - Without an open agreement, `attach_incident_photo` refuses a worker's photo in the database (MLINA). The server uploads nothing, and the queue drops the photo while keeping the report.
+   - Text-only reports never need it.
+   - The form shows the notice in place of the photo button until the worker agrees, which needs network. Offline, the agreement cached from the last online visit counts, and the database checks it again when the photos send.
+   - It is kept apart from the location and selfie notices, which stay the clock-in screen's.
+   - Tests: `tests/rls/incidents.test.ts` covers the refusal, agreeing, an unknown version, withdrawing, and that it is not a clock-in consent. `tests/unit/incidents/incident-photo-consent.test.ts` covers that nothing is uploaded without it. The e2e test agrees on the phone.
+2. **Supervisors: kept as built.** A crew supervisor sees every incident at their crew's sites, with the words and photos. Managers' notes stay hidden from them.
+
+**The photo notice wording (version 1.0, confirm with an adviser):**
+
+> **Photos in incident reports**
+>
+> Photos you add to an incident report may show people.
+>
+> Only your company's managers see them. If your company shares the incident with the client, the client gets a short summary written by a manager, not the photos.
+>
+> No location is recorded with a photo.
+>
+> [I agree to add photos to incident reports]
+
+The owner's brief said the client sees the photos "plus the client if a summary is shared". As built, a client never gets photos: a shared incident gives the client only the summary the manager wrote, the site, kind, severity and dates. So the notice says that. If the owner wants clients to get photos (for example in the L2.12 service report), the notice needs a new major version and the client read needs to change. **Owner to confirm the wording**, together with the adviser.
 
 ### L2.18 Probation dates (product slice, then Lira)
 

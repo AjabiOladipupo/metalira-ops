@@ -22,6 +22,7 @@ import {
   incidentPhotoLinkSchema,
   INCIDENT_READERS,
   logIncident,
+  runAcceptIncidentPhotoConsent,
   runReportIncident,
   runUploadIncidentPhoto,
   updateIncidentKind,
@@ -75,6 +76,7 @@ export type IncidentReportContext =
       left: boolean;
       shiftsEnabled: boolean;
       supervisor: boolean;
+      photoConsent: boolean;
       sites: { id: string; name: string }[];
       kinds: { id: string; name: string }[];
       recent: WorkerIncidentRow[];
@@ -100,12 +102,30 @@ export async function incidentReportContextAction(): Promise<IncidentReportConte
       left: context.left,
       shiftsEnabled: context.shiftsEnabled,
       supervisor: context.supervisor,
+      photoConsent: context.photoConsent,
       sites: context.sites,
       kinds: context.kinds,
       recent: recent.map((r) => ({ ...r, siteName: r.siteName ?? names.get(r.siteId) ?? null })),
     };
   } catch (error) {
     console.error("incidents.context_failed:", error instanceof Error ? error.name : "unknown");
+    return { ok: false, code: "failed" };
+  }
+}
+
+/** "I agree" on the incident photo notice (owner, 4 Dec 2026), with the worker's own session. */
+export async function acceptIncidentPhotoConsentAction(): Promise<
+  { ok: true } | { ok: false; code: "signed_out" | "not_worker" | "left" | "failed" }
+> {
+  const session = await own();
+  if (!session.ok) return { ok: false, code: session.code };
+  try {
+    return await runAcceptIncidentPhotoConsent(session.ctx);
+  } catch (error) {
+    console.error(
+      "incidents.photo_consent_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
     return { ok: false, code: "failed" };
   }
 }

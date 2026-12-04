@@ -138,6 +138,7 @@ describe("fixed codes", () => {
     expect(incidentCodeFromSqlState("MLIN4")).toBe("bad_kind");
     expect(incidentCodeFromSqlState("MLIN5")).toBe("too_many");
     expect(incidentCodeFromSqlState("MLIN9")).toBe("invalid");
+    expect(incidentCodeFromSqlState("MLINA")).toBe("photo_consent");
     expect(incidentCodeFromSqlState("42501")).toBe("not_worker");
     expect(incidentCodeFromSqlState("XX000")).toBe("failed");
     expect(incidentCodeFromSqlState(undefined)).toBe("failed");

@@ -252,6 +252,8 @@ export const INCIDENT_ERROR_CODES = [
   "too_many",
   "photo_invalid",
   "photo_refused",
+  // The worker hasn't agreed to the photo notice: the photo is dropped, the report kept.
+  "photo_consent",
 ] as const;
 
 export type IncidentErrorCode = (typeof INCIDENT_ERROR_CODES)[number];
@@ -276,6 +278,8 @@ export function incidentCodeFromSqlState(sqlState: string | undefined | null): I
       return "bad_kind";
     case "MLIN5":
       return "too_many";
+    case "MLINA":
+      return "photo_consent";
     case "MLPU5":
     case "MLIN6":
     case "MLIN9":

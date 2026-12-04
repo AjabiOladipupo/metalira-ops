@@ -24,6 +24,11 @@ import {
   type ReportIncidentResult,
 } from "@/lib/incidents";
 import { hasAnyPack } from "@/lib/access";
+import {
+  INCIDENT_PHOTO_CONSENT_KIND,
+  INCIDENT_PHOTO_NOTICE,
+  consentVersionMajor,
+} from "@/lib/messages/consent";
 import { sniffSelfie, SELFIE_MIME } from "@/lib/punches/image-bytes";
 import type { ManagerRole } from "@/lib/roles";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
@@ -193,6 +198,10 @@ export async function runUploadIncidentPhoto(
     return { ok: false, code: "photo_invalid" };
   }
 
+  // The photo notice first (owner, 4 Dec 2026): nothing is uploaded without it. The database
+  // refuses the attach as well (MLINA).
+  if (!(await hasIncidentPhotoConsent(ctx))) return { ok: false, code: "photo_consent" };
+
   // The worker's own report, read under RLS with their session.
   const { data: incident, error } = await ctx.supabase
     .from("incidents")
@@ -214,6 +223,44 @@ export async function runUploadIncidentPhoto(
     ext,
     channel: "worker_app",
   });
+}
+
+/**
+ * Whether the worker has an open agreement to the current incident photo notice, read with their
+ * own session (RLS shows a worker only their own consents).
+ */
+export async function hasIncidentPhotoConsent(
+  ctx: Pick<WorkerCtx, "supabase" | "workerId">,
+): Promise<boolean> {
+  const { data, error } = await ctx.supabase
+    .from("worker_consents")
+    .select("notice_version")
+    .eq("worker_id", ctx.workerId)
+    .eq("kind", INCIDENT_PHOTO_CONSENT_KIND)
+    .is("withdrawn_at", null)
+    .limit(5);
+  if (error) throw new Error(`Could not read the photo notice (${error.code})`);
+  const major = consentVersionMajor(INCIDENT_PHOTO_NOTICE.version);
+  return (data ?? []).some((row) => consentVersionMajor(row.notice_version) === major);
+}
+
+/**
+ * The worker agrees to the incident photo notice the screen showed. Idempotent: an open
+ * agreement is kept (public.accept_worker_consent).
+ */
+export async function runAcceptIncidentPhotoConsent(
+  ctx: Pick<WorkerCtx, "supabase" | "organisationId">,
+): Promise<{ ok: true } | { ok: false; code: "left" | "not_worker" | "failed" }> {
+  const { error } = await ctx.supabase.rpc("accept_worker_consent", {
+    p_organisation_id: ctx.organisationId,
+    p_kind: INCIDENT_PHOTO_CONSENT_KIND,
+    p_notice_version: INCIDENT_PHOTO_NOTICE.version,
+  });
+  if (!error) return { ok: true };
+  if (error.code === "MLCN2") return { ok: false, code: "left" };
+  if (error.code === "MLCN1" || error.code === "42501") return { ok: false, code: "not_worker" };
+  console.error("incidents.photo_consent_failed:", error.code ?? "unknown");
+  return { ok: false, code: "failed" };
 }
 
 /**
@@ -249,7 +296,11 @@ async function storeAndAttach(
     p_ext: photo.ext,
   });
   if (attached.error) {
-    if (attached.error.code === "MLIN8" || attached.error.code === "42501") {
+    if (
+      attached.error.code === "MLIN8" ||
+      attached.error.code === "MLINA" ||
+      attached.error.code === "42501"
+    ) {
       // Never remove an object an earlier, accepted try attached at this same path.
       const { data: kept } = await admin
         .from("incident_photos")
@@ -257,7 +308,10 @@ async function storeAndAttach(
         .eq("storage_path", path)
         .maybeSingle();
       if (!kept) await admin.storage.from(INCIDENT_PHOTOS_BUCKET).remove([path]);
-      return { ok: false, code: "photo_refused" };
+      return {
+        ok: false,
+        code: attached.error.code === "MLINA" ? "photo_consent" : "photo_refused",
+      };
     }
     console.error("incidents.photo_failed:", attached.error.code ?? "unknown");
     return { ok: false, code: "photo_failed" };

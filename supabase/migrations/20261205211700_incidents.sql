@@ -39,8 +39,8 @@
 -- active kind archived, or 30 kinds); MLIN5 too many reports in 24 hours; MLIN6 text that isn't
 -- plain or holds a long number; MLIN7 a status change that doesn't fit (closing a closed
 -- incident); MLIN8 a photo that doesn't fit (5th photo, wrong path, no file); MLIN9 a time out
--- of range. The worker app's session errors reuse the punch codes (MLPU1 not a worker, MLPU2 a
--- different report under the same id, MLPU3 left, MLPU4 Shifts off, MLPU5 incomplete, MLPU9
+-- of range; MLINA a worker's photo without the photo notice. The worker app's session errors
+-- reuse the punch codes (MLPU1 not a worker, MLPU2 a different report under the same id, MLPU3 left, MLPU4 Shifts off, MLPU5 incomplete, MLPU9
 -- another login's queue).
 
 -- ---------------------------------------------------------------------------------------------
@@ -553,6 +553,80 @@ create policy incident_photos_read on storage.objects for select to authenticate
     and name in (select p.storage_path from public.incident_photos p)
   );
 
+-- The photo notice (owner, 4 Dec 2026): the first time a worker adds a photo to an incident they
+-- agree to a short notice (src/lib/messages/consent.ts INCIDENT_PHOTO_NOTICE). It is recorded
+-- like the location and selfie notices, as a worker_consents row of kind 'incident_photo', and
+-- attach_incident_photo refuses a worker's photo without it (MLINA). Text-only reports never
+-- need it. The worker may withdraw it like the others.
+alter table public.worker_consents
+  drop constraint worker_consents_kind_value,
+  add constraint worker_consents_kind_value
+    check (kind in ('location', 'selfie', 'incident_photo'));
+
+create or replace function private.consent_notice_known(p_kind text, p_version text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select (p_kind, p_version) in (values
+    ('location', '1.0'),
+    ('selfie', '1.0'),
+    ('incident_photo', '1.0')
+  )
+$$;
+
+create or replace function private.consent_notice_major(p_kind text)
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select case p_kind when 'location' then 1 when 'selfie' then 1 when 'incident_photo' then 1 end
+$$;
+
+revoke all on function private.consent_notice_known(text, text) from public, anon, authenticated;
+revoke all on function private.consent_notice_major(text) from public, anon, authenticated;
+
+-- As slice 3.1's, with the photo notice among the kinds a worker may withdraw.
+create or replace function private.withdraw_worker_consent(p_organisation_id uuid, p_kind text)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_worker uuid;
+  v_count integer;
+begin
+  if p_kind is null or p_kind not in ('location', 'selfie', 'incident_photo') then
+    raise exception 'Unknown consent.' using errcode = 'MLCN3';
+  end if;
+  -- A worker who has left may still withdraw: withdrawing only ever narrows what is collected.
+  select m.worker_id into v_worker
+  from public.memberships m
+  where m.organisation_id = p_organisation_id
+    and m.user_id = (select private.session_uid())
+    and m.role = 'worker'
+    and m.worker_id is not null;
+  if v_worker is null then
+    raise exception 'Only the worker can do this, signed in to the worker app.' using errcode = 'MLCN1';
+  end if;
+  perform set_config('metalira.audit_channel', 'worker_app', true);
+  perform pg_advisory_xact_lock(hashtextextended('worker_consents:' || v_worker::text, 0));
+
+  update public.worker_consents c
+  set withdrawn_at = greatest(now(), c.accepted_at)
+  where c.worker_id = v_worker and c.kind = p_kind and c.withdrawn_at is null;
+  get diagnostics v_count = row_count;
+  return v_count > 0;
+end;
+$$;
+
+revoke all on function private.withdraw_worker_consent(uuid, text) from public, anon;
+grant execute on function private.withdraw_worker_consent(uuid, text) to authenticated;
+
 -- ---------------------------------------------------------------------------------------------
 -- 5. Areas (CR.4): Live attendance; a worker's own reports are never hidden or refused.
 -- ---------------------------------------------------------------------------------------------
@@ -798,6 +872,7 @@ begin
     'left', v_status = 'ended',
     'shifts_enabled', private.org_shifts_enabled(p_organisation_id),
     'supervisor', exists (select 1 from private.my_supervised_crew_ids()),
+    'photo_consent', private.worker_has_consent(p_organisation_id, v_worker, 'incident_photo'),
     'sites', coalesce((
       select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name) order by s.name)
       from public.sites s
@@ -1172,6 +1247,14 @@ begin
   end if;
   if v_incident.photo_count >= 4 then
     raise exception 'An incident has at most 4 photos.' using errcode = 'MLIN8';
+  end if;
+  -- A worker's photo needs their open agreement to the photo notice (owner, 4 Dec 2026).
+  if v_incident.reporter_worker_id is not null
+    and v_incident.reporter_worker_id in (select private.my_worker_ids())
+    and not private.worker_has_consent(
+      p_organisation_id, v_incident.reporter_worker_id, 'incident_photo'
+    ) then
+    raise exception 'Agree to the photo notice before adding photos.' using errcode = 'MLINA';
   end if;
 
   select o.metadata into v_object
