@@ -536,10 +536,7 @@ describe("a deducted day is paid once (review H1)", () => {
 
     // Review L-e: a rotation set or stopped, or the clause changed, after approval read the run.
     // None of these changes October's days, so the run then approves as it is.
-    const set = await checkThenApprove(finance, async () => {
-      await addRotationFrom(tunde, "2027-01-01");
-    });
-    expect(set.error?.code).toBe("MLPRF");
+    // Stopped first (to 31 Dec), so the later version doesn't overlap it.
     const stopped = await checkThenApprove(finance, async () => {
       await asOwnerWithTriggersOff(
         `update public.worker_rotations set effective_to = date '2026-12-31',
@@ -549,6 +546,10 @@ describe("a deducted day is paid once (review H1)", () => {
       );
     });
     expect(stopped.error?.code).toBe("MLPRF");
+    const set = await checkThenApprove(finance, async () => {
+      await addRotationFrom(tunde, "2027-01-01");
+    });
+    expect(set.error?.code).toBe("MLPRF");
     const clause = await checkThenApprove(finance, async () => {
       expect((await setClause(hr, true)).error).toBeNull();
     });
