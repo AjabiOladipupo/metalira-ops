@@ -1051,6 +1051,73 @@ alter table public.payroll_final_pay_items add constraint payroll_final_pay_item
 );
 
 
+-- 20261122280000_payroll_fixup2.sql's private.payroll_leave_in_lieu (its latest version), without
+-- the 6-month bar (marked "Slice LW.1"). The grants stand.
+create or replace function private.payroll_leave_in_lieu(
+  p_organisation_id uuid,
+  p_worker_id uuid,
+  p_start date,
+  p_end date,
+  p_run_id uuid
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_type uuid;
+  v_year integer := extract(year from p_end)::integer;
+  v_entitlement integer;
+  v_months integer;
+  v_service integer;
+  v_taken integer;
+  v_elsewhere integer;
+  v_days integer;
+begin
+  select t.id into v_type from public.leave_types t
+  where t.organisation_id = p_organisation_id and t.code = 'annual' and t.status = 'active';
+  if v_type is null then
+    return null;
+  end if;
+  select e.days_per_year into v_entitlement
+  from public.leave_entitlements e
+  where e.organisation_id = p_organisation_id and e.leave_type_id = v_type
+    and e.effective_from <= p_end and (e.effective_to is null or e.effective_to >= p_end)
+  order by e.effective_from desc
+  limit 1;
+  v_entitlement := coalesce(v_entitlement, 0);
+  v_service := private.payroll_complete_months(p_start, p_end);
+  v_months := private.payroll_complete_months(greatest(p_start, make_date(v_year, 1, 1)), p_end);
+  select greatest(-coalesce(sum(l.days), 0), 0)::integer into v_taken
+  from public.leave_ledger l
+  where l.organisation_id = p_organisation_id and l.worker_id = p_worker_id
+    and l.leave_type_id = v_type and l.leave_year = v_year
+    and l.kind in ('taken', 'returned');
+  -- Slice 5.10: leave in lieu already on another standing final-pay run.
+  select coalesce(sum(i.days), 0)::integer into v_elsewhere
+  from public.payroll_final_pay_items i
+  join public.payroll_runs ir on ir.organisation_id = i.organisation_id and ir.id = i.run_id
+  where i.organisation_id = p_organisation_id and i.worker_id = p_worker_id
+    and i.item_type = 'leave_in_lieu'
+    and ir.id is distinct from p_run_id
+    and ir.status <> 'reversed' and ir.kind <> 'reversal' and ir.discarded_at is null
+    -- The same leave year: a run whose period ends in it (money review round 2, L-B).
+    and extract(year from ir.period_end)::integer = v_year;
+  -- Slice LW.1 (the employment lawyer's follow-up answer 7, 4 Dec 2026): no 6-month bar. Under
+  -- Labour Act s.18(1) and s.18(4) a leaver before 12 months is paid strictly pro rata, whatever
+  -- the length of service. service_months stays in the result for the form.
+  v_days := greatest(floor(v_entitlement * v_months / 12.0)::integer - v_taken - v_elsewhere, 0);
+  return jsonb_build_object(
+    'entitlement_days', v_entitlement, 'months_in_year', v_months, 'taken_days', v_taken,
+    'service_months', v_service, 'paid_elsewhere_days', v_elsewhere, 'days', v_days,
+    'year', v_year
+  );
+end;
+$$;
+
+
 -- 20261122280000_payroll_fixup2.sql's private.payroll_final_pay_prefill (its latest version), with
 -- annual_working_days added (marked "Slice LW.1"). The grants and the public wrapper stand.
 create or replace function private.payroll_final_pay_prefill(p_organisation_id uuid, p_run_id uuid)

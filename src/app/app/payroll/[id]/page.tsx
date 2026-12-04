@@ -46,6 +46,7 @@ import {
 import { PayStep } from "../_components/pay-step";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
 import { finalPayDue } from "@/lib/payroll/final-pay";
+import { isRotationAdjustmentLabel } from "@/lib/payroll/earnings";
 import {
   FinalSetOffForm,
   SetOffAgreementForm,
@@ -304,7 +305,7 @@ function EarningsStep({
                   <td className={TDN}>{formatNaira(i.amountKobo)}</td>
                   <td className={cn(TD, "text-fg-muted")}>
                     {i.code === "leave_deduction"
-                      ? i.label.startsWith("Unapproved days off on the rotation")
+                      ? isRotationAdjustmentLabel(i.label)
                         ? "From the rotation"
                         : "From leave"
                       : "From timesheets"}
@@ -416,7 +417,9 @@ function EarningsStep({
             </p>
           )}
           <details className="rounded-lg border border-line px-3 py-2.5">
-            <summary className="cursor-pointer text-sm font-medium">Record a signed agreement</summary>
+            <summary className="cursor-pointer text-sm font-medium">
+              Record a signed agreement
+            </summary>
             <div className="pt-3">
               <SetOffAgreementForm
                 workers={d.offCycleWorkers.map((w) => ({ id: w.id, name: w.name }))}
@@ -1076,8 +1079,7 @@ function FinalPayDue({ d }: { d: RunDetail }) {
     <div className="flex flex-col gap-1" data-testid="final-pay-due">
       <p className="m-0 text-sm">
         Due on the last day (the end of notice, or the termination date when notice is paid in
-        lieu):{" "}
-        {rows.map((r) => `${r.w.name} ${formatDate(r.due.dueOn)}`).join(", ")}.
+        lieu): {rows.map((r) => `${r.w.name} ${formatDate(r.due.dueOn)}`).join(", ")}.
       </p>
       {late.length > 0 ? (
         <p
@@ -1228,29 +1230,25 @@ async function RunPage({
           loadSeriesLeft(ctx.supabase, ctx.organisationId, ids),
         ]);
         return {
-          agreements: agreements.map(
-            (a): SetOffAgreementItem => ({
-              id: a.id,
-              workerId: a.workerId,
-              kind: a.kind,
-              signedOn: a.signedOn,
-              line: agreementLine(a),
-              hasScan: a.hasScan,
-              voided: a.voided?.reason ?? null,
-            }),
-          ),
+          agreements: agreements.map((a): SetOffAgreementItem => ({
+            id: a.id,
+            workerId: a.workerId,
+            kind: a.kind,
+            signedOn: a.signedOn,
+            line: agreementLine(a),
+            hasScan: a.hasScan,
+            voided: a.voided?.reason ?? null,
+          })),
           series: [...left].flatMap(([workerId, list]) =>
-            list.map(
-              (s): SetOffSeriesItem => ({
-                seriesId: s.seriesId,
-                workerId,
-                label: s.label,
-                left: s.left,
-                instalmentCount: s.instalmentCount,
-                instalmentKobo: s.instalmentKobo.toString(),
-                amountKobo: s.amountKobo.toString(),
-              }),
-            ),
+            list.map((s): SetOffSeriesItem => ({
+              seriesId: s.seriesId,
+              workerId,
+              label: s.label,
+              left: s.left,
+              instalmentCount: s.instalmentCount,
+              instalmentKobo: s.instalmentKobo.toString(),
+              amountKobo: s.amountKobo.toString(),
+            })),
           ),
         };
       })()

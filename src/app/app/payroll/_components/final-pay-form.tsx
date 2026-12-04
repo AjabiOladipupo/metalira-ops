@@ -7,12 +7,10 @@ import { koboToMajorString, parseNairaToKobo, toKobo, type Kobo } from "@/lib/mo
 import {
   FINAL_PAY_ITEMS,
   FINAL_PAY_ITEM_TYPES,
-  LEAVE_IN_LIEU_MIN_SERVICE_MONTHS,
   basicDailyRateText,
   finalPayDaysAmount,
   isFinalPayItemType,
   leavePrefillText,
-  serviceMonths,
   type FinalPayItemType,
   type LeaveInLieuPrefill,
   type FinalPayPrefill,
@@ -109,7 +107,6 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
   const amountChanged = rule.byDays && (prefilled === null || amountKobo !== prefilled);
   const needsChange = rule.byDays && (daysChanged || amountChanged);
   const rate = prefill ? basicDailyRateText(prefill, type) : null;
-  const months = prefill ? serviceMonths(prefill.startDate, prefill.endDate) : null;
 
   return (
     <>
@@ -205,13 +202,6 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
         <p className="m-0 text-fg-muted">
           {rule.calculation} {rule.tax}
         </p>
-        {type === "leave_in_lieu" &&
-        months !== null &&
-        months < LEAVE_IN_LIEU_MIN_SERVICE_MONTHS ? (
-          <p className="m-0 font-medium">
-            {months} months&apos; service: not owed by law. Pay it only if the contract says so.
-          </p>
-        ) : null}
       </div>
       {type === "notice_in_lieu" ? (
         <label className="flex items-center gap-2 text-sm">

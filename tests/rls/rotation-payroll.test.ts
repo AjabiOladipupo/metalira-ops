@@ -403,7 +403,7 @@ describe("the contract clause (employment lawyer, 4 Dec 2026)", () => {
         "payslip_id",
         slips!.map((x) => x.id),
       )
-      .like("label", "Unapproved days off on the rotation%");
+      .like("label", "Wage adjustment: unworked days%");
     expect(lines).toEqual([]);
     const { data: anomaly } = await admin
       .from("payroll_anomalies")
@@ -478,7 +478,7 @@ describe("a deducted day is paid once (review H1)", () => {
       .from("payslip_lines")
       .select("position, code, label, amount_kobo::text")
       .eq("payslip_id", slip!.id)
-      .like("label", "Unapproved days off on the rotation%")
+      .like("label", "Wage adjustment: unworked days%")
       .order("position");
     expect(lines!.length).toBeGreaterThan(0);
     expect(lines!.every((l) => l.code === "leave_deduction" && BigInt(l.amount_kobo) < 0n)).toBe(

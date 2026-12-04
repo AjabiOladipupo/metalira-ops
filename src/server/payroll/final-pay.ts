@@ -320,7 +320,7 @@ export async function previewAddFinalPayItem(
     after: a === null ? "Can't be worked out" : money(a),
   });
   return {
-    summary: `Adds ${rule.label.toLowerCase()} of ${money(data.amount)}${exempt ? `, ${money(plan.exemptKobo)} of it exempt from PAYE` : ", taxable"} and not pensionable: this worker's net pay ${b === null ? "can't be worked out yet" : money(b)} becomes ${a === null ? "something that can't be worked out" : money(a)}. The run is recalculated.${plan.belowLeaveService ? " Below 6 months' service, leave in lieu isn't owed by law: pay it only if the contract says so." : ""}`,
+    summary: `Adds ${rule.label.toLowerCase()} of ${money(data.amount)}${exempt ? `, ${money(plan.exemptKobo)} of it exempt from PAYE` : ", taxable"} and not pensionable: this worker's net pay ${b === null ? "can't be worked out yet" : money(b)} becomes ${a === null ? "something that can't be worked out" : money(a)}. The run is recalculated.`,
     changes,
   };
 }

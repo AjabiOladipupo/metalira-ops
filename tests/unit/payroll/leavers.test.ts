@@ -95,7 +95,6 @@ describe("pay in lieu of untaken leave", () => {
         pensionable: false,
       },
     ]);
-    expect(plan.belowLeaveService).toBe(false);
   });
 
   it("keeps notice pay on days × basic ÷ 20 (slice LW.1)", () => {
@@ -139,7 +138,7 @@ describe("pay in lieu of untaken leave", () => {
     expect(more.needsChangeReason).toBe(true);
   });
 
-  it("isn't owed by law below 6 months' continuous service", () => {
+  it("counts complete months of service, and pays leave in lieu below 6 months too (slice LW.1)", () => {
     expect(serviceMonths("2026-05-06", "2026-11-05")).toBe(6);
     expect(serviceMonths("2026-05-06", "2026-11-04")).toBe(5);
     expect(serviceMonths("2025-01-06", "2026-10-05")).toBe(21);
@@ -155,9 +154,14 @@ describe("pay in lieu of untaken leave", () => {
     expect(serviceMonths("2026-10-05", "2026-10-04")).toBe(0);
     const plan = planFinalPayItem(
       { ...PREFILL, startDate: "2026-06-01", endDate: "2026-10-05" },
-      { type: "leave_in_lieu", days: 6, amountKobo: naira("18,000"), partOfSettlement: false },
+      { type: "leave_in_lieu", days: 6, amountKobo: naira("16,615.38"), partOfSettlement: false },
     );
-    expect(plan.belowLeaveService).toBe(true);
+    // The employment lawyer's follow-up answer 7 (4 Dec 2026): no 6-month bar; 4 months' service
+    // is paid pro rata like any other.
+    expect(plan.computedKobo).toBe(naira("16,615.38"));
+    expect(plan.lines).toHaveLength(1);
+    expect(FINAL_PAY_ITEMS.leave_in_lieu.owed).toContain("whatever the length of service");
+    expect(FINAL_PAY_ITEMS.leave_in_lieu.owed).toContain("the statutory part is still paid");
   });
 
   it("shows how the owner's pre-fill was worked out", () => {
@@ -177,10 +181,10 @@ describe("pay in lieu of untaken leave", () => {
         monthsInYear: 4,
         takenDays: 0,
         serviceMonths: 4,
-        days: 0,
+        days: 5,
         year: 2026,
       }),
-    ).toBe("4 months' service: not owed by law below 6 months, so 0 days.");
+    ).toBe("15 days a year × 4 of 12 months, rounded down, less 0 taken in 2026 = 5 days.");
     expect(leavePrefillText(null)).toBe("No annual leave type is set up: enter the days.");
   });
 

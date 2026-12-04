@@ -583,7 +583,7 @@ export async function loadProbationDue(
     today,
     preset:
       current?.preset === "three_months"
-        ? "3 months, no extension (preset A; confirm with an adviser)"
+        ? "3 months, no extension (preset A; confirmed by the employment lawyer, 4 Dec 2026)"
         : "no probation preset in force",
     window: { from, until },
     overdue: counts.overdue,

@@ -360,7 +360,9 @@ describe("final-pay items", () => {
     });
   });
 
-  it("pre-fills 0 leave days below 6 months' service (Labour Act s.18(4))", async () => {
+  // Slice LW.1 (the employment lawyer's follow-up answer 7, 4 Dec 2026): no 6-month bar; a leaver
+  // before 12 months is paid pro rata whatever the length of service (Labour Act s.18(1), s.18(4)).
+  it("pre-fills leave days pro rata below 6 months' service too", async () => {
     // A joiner on 1 Jun 2026 (the helper's pay rate starts in 2025, so the worker and the rate are
     // written here).
     const { data: joiner, error: joinerError } = await admin
@@ -401,22 +403,35 @@ describe("final-pay items", () => {
       taken_days: 0,
       service_months: 4,
       paid_elsewhere_days: 0,
-      days: 0,
+      // 15 days a year × 4 of 12 months, rounded down (was 0 below 6 months).
+      days: 5,
       year: 2026,
     });
-    // Paying it anyway (a contract may give it) needs the reason for the change.
-    const paid = await owner.client.rpc("add_final_pay_item", {
+    // Other days than the pre-fill still need the reason for the change.
+    const changed = await owner.client.rpc("add_final_pay_item", {
       p_organisation_id: owner.orgId,
       p_run_id: run,
       p_worker_id: newcomer,
       p_item_type: "leave_in_lieu",
       p_days: 2,
-      // Slice LW.1: 2 ÷ 260 × ₦720,000 = ₦5,538.46.
+      // 2 ÷ 260 × ₦720,000 = ₦5,538.46.
       p_amount_kobo: "553846",
       p_computed_kobo: "553846",
-      p_reason: "Contract gives leave from the first month",
+      p_reason: "Untaken leave on leaving",
     });
-    expect(paid.error?.code).toBe("MLTB4");
+    expect(changed.error?.code).toBe("MLTB4");
+    // The pre-filled 5 days go in as they are: 5 ÷ 260 × ₦720,000 = ₦13,846.15.
+    const paid = await owner.client.rpc("add_final_pay_item", {
+      p_organisation_id: owner.orgId,
+      p_run_id: run,
+      p_worker_id: newcomer,
+      p_item_type: "leave_in_lieu",
+      p_days: 5,
+      p_amount_kobo: "1384615",
+      p_computed_kobo: "1384615",
+      p_reason: "Untaken leave on leaving",
+    });
+    expect(paid.error).toBeNull();
   });
 
   it("adds leave in lieu on basic only, checked against days ÷ 260 × annual basic", async () => {

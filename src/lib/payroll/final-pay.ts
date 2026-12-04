@@ -51,13 +51,14 @@ export interface FinalPayItemRule {
 export const FINAL_PAY_ITEMS: Record<FinalPayItemType, FinalPayItemRule> = {
   leave_in_lieu: {
     label: "Pay in lieu of untaken leave",
-    owed: "Owed by law after 6 months' continuous service (Labour Act s.18(4)).",
+    owed: "Owed by law on leaving, pro rata to the months worked, whatever the length of service (Labour Act s.18(1) and s.18(4)). Gross misconduct can forfeit only leave the contract gives above the statutory minimum, and only where the contract says so: the statutory part is still paid.",
     calculation:
       "Untaken days ÷ annual working days × annual basic (basic only). Days: yearly entitlement × months worked this leave year ÷ 12, less days taken.",
     tax: "Taxable. Not pensionable.",
     pensionable: false,
     byDays: true,
-    source: "Labour Act s.18(4); tax adviser, answer 19; employment lawyer, 4 Dec 2026",
+    source:
+      "Labour Act s.18(1) and s.18(4); employment lawyer, 4 Dec 2026 (answer 7 and follow-up answer 7)",
   },
   notice_in_lieu: {
     label: "Pay in lieu of notice",
@@ -141,9 +142,6 @@ export function finalPayDue(
   return { dueOn: endDate, late: payDate > endDate };
 }
 
-/** Leave in lieu is owed by law from 6 months' continuous service (Labour Act s.18(4)). */
-export const LEAVE_IN_LIEU_MIN_SERVICE_MONTHS = 6;
-
 /** The annual working days when the company hasn't set them (slice LW.1, owner default). */
 export const DEFAULT_ANNUAL_WORKING_DAYS = 260;
 
@@ -225,7 +223,8 @@ export interface FinalPayPrefill {
 
 /**
  * Yearly annual entitlement × complete months worked in the leave year ÷ 12, less days taken that
- * year, rounded down to whole days; 0 below 6 months' continuous service (Labour Act s.18(4)).
+ * year, rounded down to whole days, whatever the length of service (slice LW.1, the employment
+ * lawyer's follow-up answer 7 of 4 Dec 2026: Labour Act s.18(1) and s.18(4), no 6-month bar).
  */
 export interface LeaveInLieuPrefill {
   entitlementDays: number;
@@ -244,9 +243,6 @@ export interface LeaveInLieuPrefill {
 /** The pre-fill's working, for the form: "15 days × 9 of 12 months, less 3 taken in 2026 = 8 days". */
 export function leavePrefillText(leave: LeaveInLieuPrefill | null): string {
   if (leave === null) return "No annual leave type is set up: enter the days.";
-  if (leave.serviceMonths < LEAVE_IN_LIEU_MIN_SERVICE_MONTHS) {
-    return `${leave.serviceMonths} months' service: not owed by law below 6 months, so 0 days.`;
-  }
   const elsewhere = leave.paidElsewhereDays ?? 0;
   return `${leave.entitlementDays} days a year × ${leave.monthsInYear} of 12 months, rounded down, less ${leave.takenDays} taken in ${leave.year}${elsewhere > 0 ? ` and ${elsewhere} already on another final-pay run` : ""} = ${leave.days} ${leave.days === 1 ? "day" : "days"}.`;
 }
@@ -274,8 +270,6 @@ export interface FinalPayPlan {
   /** HR changed the pre-filled days or amount, so a reason for the change is needed. */
   needsChangeReason: boolean;
   lines: FinalPayLine[];
-  /** Below 6 months' service, leave in lieu isn't owed by law. */
-  belowLeaveService: boolean;
 }
 
 /** The label the database writes on the item's adjustment row(s). */
@@ -339,9 +333,6 @@ export function planFinalPayItem(prefill: FinalPayPrefill, input: FinalPayItemIn
     taxableKobo: split.taxableKobo,
     needsChangeReason: daysChanged || amountChanged,
     lines,
-    belowLeaveService:
-      input.type === "leave_in_lieu" &&
-      serviceMonths(prefill.startDate, prefill.endDate) < LEAVE_IN_LIEU_MIN_SERVICE_MONTHS,
   };
 }
 

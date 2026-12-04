@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { allocateKobo, parseNairaToKobo, type Kobo } from "@/lib/money";
 import { carriedLedgers } from "@/lib/payroll/carried";
 import type { EarningLine, PayslipResult } from "@/lib/payroll/contract";
+import { isRotationAdjustmentLabel, ROTATION_WAGE_ADJUSTMENT_LABEL } from "@/lib/payroll/earnings";
 import { finalPayDue } from "@/lib/payroll/final-pay";
 import { grossToNet } from "@/lib/payroll/gross-to-net";
 import {
@@ -340,5 +341,57 @@ describe("answer 4: the carried ledger shows a write-off, not a mismatch", () =>
     const jan = ledger!.entries[1]!;
     expect(jan).toMatchObject({ writtenOffKobo: naira(150), addedKobo: 0n, mismatch: false });
     expect(ledger!.balanceKobo).toBe(0n);
+  });
+});
+
+describe("follow-up answer 6: a rotation's unworked days are a wage adjustment", () => {
+  // ₦30,000 of unworked days on a ₦300,000 salary, split 5:3:2 as the engine does.
+  const adjustment = (): EarningLine[] => {
+    const [basic, housing, transport] = allocateKobo(naira(30_000), [5n, 3n, 2n]);
+    return (
+      [
+        ["basic", basic!],
+        ["housing", housing!],
+        ["transport", transport!],
+      ] as const
+    ).map(([part, amount]) => ({
+      code: "leave_deduction",
+      label: `${ROTATION_WAGE_ADJUSTMENT_LABEL}, 7 Oct (1 day), ${part}`,
+      amountKobo: -amount,
+      pensionable: true,
+      nhfBase: part === "basic",
+      taxable: true,
+      sources: [],
+    }));
+  };
+
+  it("reduces gross earned before PAYE and pension, as unpaid leave does", () => {
+    const plain = slip(salary(REGULAR));
+    const s = slip(salary(REGULAR, adjustment()));
+    expect(s.grossKobo).toBe(naira(270_000));
+    // Pension is 8% of the pensionable pay left: ₦21,600, not ₦24,000.
+    expect(s.pensionEmployeeKobo).toBe(naira(21_600));
+    expect(s.payeKobo).toBeLessThan(plain.payeKobo);
+    expect(s.otherDeductionsKobo).toBe(0n);
+  });
+
+  it("sits outside the one-third cap and lowers its base, like same-year unpaid leave", () => {
+    const s = slip(salary(REGULAR, adjustment()), { deductions: [naira(150_000)] });
+    // ₦270,000 earned; a third is ₦90,000 for the loan, and the ₦30,000 adjustment isn't in it.
+    expect(s.otherDeductionsKobo).toBe(naira(90_000));
+    expect(s.carriedForwardKobo).toBe(naira(60_000));
+    const cap = s.trace.find((t) => t.step === "deduction_cap")!;
+    expect(cap.valueKobo).toBe(naira(90_000));
+    expect(cap.inputs.cap_base_kobo).toBe(naira(270_000).toString());
+  });
+
+  it("knows both the new label and the one posted before LW.1", () => {
+    expect(isRotationAdjustmentLabel("Wage adjustment: unworked days, 7 Oct (1 day), basic")).toBe(
+      true,
+    );
+    expect(isRotationAdjustmentLabel("Unapproved days off on the rotation, 7 Oct (1 day)")).toBe(
+      true,
+    );
+    expect(isRotationAdjustmentLabel("Unpaid leave, 7 Oct (1 day), basic")).toBe(false);
   });
 });

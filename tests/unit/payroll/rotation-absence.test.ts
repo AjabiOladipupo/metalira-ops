@@ -102,7 +102,7 @@ function run(w: EarningsWorker, over: Partial<EarningsInput> = {}) {
 
 const total = (lines: readonly EarningLine[]) => sumKobo(lines.map((l) => l.amountKobo));
 const rotationLines = (lines: readonly EarningLine[]) =>
-  lines.filter((l) => l.label.startsWith("Unapproved days off on the rotation"));
+  lines.filter((l) => l.label.startsWith("Wage adjustment: unworked days"));
 
 describe("the rotation fixture", () => {
   it("has 22 rostered working days, Sunday to Thursday", () => {
@@ -138,13 +138,13 @@ describe("unapproved days off on a rotation (owner decision 13)", () => {
     }
     expect(lines[0]).toMatchObject({ pensionable: true, nhfBase: true, taxable: true });
     expect(lines[0]!.label).toBe(
-      "Unapproved days off on the rotation, 28 Sep, 7 Oct (2 days), basic",
+      "Wage adjustment: unworked days, 28 Sep, 7 Oct (2 days), basic",
     );
     expect(total(r.lines)).toBe(GROSS - exact);
     expect(r.flags).toContain("rotation_days_deducted");
     expect(r.days.rotationDeductedDates).toEqual(absent);
     const step = r.trace.find((t) => t.step === "rotation_absence")!;
-    expect(step.ruleRef).toContain("confirm with an adviser");
+    expect(step.ruleRef).toContain("a wage adjustment for unworked days, outside the one-third cap");
     expect(step.inputs).toMatchObject({ days: 2, rostered_days: 22 });
   });
 
@@ -152,7 +152,7 @@ describe("unapproved days off on a rotation (owner decision 13)", () => {
     const absent = ["2026-10-04", "2026-10-05", "2026-10-06"];
     const r = run(worker({ rotation: rotation({ absentDates: absent }) }));
     expect(rotationLines(r.lines)[0]!.label).toBe(
-      "Unapproved days off on the rotation, 4 to 6 Oct (3 days), basic",
+      "Wage adjustment: unworked days, 4 to 6 Oct (3 days), basic",
     );
     expect(total(rotationLines(r.lines))).toBe(-roundHalfUp(GROSS * 3n, 22n));
   });
@@ -529,7 +529,7 @@ describe("with the rest of the payslip (review M2)", () => {
       false,
     );
     const stored = payload.payslips[0]!.lines.filter((l) =>
-      l.label.startsWith("Unapproved days off on the rotation"),
+      l.label.startsWith("Wage adjustment: unworked days"),
     );
     expect(stored.length).toBe(3);
     for (const l of stored) {
