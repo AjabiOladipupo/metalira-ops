@@ -135,6 +135,11 @@ function Estimate({
                 appNaira(estimate.pending.netKobo),
               )}
       </p>
+      {estimate.pending.arrearsDays > 0 ? (
+        <p className="m-0 text-[13px] text-fg-muted" data-testid="pay-estimate-pending-arrears">
+          {copy.pendingArrears(estimate.pending.arrearsDays)}
+        </p>
+      ) : null}
       <p className="m-0 text-[13px] text-fg-muted">{copy.notIncluded}</p>
       <EstimateFreshness time={time} />
     </>
@@ -143,7 +148,8 @@ function Estimate({
 
 /**
  * "Pay so far this cycle" on the Pay page (slice PE.1, owner 4 Dec 2026): the payroll engine's
- * estimate for the signed-in worker's current cycle, from approved days and overtime only, with
+ * estimate for the signed-in worker's cycle (the one before until its payslip is released or its
+ * pay day has passed), from approved days and overtime only, with
  * the days still waiting shown apart. The worker's own client and records only.
  */
 export async function PayEstimateCard({ organisationId }: { organisationId: string }) {
@@ -166,13 +172,16 @@ export async function PayEstimateCard({ organisationId }: { organisationId: stri
           <Estimate estimate={estimate} time={time} />
         </Frame>
       );
-    case "paid":
+    case "released":
       return (
         <Frame>
-          <Plain
-            text={estimate.released ? copy.paidReleased : copy.paidApproved}
-            testId="pay-estimate-paid"
-          />
+          <Plain text={copy.paidReleased} testId="pay-estimate-paid" />
+        </Frame>
+      );
+    case "preparing":
+      return (
+        <Frame>
+          <Plain text={copy.preparing} testId="pay-estimate-preparing" />
         </Frame>
       );
     case "no_pay_rate":

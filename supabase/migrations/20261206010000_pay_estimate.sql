@@ -1,50 +1,106 @@
 -- Slice PE.1: the worker's own pay estimate, "Pay so far this cycle" (owner, 4 Dec 2026;
--- docs/LIRA.md "Worker pay estimate" and "What PE.1 built").
+-- docs/LIRA.md "Worker pay estimate" and "What PE.1 built"), and the worker app notice's version
+-- 2.0 (security review M2).
 --
 -- One read for the signed-in worker: `public.my_pay_estimate_inputs(p_organisation_id)`. It
 -- gathers exactly what the payroll run reads for one worker (the run's own definer reads, for the
--- caller's own worker record only, for the cycle holding today in the company's time zone), plus
--- the days still waiting for approval, the company's payroll rules and the worker's own standing
--- payslips of the tax year. The server (`src/server/payroll/pay-estimate.ts`) runs the payroll
--- engine on it; nothing here works out pay.
+-- caller's own worker record only), plus the days still waiting for approval, the company's
+-- payroll rules in the window the engine needs and the worker's own released payslips of the tax
+-- year. The server (`src/server/payroll/pay-estimate.ts`) runs the payroll engine on it through
+-- the same per-worker code as the run (`src/lib/payroll/worker-calculation.ts`); nothing here
+-- works out pay.
 --
 -- How the run's reads are reused. `private.payroll_run_inputs`, `private.payroll_rotation_days`,
 -- `private.payroll_leave_corrections` and `private.payroll_tax_context` each start with
 -- `private.require_payroll_reader` (owner, HR, finance, or the secret key). Rather than copy those
--- reads (and let a copy drift from the run), this migration lets the gate pass while, and only
--- while, `private.my_pay_estimate_inputs` runs: it sets a transaction-local setting naming the
--- signed-in user and the company, calls the four reads with the caller's own worker id and nothing
--- else, then clears it. The gate checks the setting against `private.session_uid()` and the
--- company asked about. PostgREST never lets a client set an arbitrary setting, so only this
--- function can; it is cleared before the function returns (and rolled back with any error).
+-- reads (and let a copy drift from the run), the gate lets them pass while, and only while,
+-- `private.my_pay_estimate_inputs` runs: it sets a transaction-local setting naming the signed-in
+-- user, the company and the caller's own worker record, calls the four reads with that worker id
+-- and nothing else, then clears it. PostgREST never lets a client set an arbitrary setting, so only
+-- this function can; it is cleared before the function returns and rolled back with any error.
+-- Hardened (security review L1): the gate checks the worker is the caller's own in that company,
+-- and each of the four reads calls `private.assert_estimate_scope`, which refuses any call in
+-- estimate mode that isn't for exactly that one worker. The four reads are patched in place (one
+-- line after the gate) from whatever definition is current, so a payroll-law change in another
+-- migration is never overwritten by a copy here. Check after deploy: each of the four bodies holds
+-- `perform private.assert_estimate_scope(p_organisation_id, p_worker_ids);` once (the RLS test
+-- tests/rls/pay-estimate.test.ts checks it too).
 --
 -- What a worker gets back is their own data only: their pay rates, timesheet days, leave, shifts,
--- statutory flags (whether a TIN or RSA PIN is on file, never the numbers), their own payslips'
--- totals, and the company's payroll rules and calendar. The company's headcount and ITF turnover
--- are replaced by one yes or no (pension applies), so no company figure reaches the phone.
--- No writes, so no audit row (CLAUDE.md: pure reads).
+-- statutory flags (whether a TIN or RSA PIN is on file, never the numbers), their own released
+-- payslips' totals, and the company's payroll rules and calendar. Company figures stay home: the
+-- headcount is capped at the most employees any of the company's rule sets asks for pension (so
+-- only "pension applies or not" can be told from it), the ITF turnover switch and the go-live month
+-- are left out. Approved payslips not yet released never come back as rows: they count only inside
+-- one year-to-date total (security review L4).
+-- No writes in the estimate, so no audit row (CLAUDE.md: pure reads).
 
 -- ---------------------------------------------------------------------------
--- 1. The gate: as its last definition (20261205100000_custom_role_areas.sql), plus the worker's
---    own estimate in progress.
+-- 1. Estimate mode: the gate and the scope check
 -- ---------------------------------------------------------------------------
 
+-- Refuses a payroll read in estimate mode unless it is for exactly the worker the setting names,
+-- and that worker is the caller's own in this company. Outside estimate mode it does nothing.
+create function private.assert_estimate_scope(p_organisation_id uuid, p_worker_ids uuid[])
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_setting text := coalesce(current_setting('metalira.own_pay_estimate', true), '');
+begin
+  if v_setting = '' then
+    return;
+  end if;
+  if p_organisation_id is null or p_worker_ids is null or cardinality(p_worker_ids) <> 1
+    or p_worker_ids[1] is null
+    or v_setting is distinct from
+      private.session_uid()::text || '/' || p_organisation_id::text || '/' || p_worker_ids[1]::text
+    or not exists (
+      select 1 from public.workers w
+      where w.organisation_id = p_organisation_id and w.id = p_worker_ids[1]
+        and w.id in (select private.my_worker_ids())
+    ) then
+    raise exception 'Only your own pay can be read here.' using errcode = '42501';
+  end if;
+end;
+$$;
+
+revoke all on function private.assert_estimate_scope(uuid, uuid[]) from public, anon;
+grant execute on function private.assert_estimate_scope(uuid, uuid[]) to authenticated, service_role;
+
+-- The gate: as its last definition (20261205100000_custom_role_areas.sql), plus the worker's own
+-- estimate in progress.
 create or replace function private.require_payroll_reader(p_organisation_id uuid)
  RETURNS void
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
+declare
+  v_setting text;
 begin
   if coalesce(auth.role(), '') = 'service_role' and auth.uid() is null then
     return;
   end if;
   -- Slice PE.1: only `private.my_pay_estimate_inputs` sets this, around the run's own reads for
-  -- the caller's own worker record; it names the signed-in user and the company.
-  if p_organisation_id is not null and private.session_uid() is not null
-    and coalesce(current_setting('metalira.own_pay_estimate', true), '')
-      = private.session_uid()::text || '/' || p_organisation_id::text then
-    return;
+  -- the caller's own worker record; it names the signed-in user, the company and the worker.
+  v_setting := coalesce(current_setting('metalira.own_pay_estimate', true), '');
+  if v_setting <> '' then
+    if p_organisation_id is not null and private.session_uid() is not null
+      and split_part(v_setting, '/', 1) = private.session_uid()::text
+      and split_part(v_setting, '/', 2) = p_organisation_id::text
+      and exists (
+        select 1 from public.workers w
+        where w.organisation_id = p_organisation_id
+          and w.id::text = split_part(v_setting, '/', 3)
+          and w.id in (select private.my_worker_ids())
+      ) then
+      return;
+    end if;
+    raise exception 'Only your own pay can be read here.' using errcode = '42501';
   end if;
   if p_organisation_id is null
     or not private.has_role(p_organisation_id, array['owner', 'hr', 'finance']) then
@@ -54,9 +110,88 @@ begin
 end;
 $function$;
 
+-- Each of the run's four reads checks the scope right after the gate (security review L1),
+-- patched into the current definition so no payroll rule is copied here.
+do $$
+declare
+  v_fn text;
+  v_def text;
+  v_gate constant text := 'perform private.require_payroll_reader(p_organisation_id);';
+  v_new text;
+begin
+  foreach v_fn in array array[
+    'private.payroll_run_inputs(uuid, date, uuid[], uuid)',
+    'private.payroll_rotation_days(uuid, date, uuid[], uuid)',
+    'private.payroll_leave_corrections(uuid, date, uuid[], uuid)',
+    'private.payroll_tax_context(uuid, date, uuid[])'
+  ]
+  loop
+    v_def := pg_get_functiondef(v_fn::regprocedure);
+    if (length(v_def) - length(replace(v_def, v_gate, ''))) / length(v_gate) <> 1 then
+      raise exception 'Expected the payroll gate once in %', v_fn;
+    end if;
+    if position('assert_estimate_scope' in v_def) > 0 then
+      raise exception 'The scope check is already in %', v_fn;
+    end if;
+    v_new := replace(
+      v_def, v_gate,
+      v_gate || E'\n  perform private.assert_estimate_scope(p_organisation_id, p_worker_ids);'
+    );
+    execute v_new;
+  end loop;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- 2. The worker's own estimate inputs
 -- ---------------------------------------------------------------------------
+
+-- The worker's standing payslips of a tax year, as the run's yearPayslips reads them (approved or
+-- released runs of any kind but a reversal), less the given cycle's own regular run. Internal:
+-- only `private.my_pay_estimate_inputs` calls it.
+create function private.pay_estimate_year_slips(
+  p_organisation_id uuid,
+  p_worker_id uuid,
+  p_year integer,
+  p_period_start date
+)
+returns table (
+  id uuid,
+  status text,
+  pay_date date,
+  gross_kobo bigint,
+  chargeable_kobo bigint,
+  paye_kobo bigint,
+  exempt boolean
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.id, r.status::text, r.pay_date, s.gross_kobo,
+    (coalesce((
+      select sum(pl.amount_kobo)
+      from public.payslip_lines pl
+      where pl.organisation_id = s.organisation_id and pl.payslip_id = s.id
+        and pl.kind = 'earning' and pl.taxable
+    ), 0) - s.pension_employee_kobo - s.nhf_kobo)::bigint,
+    s.paye_kobo,
+    s.employment_type::text = 'daily'
+      and coalesce((t.rules ->> 'daily_workers_exempt')::boolean, false)
+  from public.payslips s
+  join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+  left join public.tax_rule_sets t
+    on t.organisation_id = r.organisation_id and t.id = r.rule_set_id
+  where s.organisation_id = p_organisation_id and s.worker_id = p_worker_id
+    and r.status in ('approved', 'released')
+    and r.kind <> 'reversal'
+    and r.pay_date between make_date(p_year, 1, 1) and make_date(p_year, 12, 31)
+    and not (r.kind = 'regular' and r.period_start = p_period_start)
+$$;
+
+revoke all on function private.pay_estimate_year_slips(uuid, uuid, integer, date)
+  from public, anon, authenticated;
 
 create function private.my_pay_estimate_inputs(p_organisation_id uuid)
 returns jsonb
@@ -72,16 +207,20 @@ declare
   v_start date;
   v_end date;
   v_pay_date date;
+  v_prev_start date;
+  v_prev_end date;
+  v_prev_pay date;
   v_year integer;
+  v_state text := 'open';
   v_inputs jsonb;
   v_rotation jsonb;
   v_corrections jsonb;
   v_tax jsonb;
-  v_headcount integer;
-  v_rules jsonb;
-  v_pension_applies boolean;
-  v_paid text;
-  v_result jsonb;
+  v_cap integer;
+  v_opening_after date;
+  v_prev_run uuid;
+  v_prev_status text;
+  v_carried bigint;
 begin
   if v_uid is null or p_organisation_id is null then
     raise exception 'Sign in to the worker app to see your pay.' using errcode = '42501';
@@ -104,24 +243,65 @@ begin
   if v_start is null then
     raise exception 'No pay period for today.' using errcode = '22023';
   end if;
+  -- Money review L5 (Claude default under the owner's delegation, 4 Dec 2026): the cycle before
+  -- stays on the card until the worker's payslip for it is released or its pay day has passed.
+  select p.period_start, p.period_end, p.pay_date into v_prev_start, v_prev_end, v_prev_pay
+  from private.payroll_period_for(p_organisation_id, v_start - 1) p;
+  if v_prev_start is not null and v_today <= v_prev_pay and v_worker.start_date <= v_prev_end
+    and not exists (
+      select 1
+      from public.payslips s
+      join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+      where s.organisation_id = p_organisation_id and s.worker_id = v_worker.id
+        and r.period_start = v_prev_start and r.status = 'released'
+        and (r.kind = 'regular'
+          or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')))
+    ) then
+    v_start := v_prev_start;
+    v_end := v_prev_end;
+    v_pay_date := v_prev_pay;
+  end if;
   v_year := extract(year from v_pay_date)::integer;
 
-  -- A standing payslip already pays this worker's cycle (the regular run, or a final-pay or
-  -- missed-worker run): the card points to it instead of estimating.
-  select r.status into v_paid
-  from public.payslips s
-  join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
-  where s.organisation_id = p_organisation_id and s.worker_id = v_worker.id
-    and r.period_start = v_start
-    and r.status in ('approved', 'released')
-    and (r.kind = 'regular'
-      or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')))
-  order by (r.status = 'released') desc
-  limit 1;
+  -- Released: a released payslip pays this cycle (the regular run, or a final-pay or
+  -- missed-worker run); the card points to it. Preparing (money review L2, as the run's
+  -- paidOffCycle): a final-pay or missed-worker run of the cycle holds the worker, not discarded
+  -- or reversed, whatever its status; the regular run leaves them out.
+  if exists (
+    select 1
+    from public.payslips s
+    join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+    where s.organisation_id = p_organisation_id and s.worker_id = v_worker.id
+      and r.period_start = v_start and r.status = 'released'
+      and (r.kind = 'regular'
+        or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')))
+  ) then
+    v_state := 'released';
+  elsif exists (
+    select 1
+    from public.payroll_run_workers rw
+    join public.payroll_runs r on r.organisation_id = rw.organisation_id and r.id = rw.run_id
+    where rw.organisation_id = p_organisation_id and rw.worker_id = v_worker.id
+      and r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')
+      and r.period_start = v_start and r.discarded_at is null and r.status <> 'reversed'
+  ) then
+    v_state := 'preparing';
+  end if;
+  if v_state <> 'open' then
+    return jsonb_build_object(
+      'version', 2,
+      'worker_id', v_worker.id,
+      'today', v_today,
+      'state', v_state,
+      'period', jsonb_build_object('start', v_start, 'end', v_end, 'pay_date', v_pay_date)
+    );
+  end if;
 
   -- The run's own reads, for this worker only (see the header).
   perform set_config(
-    'metalira.own_pay_estimate', v_uid::text || '/' || p_organisation_id::text, true
+    'metalira.own_pay_estimate',
+    v_uid::text || '/' || p_organisation_id::text || '/' || v_worker.id::text,
+    true
   );
   v_inputs := private.payroll_run_inputs(p_organisation_id, v_start, array[v_worker.id], null);
   v_rotation := private.payroll_rotation_days(p_organisation_id, v_start, array[v_worker.id], null);
@@ -131,33 +311,82 @@ begin
   v_tax := private.payroll_tax_context(p_organisation_id, v_pay_date, array[v_worker.id]);
   perform set_config('metalira.own_pay_estimate', '', true);
 
-  -- Pension applies on the pay date (the rule set in force then; none: the starting rules, 3).
-  v_headcount := (v_tax ->> 'headcount')::integer;
-  select t.rules into v_rules
+  -- Money review L4: the headcount capped at the most employees any rule set (or the starting
+  -- rules, 3) asks for pension, so the engine's own pensionAppliesFor decides and no company
+  -- figure beyond "at least that many" reaches the phone.
+  select greatest(3, coalesce(max((t.rules -> 'adviser' ->> 'pension_min_employees')::integer), 3))
+  into v_cap
   from public.tax_rule_sets t
   where t.organisation_id = p_organisation_id
-    and t.effective_from <= v_pay_date
-    and (t.effective_to is null or t.effective_to >= v_pay_date)
-  order by t.effective_from desc
-  limit 1;
-  v_pension_applies := case
-    when v_rules is not null and v_rules -> 'adviser' is null then true
-    when v_rules is not null and jsonb_typeof(v_rules -> 'adviser') = 'null' then true
-    else v_headcount >= coalesce((v_rules -> 'adviser' ->> 'pension_min_employees')::integer, 3)
-  end;
+    and jsonb_typeof(t.rules -> 'adviser') = 'object';
+  v_tax := (v_tax - 'headcount' - 'itf_turnover_over_50m' - 'go_live_month')
+    || jsonb_build_object(
+      'headcount', least((v_tax ->> 'headcount')::integer, v_cap),
+      'itf_turnover_over_50m', null,
+      'go_live_month', null
+    );
 
-  select jsonb_build_object(
-    'version', 1,
+  -- Payslips paid after the opening balance's month only (as src/lib/payroll/ytd.ts counts).
+  v_opening_after := (
+    date_trunc('month', (v_tax -> 'workers' -> 0 -> 'opening' ->> 'as_of_month')::date)
+    + interval '1 month'
+  )::date;
+
+  -- Money review L3: the carried deduction as the run's workerHistory takes it: the worker's
+  -- payslip on the regular run of the cycle just before, when that run is posted; else their own
+  -- latest posted payslip of a run that pays a cycle (regular, final pay, missed worker).
+  select r.id, r.status::text into v_prev_run, v_prev_status
+  from public.payroll_runs r
+  where r.organisation_id = p_organisation_id and r.kind = 'regular' and r.period_start < v_start
+  order by r.period_start desc, (r.status <> 'reversed') desc, r.created_at desc
+  limit 1;
+  if v_prev_run is not null and v_prev_status in ('approved', 'released') then
+    select s.carried_forward_kobo into v_carried
+    from public.payslips s
+    where s.organisation_id = p_organisation_id and s.run_id = v_prev_run
+      and s.worker_id = v_worker.id;
+  end if;
+  if v_carried is null then
+    select s.carried_forward_kobo into v_carried
+    from public.payslips s
+    join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+    where s.organisation_id = p_organisation_id and s.worker_id = v_worker.id
+      and r.status in ('approved', 'released')
+      and r.period_start < v_start
+      and (r.kind = 'regular'
+        or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')))
+    order by r.period_start desc, r.created_at desc
+    limit 1;
+  end if;
+
+  return jsonb_build_object(
+    'version', 2,
     'worker_id', v_worker.id,
     'today', v_today,
-    'paid_status', v_paid,
+    'state', v_state,
+    'period', jsonb_build_object('start', v_start, 'end', v_end, 'pay_date', v_pay_date),
     'inputs', v_inputs,
     'rotation', v_rotation,
     'corrections', v_corrections,
-    -- No company figures: the headcount and ITF turnover become one yes or no.
-    'tax', (v_tax - 'headcount' - 'itf_turnover_over_50m')
-      || jsonb_build_object('headcount', 0, 'itf_turnover_over_50m', null),
-    'pension_applies', v_pension_applies,
+    'tax', v_tax,
+    -- Money review M2: each posted regular run's pay-date year, for the leave arrears of its
+    -- period (as the run's postedPayYears).
+    'arrears_pay_years', coalesce((
+      select jsonb_object_agg(x.period_start, x.pay_year)
+      from (
+        select distinct on (r.period_start) r.period_start,
+          extract(year from r.pay_date)::integer as pay_year
+        from public.payroll_runs r
+        where r.organisation_id = p_organisation_id and r.kind = 'regular'
+          and r.status in ('approved', 'released')
+          and r.period_start in (
+            select (a ->> 'period_start')::date
+            from jsonb_array_elements(coalesce(v_corrections -> 'workers', '[]'::jsonb)) w,
+              jsonb_array_elements(coalesce(w -> 'leave_arrears', '[]'::jsonb)) a
+          )
+        order by r.period_start, r.created_at desc
+      ) x
+    ), '{}'::jsonb),
     -- The days still waiting for approval in the cycle (pending or disputed), shown apart.
     'pending', coalesce((
       select jsonb_agg(
@@ -177,7 +406,18 @@ begin
         and l.status in ('pending', 'disputed')
         and l.work_date between v_start and v_end
     ), '[]'::jsonb),
-    -- The company's payroll rules (no personal data), as the run reads them.
+    -- Money review L6: earlier cycles' days still waiting inside the run's arrears window (a
+    -- posted cycle, the last 400 days); once approved, a run pays them as arrears.
+    'pending_arrears_days', (
+      select count(distinct l.work_date)
+      from public.timesheet_lines l
+      where l.organisation_id = p_organisation_id and l.worker_id = v_worker.id
+        and l.status in ('pending', 'disputed')
+        and l.work_date >= v_start - 400 and l.work_date < v_start
+        and private.timesheet_period_posted(p_organisation_id, l.work_date)
+    ),
+    -- The company's payroll rules (no personal data) in force in the window the engine reads:
+    -- the arrears window to the cycle's end and its pay date.
     'rule_sets', coalesce((
       select jsonb_agg(
         jsonb_build_object(
@@ -187,6 +427,8 @@ begin
       )
       from public.tax_rule_sets t
       where t.organisation_id = p_organisation_id
+        and (t.effective_to is null or t.effective_to >= v_start - 400)
+        and t.effective_from <= greatest(v_end, v_pay_date)
     ), '[]'::jsonb),
     'holiday_rates', coalesce((
       select jsonb_agg(
@@ -197,51 +439,45 @@ begin
       from public.payroll_holiday_pay_rates h
       where h.organisation_id = p_organisation_id
     ), '[]'::jsonb),
-    -- The worker's own standing payslips of the tax year (cumulative PAYE), as the run counts
-    -- them, less any of this cycle's own (the card points to those instead).
+    -- The worker's own released payslips of the tax year (cumulative PAYE), as the run counts
+    -- them (money review L1: every standing run of the year but the cycle's own regular run,
+    -- which the estimate stands in for). Chargeable is taxable pay less employee pension and NHF;
+    -- exempt is a daily worker's payslip under a rule set that exempted them.
     'year_slips', coalesce((
       select jsonb_agg(
         jsonb_build_object(
-          'id', s.id,
-          'pay_date', r.pay_date,
-          'rule_set_id', r.rule_set_id,
-          'employment_type', s.employment_type,
-          'gross_kobo', s.gross_kobo::text,
-          'paye_kobo', s.paye_kobo::text,
-          'pension_employee_kobo', s.pension_employee_kobo::text,
-          'nhf_kobo', s.nhf_kobo::text,
-          'taxable_kobo', coalesce((
-            select sum(pl.amount_kobo)
-            from public.payslip_lines pl
-            where pl.organisation_id = s.organisation_id and pl.payslip_id = s.id
-              and pl.kind = 'earning' and pl.taxable
-          ), 0)::text
-        ) order by s.id
+          'id', y.id,
+          'pay_date', y.pay_date,
+          'gross_kobo', y.gross_kobo::text,
+          'chargeable_kobo', y.chargeable_kobo::text,
+          'paye_kobo', y.paye_kobo::text,
+          'exempt', y.exempt
+        ) order by y.id
       )
-      from public.payslips s
-      join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
-      where s.organisation_id = p_organisation_id and s.worker_id = v_worker.id
-        and r.status in ('approved', 'released')
-        and r.kind <> 'reversal'
-        and r.pay_date between make_date(v_year, 1, 1) and make_date(v_year, 12, 31)
-        and r.period_start <> v_start
+      from private.pay_estimate_year_slips(p_organisation_id, v_worker.id, v_year, v_start) y
+      where y.status = 'released'
     ), '[]'::jsonb),
-    -- What the worker's latest standing payslip carried forward (taken from this cycle's pay).
-    'carried_kobo', coalesce((
-      select s.carried_forward_kobo
-      from public.payslips s
-      join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
-      where s.organisation_id = p_organisation_id and s.worker_id = v_worker.id
-        and r.status in ('approved', 'released')
-        and r.period_start < v_start
-        and (r.kind = 'regular'
-          or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')))
-      order by r.period_start desc, r.created_at desc
-      limit 1
-    ), 0)::text
-  ) into v_result;
-
-  return v_result;
+    -- Approved payslips not released yet: one total inside the year to date, never rows
+    -- (security review L4).
+    'unreleased_ytd', (
+      select jsonb_build_object(
+        'count', count(*) filter (where not y.exempt
+          and (v_opening_after is null or y.pay_date >= v_opening_after)),
+        'gross_kobo', coalesce(sum(y.gross_kobo) filter (where not y.exempt
+          and (v_opening_after is null or y.pay_date >= v_opening_after)), 0)::text,
+        'chargeable_kobo', coalesce(sum(y.chargeable_kobo) filter (where not y.exempt
+          and (v_opening_after is null or y.pay_date >= v_opening_after)), 0)::text,
+        'paye_kobo', coalesce(sum(y.paye_kobo) filter (where not y.exempt
+          and (v_opening_after is null or y.pay_date >= v_opening_after)), 0)::text,
+        'latest_pay_date', max(y.pay_date) filter (where not y.exempt
+          and (v_opening_after is null or y.pay_date >= v_opening_after)),
+        'latest_exempt_pay_date', max(y.pay_date) filter (where y.exempt)
+      )
+      from private.pay_estimate_year_slips(p_organisation_id, v_worker.id, v_year, v_start) y
+      where y.status = 'approved'
+    ),
+    'carried_kobo', coalesce(v_carried, 0)::text
+  );
 end;
 $$;
 

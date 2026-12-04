@@ -95,7 +95,15 @@ interface Build {
   rotation?: Record<string, unknown>;
   rentKobo?: string;
   ruleSets?: PayEstimateRaw["rule_sets"];
-  paid?: "approved" | "released" | null;
+  period?: typeof OCT;
+  payDay?: number;
+  leaveArrears?: Record<string, unknown>[];
+  arrearsPayYears?: Record<string, number>;
+  pendingArrearsDays?: number;
+  yearSlips?: PayEstimateRaw["year_slips"];
+  unreleased?: Partial<PayEstimateRaw["unreleased_ytd"]>;
+  /** The company's headcount as the read caps it (3 by default: pension applies). */
+  headcount?: number;
 }
 
 function bundle(b: Build = {}): PayEstimateRaw {
@@ -124,29 +132,31 @@ function bundle(b: Build = {}): PayEstimateRaw {
     leave: [],
     ...b.worker,
   };
+  const period = b.period ?? OCT;
   return {
-    version: 1,
+    version: 2,
     worker_id: WORKER,
     today: "2026-10-10",
-    paid_status: b.paid ?? null,
+    state: "open",
+    period,
     inputs: {
       version: 1,
       organisation: {
         pay_cycle_start_day: 20,
-        pay_day: 25,
+        pay_day: b.payDay ?? 25,
         standard_shift_minutes: 480,
         hourly_rate_divisor_days: 20,
         work_days_per_week: 5,
         default_work_days: MON_FRI,
         shifts_enabled: true,
       },
-      period: OCT,
+      period,
       holidays: [],
       workers: [worker],
     },
     rotation: {
       version: 1,
-      period: { start: OCT.start, end: OCT.end },
+      period: { start: period.start, end: period.end },
       clause_confirmed: b.rotation?.clause_confirmed ?? false,
       workers: b.rotation
         ? [
@@ -164,12 +174,14 @@ function bundle(b: Build = {}): PayEstimateRaw {
     },
     corrections: {
       version: 1,
-      period: { start: OCT.start, end: OCT.end },
-      workers: [],
+      period: { start: period.start, end: period.end },
+      workers: b.leaveArrears
+        ? [{ worker_id: WORKER, leave_arrears: b.leaveArrears, leave_refunds: [] }]
+        : [],
     },
     tax: {
       version: 1,
-      headcount: 0,
+      headcount: b.headcount ?? 3,
       itf_turnover_over_50m: null,
       go_live_month: null,
       workers: [
@@ -183,11 +195,21 @@ function bundle(b: Build = {}): PayEstimateRaw {
         },
       ],
     },
-    pension_applies: true,
+    arrears_pay_years: b.arrearsPayYears ?? {},
     pending: b.pending ?? [],
+    pending_arrears_days: b.pendingArrearsDays ?? 0,
     rule_sets: b.ruleSets ?? [],
     holiday_rates: [],
-    year_slips: [],
+    year_slips: b.yearSlips ?? [],
+    unreleased_ytd: {
+      count: 0,
+      gross_kobo: "0",
+      chargeable_kobo: "0",
+      paye_kobo: "0",
+      latest_pay_date: null,
+      latest_exempt_pay_date: null,
+      ...b.unreleased,
+    },
     carried_kobo: "0",
   };
 }
@@ -304,15 +326,33 @@ describe("plain states", () => {
     expect(estimatePay(bundle({ worker: { pay_rates: [ended] } })).kind).toBe("no_pay_rate");
   });
 
-  it("points to the payslip once a standing run pays the cycle", () => {
-    expect(estimatePay(bundle({ paid: "released" }))).toMatchObject({
-      kind: "paid",
-      released: true,
+  it("points to the payslip once it is released, and says a final pay is being prepared", () => {
+    const closed = (state: "released" | "preparing") => ({
+      version: 2,
+      worker_id: WORKER,
+      today: "2026-10-10",
+      state,
+      period: OCT,
     });
-    expect(estimatePay(bundle({ paid: "approved" }))).toMatchObject({
-      kind: "paid",
-      released: false,
+    expect(estimatePay(closed("released"))).toEqual({
+      kind: "released",
+      period: { start: OCT.start, end: OCT.end, payDate: OCT.pay_date },
     });
+    expect(estimatePay(closed("preparing")).kind).toBe("preparing");
+  });
+
+  it("picks the latest pay version by start date, whatever the order (money review L7)", () => {
+    const old = monthlyRate({ effective_from: "2025-01-01", effective_to: "2026-09-30" });
+    const raise = monthlyRate({
+      effective_from: "2026-10-01",
+      basic_kobo: "7000000",
+      housing_kobo: "4200000",
+      transport_kobo: "2800000",
+    });
+    const a = estimate({ worker: { pay_rates: [raise, old] } });
+    const b = estimate({ worker: { pay_rates: [old, raise] } });
+    expect(a.payType).toBe("monthly");
+    expect(a.grossKobo).toBe(b.grossKobo);
   });
 
   it("refuses a bundle of the wrong shape", () => {
@@ -341,6 +381,79 @@ describe("a rotation's unapproved days off (L2.19)", () => {
 
   it("deducts nothing without the clause, as the run", () => {
     const e = estimate(onRotation(false));
+    expect(e.grossKobo).toBe(12_000_000n);
+  });
+});
+
+describe("leave arrears and the tax year (money review M2)", () => {
+  // Pay day 15 comes before the cycle's start day 20: the December cycle (20 Dec 2026 to 19 Jan
+  // 2027) is paid on 15 Jan 2027. Leave decided late for the November cycle (20 Nov to 19 Dec
+  // 2026), whose run was paid late, on 5 Jan 2027, falls in the 2027 tax year by that run's pay
+  // date, not the period end's 2026.
+  const DEC = { start: "2026-12-20", end: "2027-01-19", pay_date: "2027-01-15" };
+  const arrears = {
+    request_id: randomUUID(),
+    type_code: "unpaid",
+    counting: "working_days",
+    pay_percent: 0,
+    pay_below_service: false,
+    period_start: "2026-11-20",
+    period_end: "2026-12-19",
+    from: "2026-12-10",
+    to: "2026-12-11",
+    rostered_days: 22,
+    shifts: [],
+  };
+  const run = (years: Record<string, number>) =>
+    estimate({ period: DEC, payDay: 15, leaveArrears: [arrears], arrearsPayYears: years });
+
+  it("recovers before tax when the posted run paid in this tax year", () => {
+    const e = run({ "2026-11-20": 2027 });
+    const late = e.payslip.lines.filter((l) => l.code === "leave_deduction");
+    expect(late.length).toBeGreaterThan(0);
+    expect(e.grossKobo).toBe(12_000_000n - roundHalfUp(12_000_000n * 2n, 22n));
+  });
+
+  it("falls back to the period end's year without it: after tax, gross untouched", () => {
+    const e = run({});
+    expect(e.payslip.lines.some((l) => l.code === "leave_deduction")).toBe(false);
+    expect(e.grossKobo).toBe(12_000_000n);
+    expect(e.otherDeductionsKobo).toBe(roundHalfUp(12_000_000n * 2n, 22n));
+  });
+});
+
+describe("the year so far (security review L4)", () => {
+  const slip = (id: string, payDate: string) => ({
+    id,
+    pay_date: payDate,
+    gross_kobo: "12000000",
+    chargeable_kobo: "11040000",
+    paye_kobo: "800000",
+    exempt: false,
+  });
+  const a = slip("00000000-0000-4000-8000-0000000000c1", "2026-08-25");
+  const b = slip("00000000-0000-4000-8000-0000000000c2", "2026-09-25");
+
+  it("counts an approved payslip not yet released only inside the total, as the run counts it", () => {
+    const rows = estimate({ yearSlips: [a, b] });
+    const total = estimate({
+      yearSlips: [a],
+      unreleased: {
+        count: 1,
+        gross_kobo: b.gross_kobo,
+        chargeable_kobo: b.chargeable_kobo,
+        paye_kobo: b.paye_kobo,
+        latest_pay_date: b.pay_date,
+      },
+    });
+    expect(total.payeKobo).toBe(rows.payeKobo);
+    expect(total.payslip.trace).toEqual(rows.payslip.trace);
+  });
+
+  it("counts earlier cycles' waiting days apart, paid as arrears", () => {
+    const e = estimate({ pendingArrearsDays: 2 });
+    expect(e.pending.arrearsDays).toBe(2);
+    expect(e.pending.days).toBe(0);
     expect(e.grossKobo).toBe(12_000_000n);
   });
 });

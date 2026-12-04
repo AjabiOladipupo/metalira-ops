@@ -671,8 +671,12 @@ export const workerMessages = {
     needsConnection: "Needs a connection.",
     noPayRate: "Your pay isn't set up in this app yet. Ask HR.",
     notAvailable: "Your pay estimate isn't available right now. Ask HR if this goes on.",
+    /** Earlier cycles' days still waiting: once approved, paid as arrears. */
+    pendingArrears: (days: number) =>
+      `${days === 1 ? "1 day" : `${days} days`} from earlier cycles ${days === 1 ? "is" : "are"} also waiting for approval. Once approved, ${days === 1 ? "it is" : "they are"} paid as arrears on a later payslip, not in this estimate.`,
     paidReleased: "Your payslip for this cycle is ready.",
-    paidApproved: "Your pay for this cycle is approved. Your payslip shows here on pay day.",
+    preparing:
+      "Your final pay for this cycle is being prepared. Your payslip shows here once it is released.",
     failed: "Your pay estimate couldn't load. Try again later.",
   },
   /** Lira for crew supervisors (slice L2.21). */

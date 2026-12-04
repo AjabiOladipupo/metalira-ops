@@ -41,11 +41,7 @@ export function payEstimateForRead(estimate: PayEstimate): Record<string, unknow
     payDate: estimate.period.payDate,
   };
   if (estimate.kind !== "estimate") {
-    return {
-      kind: estimate.kind,
-      period,
-      ...(estimate.kind === "paid" ? { released: estimate.released } : {}),
-    };
+    return { kind: estimate.kind, period };
   }
   const money = (k: bigint) => ({ kobo: k.toString(), naira: formatNaira(k) });
   return {
@@ -66,6 +62,7 @@ export function payEstimateForRead(estimate: PayEstimate): Record<string, unknow
       days: estimate.pending.days,
       wouldAddGross: money(estimate.pending.grossKobo),
       wouldAddTakeHome: money(estimate.pending.netKobo),
+      earlierCycleDaysPaidAsArrears: estimate.pending.arrearsDays,
     },
   };
 }
