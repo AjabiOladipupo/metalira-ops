@@ -137,7 +137,7 @@ test("a worker sees pay so far this cycle on the Pay page at 390px", async ({
     const notice = w.getByTestId("app-notice");
     await expect(notice).toBeVisible({ timeout: 15_000 });
     await expect(notice.getByTestId("app-notice-updated")).toContainText(
-      "We have updated our Worker Privacy Notice",
+      "We have updated this notice",
     );
     await expect(notice).toContainText("external AI processor (OpenRouter)");
     await expect(notice).not.toContainText("Standard Contractual Clauses");

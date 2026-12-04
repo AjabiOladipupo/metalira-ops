@@ -450,7 +450,7 @@ describe("the year so far (security review L4)", () => {
     expect(total.payslip.trace).toEqual(rows.payslip.trace);
   });
 
-  it("counts earlier cycles' waiting days apart, paid as arrears", () => {
+  it("counts earlier cycles' waiting days apart, not in the figure", () => {
     const e = estimate({ pendingArrearsDays: 2 });
     expect(e.pending.arrearsDays).toBe(2);
     expect(e.pending.days).toBe(0);

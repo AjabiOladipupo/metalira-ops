@@ -2,7 +2,10 @@ import { Suspense } from "react";
 
 import { createServerSupabase } from "@/lib/supabase/server";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
-import { appNoticeReadingIsCurrent } from "@/server/workforce/app-notice";
+import {
+  appNoticeReadingIsCurrent,
+  reportAppNoticeCheckFailure,
+} from "@/server/workforce/app-notice";
 import { lookupCrewPageSession } from "@/server/workforce/crew-page-session";
 
 import { AppNoticeScreen } from "../_components/app-notice-screen";
@@ -61,10 +64,7 @@ async function AppNoticeGate({ children }: { children: React.ReactNode }) {
       lookup.session.workerId,
     );
   } catch (error) {
-    console.error(
-      "workforce.app_notice_check_failed:",
-      error instanceof Error ? error.name : "unknown error",
-    );
+    reportAppNoticeCheckFailure(error);
   }
   return current ? children : <AppNoticeScreen />;
 }

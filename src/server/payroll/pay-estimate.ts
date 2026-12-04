@@ -18,6 +18,14 @@ import type { Database } from "@/types/db";
 
 type Client = SupabaseClient<Database>;
 
+/** The per-person limit was reached (MLPE1: 10 a minute, 60 an hour; security re-review L-6). */
+export class PayEstimateLimitError extends Error {
+  constructor() {
+    super("Too many pay estimates");
+    this.name = "PayEstimateLimitError";
+  }
+}
+
 export async function loadMyPayEstimate(
   supabase: Client,
   organisationId: string,
@@ -25,6 +33,7 @@ export async function loadMyPayEstimate(
   const { data, error } = await supabase.rpc("my_pay_estimate_inputs", {
     p_organisation_id: organisationId,
   });
+  if (error?.code === "MLPE1") throw new PayEstimateLimitError();
   if (error) throw new Error(`Could not work out your pay estimate (${error.code})`);
   return estimatePay(data);
 }

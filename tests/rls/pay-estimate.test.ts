@@ -346,23 +346,79 @@ describe("estimate mode in SQL (security review L1, L2)", () => {
     });
   });
 
-  it("each of the run's four reads checks the scope once, right after the gate", async () => {
-    const { rows } = await db.query<{ proname: string; n: number }>(`
+  it("each of the run's four reads calls the two-argument gate once, the old one never", async () => {
+    const { rows } = await db.query<{ proname: string; n: number; old: number }>(`
       select p.proname,
         (length(p.prosrc) - length(replace(p.prosrc,
-          'perform private.assert_estimate_scope(p_organisation_id, p_worker_ids);', '')))
-          / length('perform private.assert_estimate_scope(p_organisation_id, p_worker_ids);') as n
+          'perform private.require_payroll_reader(p_organisation_id, p_worker_ids);', '')))
+          / length('perform private.require_payroll_reader(p_organisation_id, p_worker_ids);') as n,
+        (length(p.prosrc) - length(replace(p.prosrc,
+          'perform private.require_payroll_reader(p_organisation_id);', '')))
+          / length('perform private.require_payroll_reader(p_organisation_id);') as old
       from pg_proc p
       where p.pronamespace = 'private'::regnamespace
         and p.proname in ('payroll_run_inputs', 'payroll_rotation_days',
           'payroll_leave_corrections', 'payroll_tax_context')
       order by p.proname`);
     expect(rows).toEqual([
-      { proname: "payroll_leave_corrections", n: 1 },
-      { proname: "payroll_rotation_days", n: 1 },
-      { proname: "payroll_run_inputs", n: 1 },
-      { proname: "payroll_tax_context", n: 1 },
+      { proname: "payroll_leave_corrections", n: 1, old: 0 },
+      { proname: "payroll_rotation_days", n: 1, old: 0 },
+      { proname: "payroll_run_inputs", n: 1, old: 0 },
+      { proname: "payroll_tax_context", n: 1, old: 0 },
     ]);
+  });
+
+  it("fails closed: a read that goes back to the one-argument gate refuses the estimate", async () => {
+    await db.query("begin");
+    try {
+      // Only inside this transaction: the tax read as a later migration might restate it, with
+      // the one-argument gate.
+      await db.query(`
+        do $d$
+        begin
+          execute replace(
+            pg_get_functiondef('private.payroll_tax_context(uuid, date, uuid[])'::regprocedure),
+            'perform private.require_payroll_reader(p_organisation_id, p_worker_ids);',
+            'perform private.require_payroll_reader(p_organisation_id);'
+          );
+        end;
+        $d$`);
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({
+          sub: musaUser.id,
+          role: "authenticated",
+          app_metadata: { login: "worker" },
+        }),
+      ]);
+      await db.query("set local role authenticated");
+      expect(await code(ESTIMATE, [owner.orgId])).toBe("42501");
+      expect(await setting()).toBe("");
+    } finally {
+      await db.query("rollback");
+    }
+  });
+
+  it("limits each person to 10 estimates a minute (security re-review L-6)", async () => {
+    await db.query("begin");
+    try {
+      await db.query("delete from private.pay_estimate_attempts where user_id = $1", [musaUser.id]);
+      await db.query(
+        "insert into private.pay_estimate_attempts (user_id) select $1 from generate_series(1, 9)",
+        [musaUser.id],
+      );
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({
+          sub: musaUser.id,
+          role: "authenticated",
+          app_metadata: { login: "worker" },
+        }),
+      ]);
+      await db.query("set local role authenticated");
+      expect(await code(ESTIMATE, [owner.orgId])).toBeNull();
+      expect(await code(ESTIMATE, [owner.orgId])).toBe("MLPE1");
+    } finally {
+      await db.query("rollback");
+    }
   });
 });
 

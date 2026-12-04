@@ -1130,7 +1130,16 @@ export async function calculateRun(
     arrearsPayYears,
   });
   const byId = new Map(runWorkers.map((w) => [w.workerId, w] as const));
-  const taxOf = (workerId: string) => workerTax(ctx, byId.get(workerId)!, yearSlipsOf(workerId));
+  // Worked out once per worker (money re-review L4): the year-to-date sums are read three times.
+  const taxCache = new Map<string, ReturnType<typeof workerTax>>();
+  const taxOf = (workerId: string) => {
+    let tax = taxCache.get(workerId);
+    if (!tax) {
+      tax = workerTax(ctx, byId.get(workerId)!, yearSlipsOf(workerId));
+      taxCache.set(workerId, tax);
+    }
+    return tax;
+  };
   const ytdOf = (workerId: string): YearToDate => taxOf(workerId).yearToDate;
 
   // Earnings for everyone first; ITF depends on the run's levy base.

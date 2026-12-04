@@ -251,8 +251,10 @@ export async function hasIncidentPhotoConsent(
     .is("withdrawn_at", null)
     .limit(5);
   if (error) throw new Error(`Could not read the photo notice (${error.code})`);
-  // Any version counts here, as in the database's own check (MLINA): a photo queued offline
-  // before the notice changed is never refused. The report form asks for the current version.
+  // A first check only: any version passes here. The database decides (MLINA): the current
+  // version, or 1.0 for an incident reported before 18 December 2026, so a photo queued offline
+  // before the notice changed isn't refused (security re-review L-2). The report form asks for
+  // the current version.
   return (data ?? []).length > 0;
 }
 

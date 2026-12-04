@@ -18,21 +18,24 @@
 -- user, the company and the caller's own worker record, calls the four reads with that worker id
 -- and nothing else, then clears it. PostgREST never lets a client set an arbitrary setting, so only
 -- this function can; it is cleared before the function returns and rolled back with any error.
--- Hardened (security review L1): the gate checks the worker is the caller's own in that company,
--- and each of the four reads calls `private.assert_estimate_scope`, which refuses any call in
--- estimate mode that isn't for exactly that one worker. The four reads are patched in place (one
--- line after the gate) from whatever definition is current, so a payroll-law change in another
--- migration is never overwritten by a copy here. Check after deploy: each of the four bodies holds
--- `perform private.assert_estimate_scope(p_organisation_id, p_worker_ids);` once (the RLS test
--- tests/rls/pay-estimate.test.ts checks it too).
+-- Hardened (security review L1, re-review L-1): in estimate mode the one-argument gate refuses
+-- every call, and the four reads call a two-argument gate, `require_payroll_reader(org,
+-- worker_ids)`, which lets them through only for exactly the worker the setting names, the
+-- caller's own in that company (`private.assert_estimate_scope`). The four reads are patched in
+-- place (their gate line only) from whatever definition is current, so a payroll-law change in
+-- another migration is never overwritten by a copy here, and a later body that goes back to the
+-- one-argument gate refuses the estimate (fails closed). Check after deploy: each of the four
+-- bodies holds `perform private.require_payroll_reader(p_organisation_id, p_worker_ids);` once
+-- and the one-argument gate not at all (the RLS test tests/rls/pay-estimate.test.ts checks it).
+-- A per-person limit (re-review L-6): 10 estimates a minute and 60 an hour (MLPE1).
 --
 -- What a worker gets back is their own data only: their pay rates, timesheet days, leave, shifts,
 -- statutory flags (whether a TIN or RSA PIN is on file, never the numbers), their own released
 -- payslips' totals, and the company's payroll rules and calendar. Company figures stay home: the
 -- headcount is capped at the most employees any of the company's rule sets asks for pension (so
 -- only "pension applies or not" can be told from it), the ITF turnover switch and the go-live month
--- are left out. Approved payslips not yet released never come back as rows: they count only inside
--- one year-to-date total (security review L4).
+-- are left out. Approved payslips not yet released come back only as one year-to-date total, not
+-- as rows (security review L4); they are the worker's own figures.
 -- No writes in the estimate, so no audit row (CLAUDE.md: pure reads).
 
 -- ---------------------------------------------------------------------------
@@ -71,36 +74,23 @@ $$;
 revoke all on function private.assert_estimate_scope(uuid, uuid[]) from public, anon;
 grant execute on function private.assert_estimate_scope(uuid, uuid[]) to authenticated, service_role;
 
--- The gate: as its last definition (20261205100000_custom_role_areas.sql), plus the worker's own
--- estimate in progress.
+-- The gate: as its last definition (20261205100000_custom_role_areas.sql), and refusing every call
+-- in estimate mode (security re-review L-1). Only the run's four reads, patched below to call the
+-- two-argument gate, may pass in estimate mode, so a later body that goes back to this one-argument
+-- gate refuses the estimate rather than widening it.
 create or replace function private.require_payroll_reader(p_organisation_id uuid)
  RETURNS void
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare
-  v_setting text;
 begin
+  -- Slice PE.1: `private.my_pay_estimate_inputs` sets this only around the run's four reads.
+  if coalesce(current_setting('metalira.own_pay_estimate', true), '') <> '' then
+    raise exception 'Only your own pay can be read here.' using errcode = '42501';
+  end if;
   if coalesce(auth.role(), '') = 'service_role' and auth.uid() is null then
     return;
-  end if;
-  -- Slice PE.1: only `private.my_pay_estimate_inputs` sets this, around the run's own reads for
-  -- the caller's own worker record; it names the signed-in user, the company and the worker.
-  v_setting := coalesce(current_setting('metalira.own_pay_estimate', true), '');
-  if v_setting <> '' then
-    if p_organisation_id is not null and private.session_uid() is not null
-      and split_part(v_setting, '/', 1) = private.session_uid()::text
-      and split_part(v_setting, '/', 2) = p_organisation_id::text
-      and exists (
-        select 1 from public.workers w
-        where w.organisation_id = p_organisation_id
-          and w.id::text = split_part(v_setting, '/', 3)
-          and w.id in (select private.my_worker_ids())
-      ) then
-      return;
-    end if;
-    raise exception 'Only your own pay can be read here.' using errcode = '42501';
   end if;
   if p_organisation_id is null
     or not private.has_role(p_organisation_id, array['owner', 'hr', 'finance']) then
@@ -110,14 +100,39 @@ begin
 end;
 $function$;
 
--- Each of the run's four reads checks the scope right after the gate (security review L1),
--- patched into the current definition so no payroll rule is copied here.
+-- The gate for the run's four reads, which know the workers they read: outside estimate mode, the
+-- one-argument gate; in estimate mode, only for exactly the worker the setting names, the caller's
+-- own in this company (`private.assert_estimate_scope`).
+create function private.require_payroll_reader(p_organisation_id uuid, p_worker_ids uuid[])
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(current_setting('metalira.own_pay_estimate', true), '') <> '' then
+    perform private.assert_estimate_scope(p_organisation_id, p_worker_ids);
+    return;
+  end if;
+  perform private.require_payroll_reader(p_organisation_id);
+end;
+$$;
+
+revoke all on function private.require_payroll_reader(uuid, uuid[]) from public, anon, authenticated;
+
+-- Each of the run's four reads calls the two-argument gate (security re-review L-1), patched into
+-- the current definition so no payroll rule is copied here: the gate line is replaced, nothing
+-- else. Check after deploy: each of the four bodies holds
+-- `perform private.require_payroll_reader(p_organisation_id, p_worker_ids);` once and the
+-- one-argument gate not at all (tests/rls/pay-estimate.test.ts checks it too).
 do $$
 declare
   v_fn text;
   v_def text;
   v_gate constant text := 'perform private.require_payroll_reader(p_organisation_id);';
-  v_new text;
+  v_new_gate constant text :=
+    'perform private.require_payroll_reader(p_organisation_id, p_worker_ids);';
 begin
   foreach v_fn in array array[
     'private.payroll_run_inputs(uuid, date, uuid[], uuid)',
@@ -130,14 +145,7 @@ begin
     if (length(v_def) - length(replace(v_def, v_gate, ''))) / length(v_gate) <> 1 then
       raise exception 'Expected the payroll gate once in %', v_fn;
     end if;
-    if position('assert_estimate_scope' in v_def) > 0 then
-      raise exception 'The scope check is already in %', v_fn;
-    end if;
-    v_new := replace(
-      v_def, v_gate,
-      v_gate || E'\n  perform private.assert_estimate_scope(p_organisation_id, p_worker_ids);'
-    );
-    execute v_new;
+    execute replace(v_def, v_gate, v_new_gate);
   end loop;
 end;
 $$;
@@ -193,6 +201,16 @@ $$;
 revoke all on function private.pay_estimate_year_slips(uuid, uuid, integer, date)
   from public, anon, authenticated;
 
+-- Security re-review L-6: a per-person limit, as the report downloads' (20261205210000): who and
+-- when only; private, no grants.
+create table private.pay_estimate_attempts (
+  id bigint generated always as identity primary key,
+  user_id uuid not null,
+  at timestamptz not null default now()
+);
+create index pay_estimate_attempts_user_at_idx on private.pay_estimate_attempts (user_id, at);
+revoke all on table private.pay_estimate_attempts from public, anon, authenticated, service_role;
+
 create function private.my_pay_estimate_inputs(p_organisation_id uuid)
 returns jsonb
 language plpgsql
@@ -221,10 +239,26 @@ declare
   v_prev_run uuid;
   v_prev_status text;
   v_carried bigint;
+  v_run uuid;
 begin
   if v_uid is null or p_organisation_id is null then
     raise exception 'Sign in to the worker app to see your pay.' using errcode = '42501';
   end if;
+  -- At most 10 a minute and 60 an hour per person, in any company (security re-review L-6).
+  perform pg_advisory_xact_lock(hashtextextended('pay_estimate:' || v_uid::text, 0));
+  if (
+    select count(*) from private.pay_estimate_attempts a
+    where a.user_id = v_uid and a.at > now() - interval '1 minute'
+  ) >= 10
+  or (
+    select count(*) from private.pay_estimate_attempts a
+    where a.user_id = v_uid and a.at > now() - interval '1 hour'
+  ) >= 60 then
+    raise exception 'Too many refreshes. Try again in a minute.' using errcode = 'MLPE1';
+  end if;
+  insert into private.pay_estimate_attempts (user_id) values (v_uid);
+  delete from private.pay_estimate_attempts a
+  where a.user_id = v_uid and a.at < now() - interval '1 day';
   -- The caller's own worker record in this company: the one employed today, else the latest.
   v_today := private.org_today(p_organisation_id);
   select w.* into v_worker
@@ -297,16 +331,28 @@ begin
     );
   end if;
 
+  -- Money re-review M1: the cycle's standing regular run (a saved draft, in review or approved),
+  -- passed as the run reads' p_run_id, so its own sources aren't counted as already paid and the
+  -- estimate matches the payslip it would hold.
+  select r.id into v_run
+  from public.payroll_runs r
+  where r.organisation_id = p_organisation_id and r.kind = 'regular' and r.period_start = v_start
+    and r.discarded_at is null and r.status <> 'reversed'
+  order by r.created_at desc
+  limit 1;
+
   -- The run's own reads, for this worker only (see the header).
   perform set_config(
     'metalira.own_pay_estimate',
     v_uid::text || '/' || p_organisation_id::text || '/' || v_worker.id::text,
     true
   );
-  v_inputs := private.payroll_run_inputs(p_organisation_id, v_start, array[v_worker.id], null);
-  v_rotation := private.payroll_rotation_days(p_organisation_id, v_start, array[v_worker.id], null);
+  v_inputs := private.payroll_run_inputs(p_organisation_id, v_start, array[v_worker.id], v_run);
+  v_rotation := private.payroll_rotation_days(
+    p_organisation_id, v_start, array[v_worker.id], v_run
+  );
   v_corrections := private.payroll_leave_corrections(
-    p_organisation_id, v_start, array[v_worker.id], null
+    p_organisation_id, v_start, array[v_worker.id], v_run
   );
   v_tax := private.payroll_tax_context(p_organisation_id, v_pay_date, array[v_worker.id]);
   perform set_config('metalira.own_pay_estimate', '', true);
@@ -406,18 +452,16 @@ begin
         and l.status in ('pending', 'disputed')
         and l.work_date between v_start and v_end
     ), '[]'::jsonb),
-    -- Money review L6: earlier cycles' days still waiting inside the run's arrears window (a
-    -- posted cycle, the last 400 days); once approved, a run pays them as arrears.
+    -- Money review L6 and re-review L1, L3: earlier cycles' days still waiting (the last 400
+    -- days), posted cycle or not, so they never drop off the card. Counted, never priced.
     'pending_arrears_days', (
       select count(distinct l.work_date)
       from public.timesheet_lines l
       where l.organisation_id = p_organisation_id and l.worker_id = v_worker.id
         and l.status in ('pending', 'disputed')
         and l.work_date >= v_start - 400 and l.work_date < v_start
-        and private.timesheet_period_posted(p_organisation_id, l.work_date)
     ),
-    -- The company's payroll rules (no personal data) in force in the window the engine reads:
-    -- the arrears window to the cycle's end and its pay date.
+    -- The company's payroll rules, every dated version (no personal data; money re-review L2).
     'rule_sets', coalesce((
       select jsonb_agg(
         jsonb_build_object(
@@ -427,8 +471,6 @@ begin
       )
       from public.tax_rule_sets t
       where t.organisation_id = p_organisation_id
-        and (t.effective_to is null or t.effective_to >= v_start - 400)
-        and t.effective_from <= greatest(v_end, v_pay_date)
     ), '[]'::jsonb),
     'holiday_rates', coalesce((
       select jsonb_agg(
@@ -512,9 +554,9 @@ grant execute on function public.my_pay_estimate_inputs(uuid) to authenticated;
 --
 -- The incident photo notice (L2.17) gets the lawyer's wording too, as version 2.0: each worker
 -- acknowledges it once more the next time they add a photo. The database's own check on a photo
--- (MLINA) keeps asking for an open acknowledgement but accepts any version of it, so a photo
--- waiting in a phone's offline queue is never refused for the new wording; the worker app asks
--- for 2.0 before the next photo.
+-- (MLINA) asks for 2.0, but still accepts 1.0 for an incident reported before 18 December 2026,
+-- so a photo waiting in a phone's offline queue isn't refused for the new wording (security
+-- re-review L-2).
 
 alter table public.worker_consents
   drop constraint worker_consents_kind_value,
@@ -665,12 +707,15 @@ grant execute on function public.record_app_notice_reading(uuid, text) to authen
 comment on table public.worker_consents is
   'Consents a worker gave in the worker app (location, selfie, incident_photo) and readings of the worker app notice (app_notice), with the notice version. Insert-only history; withdrawing (or, for app_notice, a later version''s reading) sets withdrawn_at once. At most one open row per worker and kind.';
 
--- As slice 3.1's, except that an incident photo acknowledgement of any version counts (MLINA keeps
--- its check; the worker app asks for the current version before the next photo).
-create or replace function private.worker_has_consent(
+-- Security re-review L-2: a photo needs the worker's open acknowledgement of the current photo
+-- notice (2.0). An acknowledgement of 1.0 still counts for an incident reported before
+-- 18 December 2026 (14 days), so a photo already waiting in a phone's offline queue isn't refused
+-- for the new wording; after that the worker reads 2.0 first (MLINA). `private.worker_has_consent`
+-- keeps its major-version rule.
+create function private.incident_photo_notice_read(
   p_organisation_id uuid,
   p_worker_id uuid,
-  p_kind text
+  p_reported_at timestamptz
 )
 returns boolean
 language sql
@@ -678,18 +723,37 @@ stable
 security definer
 set search_path = ''
 as $$
-  select exists (
-    select 1
-    from public.worker_consents c
-    where c.organisation_id = p_organisation_id
-      and c.worker_id = p_worker_id
-      and c.kind = p_kind
-      and c.withdrawn_at is null
-      and (
-        p_kind = 'incident_photo'
-        or private.consent_version_major(c.notice_version) = private.consent_notice_major(p_kind)
+  select private.worker_has_consent(p_organisation_id, p_worker_id, 'incident_photo')
+    or (
+      p_reported_at < timestamptz '2026-12-18 00:00:00+01'
+      and exists (
+        select 1
+        from public.worker_consents c
+        where c.organisation_id = p_organisation_id
+          and c.worker_id = p_worker_id
+          and c.kind = 'incident_photo'
+          and c.withdrawn_at is null
+          and private.consent_version_major(c.notice_version) = 1
       )
-  )
+    )
 $$;
 
-revoke all on function private.worker_has_consent(uuid, uuid, text) from public, anon, authenticated;
+revoke all on function private.incident_photo_notice_read(uuid, uuid, timestamptz)
+  from public, anon, authenticated;
+
+-- `private.attach_incident_photo` asks the rule above, patched into its current definition (the
+-- MLINA check only).
+do $$
+declare
+  v_def text := pg_get_functiondef(
+    'private.attach_incident_photo(uuid, uuid, smallint, text)'::regprocedure
+  );
+  v_old constant text := E'not private.worker_has_consent(\n      p_organisation_id, v_incident.reporter_worker_id, \'incident_photo\'\n    )';
+  v_new constant text := E'not private.incident_photo_notice_read(\n      p_organisation_id, v_incident.reporter_worker_id, v_incident.reported_at\n    )';
+begin
+  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
+    raise exception 'Expected the photo notice check once in attach_incident_photo';
+  end if;
+  execute replace(v_def, v_old, v_new);
+end;
+$$;

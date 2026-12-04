@@ -103,9 +103,13 @@ export const LIRA_TRANSFER_SCC_CONFIRMED = false;
 
 /**
  * The cross-border AI line (wording from the employment lawyer, 4 Dec 2026), shown in the worker
- * app notice and on Settings > Company > Lira, followed by what is never sent.
+ * app notice and on Settings > Company > Lira, followed by what is never sent. Security re-review
+ * M-2: it names pay figures too, which Lira reads for the payroll team (owner, HR, Finance).
+ * "Zero-retention" rests on every model request asking for zero-retention routing
+ * (`hostRequestOptions` in src/server/lira/model.ts: `zdr: true`, `data_collection: "deny"`;
+ * pinned by tests/unit/lira/model-request-options.test.ts).
  */
-export const LIRA_TRANSFER_NOTICE = `To generate operational summaries and shift insights, your name and work activity details are securely transmitted to our external AI processor (OpenRouter) hosted outside Nigeria under ${
+export const LIRA_TRANSFER_NOTICE = `To generate operational summaries and shift insights, your name and work activity details, and, when your employer's payroll team asks, your pay figures, are securely transmitted to our external AI processor (OpenRouter) hosted outside Nigeria under ${
   LIRA_TRANSFER_SCC_CONFIRMED ? "Standard Contractual Clauses and " : ""
 }strict zero-retention data protection terms.`;
 
@@ -129,14 +133,16 @@ export const APP_NOTICE = {
   title: "Before you start",
   body: [
     "Your company uses this app for your shifts, leave and payslips. Your location is used only while you are clocked in, and only after you agree on the clock-in screen. Your bank, NIN and pension details are stored encrypted and shown only to people your company allows.",
+    "Photos you add to an incident report are used only to record and review that incident. Your company's managers see them; a client is never sent them.",
     `${LIRA_TRANSFER_NOTICE} ${LIRA_TRANSFER_NEVER} This happens only when your company turns on Lira, its AI assistant.`,
   ],
   /**
-   * Shown above the notice to a worker who joined before this version (wording from the
-   * employment lawyer, 4 Dec 2026).
+   * Shown above the notice to a worker who joined before this version. From the employment
+   * lawyer's wording (4 Dec 2026), softened until the full Worker Privacy Notice exists (security
+   * re-review L-4): it points to this notice, which covers each thing it names.
    */
   updated:
-    "We have updated our Worker Privacy Notice to explain how workplace records, incident photos, and shift data are processed—including secure cross-border AI processing outside Nigeria—under the Nigeria Data Protection Act 2023. Please review the updated notice before continuing.",
+    "We have updated this notice to explain how workplace records, incident photos and shift data are processed, including secure cross-border AI processing outside Nigeria, under the Nigeria Data Protection Act 2023. Please read it before continuing.",
   acknowledge: "I acknowledge",
 } as const;
 

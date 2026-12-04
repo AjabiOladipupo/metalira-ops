@@ -193,7 +193,7 @@ export type PayEstimate =
         /** What they would add, gross and take-home (never below 0). */
         grossKobo: Kobo;
         netKobo: Kobo;
-        /** Earlier cycles' dates still waiting: paid as arrears once approved, not in the sums. */
+        /** Earlier cycles' dates still waiting (posted cycle or not): counted, never priced. */
         arrearsDays: number;
       };
       /** The engine's whole payslip (the parity test compares it with the run's). */

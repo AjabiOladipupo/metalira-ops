@@ -6,7 +6,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { formatMinutes } from "@/lib/timesheets/minutes";
 import { cn } from "@/lib/utils";
 import { lagosTime } from "@/lib/worker-invites";
-import { loadMyPayEstimate } from "@/server/payroll/pay-estimate";
+import { loadMyPayEstimate, PayEstimateLimitError } from "@/server/payroll/pay-estimate";
 
 import { EstimateFreshness } from "./estimate-freshness";
 
@@ -156,7 +156,14 @@ export async function PayEstimateCard({ organisationId }: { organisationId: stri
   let estimate: PayEstimate;
   try {
     estimate = await loadMyPayEstimate(await createServerSupabase(), organisationId);
-  } catch {
+  } catch (error) {
+    if (error instanceof PayEstimateLimitError) {
+      return (
+        <Frame>
+          <Plain text={copy.tooMany} testId="pay-estimate-limit" />
+        </Frame>
+      );
+    }
     // The page keeps working without the card's figures (the error carries no pay).
     return (
       <Frame>
