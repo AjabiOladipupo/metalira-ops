@@ -121,6 +121,14 @@ declare
   v_site record;
   v_found integer;
 begin
+  -- A member who can't write here is refused first, before any check that reads the site
+  -- (this trigger runs before RLS's own check, so it must not answer for another company).
+  if auth.uid() is not null and not private.has_role(
+    coalesce(new.organisation_id, old.organisation_id), array['owner', 'admin', 'ops_manager']
+  ) then
+    raise exception 'Your role can''t change patrol rounds.' using errcode = '42501';
+  end if;
+
   if tg_op = 'DELETE' then
     if old.effective_from <= v_today then
       raise exception 'These rounds have started and can''t be removed. Stop them instead.'

@@ -99,7 +99,12 @@ async function loadRoundScans(
     for (const p of data ?? []) {
       if (p.checkpoint_id === null || p.site_id === null) continue;
       const list = bySite.get(p.site_id) ?? [];
-      list.push({ id: p.id, checkpointId: p.checkpoint_id, recordedAt: p.recorded_at, flags: p.flags });
+      list.push({
+        id: p.id,
+        checkpointId: p.checkpoint_id,
+        recordedAt: p.recorded_at,
+        flags: p.flags,
+      });
       bySite.set(p.site_id, list);
     }
     if ((data ?? []).length < PAGE) break;
@@ -252,7 +257,8 @@ export async function loadMissedPatrols(
   if (input.site) {
     const key = nameKey(input.site);
     const exact = siteIds.filter((id) => nameKey(named.get(id) ?? "") === key);
-    siteIds = exact.length > 0 ? exact : siteIds.filter((id) => nameKey(named.get(id) ?? "").includes(key));
+    siteIds =
+      exact.length > 0 ? exact : siteIds.filter((id) => nameKey(named.get(id) ?? "").includes(key));
     if (siteIds.length === 0) {
       return {
         from,

@@ -4,12 +4,7 @@ import { createHash } from "node:crypto";
 
 import { addDays, formatDate } from "@/lib/dates";
 import { formatDays } from "@/lib/headcount";
-import {
-  formatEvery,
-  formatRoundsRule,
-  formatWindow,
-  roundsPerNight,
-} from "@/lib/patrols/rounds";
+import { formatEvery, formatRoundsRule, formatWindow, roundsPerNight } from "@/lib/patrols/rounds";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
 import { loadPatrolSchedules } from "@/server/workforce/patrol-schedules";
 import {
@@ -122,7 +117,9 @@ async function describeSetPatrolSchedule(
   const where = site.kind === "office" ? site.name : siteLabel(site);
   return {
     summary: `Sets patrol rounds at ${where} from ${formatDate(data.effectiveFrom)}: ${rule.charAt(0).toLowerCase()}${rule.slice(1)}.${
-      rounds > 0 && before ? ` The rounds now end on ${formatDate(addDays(data.effectiveFrom, -1))}.` : ""
+      rounds > 0 && before
+        ? ` The rounds now end on ${formatDate(addDays(data.effectiveFrom, -1))}.`
+        : ""
     }`,
     changes,
   };

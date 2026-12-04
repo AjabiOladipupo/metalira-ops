@@ -110,7 +110,9 @@ export function hhmm(time: string): string {
 }
 
 /** The window's length in minutes: an end at or before the start is the next day. */
-export function windowMinutes(version: Pick<PatrolScheduleVersion, "startTime" | "endTime">): number {
+export function windowMinutes(
+  version: Pick<PatrolScheduleVersion, "startTime" | "endTime">,
+): number {
   const start = clockMinutes(version.startTime);
   const end = clockMinutes(version.endTime);
   return end > start ? end - start : 1440 - (start - end);
@@ -331,7 +333,9 @@ export function formatEvery(minutes: number): string {
 }
 
 /** "22:00 to 06:00", "24 hours from 06:00". */
-export function formatWindow(version: Pick<PatrolScheduleVersion, "startTime" | "endTime">): string {
+export function formatWindow(
+  version: Pick<PatrolScheduleVersion, "startTime" | "endTime">,
+): string {
   if (windowMinutes(version) === 1440) return `24 hours from ${hhmm(version.startTime)}`;
   return `${hhmm(version.startTime)} to ${hhmm(version.endTime)}`;
 }
@@ -372,7 +376,8 @@ export function formatRoundCounts(counts: RoundCounts): string {
   const parts = [`${counts.done} of ${total} ${total === 1 ? "round" : "rounds"} done`];
   if (counts.part > 0) parts.push(`${counts.part} part done`);
   if (counts.missed > 0) parts.push(`${counts.missed} missed`);
-  if (counts.open + counts.upcoming > 0) parts.push(`${counts.open + counts.upcoming} still to come`);
+  if (counts.open + counts.upcoming > 0)
+    parts.push(`${counts.open + counts.upcoming} still to come`);
   if (counts.flagged > 0) parts.push(`${counts.flagged} to check`);
   return parts.join(" · ");
 }
@@ -398,7 +403,9 @@ const DAY_NAMES: readonly (readonly string[])[] = [
 export function parseDays(value: string): number[] | null {
   const text = value.trim().toLowerCase();
   if (!text) return null;
-  if (["every day", "everyday", "daily", "all", "all days", "every night", "nightly"].includes(text)) {
+  if (
+    ["every day", "everyday", "daily", "all", "all days", "every night", "nightly"].includes(text)
+  ) {
     return [1, 2, 3, 4, 5, 6, 7];
   }
   if (["weekdays", "week days", "monday to friday"].includes(text)) return [1, 2, 3, 4, 5];

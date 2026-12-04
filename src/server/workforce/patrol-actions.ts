@@ -57,9 +57,7 @@ export async function savePatrolScheduleAction(
 ): Promise<CompanyFormState> {
   const fields = formFields(formData);
   const days = formData.getAll("days").filter((v): v is string => typeof v === "string");
-  const ticked = formData
-    .getAll("checkpointIds")
-    .filter((v): v is string => typeof v === "string");
+  const ticked = formData.getAll("checkpointIds").filter((v): v is string => typeof v === "string");
   const input = {
     ...fields,
     days: days.join(","),

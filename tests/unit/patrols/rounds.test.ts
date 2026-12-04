@@ -38,7 +38,13 @@ const night: PatrolScheduleVersion = {
 
 const cps: RoundCheckpoint[] = [
   { id: "a", name: "Gate A", sortOrder: 0, createdAt: "2026-11-01T00:00:00Z", retiredAt: null },
-  { id: "b", name: "Water tower", sortOrder: 1, createdAt: "2026-11-01T00:00:00Z", retiredAt: null },
+  {
+    id: "b",
+    name: "Water tower",
+    sortOrder: 1,
+    createdAt: "2026-11-01T00:00:00Z",
+    retiredAt: null,
+  },
   { id: "c", name: "Back fence", sortOrder: 2, createdAt: "2026-11-01T00:00:00Z", retiredAt: null },
 ];
 
@@ -107,10 +113,21 @@ describe("scoring a night", () => {
       // Third round: nothing. Fourth: all three after midnight.
       ...fullRound("2026-12-05", 4, 20),
     ];
-    const result = scoreNight({ version: night, night: NIGHT, checkpoints: cps, scans, timeZone: TZ, now: LATER });
+    const result = scoreNight({
+      version: night,
+      night: NIGHT,
+      checkpoints: cps,
+      scans,
+      timeZone: TZ,
+      now: LATER,
+    });
     expect(result.rounds.map((r) => r.status)).toEqual(["done", "part", "missed", "done"]);
     expect(result.rounds[1]!.missing.map((m) => m.name)).toEqual(["Back fence"]);
-    expect(result.rounds[2]!.missing.map((m) => m.name)).toEqual(["Gate A", "Water tower", "Back fence"]);
+    expect(result.rounds[2]!.missing.map((m) => m.name)).toEqual([
+      "Gate A",
+      "Water tower",
+      "Back fence",
+    ]);
     expect(result.counts).toMatchObject({ done: 2, part: 1, missed: 1, open: 0, upcoming: 0 });
     expect(formatRoundCounts(result.counts)).toBe("2 of 4 rounds done · 1 part done · 1 missed");
   });
@@ -123,17 +140,42 @@ describe("scoring a night", () => {
       // 00:10 is 10 minutes after the first round ends: still inside grace.
       scan("c", "2026-12-05", "00:10"),
     ];
-    const result = scoreNight({ version: night, night: NIGHT, checkpoints: cps, scans, timeZone: TZ, now: LATER });
+    const result = scoreNight({
+      version: night,
+      night: NIGHT,
+      checkpoints: cps,
+      scans,
+      timeZone: TZ,
+      now: LATER,
+    });
     expect(result.rounds[0]!.status).toBe("done");
 
-    const tooLate = [scan("a", NIGHT, "22:10"), scan("b", NIGHT, "22:20"), scan("c", "2026-12-05", "00:20")];
-    const late = scoreNight({ version: night, night: NIGHT, checkpoints: cps, scans: tooLate, timeZone: TZ, now: LATER });
+    const tooLate = [
+      scan("a", NIGHT, "22:10"),
+      scan("b", NIGHT, "22:20"),
+      scan("c", "2026-12-05", "00:20"),
+    ];
+    const late = scoreNight({
+      version: night,
+      night: NIGHT,
+      checkpoints: cps,
+      scans: tooLate,
+      timeZone: TZ,
+      now: LATER,
+    });
     expect(late.rounds[0]!.status).toBe("part");
     // The 00:20 scan of Back fence counts for the second round instead.
     expect(late.rounds[1]!.scanned.map((s) => s.name)).toEqual(["Back fence"]);
 
     const noGrace = { ...night, graceMinutes: 0 };
-    const strict = scoreNight({ version: noGrace, night: NIGHT, checkpoints: cps, scans, timeZone: TZ, now: LATER });
+    const strict = scoreNight({
+      version: noGrace,
+      night: NIGHT,
+      checkpoints: cps,
+      scans,
+      timeZone: TZ,
+      now: LATER,
+    });
     expect(strict.rounds[0]!.status).toBe("part");
   });
 
@@ -144,7 +186,14 @@ describe("scoring a night", () => {
       // 23:55 is inside both the first round (late grace) and the second (early grace).
       scan("c", NIGHT, "23:55"),
     ];
-    const result = scoreNight({ version: night, night: NIGHT, checkpoints: cps, scans, timeZone: TZ, now: LATER });
+    const result = scoreNight({
+      version: night,
+      night: NIGHT,
+      checkpoints: cps,
+      scans,
+      timeZone: TZ,
+      now: LATER,
+    });
     expect(result.rounds[0]!.status).toBe("done");
     expect(result.rounds[1]!.status).toBe("missed");
   });
@@ -155,7 +204,14 @@ describe("scoring a night", () => {
       scan("b", NIGHT, "22:06", ["delayed"]),
       scan("c", NIGHT, "22:07"),
     ];
-    const result = scoreNight({ version: night, night: NIGHT, checkpoints: cps, scans, timeZone: TZ, now: LATER });
+    const result = scoreNight({
+      version: night,
+      night: NIGHT,
+      checkpoints: cps,
+      scans,
+      timeZone: TZ,
+      now: LATER,
+    });
     expect(result.rounds[0]!.status).toBe("done");
     expect(result.rounds[0]!.flagged).toBe(true);
     expect(result.counts.flagged).toBe(1);
@@ -165,7 +221,14 @@ describe("scoring a night", () => {
   it("never calls a round missed before its time and grace have passed", () => {
     // 01:30 Lagos after the night: round 1 has passed, round 2 is running, rounds 3 and 4 haven't started.
     const now = new Date("2026-12-05T00:30:00Z");
-    const result = scoreNight({ version: night, night: NIGHT, checkpoints: cps, scans: [], timeZone: TZ, now });
+    const result = scoreNight({
+      version: night,
+      night: NIGHT,
+      checkpoints: cps,
+      scans: [],
+      timeZone: TZ,
+      now,
+    });
     expect(result.rounds.map((r) => r.status)).toEqual(["missed", "open", "upcoming", "upcoming"]);
     // Round 1's grace ends at 00:15: at 00:05 it isn't judged yet.
     const early = scoreNight({
@@ -199,15 +262,31 @@ describe("scoring a night", () => {
       // Added at 01:00: expected from round 3.
       { ...cps[2]!, createdAt: "2026-12-05T00:00:00Z" },
     ];
-    const scored = scoreNight({ version: night, night: NIGHT, checkpoints: changing, scans: [], timeZone: TZ, now: LATER });
-    expect(scored.rounds.map((r) => r.expected.map((e) => e.id).join(""))).toEqual(["ab", "a", "ac", "ac"]);
+    const scored = scoreNight({
+      version: night,
+      night: NIGHT,
+      checkpoints: changing,
+      scans: [],
+      timeZone: TZ,
+      now: LATER,
+    });
+    expect(scored.rounds.map((r) => r.expected.map((e) => e.id).join(""))).toEqual([
+      "ab",
+      "a",
+      "ac",
+      "ac",
+    ]);
   });
 });
 
 describe("nights in a range", () => {
   it("ignores scans before a version starts and nights outside its days", () => {
     const fromDec3: PatrolScheduleVersion = { ...night, effectiveFrom: "2026-12-03" };
-    const scans = [...fullRound("2026-12-01", 22), ...fullRound("2026-12-02", 22), ...fullRound("2026-12-03", 22)];
+    const scans = [
+      ...fullRound("2026-12-01", 22),
+      ...fullRound("2026-12-02", 22),
+      ...fullRound("2026-12-03", 22),
+    ];
     const nights = scorePatrolNights({
       versions: [fromDec3],
       checkpoints: cps,
@@ -236,9 +315,14 @@ describe("words", () => {
     expect(formatRoundsRule(night)).toBe(
       "Every 2 hours, 22:00 to 06:00, every day, all checkpoints (4 rounds a night)",
     );
-    expect(formatRoundsRule({ ...night, daysOfWeek: [1, 2, 3, 4, 5], checkpointIds: ["a"], everyMinutes: 90 })).toBe(
-      "Every 90 minutes, 22:00 to 06:00, Mon–Fri, 1 checkpoint (6 rounds a night)",
-    );
+    expect(
+      formatRoundsRule({
+        ...night,
+        daysOfWeek: [1, 2, 3, 4, 5],
+        checkpointIds: ["a"],
+        everyMinutes: 90,
+      }),
+    ).toBe("Every 90 minutes, 22:00 to 06:00, Mon–Fri, 1 checkpoint (6 rounds a night)");
     expect(formatEvery(60)).toBe("every hour");
   });
 

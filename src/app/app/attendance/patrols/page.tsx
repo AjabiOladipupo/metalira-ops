@@ -17,11 +17,20 @@ import {
   scanNeedsReview,
   type PatrolScan,
 } from "@/lib/patrols";
+import {
+  formatRoundCounts,
+  formatRoundsRule,
+  ROUND_STATUS_LABEL,
+  type RoundStatus,
+} from "@/lib/patrols/rounds";
 import { formatDistance } from "@/lib/punches/clock";
 import { timeIn } from "@/lib/roster";
+import { hasAnyPack } from "@/lib/access";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
 import { loadPatrolDay, loadPatrolSettings, loadPatrolSites } from "@/server/workforce/patrol-data";
+import { loadSiteRoundsNight, type SiteRoundsNight } from "@/server/workforce/patrol-rounds-data";
+import { PATROL_SCORERS } from "@/server/workforce/patrol-schedules";
 
 import { RouteGate } from "../../_shell/slots";
 
@@ -50,6 +59,101 @@ function scanWhere(scan: PatrolScan): string {
     default:
       return scan.flags.includes("no_location") ? "No location" : "Not checked";
   }
+}
+
+const ROUND_TONE: Record<RoundStatus, "done" | "pending" | "action"> = {
+  done: "done",
+  part: "action",
+  missed: "action",
+  open: "pending",
+  upcoming: "pending",
+};
+
+/** Slice L2.11: the night's expected rounds, each done, part done or missed. */
+function RoundsSection({
+  rounds,
+  day,
+  time,
+}: {
+  rounds: SiteRoundsNight | null;
+  day: string;
+  time: (at: string) => string;
+}) {
+  if (!rounds?.version) {
+    return (
+      <p className="m-0 text-sm text-fg-muted" data-testid="patrol-rounds-none">
+        No patrol rounds set for this night. Set them under Patrol rounds on the site page.
+      </p>
+    );
+  }
+  const night = rounds.night;
+  if (!night || night.rounds.length === 0) {
+    return (
+      <p className="m-0 text-sm text-fg-muted" data-testid="patrol-rounds-none">
+        No rounds expected on the night of {formatDate(day)}. {formatRoundsRule(rounds.version)}.
+      </p>
+    );
+  }
+  return (
+    <section
+      aria-labelledby="patrol-rounds"
+      className="flex flex-col gap-3"
+      data-testid="patrol-rounds"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id="patrol-rounds" className="m-0 type-h3">
+          Rounds on the night of {formatDate(day)}
+        </h2>
+        <p className="m-0 text-sm text-fg-muted">
+          {formatRoundCounts(night.counts)}. {formatRoundsRule(rounds.version)}, with{" "}
+          {rounds.version.graceMinutes} minutes&apos; grace.
+        </p>
+      </div>
+      <ol className="m-0 grid list-none grid-cols-1 gap-2 p-0 md:grid-cols-2">
+        {night.rounds.map((round) => (
+          <li
+            key={round.index}
+            className="flex flex-col gap-1 rounded-xl border border-line p-3"
+            data-testid="patrol-round"
+            data-status={round.status}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold tabular-nums">
+                {time(round.startsAt)} to {time(round.endsAt)}
+              </span>
+              <span className="flex items-center gap-2 text-sm">
+                <StatusDot tone={ROUND_TONE[round.status]} />
+                <span
+                  className={
+                    round.status === "missed" || round.status === "part" ? "font-semibold" : ""
+                  }
+                >
+                  {ROUND_STATUS_LABEL[round.status]}
+                </span>
+                {round.flagged ? (
+                  <span
+                    className="rounded-full border border-foreground px-2 text-xs font-semibold"
+                    data-testid="patrol-round-check"
+                  >
+                    To check
+                  </span>
+                ) : null}
+              </span>
+            </div>
+            {round.status === "part" || round.status === "missed" ? (
+              <p className="m-0 text-sm text-fg-muted">
+                Not scanned: {round.missing.map((c) => c.name).join(", ")}
+              </p>
+            ) : round.status === "done" ? (
+              <p className="m-0 text-sm text-fg-muted">
+                {round.scanned.length} of {round.expected.length} checkpoints scanned
+              </p>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
 }
 
 async function PatrolsPage({
@@ -91,7 +195,15 @@ async function PatrolsPage({
   const day = parseDayParam(first(query.day), today);
   const requested = first(query.site);
   const site = sites.find((s) => s.id === requested) ?? sites[0]!;
-  const patrol = await loadPatrolDay(supabase, organisationId, site.id, day, timeZone);
+  // Slice L2.11: rounds are scored only for roles that see every scan (a line manager sees their
+  // reportees' scans only, so a round could look missed when someone else scanned it).
+  const scorer = hasAnyPack(session.active.access, PATROL_SCORERS);
+  const [patrol, rounds] = await Promise.all([
+    loadPatrolDay(supabase, organisationId, site.id, day, timeZone),
+    scorer
+      ? loadSiteRoundsNight(supabase, organisationId, site.id, day, timeZone)
+      : Promise.resolve(null),
+  ]);
   const time = (at: string) => timeIn(at, timeZone);
 
   return (
@@ -167,6 +279,15 @@ async function PatrolsPage({
           note="Away, late or unverified"
         />
       </div>
+
+      {scorer ? (
+        <RoundsSection rounds={rounds} day={day} time={time} />
+      ) : (
+        <p className="m-0 text-sm text-fg-muted" data-testid="patrol-rounds-note">
+          Rounds are marked done or missed for managers who see every scan. You see your team&apos;s
+          scans below.
+        </p>
+      )}
 
       {patrol.scanners.length > 0 ? (
         <p className="m-0 text-sm text-fg-muted" data-testid="patrol-scanners">
@@ -244,8 +365,10 @@ async function PatrolsPage({
 /**
  * The patrol history (slice 3.8): per site per day, which checkpoints were scanned, when and by
  * whom, and which active checkpoints nobody scanned. Read under RLS with the manager's own
- * session (a line manager sees their reportees' scans only). Phase 2 has no expected rounds per
- * shift, so the page lists facts; it never calls a checkpoint "missed".
+ * session (a line manager sees their reportees' scans only). The checkpoint list states facts;
+ * it never calls a checkpoint "missed". Slice L2.11 adds the night's expected rounds (a site's
+ * patrol rounds, set on its page) marked done, part done or missed, for roles that see every
+ * scan; a "night" is the date its window starts on.
  */
 export default function Page({ searchParams }: PageProps<"/app/attendance/patrols">) {
   return (

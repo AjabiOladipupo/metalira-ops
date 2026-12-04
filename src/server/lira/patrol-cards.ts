@@ -56,10 +56,14 @@ const PATROL_INPUT = z.object({
   days: z
     .string()
     .optional()
-    .describe('The nights rounds start on: "every day" (default), "weekdays", "Mon-Fri", "Fri, Sat".'),
+    .describe(
+      'The nights rounds start on: "every day" (default), "weekdays", "Mon-Fri", "Fri, Sat".',
+    ),
   start: z.string().describe("When the first round starts, like 22:00."),
   end: z.string().describe("When the last round ends, like 06:00 (the next morning is fine)."),
-  every: z.string().describe('Time between rounds, like "2 hours" or "90 minutes" (30 min to 12 h).'),
+  every: z
+    .string()
+    .describe('Time between rounds, like "2 hours" or "90 minutes" (30 min to 12 h).'),
   grace: z
     .string()
     .optional()
@@ -67,7 +71,9 @@ const PATROL_INPUT = z.object({
   checkpoints: z
     .string()
     .optional()
-    .describe('"all" (default), or the checkpoints each round must scan, by name, comma separated.'),
+    .describe(
+      '"all" (default), or the checkpoints each round must scan, by name, comma separated.',
+    ),
 });
 
 /** One active site or office by name, as the person; an office needs the Settings area. */
@@ -167,7 +173,8 @@ export const PATROL_CARDS: Readonly<Record<string, CardConfig>> = {
     },
     prepare: preparePatrolSchedule,
     pin: patrolSchedulePin,
-    pinMessage: "That site's patrol rounds or checkpoints changed since the card was made. Ask Lira again.",
+    pinMessage:
+      "That site's patrol rounds or checkpoints changed since the card was made. Ask Lira again.",
     done: () => ({
       message: "Patrol rounds saved. Patrols marks each round done, part done or missed.",
       link: { href: "/app/attendance/patrols", label: "Open patrols" },

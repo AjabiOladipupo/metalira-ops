@@ -34,7 +34,10 @@ const clock = (label: string) =>
     .transform((value, ctx) => {
       const parsed = parseClock(value);
       if (parsed === null || Number(parsed.slice(3)) % 15 !== 0) {
-        ctx.addIssue({ code: "custom", message: `Enter the ${label} on the quarter hour, like 22:00` });
+        ctx.addIssue({
+          code: "custom",
+          message: `Enter the ${label} on the quarter hour, like 22:00`,
+        });
         return z.NEVER;
       }
       return parsed;
@@ -69,12 +72,7 @@ export const setPatrolScheduleSchema = z
     }),
     startTime: clock("start"),
     endTime: clock("end"),
-    everyMinutes: minutes(
-      "A round every 30 minutes to 12 hours, on the quarter hour",
-      30,
-      720,
-      15,
-    ),
+    everyMinutes: minutes("A round every 30 minutes to 12 hours, on the quarter hour", 30, 720, 15),
     graceMinutes: z
       .string()
       .trim()
@@ -87,7 +85,14 @@ export const setPatrolScheduleSchema = z
       .transform((value, ctx) => {
         const text = value.trim().toLowerCase();
         if (text === "" || text === "all") return null;
-        const ids = [...new Set(text.split(",").map((v) => v.trim()).filter(Boolean))];
+        const ids = [
+          ...new Set(
+            text
+              .split(",")
+              .map((v) => v.trim())
+              .filter(Boolean),
+          ),
+        ];
         if (ids.length === 0 || ids.length > 200 || !ids.every((id) => UUID.test(id))) {
           ctx.addIssue({ code: "custom", message: "Choose the checkpoints, or all of them" });
           return z.NEVER;

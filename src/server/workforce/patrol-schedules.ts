@@ -29,7 +29,12 @@ import {
 type Client = SupabaseClient<Database>;
 
 /** Who sets rounds: the site editors. */
-export const PATROL_SCHEDULE_WRITERS: readonly ManagerRole[] = ["owner", "admin", "ops_manager"];
+export const PATROL_SCHEDULE_WRITERS: readonly ManagerRole[] = [
+  "owner",
+  "super_admin",
+  "admin",
+  "ops_manager",
+];
 
 /**
  * Who sees rounds scored done, part done or missed: the roles that read every scan in the
@@ -170,39 +175,44 @@ export function fromPatrolDbError(error: PostgrestError): never {
     );
   }
   if (error.code === "23514" || error.code === "23P01") {
-    throw new MutationError("invalid", "Check the rounds: the window, the time between rounds and the grace.");
+    throw new MutationError(
+      "invalid",
+      "Check the rounds: the window, the time between rounds and the grace.",
+    );
   }
   if (error.code === "23503") throw new MutationError("invalid", "That site wasn't found.");
   throw new Error(`Database refused the change (${error.code})`);
 }
 
 /** Sets a site's rounds from a date. The rounds in force end the day before. */
-export const setPatrolScheduleSpec: MutationSpec<typeof setPatrolScheduleSchema, { id: string; siteId: string }> =
-  {
-    schema: setPatrolScheduleSchema,
-    roles: PATROL_SCHEDULE_WRITERS,
-    module: "shifts",
-    // A client's site is Clients, an office is Settings (assertSiteArea in run, as for checkpoints).
-    area: null,
-    run: async ({ supabase, organisationId, data, access, role }) => {
-      await assertSiteArea({ supabase, organisationId, who: access ?? role }, data);
-      const { data: id, error } = await supabase.rpc("set_patrol_schedule", {
-        p_organisation_id: organisationId,
-        p_site_id: data.siteId,
-        p_effective_from: data.effectiveFrom,
-        p_days_of_week: data.days,
-        p_start_time: data.startTime,
-        p_end_time: data.endTime,
-        p_every_minutes: data.everyMinutes,
-        p_grace_minutes: data.graceMinutes,
-        // The generated type has no null; the function takes null for "every checkpoint".
-        p_checkpoint_ids: data.checkpointIds as string[],
-      });
-      if (error) fromPatrolDbError(error);
-      if (typeof id !== "string") throw new MutationError("failed", "The rounds were not saved.");
-      return { id, siteId: data.siteId };
-    },
-  };
+export const setPatrolScheduleSpec: MutationSpec<
+  typeof setPatrolScheduleSchema,
+  { id: string; siteId: string }
+> = {
+  schema: setPatrolScheduleSchema,
+  roles: PATROL_SCHEDULE_WRITERS,
+  module: "shifts",
+  // A client's site is Clients, an office is Settings (assertSiteArea in run, as for checkpoints).
+  area: null,
+  run: async ({ supabase, organisationId, data, access, role }) => {
+    await assertSiteArea({ supabase, organisationId, who: access ?? role }, data);
+    const { data: id, error } = await supabase.rpc("set_patrol_schedule", {
+      p_organisation_id: organisationId,
+      p_site_id: data.siteId,
+      p_effective_from: data.effectiveFrom,
+      p_days_of_week: data.days,
+      p_start_time: data.startTime,
+      p_end_time: data.endTime,
+      p_every_minutes: data.everyMinutes,
+      p_grace_minutes: data.graceMinutes,
+      // The generated type has no null; the function takes null for "every checkpoint".
+      p_checkpoint_ids: data.checkpointIds as string[],
+    });
+    if (error) fromPatrolDbError(error);
+    if (typeof id !== "string") throw new MutationError("failed", "The rounds were not saved.");
+    return { id, siteId: data.siteId };
+  },
+};
 
 export function setPatrolSchedule(input: unknown) {
   return mutate(setPatrolScheduleSpec, input);
