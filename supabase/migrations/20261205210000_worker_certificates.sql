@@ -89,6 +89,13 @@ begin
     is distinct from (old.id, old.organisation_id, old.created_at, old.created_by) then
     raise exception 'That can''t change.' using errcode = 'MLCF1';
   end if;
+  -- The role first, as the insert policy would, so another company's member learns nothing
+  -- about this company's count from the check below.
+  if tg_op = 'INSERT' and coalesce(auth.role(), '') <> 'service_role'
+    and not private.has_role(new.organisation_id, array['owner', 'admin', 'hr', 'ops_manager']) then
+    raise exception 'new row violates row-level security policy for table "certificate_types"'
+      using errcode = '42501';
+  end if;
   if new.status = 'active' and (tg_op = 'INSERT' or old.status <> 'active') then
     perform pg_advisory_xact_lock(
       hashtextextended('certificate_types:' || new.organisation_id::text, 0));
@@ -180,6 +187,13 @@ begin
       using errcode = 'MLCF1';
   end if;
   if tg_op = 'INSERT' then
+    -- The role first, as the insert policy would, so another company's member learns nothing
+    -- about this company's types or counts from the checks below.
+    if coalesce(auth.role(), '') <> 'service_role'
+      and not private.has_role(new.organisation_id, array['owner', 'admin', 'hr', 'ops_manager']) then
+      raise exception 'new row violates row-level security policy for table "certificate_role_requirements"'
+        using errcode = '42501';
+    end if;
     perform pg_advisory_xact_lock(
       hashtextextended('certificate_role_requirements:' || new.organisation_id::text, 0));
     if (
@@ -377,6 +391,14 @@ begin
       )
   ) then
     raise exception 'Your role can''t add certificates for this person.' using errcode = '42501';
+  end if;
+  -- CR.4: the actor's role must show People, unless the file is their own.
+  if private.member_area_hidden(p_organisation_id, p_actor, 'people') and not exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = p_actor
+      and m.worker_id = p_worker_id
+  ) then
+    raise exception 'This part of the app is hidden for your role (people).' using errcode = 'MLAR1';
   end if;
   if not exists (
     select 1 from public.workers w
@@ -734,6 +756,10 @@ begin
   if not v_writer and not v_own then
     raise exception 'Your role can''t add certificates for this person.' using errcode = '42501';
   end if;
+  -- CR.4: a manager whose role hides People adds only their own.
+  if not v_own then
+    perform private.assert_area_visible(p_organisation_id, 'people');
+  end if;
   if p_certificate_id is null then
     raise exception 'The certificate needs an id.' using errcode = '22023';
   end if;
@@ -828,6 +854,7 @@ begin
     or not private.has_role(p_organisation_id, array['owner', 'admin', 'hr', 'ops_manager']) then
     raise exception 'Your role can''t remove certificates.' using errcode = '42501';
   end if;
+  perform private.assert_area_visible(p_organisation_id, 'people');
   if char_length(v_reason) not between 1 and 500 then
     raise exception 'Say why the certificate is being removed.' using errcode = '22023';
   end if;
@@ -877,6 +904,7 @@ begin
     or not private.has_role(p_organisation_id, array['owner', 'admin', 'hr', 'ops_manager']) then
     raise exception 'Your role can''t send renewal reminders.' using errcode = '42501';
   end if;
+  perform private.assert_area_visible(p_organisation_id, 'people');
   if p_certificate_ids is null or cardinality(p_certificate_ids) not between 1 and 30 then
     raise exception 'Remind 1 to 30 certificates at a time.' using errcode = '22023';
   end if;
@@ -1032,14 +1060,25 @@ as $$
       select private.hidden_all_area_org_ids(array['people', 'team', 'roster'])
     )
     and (
-      p_organisation_id in (
-        select private.role_org_ids(array['owner', 'admin', 'hr', 'ops_manager'])
+      -- Editors read the company's workers, so the worker must be one of them.
+      (
+        p_organisation_id in (
+          select private.role_org_ids(array['owner', 'admin', 'hr', 'ops_manager'])
+        )
+        and exists (
+          select 1 from public.workers w
+          where w.organisation_id = p_organisation_id and w.id = u.id
+        )
       )
-      or u.id in (select private.my_reportee_ids())
-      or u.id in (select private.my_worker_ids())
-    )
-    and exists (
-      select 1 from public.workers w where w.organisation_id = p_organisation_id and w.id = u.id
+      -- Line managers don't read public.workers (slice 4.0b): their reportees in the company.
+      or (
+        p_organisation_id in (select private.role_org_ids(array['line_manager']))
+        and u.id in (select private.my_reportee_ids())
+      )
+      or (
+        p_organisation_id in (select private.user_org_ids())
+        and u.id in (select private.my_worker_ids())
+      )
     )
 $$;
 
