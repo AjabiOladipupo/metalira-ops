@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import type { ComputedDraft, ManualLineRecord } from "@/lib/billing/drafts";
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
-import { formatVatRate } from "@/lib/billing/vat";
+import { formatVatRate, vatOffWording } from "@/lib/billing/vat";
 import { addDays, formatDate } from "@/lib/dates";
 import { formatNaira, parseNairaToKobo, sumKobo, type Kobo } from "@/lib/money";
 import { DEFAULT_WHT_BPS, SERVICE_TYPES, type ServiceType } from "@/lib/rate-cards";
@@ -877,6 +877,18 @@ export async function previewPostInvoice(
       { label: "Due", after: d.termsDays === 0 ? "On receipt" : formatDate(d.dueDate) },
       { label: "Subtotal", after: money(d.totals.subtotalKobo) },
       { label: vatLabel(d), after: money(d.totals.vatKobo) },
+      // AC.1 (money review L3/L4): the contract's reason a not_charged invoice prints.
+      ...(d.vatTreatment === "not_charged"
+        ? [
+            {
+              label: "VAT wording",
+              after: plan.priced.inputs.vatOff
+                ? (vatOffWording(plan.priced.inputs.vatOff.basis, plan.priced.inputs.vatOff.note) ??
+                  "None")
+                : "None: the contract records no reason",
+            },
+          ]
+        : []),
       { label: "Total", after: money(d.totals.totalKobo) },
       {
         label: "Held out",

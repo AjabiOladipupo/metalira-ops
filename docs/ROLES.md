@@ -668,6 +668,11 @@ Claude defaults under the owner's delegation, 3 Dec 2026 (CR.4; the owner may ch
 16. Exact salary debits an import skips because the importer's role hides Payroll stay as
     suggestions for a Payroll user to confirm (Collections > the statement's payroll debits);
     nothing is matched for them later on its own.
+17. Why a contract charges no VAT (slice AC.1, security review L1) needs both Settings and Clients:
+    `set_contract_vat_off_reason` checks each area explicitly (MLAR1, mapped to "forbidden" with
+    the area's message) before the contracts write guard, which is Clients, and
+    `setContractVatOffSpec` lists both, so a role hiding either is refused the same way on screen
+    and by a direct call. Writers are owner, super admin and the Finance pack (not Admin).
 
 ## CR.5 (Lira per role)
 

@@ -13,6 +13,7 @@ import {
   type ManualLineRecord,
 } from "@/lib/billing/drafts";
 import type { BillingPeriod } from "@/lib/billing/periods";
+import { VAT_OFF_BASES } from "@/lib/billing/vat";
 import { toKobo } from "@/lib/money";
 import { SERVICE_TYPES } from "@/lib/rate-cards";
 import type { Database } from "@/types/db";
@@ -113,8 +114,26 @@ export async function loadDraftInputs(
   const row = issueBankSchema.parse(bank?.[0] ?? { account_id: null, replaced_on: null });
   inputs.posting.bankAccountId = row.account_id;
   inputs.posting.bankReplacedOn = row.replaced_on;
+  // AC.1 (security review M1(c)): the reason a not_charged invoice prints is in the hash, so a
+  // change after review makes the draft stale.
+  const { data: off, error: offError } = await supabase
+    .from("contracts")
+    .select("vat_off_basis, vat_off_note")
+    .eq("organisation_id", organisationId)
+    .eq("id", args.contractId)
+    .maybeSingle();
+  if (offError) throw new DraftReadError(offError.code, offError.message);
+  const offRow = vatOffSchema.parse(off ?? { vat_off_basis: null, vat_off_note: null });
+  inputs.vatOff = offRow.vat_off_basis
+    ? { basis: offRow.vat_off_basis, note: offRow.vat_off_note }
+    : null;
   return inputs;
 }
+
+const vatOffSchema = z.object({
+  vat_off_basis: z.enum(VAT_OFF_BASES).nullable(),
+  vat_off_note: z.string().max(200).nullable(),
+});
 
 const issueBankSchema = z.object({
   account_id: z.uuid().nullable(),

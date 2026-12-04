@@ -244,6 +244,33 @@ describe("the invoice's words (accountant's answers, 1 Dec 2026)", () => {
     ]);
     expect(view.amountToPayKobo).toBe(kobo(585550));
     expect(view.whtNote).toBe("Please send the WHT credit note for the WHT deducted.");
+    // AC.1, the accountant's answer 10: the proof of VAT withheld it is asked for.
+    expect(view.vatProofNote).toBe(
+      "Please send a VAT withholding schedule or remittance receipt (or the TaxPro-Max VAT credit note) showing our TIN, INV-0412 and the VAT amount of ₦44,812.50.",
+    );
+  });
+
+  it("asks no proof of VAT withheld from a client that doesn't withhold VAT", () => {
+    expect(invoiceDocumentView(coastline()).vatProofNote).toBeNull();
+  });
+
+  it("prints the recorded reason when a standard contract has VAT off (AC.1, answer 9)", () => {
+    const exempt = invoiceDocumentView(
+      coastline({ vatTreatment: "not_charged", vatKobo: 0n, vatOffBasis: "exempt_supply" }),
+    );
+    expect(exempt.totals.map((r) => r.label)).toEqual(["Subtotal", "Total due"]);
+    expect(exempt.vatNote).toBe("VAT Exempt Supply.");
+    const other = invoiceDocumentView(
+      coastline({
+        vatTreatment: "not_charged",
+        vatKobo: 0n,
+        vatOffBasis: "other",
+        vatOffNote: "Supply made outside Nigeria",
+      }),
+    );
+    expect(other.vatNote).toBe("VAT not charged: Supply made outside Nigeria");
+    // The reason prints only on a not_charged invoice.
+    expect(invoiceDocumentView(coastline({ vatOffBasis: "exempt_supply" })).vatNote).toBeNull();
   });
 
   it("leaves WHT out of the breakdown for a VAT-withholding client that doesn't deduct WHT", () => {

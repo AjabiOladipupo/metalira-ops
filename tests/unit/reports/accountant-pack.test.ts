@@ -117,6 +117,8 @@ const ALLOCATIONS: PackAllocation[] = [
     amountKobo: kobo(612437.5),
     whtKobo: kobo(29875),
     vatWithheldKobo: 0n,
+    // 61,243,750 x 4,481,250 / 64,231,250 = 4,272,819.77 kobo, rounded per payment (AC.1).
+    vatCollectedKobo: 4272820n,
   },
   {
     date: "2026-11-21",
@@ -125,6 +127,7 @@ const ALLOCATIONS: PackAllocation[] = [
     amountKobo: kobo(10750),
     whtKobo: 0n,
     vatWithheldKobo: 0n,
+    vatCollectedKobo: 0n,
   },
   {
     date: "2026-12-02",
@@ -133,6 +136,8 @@ const ALLOCATIONS: PackAllocation[] = [
     amountKobo: kobo(396000),
     whtKobo: 0n,
     vatWithheldKobo: kobo(29700),
+    // A client that withholds VAT pays none of it in cash.
+    vatCollectedKobo: 0n,
   },
 ];
 
@@ -297,6 +302,7 @@ describe("vat-by-month.csv", () => {
       "105862.50",
       "0.00",
       "0.00",
+      "0.00",
     ]);
     // The credit applied on 21 Nov is not cash; the payment on 20 Nov is.
     expect(byMonth.get("2026-11")).toEqual([
@@ -304,15 +310,18 @@ describe("vat-by-month.csv", () => {
       "0.00",
       "-750.00",
       "-750.00",
+      "42728.20",
       "0.00",
       "612437.50",
     ]);
-    expect(byMonth.get("2026-12")![4]).toBe("29700.00");
+    expect(byMonth.get("2026-12")![4]).toBe("0.00");
+    expect(byMonth.get("2026-12")![5]).toBe("29700.00");
     expect(byMonth.get("Total")).toEqual([
       "Total",
       "105862.50",
       "-750.00",
       "105112.50",
+      "42728.20",
       "29700.00",
       "1008437.50",
     ]);
@@ -465,7 +474,8 @@ describe("the pack", () => {
     const readme = files[0]!.content;
     expect(readme).toContain("Accountant pack for 2026");
     expect(readme).toContain("- invoices.csv: 3 rows");
-    expect(readme).toContain("VAT collected on a cash basis is not worked out");
+    expect(readme).toContain("VAT collected (cash basis), from your accountant's answer");
+    expect(readme).toContain("treat the WHT a client deducts as consideration received");
     expect(readme).not.toContain("Left out");
   });
 

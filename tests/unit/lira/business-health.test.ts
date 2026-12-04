@@ -814,8 +814,25 @@ describe("WHT awaited by client", () => {
               awaitedCount: 3,
             },
           }) as never,
+        vatProofs: async () =>
+          ({
+            rows: [],
+            proofs: [],
+            totals: {
+              withheldKobo: kobo(29700),
+              receivedKobo: 0n,
+              awaitedKobo: kobo(29700),
+              awaitedCount: 1,
+            },
+          }) as never,
       },
     );
+    // AC.1: payments with VAT withheld still awaiting the client's proof.
+    expect(r.vatProof).toEqual({
+      awaitedPayments: 1,
+      awaitedKobo: kobo(29700).toString(),
+      withheldKobo: kobo(29700).toString(),
+    });
     expect(r.deductedKobo).toBe(kobo(23370.5).toString());
     expect(r.receivedKobo).toBe(kobo(11950).toString());
     expect(r.awaitedKobo).toBe(kobo(11420.5).toString());

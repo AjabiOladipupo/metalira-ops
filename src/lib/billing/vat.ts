@@ -81,6 +81,31 @@ export const ZERO_RATED_WORDING = "0.00% (zero-rated, humanitarian project)";
 export const SMALL_BUSINESS_FOOTER =
   "Supplier is a small business exempt from VAT registration under the Nigeria Tax Act 2025.";
 
+/**
+ * Why a standard contract of a VAT-registered company charges no VAT (`not_charged`; slice AC.1,
+ * the accountant's answer 9). `exempt_supply` prints "VAT Exempt Supply"; `other` prints the
+ * reason as written. A company that isn't VAT registered keeps the small-business footer (the
+ * NTA 2025 test; the owner keeps it until the accountant confirms the threshold).
+ */
+export const VAT_OFF_BASES = ["exempt_supply", "other"] as const;
+export type VatOffBasis = (typeof VAT_OFF_BASES)[number];
+
+export const VAT_OFF_BASIS_LABELS: Record<VatOffBasis, string> = {
+  exempt_supply: "Exempt supply",
+  other: "Another reason",
+};
+
+export const EXEMPT_SUPPLY_WORDING = "VAT Exempt Supply";
+
+/** The line a not_charged invoice prints, or null when no reason is recorded. */
+export function vatOffWording(basis: VatOffBasis | null, note: string | null): string | null {
+  if (basis === "exempt_supply") {
+    return note ? `${EXEMPT_SUPPLY_WORDING}: ${note}` : `${EXEMPT_SUPPLY_WORDING}.`;
+  }
+  if (basis === "other" && note) return `VAT not charged: ${note}`;
+  return null;
+}
+
 /** The version in force on `date`, or null (before the first version). */
 export function vatRateInForce<T extends Pick<VatRateVersion, "effectiveFrom" | "effectiveTo">>(
   versions: readonly T[],

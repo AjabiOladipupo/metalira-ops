@@ -8,7 +8,12 @@
  *   work period), the client's name, the gross amount, and the VAT rate and amount shown apart.
  * - VAT line: "VAT 7.5%" (standard) or "VAT 0.00%" (zero-rated); none at all for an exempt
  *   supply, a company that isn't VAT registered (the small-business footer) or a contract with
- *   VAT off. The exempt, zero-rated and small-business wording prints with its reference.
+ *   VAT off. The exempt, zero-rated and small-business wording prints with its reference; a
+ *   contract with VAT off prints "VAT Exempt Supply" or its recorded reason (AC.1, the
+ *   accountant's answer 9), and nothing when no reason is recorded.
+ * - A VAT-withholding client is asked for its proof of the VAT withheld: a VAT withholding
+ *   schedule or remittance receipt (or the TaxPro-Max VAT credit note) showing the company's TIN,
+ *   the invoice number and the VAT amount (AC.1, answer 10).
  * - A client that withholds VAT (MDAs and appointed agents) sees the gross VAT line and a payment
  *   breakdown: "Less: VAT withheld at source", then the WHT it is expected to deduct, then what
  *   to transfer. Any other client that is expected to deduct WHT sees "If you deduct WHT: …".
@@ -18,7 +23,14 @@
  * Money stays in kobo (bigint) until formatNaira at the edge.
  */
 import { formatMinutes, formatPeriod } from "@/lib/billing/pricing";
-import { formatVatRate, vatWording, type InvoiceVatTreatment } from "@/lib/billing/vat";
+import {
+  formatVatRate,
+  vatOffWording,
+  vatWording,
+  type InvoiceVatTreatment,
+  type VatOffBasis,
+} from "@/lib/billing/vat";
+import { vatProofRequest } from "@/lib/billing/withholding-evidence";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
 
@@ -64,6 +76,9 @@ export interface InvoiceDocumentInput {
   vatTreatment: InvoiceVatTreatment;
   vatRateBps: number;
   vatReference: string | null;
+  /** Why a not_charged invoice charges no VAT (AC.1), as copied from the contract at posting. */
+  vatOffBasis?: VatOffBasis | null;
+  vatOffNote?: string | null;
   subtotalKobo: Kobo;
   vatKobo: Kobo;
   totalKobo: Kobo;
@@ -110,6 +125,8 @@ export interface InvoiceDocumentView {
   paymentBreakdown: InvoiceDocumentRow[];
   /** "If you deduct WHT: ₦11,950.00; please send the credit note." or "WHT not expected." */
   whtNote: string | null;
+  /** For a VAT-withholding client: the proof of VAT withheld it is asked to send (AC.1). */
+  vatProofNote: string | null;
   bankName: string;
   accountName: string;
   accountNumber: string;
@@ -187,11 +204,13 @@ export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentV
   totals.push({ label: "Total due", value: money(doc.totalKobo), strong: true });
 
   const wording = vatWording(doc.vatTreatment);
-  // A contract with VAT switched off (not_charged) prints no VAT wording: RULES_NIGERIA has none
-  // for it (money review M2, a gap for the accountant); the draft already warns before posting.
+  // A contract with VAT switched off (not_charged) prints its recorded reason (AC.1); none
+  // recorded prints nothing, and the draft warns before posting.
   const vatNote = wording
     ? `${wording}${doc.vatReference ? ` Reference ${doc.vatReference}.` : ""}`
-    : null;
+    : doc.vatTreatment === "not_charged"
+      ? vatOffWording(doc.vatOffBasis ?? null, doc.vatOffNote ?? null)
+      : null;
 
   const whtExpected = doc.clientDeductsWht === "expected" && doc.expectedWhtKobo > 0n;
   const vatWithheld = doc.clientWithholdsVat ? doc.expectedVatWithheldKobo : 0n;
@@ -213,8 +232,6 @@ export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentV
     }
     paymentBreakdown.push({ label: "To transfer", value: money(amountToPayKobo), strong: true });
   }
-  // Only the WHT credit note is named (the accountant); the proof for VAT withheld isn't in
-  // RULES_NIGERIA yet, so nothing is asked for it.
   const whtNote = whtExpected
     ? vatWithheld > 0n
       ? "Please send the WHT credit note for the WHT deducted."
@@ -257,6 +274,7 @@ export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentV
     vatNote,
     paymentBreakdown,
     whtNote,
+    vatProofNote: vatWithheld > 0n ? vatProofRequest(doc.number, vatWithheld, money) : null,
     bankName: doc.bank.bankName,
     accountName: doc.bank.accountName,
     accountNumber: formatAccountNumber(doc.bank.accountNumber),

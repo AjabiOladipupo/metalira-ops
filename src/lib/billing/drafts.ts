@@ -29,7 +29,13 @@ import {
   type UnbilledInputs,
   type UnbilledUnit,
 } from "./unbilled";
-import { isVatRegisteredOn, resolveVatTreatment, type InvoiceVatTreatment } from "./vat";
+import {
+  isVatRegisteredOn,
+  resolveVatTreatment,
+  vatOffWording,
+  type InvoiceVatTreatment,
+  type VatOffBasis,
+} from "./vat";
 
 /** The kind of an invoice line, from its unit (the database's `invoice_lines.kind`). */
 export type InvoiceLineKind = "work" | "overtime" | "fixed" | "job" | "manual";
@@ -97,6 +103,12 @@ export interface DraftInputs extends UnbilledInputs {
   vatRateFound: boolean;
   /** The contract's exemption reference (exempt and zero-rated). */
   vatReference: string | null;
+  /**
+   * AC.1 (security review M1(c), money review L3/L4): why the contract charges no VAT, as the
+   * invoice will print it. In the hash for a not_charged draft, so a change after review makes
+   * the draft stale. Left out by callers that don't read it (fixtures keep their hashes).
+   */
+  vatOff?: { basis: VatOffBasis; note: string | null } | null;
   posting: PostingFacts;
 }
 
@@ -270,6 +282,11 @@ export function draftCanonicalInputs(
       reason: m.reason,
       disbursement: m.disbursement,
     })),
+    // AC.1: the reason a not_charged invoice prints. Only when there is one, so every other
+    // draft keeps its hash.
+    ...(vat.treatment === "not_charged" && inputs.vatOff
+      ? { vatOff: { basis: inputs.vatOff.basis, note: inputs.vatOff.note } }
+      : {}),
     // FP.3 (money review L2): the account the invoice prints. Only when read, so fixtures that
     // don't carry it keep their hashes.
     ...(inputs.posting.bankAccountId !== undefined
@@ -352,11 +369,13 @@ export function computeDraft(
   const p = inputs.posting;
   const warnings: DraftWarning[] = [];
   if (treatment === "not_charged") {
+    const wording = inputs.vatOff ? vatOffWording(inputs.vatOff.basis, inputs.vatOff.note) : null;
     warnings.push({
       code: "vat_not_charged",
       blocksPosting: false,
-      message:
-        "VAT not charged: this contract is set not to charge VAT, but your company is VAT registered and these services are standard-rated. Check the contract's VAT with your accountant.",
+      message: wording
+        ? `VAT not charged: the invoice prints "${wording}", the contract's reason. Check it with your accountant.`
+        : "VAT not charged: this contract is set not to charge VAT, but your company is VAT registered and these services are standard-rated. Check the contract's VAT with your accountant.",
     });
   }
   if (inputs.vat.registered && inputs.vat.registeredFrom === null) {

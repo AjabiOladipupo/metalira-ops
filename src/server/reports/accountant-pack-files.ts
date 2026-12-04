@@ -21,9 +21,10 @@ import { csvFile } from "@/server/exports/csv";
  * - Never in any file: NIN, BVN, bank or account numbers, RSA PIN, TIN of a person, phone,
  *   email, address, or a free-text reason. Payroll names a worker by first and last name and
  *   staff ID only (owner's answer 7: owner and Finance, as on the payroll screens).
- * - VAT is reported as invoiced (accrual) with VAT withheld by clients and the cash received;
- *   VAT collected on a cash basis is not worked out until the accountant confirms how a part
- *   payment splits into VAT (docs/RULES_NIGERIA.md "VAT report", gap).
+ * - VAT is reported as invoiced (accrual), with VAT withheld by clients, the cash received and
+ *   VAT collected on a cash basis (slice AC.1, the accountant's answer 3; money review M3): per
+ *   allocation, (cash + WHT + VAT withheld) x invoice VAT / the invoice's gross total, rounded
+ *   half away from zero, less that allocation's VAT withheld, never below 0 (`vatCollected`).
  */
 
 export interface PackInvoice {
@@ -124,6 +125,11 @@ export interface PackAllocation {
   amountKobo: Kobo;
   whtKobo: Kobo;
   vatWithheldKobo: Kobo;
+  /**
+   * VAT collected on this allocation (cash basis, AC.1, `vatCollected`): the VAT in what it
+   * settled less its VAT withheld, never below 0; 0 for credit applied. A reversal is negative.
+   */
+  vatCollectedKobo: Kobo;
 }
 
 export interface PackReceipt {
@@ -565,6 +571,7 @@ export const VAT_COLUMNS = [
   "VAT on invoices issued",
   "VAT on credit notes",
   "Net VAT invoiced",
+  "VAT collected (cash basis)",
   "VAT withheld by clients",
   "Cash paid to invoices",
 ] as const;
@@ -589,6 +596,7 @@ export function vatByMonthFile(
       naira(vat),
       naira(cnVat),
       naira(vat + cnVat),
+      naira(sumKobo(alloc, (r) => r.vatCollectedKobo)),
       naira(sumKobo(alloc, (r) => r.vatWithheldKobo)),
       naira(
         sumKobo(
@@ -799,7 +807,9 @@ function readme(input: AccountantPackInput, files: readonly PackFile[]): string 
     "- invoices.csv is the exception: Paid, WHT recorded, VAT withheld and Credited are positive amounts taken off the invoice's total, and Released (returned as credit) is what a credit note gave back beyond what was still owed (WHT or VAT withheld kept, or credit for the client). Each row adds up: Total = Paid + WHT recorded + VAT withheld + Credited − Released + Outstanding.",
     "- Paid, credited and outstanding on invoices are as they stood on the day the pack was made.",
     "- Payroll counts released runs only. Runs still in review or approved and not yet released are left out.",
-    "- VAT: vat-by-month.csv shows VAT on invoices issued (accrual), VAT on credit notes, VAT your clients withheld and the cash paid to invoices. VAT collected on a cash basis is not worked out: confirm with your accountant how a part payment splits into VAT.",
+    "- VAT: vat-by-month.csv shows VAT on invoices issued (accrual), VAT on credit notes, VAT collected on a cash basis, VAT your clients withheld and the cash paid to invoices.",
+    "- VAT collected (cash basis), from your accountant's answer of 4 Dec 2026 (proportional, never VAT first): for each payment, the VAT in what it settled is (cash + WHT deducted + VAT withheld) x the invoice's VAT / the invoice's gross total, rounded to the kobo per payment (half a kobo rounds away from zero, so a reversed payment takes back exactly what it counted). VAT collected is that less the VAT the client withheld on the same payment, never below 0. So a client that withholds all the VAT shows 0 here (what it withheld is in VAT withheld by clients), and a client that usually withholds but paid gross shows the VAT as collected. Client credit applied to an invoice is not new cash and counts no VAT collected.",
+    "- To confirm with your accountant: these figures treat the WHT a client deducts as consideration received with the payment (it is in what the payment settled), and work VAT collected per payment as above. Both are our reading, not yet confirmed.",
     "- No account numbers, NIN, BVN, RSA PIN, phone numbers or email addresses are in this pack.",
   ];
   if (input.leftOut.length > 0) {

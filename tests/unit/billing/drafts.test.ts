@@ -355,3 +355,36 @@ describe("held-out work", () => {
     expect(d.heldOut[0]).toMatchObject({ reason: "no_rate_line", count: 2 });
   });
 });
+
+describe("the VAT-off reason a draft prints (AC.1 security review M1(c))", () => {
+  const off = (vatOff: DraftInputs["vatOff"]) => {
+    const inputs = draftInputs({ vatOff });
+    inputs.contracts = inputs.contracts.map((c) => ({ ...c, vatApplies: false }));
+    return computeDraft(inputs, { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE });
+  };
+
+  it("puts the reason in a not_charged draft's hash, so a change after review makes it stale", () => {
+    const exempt = off({ basis: "exempt_supply", note: null });
+    const other = off({ basis: "other", note: "Supply made outside Nigeria" });
+    expect(exempt.vatTreatment).toBe("not_charged");
+    expect(sha(exempt.canonical)).not.toBe(sha(other.canonical));
+    expect(sha(off(null).canonical)).not.toBe(sha(exempt.canonical));
+    // No reason hashes as before the reason existed.
+    expect(sha(off(null).canonical)).toBe(sha(off(undefined).canonical));
+    expect(exempt.warnings.find((w) => w.code === "vat_not_charged")?.message).toContain(
+      "the contract's reason",
+    );
+  });
+
+  it("leaves a draft that charges VAT as it was", () => {
+    const charged = (vatOff: DraftInputs["vatOff"]) =>
+      computeDraft(draftInputs({ vatOff }), {
+        contractId: IDS.cContract,
+        period: OCTOBER,
+        issueDate: ISSUE,
+      });
+    expect(sha(charged({ basis: "exempt_supply", note: null }).canonical)).toBe(
+      sha(charged(undefined).canonical),
+    );
+  });
+});
