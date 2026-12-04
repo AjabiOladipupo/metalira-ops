@@ -75,6 +75,8 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   "attendance.live_board": ["attendance"],
   "patrols.day": ["attendance"],
   "patrols.today_summary": ["attendance"],
+  // L2.11: rounds scored on the patrol history (Live attendance > Patrols).
+  "patrols.missed": ["attendance"],
 
   "clients.summary": ["clients"],
   "clients.list": ["clients"],

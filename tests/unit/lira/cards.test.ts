@@ -579,6 +579,8 @@ describe("which capabilities can be cards", () => {
         // Slice L2.6.
         "onboarding.invite",
         "onboarding.resend",
+        // Slice L2.11 (decision 30): a site's patrol rounds.
+        "patrols.set_schedule",
         "people.bulk_invites",
         "payroll.create_run",
         "payroll.submit_run",
@@ -1955,6 +1957,31 @@ const SHOWN: Record<
   "sites.set_status": {
     input: { site: "Lekki Yard", client: "Coastline Logistics", status: "archived" },
     texts: { site: "Lekki Yard", client: "Coastline Logistics", status: "Archived" },
+  },
+  // Slice L2.11: the rows in ./ops-fixture.ts (Apapa Warehouse 1 of Coastline has 3 checkpoints).
+  "patrols.set_schedule": {
+    input: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      from: "2099-12-05",
+      days: "weekdays",
+      start: "22:00",
+      end: "06:00",
+      every: "2 hours",
+      grace: "10",
+      checkpoints: "Main gate, Back fence",
+    },
+    texts: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      from: "5 Dec 2099",
+      days: "Mon–Fri",
+      start: "22:00",
+      end: "06:00",
+      every: "every 2 hours",
+      grace: "10 minutes",
+      checkpoints: "Main gate, Back fence",
+    },
   },
   "checkpoints.add": {
     input: { site: "Apapa Warehouse 1", client: "Coastline Logistics", name: "Generator house" },

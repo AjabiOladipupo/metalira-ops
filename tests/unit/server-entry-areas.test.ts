@@ -63,6 +63,8 @@ const AREA_FREE: Record<string, string> = {
   "src/server/workforce/roster-actions.ts fillGapsAction": "always refuses",
   // Role parity HR (security review L1 of PR #147): only the card adds; the action refuses.
   "src/server/lira/hr-actions.ts liraAddWorkerAction": "always refuses",
+  // Slice L2.11: only Lira's card sets rounds through patrols.set_schedule; the action refuses.
+  "src/server/lira/patrol-actions.ts liraSetPatrolScheduleAction": "always refuses",
 };
 
 const CHECK =
@@ -185,6 +187,9 @@ const AREA_NULL_SPECS: Record<string, "worker app" | "lira ask" | "per site"> = 
   "src/server/sites/sites.ts moveCheckpointSpec": "per site",
   "src/server/sites/sites.ts retireCheckpointSpec": "per site",
   "src/server/sites/sites.ts rotateCheckpointQrSpec": "per site",
+  // Slice L2.11: a site's patrol rounds are its site's area, as checkpoints are.
+  "src/server/workforce/patrol-schedules.ts setPatrolScheduleSpec": "per site",
+  "src/server/workforce/patrol-schedules.ts stopPatrolScheduleSpec": "per site",
 };
 
 describe("specs that name no area (CR.4, security re-review L5)", () => {

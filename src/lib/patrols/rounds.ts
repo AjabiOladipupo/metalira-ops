@@ -238,7 +238,7 @@ export function scoreNight(input: {
         used.add(scan.id);
         scanIds.push(scan.id);
         scanned.push({ id: checkpoint.id, name: checkpoint.name });
-        if (scanNeedsReview(scan)) flagged = true;
+        if (scanNeedsReview({ flags: [...scan.flags] })) flagged = true;
       } else {
         missing.push({ id: checkpoint.id, name: checkpoint.name });
       }

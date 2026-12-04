@@ -53,6 +53,7 @@ import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
 import { OPS_CARDS } from "./ops-cards";
 import { OWNER_CARDS } from "./owner-cards";
+import { PATROL_CARDS } from "./patrol-cards";
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
 import { MESSAGE_CARDS } from "./message-cards";
@@ -716,6 +717,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...OPS_CARDS,
   // Role parity owner and admin: company details, invoice settings and attendance minutes.
   ...OWNER_CARDS,
+  // Slice L2.11 (decision 30): a site's patrol rounds.
+  ...PATROL_CARDS,
 };
 
 /**

@@ -40,7 +40,7 @@ export const SITE_EDITORS = CLIENT_EDITORS;
  * Settings, so the same specs edit both and check the area by the site they touch. A site or
  * checkpoint the caller can't read is left to the write itself to refuse.
  */
-async function assertSiteArea(
+export async function assertSiteArea(
   ctx: {
     supabase: SupabaseClient<Database>;
     organisationId: string;

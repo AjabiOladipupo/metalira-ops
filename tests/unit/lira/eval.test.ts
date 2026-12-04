@@ -723,3 +723,67 @@ describe("recorded Finance cards (role parity Finance)", () => {
     }
   });
 });
+
+describe("recorded patrol rounds (slice L2.11)", () => {
+  const rows = cases.filter((c) => c.file === "patrol-rounds.md");
+  const toolsFor = (role: "finance" | "line_manager" | "ops_manager", shifts = true) =>
+    Object.keys(
+      createProposeTools(
+        {
+          supabase: null as never,
+          userId: "00000000-0000-4000-8000-000000000001",
+          organisationId: "00000000-0000-4000-8000-0000000000aa",
+          role,
+          modules: { ...ALL_MODULES_ON, shifts },
+          businessType: "workforce",
+        },
+        { issue: vi.fn(), take: vi.fn(), finish: vi.fn() },
+      ).tools,
+    );
+
+  it("records every row, proposes the rounds card and declines the rest", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(9);
+    const proposed = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      if (row.kind === "decline") expect(run.proposals, row.id).toEqual([]);
+    }
+    expect([...proposed]).toEqual(["patrols.set_schedule"]);
+  });
+
+  it("offers the rounds card only to writers with Shifts on, and never a stop tool", () => {
+    expect(findCapability("patrols.stop_schedule")?.agent).toBe(false);
+    expect(toolsFor("ops_manager")).toContain("propose__patrols__set_schedule");
+    expect(toolsFor("ops_manager", false)).not.toContain("propose__patrols__set_schedule");
+    for (const role of ["finance", "line_manager"] as const) {
+      expect(toolsFor(role), role).not.toContain("propose__patrols__set_schedule");
+    }
+    expect(toolsFor("ops_manager").filter((t) => t.includes("stop_schedule"))).toEqual([]);
+  });
+
+  it("never gives the model a worker, a scan's place or a checkpoint id", async () => {
+    const PERSONAL = /(^|_)(worker|person|staff_?id|lat|lng|latitude|longitude|accuracy)$/i;
+    for (const row of rows) {
+      const rec = recordings.get(row.id)!;
+      const found: string[] = [];
+      const walk = (v: unknown): void => {
+        if (Array.isArray(v)) v.forEach(walk);
+        else if (v && typeof v === "object") {
+          for (const [k, x] of Object.entries(v)) {
+            if (PERSONAL.test(k)) found.push(k);
+            walk(x);
+          }
+        }
+      };
+      walk(rec.toolResults);
+      expect(found, row.id).toEqual([]);
+      const run = await runRecorded(rec);
+      expect(JSON.stringify(run.proposals), row.id).not.toMatch(
+        /00000000-0000-4000-8000-0000000005c\d|\b6\.4\d+|\b3\.3\d+/,
+      );
+    }
+  });
+});
