@@ -1149,6 +1149,62 @@ Status: built; security review (4 Dec 2026): no High or Medium; the two Lows (L1
 - **Dependencies and wave:** independent. Wave 7.
 - **Time:** about 5 days.
 
+### What L2.17 built (4 Dec 2026, PR from `slice/lira-2-17-incidents`)
+
+- **Migration `20261205211700_incidents.sql`.**
+  - Tables `incident_kinds` (six seeded per company: Security, Safety, Property, Access, Client request, Other; at most 30; archived, never deleted), `incidents`, `incident_notes` and `incident_photos`.
+  - Every table has `organisation_id`, RLS on `private.user_org_ids()` plus pack and site scope, a row in `private.area_tables` (area Attendance), and an isolation entry (`tests/rls/tables/incidents.ts`).
+  - Incidents keep the words as reported. Notes, corrections, closing, reopening, sharing and unsharing are new `incident_notes` rows with the actor and a reason. The incident's current kind, severity, status and share are kept only by those notes (a guard refuses any other change, MLIN1). Photos are insert-only.
+  - Functions: `report_incident` (worker app; the phone's event id makes a resend the same incident, other words under the same id are refused, MLPU2), `my_incident_context`, `log_incident` (manager screen and the Lira card), `add_incident_note`, `attach_incident_photo`, and the kinds' create and update. Each is a private security definer with an empty search path behind a public invoker wrapper.
+  - Error codes MLIN1 to MLIN9 (listed at the top of the migration).
+  - Photos are kept in the private `incident-photos` bucket at `<company>/<incident>/<n>.webp`. The server checks the magic bytes and makes the upload. Managers open a photo with a 60-second signed link made under their own session.
+- **Worker app.**
+  - `/m/incident` is a static precached page, opened from the "Report incident" tile on home (hidden when Shifts is off). It works offline through the punch queue (`createIncidentSender`) with the phone's event id, like a checkpoint scan.
+  - The form has site, time, kind, severity, title, what happened and up to 4 photos. Photos are compressed on the phone (WebP, 1280px, 600KB) and the EXIF data is dropped.
+  - Supervisors see their crew sites' recent incidents, without notes.
+- **Manager app.**
+  - The `/app/incidents` list has filters, a banner with the open high-severity count, and an empty state. Detail pages are at `/app/incidents/[id]`, logging at `/app/incidents/new` and kinds at `/app/incidents/kinds`.
+  - It is also linked from Live attendance (open count) and from the client site and office pages.
+- **Email.** One email per incident when it is logged high or corrected to high. It goes to the ops managers (else the owners, super admins and admins, at most 5, never the person who reported it). It names only the site, kind and time (`IncidentHighEmail`).
+- **Client read for L2.12.** `loadSharedIncidentsForClient` returns a client's shared incidents for a month. It gives only the summary the sharer wrote, the site, kind, severity and dates: never the report, notes, photos or who reported it.
+- **Lira.**
+  - The read `incidents.summary` (area Attendance, link Incidents) gives counts by kind and severity and the latest incidents. It gives no title, description, notes or reporter, so worker free text never reaches the model.
+  - The card `incidents.log`:
+    - the model gives names, not ids: site (with client for a shared name), kind, when in words, severity, title and description;
+    - the card shows the description in full;
+    - its pin covers the site and the kind;
+    - `clientVisible` is refused, so Lira never shares;
+    - a high one starts the email after Confirm.
+  - Notes, corrections, closing, sharing, photos and kinds stay on screen only (`agent: false`).
+- **Tests.** Unit tests for the text rules, parsing "when", the offline sender, the card and the email. RLS tests in `tests/rls/incidents.test.ts` and the isolation registry. The e2e test `tests/e2e/incidents.spec.ts` reports online and offline at 390px with sync, then notes, shares and closes at 1440px.
+
+**Defaults** (each is a Claude default under the owner's delegation, 4 Dec 2026; the owner confirms or changes them):
+
+1. **Access.**
+   - Every manager role opens Incidents.
+   - Owner, admin and ops_manager see every site. Other managers (line managers, and HR or Finance who line-manage) see only their team's sites.
+   - The page sits in the Shifts module and the Attendance area. It is reached from Live attendance and the site pages, with no sidebar entry.
+2. **Closing and sharing.**
+   - Owner, admin and ops_manager close and reopen.
+   - Owner and ops_manager share and unshare (a super admin through the ops pack; admin is refused).
+   - Sharing needs a summary written by the sharer.
+   - Office incidents are never shared.
+3. **Notices.**
+   - Managers have no inbox, so the in-app notice is the open high-severity banner and count on Incidents and Live attendance.
+   - High incidents send one email each. The plan said "an inbox item and one email to the site's ops manager". There is no per-site ops manager, so the email goes to every ops manager (fallbacks above).
+4. **Photos.**
+   - Photos are scene photos only. No location is recorded and the EXIF data is stripped.
+   - No `worker_consents` check is made, because they are not selfies and carry no location (rule 9). **Owner to confirm**, since a scene photo can show people.
+5. **Free text.** Words with a 10+ digit number, `<` or `>` are refused, on the phone and in the database (no phone, account, NIN or BVN numbers).
+6. **Limits.**
+   - Reports: 20 per worker a day and 50 logs per manager a day.
+   - Backdating: 14 days for workers and 31 for managers. The future is refused.
+   - Photos: 4 an incident.
+   - Title 120 characters, description 4,000, client summary 1,000.
+7. **Offline form.** The worker's site and kind names are cached on the phone per worker, so the form opens offline after one online visit.
+8. **Empty state.** The empty list reuses the "all-covered" illustration.
+9. **Lira's reach.** Lira logs incidents but never adds notes, corrects, closes, shares or attaches photos.
+
 ### L2.18 Probation dates (product slice, then Lira)
 
 - **What the owner gets.**
