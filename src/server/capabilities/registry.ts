@@ -692,6 +692,15 @@ import { previewSaveMapping } from "./mapping-previews";
 import { previewApproveClean } from "./timesheet-previews";
 import { reminderTextPreview, reminderTextSpec } from "@/server/business/collections/reminder-text";
 import { nudgeNoShowPreview, nudgeNoShowSpec } from "@/server/workforce/no-show-nudge";
+import { previewConfirmProbation } from "./probation-previews";
+import {
+  PROBATION_READERS,
+  confirmProbationSpec,
+  endProbationSpec,
+  loadProbationDue,
+  probationDueInput,
+  setProbationPolicySpec,
+} from "@/server/people/probation";
 import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability } from "./types";
 
 /**
@@ -3366,6 +3375,58 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId }) => loadPatrolSummary(supabase, organisationId),
     agent: true,
+  },
+  // -------------------------------------------------------------------------
+  // Probation (slice L2.18; preset A, confirm with an adviser)
+  // -------------------------------------------------------------------------
+  {
+    name: "probation.due",
+    description:
+      "Lists probations due for a decision in a window or month, and every overdue one, with up to 30 names and dates.",
+    kind: "read",
+    audience: "manager",
+    roles: PROBATION_READERS,
+    input: probationDueInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadProbationDue(supabase, organisationId, probationDueInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "probation.confirm",
+    description: "Confirms one employee after probation, with an optional note.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(confirmProbationSpec),
+    changes: "one",
+    action: at("people/probation-actions", "confirmProbationAction"),
+    preview: previewConfirmProbation,
+    agent: true,
+  },
+  {
+    name: "probation.end_employment",
+    description: "Ends an employee's employment during probation, with a reason, and records the decision.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(endProbationSpec),
+    changes: "many",
+    action: at("people/probation-actions", "endProbationAction"),
+    agent: false,
+    agentNote:
+      "Owner's plan for L2.18: Lira never proposes ending employment; it stays a person's action on the employee's page.",
+  },
+  {
+    name: "probation.set_policy",
+    description: "Sets the company's probation preset (3 months or none) from a date, as a dated version.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setProbationPolicySpec),
+    changes: "many",
+    action: at("people/probation-actions", "setProbationPolicyAction"),
+    agent: false,
+    agentNote:
+      "The preset waits for an employment lawyer and changes every new employee's probation, so it stays on Settings > Probation (Claude default under the owner's delegation, 4 Dec 2026).",
   },
   // -------------------------------------------------------------------------
   // Certificates and licences (slice L2.16)

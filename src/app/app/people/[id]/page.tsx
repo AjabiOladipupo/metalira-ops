@@ -43,6 +43,11 @@ import type { PayRateVersion } from "@/server/people/pay-rates";
 import { loadWorkerProfile, type WorkerProfile } from "@/server/people/people-data";
 import { HR_FILE_READERS, loadWorkerQueries, type QueryView } from "@/server/people/queries";
 import { peoplePageContext, type PeoplePageContext } from "@/server/people/page-context";
+import {
+  PROBATION_DECIDERS,
+  PROBATION_READERS,
+  loadWorkerProbation,
+} from "@/server/people/probation";
 import { canSeePii } from "@/server/people/pii-access";
 import {
   NEW_PIN_ROLES,
@@ -67,6 +72,7 @@ import { HrFileQueries } from "../_components/hr-file";
 import { CertificatesSection } from "../_components/certificates-section";
 import { HrFileLeave } from "../_components/hr-file-leave";
 import { PayChangeForm } from "../_components/pay-change-form";
+import { ProbationPanel } from "../_components/probation-panel";
 import { RevealValue } from "../_components/reveal-value";
 import { SignInPanel } from "../_components/sign-in-panel";
 import { StaffIdCorrectionCard, type StaffIdViewer } from "../_components/staff-id-correction-card";
@@ -183,6 +189,7 @@ function Profile({
   staffIdViewer,
   queries,
   payFloor,
+  probation,
 }: {
   worker: WorkerProfile;
   ctx: Awaited<ReturnType<typeof peoplePageContext>>;
@@ -200,6 +207,8 @@ function Profile({
   queries: QueryView[] | null;
   /** The earliest start for a new pay version (decision 17), or null for "today". */
   payFloor: string | null;
+  /** Slice L2.18: their probation, for owner, admin and HR; null when none. */
+  probation: Awaited<ReturnType<typeof loadWorkerProbation>>;
 }) {
   const { today, canEdit, canSeePay, canEditPay, access } = ctx;
   const active = worker.status === "active";
@@ -308,6 +317,15 @@ function Profile({
           <StaffIdCorrectionForm workerId={worker.id} currentStaffId={worker.staffId} />
         ) : null}
       </Section>
+
+      {probation ? (
+        <ProbationPanel
+          probation={probation}
+          today={today}
+          canDecide={has(PROBATION_DECIDERS, access)}
+          self={staffIdViewer.ownWorkerIds.includes(worker.id)}
+        />
+      ) : null}
 
       {has(SIGN_IN_VIEWERS, access) ? (
         <Section
@@ -577,12 +595,16 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
   ]);
   // The HR file (slice 4.6): RLS gives a line manager only their current reportees' queries
   // and the ones they raised.
-  const [queries, payFloor] = await Promise.all([
+  const [queries, payFloor, probation] = await Promise.all([
     has(HR_FILE_READERS, ctx.access)
       ? loadWorkerQueries(ctx.supabase, ctx.organisationId, id)
       : Promise.resolve(null),
     ctx.canEditPay
       ? loadPayRateEarliestStart(ctx.supabase, ctx.organisationId)
+      : Promise.resolve(null),
+    // Slice L2.18: owner, admin and HR read probations (the database's own read policy).
+    has(PROBATION_READERS, ctx.access)
+      ? loadWorkerProbation(ctx.supabase, ctx.organisationId, id, ctx.today)
       : Promise.resolve(null),
   ]);
   return (
@@ -601,6 +623,7 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
       }}
       queries={queries}
       payFloor={payFloor}
+      probation={probation}
     />
   );
 }
