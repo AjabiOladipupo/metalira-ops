@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { CertificateFileButton, CertificateForm } from "@/components/certificates/certificate-form";
 import { Illustration } from "@/components/illustration";
 import { Status, type StatusTone } from "@/components/status";
-import { formatDate, lagosToday } from "@/lib/dates";
+import { addDays, formatDate, lagosToday } from "@/lib/dates";
 import {
   expiryLabel,
   maskCertificateNumber,
@@ -43,12 +43,12 @@ async function Certificates() {
   const firstDue = mine.current.find((c) => c.state === "expired" || c.state === "expiring");
   // Uploads not accepted in the last 30 days, with the reason, unless a newer one is waiting or
   // was accepted since.
-  const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const cutoff = addDays(today, -30);
   const rejected = mine.history.filter(
     (c) =>
       c.status === "rejected" &&
       c.checkedAt !== null &&
-      Date.parse(c.checkedAt) >= cutoff &&
+      c.checkedAt.slice(0, 10) >= cutoff &&
       ![...mine.waiting, ...mine.current].some(
         (n) => n.typeId === c.typeId && n.createdAt > c.createdAt,
       ),
@@ -113,7 +113,10 @@ async function Certificates() {
         </ul>
       ) : null}
       {rejected.length > 0 ? (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="my-certificates-rejected">
+        <ul
+          className="m-0 flex list-none flex-col gap-2 p-0"
+          data-testid="my-certificates-rejected"
+        >
           {rejected.map((c) => (
             <li key={c.id} className="flex flex-col gap-1 rounded-xl border border-line px-4 py-3">
               <span className="text-[15px] font-semibold">{c.typeName}</span>
@@ -129,8 +132,8 @@ async function Certificates() {
           Upload a renewal
         </h2>
         <p className="m-0 text-sm text-fg-muted">
-          Your company checks each upload first. Until then, the one you have of the same type
-          stays in use.
+          Your company checks each upload first. Until then, the one you have of the same type stays
+          in use.
         </p>
         <CertificateForm
           types={active}

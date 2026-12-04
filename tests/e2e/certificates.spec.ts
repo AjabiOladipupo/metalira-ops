@@ -5,7 +5,8 @@
  * - The roster warns, and never blocks, when a post whose role needs the licence is staffed by
  *   someone with none on file.
  * - Settings > Certificates lists the type with the role that needs it.
- * - The worker uploads a renewal from the worker app (390px), which replaces the expiring one.
+ * - The worker uploads a renewal from the worker app (390px); it waits for a check and the
+ *   expiring one stays in use (owner decision, 4 Dec 2026).
  * Seeded with the secret key; the worker signs in through a printed invite and a PIN.
  */
 import { expect, test, type Page } from "@playwright/test";
@@ -291,10 +292,14 @@ test.describe("certificates and licences", () => {
       .setInputFiles({ name: "licence.pdf", mimeType: "application/pdf", buffer: PDF });
     await form.getByRole("button", { name: "Upload" }).click();
     await expect(form.getByTestId("certificate-saved")).toBeVisible(NAV);
+    await expect(form.getByTestId("certificate-saved")).toContainText("sent for a check");
     await w.reload();
-    await expect(mine).toContainText("Valid to", NAV);
-    await expect(mine).toContainText("••••7781");
-    await expect(mine).not.toContainText("NSCDC/PG/2026/7781");
+    // Owner decision (4 Dec 2026): the upload waits for a check; the one before stays in use.
+    const waiting = w.getByTestId("my-certificates-waiting");
+    await expect(waiting).toContainText("Waiting for a check", NAV);
+    await expect(waiting).toContainText("••••7781");
+    await expect(waiting).not.toContainText("NSCDC/PG/2026/7781");
+    await expect(mine).toContainText("Expires");
     await expectNoHorizontalScroll(w);
     await phone.close();
   });

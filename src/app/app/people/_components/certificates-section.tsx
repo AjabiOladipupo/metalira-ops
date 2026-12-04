@@ -58,7 +58,8 @@ export async function CertificatesSection({
   ]);
   const canReveal = canSeePii(ctx.access, "certificate_number");
   const due = mine.current.filter((c) => c.state === "expired" || c.state === "expiring");
-  const waitingNote = mine.waiting.length > 0 ? ` · ${mine.waiting.length} waiting for a check` : "";
+  const waitingNote =
+    mine.waiting.length > 0 ? ` · ${mine.waiting.length} waiting for a check` : "";
   const description =
     mine.current.length === 0
       ? `None on file${waitingNote}.`

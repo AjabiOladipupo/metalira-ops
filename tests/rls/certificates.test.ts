@@ -222,7 +222,9 @@ describe("worker_certificates (slice L2.16)", () => {
     expect(direct.error).not.toBeNull();
 
     expect((await add(staff.hr.client, stranger, licence)).error).toBeNull();
-    expect((await add(staff.ops.client, stranger, licence, { expires: addDays(today, 400) })).error).toBeNull();
+    expect(
+      (await add(staff.ops.client, stranger, licence, { expires: addDays(today, 400) })).error,
+    ).toBeNull();
     const rows = await certificatesOf(stranger);
     expect(rows.map((r) => r.status)).toEqual(["replaced", "active"]);
     expect(rows[0]!.replaced_by).toBe(rows[1]!.id);
@@ -271,7 +273,9 @@ describe("worker_certificates (slice L2.16)", () => {
     });
     expect(madeUpLast4.error?.code).toBe("22023");
     expect((await add(owner.client, reportee, numbered, { number: true })).error).toBeNull();
-    expect((await add(owner.client, reportee, licence, { expires: addDays(today, -2) })).error).toBeNull();
+    expect(
+      (await add(owner.client, reportee, licence, { expires: addDays(today, -2) })).error,
+    ).toBeNull();
   });
 
   it("lets a worker add and read their own, and nobody else's", async () => {
@@ -300,10 +304,12 @@ describe("worker_certificates (slice L2.16)", () => {
     const ids = [stranger, reportee, worker.id];
     const readable = async (c: Client) =>
       new Set(
-        ((await c.rpc("certificate_readable_workers", {
-          p_organisation_id: owner.orgId,
-          p_worker_ids: ids,
-        })).data ?? []) as string[],
+        ((
+          await c.rpc("certificate_readable_workers", {
+            p_organisation_id: owner.orgId,
+            p_worker_ids: ids,
+          })
+        ).data ?? []) as string[],
       );
     expect(await readable(staff.hr.client)).toEqual(new Set(ids));
     expect(await readable(staff.lineManager.client)).toEqual(new Set([reportee]));
@@ -388,9 +394,13 @@ describe("a worker's own upload waits for a check (owner decision, 4 Dec 2026)",
 
   it("rejects with a reason the worker reads; the one before stays", async () => {
     const [active] = (await certificatesOf(worker.id)).filter((r) => r.status === "active");
-    expect((await add(worker.client, worker.id, licence, { expires: addDays(today, 400) })).error).toBeNull();
+    expect(
+      (await add(worker.client, worker.id, licence, { expires: addDays(today, 400) })).error,
+    ).toBeNull();
     // A newer upload of the type replaces the older one waiting, never the active one.
-    expect((await add(worker.client, worker.id, licence, { expires: addDays(today, 401) })).error).toBeNull();
+    expect(
+      (await add(worker.client, worker.id, licence, { expires: addDays(today, 401) })).error,
+    ).toBeNull();
     let rows = await certificatesOf(worker.id);
     const waiting = rows.filter((r) => r.status === "pending");
     expect(waiting).toHaveLength(1);
@@ -398,7 +408,9 @@ describe("a worker's own upload waits for a check (owner decision, 4 Dec 2026)",
 
     expect((await reject(staff.ops.client, waiting[0]!.id, "  ")).error?.code).toBe("22023");
     expect((await reject(worker.client, waiting[0]!.id, "Mine is fine")).error?.code).toBe("42501");
-    expect((await reject(staff.ops.client, waiting[0]!.id, "The photo is blurred")).error).toBeNull();
+    expect(
+      (await reject(staff.ops.client, waiting[0]!.id, "The photo is blurred")).error,
+    ).toBeNull();
     rows = await certificatesOf(worker.id);
     expect(rows.find((r) => r.id === active!.id)?.status).toBe("active");
     const read = await worker.client
@@ -438,7 +450,9 @@ describe("a worker's own upload waits for a check (owner decision, 4 Dec 2026)",
 
   it("counts in the digest as waiting, never in the expiry counts", async () => {
     // An upload expiring in 5 days waits; the active certificate's expiry is what counts.
-    expect((await add(worker.client, worker.id, licence, { expires: addDays(today, 5) })).error).toBeNull();
+    expect(
+      (await add(worker.client, worker.id, licence, { expires: addDays(today, 5) })).error,
+    ).toBeNull();
     const { data, error } = await admin.rpc("certificate_digest_counts");
     expect(error).toBeNull();
     const row = (data ?? []).find((r) => r.organisation_id === owner.orgId);
@@ -486,7 +500,12 @@ describe("certificate files and the bucket (security review M1, M2, L4)", () => 
   const pathOf = (workerId: string, fileId: string, ext = "pdf") =>
     `${owner.orgId}/${workerId}/${fileId}.${ext}`;
 
-  async function upload(workerId: string, fileId: string, ext = "pdf", contentType = "application/pdf") {
+  async function upload(
+    workerId: string,
+    fileId: string,
+    ext = "pdf",
+    contentType = "application/pdf",
+  ) {
     const up = await admin.storage
       .from("certificates")
       .upload(pathOf(workerId, fileId, ext), PDF, { contentType });
@@ -664,7 +683,10 @@ describe("remind_certificate_renewals (slice L2.16)", () => {
     const [sent] = first.data as { status: string; item_id: string; body: string }[];
     expect(sent!.status).toBe("sent");
     expect(sent!.body).toContain("Guard licence");
-    const inbox = await worker.client.from("inbox_items").select("id, kind").eq("id", sent!.item_id);
+    const inbox = await worker.client
+      .from("inbox_items")
+      .select("id, kind")
+      .eq("id", sent!.item_id);
     expect(inbox.data).toEqual([{ id: sent!.item_id, kind: "certificate_renewal" }]);
 
     const again = await staff.ops.client.rpc("remind_certificate_renewals", {
@@ -700,10 +722,7 @@ describe("remind_certificate_renewals (slice L2.16)", () => {
     expect(sent.error).toBeNull();
     const statuses = (sent.data as { status: string }[]).map((s) => s.status).sort();
     expect(statuses).toEqual(["capped", "sent", "sent", "sent"]);
-    const reminders = await admin
-      .from("certificate_reminders")
-      .select("id")
-      .eq("worker_id", busy);
+    const reminders = await admin.from("certificate_reminders").select("id").eq("worker_id", busy);
     expect(reminders.data).toHaveLength(3);
     const edit = await admin
       .from("certificate_reminders")
@@ -731,7 +750,9 @@ describe("areas and the digest (slice L2.16)", () => {
       p_custom_role_id: role.data!,
     });
     expect(error).toBeNull();
-    expect((await user.client.rpc("accept_membership_invite", { p_token: token! })).error).toBeNull();
+    expect(
+      (await user.client.rpc("accept_membership_invite", { p_token: token! })).error,
+    ).toBeNull();
     const read = await user.client.from("worker_certificates").select("id");
     expect(read.data ?? []).toEqual([]);
     const remind = await user.client.rpc("remind_certificate_renewals", {
