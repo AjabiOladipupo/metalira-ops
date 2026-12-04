@@ -11,8 +11,16 @@
 --      does: private.assert_team_level already reads packs, so nothing changes here for it.
 --
 -- Also:
---   - An edit that would leave a payroll run in review with no approver other than the people
---     who prepared or changed it (private.payroll_run_touchers) is refused (MLCU5).
+--   - A change that would leave a payroll run in review with no approver, or an approved run
+--     with no one to release it, other than the people who prepared or changed it
+--     (private.payroll_run_touchers) and, for release, the maker of its bank file, is refused
+--     (MLCU5). It covers custom-role edits, role changes and removals, each under one per-company
+--     lock (review M1 and money L1).
+--   - Role names refuse Unicode format characters and the names of the built-in roles (review
+--     L2). A pack edit never confirms a holder who was waiting for an owner (review L3).
+--   - The join page's lookup returns the custom role's name (review L4).
+--   - Payroll notices go to approvers by a definer function that skips the run's touchers and
+--     unconfirmed Finance (money L2).
 --   - CR.2 re-review L-A: an invite to a custom role keeps the role's packs when it is sent
 --     (membership_invites.custom_role_packs, refreshed by a resend, which re-checks the sender).
 --     At acceptance, an owner's invite counts as confirmed for HR and Finance only if the role
@@ -27,7 +35,7 @@
 -- audit trigger (20261204180100) writes who, what, before and after. No new table.
 --
 -- Error codes (MLCU, custom roles): MLCU1 name in use, MLCU2 20 roles in use, MLCU3 someone holds
--- the role, MLCU4 owner-only pack, MLCU5 a run in review would lose its last approver, MLCU6 the
+-- the role, MLCU4 owner-only pack, MLCU5 a payroll run would lose its last approver, MLCU6 the
 -- role is archived.
 
 -- ---------------------------------------------------------------------------------------------
@@ -122,6 +130,15 @@ begin
   -- No hr or finance gained (the same, or some taken away; another pack may have changed): keep
   -- it. Only a gain asks who gave it (re-review L-1).
   if tg_op = 'UPDATE' and v_new <@ v_old then
+    return new;
+  end if;
+  -- CR.3 review L3: a custom role's pack edit (the same role before and after) never confirms a
+  -- holder who held hr or finance unconfirmed before it; they still wait for an owner.
+  if tg_op = 'UPDATE' and new.role = old.role
+    and new.custom_role_id is not distinct from old.custom_role_id
+    and cardinality(v_old) > 0 and old.payroll_approver_confirmed_at is null then
+    new.payroll_approver_confirmed_at := null;
+    new.payroll_approver_confirmed_by := null;
     return new;
   end if;
 
@@ -336,6 +353,16 @@ begin
   end if;
   perform private.assert_team_level(p_organisation_id, 'team');
 
+  -- CR.3 review L1: a custom invite's role first (for share), then the invite, the order an
+  -- archive takes (the role for update, then its invites), so the two can't deadlock.
+  perform 1
+  from public.custom_roles r
+  join public.membership_invites i on i.custom_role_id = r.id
+  where i.id = p_invite_id
+    and i.organisation_id = p_organisation_id
+    and r.organisation_id = p_organisation_id
+  for share of r;
+
   select *
   into inv
   from public.membership_invites i
@@ -479,7 +506,26 @@ $$;
 revoke all on function private.custom_role_clean_packs(public.membership_role[]) from public, anon;
 grant execute on function private.custom_role_clean_packs(public.membership_role[]) to authenticated;
 
--- A role name: trimmed, 1 to 60 characters, no control characters.
+-- The built-in roles' names as the app shows them, lower case (src/lib/team.ts keeps the same
+-- list in RESERVED_ROLE_NAMES; a unit test compares them).
+create function private.reserved_role_names()
+returns text[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select array[
+    'owner', 'super admin', 'admin', 'hr', 'finance', 'operations manager', 'ops manager',
+    'line manager', 'supervisor', 'crew supervisor', 'worker', 'client approver', 'custom role',
+    'guard', 'cleaner'
+  ]
+$$;
+
+revoke all on function private.reserved_role_names() from public, anon;
+grant execute on function private.reserved_role_names() to authenticated;
+
+-- A role name: trimmed, 1 to 60 characters, no control or format characters (review L2), and
+-- not the name of a built-in role, in any case.
 create function private.custom_role_clean_name(p_name text)
 returns text
 language plpgsql
@@ -492,8 +538,13 @@ begin
   if char_length(v_name) not between 1 and 60 then
     raise exception 'give the role a name of 1 to 60 characters' using errcode = '22023';
   end if;
-  if v_name ~ '[[:cntrl:]]' then
+  if v_name ~ '[[:cntrl:]]'
+    -- Unicode format characters (category Cf): soft hyphen, bidi and zero-width marks, tags.
+    or v_name ~ '[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
     raise exception 'use letters, numbers and punctuation in the role name' using errcode = '22023';
+  end if;
+  if lower(v_name) = any (private.reserved_role_names()) then
+    raise exception 'that name belongs to a built-in role: choose another' using errcode = 'MLCU7';
   end if;
   return v_name;
 end;
@@ -502,10 +553,12 @@ $$;
 revoke all on function private.custom_role_clean_name(text) from public, anon;
 grant execute on function private.custom_role_clean_name(text) to authenticated;
 
--- The company's payroll runs in review that have no possible approver other than the people who
--- prepared or changed them (private.payroll_run_touchers): approvers are owners, super admins and
--- Finance members whose access counts for payroll (private.payroll_approver_confirmed).
-create function private.review_runs_without_approver(p_organisation_id uuid)
+-- The company's payroll runs that nobody left could take forward (reviews M1 and money L1): a run
+-- in review with no possible approver, or an approved run with no one who could release it.
+-- Approvers and releasers are owners, super admins and Finance members whose access counts for
+-- payroll (private.payroll_approver_confirmed), never the people who prepared or changed the run
+-- (private.payroll_run_touchers); for release, never the maker of its active bank file either.
+create function private.runs_without_approver(p_organisation_id uuid)
 returns uuid[]
 language sql
 stable
@@ -515,20 +568,68 @@ as $$
   select coalesce(array_agg(r.id order by r.id), '{}')
   from public.payroll_runs r
   where r.organisation_id = p_organisation_id
-    and r.status = 'review'
+    and r.status in ('review', 'approved')
     and not exists (
       select 1
       from public.memberships m
       where m.organisation_id = p_organisation_id
-        and (
-          m.packs && array['owner', 'super_admin']::public.membership_role[]
-          or ('finance' = any (m.packs) and m.payroll_approver_confirmed_at is not null)
-        )
+        and private.payroll_approver_confirmed(p_organisation_id, m.user_id)
         and not (m.user_id = any (private.payroll_run_touchers(p_organisation_id, r.id)))
+        and (
+          r.status = 'review'
+          or not exists (
+            select 1
+            from public.payout_batches b
+            where b.organisation_id = p_organisation_id
+              and b.run_id = r.id
+              and b.status = 'active'
+              and b.made_by = m.user_id
+          )
+        )
     )
 $$;
 
-revoke all on function private.review_runs_without_approver(uuid) from public, anon, authenticated;
+revoke all on function private.runs_without_approver(uuid) from public, anon, authenticated;
+
+-- One per-company lock for every change that can take an approver away (a custom role's edit,
+-- a role change, a removal) and for the custom role cap, then the runs nobody could take forward
+-- now. Always taken before any row lock, so the paths queue instead of deadlocking.
+create function private.approver_guard_begin(p_organisation_id uuid)
+returns uuid[]
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('custom_roles:' || p_organisation_id::text, 0));
+  return private.runs_without_approver(p_organisation_id);
+end;
+$$;
+
+-- Refuses the change when it left a payroll run with nobody to take it forward that had one
+-- before.
+create function private.approver_guard_end(p_organisation_id uuid, p_before uuid[])
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1 from unnest(private.runs_without_approver(p_organisation_id)) a
+    where not (a = any (coalesce(p_before, '{}')))
+  ) then
+    raise exception 'A payroll run in review or waiting for release would have no one left to approve or release it but the people who prepared it. Approve, release or return it first, or keep Finance with someone else.'
+      using errcode = 'MLCU5';
+  end if;
+end;
+$$;
+
+revoke all on function private.approver_guard_begin(uuid) from public, anon, authenticated;
+revoke all on function private.approver_guard_end(uuid, uuid[]) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 4. Create, edit and archive
@@ -593,10 +694,11 @@ declare
   v_packs public.membership_role[] := private.custom_role_clean_packs(p_packs);
   r public.custom_roles%rowtype;
   v_before uuid[];
-  v_after uuid[];
 begin
   perform private.assert_custom_role_manager(p_organisation_id);
-  -- Locks the role: assignments (memberships_packs, for share) wait for this edit.
+  -- The per-company lock first (review M1), then the role: assignments (memberships_packs, for
+  -- share) wait for this edit.
+  v_before := private.approver_guard_begin(p_organisation_id);
   select * into r
   from public.custom_roles x
   where x.organisation_id = p_organisation_id and x.id = p_custom_role_id
@@ -620,7 +722,6 @@ begin
     return;
   end if;
 
-  v_before := private.review_runs_without_approver(p_organisation_id);
   begin
     -- Its packs follow to every member holding it (custom_roles_propagate_packs), and the
     -- membership triggers record approver changes and the owners' grant notices.
@@ -630,11 +731,7 @@ begin
   exception when unique_violation then
     raise exception 'A role with that name already exists.' using errcode = 'MLCU1';
   end;
-  v_after := private.review_runs_without_approver(p_organisation_id);
-  if exists (select 1 from unnest(v_after) a where not (a = any (v_before))) then
-    raise exception 'A payroll run in review would have no one left to approve it but the people who prepared it. Approve or return it first, or keep Finance in this role.'
-      using errcode = 'MLCU5';
-  end if;
+  perform private.approver_guard_end(p_organisation_id, v_before);
 end;
 $$;
 
@@ -732,6 +829,203 @@ grant execute on function private.archive_custom_role_impl(uuid, uuid) to authen
 grant execute on function public.create_custom_role(uuid, text, public.membership_role[]) to authenticated;
 grant execute on function public.update_custom_role(uuid, uuid, text, public.membership_role[]) to authenticated;
 grant execute on function public.archive_custom_role(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 5. Role changes and removals keep an approver (reviews M1 and money L1)
+-- ---------------------------------------------------------------------------------------------
+-- The 20261204180200 and 20261117120000 functions are kept as they are, renamed, and called
+-- inside the per-company lock with the same before and after check as a custom role's edit.
+
+alter function private.change_member_role_impl(uuid, uuid, public.membership_role, uuid)
+  rename to change_member_role_unguarded;
+alter function private.remove_member_impl(uuid, uuid)
+  rename to remove_member_unguarded;
+revoke all on function private.change_member_role_unguarded(uuid, uuid, public.membership_role, uuid)
+  from public, anon, authenticated;
+revoke all on function private.remove_member_unguarded(uuid, uuid)
+  from public, anon, authenticated;
+
+create function private.change_member_role_impl(
+  p_organisation_id uuid,
+  p_membership_id uuid,
+  p_role public.membership_role,
+  p_custom_role_id uuid default null
+)
+returns table (
+  member_user_id uuid,
+  member_email text,
+  member_name text,
+  old_role public.membership_role,
+  new_role public.membership_role
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_before uuid[];
+begin
+  -- Only a member takes the company's lock; the renamed function checks the rest.
+  if p_organisation_id is null or not (p_organisation_id in (select private.user_org_ids())) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  v_before := private.approver_guard_begin(p_organisation_id);
+  return query
+    select * from private.change_member_role_unguarded(
+      p_organisation_id, p_membership_id, p_role, p_custom_role_id);
+  perform private.approver_guard_end(p_organisation_id, v_before);
+end;
+$$;
+
+create function private.remove_member_impl(p_organisation_id uuid, p_membership_id uuid)
+returns table (
+  member_user_id uuid,
+  member_email text,
+  member_name text,
+  old_role public.membership_role
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_before uuid[];
+begin
+  if p_organisation_id is null or not (p_organisation_id in (select private.user_org_ids())) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  v_before := private.approver_guard_begin(p_organisation_id);
+  return query select * from private.remove_member_unguarded(p_organisation_id, p_membership_id);
+  perform private.approver_guard_end(p_organisation_id, v_before);
+end;
+$$;
+
+revoke all on function private.change_member_role_impl(uuid, uuid, public.membership_role, uuid)
+  from public, anon;
+revoke all on function private.remove_member_impl(uuid, uuid) from public, anon;
+grant execute on function private.change_member_role_impl(uuid, uuid, public.membership_role, uuid)
+  to authenticated;
+grant execute on function private.remove_member_impl(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 6. The join page names the custom role (review L4; from 20261118120000, plus its name)
+-- ---------------------------------------------------------------------------------------------
+
+drop function public.membership_invite_lookup(text);
+drop function private.membership_invite_lookup_impl(text);
+
+create function private.membership_invite_lookup_impl(p_token text)
+returns table (
+  invite_id uuid,
+  organisation_id uuid,
+  organisation_name text,
+  email text,
+  role public.membership_role,
+  inviter_name text,
+  expires_at timestamptz,
+  state text,
+  invited_at timestamptz,
+  custom_role_name text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    i.id,
+    i.organisation_id,
+    o.name,
+    i.email,
+    i.role,
+    p.full_name,
+    i.expires_at,
+    case
+      when i.accepted_at is not null then 'accepted'
+      when i.revoked_at is not null then 'revoked'
+      when i.expires_at <= now() then 'expired'
+      else 'pending'
+    end,
+    i.created_at,
+    cr.name
+  from public.membership_invites i
+  join public.organisations o on o.id = i.organisation_id
+  left join public.profiles p on p.user_id = i.created_by
+  left join public.custom_roles cr
+    on cr.organisation_id = i.organisation_id and cr.id = i.custom_role_id
+  where p_token ~ '^[0-9a-f]{64}$'
+    and i.token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex')
+$$;
+
+create function public.membership_invite_lookup(p_token text)
+returns table (
+  invite_id uuid,
+  organisation_id uuid,
+  organisation_name text,
+  email text,
+  role public.membership_role,
+  inviter_name text,
+  expires_at timestamptz,
+  state text,
+  invited_at timestamptz,
+  custom_role_name text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.membership_invite_lookup_impl(p_token)
+$$;
+
+revoke all on function private.membership_invite_lookup_impl(text) from public, anon, authenticated;
+revoke all on function public.membership_invite_lookup(text) from public, anon, authenticated;
+grant execute on function private.membership_invite_lookup_impl(text) to service_role;
+grant execute on function public.membership_invite_lookup(text) to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- 7. Who hears that a run waits for approval (money L2)
+-- ---------------------------------------------------------------------------------------------
+-- Members who could approve it: owners, super admins and confirmed Finance
+-- (private.payroll_approver_confirmed), never the people who prepared or changed it. Owners come
+-- first, then super admins, then Finance, oldest membership first, so the app's cap of 5 keeps
+-- the owners. Server only (the system's secret-key client).
+
+create function private.payroll_run_notice_approvers(p_organisation_id uuid, p_run_id uuid)
+returns table (user_id uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.user_id
+  from public.memberships m
+  where m.organisation_id = p_organisation_id
+    and private.payroll_approver_confirmed(p_organisation_id, m.user_id)
+    and not (m.user_id = any (private.payroll_run_touchers(p_organisation_id, p_run_id)))
+  order by
+    (m.role = 'owner') desc,
+    (m.role = 'super_admin') desc,
+    m.created_at,
+    m.user_id
+$$;
+
+create function public.payroll_run_notice_approvers(p_organisation_id uuid, p_run_id uuid)
+returns table (user_id uuid)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.payroll_run_notice_approvers(p_organisation_id, p_run_id)
+$$;
+
+revoke all on function private.payroll_run_notice_approvers(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.payroll_run_notice_approvers(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.payroll_run_notice_approvers(uuid, uuid) to service_role;
+grant execute on function public.payroll_run_notice_approvers(uuid, uuid) to service_role;
 
 comment on table public.custom_roles is
   'A company''s own roles (CR.3): a name plus packs, areas and the Lira switch. At most 20 in use per '
