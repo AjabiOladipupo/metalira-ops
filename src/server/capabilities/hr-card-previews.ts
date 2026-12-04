@@ -27,11 +27,14 @@ import type { ReviewDay } from "@/server/workforce/timesheet-review-data";
 
 import {
   loadChangeRequest,
+  loadCurrentPayPeriod,
   loadDecisionDay,
   loadDepartment,
   loadLeaveBalance,
   loadLeaveTypes,
+  loadPostedDays,
   loadWorkerBasics,
+  loadWorkerInRunUnderReview,
   hasLongNumber,
   LIRA_CHANGE_TOPICS,
   type ChangeRequestRow,
@@ -104,6 +107,13 @@ export function describeDayDecision(
   const changes: Row[] = [];
   if (decision === "approve") {
     changes.push({ label: dayLabel(day), before: dayBefore(day), after: "Approved" });
+    // Owner's decision (4 Dec 2026): the one-day card may approve a flagged day (overtime,
+    // no-show, supervisor-clocked, outside the site), with every flag and the overtime shown.
+    const flags = exceptionLabels(day.exceptions);
+    changes.push({
+      label: "Flags you approve with it",
+      after: flags.length > 0 ? flags.join(", ") : "None",
+    });
     if (day.otMinutes > 0) {
       changes.push({ label: "Overtime approved", after: formatMinutes(day.otMinutes) });
     }
@@ -165,6 +175,70 @@ export function leaveRequestRows(request: LeaveRequestRow): Row[] {
   ];
 }
 
+/** How the leave is paid, and what a paid pay period means for it (money review L1). */
+export interface LeavePay {
+  /** Whether the leave type is paid at all; null when it couldn't be read. */
+  typePaid: boolean | null;
+  /** Whether any of its dates is in a paid pay period; null when that couldn't be checked. */
+  posted: boolean | null;
+}
+
+function payText(request: LeaveRequestRow, typePaid: boolean | null): string {
+  if (typePaid === false) return "Unpaid leave";
+  if (request.payBelowService) return "Unpaid: below the service needed for pay";
+  if (request.payPercent === null) return typePaid ? "Paid leave" : "Not known";
+  if (request.payPercent === 0) return "Unpaid (0% of wages)";
+  return request.payPercent === 100
+    ? "Paid in full (100% of wages)"
+    : `Part paid (${request.payPercent}% of wages)`;
+}
+
+const fullyPaid = (request: LeaveRequestRow, typePaid: boolean | null) =>
+  typePaid === true && !request.payBelowService && request.payPercent === 100;
+
+/**
+ * The pay rows of a leave card: paid or unpaid with its percent, and, when its dates are in a
+ * paid pay period, what the next run does about it. `effect` is what this card does to pay:
+ * approving takes the days, cancelling an approved request gives them back.
+ */
+export function leavePayRows(
+  request: LeaveRequestRow,
+  pay: LeavePay,
+  effect: "deduct" | "refund" | null,
+): Row[] {
+  const rows: Row[] = [{ label: "Pay", after: payText(request, pay.typePaid) }];
+  if (!effect) return rows;
+  if (pay.posted === null) {
+    rows.push({
+      label: "Paid pay period",
+      after: "Couldn't check whether these dates are already paid. Check on Payroll first.",
+    });
+  } else if (pay.posted) {
+    rows.push({
+      label: "Paid pay period",
+      after: fullyPaid(request, pay.typePaid)
+        ? "These dates are in a paid pay period. Paid in full, so the pay run doesn't change"
+        : effect === "deduct"
+          ? "The next pay run deducts these days"
+          : "The next pay run refunds these days",
+    });
+  }
+  return rows;
+}
+
+/** The leave's pay facts, read as the person. */
+export async function loadLeavePay(
+  ctx: Parameters<typeof loadLeaveTypes>[0],
+  request: LeaveRequestRow,
+): Promise<LeavePay> {
+  const [types, posted] = await Promise.all([
+    loadLeaveTypes(ctx).catch(() => null),
+    loadPostedDays(ctx, request.startDate, request.endDate),
+  ]);
+  const type = types?.find((t) => t.id === request.leaveTypeId);
+  return { typePaid: type ? type.paid : null, posted: posted === null ? null : posted.size > 0 };
+}
+
 async function requestOrRefuse(
   ctx: { supabase: Parameters<typeof loadLeaveRequest>[0]; organisationId: string },
   requestId: string,
@@ -212,6 +286,7 @@ export const previewLineManagerLeaveDecision: PreviewFn<typeof decideLeaveSchema
 export function describeCancelLeave(
   request: LeaveRequestRow,
   data: { reason: string },
+  pay: LeavePay = { typePaid: null, posted: null },
 ): CapabilityPreview {
   if (!request.canCancel) refuse("That request can't be cancelled. Open it on the Leave screen.");
   const back = request.status === "approved" ? request.days : 0;
@@ -219,6 +294,8 @@ export function describeCancelLeave(
     summary: `Cancels ${request.workerName}'s ${request.leaveTypeName.toLowerCase()} (${dayWord(request.days)})${back > 0 ? `; ${dayWord(back)} go back in the balance` : ""}.`,
     changes: [
       ...leaveRequestRows(request),
+      // Only an approved request was taken from pay; cancelling it gives the days back.
+      ...leavePayRows(request, pay, back > 0 ? "refund" : null),
       { label: "Request", before: STATUS_LABELS[request.status], after: "Cancelled" },
       { label: "Back in the balance", after: dayWord(back) },
       { label: "Reason the worker sees", after: data.reason },
@@ -226,8 +303,10 @@ export function describeCancelLeave(
   };
 }
 
-export const previewCancelLeave: PreviewFn<typeof cancelLeaveSchema> = async (ctx) =>
-  describeCancelLeave(await requestOrRefuse(ctx, ctx.data.requestId), ctx.data);
+export const previewCancelLeave: PreviewFn<typeof cancelLeaveSchema> = async (ctx) => {
+  const request = await requestOrRefuse(ctx, ctx.data.requestId);
+  return describeCancelLeave(request, ctx.data, await loadLeavePay(ctx, request));
+};
 
 export function describeBalanceAdjust(
   worker: WorkerBasics,
@@ -342,7 +421,21 @@ function fieldText(field: (typeof ORDINARY_WORKER_FIELDS)[number], value: unknow
 
 type UpdateData = z.output<typeof updateWorkerSchema>;
 
-export function describeWorkerUpdate(worker: WorkerBasics, data: UpdateData): CapabilityPreview {
+/** The ordinary fields that change how pay is worked out (money review L2). */
+const PAY_FIELDS: ReadonlySet<string> = new Set(["Employment type", "Start date"]);
+
+export const IN_RUN_UNDER_REVIEW =
+  "That employee is in a pay run waiting for approval or release. Change it on People after the run is released or returned.";
+
+/**
+ * `inRunUnderReview`: whether the worker has a payslip in a run in review or approved (null:
+ * couldn't check). A change to how pay is worked out is refused then.
+ */
+export function describeWorkerUpdate(
+  worker: WorkerBasics,
+  data: UpdateData,
+  inRunUnderReview: boolean | null = false,
+): CapabilityPreview {
   // Anything other than the ordinary fields is typed on the screen only (owner decision 4).
   const other = Object.entries(data).filter(
     ([key, value]) =>
@@ -370,16 +463,34 @@ export function describeWorkerUpdate(worker: WorkerBasics, data: UpdateData): Ca
   const name = `${worker.firstName} ${worker.lastName}`;
   if (changes.length === 0)
     return { summary: `${name}'s details already read like that.`, changes };
+  const pay = changes.some((c) => PAY_FIELDS.has(c.label));
+  if (pay && inRunUnderReview === null) {
+    refuse(
+      "Lira couldn't check whether that employee is in a pay run waiting for approval. Change it on People.",
+    );
+  }
+  if (pay && inRunUnderReview) refuse(IN_RUN_UNDER_REVIEW);
   return {
     summary: `Changes ${changes.length === 1 ? "1 detail" : `${changes.length} details`} of ${name} (${worker.staffId}).`,
-    changes: [{ label: "Employee", after: `${name} (${worker.staffId})` }, ...changes],
+    changes: [
+      { label: "Employee", after: `${name} (${worker.staffId})` },
+      ...changes,
+      ...(pay
+        ? [{ label: "Pay", after: "Changes how pay is worked out from the next calculation" }]
+        : []),
+    ],
   };
 }
+
+/** Whether the update touches a field that changes pay (employment type or start date). */
+export const touchesPay = (data: { employmentType?: unknown; startDate?: unknown }) =>
+  data.employmentType !== undefined || data.startDate !== undefined;
 
 export const previewUpdateWorker: PreviewFn<typeof updateWorkerSchema> = async (ctx) => {
   const worker = await loadWorkerBasics(ctx, ctx.data.workerId);
   if (!worker) refuse("That employee wasn't found.");
-  return describeWorkerUpdate(worker, ctx.data);
+  const inRun = touchesPay(ctx.data) ? await loadWorkerInRunUnderReview(ctx, worker.id) : false;
+  return describeWorkerUpdate(worker, ctx.data, inRun);
 };
 
 /** What the added employee won't have yet: typed on the People screen (owner decision 4). */
@@ -388,8 +499,20 @@ export const NOT_FROM_LIRA = "Phone, email, bank, NIN, tax, pension and pay: add
 export function describeAddWorker(
   data: z.output<typeof liraAddWorkerSchema>,
   names: { department: string | null; lineManager: string | null },
+  period: { start: string; end: string } | null = null,
 ): CapabilityPreview {
   const name = `${data.firstName} ${data.lastName}`;
+  // Money review L3: an employee without pay or tax state who starts by the end of the current
+  // pay period holds that period's run back until a person sets them on People.
+  const blocks =
+    period && data.startDate <= period.end
+      ? [
+          {
+            label: "Pay run",
+            after: `Blocks the pay run for ${formatDate(period.start)} to ${formatDate(period.end)} until pay and tax state are set on People`,
+          },
+        ]
+      : [];
   return {
     summary: `Adds ${name} as a ${employmentText(data.employmentType).toLowerCase()} employee from ${formatDate(data.startDate)}, with the next free staff ID and no pay yet.`,
     changes: [
@@ -401,6 +524,7 @@ export function describeAddWorker(
       { label: "Line manager", after: names.lineManager ?? "Not set" },
       { label: "Staff ID", after: "The next free one, given when saved" },
       { label: "Not added by Lira", after: NOT_FROM_LIRA },
+      ...blocks,
     ],
   };
 }
@@ -436,14 +560,18 @@ async function departmentName(
 }
 
 export const previewLiraAddWorker: PreviewFn<typeof liraAddWorkerSchema> = async (ctx) =>
-  describeAddWorker(ctx.data, {
-    department: await departmentName(ctx, ctx.data.departmentId),
-    lineManager: await lineManagerName(
-      ctx,
-      ctx.data.lineManagerWorkerId,
-      ctx.data.lineManagerMembershipId,
-    ),
-  });
+  describeAddWorker(
+    ctx.data,
+    {
+      department: await departmentName(ctx, ctx.data.departmentId),
+      lineManager: await lineManagerName(
+        ctx,
+        ctx.data.lineManagerWorkerId,
+        ctx.data.lineManagerMembershipId,
+      ),
+    },
+    await loadCurrentPayPeriod(ctx),
+  );
 
 // ---------------------------------------------------------------------------------------------
 // Departments

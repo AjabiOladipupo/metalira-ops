@@ -8,7 +8,9 @@ import {
   toReviewDay,
   type ReviewDay,
 } from "@/server/workforce/timesheet-review-data";
-import { refreshTimesheetRange } from "@/server/workforce/timesheets-data";
+import { addDays, todayIn } from "@/lib/dates";
+import { periodFor } from "@/lib/timesheets/minutes";
+import { loadTimesheetSettings, refreshTimesheetRange } from "@/server/workforce/timesheets-data";
 
 /**
  * What the role-parity HR cards read (docs/LIRA.md "What role parity HR built"), each with the
@@ -229,17 +231,86 @@ export interface LeaveTypeRow {
   id: string;
   name: string;
   active: boolean;
+  /** Whether the type is paid leave at all (money review L1); the percent is on the request. */
+  paid: boolean;
 }
 
-/** The company's leave types (names only). */
+/** The company's leave types (names and whether paid). */
 export async function loadLeaveTypes(ctx: ReadCtx): Promise<LeaveTypeRow[]> {
   const { data, error } = await ctx.supabase
     .from("leave_types")
-    .select("id, name, status")
+    .select("id, name, status, paid")
     .eq("organisation_id", ctx.organisationId)
     .limit(200);
   if (error) failed("the leave types", error);
-  return (data ?? []).map((t) => ({ id: t.id, name: t.name, active: t.status === "active" }));
+  return (data ?? []).map((t) => ({
+    id: t.id,
+    name: t.name,
+    active: t.status === "active",
+    paid: t.paid,
+  }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pay periods and runs (money review of PR #147)
+// ---------------------------------------------------------------------------------------------
+
+/** The longest range `lira_timesheet_posted_days` takes (62 days after the first). */
+const POSTED_RANGE_DAYS = 62;
+
+/**
+ * The dates from `from` to `to` that are in a paid pay period (an approved or released regular
+ * run: `public.lira_timesheet_posted_days`, migration 20261204140000). Dates only, no run or
+ * amount. A longer range is cut to its first 63 days. Null when the person's role can't ask or
+ * the read failed: a caller treats that as "can't tell" and refuses or says so.
+ */
+export async function loadPostedDays(
+  ctx: ReadCtx,
+  from: string,
+  to: string,
+): Promise<Set<string> | null> {
+  const last = addDays(from, POSTED_RANGE_DAYS);
+  const { data, error } = await ctx.supabase.rpc("lira_timesheet_posted_days", {
+    p_organisation_id: ctx.organisationId,
+    p_from: from,
+    p_to: to < last ? to : last,
+  });
+  if (error) return null;
+  return new Set((data ?? []).map((d) => String(d)));
+}
+
+/** The pay period holding today, by the company's pay cycle (as the Timesheets screen). */
+export async function loadCurrentPayPeriod(ctx: ReadCtx): Promise<{ start: string; end: string }> {
+  const settings = await loadTimesheetSettings(ctx.supabase, ctx.organisationId);
+  return periodFor(todayIn(settings.timeZone), settings.payCycleStartDay);
+}
+
+/**
+ * Whether the worker has a payslip in a run that is in review or approved (submitted, not yet
+ * released or returned). Null when the person can't read payroll or the read failed.
+ */
+export async function loadWorkerInRunUnderReview(
+  ctx: ReadCtx,
+  workerId: string,
+): Promise<boolean | null> {
+  const runs = await ctx.supabase
+    .from("payroll_runs")
+    .select("id")
+    .eq("organisation_id", ctx.organisationId)
+    .in("status", ["review", "approved"])
+    .limit(50);
+  if (runs.error) return null;
+  const ids = (runs.data ?? []).map((r) => r.id);
+  if (ids.length === 0) return false;
+  const slips = await ctx.supabase
+    .from("payslips")
+    .select("id")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("worker_id", workerId)
+    .in("run_id", ids)
+    .limit(1);
+  if (slips.error) return null;
+  return (slips.data ?? []).length > 0;
 }
 
 /** One worker's balance of one leave type in one year, as the Leave screen shows it. */

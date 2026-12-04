@@ -21,6 +21,9 @@ const loaders = vi.hoisted(() => ({
   loadLeaveRequests: vi.fn(),
   previewHrDecision: vi.fn(),
   loadIndex: vi.fn(),
+  loadPostedDays: vi.fn(),
+  loadCurrentPayPeriod: vi.fn(),
+  loadWorkerInRunUnderReview: vi.fn(),
 }));
 vi.mock("@/server/capabilities/hr-card-data", async (original) => ({
   ...(await original<typeof import("@/server/capabilities/hr-card-data")>()),
@@ -33,6 +36,9 @@ vi.mock("@/server/capabilities/hr-card-data", async (original) => ({
   loadChangeRequest: loaders.loadChangeRequest,
   loadLeaveTypes: loaders.loadLeaveTypes,
   loadLeaveBalance: loaders.loadLeaveBalance,
+  loadPostedDays: loaders.loadPostedDays,
+  loadCurrentPayPeriod: loaders.loadCurrentPayPeriod,
+  loadWorkerInRunUnderReview: loaders.loadWorkerInRunUnderReview,
 }));
 vi.mock("@/server/people/leave-data", async (original) => ({
   ...(await original<typeof import("@/server/people/leave-data")>()),
@@ -56,6 +62,7 @@ import {
   decisionDayProblem,
   describeAddWorker,
   describeBalanceAdjust,
+  describeCancelLeave,
   describeDayDecision,
   describeDepartmentUpdate,
   describeResolveChange,
@@ -106,8 +113,11 @@ beforeEach(() => {
   loaders.loadOpenChangeRequests.mockResolvedValue([hrChange()]);
   loaders.loadChangeRequest.mockResolvedValue(hrChange());
   loaders.loadLeaveTypes.mockResolvedValue([
-    { id: HR_IDS.annual, name: "Annual leave", active: true },
+    { id: HR_IDS.annual, name: "Annual leave", active: true, paid: true },
   ]);
+  loaders.loadPostedDays.mockResolvedValue(new Set());
+  loaders.loadCurrentPayPeriod.mockResolvedValue({ start: "2026-11-20", end: "2026-12-19" });
+  loaders.loadWorkerInRunUnderReview.mockResolvedValue(false);
   loaders.loadLeaveBalance.mockResolvedValue({ balance: 10 });
   loaders.loadLeaveRequests.mockImplementation(
     async (_s: unknown, _o: unknown, f: { statuses?: string[] | null; requestId?: string }) =>
@@ -186,6 +196,9 @@ describe("timesheet day cards", () => {
     expect(approve.summary).toMatch(/^Approves Bisi Ade's day on 20 Nov 2026/);
     expect(approve.changes.map((c) => c.label)).toContain("Overtime approved");
     expect(approve.changes[0]!.after).toBe("Approved");
+    expect(approve.changes.find((c) => c.label === "Flags you approve with it")?.after).toBe(
+      "Late",
+    );
     const reject = describeDayDecision(hrDay(), "reject", "Was not on site");
     expect(reject.changes.find((c) => c.label === "Reason the worker sees")?.after).toBe(
       "Was not on site",
@@ -230,6 +243,41 @@ describe("timesheet day cards", () => {
     await expect(
       prepare("timesheets.approve", { worker: "Bisi Ade", date: "2026-11-20" }),
     ).resolves.toMatch(/more than one day/);
+  });
+
+  // Owner's decision (4 Dec 2026): a flagged day may be approved, every flag on the card.
+  it("approves a flagged day, showing every flag and the overtime", () => {
+    const day = hrDay({
+      exceptions: ["supervisor", "outside", "no_clock_out"] as never,
+      otMinutes: 90,
+    });
+    expect(decisionDayProblem(day)).toBeNull();
+    const preview = describeDayDecision(day, "approve", null);
+    const flags = preview.changes.find((c) => c.label === "Flags you approve with it")!.after;
+    expect(flags.split(", ")).toHaveLength(3);
+    expect(preview.changes.find((c) => c.label === "Overtime approved")?.after).toBe("1 h 30 min");
+  });
+
+  // Money review M1 (PR #147): never a day in a paid pay period, as L2.7 and the crew cards.
+  it("refuses a day in a paid pay period, or when that can't be checked", async () => {
+    loaders.loadPostedDays.mockResolvedValue(new Set(["2026-11-20"]));
+    for (const name of ["timesheets.approve", "timesheets.reject"]) {
+      await expect(
+        prepare(name, { worker: "Bisi Ade", date: "2026-11-20", reason: "x" }),
+        name,
+      ).resolves.toBe("That day is in a paid pay period. Decide it on the Timesheets screen.");
+    }
+    expect(loaders.loadPostedDays).toHaveBeenCalledWith(ctx, "2026-11-20", "2026-11-20");
+    loaders.loadPostedDays.mockResolvedValue(null);
+    await expect(
+      prepare("timesheets.approve", { worker: "Bisi Ade", date: "2026-11-20" }),
+    ).resolves.toMatch(/paid pay period/);
+  });
+
+  it("moves the pin when a run is approved before Confirm", async () => {
+    const before = await pin("timesheets.approve", { lineId: HR_IDS.line });
+    loaders.loadPostedDays.mockResolvedValue(new Set(["2026-11-20"]));
+    expect(await pin("timesheets.approve", { lineId: HR_IDS.line })).not.toBe(before);
   });
 
   it("pins the day: a punch, flag or minute that moves changes the pin", async () => {
@@ -286,11 +334,41 @@ describe("leave cards", () => {
       hrLeave({ id: HR_IDS.change, startDate: "2027-01-04", endDate: "2027-01-08" }),
     ]);
     await expect(
-      prepare("leave.decide_hr", { worker: "Tunde", decision: "approved" }),
+      prepare("leave.decide_hr", { worker: "Tunde Bakare", decision: "approved" }),
     ).resolves.toMatch(/2 requests waiting for HR/);
     await expect(
-      prepare("leave.decide_hr", { worker: "Tunde", from: "2027-01-04", decision: "approved" }),
+      prepare("leave.decide_hr", {
+        worker: "CS-0002",
+        from: "2027-01-04",
+        decision: "approved",
+      }),
     ).resolves.toMatchObject({ requestId: HR_IDS.change });
+  });
+
+  // Security review L2 (PR #147): the employee first, never by first name, never a shared name.
+  it("finds the employee before the request, refusing a first name or a shared name", async () => {
+    await expect(
+      prepare("leave.decide_hr", { worker: "Tunde", decision: "approved" }),
+    ).resolves.toMatch(/No active employee called Tunde/);
+    loaders.loadIndex.mockResolvedValue({
+      ...INDEX,
+      people: [...INDEX.people, person(HR_IDS.change, "Tunde Bakare", "CS-0009")],
+    });
+    for (const name of ["leave.decide_hr", "leave.cancel"]) {
+      await expect(
+        prepare(name, { worker: "Tunde Bakare", decision: "approved", reason: "x" }),
+        name,
+      ).resolves.toMatch(/2 employees are called Tunde Bakare/);
+    }
+    await expect(
+      prepare("people.resolve_change_request", { worker: "Tunde Bakare", decision: "done" }),
+    ).resolves.toMatch(/2 employees are called/);
+    // Another employee's request never matches by name.
+    loaders.loadIndex.mockResolvedValue(INDEX);
+    loaders.loadLeaveRequests.mockResolvedValue([hrLeave({ workerId: HR_IDS.kola })]);
+    await expect(
+      prepare("leave.decide_hr", { worker: "Tunde Bakare", decision: "approved" }),
+    ).resolves.toMatch(/No leave request waiting for HR is from Tunde Bakare/);
   });
 
   it("takes only requests the person may decide at that step", async () => {
@@ -317,6 +395,60 @@ describe("leave cards", () => {
   it("names the request on step 2's card", async () => {
     const context = await card("leave.decide_hr").context!(ctx, { requestId: HR_IDS.request });
     expect(context.rows?.map((r) => r.after)).toContain("Tunde Bakare (CS-0002)");
+  });
+
+  // Money review L1 (PR #147): paid or not, its percent, and a paid period's effect.
+  it("shows how the leave is paid, and what the next run does in a paid period", async () => {
+    const rowsOf = async (data: Record<string, unknown>) =>
+      (await card("leave.decide_hr").context!(ctx, { requestId: HR_IDS.request, ...data })).rows!;
+    expect((await rowsOf({ decision: "approved" })).find((r) => r.label === "Pay")?.after).toBe(
+      "Paid in full (100% of wages)",
+    );
+    loaders.loadLeaveRequests.mockResolvedValue([hrLeave({ payPercent: 50 })]);
+    loaders.loadPostedDays.mockResolvedValue(new Set(["2026-12-15"]));
+    const approved = await rowsOf({ decision: "approved" });
+    expect(approved.find((r) => r.label === "Pay")?.after).toBe("Part paid (50% of wages)");
+    expect(approved.find((r) => r.label === "Paid pay period")?.after).toBe(
+      "The next pay run deducts these days",
+    );
+    const declined = await rowsOf({ decision: "declined" });
+    expect(declined.find((r) => r.label === "Paid pay period")).toBeUndefined();
+    loaders.loadLeaveTypes.mockResolvedValue([
+      { id: HR_IDS.annual, name: "Annual leave", active: true, paid: false },
+    ]);
+    expect((await rowsOf({ decision: "approved" })).find((r) => r.label === "Pay")?.after).toBe(
+      "Unpaid leave",
+    );
+    loaders.loadPostedDays.mockResolvedValue(null);
+    expect(
+      (await rowsOf({ decision: "approved" })).find((r) => r.label === "Paid pay period")?.after,
+    ).toMatch(/Couldn't check/);
+  });
+
+  it("says a cancelled approved leave in a paid period is refunded", () => {
+    const approved = hrLeave({ status: "approved", payPercent: 0 });
+    const preview = describeCancelLeave(
+      approved,
+      { reason: "Moved" },
+      {
+        typePaid: true,
+        posted: true,
+      },
+    );
+    expect(preview.changes.find((c) => c.label === "Paid pay period")?.after).toBe(
+      "The next pay run refunds these days",
+    );
+    expect(preview.changes.find((c) => c.label === "Pay")?.after).toBe("Unpaid (0% of wages)");
+    // A request not yet approved took nothing from pay.
+    const waiting = describeCancelLeave(
+      hrLeave(),
+      { reason: "Moved" },
+      {
+        typePaid: true,
+        posted: true,
+      },
+    );
+    expect(waiting.changes.find((c) => c.label === "Paid pay period")).toBeUndefined();
   });
 
   it("cancels with a reason and pins the request", async () => {
@@ -436,7 +568,13 @@ describe("employee cards", () => {
       { label: "Employee", after: "Bisi Ade (CS-0001)" },
       { label: "Last name", before: "Ade", after: "Adeyemi" },
       { label: "Employment type", before: "Permanent", after: "Contract" },
+      { label: "Pay", after: "Changes how pay is worked out from the next calculation" },
     ]);
+    const nameOnly = describeWorkerUpdate(hrWorker(), {
+      workerId: HR_IDS.bisi,
+      lastName: "Adeyemi",
+    } as never);
+    expect(nameOnly.changes.find((c) => c.label === "Pay")).toBeUndefined();
     for (const extra of [{ nin: "12345678901" }, { phone: "08031234567" }, { tin: "1" }]) {
       expect(
         () => describeWorkerUpdate(hrWorker(), { workerId: HR_IDS.bisi, ...extra } as never),
@@ -455,6 +593,27 @@ describe("employee cards", () => {
     const before = await pin("people.update_worker", { workerId: HR_IDS.bisi });
     loaders.loadWorkerBasics.mockResolvedValue(hrWorker({ jobTitle: "Supervisor" }));
     expect(await pin("people.update_worker", { workerId: HR_IDS.bisi })).not.toBe(before);
+  });
+
+  // Money review L2 (PR #147): no pay-field change while the worker is in a submitted run.
+  it("refuses a pay-field change while the employee is in a run in review or approved", async () => {
+    const data = { workerId: HR_IDS.bisi, startDate: "2026-02-01" } as never;
+    expect(() => describeWorkerUpdate(hrWorker(), data, true)).toThrow(
+      "That employee is in a pay run waiting for approval or release. Change it on People after the run is released or returned.",
+    );
+    expect(() => describeWorkerUpdate(hrWorker(), data, null)).toThrow(/couldn't check/);
+    // A name change doesn't touch pay, so a run in review doesn't stop it.
+    expect(() =>
+      describeWorkerUpdate(
+        hrWorker(),
+        { workerId: HR_IDS.bisi, lastName: "Adeyemi" } as never,
+        true,
+      ),
+    ).not.toThrow();
+    const pinData = { workerId: HR_IDS.bisi, startDate: "2026-02-01" };
+    const before = await pin("people.update_worker", pinData);
+    loaders.loadWorkerInRunUnderReview.mockResolvedValue(true);
+    expect(await pin("people.update_worker", pinData)).not.toBe(before);
   });
 
   it("adds an employee with no pay, contact or bank details, never a second record", async () => {
@@ -497,6 +656,38 @@ describe("employee cards", () => {
       { department: null, lineManager: null },
     );
     expect(preview.changes.find((c) => c.label === "Not added by Lira")?.after).toBe(NOT_FROM_LIRA);
+    expect(preview.changes.find((c) => c.label === "Pay run")).toBeUndefined();
+  });
+
+  // Money review L3 (PR #147): a start inside the current period holds that run back.
+  it("says the new employee blocks the current pay run until pay and tax are set", () => {
+    const data = {
+      firstName: "Ada",
+      lastName: "Obi",
+      jobTitle: null,
+      employmentType: "casual",
+      startDate: "2026-12-07",
+      departmentId: null,
+      lineManagerWorkerId: null,
+      lineManagerMembershipId: null,
+    } as never;
+    const names = { department: null, lineManager: null };
+    const inPeriod = describeAddWorker(data, names, { start: "2026-11-20", end: "2026-12-19" });
+    expect(inPeriod.changes.find((c) => c.label === "Pay run")?.after).toBe(
+      "Blocks the pay run for 20 Nov 2026 to 19 Dec 2026 until pay and tax state are set on People",
+    );
+    const later = describeAddWorker(data, names, { start: "2026-10-20", end: "2026-11-19" });
+    expect(later.changes.find((c) => c.label === "Pay run")).toBeUndefined();
+  });
+
+  // Security review L1 (PR #147): the registry's action refuses; only the card runs the spec.
+  it("refuses the add-employee action called directly", async () => {
+    expect(findCapability("people.lira_add_worker")?.action).toEqual({
+      module: "src/server/lira/hr-actions.ts",
+      export: "liraAddWorkerAction",
+    });
+    const { liraAddWorkerAction } = await import("@/server/lira/hr-actions");
+    await expect(liraAddWorkerAction()).resolves.toMatchObject({ ok: false, status: 403 });
   });
 });
 

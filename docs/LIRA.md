@@ -525,7 +525,21 @@ The person who presses Confirm is the approver, as on the screen. The database s
 5. **No second record for a name.** Adding an employee whose full name matches an active employee is refused; someone else with the same name is added on the People screen.
 6. **The added employee has no pay, phone, email, bank, NIN, tax or pension details.** The card says to add them on People. No pay rate means the employee is not in a pay run until a person sets one.
 7. **A reason is optional on an approval and required on a rejection,** a declined leave, a declined change request, a cancellation and a balance adjustment, as on the screens.
-8. **The decision cards take the screen's roles.** Timesheet day decisions and leave step 1 are open to every role that decides them on screen (line managers for their reportees, ops managers and Finance). The database scope is unchanged.
+8. **The decision cards take the screen's roles.** Timesheet day decisions and leave step 1 are open to every role that decides them on screen (line managers for their reportees, ops managers and Finance). The database scope is unchanged. A role that can't check paid pay periods (Finance without a team) is refused by the day cards ("Lira couldn't check whether that day is in a paid pay period") and decides on the Timesheets screen.
+
+**Owner's decision (4 Dec 2026, the owner's own answer to a review question): flagged days.** The one-day approve card may approve a flagged day: overtime, a no-show, a day clocked in by a supervisor, or a clock-in outside the site. The card shows every flag, in a "Flags you approve with it" row, and the overtime minutes. This is the owner's decision, not a Claude default. A disputed day, a day that needs review (the phone's time), a running shift and the person's own day still go to the Timesheets screen (default 4).
+
+**Fixes from the money and security reviews of PR #147 (4 Dec 2026).**
+- **M1, paid pay periods.** `timesheets.approve` and `timesheets.reject` refuse a day in a paid pay period, as the L2.7 and supervisor cards do. The check is `public.lira_timesheet_posted_days` through `loadPostedDays`. The refusal reads "That day is in a paid pay period. Decide it on the Timesheets screen." The day's pin includes whether it is posted, so a run approved between the card and Confirm also refuses.
+- **L1, how leave is paid.** The step-2 decision and the cancel card show the leave type's paid or unpaid status and the pay percent. When the leave's dates fall in a paid pay period, the card adds a line:
+  - approving says "The next pay run deducts these days";
+  - cancelling an approved request says "The next pay run refunds these days";
+  - leave paid in full says the run doesn't change;
+  - if the check couldn't run, the card says so.
+- **L2, fields that change pay.** When `people.update_worker` changes the employment type or start date, the card adds "Changes how pay is worked out from the next calculation". It refuses that change while the employee has a payslip in a run in review or approved: "Change it on People after the run is released or returned". The pin includes this, so a run submitted before Confirm also refuses. A name or job title change is not affected.
+- **L3, a joiner blocks the current run.** When the start date is on or before the end of the current pay period, the add-employee card adds "Blocks the pay run for <period> until pay and tax state are set on People".
+- **Security L1, no public add action.** The add-employee capability points at `src/server/lira/hr-actions.ts#liraAddWorkerAction`, which refuses when called directly, as `crew.lira_clock_in` does. Only the card runs `liraAddWorkerSpec`, through `cards.ts`. Nothing new is exported from `src/server/people/actions.ts`.
+- **Security L2, the employee first.** The leave cards and the change-request card first find the employee among everyone the person can see, by staff ID or full name (`findWorker`). A name two people share is refused before any request is read, and there is no first-name fallback.
 
 **What L2.15 still adds.** `leave.decide_hr` is now a card, so L2.15's "HR leave decision" item is done here. The strict clean-days card and query drafts stay in L2.15.
 

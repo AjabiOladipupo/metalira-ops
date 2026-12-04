@@ -1358,7 +1358,7 @@ export const CAPABILITIES: readonly Capability[] = [
     audience: "manager",
     ...fromSpec(liraAddWorkerSpec),
     changes: "one",
-    action: at("people/actions", "addWorkerBasicAction"),
+    action: at("lira/hr-actions", "liraAddWorkerAction"),
     preview: previewLiraAddWorker,
     // Role parity HR (owner decision 4, 3 Dec 2026): Lira adds employees with ordinary fields
     // only; no pay rate, so a write (people.create_worker, which takes pay and personal data,

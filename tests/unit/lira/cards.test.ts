@@ -395,7 +395,12 @@ vi.mock("@/server/capabilities/hr-card-data", async (original) => {
       id === f.HR_IDS.department ? { id, name: "Security", headWorkerId: null } : null,
     loadOpenChangeRequests: async () => [f.hrChange()],
     loadChangeRequest: async () => f.hrChange(),
-    loadLeaveTypes: async () => [{ id: f.HR_IDS.annual, name: "Annual leave", active: true }],
+    loadLeaveTypes: async () => [
+      { id: f.HR_IDS.annual, name: "Annual leave", active: true, paid: true },
+    ],
+    loadPostedDays: async () => new Set<string>(),
+    loadCurrentPayPeriod: async () => ({ start: "2026-11-20", end: "2026-12-19" }),
+    loadWorkerInRunUnderReview: async () => false,
     loadLeaveBalance: async () => ({
       workerId: f.HR_IDS.bisi,
       leaveTypeId: f.HR_IDS.annual,
@@ -1666,7 +1671,7 @@ const SHOWN: Record<
     texts: { worker: "Tunde Bakare", from: "14 Dec 2026", decision: "Approved" },
   },
   "leave.cancel": {
-    input: { worker: "Tunde", from: "2026-12-14", reason: "Moved to January" },
+    input: { worker: "Tunde Bakare", from: "2026-12-14", reason: "Moved to January" },
     texts: { worker: "Tunde Bakare", from: "14 Dec 2026", reason: "Moved to January" },
   },
   "leave.adjust_balance": {

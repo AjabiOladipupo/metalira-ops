@@ -16,13 +16,18 @@ import {
   loadLeaveTypes,
   loadOpenChangeRequests,
   loadOwnWorkerIds,
+  loadPostedDays,
   loadWorkerBasics,
   loadWorkerDays,
+  loadWorkerInRunUnderReview,
 } from "@/server/capabilities/hr-card-data";
 import {
   changeRequestProblem,
   decisionDayProblem,
+  leavePayRows,
   leaveRequestRows,
+  loadLeavePay,
+  touchesPay,
 } from "@/server/capabilities/hr-card-previews";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
 import { resolveChangeRequestSpec } from "@/server/people/change-requests";
@@ -132,12 +137,22 @@ async function prepareDay(ctx: Ctx, raw: Raw, needsReason: boolean): Promise<Raw
   }
   const problem = decisionDayProblem(days[0]!, await loadOwnWorkerIds(ctx));
   if (problem) return problem;
+  // Money review M1 (PR #147), as the L2.7 and supervisor cards: never a day in a paid period.
+  const posted = await loadPostedDays(ctx, date, date);
+  if (posted === null) {
+    return "Lira couldn't check whether that day is in a paid pay period. Decide it on the Timesheets screen.";
+  }
+  if (posted.has(date)) return PAID_PERIOD;
   return { lineId: days[0]!.id, ...(reason ? { reason } : {}) };
 }
+
+export const PAID_PERIOD = "That day is in a paid pay period. Decide it on the Timesheets screen.";
 
 /** The day as the card showed it: Confirm refuses if a punch, flag, status or minute moved. */
 async function dayPin(ctx: ReadCtx, data: { lineId: string }): Promise<string> {
   const day = await loadDecisionDay(ctx, data.lineId);
+  // A run approved between the card and Confirm puts the day in a paid period: the pin moves.
+  const posted = day ? await loadPostedDays(ctx, day.workDate, day.workDate) : null;
   return sha(
     day && {
       id: day.id,
@@ -156,6 +171,7 @@ async function dayPin(ctx: ReadCtx, data: { lineId: string }): Promise<string> {
       contractType: day.contractType,
       billable: day.billable,
       corrections: day.corrections,
+      posted: posted === null ? "unknown" : posted.has(day.workDate),
     },
   );
 }
@@ -201,25 +217,21 @@ async function findLeaveRequest(
   const from = text(raw, "from");
   if (!who) return "Say whose leave it is.";
   if (from && !ISO_DATE.test(from)) return "Give the leave's first day as a date.";
+  // Security review L2 (PR #147): the employee first, by staff ID or full name, among everyone
+  // the person can see; a name two people share is refused before any request is looked at.
+  const worker = findWorker(await loadIndex(ctx), who);
+  if (typeof worker === "string") return worker;
   const statuses = LEAVE_STATUSES[use];
-  const all = (await loadLeaveRequests(ctx.supabase, ctx.organisationId, { statuses })).filter(
-    (r) => allowed(use, r),
+  const found = (await loadLeaveRequests(ctx.supabase, ctx.organisationId, { statuses })).filter(
+    (r) => r.workerId === worker.id && allowed(use, r),
   );
-  const k = key(who);
-  const byStaff = all.filter((r) => key(r.staffId) === k);
-  const byName = all.filter((r) => key(r.workerName) === k);
-  const byFirst = all.filter((r) => key(r.workerName.split(" ")[0] ?? "") === k);
-  const found = byStaff.length > 0 ? byStaff : byName.length > 0 ? byName : byFirst;
-  const workers = new Set(found.map((r) => r.workerId));
   const what =
     use === "step1"
       ? "waiting for you at step 1"
       : use === "step2"
         ? "waiting for HR"
         : "you can cancel";
-  if (workers.size === 0) return `No leave request ${what} is from ${who}.`;
-  if (workers.size > 1)
-    return `More than one person called ${who} has leave ${what}. Say their staff ID.`;
+  if (found.length === 0) return `No leave request ${what} is from ${worker.name}.`;
   const matches = from ? found.filter((r) => r.startDate === from) : found;
   if (matches.length === 0)
     return `${found[0]!.workerName} has no leave ${what} starting ${formatDate(from)}.`;
@@ -307,13 +319,19 @@ async function hrDecisionPin(
   });
 }
 
-/** Who and what, for step 2's dry-run preview (which names neither). */
-async function hrDecisionContext(ctx: ReadCtx, data: { requestId: string }): Promise<CardContext> {
+/** Who and what, for step 2's dry-run preview (which names neither), and how it is paid. */
+async function hrDecisionContext(
+  ctx: ReadCtx,
+  data: { requestId: string; decision?: "approved" | "declined" },
+): Promise<CardContext> {
   const request = await loadRequest(ctx, data.requestId);
   if (!request) throw new MutationError("invalid", "That leave request wasn't found.");
+  const pay = await loadLeavePay(ctx, request);
   return {
     rows: [
       ...leaveRequestRows(request),
+      // Money review L1: approving takes the days; the next run deducts them if already paid.
+      ...leavePayRows(request, pay, data.decision === "approved" ? "deduct" : null),
       ...(request.needsCertificate
         ? [{ label: "Certificate", after: request.certificateSeen ? "Seen" : "Not seen" }]
         : []),
@@ -345,16 +363,13 @@ async function prepareChangeRequest(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const topic = topicOf(text(raw, "topic"));
   if (topic === "unknown")
     return "Say what the request is about: name, work details or something else.";
-  const open = await loadOpenChangeRequests(ctx);
-  const k = key(who);
-  const byStaff = open.filter((r) => key(r.staffId) === k);
-  const found = byStaff.length > 0 ? byStaff : open.filter((r) => key(r.workerName) === k);
-  if (new Set(found.map((r) => r.workerId)).size > 1) {
-    return `More than one person called ${who} has a request waiting. Say their staff ID.`;
-  }
+  // Security review L2 (PR #147): the employee first; a shared name is refused.
+  const worker = findWorker(await loadIndex(ctx), who);
+  if (typeof worker === "string") return worker;
+  const found = (await loadOpenChangeRequests(ctx)).filter((r) => r.workerId === worker.id);
   const matches = topic ? found.filter((r) => r.topic === topic) : found;
   if (matches.length === 0)
-    return `No open change request from ${who}${topic ? " about that" : ""}.`;
+    return `No open change request from ${worker.name}${topic ? " about that" : ""}.`;
   if (matches.length > 1) {
     return `${matches[0]!.workerName} has ${matches.length} open requests${topic ? " about that" : ""}. Deal with them on their People page.`;
   }
@@ -392,8 +407,13 @@ async function prepareUpdateWorker(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   return out;
 }
 
-async function workerPin(ctx: ReadCtx, data: { workerId: string }): Promise<string> {
-  return sha(await loadWorkerBasics(ctx, data.workerId));
+async function workerPin(
+  ctx: ReadCtx,
+  data: { workerId: string; employmentType?: unknown; startDate?: unknown },
+): Promise<string> {
+  // Money review L2: a run submitted between the card and Confirm refuses a pay-field change.
+  const inRun = touchesPay(data) ? await loadWorkerInRunUnderReview(ctx, data.workerId) : false;
+  return sha({ worker: await loadWorkerBasics(ctx, data.workerId), inRun });
 }
 
 async function prepareAddWorker(ctx: Ctx, raw: Raw): Promise<Raw | string> {

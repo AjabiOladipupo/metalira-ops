@@ -85,7 +85,7 @@
           {
             "tool": "propose__timesheets__reject",
             "input": {
-              "worker": "Bisi",
+              "worker": "Bisi Ade",
               "date": "2026-11-20",
               "reason": "She wasn't on site"
             }
@@ -481,7 +481,7 @@
           {
             "tool": "propose__leave__cancel",
             "input": {
-              "worker": "Tunde",
+              "worker": "Tunde Bakare",
               "from": "2026-12-14",
               "reason": "It moved to January"
             }
@@ -537,7 +537,7 @@
           {
             "tool": "propose__leave__adjust_balance",
             "input": {
-              "worker": "Bisi",
+              "worker": "Bisi Ade",
               "leaveType": "Annual leave",
               "days": "2",
               "reason": "Long service"
