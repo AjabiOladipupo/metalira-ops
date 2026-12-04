@@ -4,7 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
 import { todayIn } from "@/lib/dates";
-import { toKobo } from "@/lib/money";
+import { vatCollected } from "@/lib/billing/withholding-evidence";
+import { toKobo, type Kobo } from "@/lib/money";
 import { PAYROLL_READERS } from "@/lib/pay-access";
 import { CREDIT_READERS } from "@/server/business/collections/credit-notes";
 import { RECEIPT_READERS } from "@/server/business/collections/receipts";
@@ -191,9 +192,10 @@ async function loadMoneyIn(
     amount_kobo: string;
     wht_kobo: string;
     vat_withheld_kobo: string;
+    invoice_id: string;
   };
   const COLUMNS =
-    "id, payment_id, client_id, source, created_at, amount_kobo::text, wht_kobo::text, vat_withheld_kobo::text";
+    "id, payment_id, client_id, invoice_id, source, created_at, amount_kobo::text, wht_kobo::text, vat_withheld_kobo::text";
   const rows: AllocationRow[] = [];
   for (const ids of chunks(payments.map((p) => p.id))) {
     rows.push(
@@ -221,8 +223,26 @@ async function loadMoneyIn(
     if (after) q = q.gt("id", after);
     return q.order("id").limit(limit);
   });
+  // Each paid invoice's VAT and gross total, for VAT collected (AC.1; money review M3: decided
+  // per allocation from what it settled and the VAT withheld on it).
+  const invoiceOf = new Map<string, { vat: Kobo; total: Kobo }>();
+  for (const ids of chunks([...new Set(rows.map((r) => r.invoice_id))])) {
+    const { data, error } = await supabase
+      .from("invoices")
+      .select("id, vat_kobo::text, total_kobo::text")
+      .eq("organisation_id", organisationId)
+      .in("id", ids);
+    if (error) throw new AccountantPackReadError("invoices paid", error.code);
+    for (const i of data ?? []) {
+      invoiceOf.set(i.id, {
+        vat: k(i.vat_kobo),
+        total: k(i.total_kobo),
+      });
+    }
+  }
   const allocations: PackAllocation[] = [];
   for (const r of [...rows, ...credit]) {
+    const inv = r.source === "payment" ? invoiceOf.get(r.invoice_id) : undefined;
     const date = r.payment_id
       ? (valueDate.get(r.payment_id) ?? "")
       : todayIn(timeZone, new Date(r.created_at));
@@ -234,6 +254,15 @@ async function loadMoneyIn(
       amountKobo: k(r.amount_kobo),
       whtKobo: k(r.wht_kobo),
       vatWithheldKobo: k(r.vat_withheld_kobo),
+      vatCollectedKobo: inv
+        ? vatCollected({
+            cashKobo: k(r.amount_kobo),
+            whtKobo: k(r.wht_kobo),
+            vatWithheldKobo: k(r.vat_withheld_kobo),
+            invoiceVatKobo: inv.vat,
+            invoiceTotalKobo: inv.total,
+          })
+        : 0n,
     });
   }
   return {

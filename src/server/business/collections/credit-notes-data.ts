@@ -9,6 +9,7 @@ import {
   type CreditableLineKind,
   type WhtNoteState,
 } from "@/lib/billing/credit-notes";
+import { evidenceFigures } from "@/lib/billing/withholding-evidence";
 import { toKobo, type Kobo } from "@/lib/money";
 import { compareKeys, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
@@ -419,9 +420,15 @@ export interface WhtTrackerRow {
   /** The day the client's payment reached the bank (or the day credit was applied). */
   date: string;
   whtKobo: Kobo;
+  /** The share of the standing WHT credit note that covers it (AC.1 money review M2), else 0. */
+  receivedKobo: Kobo;
+  /** The WHT recorded less that share, never below 0. */
+  awaitedKobo: Kobo;
   /** The WHT expected on what this allocation settled (part payments), or null. */
   expectedWhtKobo: Kobo | null;
   state: WhtNoteState;
+  /** For "waiting_on_note": the invoice's whole-invoice note to spread. */
+  waitingNoteId: string | null;
   whtCreditNoteId: string | null;
   whtCreditNoteReference: string | null;
 }
@@ -433,8 +440,15 @@ export interface WhtCreditNoteView {
   reference: string;
   issuedOn: string;
   amountKobo: Kobo;
-  /** The WHT recorded on the allocations it covers. */
+  /** The note's shares given to the payments it covers (AC.1). */
   coveredKobo: Kobo;
+  /** The WHT recorded on the payments it covers. */
+  recordedKobo: Kobo;
+  /** Set when the note covers an invoice, spread in proportion (AC.1). */
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  /** An invoice-wide note's share for the part of the invoice not paid yet. */
+  awaitingPaymentKobo: Kobo;
   allocations: number;
   hasScan: boolean;
   voided: boolean;
@@ -473,6 +487,7 @@ const trackerAllocationRow = z.object({
 const whtNoteRow = z.object({
   id: z.uuid(),
   client_id: z.uuid(),
+  invoice_id: z.uuid().nullable(),
   reference: z.string(),
   issued_on: z.string(),
   amount_kobo: kobo,
@@ -500,8 +515,7 @@ export async function loadWhtTracker(
           .select(
             "id, client_id, invoice_id, payment_id, entry, reverses_id, amount_kobo::text, wht_kobo::text, vat_withheld_kobo::text, created_at",
           )
-          .eq("organisation_id", organisationId)
-          .neq("wht_kobo", 0);
+          .eq("organisation_id", organisationId);
         if (options.clientId) query = query.eq("client_id", options.clientId);
         if (after) query = query.gt("id", after);
         return query.order("id").limit(limit);
@@ -512,7 +526,9 @@ export async function loadWhtTracker(
       (after, limit) => {
         let query = supabase
           .from("wht_credit_notes")
-          .select("id, client_id, reference, issued_on, amount_kobo::text, scan_path, created_at")
+          .select(
+            "id, client_id, invoice_id, reference, issued_on, amount_kobo::text, scan_path, created_at",
+          )
           .eq("organisation_id", organisationId);
         if (options.clientId) query = query.eq("client_id", options.clientId);
         if (after) query = query.gt("id", after);
@@ -577,7 +593,12 @@ export async function loadWhtTracker(
     })),
     loadInvoiceBalances(supabase, organisationId, {
       today,
-      invoiceIds: [...new Set(standing.map((a) => a.invoice_id))],
+      invoiceIds: [
+        ...new Set([
+          ...standing.map((a) => a.invoice_id),
+          ...noteRows.flatMap((n) => (n.invoice_id ? [n.invoice_id] : [])),
+        ]),
+      ],
     }),
   ]);
   if (items.error) throw new CreditReadError("WHT credit note items", items.error.code);
@@ -591,22 +612,50 @@ export async function loadWhtTracker(
   );
   const noteById = new Map(noteRows.map((n) => [n.id, n]));
   const coverOf = new Map<string, string>();
+  const shareOf = new Map<string, Kobo>();
   const coveredKobo = new Map<string, Kobo>();
+  const recordedKobo = new Map<string, Kobo>();
   const countOf = new Map<string, number>();
+  const whtOfAllocation = new Map(parsed.map((a) => [a.id, a.wht_kobo]));
   for (const it of itemRows) {
     countOf.set(it.wht_credit_note_id, (countOf.get(it.wht_credit_note_id) ?? 0) + 1);
     coveredKobo.set(
       it.wht_credit_note_id,
       (coveredKobo.get(it.wht_credit_note_id) ?? 0n) + toKobo(it.wht_kobo),
     );
-    if (!voidOf.has(it.wht_credit_note_id)) coverOf.set(it.allocation_id, it.wht_credit_note_id);
+    recordedKobo.set(
+      it.wht_credit_note_id,
+      (recordedKobo.get(it.wht_credit_note_id) ?? 0n) +
+        (whtOfAllocation.get(it.allocation_id) ?? 0n),
+    );
+    if (!voidOf.has(it.wht_credit_note_id)) {
+      coverOf.set(it.allocation_id, it.wht_credit_note_id);
+      shareOf.set(it.allocation_id, (shareOf.get(it.allocation_id) ?? 0n) + toKobo(it.wht_kobo));
+    }
   }
+  // Money review M1: an invoice whose standing whole-invoice note still has a share to spread.
+  const waitingNoteOf = new Map<string, string>();
+  for (const n of noteRows) {
+    if (n.invoice_id && !voidOf.has(n.id) && n.amount_kobo > (coveredKobo.get(n.id) ?? 0n)) {
+      waitingNoteOf.set(n.invoice_id, n.id);
+    }
+  }
+  const numberOfInvoice = new Map(balances.map((b) => [b.invoiceId, b.number]));
   const valueDateOf = new Map(payments.data.map((p) => [p.id, p.value_date]));
   const balanceOf = new Map(balances.map((b) => [b.invoiceId, b]));
 
-  const rows: WhtTrackerRow[] = standing.map((a) => {
+  // Payments with WHT recorded, and any other a standing note gave a share (a whole-invoice
+  // note shares over every payment of its invoice).
+  const tracked = standing.filter((a) => a.wht_kobo !== 0n || (shareOf.get(a.id) ?? 0n) > 0n);
+  const rows: WhtTrackerRow[] = tracked.map((a) => {
     const b = balanceOf.get(a.invoice_id);
     const covering = coverOf.get(a.id) ?? null;
+    const waitingNoteId = covering ? null : (waitingNoteOf.get(a.invoice_id) ?? null);
+    const figures = evidenceFigures({
+      recordedKobo: a.wht_kobo,
+      shareKobo: covering ? (shareOf.get(a.id) ?? 0n) : null,
+      waitingOnNote: waitingNoteId !== null,
+    });
     return {
       allocationId: a.id,
       clientId: a.client_id,
@@ -615,6 +664,9 @@ export async function loadWhtTracker(
       invoiceNumber: b?.number ?? "",
       date: (a.payment_id ? valueDateOf.get(a.payment_id) : null) ?? a.created_at.slice(0, 10),
       whtKobo: a.wht_kobo,
+      receivedKobo: figures.receivedKobo,
+      awaitedKobo: figures.awaitedKobo,
+      waitingNoteId,
       expectedWhtKobo: b
         ? allocationExpectedWht({
             settledKobo: a.amount_kobo + a.wht_kobo + a.vat_withheld_kobo,
@@ -622,7 +674,7 @@ export async function loadWhtTracker(
             expectedWhtKobo: b.expectedWhtKobo,
           })
         : null,
-      state: covering ? "received" : "awaited",
+      state: figures.state,
       whtCreditNoteId: covering,
       whtCreditNoteReference: covering ? (noteById.get(covering)?.reference ?? null) : null,
     };
@@ -635,11 +687,9 @@ export async function loadWhtTracker(
   const months = new Map<string, WhtTracker["byMonth"][number]>();
   for (const r of rows) {
     totals.deductedKobo += r.whtKobo;
-    if (r.state === "received") totals.receivedKobo += r.whtKobo;
-    else {
-      totals.awaitedKobo += r.whtKobo;
-      totals.awaitedCount += 1;
-    }
+    totals.receivedKobo += r.receivedKobo;
+    totals.awaitedKobo += r.awaitedKobo;
+    if (r.state !== "received") totals.awaitedCount += 1;
     const key = `${r.date.slice(0, 7)}|${r.clientId}`;
     const m = months.get(key) ?? {
       month: r.date.slice(0, 7),
@@ -650,8 +700,8 @@ export async function loadWhtTracker(
       awaitedKobo: 0n,
     };
     m.deductedKobo += r.whtKobo;
-    if (r.state === "received") m.receivedKobo += r.whtKobo;
-    else m.awaitedKobo += r.whtKobo;
+    m.receivedKobo += r.receivedKobo;
+    m.awaitedKobo += r.awaitedKobo;
     months.set(key, m);
   }
 
@@ -669,12 +719,142 @@ export async function loadWhtTracker(
       issuedOn: n.issued_on,
       amountKobo: n.amount_kobo,
       coveredKobo: coveredKobo.get(n.id) ?? 0n,
+      recordedKobo: recordedKobo.get(n.id) ?? 0n,
+      invoiceId: n.invoice_id,
+      invoiceNumber: n.invoice_id ? (numberOfInvoice.get(n.invoice_id) ?? null) : null,
+      awaitingPaymentKobo: n.invoice_id ? n.amount_kobo - (coveredKobo.get(n.id) ?? 0n) : 0n,
       allocations: countOf.get(n.id) ?? 0,
       hasScan: n.scan_path !== null,
       voided: voidOf.has(n.id),
       voidReason: voidOf.get(n.id) ?? null,
       createdAt: n.created_at,
     })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// One invoice, for an invoice-wide WHT credit note (AC.1)
+// ---------------------------------------------------------------------------
+
+export interface InvoiceWhtBasis {
+  invoiceId: string;
+  invoiceNumber: string;
+  clientId: string;
+  /** What the invoice stands for: its total less credit notes, plus what they released. */
+  basisKobo: Kobo;
+  /** Expected WHT net of credit notes, and WHT recorded on its standing payments. */
+  expectedWhtKobo: Kobo;
+  recordedWhtKobo: Kobo;
+  /** What every standing payment settled (cash + WHT + VAT withheld). */
+  settledAllKobo: Kobo;
+  /** Standing payments the note (or, with no note, any standing note) doesn't cover yet. */
+  newPayments: { allocationId: string; settledKobo: Kobo; whtKobo: Kobo; date: string }[];
+  /** Another standing WHT credit note covers one of its standing payments. */
+  coveredByAnother: boolean;
+  /** The shares the note has given already (0 with no note). */
+  givenKobo: Kobo;
+}
+
+/**
+ * A posted invoice's figures for spreading one WHT credit note over its part payments, as
+ * `private.wht_note_spread` reads them. Null when the invoice isn't a posted one of this company.
+ */
+export async function loadInvoiceWhtBasis(
+  supabase: Client,
+  organisationId: string,
+  invoiceId: string,
+  today: string,
+  noteId: string | null = null,
+): Promise<InvoiceWhtBasis | null> {
+  const [balances, allocs] = await Promise.all([
+    loadInvoiceBalances(supabase, organisationId, { today, invoiceIds: [invoiceId] }),
+    readAllPages(
+      (after, limit) => {
+        let query = supabase
+          .from("payment_allocations")
+          .select(
+            "id, client_id, invoice_id, payment_id, entry, reverses_id, amount_kobo::text, wht_kobo::text, vat_withheld_kobo::text, created_at",
+          )
+          .eq("organisation_id", organisationId)
+          .eq("invoice_id", invoiceId);
+        if (after) query = query.gt("id", after);
+        return query.order("id").limit(limit);
+      },
+      (r) => r.id,
+    ),
+  ]);
+  const b = balances[0];
+  if (!b) return null;
+  if (allocs.error) throw new CreditReadError("allocations", allocs.error.code);
+  const parsed = allocs.data.map((raw) => trackerAllocationRow.parse(raw));
+  const reversed = new Set(parsed.flatMap((r) => (r.reverses_id ? [r.reverses_id] : [])));
+  const standing = parsed.filter((a) => a.entry === "allocation" && !reversed.has(a.id));
+  const ids = standing.map((a) => a.id);
+  const [items, payments] = await Promise.all([
+    ids.length
+      ? supabase
+          .from("wht_credit_note_items")
+          .select("wht_credit_note_id, allocation_id, wht_kobo::text")
+          .eq("organisation_id", organisationId)
+          .in("allocation_id", ids)
+      : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("payments")
+      .select("id, value_date")
+      .eq("organisation_id", organisationId)
+      .in(
+        "id",
+        standing.flatMap((a) => (a.payment_id ? [a.payment_id] : [])),
+      ),
+  ]);
+  if (items.error) throw new CreditReadError("WHT credit note items", items.error.code);
+  if (payments.error) throw new CreditReadError("payments", payments.error.code);
+  const noteIds = [...new Set((items.data ?? []).map((i) => i.wht_credit_note_id))];
+  const voids = noteIds.length
+    ? await supabase
+        .from("wht_credit_note_voids")
+        .select("wht_credit_note_id")
+        .eq("organisation_id", organisationId)
+        .in("wht_credit_note_id", noteIds)
+    : { data: [], error: null };
+  if (voids.error) throw new CreditReadError("WHT credit note voids", voids.error.code);
+  const voided = new Set((voids.data ?? []).map((v) => v.wht_credit_note_id));
+  const live = (items.data ?? []).filter((i) => !voided.has(i.wht_credit_note_id));
+  const mine = new Set(
+    live.filter((i) => i.wht_credit_note_id === noteId).map((i) => i.allocation_id),
+  );
+  let given = 0n;
+  if (noteId) {
+    const all = await supabase
+      .from("wht_credit_note_items")
+      .select("wht_kobo::text")
+      .eq("organisation_id", organisationId)
+      .eq("wht_credit_note_id", noteId);
+    if (all.error) throw new CreditReadError("WHT credit note items", all.error.code);
+    given = (all.data ?? []).reduce((s, i) => s + toKobo(i.wht_kobo), 0n);
+  }
+  const valueDateOf = new Map((payments.data ?? []).map((p) => [p.id, p.value_date]));
+  return {
+    invoiceId,
+    invoiceNumber: b.number,
+    clientId: b.clientId,
+    basisKobo: b.totalKobo - b.creditedKobo + b.releasedKobo,
+    expectedWhtKobo: b.expectedWhtKobo,
+    recordedWhtKobo: standing.reduce((s, a) => s + a.wht_kobo, 0n),
+    settledAllKobo: standing.reduce(
+      (s, a) => s + a.amount_kobo + a.wht_kobo + a.vat_withheld_kobo,
+      0n,
+    ),
+    newPayments: standing
+      .filter((a) => !mine.has(a.id))
+      .map((a) => ({
+        allocationId: a.id,
+        settledKobo: a.amount_kobo + a.wht_kobo + a.vat_withheld_kobo,
+        whtKobo: a.wht_kobo,
+        date: (a.payment_id ? valueDateOf.get(a.payment_id) : null) ?? a.created_at.slice(0, 10),
+      })),
+    coveredByAnother: live.some((i) => i.wht_credit_note_id !== noteId),
+    givenKobo: given,
   };
 }
 

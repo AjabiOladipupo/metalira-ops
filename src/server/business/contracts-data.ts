@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { ContractVatTreatment } from "@/lib/billing/vat";
+import type { ContractVatTreatment, VatOffBasis } from "@/lib/billing/vat";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import type { Currency } from "@/lib/money";
 import {
@@ -214,6 +214,9 @@ export interface ContractDetail {
   /** Slice 6.0: standard, exempt or zero_rated, with its reference. */
   vatTreatment: ContractVatTreatment;
   vatReference: string | null;
+  /** AC.1: why a standard contract with VAT off charges none, printed on its invoices. */
+  vatOffBasis: VatOffBasis | null;
+  vatOffNote: string | null;
   sla: Sla;
   createdAt: string;
   sites: ContractSite[];
@@ -232,7 +235,7 @@ export async function loadContract(
   const { data: row, error } = await supabase
     .from("contracts")
     .select(
-      `id, client_id, reference, name, type, status, start_date, end_date, go_live_date, end_reason, billing_frequency, billing_terms_days, vat_applies, vat_treatment, vat_reference, sla, created_at, clients(name), contract_sites(site_id, sites(id, name)), rate_cards(${VERSION_SELECT})`,
+      `id, client_id, reference, name, type, status, start_date, end_date, go_live_date, end_reason, billing_frequency, billing_terms_days, vat_applies, vat_treatment, vat_reference, vat_off_basis, vat_off_note, sla, created_at, clients(name), contract_sites(site_id, sites(id, name)), rate_cards(${VERSION_SELECT})`,
     )
     .eq("organisation_id", organisationId)
     .eq("client_id", clientId)
@@ -261,6 +264,8 @@ export async function loadContract(
     vatApplies: row.vat_applies,
     vatTreatment: row.vat_treatment as ContractVatTreatment,
     vatReference: row.vat_reference,
+    vatOffBasis: (row.vat_off_basis as VatOffBasis | null) ?? null,
+    vatOffNote: row.vat_off_note ?? null,
     sla: (row.sla ?? {}) as Sla,
     createdAt: row.created_at,
     sites,

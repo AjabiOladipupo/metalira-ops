@@ -12,6 +12,7 @@ import {
 } from "@/lib/contracts-ending";
 import type { ReadContext } from "@/server/capabilities/types";
 import { loadWhtTracker } from "@/server/business/collections/credit-notes-data";
+import { loadVatProofTracker } from "@/server/business/collections/vat-proofs-data";
 import {
   loadClientNames,
   loadInvoiceBalances,
@@ -81,21 +82,35 @@ export interface WhtSummary extends WhtAwaited {
   /** The tracker's own totals, every standing allocation with WHT. */
   deductedKobo: string;
   receivedKobo: string;
+  /** Proof of VAT withheld (AC.1): payments with VAT withheld still awaiting proof, and theirs. */
+  vatProof: { awaitedPayments: number; awaitedKobo: string; withheldKobo: string };
   note: string;
 }
 
 export async function whtSummaryRead(
   ctx: ReadContext,
-  deps: { today?: typeof organisationToday; tracker?: typeof loadWhtTracker } = {},
+  deps: {
+    today?: typeof organisationToday;
+    tracker?: typeof loadWhtTracker;
+    vatProofs?: typeof loadVatProofTracker;
+  } = {},
 ): Promise<WhtSummary> {
   const today = await (deps.today ?? organisationToday)(ctx.supabase, ctx.organisationId);
-  const tracker = await (deps.tracker ?? loadWhtTracker)(ctx.supabase, ctx.organisationId, today);
+  const [tracker, vat] = await Promise.all([
+    (deps.tracker ?? loadWhtTracker)(ctx.supabase, ctx.organisationId, today),
+    (deps.vatProofs ?? loadVatProofTracker)(ctx.supabase, ctx.organisationId, today),
+  ]);
   const awaited = whtAwaitedByClient(tracker.rows, today);
   return {
     ...awaited,
     deductedKobo: tracker.totals.deductedKobo.toString(),
     receivedKobo: tracker.totals.receivedKobo.toString(),
-    note: "WHT a client deducted when paying, awaited until the client's WHT credit note is recorded on Collections > WHT credit notes. Figures are as recorded at matching; Lira works out no tax.",
+    vatProof: {
+      awaitedPayments: vat.totals.awaitedCount,
+      awaitedKobo: vat.totals.awaitedKobo.toString(),
+      withheldKobo: vat.totals.withheldKobo.toString(),
+    },
+    note: "WHT a client deducted when paying, awaited until the client's WHT credit note is recorded on Collections > WHT credit notes; one note may cover an invoice paid in parts, shared in proportion. vatProof counts payments where a client withheld VAT at source and its proof (a VAT withholding schedule, remittance receipt or TaxPro-Max VAT credit note) isn't recorded yet. Figures are as recorded at matching; Lira works out no tax.",
   };
 }
 

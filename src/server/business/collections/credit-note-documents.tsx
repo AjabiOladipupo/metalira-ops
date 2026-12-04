@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { creditNoteFileName } from "@/lib/billing/credit-notes";
 import { formatVatRate } from "@/lib/billing/vat";
+import { vatWithheldCreditLine } from "@/lib/billing/withholding-evidence";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira, toKobo, type Kobo } from "@/lib/money";
 import { emailAppUrl } from "@/server/email/config";
@@ -80,6 +81,8 @@ export interface CreditNoteDocument {
   billTo: { legalName: string; address: string | null; tin: string | null };
   vatTreatment: string;
   vatRateBps: number;
+  /** The client withheld VAT at source on the invoice (AC.1, the accountant's answer 1). */
+  clientWithholdsVat: boolean;
   lines: { description: string; amountKobo: Kobo; billAgain: boolean }[];
   subtotalKobo: Kobo;
   vatKobo: Kobo;
@@ -109,6 +112,7 @@ const headRow = z.object({
   invoices: z.object({
     number: z.string().nullable(),
     vat_treatment: z.string(),
+    client_withholds_vat: z.boolean(),
     supplier_legal_name: z.string().nullable(),
     supplier_trading_name: z.string().nullable(),
     supplier_rc_number: z.string().nullable(),
@@ -130,7 +134,7 @@ export async function loadCreditNoteDocument(
     client
       .from("credit_notes")
       .select(
-        "id, number, issue_date, reason, invoice_id, client_id, vat_rate_bps, subtotal_kobo::text, vat_kobo::text, total_kobo::text, wht_kept_kobo::text, to_credit_kobo::text, invoices(number, vat_treatment, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin)",
+        "id, number, issue_date, reason, invoice_id, client_id, vat_rate_bps, subtotal_kobo::text, vat_kobo::text, total_kobo::text, wht_kept_kobo::text, to_credit_kobo::text, invoices(number, vat_treatment, client_withholds_vat, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin)",
       )
       .eq("organisation_id", organisationId)
       .eq("id", creditNoteId)
@@ -169,6 +173,7 @@ export async function loadCreditNoteDocument(
     },
     vatTreatment: inv.vat_treatment,
     vatRateBps: h.vat_rate_bps,
+    clientWithholdsVat: inv.client_withholds_vat,
     lines: (lines.data ?? []).map((l) => ({
       description:
         (l.invoice_lines as { description?: string } | null)?.description ?? "Invoice line",
@@ -290,6 +295,7 @@ function CreditNotePdf({
   }
   totals.push({ label: "Total credited", value: formatNaira(doc.totalKobo), strong: true });
   const held = creditHeldLine(doc);
+  const vatWithheldLine = vatWithheldCreditLine(doc);
   return (
     <Document title={`Credit note ${doc.number}`} author={name}>
       <Page size="A4" style={s.page}>
@@ -360,6 +366,7 @@ function CreditNotePdf({
         </View>
 
         {held ? <Text style={s.note}>{held}</Text> : null}
+        {vatWithheldLine ? <Text style={s.note}>{vatWithheldLine}</Text> : null}
 
         <View style={s.footer} fixed>
           <Text>

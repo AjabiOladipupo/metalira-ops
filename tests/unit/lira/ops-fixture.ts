@@ -194,6 +194,8 @@ export function opsContract(contractId: string): ContractDetail | null {
     vatApplies: true,
     vatTreatment: "standard",
     vatReference: null,
+    vatOffBasis: null,
+    vatOffNote: null,
     sla: { coverage_target_bps: 9800 },
     createdAt: "2026-11-01T09:00:00Z",
     sites: draft

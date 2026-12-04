@@ -258,11 +258,18 @@ export function creditNoteFileName(number: string): string {
   return `${number.replace(/[^A-Z0-9-]/gi, "")}.pdf`;
 }
 
-/** The WHT credit-note tracker's state for one allocation with WHT (the accountant's words). */
-export type WhtNoteState = "awaited" | "received";
+/**
+ * The WHT credit-note tracker's state for one allocation with WHT (the accountant's words; AC.1
+ * money review M1 and M2: "short" while the note's share is below the WHT recorded, and
+ * "waiting_on_note" while the invoice's whole-invoice note still has a share to spread).
+ */
+export type WhtNoteState = "awaited" | "short" | "received" | "waiting_on_note";
 
 export function whtNoteLabel(state: WhtNoteState): string {
-  return state === "received" ? "WHT credit note received" : "Awaiting WHT credit note";
+  if (state === "received") return "WHT credit note received";
+  if (state === "short") return "WHT credit note short";
+  if (state === "waiting_on_note") return "Waiting on the invoice's credit note";
+  return "Awaiting WHT credit note";
 }
 
 /**

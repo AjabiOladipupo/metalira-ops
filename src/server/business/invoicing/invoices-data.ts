@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import type { ComputedDraft } from "@/lib/billing/drafts";
+import type { VatOffBasis } from "@/lib/billing/vat";
 import { settlementLabel, type Settlement } from "@/lib/billing/settlement";
 import { toKobo, type Kobo } from "@/lib/money";
 import {
@@ -174,6 +175,8 @@ const detailRow = z.object({
   vat_treatment: z.enum(["standard", "exempt", "zero_rated", "not_registered", "not_charged"]),
   vat_rate_bps: z.number().int(),
   vat_reference: z.string().nullable(),
+  vat_off_basis: z.enum(["exempt_supply", "other"]).nullable(),
+  vat_off_note: z.string().nullable(),
   client_deducts_wht: z.enum(["expected", "not_deducted"]),
   client_withholds_vat: z.boolean(),
   subtotal_kobo: kobo,
@@ -238,6 +241,8 @@ export interface InvoiceDetail {
   vatTreatment: ComputedDraft["vatTreatment"];
   vatRateBps: number;
   vatReference: string | null;
+  vatOffBasis: VatOffBasis | null;
+  vatOffNote: string | null;
   clientDeductsWht: "expected" | "not_deducted";
   clientWithholdsVat: boolean;
   subtotalKobo: Kobo;
@@ -274,7 +279,7 @@ export async function loadInvoice(
     supabase
       .from("invoices")
       .select(
-        "id, lifecycle, number, client_id, contract_id, period_from, period_to, billed_early_reason, priced_on, issue_date, due_date, terms_days, vat_treatment, vat_rate_bps, vat_reference, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vatable_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, inputs_sha256, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, created_at, posted_at, discarded_at, discard_reason, clients(name), contracts(reference, name)",
+        "id, lifecycle, number, client_id, contract_id, period_from, period_to, billed_early_reason, priced_on, issue_date, due_date, terms_days, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vatable_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, inputs_sha256, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, created_at, posted_at, discarded_at, discard_reason, clients(name), contracts(reference, name)",
       )
       .eq("organisation_id", organisationId)
       .eq("id", invoiceId)
@@ -315,6 +320,8 @@ export async function loadInvoice(
     vatTreatment: r.vat_treatment,
     vatRateBps: r.vat_rate_bps,
     vatReference: r.vat_reference,
+    vatOffBasis: r.vat_off_basis,
+    vatOffNote: r.vat_off_note,
     clientDeductsWht: r.client_deducts_wht,
     clientWithholdsVat: r.client_withholds_vat,
     subtotalKobo: r.subtotal_kobo,
