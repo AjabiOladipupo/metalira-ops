@@ -119,7 +119,10 @@ export function describeAnomaly(
       const dates = Array.isArray(detail.dates)
         ? (detail.dates as unknown[]).filter((d): d is string => typeof d === "string")
         : [];
-      const shown = dates.slice(0, 6).map((d) => formatDate(d)).join(", ");
+      const shown = dates
+        .slice(0, 6)
+        .map((d) => formatDate(d))
+        .join(", ");
       const more = dates.length > 6 ? ` and ${dates.length - 6} more` : "";
       const open = num(detail, "open_days");
       return {

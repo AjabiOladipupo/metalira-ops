@@ -286,18 +286,30 @@ async function certificateWarnings(
       date: s.date,
     })),
   );
-  const notes = await loadRosterCertificateNotes(ctx.supabase, ctx.organisationId, today, assignments);
+  const notes = await loadRosterCertificateNotes(
+    ctx.supabase,
+    ctx.organisationId,
+    today,
+    assignments,
+  );
   const out = new Map<string, string>();
   for (const plan of plans) {
     const mine = Object.entries(notes).filter(([id]) => id.startsWith(`${plan.key}|`));
     if (mine.length === 0) continue;
-    out.set(plan.key, `Certificate: ${mine[0]![1]}${mine.length > 1 ? ` (${shifts(mine.length)})` : ""}`);
+    out.set(
+      plan.key,
+      `Certificate: ${mine[0]![1]}${mine.length > 1 ? ` (${shifts(mine.length)})` : ""}`,
+    );
   }
   return out;
 }
 
 /** The pick row for one worker. */
-function pickRow(plan: WorkerPlan, posts: ReadonlyMap<string, string>, warning?: string): LiraPickRow {
+function pickRow(
+  plan: WorkerPlan,
+  posts: ReadonlyMap<string, string>,
+  warning?: string,
+): LiraPickRow {
   const first = plan.shifts[0]?.date;
   const last = plan.shifts[plan.shifts.length - 1]?.date;
   const after =
@@ -341,7 +353,9 @@ export async function applyRotationsPreviewOf(
   return {
     summary: [
       `Assigns ${shifts(total)} for ${people(listed.length)} on their rotations from ${formatShortDay(data.from)} to ${formatShortDay(to)}; untick anyone you don't want.`,
-      skipped > 0 ? `${skipped} rotation ${skipped === 1 ? "day is" : "days are"} skipped, with the reason on each row.` : "",
+      skipped > 0
+        ? `${skipped} rotation ${skipped === 1 ? "day is" : "days are"} skipped, with the reason on each row.`
+        : "",
       "Nothing is published.",
     ]
       .filter(Boolean)
@@ -469,7 +483,8 @@ export async function runApplyRotations(
     };
     if (!plan || plan.workerId !== stored.workerId || rotationPin(plan) !== stored.pin) {
       row.outcome = "changed";
-      row.reason = "Their rotation or the roster changed since the list was made. Nothing assigned.";
+      row.reason =
+        "Their rotation or the roster changed since the list was made. Nothing assigned.";
     } else {
       todo.push({ row, plan });
     }

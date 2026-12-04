@@ -104,7 +104,10 @@ export function cycleSummary(cycle: string): string {
   if (nights === 0) parts.push(`${days} on`);
   else if (days === 0) parts.push(`${nights} ${nights === 1 ? "night" : "nights"} on`);
   else {
-    parts.push(`${days} ${days === 1 ? "day" : "days"}`, `${nights} ${nights === 1 ? "night" : "nights"}`);
+    parts.push(
+      `${days} ${days === 1 ? "day" : "days"}`,
+      `${nights} ${nights === 1 ? "night" : "nights"}`,
+    );
   }
   if (off > 0) parts.push(`${off} off`);
   return `${parts.join(", ")} · ${cycle.length}-day cycle`;
@@ -138,7 +141,10 @@ export interface RotationVersion {
 }
 
 /** The post a code's day is rostered on, or null for an off day. */
-export function postFor(version: Pick<RotationVersion, "postId" | "nightPostId">, code: RotationCode): string | null {
+export function postFor(
+  version: Pick<RotationVersion, "postId" | "nightPostId">,
+  code: RotationCode,
+): string | null {
   if (code === "O") return null;
   if (code === "N") return version.nightPostId ?? version.postId;
   return version.postId;
@@ -176,6 +182,32 @@ export function versionOn<T extends Pick<RotationVersion, "effectiveFrom" | "eff
       (v) => v.effectiveFrom <= date && (v.effectiveTo === null || v.effectiveTo >= date),
     ) ?? null
   );
+}
+
+/**
+ * The roster grid's badges (slice L2.19): for each assigned shift whose worker has a rotation in
+ * force that day, the pattern's name, with "off day" when the rotation has them off that day.
+ */
+export function rotationBadgesFor(
+  assignments: readonly { id: string; workerId: string; date: string }[],
+  byWorker: ReadonlyMap<
+    string,
+    readonly Pick<
+      RotationVersion,
+      "patternName" | "cycle" | "anchorDate" | "effectiveFrom" | "effectiveTo"
+    >[]
+  >,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const a of assignments) {
+    const versions = byWorker.get(a.workerId);
+    if (!versions) continue;
+    const v = versionOn(versions, a.date);
+    if (!v) continue;
+    out[a.id] =
+      codeOn(v.cycle, v.anchorDate, a.date) === "O" ? `${v.patternName} · off day` : v.patternName;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -265,8 +297,13 @@ export interface WorkerPlan {
   already: number;
 }
 
-function overlaps(a: { startsAt: string; endsAt: string }, b: { startsAt: string; endsAt: string }) {
-  return Date.parse(a.startsAt) < Date.parse(b.endsAt) && Date.parse(b.startsAt) < Date.parse(a.endsAt);
+function overlaps(
+  a: { startsAt: string; endsAt: string },
+  b: { startsAt: string; endsAt: string },
+) {
+  return (
+    Date.parse(a.startsAt) < Date.parse(b.endsAt) && Date.parse(b.startsAt) < Date.parse(a.endsAt)
+  );
 }
 
 /**
@@ -280,7 +317,10 @@ export function planRotations(state: PlanState): WorkerPlan[] {
   for (const pd of state.postDays) postDays.set(`${pd.postId}|${pd.date}`, pd);
   const taken = new Map<string, number>();
   for (const pd of state.postDays) taken.set(`${pd.postId}|${pd.date}`, pd.assigned.length);
-  const booked = new Map<string, { startsAt: string; endsAt: string; postId: string; date: string }[]>();
+  const booked = new Map<
+    string,
+    { startsAt: string; endsAt: string; postId: string; date: string }[]
+  >();
   for (const b of state.booked) {
     const list = booked.get(b.workerId) ?? [];
     list.push(b);

@@ -52,7 +52,12 @@ export async function loadRotationsRead(
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
-  const byWorker = await loadRotationsBetween(supabase, organisationId, today, addDays(today, 3650));
+  const byWorker = await loadRotationsBetween(
+    supabase,
+    organisationId,
+    today,
+    addDays(today, 3650),
+  );
   const ids = [...byWorker.keys()];
   const names = new Map<string, string>();
   for (let i = 0; i < ids.length; i += 200) {

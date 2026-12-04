@@ -44,10 +44,7 @@ export const APPLY_ROTATIONS_INPUT = z.object({
     .string()
     .optional()
     .describe("One site by name, only when the person named one. Leave it out for every site."),
-  client: z
-    .string()
-    .optional()
-    .describe("The site's client, when two sites share a name."),
+  client: z.string().optional().describe("The site's client, when two sites share a name."),
 });
 
 /** The window and the site, found on the server as the person, then the rows. */
@@ -83,8 +80,10 @@ export function applyRotationsDone(result: unknown) {
   const unticked = typeof r.unticked === "number" ? r.unticked : 0;
   const parts = [`${plural(assigned, "shift", "shifts")} assigned.`];
   const missed = rows.filter((row) => row.outcome !== "assigned").length;
-  if (missed > 0) parts.push(`${plural(missed, "person", "people")} not fully assigned: see why below.`);
-  if (unticked > 0) parts.push(`${plural(unticked, "unticked person", "unticked people")} left as they were.`);
+  if (missed > 0)
+    parts.push(`${plural(missed, "person", "people")} not fully assigned: see why below.`);
+  if (unticked > 0)
+    parts.push(`${plural(unticked, "unticked person", "unticked people")} left as they were.`);
   parts.push("Nothing is published yet.");
   return {
     message: parts.join(" "),

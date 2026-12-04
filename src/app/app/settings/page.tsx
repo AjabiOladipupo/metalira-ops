@@ -44,6 +44,11 @@ const SECTIONS = [
     body: "Licence and training types, how early to warn, and which post roles need each.",
   },
   {
+    href: "/app/settings/rotations",
+    title: "Rotation patterns",
+    body: "Working and off days in a repeating cycle, such as 5 on, 2 off.",
+  },
+  {
     href: "/app/settings/leave",
     title: "Leave",
     body: "Leave types, days a year and pay, from a preset or your own.",

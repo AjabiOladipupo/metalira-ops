@@ -91,7 +91,11 @@ export async function setWorkerRotationAction(
     return refusal(error, fields);
   }
   refresh();
-  return { ok: true, status: 200, message: "Rotation saved. Apply it on the roster to add shifts." };
+  return {
+    ok: true,
+    status: 200,
+    message: "Rotation saved. Apply it on the roster to add shifts.",
+  };
 }
 
 export async function stopWorkerRotationAction(
@@ -143,7 +147,9 @@ export async function applyRotationsAction(
       status: 200,
       message: [
         `${result.assigned} ${result.assigned === 1 ? "shift" : "shifts"} assigned.`,
-        ...missed.map((r) => `${r.person}: ${r.assigned} of ${r.planned}. ${r.reason ?? ""}`.trim()),
+        ...missed.map((r) =>
+          `${r.person}: ${r.assigned} of ${r.planned}. ${r.reason ?? ""}`.trim(),
+        ),
         "Nothing is published yet.",
       ].join(" "),
     };

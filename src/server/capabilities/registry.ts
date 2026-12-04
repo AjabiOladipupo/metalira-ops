@@ -473,7 +473,11 @@ import {
   setWorkerRotationSpec,
   stopWorkerRotationSpec,
 } from "@/server/workforce/rotations";
-import { loadRotationsRead, rotationsReadInput, ROTATION_READERS } from "@/server/workforce/rotations-read";
+import {
+  loadRotationsRead,
+  rotationsReadInput,
+  ROTATION_READERS,
+} from "@/server/workforce/rotations-read";
 import {
   loadMyPublishedShifts,
   loadPublicationStatus,
@@ -3194,7 +3198,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "me.incident_photo",
-    description: "Adds one photo to an incident report the worker just sent, from the phone's queue.",
+    description:
+      "Adds one photo to an incident report the worker just sent, from the phone's queue.",
     kind: "write",
     audience: "worker",
     roles: [],
