@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accessFromRole, hasOnlyPacks, isConfirmedBankApprover } from "@/lib/access";
 import { canEditPay, canReadPay } from "@/lib/pay-access";
-import { isReservedRoleName, RESERVED_ROLE_NAMES } from "@/lib/team";
+import { isReservedRoleName, normaliseRoleName, RESERVED_ROLE_NAMES } from "@/lib/team";
 import { canSeePii, PII_FIELDS } from "@/server/people/pii-access";
 
 /**
@@ -113,6 +113,21 @@ describe("reserved role names (review L2)", () => {
     for (const name of ["Shift lead", "Pay team", "Night lead", "HR lead"]) {
       expect(isReservedRoleName(name)).toBe(false);
     }
+  });
+
+  it("compare after NFKC and every whitespace run (re-review L4)", () => {
+    // Full-width letters, a no-break space, an em space and an ideographic space.
+    for (const name of [
+      "\uFF26\uFF49\uFF4E\uFF41\uFF4E\uFF43\uFF45",
+      "Super\u00A0admin",
+      "Line\u2003manager",
+      "Ops\u3000manager",
+    ]) {
+      expect(isReservedRoleName(name)).toBe(true);
+    }
+    expect(normaliseRoleName("  Night\u00A0\u2003 lead ")).toBe("Night lead");
+    // A cross-script look-alike (Cyrillic o) is accepted, as decided.
+    expect(isReservedRoleName("\u041Ewner")).toBe(false);
   });
 });
 

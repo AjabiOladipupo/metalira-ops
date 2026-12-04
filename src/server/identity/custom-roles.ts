@@ -9,6 +9,7 @@ import {
   customRolePacksRefusal,
   type CustomRolePack,
   isReservedRoleName,
+  normaliseRoleName,
 } from "@/lib/team";
 import type { Database } from "@/types/db";
 
@@ -133,7 +134,7 @@ function customRoleDbError(error: PostgrestError, what: string): MutationError {
 
 const nameSchema = z
   .string("Give the role a name.")
-  .transform((v) => v.replace(/\s+/g, " ").trim())
+  .transform(normaliseRoleName)
   .pipe(
     z
       .string()

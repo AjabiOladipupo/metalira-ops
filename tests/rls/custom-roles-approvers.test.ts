@@ -213,6 +213,90 @@ describe("a change that leaves a run in review with nobody to approve it (MLCU5)
   });
 });
 
+async function ownerChange(
+  by: TestUser,
+  orgId: string,
+  kind: "add" | "remove" | "demote",
+  userId: string,
+) {
+  const { data, error } = await by.client.rpc("request_owner_change", {
+    p_organisation_id: orgId,
+    p_kind: kind,
+    p_membership_id: await membershipId(orgId, userId),
+    ...(kind === "demote" ? { p_new_role: "hr" as const } : {}),
+  });
+  return { row: data?.[0], error };
+}
+
+async function decideOwnerChange(by: TestUser, orgId: string, changeId: string) {
+  return by.client.rpc("decide_owner_change", {
+    p_organisation_id: orgId,
+    p_change_id: changeId,
+    p_decision: "approve",
+  });
+}
+
+describe("an owner change that leaves a run with nobody to approve it (re-review M1)", () => {
+  for (const kind of ["remove", "demote"] as const) {
+    it(`is refused when it would ${kind} the run's only remaining approver`, async () => {
+      const o = await createTenantUser(`cr3a-own-${kind}`, `Owner ${kind} Ltd`);
+      const second = await createTestUser(`cr3a-own-${kind}-b`);
+      await joinAs(o, second, o.orgId, "hr");
+      // With one owner, adding an owner happens at once.
+      const added = await ownerChange(o, o.orgId, "add", second.id);
+      expect(added.error).toBeNull();
+      expect(added.row?.change_status).toBe("approved");
+
+      // The founder prepared and submitted it: the second owner is its only approver.
+      const run = await seedSubmittedRun(admin, o);
+      const asked = await ownerChange(o, o.orgId, kind, second.id);
+      expect(asked.error).toBeNull();
+      expect(asked.row?.change_status).toBe("pending");
+      const refused = await decideOwnerChange(second, o.orgId, asked.row!.change_id);
+      expect(refused.error?.code).toBe("MLCU5");
+      const { rows } = await db.query(
+        `select role::text from public.memberships where organisation_id = $1 and user_id = $2`,
+        [o.orgId, second.id],
+      );
+      expect(rows).toEqual([{ role: "owner" }]);
+
+      // With another approver it goes through, and the run still has someone to approve it.
+      const fin = await createTestUser(`cr3a-own-${kind}-fin`);
+      await joinAs(o, fin, o.orgId, "finance");
+      expect((await decideOwnerChange(second, o.orgId, asked.row!.change_id)).error).toBeNull();
+      await approveRun(admin, o.orgId, run.runId, fin);
+    });
+  }
+});
+
+describe("role names after NFKC and whitespace (re-review L4)", () => {
+  it("are kept plain and refuse built-in names written in other forms", async () => {
+    const clean = async (name: string) => {
+      try {
+        const { rows } = await db.query<{ n: string }>(
+          "select private.custom_role_clean_name($1) as n",
+          [name],
+        );
+        return { name: rows[0]!.n, code: null };
+      } catch (error) {
+        return { name: null, code: (error as { code?: string }).code ?? null };
+      }
+    };
+    expect(await clean("  Night\u00A0\u2003 lead\u3000")).toEqual({
+      name: "Night lead",
+      code: null,
+    });
+    expect(await clean("\uFF26\uFF49\uFF4E\uFF41\uFF4E\uFF43\uFF45")).toEqual({
+      name: null,
+      code: "MLCU7",
+    });
+    expect((await clean("Line\u2003manager")).code).toBe("MLCU7");
+    expect((await clean("Super\u00A0admin")).code).toBe("MLCU7");
+    // A cross-script look-alike (Cyrillic O) is accepted, as decided.
+    expect((await clean("\u041Ewner")).code).toBeNull();
+  });
+});
+
 describe("an approved run with nobody left to release it (MLCU5)", () => {
   it("refuses a custom role edit, a role change and a removal that take its last releaser", async () => {
     const o = await createTenantUser("cr3a-rel", "Approver Release Ltd");

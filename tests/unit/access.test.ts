@@ -71,14 +71,14 @@ describe("access (CR.1)", () => {
   });
 
   it("narrows only a member who holds nothing but the narrowed packs", () => {
-    expect(hasOnlyPacks("line_manager", ["line_manager"])).toBe(true);
-    expect(hasOnlyPacks("super_admin", ["line_manager"])).toBe(false);
-    expect(hasOnlyPacks("owner", ["line_manager"])).toBe(false);
-    expect(hasOnlyPacks("custom", ["line_manager"])).toBe(false);
+    expect(hasOnlyPacks(accessFromRole("line_manager"), ["line_manager"])).toBe(true);
+    expect(hasOnlyPacks(accessFromRole("super_admin"), ["line_manager"])).toBe(false);
+    expect(hasOnlyPacks(accessFromRole("owner"), ["line_manager"])).toBe(false);
+    expect(hasOnlyPacks(accessFromRole("custom"), ["line_manager"])).toBe(false);
   });
 
   it("shows every area until CR.4", () => {
-    for (const area of APP_AREAS) expect(canSeeArea("hr", area)).toBe(true);
+    for (const area of APP_AREAS) expect(canSeeArea(accessFromRole("hr"), area)).toBe(true);
   });
 
   it("matches the database's lists", () => {

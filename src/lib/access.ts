@@ -98,8 +98,9 @@ export function hasAnyPack(who: Access | Role, roles: readonly Role[]): boolean 
  * True when every pack the member holds is one of `roles` (and they hold at least one): for the
  * narrowed views, such as a line manager who sees only their reportees.
  */
-export function hasOnlyPacks(who: Access | Role, roles: readonly Role[]): boolean {
-  const { packs } = toAccess(who);
+export function hasOnlyPacks(who: Access, roles: readonly Role[]): boolean {
+  // Access only (CR.3 re-review L3): a narrowed view must never be decided by a bare kind.
+  const { packs } = who;
   return packs.size > 0 && [...packs].every((pack) => roles.includes(pack));
 }
 
@@ -117,9 +118,9 @@ export function actsAsOwner(who: Access | Role): boolean {
 }
 
 /** Whether the member's role shows `area`. Every area until CR.4 adds the switches. */
-export function canSeeArea(who: Access | Role, area: AppArea): boolean {
-  // CR.4 reads the custom role's areas here.
-  return toAccess(who).customRole === null || APP_AREAS.includes(area);
+export function canSeeArea(who: Access, area: AppArea): boolean {
+  // CR.4 reads the custom role's areas here. Access only (CR.3 re-review L3).
+  return who.customRole === null || APP_AREAS.includes(area);
 }
 
 /** A company's own role (CR.3): what it may do comes only from its packs. */

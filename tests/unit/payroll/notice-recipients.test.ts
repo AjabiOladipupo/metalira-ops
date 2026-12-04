@@ -19,6 +19,7 @@ const state = {
   list: {} as Record<string, (filters: Filters) => Row[]>,
   rpc: {} as Record<string, (args: Row) => unknown>,
   rpcCalls: [] as { name: string; args: Row }[],
+  rpcErrors: {} as Record<string, { code: string }>,
   tables: [] as string[],
   confirmed: new Set<string>(),
 };
@@ -27,7 +28,8 @@ vi.mock("@/server/supabase/admin", () => ({
   createAdminSupabase: () => ({
     rpc(name: string, args: Row) {
       state.rpcCalls.push({ name, args });
-      return Promise.resolve({ data: state.rpc[name]?.(args) ?? null, error: null });
+      const error = state.rpcErrors[name] ?? null;
+      return Promise.resolve({ data: error ? null : (state.rpc[name]?.(args) ?? null), error });
     },
     from(table: string) {
       state.tables.push(table);
@@ -101,6 +103,7 @@ beforeEach(() => {
   state.list = {};
   state.rpc = { claim_manager_email: () => true };
   state.rpcCalls = [];
+  state.rpcErrors = {};
   state.tables = [];
   sent.length = 0;
 });
@@ -140,6 +143,23 @@ describe("notifyRunSubmitted (money review L2)", () => {
     state.rpc.payroll_run_notice_approvers = () => [];
     expect(await notifyRunSubmitted(ORG, DECISION)).toBe(0);
     expect(sent).toEqual([]);
+  });
+
+  it("logs the error code when the approvers can't be read, and sends nothing", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    state.single.payroll_run_decisions = () => ({
+      id: DECISION,
+      run_id: RUN,
+      decision: "submitted",
+      actor_id: id(1),
+      worker_count: 3,
+    });
+    state.single.payroll_runs = () => ({ ...RUN_ROW, status: "review" });
+    state.rpcErrors.payroll_run_notice_approvers = { code: "42501" };
+    expect(await notifyRunSubmitted(ORG, DECISION)).toBe(0);
+    expect(sent).toEqual([]);
+    expect(log).toHaveBeenCalledWith("payroll.submitted_approvers_failed:", "42501");
+    log.mockRestore();
   });
 });
 

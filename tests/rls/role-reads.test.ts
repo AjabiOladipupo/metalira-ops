@@ -25,7 +25,7 @@ const ALLOWED: Record<string, string> = {
   "private.owner_invite_usable": "owner changes",
   "private.owner_changes_before_insert": "owner changes",
   "private.owner_changes_before_update": "owner changes",
-  "private.decide_owner_change_impl": "owner changes",
+  "private.decide_owner_change_unguarded": "owner changes",
   "private.memberships_keep_owner": "a company always keeps an owner",
   "private.memberships_owner_not_service_role": "only the owner machinery makes owners",
   "private.memberships_owner_not_worker": "an owner is never a worker login",

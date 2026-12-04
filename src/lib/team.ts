@@ -344,8 +344,21 @@ export const RESERVED_ROLE_NAMES = [
   "cleaner",
 ] as const;
 
+/**
+ * A role name as the database keeps it (`private.custom_role_clean_name`, re-review L4): NFKC
+ * normalised, so full-width letters and compatibility spaces read as their plain forms, then
+ * every whitespace run (Unicode spaces included) as one space, trimmed. Cross-script look-alikes
+ * (a Cyrillic letter for a Latin one) are accepted, as decided.
+ */
+export function normaliseRoleName(name: string): string {
+  return name
+    .normalize("NFKC")
+    .replace(/[\t\n\v\f\r \u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+/g, " ")
+    .replace(/^ +| +$/g, "");
+}
+
 /** True when `name` is a built-in role's name, in any case. */
 export function isReservedRoleName(name: string): boolean {
-  const key = name.replace(/\s+/g, " ").trim().toLowerCase();
+  const key = normaliseRoleName(name).toLowerCase();
   return (RESERVED_ROLE_NAMES as readonly string[]).includes(key);
 }
