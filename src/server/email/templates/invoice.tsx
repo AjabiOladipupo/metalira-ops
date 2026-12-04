@@ -27,6 +27,11 @@ export interface InvoiceEmailProps {
   whtNote?: string | null;
   /** For a client that withholds VAT: the proof of VAT withheld to send (AC.1). */
   vatProofNote?: string | null;
+  /**
+   * The VAT wording the PDF prints, word for word (AC.2): "VAT Exempt – Small Business (NTA
+   * 2025)", an exempt or zero-rated line, or why VAT isn't charged. Null for none.
+   */
+  vatNote?: string | null;
   /** "Due 30 Nov 2026" or "Due on receipt". */
   dueLine: string;
   period: string;
@@ -106,6 +111,7 @@ export function InvoiceEmail(props: InvoiceEmailProps) {
           Please use <strong>{props.number}</strong> as the transfer narration.
         </Text>
       </Section>
+      {props.vatNote ? <EmailText>{props.vatNote}</EmailText> : null}
       {props.whtNote ? <EmailText>{props.whtNote}</EmailText> : null}
       {props.vatProofNote ? <EmailText>{props.vatProofNote}</EmailText> : null}
       <EmailText muted>

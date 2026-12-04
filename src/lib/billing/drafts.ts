@@ -30,6 +30,12 @@ import {
   type UnbilledUnit,
 } from "./unbilled";
 import {
+  smallBusinessChecks,
+  smallBusinessFooterFor,
+  type SmallBusinessCheckCode,
+  type SmallBusinessDeclaration,
+} from "./small-business";
+import {
   isVatRegisteredOn,
   resolveVatTreatment,
   vatOffWording,
@@ -109,10 +115,21 @@ export interface DraftInputs extends UnbilledInputs {
    * the draft stale. Left out by callers that don't read it (fixtures keep their hashes).
    */
   vatOff?: { basis: VatOffBasis; note: string | null } | null;
+  /**
+   * AC.2: the company's latest small-business declaration (null: none) and what it invoiced in
+   * the 12 months to the issue date (null: couldn't be read). A not_registered draft's footer
+   * follows the declaration and is in the hash, so a change after review makes the draft stale.
+   * Left out by callers that don't read it (fixtures keep their hashes).
+   */
+  smallBusiness?: {
+    declaration: SmallBusinessDeclaration | null;
+    invoicedLast12MonthsKobo: Kobo | null;
+  };
   posting: PostingFacts;
 }
 
 export type DraftWarningCode =
+  | SmallBusinessCheckCode
   | "vat_not_charged"
   | "vat_registered_no_date"
   | "no_vat_rate"
@@ -146,6 +163,11 @@ export interface ComputedDraft {
   issueDate: string;
   vatTreatment: InvoiceVatTreatment;
   vatRateBps: number;
+  /**
+   * AC.2: "VAT Exempt – Small Business (NTA 2025)" when the invoice would print it (not
+   * registered, latest declaration meets all three conditions), else null.
+   */
+  smallBusinessFooter: string | null;
   lines: DraftLine[];
   totals: InvoiceTotals;
   /** Units not on any line (no rate, outside the contract, over 24 hours), grouped. */
@@ -287,6 +309,14 @@ export function draftCanonicalInputs(
     ...(vat.treatment === "not_charged" && inputs.vatOff
       ? { vatOff: { basis: inputs.vatOff.basis, note: inputs.vatOff.note } }
       : {}),
+    // AC.2: the small-business footer a not_registered invoice prints. Only when read, so every
+    // other draft and the fixtures keep their hashes.
+    ...(vat.treatment === "not_registered" && inputs.smallBusiness !== undefined
+      ? {
+          smallBusinessFooter:
+            smallBusinessFooterFor(vat.treatment, inputs.smallBusiness.declaration) ?? "",
+        }
+      : {}),
     // FP.3 (money review L2): the account the invoice prints. Only when read, so fixtures that
     // don't carry it keep their hashes.
     ...(inputs.posting.bankAccountId !== undefined
@@ -378,6 +408,16 @@ export function computeDraft(
         : "VAT not charged: this contract is set not to charge VAT, but your company is VAT registered and these services are standard-rated. Check the contract's VAT with your accountant.",
     });
   }
+  // AC.2: checks, never blockers (owner, 3 Dec 2026: "not VAT registered counts as ready").
+  if (treatment === "not_registered" && inputs.smallBusiness !== undefined) {
+    for (const c of smallBusinessChecks({
+      registered: false,
+      declaration: inputs.smallBusiness.declaration,
+      invoicedLast12MonthsKobo: inputs.smallBusiness.invoicedLast12MonthsKobo,
+    })) {
+      warnings.push({ code: c.code, blocksPosting: false, message: c.message });
+    }
+  }
   if (inputs.vat.registered && inputs.vat.registeredFrom === null) {
     warnings.push({
       code: "vat_registered_no_date",
@@ -446,6 +486,10 @@ export function computeDraft(
     issueDate,
     vatTreatment: treatment,
     vatRateBps: treatment === "standard" ? vat.rateBps : 0,
+    smallBusinessFooter: smallBusinessFooterFor(
+      treatment,
+      inputs.smallBusiness?.declaration ?? null,
+    ),
     lines: lines.map((l, i) => ({
       ...l,
       kind: lineKind(l.unit),

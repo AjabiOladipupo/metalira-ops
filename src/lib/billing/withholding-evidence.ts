@@ -11,8 +11,8 @@
  *   shared in proportion to what was recorded on each (their WHT, or their VAT withheld); equal to
  *   it, each share is exactly what was recorded. SQL twin: `record_wht_credit_note` and
  *   `record_vat_withholding_proof`.
- * - `vatCollected` (answer 3; money review M3, Claude default under the owner's delegation,
- *   4 Dec 2026, to confirm with the accountant): decided per allocation, not per invoice flag. The
+ * - `vatCollected` (answer 3; money review M3; confirmed by the accountant, 4 Dec 2026, follow-up
+ *   answers 2 and 4: WHT deducted counts as payment received): decided per allocation, not per invoice flag. The
  *   VAT in what a payment settled is (cash + WHT + VAT withheld) × invoice VAT ÷ the invoice's
  *   gross total, rounded half away from zero; VAT collected is that less the VAT withheld on that
  *   allocation, never below 0. A reversal takes back exactly what its payment counted. A client
