@@ -37,7 +37,12 @@ import {
 } from "@/server/business/collections/payments";
 import { loadInvoiceBalances } from "@/server/business/collections/payments-data";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
-import { paymentsShortExplain, whtSummaryRead } from "@/server/lira/reads/money-reads";
+import { clientHealth } from "@/server/lira/reads/client-health";
+import {
+  contractsEndingRead,
+  paymentsShortExplain,
+  whtSummaryRead,
+} from "@/server/lira/reads/money-reads";
 import { billingOvertimeLeak } from "@/server/lira/reads/overtime-leak";
 import { workUnloggedRead } from "@/server/lira/reads/unlogged";
 import { MutationError, runMutation } from "@/server/identity/mutate";
@@ -361,6 +366,43 @@ describe("the accept line", () => {
       {},
     );
     expect([unlogged.jobDaysNotLogged, unlogged.visitDaysPending]).toEqual([0, 0]);
+    // The client health card (13) and contracts ending (12): another company's owner can't find
+    // this company's client by name, and sees none of its contracts.
+    const otherViewer = {
+      supabase: other.client,
+      organisationId: owner.orgId,
+      viewer: {
+        userId: other.id,
+        role: "owner" as const,
+        modules: { shifts: true, people: true, payroll: true },
+        businessType: "workforce" as const,
+      },
+    };
+    await expect(clientHealth(otherViewer, { client: "Greenfield Estates" })).rejects.toThrow(
+      /No client called/,
+    );
+    const otherEnding = await contractsEndingRead(
+      { supabase: other.client, organisationId: owner.orgId },
+      { days: 180 },
+    );
+    expect([otherEnding.count, otherEnding.contracts]).toEqual([0, []]);
+    // With the billing inputs stubbed past unbilled_inputs' refusal, RLS still returns none of
+    // this company's Work Units, so nothing is classified for another company's owner.
+    const otherLeak = await billingOvertimeLeak(
+      otherViewer,
+      { months: 6 },
+      {
+        inputs: async () => ({
+          today: lagosToday(),
+          vat: { registered: true, registeredFrom: null, rateBps: 750 },
+          contracts: [],
+          rateCards: [],
+          units: [],
+          pending: [],
+        }),
+      },
+    );
+    expect([otherLeak.paidMinutes, otherLeak.rows]).toEqual([0, []]);
 
     const recorded = await runMutation(ctxOf(finance, "finance"), recordWhtCreditNoteSpec(), {
       clientId: seed.greenfield.clientId,

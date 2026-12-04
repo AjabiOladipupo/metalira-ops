@@ -107,7 +107,7 @@
         "pricedValueKobo": "2250000",
         "unpricedMinutes": 90,
         "byReason": [
-          { "reason": "no_ot_rate", "label": "Rate card has no overtime rate", "units": 3, "minutes": 90, "valueKobo": null },
+          { "reason": "no_ot_rate", "label": "No overtime rate or rate line", "units": 3, "minutes": 90, "valueKobo": null },
           { "reason": "not_invoiced", "label": "Not invoiced yet", "units": 12, "minutes": 720, "valueKobo": "2250000" }
         ],
         "rows": [
@@ -119,13 +119,14 @@
             "billedMinutes": 0,
             "unbilledMinutes": 810,
             "reasons": [
-              { "reason": "no_ot_rate", "label": "Rate card has no overtime rate", "units": 3, "minutes": 90, "valueKobo": null },
+              { "reason": "no_ot_rate", "label": "No overtime rate or rate line", "units": 3, "minutes": 90, "valueKobo": null },
               { "reason": "not_invoiced", "label": "Not invoiced yet", "units": 12, "minutes": 720, "valueKobo": "2250000" }
             ]
           }
         ],
         "more": 0,
-        "note": "Minutes are approved overtime. Values are the billing engine's own prices at the overtime rate in force on each work date; a reason with no value has no overtime rate to price it. Quote the figures; never add them up."
+        "creditsChecked": true,
+        "note": "Minutes are approved overtime. Values are the billing engine's own prices at the overtime rate in force on each work date; a reason with no value has no overtime rate to price it. Overtime credited by a credit note without bill again counts as leaked. Quote the figures; never add them up."
       }
     },
     "steps": [

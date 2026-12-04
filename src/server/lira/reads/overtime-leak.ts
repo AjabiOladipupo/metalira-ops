@@ -4,15 +4,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { addDays, firstOfNextMonth } from "@/lib/dates";
+import { hasAnyPack } from "@/lib/access";
 import {
   overtimeLeak,
   type LeakContract,
   type LeakSources,
   type LeakUnit,
+  type OvertimeCredit,
   type OvertimeLeak,
 } from "@/lib/billing/overtime-leak";
 import type { UnbilledInputs } from "@/lib/billing/unbilled";
-import type { ReadContext } from "@/server/capabilities/types";
+import { viewerAccess, type ReadContext } from "@/server/capabilities/types";
+import { CREDIT_READERS } from "@/server/business/collections/credit-notes";
 import { organisationToday } from "@/server/business/contracts-data";
 import { parseUnbilledInputs } from "@/server/business/invoicing/unbilled";
 import { MutationError } from "@/server/identity/mutate";
@@ -27,6 +30,12 @@ import { allRows, allRowsFor, LiraReadError } from "./rows";
  * readers of Work Units, invoice sources and unbilled work; the database's RLS and the
  * `unbilled_inputs` role check decide again. No worker names: site and client names, minutes and
  * money only. Pricing is `src/lib/billing/overtime-leak.ts` over the engine's `priceWork`.
+ *
+ * Owner's decision (4 Dec 2026, "Count as leaked"): overtime on a standing invoice line that
+ * credit notes without "bill again" credited counts as leaked (`credited_not_rebilled`). Credit
+ * note lines are read under RLS (owner, super admin, admin, Finance); the read is told who is
+ * asking only to say when the person's role can't read them (an ops manager), so the credited
+ * part isn't checked for them and the result says so.
  */
 
 type Client = SupabaseClient<Database>;
@@ -85,8 +94,16 @@ interface SourceRow {
   id: string;
   work_unit_id: string | null;
   invoice_id: string;
+  line_id: string;
   part: string | null;
+  ot_minutes: number;
   stands: boolean;
+}
+
+interface CreditLineRow {
+  id: string;
+  invoice_line_id: string;
+  amount_kobo: number | string;
 }
 
 export interface OvertimeLeakDeps {
@@ -110,6 +127,24 @@ export interface OvertimeLeakDeps {
     organisationId: string,
     ids: string[],
   ) => Promise<Set<string>>;
+  /** Credit note lines without "bill again" on these invoice lines. */
+  creditLines?: (
+    supabase: Client,
+    organisationId: string,
+    lineIds: string[],
+  ) => Promise<CreditLineRow[]>;
+  /** The amounts of these invoice lines. */
+  lineAmounts?: (
+    supabase: Client,
+    organisationId: string,
+    lineIds: string[],
+  ) => Promise<{ id: string; amount_kobo: number | string }[]>;
+  /** Every overtime source on these invoice lines (for each line's minutes). */
+  lineSources?: (
+    supabase: Client,
+    organisationId: string,
+    lineIds: string[],
+  ) => Promise<SourceRow[]>;
 }
 
 async function loadInputs(supabase: Client, organisationId: string, upTo: string) {
@@ -156,12 +191,100 @@ function loadSources(supabase: Client, organisationId: string, unitIds: string[]
   return allRowsFor<SourceRow>("invoice sources", unitIds, (part, after, limit) => {
     let q = supabase
       .from("invoice_line_sources")
-      .select("id, work_unit_id, invoice_id, part, stands")
+      .select("id, work_unit_id, invoice_id, line_id, part, ot_minutes, stands")
       .eq("organisation_id", organisationId)
       .in("work_unit_id", part);
     if (after) q = q.gt("id", after);
     return q.order("id").limit(limit);
   });
+}
+
+function loadCreditLines(supabase: Client, organisationId: string, lineIds: string[]) {
+  return allRowsFor<CreditLineRow>("credit note lines", lineIds, (part, after, limit) => {
+    let q = supabase
+      .from("credit_note_lines")
+      .select("id, invoice_line_id, amount_kobo")
+      .eq("organisation_id", organisationId)
+      .eq("bill_again", false)
+      .in("invoice_line_id", part);
+    if (after) q = q.gt("id", after);
+    return q.order("id").limit(limit);
+  });
+}
+
+function loadLineAmounts(supabase: Client, organisationId: string, lineIds: string[]) {
+  return allRowsFor("invoice lines", lineIds, (part, after, limit) => {
+    let q = supabase
+      .from("invoice_lines")
+      .select("id, amount_kobo")
+      .eq("organisation_id", organisationId)
+      .in("id", part);
+    if (after) q = q.gt("id", after);
+    return q.order("id").limit(limit);
+  });
+}
+
+function loadLineSources(supabase: Client, organisationId: string, lineIds: string[]) {
+  return allRowsFor<SourceRow>("invoice sources", lineIds, (part, after, limit) => {
+    let q = supabase
+      .from("invoice_line_sources")
+      .select("id, work_unit_id, invoice_id, line_id, part, ot_minutes, stands")
+      .eq("organisation_id", organisationId)
+      .eq("part", "overtime")
+      .eq("stands", true)
+      .in("line_id", part);
+    if (after) q = q.gt("id", after);
+    return q.order("id").limit(limit);
+  });
+}
+
+/**
+ * The credits without "bill again" on standing overtime lines, per line: what was credited, the
+ * line's amount and its overtime minutes. Lines nothing credited are left out.
+ */
+async function overtimeCredits(
+  ctx: ReadContext,
+  lineIds: string[],
+  deps: OvertimeLeakDeps,
+): Promise<Map<string, OvertimeCredit>> {
+  const { supabase, organisationId } = ctx;
+  const credits = new Map<string, OvertimeCredit>();
+  if (lineIds.length === 0) return credits;
+  const creditLines = await (deps.creditLines ?? loadCreditLines)(
+    supabase,
+    organisationId,
+    lineIds,
+  );
+  const credited = new Map<string, bigint>();
+  for (const c of creditLines) {
+    // Credit note lines are negative: what they take off the line.
+    credited.set(
+      c.invoice_line_id,
+      (credited.get(c.invoice_line_id) ?? 0n) - BigInt(c.amount_kobo),
+    );
+  }
+  const ids = [...credited.keys()];
+  if (ids.length === 0) return credits;
+  const [amounts, lineSources] = await Promise.all([
+    (deps.lineAmounts ?? loadLineAmounts)(supabase, organisationId, ids),
+    (deps.lineSources ?? loadLineSources)(supabase, organisationId, ids),
+  ]);
+  const minutes = new Map<string, number>();
+  for (const s of lineSources) {
+    if (!s.stands || s.part !== "overtime") continue;
+    minutes.set(s.line_id, (minutes.get(s.line_id) ?? 0) + s.ot_minutes);
+  }
+  for (const a of amounts) {
+    const c = credited.get(a.id);
+    if (c === undefined || c <= 0n) continue;
+    credits.set(a.id, {
+      lineId: a.id,
+      creditedKobo: c,
+      lineAmountKobo: BigInt(a.amount_kobo),
+      lineMinutes: minutes.get(a.id) ?? 0,
+    });
+  }
+  return credits;
 }
 
 async function loadPosted(supabase: Client, organisationId: string, ids: string[]) {
@@ -184,7 +307,7 @@ export async function billingOvertimeLeak(
   ctx: ReadContext,
   input: z.input<typeof overtimeLeakInput>,
   deps: OvertimeLeakDeps = {},
-): Promise<OvertimeLeak & { note: string }> {
+): Promise<OvertimeLeak & { creditsChecked: boolean; note: string }> {
   const { supabase, organisationId } = ctx;
   const parsed = overtimeLeakInput.parse(input ?? {});
   const today = await (deps.today ?? organisationToday)(supabase, organisationId);
@@ -203,11 +326,15 @@ export async function billingOvertimeLeak(
     (deps.sources ?? loadSources)(supabase, organisationId, unitIds),
   ]);
   const lapsedInvoices = [...new Set(sources.filter((s) => !s.stands).map((s) => s.invoice_id))];
-  const posted = await (deps.postedInvoices ?? loadPosted)(
-    supabase,
-    organisationId,
-    lapsedInvoices,
-  );
+  // Told who is asking only for this: a role that can't read credit notes isn't checked for them.
+  const creditsChecked = !ctx.viewer || hasAnyPack(viewerAccess(ctx.viewer), CREDIT_READERS);
+  const overtimeLines = creditsChecked
+    ? [...new Set(sources.filter((s) => s.stands && s.part === "overtime").map((s) => s.line_id))]
+    : [];
+  const [posted, credits] = await Promise.all([
+    (deps.postedInvoices ?? loadPosted)(supabase, organisationId, lapsedInvoices),
+    overtimeCredits(ctx, overtimeLines, deps),
+  ]);
 
   const postOf = new Map(posts.map((p) => [p.id, p]));
   const contracts = new Map<string, LeakContract>();
@@ -249,7 +376,11 @@ export async function billingOvertimeLeak(
       normalStands: false,
       creditedBillAgain: false,
     };
-    if (s.stands && s.part === "overtime") cur.overtimeStands = true;
+    if (s.stands && s.part === "overtime") {
+      cur.overtimeStands = true;
+      const credit = credits.get(s.line_id);
+      if (credit) cur.overtimeCredit = credit;
+    }
     if (s.stands && s.part === "normal") cur.normalStands = true;
     // A source that stopped standing on a posted invoice was credited with "bill again" (a
     // discarded draft's sources stop standing too, but that invoice isn't posted).
@@ -264,6 +395,11 @@ export async function billingOvertimeLeak(
   const leak = overtimeLeak(leakUnits, (id) => sourcesOf.get(id) ?? none, contracts, period);
   return {
     ...leak,
-    note: "Minutes are approved overtime. Values are the billing engine's own prices at the overtime rate in force on each work date; a reason with no value has no overtime rate to price it. Quote the figures; never add them up.",
+    creditsChecked,
+    note:
+      "Minutes are approved overtime. Values are the billing engine's own prices at the overtime rate in force on each work date; a reason with no value has no overtime rate to price it. Overtime credited by a credit note without bill again counts as leaked. Quote the figures; never add them up." +
+      (creditsChecked
+        ? ""
+        : " Your role can't see credit notes, so credited overtime isn't checked here: Finance or the owner can see it."),
   };
 }

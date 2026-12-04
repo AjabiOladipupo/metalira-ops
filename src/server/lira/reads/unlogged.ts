@@ -199,7 +199,8 @@ export async function workUnloggedRead(
   const { days } = unloggedInput.parse(input ?? {});
   const today = await (deps.today ?? organisationToday)(supabase, organisationId);
   const span = days ?? 30;
-  const from = addDays(today, -span);
+  // Exactly `span` days, today included.
+  const from = addDays(today, -(span - 1));
   const [contractRows, names] = await Promise.all([
     (deps.contracts ?? loadContracts)(supabase, organisationId),
     (deps.names ?? loadClientNames)(supabase, organisationId),

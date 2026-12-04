@@ -201,7 +201,8 @@ export async function clientHealth(
     );
   }
   const today = await (deps.today ?? ((c) => organisationToday(c.supabase, c.organisationId)))(ctx);
-  const since = addDays(today, -HEALTH_WINDOW_DAYS);
+  // Exactly HEALTH_WINDOW_DAYS days, today included.
+  const since = addDays(today, -(HEALTH_WINDOW_DAYS - 1));
   const siteIdsOnce = (() => {
     let p: Promise<string[]> | null = null;
     return () => (p ??= (deps.siteIds ?? loadSiteIds)(supabase, organisationId, match.id));

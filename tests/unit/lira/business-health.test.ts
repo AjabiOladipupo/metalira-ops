@@ -12,6 +12,7 @@ import { ageingBuckets } from "@/lib/billing/ageing";
 import { clientCreditNotes, clientOverdue } from "@/lib/billing/client-health";
 import {
   classifyLeakUnit,
+  LEAK_REASON_LABELS,
   overtimeLeak,
   type LeakContract,
   type LeakSources,
@@ -21,6 +22,7 @@ import { priceWork } from "@/lib/billing/pricing";
 import { settle } from "@/lib/billing/settlement";
 import { whtAwaitedByClient } from "@/lib/billing/wht-awaited";
 import { contractsEndingSoon } from "@/lib/contracts-ending";
+import { applyBps } from "@/lib/money";
 import { ALL_MODULES_ON, type BusinessType, type Modules } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
 import { workUnlogged, type UnloggedContract, type UnloggedLine } from "@/lib/work-unlogged";
@@ -40,7 +42,11 @@ import {
   whtSummaryRead,
 } from "@/server/lira/reads/money-reads";
 import { COMPOSITE_READS } from "@/server/lira/reads/names";
-import { billingOvertimeLeak, leakPeriod } from "@/server/lira/reads/overtime-leak";
+import {
+  billingOvertimeLeak,
+  leakPeriod,
+  type OvertimeLeakDeps,
+} from "@/server/lira/reads/overtime-leak";
 import { workUnloggedRead } from "@/server/lira/reads/unlogged";
 import {
   liraCapabilitiesFor,
@@ -50,7 +56,7 @@ import {
 } from "@/server/lira/tools";
 
 import golden from "../../../fixtures/october-2026-golden.json";
-import { coastlineCard, coastlineUnits, kobo } from "../billing/golden-work";
+import { coastlineCard, coastlineUnits, greenfieldCard, kobo } from "../billing/golden-work";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -112,10 +118,12 @@ describe("the L2.10 reads in the registry", () => {
     }
   });
 
-  it("tells only the health card and work not logged who is asking", () => {
+  it("tells only the health card, work not logged and the overtime leak who is asking", () => {
     expect(COMPOSITE_READS.has("clients.health")).toBe(true);
     expect(COMPOSITE_READS.has("work.unlogged")).toBe(true);
-    for (const n of ["contracts.ending_soon", "billing.overtime_leak", "wht.summary"]) {
+    // The leak only to say when the role can't read credit notes (owner's decision, 4 Dec 2026).
+    expect(COMPOSITE_READS.has("billing.overtime_leak")).toBe(true);
+    for (const n of ["contracts.ending_soon", "wht.summary", "payments.short_explain"]) {
       expect(COMPOSITE_READS.has(n), n).toBe(false);
     }
   });
@@ -317,6 +325,7 @@ const COASTLINE: LeakContract = { id: "ctr-coastline", endDate: null, rateCards:
 const contracts = new Map([[COASTLINE.id, COASTLINE]]);
 const NONE: LeakSources = { overtimeStands: false, normalStands: false, creditedBillAgain: false };
 const OCT = { from: "2026-10-01", to: "2026-10-31" };
+const INV_0412 = golden.invoices.find((i) => i.number === "INV-0412")!;
 
 describe("overtime leak", () => {
   it("prices unbilled night overtime as INV-0412's overtime line: 12 h, ₦22,500", () => {
@@ -345,6 +354,84 @@ describe("overtime leak", () => {
     expect(leak.unpricedMinutes).toBe(90);
     expect(leak.rows).toHaveLength(1);
     expect(leak.rows[0]).toMatchObject({ site: "Apapa Warehouse 3", month: "2026-10" });
+    // The same engine prices the whole of Coastline's October as INV-0412's subtotal.
+    const all = priceWork(
+      coastlineUnits(),
+      [coastlineCard],
+      { id: "ctr-coastline", endDate: null },
+      OCT,
+    );
+    expect(all.lines.reduce((sum, l) => sum + l.amountKobo, 0n)).toBe(kobo(INV_0412.subtotal));
+  });
+
+  it("counts INV-0412's overtime credited in full without bill again as leaked: 720 min, ₦22,500", () => {
+    // Owner's decision, 4 Dec 2026 ("Count as leaked").
+    const credited = (id: string): LeakSources =>
+      id.startsWith("wu-c-night")
+        ? {
+            overtimeStands: true,
+            normalStands: true,
+            creditedBillAgain: false,
+            overtimeCredit: {
+              lineId: "line-ot",
+              creditedKobo: kobo(22500),
+              lineAmountKobo: kobo(22500),
+              lineMinutes: 720,
+            },
+          }
+        : { overtimeStands: false, normalStands: true, creditedBillAgain: false };
+    const leak = overtimeLeak(coastlineLeakUnits(), credited, contracts, OCT);
+    expect(leak.byReason).toEqual([
+      {
+        reason: "no_ot_rate",
+        label: "No overtime rate or rate line",
+        units: 3,
+        minutes: 90,
+        valueKobo: null,
+      },
+      {
+        reason: "credited_not_rebilled",
+        label: "Credited without bill again",
+        units: 12,
+        minutes: 720,
+        valueKobo: kobo(22500).toString(),
+      },
+    ]);
+    expect(leak.billedMinutes).toBe(0);
+    expect(leak.unbilledMinutes).toBe(810);
+    expect(leak.pricedValueKobo).toBe(kobo(22500).toString());
+  });
+
+  it("moves only the credited share of a partly credited overtime line", () => {
+    // ₦5,625 of INV-0412's ₦22,500 overtime line credited without bill again: a quarter, 180 min.
+    const credited = (id: string): LeakSources =>
+      id.startsWith("wu-c-night")
+        ? {
+            overtimeStands: true,
+            normalStands: true,
+            creditedBillAgain: false,
+            overtimeCredit: {
+              lineId: "line-ot",
+              creditedKobo: kobo(5625),
+              lineAmountKobo: kobo(22500),
+              lineMinutes: 720,
+            },
+          }
+        : { overtimeStands: true, normalStands: true, creditedBillAgain: false };
+    const leak = overtimeLeak(coastlineLeakUnits(), credited, contracts, OCT);
+    expect(leak.byReason).toEqual([
+      {
+        reason: "credited_not_rebilled",
+        label: "Credited without bill again",
+        units: 0,
+        minutes: 180,
+        valueKobo: kobo(5625).toString(),
+      },
+    ]);
+    expect(leak.paidMinutes).toBe(810);
+    expect(leak.billedMinutes).toBe(630);
+    expect(leak.unbilledMinutes).toBe(180);
+    expect(leak.rows[0]).toMatchObject({ billedMinutes: 630, unbilledMinutes: 180 });
   });
 
   it("counts invoiced overtime as billed, and a day line with no overtime rate as no_ot_rate", () => {
@@ -373,10 +460,13 @@ describe("overtime leak", () => {
       "fixed_fee_contract",
     );
     expect(classifyLeakUnit(night!, NONE, undefined)).toBe("no_ot_rate");
-    // A unit after the contract's end has no rate in force.
+    // No post: no rate line, the same label as no overtime rate.
+    expect(classifyLeakUnit({ ...night!, role: "", band: "" }, NONE, COASTLINE)).toBe("no_ot_rate");
+    // Worked after the contract's end: its own reason.
     expect(classifyLeakUnit(night!, NONE, { ...COASTLINE, endDate: "2026-09-30" })).toBe(
-      "no_ot_rate",
+      "after_contract_end",
     );
+    expect(LEAK_REASON_LABELS.no_ot_rate).toBe("No overtime rate or rate line");
   });
 
   it("prices one hour of overtime at the rate in force on the work date (rule 3 versions)", () => {
@@ -474,28 +564,37 @@ describe("overtime leak", () => {
             id: "s1",
             work_unit_id: "wu-c-night-1",
             invoice_id: "inv-1",
+            line_id: "line-s1",
             part: "overtime",
+            ot_minutes: 60,
             stands: true,
           },
           {
             id: "s2",
             work_unit_id: "wu-c-night-2",
             invoice_id: "inv-2",
+            line_id: "line-s2",
             part: "overtime",
+            ot_minutes: 60,
             stands: false,
           },
           {
             id: "s3",
             work_unit_id: "wu-c-night-3",
             invoice_id: "inv-3",
+            line_id: "line-s3",
             part: "overtime",
+            ot_minutes: 60,
             stands: false,
           },
         ],
         // inv-3 was a draft that was discarded: not a credit.
         postedInvoices: async () => new Set(["inv-2"]),
+        // Nothing credited without bill again.
+        creditLines: async () => [],
       },
     );
+    expect(r.creditsChecked).toBe(true);
     expect(r.billedMinutes).toBe(60);
     expect(r.byReason.map((b) => [b.reason, b.minutes])).toEqual([
       ["no_ot_rate", 90],
@@ -510,6 +609,94 @@ describe("overtime leak", () => {
     expect(cleaned).toContain("₦");
     expect(cleaned).not.toMatch(/worker/i);
   });
+
+  it("reads credits without bill again on standing overtime lines, for credit readers only", async () => {
+    const units = coastlineLeakUnits().filter((u) => u.band === "Night");
+    const deps = (creditLines: NonNullable<OvertimeLeakDeps["creditLines"]>) => ({
+      today: async () => "2026-12-04",
+      inputs: async () =>
+        ({
+          today: "2026-12-04",
+          vat: { registered: true, registeredFrom: null, rateBps: 750 },
+          contracts: [
+            {
+              id: "ctr-coastline",
+              clientId: "k1",
+              clientName: "Coastline Logistics",
+              endDate: null,
+              sites: [{ id: "site-apapa", name: "Apapa Warehouse 3" }],
+            },
+          ],
+          rateCards: [{ ...coastlineCard, contractId: "ctr-coastline" }],
+          units: [],
+          pending: [],
+        }) as never,
+      units: async () =>
+        units.map((u) => ({
+          id: u.id,
+          contract_id: u.contractId,
+          contract_type: "manned_post",
+          site_id: u.siteId,
+          post_id: "post-night",
+          kind: "shift_post",
+          unit: "shift",
+          work_date: u.workDate,
+          ot_minutes: u.otMinutes,
+        })),
+      posts: async () => [{ id: "post-night", role: "Guard", band: "Night" }],
+      // INV-0412's overtime line bills all 12 nights.
+      sources: async () =>
+        units.map((u, i) => ({
+          id: `s${i}`,
+          work_unit_id: u.id,
+          invoice_id: "inv-0412",
+          line_id: "line-ot",
+          part: "overtime",
+          ot_minutes: u.otMinutes,
+          stands: true,
+        })),
+      postedInvoices: async () => new Set(["inv-0412"]),
+      creditLines,
+      lineAmounts: async () => [{ id: "line-ot", amount_kobo: "2250000" }],
+      lineSources: async () =>
+        units.map((u, i) => ({
+          id: `s${i}`,
+          work_unit_id: u.id,
+          invoice_id: "inv-0412",
+          line_id: "line-ot",
+          part: "overtime",
+          ot_minutes: u.otMinutes,
+          stands: true,
+        })),
+    });
+    // Credited in full by one credit note without bill again (credit note lines are negative).
+    const full = vi.fn(async () => [
+      { id: "cn1", invoice_line_id: "line-ot", amount_kobo: "-2250000" },
+    ]);
+    const owner = await billingOvertimeLeak(readCtx("owner"), { month: "2026-10" }, deps(full));
+    expect(full).toHaveBeenCalledWith(supabase, ORG, ["line-ot"]);
+    expect(owner.creditsChecked).toBe(true);
+    expect(owner.byReason).toEqual([
+      {
+        reason: "credited_not_rebilled",
+        label: "Credited without bill again",
+        units: 12,
+        minutes: 720,
+        valueKobo: "2250000",
+      },
+    ]);
+    expect(owner.billedMinutes).toBe(0);
+
+    // An ops manager can't read credit notes: not checked, and the result says so.
+    const none = vi.fn(
+      async (): Promise<{ id: string; invoice_line_id: string; amount_kobo: string }[]> => [],
+    );
+    const ops = await billingOvertimeLeak(readCtx("ops_manager"), { month: "2026-10" }, deps(none));
+    expect(none).not.toHaveBeenCalled();
+    expect(ops.creditsChecked).toBe(false);
+    expect(ops.billedMinutes).toBe(720);
+    expect(ops.note).toMatch(/can't see credit notes/);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -520,7 +707,8 @@ const INV_0414 = golden.invoices.find((i) => i.number === "INV-0414")!;
 
 function greenfieldBalance(): InvoiceBalance {
   const total = kobo(INV_0414.total);
-  const wht = kobo(7920);
+  // Greenfield's WHT: the rate card's 2% of INV-0414's subtotal (₦396,000), ₦7,920.
+  const wht = applyBps(kobo(INV_0414.subtotal), greenfieldCard.lines[0]!.whtRateBps!);
   const input = {
     totalKobo: total,
     paidKobo: total - wht,
@@ -775,7 +963,7 @@ describe("client health", () => {
     });
     expect(owner.timesheetDisputes).toEqual({
       status: "ok",
-      data: { since: "2026-11-04", disputedDays: 3, stillDisputed: 1 },
+      data: { since: "2026-11-05", disputedDays: 3, stillDisputed: 1 },
     });
 
     // Finance: no roster, no company-wide timesheets.
@@ -829,6 +1017,25 @@ describe("client health", () => {
     expect(matchClient("kemi", clients)).toMatchObject({ status: "found", id: "2" });
     expect(matchClient("ke", clients)).toEqual({ status: "none" });
     expect(matchClient("", clients)).toEqual({ status: "none" });
+  });
+
+  it("takes the name exactly as typed first, before look-alikes that fold to the same key", () => {
+    const clients = [
+      { id: "1", name: "A.B.C Ltd" },
+      { id: "2", name: "ABC Ltd" },
+    ];
+    expect(matchClient("  abc ltd ", clients)).toEqual({
+      status: "found",
+      id: "2",
+      name: "ABC Ltd",
+    });
+    expect(matchClient("A.B.C LTD", clients)).toEqual({
+      status: "found",
+      id: "1",
+      name: "A.B.C Ltd",
+    });
+    // Typed another way, both fold to the same key: Lira asks which.
+    expect(matchClient("a b c ltd", clients)).toMatchObject({ status: "several" });
   });
 });
 
@@ -923,6 +1130,28 @@ describe("work not logged", () => {
     ]);
     expect([r.jobDaysNotLogged, r.workerDays, r.visitDaysPending]).toEqual([2, 3, 1]);
     expect(r.pendingBefore).toBe("2026-12-01");
+  });
+
+  it("looks back exactly N days, today included, and counts visit days only while the contract is live", () => {
+    const r = workUnlogged({
+      today: "2026-12-04",
+      days: 30,
+      lines: [
+        // 30 days with today: 5 Nov to 4 Dec. 4 Nov is the 31st day back.
+        line({ workDate: "2026-11-04" }),
+        line({ workDate: "2026-11-05" }),
+        // A visit day after the per_visit contract ended doesn't count; one before does.
+        line({ siteId: "s-lekki", postContractId: "pv", workDate: "2026-11-28" }),
+        line({ siteId: "s-lekki", postContractId: "pv", workDate: "2026-11-20" }),
+      ],
+      contracts: contractsList.map((c) => (c.id === "pv" ? { ...c, to: "2026-11-25" } : c)),
+      siteName: site,
+      jobDays: new Set(),
+      checkVisits: true,
+    });
+    expect([r.jobDaysNotLogged, r.workerDays, r.visitDaysPending]).toEqual([1, 1, 1]);
+    expect(r.rows.find((x) => x.client === "Kemi Foods")?.oldestDate).toBe("2026-11-05");
+    expect(r.rows.find((x) => x.client === "Lekki Mall")?.oldestDate).toBe("2026-11-20");
   });
 
   it("skips visit days for a company that doesn't run Shifts", () => {

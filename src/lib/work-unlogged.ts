@@ -86,7 +86,8 @@ export function workUnlogged(input: {
   if (!Number.isInteger(days) || days < 1 || days > UNLOGGED_MAX_DAYS) {
     throw new RangeError(`Choose 1 to ${UNLOGGED_MAX_DAYS} days`);
   }
-  const from = addDays(input.today, -days);
+  // Exactly `days` days, today included.
+  const from = addDays(input.today, -(days - 1));
   const pendingBefore = addDays(input.today, -VISIT_PENDING_DAYS);
   const byId = new Map(input.contracts.map((c) => [c.id, c]));
   const perJobAt = new Map<string, UnloggedContract[]>();
@@ -142,7 +143,12 @@ export function workUnlogged(input: {
     // (b) A per_visit day with punches, still pending after 3 days.
     if (input.checkVisits && line.punched && line.status === "pending" && line.postContractId) {
       const c = byId.get(line.postContractId);
-      if (c && c.type === "per_visit" && line.workDate <= pendingBefore) {
+      if (
+        c &&
+        c.type === "per_visit" &&
+        liveOn(c, line.workDate) &&
+        line.workDate <= pendingBefore
+      ) {
         acc(c, line.siteId, line.workDate).visitDays.add(`${line.workerId}|${line.workDate}`);
       }
     }
