@@ -393,6 +393,13 @@ import {
   loadPatrolSettings,
   loadPatrolSummary,
 } from "@/server/workforce/patrol-data";
+import {
+  PATROL_SCORERS,
+  setPatrolScheduleSpec,
+  stopPatrolScheduleSpec,
+} from "@/server/workforce/patrol-schedules";
+import { loadMissedPatrols, patrolsMissedInput } from "@/server/workforce/patrol-rounds-data";
+import { previewSetPatrolSchedule } from "./patrol-previews";
 import { markReadSchema } from "@/server/workforce/inbox";
 import {
   addCheckpointSpec,
@@ -3134,6 +3141,61 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId }) => loadPatrolSummary(supabase, organisationId),
     agent: true,
+  },
+  // -------------------------------------------------------------------------
+  // Patrol rounds and missed patrols (slice L2.11, decision 30)
+  // -------------------------------------------------------------------------
+  {
+    name: "patrols.missed",
+    description:
+      "Lists sites' patrol rounds part done or missed over 1 to 31 nights (default last night), checkpoints by name.",
+    kind: "read",
+    audience: "manager",
+    roles: PATROL_SCORERS,
+    input: patrolsMissedInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadMissedPatrols(supabase, organisationId, patrolsMissedInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "patrols.set_schedule",
+    description:
+      "Sets a site's patrol rounds from a date (default tomorrow): nights, window, a round every N minutes, checkpoints.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setPatrolScheduleSpec),
+    changes: "many",
+    // Only Lira's card writes through this name; the direct action refuses (lira/patrol-actions).
+    action: at("lira/patrol-actions", "liraSetPatrolScheduleAction"),
+    preview: previewSetPatrolSchedule,
+    agent: true,
+  },
+  {
+    name: "patrols.save_schedule",
+    description: "Saves a site's patrol rounds from the site page's Patrol rounds form.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setPatrolScheduleSpec),
+    changes: "many",
+    action: at("workforce/patrol-actions", "savePatrolScheduleAction"),
+    preview: previewSetPatrolSchedule,
+    agent: false,
+    agentNote:
+      "The site page's form. Lira sets rounds with patrols.set_schedule, a card that runs the same spec after finding the site and checkpoints by name and pinning the rounds it showed.",
+  },
+  {
+    name: "patrols.stop_schedule",
+    description: "Stops a site's patrol rounds after a last day, from the site page.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(stopPatrolScheduleSpec),
+    changes: "many",
+    action: at("workforce/patrol-actions", "stopPatrolScheduleAction"),
+    agent: false,
+    agentNote:
+      "Stopping a site's rounds stays on the site page, where the person sees the rounds it ends (Claude default under the owner's delegation, 3 Dec 2026).",
   },
   {
     name: "attendance.live_board",

@@ -13,6 +13,7 @@ import { RouteGate } from "../../../../_shell/slots";
 import { DetailList, Section, plural } from "../../../../people/_components/display";
 import { clientsPageContext } from "../../../_components/context";
 import { GeofenceEditor } from "../../../_components/geofence-editor";
+import { PatrolRoundsSection } from "../../../_components/patrol-rounds-section";
 import {
   AddCheckpointForm,
   CheckpointRow,
@@ -174,6 +175,8 @@ async function SitePage({
           </p>
         ) : null}
       </Section>
+
+      <PatrolRoundsSection ctx={ctx} site={site} />
 
       {ctx.canEdit && site.clientStatus === "active" ? (
         <Section
