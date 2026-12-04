@@ -34,7 +34,7 @@
 -- maps each area's tables to their read and write areas, and each gets the statement-level write
 -- guard (private.area_write_guard, MLAR1) and a restrictive select policy (<table>_area); the
 -- require_* helpers and definer wrappers check their area before any lookup. Shared tables
--- (punches, shifts, timesheets, Work Units, sites, the leave ledger) are guarded through the
+-- (punches, shifts, timesheets, Work Units, posts, the leave ledger) are guarded through the
 -- functions that write them. A submit nobody else could approve because roles hide Payroll is
 -- refused (MLAR2). The app checks too (pages, the sidebar, every mutate() spec, routes);
 -- see docs/ROLES.md "What CR.4 built".
@@ -51,10 +51,24 @@
 -- 1. custom_roles.areas: every area for roles made before CR.4, at least one from now on
 -- ---------------------------------------------------------------------------------------------
 
+-- The per-row audit trigger is off for the backfill; one summary row per company records it
+-- instead (money re-review L2), with no actor (a migration, as the system).
 alter table public.custom_roles disable trigger custom_roles_audit;
-update public.custom_roles
-set areas = private.app_areas()
-where cardinality(areas) = 0;
+with changed as (
+  update public.custom_roles
+  set areas = private.app_areas()
+  where cardinality(areas) = 0
+  returning organisation_id, id
+)
+insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after,
+  reason)
+select c.organisation_id, null, 'custom_roles.areas_backfilled', 'custom_roles', null,
+  jsonb_build_object('areas', '[]'::jsonb),
+  jsonb_build_object('role_ids', jsonb_agg(c.id order by c.id),
+    'areas', to_jsonb(private.app_areas())),
+  'Roles made before areas show every part of the app (CR.4)'
+from changed c
+group by c.organisation_id;
 alter table public.custom_roles enable trigger custom_roles_audit;
 
 alter table public.custom_roles
@@ -360,13 +374,47 @@ revoke all on function private.payroll_decision_confirmed_actor() from public, a
 -- private.payroll_run_notice_approvers (who hears a run waits) both read
 -- private.payroll_approver_confirmed, so they count only approvers who see payroll from here.
 
+-- The areas a row of a split table needs to be written (security re-review M2): a client's site
+-- is Clients, or People, whose imports add a client's new sites as they add clients and projects
+-- (money fix check M; imports never add offices); an office is Settings. A checkpoint is Clients
+-- or Settings by its site's kind; one whose site is gone (a cascade) needs either. Any other
+-- table: its mapped write areas.
+create function private.area_row_write_areas(p_split text, p_default text[], p_row jsonb)
+returns text[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case p_split
+    when 'site_kind' then
+      case when p_row ->> 'kind' = 'office' then array['settings']
+        else array['clients', 'people'] end
+    when 'checkpoint_site_kind' then coalesce(
+      (select case when s.kind = 'office' then array['settings'] else array['clients'] end
+       from public.sites s
+       where s.id = (p_row ->> 'site_id')::uuid),
+      array['clients', 'settings'])
+    else p_default
+  end
+$$;
+
+revoke all on function private.area_row_write_areas(text, text[], jsonb)
+  from public, anon, authenticated;
+
 -- The write guard: any insert, update or delete on an area's table by a signed-in member whose
--- role shows none of the trigger's areas (its arguments) in the row's company. Statement-level
--- with transition tables, so a large save checks the caller once, and only scans the rows when
--- the caller's role hides one of the areas somewhere. Requests with no signed-in user (the secret
--- key, cron jobs, migrations, a signed-out cancel link) pass. The member is the trusted session
--- (private.session_uid()) or, failing that, the request's user (auth.uid()), so a session that
--- isn't trusted yet is never let through on a technicality (money review L1).
+-- role shows none of the row's write areas (private.area_tables) in the row's company.
+-- Statement-level with transition tables, so a large save checks the caller once, and only
+-- scans the rows when the caller holds a custom role somewhere. Requests with no signed-in user
+-- (the secret key, cron jobs, migrations, a signed-out cancel link) pass. The member is the
+-- trusted session (private.session_uid()) or, failing that, the request's user (auth.uid()), so
+-- a session that isn't trusted yet is never let through on a technicality (money review L1).
+-- Own rows pass only where the worker app writes them (own_write: leave requests and decisions,
+-- bank-detail changes and their lookups, change requests): a manager who is also a worker
+-- requests leave, cancels it and changes their bank details whatever their role shows (money
+-- re-review M1). Their own worker record, pay rates and site mapping are People's like anyone's
+-- (fix check M): an HR role that hides People can't give itself a rise. On an update both the
+-- old and the new rows must pass (fix check L1), so a row can't be moved out of an area.
 create function private.area_write_guard()
 returns trigger
 language plpgsql
@@ -375,31 +423,53 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := coalesce(private.session_uid(), auth.uid());
-  v_areas text[] := tg_argv::text[];
-  v_orgs uuid[];
-  v_hit boolean;
+  v_write text[];
+  v_own text;
+  v_split text;
+  v_rows jsonb[];
+  v_hit text[];
 begin
   if v_uid is null then
     return null;
   end if;
-  select coalesce(array_agg(m.organisation_id), '{}') into v_orgs
-  from public.memberships m
-  join public.custom_roles r
-    on r.organisation_id = m.organisation_id and r.id = m.custom_role_id
-  where m.user_id = v_uid
-    and m.custom_role_id is not null
-    and not (r.areas && v_areas);
-  if cardinality(v_orgs) = 0 then
+  if not exists (
+    select 1 from public.memberships m
+    where m.user_id = v_uid and m.custom_role_id is not null
+  ) then
     return null;
   end if;
+  select a.write_areas, case when a.own_write then a.own_column end, a.split
+  into v_write, v_own, v_split
+  from private.area_tables a
+  where a.table_name = tg_table_name;
   if tg_op = 'DELETE' then
-    select exists (select 1 from old_rows o where o.organisation_id = any (v_orgs)) into v_hit;
+    select array_agg(to_jsonb(r)) into v_rows from old_rows r;
+  elsif tg_op = 'INSERT' then
+    select array_agg(to_jsonb(r)) into v_rows from new_rows r;
   else
-    select exists (select 1 from new_rows n where n.organisation_id = any (v_orgs)) into v_hit;
+    select array_agg(j) into v_rows
+    from (
+      select to_jsonb(r) as j from old_rows r
+      union all
+      select to_jsonb(r) as j from new_rows r
+    ) b;
   end if;
-  if v_hit then
+  select x.areas into v_hit
+  from (
+    select g.j, private.area_row_write_areas(v_split, v_write, g.j) as areas
+    from unnest(coalesce(v_rows, '{}')) as g(j)
+  ) x
+  join public.memberships m
+    on m.organisation_id = (x.j ->> 'organisation_id')::uuid and m.user_id = v_uid
+  join public.custom_roles c
+    on c.organisation_id = m.organisation_id and c.id = m.custom_role_id
+  where not (c.areas && x.areas)
+    and not coalesce(
+      v_own is not null and (x.j ->> v_own)::uuid in (select private.my_worker_ids()), false)
+  limit 1;
+  if v_hit is not null then
     raise exception 'This part of the app is hidden for your role (%). Ask an owner to show it in Settings, Team.',
-      array_to_string(v_areas, ' or ')
+      array_to_string(v_hit, ' or ')
       using errcode = 'MLAR1';
   end if;
   return null;
@@ -412,109 +482,144 @@ revoke all on function private.area_write_guard() from public, anon, authenticat
 -- and who may write them (a role that shows any of `write_areas`), by any path. A table read
 -- across the app (a client's name on an invoice, a worker's name on a roster) lists every area
 -- whose screens show it; a table written by one part of the app lists that part. Tables left
--- shared on purpose (punches, shifts, shift assignments, timesheet lines, work units, sites,
+-- shared on purpose (punches, shifts, shift assignments, timesheet lines, work units, posts,
 -- the leave ledger) are guarded through their functions instead: see docs/ROLES.md "What CR.4
 -- built".
 create table private.area_tables (
   table_name text primary key,
   read_areas text[] not null,
-  write_areas text[] not null,
+  -- Null: reads only (the table's writers are definer functions of several parts, or notices).
+  write_areas text[],
+  -- The worker-id column of a worker-app table: a member's own rows as a worker (their leave,
+  -- bank details, change requests, inbox) are never hidden or refused by areas (money re-review
+  -- M1; docs/ROLES.md default 5: the worker app is unaffected by areas).
+  own_column text,
+  -- Whether the guard lets a member write their own rows too (only where the worker app writes
+  -- them; fix check M). own_column alone keeps their own rows readable.
+  own_write boolean not null default false,
+  -- Rows whose areas depend on the row: 'site_kind' (a client's site is Clients, an office is
+  -- Settings) and 'checkpoint_site_kind' (a checkpoint's site's kind). Their read policies are
+  -- written by hand below.
+  split text,
   constraint area_tables_known check (
-    read_areas <@ private.app_areas() and write_areas <@ private.app_areas()
-    and cardinality(read_areas) >= 1 and cardinality(write_areas) >= 1
-  )
+    read_areas <@ private.app_areas() and cardinality(read_areas) >= 1
+    and (write_areas is null
+      or (write_areas <@ private.app_areas() and cardinality(write_areas) >= 1))
+  ),
+  constraint area_tables_split check (split in ('site_kind', 'checkpoint_site_kind'))
 );
 
-insert into private.area_tables (table_name, read_areas, write_areas) values
+insert into private.area_tables (table_name, read_areas, write_areas, own_column, split) values
   -- Payroll (owner decision: a role that hides payroll can't read or write any of it).
-  ('payroll_runs', '{payroll}', '{payroll}'),
-  ('payroll_run_decisions', '{payroll}', '{payroll}'),
-  ('payroll_run_workers', '{payroll}', '{payroll}'),
-  ('payroll_adjustments', '{payroll}', '{payroll}'),
-  ('payroll_anomalies', '{payroll}', '{payroll}'),
-  ('payroll_approval_checks', '{payroll}', '{payroll}'),
-  ('payroll_final_pay_items', '{payroll}', '{payroll}'),
-  ('payroll_holiday_pay_rates', '{payroll}', '{payroll}'),
-  ('payroll_itf_turnover', '{payroll}', '{payroll}'),
-  ('payroll_opening_balances', '{payroll}', '{payroll}'),
-  ('payroll_relief_declarations', '{payroll}', '{payroll}'),
-  ('payroll_relief_proofs', '{payroll}', '{payroll}'),
-  ('payroll_relief_verifications', '{payroll}', '{payroll}'),
-  ('payslips', '{payroll}', '{payroll}'),
-  ('payslip_lines', '{payroll}', '{payroll}'),
-  ('payslip_snapshots', '{payroll}', '{payroll}'),
-  ('payslip_sources', '{payroll}', '{payroll}'),
-  ('payslip_documents', '{payroll}', '{payroll}'),
-  ('payout_batches', '{payroll}', '{payroll}'),
-  ('payout_supplements', '{payroll}', '{payroll}'),
+  ('payroll_runs', '{payroll}', '{payroll}', null, null),
+  ('payroll_run_decisions', '{payroll}', '{payroll}', null, null),
+  ('payroll_run_workers', '{payroll}', '{payroll}', null, null),
+  ('payroll_adjustments', '{payroll}', '{payroll}', null, null),
+  ('payroll_anomalies', '{payroll}', '{payroll}', null, null),
+  ('payroll_approval_checks', '{payroll}', '{payroll}', null, null),
+  ('payroll_final_pay_items', '{payroll}', '{payroll}', null, null),
+  ('payroll_holiday_pay_rates', '{payroll}', '{payroll}', null, null),
+  ('payroll_itf_turnover', '{payroll}', '{payroll}', null, null),
+  ('payroll_opening_balances', '{payroll}', '{payroll}', null, null),
+  ('payroll_relief_declarations', '{payroll}', '{payroll}', null, null),
+  ('payroll_relief_proofs', '{payroll}', '{payroll}', null, null),
+  ('payroll_relief_verifications', '{payroll}', '{payroll}', null, null),
+  ('payslips', '{payroll}', '{payroll}', null, null),
+  ('payslip_lines', '{payroll}', '{payroll}', null, null),
+  ('payslip_snapshots', '{payroll}', '{payroll}', null, null),
+  ('payslip_sources', '{payroll}', '{payroll}', null, null),
+  ('payslip_documents', '{payroll}', '{payroll}', null, null),
+  ('payout_batches', '{payroll}', '{payroll}', null, null),
+  ('payout_supplements', '{payroll}', '{payroll}', null, null),
   -- Paying payslips needs Payroll as well as Collections (money review H1): matching a payroll
   -- debit, marking pay paid outside the file and reversing either write these.
-  ('payout_items', '{payroll}', '{payroll}'),
-  ('payout_supplement_items', '{payroll}', '{payroll}'),
-  ('payout_item_matches', '{payroll}', '{payroll}'),
-  ('statutory_payment_resolutions', '{payroll}', '{payroll}'),
-  ('statutory_payments', '{payroll}', '{payroll}'),
-  ('statutory_receipts', '{payroll}', '{payroll}'),
-  ('statutory_remittance_voids', '{payroll}', '{payroll}'),
-  ('statutory_remittances', '{payroll}', '{payroll}'),
+  ('payout_items', '{payroll}', '{payroll}', null, null),
+  ('payout_supplement_items', '{payroll}', '{payroll}', null, null),
+  ('payout_item_matches', '{payroll}', '{payroll}', null, null),
+  ('statutory_payment_resolutions', '{payroll}', '{payroll}', null, null),
+  ('statutory_payments', '{payroll}', '{payroll}', null, null),
+  ('statutory_receipts', '{payroll}', '{payroll}', null, null),
+  ('statutory_remittance_voids', '{payroll}', '{payroll}', null, null),
+  ('statutory_remittances', '{payroll}', '{payroll}', null, null),
   -- Tax rule sets are Settings > Payroll rules, which needs both parts to open. The payroll run
   -- reads them, so a role that hides Payroll neither reads nor writes them, and the rules writer
   -- also needs Settings (private.require_payroll_rules_writer).
-  ('tax_rule_sets', '{payroll}', '{payroll}'),
+  ('tax_rule_sets', '{payroll}', '{payroll}', null, null),
   -- Clients.
-  ('clients', '{clients,roster,attendance,timesheets,people,projects,unbilled,invoices,collections,revenue}', '{clients,people}'),
-  ('client_contacts', '{clients,invoices,collections}', '{clients}'),
-  ('contracts', '{clients,roster,timesheets,projects,unbilled,invoices,revenue}', '{clients}'),
-  ('contract_sites', '{clients,roster,timesheets,projects,unbilled,invoices,revenue}', '{clients}'),
-  ('contract_changes', '{clients,roster}', '{clients}'),
-  ('contract_documents', '{clients}', '{clients}'),
-  ('rate_cards', '{clients,unbilled,invoices,revenue}', '{clients}'),
-  ('rate_card_lines', '{clients,unbilled,invoices,revenue}', '{clients}'),
+  ('clients', '{clients,roster,attendance,timesheets,people,projects,unbilled,invoices,collections,revenue}', '{clients,people}', null, null),
+  ('client_contacts', '{clients,invoices,collections}', '{clients}', null, null),
+  ('contracts', '{clients,roster,timesheets,projects,unbilled,invoices,revenue}', '{clients}', null, null),
+  ('contract_sites', '{clients,roster,timesheets,projects,unbilled,invoices,revenue}', '{clients}', null, null),
+  ('contract_changes', '{clients,roster}', '{clients}', null, null),
+  ('contract_documents', '{clients}', '{clients}', null, null),
+  ('rate_cards', '{clients,unbilled,invoices,revenue}', '{clients}', null, null),
+  ('rate_card_lines', '{clients,unbilled,invoices,revenue}', '{clients}', null, null),
   -- Invoices (drafting from unbilled work is part of Invoices; there is no quotes table yet).
-  ('invoices', '{invoices,collections,unbilled,clients,projects,revenue}', '{invoices}'),
-  ('invoice_lines', '{invoices,collections,unbilled,revenue}', '{invoices}'),
-  ('invoice_line_sources', '{invoices,collections,unbilled,revenue}', '{invoices,collections}'),
-  ('invoice_documents', '{invoices,collections}', '{invoices,collections}'),
-  ('invoice_sends', '{invoices,collections}', '{invoices,collections}'),
-  ('credit_notes', '{invoices,collections,revenue}', '{collections}'),
-  ('credit_note_lines', '{invoices,collections,revenue}', '{collections}'),
-  ('credit_note_documents', '{invoices,collections}', '{collections}'),
+  ('invoices', '{invoices,collections,unbilled,clients,projects,revenue}', '{invoices}', null, null),
+  ('invoice_lines', '{invoices,collections,unbilled,revenue}', '{invoices}', null, null),
+  ('invoice_line_sources', '{invoices,collections,unbilled,revenue}', '{invoices,collections}', null, null),
+  ('invoice_documents', '{invoices,collections}', '{invoices,collections}', null, null),
+  ('invoice_sends', '{invoices,collections}', '{invoices,collections}', null, null),
+  ('credit_notes', '{invoices,collections,revenue}', '{collections}', null, null),
+  ('credit_note_lines', '{invoices,collections,revenue}', '{collections}', null, null),
+  ('credit_note_documents', '{invoices,collections}', '{collections}', null, null),
   -- Collections.
-  ('payments', '{collections,invoices,revenue}', '{collections}'),
-  ('payment_allocations', '{collections,invoices,revenue}', '{collections}'),
-  ('bank_statement_imports', '{collections}', '{collections}'),
-  ('bank_statement_lines', '{collections}', '{collections}'),
-  ('match_proposals', '{collections}', '{collections}'),
-  ('statement_formats', '{collections}', '{collections}'),
-  ('receipts', '{collections,invoices}', '{collections}'),
-  ('receipt_lines', '{collections,invoices}', '{collections}'),
-  ('receipt_documents', '{collections,invoices}', '{collections}'),
-  ('receipt_cancellations', '{collections,invoices}', '{collections}'),
-  ('wht_credit_notes', '{collections,invoices}', '{collections}'),
-  ('wht_credit_note_items', '{collections,invoices}', '{collections}'),
-  ('wht_credit_note_voids', '{collections,invoices}', '{collections}'),
-  ('client_credit_entries', '{collections,invoices}', '{collections}'),
-  ('client_credit_refunds', '{collections,invoices}', '{collections}'),
-  ('credit_refund_matches', '{collections}', '{collections}'),
-  ('reminder_pauses', '{collections,invoices}', '{collections}'),
+  ('payments', '{collections,invoices,revenue}', '{collections}', null, null),
+  ('payment_allocations', '{collections,invoices,revenue}', '{collections}', null, null),
+  ('bank_statement_imports', '{collections}', '{collections}', null, null),
+  ('bank_statement_lines', '{collections}', '{collections}', null, null),
+  ('match_proposals', '{collections}', '{collections}', null, null),
+  ('statement_formats', '{collections}', '{collections}', null, null),
+  ('receipts', '{collections,invoices}', '{collections}', null, null),
+  ('receipt_lines', '{collections,invoices}', '{collections}', null, null),
+  ('receipt_documents', '{collections,invoices}', '{collections}', null, null),
+  ('receipt_cancellations', '{collections,invoices}', '{collections}', null, null),
+  ('wht_credit_notes', '{collections,invoices}', '{collections}', null, null),
+  ('wht_credit_note_items', '{collections,invoices}', '{collections}', null, null),
+  ('wht_credit_note_voids', '{collections,invoices}', '{collections}', null, null),
+  ('client_credit_entries', '{collections,invoices}', '{collections}', null, null),
+  ('client_credit_refunds', '{collections,invoices}', '{collections}', null, null),
+  ('credit_refund_matches', '{collections}', '{collections}', null, null),
+  ('reminder_pauses', '{collections,invoices}', '{collections}', null, null),
   -- Leave (the ledger is shared: balances are topped up when any screen reads them).
-  ('leave_requests', '{leave,team,roster,timesheets,people,payroll}', '{leave,team}'),
-  ('leave_decisions', '{leave,team}', '{leave,team}'),
-  ('leave_request_pay', '{leave,team,payroll}', '{leave,team}'),
-  ('leave_entitlements', '{leave,settings,people}', '{leave,settings}'),
+  ('leave_requests', '{leave,team,roster,timesheets,people,payroll}', '{leave,team}', 'worker_id', null),
+  ('leave_decisions', '{leave,team}', '{leave,team}', 'worker_id', null),
+  ('leave_request_pay', '{leave,team,payroll}', '{leave,team}', null, null),
+  ('leave_entitlements', '{leave,settings,people}', '{leave,settings}', null, null),
   -- People.
-  ('workers', '{people,roster,attendance,timesheets,team,leave,payroll,projects,unbilled,revenue}', '{people}'),
-  ('pay_rates', '{people,payroll,unbilled,revenue}', '{people}'),
-  ('bank_detail_changes', '{people}', '{people}'),
-  ('import_batches', '{people}', '{people}'),
-  ('import_rows', '{people}', '{people}'),
-  ('worker_invites', '{people,team}', '{people}'),
-  ('onboarding_invites', '{people}', '{people}'),
-  ('bank_account_lookups', '{people,settings}', '{people,settings}'),
+  ('workers', '{people,roster,attendance,timesheets,team,leave,payroll,projects,unbilled,revenue}', '{people}', 'id', null),
+  ('pay_rates', '{people,payroll}', '{people}', 'worker_id', null),
+  ('bank_detail_changes', '{people}', '{people}', 'worker_id', null),
+  ('import_batches', '{people}', '{people}', null, null),
+  ('import_rows', '{people}', '{people}', null, null),
+  ('worker_invites', '{people,team}', '{people}', 'worker_id', null),
+  ('onboarding_invites', '{people}', '{people}', 'worker_id', null),
+  ('bank_account_lookups', '{people,settings}', '{people,settings}', 'worker_id', null),
   -- Settings.
-  ('organisation_bank_accounts', '{settings,invoices,collections}', '{settings}'),
-  ('billing_settings', '{settings,invoices,collections}', '{settings}'),
-  ('leave_types', '{settings,leave,people,team}', '{settings,leave}');
+  ('organisation_bank_accounts', '{settings,invoices,collections}', '{settings}', null, null),
+  ('billing_settings', '{settings,invoices,collections}', '{settings}', null, null),
+  ('leave_types', '{settings,leave,people,team}', '{settings,leave}', null, null),
+  -- Written through the Data API too (security re-review M2).
+  -- Sites: a client's site is Clients, an office is Settings (the guard splits by kind; the read
+  -- policies are below).
+  ('sites', '{clients,settings}', '{clients,people,settings}', null, 'site_kind'),
+  ('site_checkpoints', '{clients,settings}', '{clients,settings}', null, 'checkpoint_site_kind'),
+  ('worker_assignments', '{people,roster,attendance,timesheets,team,leave,payroll,projects,unbilled,revenue}', '{people}', 'worker_id', null),
+  ('worker_change_requests', '{people}', '{people}', 'worker_id', null),
+  ('staff_id_corrections', '{people}', '{people}', null, null),
+  -- Departments are set up in Settings > Departments and created by People's imports.
+  ('departments', '{people,team,roster,attendance,timesheets,leave,payroll,settings}', '{people,settings}', null, null),
+  -- Projects are created by People's imports today.
+  ('projects', '{projects,unbilled,invoices,revenue,timesheets,roster,clients,people}', '{projects,people}', null, null),
+  -- Reads only. Staff queries are People (and My team, where a line manager raises them);
+  -- another worker's inbox is People; a member's own queries and inbox stay visible.
+  ('staff_queries', '{people,team}', null, 'worker_id', null),
+  ('inbox_items', '{people}', null, 'worker_id', null);
+
+update private.area_tables
+set own_write = true
+where table_name in ('leave_requests', 'leave_decisions', 'bank_detail_changes',
+  'worker_change_requests', 'bank_account_lookups');
 
 revoke all on table private.area_tables from public, anon, authenticated;
 
@@ -543,40 +648,65 @@ grant execute on function private.hidden_all_area_org_ids(text[]) to authenticat
 do $$
 declare
   t record;
-  v_args text;
   v_reads text;
+  v_hidden text;
 begin
   for t in select * from private.area_tables order by table_name loop
-    v_args := (select string_agg(quote_literal(a), ', ') from unnest(t.write_areas) a);
-    execute format(
-      'create trigger %I after insert on public.%I referencing new table as new_rows '
-      'for each statement execute function private.area_write_guard(%s)',
-      t.table_name || '_area_ins', t.table_name, v_args);
-    execute format(
-      'create trigger %I after update on public.%I referencing new table as new_rows '
-      'for each statement execute function private.area_write_guard(%s)',
-      t.table_name || '_area_upd', t.table_name, v_args);
-    execute format(
-      'create trigger %I after delete on public.%I referencing old table as old_rows '
-      'for each statement execute function private.area_write_guard(%s)',
-      t.table_name || '_area_del', t.table_name, v_args);
-    execute format('alter table public.%I enable always trigger %I',
-      t.table_name, t.table_name || '_area_ins');
-    execute format('alter table public.%I enable always trigger %I',
-      t.table_name, t.table_name || '_area_upd');
-    execute format('alter table public.%I enable always trigger %I',
-      t.table_name, t.table_name || '_area_del');
+    if t.write_areas is not null then
+      execute format(
+        'create trigger %I after insert on public.%I referencing new table as new_rows '
+        'for each statement execute function private.area_write_guard()',
+        t.table_name || '_area_ins', t.table_name);
+      execute format(
+        'create trigger %I after update on public.%I '
+        'referencing old table as old_rows new table as new_rows '
+        'for each statement execute function private.area_write_guard()',
+        t.table_name || '_area_upd', t.table_name);
+      execute format(
+        'create trigger %I after delete on public.%I referencing old table as old_rows '
+        'for each statement execute function private.area_write_guard()',
+        t.table_name || '_area_del', t.table_name);
+      execute format('alter table public.%I enable always trigger %I',
+        t.table_name, t.table_name || '_area_ins');
+      execute format('alter table public.%I enable always trigger %I',
+        t.table_name, t.table_name || '_area_upd');
+      execute format('alter table public.%I enable always trigger %I',
+        t.table_name, t.table_name || '_area_del');
+    end if;
+    continue when t.split is not null;
     v_reads := (select string_agg(quote_literal(a), ', ') from unnest(t.read_areas) a);
-    execute format(
-      'create policy %I on public.%I as restrictive for select to authenticated '
-      'using (organisation_id not in (select private.%s(array[%s])))',
-      t.table_name || '_area', t.table_name,
+    v_hidden := format('organisation_id not in (select private.%s(array[%s]))',
       case when cardinality(t.read_areas) = 1 then 'hidden_area_org_ids'
         else 'hidden_all_area_org_ids' end,
       v_reads);
+    if t.own_column is not null then
+      v_hidden := format('%s or %I in (select private.my_worker_ids())', v_hidden, t.own_column);
+    end if;
+    execute format(
+      'create policy %I on public.%I as restrictive for select to authenticated using (%s)',
+      t.table_name || '_area', t.table_name, v_hidden);
   end loop;
 end;
 $$;
+
+-- Sites by kind (security re-review M2): an office is read by the parts that show offices'
+-- people and shifts, and by Settings; a client's site by every part but Settings alone.
+create policy sites_area on public.sites as restrictive for select to authenticated
+  using (
+    (kind = 'office'
+      and organisation_id not in (select private.hidden_all_area_org_ids(array[
+        'settings', 'roster', 'attendance', 'timesheets', 'people', 'team', 'leave',
+        'payroll'])))
+    or (kind <> 'office'
+      and organisation_id not in (select private.hidden_all_area_org_ids(array[
+        'roster', 'attendance', 'timesheets', 'people', 'team', 'leave', 'payroll', 'clients',
+        'projects', 'unbilled', 'invoices', 'collections', 'revenue'])))
+  );
+
+-- A checkpoint is read with its site.
+create policy site_checkpoints_area on public.site_checkpoints as restrictive for select
+  to authenticated
+  using (site_id in (select s.id from public.sites s));
 
 -- The contract documents' files are hidden with their rows (security review H1).
 create policy contract_docs_clients_area on storage.objects as restrictive for select
@@ -585,6 +715,36 @@ create policy contract_docs_clients_area on storage.objects as restrictive for s
     bucket_id <> 'contract-docs'
     or private.contract_doc_org_id(name) not in (
       select private.hidden_area_org_ids(array['clients'])
+    )
+  );
+
+-- Selfies and crew photos are Timesheets and Live attendance, as their links are (security
+-- re-review L1): hidden from a role that shows neither.
+create policy punch_photos_area on storage.objects as restrictive for select
+  to authenticated
+  using (
+    bucket_id <> 'punch-photos'
+    or exists (
+      select 1 from public.punches p
+      where p.selfie_path = objects.name
+        and p.organisation_id not in (
+          select private.hidden_all_area_org_ids(array['timesheets', 'attendance']))
+    )
+    or exists (
+      select 1 from public.crew_punch_batches b
+      where b.photo_path = objects.name
+        and b.organisation_id not in (
+          select private.hidden_all_area_org_ids(array['timesheets', 'attendance']))
+    )
+  );
+
+-- Removing an import's file is People's.
+create policy imports_people_area on storage.objects as restrictive for delete
+  to authenticated
+  using (
+    bucket_id <> 'imports'
+    or private.import_file_org_id(name) not in (
+      select private.hidden_area_org_ids(array['people'])
     )
   );
 
@@ -1382,3 +1542,232 @@ as $$
   select private.bulk_set_department(p_organisation_id, p_worker_ids, p_department_id)
 $$;
 
+-- ---------------------------------------------------------------------------------------------
+-- 9. Security and money re-reviews
+-- ---------------------------------------------------------------------------------------------
+
+-- Security re-review M1 and fix check L2: moving someone from a role that hides the part their
+-- pack approves in to one that shows it, keeping the pack, gives back that approval: Finance with
+-- Payroll (payroll approval), HR with People (worker bank-detail approval). It is treated as
+-- gaining the pack: the confirmation is cleared unless an owner made the move, and the owners get
+-- the grant notice.
+create function private.membership_approver_area_shown(p_old_role uuid, p_new_role uuid,
+  p_old_packs public.membership_role[], p_new_packs public.membership_role[],
+  p_pack public.membership_role)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with gate as (
+    select case p_pack when 'finance' then 'payroll' when 'hr' then 'people' end as area
+  )
+  select coalesce((
+    select p_pack = any (p_old_packs) and p_pack = any (p_new_packs)
+      and p_old_role is not null
+      and p_old_role is distinct from p_new_role
+      and exists (
+        select 1 from public.custom_roles r
+        where r.id = p_old_role and not (g.area = any (r.areas))
+      )
+      and not exists (
+        select 1 from public.custom_roles r
+        where r.id = p_new_role and not (g.area = any (r.areas))
+      )
+    from gate g
+    where g.area is not null
+  ), false)
+$$;
+
+-- Finance with Payroll or HR with People shown by the move.
+create function private.membership_payroll_shown(p_old_role uuid, p_new_role uuid,
+  p_old_packs public.membership_role[], p_new_packs public.membership_role[])
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.membership_approver_area_shown(p_old_role, p_new_role, p_old_packs,
+      p_new_packs, 'finance')
+    or private.membership_approver_area_shown(p_old_role, p_new_role, p_old_packs,
+      p_new_packs, 'hr')
+$$;
+
+-- The membership triggers run as the caller (memberships_payroll_confirm is not a definer), so
+-- members and the secret key call them; they answer only whether two given roles hide a part.
+revoke all on function private.membership_approver_area_shown(uuid, uuid,
+  public.membership_role[], public.membership_role[], public.membership_role) from public, anon;
+grant execute on function private.membership_approver_area_shown(uuid, uuid,
+  public.membership_role[], public.membership_role[], public.membership_role)
+  to authenticated, service_role;
+revoke all on function private.membership_payroll_shown(uuid, uuid, public.membership_role[],
+  public.membership_role[]) from public, anon;
+grant execute on function private.membership_payroll_shown(uuid, uuid, public.membership_role[],
+  public.membership_role[]) to authenticated, service_role;
+
+create or replace function private.memberships_payroll_confirm()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_confirmable constant public.membership_role[] := array['hr', 'finance'];
+  v_new public.membership_role[] := array(
+    select p from unnest(new.packs) p where p = any (v_confirmable) order by p);
+  v_old public.membership_role[] := case when tg_op = 'UPDATE' then array(
+    select p from unnest(old.packs) p where p = any (v_confirmable) order by p) end;
+  -- The request's JWT role (both settings PostgREST may use); null with no request at all.
+  v_jwt_role text := coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'
+  );
+  v_secret boolean := current_user = 'service_role'
+    or coalesce(v_jwt_role = 'service_role', false);
+  v_actor uuid;
+begin
+  if v_secret and (
+    (tg_op = 'INSERT'
+      and (new.payroll_approver_confirmed_at is not null
+        or new.payroll_approver_confirmed_by is not null))
+    or (tg_op = 'UPDATE'
+      and (new.payroll_approver_confirmed_at, new.payroll_approver_confirmed_by)
+        is distinct from (old.payroll_approver_confirmed_at, old.payroll_approver_confirmed_by))
+  ) then
+    raise exception 'Only an owner confirms HR or Finance access, in the app.'
+      using errcode = '42501';
+  end if;
+
+  if cardinality(v_new) = 0 then
+    new.payroll_approver_confirmed_at := null;
+    new.payroll_approver_confirmed_by := null;
+    return new;
+  end if;
+  -- No hr or finance gained (the same, or some taken away; another pack may have changed): keep
+  -- it. Only a gain asks who gave it (re-review L-1).
+  -- CR.4 (security re-review M1, fix check L2): a move from a role that hides Payroll to one
+  -- that shows it keeping Finance, or that hides People to one that shows it keeping HR, is a
+  -- gain of the pack's approvals: it asks who gave it, like a new pack.
+  if tg_op = 'UPDATE' and v_new <@ v_old
+    and not private.membership_payroll_shown(old.custom_role_id, new.custom_role_id, old.packs,
+      new.packs) then
+    return new;
+  end if;
+  -- CR.3 review L3: a custom role's pack edit (the same role before and after) never confirms a
+  -- holder who held hr or finance unconfirmed before it; they still wait for an owner.
+  if tg_op = 'UPDATE' and new.role = old.role
+    and new.custom_role_id is not distinct from old.custom_role_id
+    and cardinality(v_old) > 0 and old.payroll_approver_confirmed_at is null then
+    new.payroll_approver_confirmed_at := null;
+    new.payroll_approver_confirmed_by := null;
+    return new;
+  end if;
+
+  if v_secret then
+    v_actor := null;
+  elsif tg_op = 'INSERT' then
+    v_actor := coalesce(new.created_by, private.session_uid());
+  else
+    v_actor := private.session_uid();
+  end if;
+
+  if v_actor is null then
+    if not v_secret and v_jwt_role is null and auth.uid() is null
+      and session_user = (
+        select pg_catalog.pg_get_userbyid(c.relowner)
+        from pg_catalog.pg_class c
+        where c.oid = 'public.memberships'::regclass
+      ) then
+      -- A migration or test setup, connected as the table owner with no request.
+      new.payroll_approver_confirmed_at := now();
+    else
+      new.payroll_approver_confirmed_at := null;
+    end if;
+    new.payroll_approver_confirmed_by := null;
+  elsif tg_op = 'INSERT' and new.role = 'custom'
+    and private.invite_role_gained_confirmable(
+      new.organisation_id, new.user_id, new.custom_role_id, new.packs) then
+    -- CR.3 (re-review L-A): the owner's invite was for the role as it was; hr or finance added
+    -- since waits for an owner's confirmation.
+    new.payroll_approver_confirmed_at := null;
+    new.payroll_approver_confirmed_by := null;
+  elsif exists (
+    select 1 from public.memberships m
+    where m.organisation_id = new.organisation_id and m.user_id = v_actor and m.role = 'owner'
+  ) then
+    new.payroll_approver_confirmed_at := now();
+    new.payroll_approver_confirmed_by := v_actor;
+  else
+    new.payroll_approver_confirmed_at := null;
+    new.payroll_approver_confirmed_by := null;
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function private.memberships_role_grant_notice()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old public.membership_role[] := case when tg_op = 'INSERT' then '{}' else old.packs end;
+  -- The request's JWT role, as in memberships_payroll_confirm (re-review L-2).
+  v_jwt_role text := coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'
+  );
+  v_secret boolean := current_user = 'service_role'
+    or coalesce(v_jwt_role = 'service_role', false);
+  -- A new membership's giver is its created_by (the inviter, or the self-onboarding approver).
+  -- The secret key names nobody: its created_by is ignored, so no email names a faked giver.
+  v_actor uuid := case
+    when v_secret then null
+    when tg_op = 'INSERT' then coalesce(new.created_by, auth.uid())
+    else auth.uid()
+  end;
+  v_pack public.membership_role;
+begin
+  if 'super_admin' = any (new.packs) and not ('super_admin' = any (v_old)) then
+    insert into public.role_grant_notices (organisation_id, member_user_id, pack, actor_id)
+    values (new.organisation_id, new.user_id, 'super_admin', v_actor);
+    return null;
+  end if;
+  foreach v_pack in array array['admin', 'hr', 'finance']::public.membership_role[] loop
+    if v_pack = any (new.packs) and not (v_pack = any (v_old)) then
+      insert into public.role_grant_notices
+        (organisation_id, member_user_id, pack, actor_id, needs_payroll_confirmation)
+      values (new.organisation_id, new.user_id, v_pack, v_actor,
+        v_pack in ('hr', 'finance') and new.payroll_approver_confirmed_at is null);
+    end if;
+  end loop;
+  -- CR.4 (security re-review M1, fix check L2): Finance kept through a move that shows Payroll,
+  -- or HR kept through one that shows People, tells the owners, as a new pack does.
+  if tg_op = 'UPDATE' then
+    foreach v_pack in array array['hr', 'finance']::public.membership_role[] loop
+      if private.membership_approver_area_shown(old.custom_role_id, new.custom_role_id,
+          old.packs, new.packs, v_pack) then
+        insert into public.role_grant_notices
+          (organisation_id, member_user_id, pack, actor_id, needs_payroll_confirmation)
+        values (new.organisation_id, new.user_id, v_pack, v_actor,
+          new.payroll_approver_confirmed_at is null);
+      end if;
+    end loop;
+  end if;
+  return null;
+end;
+$$;
+
+-- Money re-review L1: a reversal inserts a 'submitted' decision, which MLAR2 checks
+-- (payroll_run_decisions_submit_approver), so it takes the role lock first, as a submit does.
+create or replace function public.reverse_payroll_run(p_organisation_id uuid, p_run_id uuid,
+  p_reason text, p_not_uploaded boolean default false)
+returns uuid
+language sql
+set search_path = ''
+as $$
+  select private.lock_custom_roles(p_organisation_id);
+  select private.reverse_payroll_run(p_organisation_id, p_run_id, p_reason, p_not_uploaded)
+$$;

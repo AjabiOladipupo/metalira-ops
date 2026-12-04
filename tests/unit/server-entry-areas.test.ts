@@ -34,8 +34,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/billing/solo-bank-cancel-actions.ts cancelSoloBankChangeAction": "signed out",
   "src/server/people/self-onboarding-public-actions.ts submitWorkerOnboardingAction": "signed out",
   "src/server/people/self-onboarding-public-actions.ts emailOnboardingLinkAction": "signed out",
-  "src/server/people/self-onboarding-public-actions.ts submitManagerOnboardingAction":
-    "signed out",
+  "src/server/people/self-onboarding-public-actions.ts submitManagerOnboardingAction": "signed out",
   "src/server/people/self-onboarding-public-actions.ts signOutForOnboardingAction": "signed out",
   // The worker app (areas govern the manager app; owner default, 3 Dec 2026).
   "src/server/identity/worker-actions.ts signInWorker": "worker app",
@@ -162,5 +161,49 @@ describe("server entry points check areas (CR.4)", () => {
 
   it("lists only entry points that exist", () => {
     for (const key of Object.keys(AREA_FREE)) expect(entries, key).toContain(key);
+  });
+});
+
+/**
+ * Specs that name no area (security re-review L5), with why. A spec with `area: null` that
+ * isn't listed fails the test. "per site" specs must check the site's area in `run()`.
+ */
+const AREA_NULL_SPECS: Record<string, "worker app" | "lira ask" | "per site"> = {
+  "src/server/capabilities/crew-card-previews.ts liraClockInSpec": "worker app",
+  "src/server/capabilities/crew-card-previews.ts approveDaysSpec": "worker app",
+  "src/server/lira/supervisor/specs.ts makeAskSupervisorLiraSpec": "worker app",
+  "src/server/workforce/crew.ts recordCrewPunchSpec": "worker app",
+  // Asking Lira writes nothing; its reads and cards check their own areas.
+  "src/server/lira/specs.ts makeAskLiraSpec": "lira ask",
+  "src/server/sites/sites.ts updateSiteSpec": "per site",
+  "src/server/sites/sites.ts setGeofenceSpec": "per site",
+  "src/server/sites/sites.ts setSiteStatusSpec": "per site",
+  "src/server/sites/sites.ts addCheckpointSpec": "per site",
+  "src/server/sites/sites.ts renameCheckpointSpec": "per site",
+  "src/server/sites/sites.ts moveCheckpointSpec": "per site",
+  "src/server/sites/sites.ts retireCheckpointSpec": "per site",
+  "src/server/sites/sites.ts rotateCheckpointQrSpec": "per site",
+};
+
+describe("specs that name no area (CR.4, security re-review L5)", () => {
+  const found = new Map<string, string>();
+  for (const file of walk(path.join(ROOT, "src"))) {
+    const rel = path.relative(ROOT, file);
+    const src = readFileSync(file, "utf8");
+    if (!/\barea:\s*null\b/.test(src)) continue;
+    for (const [name, body] of exportsOf(src)) {
+      if (/\barea:\s*null\b/.test(body)) found.set(`${rel} ${name}`, body);
+    }
+  }
+
+  it("allows `area: null` only on listed specs", () => {
+    expect([...found.keys()].filter((k) => !(k in AREA_NULL_SPECS))).toEqual([]);
+  });
+
+  it("checks the site's area in every per-site spec", () => {
+    for (const [key, why] of Object.entries(AREA_NULL_SPECS)) {
+      expect(found.has(key), key).toBe(true);
+      if (why === "per site") expect(found.get(key), key).toMatch(/\bassertSiteArea\(/);
+    }
   });
 });

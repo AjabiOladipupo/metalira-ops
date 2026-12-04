@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
+import { accessFromRole } from "@/lib/access";
 import {
   approvalsLeftWithoutApprover,
   type ApproverCandidate,
@@ -9,6 +13,29 @@ import {
 vi.mock("server-only", () => ({}));
 
 const { recipientsSeeingArea } = await import("@/server/identity/area-members");
+const { shouldAutoMatchPayouts } = await import("@/server/business/collections/statements");
+
+describe("matching salary debits after an import (security re-review L4)", () => {
+  const books = (areas: string[]) =>
+    accessFromRole("custom", { role: { id: "r", name: "Books" }, packs: ["finance"], areas });
+
+  it("runs for built-in roles and roles that show Payroll", () => {
+    expect(shouldAutoMatchPayouts(accessFromRole("finance"))).toBe(true);
+    expect(shouldAutoMatchPayouts(accessFromRole("owner"))).toBe(true);
+    expect(shouldAutoMatchPayouts(books(["collections", "payroll"]))).toBe(true);
+  });
+
+  it("is skipped when the importer's role hides Payroll, leaving the debits for a person", () => {
+    expect(shouldAutoMatchPayouts(books(["collections", "invoices"]))).toBe(false);
+    const source = readFileSync(
+      path.join(process.cwd(), "src/server/business/collections/statements.ts"),
+      "utf8",
+    );
+    expect(source).toMatch(
+      /shouldAutoMatchPayouts\(access \?\? toAccess\(role\)\)\s*\?\s*await autoMatchPayoutDebits\(/,
+    );
+  });
+});
 
 /** A fake client answering the two plain reads the helper makes. */
 function fakeClient(

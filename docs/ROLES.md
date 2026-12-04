@@ -523,11 +523,20 @@ change the packs don't. Built-in roles, owners and super admins see every area.
     with transition tables, ENABLE ALWAYS) refusing any write naming a signed-in member
     (`private.session_uid()`, else `auth.uid()`) whose role shows none of the write areas in the
     row's company (MLAR1), whatever function makes it. The secret key, cron jobs and migrations
-    (no signed-in user) pass;
+    (no signed-in user) pass. The guard reads the row's areas from the map, so a site is
+    Clients (or People, whose imports add a client's new sites, as they add clients and
+    projects) or Settings by its kind (`private.area_row_write_areas`). A member's own rows pass
+    only on the tables the worker app writes (`own_write`: leave requests and decisions,
+    bank-detail changes and their lookups, change requests), so a manager who is also a worker
+    asks for and cancels leave, changes their bank details and asks for record changes whatever
+    their role shows (money re-review M1); their own worker record, pay rates and site mapping
+    stay People's like anyone's, so an HR role that hides People can't give itself a rise (fix
+    check M). On an update both the old and the new rows must pass (fix check L1);
   - a restrictive select policy `<table>_area` hiding the rows from a role that shows none of
     the read areas (`private.hidden_area_org_ids` for one area, `hidden_all_area_org_ids` for
-    several, once per statement). Read areas are wide where other parts show the rows (a client's
-    name on an invoice), write areas narrow.
+    several, once per statement), except a member's own rows on worker-app tables. Read areas
+    are wide where other parts show the rows (a client's name on an invoice), write areas
+    narrow. Entries with no write areas are read-only (`staff_queries`, `inbox_items`).
   - The map: Payroll (34 payroll, payslip, statutory and payout tables and `tax_rule_sets`);
     Clients (clients, contacts, contracts and their sites, changes and documents, rate cards and
     lines; plus the contract-docs storage policy); Invoices (invoices, lines and sources,
@@ -535,7 +544,16 @@ change the packs don't. Built-in roles, owners and super admins see every area.
     allocations, statement imports, lines, formats and proposals, receipts, WHT credit notes,
     client credits, refunds, reminder pauses); Leave (requests, decisions, pay, entitlements,
     with Team for line managers); People (workers, pay rates, bank-detail changes, imports,
-    invites, bank lookups); Settings (the company bank account, billing settings, leave types).
+    invites, bank lookups, worker assignments, change requests, staff ID corrections; pay
+    rates are read by People and Payroll only, so Revenue and Unbilled never read raw pay rates,
+    and no screen of theirs does today); Settings (the company bank account, billing settings,
+    leave types); departments (People or Settings); projects (Projects, or People's imports);
+    sites and checkpoints (a client's site is Clients, an office Settings; an office is read by
+    the parts that show its people and shifts, a client's site by every part but Settings alone;
+    a checkpoint is read with its site). Staff queries are read by People and My team; another
+    worker's inbox by People; a member's own queries and inbox stay visible (security re-review
+    M2). Storage: contract documents follow Clients; selfies and crew photos need Timesheets or
+    Live attendance; removing an import's file needs People.
   - Definer functions check their area before any lookup (`private.assert_any_area_visible`, in
     the `require_*` helpers: billing settings, credits, jobs, leave setup, live changes, office
     posts, payments, payroll rules and tax, remittances, rosters, statements; and wrappers on
@@ -543,8 +561,18 @@ change the packs don't. Built-in roles, owners and super admins see every area.
     `bulk_set_department`). `post_invoice`, the company bank-account functions and the worker
     bank-change approval are guarded through their tables' write guard.
   - Shared tables are guarded through the functions that write them, not by a table rule:
-    punches, shifts and shift assignments, timesheet lines and days, Work Units, sites and posts,
-    and the leave ledger (a timesheet feeds payroll and invoices).
+    punches, shifts and shift assignments, timesheet lines and days, Work Units, posts, and the
+    leave ledger (a timesheet feeds payroll and invoices). Sites and checkpoints are in the map.
+  - Moving a Finance member from a role that hides Payroll to one that shows it (built-in
+    Finance or another Finance custom role) counts as gaining Finance (security re-review M1),
+    and an HR member from a role that hides People to one that shows it counts as gaining HR
+    (worker bank-detail approval is People's; fix check L2): their confirmation is cleared
+    unless an owner made the move, and the owners get the grant notice
+    (`private.membership_approver_area_shown`, in `memberships_payroll_confirm` and
+    `memberships_role_grant_notice`).
+  - A reversal takes the role lock first, as a submit does, since it inserts a submitted
+    decision that MLAR2 checks (money re-review L1). The areas backfill writes one summary audit
+    row per company (`custom_roles.areas_backfilled`, no actor; money re-review L2).
 - **The app, for every area:**
   - The session reads the role's areas (`Access.areas`; null for built-in roles), and
     `canSeeArea`, `canSeeAreas` and `areaHiddenMessage` live in `src/lib/access.ts`.
@@ -563,7 +591,12 @@ change the packs don't. Built-in roles, owners and super admins see every area.
     (Timesheets), the company bank lookup (Settings) and the attendance board (Live
     attendance). `tests/unit/server-entry-areas.test.ts` lists every "use server" export and
     route handler and fails on one with no area check unless it is on its allow-list (sign-in,
-    joining a company, owner-only, signed-out pages, the worker app).
+    joining a company, owner-only, signed-out pages, the worker app). It also fails on a spec
+    with `area: null` unless it is listed (the worker app, Lira's ask, and the site specs, which
+    must call `assertSiteArea`; security re-review L5).
+  - An import's salary debits are matched automatically only when the importer's role shows
+    Payroll (`shouldAutoMatchPayouts`); otherwise they wait for a Payroll user (security
+    re-review L4).
   - Home's "Overdue invoices" tile needs Collections. Notices go through one shared filter,
     `recipientsSeeingArea` (`src/server/identity/area-members.ts`): payroll run emails skip
     members whose role hides Payroll (run submitted: the database's
@@ -579,7 +612,9 @@ change the packs don't. Built-in roles, owners and super admins see every area.
   tax rule sets; every payroll read and action refused with Payroll hidden; no payout
   candidates; MLAR2; MLCU5 through a role change, for an approved run whose remaining approver
   made the file, and Low 1; notices and the guard agree; showing Payroll owner-only with its
-  notice), `tests/unit/area-recipients.test.ts`, `tests/unit/server-entry-areas.test.ts`,
+  notice; sites by kind; departments and projects; raw pay rates; the move to a role that shows
+  Payroll by a super admin and by an owner; a manager-worker's own leave, bank and change
+  requests; the reversal's lock), `tests/unit/area-recipients.test.ts`, `tests/unit/server-entry-areas.test.ts`,
   `tests/rls/custom-role-areas.test.ts` (writing areas, defaults, order, MLCU8,
   audit, a super admin, no direct write; Finance with payroll hidden refused approval (MLAR1),
   reads no runs or payslips, the write guard by any path, shown again approves; still counted
@@ -622,6 +657,17 @@ Claude defaults under the owner's delegation, 3 Dec 2026 (CR.4; the owner may ch
     file (a preparer or approver is fine); with an active file the rule is unchanged (Low 1). A
     submit takes the per-company role lock first (`private.lock_custom_roles`), so it and a role
     edit run one after the other (Low 2). The guard and the notices' approvers agree (note 3).
+13. The audit log stays readable by every Admin holder whatever their areas
+    (`audit_log_select`): it is an owner and admin tool, and filtering it by area is a later
+    slice (security re-review L2).
+14. A member's own inbox and staff queries stay visible whatever their role shows; another
+    worker's inbox is People, staff queries People or My team (a line manager raises them).
+15. Departments may be written from People or Settings (Settings > Departments, and People's
+    imports); projects from Projects or People's imports; a client's sites from Clients or
+    People's imports (imports never add offices, which stay Settings).
+16. Exact salary debits an import skips because the importer's role hides Payroll stay as
+    suggestions for a Payroll user to confirm (Collections > the statement's payroll debits);
+    nothing is matched for them later on its own.
 
 ## CR.5 (Lira per role)
 
