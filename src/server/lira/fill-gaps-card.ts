@@ -44,10 +44,7 @@ function text(raw: Raw, key: string): string {
 
 /** What the model may say: the day and, when the person named one, the site. Never ids. */
 export const FILL_GAPS_INPUT = z.object({
-  date: z
-    .string()
-    .optional()
-    .describe("The day to fill, YYYY-MM-DD. Leave it out for tomorrow."),
+  date: z.string().optional().describe("The day to fill, YYYY-MM-DD. Leave it out for tomorrow."),
   site: z
     .string()
     .optional()
@@ -55,7 +52,9 @@ export const FILL_GAPS_INPUT = z.object({
   client: z
     .string()
     .optional()
-    .describe('The site\'s client, or "office" for the company\'s own office, when two share a name.'),
+    .describe(
+      "The site's client, or \"office\" for the company's own office, when two share a name.",
+    ),
 });
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -115,11 +114,15 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /** What the panel says after Confirm: the counts, and one row per ticked shift. */
 export function fillGapsDone(result: unknown, input: Raw) {
-  const r = (typeof result === "object" && result !== null ? result : {}) as Partial<FillGapsResult>;
+  const r = (
+    typeof result === "object" && result !== null ? result : {}
+  ) as Partial<FillGapsResult>;
   const rows = Array.isArray(r.rows) ? r.rows : [];
   const assigned = typeof r.assigned === "number" ? r.assigned : 0;
   const unticked = typeof r.unticked === "number" ? r.unticked : 0;
-  const parts = [`${assigned} of ${plural(rows.length, "ticked shift", "ticked shifts")} assigned.`];
+  const parts = [
+    `${assigned} of ${plural(rows.length, "ticked shift", "ticked shifts")} assigned.`,
+  ];
   const notAssigned = rows.length - assigned;
   if (notAssigned > 0) parts.push(`${notAssigned} not assigned: see why below.`);
   if (unticked > 0) parts.push(`${plural(unticked, "unticked row", "unticked rows")} left open.`);

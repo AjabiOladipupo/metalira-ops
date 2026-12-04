@@ -88,7 +88,7 @@ export async function assignShiftAction(
  * roster-fill-gaps.ts). Called directly it refuses and changes nothing. The action exists so the
  * capability registry names it.
  */
-export async function fillGapsAction(_input: unknown): Promise<CompanyFormState> {
+export async function fillGapsAction(): Promise<CompanyFormState> {
   return { ok: false, status: 403, formError: FILL_GAPS_ONLY_THE_CARD };
 }
 

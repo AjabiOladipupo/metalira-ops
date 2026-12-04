@@ -24,12 +24,7 @@ vi.mock("@/server/workforce/roster-data", async (original) => ({
 
 import { LIRA_PICK_KEY } from "@/lib/lira";
 import type { ManagerRole } from "@/lib/roles";
-import {
-  changedReason,
-  checkGapRows,
-  selectGapRows,
-  type GapState,
-} from "@/lib/roster-fill-gaps";
+import { changedReason, checkGapRows, selectGapRows, type GapState } from "@/lib/roster-fill-gaps";
 import { findCapability } from "@/server/capabilities/registry";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
 import {
@@ -324,7 +319,9 @@ describe("Confirm assigns the ticked, unchanged rows only", () => {
   it("reports the database's refusal and goes on to the next row", async () => {
     const assign = vi
       .fn()
-      .mockRejectedValueOnce(new MutationError("invalid", "This employee is already on an overlapping shift."))
+      .mockRejectedValueOnce(
+        new MutationError("invalid", "This employee is already on an overlapping shift."),
+      )
       .mockResolvedValue({});
     const out = await runFillGaps(ctx(data(["r1", "r2", "r3"])), load(), assign);
     expect(assign).toHaveBeenCalledTimes(3);
@@ -339,11 +336,18 @@ describe("Confirm assigns the ticked, unchanged rows only", () => {
     const assign = vi
       .fn()
       .mockRejectedValue(
-        new MutationError("forbidden", "You can assign only people who report to you, at your team's sites."),
+        new MutationError(
+          "forbidden",
+          "You can assign only people who report to you, at your team's sites.",
+        ),
       );
     const out = await runFillGaps(ctx(data(["r2"])), load(), assign);
     expect(out.rows).toEqual([
-      expect.objectContaining({ key: "r2", outcome: "refused", reason: expect.stringMatching(/report to you/) }),
+      expect.objectContaining({
+        key: "r2",
+        outcome: "refused",
+        reason: expect.stringMatching(/report to you/),
+      }),
     ]);
   });
 
@@ -375,9 +379,9 @@ describe("Confirm assigns the ticked, unchanged rows only", () => {
     expect(fillGapsSchema.safeParse({ ...data(), rows: [rows[1], rows[0]] }).success).toBe(false);
     expect(fillGapsSchema.safeParse({ ...data(), selected: ["r1", "r1"] }).success).toBe(false);
     expect(fillGapsSchema.safeParse({ ...data(), selected: [] }).success).toBe(false);
-    expect(
-      fillGapsSchema.safeParse({ ...data(), rows: [{ ...rows[0], pin: "x" }] }).success,
-    ).toBe(false);
+    expect(fillGapsSchema.safeParse({ ...data(), rows: [{ ...rows[0], pin: "x" }] }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -434,7 +438,12 @@ describe("the card", () => {
 
   it("lists every row ticked to start, with the day, the site and what stays open", async () => {
     const { store, calls } = fakeStore();
-    const out = await proposeCard(ctx("ops_manager"), findCapability("roster.fill_gaps")!, {}, store);
+    const out = await proposeCard(
+      ctx("ops_manager"),
+      findCapability("roster.fill_gaps")!,
+      {},
+      store,
+    );
     expect(out).toMatchObject({ ok: true });
     if (!out.ok) return;
     expect(out.card.title).toBe("Fill open shifts");
@@ -519,7 +528,9 @@ describe("the card", () => {
     gaps.load
       .mockResolvedValueOnce(gapContext())
       .mockResolvedValueOnce(
-        gapContext(gapState({ slots: [{ ...DAY_SLOT, assigned: [GAP_WORKERS.daniel] }, NIGHT_SLOT] })),
+        gapContext(
+          gapState({ slots: [{ ...DAY_SLOT, assigned: [GAP_WORKERS.daniel] }, NIGHT_SLOT] }),
+        ),
       );
     const out = await proposeCard(ctx("owner"), findCapability("roster.fill_gaps")!, {}, store);
     expect(out).toEqual({
@@ -550,15 +561,25 @@ describe("the card", () => {
         date: GAP_DATE,
         assigned: 1,
         unticked: 2,
-        rows: [{ key: "r2", place: "Gate A · Day, Apapa Warehouse 1", person: "Yusuf Bello (EMP-0002)", outcome: "assigned" }],
+        rows: [
+          {
+            key: "r2",
+            place: "Gate A · Day, Apapa Warehouse 1",
+            person: "Yusuf Bello (EMP-0002)",
+            outcome: "assigned",
+          },
+        ],
       }));
       const out = await confirmCard(session, TOKEN, { store, run }, ["r2"]);
       expect(run).toHaveBeenCalledTimes(1);
       expect((run.mock.calls[0] as unknown[])[1]).toEqual({ ...stored, selected: ["r2"] });
       expect(out).toMatchObject({
         ok: true,
-        message: "1 of 1 ticked shift assigned. 2 unticked rows left open. Nothing is published yet.",
-        rows: [{ label: "Gate A · Day, Apapa Warehouse 1", after: "Yusuf Bello (EMP-0002): assigned" }],
+        message:
+          "1 of 1 ticked shift assigned. 2 unticked rows left open. Nothing is published yet.",
+        rows: [
+          { label: "Gate A · Day, Apapa Warehouse 1", after: "Yusuf Bello (EMP-0002): assigned" },
+        ],
       });
       expect(calls.at(-1)).toEqual({ op: "finish", args: { cardId: CARD, outcome: "done" } });
     });
@@ -592,7 +613,9 @@ describe("the card", () => {
         }),
       });
       const run = vi.fn();
-      expect(await confirmCard(session, TOKEN, { store, run }, ["r1"])).toMatchObject({ ok: false });
+      expect(await confirmCard(session, TOKEN, { store, run }, ["r1"])).toMatchObject({
+        ok: false,
+      });
       expect(run).not.toHaveBeenCalled();
     });
   });
@@ -604,7 +627,12 @@ describe("the card", () => {
           assigned: 1,
           unticked: 0,
           rows: [
-            { key: "r1", place: "Gate A · Day, Apapa Warehouse 1", person: "Musa Ibrahim (EMP-0001)", outcome: "assigned" },
+            {
+              key: "r1",
+              place: "Gate A · Day, Apapa Warehouse 1",
+              person: "Musa Ibrahim (EMP-0001)",
+              outcome: "assigned",
+            },
             {
               key: "r2",
               place: "Gate A · Day, Apapa Warehouse 1",
@@ -617,7 +645,8 @@ describe("the card", () => {
         { date: GAP_DATE, siteIds: [GAP_SITE] },
       ),
     ).toEqual({
-      message: "1 of 2 ticked shifts assigned. 1 not assigned: see why below. Nothing is published yet.",
+      message:
+        "1 of 2 ticked shifts assigned. 1 not assigned: see why below. Nothing is published yet.",
       link: { href: `/app/roster?site=${GAP_SITE}&week=${GAP_DATE}`, label: "Open the roster" },
       rows: [
         { label: "Gate A · Day, Apapa Warehouse 1", after: "Musa Ibrahim (EMP-0001): assigned" },

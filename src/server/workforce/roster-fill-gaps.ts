@@ -367,10 +367,11 @@ const ONLY_THE_CARD =
 export async function runFillGaps(
   ctx: MutationContext & { data: FillGapsInput },
   load: typeof loadGapContext = loadGapContext,
-  assign: (ctx: MutationContext, row: { postId: string; date: string; workerId: string }) => Promise<unknown> = (
-    c,
-    row,
-  ) => assignShiftSpec.run({ ...c, data: assignShiftSchema.parse(row) }),
+  assign: (
+    ctx: MutationContext,
+    row: { postId: string; date: string; workerId: string },
+  ) => Promise<unknown> = (c, row) =>
+    assignShiftSpec.run({ ...c, data: assignShiftSchema.parse(row) }),
 ): Promise<FillGapsResult> {
   const { data } = ctx;
   if (!data.selected) throw new MutationError("forbidden", ONLY_THE_CARD);
@@ -411,7 +412,10 @@ export async function runFillGaps(
       await assign(ctx, { postId: row.postId, date: data.date, workerId: row.workerId });
       assigned += 1;
     } catch (error) {
-      if (error instanceof MutationError && (error.code === "invalid" || error.code === "forbidden")) {
+      if (
+        error instanceof MutationError &&
+        (error.code === "invalid" || error.code === "forbidden")
+      ) {
         result.outcome = "refused";
         result.reason = error.message;
         continue;

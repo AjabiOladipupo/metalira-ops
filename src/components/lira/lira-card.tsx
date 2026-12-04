@@ -209,7 +209,10 @@ export function LiraCardView({
                 : "Cancelled. Nothing changed."}
           </p>
           {state.kind === "done" && state.rows.length > 0 ? (
-            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm" data-testid="lira-card-rows">
+            <ul
+              className="m-0 flex list-none flex-col gap-1 p-0 text-sm"
+              data-testid="lira-card-rows"
+            >
               {state.rows.map((row, i) => (
                 <li key={i} className="min-w-0 break-words">
                   <span className="text-fg-muted">{row.label}</span>

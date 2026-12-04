@@ -47,7 +47,7 @@ export function LiraCardPick({
                   data-key={row.key}
                 />
                 <span className="flex min-w-0 flex-col">
-                  <span className="break-words font-medium">{row.after}</span>
+                  <span className="font-medium break-words">{row.after}</span>
                   <span className="break-words">{row.label}</span>
                   {row.note ? <span className="break-words text-fg-muted">{row.note}</span> : null}
                 </span>
