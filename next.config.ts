@@ -32,6 +32,8 @@ const nextConfig: NextConfig = {
     "/app/collections": ["src/server/payroll/fonts/*.ttf"],
     "/app/collections/**": ["src/server/payroll/fonts/*.ttf"],
     "/api/cron/billing": ["src/server/payroll/fonts/*.ttf"],
+    // Slice L2.12: the client service report PDF.
+    "/app/reports/**": ["src/server/payroll/fonts/*.ttf"],
   },
   async headers() {
     return [

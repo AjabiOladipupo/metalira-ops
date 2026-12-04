@@ -152,6 +152,9 @@ describe("every agent read has a screen", () => {
       // Role parity owner and admin: Settings > Company and Settings > Team belong to no part.
       "company.profile",
       "company.managers",
+      // L2.12 downloads: Reports belongs to no part; each file's sections check their own parts.
+      "reports.service_report_link",
+      "reports.accountant_pack_link",
     ]);
     const unclassified = liraCapabilities()
       .map((c) => c.name)
