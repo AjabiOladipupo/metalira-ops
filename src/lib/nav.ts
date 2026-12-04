@@ -375,17 +375,17 @@ export const EXTRA_PAGES: readonly {
   // only, never balances. A request's own page follows Leave.
   { href: "/app/leave/balances", roles: ["owner", "super_admin", "admin", "hr", "line_manager"] },
   // Slice L2.17: the incident log, linked from Live attendance and the site and office pages.
-  // Line managers read and log at their own sites only (the database decides); HR and Finance
-  // don't read incidents. Kinds are company set-up (owner, admin, ops manager).
+  // Owner, admin and ops manager see every site; any other manager reads and logs only at their
+  // team's sites (the database decides). Kinds are company set-up (owner, admin, ops manager).
   {
     href: "/app/incidents",
-    roles: ["owner", "super_admin", "admin", "ops_manager", "line_manager"],
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
     module: "shifts",
     areas: ["attendance"],
   },
   {
     href: "/app/incidents/new",
-    roles: ["owner", "super_admin", "admin", "ops_manager", "line_manager"],
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
     module: "shifts",
     areas: ["attendance"],
   },
@@ -397,7 +397,7 @@ export const EXTRA_PAGES: readonly {
   },
   {
     href: "/app/incidents/[id]",
-    roles: ["owner", "super_admin", "admin", "ops_manager", "line_manager"],
+    roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
     module: "shifts",
     areas: ["attendance"],
   },

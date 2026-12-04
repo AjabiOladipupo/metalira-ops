@@ -32,8 +32,8 @@ async function AttendancePage() {
     if (error instanceof BoardForbiddenError) redirect(NO_ACCESS_PATH);
     throw error;
   }
-  // Slice L2.17: the open incidents link, for roles that read incidents (not HR). A failed count
-  // never stops the board.
+  // Slice L2.17: the open incidents link (RLS counts only the incidents the person reads). A
+  // failed count never stops the board.
   const incidents = hasAnyPack(access, INCIDENT_READERS)
     ? await loadOpenIncidentCounts(supabase, organisationId).catch(() => null)
     : null;

@@ -365,7 +365,7 @@ export function parseIncidentWhen(words: string, now: Date, timeZone: string): s
   return local > nowLocal ? null : local;
 }
 
-/** "Thu 3 Dec 2026, 23:40" in the company's time zone, for the incident screens. */
+/** "Thu, 3 Dec 2026, 23:40" in the company's time zone, for the incident screens. */
 export function formatIncidentWhen(at: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone,

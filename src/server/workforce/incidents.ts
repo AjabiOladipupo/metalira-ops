@@ -55,11 +55,18 @@ type Client = SupabaseClient<Database>;
 
 export const INCIDENT_PHOTOS_BUCKET = "incident-photos";
 
-/** Who reads incidents on screen: every one (owner, admin, ops_manager) or their team's sites. */
+/**
+ * Who opens the incident screens: every manager role. Owner, admin and ops manager read every
+ * incident; any other manager reads only those at their team's sites, as any line manager does
+ * (HR or Finance who line-manage included, as for rosters), and RLS decides which rows. A
+ * manager nobody reports to sees an empty list.
+ */
 export const INCIDENT_READERS: readonly ManagerRole[] = [
   "owner",
   "super_admin",
   "admin",
+  "hr",
+  "finance",
   "ops_manager",
   "line_manager",
 ];
