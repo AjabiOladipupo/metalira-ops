@@ -16,7 +16,8 @@ import {
   type PayoutPlanRow,
 } from "@/lib/payroll/payout";
 import { runMonth } from "@/lib/payroll/run-format";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { decryptPii, PiiDecryptError, PiiKeyError } from "@/server/crypto/pii";
 import { PAYROLL_CONFIRMATION_MESSAGE } from "@/lib/pay-access";
@@ -62,8 +63,8 @@ export const PAYOUT_MAKERS = [
   "finance",
 ] as const satisfies readonly ManagerRole[];
 
-export function canMakeBankFile(role: ManagerRole): boolean {
-  return (PAYOUT_MAKERS as readonly ManagerRole[]).includes(role);
+export function canMakeBankFile(who: Access | Role): boolean {
+  return hasAnyPack(who, PAYOUT_MAKERS);
 }
 
 export { PAYROLL_FILES_BUCKET };

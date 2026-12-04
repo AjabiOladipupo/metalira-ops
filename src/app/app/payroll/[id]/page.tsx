@@ -1075,13 +1075,13 @@ async function RunPage({
   const reversal = d.run.kind === "reversal";
   // Finance a super admin gave waits for an owner before deciding or releasing (3 Dec 2026).
   const confirmationPending =
-    canDecidePayroll(ctx.role) &&
+    canDecidePayroll(ctx.access) &&
     (await payrollConfirmationPending(ctx.supabase, ctx.organisationId, ctx.userId));
   const props: StepProps = {
     d,
     // A reversal run is made whole by the database: nobody prepares, adjusts or submits it.
-    canPrepare: canPreparePayroll(ctx.role) && !reversal,
-    canDecide: canDecidePayroll(ctx.role) && !confirmationPending,
+    canPrepare: canPreparePayroll(ctx.access) && !reversal,
+    canDecide: canDecidePayroll(ctx.access) && !confirmationPending,
   };
   const index = RUN_STEPS.findIndex((s) => s.id === step);
   const prev = RUN_STEPS[index - 1];
@@ -1182,7 +1182,7 @@ async function RunPage({
       {step === "pay" ? (
         <PayStep
           d={d}
-          canMake={canMakeBankFile(ctx.role)}
+          canMake={canMakeBankFile(ctx.access)}
           confirmationPending={confirmationPending}
         />
       ) : null}

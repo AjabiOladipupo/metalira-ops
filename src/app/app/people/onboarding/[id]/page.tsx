@@ -92,12 +92,12 @@ async function Review({ params }: { params: PageProps<"/app/people/onboarding/[i
           ) : null}
         </dl>
       </section>
-      {review.status === "submitted" && !canOnboardRole(ctx.role, review.role) ? (
+      {review.status === "submitted" && !canOnboardRole(ctx.access, review.role) ? (
         <p className="m-0 text-sm text-fg-muted">Only the owner can approve a manager.</p>
       ) : null}
       {/* Mounted for approved too, so the outcome sentence survives the refresh after approving. */}
       {(review.status === "submitted" || review.status === "approved") &&
-      canOnboardRole(ctx.role, review.role) ? (
+      canOnboardRole(ctx.access, review.role) ? (
         <ApproveOnboardingForm
           approvedAs={review.status === "approved" ? ONBOARDING_ROLE_LABELS[review.role] : null}
           inviteId={review.id}

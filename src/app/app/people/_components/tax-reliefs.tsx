@@ -1,7 +1,6 @@
 import { Status } from "@/components/status";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, koboToMajorString, type Kobo } from "@/lib/money";
-import type { ManagerRole } from "@/lib/roles";
 import {
   DOCUMENT_LABELS,
   RELIEF_LABELS,
@@ -57,12 +56,12 @@ export async function TaxReliefsSection({
   active,
 }: {
   workerId: string;
-  ctx: Pick<PeoplePageContext, "supabase" | "organisationId" | "today" | "role">;
+  ctx: Pick<PeoplePageContext, "supabase" | "organisationId" | "today" | "access">;
   active: boolean;
 }) {
   const taxYear = Number(ctx.today.slice(0, 4));
   const records = await loadWorkerTaxRecords(ctx.supabase, ctx.organisationId, workerId, taxYear);
-  const canEdit = canWriteTaxRecords(ctx.role as ManagerRole) && active;
+  const canEdit = canWriteTaxRecords(ctx.access) && active;
   const o = records.opening;
   const verified = records.reliefs.filter((r) => r.status === "verified").length;
 

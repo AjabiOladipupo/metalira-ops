@@ -12,15 +12,22 @@ const WORKER = "c0000000-0000-4000-8000-000000000003";
 const LOOKUP = "d0000000-0000-4000-8000-000000000004";
 
 const session = { current: null as null | { role: string } };
-vi.mock("@/server/identity/session", () => ({
-  getSession: async () =>
-    session.current
-      ? {
-          user: { id: USER },
-          active: { organisationId: ORG, role: session.current.role },
-        }
-      : null,
-}));
+vi.mock("@/server/identity/session", async () => {
+  const { accessFromRole } = await import("@/lib/access");
+  return {
+    getSession: async () =>
+      session.current
+        ? {
+            user: { id: USER },
+            active: {
+              organisationId: ORG,
+              role: session.current.role,
+              access: accessFromRole(session.current.role as never),
+            },
+          }
+        : null,
+  };
+});
 
 const adminRpc = vi.fn();
 vi.mock("@/server/supabase/admin", () => ({ createAdminSupabase: () => ({ rpc: adminRpc }) }));

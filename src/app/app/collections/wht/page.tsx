@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -50,11 +51,11 @@ function varianceNote(r: WhtTrackerRow): string | null {
  */
 async function WhtPage() {
   const session = await getPageSession();
-  if (!session?.active || !(CREDIT_READERS as readonly string[]).includes(session.active.role)) {
+  if (!session?.active || !hasAnyPack(session.active.access, CREDIT_READERS)) {
     redirect(NO_ACCESS_PATH);
   }
-  const { organisationId, role } = session.active;
-  const canEdit = (CREDIT_EDITORS as readonly string[]).includes(role);
+  const { organisationId, access } = session.active;
+  const canEdit = hasAnyPack(access, CREDIT_EDITORS);
   const supabase = await createServerSupabase();
   const today = lagosToday();
   const tracker = await loadWhtTracker(supabase, organisationId, today);

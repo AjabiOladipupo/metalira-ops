@@ -1,4 +1,4 @@
-import { isOwner } from "@/lib/access";
+import { hasAnyPack, isOwner, type Access } from "@/lib/access";
 import { formatDateTime } from "@/lib/dates";
 import { last4, maskAccount } from "@/lib/mask";
 import type { ManagerRole, Role } from "@/lib/roles";
@@ -39,16 +39,16 @@ export const COMPANY_BANK_HOLD_HOURS = 72;
 
 const HOUR = 3_600_000;
 
-const includes = (list: readonly Role[], role: Role) => list.includes(role);
+const includes = (list: readonly Role[], who: Access | Role) => hasAnyPack(who, list);
 
-export function canRequestCompanyBank(role: Role): boolean {
-  return includes(COMPANY_BANK_REQUESTERS, role);
+export function canRequestCompanyBank(who: Access | Role): boolean {
+  return includes(COMPANY_BANK_REQUESTERS, who);
 }
-export function canApproveCompanyBank(role: Role): boolean {
-  return includes(COMPANY_BANK_APPROVERS, role);
+export function canApproveCompanyBank(who: Access | Role): boolean {
+  return includes(COMPANY_BANK_APPROVERS, who);
 }
-export function canRevealCompanyBank(role: Role): boolean {
-  return includes(COMPANY_BANK_REVEALERS, role);
+export function canRevealCompanyBank(who: Access | Role): boolean {
+  return includes(COMPANY_BANK_REVEALERS, who);
 }
 
 /** "GTBank ••••4410 · ADEBAYO FACILITY SERVICES LTD": how an account is named everywhere. */
@@ -115,12 +115,12 @@ export interface CompanyBankState {
 }
 
 /**
- * True when a request by `role` would be the first account an owner may add alone: an owner,
+ * True when a request by `access` would be the first account an owner may add alone: an owner,
  * setup unfinished, and no account approved or added that way before. The database decides
  * (under a lock, so two requests at once can't both use it); this mirrors it for the preview.
  */
-export function firstAccountAllowed(role: Role, state: CompanyBankState): boolean {
-  return isOwner(role) && !state.setupCompleted && !state.firstAccountUsed;
+export function firstAccountAllowed(access: Access | Role, state: CompanyBankState): boolean {
+  return isOwner(access) && !state.setupCompleted && !state.firstAccountUsed;
 }
 
 export interface CompanyBankRequestDraft {
@@ -156,11 +156,11 @@ export type CompanyBankPreview =
  */
 export function previewCompanyBankRequest(
   draft: CompanyBankRequestDraft,
-  role: Role,
+  access: Access | Role,
   state: CompanyBankState,
   now: string | Date = new Date(),
 ): CompanyBankPreview {
-  if (!canRequestCompanyBank(role)) {
+  if (!canRequestCompanyBank(access)) {
     return {
       ok: false,
       reason: "Only an owner, an admin or finance can ask to change the company bank account.",
@@ -177,7 +177,7 @@ export function previewCompanyBankRequest(
     return { ok: false, reason: "Enter the bank name and the account name" };
   }
 
-  const first = firstAccountAllowed(role, state);
+  const first = firstAccountAllowed(access, state);
   if (!first && state.hasOpenRequest) {
     return {
       ok: false,

@@ -3,7 +3,8 @@ import "server-only";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
@@ -28,8 +29,8 @@ export const STAFF_ID_CORRECTORS = [
   "hr",
 ] as const satisfies readonly ManagerRole[];
 
-export function isStaffIdCorrector(role: ManagerRole): boolean {
-  return (STAFF_ID_CORRECTORS as readonly ManagerRole[]).includes(role);
+export function isStaffIdCorrector(who: Access | Role): boolean {
+  return hasAnyPack(who, STAFF_ID_CORRECTORS);
 }
 
 export type StaffIdCorrectionStatus = Database["public"]["Enums"]["staff_id_correction_status"];

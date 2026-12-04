@@ -3,7 +3,7 @@ import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 
-import { hasAnyPack } from "@/lib/access";
+import { hasAnyPack, accessFromRole } from "@/lib/access";
 import type { LiraLink } from "@/lib/lira";
 import type { BusinessType, ModuleId, Modules } from "@/lib/modules";
 import { canAccessHref, moduleForHref } from "@/lib/nav";
@@ -152,7 +152,8 @@ export async function runLiraRead(
   if (!isLiraTool(capability)) {
     return { ok: false, refusal: "Lira can't use that." };
   }
-  if (!hasAnyPack(ctx.role, capability.roles)) {
+  // Lira runs for built-in roles only until CR.5, so the role's own packs.
+  if (!hasAnyPack(accessFromRole(ctx.role), capability.roles)) {
     return {
       ok: false,
       refusal: `The ${ROLE_LABELS[ctx.role]} role can't see this. ${roleList(capability.roles)} can.`,
@@ -237,7 +238,7 @@ export function createLiraToolbox(
       const links: LiraLink[] = [];
       const add = (link: LiraLink | undefined) => {
         if (!link || seen.has(link.href)) return;
-        if (!canAccessHref(ctx.role, link.href, ctx.modules)) return;
+        if (!canAccessHref(accessFromRole(ctx.role), link.href, ctx.modules)) return;
         seen.add(link.href);
         links.push(link);
       };

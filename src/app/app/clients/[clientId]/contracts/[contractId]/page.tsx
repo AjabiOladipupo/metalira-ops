@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -762,7 +763,7 @@ async function ContractPage({
         <DetailsTab
           contract={contract}
           termsLabel={inheritedTermsLabel(client.billingTermsDays, company?.paymentTermsDays ?? 30)}
-          canSetVat={canSetContractVat(ctx.role)}
+          canSetVat={canSetContractVat(ctx.access)}
         />
       ) : null}
       {tab === "rates" ? (
@@ -789,7 +790,7 @@ async function ContractPage({
           contract={contract}
           jobs={jobs}
           today={today}
-          canRecord={(JOB_RECORDERS as readonly string[]).includes(ctx.role)}
+          canRecord={hasAnyPack(ctx.access, JOB_RECORDERS)}
         />
       ) : null}
       {tab === "documents" ? (

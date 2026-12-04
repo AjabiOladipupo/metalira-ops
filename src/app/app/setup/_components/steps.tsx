@@ -98,7 +98,7 @@ export async function InvoicesStep() {
   const rails = await loadCollectionRails(
     await createServerSupabase(),
     company.id,
-    session.active.role,
+    session.active.access,
     { fromSetup: company.setupCompletedAt === null },
   );
   return (

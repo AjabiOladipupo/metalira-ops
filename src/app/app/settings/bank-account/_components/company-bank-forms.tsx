@@ -13,6 +13,7 @@ import {
   type CompanyBankPreview,
   type CompanyBankState,
 } from "@/lib/company-bank";
+import type { Access } from "@/lib/access";
 import type { Role } from "@/lib/roles";
 import {
   confirmSoloCompanyBankAction,
@@ -33,7 +34,7 @@ export function CompanyBankRequestForm({
   state: bankState,
   hasAccount,
 }: {
-  role: Role;
+  role: Access | Role;
   state: CompanyBankState;
   hasAccount: boolean;
 }) {
@@ -301,7 +302,10 @@ export function CompanyBankSoloConfirm({
         </p>
       </div>
       {unpaidCount > 0 ? (
-        <label className="flex min-h-11 items-start gap-3 text-sm" data-testid="company-bank-solo-unpaid">
+        <label
+          className="flex min-h-11 items-start gap-3 text-sm"
+          data-testid="company-bank-solo-unpaid"
+        >
           <input
             type="checkbox"
             name="unpaidAcknowledged"

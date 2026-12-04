@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { type Access } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
 import { canReadPay, PAYROLL_READERS } from "@/lib/pay-access";
 import type { ModuleId } from "@/lib/modules";
@@ -12,7 +13,12 @@ import { organisationToday } from "@/server/business/contracts-data";
 import { INVOICE_READERS } from "@/server/business/invoicing/invoices";
 import { invoiceStatus, listInvoices } from "@/server/business/invoicing/invoices-data";
 import { LIST_EXPORT_LIMIT, NotInList, idSet, idsSchema } from "@/server/identity/bulk-selection";
-import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
+import {
+  MutationError,
+  type MutationContext,
+  type MutationSpec,
+  accessOf,
+} from "@/server/identity/mutate";
 import { loadRemittances } from "@/server/payroll/remittance-data";
 import { listRuns, loadRunDetail } from "@/server/payroll/run-data";
 import { loadLeaveBoard } from "@/server/people/leave-data";
@@ -87,7 +93,7 @@ export function pickRows<T>(
   return picked;
 }
 
-type Ctx = MutationContext & { role: ManagerRole };
+type Ctx = MutationContext & { role: ManagerRole; access: Access };
 
 function spec<S extends z.ZodType>(options: {
   list: ListExportName;
@@ -102,7 +108,11 @@ function spec<S extends z.ZodType>(options: {
     roles: options.roles,
     ...(options.module ? { module: options.module } : {}),
     run: async (ctx) => {
-      const built = await options.build({ ...ctx, role: ctx.role as ManagerRole });
+      const built = await options.build({
+        ...ctx,
+        role: ctx.role as ManagerRole,
+        access: accessOf(ctx),
+      });
       return { ...built, fileName: exportFileName(options.list.replace("_", "-"), lagosToday()) };
     },
     // The count only: never names, ids or the file.
@@ -238,7 +248,7 @@ export const exportPayrollRunsSpec = spec({
   roles: PAYROLL_READERS,
   module: "payroll",
   audit: { action: "payroll.runs_exported", entity: "payroll_runs" },
-  build: async ({ supabase, organisationId, role, data }) => {
+  build: async ({ supabase, organisationId, access, data }) => {
     const rows = pickRows(await listRuns(supabase, organisationId), (r) => r.id, data.ids);
     return {
       csv: runsCsv(
@@ -258,7 +268,7 @@ export const exportPayrollRunsSpec = spec({
           netKobo: r.totals.netKobo,
           employerCostKobo: r.totals.employerCostKobo,
         })),
-        { pay: canReadPay(role) },
+        { pay: canReadPay(access) },
       ),
       count: rows.length,
     };
@@ -271,7 +281,7 @@ export const exportPayslipsSpec = spec({
   roles: PAYROLL_READERS,
   module: "payroll",
   audit: { action: "payroll.payslips_exported", entity: "payslips" },
-  build: async ({ supabase, organisationId, role, data }) => {
+  build: async ({ supabase, organisationId, access, data }) => {
     const detail = await loadRunDetail(supabase, organisationId, data.runId);
     if (!detail) throw new NotInList();
     const payslips = [...detail.payslips].sort((a, b) => a.workerName.localeCompare(b.workerName));
@@ -289,7 +299,7 @@ export const exportPayslipsSpec = spec({
           otherDeductionsKobo: p.otherDeductionsKobo,
           netKobo: p.netKobo,
         })),
-        { pay: canReadPay(role) },
+        { pay: canReadPay(access) },
       ),
       count: rows.length,
     };
@@ -302,7 +312,7 @@ export const exportRemittancesSpec = spec({
   roles: PAYROLL_READERS,
   module: "payroll",
   audit: { action: "payroll.remittances_exported", entity: "statutory_remittances" },
-  build: async ({ supabase, organisationId, role, data }) => {
+  build: async ({ supabase, organisationId, access, data }) => {
     const runs = await loadRemittances(supabase, organisationId, lagosToday(), { allRuns: true });
     const all = runs.flatMap((run) => run.remittances.map((r) => ({ run, r })));
     const rows = pickRows(all, (x) => x.r.id, data.ids);
@@ -323,7 +333,7 @@ export const exportRemittancesSpec = spec({
           paidOn: r.payment?.paidOn ?? null,
           paidAmountKobo: r.payment?.paidAmountKobo ?? null,
         })),
-        { pay: canReadPay(role) },
+        { pay: canReadPay(access) },
       ),
       count: rows.length,
     };

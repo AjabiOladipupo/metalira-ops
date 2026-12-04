@@ -1197,14 +1197,14 @@ isOneToOne: false
                   ]
                 },"membership_invites": {
                   Row: {
-                    "accepted_at": string | null,"accepted_by": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"email": string,"expires_at": string,"id": string,"organisation_id": string,"owner_change_id": string | null,"revoked_at": string | null,"revoked_by": string | null,"role": Database["public"]['Enums']["membership_role"],"sent_at": string,"token_hash": string
+                    "accepted_at": string | null,"accepted_by": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"custom_role_packs": (Database["public"]['Enums']["membership_role"])[] | null,"email": string,"expires_at": string,"id": string,"organisation_id": string,"owner_change_id": string | null,"revoked_at": string | null,"revoked_by": string | null,"role": Database["public"]['Enums']["membership_role"],"sent_at": string,"token_hash": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"email": string,"expires_at"?: string,"id"?: string,"organisation_id": string,"owner_change_id"?: string | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"role": Database["public"]['Enums']["membership_role"],"sent_at"?: string,"token_hash": string
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"custom_role_packs"?: (Database["public"]['Enums']["membership_role"])[] | null,"email": string,"expires_at"?: string,"id"?: string,"organisation_id": string,"owner_change_id"?: string | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"role": Database["public"]['Enums']["membership_role"],"sent_at"?: string,"token_hash": string
                   }
                   Update: {
-                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"email"?: string,"expires_at"?: string,"id"?: string,"organisation_id"?: string,"owner_change_id"?: string | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"role"?: Database["public"]['Enums']["membership_role"],"sent_at"?: string,"token_hash"?: string
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"custom_role_packs"?: (Database["public"]['Enums']["membership_role"])[] | null,"email"?: string,"expires_at"?: string,"id"?: string,"organisation_id"?: string,"owner_change_id"?: string | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"role"?: Database["public"]['Enums']["membership_role"],"sent_at"?: string,"token_hash"?: string
                   }
                   Relationships: [
                     {
@@ -3804,6 +3804,9 @@ isOneToOne: false
 "approve_timesheet_line":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: Json
                            },
+"archive_custom_role":
+{ Args: { "p_custom_role_id": string,"p_organisation_id": string }; Returns: undefined
+                           },
 "assign_worker_to_shift":
 { Args: { "p_organisation_id": string,"p_post_id": string,"p_shift_date": string,"p_worker_id": string }; Returns: Json
                            },
@@ -3992,6 +3995,9 @@ isOneToOne: false
                            },
 "create_contract":
 { Args: { "p_contract": Json,"p_organisation_id": string,"p_site_ids"?: (string)[] }; Returns: string
+                           },
+"create_custom_role":
+{ Args: { "p_name": string,"p_organisation_id": string,"p_packs": (Database["public"]['Enums']["membership_role"])[] }; Returns: string
                            },
 "create_first_organisation":
 { Args: { "p_name": string }; Returns: string
@@ -4219,7 +4225,7 @@ isOneToOne: false
                            },
 "membership_invite_lookup":
 { Args: { "p_token": string }; Returns: {
-              "email": string,"expires_at": string,"invite_id": string,"invited_at": string,"inviter_name": string,"organisation_id": string,"organisation_name": string,"role": Database["public"]['Enums']["membership_role"],"state": string
+              "custom_role_name": string,"email": string,"expires_at": string,"invite_id": string,"invited_at": string,"inviter_name": string,"organisation_id": string,"organisation_name": string,"role": Database["public"]['Enums']["membership_role"],"state": string
             }[]
                            },
 "move_site_checkpoint":
@@ -4368,6 +4374,11 @@ isOneToOne: false
                            },
 "payroll_run_inputs":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id": string,"p_worker_ids"?: (string)[] }; Returns: Json
+                           },
+"payroll_run_notice_approvers":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: {
+              "user_id": string
+            }[]
                            },
 "payroll_tax_context":
 { Args: { "p_organisation_id": string,"p_pay_date": string,"p_worker_ids": (string)[] }; Returns: Json
@@ -4732,6 +4743,9 @@ isOneToOne: false
                            },
 "unlock_worker_sign_in":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: string
+                           },
+"update_custom_role":
+{ Args: { "p_custom_role_id": string,"p_name": string,"p_organisation_id": string,"p_packs": (Database["public"]['Enums']["membership_role"])[] }; Returns: undefined
                            },
 "update_draft_contract":
 { Args: { "p_contract": Json,"p_contract_id": string,"p_organisation_id": string,"p_site_ids"?: (string)[] }; Returns: string

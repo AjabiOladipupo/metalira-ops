@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { hasOnlyPacks } from "@/lib/access";
+import { hasOnlyPacks, hasAnyPack } from "@/lib/access";
 import { DataTable, type Column } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
@@ -250,7 +250,13 @@ async function LeaveBoardPage({
   const raw = first(query.tab);
   const tab: Tab = raw === "calendar" || raw === "policies" ? raw : "requests";
   const board = await loadLeaveBoard(ctx.supabase, ctx.organisationId, ctx.today);
-  const showBalances = ["owner", "super_admin", "admin", "hr", "line_manager"].includes(ctx.role);
+  const showBalances = hasAnyPack(ctx.access, [
+    "owner",
+    "super_admin",
+    "admin",
+    "hr",
+    "line_manager",
+  ]);
   const waiting = board.waitingForLineManager + board.waitingForHr;
 
   return (
@@ -301,7 +307,7 @@ async function LeaveBoardPage({
             <RequestsTable rows={board.requests} canDecide={board.yours > 0} />
             <p className="m-0 text-[13px] text-fg-muted">
               Requests go to the line manager first, then HR. The balance drops when HR approves.
-              {hasOnlyPacks(ctx.role, ["ops_manager"])
+              {hasOnlyPacks(ctx.access, ["ops_manager"])
                 ? " You see dates and type only, for the roster."
                 : ""}
             </p>
@@ -322,7 +328,7 @@ async function LeaveBoardPage({
       {tab === "policies" ? (
         <p className="m-0 rounded-xl border border-line p-5 text-sm">
           Leave types, days a year and carry-over are set in{" "}
-          {canEditLeaveSetup(ctx.role) ? (
+          {canEditLeaveSetup(ctx.access) ? (
             <Link href="/app/settings/leave" className="text-signal">
               Settings &gt; Leave
             </Link>

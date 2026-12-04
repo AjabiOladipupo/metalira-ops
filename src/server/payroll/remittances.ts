@@ -24,7 +24,8 @@ import {
   remittanceTitle,
   type RemittanceKind,
 } from "@/lib/payroll/statutory";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { decryptPii } from "@/server/crypto/pii";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
@@ -68,12 +69,12 @@ export const REMITTANCE_SETTINGS_EDITORS = [
   "hr",
 ] as const satisfies readonly ManagerRole[];
 
-export function canRecordRemittances(role: ManagerRole): boolean {
-  return (REMITTANCE_RECORDERS as readonly ManagerRole[]).includes(role);
+export function canRecordRemittances(who: Access | Role): boolean {
+  return hasAnyPack(who, REMITTANCE_RECORDERS);
 }
 
-export function canSetRemittanceDueDays(role: ManagerRole): boolean {
-  return (REMITTANCE_SETTINGS_EDITORS as readonly ManagerRole[]).includes(role);
+export function canSetRemittanceDueDays(who: Access | Role): boolean {
+  return hasAnyPack(who, REMITTANCE_SETTINGS_EDITORS);
 }
 
 const reload = "Reload the page and try again";

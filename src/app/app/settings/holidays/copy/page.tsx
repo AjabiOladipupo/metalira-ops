@@ -35,7 +35,7 @@ async function CopyHolidays({
       ? asked
       : Number(calendar.today.slice(0, 4));
   const back = `/app/settings/holidays?year=${toYear}`;
-  if (!canEditLeaveSetup(ctx.role)) redirect(back);
+  if (!canEditLeaveSetup(ctx.access)) redirect(back);
 
   const result = await previewCopyHolidays(ctx.supabase, ctx.organisationId, toYear - 1, toYear);
   const preview = describeHolidayCopy(result);

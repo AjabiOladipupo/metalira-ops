@@ -1,4 +1,5 @@
 import "server-only";
+import { hasAnyPack, type Access } from "@/lib/access";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
@@ -19,6 +20,8 @@ export interface PeoplePageContext {
   userId: string;
   organisationId: string;
   role: ManagerRole;
+  /** What the viewer may do: their packs (slice CR.3). Check this, never `role`. */
+  access: Access;
   /** Owner, admin or hr: may add and change employees. Actions check this again. */
   canEdit: boolean;
   /** Owner, hr or finance: sees pay amounts (owner decision, 23 Nov 2026). */
@@ -37,15 +40,16 @@ export interface PeoplePageContext {
 export async function peoplePageContext(): Promise<PeoplePageContext> {
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
+  const { organisationId, role, access } = session.active;
   return {
     supabase: await createServerSupabase(),
     userId: session.user.id,
     organisationId,
     role,
-    canEdit: (PEOPLE_EDITORS as readonly ManagerRole[]).includes(role),
-    canSeePay: canReadPay(role),
-    canEditPay: canEditPay(role),
+    access,
+    canEdit: hasAnyPack(access, PEOPLE_EDITORS),
+    canSeePay: canReadPay(access),
+    canEditPay: canEditPay(access),
     today: lagosToday(),
   };
 }

@@ -1,13 +1,22 @@
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
-import { isOwner as isOwnerKind } from "@/lib/access";
+import { actsAsOwner, isOwner as isOwnerKind } from "@/lib/access";
 import { needsSecondOwner, ownerChangeChoices } from "@/lib/owners";
 import { ROLE_LABELS } from "@/lib/roles";
-import { canManageInvite, inviteState, isTeamRole, roleOptions } from "@/lib/team";
+import {
+  CUSTOM_ROLE_CAP,
+  canManageInvite,
+  customRolePackList,
+  customRoleValue,
+  inviteState,
+  isTeamRole,
+  roleOptions,
+} from "@/lib/team";
 import { requireAppAccess } from "@/server/identity/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadPendingOwnerChanges } from "@/server/identity/owners";
+import { loadCustomRoles } from "@/server/identity/custom-roles";
 import { loadTeam } from "@/server/identity/team";
 import { plural } from "@/lib/worker-invites";
 
@@ -19,7 +28,8 @@ import {
   StepDownForm,
   type OwnerChangeView,
 } from "./owner-forms";
-import { ConfirmPayrollForm, InviteForm, InviteRow, MemberRow } from "./team-forms";
+import { CreateCustomRoleForm, CustomRoleRowView } from "./custom-role-forms";
+import { ConfirmPayrollForm, InviteForm, InviteRow, MemberRow, type Option } from "./team-forms";
 
 export const metadata: Metadata = { title: "Team" };
 
@@ -28,21 +38,30 @@ const HREF = "/app/settings/team";
 /** Managers, pending invites, owner changes and the invite form. Owners and admins. */
 async function TeamSettings() {
   const session = await requireAppAccess(HREF);
-  const { organisationId, role } = session.active;
+  const { organisationId, role, access } = session.active;
   const supabase = await createServerSupabase();
-  const [team, pendingOwners] = await Promise.all([
+  // Custom roles (CR.3): owners and super admins manage and give them.
+  const managesRoles = actsAsOwner(access);
+  const [team, pendingOwners, customRoles] = await Promise.all([
     loadTeam(supabase, organisationId),
     loadPendingOwnerChanges(supabase, organisationId),
+    managesRoles ? loadCustomRoles(supabase, organisationId) : Promise.resolve([]),
   ]);
   const isOwner = isOwnerKind(role);
-  // The built-in roles, then (owners only) Owner (slice 1.13) and Super admin (CR.2).
-  const grantable = roleOptions(role);
-  const options = [
+  // The built-in roles, then (owners only) Owner (slice 1.13) and Super admin (CR.2), then the
+  // company's own roles (CR.3).
+  const grantable = roleOptions(access);
+  const options: Option[] = [
     ...grantable.filter((o) => o.value !== "super_admin"),
-    ...(isOwner ? [{ value: "owner" as const, label: ROLE_LABELS.owner }] : []),
+    ...(isOwner ? [{ value: "owner", label: ROLE_LABELS.owner }] : []),
     ...grantable.filter((o) => o.value === "super_admin"),
+    ...customRoles.map((r) => ({
+      value: customRoleValue(r.id),
+      label: r.name,
+      hint: `Your company's role: ${customRolePackList(r.packs)}.`,
+    })),
   ];
-  const actor = { userId: session.user.id, role };
+  const actor = { userId: session.user.id, access };
   const now = new Date();
   const ownerCount = team.members.filter((m) => isOwnerKind(m.role)).length;
   const ownerChanges: OwnerChangeView[] = pendingOwners.map((c) => ({
@@ -111,6 +130,36 @@ async function TeamSettings() {
         </ul>
       </section>
 
+      {managesRoles ? (
+        <section aria-labelledby="team-roles" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="team-roles" className="m-0 type-h3">
+              Your roles
+            </h2>
+            <p className="m-0 text-sm text-fg-muted">
+              {customRoles.length} of {CUSTOM_ROLE_CAP} roles in use. A role is a name and the areas
+              of work it opens; everyone with it changes when you edit it.
+              {isOwner ? "" : " Only an owner can add Admin, HR or Finance to a role."}
+            </p>
+          </div>
+          {customRoles.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col p-0">
+              {customRoles.map((r) => (
+                <CustomRoleRowView
+                  key={r.id}
+                  role={r}
+                  isOwner={isOwner}
+                  awaitingConfirmation={team.members
+                    .filter((m) => m.customRoleId === r.id && m.payrollConfirmationNeeded)
+                    .map((m) => m.fullName ?? m.email)}
+                />
+              ))}
+            </ul>
+          ) : null}
+          <CreateCustomRoleForm isOwner={isOwner} count={customRoles.length} />
+        </section>
+      ) : null}
+
       <section aria-labelledby="team-invites" className="flex flex-col gap-3">
         <h2 id="team-invites" className="m-0 type-h3">
           Pending invites
@@ -131,7 +180,7 @@ async function TeamSettings() {
                     now,
                   ) === "expired"
                 }
-                canManage={canManageInvite(role, i.role)}
+                canManage={canManageInvite(access, i.role)}
               />
             ))}
           </ul>

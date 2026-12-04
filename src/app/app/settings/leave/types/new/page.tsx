@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Add a leave type" };
 
 async function NewLeaveType() {
   const ctx = await peoplePageContext();
-  if (!canEditLeaveSetup(ctx.role)) redirect("/app/settings/leave");
+  if (!canEditLeaveSetup(ctx.access)) redirect("/app/settings/leave");
   return (
     <div className="flex max-w-3xl flex-col gap-5">
       <PageHeader

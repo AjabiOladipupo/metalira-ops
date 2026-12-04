@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { isConfirmedBankApprover } from "@/lib/access";
 import { formatDateTime } from "@/lib/dates";
 import {
   sendBankChangeAppliedEmail,
@@ -105,8 +106,8 @@ export async function workerAddresses(
 }
 
 /**
- * Tells every owner, HR and finance user who could approve the change: not the requester, and
- * not the worker themselves if they hold one of those roles.
+ * Tells every owner, super admin and confirmed HR or Finance holder who could approve the change:
+ * not the requester, and not the worker themselves if they hold one of those roles.
  */
 export async function notifyApproversOfBankChange(
   organisationId: string,
@@ -121,12 +122,17 @@ export async function notifyApproversOfBankChange(
 
     const { data: members, error } = await admin
       .from("memberships")
-      .select("user_id, worker_id")
+      .select("user_id, worker_id, packs, payroll_approver_confirmed_at")
       .eq("organisation_id", organisationId)
-      .in("role", [...BANK_CHANGE_APPROVERS]);
+      .overlaps("packs", [...BANK_CHANGE_APPROVERS]);
     if (error) throw new Error(`Could not read approvers: ${error.code}`);
+    // Only someone whose approval would count (CR.3): HR and Finance holders an owner hasn't
+    // confirmed yet can't approve, so they aren't asked to.
     const approvers = (members ?? []).filter(
-      (m) => m.user_id !== change.requested_by && m.worker_id !== change.worker_id,
+      (m) =>
+        isConfirmedBankApprover(m) &&
+        m.user_id !== change.requested_by &&
+        m.worker_id !== change.worker_id,
     );
 
     let requesterName: string | null = null;

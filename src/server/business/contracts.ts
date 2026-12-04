@@ -2,7 +2,8 @@ import "server-only";
 
 import type { PostgrestError } from "@supabase/supabase-js";
 
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import { toRateLinePayload } from "@/lib/rate-cards";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import type { Json } from "@/types/db";
@@ -46,8 +47,8 @@ export const CONTRACT_READERS = [
   "ops_manager",
 ] as const satisfies readonly ManagerRole[];
 
-export function canEditContracts(role: ManagerRole): boolean {
-  return (CONTRACT_EDITORS as readonly ManagerRole[]).includes(role);
+export function canEditContracts(who: Access | Role): boolean {
+  return hasAnyPack(who, CONTRACT_EDITORS);
 }
 
 const DUPLICATE_REFERENCE = "Another contract already has this reference.";

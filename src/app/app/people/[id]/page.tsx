@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
 
-import { hasOnlyPacks } from "@/lib/access";
+import { hasOnlyPacks, hasAnyPack, type Access } from "@/lib/access";
 import { BackLink } from "@/components/back-link";
 import { DataTable, type Column } from "@/components/data-table";
 import { NameCheckStatus, TestLookupBadge } from "@/components/name-check";
@@ -27,7 +27,7 @@ import {
   payVersionState,
 } from "@/lib/people";
 import type { SignInCredential } from "@/lib/pin-lockout";
-import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
+import { type ManagerRole, type Role } from "@/lib/roles";
 import { loadPayRateEarliestStart } from "@/server/payroll/run-data";
 import { sendAppliedBankChangeNotices } from "@/server/people/bank-change-notices";
 import {
@@ -76,7 +76,7 @@ export const metadata: Metadata = { title: "Employee" };
 /** Roles that see the worker's phone sign-in status (RLS narrows line managers to reportees). */
 const SIGN_IN_VIEWERS: readonly ManagerRole[] = SIGN_IN_UNLOCKERS;
 
-const has = (roles: readonly ManagerRole[], role: ManagerRole) => roles.includes(role);
+const has = (roles: readonly Role[], who: Access | Role) => hasAnyPack(who, roles);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -200,10 +200,10 @@ function Profile({
   /** The earliest start for a new pay version (decision 17), or null for "today". */
   payFloor: string | null;
 }) {
-  const { today, canEdit, canSeePay, canEditPay, role } = ctx;
+  const { today, canEdit, canSeePay, canEditPay, access } = ctx;
   const active = worker.status === "active";
   // Line managers see their own reportees (slice 1.11): job, contact and sign-in, no pay.
-  const limited = hasOnlyPacks(role, ["line_manager"]);
+  const limited = hasOnlyPacks(access, ["line_manager"]);
   const pendingCorrection = corrections.find((c) => c.status === "pending") ?? null;
   const current = currentPayVersion(worker.payRates, today);
   const latest = worker.payRates.at(-1) ?? null;
@@ -308,7 +308,7 @@ function Profile({
         ) : null}
       </Section>
 
-      {has(SIGN_IN_VIEWERS, role) ? (
+      {has(SIGN_IN_VIEWERS, access) ? (
         <Section
           id="sign-in"
           title="Phone sign-in"
@@ -317,8 +317,8 @@ function Profile({
           <SignInPanel
             workerId={worker.id}
             credential={credential}
-            canUnlock={active && has(SIGN_IN_UNLOCKERS, role)}
-            canSendInvite={active && has(NEW_PIN_ROLES, role)}
+            canUnlock={active && has(SIGN_IN_UNLOCKERS, access)}
+            canSendInvite={active && has(NEW_PIN_ROLES, access)}
             now={new Date()}
           />
         </Section>
@@ -405,7 +405,7 @@ function Profile({
             title="Bank details"
             description="Changes need a second person to approve, then wait 72 hours before payouts use them."
             actions={
-              canViewBankChanges(role) ? (
+              canViewBankChanges(access) ? (
                 <Link href="/app/people/approvals" className="text-sm">
                   All bank changes
                 </Link>
@@ -423,7 +423,7 @@ function Profile({
                       workerId={worker.id}
                       field="bank_account"
                       masked={maskAccount(worker.bankAccountLast4)}
-                      canReveal={canSeePii(role, "bank_account")}
+                      canReveal={canSeePii(access, "bank_account")}
                       testId="bank-account"
                     />
                   ) : null,
@@ -467,7 +467,7 @@ function Profile({
                   value: worker.ninOnFile ? (
                     <span className="inline-flex flex-wrap items-center gap-x-3">
                       <span>{ninStatus(true)}</span>
-                      {canSeePii(role, "nin") ? (
+                      {canSeePii(access, "nin") ? (
                         <RevealValue
                           workerId={worker.id}
                           field="nin"
@@ -491,7 +491,7 @@ function Profile({
                       workerId={worker.id}
                       field="rsa_pin"
                       masked={maskRsaPin(worker.rsaPinLast4) || "On file"}
-                      canReveal={canSeePii(role, "rsa_pin")}
+                      canReveal={canSeePii(access, "rsa_pin")}
                       testId="rsa-pin"
                     />
                   ) : null,
@@ -524,8 +524,8 @@ function Profile({
       ) : null}
 
       <p className="m-0 text-xs text-fg-muted">
-        You are viewing as {ROLE_LABELS[role]}.{" "}
-        {canSeePii(role, "bank_account") || canSeePii(role, "nin")
+        You are viewing as {access.label}.{" "}
+        {canSeePii(access, "bank_account") || canSeePii(access, "nin")
           ? "Showing personal data in full is recorded in the audit log."
           : "Personal data is masked for your role."}
       </p>
@@ -543,33 +543,33 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
   after(() => sendAppliedBankChangeNotices(ctx.organisationId));
   // A line manager loads only what their page shows: no bank, tax, pension or next of kin.
   const worker = await loadWorkerProfile(ctx.supabase, ctx.organisationId, id, ctx.today, {
-    viewer: hasOnlyPacks(ctx.role, ["line_manager"]) ? "line_manager" : "manager",
+    viewer: hasOnlyPacks(ctx.access, ["line_manager"]) ? "line_manager" : "manager",
     seePay: ctx.canSeePay,
   });
   if (!worker) notFound();
   const [bankChanges, viewer, changeRequests, credential, corrections] = await Promise.all([
-    canViewBankChanges(ctx.role)
+    canViewBankChanges(ctx.access)
       ? loadBankChanges(ctx.supabase, ctx.organisationId, { workerId: id, limit: 5 })
       : Promise.resolve([]),
     loadBankChangeViewer(
       ctx.supabase,
       ctx.organisationId,
       ctx.userId,
-      ctx.role,
-      canSeePii(ctx.role, "bank_account"),
+      ctx.access,
+      canSeePii(ctx.access, "bank_account"),
     ),
     ctx.canEdit ? loadChangeRequests(ctx.supabase, ctx.organisationId, id) : Promise.resolve([]),
-    has(SIGN_IN_VIEWERS, ctx.role)
+    has(SIGN_IN_VIEWERS, ctx.access)
       ? loadSignInCredential(ctx.supabase, ctx.organisationId, id)
       : Promise.resolve(null),
-    isStaffIdCorrector(ctx.role)
+    isStaffIdCorrector(ctx.access)
       ? loadStaffIdCorrections(ctx.supabase, ctx.organisationId, { workerId: id, limit: 10 })
       : Promise.resolve([]),
   ]);
   // The HR file (slice 4.6): RLS gives a line manager only their current reportees' queries
   // and the ones they raised.
   const [queries, payFloor] = await Promise.all([
-    has(HR_FILE_READERS, ctx.role)
+    has(HR_FILE_READERS, ctx.access)
       ? loadWorkerQueries(ctx.supabase, ctx.organisationId, id)
       : Promise.resolve(null),
     ctx.canEditPay
@@ -587,7 +587,7 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
       corrections={corrections}
       staffIdViewer={{
         userId: ctx.userId,
-        canDecide: isStaffIdCorrector(ctx.role),
+        canDecide: isStaffIdCorrector(ctx.access),
         ownWorkerIds: viewer.ownWorkerIds,
       }}
       queries={queries}

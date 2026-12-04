@@ -70,9 +70,9 @@ export function packsForKind(kind: Role): readonly Role[] {
 }
 
 /**
- * The access of a member known by their kind alone. CR.1 builds every session's access this way
- * (the session does not select `packs` until CR.3, so production never asks for a column before
- * it exists).
+ * The access of a member: by their kind, or for a custom role (CR.3) by the role and the packs the
+ * database holds for it (`memberships.packs`). A custom kind without its role has no packs, so it
+ * passes no check (fail closed).
  */
 export function accessFromRole(
   kind: Role,
@@ -98,8 +98,9 @@ export function hasAnyPack(who: Access | Role, roles: readonly Role[]): boolean 
  * True when every pack the member holds is one of `roles` (and they hold at least one): for the
  * narrowed views, such as a line manager who sees only their reportees.
  */
-export function hasOnlyPacks(who: Access | Role, roles: readonly Role[]): boolean {
-  const { packs } = toAccess(who);
+export function hasOnlyPacks(who: Access, roles: readonly Role[]): boolean {
+  // Access only (CR.3 re-review L3): a narrowed view must never be decided by a bare kind.
+  const { packs } = who;
   return packs.size > 0 && [...packs].every((pack) => roles.includes(pack));
 }
 
@@ -117,12 +118,34 @@ export function actsAsOwner(who: Access | Role): boolean {
 }
 
 /** Whether the member's role shows `area`. Every area until CR.4 adds the switches. */
-export function canSeeArea(who: Access | Role, area: AppArea): boolean {
-  // CR.4 reads the custom role's areas here.
-  return toAccess(who).customRole === null || APP_AREAS.includes(area);
+export function canSeeArea(who: Access, area: AppArea): boolean {
+  // CR.4 reads the custom role's areas here. Access only (CR.3 re-review L3).
+  return who.customRole === null || APP_AREAS.includes(area);
+}
+
+/** A company's own role (CR.3): what it may do comes only from its packs. */
+export function isCustomRole(who: Access | Role): boolean {
+  return toAccess(who).kind === "custom";
 }
 
 /** The member's role as it reads on screen. */
 export function roleLabel(who: Access | Role): string {
   return toAccess(who).label;
+}
+
+/**
+ * Whether a member's bank approval would count (CR.3, money review L3), as
+ * `private.bank_approver_confirmed` decides it: an owner or super admin, or an HR or Finance
+ * holder whose access an owner gave or confirmed. Only these hear about bank changes to approve.
+ */
+export function isConfirmedBankApprover(member: {
+  packs: readonly string[] | null;
+  payroll_approver_confirmed_at: string | null;
+}): boolean {
+  const packs = member.packs ?? [];
+  if (packs.includes("owner") || packs.includes("super_admin")) return true;
+  return (
+    (packs.includes("hr") || packs.includes("finance")) &&
+    member.payroll_approver_confirmed_at !== null
+  );
 }

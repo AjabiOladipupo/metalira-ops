@@ -12,6 +12,7 @@ import {
   type AppRole,
   type PeopleFilters,
 } from "@/lib/people-filters";
+import { hasAnyPack, type Access } from "@/lib/access";
 import { MANAGER_ROLES, ROLE_LABELS, isRole, type ManagerRole, type Role } from "@/lib/roles";
 import {
   encodeLineManager,
@@ -372,10 +373,10 @@ export async function loadPeopleDirectory(
   organisationId: string,
   today: string,
   filters: DirectoryFilters = {},
-  role?: ManagerRole,
+  access?: Access,
 ): Promise<PeopleDirectory> {
-  const seePay = role ? canReadPay(role) : false;
-  const seeInvites = role ? INVITE_READERS.includes(role) : false;
+  const seePay = access ? canReadPay(access) : false;
+  const seeInvites = access ? hasAnyPack(access, INVITE_READERS) : false;
   const [workers, departments, sites, projects, assignments, managers, payTypes, invited] =
     await Promise.all([
       readAll<WorkerListRow>("employees", (from, to) =>

@@ -2,7 +2,8 @@ import "server-only";
 
 import type { PostgrestError } from "@supabase/supabase-js";
 
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 
 import {
@@ -51,8 +52,8 @@ export const CALENDAR_READERS = [
   "line_manager",
 ] as const satisfies readonly ManagerRole[];
 
-export function canEditLeaveSetup(role: ManagerRole): boolean {
-  return (LEAVE_SETUP_ROLES as readonly ManagerRole[]).includes(role);
+export function canEditLeaveSetup(who: Access | Role): boolean {
+  return hasAnyPack(who, LEAVE_SETUP_ROLES);
 }
 
 /** Database refusals in plain English. */

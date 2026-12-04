@@ -16,6 +16,9 @@ export const MANAGER_ROLES = [
   "finance",
   "ops_manager",
   "line_manager",
+  // Slice CR.3: a company's own role. What it may do comes from its packs (src/lib/access.ts);
+  // as a pack it matches nothing, so a list of roles never admits it by kind.
+  "custom",
 ] as const satisfies readonly Role[];
 
 export type ManagerRole = (typeof MANAGER_ROLES)[number];

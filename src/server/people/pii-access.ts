@@ -3,12 +3,14 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { hasAnyPack, toAccess, type Access } from "@/lib/access";
 import { COMPANY_BANK_REVEALERS } from "@/lib/company-bank";
 import { PII_FIELDS, type PiiField } from "@/lib/mask";
 import type { Role } from "@/lib/roles";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { decryptPii, type PiiCiphertext, type PiiContext } from "@/server/crypto/pii";
 import { logAuditEvent } from "@/server/identity/audit";
+import { membershipAccess } from "@/server/identity/active-org";
 import { getSession } from "@/server/identity/session";
 
 export { PII_FIELDS, type PiiField };
@@ -16,8 +18,8 @@ export { PII_FIELDS, type PiiField };
 /**
  * Who may see personal data unmasked (owner decision 7): owner, super admin (CR.2: everything an
  * owner can) and hr see every field, finance sees bank account numbers only, and every other role
- * (admin, ops_manager, line_manager, worker, client_approver) sees masked values. Custom roles
- * read their packs from CR.3. Unlisted roles see nothing, so a role added to
+ * (admin, ops_manager, line_manager, worker, client_approver) sees masked values. A custom role
+ * (CR.3) sees what its packs see. Unlisted roles see nothing, so a role added to
  * the enum later is masked until it is added here on purpose.
  */
 const UNMASKED: Readonly<Partial<Record<Role, readonly PiiField[]>>> = {
@@ -27,9 +29,9 @@ const UNMASKED: Readonly<Partial<Record<Role, readonly PiiField[]>>> = {
   finance: ["bank_account"],
 };
 
-/** True when `role` may reveal `field` in full. Lists still show masked values for everyone. */
-export function canSeePii(role: Role, field: PiiField): boolean {
-  return UNMASKED[role]?.includes(field) ?? false;
+/** True when `who` may reveal `field` in full (by any pack). Lists still show masked values. */
+export function canSeePii(who: Access | Role, field: PiiField): boolean {
+  return [...toAccess(who).packs].some((pack) => UNMASKED[pack]?.includes(field) ?? false);
 }
 
 /**
@@ -136,9 +138,11 @@ export async function revealPii(input: RevealPiiInput): Promise<string | null> {
 
   const session = await getSession();
   const membership = session?.memberships.find((m) => m.organisationId === organisationId);
-  if (!membership || !canSeePii(membership.role, field)) throw new PiiAccessError(field);
+  if (!membership) throw new PiiAccessError(field);
+  const access = membershipAccess(membership);
+  if (!canSeePii(access, field)) throw new PiiAccessError(field);
   const narrowed = ENTITY_ROLES[entity];
-  if (narrowed && !narrowed.includes(membership.role)) throw new PiiAccessError(field);
+  if (narrowed && !hasAnyPack(access, narrowed)) throw new PiiAccessError(field);
 
   const supabase = await createServerSupabase();
   // The table and column come from PII_COLUMNS, so the read goes through an untyped view of the

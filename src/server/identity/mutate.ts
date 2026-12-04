@@ -90,7 +90,8 @@ export async function runMutation<S extends z.ZodType, R>(
   spec: MutationSpec<S, R>,
   input: unknown,
 ): Promise<R> {
-  if (!hasAnyPack(ctx.access ?? accessFromRole(ctx.role), spec.roles)) {
+  const access = accessOf(ctx);
+  if (!hasAnyPack(access, spec.roles)) {
     throw new MutationError("forbidden", "Your role can't make this change.");
   }
 
@@ -107,7 +108,7 @@ export async function runMutation<S extends z.ZodType, R>(
 
   let result: R;
   try {
-    result = await spec.run({ ...ctx, data });
+    result = await spec.run({ ...ctx, access, data });
   } catch (error) {
     if (error instanceof MutationError) throw error;
     throw new MutationError("failed", "The change was not saved.", {}, { cause: error });
@@ -170,9 +171,18 @@ export async function mutate<S extends z.ZodType, R>(
       userId: session.user.id,
       organisationId: session.active.organisationId,
       role: session.active.role,
-      access: accessFromRole(session.active.role),
+      // Slice CR.3: the packs read with the session (a custom role's come from its row).
+      access: session.active.access,
     },
     spec,
     input,
   );
+}
+
+/**
+ * The packs a mutation's caller holds (CR.3): the session's access when the context carries it,
+ * otherwise what the built-in `role` gives. Pass this, never `ctx.role`, to pack checks.
+ */
+export function accessOf(ctx: { role: Role; access?: Access }): Access {
+  return ctx.access ?? accessFromRole(ctx.role);
 }

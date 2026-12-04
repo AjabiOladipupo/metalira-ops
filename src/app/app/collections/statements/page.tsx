@@ -227,8 +227,8 @@ async function StatementsPage({
 }) {
   const [session, query] = await Promise.all([getPageSession(), searchParams]);
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
-  const canEdit = canImportStatements(role);
+  const { organisationId, access } = session.active;
+  const canEdit = canImportStatements(access);
   const supabase = await createServerSupabase();
   const [accounts, imports, duplicates] = await Promise.all([
     loadStatementAccounts(supabase, organisationId),

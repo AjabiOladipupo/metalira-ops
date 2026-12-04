@@ -21,7 +21,8 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 
 /**
  * "Submit emails Finance and the other owners" (slice 5.2). One email per submission to the
- * company's finance members and owners, never the person who submitted, inside the shared caps:
+ * people who could approve it (CR.3): confirmed payroll approvers who didn't prepare, change or
+ * submit the run (`public.payroll_run_notice_approvers`, owners first), inside the shared caps:
  * one claim per decision (public.claim_manager_email, kind `payroll_submitted`), counted with the
  * worker inbox emails (30 per company, 80 overall a day). Past a cap nothing is sent; the run
  * still shows "Waiting for approval" in the app. Managers have no inbox yet.
@@ -62,20 +63,29 @@ export async function notifyRunSubmitted(
         .eq("id", decision.run_id)
         .maybeSingle(),
       admin.from("organisations").select("name").eq("id", organisationId).maybeSingle(),
-      admin
-        .from("memberships")
-        .select("user_id, role")
-        .eq("organisation_id", organisationId)
-        .in("role", ["finance", "owner", "super_admin"]),
+      // Only someone who could approve it (CR.3, money review L2): a confirmed payroll approver
+      // (owner, super admin, or Finance confirmed by an owner) who didn't prepare, change or
+      // submit it. Owners first, then super admins, then the longest-standing members.
+      admin.rpc("payroll_run_notice_approvers", {
+        p_organisation_id: organisationId,
+        p_run_id: decision.run_id,
+      }),
       admin.from("profiles").select("full_name").eq("user_id", decision.actor_id).maybeSingle(),
     ]);
     if (run.error) throw new Error(`Could not read the run (${run.error.code})`);
-    if (members.error) throw new Error(`Could not read managers (${members.error.code})`);
+    if (members.error) {
+      // Logged with its code (an error code only, never the body), so a failing lookup is seen
+      // rather than read as "nobody to tell" (CR.3 re-review).
+      console.error("payroll.submitted_approvers_failed:", members.error.code ?? "unknown");
+      return 0;
+    }
     if (!run.data || run.data.status !== "review") return 0;
 
     const users = [
       ...new Set(
-        (members.data ?? []).map((m) => m.user_id).filter((id) => id !== decision.actor_id),
+        (members.data ?? [])
+          .map((m: { user_id: string }) => m.user_id)
+          .filter((id) => id !== decision.actor_id),
       ),
     ].slice(0, MAX_RECIPIENTS);
     const addresses: string[] = [];
@@ -197,7 +207,7 @@ export async function notifyRunDecided(
         .select("user_id")
         .eq("organisation_id", organisationId)
         .eq("user_id", userId)
-        .in("role", ["owner", "super_admin", "hr"])
+        .overlaps("packs", ["owner", "super_admin", "hr"])
         .limit(1)
         .maybeSingle();
       if (!member) continue;

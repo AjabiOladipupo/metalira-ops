@@ -9,6 +9,7 @@ import {
   type AskLiraResult,
   type ConfirmLiraCardResult,
 } from "@/lib/lira";
+import { isCustomRole } from "@/lib/access";
 import { isManagerRole } from "@/lib/roles";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { getSession } from "@/server/identity/session";
@@ -77,7 +78,8 @@ export async function confirmLiraCardAction(input: unknown): Promise<ConfirmLira
   const session = await getSession();
   if (!session) return { ok: false, message: "Sign in again to confirm this." };
   const active = session.active;
-  if (!active || !isManagerRole(active.role)) {
+  // Lira for custom roles comes with CR.5 (docs/ROLES.md).
+  if (!active || !isManagerRole(active.role) || isCustomRole(active.access)) {
     return { ok: false, message: "Only managers can use Lira." };
   }
   try {

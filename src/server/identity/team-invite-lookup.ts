@@ -2,6 +2,7 @@ import "server-only";
 
 import { connection } from "next/server";
 
+import { ROLE_LABELS } from "@/lib/roles";
 import { isTeamRole, isInviteToken, type TeamRole } from "@/lib/team";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
@@ -19,8 +20,10 @@ export type TeamInviteView =
       organisationId: string;
       organisationName: string;
       email: string;
-      /** A manager role, or owner for an owner invite (slice 1.13). */
-      role: TeamRole | "owner";
+      /** A manager role, owner for an owner invite (slice 1.13), or custom (CR.3). */
+      role: TeamRole | "owner" | "custom";
+      /** How the role reads: a custom role's name, or the built-in label. */
+      roleLabel: string;
       inviterName: string | null;
       expiresAt: string;
       /** When the invite was made (slice 1.13: an address confirmed after it sets a password). */
@@ -44,10 +47,16 @@ export async function lookupTeamInvite(token: string): Promise<TeamInviteView> {
     if (!data) return { state: "invalid" };
     if (data.state === "pending") {
       // An invite from before slice 1.12 with a role this page can't grant.
-      // eslint-disable-next-line no-restricted-syntax -- the invite's role, not the viewer
-      if (!isTeamRole(data.role) && data.role !== "owner") return { state: "invalid" };
-      // eslint-disable-next-line no-restricted-syntax -- the invite's role, not the viewer
-      const role: TeamRole | "owner" = data.role === "owner" ? "owner" : data.role;
+      const kind = data.role;
+      if (!isTeamRole(kind) && kind !== "owner" && kind !== "custom") return { state: "invalid" };
+      // A custom role (CR.3) reads by its name, which the lookup returns with the invite.
+      let roleLabel: string = ROLE_LABELS[kind];
+      if (kind === "custom") {
+        const name = data.custom_role_name;
+        if (!name) return { state: "invalid" };
+        roleLabel = name;
+      }
+      const role: TeamRole | "owner" | "custom" = kind;
       return {
         state: "pending",
         inviteId: data.invite_id,
@@ -55,6 +64,7 @@ export async function lookupTeamInvite(token: string): Promise<TeamInviteView> {
         organisationName: data.organisation_name,
         email: data.email,
         role,
+        roleLabel,
         inviterName: data.inviter_name,
         expiresAt: data.expires_at,
         invitedAt: data.invited_at,

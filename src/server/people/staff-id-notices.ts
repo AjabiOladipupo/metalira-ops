@@ -45,7 +45,7 @@ export async function notifyApproversOfStaffIdCorrection(
       .from("memberships")
       .select("user_id, worker_id")
       .eq("organisation_id", organisationId)
-      .in("role", [...STAFF_ID_CORRECTORS]);
+      .overlaps("packs", [...STAFF_ID_CORRECTORS]);
     if (membersError) throw new Error(`Could not read approvers: ${membersError.code}`);
     const approvers = (members ?? []).filter(
       (m) => m.user_id !== correction.requested_by && m.worker_id !== correction.worker_id,

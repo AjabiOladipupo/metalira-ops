@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -70,7 +71,7 @@ async function UnbilledPage({
 }) {
   const query = await searchParams;
   const session = await getPageSession();
-  if (!session?.active || !(UNBILLED_READERS as readonly string[]).includes(session.active.role)) {
+  if (!session?.active || !hasAnyPack(session.active.access, UNBILLED_READERS)) {
     redirect(NO_ACCESS_PATH);
   }
   const { organisationId } = session.active;
@@ -174,7 +175,7 @@ async function UnbilledPage({
       reason={wantsToday ? reason : ""}
       reasonMissing={wantsToday && !reasonOk}
       choices={periodChoices(today)}
-      canDraft={(INVOICE_DRAFTERS as readonly string[]).includes(session.active.role)}
+      canDraft={hasAnyPack(session.active.access, INVOICE_DRAFTERS)}
       openDrafts={queue.openDrafts}
       subtotalKobo={queue.subtotalKobo.toString()}
       vatLabel={`VAT ${formatVatRate(queue.vatRateBps)}`}

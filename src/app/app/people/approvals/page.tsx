@@ -67,11 +67,11 @@ async function Approvals() {
       ctx.supabase,
       ctx.organisationId,
       ctx.userId,
-      ctx.role,
-      canSeePii(ctx.role, "bank_account"),
+      ctx.access,
+      canSeePii(ctx.access, "bank_account"),
     ),
     // Staff ID corrections waiting for a second person (slice 1.11): owner, admin and hr.
-    isStaffIdCorrector(ctx.role)
+    isStaffIdCorrector(ctx.access)
       ? loadStaffIdCorrections(ctx.supabase, ctx.organisationId, { status: "pending" })
       : Promise.resolve([]),
   ]);
@@ -92,7 +92,7 @@ async function Approvals() {
         <PageHeader
           // Finance approves bank changes but can't open People: their parent is the dashboard.
           back={
-            canAccessHref(ctx.role, "/app/people")
+            canAccessHref(ctx.access, "/app/people")
               ? { href: "/app/people", label: "People" }
               : { href: "/app", label: "dashboard" }
           }

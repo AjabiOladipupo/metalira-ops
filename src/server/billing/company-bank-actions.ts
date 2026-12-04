@@ -95,7 +95,7 @@ export async function lookupCompanyBankAccountAction(input: unknown): Promise<Ba
   }
   const session = await getSession();
   if (!session) redirect(SIGN_IN_PATH);
-  if (!session.active || !canRequestCompanyBank(session.active.role)) {
+  if (!session.active || !canRequestCompanyBank(session.active.access)) {
     return {
       ok: false,
       message: "Only an owner, an admin or finance can change the company bank account.",
@@ -210,7 +210,7 @@ export async function revealCompanyBankAccount(input: unknown): Promise<CompanyB
   if (!parsed.success) return { ok: false, message: "That can't be shown." };
   const session = await getSession();
   if (!session) redirect(SIGN_IN_PATH);
-  if (!session.active || !canRevealCompanyBank(session.active.role)) {
+  if (!session.active || !canRevealCompanyBank(session.active.access)) {
     return { ok: false, message: "Your role can't see this in full." };
   }
   try {
@@ -246,7 +246,7 @@ export async function confirmSoloCompanyBankAction(
   const { password = "", ...fields } = formFields(formData);
   const session = await getSession();
   if (!session) redirect(SIGN_IN_PATH);
-  if (!session.active || !isOwner(session.active.role)) {
+  if (!session.active || !isOwner(session.active.access)) {
     return { ok: false, status: 403, formError: "Only an owner can confirm a change alone." };
   }
   if (!password) {

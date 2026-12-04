@@ -49,7 +49,7 @@ async function Onboarding() {
         lineManagers={options.lineManagers}
         emailsLeft={emails.left}
         emailCap={emails.cap}
-        roles={rolesFor(ctx.role)}
+        roles={rolesFor(ctx.access)}
       />
       <section aria-labelledby="onboarding-list" className="flex flex-col gap-2">
         <h2 id="onboarding-list" className="m-0 type-h3">

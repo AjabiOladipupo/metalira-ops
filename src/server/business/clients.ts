@@ -2,7 +2,8 @@ import "server-only";
 
 import type { PostgrestError } from "@supabase/supabase-js";
 
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 
 import {
@@ -52,16 +53,16 @@ export const CLIENT_TAX_EDITORS = [
   "finance",
 ] as const satisfies readonly ManagerRole[];
 
-export function canEditClientTax(role: ManagerRole): boolean {
-  return (CLIENT_TAX_EDITORS as readonly ManagerRole[]).includes(role);
+export function canEditClientTax(who: Access | Role): boolean {
+  return hasAnyPack(who, CLIENT_TAX_EDITORS);
 }
 
-export function canEditClients(role: ManagerRole): boolean {
-  return (CLIENT_EDITORS as readonly ManagerRole[]).includes(role);
+export function canEditClients(who: Access | Role): boolean {
+  return hasAnyPack(who, CLIENT_EDITORS);
 }
 
-export function canEditContacts(role: ManagerRole): boolean {
-  return (CONTACT_EDITORS as readonly ManagerRole[]).includes(role);
+export function canEditContacts(who: Access | Role): boolean {
+  return hasAnyPack(who, CONTACT_EDITORS);
 }
 
 const DUPLICATE_CLIENT = "A client with this name already exists.";

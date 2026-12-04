@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { isConfirmedBankApprover } from "@/lib/access";
 import { COMPANY_BANK_APPROVERS } from "@/lib/company-bank";
 import { formatDateTime } from "@/lib/dates";
 import {
@@ -80,7 +81,11 @@ async function ownerIdsOf(admin: Admin, organisationId: string): Promise<Set<str
   return new Set((data ?? []).map((m) => m.user_id));
 }
 
-/** Owner and finance members with a confirmed address, as { userId, email }. */
+/**
+ * Owner, super admin and confirmed finance members with a confirmed address, as
+ * { userId, email }. A Finance holder an owner hasn't confirmed can't approve (CR.3), so they
+ * aren't emailed.
+ */
 async function recipients(
   admin: Admin,
   organisationId: string,
@@ -89,11 +94,13 @@ async function recipients(
 ): Promise<{ userId: string; email: string }[]> {
   const { data, error } = await admin
     .from("memberships")
-    .select("user_id")
+    .select("user_id, packs, payroll_approver_confirmed_at")
     .eq("organisation_id", organisationId)
-    .in("role", [...roles]);
+    .overlaps("packs", [...roles]);
   if (error) throw new Error(`Could not read approvers: ${error.code}`);
-  const ids = [...new Set((data ?? []).map((m) => m.user_id))].filter((id) => id !== except);
+  const ids = [
+    ...new Set((data ?? []).filter((m) => isConfirmedBankApprover(m)).map((m) => m.user_id)),
+  ].filter((id) => id !== except);
   const out: { userId: string; email: string }[] = [];
   for (const userId of ids) {
     const { data: user } = await admin.auth.admin.getUserById(userId);

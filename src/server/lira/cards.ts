@@ -14,7 +14,7 @@ import {
   type LiraCard,
   type LiraLink,
 } from "@/lib/lira";
-import { hasAnyPack } from "@/lib/access";
+import { accessFromRole, hasAnyPack } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { isManagerRole, ROLE_LABELS, type ManagerRole, type Role } from "@/lib/roles";
 import {
@@ -763,7 +763,8 @@ export function managerCardTable(store: CardStore): CardTable {
     cards: checkCardConfigs(LIRA_CARDS),
     isCard: isCardCapability,
     // By packs (CR.1): a super admin holds every manager pack.
-    roleAllowed: (c, role) => hasAnyPack(role, c.roles),
+    // Lira runs for built-in roles only until CR.5, so the role's own packs.
+    roleAllowed: (c, role) => hasAnyPack(accessFromRole(role), c.roles),
     store,
   };
 }

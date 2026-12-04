@@ -41,7 +41,7 @@ function bandFields(set: RuleSet): BandField[] {
 
 async function AddVersion() {
   const ctx = await peoplePageContext();
-  if (!canEditPayrollRules(ctx.role)) redirect("/app/settings/payroll");
+  if (!canEditPayrollRules(ctx.access)) redirect("/app/settings/payroll");
   const rules = await loadPayrollRules(ctx.supabase, ctx.organisationId);
   const base = rules.latest;
   const tomorrow = addDays(rules.today, 1);

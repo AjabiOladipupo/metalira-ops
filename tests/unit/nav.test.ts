@@ -177,7 +177,11 @@ describe("nav by role", () => {
     expect(canAccessHref("finance", "/app/roster/publish")).toBe(true);
     expect(canAccessHref("finance", "/app/collections/inv-0001")).toBe(true);
     expect(canAccessHref("hr", "/app/revenue")).toBe(false);
-    for (const role of MANAGER_ROLES) expect(canAccessHref(role, "/app")).toBe(true);
+    // A custom role opens pages through its packs (CR.3); the bare kind opens nothing.
+    for (const role of MANAGER_ROLES.filter((r) => r !== "custom")) {
+      expect(canAccessHref(role, "/app")).toBe(true);
+    }
+    expect(canAccessHref("custom", "/app")).toBe(false);
     expect(canAccessHref("worker", "/app")).toBe(false);
     expect(canAccessHref("client_approver", "/app")).toBe(false);
   });

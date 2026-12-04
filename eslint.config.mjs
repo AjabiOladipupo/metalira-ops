@@ -45,6 +45,35 @@ const roleComparison = [
   },
 ];
 
+// Slice CR.3 (security review M2): a pack check reads the caller's packs (an Access), never their
+// kind. Passing `role` or `x.role` as the first argument of hasAnyPack, hasOnlyPacks, isOwner,
+// actsAsOwner or any can* helper leaves custom roles out (their kind is "custom"). Pass
+// `access` (session.active.access, accessOf(ctx) in a mutation). The helpers' later arguments
+// may name someone else's role, and so may a first argument like `target.role` (another
+// member's kind): the rule bans the caller's own kind, read from ctx, session.active, viewer or
+// actor, or a bare `role`.
+const PACK_CHECK = "/^(hasAnyPack|hasOnlyPacks|isOwner|actsAsOwner|can[A-Z][A-Za-z]*)$/";
+const PACK_CHECK_MESSAGE =
+  "Pass the caller's access (packs), not their kind: session.active.access, or accessOf(ctx) in a mutation (docs/ROLES.md, CR.3).";
+// The caller's own objects: `ctx.role`, `session.active.role`, `ctx.viewer.role`, and the same
+// with optional chaining (`ctx?.role`, `ctx?.viewer?.role`), or a bare `role` (re-review L3).
+const CALLER = "/^(ctx|context|active|viewer|actor|session|me|caller)$/";
+const roleOf = (arg) => [
+  `${arg}[property.name='role'][object.name=${CALLER}]`,
+  `${arg}[property.name='role'][object.property.name=${CALLER}]`,
+];
+const kindToPackCheck = [
+  ...roleOf(
+    "CallExpression[callee.name=" + PACK_CHECK + "] > MemberExpression.arguments:first-child",
+  ),
+  ...roleOf(
+    "CallExpression[callee.name=" +
+      PACK_CHECK +
+      "] > ChainExpression.arguments:first-child > MemberExpression.expression",
+  ),
+  `CallExpression[callee.name=${PACK_CHECK}] > Identifier.arguments:first-child[name='role']`,
+].map((selector) => ({ selector, message: PACK_CHECK_MESSAGE }));
+
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -53,7 +82,7 @@ export default defineConfig([
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/lib/access.ts", "src/types/db.ts"],
     rules: {
-      "no-restricted-syntax": ["error", ...roleComparison],
+      "no-restricted-syntax": ["error", ...roleComparison, ...kindToPackCheck],
     },
   },
   {

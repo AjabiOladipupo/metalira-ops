@@ -1,3 +1,4 @@
+import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -303,8 +304,8 @@ async function CollectionsPage({
 }) {
   const [session, query] = await Promise.all([getPageSession(), searchParams]);
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
-  const canEdit = (PAYMENT_EDITORS as readonly string[]).includes(role);
+  const { organisationId, access } = session.active;
+  const canEdit = hasAnyPack(access, PAYMENT_EDITORS);
   const supabase = await createServerSupabase();
   const today = await organisationToday(supabase, organisationId);
   const [balancesList, accountOptions] = await Promise.all([

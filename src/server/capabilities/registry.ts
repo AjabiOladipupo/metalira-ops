@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { accessFromRole } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
 import { canReadPay, PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
@@ -189,6 +190,11 @@ import {
   removeSpec,
   resendSpec,
 } from "@/server/identity/team";
+import {
+  archiveCustomRoleSpec,
+  createCustomRoleSpec,
+  updateCustomRoleSpec,
+} from "@/server/identity/custom-roles";
 import { workerSignInSchema } from "@/server/identity/worker-sign-in";
 import { makeAskLiraSpec, setLiraSpec } from "@/server/lira/specs";
 import { createInvitesSpec } from "@/server/identity/worker-invites";
@@ -1114,6 +1120,41 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("identity/team-actions", "changeRoleAction"),
     agent: false,
     agentNote: "Changes access to the company: kept to people.",
+  },
+  {
+    name: "team.create_custom_role",
+    description: "Creates one of the company's own roles from the role packs (at most 20).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(createCustomRoleSpec),
+    changes: "one",
+    action: at("identity/team-actions", "createCustomRoleAction"),
+    agent: false,
+    agentNote:
+      "Decides what people can do in the company: kept to owners and super admins, never Lira.",
+  },
+  {
+    name: "team.update_custom_role",
+    description: "Renames a custom role or changes its packs; everyone who holds it changes too.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(updateCustomRoleSpec),
+    changes: "one",
+    action: at("identity/team-actions", "updateCustomRoleAction"),
+    agent: false,
+    agentNote:
+      "Changes access for everyone holding the role: kept to owners and super admins, never Lira.",
+  },
+  {
+    name: "team.archive_custom_role",
+    description: "Archives a custom role nobody holds and cancels its pending invites.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archiveCustomRoleSpec),
+    changes: "one",
+    action: at("identity/team-actions", "archiveCustomRoleAction"),
+    agent: false,
+    agentNote: "Changes the company's roles: kept to owners and super admins, never Lira.",
   },
   {
     name: "team.remove_member",
@@ -4559,7 +4600,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId, viewer }, input) =>
       loadMinimumWageCheck(supabase, organisationId, periodInput.parse(input ?? {}).period, {
-        seePay: viewer ? canReadPay(viewer.role) : false,
+        seePay: viewer ? canReadPay(accessFromRole(viewer.role)) : false,
       }),
     agent: true,
   },
@@ -4575,7 +4616,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId, viewer }, input) =>
       loadIntegrityChecks(supabase, organisationId, periodInput.parse(input ?? {}).period, {
-        seePay: viewer ? canReadPay(viewer.role) : false,
+        seePay: viewer ? canReadPay(accessFromRole(viewer.role)) : false,
         // Who never signed in: owner, HR and Finance only, from the session (security L2, #137).
         readSignInNames: viewer
           ? (SIGN_IN_NAME_READERS as readonly string[]).includes(viewer.role)
@@ -4595,7 +4636,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId, viewer }, input) =>
       loadRunVariance(supabase, organisationId, periodInput.parse(input ?? {}).period, {
-        seePay: viewer ? canReadPay(viewer.role) : false,
+        seePay: viewer ? canReadPay(accessFromRole(viewer.role)) : false,
       }),
     agent: true,
   },

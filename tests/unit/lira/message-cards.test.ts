@@ -207,9 +207,10 @@ async function propose(name: string, role: ManagerRole, input: Row, db: unknown)
 
 const cardText = (out: Awaited<ReturnType<typeof proposeCard>>) =>
   out.ok
-    ? [out.card.summary, ...out.card.changes.flatMap((c) => [c.label, c.before ?? "", c.after])].join(
-        "\n",
-      )
+    ? [
+        out.card.summary,
+        ...out.card.changes.flatMap((c) => [c.label, c.before ?? "", c.after]),
+      ].join("\n")
     : "";
 
 // ---------------------------------------------------------------------------------------------
@@ -371,10 +372,12 @@ describe("the L2.8 cards", () => {
 
   it("offers the nudge to any manager (the database checks the reportee), with Shifts on", () => {
     const { store } = fakeStore();
-    for (const role of MANAGER_ROLES) {
+    // Custom roles get Lira's cards with CR.5; until then none (CR.3).
+    for (const role of MANAGER_ROLES.filter((r) => r !== "custom")) {
       const tools = Object.keys(createProposeTools(ctx(role, fakeDb({})), store).tools);
       expect(tools, role).toContain(proposeToolName("team.nudge_no_show"));
     }
+    expect(Object.keys(createProposeTools(ctx("custom", fakeDb({})), store).tools)).toEqual([]);
     const off = Object.keys(
       createProposeTools(
         { ...ctx("line_manager", fakeDb({})), modules: { ...ALL_MODULES_ON, shifts: false } },
@@ -385,10 +388,7 @@ describe("the L2.8 cards", () => {
   });
 
   it("gives the reminder card a Copy button and the others Confirm", async () => {
-    const db = fakeDb(
-      { invoices: [postedRow()] },
-      { org_bank_account_masked: [masked()] },
-    );
+    const db = fakeDb({ invoices: [postedRow()] }, { org_bank_account_masked: [masked()] });
     const { out } = await propose(
       "invoices.reminder_text",
       "finance",
@@ -396,7 +396,12 @@ describe("the L2.8 cards", () => {
       db,
     );
     expect(out).toMatchObject({ ok: true, card: { confirmLabel: "Copy" } });
-    const nudge = await propose("team.nudge_no_show", "line_manager", { worker: "Bisi Ade" }, fakeDb({}));
+    const nudge = await propose(
+      "team.nudge_no_show",
+      "line_manager",
+      { worker: "Bisi Ade" },
+      fakeDb({}),
+    );
     expect(nudge.out.ok && nudge.out.card.confirmLabel).toBeFalsy();
   });
 });
@@ -417,7 +422,11 @@ describe("discard a draft invoice (decision 21)", () => {
       db(),
     );
     expect(out).toMatchObject({ ok: true });
-    expect(stored).toMatchObject({ invoiceId: DRAFT, expectedSha: SHA, reason: "Raised twice by mistake" });
+    expect(stored).toMatchObject({
+      invoiceId: DRAFT,
+      expectedSha: SHA,
+      reason: "Raised twice by mistake",
+    });
     const shown = cardText(out);
     expect(shown).toContain("Greenfield Foods");
     expect(shown).toContain("1 Oct 2026 to 31 Oct 2026");
@@ -441,7 +450,10 @@ describe("discard a draft invoice (decision 21)", () => {
       { client: "Greenfield Foods", reason: "Duplicate" },
       db([draftRow(), draftRow({ id: DRAFT_2 })]),
     );
-    expect(two.out).toMatchObject({ ok: false, refusal: expect.stringContaining("2 draft invoices") });
+    expect(two.out).toMatchObject({
+      ok: false,
+      refusal: expect.stringContaining("2 draft invoices"),
+    });
 
     const none = await propose(
       "invoices.discard_draft",
@@ -449,7 +461,10 @@ describe("discard a draft invoice (decision 21)", () => {
       { client: "Greenfield Foods", reason: "Duplicate" },
       db([]),
     );
-    expect(none.out).toMatchObject({ ok: false, refusal: "Greenfield Foods has no draft invoice." });
+    expect(none.out).toMatchObject({
+      ok: false,
+      refusal: "Greenfield Foods has no draft invoice.",
+    });
 
     // Never an id from the model: the draft is always the named client's (L2.8 review).
     const byId = await propose(
@@ -458,7 +473,10 @@ describe("discard a draft invoice (decision 21)", () => {
       { client: "Greenfield Foods", invoiceId: DRAFT, reason: "Duplicate" },
       db(),
     );
-    expect(byId.out).toMatchObject({ ok: false, refusal: expect.stringContaining("by its client") });
+    expect(byId.out).toMatchObject({
+      ok: false,
+      refusal: expect.stringContaining("by its client"),
+    });
   });
 
   it("needs the person's reason", async () => {
@@ -480,7 +498,10 @@ describe("discard a draft invoice (decision 21)", () => {
       database,
     );
     const { store } = takes("invoices.discard_draft", stored!);
-    const done = await confirmCard(session("owner"), TOKEN, { store, run: runAs("owner", database) });
+    const done = await confirmCard(session("owner"), TOKEN, {
+      store,
+      run: runAs("owner", database),
+    });
     expect(done).toMatchObject({ ok: true, link: { href: "/app/invoices" } });
     expect(database.calls.find((c) => c.fn === "discard_invoice_draft")?.args).toEqual({
       p_organisation_id: ORG,
@@ -495,7 +516,10 @@ describe("discard a draft invoice (decision 21)", () => {
       store: again.store,
       run: runAs("owner", moved),
     });
-    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining("changed this draft") });
+    expect(refused).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("changed this draft"),
+    });
     expect(moved.calls.some((c) => c.fn === "discard_invoice_draft")).toBe(false);
   });
 });
@@ -505,12 +529,14 @@ describe("discard a draft invoice (decision 21)", () => {
 // ---------------------------------------------------------------------------------------------
 
 describe("the no-show nudge (decision 34)", () => {
-  const nudgeDb = (answer: unknown = {
-    item_id: ITEM,
-    worker_id: W1,
-    title: "You haven't clocked in",
-    body: "You were due at Apapa Warehouse 1 at 07:00. Clock in or tell your line manager.",
-  }) => fakeDb({}, { no_show_nudge: answer });
+  const nudgeDb = (
+    answer: unknown = {
+      item_id: ITEM,
+      worker_id: W1,
+      title: "You haven't clocked in",
+      body: "You were due at Apapa Warehouse 1 at 07:00. Clock in or tell your line manager.",
+    },
+  ) => fakeDb({}, { no_show_nudge: answer });
 
   it("words the message as the database does, on the company's clock", () => {
     expect(nudgeTime("2026-12-04T06:00:00.000Z", "Africa/Lagos")).toBe("07:00");
@@ -522,7 +548,12 @@ describe("the no-show nudge (decision 34)", () => {
 
   it("finds the shift on the person's board by name or staff ID; the card shows the words, the model no name", async () => {
     for (const worker of ["Bisi Ade", "cs-0001"]) {
-      const { out, stored } = await propose("team.nudge_no_show", "line_manager", { worker }, nudgeDb());
+      const { out, stored } = await propose(
+        "team.nudge_no_show",
+        "line_manager",
+        { worker },
+        nudgeDb(),
+      );
       expect(out, worker).toMatchObject({ ok: true });
       expect(stored, worker).toMatchObject({ assignmentId: A1 });
       expect(typeof stored![PIN_KEY], worker).toBe("string");
@@ -555,16 +586,34 @@ describe("the no-show nudge (decision 34)", () => {
   it("refuses someone who isn't the person's reportee, two people of one name, and nobody", async () => {
     m.team.mockResolvedValue([{ id: W2 }]);
     const notMine = await propose("team.nudge_no_show", "owner", { worker: "Bisi Ade" }, nudgeDb());
-    expect(notMine.out).toMatchObject({ ok: false, refusal: expect.stringContaining("own reportees") });
+    expect(notMine.out).toMatchObject({
+      ok: false,
+      refusal: expect.stringContaining("own reportees"),
+    });
 
     m.team.mockResolvedValue([{ id: W1 }, { id: W2 }]);
     setBoard([boardRow(), boardRow({ assignmentId: A2, workerId: W2, staffId: "CS-0002" })]);
-    const two = await propose("team.nudge_no_show", "line_manager", { worker: "Bisi Ade" }, nudgeDb());
+    const two = await propose(
+      "team.nudge_no_show",
+      "line_manager",
+      { worker: "Bisi Ade" },
+      nudgeDb(),
+    );
     expect(two.out).toMatchObject({ ok: false, refusal: expect.stringContaining("staff ID") });
-    const byId = await propose("team.nudge_no_show", "line_manager", { worker: "CS-0002" }, nudgeDb());
+    const byId = await propose(
+      "team.nudge_no_show",
+      "line_manager",
+      { worker: "CS-0002" },
+      nudgeDb(),
+    );
     expect(byId.stored).toMatchObject({ assignmentId: A2 });
 
-    const nobody = await propose("team.nudge_no_show", "line_manager", { worker: "Tunde" }, nudgeDb());
+    const nobody = await propose(
+      "team.nudge_no_show",
+      "line_manager",
+      { worker: "Tunde" },
+      nudgeDb(),
+    );
     expect(nobody.out).toMatchObject({ ok: false });
   });
 
@@ -576,15 +625,28 @@ describe("the no-show nudge (decision 34)", () => {
       [{}, "2026-12-04T18:00:00.000Z", "shift is over"],
     ] as const) {
       setBoard([boardRow(over)], at);
-      const { out } = await propose("team.nudge_no_show", "line_manager", { worker: "Bisi Ade" }, nudgeDb());
+      const { out } = await propose(
+        "team.nudge_no_show",
+        "line_manager",
+        { worker: "Bisi Ade" },
+        nudgeDb(),
+      );
       expect(out, text).toMatchObject({ ok: false, refusal: expect.stringContaining(text) });
     }
   });
 
   it("asks which site when the worker missed two shifts now", async () => {
     setBoard([boardRow(), boardRow({ assignmentId: A3, siteName: "Lekki Estate" })]);
-    const both = await propose("team.nudge_no_show", "line_manager", { worker: "Bisi Ade" }, nudgeDb());
-    expect(both.out).toMatchObject({ ok: false, refusal: expect.stringContaining("Say which site") });
+    const both = await propose(
+      "team.nudge_no_show",
+      "line_manager",
+      { worker: "Bisi Ade" },
+      nudgeDb(),
+    );
+    expect(both.out).toMatchObject({
+      ok: false,
+      refusal: expect.stringContaining("Say which site"),
+    });
     const one = await propose(
       "team.nudge_no_show",
       "line_manager",
@@ -595,7 +657,12 @@ describe("the no-show nudge (decision 34)", () => {
   });
 
   it("Confirm asks the database to send it, then emails the item; a failed email keeps the nudge", async () => {
-    const { stored } = await propose("team.nudge_no_show", "line_manager", { worker: "Bisi Ade" }, nudgeDb());
+    const { stored } = await propose(
+      "team.nudge_no_show",
+      "line_manager",
+      { worker: "Bisi Ade" },
+      nudgeDb(),
+    );
     const database = nudgeDb();
     const { store } = takes("team.nudge_no_show", stored!);
     const done = await confirmCard(session("line_manager"), TOKEN, {
@@ -623,13 +690,21 @@ describe("the no-show nudge (decision 34)", () => {
   });
 
   it("Confirm refuses a second nudge for the shift, and a shift that changed since the card", async () => {
-    const { stored } = await propose("team.nudge_no_show", "line_manager", { worker: "Bisi Ade" }, nudgeDb());
+    const { stored } = await propose(
+      "team.nudge_no_show",
+      "line_manager",
+      { worker: "Bisi Ade" },
+      nudgeDb(),
+    );
     const twice = takes("team.nudge_no_show", stored!);
     const refused = await confirmCard(session("line_manager"), TOKEN, {
       store: twice.store,
       run: runAs("line_manager", nudgeDb({ data: null, error: { code: "MLNN5" } })),
     });
-    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining("already nudged") });
+    expect(refused).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("already nudged"),
+    });
     expect(twice.finished).toEqual(["refused"]);
     expect(m.email).not.toHaveBeenCalled();
 
@@ -653,8 +728,12 @@ describe("the payment reminder text (decision 38)", () => {
 
   it("takes a short plain opening and refuses numbers, money, links and late-fee wording", () => {
     expect(reminderWordingProblem(OPENING)).toBeNull();
-    expect(reminderWordingProblem("Kindly see the invoice below; we'd be grateful for your help.")).toBeNull();
-    expect(reminderWordingProblem("Good afternoon! I'm following up on the invoice below, thanks.")).toBeNull();
+    expect(
+      reminderWordingProblem("Kindly see the invoice below; we'd be grateful for your help."),
+    ).toBeNull();
+    expect(
+      reminderWordingProblem("Good afternoon! I'm following up on the invoice below, thanks."),
+    ).toBeNull();
     for (const bad of [
       "Please pay ₦642,312.50 today, thanks.",
       "Please pay the invoice by 30 November.",
@@ -735,8 +814,13 @@ describe("the payment reminder text (decision 38)", () => {
       ].join("\n"),
     );
     expect(
-      maskedPayLine({ bankName: "GTBank", accountName: "Coastline Security Ltd", last4: "4410" }, "INV-0412"),
-    ).toBe("Please pay into GTBank ending 4410 (Coastline Security Ltd) with INV-0412 as the narration.");
+      maskedPayLine(
+        { bankName: "GTBank", accountName: "Coastline Security Ltd", last4: "4410" },
+        "INV-0412",
+      ),
+    ).toBe(
+      "Please pay into GTBank ending 4410 (Coastline Security Ltd) with INV-0412 as the narration.",
+    );
   });
 
   it("shows the whole message with the account masked; the model gets neither the account nor the amount", async () => {
@@ -764,7 +848,10 @@ describe("the payment reminder text (decision 38)", () => {
       { invoiceNumber: "INV-0412", wording: "Kindly pay now to avoid a late payment fee." },
       reminderDb(),
     );
-    expect(fee.out).toMatchObject({ ok: false, refusal: expect.stringContaining("fees, charges, interest") });
+    expect(fee.out).toMatchObject({
+      ok: false,
+      refusal: expect.stringContaining("fees, charges, interest"),
+    });
 
     const account = await propose(
       "invoices.reminder_text",
@@ -772,7 +859,10 @@ describe("the payment reminder text (decision 38)", () => {
       { invoiceNumber: "INV-0412", wording: OPENING, accountNumber: ACCOUNT },
       reminderDb(),
     );
-    expect(account.out).toMatchObject({ ok: false, refusal: expect.stringContaining("never handles") });
+    expect(account.out).toMatchObject({
+      ok: false,
+      refusal: expect.stringContaining("never handles"),
+    });
 
     const draft = await propose(
       "invoices.reminder_text",
@@ -780,7 +870,10 @@ describe("the payment reminder text (decision 38)", () => {
       { invoiceNumber: "INV-0412", wording: OPENING },
       reminderDb([postedRow({ lifecycle: "draft" })]),
     );
-    expect(draft.out).toMatchObject({ ok: false, refusal: expect.stringContaining("isn't posted") });
+    expect(draft.out).toMatchObject({
+      ok: false,
+      refusal: expect.stringContaining("isn't posted"),
+    });
 
     m.balances.mockImplementation(async () => [balance({ outstandingKobo: 0n })]);
     const settled = await propose(
@@ -814,7 +907,10 @@ describe("the payment reminder text (decision 38)", () => {
       expect(out, JSON.stringify(over)).toMatchObject({ ok: false, refusal: PAUSED });
     }
     expect(PAUSED).toBe("Reminders are paused for this invoice.");
-    expect(m.pauses).toHaveBeenCalledWith(expect.anything(), ORG, { clientId: CLIENT, readable: true });
+    expect(m.pauses).toHaveBeenCalledWith(expect.anything(), ORG, {
+      clientId: CLIENT,
+      readable: true,
+    });
 
     m.pauses.mockResolvedValue(pausesOf());
     const usd = await propose(
@@ -868,7 +964,10 @@ describe("the payment reminder text (decision 38)", () => {
       store: wrong.store,
       run: runAs("finance", reminderDb()),
     });
-    expect(mismatch).toMatchObject({ ok: false, message: expect.stringContaining("can't be read") });
+    expect(mismatch).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("can't be read"),
+    });
 
     m.reveal.mockRejectedValueOnce(new PiiAccessError("bank_account"));
     const denied = takes("invoices.reminder_text", stored!);
@@ -895,7 +994,10 @@ describe("the payment reminder text (decision 38)", () => {
       reminderDb(),
     );
     const { store, finished } = takes("invoices.reminder_text", stored!);
-    const out = await confirmCard(session("admin"), TOKEN, { store, run: runAs("admin", reminderDb()) });
+    const out = await confirmCard(session("admin"), TOKEN, {
+      store,
+      run: runAs("admin", reminderDb()),
+    });
     expect(out).toMatchObject({ ok: false });
     expect(finished).toEqual(["refused"]);
     expect(m.reveal).not.toHaveBeenCalled();

@@ -1,4 +1,5 @@
 import "server-only";
+import { accessFromRole } from "@/lib/access";
 
 import { randomUUID } from "node:crypto";
 
@@ -6,7 +7,6 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
 import { canEditPay } from "@/lib/pay-access";
-import { isManagerRole } from "@/lib/roles";
 import {
   canOnboardRole,
   emailsLeft,
@@ -281,8 +281,9 @@ export const inviteOnboardingSpec: MutationSpec<
   module: "people",
   schema: onboardingInviteSchema,
   roles: ONBOARDING_STAFF,
-  run: async ({ supabase, organisationId, role, data }) => {
-    if (!canOnboardRole(role, data.role)) throw new MutationError("forbidden", MANAGERS_OWNER_ONLY);
+  run: async ({ supabase, organisationId, role, access = accessFromRole(role), data }) => {
+    if (!canOnboardRole(access, data.role))
+      throw new MutationError("forbidden", MANAGERS_OWNER_ONLY);
     const { data: rows, error } = await supabase.rpc("create_self_onboarding_invite", {
       p_organisation_id: organisationId,
       p_email: data.email,
@@ -441,8 +442,8 @@ export const approveOnboardingSpec: MutationSpec<
   module: "people",
   schema: approveOnboardingSchema,
   roles: ONBOARDING_STAFF,
-  run: async ({ supabase, organisationId, role, data }) => {
-    if (data.payType && !(isManagerRole(role) && canEditPay(role))) {
+  run: async ({ supabase, organisationId, role, access = accessFromRole(role), data }) => {
+    if (data.payType && !canEditPay(access)) {
       throw new MutationError("forbidden", "Only the owner or HR can set pay.");
     }
     const { data: inv, error: readError } = await supabase
@@ -460,7 +461,7 @@ export const approveOnboardingSpec: MutationSpec<
     if (inv.status !== "submitted") {
       throw new MutationError("invalid", DB_MESSAGES.MLSO6!.message);
     }
-    if (!canOnboardRole(role, inv.role)) {
+    if (!canOnboardRole(access, inv.role)) {
       throw new MutationError("forbidden", "Only the owner can approve a manager.");
     }
 

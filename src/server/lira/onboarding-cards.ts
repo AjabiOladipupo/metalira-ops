@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
+import { accessFromRole } from "@/lib/access";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { decodeLineManager, encodeLineManager } from "@/lib/people";
 import { importReviewHref } from "@/lib/people-import";
@@ -193,7 +194,14 @@ async function loadPlaces(ctx: ReadCtx): Promise<Pick<PeopleIndex, "sites" | "pr
 
 async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
   const [directory, managers, places] = await Promise.all([
-    loadPeopleDirectory(ctx.supabase, ctx.organisationId, lagosToday(), {}, ctx.role),
+    // Lira runs for built-in roles only until CR.5, so the role's own packs.
+    loadPeopleDirectory(
+      ctx.supabase,
+      ctx.organisationId,
+      lagosToday(),
+      {},
+      accessFromRole(ctx.role),
+    ),
     loadManagerUsers(ctx.supabase, ctx.organisationId),
     loadPlaces(ctx),
   ]);
@@ -518,7 +526,7 @@ async function mappingPin(ctx: ReadCtx & { role?: ManagerRole }, data: { workerI
     ctx.organisationId,
     lagosToday(),
     {},
-    ctx.role ?? "owner",
+    accessFromRole(ctx.role ?? "owner"),
   );
   const person = directory.everyone.find((p) => p.id === data.workerId);
   return sha256Hex(

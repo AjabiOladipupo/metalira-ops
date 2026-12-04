@@ -28,7 +28,7 @@ async function LeaveTypePage({
   params: PageProps<"/app/settings/leave/types/[id]">["params"];
 }) {
   const [{ id }, ctx] = await Promise.all([params, peoplePageContext()]);
-  if (!canEditLeaveSetup(ctx.role)) redirect("/app/settings/leave");
+  if (!canEditLeaveSetup(ctx.access)) redirect("/app/settings/leave");
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const setup = await loadLeaveSetup(ctx.supabase, ctx.organisationId);
   const type = setup.types.find((t) => t.id === id);

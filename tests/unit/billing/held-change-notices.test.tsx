@@ -39,6 +39,11 @@ vi.mock("@/server/supabase/admin", () => ({
         filters.push([column, value]);
         return builder;
       };
+      // Approvers are chosen by the packs they hold (CR.3).
+      builder.overlaps = (column: string, value: unknown) => {
+        filters.push([column, value]);
+        return builder;
+      };
       builder.update = (value: unknown) => {
         patch = value;
         return builder;
@@ -51,9 +56,13 @@ vi.mock("@/server/supabase/admin", () => ({
         if (table === "memberships") {
           const role = filters.find(([c]) => c === "role")?.[1];
           const ids = role === "owner" ? state.owners : state.approvers;
-          return Promise.resolve({ data: ids.map((user_id) => ({ user_id })), error: null }).then(
-            resolve,
-          );
+          // Owners hold the owner pack; the other approvers are Finance an owner confirmed.
+          const rows = ids.map((user_id) => ({
+            user_id,
+            packs: state.owners.includes(user_id) ? ["owner"] : ["finance"],
+            payroll_approver_confirmed_at: "2026-11-01T09:00:00+00:00",
+          }));
+          return Promise.resolve({ data: rows, error: null }).then(resolve);
         }
         const statuses = filters.find(([c]) => c === "status")?.[1] as string[] | undefined;
         const rows = state.accounts.filter((a) => statuses?.includes(a.status as string));

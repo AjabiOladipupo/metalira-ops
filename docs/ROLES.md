@@ -360,3 +360,122 @@ Left for CR.3 to CR.5:
      create and edit custom roles without those packs.
   3. The Admin pack in a custom role makes its holders team managers (invite and manage staff),
      as the built-in Admin role does. Adding it is owner-only (follows from 2).
+
+## What CR.3 built
+
+Migration `20261205090000_custom_roles.sql` and the app.
+
+- **Create, edit, archive** (`public.create_custom_role`, `update_custom_role`,
+  `archive_custom_role`; owners and super admins at the sensitive team level, never from a
+  Lira card). Names are 1 to 60 characters with spaces collapsed, unique per company among
+  active roles (MLCU1). At most 20 active roles per company, checked under a per-company lock
+  (MLCU2). Adding Admin, HR or Finance is owner-only (MLCU4, decision 2); a super admin may
+  keep, rename or take away packs a role already holds. Archiving is refused while anyone holds
+  the role (MLCU3, decision 1) and cancels its pending invites. An archived role can't be
+  edited (MLCU6) or given (MLCR9). Every change is audited.
+- **Payroll in review keeps an approver:** an edit that would leave a payroll run in review
+  with no owner, super admin or confirmed Finance user other than the people who prepared or
+  changed it is refused (MLCU5). It applies to custom-role edits only.
+- **Invites store the role's packs (re-review L-A):** `membership_invites.custom_role_packs` is
+  written when a custom-role invite is sent and refreshed on resend. At acceptance, if the role
+  gained HR or Finance since, the member arrives unconfirmed and an owner confirms them on
+  Settings, Team, as for a super admin's grant.
+- **Session and app:** the session reads `packs` and the custom role's name, so a custom
+  member's access is their role's packs (`accessFromRole("custom", ...)`). Every page and action
+  check reads packs (`hasAnyPack(access, ...)`); a bare `custom` kind with no packs opens nothing.
+  Lira is off for custom roles until CR.5.
+- **Notices by packs:** approver and notice recipients are chosen with
+  `.overlaps("packs", ...)` (sign-in alerts, payroll run notices, company bank account and
+  worker bank-detail approvers, staff ID corrections, leave). Owners' emails for packs gained
+  through a role edit come from the `role_grant_notices` trigger and go out after the save.
+- **Settings, Team:** owners and super admins see "Your roles" (N of 20 in use, packs, holders
+  and pending invites, edit, archive with a second click), and custom roles in the invite and
+  change-role pickers. A super admin sees Admin, HR and Finance greyed out unless the role holds
+  them. The join page and the invite email name the custom role.
+- **Tests:** `tests/rls/custom-roles.test.ts` (who manages, audit, cap, names, archive, edit
+  propagation and grant notices, MLCU5, L-A), `tests/unit/custom-roles.test.ts`.
+
+Defaults built pending the owner (CR.3):
+
+1. A super admin may take Admin, HR or Finance off a role, and rename a role that holds them;
+   only adding them is owner-only.
+2. Archiving a role cancels its pending invites (rather than refusing the archive).
+3. ~~The "payroll in review keeps an approver" check (MLCU5) applies to custom-role edits only.~~
+   Replaced by the review default below: MLCU5 covers role changes and removals too.
+4. A custom role with the HR pack sees personal data as HR does (by packs).
+5. Lira stays off for custom-role members until CR.5.
+6. Approving self-onboarding stays with owners (`canOnboardRole` is owner-only), not packs.
+
+### CR.3 review fixes (3 Dec 2026)
+
+The money and security reviews of PR #142, fixed in the same migration (not yet on `main`).
+
+Claude defaults under the owner's delegation, 3 Dec 2026:
+
+- **MLCU5 means what it says (security M1, money L1).** No change of roles may leave a payroll
+  run in review, or approved and waiting for release, with nobody left to take it forward but
+  the people who prepared it. One per-company lock (`custom_roles:<company>`) is taken before the
+  before-and-after check in a custom-role edit, a member's role change and a removal, so two at
+  once can't each pass alone. Approvers are owners, super admins and confirmed Finance who
+  didn't prepare or change the run; for an approved run, the maker of its active bank file is
+  left out too. Refused with "Approve, release or return it first, or keep Finance with someone
+  else."
+- **Built-in names are reserved (security L2).** A custom role can't be called Owner, Super
+  admin, Admin, HR, Finance, Operations manager, Ops manager, Line manager, Supervisor, Crew
+  supervisor, Worker, Client approver, Custom role, Guard or Cleaner, in any case after trimming
+  (MLCU7), and names refuse invisible format characters (Unicode Cf: bidi and zero-width
+  marks). The app list `RESERVED_ROLE_NAMES` and `private.reserved_role_names()` are compared by
+  a unit test.
+- **An owner's role edit confirms nobody who was waiting (security L3).** A holder whose HR or
+  Finance still waits for an owner's confirmation stays unconfirmed after an owner edits their
+  role; a confirmed holder keeps it only when the edit gives them nothing new. The edit form
+  lists the holders still waiting, by name.
+
+Other fixes:
+
+- **Pack checks read access, never the kind (security M2).** The person page ("Viewing as"
+  shows the custom role's name), bulk people actions, bulk mapping and its preview, the people
+  scope and directory, exports, self-onboarding and the Team page pass the caller's packs, so a
+  custom HR holder sees pay columns and the personal-data reveal, and a custom line manager sees
+  their reportees. An ESLint rule refuses the caller's own role (`ctx.role`,
+  `session.active.role`, `viewer.role`, `actor.role` or a bare `role`) as the first argument of
+  `hasAnyPack`, `hasOnlyPacks`, `isOwner`, `actsAsOwner` or any `can*` helper. Lira keeps its
+  built-in roles through an explicit `accessFromRole` until CR.5.
+- **Resend locks the role (security L1):** resending a custom-role invite locks the role `for
+  share` before the invite row, so an archive can't slip between.
+- **The join page reads the role's name from the lookup (security L4):**
+  `membership_invite_lookup` returns `custom_role_name`; the second secret-key read is gone.
+- **Payroll emails (money L2):** "Run submitted" goes only to confirmed approvers who didn't
+  prepare, change or submit the run (`public.payroll_run_notice_approvers`, server only, owners
+  first, then super admins, at most 5). The approved and returned emails still go to the
+  preparer and the submitter (the people the decision is about), if still in the company.
+- **Bank-approval emails (money L3):** a worker's bank-detail change and the company bank
+  account email only owners, super admins and HR or Finance an owner confirmed
+  (`isConfirmedBankApprover`, as `private.bank_approver_confirmed`).
+- **Tests:** `tests/rls/custom-roles-approvers.test.ts` (MLCU5 on edit, change and removal,
+  with a reversal in review and an approved run, the bank file maker; a custom Finance pair
+  approves, makes the file, releases and marks paid; an HR and Finance custom preparer refused
+  on approve and release; a super admin's move into a Finance role meets MLCR6; the lookup's
+  name; the notice approvers), `tests/unit/custom-roles-review.test.ts`,
+  `tests/unit/payroll/notice-recipients.test.ts`.
+
+### CR.3 re-review fixes (3 Dec 2026)
+
+- **Owner changes keep an approver (M1):** removing or demoting an owner, by request or approval,
+  runs inside the same per-company lock and before-and-after check as a role change (MLCU5).
+  `request_owner_change_impl` and `decide_owner_change_impl` are guarded wrappers around the
+  20261118120000 functions, renamed `*_unguarded`; the lock comes before `lock_owners` and any
+  row lock.
+- **Lock order (L1):** creating or editing a custom role checks membership through
+  `private.user_org_ids()`, then takes the `custom_roles:<company>` lock, then checks the manager
+  (which locks the caller's membership).
+- **Types (L3):** `hasOnlyPacks` and `canSeeArea` take only an `Access`, so a bare kind can't
+  decide a narrowed view. The ESLint rule also catches `ctx.viewer.role` and optional chaining
+  (`ctx?.role`).
+- **Names (L4):** compared after Unicode NFKC and with every whitespace run, Unicode spaces
+  included, as one space, in the database and the app (`normaliseRoleName`). Cross-script
+  look-alikes (a Cyrillic letter for a Latin one) are accepted: Claude default under the owner's
+  delegation, 3 Dec 2026.
+- **Run-submitted emails:** a failed approver lookup is logged with its error code.
+- Not done here: refusing a submission when nobody else could approve it (re-review L2) comes with
+  CR.4, by area.

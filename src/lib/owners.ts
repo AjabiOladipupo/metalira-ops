@@ -1,4 +1,4 @@
-import { isOwner } from "@/lib/access";
+import { type Access, isOwner } from "@/lib/access";
 import type { Role } from "@/lib/roles";
 import { isTeamRole } from "@/lib/team";
 
@@ -34,7 +34,8 @@ export type OwnerRefusal =
 
 export interface OwnerActor {
   userId: string;
-  role: Role;
+  /** The caller's packs (CR.3), or a built-in role. */
+  access: Access | Role;
 }
 
 export interface OwnerTarget {
@@ -53,7 +54,7 @@ export function ownerChangeRefusal(
   target: OwnerTarget | null,
   ownerCount: number,
 ): OwnerRefusal | null {
-  if (!isOwner(actor.role)) return "not_owner";
+  if (!isOwner(actor.access)) return "not_owner";
   if (kind === "invite") return null;
   if (!target) return "not_eligible";
   if (kind === "add") {
@@ -75,7 +76,7 @@ export function ownerChangeChoices(
 ): { decide: boolean; withdraw: boolean } {
   if (change.status !== "pending") return { decide: false, withdraw: false };
   const mine = change.requestedBy === actor.userId;
-  return { decide: isOwner(actor.role) && !mine, withdraw: mine };
+  return { decide: isOwner(actor.access) && !mine, withdraw: mine };
 }
 
 export const OWNER_REFUSAL_MESSAGES: Record<OwnerRefusal, string> = {

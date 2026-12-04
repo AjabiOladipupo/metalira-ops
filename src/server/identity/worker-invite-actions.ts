@@ -1,5 +1,6 @@
 "use server";
 
+import { hasAnyPack } from "@/lib/access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -66,7 +67,7 @@ async function inviterCompany() {
   const session = await getSession();
   if (!session) redirect(SIGN_IN_PATH);
   const active = session.active;
-  if (!active || !(INVITERS as readonly string[]).includes(active.role)) return null;
+  if (!active || !hasAnyPack(active.access, INVITERS)) return null;
   return getCompany(active.organisationId);
 }
 

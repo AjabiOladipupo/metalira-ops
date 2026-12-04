@@ -7,6 +7,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { accessFromRole } from "@/lib/access";
 import { resolveActiveOrg } from "@/server/identity/active-org";
 import { runMutation } from "@/server/identity/mutate";
 import { loadMemberships } from "@/server/identity/session";
@@ -58,8 +59,43 @@ describe("loadMemberships", () => {
         organisationId: alpha.orgId,
         organisationName: expect.stringMatching(/^Alpha Guards/),
         role: "owner",
+        access: accessFromRole("owner"),
       },
     ]);
+  });
+
+  it("reads a custom role's name and packs for its holder (CR.3)", async () => {
+    const holder = await createTestUser("s-custom");
+    await addMember(alpha.orgId, holder.id, "line_manager");
+    const { data: roleId, error } = await alpha.client.rpc("create_custom_role", {
+      p_organisation_id: alpha.orgId,
+      p_name: `Site lead ${randomUUID().slice(0, 8)}`,
+      p_packs: ["line_manager", "ops_manager"],
+    });
+    expect(error).toBeNull();
+    const { data: row } = await alpha.client
+      .from("memberships")
+      .select("id")
+      .eq("organisation_id", alpha.orgId)
+      .eq("user_id", holder.id)
+      .single();
+    const changed = await alpha.client.rpc("change_member_role", {
+      p_organisation_id: alpha.orgId,
+      p_membership_id: row!.id,
+      p_role: "custom",
+      p_custom_role_id: roleId!,
+    });
+    expect(changed.error).toBeNull();
+
+    const [mine] = await loadMemberships(holder.client, holder.id);
+    expect(mine?.role).toBe("custom");
+    expect(mine?.access?.customRole?.id).toBe(roleId);
+    expect(mine?.access?.label).toMatch(/^Site lead /);
+    expect([...(mine?.access?.packs ?? [])].sort()).toEqual(["line_manager", "ops_manager"]);
+    // The app opens for it, with its packs.
+    expect(resolveActiveOrg(undefined, mine ? [mine] : [])?.access.packs.has("ops_manager")).toBe(
+      true,
+    );
   });
 
   it("never returns another organisation's rows, even when asked for another user", async () => {

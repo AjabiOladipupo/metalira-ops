@@ -1,4 +1,5 @@
 import "server-only";
+import { hasAnyPack } from "@/lib/access";
 
 import { getSession } from "@/server/identity/session";
 
@@ -16,8 +17,7 @@ export async function importRouteAccess(): Promise<
   if (!session) {
     return { ok: false, response: new Response("Sign in to download this file.", { status: 401 }) };
   }
-  const role = session.active?.role;
-  if (!session.active || !role || !(PEOPLE_IMPORTERS as readonly string[]).includes(role)) {
+  if (!session.active || !hasAnyPack(session.active.access, PEOPLE_IMPORTERS)) {
     return {
       ok: false,
       response: new Response("Only an owner or HR can download this file.", {

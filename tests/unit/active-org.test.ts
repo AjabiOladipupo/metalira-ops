@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { accessFromRole } from "@/lib/access";
 import {
   ACTIVE_ORG_COOKIE_OPTIONS,
   appAccess,
@@ -29,22 +30,27 @@ const delta: Membership = {
   role: "client_approver",
 };
 
+/** A manager membership as the app reads it: with its packs (CR.3). */
+const active = (m: Membership) => ({ ...m, access: accessFromRole(m.role) });
+
 describe("resolveActiveOrg", () => {
   it("uses the cookie when it names one of the user's manager memberships", () => {
-    expect(resolveActiveOrg(beta.organisationId, [alpha, beta])).toEqual(beta);
+    expect(resolveActiveOrg(beta.organisationId, [alpha, beta])).toEqual(active(beta));
   });
 
   it("ignores a cookie for an organisation the user does not belong to", () => {
-    expect(resolveActiveOrg("e0000000-0000-4000-8000-000000000005", [beta, alpha])).toEqual(alpha);
+    expect(resolveActiveOrg("e0000000-0000-4000-8000-000000000005", [beta, alpha])).toEqual(
+      active(alpha),
+    );
   });
 
   it("ignores a cookie naming a worker membership", () => {
-    expect(resolveActiveOrg(gamma.organisationId, [gamma, beta])).toEqual(beta);
+    expect(resolveActiveOrg(gamma.organisationId, [gamma, beta])).toEqual(active(beta));
   });
 
   it("falls back to the first manager organisation by name, case-insensitively", () => {
-    expect(resolveActiveOrg(undefined, [beta, alpha])).toEqual(alpha);
-    expect(resolveActiveOrg(null, [beta])).toEqual(beta);
+    expect(resolveActiveOrg(undefined, [beta, alpha])).toEqual(active(alpha));
+    expect(resolveActiveOrg(null, [beta])).toEqual(active(beta));
   });
 
   it("returns null with no memberships or only worker and client roles", () => {
@@ -53,7 +59,28 @@ describe("resolveActiveOrg", () => {
   });
 
   it("lists manager memberships only, sorted by name", () => {
-    expect(managerMemberships([gamma, beta, delta, alpha])).toEqual([alpha, beta]);
+    expect(managerMemberships([gamma, beta, delta, alpha])).toEqual([active(alpha), active(beta)]);
+  });
+
+  it("opens the app for a custom role with packs, never for a bare custom kind (CR.3)", () => {
+    const custom: Membership = {
+      organisationId: "e0000000-0000-4000-8000-000000000005",
+      organisationName: "Echo Facilities",
+      role: "custom",
+      access: accessFromRole("custom", {
+        role: { id: "f0000000-0000-4000-8000-000000000006", name: "Site lead" },
+        packs: ["ops_manager"],
+      }),
+    };
+    const bare: Membership = { ...custom, access: undefined };
+    expect(managerMemberships([custom]).map((m) => m.access.label)).toEqual(["Site lead"]);
+    expect(managerMemberships([bare])).toEqual([]);
+    const echo = resolveActiveOrg(undefined, [custom]);
+    expect(appAccess(true, echo, [custom], "/app/roster").type).toBe("allow");
+    expect(appAccess(true, echo, [custom], "/app/payroll")).toEqual({
+      type: "redirect",
+      to: "/no-access",
+    });
   });
 
   it("keeps the cookie httpOnly, lax and site-wide", () => {
@@ -92,11 +119,11 @@ describe("appAccess", () => {
   it("allows a page the active role may open", () => {
     expect(appAccess(true, lineBeta, [beta], "/app/timesheets")).toEqual({
       type: "allow",
-      active: beta,
+      active: active(beta),
     });
     expect(appAccess(true, ownerAlpha, [alpha], "/app/payroll")).toEqual({
       type: "allow",
-      active: alpha,
+      active: active(alpha),
     });
   });
 });

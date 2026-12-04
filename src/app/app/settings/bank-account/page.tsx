@@ -264,7 +264,7 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
     searchParams,
   ]);
   if (!session?.active || !company) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
+  const { organisationId, access } = session.active;
   const supabase = await createServerSupabase();
 
   // Accounts whose hold has ended take effect before anything is shown (pg_cron does this too).
@@ -274,7 +274,7 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
 
   const now = new Date();
   const detail = await loadCompanyBank(supabase, organisationId, now);
-  const viewer = companyBankViewer(session.user.id, role, now);
+  const viewer = companyBankViewer(session.user.id, access, now);
   const state = companyBankState(detail, company.setupCompletedAt !== null);
   const fromSetup = params.from === "setup" && company.setupCompletedAt === null;
 
@@ -282,7 +282,7 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
   const open = detail.open;
   // FP.3: the owner's own pending request may be confirmed alone when they are the only approver.
   const solo =
-    open?.status === "pending" && open.requestedBy === viewer.userId && isOwner(role)
+    open?.status === "pending" && open.requestedBy === viewer.userId && isOwner(access)
       ? await (async () => {
           const status = await loadSoloStatus(supabase, organisationId);
           const unpaidCount =
@@ -380,7 +380,7 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
 
       {viewer.canRequest && !open ? (
         <Section id="change" title={current ? "Change the account" : "Add an account"}>
-          <CompanyBankRequestForm role={role} state={state} hasAccount={current !== null} />
+          <CompanyBankRequestForm role={access} state={state} hasAccount={current !== null} />
         </Section>
       ) : null}
 

@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Live attendance" };
 async function AttendancePage() {
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId, role } = session.active;
+  const { organisationId, access } = session.active;
   const supabase = await createServerSupabase();
   let board: Board;
   try {
@@ -30,7 +30,7 @@ async function AttendancePage() {
     throw error;
   }
   return (
-    <LiveBoard initial={board} organisationId={organisationId} canReplace={canEditRoster(role)} />
+    <LiveBoard initial={board} organisationId={organisationId} canReplace={canEditRoster(access)} />
   );
 }
 

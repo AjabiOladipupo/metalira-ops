@@ -49,7 +49,7 @@ async function Holidays({
     loadHolidays(ctx.supabase, ctx.organisationId, year - 1),
     loadOfficialHolidayYear(ctx.supabase, year),
   ]);
-  const canEdit = canEditLeaveSetup(ctx.role);
+  const canEdit = canEditLeaveSetup(ctx.access);
   const count = holidays.live.length;
   const years = [thisYear - 1, thisYear, thisYear + 1];
   if (!years.includes(year)) years.push(year);

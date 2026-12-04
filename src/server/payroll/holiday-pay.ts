@@ -10,7 +10,8 @@ import { holidayHourExample, parseMultiplierBps } from "@/lib/payroll/holiday-pa
 import { LOSS_OF_OFFICE_EXEMPT_DEFAULT_KOBO } from "@/lib/payroll/final-pay";
 import { formatMultiplier } from "@/lib/payroll/rule-set";
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
-import type { ManagerRole } from "@/lib/roles";
+import { hasAnyPack, type Access } from "@/lib/access";
+import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
@@ -36,8 +37,8 @@ export const HOLIDAY_PAY_EDITORS = [
   "hr",
 ] as const satisfies readonly ManagerRole[];
 
-export function canSetHolidayPay(role: ManagerRole): boolean {
-  return (HOLIDAY_PAY_EDITORS as readonly ManagerRole[]).includes(role);
+export function canSetHolidayPay(who: Access | Role): boolean {
+  return hasAnyPack(who, HOLIDAY_PAY_EDITORS);
 }
 
 const multiplierMessage = "Enter a multiplier from 1.0 to 5.0, like 1.5";
