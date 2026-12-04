@@ -146,6 +146,13 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
     (one request a card; a certificate never ticked through Lira; change requests about contact details or
     personal numbers stay on screen; no second record for a name) are in `docs/LIRA.md` "What role parity
     HR built", with the HR capabilities left for RP.HR-2.
+- **Role parity Finance (built 4 Dec 2026, `slice/rp-finance`, PR open):** cards for posting an invoice, recording a
+  statement credit exactly as Collections suggests, allocating a payment to one posted invoice, payroll adjustments
+  and recalculating the regular draft (six new names in `LIRA_MONEY_CARDS`), finishing a released run's payslips and
+  pausing or resuming reminders. Defaults pending the owner, three flagged (payment cards refused while receipts are
+  emailed automatically; `company_bank.withdraw` now agent false; the publish card emails workers as the screen does),
+  are in `docs/LIRA.md` "What role parity Finance built". Finding: on screen only owner, super admin and HR adjust or
+  recalculate a run, so Finance has no card for those.
 - **Timesheet fill-and-approve (owner, 3 Dec 2026)**, in full in `docs/LIRA.md` "Timesheet fill-and-approve":
   - Incomplete days: pending days on a rostered shift with a punch missing, or short of the shift, are
     filled to the rostered hours. No-shows are never filled. Each fill is a correction with the reason

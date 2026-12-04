@@ -237,12 +237,17 @@ export const targetOf = (run: PayrollRunRow) => ({
   ruleSetId: run.ruleSetId,
 });
 
-/** Recalculates a draft and saves it over the old results. */
+/**
+ * Recalculates a draft and saves it over the old results. `planned` is a calculation already made
+ * for this run (Lira's recalculate card, role parity Finance): the figures the card showed and
+ * pinned are the figures saved. Without it, the run is worked out here.
+ */
 export async function recalculateAndSave(
   ctx: Pick<MutationContext, "supabase" | "organisationId" | "userId">,
   run: PayrollRunRow,
+  planned?: RunCalculation,
 ): Promise<RunCalculation> {
-  const calc = await calculateRun(ctx.supabase, ctx.organisationId, targetOf(run));
+  const calc = planned ?? (await calculateRun(ctx.supabase, ctx.organisationId, targetOf(run)));
   try {
     await saveCalculation(ctx.organisationId, run.id, ctx.userId, calc);
   } catch (error) {

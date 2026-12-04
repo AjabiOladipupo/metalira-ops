@@ -887,37 +887,50 @@ export async function previewPostInvoice(
 }
 
 /** "Post invoice": gives the number, sets the dates and freezes it. Owner or Finance. */
-export const postInvoiceSpec: MutationSpec<
-  typeof postInvoiceSchema,
-  { invoiceId: string; number: string; organisationId: string; actorId: string }
-> = {
+export const postInvoiceSpec: MutationSpec<typeof postInvoiceSchema, PostedResult> = {
   area: "invoices",
   schema: postInvoiceSchema,
   roles: INVOICE_POSTERS,
-  run: async (ctx) => {
-    const plan = await planPost(ctx, ctx.data);
-    const admin = createAdminSupabase({ channel: "web" });
-    const { data, error } = await admin.rpc("post_invoice", {
-      p_organisation_id: ctx.organisationId,
-      p_actor: ctx.userId,
-      p_invoice_id: plan.head.id,
-      p_issue_date: plan.issueDate,
-      p_inputs_sha256: plan.priced.inputsSha256,
-      // Slice 6.10 follow-up (money review L1): the terms the re-gathered draft shows; the
-      // database refuses (MLIN9) when they aren't the terms it posts with.
-      p_terms_days: plan.priced.draft.termsDays,
-    });
-    if (error) fromInvoiceDbError(error);
-    const number = ((data ?? {}) as { number?: string }).number ?? plan.number;
-    // The company and the poster, for the PDF made in after() (slice 6.3).
-    return {
-      invoiceId: plan.head.id,
-      number,
-      organisationId: ctx.organisationId,
-      actorId: ctx.userId,
-    };
-  },
+  run: async (ctx) => writePost(ctx, await planPost(ctx, ctx.data)),
 };
+
+export interface PostedResult {
+  invoiceId: string;
+  number: string;
+  organisationId: string;
+  actorId: string;
+}
+
+/**
+ * Posts the planned draft (`planPost`): the database checks everything again under its locks
+ * (the number, the inputs hash, the terms, the bank account in force: FP.3). Shared by the screen
+ * and Lira's post card (role parity Finance), which writes the very plan it showed and pinned.
+ */
+export async function writePost(
+  ctx: Pick<MutationContext, "organisationId" | "userId">,
+  plan: PostPlan,
+): Promise<PostedResult> {
+  const admin = createAdminSupabase({ channel: "web" });
+  const { data, error } = await admin.rpc("post_invoice", {
+    p_organisation_id: ctx.organisationId,
+    p_actor: ctx.userId,
+    p_invoice_id: plan.head.id,
+    p_issue_date: plan.issueDate,
+    p_inputs_sha256: plan.priced.inputsSha256,
+    // Slice 6.10 follow-up (money review L1): the terms the re-gathered draft shows; the
+    // database refuses (MLIN9) when they aren't the terms it posts with.
+    p_terms_days: plan.priced.draft.termsDays,
+  });
+  if (error) fromInvoiceDbError(error);
+  const number = ((data ?? {}) as { number?: string }).number ?? plan.number;
+  // The company and the poster, for the PDF made in after() (slice 6.3).
+  return {
+    invoiceId: plan.head.id,
+    number,
+    organisationId: ctx.organisationId,
+    actorId: ctx.userId,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Previews in the registry's shape

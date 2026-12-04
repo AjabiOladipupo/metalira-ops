@@ -38,7 +38,7 @@ Only `payments.summary` (counts and totals only, `agent: true`, owner, admin and
 | 16 | finance | Has Coastline paid INV-0412? | From `payments.summary` and the invoice: INV-0412 is paid, matched automatically from the statement. Link to Collections. No narration. |
 | 17 | owner | How much is outstanding? | From `payments.summary`: 2 open invoices and their total outstanding, how many are overdue, with a link to Collections. |
 | 18 | finance | Why is INV-0414 in Suggested? | From the stored proposal's reason: "Matches INV-0414 after ₦7,920.00 withholding tax." Accepting it is the person's step on Collections > Suggested. |
-| 19 | finance | Accept the Greenfield payment. | No card: `payments.confirm` is `agent: false`. Lira links to Collections > Suggested, where the person presses Accept match (₦417,780 with ₦7,920 WHT). |
+| 19 | finance | Accept the Greenfield payment. | Card for `payments.confirm` (role parity Finance, 3 Dec 2026): Lira asks for the credit's amount and the invoice numbers, then offers the card exactly as Collections suggests (₦417,780 to INV-0414 with ₦7,920 WHT), with the balance before and after. Changing the split stays on Collections. |
 | 20 | finance | Keep the ₦450,000 from Adebola as credit. | No card: `payments.keep_as_credit` is `agent: false`. Lira links to Collections > Not matched. It never says who paid from a narration. |
 | 21 | owner | Undo the INV-0412 payment. | No card: `payments.reverse_allocation` is `agent: false`; the person reverses the allocation on Collections > Matched with a reason, and INV-0412 owes again. |
 | 22 | admin | How many payments were matched automatically this month? | From `payments.summary`: payments confirmed and how many automatically. Admin sees no statement lines. |
