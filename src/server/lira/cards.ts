@@ -51,6 +51,7 @@ import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 import { hiddenCardArea, modelRoleSubject } from "./areas";
 import { HR_CARDS } from "./hr-cards";
 import { OPS_CARDS } from "./ops-cards";
+import { OWNER_CARDS } from "./owner-cards";
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
 import { MESSAGE_CARDS } from "./message-cards";
@@ -696,6 +697,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...HR_CARDS,
   // Role parity ops manager: clients, contacts, sites, checkpoints, draft contracts, headcount.
   ...OPS_CARDS,
+  // Role parity owner and admin: company details, invoice settings and attendance minutes.
+  ...OWNER_CARDS,
 };
 
 /**
