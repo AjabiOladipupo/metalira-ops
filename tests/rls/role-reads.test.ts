@@ -42,8 +42,8 @@ const ALLOWED: Record<string, string> = {
   "private.create_membership_invite_impl": "whether the address is already a member or a worker",
   // The member being changed: their kind (owner, a team role, a worker) decides what may happen.
   "private.team_target": "the target's kind sets who may change them",
-  "private.change_member_role_impl": "the target's old and new kind",
-  "private.remove_member_impl": "the target's kind",
+  "private.change_member_role_unguarded": "the target's old and new kind",
+  "private.remove_member_unguarded": "the target's kind",
   "private.memberships_payroll_confirm": "a strict owner's grant of finance counts as confirmed",
 };
 

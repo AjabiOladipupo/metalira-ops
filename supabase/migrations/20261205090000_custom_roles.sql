@@ -1006,8 +1006,8 @@ as $$
     and private.payroll_approver_confirmed(p_organisation_id, m.user_id)
     and not (m.user_id = any (private.payroll_run_touchers(p_organisation_id, p_run_id)))
   order by
-    (m.role = 'owner') desc,
-    (m.role = 'super_admin') desc,
+    ('owner' = any (m.packs)) desc,
+    ('super_admin' = any (m.packs)) desc,
     m.created_at,
     m.user_id
 $$;
