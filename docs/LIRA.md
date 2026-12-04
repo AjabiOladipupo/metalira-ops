@@ -1480,12 +1480,60 @@ Status: built; waiting for the security review. No money review is needed: nothi
 6. **One reminder email per probation** to the company's HR (else its owners and super admins), at most 5, never the employee, never a custom role hiding People. Managers have no inbox yet (docs/PHASE_4.md), so the in-app notice is the badge on People and the Probation page. Claude default under the owner's delegation, 4 Dec 2026.
 7. **The s.7 written statement date is shown with the probation reminder and on the employee page,** not as a separate email (under preset A the two dates are a day apart). Claude default under the owner's delegation, 4 Dec 2026.
 8. **Confirming before the end date is allowed.** Claude default under the owner's delegation, 4 Dec 2026.
-9. **Admins see probation dates and decisions but not the note or reason** (security review L3); owners, super admins and HR decide and read the notes, and only they get Lira's `probation.due` (L4). The audit log, which admins read (CR.4 default), still holds the note as written. Claude default under the owner's delegation, 4 Dec 2026.
+9. **Admins see probation dates and decisions but not the note or reason** (security review L3); owners, super admins and HR decide and read the notes, and only they get Lira's `probation.due` (L4). The audit log, which admins read (CR.4 default), held the note as written until FU.1 (owner, 4 Dec 2026: now hidden there, see "What FU.1 built"). Claude default under the owner's delegation, 4 Dec 2026.
 10. **Risky: ending employment and the preset stay on screen** (`agent: false`); Lira only confirms. Claude default under the owner's delegation, 4 Dec 2026.
 11. **`probation.confirm` is a named manager decision card** (`LIRA_MANAGER_DECISION_CARDS`): the person who clicks Confirm decides. Claude default under the owner's delegation, 4 Dec 2026.
 12. **Notice during probation is not built here:** it waits for L2.14's offboarding presets. End employment uses the last working day the person enters.
 
 **For the owner:** an employment lawyer confirms preset A before it ships to customers; L2.14 picks up notice during probation.
+
+### What FU.1 built (4 Dec 2026, PR from `slice/fu-1-followups`)
+
+Follow-ups to L2.17 and L2.18: the owner's decisions of 4 Dec 2026 and the L2.17 security re-review's three lows. Migration `20261205230000_incident_probation_followups.sql` (the L2.17 and L2.18 migrations are in production, so their functions and policies are redefined here, never edited).
+
+**Owner decisions (4 Dec 2026)**
+
+1. **Supervisors never see an incident report that is about them.** Managers still see everything.
+2. **Probation notes are hidden in the audit log** from everyone except owner, super admin and HR. Admins still see that the event happened.
+3. **Certificate presets:** the owner decides after testing. No change.
+
+**1. Reports about a supervisor: how it is built**
+
+- **The form.** The worker app's report form has a "This is about my supervisor" box ("Supervisors won't see this report. Your managers still do."). It travels in the queued report as `about_supervisor` (optional, so reports queued before the change still send).
+- **What is stored.** `report_incident` takes `p_about_supervisor` and stores `incidents.about_supervisor`. The person named is taken from the reporter's own record at that moment, never from input: `about_worker_id` (a crew supervisor, who is a worker) or `about_membership_id` (a manager-app line manager who isn't one). These are reported facts: the incidents guard refuses any change, and a check keeps them on worker-app reports only. The resend fingerprint adds the flag only when it is set, so a report queued before FU.1 resends as the same incident, and a resend that changes the flag is refused (MLPU2).
+- **Who reads it (every path applies the same rule).**
+  - Crew supervisors read **no** report about a supervisor: not the one named, not a peer at the same site, not the named supervisor's own supervisor. `private.supervisor_incident_ids` leaves them out, and the worker app's list (`my_worker_incidents`), the photo rows' policies and the Storage policy all read that one function, so the list, the photo links and Storage agree.
+  - Line managers (any manager role someone reports to) keep their team's sites, except a report naming them (`private.incidents_about_me`, by their worker id or their membership). The `incidents` policy leaves it out, so its notes, photo rows and Storage objects, which follow the table, are hidden too, and so is Lira's `incidents.summary`, which reads under the person's own RLS.
+  - Owner, admin (super admins hold it) and ops_manager read every report, unchanged. The high-severity email goes to them as before.
+  - The reporter still sees their own report by its title.
+  - Lira's supervisor reads (`crew.today`, `crew_team.*`) never read incidents, so nothing changes there.
+- **Writes.** The person named never adds a note, correction or photo to the report unless they are owner, admin or ops_manager: a BEFORE INSERT guard on `incident_notes` and `incident_photos` refuses it (42501), whichever function inserts.
+- **On screen.** The manager's incident page shows "About: The reporter's supervisor. Supervisors don't see this report."
+- **Claude defaults under the owner's delegation, 4 Dec 2026** (the owner confirms or changes them):
+  - A report about a supervisor is hidden from every crew supervisor, not just the one named, so peers and the named supervisor's own supervisor (often friends or the same crew) don't see it either. Managers handle it.
+  - The line manager it names doesn't see it, even though line managers are managers: "Managers and HR still see everything" is read as owner, admin, super admin and ops_manager.
+  - Managers logging an incident on screen or through Lira can't mark it as about someone (supervisors never see managers' logs anyway).
+  - **For the owner:** HR reads incidents today only as someone's line manager (L2.17 default 1). If HR should read every report, especially those about a supervisor, that is a small change to the `incidents` policy; say so and it is added.
+
+**2. Probation words in the audit log: how it is built**
+
+- A BEFORE INSERT trigger on `audit_log` (`private.audit_log_hide_probation_notes`) runs for every row, from every path (row triggers, `log_audit`, the secret key):
+  - a `probation_decisions` row image loses its `note`, replaced by `note_hidden` (true when there were words);
+  - a `people.employment_ended` event for someone whose probation ended with their employment loses its reason (column and `after`), marked `reason_hidden` and `probation`.
+- The words stay only in `probation_decisions`, which no member selects directly; owner, super admin and HR read them through `probation_decision_notes`. Who, what and when stay in the audit row.
+- `endProbationSpec` no longer sends the reason at all: its event has the end date, the decision's id and `reason_hidden`.
+- Ending employment on the employee page (not a probation decision) keeps its reason, as before.
+- Audit rows are never edited, so rows written before FU.1 still hold the words. The audit log's admin branch no longer shows those rows (a decision row with a note, or an employment-ended row with a reason for someone whose probation ended that way). Owners and super admins still see them, as they may read the notes.
+
+**3. Security review re-review lows (L2.17)**
+
+- **L-A, image metadata** (`src/lib/image-metadata.ts`). JPEG: only APP0 (JFIF), APP2 (ICC profile), APP14 (Adobe), the quantisation and Huffman tables, frame headers, DRI, scans with their data and restart markers are kept, each APPn only with its own signature; every other APPn and every COM is dropped, between scans too, and the file is cut at its first end-of-image marker (trailing bytes dropped). WebP: only `VP8 `, `VP8L`, `VP8X`, `ALPH`, `ANIM`, `ANMF` and `ICCP` (exact case) are kept, the VP8X flags no longer announce EXIF or XMP, the RIFF size is fixed and bytes after the RIFF are dropped. Tests with crafted files: trailing data, APP3, COM, look-alike APP0 and APP2, metadata between scans, lower-case `exif`, `xmp ` and `vp8 ` chunks.
+- **L-B, kind-name race.** The active-kind checks in `report_incident`, `log_incident` and `add_incident_note` (a correction's new kind) read the kind `FOR SHARE`. A rename waits for a report being filed under that kind and then sees it (MLINQ); a report waiting on a rename files under the new name. (The foreign key's KEY SHARE lock doesn't conflict with a name change, hence the row lock.) RLS test: a rename during an uncommitted log times out on the lock, then is refused.
+- **L-C, long numbers.** `,` and `_` now join digits too, in `private.incident_long_number_pattern` and in `hasLongNumber` (after NFKC, so fullwidth and small commas and the fullwidth low line count). "1,500,000,000" is now refused; "150,000,000" and "Gate 3, post 12, 22:30" stay allowed. The RLS test compares the database and `hasLongNumber` string by string.
+  - **For the owner, after merge:** the incident texts' checks use this pattern, and Postgres checks every column again whenever an incident's state changes. An incident written before FU.1 whose title, description or client summary has 10 or more digits joined by commas would then refuse its own close, correction or share. Run this read-only query once in production after the merge; it should return no rows:
+    `select id from public.incidents where not private.incident_text_ok(title, 120, false) or not private.incident_text_ok(description, 4000, true) or (client_summary is not null and not private.incident_text_ok(client_summary, 1000, true));`
+
+**Tests.** `tests/rls/incidents.test.ts` "reports about a supervisor" (hidden from the named and a peer supervisor with photos, managers see it; hidden from the named line manager, no note or photo from them; the fingerprint; the facts never change, never on a manager's log) and "security review re-review lows" (L-B, L-C); `tests/rls/probation.test.ts` "probation words in the audit log" (decision notes hidden, the ended reason hidden from any path, the employee page's reason kept, older rows hidden from admins and shown to owners); unit tests `tests/unit/incidents/image-metadata.test.ts` (L-A), `tests/unit/incidents/incidents-lib.test.ts` (L-C), `tests/unit/probation/probation-server.test.ts` (the event without the reason).
 
 ### L2.19 Rotation patterns (product slice, then Lira)
 
