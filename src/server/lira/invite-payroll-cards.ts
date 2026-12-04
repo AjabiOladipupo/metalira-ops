@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { after } from "next/server";
+import { z } from "zod";
 
 import { bulkSummary } from "@/lib/bulk-approve";
 import type { RunTotals } from "@/lib/payroll/run";
@@ -221,8 +222,16 @@ const RESEND_CARD: CardConfig = {
     },
   },
   title: "Send an invite again",
-  // `email` finds the invite; the card then shows its address and role.
-  fields: { inviteId: null, email: null },
+  // `email` finds the invite; the card then shows its address and role. The model gets the
+  // address field only (slice L2.9: the spec's own schema named only the id, so the model never
+  // knew it could name the invite by its address); an id from the model is refused.
+  toolInput: z.object({
+    email: z.string().describe("The email address the open invite went to, as the person gave it."),
+  }),
+  toolDescription:
+    "Sends a guard, cleaner or supervisor's open onboarding invite again with a new link for 7 days, found by the email address it went to; the old link stops working.",
+  fields: { email: null },
+  refuse: { inviteId: "Name the invite by the email address it went to; Lira finds it." },
   prepare: findWorkerInvite,
   context: inviteRoleRow,
   forModel: () => "Sends the invite again with a new link for 7 days. The old link stops working.",
@@ -556,8 +565,19 @@ const SUBMIT_PLAN: CardPlan<SubmitPlan> = {
 const SUBMIT_CARD: CardConfig = {
   spec: submitRunSpec,
   title: "Submit a pay run for approval",
-  // `periodStart` finds the regular draft; the card names its period.
-  fields: { runId: null, periodStart: null },
+  // `periodStart` finds the regular draft; the card names its period. The model gets that field
+  // only (slice L2.9: the spec's own schema named only the run's id, so the model never knew it
+  // could name the period, and asked for an id it can't have).
+  toolInput: z.object({
+    periodStart: z
+      .string()
+      .optional()
+      .describe(
+        "The first day of the run's pay period, YYYY-MM-DD, when the person names a period. Leave out for the latest regular draft.",
+      ),
+  }),
+  fields: { periodStart: null },
+  refuse: { runId: "Name the run by its period, or leave it out for the latest draft; Lira finds it." },
   prepare: draftToSubmit,
   plan: SUBMIT_PLAN,
   pinMessage: "The run changed since the card was made. Ask Lira again.",
