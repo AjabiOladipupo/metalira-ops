@@ -63,6 +63,16 @@ const TODAY = lagosToday();
 const WEEK_1 = addDays(TODAY, 8 - isoWeekday(TODAY));
 const WEEK_2 = addDays(WEEK_1, 7);
 
+/**
+ * A start time for a shift that has already started today: an hour ago, but never before 00:01
+ * today in Lagos. Just after midnight, an hour ago is yesterday, and a shift dated yesterday is
+ * a past day whose roster can't change (MLRS6), which isn't what these tests are about.
+ */
+function startedToday(now: number): Date {
+  const midnight = new Date(`${lagosToday()}T00:00:00+01:00`).getTime();
+  return new Date(Math.max(now - HOUR, midnight + 60_000));
+}
+
 async function addMember(user: TestUser, role: Role): Promise<string> {
   const { data, error } = await admin
     .from("memberships")
@@ -745,17 +755,21 @@ describe("clocking in on an office shift, and what it pays and bills", () => {
       { shift_assignment_id: office, site_id: headOffice },
     ]);
 
-    // The day: on the office shift, then approved with no Work Unit.
-    const day = (
-      await db.query<{ d: string }>(
-        "select (recorded_at at time zone 'Africa/Lagos')::date::text as d from public.punches where id = $1",
-        [ids[0]],
-      )
-    ).rows[0]!.d;
+    // The day: on the office shift, then approved with no Work Unit. The day is the shift's own
+    // date (the Lagos date it starts). Between midnight and 3 a.m. in Lagos the shift starts
+    // yesterday while the clock-in is today, so refresh from the shift's date to the clock-in's.
+    const { rows: dates } = await db.query<{ day: string; clocked: string }>(
+      `select a.shift_date::text as day,
+              (p.recorded_at at time zone 'Africa/Lagos')::date::text as clocked
+         from public.shift_assignments a, public.punches p
+        where a.id = $1 and p.id = $2`,
+      [office, ids[0]],
+    );
+    const day = dates[0]!.day;
     const refreshed = await owner.client.rpc("refresh_timesheet_lines", {
       p_organisation_id: owner.orgId,
       p_from: day,
-      p_to: day,
+      p_to: dates[0]!.clocked,
     });
     expect(refreshed.error).toBeNull();
     const { rows: lines } = await db.query<{
@@ -921,7 +935,7 @@ describe("security review of HO.2", () => {
       post,
       headOffice,
       own,
-      new Date(now - HOUR),
+      startedToday(now),
       new Date(now + 7 * HOUR),
     );
     const off = await hrSelf.client.rpc("remove_assignment", {
@@ -935,7 +949,7 @@ describe("security review of HO.2", () => {
       post,
       headOffice,
       other,
-      new Date(now - HOUR),
+      startedToday(now),
       new Date(now + 7 * HOUR),
     );
     const byHr = await hr.client.rpc("remove_assignment", {
@@ -953,7 +967,7 @@ describe("security review of HO.2", () => {
       post,
       headOffice,
       reportee,
-      new Date(now - HOUR),
+      startedToday(now),
       new Date(now + 7 * HOUR),
     );
     const off = await lm.client.rpc("remove_assignment", {
