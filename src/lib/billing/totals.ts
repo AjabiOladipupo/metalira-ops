@@ -61,7 +61,8 @@ function totalsFrom(
   // FP.5: VAT once on the gross VAT-able lines, plus each deposit deduction's own VAT share (zero
   // or negative). With no deduction this is the VAT once on the VAT-able lines, as always.
   const deductions = lines.filter((l) => l.unit === "deposit_deduction");
-  const grossVatable = vatableKobo - sumKobo(deductions.filter((l) => l.vatable).map((l) => l.amountKobo));
+  const grossVatable =
+    vatableKobo - sumKobo(deductions.filter((l) => l.vatable).map((l) => l.amountKobo));
   const vatKobo = charges
     ? (vatOverride ??
       (deductions.length === 0

@@ -5219,7 +5219,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "invoices.create_deposit",
     description:
-      "Drafts an advance deposit invoice (services companies): one line, Advance Deposit for the service, a fixed amount or a percentage of the contract sum.",
+      "Drafts an advance deposit invoice for a services company: a fixed amount or a percentage of a sum.",
     kind: "money",
     audience: "manager",
     ...fromSpec(createDepositSpec),
@@ -5232,7 +5232,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "invoices.deposit_from_credit",
     description:
-      "Drafts a deposit invoice for an unmatched statement credit, dated the bank's value date, with the amount before VAT worked out from the money received.",
+      "Drafts a deposit invoice for an unmatched statement credit, dated the bank's value date.",
     kind: "money",
     audience: "manager",
     ...fromSpec(depositFromCreditSpec),
@@ -5245,7 +5245,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "invoices.add_deduction",
     description:
-      "Deducts a posted deposit (all or part of it) on a regular draft of the same contract, so VAT and WHT are charged on the balance only.",
+      "Deducts all or part of a posted deposit on a draft of its contract: VAT and WHT on the balance only.",
     kind: "money",
     audience: "manager",
     ...fromSpec(addDeductionSpec),

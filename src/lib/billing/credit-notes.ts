@@ -28,13 +28,7 @@ import { creditLine, creditNoteTotals } from "./totals";
 import type { InvoiceVatTreatment } from "./vat";
 
 export type CreditableLineKind =
-  | "work"
-  | "overtime"
-  | "fixed"
-  | "job"
-  | "manual"
-  | "deposit"
-  | "deposit_deduction";
+  "work" | "overtime" | "fixed" | "job" | "manual" | "deposit" | "deposit_deduction";
 
 /** A posted invoice line and what earlier credit notes took off it (positive kobo). */
 export interface CreditableLine {

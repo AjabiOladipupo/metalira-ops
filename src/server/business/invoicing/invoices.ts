@@ -140,7 +140,7 @@ async function readHead(
   const { data, error } = await ctx.supabase
     .from("invoices")
     .select(
-      "id, contract_id, client_id, lifecycle, period_from, period_to, inputs_sha256, billed_early_reason, subtotal_kobo::text, vat_kobo::text, total_kobo::text, invoice_lines(count)",
+      "id, contract_id, client_id, lifecycle, period_from, period_to, inputs_sha256, billed_early_reason, subtotal_kobo::text, vat_kobo::text, total_kobo::text, invoice_lines!invoice_lines_invoice_fkey(count)",
     )
     .eq("organisation_id", ctx.organisationId)
     .eq("id", invoiceId)

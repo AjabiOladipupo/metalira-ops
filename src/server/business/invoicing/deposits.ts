@@ -9,7 +9,12 @@ import {
   type DeductionRecord,
   type DepositFacts,
 } from "@/lib/billing/deposits";
-import { computeDraft, draftPayload, type DepositRecord, type DraftInputs } from "@/lib/billing/drafts";
+import {
+  computeDraft,
+  draftPayload,
+  type DepositRecord,
+  type DraftInputs,
+} from "@/lib/billing/drafts";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, parseNairaToKobo, type Kobo } from "@/lib/money";
 import { DEFAULT_WHT_BPS, SERVICE_TYPES, type ServiceType } from "@/lib/rate-cards";
@@ -227,7 +232,9 @@ function depositPreview(priced: PricedDraft, lead: string): CapabilityPreview {
     changes: [
       ...(contract ? [{ label: "Contract", after: contract.name }] : []),
       { label: "Deposit", after: money(t.subtotalKobo) },
-      ...(d.vatTreatment === "not_registered" ? [] : [{ label: vatLabel(d), after: money(t.vatKobo) }]),
+      ...(d.vatTreatment === "not_registered"
+        ? []
+        : [{ label: vatLabel(d), after: money(t.vatKobo) }]),
       { label: "Total", after: money(t.totalKobo) },
       { label: "WHT the client deducts", after: money(t.expectedWhtKobo) },
     ],
@@ -310,7 +317,8 @@ async function readCredit(
     .eq("id", statementLineId)
     .maybeSingle();
   if (error) fromInvoiceDbError(error);
-  if (!data) throw new MutationError("invalid", "That statement line wasn't found. Reload the page.");
+  if (!data)
+    throw new MutationError("invalid", "That statement line wasn't found. Reload the page.");
   const row = creditSchema.parse(data);
   if (row.direction !== "credit" || row.status !== "new") {
     throw new MutationError("invalid", "Only an unmatched credit takes a deposit invoice.");
@@ -427,7 +435,8 @@ export const addDeductionSchema = z.object({
       }
       ctx.addIssue({
         code: "custom",
-        message: "Enter the part of the deposit before VAT in naira, or leave it blank for all of it.",
+        message:
+          "Enter the part of the deposit before VAT in naira, or leave it blank for all of it.",
       });
       return z.NEVER;
     }),
@@ -450,7 +459,10 @@ async function deductionPlan(
   const today = await organisationToday(ctx.supabase, ctx.organisationId);
   const extras = await draftExtras(ctx, head.id);
   if (extras.deposit) {
-    throw new MutationError("invalid", "A deposit is deducted on a regular invoice, not on a deposit invoice.");
+    throw new MutationError(
+      "invalid",
+      "A deposit is deducted on a regular invoice, not on a deposit invoice.",
+    );
   }
   const current = await repriceDraft(ctx, head, today, extras);
   if (current.inputsSha256 !== head.inputsSha256) {

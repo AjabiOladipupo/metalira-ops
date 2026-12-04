@@ -53,13 +53,7 @@ import {
 
 /** The kind of an invoice line, from its unit (the database's `invoice_lines.kind`). */
 export type InvoiceLineKind =
-  | "work"
-  | "overtime"
-  | "fixed"
-  | "job"
-  | "manual"
-  | "deposit"
-  | "deposit_deduction";
+  "work" | "overtime" | "fixed" | "job" | "manual" | "deposit" | "deposit_deduction";
 
 export function lineKind(unit: PricedLineUnit): InvoiceLineKind {
   switch (unit) {

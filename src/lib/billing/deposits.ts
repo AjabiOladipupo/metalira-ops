@@ -55,7 +55,8 @@ export function deductionDescription(depositNumber: string): string {
  * once, as every line).
  */
 export function depositAmount(
-  spec: { kind: "amount"; amountKobo: Kobo } | { kind: "percent"; baseKobo: Kobo; percentBps: number },
+  spec:
+    { kind: "amount"; amountKobo: Kobo } | { kind: "percent"; baseKobo: Kobo; percentBps: number },
 ): Kobo {
   if (spec.kind === "amount") {
     if (spec.amountKobo <= 0n || spec.amountKobo > MAX_DEPOSIT_KOBO) {
@@ -134,7 +135,10 @@ export interface DepositFacts {
 
 /** The VAT share and WHT a deduction of `amountKobo` takes (both zero or negative). */
 export function deductionFigures(
-  deposit: Pick<DepositFacts, "availableKobo" | "vatLeftKobo" | "whtLeftKobo" | "vatRateBps" | "whtRateBps">,
+  deposit: Pick<
+    DepositFacts,
+    "availableKobo" | "vatLeftKobo" | "whtLeftKobo" | "vatRateBps" | "whtRateBps"
+  >,
   amountKobo: Kobo,
 ): { vatKobo: Kobo; whtKobo: Kobo } {
   if (amountKobo <= 0n || amountKobo > deposit.availableKobo) {
@@ -247,7 +251,9 @@ export function finalInvoiceSummary(
 ): FinalInvoiceSummary | null {
   const deductions = lines.filter((l) => l.unit === "deposit_deduction");
   if (deductions.length === 0) return null;
-  const grossKobo = sumKobo(lines.filter((l) => l.unit !== "deposit_deduction").map((l) => l.amountKobo));
+  const grossKobo = sumKobo(
+    lines.filter((l) => l.unit !== "deposit_deduction").map((l) => l.amountKobo),
+  );
   const deposits = deductions.map((l) => {
     const s = l.sources[0];
     return {
