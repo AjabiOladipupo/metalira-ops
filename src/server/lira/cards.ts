@@ -52,6 +52,7 @@ import { hiddenCardArea, modelRoleSubject } from "./areas";
 import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
 import { OPS_CARDS } from "./ops-cards";
+import { OWNER_CARDS } from "./owner-cards";
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
 import { MESSAGE_CARDS } from "./message-cards";
@@ -106,6 +107,14 @@ export const PIN_KEY = "liraPin";
 // The specs' own types differ per capability; the card path only passes input through mutate().
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnySpec = MutationSpec<any, any>;
+
+/**
+ * What a pinned card's spec gets at Confirm besides its mutation context: the pin made with the
+ * card, so a spec can check it again in the same step as its write (the company settings cards).
+ */
+export interface PinnedContext {
+  pinned?: unknown;
+}
 
 export interface CardConfig<R extends Role = ManagerRole> {
   spec: AnySpec;
@@ -705,6 +714,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...FINANCE_CARDS,
   // Role parity ops manager: clients, contacts, sites, checkpoints, draft contracts, headcount.
   ...OPS_CARDS,
+  // Role parity owner and admin: company details, invoice settings and attendance minutes.
+  ...OWNER_CARDS,
 };
 
 /**
@@ -1423,8 +1434,15 @@ export async function confirmWith<R extends Role>(
           ...config.spec,
           run: async (mctx: MutationContext & { data: unknown }) => {
             if ((await pin(mctx, mctx.data)) !== pinned) throw moved();
-            // Bound only now, after the pin check: the phone's context is never pinned.
-            return config.spec.run({ ...mctx, data: withContext(mctx.data) });
+            // Bound only now, after the pin check: the phone's context is never pinned. The pin
+            // rides along for a card spec that checks it again inside its own write
+            // (`PinnedContext`, the company settings cards); other specs ignore it.
+            const runCtx: MutationContext & { data: unknown } & PinnedContext = {
+              ...mctx,
+              data: withContext(mctx.data),
+              pinned,
+            };
+            return config.spec.run(runCtx);
           },
         }
       : config.confirmContext

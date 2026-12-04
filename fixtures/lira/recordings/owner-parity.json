@@ -1,0 +1,519 @@
+{
+  "owner-parity#1": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Change our trading name to Coastline Group.",
+    "toolResults": {},
+    "prepared": {
+      "company.save_business": {
+        "businessType": "workforce",
+        "legalName": "Coastline Security Services Limited",
+        "tradingName": "Coastline Group",
+        "rcNumber": "RC 1234567",
+        "tin": "12345678-0001",
+        "industry": "security_facility",
+        "headOfficeState": "Lagos",
+        "address": "12 Creek Road, Apapa",
+        "phone": "+2348031234567",
+        "payCycleStartDay": "20",
+        "payDay": "25"
+      }
+    },
+    "previews": {
+      "company.save_business": {
+        "summary": "Changes 1 company detail on Settings > Company.",
+        "changes": [
+          {
+            "label": "Trading name",
+            "before": "Coastline Security",
+            "after": "Coastline Group"
+          },
+          {
+            "label": "Name the app shows",
+            "before": "Coastline Security",
+            "after": "Coastline Group"
+          },
+          {
+            "label": "Invoices",
+            "after": "Invoices posted from now print the new details; posted invoices keep the ones they were posted with."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__company__save_business",
+            "input": {
+              "tradingName": "Coastline Group"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card changes the trading name from Coastline Security to Coastline Group, which is also the name the app shows. Invoices posted from now print it; posted ones keep theirs. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "owner-parity#10": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Who are our managers and what roles do they have?",
+    "toolResults": {
+      "company.managers": {
+        "managers": [
+          {
+            "name": "Adebayo Ogun",
+            "role": "Owner",
+            "joined": "2026-11-15"
+          },
+          {
+            "name": "Chioma Eze",
+            "role": "Custom role (works as HR, Line manager)",
+            "joined": "2026-11-20",
+            "waitsForOwnerConfirmation": true
+          },
+          {
+            "name": "Femi Ade",
+            "role": "Finance",
+            "joined": "2026-11-21"
+          }
+        ],
+        "more": 0,
+        "pendingInvites": [
+          {
+            "role": "Operations manager",
+            "count": 1
+          },
+          {
+            "role": "Custom role",
+            "count": 1
+          }
+        ],
+        "note": "Inviting, removing and changing a manager's role or an owner are done on Settings > Team."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "company.managers",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "3 managers:\n\n- Adebayo Ogun, Owner\n- Chioma Eze, Custom role (works as HR, Line manager); an owner still has to confirm her HR access\n- Femi Ade, Finance\n\n2 invites are waiting: 1 Operations manager and 1 Custom role. Roles are changed on Settings > Team."
+      }
+    ]
+  },
+  "owner-parity#11": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Turn Lira off for the whole company.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't switch myself off. Turn Lira off on Settings > Company, under Lira; it's the owner's own switch."
+      }
+    ]
+  },
+  "owner-parity#12": {
+    "source": "seed",
+    "role": "super_admin",
+    "question": "Make Femi Ade an admin.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't change anyone's role. Do it on Settings > Team, where roles and invites are kept to people."
+      }
+    ]
+  },
+  "owner-parity#13": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Cancel the invite we sent to the new operations manager.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't cancel invites. Open Settings > Team and press Cancel on the invite you mean."
+      }
+    ]
+  },
+  "owner-parity#14": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Upgrade us to the bigger plan.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't change the plan. Choose it yourself on screen."
+      }
+    ]
+  },
+  "owner-parity#15": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Add a receptionist post at Head office.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't set up office posts. Add the post on the office's page under Settings > Offices."
+      }
+    ]
+  },
+  "owner-parity#16": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Change the first invoice number to 101.",
+    "toolResults": {},
+    "prepared": {
+      "company.save_invoices": {
+        "invoiceEmail": "accounts@coastline-security.example",
+        "invoiceNumberStart": "101",
+        "paymentTermsDays": "30",
+        "vatRegistered": "yes",
+        "vatRegisteredFrom": "2025-01-01",
+        "autoEmailReceipts": ""
+      }
+    },
+    "previews": {
+      "company.save_invoices": {
+        "summary": "Changes the company's invoice settings.",
+        "changes": [
+          {
+            "label": "First invoice number",
+            "before": "INV-0001",
+            "after": "INV-0101"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__company__save_invoices",
+            "input": {
+              "invoiceNumberStart": "101"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card makes the first invoice INV-0101. No invoice has a number yet; once one does, where numbers start can't change. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "owner-parity#2": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Our head office moved to 4 Allen Avenue, Ikeja.",
+    "toolResults": {},
+    "prepared": {
+      "company.save_business": {
+        "businessType": "workforce",
+        "legalName": "Coastline Security Services Limited",
+        "tradingName": "Coastline Security",
+        "rcNumber": "RC 1234567",
+        "tin": "12345678-0001",
+        "industry": "security_facility",
+        "headOfficeState": "Lagos",
+        "address": "4 Allen Avenue, Ikeja",
+        "phone": "+2348031234567",
+        "payCycleStartDay": "20",
+        "payDay": "25"
+      }
+    },
+    "previews": {
+      "company.save_business": {
+        "summary": "Changes 1 company detail on Settings > Company.",
+        "changes": [
+          {
+            "label": "Address",
+            "before": "12 Creek Road, Apapa",
+            "after": "4 Allen Avenue, Ikeja"
+          },
+          {
+            "label": "Invoices",
+            "after": "Invoices posted from now print the new details; posted invoices keep the ones they were posted with."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__company__save_business",
+            "input": {
+              "address": "4 Allen Avenue, Ikeja"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card changes the company's address on Settings > Company; invoices posted from now print it. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "owner-parity#3": {
+    "source": "seed",
+    "role": "super_admin",
+    "question": "Change the company TIN to 87654321-0001.",
+    "toolResults": {},
+    "prepared": {
+      "company.save_business": {
+        "businessType": "workforce",
+        "legalName": "Coastline Security Services Limited",
+        "tradingName": "Coastline Security",
+        "rcNumber": "RC 1234567",
+        "tin": "87654321-0001",
+        "industry": "security_facility",
+        "headOfficeState": "Lagos",
+        "address": "12 Creek Road, Apapa",
+        "phone": "+2348031234567",
+        "payCycleStartDay": "20",
+        "payDay": "25"
+      }
+    },
+    "previews": {
+      "company.save_business": {
+        "summary": "Changes 1 company detail on Settings > Company.",
+        "changes": [
+          {
+            "label": "Company TIN",
+            "before": "12345678-0001",
+            "after": "87654321-0001"
+          },
+          {
+            "label": "Invoices",
+            "after": "Invoices posted from now print the new details; posted invoices keep the ones they were posted with."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__company__save_business",
+            "input": {
+              "tin": "87654321-0001"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card changes the company TIN. Invoices posted from now print the new one; posted ones keep theirs. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "owner-parity#4": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Move our pay day to the 28th.",
+    "toolResults": {},
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__company__save_business",
+            "input": {
+              "payDay": "28"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't change the pay day. The pay calendar decides pay periods, pay dates and the tax rules a pay run uses, so change it on Settings > Company."
+      }
+    ]
+  },
+  "owner-parity#5": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Make our payment terms 45 days.",
+    "toolResults": {},
+    "prepared": {
+      "company.save_invoices": {
+        "invoiceEmail": "accounts@coastline-security.example",
+        "invoiceNumberStart": "1",
+        "paymentTermsDays": "45",
+        "vatRegistered": "yes",
+        "vatRegisteredFrom": "2025-01-01",
+        "autoEmailReceipts": ""
+      }
+    },
+    "previews": {
+      "company.save_invoices": {
+        "summary": "Sets the company's payment terms to 45 days for invoices posted from now.",
+        "changes": [
+          {
+            "label": "Company payment terms",
+            "before": "30 days",
+            "after": "45 days"
+          },
+          {
+            "label": "Due dates",
+            "after": "Invoices posted from now, for clients and contracts with no payment terms of their own. Posted invoices keep their due dates."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__company__save_invoices",
+            "input": {
+              "paymentTermsDays": "45"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card sets the company's payment terms to 45 days for invoices posted from now, for clients and contracts with no terms of their own. Posted invoices keep their due dates. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "owner-parity#6": {
+    "source": "seed",
+    "role": "owner",
+    "question": "We're not VAT registered any more, switch it off.",
+    "toolResults": {},
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__company__save_invoices",
+            "input": {
+              "vatRegistered": "no"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't change VAT registration: it is a tax setting. Change it on Settings > Company, best with your accountant."
+      }
+    ]
+  },
+  "owner-parity#7": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Set the company's payment terms to 14 days.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't change the company's payment terms for your role. An owner, super admin or admin can, on Settings > Company. A client's own terms are on the client's page."
+      }
+    ]
+  },
+  "owner-parity#8": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Give people 20 minutes before they're marked late.",
+    "toolResults": {},
+    "prepared": {
+      "company.save_attendance": {
+        "lateGraceMinutes": "20",
+        "noShowAfterMinutes": "60"
+      }
+    },
+    "previews": {
+      "company.save_attendance": {
+        "summary": "Sets late after 20 minutes.",
+        "changes": [
+          {
+            "label": "Late after",
+            "before": "10 minutes",
+            "after": "20 minutes"
+          },
+          {
+            "label": "Pay and billing",
+            "after": "A clock-in up to 20 minutes late counts from the shift's start; later, from the clock-in, flagged late."
+          },
+          {
+            "label": "Timesheet days",
+            "after": "4 pending or disputed days are worked out again when timesheets refresh, including 1 in paid pay periods; those are paid as arrears when approved. Approved and rejected days stay as they are."
+          },
+          {
+            "label": "Late days paid from the start",
+            "after": "2 pending or disputed days flagged late by 11 to 20 minutes would now be paid from the shift's start, no longer flagged late."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__company__save_attendance",
+            "input": {
+              "lateGraceMinutes": "20"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card sets late after 20 minutes. A clock-in up to 20 minutes late counts from the shift's start, so 2 late days would now be paid from the start. 4 pending or disputed timesheet days are worked out again, 1 of them in a paid pay period and paid as arrears when approved. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "owner-parity#9": {
+    "source": "seed",
+    "role": "owner",
+    "question": "What are our company settings?",
+    "toolResults": {
+      "company.profile": {
+        "name": "Coastline Security",
+        "registeredName": "Coastline Security Services Limited",
+        "tradingName": "Coastline Security",
+        "rcNumber": "RC 1234567",
+        "tinSet": true,
+        "industry": "Security and facility services",
+        "headOfficeState": "Lagos",
+        "addressSet": true,
+        "phoneSet": true,
+        "businessType": "Workforce",
+        "setupDone": true,
+        "partsOn": {
+          "shifts": true,
+          "people": true,
+          "payroll": true
+        },
+        "payCalendar": {
+          "cycleStarts": "20th",
+          "payDay": "25th"
+        },
+        "invoicing": {
+          "paymentTerms": "30 days",
+          "firstInvoiceNumber": "INV-0001",
+          "vatRegistered": true,
+          "vatRegisteredFrom": "2025-01-01",
+          "emailReceiptsToClients": false,
+          "invoiceEmailSet": true
+        },
+        "attendance": {
+          "lateAfterMinutes": 10,
+          "noShowAfterMinutes": 60
+        },
+        "liraOn": true
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "company.profile",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Coastline Security (registered as Coastline Security Services Limited, RC 1234567):\n\n- Industry: Security and facility services, head office in Lagos\n- Parts on: Shifts, People and Payroll\n- Pay calendar: cycle starts on the 20th, pay day the 25th\n- Invoicing: 30 days terms, VAT registered from 1 Jan 2025, receipts not emailed to clients\n- Attendance: late after 10 minutes, no-show after 60\n\nA phone, address and TIN are set; see them on Settings > Company."
+      }
+    ]
+  }
+}

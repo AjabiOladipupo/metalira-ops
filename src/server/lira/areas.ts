@@ -48,6 +48,9 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   "calendar.holidays": ["settings"],
   "calendar.official_holidays": ["settings"],
   "billing.settings_summary": ["settings"],
+  // Role parity owner and admin: Settings > Company and Settings > Team.
+  "company.profile": ["settings"],
+  "company.managers": ["settings"],
 
   "statements.summary": ["collections"],
   // Payout debits match payslips: Collections and Payroll, as paying payslips does (CR.4 default 6).

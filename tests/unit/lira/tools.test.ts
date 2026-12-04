@@ -149,6 +149,9 @@ describe("every agent read has a screen", () => {
       "wht.summary",
       "payments.short_explain",
       "work.unlogged",
+      // Role parity owner and admin: Settings > Company and Settings > Team belong to no part.
+      "company.profile",
+      "company.managers",
     ]);
     const unclassified = liraCapabilities()
       .map((c) => c.name)
