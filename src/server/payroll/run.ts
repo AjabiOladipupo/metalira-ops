@@ -15,9 +15,11 @@ import {
 } from "@/lib/payroll/earnings";
 import {
   parseLeaveCorrections,
+  parseRotationDays,
   parsePayrollInputs,
   type LeaveCorrections,
   type PayrollInputs,
+  type RotationDays,
 } from "@/lib/payroll/inputs";
 import type { YearToDate } from "@/lib/payroll/contract";
 import { parseTaxContext, yearToDateFor, type TaxContext, type YearSlip } from "@/lib/payroll/ytd";
@@ -403,6 +405,39 @@ async function loadLeaveCorrections(
   if (error) throw new Error(`Could not read leave corrections (${error.code})`);
   return { raw: data, parsed: parseLeaveCorrections(data) };
 }
+
+/** Slice L2.19: the run's rotation days (`payroll_rotation_days`), as the signed-in user. */
+async function loadRotationDays(
+  supabase: Client,
+  organisationId: string,
+  periodStart: string,
+  workerIds: readonly string[],
+  runId: string | null,
+): Promise<{ raw: unknown; byWorker: Map<string, RotationDays> }> {
+  // Review L-d: in batches under the function's 2,000-worker cap, so a big company's run never
+  // fails here. The function answers only for workers with a rotation in the cycle (or a day a
+  // posted run deducted), so the batches merge into one small object for the hash.
+  const ids = [...workerIds];
+  let merged: { workers: unknown[] } & Record<string, unknown> = { workers: [] };
+  for (let i = 0; i === 0 || i < ids.length; i += ROTATION_BATCH) {
+    const { data, error } = await supabase.rpc("payroll_rotation_days", {
+      p_organisation_id: organisationId,
+      p_period_start: periodStart,
+      p_worker_ids: ids.slice(i, i + ROTATION_BATCH),
+      // A day another standing payslip deducted is left out; this run's own draft never hides it.
+      ...(runId ? { p_run_id: runId } : {}),
+    });
+    // The code only: the message can name the period or the company.
+    if (error) throw new Error(`Could not read rotation days (${error.code})`);
+    const part = (data ?? {}) as { workers?: unknown } & Record<string, unknown>;
+    const workers = Array.isArray(part.workers) ? part.workers : [];
+    merged = { ...part, workers: [...merged.workers, ...workers] };
+  }
+  return { raw: merged, byWorker: parseRotationDays(merged) };
+}
+
+/** The most worker ids one `payroll_rotation_days` call takes (its own cap is 2,000). */
+const ROTATION_BATCH = 2000;
 
 /** A saved run's kind and, for an off-cycle run, its reason and workers (slice 5.7b). */
 async function runScope(
@@ -965,6 +1000,20 @@ export async function calculateRun(
           target.runId,
         );
 
+  // Slice L2.19 (owner decision 13): rotation workers' unapproved days off, read as the same user
+  // and hashed with the inputs. Regular, final-pay and missed-worker runs only; a correction or
+  // one-off run pays its own items.
+  const rotationDays =
+    (offCycle && !fullPay) || inputs.workers.length === 0
+      ? { raw: null, byWorker: new Map<string, RotationDays>() }
+      : await loadRotationDays(
+          supabase,
+          organisationId,
+          period.start,
+          inputs.workers.map((w) => w.workerId),
+          target.runId,
+        );
+
   // Decision 15: one rule set for the whole run, the version in force on the pay date.
   const [versions, holidayRates] = await Promise.all([
     ruleSetVersions(supabase, organisationId),
@@ -1145,7 +1194,13 @@ export async function calculateRun(
         period,
         holidays: inputs.holidays,
         defaultWorkDays: inputs.organisation.defaultWorkDays,
-        worker: { ...w, ...corrections.parsed.byWorker.get(w.workerId) },
+        worker: {
+          ...w,
+          ...corrections.parsed.byWorker.get(w.workerId),
+          ...(rotationDays.byWorker.has(w.workerId)
+            ? { rotation: rotationDays.byWorker.get(w.workerId) }
+            : {}),
+        },
         policyOn,
         preTaxArrearsYear: adviser?.clawback.preTaxSameTaxYear ? taxYear : null,
         arrearsPayYears,
@@ -1245,6 +1300,11 @@ export async function calculateRun(
         hasRsaPin: w.statutory.hasRsaPin,
         earningsFlags: e.flags,
         noShowDates: e.days.noShowDates,
+        rotationDeductedDates: e.days.rotationDeductedDates ?? [],
+        rotationOpenDates: e.days.rotationOpenDates ?? [],
+        rotationNotDeductedDates: e.days.rotationNotDeductedDates ?? [],
+        rotationWorkedLaterDates: e.days.rotationWorkedLaterDates ?? [],
+        rotationLeaveRefusedDates: e.days.rotationLeaveRefusedDates ?? [],
         payslip: slip,
         bank: bank.byWorker.get(w.workerId) ?? null,
         previousNetKobo: historyOf(w.workerId).previousNetKobo,
@@ -1402,6 +1462,9 @@ export async function calculateRun(
       // Present only when there is something to correct, so runs without corrections keep the
       // hash they had before slice 5.7c.
       ...(corrections.parsed.byWorker.size > 0 ? { leave_corrections: corrections.raw } : {}),
+      // Slice L2.19: present only when a worker of the run has a rotation in the cycle, so other
+      // runs keep the hash they had before.
+      ...(rotationDays.byWorker.size > 0 ? { rotation_days: rotationDays.raw } : {}),
       adjustments: [...adjustments].sort((a, b) => a.id.localeCompare(b.id)),
       ...(excluded.length > 0 ? { paid_off_cycle: onOffCycle } : {}),
       // Slice 5.9a: the tax year so far (every other payslip and opening balance read), the

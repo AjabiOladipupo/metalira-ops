@@ -226,6 +226,8 @@ const PAY_ENTITIES = [
   "payroll_relief_verifications",
   "payroll_nhf_numbers",
   "payroll_itf_turnover",
+  // Slice L2.19 (employment lawyer, 4 Dec 2026): the rotation deduction clause.
+  "payroll_rotation_clause",
 ];
 const PAY_ACTIONS = [
   "payroll.adjustments_moved",

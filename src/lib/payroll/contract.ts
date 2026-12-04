@@ -83,7 +83,12 @@ export type PaySourceRef =
    * Slice 5.7c: a refund of leave cancelled after a posted payslip deducted it, naming the
    * deduction's exact days (paid once, as every source).
    */
-  | { kind: "leave_refund"; id: string; from: string; to: string };
+  | { kind: "leave_refund"; id: string; from: string; to: string }
+  /**
+   * Slice L2.19 (review H1): one unapproved day off on a rotation, deducted once; `id` is the
+   * rotation version in force that day.
+   */
+  | { kind: "rotation_day"; id: string; date: string };
 
 export interface EarningLine {
   code: EarningCode;

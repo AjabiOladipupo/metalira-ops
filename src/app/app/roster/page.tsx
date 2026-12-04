@@ -7,6 +7,7 @@ import { Illustration } from "@/components/illustration";
 import { StatusDot } from "@/components/status";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { canSeeArea } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { addDays, todayIn } from "@/lib/dates";
 import {
@@ -17,6 +18,7 @@ import {
   replacementTarget,
   weekEnd,
 } from "@/lib/roster";
+import { rotationBadgesFor } from "@/lib/roster/rotation";
 import { formatPublicationStatus, type PublicationStatus } from "@/lib/roster-publish";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { MutationError } from "@/server/identity/mutate";
@@ -32,6 +34,7 @@ import {
   trayCards,
 } from "@/server/workforce/roster-data";
 import { loadPublicationStatus } from "@/server/workforce/roster-publish-data";
+import { loadRotationsBetween } from "@/server/workforce/rotations";
 
 import { RouteGate } from "../_shell/slots";
 import { RosterBoard } from "./_components/roster-board";
@@ -125,9 +128,17 @@ async function RosterPage({
       ),
     ),
   ).catch((): Record<string, string> => ({}));
+  // Slice L2.19: a badge with the worker's rotation pattern on each assigned day it covers, and
+  // "off day" when the rotation has them off that day. Roles that can't read rotations get none.
+  const rotationBadges = rotationBadgesFor(
+    week.posts.flatMap((p) => p.cells.flatMap((c) => c.assigned)),
+    await loadRotationsBetween(supabase, organisationId, weekStart, addDays(weekStart, 6)),
+  );
   // Slice HO.2: every site listed is one the person rosters; the database narrows each change.
   const canEdit = !site.archived;
   const canPublish = canEdit && weekEnd(weekStart) >= today;
+  // Slice L2.19: Roster > Rotations is the roster editors' (owner, admin, ops_manager).
+  const canApplyRotations = canEditRoster(access) && canSeeArea(access, "roster");
   const upToDate = status !== null && status.version !== null && status.changed.length === 0;
   const tray = trayCards(week, site.id, candidates, settings, today);
   const thisWeek = mondayOf(today);
@@ -170,6 +181,13 @@ async function RosterPage({
           <Button asChild variant="outline">
             <Link href={`/app/roster/copy?site=${site.id}&week=${weekStart}`} prefetch={false}>
               Copy last week
+            </Link>
+          </Button>
+        ) : null}
+        {canEdit && site.kind === "client" && canApplyRotations ? (
+          <Button asChild variant="outline">
+            <Link href={`/app/roster/rotations?site=${site.id}`} prefetch={false}>
+              Rotations
             </Link>
           </Button>
         ) : null}
@@ -238,6 +256,7 @@ async function RosterPage({
           replacement={replacement}
           onLeave={data.onLeave}
           certificateNotes={certificateNotes}
+          rotationBadges={rotationBadges}
         />
       )}
     </div>

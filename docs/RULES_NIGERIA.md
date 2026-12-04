@@ -130,6 +130,31 @@ Phase 5 defaults (docs/PHASE_5.md, built in slices 5.1 to 5.8), with the adviser
 - **Net pay below ₦0** is never paid; the rest of a deduction is carried to the next run (Phase 5 open question 6, product rule).
 - **A leaver** has no later payslip, so a carry on their final payslip can't be recovered through payroll; the run warns "₦X can't be recovered through payroll: the worker is leaving" (slice 5.10). Product decision (coordinator, 25 Nov 2026). **The employment lawyer (4 Dec 2026, answer 3)** says the one-third cap does not apply to a leaver's final payslip: it protects ongoing periodic wages, and on termination all lawful debts owed to the employer may be set off against final terminal benefits. Loans and advances may be set off against final pay where there is a written loan or advance agreement, or express written consent to set-off on exit (answer 5). The app still caps the final payslip and doesn't take future instalments: **differs, change planned (see gap list)**.
 
+### Rotation workers' unapproved days off (owner decision 13, 3 Dec 2026; slice L2.19)
+
+- **Owner decision, confirm with an adviser.** For a monthly worker on a rotation (for example 5 on,
+  2 off), monthly pay covers worked days, approved off days and approved leave. A rotation day not
+  worked and not approved is deducted at **monthly gross × unapproved days ÷ rostered working days
+  in the cycle**, the same base as unpaid leave, rounded half up once. The pay cycle stays the 20th
+  to the 19th. This changes Phase 5 decision 8 (no automatic deduction for absence) for rotation
+  workers only.
+- Product readings (Claude defaults, 4 Dec 2026): public holidays, approved leave and office days
+  are never deducted; a day still pending is not deducted; the deduction never exceeds the cycle's
+  salary and sits outside the one-third cap (treated as a reduction of earned wages, like unpaid
+  leave). Only a no-show or a day approved at 0 minutes counts; a rejected day stays open for a
+  correction (Claude default, 4 Dec 2026). A deducted day is deducted once; leave is not approved
+  over it after posting, and HR settles it with an adjustment. **Confirm with an employment lawyer** that a deduction for unauthorised absence on a
+  rotation is lawful under the Labour Act s.5 and how it interacts with the cap.
+- **Confirmed by the employment lawyer (4 Dec 2026), with a contract clause.** The deduction is
+  lawful only when the employment contract or handbook states it explicitly. Built as a company
+  setting on Settings > Payroll rules, "Rotation deduction clause confirmed": the owner or HR
+  confirms "Our contracts or handbook state that unapproved days off on a rotation are deducted at
+  monthly gross × days ÷ rostered working days" from a date (dated, insert-only, audited;
+  withdrawing it is a new row). A pay cycle (20th to 19th) reads the statement in force on its
+  first day. Without it no rotation deduction is made: the run shows each would-be deduction as a
+  warning only ("Not deducted: confirm the contract clause in Settings > Payroll rules"). The
+  lawyer's answer does not yet cover the one-third cap; the deduction stays outside it, as above.
+
 ### The old open points, closed (25 Nov 2026)
 
 1. **Public holiday work.** Paid as the minutes actually worked (worked plus overtime) at the overtime rate × the company's holiday multiplier (default 1.0×), on top of normal pay; a monthly worker rostered on a holiday who doesn't work keeps full pay. The multiplier is the owner's decision on adviser answer 24 (contract-driven, no statutory multiplier). Built in slice 5.9c. Confirmed by the employment lawyer (4 Dec 2026).
@@ -236,7 +261,7 @@ Answers the owner received from the company's employment lawyer (Nigerian labour
 
 1. **Offboarding preset A.** Final pay is due on or before the end of the notice period, or at once on termination when pay in lieu of notice is made (s.11(9)). Unreturned company property can't be deducted from statutory wages without a prior written agreement signed by the worker authorising a specific valuation deduction, or the consent of a labour officer (s.5(1)). See "Leavers and offboarding presets" below.
 2. **Probation preset A (3 months, no extension).** Under s.11(2)(a), where employment has lasted less than 3 months either party may end it with 1 day's notice (or 1 day's pay in lieu), unless the contract sets a longer probation notice (for example 1 or 2 weeks), in which case the contract applies. See "Probation presets" below.
-3. **Rotation deduction** (docs/LIRA.md, owner's answer 13). Lawful and enforceable as a wage-adjustment formula for unworked days, provided it is explicitly stated in the employment contract or handbook and calculated strictly against the scheduled working days in that specific month: monthly gross × unapproved days ÷ rostered working days. Slice L2.19 (not built) must require the company to confirm the clause before it deducts.
+3. **Rotation deduction** (docs/LIRA.md, owner's answer 13). Lawful and enforceable as a wage-adjustment formula for unworked days, provided it is explicitly stated in the employment contract or handbook and calculated strictly against the scheduled working days in that specific month: monthly gross × unapproved days ÷ rostered working days. Slice L2.19 requires the company to confirm the clause before it deducts (built, PR #161: Settings > Payroll rules, "Rotation deduction clause").
 4. **Incident photo notice** (slice L2.17). The worker must get concise transparency before the photo is taken, under the NDPA 2023: "This photo will be captured, stored, and processed by [Company Name] solely for workplace incident documentation, safety compliance, and operational review. Do not include bystanders or sensitive personal data unrelated to the incident." **Differs**: the app shows its own version 1.0 wording (docs/LIRA.md "What L2.17 built").
 5. **Worker-facing Lira (NDPA 2023).**
    - Consent as the lawful basis: invalid, high risk. Under the NDPA 2023 and NDPC guidance, employee consent is generally not "freely given" because of the power imbalance between employer and employee. Rely instead on performance of a contract (HR, payroll and shift operations) or legitimate interests or legal obligation (safety and statutory compliance).
@@ -254,10 +279,10 @@ Answers the owner received from the company's employment lawyer (Nigerian labour
 
 ### Changes planned (gap list, 4 Dec 2026)
 
-Each needs the owner's approval of its plan before it is built. Slices: **LW.1** payroll law fixes, **L2.14** offboarding (not built yet), **L2.19** rotations (not built yet), **W** stage W redesign, and copy changes.
+Each needs the owner's approval of its plan before it is built. Slices: **LW.1** payroll law fixes, **L2.14** offboarding (not built yet), **L2.19** rotations (the clause is built in PR #161), **W** stage W redesign, and copy changes.
 - LW.1: the one-third cap's base after same-year leave arrears; no cap on a leaver's final payslip; future loan and advance instalments set off on the final payslip where a written agreement is recorded; the 3-month window measured to the deducting payslip's pay date, and checked again on carried remainders; the leave-in-lieu daily rate from annual working days; the minimum-wage check for daily and hourly workers; the nursing-break note on maternity.
 - L2.14: final pay due by the end of the notice period (at once with pay in lieu); unreturned property never deducted without a recorded written agreement; notice bands as answer 6; 1 day during probation unless the contract sets more.
-- L2.19: the company confirms its contracts or handbook carry the deduction clause before any rotation deduction.
+- L2.19: the company confirms its contracts or handbook carry the deduction clause before any rotation deduction. Built in PR #161 (`payroll_rotation_clause`, read per pay cycle on its first day).
 - Copy: the incident photo notice in the lawyer's words (a new major version, so workers see it again).
 - W: lawful basis, DPIA, transfer safeguards and the worker privacy notice (docs/LIRA.md "Stage W").
 

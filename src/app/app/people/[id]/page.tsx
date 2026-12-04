@@ -71,6 +71,7 @@ import { TaxReliefsSection } from "../_components/tax-reliefs";
 import { EndEmploymentForm } from "../_components/end-employment-form";
 import { HrFileQueries } from "../_components/hr-file";
 import { CertificatesSection } from "../_components/certificates-section";
+import { RotationSection } from "../_components/rotation-section";
 import { HrFileLeave } from "../_components/hr-file-leave";
 import { PayChangeForm } from "../_components/pay-change-form";
 import { ProbationPanel } from "../_components/probation-panel";
@@ -350,6 +351,10 @@ function Profile({
           workerId={worker.id}
           workerActive={worker.status !== "ended"}
         />
+      </Suspense>
+
+      <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
+        <RotationSection ctx={ctx} workerId={worker.id} workerActive={worker.status !== "ended"} />
       </Suspense>
 
       {queries ? (

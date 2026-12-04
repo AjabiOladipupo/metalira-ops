@@ -20,14 +20,14 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   bank_detail_changes: "bank-detail requests; nothing worked or paid",
   certificate_files:
     "copies of a worker's certificates and licences (slice L2.16); nothing worked or paid",
-  certificate_reminders:
-    "renewal reminders sent to a worker (slice L2.16); nothing worked or paid",
+  certificate_reminders: "renewal reminders sent to a worker (slice L2.16); nothing worked or paid",
   worker_certificates:
     "a worker's certificates and licences with their expiry (slice L2.16); nothing worked or paid",
-  worker_probations:
-    "an employee's probation dates (slice L2.18); nothing worked or paid",
+  worker_probations: "an employee's probation dates (slice L2.18); nothing worked or paid",
   probation_decisions:
     "a person's decision on an employee's probation (slice L2.18); nothing worked or paid",
+  worker_rotations:
+    "a worker's rotation pattern and posts as dated versions (slice L2.19); a plan, nothing worked or paid",
   bank_account_lookups:
     "account name lookups from the bank network (slice 2.3b); nothing worked or paid",
   import_rows: "the import row that created the worker",
