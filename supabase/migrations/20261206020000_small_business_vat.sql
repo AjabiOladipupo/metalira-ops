@@ -14,7 +14,10 @@
 --    Set while the invoice is a draft and at posting (trigger invoices_small_business_copy, after
 --    invoices_guard, which refuses any change to a posted or discarded invoice first):
 --    'VAT Exempt – Small Business (NTA 2025)' when the treatment is not_registered and the
---    company's latest declaration says yes to all three, else '' (prints nothing). Null only on
+--    declaration in force on the issue date (the latest made on or before it in the company's
+--    time zone; today while a draft has none) says yes to all three, else '' (prints nothing).
+--    At posting it takes the declaration lock and refuses (MLIN9) a footer that isn't the
+--    draft's (review L1). Null only on
 --    invoices that were never written after this migration: the posted ones print the 1 Dec 2026
 --    footer they were posted with (src/lib/billing/vat.ts printedSmallBusinessFooter), so no
 --    posted invoice changes and none is touched here.
@@ -35,7 +38,7 @@
 create table public.small_business_declarations (
   id uuid primary key default gen_random_uuid(),
   organisation_id uuid not null references public.organisations (id),
-  -- The order the declarations were made in; the latest one counts.
+  -- The order the declarations were made in; the latest made on or before a day counts on it.
   seq bigint generated always as identity,
   -- Annual gross turnover of N100m or less.
   turnover_within_limit boolean not null,
@@ -53,7 +56,7 @@ create index small_business_declarations_latest_idx
   on public.small_business_declarations (organisation_id, seq desc);
 
 comment on table public.small_business_declarations is
-  'A company''s declaration that it meets (or not) each condition of the NTA 2025 small-business VAT exemption: turnover N100m or less, fixed assets N250m or less, no professional services (slice AC.2). Insert-only dated rows; the latest counts. A not_registered invoice prints "VAT Exempt – Small Business (NTA 2025)" only while the latest says yes to all three.';
+  'A company''s declaration that it meets (or not) each condition of the NTA 2025 small-business VAT exemption: turnover N100m or less, fixed assets N250m or less, no professional services (slice AC.2). Insert-only dated rows; on a day, the latest made on or before it (company time zone) counts. A not_registered invoice prints "VAT Exempt – Small Business (NTA 2025)" only when the one in force on its issue date says yes to all three.';
 
 create function private.small_business_declarations_guard()
 returns trigger
@@ -265,7 +268,7 @@ alter table public.invoices
     );
 
 comment on column public.invoices.small_business_footer is
-  'The small-business footer a not_registered invoice prints (slice AC.2): set while a draft and at posting from the company''s latest small_business_declarations row; '''' prints nothing. Null only on invoices last written before AC.2: a posted one prints the 1 Dec 2026 footer it was posted with. A posted invoice keeps what it printed.';
+  'The small-business footer a not_registered invoice prints (slice AC.2): set while a draft and at posting from the small_business_declarations row in force on the issue date; '''' prints nothing. Null only on invoices last written before AC.2: a posted one prints the 1 Dec 2026 footer it was posted with. A posted invoice keeps what it printed.';
 
 -- BEFORE INSERT OR UPDATE on invoices, after invoices_guard (trigger names fire in order), which
 -- refuses any change to a posted or discarded invoice first: a draft and a draft being posted

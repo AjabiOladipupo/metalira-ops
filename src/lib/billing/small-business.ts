@@ -6,8 +6,8 @@
  * exempt from VAT registration, charging and filing only if all three hold: annual gross
  * turnover of N100m or less, total fixed assets of N250m or less, and it provides no professional
  * services. A company that isn't VAT registered records whether it meets each condition as a
- * dated declaration (`small_business_declarations`, insert-only; the latest counts). Its
- * invoices print "VAT Exempt – Small Business (NTA 2025)" only while the latest declaration says
+ * dated declaration (`small_business_declarations`, insert-only; on a day, the latest made by then counts). Its
+ * invoices print "VAT Exempt – Small Business (NTA 2025)" only while the declaration in force on its issue date says
  * yes to all three; otherwise no exemption wording at all.
  *
  * The app knows one figure itself: what the company invoiced in the last 12 months, before VAT

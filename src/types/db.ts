@@ -5390,6 +5390,23 @@ isOneToOne: false
               "area_m2": number,"boundary": Json,"centre_lat": number,"centre_lng": number,"radius_m": number,"site_id": string
             }[]
                            },
+"small_business_declaration_on":
+{ Args: { "p_on": string,"p_organisation_id": string }; Returns: {
+              "declared_at": string,
+"declared_by": string,
+"fixed_assets_within_limit": boolean,
+"id": string,
+"no_professional_services": boolean,
+"organisation_id": string,
+"seq": number,
+"turnover_within_limit": boolean
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "small_business_declarations"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "small_business_turnover":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
               "day": string,"net_kobo": string

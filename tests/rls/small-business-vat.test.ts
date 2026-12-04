@@ -23,7 +23,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { SMALL_BUSINESS_FOOTER } from "@/lib/billing/vat";
 import { declareSmallBusinessSpec } from "@/server/business/invoicing/billing-settings";
-import { postCreditNoteSpec } from "@/server/business/collections/credit-notes";
+import {
+  postCreditNoteSchema,
+  postCreditNoteSpec,
+  previewPostCreditNote,
+} from "@/server/business/collections/credit-notes";
 import {
   createDraftsSpec,
   discardDraftSpec,
@@ -428,10 +432,19 @@ describe("what the company invoiced", () => {
        where organisation_id = $1 and lifecycle = 'posted' order by posted_at limit 1`,
       [owner.orgId],
     );
-    await runMutation(ctxOf(finance, "finance"), postCreditNoteSpec, {
+    const note = {
       invoiceId: first[0]!.id,
       reason: "Billed to the wrong client",
       whole: "on",
+    };
+    const preview = await previewPostCreditNote(
+      ctxOf(finance, "finance"),
+      postCreditNoteSchema.parse(note),
+    );
+    await runMutation(ctxOf(finance, "finance"), postCreditNoteSpec, {
+      ...note,
+      expectedTotal: preview.expectedTotal,
+      expectedOutstanding: preview.expectedOutstanding,
     });
     const greenfield = await draftOf(seed.greenfield.contractId);
     await runMutation(ctxOf(finance, "finance"), discardDraftSpec, {
