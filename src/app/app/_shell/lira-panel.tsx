@@ -294,7 +294,9 @@ export function LiraPanel({
                         key={card.token}
                         card={card}
                         onNavigate={() => setOpen(false)}
-                        onConfirm={(c) => confirmLiraCardAction({ token: c.token })}
+                        onConfirm={(c, picked) =>
+                          confirmLiraCardAction({ token: c.token, ...picked })
+                        }
                       />
                     ))}
                   </li>
