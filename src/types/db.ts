@@ -1377,6 +1377,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"patrol_schedules": {
+                  Row: {
+                    "checkpoint_ids": (string)[] | null,"created_at": string,"created_by": string | null,"days_of_week": (number)[],"effective_from": string,"effective_to": string | null,"end_time": string,"every_minutes": number,"grace_minutes": number,"id": string,"organisation_id": string,"site_id": string,"start_time": string,"updated_at": string,"window_minutes": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "checkpoint_ids"?: (string)[] | null,"created_at"?: string,"created_by"?: string | null,"days_of_week": (number)[],"effective_from": string,"effective_to"?: string | null,"end_time": string,"every_minutes": number,"grace_minutes"?: number,"id"?: string,"organisation_id": string,"site_id": string,"start_time": string,"updated_at"?: string,"window_minutes"?: never
+                  }
+                  Update: {
+                    "checkpoint_ids"?: (string)[] | null,"created_at"?: string,"created_by"?: string | null,"days_of_week"?: (number)[],"effective_from"?: string,"effective_to"?: string | null,"end_time"?: string,"every_minutes"?: number,"grace_minutes"?: number,"id"?: string,"organisation_id"?: string,"site_id"?: string,"start_time"?: string,"updated_at"?: string,"window_minutes"?: never
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "patrol_schedules_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "patrol_schedules_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"pay_rates": {
                   Row: {
                     "basic_kobo": number | null,"created_at": string,"created_by": string | null,"currency": string,"daily_rate_kobo": number | null,"effective_from": string,"effective_to": string | null,"hourly_rate_kobo": number | null,"housing_kobo": number | null,"id": string,"organisation_id": string,"other_allowances_kobo": number | null,"pay_type": Database["public"]['Enums']["pay_type"],"transport_kobo": number | null,"updated_at": string,"worker_id": string
@@ -4658,6 +4684,9 @@ isOneToOne: false
 "set_itf_turnover_flag":
 { Args: { "p_effective_from": string,"p_organisation_id": string,"p_reason": string,"p_value": boolean }; Returns: string
                            },
+"set_patrol_schedule":
+{ Args: { "p_checkpoint_ids": (string)[],"p_days_of_week": (number)[],"p_effective_from": string,"p_end_time": string,"p_every_minutes": number,"p_grace_minutes": number,"p_organisation_id": string,"p_site_id": string,"p_start_time": string }; Returns: string
+                           },
 "set_payroll_nhf_number":
 { Args: { "p_id": string,"p_last4": string,"p_nhf_number_enc": string,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: string
                            },
@@ -4698,6 +4727,9 @@ isOneToOne: false
                            },
 "statutory_schedule_check":
 { Args: { "p_organisation_id": string,"p_remittance_id": string }; Returns: boolean
+                           },
+"stop_patrol_schedule":
+{ Args: { "p_last_day": string,"p_organisation_id": string,"p_site_id": string }; Returns: number
                            },
 "submit_payroll_run":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: string
