@@ -65,13 +65,11 @@ const BOX = "flex min-h-11 items-center gap-2 rounded-lg border border-line px-3
 export function PatrolRoundsForm({
   siteId,
   tomorrow,
-  today,
   checkpoints,
   initial,
 }: {
   siteId: string;
   tomorrow: string;
-  today: string;
   checkpoints: readonly { id: string; name: string }[];
   initial: PatrolRoundsInitial | null;
 }) {
@@ -110,11 +108,11 @@ export function PatrolRoundsForm({
           label="From the night of"
           name="effectiveFrom"
           type="date"
-          min={today}
+          min={tomorrow}
           value={from}
           onChange={(e) => setFrom(e.target.value)}
           error={errors?.effectiveFrom}
-          hint="Tomorrow unless you choose. Rounds already started never change."
+          hint="Tomorrow at the earliest: tonight's rounds never change."
         />
         <Field
           label="First round starts"
@@ -273,7 +271,9 @@ export function StopPatrolRoundsForm({ siteId, today }: { siteId: string; today:
         name="lastDay"
         type="date"
         value={lastDay}
+        min={today}
         onChange={(e) => setLastDay(e.target.value)}
+        hint="Today at the earliest. Rounds after it are removed."
         error={errors?.lastDay}
         className="w-full sm:w-56"
       />

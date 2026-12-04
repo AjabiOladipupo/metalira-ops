@@ -5,8 +5,11 @@
  * - Writers: owner, admin and ops_manager, through set_patrol_schedule and stop_patrol_schedule
  *   (or a direct insert that passes the guard); HR, Finance and line managers are refused.
  * - Versions are insert-only: a started version is never edited or removed (MLPT1); only its
- *   end may be set, from yesterday on (MLPT2); versions of a site never overlap; a member never
- *   starts a version in the past (MLPT2).
+ *   end may be set, from today on (MLPT2); versions of a site never overlap.
+ * - Security review L1: a member starts rounds from tomorrow at the earliest and stops them from
+ *   today, through the functions and the guard alike (MLPT2), so tonight's rounds never change.
+ * - Security review L2: the area guard itself refuses a role hiding Clients (MLAR1), and a
+ *   Settings-only role reads no rounds of a client's site.
  * - Checkpoints must be the site's own active ones (MLPT4).
  * - Every change writes an audit row (added, cancelled, closed).
  * - The table is in CR.4's area map with its write guard.
@@ -83,6 +86,33 @@ function setRounds(
     p_grace_minutes: 15,
     p_checkpoint_ids: (extra.checkpoints ?? null) as string[],
   });
+}
+
+/** A custom role holding the ops_manager pack that shows only `areas` (CR.3, CR.4). */
+async function customRole(name: string, areas: string[]): Promise<string> {
+  const { data, error } = await owner.client.rpc("create_custom_role", {
+    p_organisation_id: owner.orgId,
+    p_name: name,
+    p_packs: ["ops_manager"],
+    p_areas: areas,
+  });
+  expect(error).toBeNull();
+  return data!;
+}
+
+/** A new member of the owner's company on the custom role, through an invite. */
+async function joinCustom(label: string, customRoleId: string): Promise<TestUser> {
+  const user = await createTestUser(label);
+  const { data: token, error } = await owner.client.rpc("create_membership_invite", {
+    p_organisation_id: owner.orgId,
+    p_email: user.email,
+    p_role: "custom",
+    p_custom_role_id: customRoleId,
+  });
+  expect(error).toBeNull();
+  const accepted = await user.client.rpc("accept_membership_invite", { p_token: token! });
+  expect(accepted.error).toBeNull();
+  return user;
 }
 
 async function versionsOf(siteId: string) {
@@ -175,10 +205,29 @@ describe("patrol_schedules (slice L2.11)", () => {
   it("refuses a member starting rounds in the past, and checkpoints of another site", async () => {
     const past = await setRounds(owner.client, secondSite, addDays(today, -1));
     expect(past.error?.code).toBe("MLPT2");
-    const wrong = await setRounds(owner.client, secondSite, today, { checkpoints: [gate] });
+    const tomorrow = addDays(today, 1);
+    const wrong = await setRounds(owner.client, secondSite, tomorrow, { checkpoints: [gate] });
     expect(wrong.error?.code).toBe("MLPT4");
-    const theirs = await setRounds(owner.client, otherSite, today);
+    const theirs = await setRounds(owner.client, otherSite, tomorrow);
     expect(theirs.error).not.toBeNull();
+  });
+
+  it("L1: never lets a member change tonight's rounds once the day has begun", async () => {
+    // set_patrol_schedule takes tomorrow at the earliest.
+    const tonight = await setRounds(owner.client, secondSite, today);
+    expect(tonight.error?.code).toBe("MLPT2");
+    // The guard refuses a direct insert from today, too.
+    const direct = await owner.client.from("patrol_schedules").insert({
+      organisation_id: owner.orgId,
+      site_id: secondSite,
+      effective_from: today,
+      days_of_week: [1, 2, 3, 4, 5, 6, 7],
+      start_time: "22:00",
+      end_time: "06:00",
+      every_minutes: 120,
+    });
+    expect(direct.error?.code).toBe("MLPT2");
+    expect(await versionsOf(secondSite)).toEqual([]);
   });
 
   it("keeps a started version insert-only and never lets two overlap", async () => {
@@ -212,6 +261,13 @@ describe("patrol_schedules (slice L2.11)", () => {
       .eq("id", id)
       .select("id");
     expect(backdated.error?.code).toBe("MLPT2");
+    // L1: the guard closes a version from today at the earliest, never last night.
+    const lastNight = await owner.client
+      .from("patrol_schedules")
+      .update({ effective_to: addDays(today, -1) })
+      .eq("id", id)
+      .select("id");
+    expect(lastNight.error?.code).toBe("MLPT2");
 
     const overlap = await owner.client.from("patrol_schedules").insert({
       organisation_id: owner.orgId,
@@ -240,6 +296,13 @@ describe("patrol_schedules (slice L2.11)", () => {
   });
 
   it("stops rounds after a last day, removing planned ones, and refuses nothing to stop", async () => {
+    // L1: the last night is today at the earliest.
+    const yesterday = await staff.ops.client.rpc("stop_patrol_schedule", {
+      p_organisation_id: owner.orgId,
+      p_site_id: secondSite,
+      p_last_day: addDays(today, -1),
+    });
+    expect(yesterday.error?.code).toBe("MLPT2");
     const stopped = await staff.ops.client.rpc("stop_patrol_schedule", {
       p_organisation_id: owner.orgId,
       p_site_id: secondSite,
@@ -275,6 +338,40 @@ describe("patrol_schedules (slice L2.11)", () => {
     expect(counts["patrol_schedule.added"]).toBeGreaterThanOrEqual(3);
     expect(counts["patrol_schedule.cancelled"]).toBeGreaterThanOrEqual(2);
     expect(counts["patrol_schedule.closed"]).toBeGreaterThanOrEqual(2);
+  });
+
+  it("L2: a role hiding Clients can't write a client site's rounds (MLAR1)", async () => {
+    const roleId = await customRole("Offices only rounds", ["settings", "attendance"]);
+    const member = await joinCustom("patrol-offices", roleId);
+    // A client's site with no rounds yet, so nothing else (an overlap) refuses first.
+    const fresh = await addSite(owner.orgId, "Ikeja Depot");
+    await addCheckpoint(owner.orgId, fresh, "Front gate");
+    const viaFunction = await setRounds(member.client, fresh, addDays(today, 5));
+    expect(viaFunction.error?.code).toBe("MLAR1");
+    const direct = await member.client.from("patrol_schedules").insert({
+      organisation_id: owner.orgId,
+      site_id: fresh,
+      effective_from: addDays(today, 5),
+      days_of_week: [1],
+      start_time: "22:00",
+      end_time: "06:00",
+      every_minutes: 120,
+    });
+    expect(direct.error?.code).toBe("MLAR1");
+  });
+
+  it("L2: a Settings-only role reads no rounds of a client's site", async () => {
+    const roleId = await customRole("Settings only rounds", ["settings"]);
+    const member = await joinCustom("patrol-settings", roleId);
+    // The owner reads the client site's rounds; the Settings-only member reads none.
+    const own = await owner.client.from("patrol_schedules").select("id").eq("site_id", site);
+    expect(own.data?.length).toBeGreaterThan(0);
+    const { data, error } = await member.client
+      .from("patrol_schedules")
+      .select("id")
+      .eq("site_id", site);
+    expect(error).toBeNull();
+    expect(data ?? []).toEqual([]);
   });
 
   it("is in CR.4's area map with its write guards", async () => {

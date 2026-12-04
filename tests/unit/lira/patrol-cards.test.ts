@@ -39,6 +39,7 @@ vi.mock("@/server/workforce/patrol-schedules", async (original) => {
 import { accessFromRole, areaHiddenMessage } from "@/lib/access";
 import { findCapability } from "@/server/capabilities/registry";
 import { previewSetPatrolSchedule } from "@/server/capabilities/patrol-previews";
+import { hiddenCardConfigArea } from "@/server/lira/areas";
 import { isCardCapability, LIRA_CARDS } from "@/server/lira/cards";
 import { PATROL_CARDS } from "@/server/lira/patrol-cards";
 import { setPatrolScheduleSchema } from "@/server/workforce/patrol-schedule-schemas";
@@ -83,7 +84,8 @@ describe("patrols.set_schedule: the card", () => {
     expect(LIRA_CARDS["patrols.set_schedule"]).toBe(card);
     expect(card.spec.module).toBe("shifts");
     expect([...c.roles].sort()).toEqual(["admin", "ops_manager", "owner", "super_admin"]);
-    expect(card.spec.area).toBe("clients");
+    expect(card.spec.area).toBeNull();
+    expect(card.anyArea).toEqual(["clients", "settings"]);
   });
 
   it("never asks the model for an id", () => {
@@ -110,14 +112,14 @@ describe("patrols.set_schedule: the card", () => {
   it("finds the checkpoints by name, any case, and keeps the person's date and days", async () => {
     const prepared = await prepare({
       ...BASE,
-      from: "2026-12-04",
+      from: "2026-12-06",
       days: "weekdays",
       every: "90 minutes",
       grace: "10",
       checkpoints: "main GATE and Back fence",
     });
     expect(prepared).toMatchObject({
-      effectiveFrom: "2026-12-04",
+      effectiveFrom: "2026-12-06",
       days: "1,2,3,4,5",
       everyMinutes: "90",
       graceMinutes: "10",
@@ -140,8 +142,8 @@ describe("patrols.set_schedule: the card", () => {
     expect(await prepare({ ...BASE, checkpoints: "Main gate, Roof" })).toBe(
       "Apapa Warehouse 1 has no active checkpoint called Roof.",
     );
-    expect(await prepare({ ...BASE, from: "2026-12-03" })).toBe(
-      "Rounds change from today at the earliest.",
+    expect(await prepare({ ...BASE, from: "2026-12-04" })).toBe(
+      "Rounds change from tomorrow at the earliest: tonight's rounds never change.",
     );
     expect(await prepare({ ...BASE, from: "next Friday" })).toBe(
       "Say the first night as a date, like 2026-12-05.",
@@ -162,6 +164,33 @@ describe("patrols.set_schedule: the card", () => {
     expect(await prepare({ ...BASE, site: "Head office", client: "office" }, noSettings)).toBe(
       areaHiddenMessage("settings"),
     );
+  });
+
+  it("takes its area from the site: Clients for a client's site, Settings for an office", async () => {
+    const only = (areas: string[]) => ({
+      ...(ctx as object),
+      access: { ...accessFromRole("ops_manager"), areas: new Set(areas) },
+    });
+    // Offered to a role that shows either part; not to one that shows neither.
+    expect(hiddenCardConfigArea(card, only(["settings"]).access as never)).toBeNull();
+    expect(hiddenCardConfigArea(card, only(["clients"]).access as never)).toBeNull();
+    expect(hiddenCardConfigArea(card, only(["attendance"]).access as never)).toBe("clients");
+    // A Settings-only role sets an office's rounds, never a client's site's.
+    const office = loaders.current.loadSiteDetailById as (
+      c: unknown,
+      id: string,
+    ) => Promise<unknown>;
+    loaders.current.loadSiteDetailById = async (c: unknown, id: string) => {
+      const s = (await office(c, id)) as { checkpoints: unknown[] } | null;
+      if (s && id === OPS.office) {
+        s.checkpoints = [{ id: OPS.store, name: "Front desk", position: 1, qrRotatedAt: null }];
+      }
+      return s;
+    };
+    expect(
+      await prepare({ ...BASE, site: "Head office", client: "office" }, only(["settings"])),
+    ).toMatchObject({ siteId: OPS.office, checkpointIds: "all" });
+    expect(await prepare({ ...BASE }, only(["settings"]))).toBe(areaHiddenMessage("clients"));
   });
 
   it("pins the rounds and checkpoints: a new version or a moved checkpoint changes the pin", async () => {

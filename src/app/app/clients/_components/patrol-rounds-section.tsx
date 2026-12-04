@@ -75,7 +75,6 @@ export async function PatrolRoundsSection({
       {canEdit ? (
         <PatrolRoundsForm
           siteId={site.id}
-          today={ctx.today}
           tomorrow={addDays(ctx.today, 1)}
           checkpoints={site.checkpoints.map((c) => ({ id: c.id, name: c.name }))}
           initial={

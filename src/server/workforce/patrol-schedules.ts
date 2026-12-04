@@ -145,7 +145,7 @@ export function currentAndNext(
 
 const DB_REFUSALS: Record<string, { message: string; field?: string }> = {
   MLPT1: { message: "Rounds that have started are never changed. Set new rounds from a date." },
-  MLPT2: { message: "Rounds change from today at the earliest.", field: "effectiveFrom" },
+  MLPT2: { message: "Rounds change from tomorrow at the earliest.", field: "effectiveFrom" },
   MLPT3: { message: "Rounds are set on an active site. Restore the site first." },
   MLPT4: {
     message: "Choose the site's own active checkpoints. A site needs checkpoints before rounds.",
@@ -161,12 +161,20 @@ const DB_REFUSALS: Record<string, { message: string; field?: string }> = {
   MLAR1: { message: "This part of the app is hidden for your role." },
 };
 
+/** Stopping rounds: the last night is today at the earliest (security review L1). */
+const STOP_REFUSALS: Record<string, { message: string; field?: string }> = {
+  MLPT2: { message: "Rounds stop from today at the earliest.", field: "lastDay" },
+};
+
 /** Database refusals in plain English, under the field they belong to. */
-export function fromPatrolDbError(error: PostgrestError): never {
+export function fromPatrolDbError(
+  error: PostgrestError,
+  overrides: Readonly<Record<string, { message: string; field?: string }>> = {},
+): never {
   if (error.code === "42501") {
     throw new MutationError("forbidden", "Your role can't change patrol rounds.");
   }
-  const known = DB_REFUSALS[error.code];
+  const known = overrides[error.code] ?? DB_REFUSALS[error.code];
   if (known) {
     throw new MutationError(
       "invalid",
@@ -234,7 +242,7 @@ export const stopPatrolScheduleSpec: MutationSpec<
       p_site_id: data.siteId,
       p_last_day: data.lastDay,
     });
-    if (error) fromPatrolDbError(error);
+    if (error) fromPatrolDbError(error, STOP_REFUSALS);
     return { changed: changed ?? 0, siteId: data.siteId };
   },
 };

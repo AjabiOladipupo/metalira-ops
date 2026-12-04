@@ -32,8 +32,13 @@ import { text } from "./onboarding-cards";
  *   the prepare step finds them as the person. Ids never come from the model.
  * - The card pins the site's rounds, status and active checkpoints: Confirm refuses if any moved.
  * - Nothing about a place reaches the model: the site's name and the rule in words only.
- * - New rounds start tomorrow unless the person says a date (Claude default under the owner's
- *   delegation, 3 Dec 2026), so tonight's rounds are never changed halfway through.
+ * - Rounds change from tomorrow at the earliest, the default too, so tonight's rounds never
+ *   change once the day has begun (security review L1; Claude default under the owner's
+ *   delegation, 4 Dec 2026). The database refuses an earlier start from a signed-in member.
+ * - The card's area is the site's (security review, card area): Clients for a client's site,
+ *   Settings for an office, as `assertSiteArea` checks on the page. The spec names no area; the
+ *   card is offered to a role that shows either (`anyArea`), the prepare step checks the site's
+ *   own, and the spec's `assertSiteArea` checks it again at Confirm.
  */
 
 type Raw = Record<string, unknown>;
@@ -52,7 +57,9 @@ const PATROL_INPUT = z.object({
   from: z
     .string()
     .optional()
-    .describe("The first night of the new rounds, YYYY-MM-DD. Leave out for tomorrow."),
+    .describe(
+      "The first night of the new rounds, YYYY-MM-DD, tomorrow or later. Leave out for tomorrow.",
+    ),
   days: z
     .string()
     .optional()
@@ -80,9 +87,8 @@ const PATROL_INPUT = z.object({
 async function findSite(ctx: Ctx, raw: Raw): Promise<SiteDetail | string> {
   const ref = findSiteRef(await loadSiteRefs(ctx), text(raw, "site"), text(raw, "client"));
   if (typeof ref === "string") return ref;
-  if (ref.clientId === null && !canSeeArea(accessOf(ctx), "settings")) {
-    return areaHiddenMessage("settings");
-  }
+  const area = ref.clientId === null ? "settings" : "clients";
+  if (!canSeeArea(accessOf(ctx), area)) return areaHiddenMessage(area);
   const site = await loadSiteDetailById(ctx, ref.id);
   return site ?? `No site called ${ref.name} was found.`;
 }
@@ -123,7 +129,8 @@ async function preparePatrolSchedule(ctx: Ctx, raw: Raw): Promise<Raw | string> 
   const { today } = await loadPatrolSettings(ctx.supabase, ctx.organisationId);
   const from = text(raw, "from") || addDays(today, 1);
   if (!ISO_DATE.test(from)) return "Say the first night as a date, like 2026-12-05.";
-  if (from < today) return "Rounds change from today at the earliest.";
+  if (from <= today)
+    return "Rounds change from tomorrow at the earliest: tonight's rounds never change.";
   const days = parseDays(text(raw, "days") || "every day");
   if (!days) return 'Say the nights, like "every day", "weekdays" or "Mon, Wed, Fri".';
   const start = parseClock(text(raw, "start"));
@@ -150,9 +157,10 @@ async function preparePatrolSchedule(ctx: Ctx, raw: Raw): Promise<Raw | string> 
 
 export const PATROL_CARDS: Readonly<Record<string, CardConfig>> = {
   "patrols.set_schedule": {
-    // The site page's spec checks the area per site (a client's site is Clients, an office
-    // Settings); the card also asks for Clients, where Lira's site cards live (as checkpoints).
-    spec: { ...setPatrolScheduleSpec, area: "clients" },
+    // The site page's own spec, which checks the area per site (assertSiteArea): Clients for a
+    // client's site, Settings for an office. Offered to a role that shows either.
+    spec: setPatrolScheduleSpec,
+    anyArea: ["clients", "settings"],
     title: "Set patrol rounds",
     toolInput: PATROL_INPUT,
     fields: {

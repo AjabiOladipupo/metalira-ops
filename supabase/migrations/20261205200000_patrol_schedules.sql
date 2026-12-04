@@ -6,10 +6,12 @@
 --    round every N minutes (30 to 720), the grace minutes a late scan still counts, and which
 --    checkpoints (null: every active checkpoint, else a list of the site's checkpoints). Mirrors
 --    roster_requirements: no overlaps per site (GiST), a version is never edited except to close
---    effective_to (from yesterday at the earliest, never one that has already ended), and only a
+--    effective_to (from today at the earliest, never one that has already ended), and only a
 --    version that hasn't started may be removed (a scheduled change cancelled).
--- 2. Members change rounds from today at the earliest; the secret key (no signed-in user: test
---    fixtures, data repair) may date a version in the past. Archived sites and the hidden
+-- 2. Members change rounds from tomorrow at the earliest and stop them from today (tonight's
+--    rounds never change once the day has begun; security review L1). Only the secret key (no
+--    signed-in user: test fixtures, data repair) may start a version in the past; nobody closes
+--    one before today. Archived sites and the hidden
 --    "No fixed site" placeholder take no rounds.
 -- 3. RLS: owner, admin and ops_manager write (super admins hold the admin pack); the patrol
 --    history's readers (owner, admin, hr, ops_manager, line_manager) read. Areas (CR.4): a
@@ -22,8 +24,8 @@
 --    caller's own RLS applies): set new rounds from a date (the version in force closes the day
 --    before; a later version that hadn't started is replaced), or stop them after a last day.
 --
--- Error codes: MLPT1 a version is never edited or removed once started; MLPT2 a date before
--- today, or a close before yesterday; MLPT3 a site that is archived, a placeholder or another
+-- Error codes: MLPT1 a version is never edited or removed once started; MLPT2 a start before
+-- tomorrow, or a close before today; MLPT3 a site that is archived, a placeholder or another
 -- company's; MLPT4 a checkpoint that isn't one of the site's active checkpoints; MLPT5 the
 -- rounds don't fit (grace, window); MLPT6 nothing to stop; MLPT7 rounds already changed today.
 
@@ -105,10 +107,10 @@ comment on column public.patrol_schedules.checkpoint_ids is
 -- ---------------------------------------------------------------------------------------------
 
 -- BEFORE INSERT/UPDATE/DELETE on patrol_schedules.
--- * insert: from today at the earliest for a signed-in member; an active, real site of the
+-- * insert: from tomorrow at the earliest for a signed-in member; an active, real site of the
 --   company; the listed checkpoints are the site's active ones (sorted, each once);
--- * update: only closing effective_to, from yesterday at the earliest, never on a version that
---   has already ended;
+-- * update: only closing effective_to, from today at the earliest (everyone), never on a
+--   version that has already ended;
 -- * delete: only a version that hasn't started.
 create function private.patrol_schedules_guard()
 returns trigger
@@ -138,8 +140,8 @@ begin
   end if;
 
   if tg_op = 'INSERT' then
-    if auth.uid() is not null and new.effective_from < v_today then
-      raise exception 'Rounds change from today at the earliest.' using errcode = 'MLPT2';
+    if auth.uid() is not null and new.effective_from <= v_today then
+      raise exception 'Rounds change from tomorrow at the earliest.' using errcode = 'MLPT2';
     end if;
     select s.status, s.is_placeholder into v_site
     from public.sites s
@@ -188,8 +190,8 @@ begin
     if old.effective_to is not null and old.effective_to < v_today then
       raise exception 'These rounds have ended and can''t change.' using errcode = 'MLPT1';
     end if;
-    if new.effective_to is null or new.effective_to < v_today - 1 then
-      raise exception 'Rounds stop from yesterday at the earliest.' using errcode = 'MLPT2';
+    if new.effective_to is null or new.effective_to < v_today then
+      raise exception 'Rounds stop from today at the earliest.' using errcode = 'MLPT2';
     end if;
   end if;
   return new;
@@ -351,8 +353,8 @@ begin
     raise exception 'Your role can''t set patrol rounds.' using errcode = '42501';
   end if;
   v_today := private.org_today(p_organisation_id);
-  if p_effective_from is null or p_effective_from < v_today then
-    raise exception 'Rounds change from today at the earliest.' using errcode = 'MLPT2';
+  if p_effective_from is null or p_effective_from <= v_today then
+    raise exception 'Rounds change from tomorrow at the earliest.' using errcode = 'MLPT2';
   end if;
   -- One change per site at a time.
   perform pg_advisory_xact_lock(hashtextextended('patrol_schedules:' || p_site_id::text, 0));
@@ -410,8 +412,8 @@ begin
     raise exception 'Your role can''t stop patrol rounds.' using errcode = '42501';
   end if;
   v_today := private.org_today(p_organisation_id);
-  if p_last_day is null or p_last_day < v_today - 1 then
-    raise exception 'Rounds stop from yesterday at the earliest.' using errcode = 'MLPT2';
+  if p_last_day is null or p_last_day < v_today then
+    raise exception 'Rounds stop from today at the earliest.' using errcode = 'MLPT2';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('patrol_schedules:' || p_site_id::text, 0));
 

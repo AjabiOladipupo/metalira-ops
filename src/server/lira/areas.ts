@@ -162,6 +162,25 @@ export function hiddenCardArea(
   return specAreas(spec.area).find((area) => !canSeeArea(access, area)) ?? null;
 }
 
+/**
+ * The first area hiding a card from the person's role, or null. A card whose spec checks the
+ * area per record (slice L2.11, `anyArea`: a site's rounds are Clients or Settings by the site)
+ * is offered when the role shows any one of them; its prepare step and spec check the record's.
+ */
+export function hiddenCardConfigArea(
+  config: {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    spec: Pick<MutationSpec<any, any>, "area">;
+    anyArea?: readonly AppArea[];
+  },
+  access: Access,
+): AppArea | null {
+  if (config.spec.area === null && config.anyArea && config.anyArea.length > 0) {
+    return config.anyArea.some((area) => canSeeArea(access, area)) ? null : config.anyArea[0]!;
+  }
+  return hiddenCardArea(config.spec, access);
+}
+
 /** What Lira says when a tool's part of the app is hidden for the person's role. */
 export function liraAreaRefusal(hidden: AppArea | "untagged"): string {
   return hidden === "untagged" ? "Lira can't use that for your role." : areaHiddenMessage(hidden);

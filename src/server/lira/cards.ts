@@ -14,7 +14,7 @@ import {
   type LiraCard,
   type LiraLink,
 } from "@/lib/lira";
-import { areaHiddenMessage, hasAnyPack, type Access } from "@/lib/access";
+import { areaHiddenMessage, hasAnyPack, type Access, type AppArea } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { isManagerRole, ROLE_LABELS, type ManagerRole, type Role } from "@/lib/roles";
 import {
@@ -48,7 +48,7 @@ import {
 import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
-import { hiddenCardArea, modelRoleSubject } from "./areas";
+import { hiddenCardConfigArea, modelRoleSubject } from "./areas";
 import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
 import { OPS_CARDS } from "./ops-cards";
@@ -119,6 +119,13 @@ export interface PinnedContext {
 
 export interface CardConfig<R extends Role = ManagerRole> {
   spec: AnySpec;
+  /**
+   * Slice L2.11: for a card whose spec names no area because it checks the area per record (a
+   * site's: Clients for a client's site, Settings for an office, `assertSiteArea`), the areas of
+   * which the role must show at least one to be offered it. The prepare step checks the record's
+   * own area and the spec checks it again at Confirm.
+   */
+  anyArea?: readonly AppArea[];
   /** The card's heading. */
   title: string;
   /**
@@ -1044,7 +1051,7 @@ function offerRefusal<R extends Role>(
       : "Your role can't make this change.";
   }
   const config = table.cards[capability.name];
-  const hidden = config ? hiddenCardArea(config.spec, access) : null;
+  const hidden = config ? hiddenCardConfigArea(config, access) : null;
   if (hidden) return areaHiddenMessage(hidden);
   const part = config?.spec.module;
   if (part && !ctx.modules[part]) return "That part of the app is switched off for this company.";
@@ -1385,7 +1392,7 @@ export async function confirmWith<R extends Role>(
   }
   // CR.5: a card in a part of the app the person's role now hides is refused (mutate() checks the
   // spec's area again as it runs).
-  const hidden = hiddenCardArea(config.spec, access);
+  const hidden = hiddenCardConfigArea(config, access);
   if (hidden) {
     await store.finish(cardId, "refused");
     return { ok: false, message: areaHiddenMessage(hidden) };
