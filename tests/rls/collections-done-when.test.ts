@@ -719,3 +719,89 @@ describe("who reads receipts", () => {
     expect(stored4.document.cancelledOn).toBeNull();
   });
 });
+
+describe("receipts recorded as off after a failed send (migration review L2)", () => {
+  it("a receipt whose only send failed is backfilled as off and never sent once emails are on", async () => {
+    const marinaPayment = (await receipts()).find((x) => x.number === "RCT-0006")!.payment_id;
+    // Marina has no contact when the money is allocated, so the server's own send records nothing.
+    await db.query(
+      `update public.client_contacts set status = 'removed'
+       where organisation_id = $1 and client_id = $2`,
+      [owner.orgId, seed.marina.clientId],
+    );
+    const before = new Set((await receipts()).map((x) => x.id));
+    await runMutation(ctxOf(finance, "finance"), allocatePaymentSpec, {
+      paymentId: marinaPayment,
+      invoice1: inv["413"],
+      amount1: "100,000",
+      reason: "Part of the balance",
+    });
+    const r = (await receipts()).find((x) => !before.has(x.id))!;
+    expect(await linesOf(r.id)).toHaveLength(1);
+    const sendsOf = async () =>
+      (
+        await db.query<{ status: string }>(
+          `select status from public.invoice_sends where receipt_id = $1 order by created_at, id`,
+          [r.id],
+        )
+      ).rows.map((x) => x.status);
+    expect(await sendsOf()).toEqual([]);
+
+    // A new contact, then a person's "Send again" that fails.
+    const { rows: contact } = await db.query<{ id: string }>(
+      `insert into public.client_contacts (organisation_id, client_id, name, email, role, is_primary)
+       values ($1, $2, 'Accounts', 'accounts-marina@example.com', 'billing', true)
+       returning id::text`,
+      [owner.orgId, seed.marina.clientId],
+    );
+    const claimed = await admin.rpc("claim_receipt_email", {
+      p_organisation_id: owner.orgId,
+      p_receipt_id: r.id,
+      p_contact_ids: [contact[0]!.id],
+      p_cc_invoice_email: false,
+      p_actor: finance.id,
+      p_company_cap: 30,
+      p_client_cap: 20,
+      p_platform_cap: 60,
+    });
+    expect(claimed.error).toBeNull();
+    const sendId = (claimed.data as { send_id: string }).send_id;
+    const finished = await admin.rpc("finish_invoice_send", {
+      p_organisation_id: owner.orgId,
+      p_send_id: sendId,
+      p_status: "failed",
+      p_message_id: null as unknown as string,
+      p_error_name: "TestFailure",
+    });
+    expect(finished.error).toBeNull();
+    expect(await sendsOf()).toEqual(["failed"]);
+
+    // The company switches receipt emails off; the backfill records the receipt as off, once.
+    await db.query(`update public.organisations set auto_email_receipts = false where id = $1`, [
+      owner.orgId,
+    ]);
+    const { rows: first } = await db.query<{ n: number }>(
+      `select private.backfill_receipts_off(15) as n`,
+    );
+    expect(first[0]!.n).toBeGreaterThanOrEqual(1);
+    expect(await sendsOf()).toEqual(["failed", "off"]);
+    await db.query(`select private.backfill_receipts_off(15)`);
+    expect(await sendsOf()).toEqual(["failed", "off"]);
+
+    // Emails on again: the daily job and the server's own send skip it.
+    await db.query(`update public.organisations set auto_email_receipts = true where id = $1`, [
+      owner.orgId,
+    ]);
+    await retryReceipts();
+    expect(await sendReceipt(owner.orgId, r.id, null)).toEqual({
+      status: "skipped",
+      reason: "already",
+    });
+    expect(await sendsOf()).toEqual(["failed", "off"]);
+    // The secret key can't run the backfill.
+    const { rows: grants } = await db.query<{ ok: boolean }>(
+      `select has_function_privilege('service_role', 'private.backfill_receipts_off(integer)', 'execute') as ok`,
+    );
+    expect(grants[0]!.ok).toBe(false);
+  });
+});
