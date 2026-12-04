@@ -200,13 +200,23 @@ export function grossToNet(
   // Clawbacks stay out of the base and count inside the cap with the carried deduction and other
   // deductions; leave arrears stay outside it (earlier-year arrears, after tax, too). A leaver's
   // final payslip has no cap at all (`options.noDeductionCap`, answer 3): net is still never
-  // below ₦0.
+  // below ₦0. Owner decision (4 Dec 2026): earlier-year unpaid leave arrears (recovered after
+  // tax, `leave_arrears` deductions) also come off the base, as far as the payslip takes them.
+  // Clawbacks before tax are held to the cap on the base less every earlier-year arrear asked
+  // for; once tax is worked out and the arrears are taken (before the other deductions), the cap
+  // is fixed on what they actually took, so it is never below what the clawbacks used.
   const capApplies = adviser !== null && options.noDeductionCap !== true;
   const earnedBeforeRecoveries = sumKobo(
     earnings.filter((e) => !e.recovery).map((e) => e.amountKobo),
   );
   // Fixed once the same-year leave arrears are taken (below), before any clawback.
   let leaveArrearsTaken = 0n;
+  // Owner decision (4 Dec 2026): earlier-year leave arrears asked for on this payslip.
+  const earlierArrearsWanted = sumKobo(
+    input.deductions.filter((d) => d.code === "leave_arrears").map((d) => d.amountKobo),
+  );
+  const lessEarlier = (base: Kobo): Kobo =>
+    base - earlierArrearsWanted > 0n ? base - earlierArrearsWanted : 0n;
   let capBase = earnedBeforeRecoveries;
   let cap: Kobo | null = null;
   let capRoom: Kobo | null = null;
@@ -250,7 +260,7 @@ export function grossToNet(
     for (const i of order) {
       const e = earnings[i]!;
       if (e.code === "clawback" && !capFixed) {
-        capBase = earnedBeforeRecoveries - leaveArrearsTaken;
+        capBase = lessEarlier(earnedBeforeRecoveries - leaveArrearsTaken);
         cap = capOf(capBase);
         capRoom = cap;
         capFixed = true;
@@ -325,7 +335,7 @@ export function grossToNet(
       }
     }
     if (!capFixed) {
-      capBase = earnedBeforeRecoveries - leaveArrearsTaken;
+      capBase = lessEarlier(earnedBeforeRecoveries - leaveArrearsTaken);
       cap = capOf(capBase);
       capRoom = cap;
     }
@@ -842,6 +852,35 @@ export function grossToNet(
     ),
   );
 
+  let room = netBefore;
+  let other = 0n;
+  // Recoveries that didn't fit before tax are carried after tax (money review M2).
+  let carriedForward = recoveryCarried;
+  let wasCut = false;
+  // Owner decision (4 Dec 2026): the earlier-year leave arrears are taken first (outside the cap;
+  // only net pay limits them), so the cap's base can come after what they actually take. Their
+  // lines stay in the order given.
+  const arrearsTaken = new Map<number, Kobo>();
+  let earlierArrearsTaken = 0n;
+  input.deductions.forEach((d, i) => {
+    if (d.code !== "leave_arrears") return;
+    const taken = d.amountKobo < room ? d.amountKobo : room;
+    if (taken < d.amountKobo) wasCut = true;
+    room -= taken;
+    other += taken;
+    carriedForward += d.amountKobo - taken;
+    earlierArrearsTaken += taken;
+    arrearsTaken.set(i, taken);
+  });
+  if (cap !== null && earlierArrearsTaken < earlierArrearsWanted) {
+    // Less was taken than the clawbacks were held to: the base and the cap rise to match.
+    const used = cap - (capRoom ?? 0n);
+    const base = earnedBeforeRecoveries - leaveArrearsTaken - earlierArrearsTaken;
+    capBase = base > 0n ? base : 0n;
+    cap = capOf(capBase);
+    capRoom = cap !== null && cap - used > 0n ? cap - used : 0n;
+  }
+
   // The cap rounds down, so the deductions never pass the fraction. What a clawback took before
   // tax already used part of it (slice 5.10, H1).
   if (adviser && (input.carriedDeductionKobo > 0n || input.deductions.length > 0 || hasClawback)) {
@@ -851,13 +890,14 @@ export function grossToNet(
         traceStep(
           "deduction_cap",
           `Clawbacks and other deductions at most ${adviser.deductionCap.numerator}/${adviser.deductionCap.denominator} of earned pay`,
-          `${traceNaira(capBase)} earned this period${leaveArrearsTaken > 0n ? ` (${traceNaira(earnedBeforeRecoveries)} less ${traceNaira(leaveArrearsTaken)} unpaid leave arrears)` : ""} × ${adviser.deductionCap.numerator} ÷ ${adviser.deductionCap.denominator}, rounded down${hasClawback ? `; ${traceNaira(capKobo - (capRoom ?? 0n))} used by clawbacks before tax` : ""}`,
+          `${traceNaira(capBase)} earned this period${leaveArrearsTaken + earlierArrearsTaken > 0n ? ` (${traceNaira(earnedBeforeRecoveries)} less ${traceNaira(leaveArrearsTaken + earlierArrearsTaken)} unpaid leave arrears)` : ""} × ${adviser.deductionCap.numerator} ÷ ${adviser.deductionCap.denominator}, rounded down${hasClawback ? `; ${traceNaira(capKobo - (capRoom ?? 0n))} used by clawbacks before tax` : ""}`,
           capKobo,
           REF.cap,
           {
             cap_base_kobo: capBase.toString(),
             earned_before_recoveries_kobo: earnedBeforeRecoveries.toString(),
             leave_arrears_kobo: leaveArrearsTaken.toString(),
+            earlier_year_leave_arrears_kobo: earlierArrearsTaken.toString(),
           },
         ),
       );
@@ -875,23 +915,18 @@ export function grossToNet(
     }
   }
 
-  let room = netBefore;
-  let other = 0n;
-  // Recoveries that didn't fit before tax are carried after tax (money review M2).
-  let carriedForward = recoveryCarried;
-  let wasCut = false;
   // Leave arrears (late-approved unpaid leave of an earlier tax year, recovered after tax) stay
   // outside the one-third cap whatever the year (owner decision, 25 Nov 2026): only net pay
-  // limits them.
-  const take = (wanted: Kobo, outsideCap = false): Kobo => {
+  // limits them (taken above). Everything else here counts inside the cap.
+  const take = (wanted: Kobo): Kobo => {
     let taken = wanted < room ? wanted : room;
     if (taken < wanted) wasCut = true;
-    if (!outsideCap && capRoom !== null && taken > capRoom) {
+    if (capRoom !== null && taken > capRoom) {
       taken = capRoom;
       wasCapped = true;
     }
     room -= taken;
-    if (!outsideCap && capRoom !== null) capRoom -= taken;
+    if (capRoom !== null) capRoom -= taken;
     other += taken;
     carriedForward += wanted - taken;
     return taken;
@@ -921,8 +956,9 @@ export function grossToNet(
       ),
     );
   }
-  for (const d of input.deductions) {
-    const taken = take(d.amountKobo, d.code === "leave_arrears");
+  for (const [i, d] of input.deductions.entries()) {
+    const already = arrearsTaken.get(i);
+    const taken = already !== undefined ? already : take(d.amountKobo);
     lines.push({
       code: d.code ?? "deduction",
       kind: "deduction",

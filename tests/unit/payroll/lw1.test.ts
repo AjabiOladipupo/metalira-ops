@@ -395,3 +395,85 @@ describe("follow-up answer 6: a rotation's unworked days are a wage adjustment",
     expect(isRotationAdjustmentLabel("Unpaid leave, 7 Oct (1 day), basic")).toBe(false);
   });
 });
+
+describe("owner decision (4 Dec 2026): earlier-year leave arrears come off the cap's base too", () => {
+  const earlierArrears = (amount: Kobo) => ({
+    code: "leave_arrears" as const,
+    label: "Unpaid leave, December 2025, recovered after tax",
+    amountKobo: amount,
+    sources: [],
+  });
+  const withDeductions = (
+    earnings: EarningLine[],
+    deductions: { code?: "leave_arrears"; label: string; amountKobo: Kobo; sources: [] }[],
+  ) =>
+    grossToNet(
+      {
+        employmentType: "permanent",
+        earnings,
+        nhfOptIn: false,
+        annualRentKobo: 0n,
+        deductions,
+        carriedDeductionKobo: 0n,
+      },
+      NTA_2025_V2,
+      { itfApplies: true },
+    );
+
+  it("takes the arrears in full after tax, outside the cap, and caps a loan on what is left", () => {
+    const s = withDeductions(salary(REGULAR), [
+      earlierArrears(naira(90_000)),
+      { label: "Loan", amountKobo: naira(150_000), sources: [] },
+    ]);
+    // ₦300,000 − ₦90,000 = ₦210,000; a third is ₦70,000 for the loan, ₦80,000 carries.
+    expect(s.lines.find((l) => l.code === "leave_arrears")?.amountKobo).toBe(naira(90_000));
+    expect(s.otherDeductionsKobo).toBe(naira(160_000));
+    expect(s.carriedForwardKobo).toBe(naira(80_000));
+    const cap = s.trace.find((t) => t.step === "deduction_cap")!;
+    expect(cap.valueKobo).toBe(naira(70_000));
+    expect(cap.inputs).toMatchObject({
+      cap_base_kobo: naira(210_000).toString(),
+      leave_arrears_kobo: "0",
+      earlier_year_leave_arrears_kobo: naira(90_000).toString(),
+    });
+    // Arrears lines keep the order they were given in.
+    expect(s.lines.filter((l) => l.kind === "deduction").map((l) => l.label)).toEqual([
+      "Unpaid leave, December 2025, recovered after tax",
+      "Loan",
+    ]);
+  });
+
+  it("counts same-year and earlier-year arrears on one payslip: a clawback gets ₦70,000", () => {
+    const { earnings } = adjustmentLines([correction(naira(200_000))]);
+    const s = withDeductions(salary(REGULAR, [leaveArrears(naira(60_000)), ...earnings]), [
+      earlierArrears(naira(30_000)),
+    ]);
+    // ₦300,000 − ₦60,000 same-year − ₦30,000 earlier-year = ₦210,000; a third is ₦70,000.
+    expect(s.lines.find((l) => l.code === "leave_deduction")?.amountKobo).toBe(-naira(60_000));
+    expect(s.lines.find((l) => l.code === "clawback")?.amountKobo).toBe(-naira(70_000));
+    expect(s.lines.find((l) => l.code === "leave_arrears")?.amountKobo).toBe(naira(30_000));
+    expect(s.carriedForwardKobo).toBe(naira(130_000));
+    const cap = s.trace.find((t) => t.step === "deduction_cap")!;
+    expect(cap.valueKobo).toBe(naira(70_000));
+    expect(cap.inputs).toMatchObject({
+      cap_base_kobo: naira(210_000).toString(),
+      leave_arrears_kobo: naira(60_000).toString(),
+      earlier_year_leave_arrears_kobo: naira(30_000).toString(),
+    });
+  });
+
+  it("fixes the cap on what the arrears actually took when net pay can't bear them all", () => {
+    const s = withDeductions(salary(REGULAR), [
+      earlierArrears(naira(400_000)),
+      { label: "Loan", amountKobo: naira(10_000), sources: [] },
+    ]);
+    const netBefore = s.grossKobo - s.payeKobo - s.pensionEmployeeKobo - s.nhfKobo;
+    expect(s.netKobo).toBe(0n);
+    expect(s.lines.find((l) => l.code === "leave_arrears")?.amountKobo).toBe(netBefore);
+    const cap = s.trace.find((t) => t.step === "deduction_cap")!;
+    expect(cap.inputs.cap_base_kobo).toBe((naira(300_000) - netBefore).toString());
+    expect(cap.valueKobo).toBe((naira(300_000) - netBefore) / 3n);
+    // Nothing is left for the loan: it carries with the arrears' rest.
+    expect(s.carriedForwardKobo).toBe(naira(400_000) - netBefore + naira(10_000));
+  });
+});
