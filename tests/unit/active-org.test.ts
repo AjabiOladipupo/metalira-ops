@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accessFromRole } from "@/lib/access";
+import { APP_AREAS, accessFromRole } from "@/lib/access";
 import {
   ACTIVE_ORG_COOKIE_OPTIONS,
   appAccess,
@@ -70,6 +70,7 @@ describe("resolveActiveOrg", () => {
       access: accessFromRole("custom", {
         role: { id: "f0000000-0000-4000-8000-000000000006", name: "Site lead" },
         packs: ["ops_manager"],
+        areas: APP_AREAS,
       }),
     };
     const bare: Membership = { ...custom, access: undefined };

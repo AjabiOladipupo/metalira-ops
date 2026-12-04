@@ -48,6 +48,8 @@ async function assertSiteArea(
   },
   data: { siteId?: string; checkpointId?: string },
 ): Promise<void> {
+  // Most callers show both parts: nothing to look up.
+  if (canSeeArea(ctx.who, "clients") && canSeeArea(ctx.who, "settings")) return;
   let siteId = data.siteId;
   if (!siteId && data.checkpointId) {
     const { data: checkpoint } = await ctx.supabase
