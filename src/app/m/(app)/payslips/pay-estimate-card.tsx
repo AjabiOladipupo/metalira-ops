@@ -12,14 +12,20 @@ import { EstimateFreshness } from "./estimate-freshness";
 
 const copy = workerMessages.payEstimate;
 
-function Frame({ children }: { children: React.ReactNode }) {
+function Frame({
+  children,
+  testId = "pay-estimate",
+}: {
+  children: React.ReactNode;
+  testId?: string;
+}) {
   return (
     <section
-      aria-labelledby="pay-estimate"
+      aria-labelledby={`${testId}-title`}
       className="flex flex-col gap-3 rounded-xl border border-line px-4 py-3.5"
-      data-testid="pay-estimate"
+      data-testid={testId}
     >
-      <h2 id="pay-estimate" className="m-0 type-label text-fg-muted">
+      <h2 id={`${testId}-title`} className="m-0 type-label text-fg-muted">
         {copy.title}
       </h2>
       {children}
@@ -52,7 +58,7 @@ function Plain({ text, testId }: { text: string; testId: string }) {
 /** The loading state: the card's frame and a quiet block, so nothing shifts. */
 export function PayEstimateSkeleton() {
   return (
-    <Frame>
+    <Frame testId="pay-estimate-loading">
       <span aria-hidden className="block h-24 rounded-lg bg-surface" />
     </Frame>
   );
