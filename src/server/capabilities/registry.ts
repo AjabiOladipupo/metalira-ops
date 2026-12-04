@@ -407,6 +407,23 @@ import {
 } from "@/server/workforce/patrol-schedules";
 import { loadMissedPatrols, patrolsMissedInput } from "@/server/workforce/patrol-rounds-data";
 import { previewSetPatrolSchedule } from "./patrol-previews";
+import { CERTIFICATE_EDITORS, CERTIFICATE_READERS } from "@/lib/certificates/presets";
+import {
+  addCertificatePresetSpec,
+  addCertificateSpec,
+  addRoleRequirementSpec,
+  archiveCertificateTypeSpec,
+  confirmCertificateSpec,
+  createCertificateTypeSpec,
+  rejectCertificateSpec,
+  remindCertificatesSpec,
+  removeCertificateSpec,
+  removeRoleRequirementSpec,
+  startCertificateUploadSpec,
+  updateCertificateTypeSpec,
+} from "@/server/people/certificates";
+import { credentialsExpiringInput, loadExpiringForLira } from "@/server/lira/reads/certificates";
+import { previewRemindCertificates } from "./certificate-previews";
 import { previewLogIncident } from "./incident-previews";
 import {
   INCIDENT_READERS,
@@ -720,6 +737,14 @@ const AUTH = "Sign-in and account flows are never run by the agent.";
 const NO_PREVIEW = "Changes several rows or money and has no preview yet.";
 const SECOND_APPROVER = "Decides a two-person request: the agent is never the second approver.";
 const REVEAL = "Shows personal data in full: the agent sees masked values only.";
+/** Slice L2.16: certificate types are set up on screen (Claude default under the owner's delegation, 4 Dec 2026). */
+const CERTIFICATE_SETUP =
+  "Certificate types and the roles that need them are set up in Settings > Certificates, where the person sees the whole list.";
+/** Slice L2.16: certificate numbers and files never reach the model. */
+const CERTIFICATE_FILE =
+  "Certificate numbers and files never reach the agent: they are added and opened on screen only.";
+const CERTIFICATE_CHECK =
+  "Checking a worker's own upload means looking at the file, which never reaches the agent: confirm and reject stay on the person page (owner, 4 Dec 2026).";
 const SOLO_BANK =
   "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
 const LOOKUP =
@@ -3341,6 +3366,232 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId }) => loadPatrolSummary(supabase, organisationId),
     agent: true,
+  },
+  // -------------------------------------------------------------------------
+  // Certificates and licences (slice L2.16)
+  // -------------------------------------------------------------------------
+  {
+    name: "credentials.expiring",
+    description:
+      "Lists certificates expired or expiring in a window, with counts per type and site and up to 30 names and expiry dates.",
+    kind: "read",
+    audience: "manager",
+    roles: CERTIFICATE_EDITORS,
+    input: credentialsExpiringInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadExpiringForLira(supabase, organisationId, credentialsExpiringInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "credentials.remind",
+    description:
+      "Reminds people to renew expired or expiring certificates, by window, type or name, by inbox and email.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(remindCertificatesSpec),
+    changes: "many",
+    // Only Lira's card writes through this name; the direct action refuses (lira/certificate-actions).
+    action: at("lira/certificate-actions", "liraRemindCertificatesAction"),
+    preview: previewRemindCertificates,
+    agent: true,
+  },
+  {
+    name: "certificates.remind",
+    description: "Remind to renew, from People > Certificates or an employee's page.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(remindCertificatesSpec),
+    changes: "many",
+    action: at("people/certificate-actions", "remindCertificatesAction"),
+    preview: previewRemindCertificates,
+    agent: false,
+    agentNote:
+      "The screens' button. Lira reminds with credentials.remind, a card that runs the same spec after finding the certificates by window, type and name and pinning them.",
+  },
+  {
+    name: "certificate_types.create",
+    description: "Adds a certificate or licence type in Settings > Certificates.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(createCertificateTypeSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "createCertificateTypeAction"),
+    agent: false,
+    agentNote: CERTIFICATE_SETUP,
+  },
+  {
+    name: "certificate_types.update",
+    description: "Changes a certificate type's name, sector, warning days and what it needs.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(updateCertificateTypeSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "updateCertificateTypeAction"),
+    agent: false,
+    agentNote: CERTIFICATE_SETUP,
+  },
+  {
+    name: "certificate_types.archive",
+    description: "Archives a certificate type, or brings it back.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archiveCertificateTypeSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "archiveCertificateTypeAction"),
+    agent: false,
+    agentNote: CERTIFICATE_SETUP,
+  },
+  {
+    name: "certificate_types.add_preset",
+    description: "Adds a sector's starter list of certificate types, to edit.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addCertificatePresetSpec),
+    changes: "many",
+    action: at("people/certificate-actions", "addCertificatePresetAction"),
+    agent: false,
+    agentNote: CERTIFICATE_SETUP,
+  },
+  {
+    name: "certificate_types.add_role",
+    description: "Says a post role needs a certificate type, so the roster warns.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addRoleRequirementSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "addRoleRequirementAction"),
+    agent: false,
+    agentNote: CERTIFICATE_SETUP,
+  },
+  {
+    name: "certificate_types.remove_role",
+    description: "Removes a post role's need for a certificate type.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(removeRoleRequirementSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "removeRoleRequirementAction"),
+    agent: false,
+    agentNote: CERTIFICATE_SETUP,
+  },
+  {
+    name: "certificates.start_upload",
+    description: "Starts the upload of a certificate's file for an employee.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startCertificateUploadSpec),
+    changes: "none",
+    action: at("people/certificate-actions", "startCertificateUploadAction"),
+    agent: false,
+    agentNote: CERTIFICATE_FILE,
+  },
+  {
+    name: "certificates.add",
+    description: "Adds an employee's certificate or licence, with its number and file.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addCertificateSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "addCertificateAction"),
+    agent: false,
+    agentNote: CERTIFICATE_FILE,
+  },
+  {
+    name: "certificates.remove",
+    description: "Removes a certificate recorded in error, with the reason; kept in the history.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(removeCertificateSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "removeCertificateAction"),
+    agent: false,
+    agentNote:
+      "Removing a certificate stays on the employee's page, where the person sees the record and gives the reason (Claude default under the owner's delegation, 4 Dec 2026).",
+  },
+  {
+    name: "certificates.confirm",
+    description:
+      "Confirms a worker's own certificate upload after checking it; it replaces the one before.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(confirmCertificateSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "confirmCertificateAction"),
+    agent: false,
+    agentNote: CERTIFICATE_CHECK,
+  },
+  {
+    name: "certificates.reject",
+    description: "Rejects a worker's own certificate upload, with the reason the worker sees.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(rejectCertificateSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "rejectCertificateAction"),
+    agent: false,
+    agentNote: CERTIFICATE_CHECK,
+  },
+  {
+    name: "certificates.open_file",
+    description: "Opens a certificate's file for 60 seconds, and audits it.",
+    kind: "read",
+    audience: "manager",
+    roles: CERTIFICATE_READERS,
+    input: null,
+    changes: "none",
+    action: at("people/certificate-actions", "certificateFileLinkAction"),
+    agent: false,
+    agentNote: CERTIFICATE_FILE,
+  },
+  {
+    name: "certificates.reveal_number",
+    description: "Shows a certificate's number in full, and audits it.",
+    kind: "read",
+    audience: "manager",
+    roles: ["owner", "super_admin", "hr"],
+    input: null,
+    changes: "none",
+    action: at("people/certificate-actions", "revealCertificateNumber"),
+    agent: false,
+    agentNote: REVEAL,
+  },
+  {
+    name: "me.certificate_start_upload",
+    description: "A worker starts the upload of their own certificate's file.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: at("people/own-certificate-actions", "startOwnCertificateUploadAction"),
+    agent: false,
+    agentNote: "Worker app only.",
+  },
+  {
+    name: "me.certificate_add",
+    description: "A worker adds or renews their own certificate or licence.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("people/own-certificate-actions", "addOwnCertificateAction"),
+    agent: false,
+    agentNote: "Worker app only.",
+  },
+  {
+    name: "me.certificate_open_file",
+    description: "A worker opens their own certificate's file for 60 seconds.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: at("people/own-certificate-actions", "ownCertificateFileLinkAction"),
+    agent: false,
+    agentNote: "Worker app only.",
   },
   // -------------------------------------------------------------------------
   // Patrol rounds and missed patrols (slice L2.11, decision 30)

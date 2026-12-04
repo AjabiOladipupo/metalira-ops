@@ -1,4 +1,5 @@
 import { isCronRequest } from "@/server/people/imports/sweep";
+import { runCertificateDigest } from "@/server/people/certificate-digest";
 import { runQueryReminders } from "@/server/people/query-reminders";
 
 // Daily Vercel Cron job (vercel.json, 06:00): reminds each worker the day before a query's
@@ -18,5 +19,14 @@ export async function GET(request: Request) {
     return notFound();
   }
   const result = await runQueryReminders();
-  return Response.json(result);
+  // Slice L2.16: the same daily run sends the managers' certificate digest (counts only), after
+  // the reminders; a failed digest never fails the reminders.
+  const certificates = await runCertificateDigest().catch((error: unknown) => {
+    console.error(
+      "people.certificate_digest_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
+    return null;
+  });
+  return Response.json({ ...result, certificates });
 }
