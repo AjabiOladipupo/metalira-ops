@@ -14,6 +14,7 @@ import { DetailList, Section, plural } from "../../../../people/_components/disp
 import { clientsPageContext } from "../../../_components/context";
 import { GeofenceEditor } from "../../../_components/geofence-editor";
 import { PatrolRoundsSection } from "../../../_components/patrol-rounds-section";
+import { SiteIncidentsSection } from "../../../_components/site-incidents-section";
 import {
   AddCheckpointForm,
   CheckpointRow,
@@ -177,6 +178,8 @@ async function SitePage({
       </Section>
 
       <PatrolRoundsSection ctx={ctx} site={site} />
+
+      <SiteIncidentsSection ctx={ctx} site={site} />
 
       {ctx.canEdit && site.clientStatus === "active" ? (
         <Section

@@ -259,6 +259,44 @@ export async function loadIncident(
   };
 }
 
+export interface IncidentSiteOption {
+  id: string;
+  /** "Apapa Warehouse 1 · Coastline Logistics", or "Head office · Your office". */
+  label: string;
+  clientId: string | null;
+  status: string;
+}
+
+/**
+ * The sites and offices the manager reads, for the filters and the log form, placeholders left
+ * out ("No fixed site" takes no incidents). RLS decides which; the database checks again when
+ * an incident is logged (a line manager only at their own sites).
+ */
+export async function loadIncidentSites(
+  supabase: Client,
+  organisationId: string,
+): Promise<IncidentSiteOption[]> {
+  const { data, error } = await supabase
+    .from("sites")
+    .select("id, name, kind, status, client_id, is_placeholder, clients ( name )")
+    .eq("organisation_id", organisationId)
+    .eq("is_placeholder", false)
+    .order("name")
+    .limit(500);
+  if (error) throw new Error(`Could not read sites (${error.code})`);
+  return (data ?? []).map((s) => ({
+    id: s.id,
+    label:
+      s.kind === "office"
+        ? `${s.name} · Your office`
+        : s.clients?.name
+          ? `${s.name} · ${s.clients.name}`
+          : s.name,
+    clientId: s.client_id,
+    status: s.status,
+  }));
+}
+
 export interface IncidentKindRow {
   id: string;
   name: string;
