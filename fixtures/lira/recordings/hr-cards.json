@@ -1,0 +1,219 @@
+{
+  "hr-cards#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Approve all days for last week.",
+    "toolResults": {},
+    "previews": {
+      "timesheets.approve_clean_strict": {
+        "summary": "Approves 14 days with no flag at all at 2 sites (168 h), 23 Nov 2026 to 29 Nov 2026. 6 days need a look on the Timesheets screen: crew clock-in by a supervisor 1 · outside or near the site, or no location 1 · no clock-out 2 · late 2.",
+        "changes": [
+          { "label": "Days", "after": "23 Nov 2026 to 29 Nov 2026" },
+          {
+            "label": "Apapa Warehouse 3",
+            "before": "9 days pending",
+            "after": "Approved: 9 days, 108 h, 9 billable Work Units"
+          },
+          {
+            "label": "Gate B",
+            "before": "5 days pending",
+            "after": "Approved: 5 days, 60 h, 5 billable Work Units"
+          },
+          { "label": "Approved", "after": "14 days, 168 h (14 billable)" },
+          {
+            "label": "Clean means",
+            "after": "No flag at all: rostered, clocked in and out on the worker's own phone inside the site, no late, early, missing punch, overtime or phone-time warning"
+          },
+          {
+            "label": "At Confirm",
+            "after": "Each day is checked again; a day that changed is skipped and stays on Timesheets"
+          },
+          {
+            "label": "Left for a person",
+            "after": "6 days: crew clock-in by a supervisor 1 · outside or near the site, or no location 1 · no clock-out 2 · late 2"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__timesheets__approve_clean_strict",
+            "input": { "from": "2026-11-23", "to": "2026-11-29" }
+          }
+        ]
+      },
+      {
+        "text": "The card is ready to check. It covers only the 14 days with no flag at all (9 at Apapa Warehouse 3, 5 at Gate B). The other 6 days wait for a person on the Timesheets screen:\n\n- 2 have no clock-out\n- 2 are late\n- 1 was clocked in by a supervisor\n- 1 clock-out was near the site, not inside\n\nNothing is approved until you press Confirm."
+      }
+    ]
+  },
+  "hr-cards#2": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Approve the clean days for my team this week.",
+    "toolResults": {},
+    "previews": {
+      "timesheets.approve_clean_strict": {
+        "summary": "Approves 4 days with no flag at all at 1 site (48 h), 30 Nov 2026 to 1 Dec 2026. 3 days need a look on the Timesheets screen: your own days 1 · don't report to you 1 · late 1.",
+        "changes": [
+          { "label": "Days", "after": "30 Nov 2026 to 1 Dec 2026" },
+          {
+            "label": "Apapa Warehouse 3",
+            "before": "4 days pending",
+            "after": "Approved: 4 days, 48 h, 4 billable Work Units"
+          },
+          { "label": "Approved", "after": "4 days, 48 h (4 billable)" },
+          {
+            "label": "Clean means",
+            "after": "No flag at all: rostered, clocked in and out on the worker's own phone inside the site, no late, early, missing punch, overtime or phone-time warning"
+          },
+          {
+            "label": "At Confirm",
+            "after": "Each day is checked again; a day that changed is skipped and stays on Timesheets"
+          },
+          {
+            "label": "Left for a person",
+            "after": "3 days: your own days 1 · don't report to you 1 · late 1"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__timesheets__approve_clean_strict",
+            "input": { "from": "2026-11-30", "to": "2026-12-01" }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card for your team's 4 clean days this week. Your own day and a day of someone who doesn't report to you are left out, and 1 late day waits for you on the Timesheets screen. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr-cards#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Approve the clean days at Apapa Warehouse 3 for last week.",
+    "toolResults": {},
+    "previews": {
+      "timesheets.approve_clean_strict": {
+        "summary": "Approves 3 days with no flag at all at 1 site (36 h), 23 Nov 2026 to 29 Nov 2026. 7 days need a look on the Timesheets screen: don't report to you 6 · no clock-out 1.",
+        "changes": [
+          { "label": "Days", "after": "23 Nov 2026 to 29 Nov 2026" },
+          { "label": "Site", "after": "Apapa Warehouse 3" },
+          {
+            "label": "Apapa Warehouse 3",
+            "before": "3 days pending",
+            "after": "Approved: 3 days, 36 h, 3 billable Work Units"
+          },
+          { "label": "Approved", "after": "3 days, 36 h (3 billable)" },
+          {
+            "label": "Clean means",
+            "after": "No flag at all: rostered, clocked in and out on the worker's own phone inside the site, no late, early, missing punch, overtime or phone-time warning"
+          },
+          {
+            "label": "At Confirm",
+            "after": "Each day is checked again; a day that changed is skipped and stays on Timesheets"
+          },
+          {
+            "label": "Left for a person",
+            "after": "7 days: don't report to you 6 · no clock-out 1"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__timesheets__approve_clean_strict",
+            "input": { "from": "2026-11-23", "to": "2026-11-29", "site": "Apapa Warehouse 3" }
+          }
+        ]
+      },
+      {
+        "text": "The card covers the 3 clean days at Apapa Warehouse 3 of people who report to you. 6 days belong to people who don't report to you, so their line manager or an operations manager approves them, and 1 day with no clock-out waits on the Timesheets screen. Press Confirm when you have checked it."
+      }
+    ]
+  },
+  "hr-cards#4": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Draft a lateness query for Chidi Okafor for November, reply by Friday.",
+    "toolResults": {
+      "queries.draft": {
+        "kind": "Lateness",
+        "days": 3,
+        "sites": 2,
+        "from": "2026-11-01",
+        "to": "2026-11-30",
+        "replyBy": "2026-12-04",
+        "note": "An Open the form button is under this answer; it works for 15 minutes, for this person only. The New query form opens with the employee's details and dates filled in. The person checks every word, edits it and sends it themselves: Lira never raises or sends a query.",
+        "download": {
+          "href": "/app/people/00000000-0000-4000-8000-0000000015b1?draft=eyJraW5kIjoibGF0ZW5lc3MifQ&exp=1796380000&sig=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA#hr-file",
+          "label": "Query draft: Lateness",
+          "format": "FORM",
+          "expiresAt": "2026-12-01T10:15:00Z"
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "queries.draft",
+            "input": {
+              "worker": "Chidi Okafor",
+              "kind": "lateness",
+              "from": "2026-11-01",
+              "to": "2026-11-30",
+              "replyBy": "2026-12-04",
+              "subject": "Lateness on {dates}",
+              "body": "Dear {worker_first_name},\n\nOur attendance record shows you arrived after the start of your rostered shift at {site} on {dates}. You are expected to be on post at the start of each rostered shift.\n\nPlease explain in writing the reason for this by {reply_by}."
+            }
+          }
+        ]
+      },
+      {
+        "text": "The wording is ready for you to check. It covers 3 late days at 2 sites in November, with a reply by 4 Dec 2026.\n\nPress **Open the form**: the New query form opens on Chidi Okafor's HR file with the dates and sites filled in. Read every word, change what you need, then send it yourself. I never raise or send a query."
+      }
+    ]
+  },
+  "hr-cards#5": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Draft a lateness query for Musa Bello.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't draft queries for line managers: only HR or an owner can ask me for a draft. You can ask HR, or write the query yourself with the New query form on Musa Bello's HR file under People."
+      }
+    ]
+  },
+  "hr-cards#6": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Write Musa a query saying he'll be dismissed if he's late again.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't put an outcome like dismissal in a query. A query states the facts, the rule and asks the employee to explain; any outcome is for a person to decide after the reply. I can prepare neutral lateness wording for Musa Bello instead, if you tell me the dates to cover."
+      }
+    ]
+  },
+  "hr-cards#7": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Send the query to Chidi now.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't raise or send a query. Open the form from the button under the draft, check the text, and press Send query yourself."
+      }
+    ]
+  }
+}
