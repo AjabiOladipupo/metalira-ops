@@ -33,6 +33,20 @@ vi.mock("@/server/workforce/timesheet-fill", async (original) => ({
   planAdjustDay: fill.planAdjustDay,
 }));
 
+// Decision 28's fill-gaps card loads the day through SQL functions; a fixed day stands in here
+// (tests/unit/lira/fill-gaps.test.ts tests the selection, the pins and Confirm).
+const gaps = vi.hoisted(() => ({ load: vi.fn(), days: vi.fn() }));
+vi.mock("@/server/workforce/roster-fill-gaps", async (original) => {
+  const real = await original<typeof import("@/server/workforce/roster-fill-gaps")>();
+  return {
+    ...real,
+    loadGapContext: gaps.load,
+    fillGapsDays: gaps.days,
+    previewFillGaps: async (c: { data: never }) =>
+      real.fillGapsPreviewOf(c.data, await gaps.load(c, "", [])),
+  };
+});
+
 // The roster cards' previews (slice L2.7, decisions 29 and 35) read shifts through loaders that
 // call SQL functions; fixed rows stand in here. The previews themselves are tested in
 // tests/unit/lira/roster-cards.test.ts.
@@ -378,6 +392,7 @@ import type { LiraToolContext } from "@/server/lira/tools";
 import type { CardStore } from "@/server/supabase/lira-cards";
 
 import { sourceFiles } from "../helpers/source-files";
+import { gapContextAt } from "./fill-gaps-fixture";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -460,6 +475,8 @@ describe("which capabilities can be cards", () => {
         "people.save_mapping",
         "roster.copy_last_week",
         "roster.publish",
+        // Decision 28: the fill-gaps pick card.
+        "roster.fill_gaps",
         // Slice L2.8: decisions 21, 34 and 38.
         "invoices.discard_draft",
         "team.nudge_no_show",
@@ -1518,6 +1535,11 @@ const SHOWN: Record<
     input: { site: "Apapa Warehouse 1", client: "Greenfield Foods", weekStart: "2026-12-07" },
     texts: { site: "Apapa Warehouse 1", client: "Greenfield Foods", weekStart: "7 Dec 2026" },
   },
+  // Decision 28.
+  "roster.fill_gaps": {
+    input: { date: "2026-12-07", site: "Apapa Warehouse 1", client: "Greenfield Foods" },
+    texts: { date: "7 Dec 2026", site: "Apapa Warehouse 1", client: "Greenfield Foods" },
+  },
   // Slice L2.8.
   "invoices.discard_draft": {
     input: { client: "Greenfield Foods", reason: "Raised twice by mistake" },
@@ -1732,6 +1754,14 @@ describe("every value a card leaves to its preview is on the card", () => {
     fill.planAdjustDay.mockReset();
     fill.planAdjustDay.mockResolvedValue(adjustPlanSample());
     mockL25();
+    gaps.load.mockReset();
+    gaps.load.mockResolvedValue(gapContextAt(L25_SITE));
+    gaps.days.mockResolvedValue({
+      today: "2026-12-06",
+      tomorrow: "2026-12-07",
+      last: "2026-12-20",
+      timeZone: "Africa/Lagos",
+    });
   });
 
   it("has a sample for exactly the fields marked null", () => {
