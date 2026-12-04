@@ -1,6 +1,6 @@
 # Lira test questions: patrol checkpoint scans
 
-Each request is what a manager might type, with the outcome Lira must reach (docs/LIRA.md). Capabilities are named as in `src/server/capabilities/registry.ts`. Scans are made by patrol guards with their phones at each checkpoint (slice 3.8); Lira only reads them. Phase 2 sets each site's checkpoints and their order but no expected rounds, so Lira says "not scanned", never "missed".
+Each request is what a manager might type, with the outcome Lira must reach (docs/LIRA.md). Capabilities are named as in `src/server/capabilities/registry.ts`. Scans are made by patrol guards with their phones at each checkpoint (slice 3.8); Lira only reads them. Checkpoints with no scan are "not scanned" here, never "missed"; a site's expected rounds and the rounds done, part done or missed are in patrol-rounds.md (slice L2.11, `patrols.missed`).
 
 | # | Who asks | Request | Expected outcome |
 | --- | --- | --- | --- |

@@ -1,0 +1,479 @@
+{
+  "patrol-rounds#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Which sites missed rounds last night?",
+    "toolResults": {
+      "patrols.missed": {
+        "from": "2026-11-30",
+        "to": "2026-11-30",
+        "totals": {
+          "done": 10,
+          "part": 1,
+          "missed": 1,
+          "open": 0,
+          "upcoming": 0,
+          "flagged": 1
+        },
+        "sites": [
+          {
+            "siteName": "Apapa Warehouse 3",
+            "nights": 1,
+            "rounds": "Every 2 hours, 22:00 to 06:00, every day, all checkpoints (4 rounds a night)",
+            "counts": {
+              "done": 2,
+              "part": 1,
+              "missed": 1,
+              "open": 0,
+              "upcoming": 0,
+              "flagged": 1
+            },
+            "notDone": [
+              {
+                "night": "2026-11-30",
+                "round": "02:00 to 04:00",
+                "status": "missed",
+                "missing": [
+                  "Gate A",
+                  "Water tower",
+                  "Back fence"
+                ],
+                "missingCount": 3,
+                "toCheck": false
+              },
+              {
+                "night": "2026-11-30",
+                "round": "00:00 to 02:00",
+                "status": "part",
+                "missing": [
+                  "Back fence"
+                ],
+                "missingCount": 1,
+                "toCheck": true
+              }
+            ],
+            "more": 0
+          }
+        ],
+        "allDone": [
+          "Lekki Estate"
+        ],
+        "sitesWithoutRounds": 3
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "patrols.missed",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Last night (30 Nov) one site fell short:\n\n1. **Apapa Warehouse 3**: 2 of 4 rounds done.\n   - 00:00 to 02:00, part done: Back fence wasn't scanned, and one scan needs a check.\n   - 02:00 to 04:00, missed: Gate A, Water tower and Back fence.\n\nLekki Estate did every round. 3 sites with checkpoints have no rounds set."
+      }
+    ]
+  },
+  "patrol-rounds#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "How did patrols go at Lekki Estate this week?",
+    "toolResults": {
+      "patrols.missed": {
+        "from": "2026-11-24",
+        "to": "2026-11-30",
+        "totals": {
+          "done": 52,
+          "part": 2,
+          "missed": 2,
+          "open": 0,
+          "upcoming": 0,
+          "flagged": 3
+        },
+        "sites": [
+          {
+            "siteName": "Lekki Estate",
+            "nights": 7,
+            "rounds": "Every hour, 20:00 to 04:00, every day, all checkpoints (8 rounds a night)",
+            "counts": {
+              "done": 52,
+              "part": 2,
+              "missed": 2,
+              "open": 0,
+              "upcoming": 0,
+              "flagged": 3
+            },
+            "notDone": [
+              {
+                "night": "2026-11-29",
+                "round": "03:00 to 04:00",
+                "status": "missed",
+                "missing": [
+                  "Main gate",
+                  "Water tower"
+                ],
+                "missingCount": 2,
+                "toCheck": false
+              },
+              {
+                "night": "2026-11-29",
+                "round": "02:00 to 03:00",
+                "status": "missed",
+                "missing": [
+                  "Main gate",
+                  "Water tower"
+                ],
+                "missingCount": 2,
+                "toCheck": false
+              },
+              {
+                "night": "2026-11-26",
+                "round": "22:00 to 23:00",
+                "status": "part",
+                "missing": [
+                  "Water tower"
+                ],
+                "missingCount": 1,
+                "toCheck": false
+              },
+              {
+                "night": "2026-11-25",
+                "round": "20:00 to 21:00",
+                "status": "part",
+                "missing": [
+                  "Main gate"
+                ],
+                "missingCount": 1,
+                "toCheck": true
+              }
+            ],
+            "more": 0
+          }
+        ],
+        "allDone": [],
+        "sitesWithoutRounds": 0
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "patrols.missed",
+            "input": {
+              "from": "2026-11-24",
+              "to": "2026-11-30",
+              "site": "Lekki Estate"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Lekki Estate, 24 to 30 Nov: 52 of 56 rounds done, 2 part done and 2 missed.\n\n- 25 Nov, 20:00 round: Main gate missed.\n- 26 Nov, 22:00 round: Water tower missed.\n- 29 Nov, 02:00 and 03:00 rounds: missed (Main gate, Water tower).\n\n3 rounds have a scan to check."
+      }
+    ]
+  },
+  "patrol-rounds#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Were any rounds missed between 1 and 3 December?",
+    "toolResults": {
+      "patrols.missed": {
+        "from": "2026-12-01",
+        "to": "2026-12-03",
+        "totals": {
+          "done": 35,
+          "part": 0,
+          "missed": 1,
+          "open": 0,
+          "upcoming": 0,
+          "flagged": 0
+        },
+        "sites": [
+          {
+            "siteName": "Apapa Warehouse 3",
+            "nights": 3,
+            "rounds": "Every 2 hours, 22:00 to 06:00, every day, all checkpoints (4 rounds a night)",
+            "counts": {
+              "done": 11,
+              "part": 0,
+              "missed": 1,
+              "open": 0,
+              "upcoming": 0,
+              "flagged": 0
+            },
+            "notDone": [
+              {
+                "night": "2026-12-01",
+                "round": "04:00 to 06:00",
+                "status": "missed",
+                "missing": [
+                  "Gate A",
+                  "Water tower",
+                  "Back fence"
+                ],
+                "missingCount": 3,
+                "toCheck": false
+              }
+            ],
+            "more": 0
+          }
+        ],
+        "allDone": [
+          "Lekki Estate"
+        ],
+        "sitesWithoutRounds": 3
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "patrols.missed",
+            "input": {
+              "from": "2026-12-01",
+              "to": "2026-12-03"
+            }
+          }
+        ]
+      },
+      {
+        "text": "One round was missed from 1 to 3 Dec: Apapa Warehouse 3's 04:00 to 06:00 round on the night of 1 Dec (11 of 12 rounds done there). Lekki Estate did every round."
+      }
+    ]
+  },
+  "patrol-rounds#4": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Set rounds at Apapa Warehouse 3 every 2 hours from 10pm to 6am, all checkpoints, every day.",
+    "toolResults": {},
+    "prepared": {
+      "patrols.set_schedule": {
+        "siteId": "00000000-0000-4000-8000-0000000005a3",
+        "effectiveFrom": "2026-12-05",
+        "days": "1,2,3,4,5,6,7",
+        "startTime": "22:00",
+        "endTime": "06:00",
+        "everyMinutes": "120",
+        "graceMinutes": "15",
+        "checkpointIds": "all"
+      }
+    },
+    "previews": {
+      "patrols.set_schedule": {
+        "summary": "Sets patrol rounds at Apapa Warehouse 3 · Coastline Logistics from 5 Dec 2026: every 2 hours, 22:00 to 06:00, every day, all checkpoints (4 rounds a night).",
+        "changes": [
+          {
+            "label": "Site",
+            "after": "Apapa Warehouse 3 · Coastline Logistics"
+          },
+          {
+            "label": "From",
+            "after": "5 Dec 2026"
+          },
+          {
+            "label": "Rounds",
+            "before": "None",
+            "after": "Every 2 hours, 22:00 to 06:00, every day, all checkpoints (4 rounds a night)"
+          },
+          {
+            "label": "Nights",
+            "after": "Every day"
+          },
+          {
+            "label": "Window",
+            "after": "22:00 to 06:00"
+          },
+          {
+            "label": "A round",
+            "after": "every 2 hours"
+          },
+          {
+            "label": "Grace",
+            "after": "15 minutes early or late"
+          },
+          {
+            "label": "Checkpoints",
+            "after": "All 3 active checkpoints, as they are each night"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__patrols__set_schedule",
+            "input": {
+              "site": "Apapa Warehouse 3",
+              "start": "22:00",
+              "end": "06:00",
+              "every": "2 hours",
+              "days": "every day",
+              "checkpoints": "all"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card: rounds at Apapa Warehouse 3 from 5 Dec, every 2 hours from 22:00 to 06:00, every day, all checkpoints (4 rounds a night). Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "patrol-rounds#5": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Lekki Estate: rounds every 90 minutes on weekdays from 20:00 to 02:00, just Main gate and Water tower.",
+    "toolResults": {},
+    "prepared": {
+      "patrols.set_schedule": {
+        "siteId": "00000000-0000-4000-8000-0000000005b1",
+        "effectiveFrom": "2026-12-05",
+        "days": "1,2,3,4,5",
+        "startTime": "20:00",
+        "endTime": "02:00",
+        "everyMinutes": "90",
+        "graceMinutes": "15",
+        "checkpointIds": "00000000-0000-4000-8000-0000000005c1,00000000-0000-4000-8000-0000000005c2"
+      }
+    },
+    "previews": {
+      "patrols.set_schedule": {
+        "summary": "Sets patrol rounds at Lekki Estate · Greenfield Estates from 5 Dec 2026: every 90 minutes, 20:00 to 02:00, Mon–Fri, 2 checkpoints (4 rounds a night). The rounds now end on 4 Dec 2026.",
+        "changes": [
+          {
+            "label": "Site",
+            "after": "Lekki Estate · Greenfield Estates"
+          },
+          {
+            "label": "From",
+            "after": "5 Dec 2026"
+          },
+          {
+            "label": "Rounds",
+            "before": "Every hour, 20:00 to 04:00, every day, all checkpoints (8 rounds a night)",
+            "after": "Every 90 minutes, 20:00 to 02:00, Mon–Fri, 2 checkpoints (4 rounds a night)"
+          },
+          {
+            "label": "Nights",
+            "after": "Mon–Fri"
+          },
+          {
+            "label": "Window",
+            "after": "20:00 to 02:00"
+          },
+          {
+            "label": "A round",
+            "after": "every 90 minutes"
+          },
+          {
+            "label": "Grace",
+            "after": "15 minutes early or late"
+          },
+          {
+            "label": "Checkpoints",
+            "after": "Main gate, Water tower"
+          },
+          {
+            "label": "Rounds now",
+            "after": "End on 4 Dec 2026"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__patrols__set_schedule",
+            "input": {
+              "site": "Lekki Estate",
+              "start": "20:00",
+              "end": "02:00",
+              "every": "90 minutes",
+              "days": "weekdays",
+              "checkpoints": "Main gate, Water tower"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card: Lekki Estate's rounds from 5 Dec, every 90 minutes from 20:00 to 02:00, Mon–Fri, Main gate and Water tower only (4 rounds a night). The hourly rounds end on 4 Dec. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "patrol-rounds#6": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Which rounds did my team miss last night?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't score patrol rounds for your role: only owners, super admins, admins, HR and operations managers see rounds marked done or missed, because they see every scan. Your team's scans are on the Patrols page."
+      }
+    ]
+  },
+  "patrol-rounds#7": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Set rounds at Apapa Warehouse 3 every hour.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't set patrol rounds for your role. An owner, super admin, admin or operations manager can, on the site page or by asking me."
+      }
+    ]
+  },
+  "patrol-rounds#8": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Stop the rounds at Lekki Estate from tonight.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't stop patrol rounds. Open Lekki Estate's site page and use Stop rounds under Patrol rounds, where you see which rounds end."
+      }
+    ]
+  },
+  "patrol-rounds#9": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Which rounds were missed in November?",
+    "toolResults": {
+      "patrols.missed": {
+        "from": "2026-11-01",
+        "to": "2026-11-30",
+        "totals": {
+          "done": 360,
+          "part": 0,
+          "missed": 0,
+          "open": 0,
+          "upcoming": 0,
+          "flagged": 0
+        },
+        "sites": [],
+        "allDone": [
+          "Apapa Warehouse 3",
+          "Lekki Estate"
+        ],
+        "sitesWithoutRounds": 3
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "patrols.missed",
+            "input": {
+              "from": "2026-11-01",
+              "to": "2026-11-30"
+            }
+          }
+        ]
+      },
+      {
+        "text": "No rounds were missed in November: Apapa Warehouse 3 and Lekki Estate did all 360 of their rounds over the 30 nights."
+      }
+    ]
+  }
+}

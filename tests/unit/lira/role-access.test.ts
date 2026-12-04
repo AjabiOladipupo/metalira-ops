@@ -145,8 +145,17 @@ describe("every Lira tool and card names its area", () => {
   it("tags every card by its spec's area (no card is area-free)", () => {
     for (const c of cardCapabilities()) {
       const config = LIRA_CARDS[c.name]!;
-      expect(specAreas(config.spec.area).length, c.name).toBeGreaterThan(0);
+      // Slice L2.11: a per-site card names the areas it may need (`anyArea`); its spec checks
+      // the site's own (assertSiteArea), and the spec is on AREA_NULL_SPECS as "per site".
+      const areas =
+        config.spec.area === null ? (config.anyArea ?? []) : specAreas(config.spec.area);
+      expect(areas.length, c.name).toBeGreaterThan(0);
     }
+    expect(
+      cardCapabilities()
+        .filter((c) => LIRA_CARDS[c.name]!.spec.area === null)
+        .map((c) => c.name),
+    ).toEqual(["patrols.set_schedule"]);
   });
 
   it("hides an untagged read from a role that narrows areas, never from built-in roles", () => {
