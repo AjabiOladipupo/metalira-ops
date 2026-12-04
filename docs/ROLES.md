@@ -360,3 +360,48 @@ Left for CR.3 to CR.5:
      create and edit custom roles without those packs.
   3. The Admin pack in a custom role makes its holders team managers (invite and manage staff),
      as the built-in Admin role does. Adding it is owner-only (follows from 2).
+
+## What CR.3 built
+
+Migration `20261205090000_custom_roles.sql` and the app.
+
+- **Create, edit, archive** (`public.create_custom_role`, `update_custom_role`,
+  `archive_custom_role`; owners and super admins at the sensitive team level, never from a
+  Lira card). Names are 1 to 60 characters with spaces collapsed, unique per company among
+  active roles (MLCU1). At most 20 active roles per company, checked under a per-company lock
+  (MLCU2). Adding Admin, HR or Finance is owner-only (MLCU4, decision 2); a super admin may
+  keep, rename or take away packs a role already holds. Archiving is refused while anyone holds
+  the role (MLCU3, decision 1) and cancels its pending invites. An archived role can't be
+  edited (MLCU6) or given (MLCR9). Every change is audited.
+- **Payroll in review keeps an approver:** an edit that would leave a payroll run in review
+  with no owner, super admin or confirmed Finance user other than the people who prepared or
+  changed it is refused (MLCU5). It applies to custom-role edits only.
+- **Invites store the role's packs (re-review L-A):** `membership_invites.custom_role_packs` is
+  written when a custom-role invite is sent and refreshed on resend. At acceptance, if the role
+  gained HR or Finance since, the member arrives unconfirmed and an owner confirms them on
+  Settings, Team, as for a super admin's grant.
+- **Session and app:** the session reads `packs` and the custom role's name, so a custom
+  member's access is their role's packs (`accessFromRole("custom", ...)`). Every page and action
+  check reads packs (`hasAnyPack(access, ...)`); a bare `custom` kind with no packs opens nothing.
+  Lira is off for custom roles until CR.5.
+- **Notices by packs:** approver and notice recipients are chosen with
+  `.overlaps("packs", ...)` (sign-in alerts, payroll run notices, company bank account and
+  worker bank-detail approvers, staff ID corrections, leave). Owners' emails for packs gained
+  through a role edit come from the `role_grant_notices` trigger and go out after the save.
+- **Settings, Team:** owners and super admins see "Your roles" (N of 20 in use, packs, holders
+  and pending invites, edit, archive with a second click), and custom roles in the invite and
+  change-role pickers. A super admin sees Admin, HR and Finance greyed out unless the role holds
+  them. The join page and the invite email name the custom role.
+- **Tests:** `tests/rls/custom-roles.test.ts` (who manages, audit, cap, names, archive, edit
+  propagation and grant notices, MLCU5, L-A), `tests/unit/custom-roles.test.ts`.
+
+Defaults built pending the owner (CR.3):
+
+1. A super admin may take Admin, HR or Finance off a role, and rename a role that holds them;
+   only adding them is owner-only.
+2. Archiving a role cancels its pending invites (rather than refusing the archive).
+3. The "payroll in review keeps an approver" check (MLCU5) applies to custom-role edits only;
+   changing one member's role or removing them works as before.
+4. A custom role with the HR pack sees personal data as HR does (by packs).
+5. Lira stays off for custom-role members until CR.5.
+6. Approving self-onboarding stays with owners (`canOnboardRole` is owner-only), not packs.
