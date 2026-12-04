@@ -83,7 +83,9 @@ export async function planStrictClean(ctx: ReadCtx, data: StrictCleanInput): Pro
     return { range, scope, selection: selectStrictDays(days) };
   } catch (error) {
     if (error instanceof MutationError && error.code === "failed" && causeCode(error) === "42501") {
-      refuse("Your role can't approve those timesheet days. Approve them on the Timesheets screen.");
+      refuse(
+        "Your role can't approve those timesheet days. Approve them on the Timesheets screen.",
+      );
     }
     throw error;
   }
@@ -146,7 +148,8 @@ export function strictPreviewOf(plan: StrictPlan): CapabilityPreview {
   }
   const units: string[] = [];
   if (s.workUnits.billable > 0) units.push(`${s.workUnits.billable} billable`);
-  if (s.workUnits.withContract > 0) units.push(`${s.workUnits.withContract} billed with the contract`);
+  if (s.workUnits.withContract > 0)
+    units.push(`${s.workUnits.withContract} billed with the contract`);
   if (s.workUnits.office > 0) units.push(`${s.workUnits.office} office days, never billed`);
   changes.push({
     label: "Approved",

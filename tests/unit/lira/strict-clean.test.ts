@@ -159,15 +159,25 @@ describe("isStrictlyCleanLine (decision 44: no flags at all)", () => {
   });
 
   it("refuses crew clock-ins (owner's answer 1), at either end", () => {
-    expect(isStrictlyCleanLine(strict({ inPunch: { source: "supervisor", geofence: "inside" } }))).toBe(false);
-    expect(isStrictlyCleanLine(strict({ outPunch: { source: "supervisor", geofence: "inside" } }))).toBe(false);
+    expect(
+      isStrictlyCleanLine(strict({ inPunch: { source: "supervisor", geofence: "inside" } })),
+    ).toBe(false);
+    expect(
+      isStrictlyCleanLine(strict({ outPunch: { source: "supervisor", geofence: "inside" } })),
+    ).toBe(false);
     expect(isStrictlyCleanLine(strict({ exceptions: ["supervisor"] }))).toBe(false);
   });
 
   it("refuses near, outside or unknown places even without a flag", () => {
     for (const geofence of ["near", "outside", "unknown", null]) {
-      expect(isStrictlyCleanLine(strict({ inPunch: { source: "self", geofence } })), String(geofence)).toBe(false);
-      expect(isStrictlyCleanLine(strict({ outPunch: { source: "self", geofence } })), String(geofence)).toBe(false);
+      expect(
+        isStrictlyCleanLine(strict({ inPunch: { source: "self", geofence } })),
+        String(geofence),
+      ).toBe(false);
+      expect(
+        isStrictlyCleanLine(strict({ outPunch: { source: "self", geofence } })),
+        String(geofence),
+      ).toBe(false);
     }
   });
 
@@ -194,14 +204,20 @@ describe("which days the card approves and which stay for a person", () => {
 
   it("never approves one's own day, a non-reportee's day or a day in a posted period", () => {
     expect(classifyStrictDay(day({ own: true }))).toEqual({ kind: "left", reason: "own" });
-    expect(classifyStrictDay(day({ canDecide: false }))).toEqual({ kind: "left", reason: "not_yours" });
+    expect(classifyStrictDay(day({ canDecide: false }))).toEqual({
+      kind: "left",
+      reason: "not_yours",
+    });
     expect(classifyStrictDay(day({ posted: true }))).toEqual({ kind: "left", reason: "posted" });
   });
 
   it("never approves a crew day (owner's answer 1)", () => {
     const crewIn = day({ inPunch: { id: uuid(), geofence: "inside", source: "supervisor" } });
     expect(classifyStrictDay(crewIn)).toEqual({ kind: "left", reason: "crew" });
-    expect(classifyStrictDay(day({ exceptions: ["supervisor"] }))).toEqual({ kind: "left", reason: "crew" });
+    expect(classifyStrictDay(day({ exceptions: ["supervisor"] }))).toEqual({
+      kind: "left",
+      reason: "crew",
+    });
   });
 
   it("names each flag's reason, and never approves a day with any flag", () => {
@@ -246,11 +262,13 @@ describe("which days the card approves and which stay for a person", () => {
       day({ status: "approved" }),
     ]);
     expect(s.approved).toEqual({ days: 4, minutes: 2880 });
-    expect(s.bySite.map((r) => [r.siteName, r.days, r.billable, r.withContract, r.office])).toEqual([
-      ["Apapa Warehouse 3", 2, 2, 0, false],
-      ["Gate B", 1, 0, 1, false],
-      ["Head office", 1, 0, 0, true],
-    ]);
+    expect(s.bySite.map((r) => [r.siteName, r.days, r.billable, r.withContract, r.office])).toEqual(
+      [
+        ["Apapa Warehouse 3", 2, 2, 0, false],
+        ["Gate B", 1, 0, 1, false],
+        ["Head office", 1, 0, 0, true],
+      ],
+    );
     expect(s.workUnits).toEqual({ billable: 2, withContract: 1, office: 1 });
     expect(s.left).toEqual({ late: 2, no_clock_out: 1 });
     expect(s.leftTotal).toBe(3);
@@ -312,7 +330,7 @@ describe("the card (what the person sees)", () => {
     }
   });
 
-  it("has no rows when nothing is clean (\"approve all days\"), and says why the rest wait", () => {
+  it('has no rows when nothing is clean ("approve all days"), and says why the rest wait', () => {
     const p = strictPreviewOf(planOf([day({ exceptions: ["late"] }), day({ outPunch: null })]));
     expect(p.changes).toEqual([]);
     expect(p.summary).toContain("No strictly clean timesheet days to approve");
@@ -321,7 +339,10 @@ describe("the card (what the person sees)", () => {
 
   it("refuses more sites than a card shows", () => {
     const days = Array.from({ length: 30 }, (_, i) =>
-      day({ siteId: `00000000-0000-4000-8000-1000000000${String(i).padStart(2, "0")}`, siteName: `Site ${i}` }),
+      day({
+        siteId: `00000000-0000-4000-8000-1000000000${String(i).padStart(2, "0")}`,
+        siteName: `Site ${i}`,
+      }),
     );
     expect(() => strictPreviewOf(planOf(days))).toThrow(/more than a card shows/);
   });
@@ -437,7 +458,9 @@ describe("propose and confirm", () => {
     ]);
     expect(out).toMatchObject({
       ok: true,
-      message: expect.stringContaining("1 day approved. 1 day changed or couldn't be approved at Confirm"),
+      message: expect.stringContaining(
+        "1 day approved. 1 day changed or couldn't be approved at Confirm",
+      ),
     });
   });
 

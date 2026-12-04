@@ -97,8 +97,7 @@ export interface QueryPrefill {
 }
 
 export type PrefillResult =
-  | { status: "ok"; prefill: QueryPrefill }
-  | { status: "expired" | "invalid" | "refused" | "empty" };
+  { status: "ok"; prefill: QueryPrefill } | { status: "expired" | "invalid" | "refused" | "empty" };
 
 /**
  * The person page's prefill from a draft link: the link checked against the session, the role

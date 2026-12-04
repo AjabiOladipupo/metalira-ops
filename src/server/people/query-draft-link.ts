@@ -110,7 +110,9 @@ export function checkQueryDraftLink(
   if (Number(exp) > nowSeconds + QUERY_DRAFT_LINK_SECONDS + 60) return { status: "invalid" };
   if (Number(exp) < nowSeconds) return { status: "expired" };
   try {
-    const parsed = draftSchema.safeParse(JSON.parse(Buffer.from(draft, "base64url").toString("utf8")));
+    const parsed = draftSchema.safeParse(
+      JSON.parse(Buffer.from(draft, "base64url").toString("utf8")),
+    );
     return parsed.success ? { status: "ok", draft: parsed.data } : { status: "invalid" };
   } catch {
     return { status: "invalid" };

@@ -116,7 +116,9 @@ describe("the wording checks", () => {
     expect(parts("Hello {worker_first_name}.")).toEqual(["facts", "rule", "explain", "reply_by"]);
     expect(parts(GOOD.body.replace("{dates}", "recently"))).toEqual(["facts"]);
     expect(parts(GOOD.body.replace("You are expected to", "Please"))).toEqual(["rule"]);
-    expect(parts(GOOD.body.replace("Please explain in writing the reason for this", "Reply"))).toEqual(["explain"]);
+    expect(
+      parts(GOOD.body.replace("Please explain in writing the reason for this", "Reply")),
+    ).toEqual(["explain"]);
     expect(parts(GOOD.body.replace("{reply_by}", "soon"))).toEqual(["reply_by"]);
   });
 
@@ -132,13 +134,28 @@ describe("the wording checks", () => {
   });
 
   it("refuses the employee's own name, an email address and long numbers", () => {
-    expect(checkQueryDraft({ ...GOOD, body: GOOD.body.replace("{worker_first_name}", "Chidi") }, ["Chidi", "Okafor"])).toContainEqual({ kind: "name" });
-    expect(checkQueryDraft({ ...GOOD, body: `${GOOD.body} Write to hr@example.test.` }).some((p) => p.kind === "text")).toBe(true);
-    expect(checkQueryDraft({ ...GOOD, body: `${GOOD.body} Call 08031234567.` }).some((p) => p.kind === "text")).toBe(true);
+    expect(
+      checkQueryDraft({ ...GOOD, body: GOOD.body.replace("{worker_first_name}", "Chidi") }, [
+        "Chidi",
+        "Okafor",
+      ]),
+    ).toContainEqual({ kind: "name" });
+    expect(
+      checkQueryDraft({ ...GOOD, body: `${GOOD.body} Write to hr@example.test.` }).some(
+        (p) => p.kind === "text",
+      ),
+    ).toBe(true);
+    expect(
+      checkQueryDraft({ ...GOOD, body: `${GOOD.body} Call 08031234567.` }).some(
+        (p) => p.kind === "text",
+      ),
+    ).toBe(true);
   });
 
   it("tells the model what to change, in one sentence", () => {
-    const text = draftProblemText(checkQueryDraft({ subject: "Theft", body: "You will be sacked." }));
+    const text = draftProblemText(
+      checkQueryDraft({ subject: "Theft", body: "You will be sacked." }),
+    );
     expect(text).toContain("words of accusation or outcome (theft, sacked)");
     expect(text).toContain("the facts ({dates})");
     expect(text).toContain("the reply-by date ({reply_by})");
@@ -165,11 +182,21 @@ describe("filling the placeholders (on the server only)", () => {
 
 describe("the signed form link", () => {
   const owner = { organisationId: ORG, userId: USER };
-  const draft = { kind: "lateness" as const, from: "2026-11-01", to: "2026-11-30", replyBy: "2026-12-07", ...GOOD };
+  const draft = {
+    kind: "lateness" as const,
+    from: "2026-11-01",
+    to: "2026-11-30",
+    replyBy: "2026-12-07",
+    ...GOOD,
+  };
   const now = new Date("2026-12-04T10:00:00Z");
   const params = (href: string) => {
     const u = new URL(href, "https://example.test");
-    return { draft: u.searchParams.get("draft"), exp: u.searchParams.get("exp"), sig: u.searchParams.get("sig") };
+    return {
+      draft: u.searchParams.get("draft"),
+      exp: u.searchParams.get("exp"),
+      sig: u.searchParams.get("sig"),
+    };
   };
 
   it("opens the employee's page at the HR file, and is a form link the panel accepts", () => {
@@ -177,7 +204,9 @@ describe("the signed form link", () => {
     expect(href.startsWith(`/app/people/${WORKER}?draft=`)).toBe(true);
     expect(href.endsWith("#hr-file")).toBe(true);
     expect(isLiraFormHref(href)).toBe(true);
-    expect(liraDownloadIn({ href, label: "Query draft", format: "FORM", expiresAt })).not.toBeNull();
+    expect(
+      liraDownloadIn({ href, label: "Query draft", format: "FORM", expiresAt }),
+    ).not.toBeNull();
     // A form link is never a PDF or ZIP, and a report link is never a form.
     expect(liraDownloadIn({ href, label: "Query draft", format: "PDF", expiresAt })).toBeNull();
     expect(
@@ -196,9 +225,13 @@ describe("the signed form link", () => {
   it("works for the person who asked, for this employee, for 15 minutes", () => {
     const { href } = signedQueryDraftLink(WORKER, draft, owner, now);
     expect(checkQueryDraftLink(WORKER, owner, params(href), now)).toEqual({ status: "ok", draft });
-    expect(checkQueryDraftLink(WORKER, { ...owner, userId: OTHER_USER }, params(href), now).status).toBe("invalid");
+    expect(
+      checkQueryDraftLink(WORKER, { ...owner, userId: OTHER_USER }, params(href), now).status,
+    ).toBe("invalid");
     expect(checkQueryDraftLink(OTHER_WORKER, owner, params(href), now).status).toBe("invalid");
-    expect(checkQueryDraftLink(WORKER, owner, params(href), new Date("2026-12-04T10:16:00Z")).status).toBe("expired");
+    expect(
+      checkQueryDraftLink(WORKER, owner, params(href), new Date("2026-12-04T10:16:00Z")).status,
+    ).toBe("expired");
   });
 
   it("refuses a changed draft or signature", () => {
@@ -208,8 +241,12 @@ describe("the signed form link", () => {
       JSON.stringify({ ...draft, body: `${draft.body} Extra.` }),
       "utf8",
     ).toString("base64url");
-    expect(checkQueryDraftLink(WORKER, owner, { ...p, draft: changed }, now).status).toBe("invalid");
-    expect(checkQueryDraftLink(WORKER, owner, { ...p, sig: "A".repeat(43) }, now).status).toBe("invalid");
+    expect(checkQueryDraftLink(WORKER, owner, { ...p, draft: changed }, now).status).toBe(
+      "invalid",
+    );
+    expect(checkQueryDraftLink(WORKER, owner, { ...p, sig: "A".repeat(43) }, now).status).toBe(
+      "invalid",
+    );
     expect(checkQueryDraftLink(WORKER, owner, { ...p, sig: null }, now).status).toBe("invalid");
   });
 });
@@ -227,7 +264,11 @@ describe("queries.draft (the read)", () => {
     const workers = vi.fn(deps.workers);
     for (const role of ["line_manager", "ops_manager", "finance", "admin"] as const) {
       await expect(
-        queryDraft(readCtx(role), { worker: "Chidi Okafor", kind: "lateness", ...GOOD }, { ...deps, workers }),
+        queryDraft(
+          readCtx(role),
+          { worker: "Chidi Okafor", kind: "lateness", ...GOOD },
+          { ...deps, workers },
+        ),
       ).rejects.toMatchObject({ code: "forbidden" });
     }
     expect(workers).not.toHaveBeenCalled();
@@ -242,7 +283,11 @@ describe("queries.draft (the read)", () => {
       liraEnabled: true,
     });
     await expect(
-      queryDraft(readCtx("custom" as ManagerRole, access), { worker: "Chidi Okafor", kind: "lateness", ...GOOD }, deps),
+      queryDraft(
+        readCtx("custom" as ManagerRole, access),
+        { worker: "Chidi Okafor", kind: "lateness", ...GOOD },
+        deps,
+      ),
     ).rejects.toMatchObject({ code: "forbidden" });
   });
 
@@ -250,7 +295,12 @@ describe("queries.draft (the read)", () => {
     await expect(
       queryDraft(
         readCtx("hr"),
-        { worker: "Chidi Okafor", kind: "lateness", subject: GOOD.subject, body: `${GOOD.body} Further lateness means dismissal.` },
+        {
+          worker: "Chidi Okafor",
+          kind: "lateness",
+          subject: GOOD.subject,
+          body: `${GOOD.body} Further lateness means dismissal.`,
+        },
         deps,
       ),
     ).rejects.toThrow(/accusation or outcome \(dismissal\)/);
@@ -258,14 +308,24 @@ describe("queries.draft (the read)", () => {
   });
 
   it("gives the model counts and dates of the range only, and a form link for the panel", async () => {
-    const out = await queryDraft(readCtx("hr"), { worker: "emp-201", kind: "lateness", ...GOOD }, deps);
+    const out = await queryDraft(
+      readCtx("hr"),
+      { worker: "emp-201", kind: "lateness", ...GOOD },
+      deps,
+    );
     expect(deps.facts).toHaveBeenCalledWith(supabase, ORG, {
       workerId: WORKER,
       kind: "lateness",
       from: "2026-11-04",
       to: "2026-12-04",
     });
-    expect(out).toMatchObject({ days: 3, sites: 2, from: "2026-11-04", to: "2026-12-04", replyBy: "2026-12-07" });
+    expect(out).toMatchObject({
+      days: 3,
+      sites: 2,
+      from: "2026-11-04",
+      to: "2026-12-04",
+      replyBy: "2026-12-07",
+    });
     expect(out.download.format).toBe("FORM");
     const split = takeDownload(out);
     expect(split.download?.href).toBe(out.download.href);
@@ -278,16 +338,22 @@ describe("queries.draft (the read)", () => {
 
   it("refuses when the record has no days for the query", async () => {
     await expect(
-      queryDraft(readCtx("owner"), { worker: "Chidi Okafor", kind: "absence_without_leave", ...GOOD }, {
-        ...deps,
-        facts: vi.fn(async () => ({ firstName: "Chidi", dates: [], sites: [] })),
-      }),
+      queryDraft(
+        readCtx("owner"),
+        { worker: "Chidi Okafor", kind: "absence_without_leave", ...GOOD },
+        {
+          ...deps,
+          facts: vi.fn(async () => ({ firstName: "Chidi", dates: [], sites: [] })),
+        },
+      ),
     ).rejects.toThrow(/No no-show days are on the attendance record/);
   });
 
   it("refuses an unknown employee, more than 62 days and a reply-by date in the past", async () => {
     const base = { kind: "lateness" as const, ...GOOD };
-    await expect(queryDraft(readCtx("hr"), { ...base, worker: "Nobody Here" }, deps)).rejects.toMatchObject({ code: "invalid" });
+    await expect(
+      queryDraft(readCtx("hr"), { ...base, worker: "Nobody Here" }, deps),
+    ).rejects.toMatchObject({ code: "invalid" });
     await expect(
       queryDraft(readCtx("hr"), { ...base, worker: "Chidi Okafor", from: "2026-09-01" }, deps),
     ).rejects.toThrow(/at most 62 days/);
@@ -314,22 +380,43 @@ describe("queries.draft (the read)", () => {
 
 describe("the prefilled New query form", () => {
   const owner = { organisationId: ORG, userId: USER };
-  const draft = { kind: "lateness" as const, from: "2026-11-01", to: "2026-11-30", replyBy: "2026-12-07", ...GOOD };
+  const draft = {
+    kind: "lateness" as const,
+    from: "2026-11-01",
+    to: "2026-11-30",
+    replyBy: "2026-12-07",
+    ...GOOD,
+  };
 
-  function pageCtx(role: ManagerRole, rows: unknown = { first_name: "Chidi", days: [
-    { work_date: "2026-11-03", site_name: "Apapa Warehouse 3" },
-    { work_date: "2026-11-05", site_name: "Gate B" },
-  ] }) {
+  function pageCtx(
+    role: ManagerRole,
+    rows: unknown = {
+      first_name: "Chidi",
+      days: [
+        { work_date: "2026-11-03", site_name: "Apapa Warehouse 3" },
+        { work_date: "2026-11-05", site_name: "Gate B" },
+      ],
+    },
+  ) {
     const rpc = vi.fn(async () => ({ data: rows, error: null }));
     return {
       rpc,
-      ctx: { supabase: { rpc } as never, organisationId: ORG, userId: USER, access: accessFromRole(role) },
+      ctx: {
+        supabase: { rpc } as never,
+        organisationId: ORG,
+        userId: USER,
+        access: accessFromRole(role),
+      },
     };
   }
 
   function paramsOf(href: string) {
     const u = new URL(href, "https://example.test");
-    return { draft: u.searchParams.get("draft"), exp: u.searchParams.get("exp"), sig: u.searchParams.get("sig") };
+    return {
+      draft: u.searchParams.get("draft"),
+      exp: u.searchParams.get("exp"),
+      sig: u.searchParams.get("sig"),
+    };
   }
 
   it("fills the form from the record read as the person", async () => {
@@ -355,19 +442,27 @@ describe("the prefilled New query form", () => {
   it("is refused for a line manager, and for a link made by someone else", async () => {
     const { href } = signedQueryDraftLink(WORKER, draft, owner);
     const lm = pageCtx("line_manager");
-    expect((await prefillFromDraftLink(lm.ctx, WORKER, paramsOf(href), "2026-12-04")).status).toBe("refused");
+    expect((await prefillFromDraftLink(lm.ctx, WORKER, paramsOf(href), "2026-12-04")).status).toBe(
+      "refused",
+    );
     expect(lm.rpc).not.toHaveBeenCalled();
     const other = pageCtx("hr");
     const otherCtx = { ...other.ctx, userId: OTHER_USER };
-    expect((await prefillFromDraftLink(otherCtx, WORKER, paramsOf(href), "2026-12-04")).status).toBe("invalid");
+    expect(
+      (await prefillFromDraftLink(otherCtx, WORKER, paramsOf(href), "2026-12-04")).status,
+    ).toBe("invalid");
     expect(other.rpc).not.toHaveBeenCalled();
   });
 
   it("says when the record has no days left or the reply-by date has passed", async () => {
     const { href } = signedQueryDraftLink(WORKER, draft, owner);
     const empty = pageCtx("hr", { first_name: "Chidi", days: [] });
-    expect((await prefillFromDraftLink(empty.ctx, WORKER, paramsOf(href), "2026-12-04")).status).toBe("empty");
+    expect(
+      (await prefillFromDraftLink(empty.ctx, WORKER, paramsOf(href), "2026-12-04")).status,
+    ).toBe("empty");
     const late = pageCtx("hr");
-    expect((await prefillFromDraftLink(late.ctx, WORKER, paramsOf(href), "2026-12-08")).status).toBe("expired");
+    expect(
+      (await prefillFromDraftLink(late.ctx, WORKER, paramsOf(href), "2026-12-08")).status,
+    ).toBe("expired");
   });
 });

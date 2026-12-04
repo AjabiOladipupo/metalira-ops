@@ -13,7 +13,10 @@ import { QUERY_LIMITS, queryTextProblem, type QueryKind } from "@/lib/queries";
  */
 
 /** The kinds Lira drafts: the ones the attendance record gives facts for. */
-export const DRAFT_KINDS = ["lateness", "absence_without_leave"] as const satisfies readonly QueryKind[];
+export const DRAFT_KINDS = [
+  "lateness",
+  "absence_without_leave",
+] as const satisfies readonly QueryKind[];
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 
 /** The only placeholders a draft may use; the server fills each. */
@@ -178,7 +181,10 @@ export function checkQueryDraft(
   }
   const bodyProblem = queryTextProblem(draft.body.trim(), QUERY_LIMITS.body, true);
   if (bodyProblem && bodyProblem !== "length") {
-    problems.push({ kind: "text", message: "The text must be plain, without long numbers or web addresses." });
+    problems.push({
+      kind: "text",
+      message: "The text must be plain, without long numbers or web addresses.",
+    });
   }
   return problems;
 }
@@ -192,9 +198,7 @@ const PART_TEXT: Record<"facts" | "rule" | "explain" | "reply_by", string> = {
 
 /** The problems in one sentence, for the model to rewrite the draft. */
 export function draftProblemText(problems: readonly DraftProblem[]): string {
-  const words = [
-    ...new Set(problems.flatMap((p) => (p.kind === "word" ? [p.word] : []))),
-  ];
+  const words = [...new Set(problems.flatMap((p) => (p.kind === "word" ? [p.word] : [])))];
   const missing = problems.flatMap((p) => (p.kind === "missing" ? [PART_TEXT[p.part]] : []));
   const placeholders = [
     ...new Set(problems.flatMap((p) => (p.kind === "placeholder" ? [p.name] : []))),
@@ -248,7 +252,8 @@ export function draftDates(dates: readonly string[]): string {
 export function draftSites(sites: readonly string[]): string {
   const unique = [...new Set(sites.filter((s) => s.trim() !== ""))].sort();
   if (unique.length === 0) return "your site";
-  if (unique.length > 3) return `${unique.slice(0, 2).join(", ")} and ${unique.length - 2} other sites`;
+  if (unique.length > 3)
+    return `${unique.slice(0, 2).join(", ")} and ${unique.length - 2} other sites`;
   return list(unique);
 }
 
