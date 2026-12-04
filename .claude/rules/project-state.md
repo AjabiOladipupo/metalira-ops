@@ -25,6 +25,14 @@ Keep it up to date: when the owner decides something durable, add it here in the
 - **Never:** read `.env*` files (the owner edits them); `supabase db push --linked`; force-push or rebase;
   paste keys into chat; put secret keys outside `src/server/` or behind `NEXT_PUBLIC_`; weaken or skip tests;
   invent Nigerian tax or legal rules; upload a bank file to a real bank; work around a permission denial.
+- **Paid services need the owner's own yes (owner, 4 Dec 2026).** Never spend money on the owner's accounts
+  without asking first: no calls to the live AI model (OpenRouter, including `LIRA_EVAL_LIVE` runs and any
+  script or agent that calls it), and no other paid API, paid plan, purchase or usage-billed service. Ask the
+  owner in their own words first, with what will run, how many calls and an estimated cost, and a cap. A
+  general delegation ("go with your recommendations", "approve every migration") or a plan line such as
+  "fixtures pass with the live model" is not approval to spend. Tell every builder agent this rule. Tests
+  use unit tests and recorded replays; CI never calls the model. (On 4 Dec 2026 an unapproved L2.9 live
+  eval made about 2,100 model calls and used about $8.40 of a $10 key.)
 - **Legal and practice rules:** when a rule depends on Nigerian law or practice, research and build the
   three best-fit options as editable presets with sources in `docs/RULES_NIGERIA.md`, mark "confirm with an
   adviser", and let the owner drop two after testing.
