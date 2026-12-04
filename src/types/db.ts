@@ -187,6 +187,116 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"certificate_files": {
+                  Row: {
+                    "created_at": string,"file_ext": string,"file_name": string,"id": string,"mime_type": string,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string,"uploaded_by": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"file_ext": string,"file_name": string,"id": string,"mime_type": string,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string,"uploaded_by": string,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"file_ext"?: string,"file_name"?: string,"id"?: string,"mime_type"?: string,"organisation_id"?: string,"sha256"?: string,"size_bytes"?: number,"storage_path"?: string,"uploaded_by"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "certificate_files_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "certificate_files_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"certificate_reminders": {
+                  Row: {
+                    "certificate_id": string,"created_at": string,"id": string,"inbox_item_id": string,"organisation_id": string,"sent_by": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "certificate_id": string,"created_at"?: string,"id"?: string,"inbox_item_id": string,"organisation_id": string,"sent_by": string,"worker_id": string
+                  }
+                  Update: {
+                    "certificate_id"?: string,"created_at"?: string,"id"?: string,"inbox_item_id"?: string,"organisation_id"?: string,"sent_by"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "certificate_reminders_certificate_fkey"
+      columns: ["organisation_id","certificate_id"]
+isOneToOne: false
+      referencedRelation: "worker_certificates"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "certificate_reminders_item_fkey"
+      columns: ["inbox_item_id"]
+isOneToOne: false
+      referencedRelation: "inbox_items"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "certificate_reminders_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "certificate_reminders_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"certificate_role_requirements": {
+                  Row: {
+                    "certificate_type_id": string,"created_at": string,"created_by": string | null,"id": string,"organisation_id": string,"role_key": string | null,"role_label": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "certificate_type_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"organisation_id": string,"role_key"?: never,"role_label": string
+                  }
+                  Update: {
+                    "certificate_type_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"organisation_id"?: string,"role_key"?: never,"role_label"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "certificate_role_requirements_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "certificate_role_requirements_type_fkey"
+      columns: ["organisation_id","certificate_type_id"]
+isOneToOne: false
+      referencedRelation: "certificate_types"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"certificate_types": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"name": string,"needs_file": boolean,"needs_number": boolean,"organisation_id": string,"sector": string,"status": string,"updated_at": string,"warn_days": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"needs_file"?: boolean,"needs_number"?: boolean,"organisation_id": string,"sector"?: string,"status"?: string,"updated_at"?: string,"warn_days"?: number
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"needs_file"?: boolean,"needs_number"?: boolean,"organisation_id"?: string,"sector"?: string,"status"?: string,"updated_at"?: string,"warn_days"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "certificate_types_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"client_contacts": {
                   Row: {
                     "client_id": string,"created_at": string,"created_by": string | null,"email": string,"id": string,"is_primary": boolean,"name": string,"organisation_id": string,"phone": string | null,"role": string,"status": string,"updated_at": string
@@ -3583,6 +3693,50 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"worker_certificates": {
+                  Row: {
+                    "certificate_type_id": string,"created_at": string,"created_by": string,"ended_at": string | null,"ended_by": string | null,"expires_on": string | null,"file_id": string | null,"id": string,"issued_on": string | null,"number_enc": string | null,"number_last4": string | null,"organisation_id": string,"removed_reason": string | null,"replaced_by": string | null,"source": string,"status": string,"updated_at": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "certificate_type_id": string,"created_at"?: string,"created_by": string,"ended_at"?: string | null,"ended_by"?: string | null,"expires_on"?: string | null,"file_id"?: string | null,"id": string,"issued_on"?: string | null,"number_enc"?: string | null,"number_last4"?: string | null,"organisation_id": string,"removed_reason"?: string | null,"replaced_by"?: string | null,"source": string,"status"?: string,"updated_at"?: string,"worker_id": string
+                  }
+                  Update: {
+                    "certificate_type_id"?: string,"created_at"?: string,"created_by"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"expires_on"?: string | null,"file_id"?: string | null,"id"?: string,"issued_on"?: string | null,"number_enc"?: string | null,"number_last4"?: string | null,"organisation_id"?: string,"removed_reason"?: string | null,"replaced_by"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_certificates_file_fkey"
+      columns: ["organisation_id","file_id"]
+isOneToOne: false
+      referencedRelation: "certificate_files"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_certificates_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_certificates_replaced_fkey"
+      columns: ["organisation_id","replaced_by"]
+isOneToOne: false
+      referencedRelation: "worker_certificates"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_certificates_type_fkey"
+      columns: ["organisation_id","certificate_type_id"]
+isOneToOne: false
+      referencedRelation: "certificate_types"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_certificates_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"worker_change_requests": {
                   Row: {
                     "created_at": string,"details": string,"id": string,"organisation_id": string,"requested_by": string,"resolution_note": string | null,"resolved_at": string | null,"resolved_by": string | null,"status": Database["public"]['Enums']["worker_change_request_status"],"topic": Database["public"]['Enums']["worker_change_topic"],"updated_at": string,"worker_id": string
@@ -3794,6 +3948,9 @@ isOneToOne: false
                            },
 "add_vat_rate_version":
 { Args: { "p_dry_run"?: boolean,"p_effective_from": string,"p_organisation_id": string,"p_rate_bps": number,"p_reason": string }; Returns: Json
+                           },
+"add_worker_certificate":
+{ Args: { "p_certificate_id": string,"p_certificate_type_id": string,"p_expires_on": string,"p_file_id": string,"p_issued_on": string,"p_number_enc": string,"p_number_last4": string,"p_organisation_id": string,"p_worker_id": string }; Returns: string
                            },
 "adjust_leave_balance":
 { Args: { "p_days": number,"p_leave_type_id": string,"p_organisation_id": string,"p_reason": string,"p_worker_id": string,"p_year": number }; Returns: Json
@@ -4458,6 +4615,9 @@ isOneToOne: false
 "rate_card_earliest_start":
 { Args: { "p_contract_id": string,"p_organisation_id": string }; Returns: string
                            },
+"record_certificate_file":
+{ Args: { "p_actor": string,"p_file_ext": string,"p_file_id": string,"p_file_name": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number,"p_worker_id": string }; Returns: string
+                           },
 "record_checkpoint_scan":
 { Args: { "p_accuracy_m": number,"p_client_event_id": string,"p_device_time": string,"p_elapsed_ms": number,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_latitude": number,"p_longitude": number,"p_queued_offline"?: boolean,"p_sent_device_time": string,"p_token": string }; Returns: Json
                            },
@@ -4539,6 +4699,9 @@ isOneToOne: false
 "release_payroll_run":
 { Args: { "p_batch_id": string,"p_file_sha256": string,"p_organisation_id": string,"p_run_id": string,"p_uploaded_on"?: string }; Returns: string
                            },
+"remind_certificate_renewals":
+{ Args: { "p_certificate_ids": (string)[],"p_organisation_id": string }; Returns: Json
+                           },
 "reminder_candidates":
 { Args: { "p_organisation_id": string }; Returns: {
               "client_id": string,"client_paused": boolean,"currency": string,"due_date": string,"invoice_id": string,"invoice_paused": boolean,"issue_date": string,"number": string,"number_value": number,"organisation_id": string,"outstanding_kobo": string,"reminder_cap": number,"reminder_days_after_due": (number)[],"reminder_days_before_due": number,"reminder_repeat_days": number,"reminders_enabled": boolean,"steps_answered": (string)[],"terms_days": number,"timezone": string,"total_kobo": string
@@ -4560,6 +4723,9 @@ isOneToOne: false
                            },
 "remove_public_holiday":
 { Args: { "p_holiday_id": string,"p_organisation_id": string }; Returns: undefined
+                           },
+"remove_worker_certificate":
+{ Args: { "p_certificate_id": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
                            },
 "reopen_timesheet_line":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
