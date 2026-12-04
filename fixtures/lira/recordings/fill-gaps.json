@@ -1,0 +1,331 @@
+{
+  "fill-gaps#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Fill tomorrow's gaps.",
+    "toolResults": {},
+    "previews": {
+      "roster.fill_gaps": {
+        "summary": "Assigns 3 people to open shifts on Sat 5 Dec, one per row; untick any you don't want. Nothing is published.",
+        "changes": [
+          {
+            "label": "Day",
+            "after": "Sat 5 Dec (5 Dec 2026)"
+          },
+          {
+            "label": "Site",
+            "after": "Apapa Warehouse 1 · Greenfield Foods"
+          },
+          {
+            "label": "Who is told",
+            "after": "Nobody yet: people see the new shifts when the week is published"
+          }
+        ],
+        "pick": {
+          "label": "Shifts to fill",
+          "rows": [
+            {
+              "key": "r1",
+              "label": "Gate A · Day, Apapa Warehouse 1, 06:00 to 18:00",
+              "after": "Musa Ibrahim (EMP-0001)",
+              "note": "Off Saturday · 36 h this week"
+            },
+            {
+              "key": "r2",
+              "label": "Gate A · Day, Apapa Warehouse 1, 06:00 to 18:00",
+              "after": "Yusuf Bello (EMP-0002)",
+              "note": "Off Saturday · 36 h this week"
+            },
+            {
+              "key": "r3",
+              "label": "Gate A · Night, Apapa Warehouse 1, 18:00 to 06:00",
+              "after": "Musa Ibrahim (EMP-0001)",
+              "note": "Mapped here · 48 h this week · over the weekly standard with this shift"
+            }
+          ]
+        }
+      }
+    },
+    "prepared": {
+      "roster.fill_gaps": {
+        "date": "2026-12-05",
+        "siteIds": [
+          "00000000-0000-4000-8000-0000000000f1"
+        ],
+        "rows": [
+          {
+            "key": "r1",
+            "postId": "00000000-0000-4000-8000-0000000000e1",
+            "workerId": "00000000-0000-4000-8000-0000000000d1",
+            "pin": "6c9f2dbbc9a424366bc06e540755510c66cec421e07aebe8193e3cb8d572b703"
+          },
+          {
+            "key": "r2",
+            "postId": "00000000-0000-4000-8000-0000000000e1",
+            "workerId": "00000000-0000-4000-8000-0000000000d2",
+            "pin": "4da53995b01c63ad71e105e5e1a51b26e4bf2ccd1bf002f04ca99332ec445048"
+          },
+          {
+            "key": "r3",
+            "postId": "00000000-0000-4000-8000-0000000000e2",
+            "workerId": "00000000-0000-4000-8000-0000000000d1",
+            "pin": "55a3361c150a031af53fcebe3b6d16331ce6bee7303264efd997da79c804c97c"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__roster__fill_gaps",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "The card lists 3 open places for tomorrow with the person the roster suggests for each. Untick any row you don't want; nothing changes, and nothing is published, until you press Confirm."
+      }
+    ]
+  },
+  "fill-gaps#2": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Fill Monday's open shifts at Apapa Warehouse 1 for Greenfield Foods.",
+    "toolResults": {},
+    "previews": {
+      "roster.fill_gaps": {
+        "summary": "Assigns 3 people to open shifts on Mon 7 Dec, one per row; untick any you don't want. Nothing is published.",
+        "changes": [
+          {
+            "label": "Day",
+            "after": "Mon 7 Dec (7 Dec 2026)"
+          },
+          {
+            "label": "Site",
+            "after": "Apapa Warehouse 1 · Greenfield Foods"
+          },
+          {
+            "label": "Who is told",
+            "after": "Nobody yet: people see the new shifts when the week is published"
+          }
+        ],
+        "pick": {
+          "label": "Shifts to fill",
+          "rows": [
+            {
+              "key": "r1",
+              "label": "Gate A · Day, Apapa Warehouse 1, 06:00 to 18:00",
+              "after": "Musa Ibrahim (EMP-0001)",
+              "note": "Off Monday · 36 h this week"
+            },
+            {
+              "key": "r2",
+              "label": "Gate A · Day, Apapa Warehouse 1, 06:00 to 18:00",
+              "after": "Yusuf Bello (EMP-0002)",
+              "note": "Off Monday · 36 h this week"
+            },
+            {
+              "key": "r3",
+              "label": "Gate A · Night, Apapa Warehouse 1, 18:00 to 06:00",
+              "after": "Musa Ibrahim (EMP-0001)",
+              "note": "Mapped here · 48 h this week · over the weekly standard with this shift"
+            }
+          ]
+        }
+      }
+    },
+    "prepared": {
+      "roster.fill_gaps": {
+        "date": "2026-12-07",
+        "siteIds": [
+          "00000000-0000-4000-8000-0000000000f1"
+        ],
+        "rows": [
+          {
+            "key": "r1",
+            "postId": "00000000-0000-4000-8000-0000000000e1",
+            "workerId": "00000000-0000-4000-8000-0000000000d1",
+            "pin": "6c9f2dbbc9a424366bc06e540755510c66cec421e07aebe8193e3cb8d572b703"
+          },
+          {
+            "key": "r2",
+            "postId": "00000000-0000-4000-8000-0000000000e1",
+            "workerId": "00000000-0000-4000-8000-0000000000d2",
+            "pin": "4da53995b01c63ad71e105e5e1a51b26e4bf2ccd1bf002f04ca99332ec445048"
+          },
+          {
+            "key": "r3",
+            "postId": "00000000-0000-4000-8000-0000000000e2",
+            "workerId": "00000000-0000-4000-8000-0000000000d1",
+            "pin": "55a3361c150a031af53fcebe3b6d16331ce6bee7303264efd997da79c804c97c"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__roster__fill_gaps",
+            "input": {
+              "date": "2026-12-07",
+              "site": "Apapa Warehouse 1",
+              "client": "Greenfield Foods"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card lists 3 open places at Apapa Warehouse 1 on Monday with the person the roster suggests for each. Untick any row you don't want; nothing changes, and nothing is published, until you press Confirm."
+      }
+    ]
+  },
+  "fill-gaps#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Fill tomorrow's gaps at Head office.",
+    "toolResults": {},
+    "previews": {
+      "roster.fill_gaps": {
+        "summary": "Assigns 1 person to open shifts on Sat 5 Dec, one per row; untick any you don't want. Nothing is published.",
+        "changes": [
+          {
+            "label": "Day",
+            "after": "Sat 5 Dec (5 Dec 2026)"
+          },
+          {
+            "label": "Site",
+            "after": "Head office · Your office"
+          },
+          {
+            "label": "Who is told",
+            "after": "Nobody yet: people see the new shifts when the week is published"
+          }
+        ],
+        "pick": {
+          "label": "Shifts to fill",
+          "rows": [
+            {
+              "key": "r1",
+              "label": "Front desk, Head office, 08:00 to 17:00",
+              "after": "Ada Obi (EMP-0004)",
+              "note": "Mapped here · 0 h this week"
+            }
+          ]
+        }
+      }
+    },
+    "prepared": {
+      "roster.fill_gaps": {
+        "date": "2026-12-05",
+        "siteIds": [
+          "00000000-0000-4000-8000-0000000000f9"
+        ],
+        "rows": [
+          {
+            "key": "r1",
+            "postId": "00000000-0000-4000-8000-0000000000e3",
+            "workerId": "00000000-0000-4000-8000-0000000000d4",
+            "pin": "ced446f1c7bf201d2942db51db22af2ce1397263e09f96771deadc4de850b64c"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__roster__fill_gaps",
+            "input": {
+              "site": "Head office",
+              "client": "office"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card lists 1 open place at Head office with the person the roster suggests for each. Untick any row you don't want; nothing changes, and nothing is published, until you press Confirm."
+      }
+    ]
+  },
+  "fill-gaps#4": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Fill my team's open shifts at the office tomorrow.",
+    "toolResults": {},
+    "previews": {
+      "roster.fill_gaps": {
+        "summary": "Assigns 1 person to open shifts on Sat 5 Dec, one per row; untick any you don't want. Nothing is published.",
+        "changes": [
+          {
+            "label": "Day",
+            "after": "Sat 5 Dec (5 Dec 2026)"
+          },
+          {
+            "label": "Site",
+            "after": "Head office · Your office"
+          },
+          {
+            "label": "Who is told",
+            "after": "Nobody yet: people see the new shifts when the week is published"
+          }
+        ],
+        "pick": {
+          "label": "Shifts to fill",
+          "rows": [
+            {
+              "key": "r1",
+              "label": "Front desk, Head office, 08:00 to 17:00",
+              "after": "Ada Obi (EMP-0004)",
+              "note": "Mapped here · 0 h this week"
+            }
+          ]
+        }
+      }
+    },
+    "prepared": {
+      "roster.fill_gaps": {
+        "date": "2026-12-05",
+        "siteIds": [
+          "00000000-0000-4000-8000-0000000000f9"
+        ],
+        "rows": [
+          {
+            "key": "r1",
+            "postId": "00000000-0000-4000-8000-0000000000e3",
+            "workerId": "00000000-0000-4000-8000-0000000000d4",
+            "pin": "ced446f1c7bf201d2942db51db22af2ce1397263e09f96771deadc4de850b64c"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__roster__fill_gaps",
+            "input": {
+              "site": "Head office",
+              "client": "office"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card suggests someone from your team for the open place at Head office tomorrow. Untick it if you don't want it; nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "fill-gaps#5": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Fill every open shift for the whole of January.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't fill a whole month on one card: a card covers one day, up to 14 days ahead. Ask me for one day, or fill January on the roster screen."
+      }
+    ]
+  }
+}

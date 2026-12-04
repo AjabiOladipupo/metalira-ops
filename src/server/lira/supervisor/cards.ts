@@ -36,7 +36,7 @@ import {
   readCrewLeave,
 } from "@/server/workforce/crew-team";
 
-import type { CardConfig, CardPlan, CardTable } from "../cards";
+import { checkCardConfigs, type CardConfig, type CardPlan, type CardTable } from "../cards";
 import { loadCrewToday } from "./reads";
 import { isSupervisorCardCapability } from "./tools";
 
@@ -217,7 +217,7 @@ export const SUPERVISOR_CARDS: Readonly<Record<string, CardConfig<"worker">>> = 
 
 export function supervisorCardTable(store: CardStore): CardTable<"worker"> {
   return {
-    cards: SUPERVISOR_CARDS,
+    cards: checkCardConfigs(SUPERVISOR_CARDS),
     isCard: (c) =>
       isSupervisorCardCapability(c) &&
       Object.hasOwn(SUPERVISOR_CARDS, c.name) &&
