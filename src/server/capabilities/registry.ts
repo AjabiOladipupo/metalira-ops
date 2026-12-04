@@ -528,13 +528,10 @@ import {
   previewAddContact,
   previewAddRateCardVersion,
   previewCreateClient,
-  previewCreateContract,
-  previewMoveCheckpoint,
   previewQuickAddClient,
   previewRemoveContractDocument,
   previewSaveDraftRateCard,
   previewSetClientTax,
-  previewUpdateContract,
   previewAddHeadcount,
   previewRemoveHeadcount,
   previewUpdateHeadcount,
@@ -547,6 +544,27 @@ import {
   previewResendOnboarding,
 } from "./onboarding-previews";
 import { previewCreateSite, previewUpdateClient } from "./client-site-previews";
+import {
+  previewAddCheckpoint,
+  previewCreateContract,
+  previewCreateOffice,
+  previewMoveCheckpoint,
+  previewRemoveContact,
+  previewRetireCheckpoint,
+  previewRenameCheckpoint,
+  previewSetClientStatus,
+  previewSetGeofence,
+  previewSetSiteStatus,
+  previewUpdateContact,
+  previewUpdateContract,
+  previewUpdateSite,
+} from "./ops-card-previews";
+import {
+  checkpointsForSite,
+  clientNameInput,
+  contactsForClient,
+  siteNameInput,
+} from "./ops-reads";
 import { previewSetModules } from "./company-previews";
 import { previewAddPayrollFinalPayItem, previewSetPayrollHolidayPay } from "./leavers-previews";
 import {
@@ -3076,6 +3094,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(setClientStatusSpec),
     changes: "one",
     action: at("business/actions", "setClientStatusAction"),
+    preview: previewSetClientStatus,
     agent: true,
   },
   {
@@ -3121,8 +3140,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(updateContactSpec),
     changes: "many",
     action: at("business/actions", "updateContactAction"),
-    agent: false,
-    agentNote: "Making a contact primary demotes another; needs a preview first.",
+    preview: previewUpdateContact,
+    agent: true,
   },
   {
     name: "contacts.remove",
@@ -3132,8 +3151,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(removeContactSpec),
     changes: "many",
     action: at("business/actions", "removeContactAction"),
-    agent: false,
-    agentNote: "Promotes another contact; needs a preview first.",
+    preview: previewRemoveContact,
+    agent: true,
   },
 
   // -------------------------------------------------------------------------
@@ -3162,6 +3181,33 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "none",
     action: null,
     read: ({ supabase, organisationId }) => listSitesWithoutGeofence(supabase, organisationId),
+    agent: true,
+  },
+  // Role parity ops manager: a site's patrol round and a client's contacts, by name.
+  {
+    name: "checkpoints.for_site",
+    description:
+      "Lists a site's or office's active checkpoints in round order, by name, never their QR codes.",
+    kind: "read",
+    audience: "manager",
+    roles: CLIENT_READERS,
+    input: siteNameInput,
+    changes: "none",
+    action: null,
+    read: checkpointsForSite,
+    agent: true,
+  },
+  {
+    name: "contacts.for_client",
+    description:
+      "Lists a client's active contacts by role and which is primary, never their email or phone.",
+    kind: "read",
+    audience: "manager",
+    roles: CLIENT_READERS,
+    input: clientNameInput,
+    changes: "none",
+    action: null,
+    read: contactsForClient,
     agent: true,
   },
   {
@@ -3197,6 +3243,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(createOfficeSpec),
     changes: "one",
     action: at("sites/actions", "createOfficeAction"),
+    preview: previewCreateOffice,
     agent: true,
   },
   {
@@ -3207,6 +3254,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(updateSiteSpec),
     changes: "one",
     action: at("sites/actions", "updateSiteAction"),
+    preview: previewUpdateSite,
     agent: true,
   },
   {
@@ -3218,6 +3266,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(setGeofenceSpec),
     changes: "one",
     action: at("sites/actions", "setGeofenceAction"),
+    preview: previewSetGeofence,
     agent: true,
   },
   {
@@ -3228,6 +3277,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(setSiteStatusSpec),
     changes: "one",
     action: at("sites/actions", "setSiteStatusAction"),
+    preview: previewSetSiteStatus,
     agent: true,
   },
   {
@@ -3238,6 +3288,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(addCheckpointSpec),
     changes: "one",
     action: at("sites/actions", "addCheckpointAction"),
+    preview: previewAddCheckpoint,
     agent: true,
   },
   {
@@ -3248,6 +3299,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(renameCheckpointSpec),
     changes: "one",
     action: at("sites/actions", "renameCheckpointAction"),
+    preview: previewRenameCheckpoint,
     agent: true,
   },
   {
@@ -3269,6 +3321,7 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(retireCheckpointSpec),
     changes: "one",
     action: at("sites/actions", "retireCheckpointAction"),
+    preview: previewRetireCheckpoint,
     agent: true,
   },
   {

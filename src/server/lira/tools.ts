@@ -100,6 +100,7 @@ export const READ_MODULE: Readonly<Record<string, ModuleId>> = {
  * that has turned Shifts on.
  */
 export const SITE_STAFF_READS: ReadonlySet<string> = new Set([
+  "checkpoints.for_site",
   "company.attendance_settings",
   "consents.summary",
   "headcount.for_contract",
