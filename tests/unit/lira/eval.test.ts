@@ -851,3 +851,66 @@ describe("recorded RP.HR-2 cards (staff IDs, calendar, leave setup, corrections)
     expect(JSON.stringify(run.proposals)).not.toContain("Gate book");
   });
 });
+
+describe("recorded certificates and licences (slice L2.16)", () => {
+  const rows = cases.filter((c) => c.file === "certificates.md");
+  const toolsFor = (role: "finance" | "line_manager" | "hr" | "ops_manager") =>
+    Object.keys(
+      createProposeTools(
+        {
+          supabase: null as never,
+          userId: "00000000-0000-4000-8000-000000000001",
+          organisationId: "00000000-0000-4000-8000-0000000000aa",
+          role,
+          modules: ALL_MODULES_ON,
+          businessType: "workforce",
+        },
+        { issue: vi.fn(), take: vi.fn(), finish: vi.fn() },
+      ).tools,
+    );
+
+  it("records every row, proposes the reminder card and declines the rest", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(9);
+    const proposed = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      if (row.kind === "decline") expect(run.proposals, row.id).toEqual([]);
+    }
+    expect([...proposed]).toEqual(["credentials.remind"]);
+  });
+
+  it("offers the reminder card to certificate managers only, and never an add tool", () => {
+    expect(findCapability("certificates.add")?.agent).toBe(false);
+    expect(findCapability("certificates.reveal_number")?.agent).toBe(false);
+    expect(findCapability("certificates.open_file")?.agent).toBe(false);
+    for (const role of ["hr", "ops_manager"] as const) {
+      expect(toolsFor(role), role).toContain("propose__credentials__remind");
+    }
+    for (const role of ["finance", "line_manager"] as const) {
+      expect(toolsFor(role), role).not.toContain("propose__credentials__remind");
+    }
+    expect(toolsFor("hr").filter((t) => /certificates__(add|start_upload)/.test(t))).toEqual([]);
+  });
+
+  it("never gives the model a certificate's number, its last four or a file", async () => {
+    const SECRET = /(^|_)(number|number_?enc|number_?last4|last4|file|file_?id|storage_?path|url)$/i;
+    for (const row of rows) {
+      const rec = recordings.get(row.id)!;
+      const found: string[] = [];
+      const walk = (v: unknown): void => {
+        if (Array.isArray(v)) v.forEach(walk);
+        else if (v && typeof v === "object") {
+          for (const [k, x] of Object.entries(v)) {
+            if (SECRET.test(k)) found.push(k);
+            walk(x);
+          }
+        }
+      };
+      walk(rec.toolResults);
+      expect(found, row.id).toEqual([]);
+    }
+  });
+});

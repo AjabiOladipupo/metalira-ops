@@ -20,6 +20,7 @@ import {
 import { formatPublicationStatus, type PublicationStatus } from "@/lib/roster-publish";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { MutationError } from "@/server/identity/mutate";
+import { loadRosterCertificateNotes } from "@/server/people/certificates-data";
 import { getPageSession } from "@/server/identity/session";
 import { canEditRoster } from "@/server/workforce/roster";
 import { canEditOfficePosts } from "@/server/sites/office-posts";
@@ -111,6 +112,19 @@ async function RosterPage({
     ),
   ]);
   const { week } = data;
+  // Slice L2.16: a post whose role needs a certificate the worker lacks, or has expired, on the
+  // shift day shows a note under their name. It warns, it never blocks (owner answer 11). Only
+  // for workers whose certificates the viewer may read; anyone else gets no notes.
+  const certificateNotes = await loadRosterCertificateNotes(
+    supabase,
+    organisationId,
+    today,
+    week.posts.flatMap((p) =>
+      p.cells.flatMap((c) =>
+        c.assigned.map((a) => ({ id: a.id, postId: a.postId, workerId: a.workerId, date: a.date })),
+      ),
+    ),
+  ).catch((): Record<string, string> => ({}));
   // Slice HO.2: every site listed is one the person rosters; the database narrows each change.
   const canEdit = !site.archived;
   const canPublish = canEdit && weekEnd(weekStart) >= today;
@@ -223,6 +237,7 @@ async function RosterPage({
           changedCells={status?.version != null ? status.changed : []}
           replacement={replacement}
           onLeave={data.onLeave}
+          certificateNotes={certificateNotes}
         />
       )}
     </div>

@@ -7,11 +7,13 @@ import { Button } from "@/components/ui/button";
 import type { PiiField } from "@/lib/mask";
 import { revealWorkerPii } from "@/server/people/actions";
 import { revealBankChangeAccount } from "@/server/people/bank-change-actions";
+import { revealCertificateNumber } from "@/server/people/certificate-actions";
 
 const FIELD_NAMES: Record<PiiField, string> = {
   nin: "NIN",
   bank_account: "account number",
   rsa_pin: "RSA PIN",
+  certificate_number: "certificate number",
 };
 
 /**
@@ -27,6 +29,7 @@ export function RevealValue({
   canReveal,
   testId,
   bankChangeId,
+  certificateId,
 }: {
   workerId: string;
   field: PiiField;
@@ -34,6 +37,8 @@ export function RevealValue({
   canReveal: boolean;
   testId?: string;
   bankChangeId?: string;
+  /** Slice L2.16: the value is this certificate's number instead of the worker's own field. */
+  certificateId?: string;
 }) {
   const [value, setValue] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -42,9 +47,11 @@ export function RevealValue({
   function show() {
     setMessage(null);
     startTransition(async () => {
-      const result = bankChangeId
-        ? await revealBankChangeAccount({ changeId: bankChangeId })
-        : await revealWorkerPii({ workerId, field });
+      const result = certificateId
+        ? await revealCertificateNumber({ certificateId })
+        : bankChangeId
+          ? await revealBankChangeAccount({ changeId: bankChangeId })
+          : await revealWorkerPii({ workerId, field });
       if (result.ok) {
         if (result.value === null) setMessage("Nothing on file.");
         else setValue(result.value);

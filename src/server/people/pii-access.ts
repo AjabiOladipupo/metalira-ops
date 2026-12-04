@@ -44,6 +44,8 @@ const PII_COLUMNS = {
   bank_detail_changes: { bank_account: "bank_account_enc" },
   // The company's own collection account (slice 2.3), sealed for its own row.
   organisation_bank_accounts: { bank_account: "bank_account_enc" },
+  // Slice L2.16: a worker's certificate or licence number, sealed for its own row.
+  worker_certificates: { certificate_number: "number_enc" },
 } as const satisfies Record<string, Partial<Record<PiiField, `${string}_enc`>>>;
 
 /**
@@ -65,6 +67,7 @@ export const PII_ENTITY_AREAS: Record<PiiEntity, AppArea> = {
   workers: "people",
   bank_detail_changes: "people",
   organisation_bank_accounts: "settings",
+  worker_certificates: "people",
 };
 export const PII_ENTITIES = Object.keys(PII_COLUMNS) as [PiiEntity, ...PiiEntity[]];
 
