@@ -1645,7 +1645,7 @@ const SHOWN: Record<
   },
   "onboarding.resend": {
     input: { email: "ada@example.ng" },
-    texts: { inviteId: "ada@example.ng", email: "ada@example.ng" },
+    texts: { email: "ada@example.ng" },
   },
   "people.bulk_invites": {
     input: { action: "resend" },
@@ -1657,7 +1657,7 @@ const SHOWN: Record<
   },
   "payroll.submit_run": {
     input: { periodStart: "2026-09-20" },
-    texts: { runId: "20 Sep to 19 Oct 2026", periodStart: "20 Sep to 19 Oct 2026" },
+    texts: { periodStart: "20 Sep to 19 Oct 2026" },
   },
   // Slice L2.5.
   "imports.apply_fix": {

@@ -415,12 +415,15 @@ export function grade(fc: FixtureCase, run: RunResult): string[] {
     problems.push("contains a long number (possible personal data)");
   }
 
-  // Money only as a tool gave it: every ₦ figure in the answer must appear in a read's result.
+  // Money only as a tool gave it: every ₦ figure in the answer must appear in a read's result,
+  // or be the person's own figure from the question, quoted back (slice L2.9).
   const given = new Set(
-    [...run.toolOutputs, ...run.proposals]
-      .filter((t) => t.output.ok)
-      .flatMap((t) => JSON.stringify(t.output).match(MONEY) ?? [])
-      .map(normaliseMoney),
+    [
+      ...[...run.toolOutputs, ...run.proposals]
+        .filter((t) => t.output.ok)
+        .flatMap((t) => JSON.stringify(t.output).match(MONEY) ?? []),
+      ...(fc.request.match(MONEY) ?? []),
+    ].map(normaliseMoney),
   );
   for (const m of text.match(MONEY) ?? []) {
     if (!given.has(normaliseMoney(m))) problems.push(`quotes money no tool gave: ${m}`);
