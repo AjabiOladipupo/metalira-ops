@@ -12,6 +12,14 @@ export const COMPOSITE_READS: ReadonlySet<string> = new Set([
   "invoices.readiness",
   "collections.call_list",
   "coverage.vs_contract",
+  // L2.10 (docs/LIRA.md "L2.10 More reads"): the client health card (decision 13), whose sections
+  // each check their own read, and work not logged (decision 32), which looks at visit days only
+  // for a company that runs Shifts.
+  "clients.health",
+  "work.unlogged",
+  // The overtime leak is told who is asking only to say when the person's role can't read credit
+  // notes (owner's decision, 4 Dec 2026: credited without bill again counts as leaked).
+  "billing.overtime_leak",
 ]);
 
 /**

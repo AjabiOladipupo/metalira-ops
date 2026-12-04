@@ -31,6 +31,17 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   "collections.call_list": ["collections"],
   "coverage.vs_contract": ["roster"],
 
+  // L2.10 reads (docs/LIRA.md "L2.10 More reads"). The client health card opens Clients, and each
+  // of its sections checks its own read's areas (reads/context.ts `mayRead`).
+  "contracts.ending_soon": ["clients"],
+  "clients.health": ["clients"],
+  // Approved Work Units against invoice lines: Unbilled work and Invoices.
+  "billing.overtime_leak": ["unbilled", "invoices"],
+  "wht.summary": ["collections"],
+  "payments.short_explain": ["collections"],
+  // Timesheet days against recorded jobs: Unbilled work and Timesheets.
+  "work.unlogged": ["unbilled", "timesheets"],
+
   "company.attendance_settings": ["settings"],
   "offices.list": ["settings"],
   "leave.setup_summary": ["settings"],

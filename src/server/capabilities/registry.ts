@@ -65,6 +65,16 @@ import { liraBrief } from "@/server/lira/reads/brief";
 import { collectionsCallList } from "@/server/lira/reads/call-list";
 import { cashPipeline, cashPipelineInput } from "@/server/lira/reads/cash";
 import { coverageInput, coverageVsContract } from "@/server/lira/reads/coverage";
+import { clientHealth, clientHealthInput } from "@/server/lira/reads/client-health";
+import {
+  contractsEndingRead,
+  endingSoonInput,
+  paymentsShortExplain,
+  shortExplainInput,
+  whtSummaryRead,
+} from "@/server/lira/reads/money-reads";
+import { billingOvertimeLeak, overtimeLeakInput } from "@/server/lira/reads/overtime-leak";
+import { UNLOGGED_READERS, unloggedInput, workUnloggedRead } from "@/server/lira/reads/unlogged";
 import { billingReadiness, invoicesReadiness } from "@/server/lira/reads/readiness";
 import { loadAgeingSummary } from "@/server/business/collections/ageing-data";
 import {
@@ -1009,6 +1019,88 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "none",
     action: null,
     read: (ctx, input) => coverageVsContract(ctx, coverageInput.parse(input ?? {})),
+    agent: true,
+  },
+  // -------------------------------------------------------------------------
+  // Lira's L2.10 reads (lira/reads; docs/LIRA.md "L2.10 More reads", decisions 12, 13, 24, 26,
+  // 32). Reads only, with the person's own client under RLS; money from tested functions.
+  // -------------------------------------------------------------------------
+  {
+    name: "contracts.ending_soon",
+    description:
+      "Live contracts whose last day is in the next N days (default 60, at most 180), soonest first, with days left.",
+    kind: "read",
+    audience: "manager",
+    roles: CONTRACT_READERS,
+    input: endingSoonInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => contractsEndingRead(ctx, endingSoonInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "clients.health",
+    description:
+      "One client's health: coverage this week, disputed days and credit notes (30 days), overdue, next contract end.",
+    kind: "read",
+    audience: "manager",
+    roles: CLIENT_READERS,
+    input: clientHealthInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => clientHealth(ctx, clientHealthInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "billing.overtime_leak",
+    description:
+      "Overtime paid to workers but not billed to clients, by site and month, with why, in minutes and naira.",
+    kind: "read",
+    audience: "manager",
+    roles: UNBILLED_READERS,
+    input: overtimeLeakInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => billingOvertimeLeak(ctx, overtimeLeakInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "wht.summary",
+    description:
+      "WHT clients deducted and still owe a WHT credit note for, by client, the longest waiting first.",
+    kind: "read",
+    audience: "manager",
+    roles: CREDIT_READERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => whtSummaryRead(ctx),
+    agent: true,
+  },
+  {
+    name: "payments.short_explain",
+    description:
+      "Why an invoice (or a client's invoices) was paid short: paid, WHT kept, VAT withheld, credited, outstanding.",
+    kind: "read",
+    audience: "manager",
+    roles: CREDIT_READERS,
+    input: shortExplainInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => paymentsShortExplain(ctx, shortExplainInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "work.unlogged",
+    description:
+      "Work done, not logged: per-job clock-in days with no recorded job, and visit days pending over 3 days.",
+    kind: "read",
+    audience: "manager",
+    roles: UNLOGGED_READERS,
+    input: unloggedInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => workUnloggedRead(ctx, unloggedInput.parse(input ?? {})),
     agent: true,
   },
   // Lira stage 2, slice L2.2 (docs/LIRA.md "How a card works")

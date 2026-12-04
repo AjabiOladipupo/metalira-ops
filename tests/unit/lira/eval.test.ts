@@ -197,6 +197,48 @@ describe("composite reads (L2.3)", () => {
   });
 });
 
+describe("business health reads (L2.10)", () => {
+  it("answers decisions 12, 13, 24, 26 and 32 from fixture rows with recordings", () => {
+    const rows = cases.filter((c) => c.file === "business-health.md");
+    const named = new Set(rows.filter((c) => c.kind === "answer").map((c) => c.capability));
+    for (const read of [
+      "contracts.ending_soon",
+      "clients.health",
+      "billing.overtime_leak",
+      "wht.summary",
+      "payments.short_explain",
+      "work.unlogged",
+    ]) {
+      expect(named.has(read), read).toBe(true);
+    }
+    // Refusals for roles that can't see a read, a company with Shifts off, and a write.
+    expect(rows.filter((c) => c.kind === "decline").length).toBeGreaterThanOrEqual(5);
+    for (const row of rows) expect(recordings.get(row.id), row.id).toBeDefined();
+  });
+
+  it("never gives the model a worker, a contact detail or an account number", () => {
+    const PERSONAL =
+      /(^|_)(email|phone|address|account_?number|last4|bvn|nin|worker_?id|worker|staff_?id)$/i;
+    for (const [id, rec] of recordings) {
+      if (!id.startsWith("business-health#")) continue;
+      for (const result of Object.values(rec.toolResults ?? {})) {
+        const found: string[] = [];
+        const walk = (v: unknown): void => {
+          if (Array.isArray(v)) v.forEach(walk);
+          else if (v && typeof v === "object") {
+            for (const [k, x] of Object.entries(v)) {
+              if (PERSONAL.test(k)) found.push(k);
+              walk(x);
+            }
+          }
+        };
+        walk(result);
+        expect(found, id).toEqual([]);
+      }
+    }
+  });
+});
+
 describe("recorded conversations", () => {
   it("has recordings only for rows that exist, asked by the same role", () => {
     const byId = new Map(cases.map((c) => [c.id, c]));
