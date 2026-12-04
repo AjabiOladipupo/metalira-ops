@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 
+import { LiraCardPick } from "@/components/lira/lira-card-pick";
 import { Button } from "@/components/ui/button";
 import { whatsappLink } from "@/lib/billing/reminder-text";
 import {
@@ -29,7 +30,14 @@ import {
 
 type CardState =
   | { kind: "open" }
-  | { kind: "done"; message: string; link: LiraLink | null; copy: string | null; copied: boolean }
+  | {
+      kind: "done";
+      message: string;
+      link: LiraLink | null;
+      copy: string | null;
+      copied: boolean;
+      rows: { label: string; after: string }[];
+    }
   | { kind: "refused"; message: string }
   | { kind: "cancelled" };
 
@@ -42,8 +50,11 @@ export function LiraCardView({
 }: {
   card: LiraCard;
   onNavigate: () => void;
-  /** Sends the card's token (and, on the worker app, the location) to the server. */
-  onConfirm: (card: LiraCard) => Promise<ConfirmLiraCardResult>;
+  /**
+   * Sends the card's token (and, on the worker app, the location) to the server, with a pick
+   * card's keys still ticked (decision 28).
+   */
+  onConfirm: (card: LiraCard, picked: { selected?: string[] }) => Promise<ConfirmLiraCardResult>;
   /** Which links may be shown: the manager app's or the worker app's own screens. */
   isSafeHref?: (href: string) => boolean;
   /** 52 px buttons for the worker app. */
@@ -51,6 +62,20 @@ export function LiraCardView({
 }) {
   const [state, setState] = useState<CardState>({ kind: "open" });
   const [pending, startTransition] = useTransition();
+  // A pick card's rows all start ticked (decision 28).
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(
+    () => new Set(card.pick?.rows.map((r) => r.key) ?? []),
+  );
+  const noneTicked = card.pick !== undefined && ticked.size === 0;
+
+  function toggle(key: string) {
+    setTicked((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   const isCopy = card.confirmLabel === "Copy";
 
@@ -64,9 +89,11 @@ export function LiraCardView({
   }
 
   function confirm() {
-    if (pending || state.kind !== "open") return;
+    if (pending || state.kind !== "open" || noneTicked) return;
+    // In the card's own order, only the rows still ticked.
+    const selected = card.pick?.rows.map((r) => r.key).filter((k) => ticked.has(k));
     startTransition(async () => {
-      const result = await onConfirm(card).catch(() => null);
+      const result = await onConfirm(card, selected ? { selected } : {}).catch(() => null);
       if (!result?.ok) {
         setState({
           kind: "refused",
@@ -76,7 +103,14 @@ export function LiraCardView({
       }
       const copy = result.copy ?? null;
       const copied = copy ? await copyText(copy) : false;
-      setState({ kind: "done", message: result.message, link: result.link, copy, copied });
+      setState({
+        kind: "done",
+        message: result.message,
+        link: result.link,
+        copy,
+        copied,
+        rows: result.rows ?? [],
+      });
     });
   }
 
@@ -115,6 +149,9 @@ export function LiraCardView({
           ))}
         </dl>
       ) : null}
+      {card.pick && state.kind === "open" ? (
+        <LiraCardPick pick={card.pick} ticked={ticked} onToggle={toggle} disabled={pending} />
+      ) : null}
       {state.kind === "open" && card.link && isSafeHref(card.link.href) ? (
         <Link
           href={card.link.href}
@@ -135,14 +172,18 @@ export function LiraCardView({
           <p className="m-0 text-xs text-fg-muted">
             {isCopy
               ? "Nothing is sent. Copy adds the bank account in full for you to send yourself."
-              : "Nothing changes until you press Confirm."}{" "}
+              : card.pick
+                ? noneTicked
+                  ? "Tick at least one row to confirm, or press Cancel."
+                  : "Nothing changes until you press Confirm. Only the ticked rows change, each checked again."
+                : "Nothing changes until you press Confirm."}{" "}
             This card works until {expires}.
           </p>
           <div className="flex gap-2">
             <Button
               type="button"
               onClick={confirm}
-              disabled={pending}
+              disabled={pending || noneTicked}
               className={`${large ? "min-h-[52px]" : "min-h-11"} flex-1`}
             >
               {pending ? (isCopy ? "Copying…" : "Confirming…") : isCopy ? "Copy" : "Confirm"}
@@ -167,6 +208,20 @@ export function LiraCardView({
                 ? state.message
                 : "Cancelled. Nothing changed."}
           </p>
+          {state.kind === "done" && state.rows.length > 0 ? (
+            <ul
+              className="m-0 flex list-none flex-col gap-1 p-0 text-sm"
+              data-testid="lira-card-rows"
+            >
+              {state.rows.map((row, i) => (
+                <li key={i} className="min-w-0 break-words">
+                  <span className="text-fg-muted">{row.label}</span>
+                  <span aria-hidden> · </span>
+                  {row.after}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {state.kind === "done" && state.copy ? (
             <CopiedText
               text={state.copy}

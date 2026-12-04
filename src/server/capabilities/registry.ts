@@ -397,6 +397,7 @@ import {
   removeAssignmentSpec,
   resendPublishNoticesSpec,
 } from "@/server/workforce/roster";
+import { fillGapsSpec, previewFillGaps } from "@/server/workforce/roster-fill-gaps";
 import {
   loadMyPublishedShifts,
   loadPublicationStatus,
@@ -3822,6 +3823,22 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/roster-actions", "assignShiftAction"),
     // Slice L2.7 (decision 29): a one-row card.
     preview: previewRosterAssign,
+    agent: true,
+  },
+  // Lira decision 28, "Fill tomorrow's gaps": one card lists each open place on a day with the
+  // roster's top suggestion; the person unticks rows; Confirm assigns the ticked rows only, each
+  // through roster.assign's own spec, after checking each row again. The action refuses: only the
+  // card writes.
+  {
+    name: "roster.fill_gaps",
+    description:
+      "Assigns the roster's suggested person to each open shift on a day, for the rows the person keeps ticked.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(fillGapsSpec),
+    changes: "many",
+    action: at("workforce/roster-actions", "fillGapsAction"),
+    preview: previewFillGaps,
     agent: true,
   },
   {

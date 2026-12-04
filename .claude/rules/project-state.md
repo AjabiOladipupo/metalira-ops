@@ -150,8 +150,16 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   - Who: owner, HR and ops_manager, only on days they can already correct and approve on screen (ops_manager
     can, company-wide; HR only their reportees). Line managers keep approving on screen. Never one's own days.
 - L2.7 built 3 Dec 2026 on `slice/lira-2-7-roster-timesheets` (PR open, waiting for the reviews): the
-  fill-and-approve card, decisions 29 and 35 as one-row cards, and a `team.shifts` read. Decision 28 (untickable
-  rows) and 36 (needs a named exception to the registry test's "decide" rule) wait for the owner.
+  fill-and-approve card, decisions 29 and 35 as one-row cards, and a `team.shifts` read. Decision 36 (needs a
+  named exception to the registry test's "decide" rule) waits for the owner. Decision 28 was built afterwards
+  (below).
+- **Decision 28, fill tomorrow's gaps (built 4 Dec 2026, `slice/lira-28-fill-gaps`, PR open):** the reusable
+  pick card (rows the person unticks; Confirm sends only the ticked keys) and `roster.fill_gaps` over
+  `roster.suggestions` and `roster.assign`, with `roster.assign`'s roles and site scope (offices, a line
+  manager's team). Per-row pins; a changed or refused row is reported and never assigned. The owner delegated
+  the open questions; Claude's defaults (one day up to 14 ahead, 5 sites and 30 rows a card, the asker never
+  suggested, nothing published) are in `docs/LIRA.md` "What decision 28 built", marked "Claude default under
+  the owner's delegation, 3 Dec 2026", for the owner to confirm or change.
 - **No clock-in is a no-show (owner, 3 Dec 2026):** "a day with no clock-in count as a no-show and stay for the
   line manager to check and adjust, or the line manager can also prompt lira to adjust it." Lira's bulk
   fill-and-approve card never fills it; the `timesheets.adjust_day` card sets one named day to its rostered

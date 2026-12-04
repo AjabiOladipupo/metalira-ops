@@ -862,6 +862,20 @@ const ROSTER_INPUT = z.object({
  * person rosters (slice HO.2: HR and line managers roster offices only; the database checks again).
  */
 async function prepareRoster(ctx: Ctx, raw: Raw): Promise<Raw | string> {
+  const site = await resolveRosterSite(ctx, text(raw, "site"), text(raw, "client"));
+  return typeof site === "string" ? site : { siteId: site.id, weekStart: text(raw, "weekStart") };
+}
+
+/**
+ * A site the person rosters, found by its name (and client, or "office") as the person said it:
+ * the screen's own scope (public.roster_manageable_sites, slice HO.2). A site they can see but
+ * don't roster says whom to ask. Also used by decision 28's fill-gaps card.
+ */
+export async function resolveRosterSite(
+  ctx: ReadCtx,
+  siteName: string,
+  clientName: string,
+): Promise<{ id: string } | string> {
   const [places, manageable] = await Promise.all([
     loadPlaces(ctx),
     loadRosterSites(ctx.supabase, ctx.organisationId),
@@ -869,11 +883,11 @@ async function prepareRoster(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const ids = new Set(manageable.map((s) => s.id));
   const site = findSite(
     { sites: places.sites.filter((s) => ids.has(s.id)) },
-    text(raw, "site"),
-    text(raw, "client"),
+    siteName.trim().slice(0, MAX_NAME + 1),
+    clientName.trim().slice(0, MAX_NAME + 1),
   );
-  if (typeof site !== "string") return { siteId: site.id, weekStart: text(raw, "weekStart") };
-  const anywhere = findSite(places, text(raw, "site"), text(raw, "client"));
+  if (typeof site !== "string") return { id: site.id };
+  const anywhere = findSite(places, siteName, clientName);
   return typeof anywhere === "string"
     ? site
     : `You don't roster ${anywhere.name}. ${
