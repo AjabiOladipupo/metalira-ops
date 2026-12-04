@@ -7,7 +7,7 @@
  *    260 annual working days × ₦720,000 annual basic = ₦16,615.38 (slice LW.1, the employment
  *    lawyer's answer 7; taxable, not pensionable), and a ₦60,000,000 redundancy payment, split
  *    into ₦50,000,000 exempt from PAYE and ₦10,000,000 taxable. Gross pay is the prorated salary
- *    ₦62,857.14 + ₦16,615.38 + ₦60,000,000 = ₦60,079,472.52.
+ *    ₦62,857.14 + ₦16,615.38 + ₦60,000,000 = ₦60,079,472.52 (shown to the naira as ₦60,079,473).
  * 2. The holiday pay rate: Finance sets 1.5× from tomorrow in Settings > Payroll rules.
  * At 1440px, then 390px with no horizontal scroll.
  */
@@ -167,7 +167,7 @@ test("a final pay takes pay in lieu of leave and a redundancy payment split at �
 
   // Gross pay: prorated salary + leave in lieu + the whole redundancy payment.
   await page.goto(`${runPath}?step=gross-to-net`);
-  await expect(page.getByTestId("gross-to-net-row").first()).toContainText("₦60,079,472", {
+  await expect(page.getByTestId("gross-to-net-row").first()).toContainText("₦60,079,473", {
     timeout: 30_000,
   });
 
