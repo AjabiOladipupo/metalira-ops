@@ -1454,6 +1454,38 @@ The owner's brief said the client sees the photos "plus the client if a summary 
 - **Dependencies and wave:** after L2.14 (shared presets). Wave 7.
 - **Time:** about 4 days.
 
+### What L2.18 built (4 Dec 2026, PR from `slice/lira-2-18-probation`)
+
+Status: built; waiting for the security review. No money review is needed: nothing here touches pay, invoices or bank details. Preset A waits for an employment lawyer before customers rely on it (owner, 3 Dec 2026).
+
+- **Migration `20261205220000_probation.sql`** (error codes MLPB1 to MLPB8):
+  - `probation_policies`: dated versions of the company's preset, `three_months` (preset A, 3 months) or `none`. `extension_allowed` is always false (B and C were dropped; a check and the guard keep it so). Owner and HR write (super admins hold the hr pack), from today at the earliest (MLPB8); a started version is never edited or removed, only closed (MLPB1). `set_probation_policy` closes the version before and inserts the new one. Owner, admin and HR read.
+  - `worker_probations`: one per employee, made by the database (a trigger on `workers`) from the preset in force on the day they are added, starting on their start date. Members have no write grant; a corrected start date moves an undecided probation; never removed.
+  - `probation_decisions`: insert-only (MLPB1), once (MLPB3), owner and HR only, never on one's own probation (MLPB7). `confirmed` needs an employee still working here; `ended` only through `end_probation_employment`, which calls `end_employment` and needs a reason (MLPB4, MLPB6); `extended` is always refused (MLPB5), before and after the end date. Notes are plain text up to 500 characters with no phone or ID numbers (MLPB6). The day and the decider are set by the database.
+  - `private.probation_end_date`: the day before the same date N months later, or that month's last day when the date doesn't exist (30 Nov + 3 months ends 28 Feb; 29 Feb in a leap year). `src/lib/probation.ts` works it out the same way and the RLS test compares them.
+  - CR.4: `private.area_tables` rows (the preset is Settings, read by Settings or People; probations and decisions are People), write guards and restrictive read policies. Audit rows from triggers.
+  - `probation_reminders_due` (secret key only, a private definer behind an invoker wrapper).
+- **Screens:** Settings > Probation (`/app/settings/probation`: the preset, its date, the versions and the adviser note); People > Probation (`/app/people/probation`: to decide in 14 days or overdue, on probation, decided or left); a "N probations to decide" badge on People; the employee page's Probation section (status, dates, countdown, the s.7 written statement date, decisions, Confirm and End employment for owner, super admin and HR, never on their own record). The app never confirms anyone on its own: past the end date with no decision it shows "Decision overdue".
+- **Daily job:** the 06:00 cron (`/api/cron/query-reminders`) emails one reminder per probation within 14 days of its end, or past it, with no decision, with the s.7 date, through `claim_manager_email` (kind `probation_due`) inside the shared caps.
+- **Lira:** read `probation.due` (the next N days, 31 by default, or a month, plus every overdue one; up to 30 names with staff ID, job title, start and end dates; no pay or contact details; area People; owner, super admin, admin, HR) and card `probation.confirm` (owner, super admin, HR; one person by name or staff ID, found as the person; `workerId`, `endDate` and `reason` refused; pinned on the probation's dates, the name, whether they still work here and that it is undecided; runs `confirmProbationSpec`, audited `lira`). Screen only (`agent: false`): `probation.end_employment` and `probation.set_policy`.
+- **Tests:** `tests/unit/probation/probation-lib.test.ts` (end dates, month ends, leap years, the preset table equals `docs/RULES_NIGERIA.md`, states, recipients); card tests in `tests/unit/lira/cards.test.ts`; RLS `tests/rls/probation.test.ts` and the isolation registry `tests/rls/tables/probation.ts`; E2E `tests/e2e/probation.spec.ts` (settings, badge, page, confirming on screen and from the card at 390px and 1440px); fixtures `fixtures/lira/probation.md` with replays in `fixtures/lira/recordings/probation.json` (written by hand; no live model).
+
+**Claude defaults under the owner's delegation, 4 Dec 2026** (the owner may confirm or change each; **risky** ones are marked):
+1. **Off until set.** A company has no probation until an owner or HR picks preset A on Settings > Probation. Claude default under the owner's delegation, 4 Dec 2026.
+2. **Only permanent and contract employees** get a probation; casual and daily workers don't. Claude default under the owner's delegation, 4 Dec 2026.
+3. **The preset in force on the day the employee is added** sets their probation; a later change never moves probations already started. Someone added after their probation would have ended gets none. Claude default under the owner's delegation, 4 Dec 2026.
+4. **End date:** the day before the same date 3 months later, or that month's last day when it doesn't exist. Claude default under the owner's delegation, 4 Dec 2026.
+5. **A corrected start date moves an undecided probation;** a decided one keeps its dates. Claude default under the owner's delegation, 4 Dec 2026.
+6. **One reminder email per probation** to the company's HR (else its owners and super admins), at most 5, never the employee, never a custom role hiding People. Managers have no inbox yet (docs/PHASE_4.md), so the in-app notice is the badge on People and the Probation page. Claude default under the owner's delegation, 4 Dec 2026.
+7. **The s.7 written statement date is shown with the probation reminder and on the employee page,** not as a separate email (under preset A the two dates are a day apart). Claude default under the owner's delegation, 4 Dec 2026.
+8. **Confirming before the end date is allowed.** Claude default under the owner's delegation, 4 Dec 2026.
+9. **Admins read probations but don't decide them;** owners, super admins and HR decide. Claude default under the owner's delegation, 4 Dec 2026.
+10. **Risky: ending employment and the preset stay on screen** (`agent: false`); Lira only confirms. Claude default under the owner's delegation, 4 Dec 2026.
+11. **`probation.confirm` is a named manager decision card** (`LIRA_MANAGER_DECISION_CARDS`): the person who clicks Confirm decides. Claude default under the owner's delegation, 4 Dec 2026.
+12. **Notice during probation is not built here:** it waits for L2.14's offboarding presets. End employment uses the last working day the person enters.
+
+**For the owner:** an employment lawyer confirms preset A before it ships to customers; L2.14 picks up notice during probation.
+
 ### L2.19 Rotation patterns (product slice, then Lira)
 
 - **What the owner gets.**
