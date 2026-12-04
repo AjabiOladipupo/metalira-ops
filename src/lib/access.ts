@@ -30,6 +30,11 @@ export interface Access {
    * (built-in roles, owners and super admins). Areas only narrow what the packs give.
    */
   areas: ReadonlySet<AppArea> | null;
+  /**
+   * Whether their role lets them ask Lira (CR.5): true for built-in kinds, a custom role's own
+   * `lira_enabled` (on by default). The company's Lira switch must be on as well.
+   */
+  lira: boolean;
   /** How their role reads on screen: the custom role's name, or the built-in label. */
   label: string;
 }
@@ -104,13 +109,20 @@ export function packsForKind(kind: Role): readonly Role[] {
  */
 export function accessFromRole(
   kind: Role,
-  custom?: { role: CustomRoleRef; packs: readonly Role[]; areas?: readonly string[] },
+  custom?: {
+    role: CustomRoleRef;
+    packs: readonly Role[];
+    areas?: readonly string[];
+    /** The role's Lira switch (CR.5); not read means off (fail closed). */
+    liraEnabled?: boolean;
+  },
 ): Access {
   const customRole = kind === "custom" && custom ? custom.role : null;
   const packs = new Set<Role>(kind === "custom" ? (custom?.packs ?? []) : packsForKind(kind));
   const areas =
     kind === "custom" ? new Set<AppArea>((custom?.areas ?? []).filter(isAppArea)) : null;
-  return { kind, packs, customRole, areas, label: customRole?.name ?? ROLE_LABELS[kind] };
+  const lira = kind === "custom" ? custom?.liraEnabled === true : true;
+  return { kind, packs, customRole, areas, lira, label: customRole?.name ?? ROLE_LABELS[kind] };
 }
 
 /** `access` itself, or the access a bare kind gives. */
@@ -165,6 +177,28 @@ export function areaHiddenMessage(area: AppArea): string {
 /** True when the member's role shows every one of `areas`. */
 export function canSeeAreas(who: Access, areas: readonly AppArea[]): boolean {
   return areas.every((area) => canSeeArea(who, area));
+}
+
+/** The manager packs: holding any of them makes a member a manager of the company. */
+const MANAGER_PACKS = [
+  "owner",
+  "super_admin",
+  "admin",
+  "hr",
+  "finance",
+  "ops_manager",
+  "line_manager",
+] as const satisfies readonly Role[];
+
+/**
+ * Whether the member's role lets them ask Lira in the manager app (CR.5): a manager by their
+ * packs, and for a custom role its own Lira switch. The company's Lira switch is checked apart
+ * (the panel, `lira_begin_question`). The worker app's supervisor Lira is separate.
+ */
+export function canUseLira(who: Access | Role): boolean {
+  const access = toAccess(who);
+  if (access.kind === "worker" || access.kind === "client_approver") return false;
+  return access.lira && hasAnyPack(access, MANAGER_PACKS);
 }
 
 /** A company's own role (CR.3): what it may do comes only from its packs. */

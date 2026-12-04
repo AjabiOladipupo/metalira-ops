@@ -9,7 +9,7 @@ import {
   type AskLiraResult,
   type ConfirmLiraCardResult,
 } from "@/lib/lira";
-import { isCustomRole } from "@/lib/access";
+import { canUseLira } from "@/lib/access";
 import { isManagerRole } from "@/lib/roles";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { getSession } from "@/server/identity/session";
@@ -78,13 +78,26 @@ export async function confirmLiraCardAction(input: unknown): Promise<ConfirmLira
   const session = await getSession();
   if (!session) return { ok: false, message: "Sign in again to confirm this." };
   const active = session.active;
-  // Lira for custom roles comes with CR.5 (docs/ROLES.md).
-  if (!active || !isManagerRole(active.role) || isCustomRole(active.access)) {
-    return { ok: false, message: "Only managers can use Lira." };
+  // CR.5 (docs/ROLES.md): a custom role confirms Lira's cards only while its Lira switch is on;
+  // the database checks it again when the card is taken (lira_card_take).
+  if (!active || !isManagerRole(active.role) || !canUseLira(active.access)) {
+    return {
+      ok: false,
+      message:
+        active && !active.access.lira
+          ? "Lira is off for your role. Ask an owner to turn it on in Settings, Team."
+          : "Only managers can use Lira.",
+    };
   }
   try {
     const outcome = await confirmCard(
-      { userId: session.user.id, organisationId: active.organisationId, role: active.role },
+      {
+        userId: session.user.id,
+        organisationId: active.organisationId,
+        role: active.role,
+        // CR.5: the card's role and area checks read the session's packs and areas.
+        access: active.access,
+      },
       parsed.data.token,
       {
         store: liraCardStore,

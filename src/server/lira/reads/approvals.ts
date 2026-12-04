@@ -1,8 +1,9 @@
 import "server-only";
 
+import { hasAnyPack } from "@/lib/access";
 import type { LiraLink } from "@/lib/lira";
 import type { ManagerRole } from "@/lib/roles";
-import type { ReadContext } from "@/server/capabilities/types";
+import { viewerAccess, type ReadContext } from "@/server/capabilities/types";
 import type { TimesheetSummary } from "@/server/workforce/timesheets-data";
 
 import {
@@ -68,8 +69,14 @@ export interface ApprovalsDeps {
   nameRequests?: typeof namePendingRequests;
 }
 
-const PEOPLE_APPROVALS: LiraLink = { href: "/app/people/approvals", label: "Bank-detail approvals" };
-const COMPANY_BANK: LiraLink = { href: "/app/settings/bank-account", label: "Company bank account" };
+const PEOPLE_APPROVALS: LiraLink = {
+  href: "/app/people/approvals",
+  label: "Bank-detail approvals",
+};
+const COMPANY_BANK: LiraLink = {
+  href: "/app/settings/bank-account",
+  label: "Company bank account",
+};
 const OWNERS: LiraLink = { href: "/app/settings/team", label: "Team and owners" };
 
 /** The two-person requests and the capability whose roles decide each. */
@@ -150,7 +157,7 @@ export async function approvalsWaiting(
   // summary counts every open day the person can read, their own included, not only the days
   // they may decide, so it is labelled "open", never "to approve".
   const approve = lookup("timesheets.approve");
-  if (approve?.roles.includes(ctx.viewer.role)) {
+  if (approve && hasAnyPack(viewerAccess(ctx.viewer), approve.roles)) {
     jobs.push(
       readSection<TimesheetSummary>(ctx, lookup, "timesheets.summary").then((r) =>
         r.status === "hidden"
@@ -163,7 +170,12 @@ export async function approvalsWaiting(
                       label: TIMESHEET_DAYS_LABEL,
                       count: r.data.pending + r.data.disputed,
                     }
-                  : { key: "timesheetDays", label: TIMESHEET_DAYS_LABEL, count: null, unavailable: true },
+                  : {
+                      key: "timesheetDays",
+                      label: TIMESHEET_DAYS_LABEL,
+                      count: null,
+                      unavailable: true,
+                    },
               link: screenFor(ctx, "timesheets.summary"),
             },
       ),
@@ -172,7 +184,7 @@ export async function approvalsWaiting(
 
   // Leave: requests at the step this person decides (line manager's step 1, or HR's).
   const decidesLeave = ["leave.decide_line_manager", "leave.decide_hr"].some((n) =>
-    lookup(n)?.roles.includes(ctx.viewer.role),
+    lookup(n) ? hasAnyPack(viewerAccess(ctx.viewer), lookup(n)!.roles) : false,
   );
   if (decidesLeave) {
     jobs.push(
@@ -212,7 +224,7 @@ export async function approvalsWaiting(
 
   for (const r of REQUESTS) {
     if (!mayDecide(ctx, lookup(r.decide), r.link.href)) continue;
-    if (r.only && !r.only.includes(ctx.viewer.role)) continue;
+    if (r.only && !hasAnyPack(viewerAccess(ctx.viewer), r.only)) continue;
     const named = r.named;
     jobs.push(
       guarded(() => countRequests(supabase, organisationId, userId, r.kind)).then(async (count) => {

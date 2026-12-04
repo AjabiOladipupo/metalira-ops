@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { accessFromRole, isCustomRole, isOwner } from "@/lib/access";
+import { canUseLira, isOwner, toAccess, type Access } from "@/lib/access";
 import { isManagerRole, type Role } from "@/lib/roles";
 
 /**
@@ -134,8 +134,9 @@ export type AskLiraResult =
 
 /**
  * Whether the manager shell shows the Lira button, and in which state (docs/LIRA.md). Only a
- * manager of the active company sees it. While Lira is off for the company only the owner sees it,
- * and the panel says how to turn it on; everyone else sees nothing. `null` means no button.
+ * manager of the active company sees it, and for a custom role only while the role's own Lira
+ * switch is on (CR.5). While Lira is off for the company only the owner sees it, and the panel
+ * says how to turn it on; everyone else sees nothing. `null` means no button.
  */
 export function liraButtonStatus({
   role,
@@ -143,14 +144,16 @@ export function liraButtonStatus({
   liraEnabled,
   connected,
 }: {
-  role: Role | null | undefined;
+  /** The member's access (the session's), or a bare built-in kind. */
+  role: Access | Role | null | undefined;
   hasCompany: boolean;
   liraEnabled: boolean;
   connected: boolean;
 }): LiraStatus | null {
-  // Lira for custom roles comes with CR.5 (docs/ROLES.md): until then it stays off for them.
-  if (!role || !isManagerRole(role) || isCustomRole(role) || !hasCompany) return null;
-  if (!liraEnabled) return isOwner(accessFromRole(role)) ? "off" : null;
+  if (!role || !hasCompany) return null;
+  const access = toAccess(role);
+  if (!isManagerRole(access.kind) || !canUseLira(access)) return null;
+  if (!liraEnabled) return isOwner(access) ? "off" : null;
   return connected ? "ready" : "not_connected";
 }
 

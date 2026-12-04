@@ -151,6 +151,38 @@ function AreaChoices({
   );
 }
 
+/**
+ * The role's "Ask Lira" switch (CR.5), on for a new role. With it on, and Lira on for the
+ * company, holders ask Lira about the parts of the app the role shows, with what its ticks allow.
+ */
+function LiraChoice({ idPrefix, current }: { idPrefix: string; current: boolean }) {
+  const id = `${idPrefix}-lira`;
+  return (
+    <div className="flex items-start gap-2 text-sm">
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        name="liraEnabled"
+        value="on"
+        defaultChecked={current}
+        aria-describedby={`${id}-hint`}
+        data-testid="custom-role-lira"
+        className="mt-0.5 size-4 shrink-0 accent-foreground"
+      />
+      <span className="flex flex-col">
+        <label htmlFor={id} className="font-medium">
+          Ask Lira
+        </label>
+        <span id={`${id}-hint`} className="text-xs text-fg-muted">
+          People with this role can ask Lira about the parts of the app it shows, while Lira is on
+          for the company. Lira never approves, releases payroll or moves money.
+        </span>
+      </span>
+    </div>
+  );
+}
+
 /** The packs ticked in `form` now, so the area list can say which parts they open. */
 function tickedPacks(form: HTMLFormElement): string[] {
   return new FormData(form).getAll("packs").map(String);
@@ -212,6 +244,7 @@ export function CreateCustomRoleForm({ isOwner, count }: { isOwner: boolean; cou
         packs={packs}
         error={failed?.fieldErrors?.areas}
       />
+      <LiraChoice idPrefix="new-role" current />
       <FormAlert message={failed?.formError} />
       <div className="flex flex-wrap items-center gap-3">
         <SubmitButton pendingLabel="Creating…" className="w-auto px-5">
@@ -279,19 +312,19 @@ function EditCustomRoleForm({
         packs={packs}
         error={failed?.fieldErrors?.areas}
       />
+      <LiraChoice idPrefix={`role-${role.id}`} current={role.liraEnabled} />
       {strandedIfHidden.people > 0 || strandedIfHidden.settings > 0 ? (
         // CR.4 (money review M1): a warning, not a refusal.
         <div data-testid="custom-role-stranded" className="m-0 text-xs text-fg-muted">
           {strandedIfHidden.people > 0 ? (
             <p className="m-0">
-              Hiding People leaves {plural(strandedIfHidden.people, "worker bank change")} with
-              no one else to approve {strandedIfHidden.people === 1 ? "it" : "them"}.
+              Hiding People leaves {plural(strandedIfHidden.people, "worker bank change")} with no
+              one else to approve {strandedIfHidden.people === 1 ? "it" : "them"}.
             </p>
           ) : null}
           {strandedIfHidden.settings > 0 ? (
             <p className="m-0">
-              Hiding Settings leaves the company bank account change with no one else to approve
-              it.
+              Hiding Settings leaves the company bank account change with no one else to approve it.
             </p>
           ) : null}
         </div>
@@ -414,6 +447,9 @@ export function CustomRoleRowView({
         <span data-testid="custom-role-packs">{customRolePackList(role.packs)}</span>
         <span className="text-fg-muted" data-testid="custom-role-areas">
           {hiddenAreasLine(role.areas)}
+        </span>
+        <span className="text-fg-muted" data-testid="custom-role-lira-state">
+          {role.liraEnabled ? "Can ask Lira." : "Lira is off for this role."}
         </span>
       </div>
       {editing ? (

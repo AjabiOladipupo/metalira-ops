@@ -1,0 +1,156 @@
+import "server-only";
+
+import { areaHiddenMessage, canSeeArea, type Access, type AppArea } from "@/lib/access";
+import { specAreas, type MutationSpec } from "@/server/identity/mutate";
+
+/**
+ * The parts of the app each of Lira's tools and cards belongs to (slice CR.5, docs/ROLES.md
+ * "CR.5 (Lira per role)"). A custom role shows only some areas (CR.4); Lira follows it:
+ *
+ * - a read whose areas the role hides is not offered to the model, and Lira's dispatcher refuses
+ *   it if it is called anyway (`hiddenReadArea`);
+ * - a card is tagged by its `mutate()` spec's own `area` (required since CR.4): not offered, and
+ *   refused at propose and at Confirm (`hiddenCardArea`); `runMutation()` checks it once more;
+ * - a composite read's sections each check their own read's areas (reads/context.ts).
+ *
+ * A read names every area its screen is (`areasForHref` of its link) and the parts whose data it
+ * shows, and the role must show all of them. The database's area checks (CR.4, MLAR1 and the
+ * restrictive select policies) stay the backstop: Lira runs as the signed-in person.
+ *
+ * Built-in roles, owners and super admins see every area, so nothing here changes for them.
+ * `tests/unit/lira/areas.test.ts` fails on a Lira tool with no tag unless it is on
+ * `AREA_FREE_LIRA_READS`.
+ */
+
+/** Every Lira read and the areas the role must show to use it. */
+export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
+  // Composite reads (L2.3): the screen they open; each section checks its own read as well.
+  "billing.cash_pipeline": ["collections"],
+  "billing.readiness": ["settings"],
+  "invoices.readiness": ["unbilled"],
+  "collections.call_list": ["collections"],
+  "coverage.vs_contract": ["roster"],
+
+  "company.attendance_settings": ["settings"],
+  "offices.list": ["settings"],
+  "leave.setup_summary": ["settings"],
+  "calendar.holidays": ["settings"],
+  "calendar.official_holidays": ["settings"],
+  "billing.settings_summary": ["settings"],
+
+  "statements.summary": ["collections"],
+  // Payout debits match payslips: Collections and Payroll, as paying payslips does (CR.4 default 6).
+  "payout_matches.summary": ["collections", "payroll"],
+  "payments.summary": ["collections"],
+  "credit_notes.summary": ["collections"],
+  "ageing.summary": ["collections"],
+
+  "imports.review": ["people"],
+  "queries.summary": ["people"],
+  "consents.summary": ["people"],
+
+  "team.members": ["team"],
+  "team.summary": ["team"],
+  "team.shifts": ["team"],
+  "team.board_summary": ["team"],
+
+  "attendance.today_summary": ["attendance"],
+  "attendance.crew_summary": ["attendance"],
+  "attendance.live_board": ["attendance"],
+  "patrols.day": ["attendance"],
+  "patrols.today_summary": ["attendance"],
+
+  "clients.summary": ["clients"],
+  "clients.list": ["clients"],
+  "sites.summary": ["clients"],
+  "sites.without_geofence": ["clients"],
+  "contracts.summary": ["clients"],
+  "contracts.list": ["clients"],
+  "contract_documents.summary": ["clients"],
+  "contract_documents.list": ["clients"],
+  "headcount.summary": ["clients"],
+  "headcount.for_contract": ["clients"],
+  "posts.for_contract": ["clients"],
+  "posts.history": ["clients"],
+
+  "unbilled.summary": ["unbilled"],
+  "invoices.summary": ["invoices"],
+
+  "required_shifts.summary": ["roster"],
+  "roster.week": ["roster"],
+  "roster.summary": ["roster"],
+  "roster.suggestions": ["roster"],
+  "roster.publication_status": ["roster"],
+
+  "timesheets.summary": ["timesheets"],
+  "timesheets.days": ["timesheets"],
+  "timesheets.review": ["timesheets"],
+
+  "payroll.rules_summary": ["settings", "payroll"],
+  "payroll.minimum_wage_check": ["settings", "payroll"],
+  "payroll.inputs": ["payroll"],
+  "payroll.run_summary": ["payroll"],
+  "payroll.payslip_explain": ["payroll"],
+  "payroll.readiness": ["payroll"],
+  "payroll.integrity_checks": ["payroll"],
+  "payroll.run_variance": ["payroll"],
+  "payroll.bank_file_summary": ["payroll"],
+  "payroll.remittances_summary": ["payroll"],
+
+  "leave.summary": ["leave"],
+  "leave.requests": ["leave"],
+  "leave.balances": ["leave"],
+};
+
+/**
+ * Lira reads that belong to no area: Home's composite reads ("what needs me", the daily brief).
+ * They open Home, and every section inside checks the area of the read it reuses, so a hidden
+ * part is left out, never summarised.
+ */
+export const AREA_FREE_LIRA_READS: ReadonlySet<string> = new Set([
+  "lira.brief",
+  "lira.approvals_waiting",
+]);
+
+/**
+ * The areas a Lira read needs, or null when it is not tagged at all. An untagged read that is not
+ * area-free is hidden from every custom role (fail closed); the unit test keeps the list whole.
+ */
+export function liraReadAreas(name: string): readonly AppArea[] | null {
+  if (AREA_FREE_LIRA_READS.has(name)) return [];
+  return Object.hasOwn(LIRA_READ_AREAS, name) ? (LIRA_READ_AREAS[name] ?? null) : null;
+}
+
+/**
+ * The first area of read `name` the person's role hides, or null when they see them all. A read
+ * with no tag counts as hidden for a role that narrows areas, never for built-in roles.
+ */
+export function hiddenReadArea(name: string, access: Access): AppArea | "untagged" | null {
+  if (access.areas === null) return null;
+  const areas = liraReadAreas(name);
+  if (areas === null) return "untagged";
+  return areas.find((area) => !canSeeArea(access, area)) ?? null;
+}
+
+/** The first area of a card's spec the person's role hides, or null. */
+export function hiddenCardArea(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  spec: Pick<MutationSpec<any, any>, "area">,
+  access: Access,
+): AppArea | null {
+  return specAreas(spec.area).find((area) => !canSeeArea(access, area)) ?? null;
+}
+
+/** What Lira says when a tool's part of the app is hidden for the person's role. */
+export function liraAreaRefusal(hidden: AppArea | "untagged"): string {
+  return hidden === "untagged" ? "Lira can't use that for your role." : areaHiddenMessage(hidden);
+}
+
+/**
+ * The person's role as tool results name it to the model: a built-in role's label, or "Your
+ * role" for a custom role, whose name a company types (security review M1, CR.5). Text built
+ * only for the panel may use `access.label`.
+ */
+export function modelRoleSubject(access: Access): string {
+  return access.customRole ? "Your role" : `The ${access.label} role`;
+}

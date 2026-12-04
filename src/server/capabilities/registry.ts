@@ -2,9 +2,9 @@ import "server-only";
 
 import { z } from "zod";
 
-import { accessFromRole } from "@/lib/access";
+import { hasAnyPack } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
-import { canReadPay, PEOPLE_IMPORTERS } from "@/lib/pay-access";
+import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
 import { MANAGER_ROLES } from "@/lib/roles";
 import {
@@ -597,7 +597,7 @@ import { previewSaveMapping } from "./mapping-previews";
 import { previewApproveClean, previewCorrection } from "./timesheet-previews";
 import { reminderTextPreview, reminderTextSpec } from "@/server/business/collections/reminder-text";
 import { nudgeNoShowPreview, nudgeNoShowSpec } from "@/server/workforce/no-show-nudge";
-import { fromSpec, type ActionRef, type Capability } from "./types";
+import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability } from "./types";
 
 /**
  * Every capability the product has, by stable name (slice 2.1, Lira groundwork; the rules are in
@@ -4600,7 +4600,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId, viewer }, input) =>
       loadMinimumWageCheck(supabase, organisationId, periodInput.parse(input ?? {}).period, {
-        seePay: viewer ? canReadPay(accessFromRole(viewer.role)) : false,
+        seePay: viewerSeesPay(viewer),
       }),
     agent: true,
   },
@@ -4616,11 +4616,10 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId, viewer }, input) =>
       loadIntegrityChecks(supabase, organisationId, periodInput.parse(input ?? {}).period, {
-        seePay: viewer ? canReadPay(accessFromRole(viewer.role)) : false,
+        seePay: viewerSeesPay(viewer),
         // Who never signed in: owner, HR and Finance only, from the session (security L2, #137).
-        readSignInNames: viewer
-          ? (SIGN_IN_NAME_READERS as readonly string[]).includes(viewer.role)
-          : false,
+        // CR.5: by packs, so a custom role holding HR or Finance counts.
+        readSignInNames: viewer ? hasAnyPack(viewerAccess(viewer), SIGN_IN_NAME_READERS) : false,
       }),
     agent: true,
   },
@@ -4636,7 +4635,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId, viewer }, input) =>
       loadRunVariance(supabase, organisationId, periodInput.parse(input ?? {}).period, {
-        seePay: viewer ? canReadPay(accessFromRole(viewer.role)) : false,
+        seePay: viewerSeesPay(viewer),
       }),
     agent: true,
   },

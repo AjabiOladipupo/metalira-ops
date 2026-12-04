@@ -344,7 +344,14 @@ describe("the dispatcher and composite reads", () => {
       {
         supabase,
         organisationId: ORG,
-        viewer: { userId: USER, role: "hr", modules: ALL_MODULES_ON, businessType: "workforce" },
+        viewer: {
+          userId: USER,
+          role: "hr",
+          // CR.5: the session's packs and areas ride with the viewer.
+          access: expect.objectContaining({ kind: "hr", areas: null }),
+          modules: ALL_MODULES_ON,
+          businessType: "workforce",
+        },
       },
       {},
     );

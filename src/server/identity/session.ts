@@ -49,7 +49,8 @@ function supabaseConfigured(): boolean {
 
 /**
  * The signed-in user's memberships, read under RLS and filtered to their own rows, with what each
- * lets them do: their packs and, for a custom role, the role's id and name (slice CR.3).
+ * lets them do: their packs and, for a custom role, the role's id and name (slice CR.3), areas
+ * (CR.4) and Lira switch (CR.5).
  */
 export async function loadMemberships(
   supabase: SupabaseClient<Database>,
@@ -65,11 +66,15 @@ export async function loadMemberships(
   const customIds = [
     ...new Set((data ?? []).flatMap((row) => (row.custom_role_id ? [row.custom_role_id] : []))),
   ];
-  const names = new Map<string, { name: string; areas: string[] }>();
+  const names = new Map<string, { name: string; areas: string[]; liraEnabled: boolean }>();
   if (customIds.length > 0) {
-    const roles = await supabase.from("custom_roles").select("id, name, areas").in("id", customIds);
+    const roles = await supabase
+      .from("custom_roles")
+      .select("id, name, areas, lira_enabled")
+      .in("id", customIds);
     if (roles.error) throw new Error(`Could not load roles: ${roles.error.message}`);
-    for (const r of roles.data ?? []) names.set(r.id, { name: r.name, areas: r.areas });
+    for (const r of roles.data ?? [])
+      names.set(r.id, { name: r.name, areas: r.areas, liraEnabled: r.lira_enabled });
   }
 
   return (data ?? []).flatMap((row) => {
@@ -87,6 +92,8 @@ export async function loadMemberships(
                   packs,
                   // CR.4: the parts of the app the role shows.
                   areas: custom.areas,
+                  // CR.5: whether the role may ask Lira.
+                  liraEnabled: custom.liraEnabled,
                 }
               : undefined,
           )
