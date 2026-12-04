@@ -436,7 +436,11 @@
           },
           {
             "label": "Timesheet days",
-            "after": "4 pending or disputed days are worked out again when timesheets refresh; approved and rejected days stay as they are."
+            "after": "4 pending or disputed days are worked out again when timesheets refresh, including 1 in paid pay periods; those are paid as arrears when approved. Approved and rejected days stay as they are."
+          },
+          {
+            "label": "Late days paid from the start",
+            "after": "2 pending or disputed days flagged late by 11 to 20 minutes would now be paid from the shift's start, no longer flagged late."
           }
         ]
       }
@@ -453,7 +457,7 @@
         ]
       },
       {
-        "text": "The card sets late after 20 minutes. A clock-in up to 20 minutes late counts from the shift's start, and 4 pending or disputed timesheet days are worked out again. Nothing changes until you press Confirm."
+        "text": "The card sets late after 20 minutes. A clock-in up to 20 minutes late counts from the shift's start, so 2 late days would now be paid from the start. 4 pending or disputed timesheet days are worked out again, 1 of them in a paid pay period and paid as arrears when approved. Nothing changes until you press Confirm."
       }
     ]
   },

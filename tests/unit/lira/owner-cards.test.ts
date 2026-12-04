@@ -92,6 +92,7 @@ import {
 } from "@/server/capabilities/owner-card-previews";
 import { companyProfile, teamAccess } from "@/server/capabilities/owner-reads";
 import { findCapability } from "@/server/capabilities/registry";
+import { saveAttendanceSpec } from "@/server/identity/attendance-settings";
 import { LIRA_LINKS } from "@/server/lira/links";
 import { LIRA_READ_AREAS } from "@/server/lira/areas";
 import { LIRA_CARDS, isCardCapability, proposeCard, type CardConfig } from "@/server/lira/cards";
@@ -399,11 +400,13 @@ describe("attendance minutes", () => {
     if (!order.ok) expect(order.refusal).toContain("A no-show can't come before the end");
   });
 
+  const open = { total: 4, inPaidPeriods: 1, lateNowFromStart: 2 };
+
   it("shows how pay, billing and open timesheet days change", () => {
     const preview = describeAttendanceChange(
       { lateGraceMinutes: 10, noShowAfterMinutes: 60 },
       { lateGraceMinutes: 15, noShowAfterMinutes: 60 },
-      4,
+      open,
     );
     expect(preview.summary).toBe("Sets late after 15 minutes.");
     expect(preview.changes).toEqual([
@@ -416,16 +419,48 @@ describe("attendance minutes", () => {
       {
         label: "Timesheet days",
         after:
-          "4 pending or disputed days are worked out again when timesheets refresh; approved and rejected days stay as they are.",
+          "4 pending or disputed days are worked out again when timesheets refresh, including 1 in paid pay periods; those are paid as arrears when approved. Approved and rejected days stay as they are.",
+      },
+      {
+        label: "Late days paid from the start",
+        after:
+          "2 pending or disputed days flagged late by 11 to 15 minutes would now be paid from the shift's start, no longer flagged late.",
       },
     ]);
     expect(
       describeAttendanceChange(
         { lateGraceMinutes: 10, noShowAfterMinutes: 60 },
         { lateGraceMinutes: 10, noShowAfterMinutes: 60 },
-        4,
+        open,
       ).changes,
     ).toEqual([]);
+  });
+
+  it("says when the paid periods or the late days couldn't be checked, and leaves out a shorter grace", () => {
+    const unknown = describeAttendanceChange(
+      { lateGraceMinutes: 10, noShowAfterMinutes: 60 },
+      { lateGraceMinutes: 20, noShowAfterMinutes: 60 },
+      { total: 3, inPaidPeriods: null, lateNowFromStart: null },
+    );
+    expect(unknown.changes.find((c) => c.label === "Timesheet days")?.after).toBe(
+      "3 pending or disputed days are worked out again when timesheets refresh; Lira couldn't check how many are in paid pay periods, and those are paid as arrears when approved. Approved and rejected days stay as they are.",
+    );
+    expect(unknown.changes.find((c) => c.label === "Late days paid from the start")?.after).toBe(
+      "Lira couldn't count the pending days flagged late by 11 to 20 minutes; they would now be paid from the shift's start.",
+    );
+    const none = describeAttendanceChange(
+      { lateGraceMinutes: 10, noShowAfterMinutes: 60 },
+      { lateGraceMinutes: 5, noShowAfterMinutes: 60 },
+      { total: 1, inPaidPeriods: 0, lateNowFromStart: null },
+    );
+    expect(none.changes.map((c) => c.label)).toEqual([
+      "Late after",
+      "Pay and billing",
+      "Timesheet days",
+    ]);
+    expect(none.changes.at(-1)?.after).toBe(
+      "1 pending or disputed day is worked out again when timesheets refresh. Approved and rejected days stay as they are.",
+    );
   });
 
   it("pins both minutes: a change on screen refuses Confirm", async () => {
@@ -442,8 +477,192 @@ describe("attendance minutes", () => {
         "Late after",
         "Pay and billing",
         "Timesheet days",
+        "Late days paid from the start",
       ]);
     }
+  });
+});
+
+describe("the open timesheet days the attendance card counts (money review L1, L2)", () => {
+  type Line = { work_date: string; status: string; late_minutes: number };
+
+  /** A stand-in for timesheet_lines and `lira_timesheet_posted_days` that filters for real. */
+  function fakeLines(lines: Line[], posted: string[]) {
+    return {
+      from: () => {
+        let rows = [...lines];
+        let head = false;
+        const b = {
+          select: (_c: string, opts?: { head?: boolean }) => ((head = !!opts?.head), b),
+          eq: () => b,
+          in: (col: keyof Line, values: unknown[]) => (
+            (rows = rows.filter((r) => values.includes(r[col]))),
+            b
+          ),
+          gt: (col: "late_minutes", v: number) => ((rows = rows.filter((r) => r[col] > v)), b),
+          lte: (col: "late_minutes", v: number) => ((rows = rows.filter((r) => r[col] <= v)), b),
+          order: (col: "work_date", { ascending }: { ascending: boolean }) => (
+            rows.sort((x, y) => (ascending ? 1 : -1) * x[col].localeCompare(y[col])),
+            b
+          ),
+          limit: (n: number) => ((rows = rows.slice(0, n)), b),
+          then: (resolve: (v: unknown) => void) =>
+            resolve(head ? { count: rows.length, error: null } : { data: rows, error: null }),
+        };
+        return b;
+      },
+      rpc: async (_name: string, args: { p_from: string; p_to: string }) => ({
+        data: posted.filter((d) => d >= args.p_from && d <= args.p_to),
+        error: null,
+      }),
+    };
+  }
+
+  it("counts the open days, those in paid pay periods and the late days a longer grace pays from the start", async () => {
+    const { loadOpenTimesheetDays } = await vi.importActual<
+      typeof import("@/server/capabilities/owner-card-data")
+    >("@/server/capabilities/owner-card-data");
+    const supabase = fakeLines(
+      [
+        { work_date: "2026-11-18", status: "pending", late_minutes: 12 },
+        { work_date: "2026-11-19", status: "disputed", late_minutes: 0 },
+        { work_date: "2026-12-01", status: "pending", late_minutes: 15 },
+        { work_date: "2026-12-02", status: "pending", late_minutes: 25 },
+        { work_date: "2026-11-18", status: "approved", late_minutes: 14 },
+      ],
+      ["2026-11-18", "2026-11-19"],
+    );
+    const read = { supabase: supabase as never, organisationId: ORG };
+    expect(await loadOpenTimesheetDays(read, { before: 10, after: 20 })).toEqual({
+      total: 4,
+      inPaidPeriods: 2,
+      lateNowFromStart: 2,
+    });
+    // A shorter grace pays no late day from the start.
+    expect(await loadOpenTimesheetDays(read, { before: 10, after: 5 })).toMatchObject({
+      lateNowFromStart: null,
+    });
+  });
+});
+
+describe("Confirm checks the pin inside the write (security review L1)", () => {
+  type Filter = [op: "eq" | "is", column: string, value: unknown];
+
+  /** A stand-in for the organisations update: records its filters and the rows it would match. */
+  function fakeSupabase(rowsMatched: number) {
+    const filters: Filter[] = [];
+    const patches: unknown[] = [];
+    const builder = {
+      eq: (column: string, value: unknown) => (filters.push(["eq", column, value]), builder),
+      is: (column: string, value: unknown) => (filters.push(["is", column, value]), builder),
+      select: async () => ({
+        data: Array.from({ length: rowsMatched }, () => ({ id: ORG })),
+        error: null,
+      }),
+    };
+    const supabase = {
+      from: () => ({ update: (patch: unknown) => (patches.push(patch), builder) }),
+      rpc: async () => ({ error: null }),
+    };
+    return { supabase, filters, patches };
+  }
+
+  async function confirm(
+    name: string,
+    raw: Record<string, unknown>,
+    rowsMatched: number,
+    pinned?: string,
+  ) {
+    const data = card(name).spec.schema.parse(await prepare(name, raw));
+    const fake = fakeSupabase(rowsMatched);
+    const run = card(name).spec.run({
+      ...(ctx as object),
+      supabase: fake.supabase,
+      data,
+      pinned: pinned ?? (await pin(name, data)),
+    } as never);
+    return { run, ...fake };
+  }
+
+  it("saves only on the row as pinned: every pinned column is in the update's filter", async () => {
+    const { run, filters, patches } = await confirm(
+      "company.save_attendance",
+      { lateGraceMinutes: "15" },
+      1,
+    );
+    await expect(run).resolves.toBeUndefined();
+    expect(patches).toEqual([{ late_grace_minutes: 15, no_show_after_minutes: 60 }]);
+    expect(filters).toEqual([
+      ["eq", "id", ORG],
+      ["eq", "late_grace_minutes", 10],
+      ["eq", "no_show_after_minutes", 60],
+    ]);
+  });
+
+  it("refuses when the row changed between the pin check and the write", async () => {
+    for (const [name, raw] of [
+      ["company.save_attendance", { lateGraceMinutes: "15" }],
+      ["company.save_invoices", { paymentTermsDays: "45" }],
+      ["company.save_business", { address: "5 Wharf Road, Apapa" }],
+    ] as const) {
+      const { run } = await confirm(name, raw, 0);
+      await expect(run, name).rejects.toMatchObject({
+        code: "invalid",
+        message: "Company settings changed since this card was made; ask again.",
+      });
+    }
+  });
+
+  it("refuses without writing when the company no longer matches the card's pin", async () => {
+    const { run, patches } = await confirm(
+      "company.save_invoices",
+      { paymentTermsDays: "45" },
+      1,
+      "not-the-pin",
+    );
+    await expect(run).rejects.toMatchObject({
+      message: "Company settings changed since this card was made; ask again.",
+    });
+    expect(patches).toEqual([]);
+  });
+
+  it("matches an empty column with `is null` and every field the business form saves", async () => {
+    loaders.current = ownerLoaders(ownerCompany({ rcNumber: null }));
+    const { run, filters } = await confirm(
+      "company.save_business",
+      { address: "5 Wharf Road, Apapa" },
+      1,
+    );
+    await run;
+    expect(filters).toContainEqual(["is", "rc_number", null]);
+    expect(filters.map(([, column]) => column).sort()).toEqual(
+      [
+        "id",
+        "name",
+        "business_type",
+        "legal_name",
+        "trading_name",
+        "rc_number",
+        "tin",
+        "industry",
+        "head_office_state",
+        "address",
+        "phone",
+        "pay_cycle_start_day",
+        "pay_day",
+      ].sort(),
+    );
+  });
+
+  it("leaves the screen's own save unconditional", async () => {
+    const fake = fakeSupabase(0);
+    const run = saveAttendanceSpec.run({
+      ...(ctx as object),
+      supabase: fake.supabase,
+      data: { lateGraceMinutes: 15, noShowAfterMinutes: 60 },
+    } as never);
+    await expect(run).rejects.toMatchObject({ code: "forbidden" });
+    expect(fake.filters).toEqual([["eq", "id", ORG]]);
   });
 });
 

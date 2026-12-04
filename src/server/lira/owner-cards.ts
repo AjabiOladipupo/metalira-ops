@@ -10,11 +10,18 @@ import {
   loadInvoiceNumbered,
   type CompanySettings,
 } from "@/server/capabilities/owner-card-data";
-import { saveAttendanceSpec } from "@/server/identity/attendance-settings";
-import { saveBusinessSpec, saveInvoicesSpec } from "@/server/identity/company-mutations";
-import type { MutationContext } from "@/server/identity/mutate";
+import { saveAttendance, saveAttendanceSpec } from "@/server/identity/attendance-settings";
+import {
+  COMPANY_CHANGED,
+  saveBusiness,
+  saveBusinessSpec,
+  saveInvoices,
+  saveInvoicesSpec,
+  type OrganisationMatch,
+} from "@/server/identity/company-mutations";
+import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 
-import type { CardConfig } from "./cards";
+import type { CardConfig, PinnedContext } from "./cards";
 import { isNone, key, text } from "./onboarding-cards";
 
 /**
@@ -48,7 +55,7 @@ const sha = (value: unknown) =>
 
 const COMPANY_PAGES = [{ path: "/app", type: "layout" }] as const;
 const COMPANY_LINK = { href: "/app/settings/company", label: "Open company settings" };
-const CHANGED = "The company settings changed since the card was made. Ask Lira again.";
+const CHANGED = COMPANY_CHANGED;
 
 // ---------------------------------------------------------------------------------------------
 // Business details
@@ -140,8 +147,10 @@ async function prepareBusiness(ctx: Ctx, raw: Raw): Promise<Raw | string> {
 }
 
 /** Every field the business form saves, as stored: Confirm refuses if any moved. */
+const businessPinOf = (c: CompanySettings) => sha(businessForm(c));
+
 async function businessPin(ctx: ReadCtx): Promise<string> {
-  return sha(businessForm(await loadCompanySettings(ctx)));
+  return businessPinOf(await loadCompanySettings(ctx));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -214,7 +223,14 @@ async function prepareInvoices(ctx: Ctx, raw: Raw): Promise<Raw | string> {
 }
 
 async function invoicesPin(ctx: ReadCtx, data: { invoiceNumberStart?: number }): Promise<string> {
-  const current = await loadCompanySettings(ctx);
+  return invoicesPinOf(ctx, await loadCompanySettings(ctx), data);
+}
+
+async function invoicesPinOf(
+  ctx: ReadCtx,
+  current: CompanySettings,
+  data: { invoiceNumberStart?: number },
+): Promise<string> {
   // A first invoice posted between the card and Confirm locks where numbers start.
   const numbered =
     data.invoiceNumberStart !== undefined && data.invoiceNumberStart !== current.invoiceNumberStart
@@ -255,10 +271,90 @@ async function prepareAttendance(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   return out;
 }
 
+const attendancePinOf = (c: CompanySettings) =>
+  sha({ late: c.lateGraceMinutes, noShow: c.noShowAfterMinutes });
+
 async function attendancePin(ctx: ReadCtx): Promise<string> {
-  const c = await loadCompanySettings(ctx);
-  return sha({ late: c.lateGraceMinutes, noShow: c.noShowAfterMinutes });
+  return attendancePinOf(await loadCompanySettings(ctx));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Confirm: the pin checked again inside the write (security review L1)
+// ---------------------------------------------------------------------------------------------
+
+/*
+ * cards.ts checks a card's pin and then runs its spec, so a change saved on the screen between
+ * the two would be overwritten. These card specs close that gap: each reads the company again as
+ * the person, checks the card's pin on that read, and saves with the screen's own save function
+ * made conditional on the values just read (`OrganisationMatch`), so the update lands only on the
+ * row as pinned; otherwise nothing changes and the card is refused with COMPANY_CHANGED. The
+ * screen's specs are unchanged: they pass no match.
+ */
+
+const businessMatch = (c: CompanySettings): OrganisationMatch => ({
+  name: c.name,
+  business_type: c.businessType,
+  legal_name: c.legalName,
+  trading_name: c.tradingName,
+  rc_number: c.rcNumber,
+  tin: c.tin,
+  industry: c.industry,
+  head_office_state: c.headOfficeState,
+  address: c.address,
+  phone: c.phone,
+  pay_cycle_start_day: c.payCycleStartDay,
+  pay_day: c.payDay,
+});
+
+const invoicesMatch = (c: CompanySettings): OrganisationMatch => ({
+  invoice_email: c.invoiceEmail,
+  invoice_number_start: c.invoiceNumberStart,
+  payment_terms_days: c.paymentTermsDays,
+  vat_registered: c.vatRegistered,
+  vat_registered_from: c.vatRegisteredFrom,
+  auto_email_receipts: c.autoEmailReceipts,
+});
+
+const attendanceMatch = (c: CompanySettings): OrganisationMatch => ({
+  late_grace_minutes: c.lateGraceMinutes,
+  no_show_after_minutes: c.noShowAfterMinutes,
+});
+
+/** The company as it is now, read as the person, once the card's pin matches it. */
+async function pinnedCompany(
+  ctx: MutationContext & PinnedContext,
+  pinOf: (c: CompanySettings) => string | Promise<string>,
+): Promise<CompanySettings> {
+  const current = await loadCompanySettings(ctx);
+  if (typeof ctx.pinned !== "string" || (await pinOf(current)) !== ctx.pinned) {
+    throw new MutationError("invalid", COMPANY_CHANGED);
+  }
+  return current;
+}
+
+export const businessCardSpec = {
+  ...saveBusinessSpec,
+  run: async (ctx) => {
+    const current = await pinnedCompany(ctx, businessPinOf);
+    await saveBusiness(ctx, businessMatch(current));
+  },
+} satisfies MutationSpec<(typeof saveBusinessSpec)["schema"], void>;
+
+export const invoicesCardSpec = {
+  ...saveInvoicesSpec,
+  run: async (ctx) => {
+    const current = await pinnedCompany(ctx, (c) => invoicesPinOf(ctx, c, ctx.data));
+    await saveInvoices(ctx, invoicesMatch(current));
+  },
+} satisfies MutationSpec<(typeof saveInvoicesSpec)["schema"], void>;
+
+export const attendanceCardSpec = {
+  ...saveAttendanceSpec,
+  run: async (ctx) => {
+    const current = await pinnedCompany(ctx, attendancePinOf);
+    await saveAttendance(ctx, attendanceMatch(current));
+  },
+} satisfies MutationSpec<(typeof saveAttendanceSpec)["schema"], void>;
 
 // ---------------------------------------------------------------------------------------------
 // The cards
@@ -266,7 +362,7 @@ async function attendancePin(ctx: ReadCtx): Promise<string> {
 
 export const OWNER_CARDS: Readonly<Record<string, CardConfig>> = {
   "company.save_business": {
-    spec: saveBusinessSpec,
+    spec: businessCardSpec,
     title: "Change the company details",
     toolInput: z.object({
       legalName: z.string().optional().describe("The registered business name."),
@@ -296,7 +392,7 @@ export const OWNER_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: COMPANY_PAGES,
   },
   "company.save_invoices": {
-    spec: saveInvoicesSpec,
+    spec: invoicesCardSpec,
     title: "Change the invoice settings",
     toolInput: z.object({
       paymentTermsDays: z
@@ -319,7 +415,7 @@ export const OWNER_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: COMPANY_PAGES,
   },
   "company.save_attendance": {
-    spec: saveAttendanceSpec,
+    spec: attendanceCardSpec,
     title: "Change the attendance minutes",
     toolInput: z.object({
       lateGraceMinutes: z

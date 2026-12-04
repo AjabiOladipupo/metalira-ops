@@ -107,6 +107,14 @@ export const PIN_KEY = "liraPin";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnySpec = MutationSpec<any, any>;
 
+/**
+ * What a pinned card's spec gets at Confirm besides its mutation context: the pin made with the
+ * card, so a spec can check it again in the same step as its write (the company settings cards).
+ */
+export interface PinnedContext {
+  pinned?: unknown;
+}
+
 export interface CardConfig<R extends Role = ManagerRole> {
   spec: AnySpec;
   /** The card's heading. */
@@ -1405,8 +1413,15 @@ export async function confirmWith<R extends Role>(
           ...config.spec,
           run: async (mctx: MutationContext & { data: unknown }) => {
             if ((await pin(mctx, mctx.data)) !== pinned) throw moved();
-            // Bound only now, after the pin check: the phone's context is never pinned.
-            return config.spec.run({ ...mctx, data: withContext(mctx.data) });
+            // Bound only now, after the pin check: the phone's context is never pinned. The pin
+            // rides along for a card spec that checks it again inside its own write
+            // (`PinnedContext`, the company settings cards); other specs ignore it.
+            const runCtx: MutationContext & { data: unknown } & PinnedContext = {
+              ...mctx,
+              data: withContext(mctx.data),
+              pinned,
+            };
+            return config.spec.run(runCtx);
           },
         }
       : config.confirmContext

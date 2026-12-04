@@ -3,8 +3,13 @@ import "server-only";
 import { attendanceSettingsSchema, type AttendanceSettings } from "@/lib/attendance";
 import { createServerSupabase } from "@/lib/supabase/server";
 
-import { COMPANY_ROLES } from "./company-mutations";
-import { MutationError, type MutationSpec } from "./mutate";
+import {
+  COMPANY_CHANGED,
+  COMPANY_ROLES,
+  whereMatches,
+  type OrganisationMatch,
+} from "./company-mutations";
+import { MutationError, type MutationContext, type MutationSpec } from "./mutate";
 
 /**
  * Settings -> Company -> Attendance (slice 3.1): the late grace period and when a missing
@@ -17,26 +22,38 @@ export const saveAttendanceSpec = {
   area: "settings",
   schema: attendanceSettingsSchema,
   roles: COMPANY_ROLES,
-  run: async (ctx) => {
-    const { data, error } = await ctx.supabase
+  run: (ctx) => saveAttendance(ctx),
+} satisfies MutationSpec<typeof attendanceSettingsSchema, void>;
+
+/**
+ * The attendance minutes save. `match` comes only from a Lira card (role parity owner, security
+ * review L1): the update then lands only on the row as the card saw it.
+ */
+export async function saveAttendance(
+  ctx: MutationContext & { data: AttendanceSettings },
+  match?: OrganisationMatch,
+): Promise<void> {
+  const { data, error } = await whereMatches(
+    ctx.supabase
       .from("organisations")
       .update({
         late_grace_minutes: ctx.data.lateGraceMinutes,
         no_show_after_minutes: ctx.data.noShowAfterMinutes,
       })
-      .eq("id", ctx.organisationId)
-      .select("id");
-    if (error) {
-      if (error.code === "23514") {
-        throw new MutationError("invalid", "Check the minutes and try again.");
-      }
-      throw new Error(`Could not save the attendance settings (${error.code})`);
+      .eq("id", ctx.organisationId),
+    match,
+  ).select("id");
+  if (error) {
+    if (error.code === "23514") {
+      throw new MutationError("invalid", "Check the minutes and try again.");
     }
-    if (!data || data.length === 0) {
-      throw new MutationError("forbidden", "Your role can't make this change.");
-    }
-  },
-} satisfies MutationSpec<typeof attendanceSettingsSchema, void>;
+    throw new Error(`Could not save the attendance settings (${error.code})`);
+  }
+  if (!data || data.length === 0) {
+    if (match) throw new MutationError("invalid", COMPANY_CHANGED);
+    throw new MutationError("forbidden", "Your role can't make this change.");
+  }
+}
 
 /** The company's attendance settings, read under RLS as the signed-in member. */
 export async function loadAttendanceSettings(

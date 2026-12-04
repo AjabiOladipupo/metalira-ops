@@ -12,6 +12,7 @@ import {
   loadInvoiceNumbered,
   loadOpenTimesheetDays,
   type CompanySettings,
+  type OpenTimesheetDays,
 } from "./owner-card-data";
 import type { CapabilityPreview, PreviewFn } from "./types";
 
@@ -169,11 +170,29 @@ export function describeInvoicesChange(
   };
 }
 
+const KEPT = "Approved and rejected days stay as they are.";
+
+/** The open days the change works out again, with those in paid pay periods (money review L1). */
+function timesheetDaysText(open: OpenTimesheetDays | null): string {
+  if (open === null) {
+    return `Pending and disputed days are worked out again when timesheets refresh; those in paid pay periods are paid as arrears when approved. ${KEPT}`;
+  }
+  const n = open.total;
+  const days = `${n} pending or disputed ${n === 1 ? "day is" : "days are"} worked out again when timesheets refresh`;
+  const paid =
+    open.inPaidPeriods === null
+      ? "; Lira couldn't check how many are in paid pay periods, and those are paid as arrears when approved"
+      : open.inPaidPeriods > 0
+        ? `, including ${open.inPaidPeriods} in paid pay periods; those are paid as arrears when approved`
+        : "";
+  return `${days}${paid}. ${KEPT}`;
+}
+
 /** What saving the attendance minutes changes, with its effect on pay, billing and timesheets. */
 export function describeAttendanceChange(
   before: Pick<CompanySettings, "lateGraceMinutes" | "noShowAfterMinutes">,
   data: AttendanceInput,
-  openDays: number | null,
+  openDays: OpenTimesheetDays | null,
 ): CapabilityPreview {
   const rows: Row[] = [];
   const grace = data.lateGraceMinutes !== before.lateGraceMinutes;
@@ -203,13 +222,18 @@ export function describeAttendanceChange(
   if (rows.length === 0) {
     return { summary: "Nothing to change: the attendance minutes are already so.", changes: [] };
   }
-  rows.push({
-    label: "Timesheet days",
-    after:
-      openDays === null
-        ? "Pending and disputed days are worked out again when timesheets refresh; approved and rejected days stay as they are."
-        : `${openDays} pending or disputed ${openDays === 1 ? "day is" : "days are"} worked out again when timesheets refresh; approved and rejected days stay as they are.`,
-  });
+  rows.push({ label: "Timesheet days", after: timesheetDaysText(openDays) });
+  // Money review L2: the late days a longer grace now pays from the shift's start.
+  if (grace && data.lateGraceMinutes > before.lateGraceMinutes) {
+    const n = openDays?.lateNowFromStart ?? null;
+    rows.push({
+      label: "Late days paid from the start",
+      after:
+        n === null
+          ? `Lira couldn't count the pending days flagged late by ${before.lateGraceMinutes + 1} to ${minutes(data.lateGraceMinutes)}; they would now be paid from the shift's start.`
+          : `${n} pending or disputed ${n === 1 ? "day" : "days"} flagged late by ${before.lateGraceMinutes + 1} to ${minutes(data.lateGraceMinutes)} would now be paid from the shift's start, no longer flagged late.`,
+    });
+  }
   const parts = [
     grace ? `late after ${minutes(data.lateGraceMinutes)}` : null,
     noShow ? `no-show after ${minutes(data.noShowAfterMinutes)}` : null,
@@ -244,6 +268,12 @@ export const previewSaveAttendance: PreviewFn<(typeof saveAttendanceSpec)["schem
   const before = await loadCompanySettings(ctx);
   const grace = ctx.data.lateGraceMinutes !== before.lateGraceMinutes;
   const noShow = ctx.data.noShowAfterMinutes !== before.noShowAfterMinutes;
-  const openDays = grace || noShow ? await loadOpenTimesheetDays(ctx) : null;
+  const openDays =
+    grace || noShow
+      ? await loadOpenTimesheetDays(ctx, {
+          before: before.lateGraceMinutes,
+          after: ctx.data.lateGraceMinutes,
+        })
+      : null;
   return describeAttendanceChange(before, ctx.data, openDays);
 };

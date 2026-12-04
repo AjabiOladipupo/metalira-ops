@@ -3,7 +3,11 @@
  * and admin built"): a made-up company as Settings > Company would read it, and stand-ins for the
  * loaders in src/server/capabilities/owner-card-data.ts. All of it is fake.
  */
-import type { CompanySettings, TeamAccess } from "@/server/capabilities/owner-card-data";
+import type {
+  CompanySettings,
+  OpenTimesheetDays,
+  TeamAccess,
+} from "@/server/capabilities/owner-card-data";
 
 export const OWNER_PHONE = "+2348031234567";
 export const OWNER_INVOICE_EMAIL = "accounts@coastline-security.example";
@@ -72,12 +76,16 @@ export function ownerTeam(): TeamAccess {
   };
 }
 
-/** The loaders' answers: a company with no invoice numbered yet and 4 open timesheet days. */
+/**
+ * The loaders' answers: a company with no invoice numbered yet and 4 open timesheet days, 1 of them
+ * in a paid pay period and 2 late within a longer grace.
+ */
 export function ownerLoaders(company: CompanySettings = ownerCompany()) {
   return {
     loadCompanySettings: async () => company,
     loadInvoiceNumbered: async () => false as boolean | null,
-    loadOpenTimesheetDays: async () => 4 as number | null,
+    loadOpenTimesheetDays: async () =>
+      ({ total: 4, inPaidPeriods: 1, lateNowFromStart: 2 }) as OpenTimesheetDays | null,
     loadTeamAccess: async () => ownerTeam(),
   };
 }
