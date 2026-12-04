@@ -39,6 +39,11 @@ vi.mock("@/server/supabase/admin", () => ({
         filters.push([column, value]);
         return builder;
       };
+      // Approvers are chosen by the packs they hold (CR.3).
+      builder.overlaps = (column: string, value: unknown) => {
+        filters.push([column, value]);
+        return builder;
+      };
       builder.update = (value: unknown) => {
         patch = value;
         return builder;

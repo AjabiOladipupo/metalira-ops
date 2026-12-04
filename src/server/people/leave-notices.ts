@@ -96,7 +96,15 @@ async function recipients(
     .from("memberships")
     .select("id, user_id, packs, worker_id")
     .eq("organisation_id", organisationId)
-    .overlaps("packs", ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"]);
+    .overlaps("packs", [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "finance",
+      "ops_manager",
+      "line_manager",
+    ]);
   if (error) throw new Error(`Could not read managers (${error.code})`);
   const members = (data ?? []).filter((m) => m.worker_id !== facts.workerId);
   const byRole = (...roles: string[]) =>

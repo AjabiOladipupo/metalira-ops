@@ -247,7 +247,11 @@ export const CUSTOM_ROLE_PACKS = [
 export type CustomRolePack = (typeof CUSTOM_ROLE_PACKS)[number];
 
 /** Packs only an owner adds to a custom role (owner decision 2, 3 Dec 2026). */
-export const OWNER_ONLY_PACKS = ["admin", "hr", "finance"] as const satisfies readonly CustomRolePack[];
+export const OWNER_ONLY_PACKS = [
+  "admin",
+  "hr",
+  "finance",
+] as const satisfies readonly CustomRolePack[];
 
 /** At most this many custom roles in use per company. */
 export const CUSTOM_ROLE_CAP = 20;

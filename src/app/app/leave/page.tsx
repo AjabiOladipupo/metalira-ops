@@ -250,7 +250,13 @@ async function LeaveBoardPage({
   const raw = first(query.tab);
   const tab: Tab = raw === "calendar" || raw === "policies" ? raw : "requests";
   const board = await loadLeaveBoard(ctx.supabase, ctx.organisationId, ctx.today);
-  const showBalances = hasAnyPack(ctx.access, ["owner", "super_admin", "admin", "hr", "line_manager"]);
+  const showBalances = hasAnyPack(ctx.access, [
+    "owner",
+    "super_admin",
+    "admin",
+    "hr",
+    "line_manager",
+  ]);
   const waiting = board.waitingForLineManager + board.waitingForHr;
 
   return (

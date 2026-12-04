@@ -91,7 +91,10 @@ export async function loadCustomRoles(
 
 const CUSTOM_ROLE_DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; message: string }> =
   {
-    MLCU1: { code: "invalid", message: "A role with that name already exists. Choose another name." },
+    MLCU1: {
+      code: "invalid",
+      message: "A role with that name already exists. Choose another name.",
+    },
     MLCU2: {
       code: "invalid",
       message: "Your company has 20 roles. Archive one you no longer use first.",
@@ -127,7 +130,6 @@ const nameSchema = z
       .string()
       .min(1, "Give the role a name.")
       .max(60, "Use 60 characters or fewer.")
-      // eslint-disable-next-line no-control-regex -- refusing control characters is the point
       .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), "Use letters, numbers and punctuation."),
   );
 
@@ -137,7 +139,9 @@ const packsSchema = z
   .transform((v) => (Array.isArray(v) ? v : v.split(",")).map((p) => p.trim()).filter(Boolean))
   .pipe(
     z
-      .array(z.enum(CUSTOM_ROLE_PACKS, "Choose from admin, HR, finance, operations and line manager."))
+      .array(
+        z.enum(CUSTOM_ROLE_PACKS, "Choose from admin, HR, finance, operations and line manager."),
+      )
       .min(1, "Choose at least one area of work for the role.")
       .transform((packs) => [...new Set(packs)]),
   );
@@ -156,11 +160,7 @@ export interface SavedCustomRole {
   packs: CustomRolePack[];
 }
 
-async function currentPacks(
-  supabase: Client,
-  organisationId: string,
-  id: string,
-): Promise<Role[]> {
+async function currentPacks(supabase: Client, organisationId: string, id: string): Promise<Role[]> {
   const { data } = await supabase
     .from("custom_roles")
     .select("packs")

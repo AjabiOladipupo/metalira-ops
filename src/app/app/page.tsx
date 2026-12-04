@@ -62,8 +62,7 @@ async function Home() {
     hasAnyPack(session.active.access, ["line_manager"]) &&
     company?.modules.shifts !== false;
   const active = session?.active ?? null;
-  const readsOverdue =
-    active !== null && hasAnyPack(active.access, AGEING_READERS);
+  const readsOverdue = active !== null && hasAnyPack(active.access, AGEING_READERS);
   return (
     <>
       {readsOverdue ? <OverdueTile organisationId={active.organisationId} /> : null}

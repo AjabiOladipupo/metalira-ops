@@ -1,7 +1,6 @@
 import { Status } from "@/components/status";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, koboToMajorString, type Kobo } from "@/lib/money";
-import type { ManagerRole } from "@/lib/roles";
 import {
   DOCUMENT_LABELS,
   RELIEF_LABELS,

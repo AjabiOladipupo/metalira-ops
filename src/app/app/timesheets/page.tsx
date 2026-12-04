@@ -41,7 +41,8 @@ async function TimesheetsPage({
   // reportees' days only (public.timesheet_review_days).
   const reader =
     hasAnyPack(access, TIMESHEET_READERS) ||
-    (hasAnyPack(access, ["finance"]) && (await loadTeamMembers(supabase, organisationId)).length > 0);
+    (hasAnyPack(access, ["finance"]) &&
+      (await loadTeamMembers(supabase, organisationId)).length > 0);
   if (!reader) redirect(NO_ACCESS_PATH);
   const [review, settings] = await Promise.all([
     loadTimesheetReview(supabase, organisationId, period),

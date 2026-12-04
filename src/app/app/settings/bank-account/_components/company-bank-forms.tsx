@@ -302,7 +302,10 @@ export function CompanyBankSoloConfirm({
         </p>
       </div>
       {unpaidCount > 0 ? (
-        <label className="flex min-h-11 items-start gap-3 text-sm" data-testid="company-bank-solo-unpaid">
+        <label
+          className="flex min-h-11 items-start gap-3 text-sm"
+          data-testid="company-bank-solo-unpaid"
+        >
           <input
             type="checkbox"
             name="unpaidAcknowledged"

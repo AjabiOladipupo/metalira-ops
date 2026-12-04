@@ -283,7 +283,8 @@ export const inviteOnboardingSpec: MutationSpec<
   schema: onboardingInviteSchema,
   roles: ONBOARDING_STAFF,
   run: async ({ supabase, organisationId, role, access = accessFromRole(role), data }) => {
-    if (!canOnboardRole(access, data.role)) throw new MutationError("forbidden", MANAGERS_OWNER_ONLY);
+    if (!canOnboardRole(access, data.role))
+      throw new MutationError("forbidden", MANAGERS_OWNER_ONLY);
     const { data: rows, error } = await supabase.rpc("create_self_onboarding_invite", {
       p_organisation_id: organisationId,
       p_email: data.email,

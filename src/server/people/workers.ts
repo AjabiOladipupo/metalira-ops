@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { PAY_EDITORS, canEditPay } from "@/lib/pay-access";
-import { isManagerRole, type ManagerRole } from "@/lib/roles";
+import type { ManagerRole } from "@/lib/roles";
 import { takeCheckedName } from "@/server/billing/bank-lookup";
 import { encryptPiiForDb, sealPii, type PiiContext } from "@/server/crypto/pii";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";

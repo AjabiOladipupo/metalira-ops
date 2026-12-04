@@ -35,7 +35,8 @@ export async function runPunchSelfieLink(input: unknown): Promise<SelfieLinkResu
   if (!parsed.success) return { ok: false, reason: "not_found" };
   const session = await getSession();
   const active = session?.active;
-  if (!active || !hasAnyPack(active.access, SELFIE_READERS)) return { ok: false, reason: "forbidden" };
+  if (!active || !hasAnyPack(active.access, SELFIE_READERS))
+    return { ok: false, reason: "forbidden" };
 
   const supabase = await createServerSupabase();
   const { data: punch, error } = await supabase

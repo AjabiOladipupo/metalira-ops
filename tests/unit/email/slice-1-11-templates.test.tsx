@@ -157,7 +157,8 @@ describe("notifyCompanyThrottled", () => {
         gte: chain,
         order: chain,
         limit: chain,
-        in: async () => ({
+        // Recipients are chosen by the packs they hold (CR.3).
+        overlaps: async () => ({
           data: [{ user_id: "u-owner" }, { user_id: "u-hr" }, { user_id: "u-hr-unconfirmed" }],
           error: null,
         }),

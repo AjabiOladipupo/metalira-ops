@@ -120,7 +120,13 @@ async function member(orgId: string, userId: string) {
   return rows[0] ?? null;
 }
 
-function changeRole(by: TestUser, orgId: string, userId: string, role: Role, customRoleId?: string) {
+function changeRole(
+  by: TestUser,
+  orgId: string,
+  userId: string,
+  role: Role,
+  customRoleId?: string,
+) {
   return membershipId(orgId, userId).then((id) =>
     by.client.rpc("change_member_role", {
       p_organisation_id: orgId,
@@ -179,41 +185,53 @@ describe("who manages custom roles", () => {
   it("lets a super admin create and edit roles, but never add admin, HR or Finance", async () => {
     const id = await made(superAdmin, owner.orgId, "Site lead", ["ops_manager", "line_manager"]);
     for (const packs of [["hr"], ["finance"], ["admin"], ["line_manager", "finance"]] as Role[][]) {
-      expect((await create(superAdmin, owner.orgId, `Refused ${packs.join(" ")}`, packs)).error?.code).toBe(
-        "MLCU4",
-      );
+      expect(
+        (await create(superAdmin, owner.orgId, `Refused ${packs.join(" ")}`, packs)).error?.code,
+      ).toBe("MLCU4");
       expect((await update(superAdmin, owner.orgId, id, "Site lead", packs)).error?.code).toBe(
         "MLCU4",
       );
     }
-    expect((await update(superAdmin, owner.orgId, id, "Site supervisor", ["line_manager"])).error).toBeNull();
+    expect(
+      (await update(superAdmin, owner.orgId, id, "Site supervisor", ["line_manager"])).error,
+    ).toBeNull();
     expect(await role(id)).toMatchObject({ name: "Site supervisor", packs: ["line_manager"] });
 
     // A role an owner gave Finance: the super admin may rename it and take Finance away, not add
     // HR.
     const pay = await made(owner, owner.orgId, "Pay desk", ["finance"]);
-    expect((await update(superAdmin, owner.orgId, pay, "Pay desk", ["finance", "hr"])).error?.code).toBe(
-      "MLCU4",
-    );
-    expect((await update(superAdmin, owner.orgId, pay, "Pay office", ["finance"])).error).toBeNull();
-    expect((await update(superAdmin, owner.orgId, pay, "Pay office", ["line_manager"])).error).toBeNull();
+    expect(
+      (await update(superAdmin, owner.orgId, pay, "Pay desk", ["finance", "hr"])).error?.code,
+    ).toBe("MLCU4");
+    expect(
+      (await update(superAdmin, owner.orgId, pay, "Pay office", ["finance"])).error,
+    ).toBeNull();
+    expect(
+      (await update(superAdmin, owner.orgId, pay, "Pay office", ["line_manager"])).error,
+    ).toBeNull();
     expect(await role(pay)).toMatchObject({ packs: ["line_manager"] });
   });
 
   it("refuses admins, HR and other companies' owners", async () => {
     for (const by of [orgAdmin, hr]) {
-      expect((await create(by, owner.orgId, "Not mine", ["line_manager"])).error?.code).toBe(DENIED);
+      expect((await create(by, owner.orgId, "Not mine", ["line_manager"])).error?.code).toBe(
+        DENIED,
+      );
     }
     const id = await made(owner, owner.orgId, "Owned here", ["line_manager"]);
     const stranger = await createTenantUser("cr3-who-other", "Someone Else Ltd");
-    expect((await create(stranger, owner.orgId, "Planted", ["line_manager"])).error?.code).toBe(DENIED);
-    expect((await update(stranger, owner.orgId, id, "Renamed", ["line_manager"])).error?.code).toBe(DENIED);
+    expect((await create(stranger, owner.orgId, "Planted", ["line_manager"])).error?.code).toBe(
+      DENIED,
+    );
+    expect((await update(stranger, owner.orgId, id, "Renamed", ["line_manager"])).error?.code).toBe(
+      DENIED,
+    );
     expect((await archive(stranger, owner.orgId, id)).error?.code).toBe(DENIED);
     // An id from another company is not found in this one.
     const theirs = await made(stranger, stranger.orgId, "Theirs", ["line_manager"]);
-    expect((await update(owner, owner.orgId, theirs, "Mine now", ["line_manager"])).error?.code).toBe(
-      "P0002",
-    );
+    expect(
+      (await update(owner, owner.orgId, theirs, "Mine now", ["line_manager"])).error?.code,
+    ).toBe("P0002");
     expect(await role(theirs)).toMatchObject({ name: "Theirs" });
   });
 
@@ -255,7 +273,9 @@ describe("names and the 20-role cap", () => {
     const first = await made(o, o.orgId, "Supervisor", ["line_manager"]);
     expect((await create(o, o.orgId, "SUPERVISOR", ["line_manager"])).error?.code).toBe("MLCU1");
     const other = await made(o, o.orgId, "Other", ["line_manager"]);
-    expect((await update(o, o.orgId, other, "supervisor", ["line_manager"])).error?.code).toBe("MLCU1");
+    expect((await update(o, o.orgId, other, "supervisor", ["line_manager"])).error?.code).toBe(
+      "MLCU1",
+    );
     expect((await create(o, o.orgId, "   ", ["line_manager"])).error?.code).toBe("22023");
     expect((await create(o, o.orgId, "x".repeat(61), ["line_manager"])).error?.code).toBe("22023");
     expect((await create(o, o.orgId, "No packs", [])).error?.code).toBe("22023");
@@ -303,7 +323,9 @@ describe("archiving", () => {
     expect((await changeRole(o, o.orgId, holder.id, "custom", id)).error?.code).toBe("22023");
     const late = await createTestUser("cr3-arch-late");
     expect((await invite(o, o.orgId, late.email, "custom", id)).error?.code).toBe("22023");
-    expect((await update(o, o.orgId, id, "Night lead", ["line_manager"])).error?.code).toBe("MLCU6");
+    expect((await update(o, o.orgId, id, "Night lead", ["line_manager"])).error?.code).toBe(
+      "MLCU6",
+    );
   });
 });
 
@@ -385,11 +407,14 @@ describe("an owner's invite to a role that gains HR or Finance (re-review L-A)",
   it("leaves the member unconfirmed when the role gained Finance by a path that skipped the owner rule", async () => {
     const { person, token } = await inviteThenGain("planted", async (id) => {
       // As if a super admin had added it (refused since CR.3, MLCU4) or an earlier path had.
-      await db.query("update public.custom_roles set packs = '{ops_manager,finance}' where id = $1", [
-        id,
-      ]);
+      await db.query(
+        "update public.custom_roles set packs = '{ops_manager,finance}' where id = $1",
+        [id],
+      );
     });
-    expect((await person.client.rpc("accept_membership_invite", { p_token: token })).error).toBeNull();
+    expect(
+      (await person.client.rpc("accept_membership_invite", { p_token: token })).error,
+    ).toBeNull();
     expect(await member(o.orgId, person.id)).toMatchObject({
       packs: ["ops_manager", "finance"],
       confirmed: false,
@@ -427,9 +452,13 @@ describe("an owner's invite to a role that gains HR or Finance (re-review L-A)",
 
   it("leaves the member unconfirmed when an owner adds HR after the invite went", async () => {
     const { person, token } = await inviteThenGain("owner-edit", async (id) => {
-      expect((await update(o, o.orgId, id, (await role(id)).name, ["ops_manager", "hr"])).error).toBeNull();
+      expect(
+        (await update(o, o.orgId, id, (await role(id)).name, ["ops_manager", "hr"])).error,
+      ).toBeNull();
     });
-    expect((await person.client.rpc("accept_membership_invite", { p_token: token })).error).toBeNull();
+    expect(
+      (await person.client.rpc("accept_membership_invite", { p_token: token })).error,
+    ).toBeNull();
     expect(await member(o.orgId, person.id)).toMatchObject({ confirmed: false });
   });
 
@@ -440,7 +469,10 @@ describe("an owner's invite to a role that gains HR or Finance (re-review L-A)",
     expect(await member(o.orgId, person.id)).toMatchObject({ confirmed: true });
 
     const { id: gained, person: resent } = await inviteThenGain("resent", async (roleId) => {
-      expect((await update(o, o.orgId, roleId, (await role(roleId)).name, ["ops_manager", "finance"])).error).toBeNull();
+      expect(
+        (await update(o, o.orgId, roleId, (await role(roleId)).name, ["ops_manager", "finance"]))
+          .error,
+      ).toBeNull();
     });
     const { data: row } = await admin
       .from("membership_invites")
@@ -461,9 +493,13 @@ describe("an owner's invite to a role that gains HR or Finance (re-review L-A)",
     );
     expect([...(rows[0] as { packs: string[] }).packs].sort()).toEqual(["finance", "ops_manager"]);
     expect(
-      (await resent.client.rpc("accept_membership_invite", { p_token: again.data![0]!.token })).error,
+      (await resent.client.rpc("accept_membership_invite", { p_token: again.data![0]!.token }))
+        .error,
     ).toBeNull();
-    expect(await member(o.orgId, resent.id)).toMatchObject({ custom_role_id: gained, confirmed: true });
+    expect(await member(o.orgId, resent.id)).toMatchObject({
+      custom_role_id: gained,
+      confirmed: true,
+    });
   });
 });
 
@@ -485,6 +521,8 @@ describe("the admin pack in a custom role (owner decision 3)", () => {
     const other = await createTestUser("cr3-adm-other");
     expect((await invite(holder, o.orgId, other.email, "custom", id)).error?.code).toBe(DENIED);
     expect((await invite(holder, o.orgId, other.email, "hr")).error?.code).toBe(DENIED);
-    expect((await create(holder, o.orgId, "Made by admin", ["line_manager"])).error?.code).toBe(DENIED);
+    expect((await create(holder, o.orgId, "Made by admin", ["line_manager"])).error?.code).toBe(
+      DENIED,
+    );
   });
 });

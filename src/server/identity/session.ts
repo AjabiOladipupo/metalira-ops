@@ -77,6 +77,7 @@ export async function loadMemberships(
     const packs = (row.packs ?? []).filter(isRole);
     const customName = row.custom_role_id ? names.get(row.custom_role_id) : undefined;
     const access =
+      // eslint-disable-next-line no-restricted-syntax -- the row's kind says where its packs come from
       row.role === "custom"
         ? accessFromRole(
             "custom",

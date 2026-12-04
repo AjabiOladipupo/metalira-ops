@@ -10,13 +10,20 @@ import { MANAGER_ROLES, ROLES } from "@/lib/roles";
  */
 describe("liraButtonStatus", () => {
   const on = { hasCompany: true, liraEnabled: true, connected: true };
+  // Custom roles get Lira with CR.5; until then it is off for them (CR.3).
+  const BUILT_IN = MANAGER_ROLES.filter((r) => r !== "custom");
 
   it("shows the ready panel to every manager role while Lira is on and connected", () => {
-    for (const role of MANAGER_ROLES) expect(liraButtonStatus({ role, ...on })).toBe("ready");
+    for (const role of BUILT_IN) expect(liraButtonStatus({ role, ...on })).toBe("ready");
+  });
+
+  it("shows a custom role no button until CR.5", () => {
+    expect(liraButtonStatus({ role: "custom", ...on })).toBeNull();
+    expect(liraButtonStatus({ role: "custom", ...on, liraEnabled: false })).toBeNull();
   });
 
   it("says not connected while Lira is on without a model", () => {
-    for (const role of MANAGER_ROLES) {
+    for (const role of BUILT_IN) {
       expect(liraButtonStatus({ role, ...on, connected: false })).toBe("not_connected");
     }
   });

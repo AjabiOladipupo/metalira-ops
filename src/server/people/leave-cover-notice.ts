@@ -3,7 +3,6 @@ import "server-only";
 import { createElement } from "react";
 import { z } from "zod";
 
-import { hasAnyPack } from "@/lib/access";
 import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatOpenedAtSites, formatOpenedShifts, type OpenedShift } from "@/lib/leave/roster";

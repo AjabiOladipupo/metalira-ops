@@ -223,7 +223,8 @@ export function teamDbError(error: PostgrestError, what: string): MutationError 
 // Specs (run through mutate())
 // ---------------------------------------------------------------------------
 
-const ROLE_ERROR = "Choose admin, HR, finance, operations manager, line manager or one of your roles.";
+const ROLE_ERROR =
+  "Choose admin, HR, finance, operations manager, line manager or one of your roles.";
 
 /**
  * A role picker value: a built-in team role, or `custom:<id>` for one of the company's own roles

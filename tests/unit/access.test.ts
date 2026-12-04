@@ -84,7 +84,10 @@ describe("access (CR.1)", () => {
   it("matches the database's lists", () => {
     expect(sqlList("app_areas")).toEqual([...APP_AREAS]);
     expect(sqlList("super_admin_packs")).toEqual([...SUPER_ADMIN_PACKS]);
-    expect(sqlList("manager_packs").sort()).toEqual([...MANAGER_ROLES].sort());
+    // "custom" is a kind, not a pack: its holders get their packs from the role (CR.3).
+    expect(sqlList("manager_packs").sort()).toEqual(
+      MANAGER_ROLES.filter((r) => r !== "custom").sort(),
+    );
   });
 
   it("leaves the built-in roles' navigation as it was", () => {
