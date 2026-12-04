@@ -496,3 +496,200 @@ $$;
 
 revoke all on function public.my_pay_estimate_inputs(uuid) from public, anon;
 grant execute on function public.my_pay_estimate_inputs(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 3. The worker app notice, version 2.0 (security review M2)
+-- ---------------------------------------------------------------------------
+-- The notice a worker reads before using the app (the invite screen, src/lib/messages/consent.ts
+-- APP_NOTICE) now says what Lira sends to the AI service. It is a notice, not consent: the worker
+-- reads it, nothing is agreed to and nothing can be withdrawn. Each reading is recorded with its
+-- time and version as a worker_consents row of kind 'app_notice' (the table already holds every
+-- notice's version history; for this kind a later version's reading closes the earlier one by
+-- setting withdrawn_at, which here means "superseded"). Version 1.0 is the invite notice before
+-- 4 Dec 2026, never recorded; a worker with no reading of 2.0 or later is shown the notice once
+-- at their next visit to the worker app, and the acknowledgement is recorded then. Wording from
+-- the employment lawyer (4 Dec 2026).
+--
+-- The incident photo notice (L2.17) gets the lawyer's wording too, as version 2.0: each worker
+-- acknowledges it once more the next time they add a photo. The database's own check on a photo
+-- (MLINA) keeps asking for an open acknowledgement but accepts any version of it, so a photo
+-- waiting in a phone's offline queue is never refused for the new wording; the worker app asks
+-- for 2.0 before the next photo.
+
+alter table public.worker_consents
+  drop constraint worker_consents_kind_value,
+  add constraint worker_consents_kind_value
+    check (kind in ('location', 'selfie', 'incident_photo', 'app_notice'));
+
+create or replace function private.consent_notice_known(p_kind text, p_version text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select (p_kind, p_version) in (values
+    ('location', '1.0'),
+    ('selfie', '1.0'),
+    ('incident_photo', '2.0'),
+    ('app_notice', '2.0')
+  )
+$$;
+
+create or replace function private.consent_notice_major(p_kind text)
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select case p_kind
+    when 'location' then 1 when 'selfie' then 1 when 'incident_photo' then 2
+    when 'app_notice' then 2
+  end
+$$;
+
+revoke all on function private.consent_notice_known(text, text) from public, anon, authenticated;
+revoke all on function private.consent_notice_major(text) from public, anon, authenticated;
+
+-- As slice 3.1's, except that the app notice is never "agreed to" here: it has its own reading.
+create or replace function private.accept_worker_consent(
+  p_organisation_id uuid,
+  p_kind text,
+  p_notice_version text
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_worker uuid;
+  v_id uuid;
+begin
+  if p_kind is null or p_notice_version is null or p_kind = 'app_notice'
+    or not private.consent_notice_known(p_kind, p_notice_version) then
+    raise exception 'Unknown consent or notice.' using errcode = 'MLCN3';
+  end if;
+  v_worker := private.my_worker_in(p_organisation_id);
+  perform set_config('metalira.audit_channel', 'worker_app', true);
+  -- Serialise this worker's consent changes, so two taps can't race the one-open rule.
+  perform pg_advisory_xact_lock(hashtextextended('worker_consents:' || v_worker::text, 0));
+
+  select c.id into v_id
+  from public.worker_consents c
+  where c.worker_id = v_worker and c.kind = p_kind and c.withdrawn_at is null
+    and private.consent_version_major(c.notice_version) = private.consent_notice_major(p_kind);
+  if v_id is not null then
+    return v_id;
+  end if;
+  -- An open consent to an older meaning of the notice is closed before the new one starts.
+  update public.worker_consents c
+  set withdrawn_at = greatest(now(), c.accepted_at)
+  where c.worker_id = v_worker and c.kind = p_kind and c.withdrawn_at is null;
+
+  insert into public.worker_consents (organisation_id, worker_id, kind, notice_version, created_by)
+  values (p_organisation_id, v_worker, p_kind, p_notice_version, auth.uid())
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Records that the signed-in worker read the app notice of this version (once per major version;
+-- a repeat returns the reading already recorded). A worker who has left may still read it.
+create function private.record_app_notice_reading(
+  p_organisation_id uuid,
+  p_notice_version text
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_worker uuid;
+  v_id uuid;
+begin
+  if p_notice_version is null or not private.consent_notice_known('app_notice', p_notice_version)
+  then
+    raise exception 'Unknown notice.' using errcode = 'MLCN3';
+  end if;
+  select m.worker_id into v_worker
+  from public.memberships m
+  where m.organisation_id = p_organisation_id
+    and m.user_id = (select private.session_uid())
+    and m.role = 'worker'
+    and m.worker_id is not null;
+  if v_worker is null then
+    raise exception 'Only the worker can do this, signed in to the worker app.' using errcode = 'MLCN1';
+  end if;
+  perform set_config('metalira.audit_channel', 'worker_app', true);
+  perform pg_advisory_xact_lock(hashtextextended('worker_consents:' || v_worker::text, 0));
+
+  select c.id into v_id
+  from public.worker_consents c
+  where c.worker_id = v_worker and c.kind = 'app_notice' and c.withdrawn_at is null
+    and private.consent_version_major(c.notice_version)
+      >= private.consent_version_major(p_notice_version);
+  if v_id is not null then
+    return v_id;
+  end if;
+  -- An earlier version's reading is superseded.
+  update public.worker_consents c
+  set withdrawn_at = greatest(now(), c.accepted_at)
+  where c.worker_id = v_worker and c.kind = 'app_notice' and c.withdrawn_at is null;
+
+  insert into public.worker_consents (organisation_id, worker_id, kind, notice_version, created_by)
+  values (p_organisation_id, v_worker, 'app_notice', p_notice_version, auth.uid())
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+revoke all on function private.record_app_notice_reading(uuid, text) from public, anon;
+grant execute on function private.record_app_notice_reading(uuid, text) to authenticated;
+
+create function public.record_app_notice_reading(p_organisation_id uuid, p_notice_version text)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.record_app_notice_reading(p_organisation_id, p_notice_version)
+$$;
+
+revoke all on function public.record_app_notice_reading(uuid, text) from public, anon;
+grant execute on function public.record_app_notice_reading(uuid, text) to authenticated;
+
+comment on table public.worker_consents is
+  'Consents a worker gave in the worker app (location, selfie, incident_photo) and readings of the worker app notice (app_notice), with the notice version. Insert-only history; withdrawing (or, for app_notice, a later version''s reading) sets withdrawn_at once. At most one open row per worker and kind.';
+
+-- As slice 3.1's, except that an incident photo acknowledgement of any version counts (MLINA keeps
+-- its check; the worker app asks for the current version before the next photo).
+create or replace function private.worker_has_consent(
+  p_organisation_id uuid,
+  p_worker_id uuid,
+  p_kind text
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.worker_consents c
+    where c.organisation_id = p_organisation_id
+      and c.worker_id = p_worker_id
+      and c.kind = p_kind
+      and c.withdrawn_at is null
+      and (
+        p_kind = 'incident_photo'
+        or private.consent_version_major(c.notice_version) = private.consent_notice_major(p_kind)
+      )
+  )
+$$;
+
+revoke all on function private.worker_has_consent(uuid, uuid, text) from public, anon, authenticated;

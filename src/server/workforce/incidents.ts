@@ -251,6 +251,27 @@ export async function hasIncidentPhotoConsent(
     .is("withdrawn_at", null)
     .limit(5);
   if (error) throw new Error(`Could not read the photo notice (${error.code})`);
+  // Any version counts here, as in the database's own check (MLINA): a photo queued offline
+  // before the notice changed is never refused. The report form asks for the current version.
+  return (data ?? []).length > 0;
+}
+
+/**
+ * Whether the worker has acknowledged the current incident photo notice (the report form shows
+ * it again otherwise), read with their own session.
+ */
+export async function hasCurrentIncidentPhotoNotice(
+  supabase: WorkerCtx["supabase"],
+  workerId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("worker_consents")
+    .select("notice_version")
+    .eq("worker_id", workerId)
+    .eq("kind", INCIDENT_PHOTO_CONSENT_KIND)
+    .is("withdrawn_at", null)
+    .limit(5);
+  if (error) throw new Error(`Could not read the photo notice (${error.code})`);
   const major = consentVersionMajor(INCIDENT_PHOTO_NOTICE.version);
   return (data ?? []).some((row) => consentVersionMajor(row.notice_version) === major);
 }

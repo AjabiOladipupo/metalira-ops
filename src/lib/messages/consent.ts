@@ -51,25 +51,31 @@ export const CONSENT_NOTICES: Record<ConsentKind, ConsentNotice> = {
 };
 
 /**
- * The incident photo notice (slice L2.17, owner decision 4 Dec 2026): agreed once, the first
- * time a worker adds a photo to an incident report. Stored as a worker_consents row of kind
- * 'incident_photo' with this version; the database refuses a worker's photo without it (MLINA).
- * Kept apart from CONSENT_KINDS, which are the clock-in notices. The same version rules apply:
- * a new version needs a row in private.consent_notice_known. Wording to confirm with an adviser
- * (docs/LIRA.md "What L2.17 built").
+ * The incident photo notice (slice L2.17, owner decision 4 Dec 2026): acknowledged once, the
+ * first time a worker adds a photo to an incident report. Stored as a worker_consents row of kind
+ * 'incident_photo' with this version. Kept apart from CONSENT_KINDS, which are the clock-in
+ * notices. The same version rules apply: a new version needs a row in
+ * private.consent_notice_known. Version 2.0 (4 Dec 2026) is the employment lawyer's wording (a
+ * notice resting on legitimate interests and legal obligations, never consent): each worker
+ * acknowledges it once more before their next photo. The database's photo check (MLINA) accepts
+ * an acknowledgement of any version, so a photo already queued offline is never refused for it.
  */
 export const INCIDENT_PHOTO_CONSENT_KIND = "incident_photo" as const;
 
-export const INCIDENT_PHOTO_NOTICE: ConsentNotice = {
-  version: "1.0",
-  title: "Photos in incident reports",
-  body: [
-    "Photos you add to an incident report may show people.",
-    "Only your company's managers see them. If your company shares the incident with the client, the client gets a short summary written by a manager, not the photos.",
-    "No location is recorded with a photo.",
-  ],
-  agree: "I agree to add photos to incident reports",
-};
+/** The notice with the company's name filled in (wording from the employment lawyer, 4 Dec 2026). */
+export function incidentPhotoNotice(companyName: string): ConsentNotice {
+  return {
+    version: "2.0",
+    title: "Photos in incident reports",
+    body: [
+      `This photo is captured and processed by ${companyName} solely for workplace incident documentation, safety compliance, and operational review under our legitimate interests and legal obligations. Avoid capturing bystanders or sensitive personal data unrelated to the incident.`,
+    ],
+    agree: "I acknowledge",
+  };
+}
+
+/** The notice's version, title and button (the body needs the company's name). */
+export const INCIDENT_PHOTO_NOTICE: ConsentNotice = incidentPhotoNotice("your company");
 
 /** The major part of a "major.minor" notice version, or null when it isn't one. */
 export function consentVersionMajor(version: string): number | null {
@@ -84,4 +90,60 @@ export function isCurrentConsentVersion(kind: ConsentKind, version: string): boo
 
 export function isConsentKind(value: unknown): value is ConsentKind {
   return typeof value === "string" && (CONSENT_KINDS as readonly string[]).includes(value);
+}
+
+/**
+ * Whether the owner has confirmed that Metalira's data processing agreement with the AI processor
+ * (OpenRouter), with Standard Contractual Clauses, is signed. Until then the notices never say
+ * so: they ship with "under strict zero-retention data protection terms" only. Turn it on when
+ * the owner confirms (docs/LIRA.md "What PE.1 built"); a change of meaning, so bump APP_NOTICE's
+ * major version with it.
+ */
+export const LIRA_TRANSFER_SCC_CONFIRMED = false;
+
+/**
+ * The cross-border AI line (wording from the employment lawyer, 4 Dec 2026), shown in the worker
+ * app notice and on Settings > Company > Lira, followed by what is never sent.
+ */
+export const LIRA_TRANSFER_NOTICE = `To generate operational summaries and shift insights, your name and work activity details are securely transmitted to our external AI processor (OpenRouter) hosted outside Nigeria under ${
+  LIRA_TRANSFER_SCC_CONFIRMED ? "Standard Contractual Clauses and " : ""
+}strict zero-retention data protection terms.`;
+
+export const LIRA_TRANSFER_NEVER =
+  "Never your bank, NIN, BVN, pension numbers, phone, email, photos or location.";
+
+/**
+ * The worker app notice (security review M2, 4 Dec 2026): what the app does with a worker's data,
+ * shown on the invite screen and, once, to every worker whose latest recorded acknowledgement is
+ * of an older version. A notice, not consent: the worker acknowledges reading it ("I
+ * acknowledge"); nothing is agreed to or withdrawn. Each acknowledgement is stored with its time
+ * and version as a worker_consents row of kind 'app_notice' (public.record_app_notice_reading).
+ * Version 1.0 (the invite notice before 4 Dec 2026) was never recorded; 2.0 adds the
+ * cross-border AI line. The same version rules apply: a new version needs a row in
+ * private.consent_notice_known, and a new major shows the notice again.
+ */
+export const APP_NOTICE_KIND = "app_notice" as const;
+
+export const APP_NOTICE = {
+  version: "2.0",
+  title: "Before you start",
+  body: [
+    "Your company uses this app for your shifts, leave and payslips. Your location is used only while you are clocked in, and only after you agree on the clock-in screen. Your bank, NIN and pension details are stored encrypted and shown only to people your company allows.",
+    `${LIRA_TRANSFER_NOTICE} ${LIRA_TRANSFER_NEVER} This happens only when your company turns on Lira, its AI assistant.`,
+  ],
+  /**
+   * Shown above the notice to a worker who joined before this version (wording from the
+   * employment lawyer, 4 Dec 2026).
+   */
+  updated:
+    "We have updated our Worker Privacy Notice to explain how workplace records, incident photos, and shift data are processed—including secure cross-border AI processing outside Nigeria—under the Nigeria Data Protection Act 2023. Please review the updated notice before continuing.",
+  acknowledge: "I acknowledge",
+} as const;
+
+/** Whether a recorded acknowledgement of the app notice is of the current major version or later. */
+export function appNoticeReadingCurrent(version: string | null): boolean {
+  if (version === null) return false;
+  const major = consentVersionMajor(version);
+  const current = consentVersionMajor(APP_NOTICE.version);
+  return major !== null && current !== null && major >= current;
 }

@@ -1,8 +1,11 @@
 import { Suspense } from "react";
 
+import { createServerSupabase } from "@/lib/supabase/server";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
+import { appNoticeReadingIsCurrent } from "@/server/workforce/app-notice";
 import { lookupCrewPageSession } from "@/server/workforce/crew-page-session";
 
+import { AppNoticeScreen } from "../_components/app-notice-screen";
 import { BottomNav } from "../_components/bottom-nav";
 import { QueueOwnerSync } from "../_components/offline/queue-owner";
 
@@ -43,6 +46,30 @@ async function WorkerBottomNav() {
 }
 
 /**
+ * The worker app notice, once (security review M2, 4 Dec 2026): a worker whose latest recorded
+ * acknowledgement is of an older version sees the updated notice instead of the page until they
+ * acknowledge it. Anyone else (a crew supervisor, signed out) gets the page, which checks its own
+ * session. If the reading can't be checked, the page shows and the notice waits for next time.
+ */
+async function AppNoticeGate({ children }: { children: React.ReactNode }) {
+  const lookup = await lookupWorkerPageSession();
+  if (lookup.type !== "worker") return children;
+  let current = true;
+  try {
+    current = await appNoticeReadingIsCurrent(
+      await createServerSupabase({ channel: "worker_app" }),
+      lookup.session.workerId,
+    );
+  } catch (error) {
+    console.error(
+      "workforce.app_notice_check_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
+  return current ? children : <AppNoticeScreen />;
+}
+
+/**
  * Signed-in worker screens (slice 1.10): the page above, the bottom nav below. Sign-in and
  * invite links sit outside this group, so they have no nav. Each page checks the worker
  * session itself, inside its own Suspense boundary.
@@ -54,7 +81,9 @@ export default function WorkerAppLayout({ children }: { children: React.ReactNod
         <QueueOwner />
       </Suspense>
       <div className="flex flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))]">
-        {children}
+        <Suspense fallback={null}>
+          <AppNoticeGate>{children}</AppNoticeGate>
+        </Suspense>
       </div>
       <Suspense fallback={<BottomNav />}>
         <WorkerBottomNav />

@@ -4861,6 +4861,9 @@ isOneToOne: false
               "has_line_manager": boolean,"name": string
             }[]
                            },
+"record_app_notice_reading":
+{ Args: { "p_notice_version": string,"p_organisation_id": string }; Returns: string
+                           },
 "my_pay_estimate_inputs":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },

@@ -3,6 +3,8 @@
  * sentence lives here so other languages can be added later without touching the screens.
  * Sentence case, plain words a site worker reads easily, no emoji or exclamation marks.
  */
+import { APP_NOTICE } from "./consent";
+
 export const workerMessages = {
   /** Between two facts on one line: "Security guard · MO-0114". */
   separator: " · ",
@@ -51,9 +53,9 @@ export const workerMessages = {
     pinHint: "6 digits you will remember. Not 111111 or 123456.",
     pinConfirm: "Type the PIN again",
     pinMismatch: "The two PINs don't match.",
-    noticeTitle: "Before you start",
-    notice:
-      "Your company uses this app for your shifts, leave and payslips. Your location is used only while you are clocked in, and only after you agree on the clock-in screen. Your bank, NIN and pension details are stored encrypted and shown only to people your company allows. If your company turns on Lira, its AI assistant, your name and work details (shifts, sites, leave and timesheets, never your bank, NIN, BVN, pension numbers, phone, email, photos or location) are sent to an AI service hosted outside Nigeria. Your company decides this. Metalira's safeguards: the service is set to keep nothing (zero data retention) and not to train on it, and Metalira requires a data processing agreement with it.",
+    noticeTitle: APP_NOTICE.title,
+    /** The worker app notice (src/lib/messages/consent.ts APP_NOTICE), as one paragraph. */
+    notice: APP_NOTICE.body.join(" "),
     noticeAgree: "I have read this and I am the person named above.",
     noticeRequired: "Tick the box to continue.",
     submit: "Set PIN and sign in",
@@ -540,6 +542,8 @@ export const workerMessages = {
     photoFailed: "That photo couldn't be added. Try another one.",
     photosHint: "Photos of the scene only. No location is recorded.",
     photoNoticeAgreeing: "Saving…",
+    /** The photo notice's company before the server first answered (offline). */
+    photoNoticeCompany: "your company",
     photoNoticeOffline:
       "To add photos, first agree to the photo notice. Open this page with network to do it. You can send the report without photos now.",
     photoNoticeFailed: "That was not saved. Try again in a minute.",
@@ -636,6 +640,11 @@ export const workerMessages = {
     send: "Send to HR",
     sending: "Sending…",
     cancel: "Cancel",
+  },
+  /** The worker app notice shown once after it changes (security review M2, 4 Dec 2026). */
+  appNotice: {
+    pending: "Saving…",
+    failed: "That was not saved. Try again in a minute.",
   },
   /** "Pay so far this cycle" on the Pay page (slice PE.1, owner 4 Dec 2026). */
   payEstimate: {

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { LIRA_TRANSFER_NEVER, LIRA_TRANSFER_NOTICE } from "@/lib/messages/consent";
 import { setCompanyLiraAction } from "@/server/lira/actions";
 
 /**
@@ -47,11 +48,8 @@ export function LiraForm({
           nothing changes until the person presses Confirm.
         </li>
         <li>
-          Questions, with names and work details, are sent to an AI service hosted outside Nigeria.
-          Turning Lira on is your company&apos;s choice, and your company tells its staff (the
-          worker app&apos;s notice says so). Metalira&apos;s safeguards: the service is set to keep
-          nothing (zero data retention) and not to train on it, and Metalira requires a data
-          processing agreement with it.
+          {LIRA_TRANSFER_NOTICE} {LIRA_TRANSFER_NEVER} Turning Lira on is your company&apos;s
+          choice, and your company tells its staff (the worker app&apos;s notice says so).
         </li>
       </ul>
 
