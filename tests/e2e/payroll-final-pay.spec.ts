@@ -3,10 +3,11 @@
  * 1. A leaver's final pay with typed items: Musa Ibrahim (₦120,000 a month, ₦60,000 basic) is made
  *    redundant with his last day on Monday 5 Oct 2026, on 8 days of annual leave a year (6 days for
  *    the 9 complete months of 2026, the owner's pre-fill). On his
- *    final-pay off-cycle run the owner adds pay in lieu of untaken leave, pre-filled as 6 days ×
- *    ₦3,000 basic daily rate = ₦18,000 (taxable, not pensionable), and a ₦60,000,000 redundancy
- *    payment, split into ₦50,000,000 exempt from PAYE and ₦10,000,000 taxable. Gross pay is the
- *    prorated salary ₦62,857.14 + ₦18,000 + ₦60,000,000 = ₦60,080,857.14.
+ *    final-pay off-cycle run the owner adds pay in lieu of untaken leave, pre-filled as 6 days ÷
+ *    260 annual working days × ₦720,000 annual basic = ₦16,615.38 (slice LW.1, the employment
+ *    lawyer's answer 7; taxable, not pensionable), and a ₦60,000,000 redundancy payment, split
+ *    into ₦50,000,000 exempt from PAYE and ₦10,000,000 taxable. Gross pay is the prorated salary
+ *    ₦62,857.14 + ₦16,615.38 + ₦60,000,000 = ₦60,079,472.52.
  * 2. The holiday pay rate: Finance sets 1.5× from tomorrow in Settings > Payroll rules.
  * At 1440px, then 390px with no horizontal scroll.
  */
@@ -117,17 +118,17 @@ test("a final pay takes pay in lieu of leave and a redundancy payment split at �
   await expect(items).toContainText(
     "8 days a year × 9 of 12 months, rounded down, less 0 taken in 2026 = 6 days.",
   );
-  await expect(items.getByLabel("Amount (₦)")).toHaveValue("18000.00");
+  await expect(items.getByLabel("Amount (₦)")).toHaveValue("16615.38");
   await expect(items.getByTestId("final-pay-rule")).toContainText("Labour Act s.18(4)");
   await expect(items.getByLabel("Reason for the change")).toHaveCount(0);
   await items.getByLabel("Reason", { exact: true }).fill("Six annual leave days not taken");
   await items.getByRole("button", { name: "Preview" }).click();
   const leavePreview = items.getByTestId("run-preview");
   await expect(leavePreview).toContainText(
-    "Adds pay in lieu of untaken leave of ₦18,000, taxable and not pensionable",
+    "Adds pay in lieu of untaken leave of ₦16,615.38, taxable and not pensionable",
     { timeout: 30_000 },
   );
-  await expect(leavePreview).toContainText("6 days at ₦3,000.00 a day");
+  await expect(leavePreview).toContainText("6 days at about ₦2,769.23 a day");
   await items.getByRole("button", { name: "Add and recalculate" }).click();
   await expect(items.getByRole("status")).toContainText("Added and recalculated", {
     timeout: 30_000,
@@ -166,7 +167,7 @@ test("a final pay takes pay in lieu of leave and a redundancy payment split at �
 
   // Gross pay: prorated salary + leave in lieu + the whole redundancy payment.
   await page.goto(`${runPath}?step=gross-to-net`);
-  await expect(page.getByTestId("gross-to-net-row").first()).toContainText("₦60,080,857", {
+  await expect(page.getByTestId("gross-to-net-row").first()).toContainText("₦60,079,472", {
     timeout: 30_000,
   });
 

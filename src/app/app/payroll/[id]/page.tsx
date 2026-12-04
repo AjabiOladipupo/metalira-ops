@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
-import { formatDate, formatDateTime } from "@/lib/dates";
+import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira, sumKobo, toKobo, type Kobo } from "@/lib/money";
 import { describeAnomaly } from "@/lib/payroll/anomaly-text";
@@ -45,6 +45,16 @@ import {
 } from "../_components/run-forms";
 import { PayStep } from "../_components/pay-step";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
+import { finalPayDue } from "@/lib/payroll/final-pay";
+import {
+  FinalSetOffForm,
+  SetOffAgreementForm,
+  SetOffScanButton,
+  VoidSetOffAgreementForm,
+  type SetOffAgreementItem,
+  type SetOffSeriesItem,
+} from "../_components/set-off-section";
+import { agreementLine, loadSeriesLeft, loadSetOffAgreements } from "@/server/payroll/set-off";
 import { loadFinalPayPrefill, staleExemptItems } from "@/server/payroll/final-pay";
 import {
   AddCorrectionForm,
@@ -256,7 +266,12 @@ function EarningsStep({
   canPrepare,
   finalPayWorkers,
   staleItems,
-}: StepProps & { finalPayWorkers: FinalPayWorker[] | null; staleItems: Set<string> }) {
+  setOff,
+}: StepProps & {
+  finalPayWorkers: FinalPayWorker[] | null;
+  staleItems: Set<string>;
+  setOff: { agreements: SetOffAgreementItem[]; series: SetOffSeriesItem[] } | null;
+}) {
   const draft = d.run.status === "draft" && !d.run.discardedAt;
   const offCycle = d.run.kind === "off_cycle";
   const finalPay = offCycle && d.run.offCycleReason === "final_pay";
@@ -358,6 +373,65 @@ function EarningsStep({
             exempt from PAYE up to ₦50,000,000 a worker; only the excess is taxed.
           </p>
           <AddFinalPayItemForm runId={d.run.id} workers={finalPayWorkers} />
+        </div>
+      ) : null}
+      {draft && canPrepare && finalPay && setOff ? (
+        <div
+          className="flex flex-col gap-3 rounded-xl border border-line p-5"
+          data-testid="final-set-off"
+        >
+          <h3 className="m-0 type-h3">Set off a loan, advance or company property</h3>
+          <p className="m-0 text-sm text-fg-muted">
+            A loan, an advance or unreturned company property comes off final pay only under a
+            written agreement the worker signed. Without one, nothing extra comes off: recover it
+            outside payroll. The one-third cap doesn&apos;t apply to a final payslip, but net pay
+            never goes below ₦0.
+          </p>
+          {setOff.agreements.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="set-off-agreements">
+              {setOff.agreements.map((a) => (
+                <li key={a.id} className="flex flex-col gap-1 text-sm">
+                  <span>
+                    {d.offCycleWorkers.find((w) => w.id === a.workerId)?.name ?? "A worker"} ·{" "}
+                    {a.line}
+                    {a.voided ? ` · voided: ${a.voided}` : ""}
+                  </span>
+                  <span className="flex flex-wrap items-start gap-3">
+                    {a.hasScan ? <SetOffScanButton agreementId={a.id} /> : null}
+                    {a.voided ? null : (
+                      <details>
+                        <summary className="cursor-pointer text-sm text-signal">Void</summary>
+                        <div className="mt-2 w-72 max-w-full">
+                          <VoidSetOffAgreementForm agreementId={a.id} />
+                        </div>
+                      </details>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="m-0 text-sm" data-testid="set-off-none">
+              No signed agreement is recorded for the workers on this run.
+            </p>
+          )}
+          <details className="rounded-lg border border-line px-3 py-2.5">
+            <summary className="cursor-pointer text-sm font-medium">Record a signed agreement</summary>
+            <div className="pt-3">
+              <SetOffAgreementForm
+                workers={d.offCycleWorkers.map((w) => ({ id: w.id, name: w.name }))}
+                today={lagosToday()}
+              />
+            </div>
+          </details>
+          {setOff.agreements.some((a) => !a.voided) ? (
+            <FinalSetOffForm
+              runId={d.run.id}
+              workers={d.offCycleWorkers.map((w) => ({ id: w.id, name: w.name }))}
+              agreements={setOff.agreements}
+              series={setOff.series}
+            />
+          ) : null}
         </div>
       ) : null}
       {draft && canPrepare ? (
@@ -986,6 +1060,40 @@ function ApprovalPanel({ d }: { d: RunDetail }) {
   );
 }
 
+/**
+ * Slice LW.1 (the employment lawyer's Lira work answer 1): a final pay is due at the end of notice, or on the
+ * termination date when notice is paid in lieu: the worker's last day. Warns when the run's pay
+ * date is later.
+ */
+function FinalPayDue({ d }: { d: RunDetail }) {
+  const rows = d.offCycleWorkers.flatMap((w) => {
+    const due = finalPayDue(w.endDate, d.run.payDate);
+    return due ? [{ w, due }] : [];
+  });
+  if (rows.length === 0) return null;
+  const late = rows.filter((r) => r.due.late);
+  return (
+    <div className="flex flex-col gap-1" data-testid="final-pay-due">
+      <p className="m-0 text-sm">
+        Due on the last day (the end of notice, or the termination date when notice is paid in
+        lieu):{" "}
+        {rows.map((r) => `${r.w.name} ${formatDate(r.due.dueOn)}`).join(", ")}.
+      </p>
+      {late.length > 0 ? (
+        <p
+          role="note"
+          data-testid="final-pay-late"
+          className="m-0 rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+        >
+          The pay date, {formatDate(d.run.payDate)}, is after the day the final pay is due for{" "}
+          {late.map((r) => r.w.name).join(", ")}. If you can, discard this draft and prepare it
+          again with an earlier pay date.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** An off-cycle run (slice 5.7b): why, for whom, and Discard while it is a draft. */
 function OffCyclePanel({ d, canPrepare }: { d: RunDetail; canPrepare: boolean }) {
   const { run } = d;
@@ -1008,6 +1116,7 @@ function OffCyclePanel({ d, canPrepare }: { d: RunDetail; canPrepare: boolean })
         {d.offCycleWorkers.length} {d.offCycleWorkers.length === 1 ? "worker" : "workers"}:{" "}
         {d.offCycleWorkers.map((w) => (w.staffId ? `${w.name} (${w.staffId})` : w.name)).join(", ")}
       </p>
+      {run.offCycleReason === "final_pay" ? <FinalPayDue d={d} /> : null}
       {run.discardedAt ? (
         <p role="status" className="m-0 text-sm" data-testid="discarded-note">
           <Status tone="partial">Discarded</Status> by{" "}
@@ -1110,6 +1219,42 @@ async function RunPage({
   const staleItems = prefillMap
     ? await staleExemptItems(ctx.supabase, ctx.organisationId, d.run.id, prefillMap)
     : new Set<string>();
+  // Slice LW.1: the run's workers' set-off agreements and the loans and advances left.
+  const setOff = finalPayDraft
+    ? await (async () => {
+        const ids = d.offCycleWorkers.map((w) => w.id);
+        const [agreements, left] = await Promise.all([
+          loadSetOffAgreements(ctx.supabase, ctx.organisationId, ids),
+          loadSeriesLeft(ctx.supabase, ctx.organisationId, ids),
+        ]);
+        return {
+          agreements: agreements.map(
+            (a): SetOffAgreementItem => ({
+              id: a.id,
+              workerId: a.workerId,
+              kind: a.kind,
+              signedOn: a.signedOn,
+              line: agreementLine(a),
+              hasScan: a.hasScan,
+              voided: a.voided?.reason ?? null,
+            }),
+          ),
+          series: [...left].flatMap(([workerId, list]) =>
+            list.map(
+              (s): SetOffSeriesItem => ({
+                seriesId: s.seriesId,
+                workerId,
+                label: s.label,
+                left: s.left,
+                instalmentCount: s.instalmentCount,
+                instalmentKobo: s.instalmentKobo.toString(),
+                amountKobo: s.amountKobo.toString(),
+              }),
+            ),
+          ),
+        };
+      })()
+    : null;
   const finalPayWorkers: FinalPayWorker[] | null = prefillMap
     ? ((m) =>
         d.offCycleWorkers.flatMap((w) => {
@@ -1125,6 +1270,7 @@ async function RunPage({
                   basicMonthlyKobo:
                     p.basicMonthlyKobo === null ? null : p.basicMonthlyKobo.toString(),
                   divisorDays: p.divisorDays,
+                  annualWorkingDays: p.annualWorkingDays,
                   leave: p.leave,
                   exemptCapKobo: p.exemptCapKobo.toString(),
                   exemptUsedKobo: p.exemptUsedKobo.toString(),
@@ -1176,7 +1322,12 @@ async function RunPage({
       {step === "period" ? <PeriodStep {...props} /> : null}
       {step === "timesheets" ? <TimesheetsStep {...props} /> : null}
       {step === "earnings" ? (
-        <EarningsStep {...props} finalPayWorkers={finalPayWorkers} staleItems={staleItems} />
+        <EarningsStep
+          {...props}
+          finalPayWorkers={finalPayWorkers}
+          staleItems={staleItems}
+          setOff={setOff}
+        />
       ) : null}
       {step === "anomalies" ? <AnomaliesStep {...props} /> : null}
       {step === "gross-to-net" ? (

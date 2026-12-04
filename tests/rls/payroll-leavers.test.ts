@@ -310,6 +310,8 @@ describe("final-pay items", () => {
         end_date: "2026-10-05",
         basic_monthly_kobo: "6000000",
         divisor_days: 20,
+        // Slice LW.1: leave in lieu's annual working days (260 when none is set).
+        annual_working_days: 260,
         leave: null,
         exempt_cap_kobo: "5000000000",
         exempt_used_kobo: "0",
@@ -409,39 +411,44 @@ describe("final-pay items", () => {
       p_worker_id: newcomer,
       p_item_type: "leave_in_lieu",
       p_days: 2,
-      p_amount_kobo: "600000",
-      p_computed_kobo: "600000",
+      // Slice LW.1: 2 ÷ 260 × ₦720,000 = ₦5,538.46.
+      p_amount_kobo: "553846",
+      p_computed_kobo: "553846",
       p_reason: "Contract gives leave from the first month",
     });
     expect(paid.error?.code).toBe("MLTB4");
   });
 
-  it("adds leave in lieu on basic only, checked against days x basic ÷ 20", async () => {
-    // 8 days x ₦60,000 ÷ 20 = ₦24,000.
+  it("adds leave in lieu on basic only, checked against days ÷ 260 × annual basic", async () => {
+    // Slice LW.1 (employment lawyer, answer 7): 8 days ÷ 260 × ₦720,000 = ₦22,153.846 →
+    // ₦22,153.85 (was 8 × ₦60,000 ÷ 20 = ₦24,000). The old figure is now out of date.
     const stale = await add(hr.client, {
-      p_item_type: "leave_in_lieu",
-      p_days: 8,
-      p_amount_kobo: "2400000",
-      p_computed_kobo: "3600000",
-    });
-    expect(stale.error?.code).toBe("MLTB5");
-    const changed = await add(hr.client, {
-      p_item_type: "leave_in_lieu",
-      p_days: 5,
-      p_amount_kobo: "1500000",
-      p_computed_kobo: "1500000",
-    });
-    expect(changed.error?.code).toBe("MLTB4");
-    const ok = await add(hr.client, {
       p_item_type: "leave_in_lieu",
       p_days: 8,
       p_amount_kobo: "2400000",
       p_computed_kobo: "2400000",
     });
+    expect(stale.error?.code).toBe("MLTB5");
+    // 5 ÷ 260 × ₦720,000 = ₦13,846.15.
+    const changed = await add(hr.client, {
+      p_item_type: "leave_in_lieu",
+      p_days: 5,
+      p_amount_kobo: "1384615",
+      p_computed_kobo: "1384615",
+    });
+    expect(changed.error?.code).toBe("MLTB4");
+    const ok = await add(hr.client, {
+      p_item_type: "leave_in_lieu",
+      p_days: 8,
+      p_amount_kobo: "2215385",
+      p_computed_kobo: "2215385",
+    });
     expect(ok.error).toBeNull();
     const { data: item } = await admin
       .from("payroll_final_pay_items")
-      .select("item_type, days, prefill_days, basic_monthly_kobo, divisor_days, computed_kobo")
+      .select(
+        "item_type, days, prefill_days, basic_monthly_kobo, divisor_days, annual_working_days, computed_kobo",
+      )
       .eq("id", ok.data!)
       .single();
     expect(item).toEqual({
@@ -449,13 +456,14 @@ describe("final-pay items", () => {
       days: 8,
       prefill_days: 8,
       basic_monthly_kobo: 6_000_000,
-      divisor_days: 20,
-      computed_kobo: 2_400_000,
+      divisor_days: null,
+      annual_working_days: 260,
+      computed_kobo: 2_215_385,
     });
     expect(await adjustments()).toEqual([
       {
         label: "Pay in lieu of untaken leave, 8 days",
-        amount_kobo: 2_400_000,
+        amount_kobo: 2_215_385,
         taxable: true,
         pensionable: false,
         final_pay_item_id: ok.data!,
@@ -465,8 +473,8 @@ describe("final-pay items", () => {
     const again = await add(hr.client, {
       p_item_type: "leave_in_lieu",
       p_days: 8,
-      p_amount_kobo: "2400000",
-      p_computed_kobo: "2400000",
+      p_amount_kobo: "2215385",
+      p_computed_kobo: "2215385",
     });
     expect(again.error?.code).toBe("23505");
   });

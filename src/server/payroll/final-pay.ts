@@ -8,6 +8,7 @@ import {
   FINAL_PAY_ITEMS,
   FINAL_PAY_ITEM_TYPES,
   basicDailyRateText,
+  DEFAULT_ANNUAL_WORKING_DAYS,
   planFinalPayItem,
   usesExemption,
   type FinalPayPlan,
@@ -123,6 +124,8 @@ const prefillRow = z.object({
   end_date: z.iso.date(),
   basic_monthly_kobo: z.string().regex(/^\d+$/).nullable(),
   divisor_days: z.number().int().min(1),
+  // Slice LW.1: absent only from a database before the migration.
+  annual_working_days: z.number().int().min(200).max(366).optional(),
   leave: z
     .object({
       entitlement_days: z.number().int(),
@@ -160,6 +163,7 @@ export async function loadFinalPayPrefill(
         endDate: r.end_date,
         basicMonthlyKobo: r.basic_monthly_kobo === null ? null : toKobo(r.basic_monthly_kobo),
         divisorDays: r.divisor_days,
+        annualWorkingDays: r.annual_working_days ?? DEFAULT_ANNUAL_WORKING_DAYS,
         leave: r.leave
           ? {
               entitlementDays: r.leave.entitlement_days,
@@ -290,7 +294,7 @@ export async function previewAddFinalPayItem(
     data.itemType,
     data.itemType === "notice_in_lieu" && data.partOfSettlement,
   );
-  const rate = basicDailyRateText(prefill);
+  const rate = basicDailyRateText(prefill, data.itemType);
   const changes: CapabilityPreview["changes"] = [{ label: "Amount", after: money(data.amount) }];
   if (plan.computedKobo !== null) {
     changes.push({

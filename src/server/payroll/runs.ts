@@ -207,6 +207,8 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
     // Slice 5.9c: final-pay items (MLTB8 a final pay waits for the adviser engine; MLTB9 an
     // earning is taxed unless it is a final-pay item's exempt row).
     /^MLTB[1-9]$/.test(error.code) ||
+    // Slice LW.1: set-off on a final payslip (MLSO6 and MLSO7 at approval).
+    /^MLSO[1-7F]$/.test(error.code) ||
     error.code === "22023"
   ) {
     throw new MutationError("invalid", error.message);

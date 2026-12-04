@@ -568,9 +568,10 @@ describe("final pay paid once (money review round 2, M1)", () => {
         p_reason: "Untaken leave on leaving",
         ...(further ? { p_further_reason: further } : {}),
       });
-    // 15 days × 9 complete months ÷ 12 = 11 days; 11 × ₦60,000 ÷ 20 = ₦33,000.
+    // 15 days × 9 complete months ÷ 12 = 11 days; slice LW.1: 11 ÷ 260 × ₦720,000 = ₦30,461.54
+    // (was 11 × ₦60,000 ÷ 20 = ₦33,000).
     const first = await create(OCT_START, "2026-10-16");
-    expect((await leave(first, 11, "3300000")).error).toBeNull();
+    expect((await leave(first, 11, "3046154")).error).toBeNull();
 
     // The last day moves into November: a second final pay. 15 × 10 ÷ 12 = 12, less the 11 days
     // on the first run = 1 day.
@@ -587,8 +588,9 @@ describe("final pay paid once (money review round 2, M1)", () => {
     expect(row.leave).toMatchObject({ months_in_year: 10, paid_elsewhere_days: 11, days: 1 });
     expect(row.other_run_item_types).toEqual(["leave_in_lieu"]);
 
-    expect((await leave(second, 1, "300000")).error?.code).toBe("MLFZ1");
-    const further = await leave(second, 1, "300000", "One more month worked after the date moved");
+    // 1 ÷ 260 × ₦720,000 = ₦2,769.23 (was ₦3,000).
+    expect((await leave(second, 1, "276923")).error?.code).toBe("MLFZ1");
+    const further = await leave(second, 1, "276923", "One more month worked after the date moved");
     expect(further.error).toBeNull();
     const { data: item } = await admin
       .from("payroll_final_pay_items")
