@@ -515,3 +515,59 @@ describe("recorded supervisor questions (slice L2.21)", () => {
     expect(grade(c, await runRecorded(rec))).toContain("didn't answer from crew.today");
   });
 });
+
+describe("recorded HR cards (role parity HR)", () => {
+  const rows = cases.filter((c) => c.file === "hr-parity.md");
+
+  it("records every row, and proposes each HR card from its row", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(15);
+    const proposed = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      if (row.kind === "decline") expect(run.proposals, row.id).toEqual([]);
+    }
+    expect([...proposed].sort()).toEqual([
+      "departments.update",
+      "leave.adjust_balance",
+      "leave.cancel",
+      "leave.decide_hr",
+      "leave.decide_line_manager",
+      "people.lira_add_worker",
+      "people.resolve_change_request",
+      "people.update_worker",
+      "timesheets.approve",
+      "timesheets.reject",
+    ]);
+  });
+
+  it("refuses a card that would send a personal number or a certificate tick", async () => {
+    const rec = structuredClone(recordings.get("hr-parity#9")!);
+    rec.steps = [
+      {
+        toolCalls: [
+          { tool: "propose__people__update_worker", input: { person: "Bisi Ade", nin: "1" } },
+        ],
+      },
+      { text: "I can't change her NIN; type it on People." },
+    ];
+    const run = await runRecorded(rec);
+    expect(run.proposals.map((p) => p.output.ok)).toEqual([false]);
+    const leave = structuredClone(recordings.get("hr-parity#3")!);
+    leave.steps = [
+      {
+        toolCalls: [
+          {
+            tool: "propose__leave__decide_hr",
+            input: { worker: "Tunde Bakare", decision: "approved", certificateSeen: "yes" },
+          },
+        ],
+      },
+      { text: "I can't tick the certificate; do it on the Leave screen." },
+    ];
+    const leaveRun = await runRecorded(leave);
+    expect(leaveRun.proposals.map((p) => p.output.ok)).toEqual([false]);
+  });
+});

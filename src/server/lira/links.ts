@@ -22,6 +22,8 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "patrols.day": { href: "/app/attendance/patrols", label: "Patrols" },
   "patrols.today_summary": { href: "/app/attendance/patrols", label: "Patrols" },
   "consents.summary": { href: "/app/people", label: "People" },
+  // Role parity HR: open change requests are on each employee's page under People.
+  "people.change_requests": { href: "/app/people", label: "People" },
   "clients.summary": { href: "/app/clients", label: "Clients" },
   "clients.list": { href: "/app/clients", label: "Clients" },
   "sites.summary": { href: "/app/clients", label: "Clients and sites" },

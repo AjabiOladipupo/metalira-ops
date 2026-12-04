@@ -39,6 +39,20 @@ import {
 } from "@/server/business/collections/payments-data";
 import { approvalsWaiting } from "@/server/lira/reads/approvals";
 import { crewDaysRead, crewLeaveRead, crewTodayRead } from "@/server/lira/supervisor/reads";
+import { changeRequestsForModel, loadOpenChangeRequests } from "./hr-card-data";
+import {
+  previewAdjustBalance,
+  previewApproveLine,
+  previewCancelLeave,
+  previewCreateDepartment,
+  previewLineManagerLeaveDecision,
+  previewLiraAddWorker,
+  previewRejectLine,
+  previewResolveChangeRequest,
+  previewUpdateDepartment,
+  previewUpdateWorker,
+} from "./hr-card-previews";
+import { liraAddWorkerSpec } from "@/server/people/lira-add-worker";
 import {
   approveDaysSchema,
   liraClockInSchema,
@@ -226,7 +240,7 @@ import {
   resendOnboardingSpec,
 } from "@/server/people/self-onboarding";
 import { lookupWorkerBankSchema } from "@/server/people/bank-lookups";
-import { resolveChangeRequestSpec } from "@/server/people/change-requests";
+import { CHANGE_REQUEST_HANDLERS, resolveChangeRequestSpec } from "@/server/people/change-requests";
 import { createDepartmentSpec, updateDepartmentSpec } from "@/server/people/departments";
 import {
   CALENDAR_READERS,
@@ -1423,8 +1437,25 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(updateWorkerSpec),
     changes: "one",
     action: at("people/actions", "updateWorkerAction"),
-    agent: false,
-    agentNote: PERSONAL,
+    preview: previewUpdateWorker,
+    // Role parity HR (owner decision 4, 3 Dec 2026): a card with ordinary fields only (name, job
+    // title, employment type, start date); contact details and personal numbers stay on screen.
+    agent: true,
+  },
+  {
+    name: "people.lira_add_worker",
+    description:
+      "Adds an employee with ordinary details only: name, job title, type, start date, department, line manager.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(liraAddWorkerSpec),
+    changes: "one",
+    action: at("lira/hr-actions", "liraAddWorkerAction"),
+    preview: previewLiraAddWorker,
+    // Role parity HR (owner decision 4, 3 Dec 2026): Lira adds employees with ordinary fields
+    // only; no pay rate, so a write (people.create_worker, which takes pay and personal data,
+    // stays screen-only).
+    agent: true,
   },
   {
     name: "people.change_pay",
@@ -1479,6 +1510,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(createDepartmentSpec),
     changes: "one",
     action: at("people/actions", "createDepartmentAction"),
+    preview: previewCreateDepartment,
+    // Role parity HR (owner, 3 Dec 2026; docs/LIRA.md "What role parity HR built"): a card.
     agent: true,
   },
   {
@@ -1489,6 +1522,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(updateDepartmentSpec),
     changes: "one",
     action: at("people/actions", "updateDepartmentAction"),
+    preview: previewUpdateDepartment,
+    // Role parity HR (owner, 3 Dec 2026; docs/LIRA.md "What role parity HR built"): a card.
     agent: true,
   },
   {
@@ -2318,6 +2353,22 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(resolveChangeRequestSpec),
     changes: "one",
     action: at("people/change-request-actions", "resolveChangeRequestAction"),
+    preview: previewResolveChangeRequest,
+    // Role parity HR (owner decision 2, 3 Dec 2026): a decision card; not for requests about
+    // contact details or personal numbers (owner's delegation).
+    agent: true,
+  },
+  {
+    name: "people.change_requests",
+    description:
+      "Lists the open change requests workers sent from the app: who, about what and when, never their words.",
+    kind: "read",
+    audience: "manager",
+    roles: CHANGE_REQUEST_HANDLERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: async (ctx) => changeRequestsForModel(await loadOpenChangeRequests(ctx)),
     agent: true,
   },
   {
@@ -4491,8 +4542,10 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(approveLineSpec),
     changes: "many",
     action: at("workforce/timesheet-approval-actions", "approveTimesheetLineAction"),
-    agent: false,
-    agentNote: APPROVE_TIMESHEET,
+    preview: previewApproveLine,
+    // Role parity HR (owner decision 2, 3 Dec 2026): a decision card for one named day; the
+    // person who confirms is the approver (LIRA_MANAGER_DECISION_CARDS).
+    agent: true,
   },
   // Bulk approve (workforce/timesheet-bulk-actions.ts, slice U.2)
   {
@@ -4529,8 +4582,9 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(rejectLineSpec),
     changes: "one",
     action: at("workforce/timesheet-approval-actions", "rejectTimesheetLineAction"),
-    agent: false,
-    agentNote: APPROVE_TIMESHEET,
+    preview: previewRejectLine,
+    // Role parity HR (owner decision 2, 3 Dec 2026): a decision card for one named day.
+    agent: true,
   },
   {
     name: "timesheets.approve_clean",
@@ -5470,8 +5524,10 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(decideLineManagerSpec),
     changes: "many",
     action: at("people/leave-request-actions", "decideLeaveLineManagerAction"),
-    agent: false,
-    agentNote: "Approving leave is a person's decision (PHASE_4.md): kept to the line manager.",
+    preview: previewLineManagerLeaveDecision,
+    // Role parity HR (owner decision 2, 3 Dec 2026): a decision card, one request; the
+    // certificate is never marked seen through Lira.
+    agent: true,
   },
   {
     name: "leave.decide_hr",
@@ -5483,9 +5539,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("people/leave-request-actions", "decideLeaveHrAction"),
     preview: previewHrLeaveDecision,
-    agent: false,
-    agentNote:
-      "The final leave approval is a person's decision (PHASE_4.md): kept to HR, with its preview on the screen.",
+    // Role parity HR (owner decision 2, 3 Dec 2026): a decision card, one request a card; a
+    // certificate is never marked seen through Lira (owner's delegation).
+    agent: true,
   },
   // Bulk approve (people/leave-bulk-actions.ts, slice U.2)
   {
@@ -5522,8 +5578,9 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(cancelLeaveSpec),
     changes: "many",
     action: at("people/leave-request-actions", "cancelLeaveAction"),
-    agent: false,
-    agentNote: NO_PREVIEW,
+    preview: previewCancelLeave,
+    // Role parity HR (owner, 3 Dec 2026; docs/LIRA.md "What role parity HR built"): a card.
+    agent: true,
   },
   {
     name: "leave.adjust_balance",
@@ -5534,8 +5591,9 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(adjustLeaveSpec),
     changes: "one",
     action: at("people/leave-request-actions", "adjustLeaveBalanceAction"),
-    agent: false,
-    agentNote: "Changes a worker's leave balance: kept to HR, who gives the reason.",
+    preview: previewAdjustBalance,
+    // Role parity HR (owner, 3 Dec 2026; docs/LIRA.md "What role parity HR built"): a card.
+    agent: true,
   },
   {
     name: "me.request_leave",

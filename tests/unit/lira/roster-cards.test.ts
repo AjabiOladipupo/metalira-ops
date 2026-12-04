@@ -46,6 +46,7 @@ import {
 import type { MutationContext } from "@/server/identity/mutate";
 import { LIRA_CARDS, isCardCapability } from "@/server/lira/cards";
 import { LIRA_LINKS } from "@/server/lira/links";
+import { LIRA_MANAGER_DECISION_CARDS } from "@/server/lira/supervisor/names";
 import { loadTeamRosterForLira } from "@/server/people/team-roster-read";
 
 type Row = Record<string, unknown>;
@@ -179,10 +180,13 @@ describe("which roster writes are cards (decisions 29 and 35)", () => {
     expect(LIRA_LINKS["team.shifts"]?.href).toBe("/app/team");
   });
 
-  // Publishing a week became a card in L2.5 (decision 3); the leave decision stays off.
-  it("keeps the line manager's leave decision off the cards", () => {
-    expect(LIRA_CARDS["leave.decide_line_manager"]).toBeUndefined();
-    expect(findCapability("leave.decide_line_manager")!.agent).toBe(false);
+  // Publishing a week became a card in L2.5 (decision 3). The line manager's leave decision
+  // became a card in role parity HR (owner's role-parity decision 2, 3 Dec 2026): one request a
+  // card, a named manager decision card, the person who confirms deciding.
+  it("offers the line manager's leave decision only as a named decision card", () => {
+    expect(LIRA_CARDS["leave.decide_line_manager"]).toBeDefined();
+    expect(isCardCapability(findCapability("leave.decide_line_manager")!)).toBe(true);
+    expect(LIRA_MANAGER_DECISION_CARDS.has("leave.decide_line_manager")).toBe(true);
   });
 });
 

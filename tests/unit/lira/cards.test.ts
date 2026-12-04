@@ -366,6 +366,86 @@ vi.mock("@/server/business/contracts-data", async (original) => ({
   organisationToday: async () => "2026-12-04",
 }));
 
+// Role parity HR: the cards' loaders read the database; fixed rows stand in here. The cards
+// themselves are tested in tests/unit/lira/hr-cards.test.ts.
+vi.mock("@/server/capabilities/hr-card-data", async (original) => {
+  const f = await import("./hr-fixture");
+  const workers: Record<string, ReturnType<typeof f.hrWorker>> = {
+    [f.HR_IDS.bisi]: f.hrWorker(),
+    [f.HR_IDS.tunde]: f.hrWorker({
+      id: f.HR_IDS.tunde,
+      firstName: "Tunde",
+      lastName: "Bakare",
+      staffId: "CS-0002",
+    }),
+    [f.HR_IDS.kola]: f.hrWorker({
+      id: f.HR_IDS.kola,
+      firstName: "Kola",
+      lastName: "Adebayo",
+      staffId: "CS-0003",
+    }),
+  };
+  return {
+    ...(await original<typeof import("@/server/capabilities/hr-card-data")>()),
+    loadWorkerDays: async () => [f.hrDay()],
+    loadDecisionDay: async () => f.hrDay(),
+    loadOwnWorkerIds: async () => new Set<string>(),
+    loadWorkerBasics: async (_c: unknown, id: string) => workers[id] ?? null,
+    loadDepartment: async (_c: unknown, id: string) =>
+      id === f.HR_IDS.department ? { id, name: "Security", headWorkerId: null } : null,
+    loadOpenChangeRequests: async () => [f.hrChange()],
+    loadChangeRequest: async () => f.hrChange(),
+    loadLeaveTypes: async () => [
+      { id: f.HR_IDS.annual, name: "Annual leave", active: true, paid: true },
+    ],
+    loadPostedDays: async () => new Set<string>(),
+    loadCurrentPayPeriod: async () => ({ start: "2026-11-20", end: "2026-12-19" }),
+    loadWorkerInRunUnderReview: async () => false,
+    loadLeaveBalance: async () => ({
+      workerId: f.HR_IDS.bisi,
+      leaveTypeId: f.HR_IDS.annual,
+      granted: 15,
+      carried: 0,
+      adjusted: 0,
+      taken: 5,
+      pending: 0,
+      balance: 10,
+      available: 10,
+    }),
+  };
+});
+vi.mock("@/server/people/leave-data", async (original) => {
+  const f = await import("./hr-fixture");
+  const rows = [
+    f.hrLeave(),
+    f.hrLeave({
+      id: "00000000-0000-4000-8000-0000000000e6",
+      workerId: f.HR_IDS.kola,
+      workerName: "Kola Adebayo",
+      staffId: "CS-0003",
+      status: "pending_line_manager",
+      canDecideStep1: true,
+      canDecideStep2: false,
+    }),
+  ];
+  return {
+    ...(await original<typeof import("@/server/people/leave-data")>()),
+    loadLeaveRequests: async (
+      _s: unknown,
+      _o: unknown,
+      filter: { statuses?: string[] | null; requestId?: string | null } = {},
+    ) =>
+      rows.filter(
+        (r) =>
+          (!filter.statuses || filter.statuses.includes(r.status)) &&
+          (!filter.requestId || r.id === filter.requestId),
+      ),
+    loadLeaveRequest: async (_s: unknown, _o: unknown, id: string) =>
+      rows.find((r) => r.id === id) ?? null,
+    previewHrDecision: async () => f.hrDryRun(),
+  };
+});
+
 import { LIRA_CARD_TOKEN } from "@/lib/lira";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
@@ -481,6 +561,18 @@ describe("which capabilities can be cards", () => {
         "invoices.discard_draft",
         "team.nudge_no_show",
         "invoices.reminder_text",
+        // Role parity HR (owner's decisions of 3 Dec 2026).
+        "departments.create",
+        "departments.update",
+        "leave.adjust_balance",
+        "leave.cancel",
+        "leave.decide_hr",
+        "leave.decide_line_manager",
+        "people.lira_add_worker",
+        "people.resolve_change_request",
+        "people.update_worker",
+        "timesheets.approve",
+        "timesheets.reject",
       ].sort(),
     );
   });
@@ -1560,6 +1652,93 @@ const SHOWN: Record<
       wording: "Good morning, a gentle reminder about the invoice below.",
     },
     tables: { invoices: [POSTED_ROW], org_bank_account_masked: [BANK_MASKED] },
+  },
+  // Role parity HR (owner's decisions of 3 Dec 2026).
+  "timesheets.approve": {
+    input: { worker: "Bisi Ade", date: "2026-11-20", reason: "Checked with the site" },
+    texts: { worker: "Bisi Ade", date: "20 Nov 2026", reason: "Checked with the site" },
+  },
+  "timesheets.reject": {
+    input: { worker: "CS-0001", date: "2026-11-20", reason: "Was not on site" },
+    texts: { worker: "Bisi Ade", date: "20 Nov 2026", reason: "Was not on site" },
+  },
+  "leave.decide_line_manager": {
+    input: { worker: "Kola Adebayo", from: "2026-12-14", decision: "approved" },
+    texts: { worker: "Kola Adebayo", from: "14 Dec 2026", decision: "With HR for step 2" },
+  },
+  "leave.decide_hr": {
+    input: { worker: "Tunde Bakare", from: "2026-12-14", decision: "approved" },
+    texts: { worker: "Tunde Bakare", from: "14 Dec 2026", decision: "Approved" },
+  },
+  "leave.cancel": {
+    input: { worker: "Tunde Bakare", from: "2026-12-14", reason: "Moved to January" },
+    texts: { worker: "Tunde Bakare", from: "14 Dec 2026", reason: "Moved to January" },
+  },
+  "leave.adjust_balance": {
+    input: {
+      worker: "Bisi Ade",
+      leaveType: "Annual leave",
+      year: "2026",
+      days: "2",
+      reason: "Long service",
+    },
+    texts: {
+      worker: "Bisi Ade",
+      leaveType: "Annual leave",
+      year: "2026",
+      days: "12 days",
+      reason: "Long service",
+    },
+  },
+  "people.resolve_change_request": {
+    input: { worker: "Bisi Ade", topic: "name", decision: "done", note: "Changed on your record" },
+    texts: { worker: "Bisi Ade", topic: "Name", decision: "Done", note: "Changed on your record" },
+  },
+  "people.update_worker": {
+    input: {
+      person: "Bisi Ade",
+      firstName: "Bisola",
+      lastName: "Adeyemi",
+      jobTitle: "Senior guard",
+      employmentType: "contract",
+      startDate: "2026-02-01",
+    },
+    texts: {
+      person: "Bisi Ade",
+      firstName: "Bisola",
+      lastName: "Adeyemi",
+      jobTitle: "Senior guard",
+      employmentType: "Contract",
+      startDate: "1 Feb 2026",
+    },
+  },
+  "people.lira_add_worker": {
+    input: {
+      firstName: "Ada",
+      lastName: "Obi",
+      jobTitle: "Cleaner",
+      employmentType: "casual",
+      startDate: "2026-12-07",
+      department: "Security",
+      lineManager: "Kola Adebayo",
+    },
+    texts: {
+      firstName: "Ada Obi",
+      lastName: "Ada Obi",
+      jobTitle: "Cleaner",
+      employmentType: "Casual",
+      startDate: "7 Dec 2026",
+      department: "Security",
+      lineManager: "Kola Adebayo",
+    },
+  },
+  "departments.create": {
+    input: { name: "Cleaning services", head: "Kola Adebayo" },
+    texts: { name: "Cleaning services", head: "Kola Adebayo" },
+  },
+  "departments.update": {
+    input: { department: "Security", name: "Security and patrol", head: "CS-0003" },
+    texts: { department: "Security", name: "Security and patrol", head: "Kola Adebayo" },
   },
 };
 
