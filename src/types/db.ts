@@ -1525,6 +1525,90 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"probation_policies": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"effective_from": string,"effective_to": string | null,"extension_allowed": boolean,"id": string,"months": number | null,"organisation_id": string,"preset": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"effective_from": string,"effective_to"?: string | null,"extension_allowed"?: boolean,"id"?: string,"months"?: number | null,"organisation_id": string,"preset": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"effective_to"?: string | null,"extension_allowed"?: boolean,"id"?: string,"months"?: number | null,"organisation_id"?: string,"preset"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "probation_policies_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"probation_decisions": {
+                  Row: {
+                    "created_at": string,"decided_by": string | null,"decided_on": string,"decision": string,"extended_to": string | null,"id": string,"note": string | null,"organisation_id": string,"probation_id": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"decided_by"?: string | null,"decided_on"?: string,"decision": string,"extended_to"?: string | null,"id"?: string,"note"?: string | null,"organisation_id": string,"probation_id": string,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"decided_by"?: string | null,"decided_on"?: string,"decision"?: string,"extended_to"?: string | null,"id"?: string,"note"?: string | null,"organisation_id"?: string,"probation_id"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "probation_decisions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "probation_decisions_probation_fkey"
+      columns: ["organisation_id","probation_id"]
+isOneToOne: false
+      referencedRelation: "worker_probations"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "probation_decisions_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"worker_probations": {
+                  Row: {
+                    "created_at": string,"ends_on": string,"id": string,"months": number,"organisation_id": string,"policy_id": string,"starts_on": string,"updated_at": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"ends_on": string,"id"?: string,"months": number,"organisation_id": string,"policy_id": string,"starts_on": string,"updated_at"?: string,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"ends_on"?: string,"id"?: string,"months"?: number,"organisation_id"?: string,"policy_id"?: string,"starts_on"?: string,"updated_at"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_probations_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_probations_policy_fkey"
+      columns: ["organisation_id","policy_id"]
+isOneToOne: false
+      referencedRelation: "probation_policies"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_probations_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"pay_rates": {
                   Row: {
                     "basic_kobo": number | null,"created_at": string,"created_by": string | null,"currency": string,"daily_rate_kobo": number | null,"effective_from": string,"effective_to": string | null,"hourly_rate_kobo": number | null,"housing_kobo": number | null,"id": string,"organisation_id": string,"other_allowances_kobo": number | null,"pay_type": Database["public"]['Enums']["pay_type"],"transport_kobo": number | null,"updated_at": string,"worker_id": string
@@ -4844,6 +4928,18 @@ isOneToOne: false
                            },
 "set_itf_turnover_flag":
 { Args: { "p_effective_from": string,"p_organisation_id": string,"p_reason": string,"p_value": boolean }; Returns: string
+                           },
+"confirm_probation":
+{ Args: { "p_note": string,"p_organisation_id": string,"p_worker_id": string }; Returns: string
+                           },
+"end_probation_employment":
+{ Args: { "p_end_date": string,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: string
+                           },
+"probation_reminders_due":
+{ Args: { "p_limit": number }; Returns: { "ends_on": string,"first_name": string,"last_name": string,"organisation_id": string,"probation_id": string,"staff_id": string,"starts_on": string,"worker_id": string }[]
+                           },
+"set_probation_policy":
+{ Args: { "p_effective_from": string,"p_organisation_id": string,"p_preset": string }; Returns: string
                            },
 "set_patrol_schedule":
 { Args: { "p_checkpoint_ids": (string)[],"p_days_of_week": (number)[],"p_effective_from": string,"p_end_time": string,"p_every_minutes": number,"p_grace_minutes": number,"p_organisation_id": string,"p_site_id": string,"p_start_time": string }; Returns: string
