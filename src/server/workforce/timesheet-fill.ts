@@ -80,11 +80,15 @@ const date = z.preprocess(blank, z.iso.date("Give a date as YYYY-MM-DD").optiona
  */
 export const fillApproveSchema = z
   .object({
-    from: date,
-    to: date,
-    site: name,
-    client: name,
-    team: name,
+    // Descriptions for Lira's tool (slice L2.9): every field is optional, so the model proposes
+    // the card straight away instead of asking for a scope.
+    from: date.describe(
+      "First day, YYYY-MM-DD. Leave out for the start of the current pay period.",
+    ),
+    to: date.describe("Last day, YYYY-MM-DD. Leave out for today."),
+    site: name.describe("Only this site, by name, if the person named one. Leave out for all."),
+    client: name.describe("Only this client's sites, by name, if named. Leave out for all."),
+    team: name.describe("Only this team (department), by name, if named. Leave out for all."),
   })
   .refine((v) => !v.from || !v.to || v.from <= v.to, {
     path: ["to"],

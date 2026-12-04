@@ -4,8 +4,9 @@
  * in the shell (never in a file in the repo). Skips itself when they aren't set. The script sets
  * LIRA_EVAL_LIVE=1; nothing else does.
  *
- * Reads return the recorded results in fixtures/lira/recordings (no database). Questions without
- * a recording get no data from any read, which still tests refusals and "can't make changes".
+ * Reads return the recorded results in fixtures/lira/recordings (no database): the question's
+ * own, then any other recorded for the same fixture file. A read nothing recorded gets no data,
+ * which still tests refusals and "can't make changes".
  *
  * Options (environment):
  * - LIRA_EVAL_FILE=clients        only that fixture file's questions
@@ -49,6 +50,18 @@ const cases = loadFixtureCases()
   )
   .filter((c) => !onlyFile || c.file === `${onlyFile}.md`)
   .filter((c) => process.env.LIRA_EVAL_RECORDED_ONLY !== "1" || recordings.has(c.id));
+
+/**
+ * Every read result recorded for a fixture file's questions (slice L2.9). A live model often
+ * checks a read the seed recording didn't (the import review before a fix, the leave list before
+ * a decision), which would otherwise fail as "that lookup didn't work". A question's own results
+ * win; the file's others fill the gaps, as they describe the same fixture company.
+ */
+const fileResults = new Map<string, Record<string, unknown>>();
+for (const [id, rec] of recordings) {
+  const file = id.split("#")[0]!;
+  fileResults.set(file, { ...rec.toolResults, ...fileResults.get(file) });
+}
 
 // Needs LIRA_EVAL_LIVE=1 as well, so a bare `vitest` never calls the paid model by accident.
 const live = process.env.LIRA_EVAL_LIVE === "1" && config !== null;
@@ -95,7 +108,10 @@ describe.skipIf(!live)("Lira live eval", { concurrent: true }, () => {
         question: c.request,
         company: recorded?.company ?? companyForFixtureFile(c.file)?.id,
         modules: recorded?.modules,
-        toolResults: recorded?.toolResults ?? {},
+        toolResults: {
+          ...fileResults.get(c.file.replace(/\.md$/, "")),
+          ...recorded?.toolResults,
+        },
         previews: recorded?.previews,
         rows: recorded?.rows,
         prepared: recorded?.prepared,
