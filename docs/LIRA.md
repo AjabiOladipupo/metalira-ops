@@ -1543,6 +1543,16 @@ Rough total: about 42 to 45 working days for one agent, less with parallel workt
   - W.1 consent, settings, caps (3 days).
   - W.2 worker tools, cards and screens (4 days).
   - W.3 review with the lawyer's answers (2 days).
+
+### Worker pay estimate (owner, 4 Dec 2026)
+
+The owner asked that a worker can ask "based on my approved timesheets and overtime, how much salary am I expecting at the end of the month?" Owner's answers (4 Dec 2026):
+
+- **Figure:** gross pay so far plus an estimated take-home after PAYE, pension and the other deductions the payslip would make, labelled "Estimate. Your payslip is final."
+- **Days counted:** approved days and approved overtime only. Days still waiting for approval are shown apart, with their count and what they would add.
+- **Where:** a "Pay so far this cycle" card on the worker app's Pay page, for every worker (no Lira needed), and a `me.pay_estimate` read for worker-facing Lira, which explains the card's figures.
+- **When:** the screen card is slice PE.1, built straight after L2.18 and L2.19. The Lira answer comes with stage W (W.2), after the lawyer's data-protection answers.
+- **How:** the payroll engine works the figure out (the same gross-to-net code as the run, on the worker's own approved days in the current cycle, under the worker's own RLS). The model never calculates pay. Money stays integer kobo, formatted with `formatNaira()` at the edge. A worker sees only their own estimate.
   - Reviews: security-reviewer throughout; money-reviewer on the payslip explanation.
 - **Wave:** after L2.20, and not before the lawyer's NDPA answers.
 

@@ -208,6 +208,11 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   line manager to check and adjust, or the line manager can also prompt lira to adjust it." Lira's bulk
   fill-and-approve card never fills it; the `timesheets.adjust_day` card sets one named day to its rostered
   hours with the person's reason "(via Lira)", approving only if asked (timesheet correctors, reportees only).
+- **Worker pay estimate (owner, 4 Dec 2026):** workers see "Pay so far this cycle" on the worker app's Pay page,
+  built as its own slice (PE.1) straight after L2.18 and L2.19; worker-facing Lira (stage W) reads and explains it.
+  The payroll engine works it out, never the model. It shows gross and an estimated take-home (after PAYE, pension and
+  other deductions) from approved days and overtime only, with the days still waiting for approval and what they would
+  add shown apart, labelled "Estimate. Your payslip is final." Details in `docs/LIRA.md` "Worker pay estimate".
 - **Adjust-day approval (owner, 3 Dec 2026):** the `timesheets.adjust_day` card keeps "Also approves the day:
   Yes/No" as a field shown on the card before Confirm. No tick box is built.
 - **L2.17 incidents (owner, 4 Dec 2026):** a worker's first incident photo needs a one-time photo notice
