@@ -88,7 +88,14 @@ export function correctionEarnings(e: EarningsResult): EarningsResult {
       ...e.trace,
     ],
     flags: [],
-    days: { ...e.days, noShowDates: [], unratedDates: [] },
+    // Slice L2.19: a rotation's unapproved days off belong to the salary's run, never a correction.
+    days: {
+      ...e.days,
+      noShowDates: [],
+      unratedDates: [],
+      rotationDeductedDates: [],
+      rotationOpenDates: [],
+    },
     payRateIds: e.payRateIds,
   };
 }
