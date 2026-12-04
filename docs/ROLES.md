@@ -502,22 +502,49 @@ change the packs don't. Built-in roles, owners and super admins see every area.
   - `private.payroll_approver_confirmed` is false for a member whose role hides payroll, so
     approve, return, reverse, approve a reversal, release and a supplementary file's
     confirmation refuse them; `require_payroll_approver`, `require_payroll_preparer`,
-    `require_payout_maker` and the decision-row trigger refuse them first with **MLAR1** ("This
-    part of the app is hidden for your role").
+    `require_payout_maker`, `require_payroll_reader` (after its secret-key early return) and the
+    decision-row trigger refuse them first with **MLAR1** ("This part of the app is hidden for
+    your role"). So do the definers that return payslip, run-worker, statutory or payout rows
+    (`open_payslip_document` except one's own payslip, `payout_file_downloads`,
+    `payout_supplement_downloads`, `payroll_final_pay_prefill`,
+    `payroll_instalments_not_carried`, `statutory_schedule_check`), and the reads
+    `payroll_inputs`, `payroll_run_inputs`, `payroll_tax_context`, `payroll_leave_corrections`,
+    `payroll_reversal_blocker`, `lira_run_sign_in_counts`, `lira_run_never_signed_in`.
+    `payout_match_candidates` returns no rows for them.
   - CR.3's `private.runs_without_approver` (MLCU5) and `payroll_run_notice_approvers` read
-    `payroll_approver_confirmed`, so hiding payroll from a run's last approver is refused and
-    notices skip roles that hide it.
-  - A statement-level write guard (`private.payroll_area_write_guard`, AFTER insert, update and
-    delete with transition tables, ENABLE ALWAYS) on 26 payroll tables refuses any write by a
-    signed-in member whose role hides payroll in the row's company, whatever function makes it.
-    The secret key, cron jobs and migrations (no signed-in user) pass. Left out:
-    `payroll_nhf_numbers` (HR approving a self-onboarding writes it from People) and
-    `payout_items`, `payout_supplement_items`, `payout_item_matches` (Collections' statement
-    matching writes them).
-  - A restrictive select policy (`<table>_payroll_area`) on every payroll table but
-    `payroll_nhf_numbers` hides the rows from such a member
-    (`private.hidden_area_org_ids(array['payroll'])`, once per statement).
-  - Unchanged: `company_bank_approver_count` and `solo_bank_change_blocker` (they still count).
+    `payroll_approver_confirmed`, so they agree (CR.3 re-review note 3): hiding payroll from a
+    run's last approver is refused, and notices skip roles that hide it.
+  - Submitting a run nobody else could approve because their roles hide Payroll is refused with
+    **MLAR2** (`private.payroll_submit_has_approver`, before insert on the submitted decision),
+    naming the owners who can show Payroll again.
+- **Every area in the database** (security review H1): `private.area_tables` maps each table
+  that belongs to areas to its read areas and write areas, and one loop gives each table:
+  - a statement-level write guard (`private.area_write_guard`, AFTER insert, update and delete
+    with transition tables, ENABLE ALWAYS) refusing any write naming a signed-in member
+    (`private.session_uid()`, else `auth.uid()`) whose role shows none of the write areas in the
+    row's company (MLAR1), whatever function makes it. The secret key, cron jobs and migrations
+    (no signed-in user) pass;
+  - a restrictive select policy `<table>_area` hiding the rows from a role that shows none of
+    the read areas (`private.hidden_area_org_ids` for one area, `hidden_all_area_org_ids` for
+    several, once per statement). Read areas are wide where other parts show the rows (a client's
+    name on an invoice), write areas narrow.
+  - The map: Payroll (34 payroll, payslip, statutory and payout tables and `tax_rule_sets`);
+    Clients (clients, contacts, contracts and their sites, changes and documents, rate cards and
+    lines; plus the contract-docs storage policy); Invoices (invoices, lines and sources,
+    documents, sends; credit notes are written by Collections); Collections (payments,
+    allocations, statement imports, lines, formats and proposals, receipts, WHT credit notes,
+    client credits, refunds, reminder pauses); Leave (requests, decisions, pay, entitlements,
+    with Team for line managers); People (workers, pay rates, bank-detail changes, imports,
+    invites, bank lookups); Settings (the company bank account, billing settings, leave types).
+  - Definer functions check their area before any lookup (`private.assert_any_area_visible`, in
+    the `require_*` helpers: billing settings, credits, jobs, leave setup, live changes, office
+    posts, payments, payroll rules and tax, remittances, rosters, statements; and wrappers on
+    `discard_invoice_draft`, `decide_leave_hr`, `decide_leave_line_manager`,
+    `bulk_set_department`). `post_invoice`, the company bank-account functions and the worker
+    bank-change approval are guarded through their tables' write guard.
+  - Shared tables are guarded through the functions that write them, not by a table rule:
+    punches, shifts and shift assignments, timesheet lines and days, Work Units, sites and posts,
+    and the leave ledger (a timesheet feeds payroll and invoices).
 - **The app, for every area:**
   - The session reads the role's areas (`Access.areas`; null for built-in roles), and
     `canSeeArea`, `canSeeAreas` and `areaHiddenMessage` live in `src/lib/access.ts`.
@@ -530,13 +557,30 @@ change the packs don't. Built-in roles, owners and super admins see every area.
     Settings, Team."). Every spec names its area; site and checkpoint specs check per site in
     `run()` (a client's site is Clients, an office is Settings). Downloads go through specs, so
     they follow too. List exports use their list's area (`LIST_EXPORT_AREAS`).
-  - Home's "Overdue invoices" tile needs Collections. Payroll run emails skip members whose role
-    hides Payroll (run submitted: the database's `payroll_run_notice_approvers`; run decided:
-    `membersHidingArea`).
+  - Entry points outside `mutate()` check their area too: revealing a worker's or a bank
+    change's personal data (People) and the company account (Settings), the contract document
+    route (Clients), the import problems CSV and bank lookups (People), selfie links
+    (Timesheets), the company bank lookup (Settings) and the attendance board (Live
+    attendance). `tests/unit/server-entry-areas.test.ts` lists every "use server" export and
+    route handler and fails on one with no area check unless it is on its allow-list (sign-in,
+    joining a company, owner-only, signed-out pages, the worker app).
+  - Home's "Overdue invoices" tile needs Collections. Notices go through one shared filter,
+    `recipientsSeeingArea` (`src/server/identity/area-members.ts`): payroll run emails skip
+    members whose role hides Payroll (run submitted: the database's
+    `payroll_run_notice_approvers`), worker bank-change emails those hiding People, the company
+    bank account's emails those hiding Settings.
+  - Settings, Team warns when an edit would leave a waiting bank change with no approver who
+    sees its part (`approvalsLeftWithoutApprover`, `data-testid="custom-role-stranded"`).
   - Settings, Team: "Parts of the app it shows" tick boxes on create and edit, every part ticked
     for a new role; a part none of the ticked packs opens says "Not opened by these ticks." Each
     role's row says "Hides Payroll." or "Shows every part of the app."
-- **Tests:** `tests/rls/custom-role-areas.test.ts` (writing areas, defaults, order, MLCU8,
+- **Tests:** `tests/rls/custom-role-areas-db.test.ts` (every mapped table has its guard and
+  policy; per area a hidden member's read and a definer refused; the write guard on delete and on
+  tax rule sets; every payroll read and action refused with Payroll hidden; no payout
+  candidates; MLAR2; MLCU5 through a role change, for an approved run whose remaining approver
+  made the file, and Low 1; notices and the guard agree; showing Payroll owner-only with its
+  notice), `tests/unit/area-recipients.test.ts`, `tests/unit/server-entry-areas.test.ts`,
+  `tests/rls/custom-role-areas.test.ts` (writing areas, defaults, order, MLCU8,
   audit, a super admin, no direct write; Finance with payroll hidden refused approval (MLAR1),
   reads no runs or payslips, the write guard by any path, shown again approves; still counted
   for the solo path; HR with payroll hidden can't prepare; MLCU5 when hiding payroll from the
@@ -547,23 +591,34 @@ Claude defaults under the owner's delegation, 3 Dec 2026 (CR.4; the owner may ch
 
 1. `areas` stores the parts a role shows (not the parts it hides); a new role shows every part
    and the owner unticks what to hide. A role shows at least one part.
-2. Owners and super admins may show or hide any area, including Payroll on a role holding
-   Finance (only adding the Admin, HR or Finance pack stays owner-only). Area changes send no
-   owners' email; they are audited.
-3. The database enforces the payroll area (approval, release, preparing, reading and writing
-   payroll rows). The other 13 areas are enforced by the app's server (every page, every
-   `mutate()` change, downloads and exports), not by database policies: their tables are shared
-   across parts of the app (a timesheet feeds payroll and invoices), so a database rule per area
-   would break the parts a role still shows. A later slice can add database guards per area
-   where a table belongs to one part only.
+2. Owners and super admins may show or hide any area. Showing Payroll again on a role holding
+   Finance is owner-only (MLCU4, as adding the Finance pack is) and sends the owners' grant
+   notice for its holders. Other area changes send no email; they are audited.
+3. (Replaced after the security review.) Every area is enforced in the database: the write guard
+   and read policies of `private.area_tables`, and area checks in the definer functions. Shared
+   tables (punches, shifts, timesheets, Work Units, sites, the leave ledger) are guarded through
+   the functions that write them. Secret-key server paths (such as drafting invoices) rely on
+   their `mutate()` spec's areas.
 4. Bank-detail approvals (`/app/people/approvals`) are part of People: a Finance role that hides
    People can't approve worker bank changes there. The company bank account is part of Settings.
-5. Areas govern the manager app. The worker app (crew clock-in and a supervisor's crew
-   decisions) and Lira (off for custom roles until CR.5) are unchanged; CR.5 must filter Lira's
-   reads and cards by the role's areas.
-6. Payroll's write guard leaves out the payout items and matches that Collections' statement
-   matching writes, and `payroll_nhf_numbers`. A role that hides Payroll can't make, download
-   or release payroll bank files (`require_payout_maker`), but matching a statement's payroll
-   debits stays with Collections (`require_statement_editor`), as today; its rows of payroll
-   items are hidden from them by the read policy.
+5. Areas govern the manager app. The worker app (clock-in, payslips, leave requests, crew
+   clock-in and a supervisor's crew decisions) is unaffected by areas, and Lira (off for custom
+   roles until CR.5) is unchanged; CR.5 must filter Lira's reads and cards by the role's areas.
+6. (Replaced after the money review.) Paying payslips needs Collections and Payroll:
+   `mark_paid_outside_file`, `confirm_payout_match` and `reverse_payout_match` check both, in
+   their specs and in the database; the payout tables are back under the Payroll write guard,
+   and `payout_match_candidates` drops payroll rows for a role hiding Payroll.
 7. Hiding Payroll from a run's last approver is refused (MLCU5), as taking Finance away is.
+8. Bank approvals: worker bank-change emails skip members hiding People, the company bank
+   account's emails skip those hiding Settings. A Finance member hiding Settings still counts for
+   closing the solo bank path (as for Payroll). The role form warns, without blocking, when an
+   edit would leave a waiting bank change with nobody who sees its part.
+9. MLAR2 refuses a submit only when the reason nobody else could approve is a role hiding
+   Payroll, so a company that submits before inviting its approver still can (as before CR.4).
+10. Selfie links belong to Timesheets.
+11. Drafting invoices from unbilled work needs Invoices; the Unbilled page needs Unbilled.
+12. CR.3 money re-review, folded in: an approved run with no active bank file also needs someone
+    other than its releaser, holding the owner or Finance pack and seeing Payroll, to make the
+    file (a preparer or approver is fine); with an active file the rule is unchanged (Low 1). A
+    submit takes the per-company role lock first (`private.lock_custom_roles`), so it and a role
+    edit run one after the other (Low 2). The guard and the notices' approvers agree (note 3).

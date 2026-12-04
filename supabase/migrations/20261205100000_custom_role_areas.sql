@@ -30,15 +30,22 @@
 -- The solo company-bank path (private.company_bank_approver_count, solo_bank_change_blocker) is
 -- unchanged: a finance member with payroll hidden still counts there.
 --
--- The other areas are enforced in the app (pages, the sidebar, every mutate() spec names its
--- area, exports and downloads); see docs/ROLES.md "What CR.4 built".
+-- Every other area is enforced in the database too (security review H1): private.area_tables
+-- maps each area's tables to their read and write areas, and each gets the statement-level write
+-- guard (private.area_write_guard, MLAR1) and a restrictive select policy (<table>_area); the
+-- require_* helpers and definer wrappers check their area before any lookup. Shared tables
+-- (punches, shifts, timesheets, Work Units, sites, the leave ledger) are guarded through the
+-- functions that write them. A submit nobody else could approve because roles hide Payroll is
+-- refused (MLAR2). The app checks too (pages, the sidebar, every mutate() spec, routes);
+-- see docs/ROLES.md "What CR.4 built".
 --
 -- create_custom_role and update_custom_role take p_areas (null: every area on create, unchanged
 -- on update). Lira never manages roles: both still refuse a Lira card request. Every change is
 -- audited by custom_roles_audit.
 --
--- Error codes: MLAR1 the area is hidden for the caller's role; MLCU8 a role must show at least
--- one area, or an unknown area.
+-- Error codes: MLAR1 the area is hidden for the caller's role; MLAR2 nobody else could approve
+-- a submitted run because their roles hide Payroll; MLCU8 a role must show at least one area, or
+-- an unknown area; MLCU4 (CR.3) also covers showing Payroll on a role holding Finance.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. custom_roles.areas: every area for roles made before CR.4, at least one from now on
@@ -998,6 +1005,7 @@ begin
   ) then
     raise exception 'Your role can''t change rosters.' using errcode = '42501';
   end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['roster', 'team']);
   select s.kind into v_kind
   from public.sites s
   where s.id = p_site_id and s.organisation_id = p_organisation_id;
@@ -1016,7 +1024,6 @@ begin
     raise exception 'Copying and publishing a client''s roster is for ops. Ask your operations manager.'
       using errcode = '42501';
   end if;
-  perform private.assert_any_area_visible(p_organisation_id, array['roster', 'team']);
   return v_scope;
 end;
 $function$;
