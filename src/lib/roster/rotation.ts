@@ -362,9 +362,7 @@ export function planRotations(state: PlanState): WorkerPlan[] {
           continue;
         }
         const employed =
-          !(worker.ended && worker.endDate !== null && worker.endDate < day.date) &&
-          worker.startDate <= day.date &&
-          (worker.endDate === null || worker.endDate >= day.date);
+          worker.startDate <= day.date && (worker.endDate === null || worker.endDate >= day.date);
         if (!employed) {
           skip("not_employed");
           continue;

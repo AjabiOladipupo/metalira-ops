@@ -4627,7 +4627,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "roster.apply_rotations",
     description:
-      "Assigns the shifts of each worker's rotation for the next 1 to 6 weeks, listing every person's shifts and the days it skips, for the rows the person keeps ticked.",
+      "Assigns each worker's rotation shifts for the next 1 to 6 weeks, for the people left ticked.",
     kind: "write",
     audience: "manager",
     ...fromSpec(applyRotationsSpec),

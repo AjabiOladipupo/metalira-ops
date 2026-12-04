@@ -518,6 +518,7 @@ import type { CardStore } from "@/server/supabase/lira-cards";
 import { sourceFiles } from "../helpers/source-files";
 import { gapContextAt } from "./fill-gaps-fixture";
 import { OPS } from "./ops-fixture";
+import { lagosTomorrow, planContextJson } from "../roster/rotation-fixture";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -608,6 +609,8 @@ describe("which capabilities can be cards", () => {
         "roster.publish",
         // Decision 28: the fill-gaps pick card.
         "roster.fill_gaps",
+        // Slice L2.19: apply rotations, a pick card.
+        "roster.apply_rotations",
         // Slice L2.8: decisions 21, 34 and 38.
         "invoices.discard_draft",
         "team.nudge_no_show",
@@ -1531,7 +1534,13 @@ function certificateTables(): Record<string, Row[]> {
       },
     ],
     workers: [
-      { id: CERT_WORKER, first_name: "Bisi", last_name: "Ade", staff_id: "EMP-7", status: "active" },
+      {
+        id: CERT_WORKER,
+        first_name: "Bisi",
+        last_name: "Ade",
+        staff_id: "EMP-7",
+        status: "active",
+      },
     ],
     worker_assignments: [],
     certificate_reminders: [],
@@ -1761,6 +1770,18 @@ const SHOWN: Record<
   "roster.fill_gaps": {
     input: { date: "2026-12-07", site: "Apapa Warehouse 1", client: "Greenfield Foods" },
     texts: { date: "7 Dec 2026", site: "Apapa Warehouse 1", client: "Greenfield Foods" },
+  },
+  // Slice L2.19: the plan comes from rotation_plan_context (the fixture follows tomorrow).
+  "roster.apply_rotations": {
+    // The site is found by name in the sites table; its row label comes from loadRosterSites.
+    input: { weeks: 2, site: "Apapa Warehouse 1", client: "Greenfield Foods" },
+    texts: { weeks: "2 weeks", site: "Apapa Warehouse 1", client: "Dangote" },
+    tables: {
+      rotation_plan_context: planContextJson({
+        from: lagosTomorrow(),
+        days: 14,
+      }) as unknown as Row[],
+    },
   },
   // Slice L2.8.
   "invoices.discard_draft": {
@@ -2046,7 +2067,12 @@ const SHOWN: Record<
     },
     tables: {
       incident_kinds: [
-        { id: "00000000-0000-4000-8000-0000000017a1", name: "Security", status: "active", sort_order: 1 },
+        {
+          id: "00000000-0000-4000-8000-0000000017a1",
+          name: "Security",
+          status: "active",
+          sort_order: 1,
+        },
       ],
     },
   },
@@ -2285,7 +2311,7 @@ const SHOWN: Record<
   "company.save_attendance": {
     input: { lateGraceMinutes: "15", noShowAfterMinutes: "2 hours" },
     texts: { lateGraceMinutes: "15 minutes", noShowAfterMinutes: "120 minutes" },
-  },  // Role parity RP.HR-2 (the rows are tests/unit/lira/hr2-fixture.ts).
+  }, // Role parity RP.HR-2 (the rows are tests/unit/lira/hr2-fixture.ts).
   "staff_ids.request_correction": {
     input: { worker: "Bisi Ade", newStaffId: "CS-0010", reason: "Typo at import" },
     texts: { worker: "Bisi Ade", newStaffId: "CS-0010", reason: "Typo at import" },

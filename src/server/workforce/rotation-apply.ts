@@ -26,6 +26,8 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { loadRosterCertificateNotes } from "@/server/people/certificates-data";
 
 import { ROSTER_EDITORS, assignShiftSchema, assignShiftSpec } from "./roster";
+import { loadRosterSites } from "./roster-data";
+import { siteLabel } from "./roster-fill-gaps";
 
 /**
  * "Apply rotations" (slice L2.19, docs/LIRA.md "L2.19 Rotation patterns"): the roster fills
@@ -325,6 +327,15 @@ function pickRow(
   return { key: plan.key, label: plan.name, after, note: notes.join(" · ").slice(0, 400) };
 }
 
+/** The site the list is for, with its client, or every client site the person rosters. */
+async function siteText(ctx: ReadCtx, siteId: string | null): Promise<string> {
+  if (!siteId) return "Every client site you roster";
+  const site = (await loadRosterSites(ctx.supabase, ctx.organisationId)).find(
+    (s) => s.id === siteId,
+  );
+  return site ? siteLabel(site) : "A site you roster";
+}
+
 /**
  * The preview for stored rows against the roster as it is now. Every row must still be what it
  * was (same pin); otherwise the card isn't made.
@@ -361,7 +372,11 @@ export async function applyRotationsPreviewOf(
       .filter(Boolean)
       .join(" "),
     changes: [
-      { label: "Days", after: `${formatDate(data.from)} to ${formatDate(to)}` },
+      {
+        label: "Weeks",
+        after: `${data.weeks} ${data.weeks === 1 ? "week" : "weeks"}, ${formatDate(data.from)} to ${formatDate(to)}`,
+      },
+      { label: "Site", after: await siteText(ctx, data.siteId) },
       {
         label: "Who is told",
         after: "Nobody yet: people see the new shifts when each week is published",
@@ -391,6 +406,9 @@ export async function prepareRotationPlan(
   | { ok: true; input: ApplyRotationsInput; plans: WorkerPlan[]; context: PlanContext }
   | { ok: false; reason: string }
 > {
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > ROTATION_MAX_WEEKS) {
+    return { ok: false, reason: `Rotations are applied 1 to ${ROTATION_MAX_WEEKS} weeks ahead.` };
+  }
   const start = from ?? addDays(await orgToday(ctx), 1);
   const context = await loadPlanContext(ctx, start, weeks, siteId);
   const plans = planRotations(context.state);
