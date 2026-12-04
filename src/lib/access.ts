@@ -131,3 +131,20 @@ export function isCustomRole(who: Access | Role): boolean {
 export function roleLabel(who: Access | Role): string {
   return toAccess(who).label;
 }
+
+/**
+ * Whether a member's bank approval would count (CR.3, money review L3), as
+ * `private.bank_approver_confirmed` decides it: an owner or super admin, or an HR or Finance
+ * holder whose access an owner gave or confirmed. Only these hear about bank changes to approve.
+ */
+export function isConfirmedBankApprover(member: {
+  packs: readonly string[] | null;
+  payroll_approver_confirmed_at: string | null;
+}): boolean {
+  const packs = member.packs ?? [];
+  if (packs.includes("owner") || packs.includes("super_admin")) return true;
+  return (
+    (packs.includes("hr") || packs.includes("finance")) &&
+    member.payroll_approver_confirmed_at !== null
+  );
+}

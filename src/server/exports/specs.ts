@@ -1,8 +1,8 @@
 import "server-only";
-import { type Access } from "@/lib/access";
 
 import { z } from "zod";
 
+import { type Access } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
 import { canReadPay, PAYROLL_READERS } from "@/lib/pay-access";
 import type { ModuleId } from "@/lib/modules";

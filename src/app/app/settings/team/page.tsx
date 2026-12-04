@@ -145,7 +145,14 @@ async function TeamSettings() {
           {customRoles.length > 0 ? (
             <ul className="m-0 flex list-none flex-col p-0">
               {customRoles.map((r) => (
-                <CustomRoleRowView key={r.id} role={r} isOwner={isOwner} />
+                <CustomRoleRowView
+                  key={r.id}
+                  role={r}
+                  isOwner={isOwner}
+                  awaitingConfirmation={team.members
+                    .filter((m) => m.customRoleId === r.id && m.payrollConfirmationNeeded)
+                    .map((m) => m.fullName ?? m.email)}
+                />
               ))}
             </ul>
           ) : null}

@@ -4,7 +4,12 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { isRole, type Role } from "@/lib/roles";
-import { CUSTOM_ROLE_PACKS, customRolePacksRefusal, type CustomRolePack } from "@/lib/team";
+import {
+  CUSTOM_ROLE_PACKS,
+  customRolePacksRefusal,
+  type CustomRolePack,
+  isReservedRoleName,
+} from "@/lib/team";
 import type { Database } from "@/types/db";
 
 import { MutationError, type MutationSpec } from "./mutate";
@@ -110,9 +115,13 @@ const CUSTOM_ROLE_DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; m
     MLCU5: {
       code: "invalid",
       message:
-        "A payroll run in review would have no one left to approve it but the people who prepared it. Approve or return it first, or keep Finance in this role.",
+        "A payroll run in review or waiting for release would have no one left to approve or release it but the people who prepared it. Approve, release or return it first, or keep Finance with someone else.",
     },
     MLCU6: { code: "invalid", message: "That role is archived. Refresh the page." },
+    MLCU7: {
+      code: "invalid",
+      message: "That name belongs to a built-in role. Choose another name.",
+    },
     P0002: { code: "invalid", message: "That role wasn't found. Refresh the page." },
   };
 
@@ -130,7 +139,15 @@ const nameSchema = z
       .string()
       .min(1, "Give the role a name.")
       .max(60, "Use 60 characters or fewer.")
-      .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), "Use letters, numbers and punctuation."),
+      // No control or invisible format characters (bidi and zero-width marks), as the database.
+      .refine(
+        (v) => !/[\u0000-\u001f\u007f]/.test(v) && !/\p{Cf}/u.test(v),
+        "Use letters, numbers and punctuation.",
+      )
+      .refine(
+        (v) => !isReservedRoleName(v),
+        "That name belongs to a built-in role. Choose another name.",
+      ),
   );
 
 /** Packs arrive as repeated `packs` fields or a comma-separated string (forms send either). */

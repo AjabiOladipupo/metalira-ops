@@ -148,10 +148,12 @@ export function CreateCustomRoleForm({ isOwner, count }: { isOwner: boolean; cou
 function EditCustomRoleForm({
   role,
   isOwner,
+  awaitingConfirmation,
   onDone,
 }: {
   role: CustomRoleRow;
   isOwner: boolean;
+  awaitingConfirmation: readonly string[];
   onDone: () => void;
 }) {
   const [state, action] = useActionState(updateCustomRoleAction, null);
@@ -183,6 +185,21 @@ function EditCustomRoleForm({
         <p className="m-0 text-xs text-fg-muted">
           {plural(role.holders, "person", "people")} with this role get the change at once.
         </p>
+      ) : null}
+      {awaitingConfirmation.length > 0 ? (
+        // Security review L3 (CR.3): saving the role never confirms anyone's HR or Finance.
+        <div data-testid="custom-role-awaiting" className="m-0 text-xs text-fg-muted">
+          <p className="m-0">
+            {plural(awaitingConfirmation.length, "person", "people")} with this role still need an
+            owner to confirm their HR or Finance access before they can approve payroll or bank
+            changes. Saving the role doesn&apos;t confirm it; confirm each person in the team list.
+          </p>
+          <ul className="m-0 mt-1 list-disc pl-5">
+            {awaitingConfirmation.map((name, i) => (
+              <li key={`${name}-${i}`}>{name}</li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       <FormAlert message={failed?.formError} />
       <div className="flex flex-wrap items-center gap-2">
@@ -255,7 +272,16 @@ function ArchiveForm({ role }: { role: CustomRoleRow }) {
 }
 
 /** One custom role: its name and packs, who holds it, and edit or archive. */
-export function CustomRoleRowView({ role, isOwner }: { role: CustomRoleRow; isOwner: boolean }) {
+export function CustomRoleRowView({
+  role,
+  isOwner,
+  awaitingConfirmation = [],
+}: {
+  role: CustomRoleRow;
+  isOwner: boolean;
+  /** Holders whose HR or Finance still waits for an owner's confirmation (review L3). */
+  awaitingConfirmation?: readonly string[];
+}) {
   const [editing, setEditing] = useState(false);
   return (
     <li aria-label={role.name} data-testid="custom-role" className={ROW}>
@@ -270,7 +296,12 @@ export function CustomRoleRowView({ role, isOwner }: { role: CustomRoleRow; isOw
         {customRolePackList(role.packs)}
       </div>
       {editing ? (
-        <EditCustomRoleForm role={role} isOwner={isOwner} onDone={() => setEditing(false)} />
+        <EditCustomRoleForm
+          role={role}
+          isOwner={isOwner}
+          awaitingConfirmation={awaitingConfirmation}
+          onDone={() => setEditing(false)}
+        />
       ) : (
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
           <Button

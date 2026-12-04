@@ -28,7 +28,14 @@ vi.mock("@/server/supabase/admin", () => ({
       const builder: Record<string, unknown> = {};
       for (const name of ["select", "eq", "in", "overlaps"]) builder[name] = () => builder;
       builder.then = (resolve: (value: unknown) => unknown) =>
-        Promise.resolve({ data: state.owners, error: null }).then(resolve);
+        Promise.resolve({
+          data: state.owners.map((o) => ({
+            packs: ["owner"],
+            payroll_approver_confirmed_at: null,
+            ...o,
+          })),
+          error: null,
+        }).then(resolve);
       return builder;
     },
     auth: {
@@ -109,7 +116,10 @@ describe("the solo reminder sweep", () => {
     expect(issueLink).toHaveBeenCalledWith(expect.anything(), ACCOUNT, OWNER_A);
     const marks = state.rpcCalls.filter((c) => c.name === "mark_solo_bank_reminder_sent");
     expect(marks).toEqual([
-      { name: "mark_solo_bank_reminder_sent", args: { p_account_id: ACCOUNT, p_hold_ends_at: ENDS } },
+      {
+        name: "mark_solo_bank_reminder_sent",
+        args: { p_account_id: ACCOUNT, p_hold_ends_at: ENDS },
+      },
     ]);
   });
 
@@ -147,8 +157,9 @@ describe("the approver-left sweep (security review H2)", () => {
       organisationName: "Solo Ltd",
       removed: true,
     });
-    expect(state.rpcCalls.filter((c) => c.name === "mark_company_bank_approver_departure_notified"))
-      .toHaveLength(1);
+    expect(
+      state.rpcCalls.filter((c) => c.name === "mark_company_bank_approver_departure_notified"),
+    ).toHaveLength(1);
   });
 
   it("says 'role changed' to someone demoted", async () => {
@@ -161,8 +172,9 @@ describe("the approver-left sweep (security review H2)", () => {
     state.users[FINANCE] = { email: "f@example.test", email_confirmed_at: null };
     state.rpc.company_bank_approver_departures_due = [{ data: [departure(null)], error: null }];
     expect(await sendApproverLeftNotices(ORG)).toBe(0);
-    expect(state.rpcCalls.filter((c) => c.name === "mark_company_bank_approver_departure_notified"))
-      .toHaveLength(1);
+    expect(
+      state.rpcCalls.filter((c) => c.name === "mark_company_bank_approver_departure_notified"),
+    ).toHaveLength(1);
 
     state.rpcCalls = [];
     state.users[FINANCE] = { email: "f@example.test", email_confirmed_at: "2026-01-01T00:00:00Z" };

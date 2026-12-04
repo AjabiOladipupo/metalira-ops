@@ -400,8 +400,61 @@ Defaults built pending the owner (CR.3):
 1. A super admin may take Admin, HR or Finance off a role, and rename a role that holds them;
    only adding them is owner-only.
 2. Archiving a role cancels its pending invites (rather than refusing the archive).
-3. The "payroll in review keeps an approver" check (MLCU5) applies to custom-role edits only;
-   changing one member's role or removing them works as before.
+3. ~~The "payroll in review keeps an approver" check (MLCU5) applies to custom-role edits only.~~
+   Replaced by the review default below: MLCU5 covers role changes and removals too.
 4. A custom role with the HR pack sees personal data as HR does (by packs).
 5. Lira stays off for custom-role members until CR.5.
 6. Approving self-onboarding stays with owners (`canOnboardRole` is owner-only), not packs.
+
+### CR.3 review fixes (3 Dec 2026)
+
+The money and security reviews of PR #142, fixed in the same migration (not yet on `main`).
+
+Claude defaults under the owner's delegation, 3 Dec 2026:
+
+- **MLCU5 means what it says (security M1, money L1).** No change of roles may leave a payroll
+  run in review, or approved and waiting for release, with nobody left to take it forward but
+  the people who prepared it. One per-company lock (`custom_roles:<company>`) is taken before the
+  before-and-after check in a custom-role edit, a member's role change and a removal, so two at
+  once can't each pass alone. Approvers are owners, super admins and confirmed Finance who
+  didn't prepare or change the run; for an approved run, the maker of its active bank file is
+  left out too. Refused with "Approve, release or return it first, or keep Finance with someone
+  else."
+- **Built-in names are reserved (security L2).** A custom role can't be called Owner, Super
+  admin, Admin, HR, Finance, Operations manager, Ops manager, Line manager, Supervisor, Crew
+  supervisor, Worker, Client approver, Custom role, Guard or Cleaner, in any case after trimming
+  (MLCU7), and names refuse invisible format characters (Unicode Cf: bidi and zero-width
+  marks). The app list `RESERVED_ROLE_NAMES` and `private.reserved_role_names()` are compared by
+  a unit test.
+- **An owner's role edit confirms nobody who was waiting (security L3).** A holder whose HR or
+  Finance still waits for an owner's confirmation stays unconfirmed after an owner edits their
+  role; a confirmed holder keeps it only when the edit gives them nothing new. The edit form
+  lists the holders still waiting, by name.
+
+Other fixes:
+
+- **Pack checks read access, never the kind (security M2).** The person page ("Viewing as"
+  shows the custom role's name), bulk people actions, bulk mapping and its preview, the people
+  scope and directory, exports, self-onboarding and the Team page pass the caller's packs, so a
+  custom HR holder sees pay columns and the personal-data reveal, and a custom line manager sees
+  their reportees. An ESLint rule refuses the caller's own role (`ctx.role`,
+  `session.active.role`, `viewer.role`, `actor.role` or a bare `role`) as the first argument of
+  `hasAnyPack`, `hasOnlyPacks`, `isOwner`, `actsAsOwner` or any `can*` helper. Lira keeps its
+  built-in roles through an explicit `accessFromRole` until CR.5.
+- **Resend locks the role (security L1):** resending a custom-role invite locks the role `for
+  share` before the invite row, so an archive can't slip between.
+- **The join page reads the role's name from the lookup (security L4):**
+  `membership_invite_lookup` returns `custom_role_name`; the second secret-key read is gone.
+- **Payroll emails (money L2):** "Run submitted" goes only to confirmed approvers who didn't
+  prepare, change or submit the run (`public.payroll_run_notice_approvers`, server only, owners
+  first, then super admins, at most 5). The approved and returned emails still go to the
+  preparer and the submitter (the people the decision is about), if still in the company.
+- **Bank-approval emails (money L3):** a worker's bank-detail change and the company bank
+  account email only owners, super admins and HR or Finance an owner confirmed
+  (`isConfirmedBankApprover`, as `private.bank_approver_confirmed`).
+- **Tests:** `tests/rls/custom-roles-approvers.test.ts` (MLCU5 on edit, change and removal,
+  with a reversal in review and an approved run, the bank file maker; a custom Finance pair
+  approves, makes the file, releases and marks paid; an HR and Finance custom preparer refused
+  on approve and release; a super admin's move into a Finance role meets MLCR6; the lookup's
+  name; the notice approvers), `tests/unit/custom-roles-review.test.ts`,
+  `tests/unit/payroll/notice-recipients.test.ts`.
