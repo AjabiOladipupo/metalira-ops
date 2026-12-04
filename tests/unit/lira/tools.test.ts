@@ -140,6 +140,13 @@ describe("every agent read has a screen", () => {
       "invoices.readiness",
       "lira.approvals_waiting",
       "lira.brief",
+      // L2.10 reads: Clients and Collections have no switch; the health card's and work not
+      // logged's sections check their own reads' parts (billing.overtime_leak is in READ_MODULE).
+      "contracts.ending_soon",
+      "clients.health",
+      "wht.summary",
+      "payments.short_explain",
+      "work.unlogged",
     ]);
     const unclassified = liraCapabilities()
       .map((c) => c.name)

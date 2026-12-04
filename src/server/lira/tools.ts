@@ -90,6 +90,8 @@ export const READ_MODULE: Readonly<Record<string, ModuleId>> = {
   "calendar.holidays": "people",
   "calendar.official_holidays": "people",
   "payout_matches.summary": "payroll",
+  // L2.10 (decision 24): overtime comes from rostered shifts, so the leak needs Shifts on.
+  "billing.overtime_leak": "shifts",
 };
 
 /**

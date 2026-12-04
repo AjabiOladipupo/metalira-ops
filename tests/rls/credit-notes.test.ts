@@ -35,7 +35,16 @@ import {
   matchStatementCredits,
   reverseAllocationSpec,
 } from "@/server/business/collections/payments";
+import { loadInvoiceBalances } from "@/server/business/collections/payments-data";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
+import { clientHealth } from "@/server/lira/reads/client-health";
+import {
+  contractsEndingRead,
+  paymentsShortExplain,
+  whtSummaryRead,
+} from "@/server/lira/reads/money-reads";
+import { billingOvertimeLeak } from "@/server/lira/reads/overtime-leak";
+import { workUnloggedRead } from "@/server/lira/reads/unlogged";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
@@ -300,6 +309,100 @@ describe("the accept line", () => {
     const row = tracker.rows.find((r) => r.allocationId === greenfieldAllocationId)!;
     expect(row).toMatchObject({ state: "awaited", whtKobo: 792_000n, invoiceNumber: "INV-0414" });
     expect(tracker.totals.awaitedKobo).toBe(792_000n);
+
+    // Lira L2.10 (decision 26): the short payment explained with the invoice page's own figures,
+    // to the kobo, and the WHT awaited by client; another company sees neither.
+    const ctx = { supabase: finance.client, organisationId: owner.orgId };
+    const explained = await paymentsShortExplain(ctx, { invoice: "INV-0414" });
+    const page = await loadInvoiceBalances(finance.client, owner.orgId, {
+      today: lagosToday(),
+      invoiceIds: [inv["414"]],
+    });
+    expect(explained.invoices).toHaveLength(1);
+    expect(explained.invoices[0]).toMatchObject({
+      invoice: "INV-0414",
+      totalKobo: page[0]!.totalKobo.toString(),
+      paidKobo: page[0]!.paidKobo.toString(),
+      whtKeptKobo: "792000",
+      vatWithheldKobo: page[0]!.vatWithheldKobo.toString(),
+      creditedKobo: page[0]!.creditedKobo.toString(),
+      releasedKobo: page[0]!.releasedKobo.toString(),
+      outstandingKobo: page[0]!.outstandingKobo.toString(),
+    });
+    const wht = await whtSummaryRead(ctx);
+    expect(wht.awaitedKobo).toBe("792000");
+    expect(wht.clients.map((c) => [c.oldestInvoice, c.awaitedKobo])).toEqual([
+      ["INV-0414", "792000"],
+    ]);
+    await expect(
+      paymentsShortExplain(
+        { supabase: other.client, organisationId: owner.orgId },
+        {
+          invoice: "INV-0414",
+        },
+      ),
+    ).rejects.toThrow(/No posted invoice/);
+    const otherWht = await whtSummaryRead({ supabase: other.client, organisationId: owner.orgId });
+    expect(otherWht.allocations).toBe(0);
+    // The overtime leak (decision 24) runs under the billing readers' RLS: another company's
+    // owner is refused by unbilled_inputs, and Finance gets a consistent split.
+    await expect(
+      billingOvertimeLeak({ supabase: other.client, organisationId: owner.orgId }, {}),
+    ).rejects.toThrow(/can't see billing/);
+    const leak = await billingOvertimeLeak(ctx, { months: 6 });
+    expect(leak.paidMinutes).toBe(leak.billedMinutes + leak.unbilledMinutes);
+    // Work not logged (decision 32): another company's owner reads nothing of this company.
+    const unlogged = await workUnloggedRead(
+      {
+        supabase: other.client,
+        organisationId: owner.orgId,
+        viewer: {
+          userId: other.id,
+          role: "owner",
+          modules: { shifts: true, people: true, payroll: true },
+          businessType: "workforce",
+        },
+      },
+      {},
+    );
+    expect([unlogged.jobDaysNotLogged, unlogged.visitDaysPending]).toEqual([0, 0]);
+    // The client health card (13) and contracts ending (12): another company's owner can't find
+    // this company's client by name, and sees none of its contracts.
+    const otherViewer = {
+      supabase: other.client,
+      organisationId: owner.orgId,
+      viewer: {
+        userId: other.id,
+        role: "owner" as const,
+        modules: { shifts: true, people: true, payroll: true },
+        businessType: "workforce" as const,
+      },
+    };
+    await expect(clientHealth(otherViewer, { client: "Greenfield Estates" })).rejects.toThrow(
+      /No client called/,
+    );
+    const otherEnding = await contractsEndingRead(
+      { supabase: other.client, organisationId: owner.orgId },
+      { days: 180 },
+    );
+    expect([otherEnding.count, otherEnding.contracts]).toEqual([0, []]);
+    // With the billing inputs stubbed past unbilled_inputs' refusal, RLS still returns none of
+    // this company's Work Units, so nothing is classified for another company's owner.
+    const otherLeak = await billingOvertimeLeak(
+      otherViewer,
+      { months: 6 },
+      {
+        inputs: async () => ({
+          today: lagosToday(),
+          vat: { registered: true, registeredFrom: null, rateBps: 750 },
+          contracts: [],
+          rateCards: [],
+          units: [],
+          pending: [],
+        }),
+      },
+    );
+    expect([otherLeak.paidMinutes, otherLeak.rows]).toEqual([0, []]);
 
     const recorded = await runMutation(ctxOf(finance, "finance"), recordWhtCreditNoteSpec(), {
       clientId: seed.greenfield.clientId,
