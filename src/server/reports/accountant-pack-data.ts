@@ -1,0 +1,509 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
+import { todayIn } from "@/lib/dates";
+import { toKobo } from "@/lib/money";
+import { PAYROLL_READERS } from "@/lib/pay-access";
+import { CREDIT_READERS } from "@/server/business/collections/credit-notes";
+import { RECEIPT_READERS } from "@/server/business/collections/receipts";
+import {
+  loadClientNames,
+  loadInvoiceBalances,
+} from "@/server/business/collections/payments-data";
+import { INVOICE_READERS } from "@/server/business/invoicing/invoices";
+import { loadRemittances } from "@/server/payroll/remittance-data";
+import { readAllPages } from "@/server/supabase/read-all";
+import type { Database } from "@/types/db";
+
+import { ACCOUNTANT_PACK_MAKERS, PAYMENT_READERS } from "./access";
+import type {
+  AccountantPackInput,
+  PackAllocation,
+  PackCreditNote,
+  PackInvoice,
+  PackPayment,
+  PackPayslip,
+  PackReceipt,
+  PackRemittance,
+  PackRun,
+} from "./accountant-pack-files";
+
+/**
+ * What the accountant pack reads for one calendar year (slice L2.12, decision 41), always with
+ * the person's own client under RLS, never the secret key. Each part is read only when the
+ * person's role reads it on screen and shows its area (CR.4), and payroll only with Payroll on;
+ * otherwise it is left out and the README says so. Nothing here reads a personal number, an
+ * account number, a phone, an email, an address or a free-text reason.
+ */
+
+type Client = SupabaseClient<Database>;
+
+export class AccountantPackReadError extends Error {
+  override name = "AccountantPackReadError";
+  constructor(what: string, code: string | undefined) {
+    super(`Could not read ${what} (${code ?? "unknown"})`);
+  }
+}
+
+const ID_CHUNK = 200;
+
+function chunks<T>(list: readonly T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += ID_CHUNK) out.push(list.slice(i, i + ID_CHUNK));
+  return out;
+}
+
+const k = (v: string | number) => toKobo(v);
+
+/** Every row of a query, keyset by id (the API returns 1,000 at most). */
+async function all<T extends { id: string }>(
+  what: string,
+  page: (after: string | null, limit: number) => PromiseLike<{
+    data: T[] | null;
+    error: { code: string } | null;
+  }>,
+): Promise<T[]> {
+  const { data, error } = await readAllPages(page, (r) => r.id);
+  if (error) throw new AccountantPackReadError(what, error.code);
+  return data;
+}
+
+async function loadInvoices(
+  supabase: Client,
+  organisationId: string,
+  year: string,
+  today: string,
+  clients: ReadonlyMap<string, string>,
+): Promise<{ rows: PackInvoice[]; numbers: Map<string, string> }> {
+  const raw = await all("invoices", (after, limit) => {
+    let q = supabase
+      .from("invoices")
+      .select(
+        "id, number, issue_date, due_date, client_id, contract_reference, period_from, period_to, subtotal_kobo::text, vat_rate_bps, vat_kobo::text, total_kobo::text, expected_wht_kobo::text",
+      )
+      .eq("organisation_id", organisationId)
+      .eq("lifecycle", "posted")
+      .gte("issue_date", `${year}-01-01`)
+      .lte("issue_date", `${year}-12-31`);
+    if (after) q = q.gt("id", after);
+    return q.order("id").limit(limit);
+  });
+  const balances = new Map(
+    (
+      await loadInvoiceBalances(supabase, organisationId, {
+        today,
+        invoiceIds: raw.map((r) => r.id),
+      })
+    ).map((b) => [b.invoiceId, b]),
+  );
+  const numbers = new Map(raw.map((r) => [r.id, r.number ?? ""]));
+  const rows = raw.map((r): PackInvoice => {
+    const b = balances.get(r.id);
+    return {
+      number: r.number ?? "",
+      issueDate: r.issue_date ?? "",
+      dueDate: r.due_date ?? "",
+      clientName: clients.get(r.client_id) ?? "",
+      contractReference: r.contract_reference ?? "",
+      periodFrom: r.period_from,
+      periodTo: r.period_to,
+      subtotalKobo: k(r.subtotal_kobo),
+      vatRateBps: r.vat_rate_bps,
+      vatKobo: k(r.vat_kobo),
+      totalKobo: k(r.total_kobo),
+      expectedWhtKobo: k(r.expected_wht_kobo),
+      paidKobo: b?.paidKobo ?? 0n,
+      whtRecordedKobo: b?.whtRecordedKobo ?? 0n,
+      vatWithheldKobo: b?.vatWithheldKobo ?? 0n,
+      creditedKobo: b?.creditedKobo ?? 0n,
+      outstandingKobo: b?.outstandingKobo ?? k(r.total_kobo),
+    };
+  });
+  return { rows, numbers };
+}
+
+async function loadCreditNotes(
+  supabase: Client,
+  organisationId: string,
+  year: string,
+  clients: ReadonlyMap<string, string>,
+  knownNumbers: ReadonlyMap<string, string>,
+): Promise<PackCreditNote[]> {
+  const raw = await all("credit notes", (after, limit) => {
+    let q = supabase
+      .from("credit_notes")
+      .select(
+        "id, number, issue_date, invoice_id, client_id, subtotal_kobo::text, vat_kobo::text, total_kobo::text",
+      )
+      .eq("organisation_id", organisationId)
+      .gte("issue_date", `${year}-01-01`)
+      .lte("issue_date", `${year}-12-31`);
+    if (after) q = q.gt("id", after);
+    return q.order("id").limit(limit);
+  });
+  // A credit note on an invoice from an earlier year: read that invoice's number too.
+  const numbers = new Map(knownNumbers);
+  const missing = [...new Set(raw.map((r) => r.invoice_id))].filter((id) => !numbers.has(id));
+  for (const ids of chunks(missing)) {
+    const { data, error } = await supabase
+      .from("invoices")
+      .select("id, number")
+      .eq("organisation_id", organisationId)
+      .in("id", ids)
+      .limit(ID_CHUNK);
+    if (error) throw new AccountantPackReadError("invoice numbers", error.code);
+    for (const i of data ?? []) numbers.set(i.id, i.number ?? "");
+  }
+  return raw.map((r) => ({
+    number: r.number,
+    issueDate: r.issue_date,
+    invoiceNumber: numbers.get(r.invoice_id) ?? "",
+    clientName: clients.get(r.client_id) ?? "",
+    subtotalKobo: k(r.subtotal_kobo),
+    vatKobo: k(r.vat_kobo),
+    totalKobo: k(r.total_kobo),
+  }));
+}
+
+async function loadMoneyIn(
+  supabase: Client,
+  organisationId: string,
+  year: string,
+  timeZone: string,
+  clients: ReadonlyMap<string, string>,
+): Promise<{ payments: PackPayment[]; allocations: PackAllocation[] }> {
+  const payments = await all("payments", (after, limit) => {
+    let q = supabase
+      .from("payments")
+      .select("id, value_date, client_id, amount_kobo::text, confirmation")
+      .eq("organisation_id", organisationId)
+      .gte("value_date", `${year}-01-01`)
+      .lte("value_date", `${year}-12-31`);
+    if (after) q = q.gt("id", after);
+    return q.order("id").limit(limit);
+  });
+  const valueDate = new Map(payments.map((p) => [p.id, p.value_date]));
+  type AllocationRow = {
+    id: string;
+    payment_id: string | null;
+    client_id: string;
+    source: string;
+    created_at: string;
+    amount_kobo: string;
+    wht_kobo: string;
+    vat_withheld_kobo: string;
+  };
+  const COLUMNS =
+    "id, payment_id, client_id, source, created_at, amount_kobo::text, wht_kobo::text, vat_withheld_kobo::text";
+  const rows: AllocationRow[] = [];
+  for (const ids of chunks(payments.map((p) => p.id))) {
+    rows.push(
+      ...(await all<AllocationRow>("allocations", (after, limit) => {
+        let q = supabase
+          .from("payment_allocations")
+          .select(COLUMNS)
+          .eq("organisation_id", organisationId)
+          .in("payment_id", ids);
+        if (after) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      })),
+    );
+  }
+  // Client credit applied (no payment of its own): dated by when it was applied, in the
+  // company's time zone. The year's bounds are padded a day each side, then cut by the date.
+  const credit = await all<AllocationRow>("credit allocations", (after, limit) => {
+    let q = supabase
+      .from("payment_allocations")
+      .select(COLUMNS)
+      .eq("organisation_id", organisationId)
+      .is("payment_id", null)
+      .gte("created_at", `${Number(year) - 1}-12-31T00:00:00Z`)
+      .lt("created_at", `${Number(year) + 1}-01-02T00:00:00Z`);
+    if (after) q = q.gt("id", after);
+    return q.order("id").limit(limit);
+  });
+  const allocations: PackAllocation[] = [];
+  for (const r of [...rows, ...credit]) {
+    const date = r.payment_id
+      ? (valueDate.get(r.payment_id) ?? "")
+      : todayIn(timeZone, new Date(r.created_at));
+    if (!date.startsWith(`${year}-`)) continue;
+    allocations.push({
+      date,
+      clientName: clients.get(r.client_id) ?? "",
+      fromPayment: r.source === "payment",
+      amountKobo: k(r.amount_kobo),
+      whtKobo: k(r.wht_kobo),
+      vatWithheldKobo: k(r.vat_withheld_kobo),
+    });
+  }
+  return {
+    payments: payments.map((p) => ({
+      valueDate: p.value_date,
+      clientName: clients.get(p.client_id) ?? "",
+      amountKobo: k(p.amount_kobo),
+      confirmation: p.confirmation === "auto" ? "auto" : "person",
+    })),
+    allocations,
+  };
+}
+
+async function loadReceipts(
+  supabase: Client,
+  organisationId: string,
+  year: string,
+  timeZone: string,
+): Promise<PackReceipt[]> {
+  const raw = await all("receipts", (after, limit) => {
+    let q = supabase
+      .from("receipts")
+      .select(
+        "id, number, issued_at, value_date, client_legal_name, amount_kobo::text, allocated_kobo::text, credit_kept_kobo::text",
+      )
+      .eq("organisation_id", organisationId)
+      .gte("issued_at", `${Number(year) - 1}-12-31T00:00:00Z`)
+      .lt("issued_at", `${Number(year) + 1}-01-02T00:00:00Z`);
+    if (after) q = q.gt("id", after);
+    return q.order("id").limit(limit);
+  });
+  const inYear = raw
+    .map((r) => ({ ...r, issuedOn: todayIn(timeZone, new Date(r.issued_at)) }))
+    .filter((r) => r.issuedOn.startsWith(`${year}-`));
+  const cancelled = new Set<string>();
+  for (const ids of chunks(inYear.map((r) => r.id))) {
+    const { data, error } = await supabase
+      .from("receipt_cancellations")
+      .select("receipt_id")
+      .eq("organisation_id", organisationId)
+      .in("receipt_id", ids)
+      .limit(ID_CHUNK);
+    if (error) throw new AccountantPackReadError("receipt cancellations", error.code);
+    for (const c of data ?? []) cancelled.add(c.receipt_id);
+  }
+  return inYear.map((r) => ({
+    number: r.number,
+    issuedOn: r.issuedOn,
+    valueDate: r.value_date,
+    clientName: r.client_legal_name,
+    amountKobo: k(r.amount_kobo),
+    allocatedKobo: k(r.allocated_kobo),
+    creditKeptKobo: k(r.credit_kept_kobo),
+    cancelled: cancelled.has(r.id),
+  }));
+}
+
+async function loadPayroll(
+  supabase: Client,
+  organisationId: string,
+  year: string,
+  today: string,
+): Promise<{ runs: PackRun[]; payslips: PackPayslip[]; remittances: PackRemittance[] }> {
+  const runs = await all("payroll runs", (after, limit) => {
+    let q = supabase
+      .from("payroll_runs")
+      .select(
+        "id, kind, period_start, period_end, pay_date, worker_count, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, pension_employer_kobo::text, nhf_kobo::text, nsitf_kobo::text, itf_kobo::text, other_deductions_kobo::text, net_kobo::text, employer_cost_kobo::text",
+      )
+      .eq("organisation_id", organisationId)
+      .eq("status", "released")
+      .in("kind", ["regular", "off_cycle"])
+      .is("discarded_at", null)
+      .gte("pay_date", `${year}-01-01`)
+      .lte("pay_date", `${year}-12-31`);
+    if (after) q = q.gt("id", after);
+    return q.order("id").limit(limit);
+  });
+  const runById = new Map(runs.map((r) => [r.id, r]));
+  type SlipRow = {
+    id: string;
+    run_id: string;
+    worker_id: string;
+    sign: number;
+    gross_kobo: string;
+    paye_kobo: string;
+    pension_employee_kobo: string;
+    pension_employer_kobo: string;
+    nhf_kobo: string;
+    nsitf_kobo: string;
+    itf_kobo: string;
+    other_deductions_kobo: string;
+    net_kobo: string;
+    employer_cost_kobo: string;
+  };
+  const slips: SlipRow[] = [];
+  for (const ids of chunks(runs.map((r) => r.id))) {
+    slips.push(
+      ...(await all<SlipRow>("payslips", (after, limit) => {
+        let q = supabase
+          .from("payslips")
+          .select(
+            "id, run_id, worker_id, sign, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, pension_employer_kobo::text, nhf_kobo::text, nsitf_kobo::text, itf_kobo::text, other_deductions_kobo::text, net_kobo::text, employer_cost_kobo::text",
+          )
+          .eq("organisation_id", organisationId)
+          .in("run_id", ids);
+        if (after) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      })),
+    );
+  }
+  const names = new Map<string, { name: string; staffId: string }>();
+  for (const ids of chunks([...new Set(slips.map((s) => s.worker_id))])) {
+    const { data, error } = await supabase
+      .from("workers")
+      .select("id, first_name, last_name, staff_id")
+      .eq("organisation_id", organisationId)
+      .in("id", ids)
+      .limit(ID_CHUNK);
+    if (error) throw new AccountantPackReadError("workers", error.code);
+    for (const w of data ?? []) {
+      names.set(w.id, { name: `${w.first_name} ${w.last_name}`.trim(), staffId: w.staff_id });
+    }
+  }
+  const kind = (v: string): "regular" | "off_cycle" => (v === "off_cycle" ? "off_cycle" : "regular");
+  const remittanceRuns = await loadRemittances(supabase, organisationId, today, { allRuns: true });
+  const remittances: PackRemittance[] = remittanceRuns
+    .filter((run) => run.status === "released" && run.payDate.startsWith(`${year}-`))
+    .flatMap((run) =>
+      run.remittances.map((r) => ({
+        payDate: run.payDate,
+        periodStart: run.periodStart,
+        periodEnd: run.periodEnd,
+        kind: r.kind,
+        authorityName: r.authorityName,
+        workerCount: r.workerCount,
+        amountKobo: r.amountKobo,
+        dueDate: r.dueDate,
+        status: r.status,
+        voided: r.runVoid !== null,
+        paidOn: r.payment?.paidOn ?? null,
+        paidAmountKobo: r.payment?.paidAmountKobo ?? null,
+      })),
+    );
+  return {
+    runs: runs.map((r) => ({
+      payDate: r.pay_date,
+      periodStart: r.period_start,
+      periodEnd: r.period_end,
+      kind: kind(r.kind),
+      workerCount: r.worker_count,
+      totals: {
+        grossKobo: k(r.gross_kobo),
+        payeKobo: k(r.paye_kobo),
+        pensionEmployeeKobo: k(r.pension_employee_kobo),
+        pensionEmployerKobo: k(r.pension_employer_kobo),
+        nhfKobo: k(r.nhf_kobo),
+        nsitfKobo: k(r.nsitf_kobo),
+        itfKobo: k(r.itf_kobo),
+        otherDeductionsKobo: k(r.other_deductions_kobo),
+        netKobo: k(r.net_kobo),
+        employerCostKobo: k(r.employer_cost_kobo),
+      },
+    })),
+    payslips: slips.flatMap((s) => {
+      const run = runById.get(s.run_id);
+      if (!run) return [];
+      const sign = BigInt(s.sign === -1 ? -1 : 1);
+      const who = names.get(s.worker_id) ?? { name: "A former worker", staffId: "" };
+      return [
+        {
+          payDate: run.pay_date,
+          periodStart: run.period_start,
+          periodEnd: run.period_end,
+          runKind: kind(run.kind),
+          workerName: who.name,
+          staffId: who.staffId,
+          grossKobo: sign * k(s.gross_kobo),
+          payeKobo: sign * k(s.paye_kobo),
+          pensionEmployeeKobo: sign * k(s.pension_employee_kobo),
+          pensionEmployerKobo: sign * k(s.pension_employer_kobo),
+          nhfKobo: sign * k(s.nhf_kobo),
+          nsitfKobo: sign * k(s.nsitf_kobo),
+          itfKobo: sign * k(s.itf_kobo),
+          otherDeductionsKobo: sign * k(s.other_deductions_kobo),
+          netKobo: sign * k(s.net_kobo),
+          employerCostKobo: sign * k(s.employer_cost_kobo),
+        },
+      ];
+    }),
+    remittances,
+  };
+}
+
+/** The pack's input for `year`, or null for a role that doesn't make it. */
+export async function loadAccountantPack(
+  ctx: { supabase: Client; organisationId: string; access: Access },
+  year: string,
+  now: Date = new Date(),
+): Promise<AccountantPackInput | null> {
+  const { supabase, organisationId, access } = ctx;
+  if (!hasAnyPack(access, ACCOUNTANT_PACK_MAKERS)) return null;
+  const { data: company, error } = await supabase
+    .from("organisations")
+    .select("name, legal_name, trading_name, timezone, payroll_enabled")
+    .eq("id", organisationId)
+    .maybeSingle();
+  if (error) throw new AccountantPackReadError("the company", error.code);
+  if (!company) return null;
+  const today = todayIn(company.timezone, now);
+  const leftOut: string[] = [];
+
+  const sales = hasAnyPack(access, INVOICE_READERS) && canSeeArea(access, "invoices");
+  const credits = hasAnyPack(access, CREDIT_READERS) && canSeeArea(access, "collections");
+  const moneyIn = hasAnyPack(access, PAYMENT_READERS) && canSeeArea(access, "collections");
+  const receiptsOn = hasAnyPack(access, RECEIPT_READERS) && canSeeArea(access, "collections");
+  const payrollOn =
+    company.payroll_enabled &&
+    hasAnyPack(access, PAYROLL_READERS) &&
+    canSeeArea(access, "payroll");
+
+  if (!sales) leftOut.push("Invoices and the VAT report: your role doesn't show Invoices.");
+  if (!credits || !moneyIn) {
+    leftOut.push(
+      "Credit notes, payments, receipts and the VAT report: your role doesn't show Collections.",
+    );
+  }
+  if (!company.payroll_enabled) leftOut.push("Payroll: Payroll is off for the company.");
+  else if (!payrollOn) leftOut.push("Payroll: your role doesn't show Payroll.");
+
+  const clients =
+    sales || credits || moneyIn
+      ? await loadClientNames(supabase, organisationId)
+      : new Map<string, string>();
+
+  const invoices = sales
+    ? await loadInvoices(supabase, organisationId, year, today, clients)
+    : null;
+  const creditNotes = credits
+    ? await loadCreditNotes(
+        supabase,
+        organisationId,
+        year,
+        clients,
+        invoices?.numbers ?? new Map(),
+      )
+    : null;
+  const money = moneyIn
+    ? await loadMoneyIn(supabase, organisationId, year, company.timezone, clients)
+    : null;
+  const receipts = receiptsOn
+    ? await loadReceipts(supabase, organisationId, year, company.timezone)
+    : null;
+  const payroll = payrollOn ? await loadPayroll(supabase, organisationId, year, today) : null;
+
+  return {
+    companyName: company.trading_name || company.legal_name || company.name,
+    year,
+    madeOn: today,
+    invoices: invoices?.rows ?? null,
+    creditNotes,
+    payments: money?.payments ?? null,
+    allocations: money?.allocations ?? null,
+    receipts,
+    runs: payroll?.runs ?? null,
+    payslips: payroll?.payslips ?? null,
+    remittances: payroll?.remittances ?? null,
+    leftOut,
+  };
+}

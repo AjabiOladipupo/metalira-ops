@@ -97,6 +97,8 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   // the links of their own sections.
   "contracts.ending_soon": { href: "/app/clients", label: "Clients and contracts" },
   "clients.health": { href: "/app/clients", label: "Clients" },
+  "reports.service_report_link": { href: "/app/reports", label: "Reports" },
+  "reports.accountant_pack_link": { href: "/app/reports", label: "Reports" },
   "billing.overtime_leak": { href: "/app/unbilled", label: "Unbilled work" },
   "wht.summary": { href: "/app/collections/wht", label: "WHT credit notes" },
   "payments.short_explain": { href: "/app/collections", label: "Collections" },
