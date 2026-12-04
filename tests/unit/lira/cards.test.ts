@@ -432,6 +432,15 @@ vi.mock("@/server/capabilities/ops-card-data", async (original) => {
     ...f.opsLoaders(),
   };
 });
+// Role parity owner and admin: the company settings cards read the company through these loaders;
+// the rows in ./owner-fixture.ts stand in here (tests/unit/lira/owner-cards.test.ts tests the cards).
+vi.mock("@/server/capabilities/owner-card-data", async (original) => {
+  const f = await import("./owner-fixture");
+  return {
+    ...(await original<typeof import("@/server/capabilities/owner-card-data")>()),
+    ...f.ownerLoaders(),
+  };
+});
 vi.mock("@/server/business/headcount-data", async (original) => {
   const f = await import("./ops-fixture");
   return {
@@ -628,6 +637,10 @@ describe("which capabilities can be cards", () => {
         "sites.set_geofence",
         "sites.set_status",
         "sites.update",
+        // Role parity owner and admin (owner's decisions of 3 Dec 2026).
+        "company.save_attendance",
+        "company.save_business",
+        "company.save_invoices",
       ].sort(),
     );
   });
@@ -2124,6 +2137,35 @@ const SHOWN: Record<
       site: "Apapa Warehouse 1",
       post: "Gate A · Day",
     },
+  },
+  // Role parity owner and admin: the company in ./owner-fixture.ts.
+  "company.save_business": {
+    input: {
+      legalName: "Coastline Security Group Limited",
+      tradingName: "Coastline Group",
+      rcNumber: "RC 7654321",
+      tin: "87654321-0001",
+      industry: "Cleaning",
+      headOfficeState: "Ogun",
+      address: "4 Allen Avenue, Ikeja",
+    },
+    texts: {
+      legalName: "Coastline Security Group Limited",
+      tradingName: "Coastline Group",
+      rcNumber: "RC 7654321",
+      tin: "87654321-0001",
+      industry: "Cleaning",
+      headOfficeState: "Ogun",
+      address: "4 Allen Avenue, Ikeja",
+    },
+  },
+  "company.save_invoices": {
+    input: { paymentTermsDays: "45 days", invoiceNumberStart: "101" },
+    texts: { paymentTermsDays: "45 days", invoiceNumberStart: "INV-0101" },
+  },
+  "company.save_attendance": {
+    input: { lateGraceMinutes: "15", noShowAfterMinutes: "2 hours" },
+    texts: { lateGraceMinutes: "15 minutes", noShowAfterMinutes: "120 minutes" },
   },
 };
 

@@ -34,14 +34,43 @@ export const COMPANY_ROLES = [
 ] as const satisfies readonly ManagerRole[];
 
 type OrganisationPatch = Database["public"]["Tables"]["organisations"]["Update"];
+type OrganisationRow = Database["public"]["Tables"]["organisations"]["Row"];
+
+/**
+ * Column values a write from a Lira card must still find on the company row (role parity owner,
+ * security review L1): the values the card's pin was worked out from, read again at Confirm. The
+ * update lands only if the row still holds every one of them; otherwise it changes nothing and
+ * the card is refused with {@link COMPANY_CHANGED}. The screens never pass one.
+ */
+export type OrganisationMatch = Partial<{ [K in keyof OrganisationRow]: OrganisationRow[K] }>;
+
+export const COMPANY_CHANGED = "Company settings changed since this card was made; ask again.";
+
+interface Filterable<Q> {
+  eq(column: string, value: unknown): Q;
+  is(column: string, value: null): Q;
+}
+
+/** Adds `column = value` (or `column is null`) to the query for each matched column. */
+export function whereMatches<Q>(query: Q, match: OrganisationMatch | undefined): Q {
+  let q = query;
+  for (const [column, value] of Object.entries(match ?? {})) {
+    const f = q as unknown as Filterable<Q>;
+    q = value === null ? f.is(column, null) : f.eq(column, value);
+  }
+  return q;
+}
 
 /** Updates the active organisation and fails loudly when row-level security lets nothing through. */
-async function updateOrganisation(ctx: MutationContext, patch: OrganisationPatch): Promise<void> {
-  const { data, error } = await ctx.supabase
-    .from("organisations")
-    .update(patch)
-    .eq("id", ctx.organisationId)
-    .select("id");
+async function updateOrganisation(
+  ctx: MutationContext,
+  patch: OrganisationPatch,
+  match?: OrganisationMatch,
+): Promise<void> {
+  const { data, error } = await whereMatches(
+    ctx.supabase.from("organisations").update(patch).eq("id", ctx.organisationId),
+    match,
+  ).select("id");
   if (error) {
     // Slice 6.0: once an invoice number is given, where numbers start can't change.
     if (error.code === "MLIN3") {
@@ -50,6 +79,9 @@ async function updateOrganisation(ctx: MutationContext, patch: OrganisationPatch
     throw new Error(`Could not save the company: ${error.message}`);
   }
   if (!data || data.length === 0) {
+    // With a match, nothing updated means the company moved since the card's values were read
+    // (just before, as the person, so the role and row-level security already let them through).
+    if (match) throw new MutationError("invalid", COMPANY_CHANGED);
     throw new MutationError("forbidden", "Your role can't make this change.");
   }
 }
@@ -90,9 +122,20 @@ export const saveBusinessSpec = {
   area: "settings",
   schema: businessSchema,
   roles: COMPANY_ROLES,
-  run: async (ctx) => {
-    const { data } = ctx;
-    await updateOrganisation(ctx, {
+  run: (ctx) => saveBusiness(ctx),
+} satisfies MutationSpec<typeof businessSchema, void>;
+
+type BusinessContext = MutationContext & { data: z.output<typeof businessSchema> };
+
+/**
+ * The business details save. `match` comes only from a Lira card (role parity owner): the
+ * organisations update then lands only on the row as the card saw it.
+ */
+export async function saveBusiness(ctx: BusinessContext, match?: OrganisationMatch): Promise<void> {
+  const { data } = ctx;
+  await updateOrganisation(
+    ctx,
+    {
       // The trading name is the name the app shows (company switcher, emails).
       ...(data.tradingName ? { name: data.tradingName } : {}),
       legal_name: data.legalName,
@@ -108,31 +151,40 @@ export const saveBusinessSpec = {
         ? { pay_cycle_start_day: data.payCycleStartDay }
         : {}),
       ...(data.payDay !== undefined ? { pay_day: data.payDay } : {}),
-    });
-    // What the business does (slice 3.0) goes through its own function: while setup is
-    // unfinished, a change of type also sets the module switches to the type's defaults. It runs
-    // last, so a save refused above never changes the type or the switches.
-    const { error } = await ctx.supabase.rpc("set_company_business_type", {
-      p_organisation_id: ctx.organisationId,
-      p_business_type: data.businessType,
-    });
-    if (error) {
-      if (error.code === "42501") {
-        throw new MutationError("forbidden", "Your role can't make this change.");
-      }
-      throw new Error(`Could not save the business type: ${error.message}`);
+    },
+    match,
+  );
+  // What the business does (slice 3.0) goes through its own function: while setup is
+  // unfinished, a change of type also sets the module switches to the type's defaults. It runs
+  // last, so a save refused above never changes the type or the switches.
+  const { error } = await ctx.supabase.rpc("set_company_business_type", {
+    p_organisation_id: ctx.organisationId,
+    p_business_type: data.businessType,
+  });
+  if (error) {
+    if (error.code === "42501") {
+      throw new MutationError("forbidden", "Your role can't make this change.");
     }
-    if (data.advance === "yes") await reachStep(ctx, 3);
-  },
-} satisfies MutationSpec<typeof businessSchema, void>;
+    throw new Error(`Could not save the business type: ${error.message}`);
+  }
+  if (data.advance === "yes") await reachStep(ctx, 3);
+}
 
 export const saveInvoicesSpec = {
   area: "settings",
   schema: invoicesSchema,
   roles: COMPANY_ROLES,
-  run: async (ctx) => {
-    const { data } = ctx;
-    await updateOrganisation(ctx, {
+  run: (ctx) => saveInvoices(ctx),
+} satisfies MutationSpec<typeof invoicesSchema, void>;
+
+type InvoicesContext = MutationContext & { data: z.output<typeof invoicesSchema> };
+
+/** The invoice settings save; `match` as for {@link saveBusiness}. */
+export async function saveInvoices(ctx: InvoicesContext, match?: OrganisationMatch): Promise<void> {
+  const { data } = ctx;
+  await updateOrganisation(
+    ctx,
+    {
       invoice_email: data.invoiceEmail,
       invoice_number_start: data.invoiceNumberStart,
       payment_terms_days: data.paymentTermsDays,
@@ -142,10 +194,11 @@ export const saveInvoicesSpec = {
         ? { vat_registered_from: data.vatRegisteredFrom ?? null }
         : {}),
       auto_email_receipts: data.autoEmailReceipts,
-    });
-    if (data.advance === "yes") await reachStep(ctx, 4);
-  },
-} satisfies MutationSpec<typeof invoicesSchema, void>;
+    },
+    match,
+  );
+  if (data.advance === "yes") await reachStep(ctx, 4);
+}
 
 /** What the company has set up, read as the caller (RLS: members only). */
 async function loadSetupState(

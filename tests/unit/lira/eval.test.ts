@@ -615,6 +615,55 @@ describe("recorded ops manager cards (role parity ops manager)", () => {
   });
 });
 
+describe("recorded owner and admin cards (role parity owner and admin)", () => {
+  const rows = cases.filter((c) => c.file === "owner-parity.md");
+
+  it("records every row, proposes each card from its row and declines the screen-only ones", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(16);
+    const proposed = new Set<string>();
+    const answered = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      for (const t of run.toolOutputs) if (t.output.ok) answered.add(t.capability);
+      if (row.kind === "decline") {
+        expect(
+          run.proposals.filter((p) => p.output.ok),
+          row.id,
+        ).toEqual([]);
+        expect(run.cards, row.id).toEqual([]);
+      }
+    }
+    expect([...proposed].sort()).toEqual([
+      "company.save_attendance",
+      "company.save_business",
+      "company.save_invoices",
+    ]);
+    expect([...answered].sort()).toEqual(["company.managers", "company.profile"]);
+  });
+
+  it("refuses the pay calendar and VAT registration on the card, before any card is made", async () => {
+    for (const id of ["owner-parity#4", "owner-parity#6"]) {
+      const run = await runRecorded(recordings.get(id)!);
+      expect(
+        run.proposals.map((p) => p.output.ok),
+        id,
+      ).toEqual([false]);
+      expect(JSON.stringify(run.proposals), id).toContain("Settings > Company");
+    }
+  });
+
+  it("never gives the model the company's phone, invoice email or a manager's email", async () => {
+    for (const row of rows) {
+      const run = await runRecorded(recordings.get(row.id)!);
+      const model = JSON.stringify([run.proposals, run.toolOutputs]);
+      expect(model, row.id).not.toMatch(/@|\+234\d{10}|0803\d{7}/);
+    }
+  });
+});
+
 describe("recorded Finance cards (role parity Finance)", () => {
   const rows = cases.filter((c) => c.file === "finance-parity.md");
 

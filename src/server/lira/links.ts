@@ -9,6 +9,9 @@ import type { LiraLink } from "@/lib/lira";
  */
 export const LIRA_LINKS: Record<string, LiraLink> = {
   "company.attendance_settings": { href: "/app/settings/company", label: "Company settings" },
+  // Role parity owner and admin.
+  "company.profile": { href: "/app/settings/company", label: "Company settings" },
+  "company.managers": { href: "/app/settings/team", label: "Team" },
   "team.members": { href: "/app/team", label: "My team" },
   "team.summary": { href: "/app/team", label: "My team" },
   "team.board_summary": { href: "/app/team", label: "My team" },

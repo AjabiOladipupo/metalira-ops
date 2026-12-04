@@ -572,6 +572,12 @@ import {
 } from "./ops-card-previews";
 import { checkpointsForSite, clientNameInput, contactsForClient, siteNameInput } from "./ops-reads";
 import { previewSetModules } from "./company-previews";
+import {
+  previewSaveAttendance,
+  previewSaveBusiness,
+  previewSaveInvoices,
+} from "./owner-card-previews";
+import { companyProfile, teamAccess } from "./owner-reads";
 import { previewAddPayrollFinalPayItem, previewSetPayrollHolidayPay } from "./leavers-previews";
 import {
   previewAddPost,
@@ -873,16 +879,21 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(saveBusinessSpec),
     changes: "one",
     action: at("identity/company-actions", "saveBusiness"),
+    // Role parity owner and admin: a card for the details only (src/server/lira/owner-cards.ts).
+    preview: previewSaveBusiness,
     agent: true,
   },
   {
     name: "company.save_invoices",
-    description: "Saves the invoice email and payment terms.",
+    description:
+      "Saves the invoice email, where invoice numbers start, payment terms, VAT registration and emailing receipts.",
     kind: "write",
     audience: "manager",
     ...fromSpec(saveInvoicesSpec),
     changes: "one",
     action: at("identity/company-actions", "saveInvoices"),
+    // Role parity owner and admin: a card for payment terms and the first number only.
+    preview: previewSaveInvoices,
     agent: true,
   },
   {
@@ -1157,6 +1168,35 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(saveAttendanceSpec),
     changes: "one",
     action: at("identity/attendance-actions", "saveAttendance"),
+    // Role parity owner and admin: a card showing the effect on pay, billing and timesheets.
+    preview: previewSaveAttendance,
+    agent: true,
+  },
+  // Role parity owner and admin: what Settings > Company and Settings > Team show, read for Lira.
+  {
+    name: "company.profile",
+    description:
+      "Reads Settings > Company: names, industry, parts on, pay calendar, invoicing and attendance; no phone or email.",
+    kind: "read",
+    audience: "manager",
+    roles: ["owner", "super_admin", "admin"],
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => companyProfile(ctx),
+    agent: true,
+  },
+  {
+    name: "company.managers",
+    description:
+      "Lists the company's managers by name and role, and invites waiting by role; never an email.",
+    kind: "read",
+    audience: "manager",
+    roles: ["owner", "super_admin", "admin"],
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => teamAccess(ctx),
     agent: true,
   },
   {
@@ -1228,7 +1268,11 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(cancelSpec),
     changes: "one",
     action: at("identity/team-actions", "cancelInviteAction"),
-    agent: true,
+    // Role parity owner and admin (Claude default, 3 Dec 2026): an invite is found only by its
+    // email, which Lira never takes, and access changes are kept to people (decision 1).
+    agent: false,
+    agentNote:
+      "Changes who can get into the company, and an invite is found only by its email: kept to people on Settings > Team.",
   },
   {
     name: "team.change_role",
