@@ -608,14 +608,19 @@ declare
   v_areas text[] := private.custom_role_clean_areas(p_areas, private.app_areas());
   v_id uuid;
 begin
+  -- Lock order (CR.3 re-review L1): membership through user_org_ids (no row lock), then the
+  -- per-company lock, then the manager check, which locks the caller's membership for share.
+  -- One at a time per company, so the cap holds.
+  if p_organisation_id is null or not (p_organisation_id in (select private.user_org_ids())) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('custom_roles:' || p_organisation_id::text, 0));
   perform private.assert_custom_role_manager(p_organisation_id);
   if v_packs && private.custom_role_owner_packs() and not private.is_owner(p_organisation_id) then
     raise exception 'Only an owner can give a role the Admin, HR or Finance area.'
       using errcode = 'MLCU4';
   end if;
-  -- One at a time per company, so the cap holds.
-  perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended('custom_roles:' || p_organisation_id::text, 0));
   if (
     select count(*) from public.custom_roles r
     where r.organisation_id = p_organisation_id and r.archived_at is null
@@ -654,10 +659,14 @@ declare
   r public.custom_roles%rowtype;
   v_before uuid[];
 begin
-  perform private.assert_custom_role_manager(p_organisation_id);
-  -- The per-company lock first (CR.3 review M1), then the role: assignments (memberships_packs,
-  -- for share) wait for this edit.
+  -- Lock order (CR.3 review M1, re-review L1): membership through user_org_ids (no row lock),
+  -- then the per-company lock, then the manager check (the caller's membership for share), then
+  -- the role: assignments (memberships_packs, for share) wait for this edit.
+  if p_organisation_id is null or not (p_organisation_id in (select private.user_org_ids())) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
   v_before := private.approver_guard_begin(p_organisation_id);
+  perform private.assert_custom_role_manager(p_organisation_id);
   select * into r
   from public.custom_roles x
   where x.organisation_id = p_organisation_id and x.id = p_custom_role_id
@@ -1226,3 +1235,143 @@ create trigger payroll_run_decisions_submit_approver
   before insert on public.payroll_run_decisions
   for each row execute function private.payroll_submit_has_approver();
 alter table public.payroll_run_decisions enable always trigger payroll_run_decisions_submit_approver;
+
+-- ---------------------------------------------------------------------------------------------
+-- 8. CR.3 money re-review: releasing needs someone to make the file, and submits queue behind
+--    role changes
+-- ---------------------------------------------------------------------------------------------
+
+-- Was 20261205090000 (re-review Low 1). An approved run with no active bank file needs, besides
+-- a releaser X, someone other than X who can make the file (an owner or Finance member whose
+-- role shows Payroll; a toucher is fine), since X can't release a file they made (MLBFA). With an
+-- active file the rule is as before: a releaser who didn't make it. Every approver here counts
+-- only when their role shows Payroll (private.payroll_approver_confirmed), as for the notices
+-- (private.payroll_run_notice_approvers): both agree with who can actually approve.
+create or replace function private.runs_without_approver(p_organisation_id uuid)
+returns uuid[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(array_agg(r.id order by r.id), '{}')
+  from public.payroll_runs r
+  where r.organisation_id = p_organisation_id
+    and r.status in ('review', 'approved')
+    and not exists (
+      select 1
+      from public.memberships m
+      where m.organisation_id = p_organisation_id
+        and private.payroll_approver_confirmed(p_organisation_id, m.user_id)
+        and not (m.user_id = any (private.payroll_run_touchers(p_organisation_id, r.id)))
+        and (
+          r.status = 'review'
+          or exists (
+            select 1
+            from public.payout_batches b
+            where b.organisation_id = p_organisation_id
+              and b.run_id = r.id
+              and b.status = 'active'
+              and b.made_by is distinct from m.user_id
+          )
+          or (
+            not exists (
+              select 1
+              from public.payout_batches b
+              where b.organisation_id = p_organisation_id
+                and b.run_id = r.id
+                and b.status = 'active'
+            )
+            and exists (
+              select 1
+              from public.memberships y
+              where y.organisation_id = p_organisation_id
+                and y.user_id <> m.user_id
+                and y.packs && array['owner', 'finance']::public.membership_role[]
+                and not private.member_area_hidden(p_organisation_id, y.user_id, 'payroll')
+            )
+          )
+        )
+    )
+$$;
+
+revoke all on function private.runs_without_approver(uuid) from public, anon, authenticated;
+
+-- The per-company role lock for a member of the company (re-review Low 2): a submit waits for a
+-- role edit, change or removal in flight, so its "someone else can approve" check
+-- (payroll_run_decisions_submit_approver) and their approver guard run one after the other.
+create function private.lock_custom_roles(p_organisation_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_organisation_id is null or not (p_organisation_id in (select private.user_org_ids())) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('custom_roles:' || p_organisation_id::text, 0));
+end;
+$$;
+
+revoke all on function private.lock_custom_roles(uuid) from public, anon;
+grant execute on function private.lock_custom_roles(uuid) to authenticated;
+
+create or replace function public.submit_payroll_run(p_organisation_id uuid, p_run_id uuid)
+returns uuid
+language sql
+set search_path = ''
+as $$
+  select private.lock_custom_roles(p_organisation_id);
+  select private.submit_payroll_run(p_organisation_id, p_run_id)
+$$;
+
+-- Invoice drafts and leave decisions name their part too (security review H1): the drafts'
+-- tables are guarded by private.area_tables, and these checks refuse before any read.
+create or replace function public.discard_invoice_draft(p_organisation_id uuid,
+  p_invoice_id uuid, p_reason text, p_expected_sha text)
+returns jsonb
+language sql
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['invoices']);
+  select private.discard_invoice_draft(p_organisation_id, p_invoice_id, p_reason, p_expected_sha)
+$$;
+
+create or replace function public.decide_leave_hr(p_organisation_id uuid, p_request_id uuid,
+  p_decision text, p_note text default null::text, p_certificate_seen boolean default false,
+  p_dry_run boolean default false)
+returns jsonb
+language sql
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['leave', 'team']);
+  select private.decide_leave_hr(p_organisation_id, p_request_id, p_decision, p_note,
+    p_certificate_seen, p_dry_run)
+$$;
+
+create or replace function public.decide_leave_line_manager(p_organisation_id uuid,
+  p_request_id uuid, p_decision text, p_note text default null::text,
+  p_certificate_seen boolean default false)
+returns jsonb
+language sql
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['leave', 'team']);
+  select private.decide_leave_line_manager(p_organisation_id, p_request_id, p_decision, p_note,
+    p_certificate_seen)
+$$;
+
+-- Bulk people changes are part of People.
+create or replace function public.bulk_set_department(p_organisation_id uuid,
+  p_worker_ids uuid[], p_department_id uuid)
+returns jsonb
+language sql
+set search_path = ''
+as $$
+  select private.assert_any_area_visible(p_organisation_id, array['people']);
+  select private.bulk_set_department(p_organisation_id, p_worker_ids, p_department_id)
+$$;
+
