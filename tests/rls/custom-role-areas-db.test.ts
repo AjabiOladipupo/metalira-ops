@@ -20,7 +20,7 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { NTA_2025_V1, ruleSetPolicyJson, ruleSetRulesJson } from "@/lib/payroll/rule-set";
-import type { Database } from "@/types/db";
+import type { Database, Json } from "@/types/db";
 
 import { makeLookup } from "./helpers/bank-lookup";
 import { approveRun, enc, makeBatch, seedSubmittedRun } from "./helpers/payout";
@@ -742,6 +742,29 @@ describe("moving a Finance member to a role that shows Payroll (security re-revi
     });
   }
 
+  it("a super admin's move of HR to a role that shows People waits for an owner (fix check L2)", async () => {
+    const hrHides = await made(o, o.orgId, "People off", ["hr"], allBut("people"));
+    const hrShows = await made(o, o.orgId, "People on", ["hr"]);
+    const h = await createTestUser("cr4-move2-hr");
+    await joinAs(o, h, o.orgId, "custom", hrHides);
+    const count = async () =>
+      Number(
+        (
+          await db.query<{ n: string }>(
+            `select count(*) as n from public.role_grant_notices
+             where organisation_id = $1 and member_user_id = $2 and pack = 'hr'
+               and needs_payroll_confirmation`,
+            [o.orgId, h.id],
+          )
+        ).rows[0]!.n,
+      );
+    expect((await state(h.id)).confirmed).toBe(true);
+    const before = await count();
+    await moved(sa, h, "custom", hrShows);
+    expect((await state(h.id)).confirmed).toBe(false);
+    expect(await count()).toBe(before + 1);
+  });
+
   it("an owner's move counts as confirmed", async () => {
     const f = await createTestUser("cr4-move2-owner");
     await joinAs(o, f, o.orgId, "custom", hides);
@@ -892,6 +915,24 @@ describe("a manager who is also a worker keeps the worker app (money re-review M
     expect(changes.data).toEqual([{ worker_id: mine }]);
   });
 
+  it("checks both images of an update: someone else's row can't be made their own (fix check L1)", async () => {
+    const lookup = await makeLookup(admin, {
+      orgId: o.orgId,
+      userId: lead.id,
+      purpose: "worker_bank",
+      workerId: theirs,
+      last4: "7713",
+      accountName: "ADA OBI",
+    });
+    // The new image is their own row; the old one is someone else's, which People keeps.
+    await expect(
+      asMember(lead.id, "update public.bank_account_lookups set worker_id = $2 where id = $1", [
+        lookup.id,
+        mine,
+      ]),
+    ).rejects.toMatchObject({ code: "MLAR1" });
+  });
+
   it("reads their own worker record, pay rate and inbox, and no one else's", async () => {
     const workers = await lead.client.from("workers").select("id").eq("organisation_id", o.orgId);
     expect(workers.data).toEqual([{ id: mine }]);
@@ -901,6 +942,140 @@ describe("a manager who is also a worker keeps the worker app (money re-review M
       .eq("organisation_id", o.orgId);
     expect(inbox.error).toBeNull();
     for (const row of inbox.data ?? []) expect(row.worker_id).toBe(mine);
+  });
+});
+
+describe("own records the worker app doesn't write stay People's (fix check M)", () => {
+  it("refuses an HR role that hides People its own pay rate and worker record", async () => {
+    const o = await createTenantUser("cr4-ownpay", "Custom Areas Ownpay Ltd");
+    const roleId = await made(o, o.orgId, "People lead", ["hr"], ["invoices"]);
+    const h = await createTestUser("cr4-ownpay-h");
+    await joinAs(o, h, o.orgId, "custom", roleId);
+    const w = await admin
+      .from("workers")
+      .insert({
+        organisation_id: o.orgId,
+        staff_id: "OWNPAY-1",
+        first_name: "Ada",
+        last_name: "Obi",
+        employment_type: "permanent",
+        start_date: "2025-01-06",
+      })
+      .select("id")
+      .single();
+    expect(w.error).toBeNull();
+    const mine = w.data!.id;
+    await db.query(
+      "update public.memberships set worker_id = $1 where organisation_id = $2 and user_id = $3",
+      [mine, o.orgId, h.id],
+    );
+    const rate = await admin
+      .from("pay_rates")
+      .insert({
+        organisation_id: o.orgId,
+        worker_id: mine,
+        pay_type: "monthly",
+        basic_kobo: 6_000_000,
+        housing_kobo: 0,
+        transport_kobo: 0,
+        other_allowances_kobo: 0,
+        effective_from: "2025-01-06",
+        effective_to: "2027-05-31",
+      })
+      .select("id")
+      .single();
+    expect(rate.error).toBeNull();
+    await expect(
+      asMember(
+        h.id,
+        `insert into public.pay_rates (organisation_id, worker_id, pay_type, basic_kobo,
+           housing_kobo, transport_kobo, other_allowances_kobo, effective_from)
+         values ($1, $2, 'monthly', 9000000, 0, 0, 0, '2027-06-01')`,
+        [o.orgId, mine],
+      ),
+    ).rejects.toMatchObject({ code: "MLAR1" });
+    await expect(
+      asMember(h.id, "update public.pay_rates set basic_kobo = basic_kobo where id = $1", [
+        rate.data!.id,
+      ]),
+    ).rejects.toMatchObject({ code: "MLAR1" });
+    await expect(
+      asMember(h.id, "update public.workers set first_name = 'Adaeze' where id = $1", [mine]),
+    ).rejects.toMatchObject({ code: "MLAR1" });
+    // They still read their own records.
+    const own = await h.client.from("pay_rates").select("id").eq("organisation_id", o.orgId);
+    expect(own.data).toEqual([{ id: rate.data!.id }]);
+  });
+});
+
+describe("People's imports add a client's new sites (money fix check M)", () => {
+  it("commits an import naming a new site for an HR role that hides Clients", async () => {
+    const o = await createTenantUser("cr4-imp", "Custom Areas Import Ltd");
+    const roleId = await made(o, o.orgId, "People desk", ["hr"], allBut("clients"));
+    const h = await createTestUser("cr4-imp-h");
+    await joinAs(o, h, o.orgId, "custom", roleId);
+    const client = await admin
+      .from("clients")
+      .insert({ organisation_id: o.orgId, name: "Coastline Imports" })
+      .select("id")
+      .single();
+    expect(client.error).toBeNull();
+    const batchId = randomUUID();
+    const created = await h.client.from("import_batches").insert({
+      id: batchId,
+      organisation_id: o.orgId,
+      file_name: "employees.csv",
+      file_format: "csv",
+      file_path: `${o.orgId}/${batchId}.csv`,
+    });
+    expect(created.error).toBeNull();
+    const rowId = randomUUID();
+    const checked = await h.client.rpc("save_import_check", {
+      p_organisation_id: o.orgId,
+      p_batch_id: batchId,
+      p_check: {
+        columns: ["employee_id", "first_name"],
+        file_notes: [],
+        summary: { rows: 1 },
+        rows_expected: 1,
+      },
+      p_rows: [
+        {
+          id: rowId,
+          row_number: 2,
+          raw: { first_name: "Imported", last_name: "Guard" },
+          status: "ready",
+        },
+      ],
+      p_final: true,
+    });
+    expect(checked.error).toBeNull();
+    const { data, error } = await h.client.rpc("commit_import_batch", {
+      p_organisation_id: o.orgId,
+      p_batch_id: batchId,
+      p_rows: [
+        {
+          row_id: rowId,
+          worker: {
+            id: randomUUID(),
+            staff_id: "IMP-1",
+            first_name: "Imported",
+            last_name: "Guard",
+            phone: null,
+            employment_type: "permanent",
+            start_date: "2024-03-03",
+          },
+          pay_rate: null,
+          department: { name: "Security services" },
+          line_manager: null,
+          client: { name: "Coastline Imports" },
+          site: { name: "Brand New Yard" },
+          project: null,
+        },
+      ] as unknown as Json,
+    });
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ created: 1, sites: 1 });
   });
 });
 

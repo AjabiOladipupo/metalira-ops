@@ -524,10 +524,14 @@ change the packs don't. Built-in roles, owners and super admins see every area.
     (`private.session_uid()`, else `auth.uid()`) whose role shows none of the write areas in the
     row's company (MLAR1), whatever function makes it. The secret key, cron jobs and migrations
     (no signed-in user) pass. The guard reads the row's areas from the map, so a site is
-    Clients or Settings by its kind (`private.area_row_write_areas`); a worker-app table's own
-    rows (`own_column` in `private.my_worker_ids()`) always pass, so a manager who is also a
-    worker asks for and cancels leave, changes their bank details and asks for record changes
-    whatever their role shows (money re-review M1);
+    Clients (or People, whose imports add a client's new sites, as they add clients and
+    projects) or Settings by its kind (`private.area_row_write_areas`). A member's own rows pass
+    only on the tables the worker app writes (`own_write`: leave requests and decisions,
+    bank-detail changes and their lookups, change requests), so a manager who is also a worker
+    asks for and cancels leave, changes their bank details and asks for record changes whatever
+    their role shows (money re-review M1); their own worker record, pay rates and site mapping
+    stay People's like anyone's, so an HR role that hides People can't give itself a rise (fix
+    check M). On an update both the old and the new rows must pass (fix check L1);
   - a restrictive select policy `<table>_area` hiding the rows from a role that shows none of
     the read areas (`private.hidden_area_org_ids` for one area, `hidden_all_area_org_ids` for
     several, once per statement), except a member's own rows on worker-app tables. Read areas
@@ -560,9 +564,11 @@ change the packs don't. Built-in roles, owners and super admins see every area.
     punches, shifts and shift assignments, timesheet lines and days, Work Units, posts, and the
     leave ledger (a timesheet feeds payroll and invoices). Sites and checkpoints are in the map.
   - Moving a Finance member from a role that hides Payroll to one that shows it (built-in
-    Finance or another Finance custom role) counts as gaining Finance (security re-review M1):
-    their confirmation is cleared unless an owner made the move, and the owners get the grant
-    notice (`private.membership_payroll_shown`, in `memberships_payroll_confirm` and
+    Finance or another Finance custom role) counts as gaining Finance (security re-review M1),
+    and an HR member from a role that hides People to one that shows it counts as gaining HR
+    (worker bank-detail approval is People's; fix check L2): their confirmation is cleared
+    unless an owner made the move, and the owners get the grant notice
+    (`private.membership_approver_area_shown`, in `memberships_payroll_confirm` and
     `memberships_role_grant_notice`).
   - A reversal takes the role lock first, as a submit does, since it inserts a submitted
     decision that MLAR2 checks (money re-review L1). The areas backfill writes one summary audit
@@ -657,4 +663,8 @@ Claude defaults under the owner's delegation, 3 Dec 2026 (CR.4; the owner may ch
 14. A member's own inbox and staff queries stay visible whatever their role shows; another
     worker's inbox is People, staff queries People or My team (a line manager raises them).
 15. Departments may be written from People or Settings (Settings > Departments, and People's
-    imports); projects from Projects or People's imports.
+    imports); projects from Projects or People's imports; a client's sites from Clients or
+    People's imports (imports never add offices, which stay Settings).
+16. Exact salary debits an import skips because the importer's role hides Payroll stay as
+    suggestions for a Payroll user to confirm (Collections > the statement's payroll debits);
+    nothing is matched for them later on its own.

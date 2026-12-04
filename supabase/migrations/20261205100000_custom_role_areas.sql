@@ -375,8 +375,10 @@ revoke all on function private.payroll_decision_confirmed_actor() from public, a
 -- private.payroll_approver_confirmed, so they count only approvers who see payroll from here.
 
 -- The areas a row of a split table needs to be written (security re-review M2): a client's site
--- and its checkpoints are Clients, an office and its checkpoints are Settings. A checkpoint whose
--- site is gone (a cascade) needs either. Any other table: its mapped write areas.
+-- is Clients, or People, whose imports add a client's new sites as they add clients and projects
+-- (money fix check M; imports never add offices); an office is Settings. A checkpoint is Clients
+-- or Settings by its site's kind; one whose site is gone (a cascade) needs either. Any other
+-- table: its mapped write areas.
 create function private.area_row_write_areas(p_split text, p_default text[], p_row jsonb)
 returns text[]
 language sql
@@ -386,7 +388,8 @@ set search_path = ''
 as $$
   select case p_split
     when 'site_kind' then
-      case when p_row ->> 'kind' = 'office' then array['settings'] else array['clients'] end
+      case when p_row ->> 'kind' = 'office' then array['settings']
+        else array['clients', 'people'] end
     when 'checkpoint_site_kind' then coalesce(
       (select case when s.kind = 'office' then array['settings'] else array['clients'] end
        from public.sites s
@@ -406,9 +409,12 @@ revoke all on function private.area_row_write_areas(text, text[], jsonb)
 -- (the secret key, cron jobs, migrations, a signed-out cancel link) pass. The member is the
 -- trusted session (private.session_uid()) or, failing that, the request's user (auth.uid()), so
 -- a session that isn't trusted yet is never let through on a technicality (money review L1).
--- A worker-app table's own rows (own_column in private.my_worker_ids()) always pass: a manager
--- who is also a worker requests leave, cancels it and changes their bank details whatever their
--- role shows (money re-review M1).
+-- Own rows pass only where the worker app writes them (own_write: leave requests and decisions,
+-- bank-detail changes and their lookups, change requests): a manager who is also a worker
+-- requests leave, cancels it and changes their bank details whatever their role shows (money
+-- re-review M1). Their own worker record, pay rates and site mapping are People's like anyone's
+-- (fix check M): an HR role that hides People can't give itself a rise. On an update both the
+-- old and the new rows must pass (fix check L1), so a row can't be moved out of an area.
 create function private.area_write_guard()
 returns trigger
 language plpgsql
@@ -420,6 +426,7 @@ declare
   v_write text[];
   v_own text;
   v_split text;
+  v_rows jsonb[];
   v_hit text[];
 begin
   if v_uid is null then
@@ -431,38 +438,35 @@ begin
   ) then
     return null;
   end if;
-  select a.write_areas, a.own_column, a.split into v_write, v_own, v_split
+  select a.write_areas, case when a.own_write then a.own_column end, a.split
+  into v_write, v_own, v_split
   from private.area_tables a
   where a.table_name = tg_table_name;
   if tg_op = 'DELETE' then
-    select x.areas into v_hit
-    from (
-      select o.j, private.area_row_write_areas(v_split, v_write, o.j) as areas
-      from (select to_jsonb(r) as j from old_rows r) o
-    ) x
-    join public.memberships m
-      on m.organisation_id = (x.j ->> 'organisation_id')::uuid and m.user_id = v_uid
-    join public.custom_roles c
-      on c.organisation_id = m.organisation_id and c.id = m.custom_role_id
-    where not (c.areas && x.areas)
-      and not coalesce(
-        v_own is not null and (x.j ->> v_own)::uuid in (select private.my_worker_ids()), false)
-    limit 1;
+    select array_agg(to_jsonb(r)) into v_rows from old_rows r;
+  elsif tg_op = 'INSERT' then
+    select array_agg(to_jsonb(r)) into v_rows from new_rows r;
   else
-    select x.areas into v_hit
+    select array_agg(j) into v_rows
     from (
-      select n.j, private.area_row_write_areas(v_split, v_write, n.j) as areas
-      from (select to_jsonb(r) as j from new_rows r) n
-    ) x
-    join public.memberships m
-      on m.organisation_id = (x.j ->> 'organisation_id')::uuid and m.user_id = v_uid
-    join public.custom_roles c
-      on c.organisation_id = m.organisation_id and c.id = m.custom_role_id
-    where not (c.areas && x.areas)
-      and not coalesce(
-        v_own is not null and (x.j ->> v_own)::uuid in (select private.my_worker_ids()), false)
-    limit 1;
+      select to_jsonb(r) as j from old_rows r
+      union all
+      select to_jsonb(r) as j from new_rows r
+    ) b;
   end if;
+  select x.areas into v_hit
+  from (
+    select g.j, private.area_row_write_areas(v_split, v_write, g.j) as areas
+    from unnest(coalesce(v_rows, '{}')) as g(j)
+  ) x
+  join public.memberships m
+    on m.organisation_id = (x.j ->> 'organisation_id')::uuid and m.user_id = v_uid
+  join public.custom_roles c
+    on c.organisation_id = m.organisation_id and c.id = m.custom_role_id
+  where not (c.areas && x.areas)
+    and not coalesce(
+      v_own is not null and (x.j ->> v_own)::uuid in (select private.my_worker_ids()), false)
+  limit 1;
   if v_hit is not null then
     raise exception 'This part of the app is hidden for your role (%). Ask an owner to show it in Settings, Team.',
       array_to_string(v_hit, ' or ')
@@ -490,6 +494,9 @@ create table private.area_tables (
   -- bank details, change requests, inbox) are never hidden or refused by areas (money re-review
   -- M1; docs/ROLES.md default 5: the worker app is unaffected by areas).
   own_column text,
+  -- Whether the guard lets a member write their own rows too (only where the worker app writes
+  -- them; fix check M). own_column alone keeps their own rows readable.
+  own_write boolean not null default false,
   -- Rows whose areas depend on the row: 'site_kind' (a client's site is Clients, an office is
   -- Settings) and 'checkpoint_site_kind' (a checkpoint's site's kind). Their read policies are
   -- written by hand below.
@@ -595,7 +602,7 @@ insert into private.area_tables (table_name, read_areas, write_areas, own_column
   -- Written through the Data API too (security re-review M2).
   -- Sites: a client's site is Clients, an office is Settings (the guard splits by kind; the read
   -- policies are below).
-  ('sites', '{clients,settings}', '{clients,settings}', null, 'site_kind'),
+  ('sites', '{clients,settings}', '{clients,people,settings}', null, 'site_kind'),
   ('site_checkpoints', '{clients,settings}', '{clients,settings}', null, 'checkpoint_site_kind'),
   ('worker_assignments', '{people,roster,attendance,timesheets,team,leave,payroll,projects,unbilled,revenue}', '{people}', 'worker_id', null),
   ('worker_change_requests', '{people}', '{people}', 'worker_id', null),
@@ -608,6 +615,11 @@ insert into private.area_tables (table_name, read_areas, write_areas, own_column
   -- another worker's inbox is People; a member's own queries and inbox stay visible.
   ('staff_queries', '{people,team}', null, 'worker_id', null),
   ('inbox_items', '{people}', null, 'worker_id', null);
+
+update private.area_tables
+set own_write = true
+where table_name in ('leave_requests', 'leave_decisions', 'bank_detail_changes',
+  'worker_change_requests', 'bank_account_lookups');
 
 revoke all on table private.area_tables from public, anon, authenticated;
 
@@ -646,7 +658,8 @@ begin
         'for each statement execute function private.area_write_guard()',
         t.table_name || '_area_ins', t.table_name);
       execute format(
-        'create trigger %I after update on public.%I referencing new table as new_rows '
+        'create trigger %I after update on public.%I '
+        'referencing old table as old_rows new table as new_rows '
         'for each statement execute function private.area_write_guard()',
         t.table_name || '_area_upd', t.table_name);
       execute format(
@@ -1533,10 +1546,41 @@ $$;
 -- 9. Security and money re-reviews
 -- ---------------------------------------------------------------------------------------------
 
--- Security re-review M1: moving someone from a role that hides Payroll to one that shows it
--- (built-in Finance, or another custom role with Finance) while keeping Finance gives back
--- payroll approval. It is treated as gaining Finance: the confirmation is cleared unless an owner
--- made the move, and the owners get the grant notice.
+-- Security re-review M1 and fix check L2: moving someone from a role that hides the part their
+-- pack approves in to one that shows it, keeping the pack, gives back that approval: Finance with
+-- Payroll (payroll approval), HR with People (worker bank-detail approval). It is treated as
+-- gaining the pack: the confirmation is cleared unless an owner made the move, and the owners get
+-- the grant notice.
+create function private.membership_approver_area_shown(p_old_role uuid, p_new_role uuid,
+  p_old_packs public.membership_role[], p_new_packs public.membership_role[],
+  p_pack public.membership_role)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with gate as (
+    select case p_pack when 'finance' then 'payroll' when 'hr' then 'people' end as area
+  )
+  select coalesce((
+    select p_pack = any (p_old_packs) and p_pack = any (p_new_packs)
+      and p_old_role is not null
+      and p_old_role is distinct from p_new_role
+      and exists (
+        select 1 from public.custom_roles r
+        where r.id = p_old_role and not (g.area = any (r.areas))
+      )
+      and not exists (
+        select 1 from public.custom_roles r
+        where r.id = p_new_role and not (g.area = any (r.areas))
+      )
+    from gate g
+    where g.area is not null
+  ), false)
+$$;
+
+-- Finance with Payroll or HR with People shown by the move.
 create function private.membership_payroll_shown(p_old_role uuid, p_new_role uuid,
   p_old_packs public.membership_role[], p_new_packs public.membership_role[])
 returns boolean
@@ -1545,21 +1589,19 @@ stable
 security definer
 set search_path = ''
 as $$
-  select 'finance' = any (p_old_packs) and 'finance' = any (p_new_packs)
-    and p_old_role is not null
-    and p_old_role is distinct from p_new_role
-    and exists (
-      select 1 from public.custom_roles r
-      where r.id = p_old_role and not ('payroll' = any (r.areas))
-    )
-    and not exists (
-      select 1 from public.custom_roles r
-      where r.id = p_new_role and not ('payroll' = any (r.areas))
-    )
+  select private.membership_approver_area_shown(p_old_role, p_new_role, p_old_packs,
+      p_new_packs, 'finance')
+    or private.membership_approver_area_shown(p_old_role, p_new_role, p_old_packs,
+      p_new_packs, 'hr')
 $$;
 
 -- The membership triggers run as the caller (memberships_payroll_confirm is not a definer), so
--- members and the secret key call it; it answers only whether two given roles hide Payroll.
+-- members and the secret key call them; they answer only whether two given roles hide a part.
+revoke all on function private.membership_approver_area_shown(uuid, uuid,
+  public.membership_role[], public.membership_role[], public.membership_role) from public, anon;
+grant execute on function private.membership_approver_area_shown(uuid, uuid,
+  public.membership_role[], public.membership_role[], public.membership_role)
+  to authenticated, service_role;
 revoke all on function private.membership_payroll_shown(uuid, uuid, public.membership_role[],
   public.membership_role[]) from public, anon;
 grant execute on function private.membership_payroll_shown(uuid, uuid, public.membership_role[],
@@ -1604,8 +1646,9 @@ begin
   end if;
   -- No hr or finance gained (the same, or some taken away; another pack may have changed): keep
   -- it. Only a gain asks who gave it (re-review L-1).
-  -- CR.4 (security re-review M1): a move from a role that hides Payroll to one that shows it,
-  -- keeping Finance, is a gain of Finance's payroll powers: it asks who gave it, like a new pack.
+  -- CR.4 (security re-review M1, fix check L2): a move from a role that hides Payroll to one
+  -- that shows it keeping Finance, or that hides People to one that shows it keeping HR, is a
+  -- gain of the pack's approvals: it asks who gave it, like a new pack.
   if tg_op = 'UPDATE' and v_new <@ v_old
     and not private.membership_payroll_shown(old.custom_role_id, new.custom_role_id, old.packs,
       new.packs) then
@@ -1700,15 +1743,18 @@ begin
         v_pack in ('hr', 'finance') and new.payroll_approver_confirmed_at is null);
     end if;
   end loop;
-  -- CR.4 (security re-review M1): Finance kept through a move from a role that hides Payroll to
-  -- one that shows it tells the owners, as a new Finance pack does.
-  if tg_op = 'UPDATE' and 'finance' = any (v_old)
-    and private.membership_payroll_shown(old.custom_role_id, new.custom_role_id, old.packs,
-      new.packs) then
-    insert into public.role_grant_notices
-      (organisation_id, member_user_id, pack, actor_id, needs_payroll_confirmation)
-    values (new.organisation_id, new.user_id, 'finance', v_actor,
-      new.payroll_approver_confirmed_at is null);
+  -- CR.4 (security re-review M1, fix check L2): Finance kept through a move that shows Payroll,
+  -- or HR kept through one that shows People, tells the owners, as a new pack does.
+  if tg_op = 'UPDATE' then
+    foreach v_pack in array array['hr', 'finance']::public.membership_role[] loop
+      if private.membership_approver_area_shown(old.custom_role_id, new.custom_role_id,
+          old.packs, new.packs, v_pack) then
+        insert into public.role_grant_notices
+          (organisation_id, member_user_id, pack, actor_id, needs_payroll_confirmation)
+        values (new.organisation_id, new.user_id, v_pack, v_actor,
+          new.payroll_approver_confirmed_at is null);
+      end if;
+    end loop;
   end if;
   return null;
 end;
