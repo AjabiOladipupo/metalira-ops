@@ -196,6 +196,8 @@ const DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; message: stri
     code: "invalid",
     message: "This person has no HR or Finance access waiting for an owner. Refresh the page.",
   },
+  // A custom role archived since the page loaded (CR.3).
+  MLCR9: { code: "invalid", message: "That role is archived. Choose another." },
 };
 
 /** Turns a refusal from one of the team functions into a MutationError the form can show. */
