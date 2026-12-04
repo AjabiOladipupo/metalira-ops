@@ -22,7 +22,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NTA_2025_V1, ruleSetPolicyJson, ruleSetRulesJson } from "@/lib/payroll/rule-set";
 import type { Database } from "@/types/db";
 
-import { approveRun, makeBatch, seedSubmittedRun } from "./helpers/payout";
+import { makeLookup } from "./helpers/bank-lookup";
+import { approveRun, enc, makeBatch, seedSubmittedRun } from "./helpers/payout";
 import {
   adminClient,
   createTenantUser,
@@ -116,7 +117,7 @@ async function asMember(userId: string, sql: string, params: unknown[]) {
   await db.query("begin");
   try {
     await db.query("select set_config('request.jwt.claims', $1, true)", [
-      JSON.stringify({ sub: userId, role: "authenticated" }),
+      JSON.stringify({ sub: userId, role: "authenticated", amr: [{ method: "otp" }] }),
     ]);
     return await db.query(sql, params);
   } finally {
@@ -174,8 +175,13 @@ describe("every area in the database", () => {
   });
 
   it("puts the write guard and a restrictive select policy on every mapped table", async () => {
-    const { rows } = await db.query<{ table_name: string; triggers: number; policies: number }>(
-      `select a.table_name,
+    const { rows } = await db.query<{
+      table_name: string;
+      writes: boolean;
+      triggers: number;
+      policies: number;
+    }>(
+      `select a.table_name, a.write_areas is not null as writes,
               (select count(*)::int from pg_trigger t
                where t.tgrelid = ('public.' || a.table_name)::regclass
                  and t.tgname in (a.table_name || '_area_ins', a.table_name || '_area_upd',
@@ -187,8 +193,145 @@ describe("every area in the database", () => {
                  and p.cmd = 'SELECT') as policies
        from private.area_tables a`,
     );
-    expect(rows.length).toBeGreaterThan(60);
-    for (const r of rows) expect(r, r.table_name).toMatchObject({ triggers: 3, policies: 1 });
+    expect(rows.length).toBeGreaterThan(70);
+    for (const r of rows) {
+      expect(r, r.table_name).toMatchObject({ triggers: r.writes ? 3 : 0, policies: 1 });
+    }
+    // Tables written through the Data API (security re-review M2) and read-only entries.
+    const names = rows.map((r) => r.table_name);
+    for (const t of [
+      "sites",
+      "site_checkpoints",
+      "worker_assignments",
+      "worker_change_requests",
+      "staff_id_corrections",
+      "departments",
+      "projects",
+      "staff_queries",
+      "inbox_items",
+    ]) {
+      expect(names, t).toContain(t);
+    }
+    const { rows: map } = await db.query<{ table_name: string; write_areas: string[] | null }>(
+      `select table_name, write_areas from private.area_tables
+       where table_name in ('staff_queries', 'inbox_items', 'pay_rates')
+       order by table_name`,
+    );
+    expect(map).toEqual([
+      { table_name: "inbox_items", write_areas: null },
+      { table_name: "pay_rates", write_areas: ["people"] },
+      { table_name: "staff_queries", write_areas: null },
+    ]);
+    // Selfies and crew photos, and removing an import's file (security re-review L1).
+    const { rows: storage } = await db.query<{ policyname: string; cmd: string }>(
+      `select policyname, cmd from pg_policies
+       where schemaname = 'storage' and permissive = 'RESTRICTIVE'
+         and policyname in ('punch_photos_area', 'imports_people_area',
+                            'contract_docs_clients_area')
+       order by policyname`,
+    );
+    expect(storage).toEqual([
+      { policyname: "contract_docs_clients_area", cmd: "SELECT" },
+      { policyname: "imports_people_area", cmd: "DELETE" },
+      { policyname: "punch_photos_area", cmd: "SELECT" },
+    ]);
+  });
+
+  it("splits sites by kind: a client's site is Clients, an office Settings", async () => {
+    const office = await db.query<{ id: string }>(
+      "select id from public.sites where organisation_id = $1 and kind = 'office' limit 1",
+      [o.orgId],
+    );
+    let officeId = office.rows[0]?.id;
+    if (!officeId) {
+      const made = await admin
+        .from("sites")
+        .insert({ organisation_id: o.orgId, name: "Head office", kind: "office" })
+        .select("id")
+        .single();
+      expect(made.error).toBeNull();
+      officeId = made.data!.id;
+    }
+    const site = await admin
+      .from("sites")
+      .insert({ organisation_id: o.orgId, name: "Areas Site", kind: "client", client_id: clientId })
+      .select("id")
+      .single();
+    expect(site.error).toBeNull();
+    const siteId = site.data!.id;
+    const ids = async () =>
+      ((await m.client.from("sites").select("id").eq("organisation_id", o.orgId)).data ?? []).map(
+        (r) => r.id,
+      );
+    const rename = (id: string) =>
+      asMember(m.id, "update public.sites set name = name where id = $1", [id]);
+
+    await show(["settings"]);
+    expect(await ids()).toEqual([officeId]);
+    await expect(rename(siteId)).rejects.toMatchObject({ code: "MLAR1" });
+    await rename(officeId);
+
+    await show(["clients"]);
+    expect(await ids()).toEqual([siteId]);
+    await expect(rename(officeId)).rejects.toMatchObject({ code: "MLAR1" });
+    await rename(siteId);
+    // A checkpoint follows its site.
+    await expect(
+      asMember(
+        m.id,
+        "insert into public.site_checkpoints (organisation_id, site_id, name) values ($1, $2, 'Gate')",
+        [o.orgId, officeId],
+      ),
+    ).rejects.toMatchObject({ code: "MLAR1" });
+    await db.query("delete from public.sites where id = $1", [siteId]);
+  });
+
+  it("guards People's direct tables and Projects", async () => {
+    await show(["invoices"]);
+    await expect(
+      asMember(
+        m.id,
+        "insert into public.departments (organisation_id, name) values ($1, 'Areas dept')",
+        [o.orgId],
+      ),
+    ).rejects.toMatchObject({ code: "MLAR1" });
+    await expect(
+      asMember(
+        m.id,
+        "insert into public.projects (organisation_id, client_id, name) values ($1, $2, 'Areas job')",
+        [o.orgId, clientId],
+      ),
+    ).rejects.toMatchObject({ code: "MLAR1" });
+    await show(["people"]);
+    await asMember(
+      m.id,
+      "insert into public.departments (organisation_id, name) values ($1, 'Areas dept')",
+      [o.orgId],
+    );
+  });
+
+  it("keeps raw pay rates to People and Payroll (security re-review L3)", async () => {
+    const rate = await admin
+      .from("pay_rates")
+      .insert({
+        organisation_id: o.orgId,
+        worker_id: workerId,
+        pay_type: "monthly",
+        basic_kobo: 6_000_000,
+        housing_kobo: 0,
+        transport_kobo: 0,
+        other_allowances_kobo: 0,
+        effective_from: "2026-01-05",
+      })
+      .select("id")
+      .single();
+    expect(rate.error).toBeNull();
+    const read = async () =>
+      (await m.client.from("pay_rates").select("id").eq("organisation_id", o.orgId)).data;
+    await show(["revenue", "unbilled", "invoices"]);
+    expect(await read()).toEqual([]);
+    await show(["payroll"]);
+    expect(await read()).toEqual([{ id: rate.data!.id }]);
   });
 
   it("hides Clients: no rows read, and its functions refuse", async () => {
@@ -540,5 +683,235 @@ describe("showing Payroll on a role holding Finance", () => {
     const before = await count();
     expect((await update(o, o.orgId, roleId, "Books", ["finance"], ALL)).error).toBeNull();
     expect(await count()).toBe(before + 1);
+  });
+});
+
+describe("moving a Finance member to a role that shows Payroll (security re-review M1)", () => {
+  let o: TenantUser;
+  let sa: TestUser;
+  let hides: string;
+  let shows: string;
+
+  beforeAll(async () => {
+    o = await createTenantUser("cr4-move2", "Custom Areas Move2 Ltd");
+    sa = await createTestUser("cr4-move2-sa");
+    await joinAs(o, sa, o.orgId, "super_admin");
+    hides = await made(o, o.orgId, "Books", ["finance"], allBut("payroll"));
+    shows = await made(o, o.orgId, "Pay desk", ["finance"]);
+  });
+
+  async function state(userId: string) {
+    const { rows } = await db.query<{ confirmed: boolean; notices: number; pending: number }>(
+      `select m.payroll_approver_confirmed_at is not null as confirmed,
+              (select count(*)::int from public.role_grant_notices n
+               where n.organisation_id = m.organisation_id and n.member_user_id = m.user_id
+                 and n.pack = 'finance') as notices,
+              (select count(*)::int from public.role_grant_notices n
+               where n.organisation_id = m.organisation_id and n.member_user_id = m.user_id
+                 and n.pack = 'finance' and n.needs_payroll_confirmation) as pending
+       from public.memberships m where m.organisation_id = $1 and m.user_id = $2`,
+      [o.orgId, userId],
+    );
+    return rows[0]!;
+  }
+
+  async function moved(by: TestUser, user: TestUser, role: Role, customRoleId: string | null) {
+    const { error } = await by.client.rpc("change_member_role", {
+      p_organisation_id: o.orgId,
+      p_membership_id: await membershipId(o.orgId, user.id),
+      p_role: role,
+      ...(customRoleId ? { p_custom_role_id: customRoleId } : {}),
+    });
+    expect(error).toBeNull();
+  }
+
+  for (const [label, role, target] of [
+    ["built-in Finance", "finance", null],
+    ["another Finance custom role", "custom", "shows"],
+  ] as const) {
+    it(`a super admin's move to ${label} waits for an owner and tells the owners`, async () => {
+      const f = await createTestUser(`cr4-move2-${role}`);
+      await joinAs(o, f, o.orgId, "custom", hides);
+      const before = await state(f.id);
+      expect(before.confirmed).toBe(true);
+      await moved(sa, f, role, target ? shows : null);
+      const after = await state(f.id);
+      expect(after.confirmed).toBe(false);
+      expect(after.notices).toBe(before.notices + 1);
+      expect(after.pending).toBe(before.pending + 1);
+    });
+  }
+
+  it("an owner's move counts as confirmed", async () => {
+    const f = await createTestUser("cr4-move2-owner");
+    await joinAs(o, f, o.orgId, "custom", hides);
+    const before = await state(f.id);
+    await moved(o, f, "custom", shows);
+    const after = await state(f.id);
+    expect(after.confirmed).toBe(true);
+    expect(after.notices).toBe(before.notices + 1);
+    expect(after.pending).toBe(before.pending);
+  });
+});
+
+describe("a manager who is also a worker keeps the worker app (money re-review M1)", () => {
+  let o: TenantUser;
+  let lead: TestUser;
+  let mine: string;
+  let theirs: string;
+  let sick: string;
+  let day: string | null = null;
+
+  beforeAll(async () => {
+    o = await createTenantUser("cr4-own", "Custom Areas Own Ltd");
+    const roleId = await made(o, o.orgId, "Field lead", ["line_manager"], ["invoices"]);
+    lead = await createTestUser("cr4-own-lead");
+    await joinAs(o, lead, o.orgId, "custom", roleId);
+    const add = async (staffId: string) => {
+      const w = await admin
+        .from("workers")
+        .insert({
+          organisation_id: o.orgId,
+          staff_id: staffId,
+          first_name: "Ada",
+          last_name: "Obi",
+          employment_type: "permanent",
+          start_date: "2025-01-06",
+        })
+        .select("id")
+        .single();
+      expect(w.error).toBeNull();
+      return w.data!.id;
+    };
+    mine = await add("OWN-001");
+    theirs = await add("OWN-002");
+    await db.query(
+      "update public.memberships set worker_id = $1 where organisation_id = $2 and user_id = $3",
+      [mine, o.orgId, lead.id],
+    );
+    const preset = await o.client.rpc("apply_leave_preset", {
+      p_organisation_id: o.orgId,
+      p_preset: "B",
+    });
+    expect(preset.error).toBeNull();
+    const { rows } = await db.query<{ id: string }>(
+      "select id from public.leave_types where organisation_id = $1 and code = 'sick'",
+      [o.orgId],
+    );
+    sick = rows[0]!.id;
+    // A weekday at least a week ahead, inside this year (leave doesn't cross the new year).
+    const { rows: today } = await db.query<{ d: string }>(
+      `select (d)::text as d from generate_series(private.org_today($1) + 7,
+                private.org_today($1) + 13, interval '1 day') d
+       where extract(isodow from d) between 1 and 5
+         and extract(year from d) = extract(year from private.org_today($1))
+       order by d limit 1`,
+      [o.orgId],
+    );
+    day = today[0]?.d.slice(0, 10) ?? null;
+  });
+
+  it("writes and reads their own leave requests, and no one else's", async () => {
+    if (!day) return;
+    const date = day;
+    const ask = (workerId: string) =>
+      asMember(
+        lead.id,
+        `insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year,
+           start_date, end_date, days)
+         values ($1, $2, $3, $4, $5, $5, 1)`,
+        [o.orgId, workerId, sick, Number(date.slice(0, 4)), date],
+      );
+    await ask(mine);
+    await expect(ask(theirs)).rejects.toMatchObject({ code: "MLAR1" });
+
+    const { rows } = await db.query<{ id: string }>(
+      `insert into public.leave_requests (organisation_id, worker_id, leave_type_id, leave_year,
+         start_date, end_date, days)
+       values ($1, $2, $3, $4, $5, $5, 1), ($1, $6, $3, $4, $5, $5, 1) returning id`,
+      [o.orgId, mine, sick, Number(day.slice(0, 4)), day, theirs],
+    );
+    const read = await lead.client
+      .from("leave_requests")
+      .select("id, worker_id")
+      .eq("organisation_id", o.orgId);
+    expect(read.data).toEqual([{ id: rows[0]!.id, worker_id: mine }]);
+    // Cancelling their own request (the worker app's cancel updates it).
+    const cancel = (id: string) =>
+      asMember(
+        lead.id,
+        `update public.leave_requests
+         set status = 'cancelled', cancelled_at = now(), cancelled_by = $2,
+             cancel_reason = 'Plans changed'
+         where id = $1`,
+        [id, lead.id],
+      );
+    await cancel(rows[0]!.id);
+    await expect(cancel(rows[1]!.id)).rejects.toMatchObject({ code: "MLAR1" });
+  });
+
+  it("changes their own bank details and asks for a record change", async () => {
+    const lookup = await makeLookup(admin, {
+      orgId: o.orgId,
+      userId: lead.id,
+      purpose: "worker_bank",
+      workerId: mine,
+      last4: "7712",
+      accountName: "ADA OBI",
+    });
+    const bank = await lead.client.from("bank_detail_changes").insert({
+      organisation_id: o.orgId,
+      worker_id: mine,
+      bank_name: "GTBank",
+      account_name: "Ada Obi",
+      bank_account_enc: enc(),
+      bank_account_last4: "7712",
+      bank_code: lookup.bankCode,
+      bank_lookup_id: lookup.id,
+      bank_account_digest: lookup.digest,
+      name_check: "match",
+    });
+    expect(bank.error).toBeNull();
+    const own = await lead.client
+      .from("bank_detail_changes")
+      .select("worker_id")
+      .eq("organisation_id", o.orgId);
+    expect(own.data).toEqual([{ worker_id: mine }]);
+
+    const change = await lead.client.from("worker_change_requests").insert({
+      organisation_id: o.orgId,
+      worker_id: mine,
+      topic: "other",
+      details: "Please fix my name",
+    });
+    expect(change.error).toBeNull();
+    const changes = await lead.client
+      .from("worker_change_requests")
+      .select("worker_id")
+      .eq("organisation_id", o.orgId);
+    expect(changes.data).toEqual([{ worker_id: mine }]);
+  });
+
+  it("reads their own worker record, pay rate and inbox, and no one else's", async () => {
+    const workers = await lead.client.from("workers").select("id").eq("organisation_id", o.orgId);
+    expect(workers.data).toEqual([{ id: mine }]);
+    const inbox = await lead.client
+      .from("inbox_items")
+      .select("worker_id")
+      .eq("organisation_id", o.orgId);
+    expect(inbox.error).toBeNull();
+    for (const row of inbox.data ?? []) expect(row.worker_id).toBe(mine);
+  });
+});
+
+describe("the reversal and the backfill (money re-review L1, L2)", () => {
+  it("takes the role lock before reversing, as a submit does", async () => {
+    const { rows } = await db.query<{ def: string }>(
+      `select pg_get_functiondef(p.oid) as def from pg_proc p
+       where p.pronamespace = 'public'::regnamespace and p.proname = 'reverse_payroll_run'`,
+    );
+    expect(rows[0]!.def).toMatch(
+      /lock_custom_roles\(p_organisation_id\)[\s\S]*reverse_payroll_run/,
+    );
   });
 });

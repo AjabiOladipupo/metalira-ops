@@ -26,7 +26,7 @@ import {
   type ParsedStatement,
 } from "@/lib/billing/statement-parse";
 import { formatNaira } from "@/lib/money";
-import { hasAnyPack, type Access } from "@/lib/access";
+import { canSeeArea, hasAnyPack, toAccess, type Access } from "@/lib/access";
 import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
@@ -564,11 +564,19 @@ export interface ImportedStatement {
   paymentsSuggested: number;
 }
 
+/**
+ * Whether an import's salary debits are matched to payroll bank files automatically: only for an
+ * importer whose role shows Payroll (matching marks payslips paid, which is Payroll's).
+ */
+export function shouldAutoMatchPayouts(access: Access): boolean {
+  return canSeeArea(access, "payroll");
+}
+
 export const importStatementSpec: MutationSpec<typeof importStatementSchema, ImportedStatement> = {
   area: "collections",
   schema: importStatementSchema,
   roles: STATEMENT_EDITORS,
-  run: async ({ supabase, organisationId, userId, data }) => {
+  run: async ({ supabase, organisationId, userId, role, access, data }) => {
     const account = await readAccount(supabase, organisationId, data.accountId);
     const { path, file } = await readUpload(organisationId, data);
     const map = mapFor(file, data.columnMap, data.templateId);
@@ -625,7 +633,11 @@ export const importStatementSpec: MutationSpec<typeof importStatementSchema, Imp
       balance_check: "ok" | "failed" | "none";
     };
     // Slice 6.9: exact salary debits are matched to their bank files with nobody touching them.
-    const payouts = await autoMatchPayoutDebits(organisationId, r.import_id);
+    // CR.4 (security re-review L4): not when the importer's role hides Payroll; the debits wait
+    // for someone who sees it.
+    const payouts = shouldAutoMatchPayouts(access ?? toAccess(role))
+      ? await autoMatchPayoutDebits(organisationId, r.import_id)
+      : { checked: 0, matched: 0 };
     // Slice 6.5: credits are scored against open invoices; an exact match (amount and invoice
     // number) is confirmed as a payment with nobody touching it; the rest wait in Suggested.
     const credits = await matchStatementCredits(supabase, organisationId, r.import_id);
