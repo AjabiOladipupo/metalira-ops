@@ -268,18 +268,20 @@ export async function loadPayState(
     if (got === null) return cant;
     for (const d of got) posted.add(d);
   }
+  // Runs of any kind (regular, off-cycle, final pay) whose period overlaps the dates (money
+  // review L2): a run covering one of them is matched, whatever its start.
   const { data, error } = await ctx.supabase
     .from("payroll_runs")
     .select("period_start, period_end, status, kind")
     .eq("organisation_id", ctx.organisationId)
-    .in(
-      "period_start",
-      periods.map((p) => p.start),
-    )
+    .lte("period_start", last)
+    .gte("period_end", first)
     .in("status", ["draft", "review", "approved"])
-    .limit(200);
+    .limit(500);
   if (error) return cant;
-  const runs = data ?? [];
+  const covers = (r: { period_start: string; period_end: string }) =>
+    sorted.some((d) => r.period_start <= d && d <= r.period_end);
+  const runs = (data ?? []).filter(covers);
   return {
     periods,
     posted: sorted.filter((d) => posted.has(d)),
@@ -288,6 +290,48 @@ export async function loadPayState(
       .map((r) => ({ start: r.period_start, end: r.period_end, status: r.status }))
       .sort((a, b) => (a.start < b.start ? -1 : 1)),
     drafts: runs.filter((r) => r.status === "draft" && r.kind === "regular").length,
+  };
+}
+
+export interface RunsWaiting {
+  /** Regular runs in review or approved, of any period: not released yet. */
+  locked: { start: string; end: string; status: string }[];
+  /** Regular draft runs of any period, earliest first. */
+  drafts: { start: string; end: string }[];
+}
+
+/**
+ * Every regular run not yet released, whatever its period (money review M1): the working week
+ * isn't versioned, and payroll reads its current value each time a run is worked out, so a
+ * change reaches every run until it is released. A string when Lira can't tell (as loadPayState).
+ */
+export async function loadRunsWaiting(ctx: ReadCtx & { access?: Access }): Promise<RunsWaiting | string> {
+  if (
+    !ctx.access ||
+    !hasAnyPack(ctx.access, PAY_RUN_READERS) ||
+    !canSeeArea(ctx.access, "payroll")
+  ) {
+    return "Your role can't see pay runs, so Lira can't check what this does to pay. Make this change on Settings > Leave.";
+  }
+  const { data, error } = await ctx.supabase
+    .from("payroll_runs")
+    .select("period_start, period_end, status, kind")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("kind", "regular")
+    .in("status", ["draft", "review", "approved"])
+    .order("period_start")
+    .limit(200);
+  if (error) {
+    return "Lira couldn't check the pay runs. Make this change on Settings > Leave.";
+  }
+  const runs = data ?? [];
+  return {
+    locked: runs
+      .filter((r) => r.status === "review" || r.status === "approved")
+      .map((r) => ({ start: r.period_start, end: r.period_end, status: r.status })),
+    drafts: runs
+      .filter((r) => r.status === "draft")
+      .map((r) => ({ start: r.period_start, end: r.period_end })),
   };
 }
 

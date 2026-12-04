@@ -14,6 +14,7 @@ import {
   loadHoliday,
   loadLeaveSetupState,
   loadPayState,
+  loadRunsWaiting,
   loadStaffIdCorrection,
   loadStaffIdState,
   loadYearHolidays,
@@ -32,7 +33,14 @@ import {
   saveLeaveTypeSpec,
   setWorkWeekSpec,
 } from "@/server/people/leave-setup";
-import type { LeaveTypeRow } from "@/server/people/leave-setup-data";
+import {
+  toEntitlementChangeResult,
+  toPresetResult,
+  type EntitlementChangeResult,
+  type LeaveTypeRow,
+  type PresetResult,
+} from "@/server/people/leave-setup-data";
+import type { Json } from "@/types/db";
 import {
   requestStaffIdCorrectionSpec,
   withdrawStaffIdCorrectionSpec,
@@ -268,7 +276,13 @@ export function workDaysOf(value: string): number[] | null {
 
 /** The working week and what the change depends on: the week itself and the current period. */
 async function workWeekPinOf(ctx: ReadCtx, calendar: CalendarState): Promise<string> {
-  return sha({ week: calendar.workDays, pay: await payPinPart(ctx, [calendar.today], calendar) });
+  // Every regular run not yet released, of any period (money review M1), and today's period.
+  const waiting = await loadRunsWaiting(ctx);
+  return sha({
+    week: calendar.workDays,
+    pay: await payPinPart(ctx, [calendar.today], calendar),
+    runs: typeof waiting === "string" ? { cant: true } : waiting,
+  });
 }
 
 async function workWeekPin(ctx: ReadCtx): Promise<string> {
@@ -296,6 +310,7 @@ export const workWeekCardSpec = {
     });
     if (error) {
       if (error.code === "MLLV8") throw new MutationError("invalid", WEEK_CHANGED);
+      if (error.code === "MLLV6") throw new MutationError("invalid", error.message);
       fromLeaveDbError(error);
     }
     return { days: days ?? ctx.data.days };
@@ -362,8 +377,18 @@ async function prepareCreateType(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   };
 }
 
-/** A type's details as the form saves them (the conditional write compares these). */
-function typeDetails(t: LeaveTypeRow) {
+/** A type's latest entitlement version (by start), or null: what the conditional writes compare. */
+export function latestVersion(t: LeaveTypeRow): LeaveTypeRow["versions"][number] | null {
+  let latest: LeaveTypeRow["versions"][number] | null = null;
+  for (const v of t.versions) if (!latest || v.effectiveFrom > latest.effectiveFrom) latest = v;
+  return latest;
+}
+
+/**
+ * A type's details as the form saves them, and its latest version's start (security review L3):
+ * lira_save_leave_type compares exactly these.
+ */
+export function typeDetails(t: LeaveTypeRow) {
   return {
     name: t.name,
     counting: t.counting,
@@ -371,7 +396,21 @@ function typeDetails(t: LeaveTypeRow) {
     needs_certificate: t.needsCertificate,
     min_service_months: t.minServiceMonths,
     status: t.status,
+    latest_version_from: latestVersion(t)?.effectiveFrom ?? null,
   };
+}
+
+/**
+ * Every leave type with its code, name, status and latest version, keyed by id: what
+ * lira_apply_leave_preset compares (private.lira_leave_types_snapshot).
+ */
+export function typesSnapshot(types: readonly LeaveTypeRow[]): Record<string, unknown> {
+  return Object.fromEntries(
+    types.map((t) => [
+      t.id,
+      { code: t.code, name: t.name, status: t.status, latest: latestVersion(t)?.id ?? "none" },
+    ]),
+  );
 }
 
 async function prepareSaveType(ctx: Ctx, raw: Raw): Promise<Raw | string> {
@@ -543,16 +582,95 @@ async function prepareEntitlement(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   return out;
 }
 
+const entitlementPinOf = (t: LeaveTypeRow | undefined) =>
+  sha(t ? { versions: t.versions, paid: t.paid, status: t.status } : null);
+
 async function entitlementPin(ctx: ReadCtx, data: { leaveTypeId: string }): Promise<string> {
   const setup = await loadLeaveSetupState(ctx);
-  const t = setup.types.find((x) => x.id === data.leaveTypeId);
-  return sha(t ? { versions: t.versions, paid: t.paid, status: t.status } : null);
+  return entitlementPinOf(setup.types.find((x) => x.id === data.leaveTypeId));
 }
 
+const presetPinOf = (types: readonly LeaveTypeRow[]) =>
+  sha(types.map((t) => ({ ...typeDetails(t), code: t.code, versions: t.versions })));
+
 async function presetPin(ctx: ReadCtx): Promise<string> {
-  const setup = await loadLeaveSetupState(ctx);
-  return sha(setup.types.map((t) => ({ ...typeDetails(t), code: t.code, versions: t.versions })));
+  return presetPinOf((await loadLeaveSetupState(ctx)).types);
 }
+
+const VERSIONS_CHANGED = "That leave type's days changed since the card was made. Ask Lira again.";
+const TYPES_CHANGED = "The leave types changed since the card was made. Ask Lira again.";
+
+/**
+ * The entitlement card's spec (security review L2): the screen's spec, saved only while the type's
+ * latest version is still the one the card showed (lira_add_leave_entitlement_version, under the
+ * type's row lock). The screen's own spec is unchanged.
+ */
+export const entitlementCardSpec = {
+  ...addEntitlementVersionSpec,
+  run: async (
+    ctx: MutationContext &
+      PinnedContext & {
+        data: {
+          leaveTypeId: string;
+          effectiveFrom: string;
+          daysPerYear: number;
+          carryOverCapDays: number | null;
+          payPercent: number;
+          payMinServiceMonths: number | null;
+        };
+      },
+  ) => {
+    const setup = await loadLeaveSetupState(ctx);
+    const type = setup.types.find((t) => t.id === ctx.data.leaveTypeId);
+    if (!type || typeof ctx.pinned !== "string" || entitlementPinOf(type) !== ctx.pinned) {
+      throw new MutationError("invalid", VERSIONS_CHANGED);
+    }
+    const d = ctx.data;
+    const { data: result, error } = await ctx.supabase.rpc("lira_add_leave_entitlement_version", {
+      p_organisation_id: ctx.organisationId,
+      p_leave_type_id: d.leaveTypeId,
+      p_expected_version: latestVersion(type)?.id ?? null,
+      p_from: d.effectiveFrom,
+      p_days_per_year: d.daysPerYear,
+      p_pay_percent: d.payPercent,
+      p_carry_over_cap_days: d.carryOverCapDays ?? undefined,
+      p_pay_min_service_months: d.payMinServiceMonths ?? undefined,
+    });
+    if (error) {
+      if (error.code === "MLLV7") throw new MutationError("invalid", VERSIONS_CHANGED);
+      fromLeaveDbError(error);
+    }
+    return toEntitlementChangeResult(result);
+  },
+} satisfies MutationSpec<(typeof addEntitlementVersionSpec)["schema"], EntitlementChangeResult>;
+
+/**
+ * The preset card's spec (security review L2): applied only while every leave type and its latest
+ * version are still as the card showed (lira_apply_leave_preset, under the leave-types lock).
+ */
+export const presetCardSpec = {
+  ...applyPresetSpec,
+  run: async (
+    ctx: MutationContext &
+      PinnedContext & { data: { preset: "A" | "B"; effectiveFrom?: string | null } },
+  ) => {
+    const setup = await loadLeaveSetupState(ctx);
+    if (typeof ctx.pinned !== "string" || presetPinOf(setup.types) !== ctx.pinned) {
+      throw new MutationError("invalid", TYPES_CHANGED);
+    }
+    const { data: result, error } = await ctx.supabase.rpc("lira_apply_leave_preset", {
+      p_organisation_id: ctx.organisationId,
+      p_preset: ctx.data.preset,
+      p_from: ctx.data.effectiveFrom || null,
+      p_expected: typesSnapshot(setup.types) as Json,
+    });
+    if (error) {
+      if (error.code === "MLLV7") throw new MutationError("invalid", TYPES_CHANGED);
+      fromLeaveDbError(error);
+    }
+    return toPresetResult(result);
+  },
+} satisfies MutationSpec<(typeof applyPresetSpec)["schema"], PresetResult>;
 
 // ---------------------------------------------------------------------------------------------
 // Timesheet corrections
@@ -678,7 +796,8 @@ async function prepareCorrection(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     const worked = minutesOf(text(raw, "minutes"));
     if (worked === null) return 'Say the time worked, like "8h", "7h30" or "450 minutes".';
     const otText = text(raw, "overtime");
-    const ot = otText ? minutesOf(otText) : 0;
+    // Not said: the day's overtime stays as it is (money review L3); "none" or "0" clears it.
+    const ot = !otText ? day.otMinutes : isNone(otText) ? 0 : minutesOf(otText);
     if (ot === null) return 'Say the overtime, like "1h" or "30 minutes".';
     out.minutes = String(worked);
     out.otMinutes = String(ot);
@@ -900,7 +1019,7 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: LEAVE_SETUP_PAGES,
   },
   "leave.add_entitlement_version": {
-    spec: addEntitlementVersionSpec,
+    spec: entitlementCardSpec,
     title: "Change a leave type's days or pay",
     toolInput: z.object({
       leaveType: z.string().describe("The leave type, by name."),
@@ -926,7 +1045,7 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: LEAVE_SETUP_PAGES,
   },
   "leave.apply_preset": {
-    spec: applyPresetSpec,
+    spec: presetCardSpec,
     title: "Apply a leave preset",
     toolInput: z.object({
       preset: z.enum(["A", "B"]).describe("Preset A or B, as Settings > Leave lists them."),
@@ -945,7 +1064,7 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
       return { preset, effectiveFrom: from };
     },
     pin: presetPin,
-    pinMessage: "The leave types changed since the card was made. Ask Lira again.",
+    pinMessage: TYPES_CHANGED,
     done: () => ({ message: "Preset applied. Confirm the values with an adviser.", link: LEAVE_LINK }),
     revalidate: LEAVE_SETUP_PAGES,
   },
@@ -963,7 +1082,7 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
       time: z.string().optional().describe('For clock_in or clock_out: the time on the company clock, like "07:00".'),
       nextDay: z.string().optional().describe('For clock_out: "yes" when the time is on the next day.'),
       minutes: z.string().optional().describe('For minutes: the time worked, like "8h" or "7h30".'),
-      overtime: z.string().optional().describe('For minutes: overtime, like "1h"; none when not said.'),
+      overtime: z.string().optional().describe('For minutes: overtime, like "1h", or "none" to clear it; kept as the day has it when not said.'),
       reason: z.string().describe("Why, in the person's own words; the worker sees it."),
     }),
     // The preview shows the day, what changes (date and time, or minutes) and the reason; the

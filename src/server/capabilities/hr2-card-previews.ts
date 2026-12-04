@@ -38,12 +38,14 @@ import {
   loadLeaveTypeEffects,
   loadPayState,
   loadPresetDryRun,
+  loadRunsWaiting,
   loadStaffIdCorrection,
   loadStaffIdState,
   loadWorkWeekEffects,
   type CalendarState,
   type DateEffects,
   type PayState,
+  type RunsWaiting,
   type WorkWeekEffects,
 } from "./hr2-card-data";
 import { describeEntitlementChange, describeHolidayCopy, describePresetResult } from "./leave-previews";
@@ -335,13 +337,40 @@ export function describeWorkWeek(
   };
 }
 
+/**
+ * Why a working-week change is refused, or null (money review M1): the week isn't versioned and
+ * payroll reads it each time a run is worked out, so any regular run in review or approved, of
+ * any period, would change under its approver.
+ */
+export function workWeekProblem(waiting: RunsWaiting): string | null {
+  const locked = waiting.locked[0];
+  if (!locked) return null;
+  return `The pay run for ${range(locked)} is ${locked.status === "review" ? "in review" : "approved"}, and it would be worked out on the new week. Change the working week after it is released or returned to draft.`;
+}
+
+/** Draft runs of earlier periods than the current one: each is worked out again on the new week. */
+export function earlierDraftRows(waiting: RunsWaiting, current: { start: string }): Row[] {
+  return waiting.drafts
+    .filter((d) => d.start < current.start)
+    .map((d) => ({
+      label: `Pay period ${range(d)}`,
+      after: "Draft run, not paid yet: worked out on the new week when it is recalculated.",
+    }));
+}
+
 export const previewSetWorkWeekCard: PreviewFn<typeof workWeekSchema> = async (ctx) => {
   const calendar = await loadCalendarState(ctx);
   const days = ctx.data.days;
+  const waiting = await loadRunsWaiting(ctx);
+  if (typeof waiting === "string") refuse(waiting);
+  const problem = workWeekProblem(waiting);
+  if (problem) refuse(problem);
   const pay = await payFor(ctx, [calendar.today], calendar);
   const current = periodFor(calendar.today, calendar.payCycleStartDay);
   const effects = await loadWorkWeekEffects(ctx, current, movedWeekdays(calendar.workDays, days));
-  return describeWorkWeek(calendar, days, pay, effects);
+  const shown = describeWorkWeek(calendar, days, pay, effects);
+  if (shown.changes.length === 0) return shown;
+  return { ...shown, changes: [...earlierDraftRows(waiting, current), ...shown.changes] };
 };
 
 // ---------------------------------------------------------------------------------------------

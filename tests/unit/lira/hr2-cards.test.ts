@@ -55,11 +55,20 @@ vi.mock("@/server/people/staff-id-notices", () => ({
 }));
 
 import { findCapability } from "@/server/capabilities/registry";
-import { movedWeekdays, payProblem } from "@/server/capabilities/hr2-card-previews";
+import {
+  earlierDraftRows,
+  movedWeekdays,
+  payProblem,
+  workWeekProblem,
+} from "@/server/capabilities/hr2-card-previews";
 import { LIRA_CARDS, isCardCapability, type CardConfig } from "@/server/lira/cards";
 import {
   HR2_CARDS,
   clockOf,
+  entitlementCardSpec,
+  presetCardSpec,
+  typeDetails,
+  typesSnapshot,
   findLeaveType,
   minutesOf,
   saveTypeCardSpec,
@@ -483,6 +492,7 @@ describe("leave setup", () => {
           needs_certificate: false,
           min_service_months: 12,
           status: "active",
+          latest_version_from: "2026-01-01",
         },
         p_paid: false,
       }),
@@ -688,5 +698,196 @@ describe("timesheet corrections", () => {
         expect((row.before ?? "").length, `${name}: ${row.label}`).toBeLessThanOrEqual(200);
       }
     }
+  });
+});
+
+describe("review fixes (money M1, L2, L3; security L2, L3)", () => {
+  it("refuses the working week while a run of an earlier period is in review (M1)", async () => {
+    loaders.current = {
+      ...hr2Loaders(),
+      loadCalendarState: async () => hr2Calendar({ today: "2026-12-21" }),
+      loadRunsWaiting: async () => ({
+        locked: [{ start: "2026-11-20", end: "2026-12-19", status: "review" }],
+        drafts: [],
+      }),
+    };
+    expect(await refusalOf(preview("calendar.set_work_week", { days: [1, 2, 3, 4, 5, 6] }))).toMatch(
+      /20 Nov 2026 to 19 Dec 2026 is in review, and it would be worked out on the new week/,
+    );
+    expect(workWeekProblem({ locked: [], drafts: [] })).toBeNull();
+  });
+
+  it("lists draft runs of earlier periods on the working-week card (M1)", async () => {
+    loaders.current = {
+      ...hr2Loaders(),
+      loadRunsWaiting: async () => ({
+        locked: [],
+        drafts: [
+          { start: "2026-10-20", end: "2026-11-19" },
+          { start: "2026-11-20", end: "2026-12-19" },
+        ],
+      }),
+    };
+    const p = await preview("calendar.set_work_week", { days: [1, 2, 3, 4, 5, 6] });
+    const text = rowsText(p);
+    expect(text).toContain("Pay period 20 Oct 2026 to 19 Nov 2026");
+    expect(text).toContain("worked out on the new week when it is recalculated");
+    expect(
+      earlierDraftRows(
+        { locked: [], drafts: [{ start: "2026-11-20", end: "2026-12-19" }] },
+        { start: "2026-11-20" },
+      ),
+    ).toEqual([]);
+  });
+
+  it("pins every unreleased run, so a run sent for review refuses Confirm (M1)", async () => {
+    const before = await pin("calendar.set_work_week", {});
+    loaders.current = {
+      ...hr2Loaders(),
+      loadRunsWaiting: async () => ({
+        locked: [{ start: "2026-10-20", end: "2026-11-19", status: "approved" }],
+        drafts: [],
+      }),
+    };
+    expect(await pin("calendar.set_work_week", {})).not.toBe(before);
+  });
+
+  it("refuses the run lock inside the database too (L1)", async () => {
+    const pinned = await pin("calendar.set_work_week", {});
+    const rpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: { code: "MLLV6", message: "A pay run is in review or approved." },
+    });
+    await expect(
+      workWeekCardSpec.run({
+        supabase: { rpc },
+        organisationId: ORG,
+        pinned,
+        data: { days: [1, 2, 3, 4, 5, 6] },
+      } as never),
+    ).rejects.toThrow(/A pay run is in review or approved/);
+  });
+
+  it("matches runs of any kind whose period overlaps the dates (L2)", async () => {
+    const real = await vi.importActual<typeof import("@/server/capabilities/hr2-card-data")>(
+      "@/server/capabilities/hr2-card-data",
+    );
+    const calls: [string, unknown, unknown][] = [];
+    const rows = [
+      // A final-pay run starting mid-period, covering the date.
+      { period_start: "2026-12-01", period_end: "2026-12-10", status: "review", kind: "final_pay" },
+      // An off-cycle draft that overlaps the range but not the date itself.
+      { period_start: "2026-12-08", period_end: "2026-12-09", status: "draft", kind: "off_cycle" },
+      { period_start: "2026-11-20", period_end: "2026-12-19", status: "draft", kind: "regular" },
+    ];
+    const chain = {
+      select: () => chain,
+      eq: (c: string, v: unknown) => (calls.push(["eq", c, v]), chain),
+      lte: (c: string, v: unknown) => (calls.push(["lte", c, v]), chain),
+      gte: (c: string, v: unknown) => (calls.push(["gte", c, v]), chain),
+      in: (c: string, v: unknown) => (calls.push(["in", c, v]), chain),
+      limit: async () => ({ data: rows, error: null }),
+    };
+    const pay = await real.loadPayState(
+      {
+        supabase: { from: () => chain } as never,
+        organisationId: ORG,
+        access: { kind: "hr", packs: new Set(["hr"]), areas: null } as never,
+      },
+      ["2026-12-07"],
+      20,
+    );
+    expect(calls).toContainEqual(["lte", "period_start", "2026-12-07"]);
+    expect(calls).toContainEqual(["gte", "period_end", "2026-12-07"]);
+    expect(calls.some(([op, c]) => op === "in" && c === "period_start")).toBe(false);
+    expect(pay).toMatchObject({
+      locked: [{ start: "2026-12-01", end: "2026-12-10", status: "review" }],
+      drafts: 1,
+    });
+  });
+
+  it("keeps the day's overtime unless the person names it (L3)", async () => {
+    hr.loadWorkerDays.mockResolvedValue([hrDay({ otMinutes: 45 })]);
+    const base = {
+      worker: "Bisi Ade",
+      date: "2026-11-20",
+      change: "minutes",
+      minutes: "8h",
+      reason: "Gate book",
+    };
+    expect(await prepare("timesheets.correct", base)).toMatchObject({
+      minutes: "480",
+      otMinutes: "45",
+    });
+    expect(await prepare("timesheets.correct", { ...base, overtime: "none" })).toMatchObject({
+      otMinutes: "0",
+    });
+    expect(await prepare("timesheets.correct", { ...base, overtime: "0" })).toMatchObject({
+      otMinutes: "0",
+    });
+    expect(await prepare("timesheets.correct", { ...base, overtime: "1h" })).toMatchObject({
+      otMinutes: "60",
+    });
+  });
+
+  it("adds an entitlement version only while the latest version is the one shown (security L2)", async () => {
+    const pinned = await pin("leave.add_entitlement_version", { leaveTypeId: HR2_IDS.annual });
+    const data = {
+      leaveTypeId: HR2_IDS.annual,
+      effectiveFrom: "2027-01-01",
+      daysPerYear: 20,
+      carryOverCapDays: null,
+      payPercent: 100,
+      payMinServiceMonths: null,
+    };
+    const rpc = vi.fn().mockResolvedValue({ data: {}, error: null });
+    await entitlementCardSpec.run({ supabase: { rpc }, organisationId: ORG, pinned, data } as never);
+    expect(rpc).toHaveBeenCalledWith(
+      "lira_add_leave_entitlement_version",
+      expect.objectContaining({ p_expected_version: HR2_IDS.version, p_from: "2027-01-01" }),
+    );
+    const moved = vi.fn().mockResolvedValue({ data: null, error: { code: "MLLV7", message: "m" } });
+    await expect(
+      entitlementCardSpec.run({ supabase: { rpc: moved }, organisationId: ORG, pinned, data } as never),
+    ).rejects.toThrow(/changed since the card was made/);
+  });
+
+  it("applies a preset only while the leave types are as shown (security L2)", async () => {
+    const pinned = await pin("leave.apply_preset", { preset: "A" });
+    const rpc = vi.fn().mockResolvedValue({ data: {}, error: null });
+    const data = { preset: "A", effectiveFrom: "" };
+    await presetCardSpec.run({ supabase: { rpc }, organisationId: ORG, pinned, data } as never);
+    expect(rpc).toHaveBeenCalledWith("lira_apply_leave_preset", {
+      p_organisation_id: ORG,
+      p_preset: "A",
+      p_from: null,
+      p_expected: {
+        [HR2_IDS.annual]: {
+          code: "annual",
+          name: "Annual leave",
+          status: "active",
+          latest: HR2_IDS.version,
+        },
+      },
+    });
+    expect(typesSnapshot([])).toEqual({});
+    const moved = vi.fn().mockResolvedValue({ data: null, error: { code: "MLLV7", message: "m" } });
+    await expect(
+      presetCardSpec.run({ supabase: { rpc: moved }, organisationId: ORG, pinned, data } as never),
+    ).rejects.toThrow(/changed since the card was made/);
+    loaders.current = {
+      ...hr2Loaders(),
+      loadLeaveSetupState: async () => hr2Setup([hr2Type({ name: "Yearly" })]),
+    };
+    const untouched = vi.fn();
+    await expect(
+      presetCardSpec.run({ supabase: { rpc: untouched }, organisationId: ORG, pinned, data } as never),
+    ).rejects.toThrow(/changed since the card was made/);
+    expect(untouched).not.toHaveBeenCalled();
+  });
+
+  it("sends the latest version's start with a type's details (security L3)", () => {
+    expect(typeDetails(hr2Type())).toMatchObject({ latest_version_from: "2026-01-01" });
+    expect(typeDetails(hr2Type({ versions: [] }))).toMatchObject({ latest_version_from: null });
   });
 });

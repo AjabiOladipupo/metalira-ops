@@ -12,6 +12,7 @@ import type {
   PayState,
   StaffIdCorrectionRow,
   StaffIdState,
+  RunsWaiting,
   WorkWeekEffects,
 } from "@/server/capabilities/hr2-card-data";
 import type { LeaveTypeRow } from "@/server/people/leave-setup-data";
@@ -238,6 +239,7 @@ export function hr2Loaders(user: string = HR2_USER) {
     loadEntitlementDryRun: async () => hr2Entitlement(),
     loadPresetDryRun: async () => hr2Preset(),
     loadCorrectionDryRun: async () => hr2CorrectionDryRun(),
+    loadRunsWaiting: async () => ({ locked: [], drafts: [] }) as RunsWaiting | string,
   };
 }
 
