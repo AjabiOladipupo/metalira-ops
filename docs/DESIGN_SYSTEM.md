@@ -81,14 +81,14 @@ Hand-drawn black-ink people: loose single-weight outlines, flat black fills for 
 | Name | Screen | Phase | Size |
 | --- | --- | --- | --- |
 | welcome | Sign-up, beside the form (xl and up; hidden on phones so the form stays above the fold) | 1 | 240 |
-| import-people | Empty People list; also My team with no reportees (the `team-empty` slot, 4.7: this scene fits) | 1 | 160 |
+| import-people | Empty People list; also My team with no reportees (the `team-empty` slot, 4.7: this scene fits); also Settings > Certificates and People > Certificates with no types yet (the `certificate-types-empty` slot, L2.16: this scene fits) | 1 | 160 |
 | no-approvals | Empty bank-detail approvals | 1 | 160 |
 | clock-in | Worker app home, today's shift card with no shift | 1 | 96 |
-| worker-profile | Worker app Me, no requests yet | 1 | 96 |
+| worker-profile | Worker app Me, no requests yet; also Me > Certificates with none on file (the `certificates-empty` slot, L2.16: this scene fits) | 1 | 96 |
 | no-clients | Empty Clients | 2 | 160 |
 | inbox-empty | Worker app inbox, no messages yet (worker holding up an empty envelope) | 3 | 96 |
 | roster-empty | Empty roster week | 3 | 160 |
-| all-covered | No uncovered shifts; also Timesheets when every day in the period is decided (the `timesheets-clear` slot, 4.3: this scene fits) | 3 | 160 |
+| all-covered | No uncovered shifts; also Timesheets when every day in the period is decided (the `timesheets-clear` slot, 4.3: this scene fits); also People > Certificates when nothing expires in the window (the `certificates-clear` slot, L2.16: this scene fits) | 3 | 160 |
 | offline | Worker app offline state (person, phone, crossed-out cloud) | 3 | 160 |
 | leave-empty | No leave requests (HR and line managers): manager beside an empty in-tray | 4 | 160 |
 | leave-approved | Leave approved success screen (person heading off with a suitcase) | 4 | 240 |

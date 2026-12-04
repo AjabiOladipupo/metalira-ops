@@ -459,3 +459,34 @@ Rules all three share (product rules, not law):
 - Deloitte, International employment law guide: Nigeria: deloitte.com/global/en/services/legal/analysis/international-employment-law-guide/international-employment-law-guide-nigeria.html
 - RemotePeople, Probation period in Nigeria: remotepeople.com/countries/nigeria/employer-of-record/probation-period/
 - RemotePass, Terminating employees in Nigeria (used only to show what was **not** relied on): remotepass.com/country/nigeria/termination
+
+## Certificates and licences presets (slice L2.16; proposed 4 Dec 2026)
+
+**Confirm with an adviser.** These are starter lists the company edits, not legal requirements. Same owner rule as the other presets: three options for security companies, and the owner drops two after testing. The other sectors have one starter list each. The app only warns: a missing or expired certificate never blocks a shift (owner answer 11, 3 Dec 2026).
+
+What the searches found (web search, 4 Dec 2026; summaries only, no page relied on in full):
+- **Security companies.** The Private Guard Companies Act, Cap P30 LFN 2004, requires the company to be licensed by the Minister of Interior through the NSCDC, and lets the Minister approve a training syllabus for guards. It sets no individual guard licence and no renewal period for a guard's own certificate.
+- **NSCDC practice.** NSCDC press statements say guards must be trained and certified at its colleges or accredited centres before they are deployed. No published renewal period for a guard's training certificate was found.
+- **Reform.** The Federal Ministry of Interior announced a reform of the private security industry in 2024. Rules may change: check before relying on any of A, B or C.
+- **Other sectors** (starting points only): the FRSC driver's licence (National Road Traffic Regulations 2012); the Nursing and Midwifery Council of Nigeria practising licence, renewed on the Council's cycle; offshore safety training (OPITO BOSIET, then FOET), which is an industry standard that clients ask for, not Nigerian law.
+
+| Preset | Types | Renewal | Why |
+| --- | --- | --- | --- |
+| A, "NSCDC-accredited guard training" | Guard training certificate (number and copy); supervisor training certificate | Expiry date per certificate, warned 30 days before. The company sets a yearly refresher by its own policy | NSCDC says guards are trained and certified before deployment; a yearly refresher is a company policy, not a rule found |
+| B, "Training once, no renewal" | Guard training certificate (number and copy), usually with no expiry date | None for the guard; only the company's own NSCDC licence is renewed (not tracked here) | The Act licenses the company, not each guard |
+| C, "Training and a yearly background check" | Guard training certificate; police character certificate | Character certificate yearly, warned 45 days before | Many clients ask for a police check; a yearly cycle is common practice, not law |
+
+How the app uses them:
+- A preset adds its types to the company's list (skipping names it already has) and the post roles each one is needed for. The company then edits warning days, whether the number or a copy is needed, and the roles.
+- The roster warns on the shift's date: "No Guard training certificate on file" or "… expires 12 Jan". It never blocks.
+- Reminders are one fixed message by inbox and email, at most once in 7 days per certificate. No SMS.
+
+### Sources (web search, 4 Dec 2026; summaries)
+- Private Guard Companies Act, Cap P30 LFN 2004 (PLAC copy): placng.org/lawsofnigeria/laws/P30.pdf
+- NSCDC, private guard companies licensing portal: nscdc.gov.ng/?p=2566
+- Mondaq, guide to setting up a private guard company in Nigeria: mondaq.com/nigeria/shareholders/1031026
+- Leadership, "NSCDC licenses 44 new private guard companies" (training and certification before deployment): leadership.ng/nscdc-licenses-44-new-private-guard-companies
+- Federal Ministry of Interior, "FG to reform, strengthen Nigeria's private security industry" (2024): fmino.gov.ng/fg-to-reform-strengthen-nigerias-private-security-industry/
+- FRSC, National Road Traffic Regulations 2012 (driver's licence classes and renewal)
+- Nursing and Midwifery Council of Nigeria, practising licence renewal
+- OPITO, BOSIET and FOET standards (industry, not law)
