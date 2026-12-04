@@ -62,6 +62,20 @@ describe("incident text", () => {
     expect(hasLongNumber("04/12/2026 at 22:30")).toBe(false);
     expect(hasLongNumber("Gate 3, post 12, 22:30")).toBe(false);
   });
+
+  it("joins digits across commas and low lines too, fullwidth and small ones included (L-C)", () => {
+    expect(hasLongNumber("0803,123,4567")).toBe(true);
+    expect(hasLongNumber("0803_123_4567")).toBe(true);
+    expect(hasLongNumber("0803, 123_ 4567")).toBe(true);
+    expect(hasLongNumber("0803，123，4567")).toBe(true);
+    expect(hasLongNumber("0803﹐123﹐4567")).toBe(true);
+    expect(hasLongNumber("0803＿123＿4567")).toBe(true);
+    expect(hasLongNumber("1,500,000,000 naira")).toBe(true);
+    // Fewer than 10 digits, or a colon or a word between, stays allowed.
+    expect(hasLongNumber("150,000,000 naira")).toBe(false);
+    expect(hasLongNumber("Gate 3, post 12, 22:30")).toBe(false);
+    expect(hasLongNumber("Rooms 1, 2 and 3")).toBe(false);
+  });
 });
 
 describe("the queued report", () => {
@@ -189,9 +203,9 @@ describe("the queue's verdict", () => {
 
   it("is done when the report is saved and the photos went or were refused for good", () => {
     expect(incidentSendOutcome(saved, [])).toEqual({ ok: true });
-    expect(incidentSendOutcome(saved, [{ ok: true }, { ok: false, code: "photo_invalid" }])).toEqual(
-      { ok: true },
-    );
+    expect(
+      incidentSendOutcome(saved, [{ ok: true }, { ok: false, code: "photo_invalid" }]),
+    ).toEqual({ ok: true });
   });
 
   it("retries a photo that failed for now", () => {

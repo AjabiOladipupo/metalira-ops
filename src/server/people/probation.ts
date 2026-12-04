@@ -38,7 +38,11 @@ import { isoDateSchema } from "./schemas";
 type Client = SupabaseClient<Database>;
 
 /** Who decides a probation and sets the preset (owner and HR; super admins hold the hr pack). */
-export const PROBATION_DECIDERS = ["owner", "super_admin", "hr"] as const satisfies readonly ManagerRole[];
+export const PROBATION_DECIDERS = [
+  "owner",
+  "super_admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
 
 /** Who reads probations: the deciders and admins (the database's own read policy). */
 export const PROBATION_READERS = [
@@ -82,7 +86,10 @@ export const setProbationPolicySchema = z.object({
 export const confirmProbationSchema = z.object({
   workerId: z.uuid("Choose an employee"),
   note: z
-    .preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), noteSchema("Note").optional())
+    .preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      noteSchema("Note").optional(),
+    )
     .transform((v) => v ?? null),
 });
 
@@ -179,14 +186,16 @@ export const endProbationSpec: MutationSpec<typeof endProbationSchema, Probation
     if (error) fromDbError(error, "reason");
     return { id: id!, workerId: data.workerId };
   },
-  // The same event as Ending employment on the employee's page (endEmploymentSpec), with the
-  // reason (security review L2). The row changes are audited by trigger.
-  event: ({ data }) => ({
+  // The same event as Ending employment on the employee's page (endEmploymentSpec) (security
+  // review L2), without the reason: it stays only in probation_decisions, read by owner, super
+  // admin and HR (owner, 4 Dec 2026, FU.1). The database hides it in the audit log too
+  // (private.audit_log_hide_probation_notes), whatever the caller sends. The row changes are
+  // audited by trigger.
+  event: ({ data, result }) => ({
     action: "people.employment_ended",
     entity: "workers",
     entityId: data.workerId,
-    after: { end_date: data.endDate },
-    reason: data.reason,
+    after: { end_date: data.endDate, probation_decision_id: result.id, reason_hidden: true },
   }),
 };
 
@@ -557,9 +566,7 @@ export async function loadProbationDue(
   const today = await organisationToday(supabase, organisationId);
   const versions = await loadProbationPolicies(supabase, organisationId);
   const current = policyOn(versions, today);
-  const until = input.month
-    ? monthEnd(input.month)
-    : addDays(today, input.days ?? 31);
+  const until = input.month ? monthEnd(input.month) : addDays(today, input.days ?? 31);
   const from = input.month ? `${input.month}-01` : today;
   const { due, counts } = await loadOpenProbations(supabase, organisationId, today, until, from);
   const listed = due.filter((v) => v.endsOn < today || v.endsOn >= from);

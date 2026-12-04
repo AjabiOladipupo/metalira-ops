@@ -175,6 +175,11 @@ export interface IncidentDetail extends IncidentListRow {
   siteKind: "client" | "office";
   clientName: string | null;
   clientId: string | null;
+  /**
+   * The reporter said it is about their supervisor (owner, 4 Dec 2026, FU.1): no crew supervisor
+   * reads it, and the person named never reads it as a line manager.
+   */
+  aboutSupervisor: boolean;
   notes: IncidentNoteView[];
   photos: IncidentPhotoView[];
 }
@@ -189,7 +194,7 @@ export async function loadIncident(
   const { data: row, error } = await supabase
     .from("incidents")
     .select(
-      `${LIST_COLUMNS}, reported_at, description, severity, current_kind_id, client_summary, closed_at, reported_kind:incident_kinds!incidents_kind_fkey ( name ), site:sites ( kind, client_id, clients ( name ) )`,
+      `${LIST_COLUMNS}, reported_at, description, severity, current_kind_id, client_summary, closed_at, about_supervisor, reported_kind:incident_kinds!incidents_kind_fkey ( name ), site:sites ( kind, client_id, clients ( name ) )`,
     )
     .eq("organisation_id", organisationId)
     .eq("id", incidentId)
@@ -247,6 +252,7 @@ export async function loadIncident(
     siteKind: row.site?.kind === "office" ? "office" : "client",
     clientId: row.site?.client_id ?? null,
     clientName: row.site?.clients?.name ?? null,
+    aboutSupervisor: row.about_supervisor,
     notes: (notes.data ?? []).map((n) => ({
       id: n.id,
       kind: n.kind as IncidentNoteKind,
