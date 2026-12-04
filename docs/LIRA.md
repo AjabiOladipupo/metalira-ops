@@ -1752,6 +1752,38 @@ The owner asked that a worker can ask "based on my approved timesheets and overt
   - Reviews: security-reviewer throughout; money-reviewer on the payslip explanation.
 - **Wave:** after L2.20, and not before the stage W redesign that follows the lawyer's NDPA answers (4 Dec 2026).
 
+### What PE.1 built (4 Dec 2026, `slice/pe-1-pay-estimate`)
+
+The "Pay so far this cycle" card on the worker app's Pay page (`/m/payslips`), for every worker, and the `me.pay_estimate` read registered for stage W. Migration `20261206010000_pay_estimate.sql`.
+
+**Method.** The payroll engine works the figure out; the model never does.
+
+1. `public.my_pay_estimate_inputs(p_organisation_id)` (definer in `private`, invoker wrapper) finds the caller's own worker record from the session (`private.my_worker_ids()` in the company; the one employed today, else the latest) and the cycle holding today in the company's time zone (`private.org_today`, `private.payroll_period_for`: 20th to 19th by default). It takes no worker id, so a worker can only ever get their own.
+2. It calls the payroll run's own reads for that one worker: `private.payroll_run_inputs`, `private.payroll_rotation_days`, `private.payroll_leave_corrections` and `private.payroll_tax_context`. They start with `private.require_payroll_reader`; the migration lets that gate pass only while this read runs, through a transaction-local setting naming the signed-in user and the company, set just before the four calls and cleared straight after (a client can't set it through PostgREST). Reusing the reads means the estimate can't drift from the run. **For the security review.**
+3. Beside them: the days still waiting for approval (pending or disputed lines in the cycle), the company's dated rule sets and holiday multipliers, the worker's own standing payslips of the tax year (for cumulative PAYE, leaving out any of this cycle's own), and what their latest standing payslip carried forward. The company's headcount and ITF turnover never leave the database: they become one yes or no, `pension_applies`.
+4. `estimatePay` (`src/lib/payroll/pay-estimate.ts`, pure) runs `computeEarnings` and `workerPayslip` exactly as `calculateRun` does for one worker of a regular run not prepared yet: the rule set in force on the pay date, each day's policy and holiday multiplier, cumulative year-to-date PAYE (`yearToDateFor`, annualised as the engine does), verified reliefs and the rent proof rule, NHF, pension, leave, arrears, leave corrections and, only when the company confirmed the contract clause, a rotation's unapproved days off (L2.19).
+5. Days waiting: the engine runs again with the pending lines as if approved with the minutes they hold; the card shows their count and the difference in gross and take-home (never below ₦0).
+6. Monthly workers: the engine pays the cycle's salary in full (prorated only for joining or leaving, by rostered days), so the card shows that and says "Monthly pay counts the whole cycle, as your payslip does". Daily and hourly workers: approved days × rate, approved minutes × rate. Approved overtime is added for everyone.
+7. Money stays `bigint` kobo to the screen and is formatted with `formatNaira()` (`appNaira`) at the edge.
+
+**States.** No pay version in force in the cycle: "Your pay isn't set up in this app yet. Ask HR." The engine refuses the worker (a record HR must fix): "Your pay estimate isn't available right now." A standing payslip already pays the cycle: "Your payslip for this cycle is ready" (released) or "approved… shows here on pay day". A failed read never breaks the Pay page.
+
+**Offline.** Pay pages are never cached on the phone (`src/lib/offline/sw-routes.ts`), so nothing is stored. The card shows when it was worked out; offline it says "No network. This is the figure from 14:05.", and Refresh says "Needs a connection." Opening the page with no network shows the app's offline page, as every signed-in screen does.
+
+**`me.pay_estimate`.** Registered as a worker-audience read (`agent: false`, with the note that stage W turns it on), returning the card's figures as kobo strings beside formatted naira. No Lira toolbox offers it: the supervisor toolbox takes only names in `LIRA_SUPERVISOR_READS`, and the registry test pins worker-audience agent capabilities.
+
+**Privacy notice (owner, 4 Dec 2026).** The worker app's first notice ("Before you start", at the invite) and Settings > Company > Lira now say that when the company turns on Lira, names and work details are sent to an AI service hosted outside Nigeria; the company decides; Metalira's safeguards are zero data retention, no training, and a data processing agreement Metalira requires with the service. The wording says Metalira *requires* the agreement rather than that one is signed. **Confirm with an adviser**, and the owner should have the provider's data processing agreement / standard contractual clauses in place (project-state "Data protection") before relying on the line.
+
+**Claude defaults under the owner's delegation, 4 Dec 2026** (to confirm or change):
+
+1. The cycle is the one holding today in the company's time zone; between the 20th and pay day the card already shows the new cycle.
+2. Arrears of earlier cycles and leave corrections are included, because the run pays them on this cycle's payslip.
+3. The run's adjustments (bonuses, allowances, loan repayments HR adds when preparing the run) are not included; the card says so. ITF is left out (an employer levy, never on take-home).
+4. The carried deduction is the one on the worker's latest standing (approved or released) regular, final-pay or missed-worker payslip of an earlier cycle.
+5. A "day waiting" is a date with a pending or disputed line in the cycle; a pending day with no minutes counts but adds nothing.
+6. When a standing payslip already pays the cycle, the card stops estimating and points to the payslip.
+7. The estimate is worked out on each visit (no stored snapshot) and is not audited (a pure read).
+
 ## Open questions for the owner (extended plan, 3 Dec 2026)
 
 1. **Crew clock-in days are never "clean" for Lira (44).** A supervisor's crew clock-in always carries `supervisor`, and usually `no_location` and `no_selfie`, so under the owner's definition none of those days can go on Lira's card. In the pilot that is all 12 dummy guards and cleaners. Keep it so, or treat crew days whose supervisor's own punch is inside the geofence as clean? Recommendation: keep it so for now.

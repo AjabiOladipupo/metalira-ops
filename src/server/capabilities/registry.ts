@@ -3185,7 +3185,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "me.pay_estimate",
     description:
-      "Shows a worker their own pay so far this cycle: gross and an estimated take-home from approved days and overtime, worked out by the payroll engine, with the days still waiting for approval apart.",
+      "Shows a worker their own pay so far this cycle, worked out by the payroll engine from approved days.",
     kind: "read",
     audience: "worker",
     roles: [],
@@ -3442,7 +3442,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "probation.end_employment",
-    description: "Ends an employee's employment during probation, with a reason, and records the decision.",
+    description:
+      "Ends an employee's employment during probation, with a reason, and records the decision.",
     kind: "write",
     audience: "manager",
     ...fromSpec(endProbationSpec),
@@ -3454,7 +3455,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "probation.set_policy",
-    description: "Sets the company's probation preset (3 months or none) from a date, as a dated version.",
+    description:
+      "Sets the company's probation preset (3 months or none) from a date, as a dated version.",
     kind: "write",
     audience: "manager",
     ...fromSpec(setProbationPolicySpec),

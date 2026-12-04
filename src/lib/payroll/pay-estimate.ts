@@ -64,16 +64,14 @@ const pendingSchema = z
     has_shift: z.boolean(),
     project_id: z.uuid().nullable(),
   })
-  .transform(
-    (l): TimesheetDayInput => ({
-      id: l.id,
-      workDate: l.work_date,
-      workedMinutes: l.worked_minutes,
-      otMinutes: l.ot_minutes,
-      hasShift: l.has_shift,
-      projectId: l.project_id,
-    }),
-  );
+  .transform((l): TimesheetDayInput => ({
+    id: l.id,
+    workDate: l.work_date,
+    workedMinutes: l.worked_minutes,
+    otMinutes: l.ot_minutes,
+    hasShift: l.has_shift,
+    projectId: l.project_id,
+  }));
 
 /** `public.my_pay_estimate_inputs`'s jsonb (migration 20261206010000). */
 export const payEstimateInputsSchema = z.object({
@@ -381,7 +379,9 @@ export function estimatePay(raw: unknown): PayEstimate {
       const withPending = engine({
         ...worker,
         lines: [...worker.lines, ...bundle.pending].sort((a, b) =>
-          a.workDate === b.workDate ? a.id.localeCompare(b.id) : a.workDate.localeCompare(b.workDate),
+          a.workDate === b.workDate
+            ? a.id.localeCompare(b.id)
+            : a.workDate.localeCompare(b.workDate),
         ),
         openLineCount: 0,
       });

@@ -53,7 +53,7 @@ export const workerMessages = {
     pinMismatch: "The two PINs don't match.",
     noticeTitle: "Before you start",
     notice:
-      "Your company uses this app for your shifts, leave and payslips. Your location is used only while you are clocked in, and only after you agree on the clock-in screen. Your bank, NIN and pension details are stored encrypted and shown only to people your company allows.",
+      "Your company uses this app for your shifts, leave and payslips. Your location is used only while you are clocked in, and only after you agree on the clock-in screen. Your bank, NIN and pension details are stored encrypted and shown only to people your company allows. If your company turns on Lira, its AI assistant, your name and work details (shifts, sites, leave and timesheets, never your bank, NIN, BVN, pension numbers, phone, email, photos or location) are sent to an AI service hosted outside Nigeria. Your company decides this. Metalira's safeguards: the service is set to keep nothing (zero data retention) and not to train on it, and Metalira requires a data processing agreement with it.",
     noticeAgree: "I have read this and I am the person named above.",
     noticeRequired: "Tick the box to continue.",
     submit: "Set PIN and sign in",
@@ -660,7 +660,8 @@ export const workerMessages = {
     pendingNothing: (days: number) =>
       `${days === 1 ? "1 day is" : `${days} days are`} waiting for approval. ${days === 1 ? "It adds" : "They add"} nothing to your pay as they stand.`,
     label: "Estimate. Your payslip is final.",
-    notIncluded: "Bonuses, allowances and repayments HR adds when preparing payroll are not included.",
+    notIncluded:
+      "Bonuses, allowances and repayments HR adds when preparing payroll are not included.",
     workedOut: (time: string) => `Worked out at ${time}.`,
     offline: (time: string) => `No network. This is the figure from ${time}.`,
     refresh: "Refresh",
