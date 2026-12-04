@@ -516,3 +516,6 @@ export function addIncidentKind(input: unknown) {
 export function updateIncidentKind(input: unknown) {
   return mutate(updateIncidentKindSpec, input);
 }
+
+/** One incident photo, for a 60-second link (incidentPhotoLinkAction). */
+export const incidentPhotoLinkSchema = z.object({ photoId: z.uuid() });

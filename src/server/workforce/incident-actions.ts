@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { z } from "zod";
 
 import { canSeeArea, hasAnyPack } from "@/lib/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
@@ -20,6 +19,7 @@ import {
   addIncidentKind,
   addIncidentNote,
   INCIDENT_PHOTOS_BUCKET,
+  incidentPhotoLinkSchema,
   INCIDENT_READERS,
   logIncident,
   runReportIncident,
@@ -264,8 +264,6 @@ export async function updateIncidentKindAction(
   return { ok: true, status: 200, message: "Kind saved" };
 }
 
-const photoLinkSchema = z.object({ photoId: z.uuid() });
-
 export type IncidentPhotoLinkResult =
   { ok: true; url: string } | { ok: false; reason: "forbidden" | "not_found" };
 
@@ -274,7 +272,7 @@ export type IncidentPhotoLinkResult =
  * incident_photos_read policy decides (only a member who reads the photo's row). Never logged.
  */
 export async function incidentPhotoLinkAction(input: unknown): Promise<IncidentPhotoLinkResult> {
-  const parsed = photoLinkSchema.safeParse(input);
+  const parsed = incidentPhotoLinkSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "not_found" };
   const session = await getSession();
   const active = session?.active;

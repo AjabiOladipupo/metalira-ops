@@ -374,6 +374,33 @@ export const EXTRA_PAGES: readonly {
   // Slice 4.4: leave balances (and HR's adjustments). Ops managers read requests' dates and type
   // only, never balances. A request's own page follows Leave.
   { href: "/app/leave/balances", roles: ["owner", "super_admin", "admin", "hr", "line_manager"] },
+  // Slice L2.17: the incident log, linked from Live attendance and the site and office pages.
+  // Line managers read and log at their own sites only (the database decides); HR and Finance
+  // don't read incidents. Kinds are company set-up (owner, admin, ops manager).
+  {
+    href: "/app/incidents",
+    roles: ["owner", "super_admin", "admin", "ops_manager", "line_manager"],
+    module: "shifts",
+    areas: ["attendance"],
+  },
+  {
+    href: "/app/incidents/new",
+    roles: ["owner", "super_admin", "admin", "ops_manager", "line_manager"],
+    module: "shifts",
+    areas: ["attendance"],
+  },
+  {
+    href: "/app/incidents/kinds",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+    module: "shifts",
+    areas: ["attendance"],
+  },
+  {
+    href: "/app/incidents/[id]",
+    roles: ["owner", "super_admin", "admin", "ops_manager", "line_manager"],
+    module: "shifts",
+    areas: ["attendance"],
+  },
   // Slice 1.12: inviting, re-roling and removing managers.
   { href: "/app/settings/team", roles: ["owner", "super_admin", "admin"] },
   { href: "/app/people/new", roles: ["owner", "super_admin", "admin", "hr"] },

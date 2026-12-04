@@ -329,3 +329,39 @@ export function incidentSendOutcome(
   if (retry) return { ok: false, retryable: true, error: "server_error" };
   return { ok: true };
 }
+
+const CLOCK = /^([01]?\d|2[0-3])[:.]([0-5]\d)$/;
+const DATE_CLOCK = /^(\d{4}-\d{2}-\d{2})[ T]([01]?\d|2[0-3])[:.]([0-5]\d)$/;
+
+/**
+ * When an incident happened, from words a person said to Lira, as a `datetime-local` value in the
+ * company's time zone: "now", "22:30" (today, or yesterday when 22:30 hasn't come yet today),
+ * "today 08:15", "yesterday 23:40" or "2026-12-03 23:40". Null when it isn't one of these or is in
+ * the future. The database refuses more than 31 days back.
+ */
+export function parseIncidentWhen(words: string, now: Date, timeZone: string): string | null {
+  const nowLocal = localInputValue(now, timeZone);
+  const today = nowLocal.slice(0, 10);
+  const yesterday = new Date(`${today}T00:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const yday = yesterday.toISOString().slice(0, 10);
+  const pad = (h: string) => h.padStart(2, "0");
+  const v = words.trim().toLowerCase().replace(/\s+/g, " ");
+  if (v === "" || v === "now" || v === "just now") return nowLocal;
+  let local: string | null = null;
+  const dated = DATE_CLOCK.exec(v);
+  if (dated) local = `${dated[1]}T${pad(dated[2]!)}:${dated[3]}`;
+  const rel = /^(today|yesterday|last night)(?: at)? (.+)$/.exec(v);
+  if (rel) {
+    const clock = CLOCK.exec(rel[2]!);
+    if (!clock) return null;
+    local = `${rel[1] === "today" ? today : yday}T${pad(clock[1]!)}:${clock[2]}`;
+  }
+  const bare = CLOCK.exec(v.replace(/^at /, ""));
+  if (bare) {
+    local = `${today}T${pad(bare[1]!)}:${bare[2]}`;
+    if (local > nowLocal) local = `${yday}T${pad(bare[1]!)}:${bare[2]}`;
+  }
+  if (!local || !instantFromLocal(local, timeZone)) return null;
+  return local > nowLocal ? null : local;
+}

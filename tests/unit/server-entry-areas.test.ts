@@ -65,6 +65,12 @@ const AREA_FREE: Record<string, string> = {
   "src/server/lira/hr-actions.ts liraAddWorkerAction": "always refuses",
   // Slice L2.11: only Lira's card sets rounds through patrols.set_schedule; the action refuses.
   "src/server/lira/patrol-actions.ts liraSetPatrolScheduleAction": "always refuses",
+  // Slice L2.17: a worker's own incident report and its photos, from the worker app; only Lira's
+  // card logs through incidents.log, whose action refuses.
+  "src/server/workforce/incident-actions.ts incidentReportContextAction": "worker app",
+  "src/server/workforce/incident-actions.ts reportIncidentAction": "worker app",
+  "src/server/workforce/incident-actions.ts uploadIncidentPhotoAction": "worker app",
+  "src/server/lira/incident-actions.ts liraLogIncidentAction": "always refuses",
 };
 
 const CHECK =
