@@ -5,7 +5,11 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { postLabel, type HeadcountLine } from "@/lib/headcount";
-import { removeContactSpec, setClientStatusSpec, updateContactSpec } from "@/server/business/clients";
+import {
+  removeContactSpec,
+  setClientStatusSpec,
+  updateContactSpec,
+} from "@/server/business/clients";
 import { removeContractDocumentSpec } from "@/server/business/contract-documents";
 import { BILLING_FREQUENCIES, CONTRACT_TYPES } from "@/server/business/contract-schemas";
 import { createContractSpec, updateContractSpec } from "@/server/business/contracts";
@@ -327,7 +331,8 @@ async function prepareGeofence(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     mode: "circle",
     lat: text(raw, "lat"),
     lng: text(raw, "lng"),
-    radiusM: text(raw, "radiusM"),
+    // An unsaid radius keeps the site's own, as the form starts from it.
+    radiusM: text(raw, "radiusM") || String(site.radiusM),
   };
 }
 
@@ -391,11 +396,13 @@ async function findContract(
   let found = contracts.filter((c) => nameKey(c.reference) === k);
   if (found.length === 0) found = contracts.filter((c) => nameKey(c.name) === k);
   const client = text(raw, "client");
-  if (client) found = found.filter((c) => nameKey(clientName.get(c.clientId) ?? "") === nameKey(client));
+  if (client)
+    found = found.filter((c) => nameKey(clientName.get(c.clientId) ?? "") === nameKey(client));
   if (found.length === 1) {
     return { contract: found[0]!, clientName: clientName.get(found[0]!.clientId) ?? "" };
   }
-  if (found.length > 1) return `${found.length} contracts are called ${value}. Say its reference (CTR-…).`;
+  if (found.length > 1)
+    return `${found.length} contracts are called ${value}. Say its reference (CTR-…).`;
   return `No contract called ${value} was found${client ? ` for ${client}` : ""}.`;
 }
 
@@ -449,7 +456,10 @@ async function contractSites(
 
 const CONTRACT_FIELDS = {
   name: z.string().optional().describe("The contract's name."),
-  type: z.enum(CONTRACT_TYPES).optional().describe("manned_post, per_visit, fixed_monthly or per_job."),
+  type: z
+    .enum(CONTRACT_TYPES)
+    .optional()
+    .describe("manned_post, per_visit, fixed_monthly or per_job."),
   startDate: z.string().optional().describe("YYYY-MM-DD."),
   endDate: z.string().optional().describe('YYYY-MM-DD, or "none" for rolling.'),
   billingFrequency: z
@@ -462,7 +472,10 @@ const CONTRACT_FIELDS = {
     .describe('Payment terms in days (0 to 180), or "none" for the client\'s terms.'),
   vat: z.enum(["yes", "no"]).optional().describe("Whether invoices carry VAT."),
   sites: z.string().optional().describe("The client's sites it covers, by name, comma-separated."),
-  coverageTargetBps: z.string().optional().describe('Coverage target in percent, like 98, or "none".'),
+  coverageTargetBps: z
+    .string()
+    .optional()
+    .describe('Coverage target in percent, like 98, or "none".'),
   responseMinutes: z.string().optional().describe('Response time in minutes, or "none".'),
   slaNotes: z.string().optional().describe('SLA notes, or "none".'),
 };
@@ -545,7 +558,11 @@ async function prepareUpdateContract(ctx: Ctx, raw: Raw): Promise<Raw | string> 
     startDate: text(raw, "startDate") || contract.startDate,
     endDate: optionalValue(raw, "endDate", contract.endDate),
     billingFrequency: text(raw, "billingFrequency") || contract.billingFrequency,
-    billingTermsDays: optionalValue(raw, "billingTermsDays", num(contract.billingTermsDays ?? undefined)),
+    billingTermsDays: optionalValue(
+      raw,
+      "billingTermsDays",
+      num(contract.billingTermsDays ?? undefined),
+    ),
     vatApplies: (vat ? vat === "yes" : contract.vatApplies) ? "on" : "",
     coverageTargetBps: optionalValue(
       raw,
@@ -594,9 +611,12 @@ async function prepareRemoveDocument(ctx: Ctx, raw: Raw): Promise<Raw | string> 
   if (typeof found === "string") return found;
   const title = text(raw, "document");
   if (!title) return "Say which document, by its title.";
-  const docs = (await loadContractDocs(ctx, found.contract.id)).filter((d) => d.status === "active");
+  const docs = (await loadContractDocs(ctx, found.contract.id)).filter(
+    (d) => d.status === "active",
+  );
   let matches = docs.filter((d) => nameKey(d.title) === nameKey(title));
-  if (matches.length === 0) matches = docs.filter((d) => nameKey(d.kind.replace(/_/g, " ")) === nameKey(title));
+  if (matches.length === 0)
+    matches = docs.filter((d) => nameKey(d.kind.replace(/_/g, " ")) === nameKey(title));
   if (matches.length === 1) return { documentId: matches[0]!.id, reason };
   if (matches.length > 1) {
     return `${found.contract.reference} has ${matches.length} documents like that. Say the document's title.`;
@@ -671,7 +691,10 @@ export function parseDays(value: string): string[] | null {
 
 const HEADCOUNT_ROW_INPUT = {
   site: z.string().optional().describe("The site of the post, by name."),
-  post: z.string().optional().describe('The post\'s name, like "Gate A"; the role names it if empty.'),
+  post: z
+    .string()
+    .optional()
+    .describe('The post\'s name, like "Gate A"; the role names it if empty.'),
   role: z.string().optional().describe("The role, like Guard or Cleaner."),
   band: z.string().optional().describe('The rate band, like Day or Night, or "standard".'),
   unit: z.enum(["shift", "hour", "visit"]).optional().describe("Billed per shift, hour or visit."),
@@ -727,11 +750,7 @@ function findRow(hc: HeadcountContext, post: string, site: string): HeadcountLin
 }
 
 /** The row fields the spec takes, from the model's words over the row as it is. */
-function rowInput(
-  raw: Raw,
-  hc: HeadcountContext,
-  current: HeadcountLine | null,
-): Raw | string {
+function rowInput(raw: Raw, hc: HeadcountContext, current: HeadcountLine | null): Raw | string {
   let siteId = current?.siteId ?? "";
   const siteName = text(raw, "site");
   if (siteName && !current) {
@@ -790,7 +809,17 @@ async function prepareUpdateHeadcount(ctx: Ctx, raw: Raw): Promise<Raw | string>
   if (typeof loaded === "string") return loaded;
   const line = findRow(loaded.hc, text(raw, "post"), text(raw, "site"));
   if (typeof line === "string") return line;
-  const changes = ["newPost", "role", "band", "unit", "days", "startTime", "endTime", "people", "notes"];
+  const changes = [
+    "newPost",
+    "role",
+    "band",
+    "unit",
+    "days",
+    "startTime",
+    "endTime",
+    "people",
+    "notes",
+  ];
   if (!changes.some((k) => text(raw, k))) {
     return "Say what to change: the post's name, role, band, days, hours, people or notes.";
   }
@@ -819,12 +848,18 @@ async function headcountPin(ctx: ReadCtx, data: { contractId: string }): Promise
   });
 }
 
-const HEADCOUNT_CHANGED = "That contract's headcount changed since the card was made. Ask Lira again.";
+const HEADCOUNT_CHANGED =
+  "That contract's headcount changed since the card was made. Ask Lira again.";
 const HEADCOUNT_ID = "Name the contract and the post; Lira finds the row.";
 
-function headcountLink(input: Raw) {
-  const contractId = typeof input.contractId === "string" ? input.contractId : "";
-  return UUID.test(contractId) ? { href: "/app/clients", label: "Open clients" } : CLIENTS_LINK;
+/**
+ * The site and checkpoint specs check their area per site (a client's site is Clients, an office
+ * Settings) and so carry no area of their own. Every card names one, so these cards also ask for
+ * Clients, where Lira's site cards live; an office still needs Settings inside the spec. Claude
+ * default under the owner's delegation, 3 Dec 2026.
+ */
+function inClients<T extends { area: unknown }>(spec: T): T {
+  return { ...spec, area: "clients" };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -905,7 +940,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: SITE_PAGES,
   },
   "sites.update": {
-    spec: updateSiteSpec,
+    spec: inClients(updateSiteSpec),
     title: "Change a site",
     toolInput: z.object({
       ...SITE_INPUT,
@@ -927,7 +962,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: SITE_PAGES,
   },
   "sites.set_geofence": {
-    spec: setGeofenceSpec,
+    spec: inClients(setGeofenceSpec),
     title: "Set a site's geofence",
     toolInput: z.object({
       ...SITE_INPUT,
@@ -953,7 +988,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: SITE_PAGES,
   },
   "sites.set_status": {
-    spec: setSiteStatusSpec,
+    spec: inClients(setSiteStatusSpec),
     title: "Archive or restore a site",
     toolInput: z.object({
       ...SITE_INPUT,
@@ -972,7 +1007,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
   },
 
   "checkpoints.add": {
-    spec: addCheckpointSpec,
+    spec: inClients(addCheckpointSpec),
     title: "Add a checkpoint",
     toolInput: z.object({ ...SITE_INPUT, name: z.string().describe("The new checkpoint's name.") }),
     fields: { site: null, client: null, name: null },
@@ -993,7 +1028,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: SITE_PAGES,
   },
   "checkpoints.rename": {
-    spec: renameCheckpointSpec,
+    spec: inClients(renameCheckpointSpec),
     title: "Rename a checkpoint",
     toolInput: z.object({ ...CHECKPOINT_INPUT, name: z.string().describe("Its new name.") }),
     fields: { site: null, client: null, checkpoint: null, name: null },
@@ -1011,7 +1046,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: SITE_PAGES,
   },
   "checkpoints.move": {
-    spec: moveCheckpointSpec,
+    spec: inClients(moveCheckpointSpec),
     title: "Move a checkpoint",
     toolInput: z.object({
       ...CHECKPOINT_INPUT,
@@ -1034,7 +1069,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: SITE_PAGES,
   },
   "checkpoints.retire": {
-    spec: retireCheckpointSpec,
+    spec: inClients(retireCheckpointSpec),
     title: "Retire a checkpoint",
     toolInput: z.object(CHECKPOINT_INPUT),
     fields: { site: null, client: null, checkpoint: null },
@@ -1058,7 +1093,10 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     title: "Add a draft contract",
     toolInput: z.object({
       client: CLIENT_INPUT,
-      reference: z.string().optional().describe("Its own reference; the next CTR number if not said."),
+      reference: z
+        .string()
+        .optional()
+        .describe("Its own reference; the next CTR number if not said."),
       ...CONTRACT_FIELDS,
       name: z.string().describe("The contract's name."),
       startDate: z.string().describe("YYYY-MM-DD."),
@@ -1080,7 +1118,8 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
       return { rows: [{ label: "Client", after: client.name }], note: `Client: ${client.name}.` };
     },
     done: (result) => ({
-      message: "Draft contract added. Add its rate card and headcount next; nothing is billed until it goes live.",
+      message:
+        "Draft contract added. Add its rate card and headcount next; nothing is billed until it goes live.",
       link: contractLink(
         idOf(result) && idOf(result, "clientId")
           ? { id: idOf(result)!, clientId: idOf(result, "clientId")! }
@@ -1154,7 +1193,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     context: contractContext,
     pin: headcountPin,
     pinMessage: HEADCOUNT_CHANGED,
-    done: (_result, input) => ({ message: "Headcount row added.", link: headcountLink(input) }),
+    done: () => ({ message: "Headcount row added.", link: CLIENTS_LINK }),
     revalidate: CLIENTS_PAGES,
   },
   "headcount.update": {
@@ -1170,7 +1209,8 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
       contract: null,
       client: null,
       site: null,
-      post: null,
+      // The preview names the row by its new post; the card also shows the row it was.
+      post: "Post now",
       newPost: null,
       role: "Role",
       band: "Band",
@@ -1190,7 +1230,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     context: contractContext,
     pin: headcountPin,
     pinMessage: HEADCOUNT_CHANGED,
-    done: (_result, input) => ({ message: "Headcount row saved.", link: headcountLink(input) }),
+    done: () => ({ message: "Headcount row saved.", link: CLIENTS_LINK }),
     revalidate: CLIENTS_PAGES,
   },
   "headcount.remove": {
@@ -1207,7 +1247,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     context: contractContext,
     pin: headcountPin,
     pinMessage: HEADCOUNT_CHANGED,
-    done: (_result, input) => ({ message: "Headcount row removed.", link: headcountLink(input) }),
+    done: () => ({ message: "Headcount row removed.", link: CLIENTS_LINK }),
     revalidate: CLIENTS_PAGES,
   },
 };

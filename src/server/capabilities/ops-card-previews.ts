@@ -244,7 +244,8 @@ export function describeSiteUpdate(
 
 /** "Circle, 150 m around 6.4474, 3.3611 (7.1 ha)" or "Outline, 5 corners (2.1 ha)". */
 export function describeGeofence(
-  shape: { kind: "circle"; centre: LatLng; radiusM: number } | { kind: "outline"; points: LatLng[] },
+  shape:
+    { kind: "circle"; centre: LatLng; radiusM: number } | { kind: "outline"; points: LatLng[] },
 ): string {
   if (shape.kind === "circle") {
     return `Circle, ${shape.radiusM.toLocaleString("en-NG")} m around ${formatLatLng(shape.centre)} (${formatArea(circleAreaM2(shape.radiusM))})`;
@@ -378,7 +379,10 @@ export function describeRenameCheckpoint(
     summary: `Renames the checkpoint ${checkpoint.name} at ${site.name} to ${name}.`,
     changes: [
       { label: `Checkpoint, place ${checkpoint.position}`, before: checkpoint.name, after: name },
-      { label: "QR code", after: "Stays the same; the printed sheet shows the old name until reprinted" },
+      {
+        label: "QR code",
+        after: "Stays the same; the printed sheet shows the old name until reprinted",
+      },
     ],
   };
 }
@@ -428,7 +432,11 @@ export function describeRetireCheckpoint(
         before: checkpoint.name,
         after: "Retired: can't be scanned or brought back",
       },
-      { label: "Checkpoints in the round", before: String(site.checkpoints.length), after: String(after) },
+      {
+        label: "Checkpoints in the round",
+        before: String(site.checkpoints.length),
+        after: String(after),
+      },
     ],
   };
 }

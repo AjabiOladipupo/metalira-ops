@@ -144,6 +144,8 @@ describe("every agent read has a screen", () => {
       // logged's sections check their own reads' parts (billing.overtime_leak is in READ_MODULE).
       "contracts.ending_soon",
       "clients.health",
+      // Role parity ops manager: a client's contacts (names and roles only), Clients has no switch.
+      "contacts.for_client",
       "wht.summary",
       "payments.short_explain",
       "work.unlogged",
@@ -217,9 +219,7 @@ describe("the tool list is built for the company (L2.1)", () => {
         liraCapabilitiesFor({ modules, businessType: "workforce" }).map((c) => c.name),
       );
       for (const c of liraCapabilities()) {
-        expect(offered.has(c.name), `${part} off: ${c.name}`).toBe(
-          !partsOf(c.name).includes(part),
-        );
+        expect(offered.has(c.name), `${part} off: ${c.name}`).toBe(!partsOf(c.name).includes(part));
       }
     }
   });

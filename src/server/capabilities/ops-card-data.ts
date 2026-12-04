@@ -90,10 +90,7 @@ export async function loadSiteRefs(ctx: ReadCtx): Promise<SiteRef[]> {
  * One site or office with its address, geofence and active checkpoints (in round order), as the
  * site page shows them to the person, or null. Never the checkpoints' QR tokens.
  */
-export async function loadSiteDetailById(
-  ctx: ReadCtx,
-  siteId: string,
-): Promise<SiteDetail | null> {
+export async function loadSiteDetailById(ctx: ReadCtx, siteId: string): Promise<SiteDetail | null> {
   if (!UUID.test(siteId)) return null;
   const { data: row, error } = await ctx.supabase
     .from("sites")
@@ -181,10 +178,7 @@ export async function loadClientContacts(ctx: ReadCtx, clientId: string): Promis
 }
 
 /** The client a contact belongs to, or null. */
-export async function loadContactClientId(
-  ctx: ReadCtx,
-  contactId: string,
-): Promise<string | null> {
+export async function loadContactClientId(ctx: ReadCtx, contactId: string): Promise<string | null> {
   if (!UUID.test(contactId)) return null;
   const { data, error } = await ctx.supabase
     .from("client_contacts")

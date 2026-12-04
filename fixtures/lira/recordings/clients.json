@@ -252,9 +252,46 @@
     "role": "ops_manager",
     "question": "Archive Marina VI Tower, we lost the contract.",
     "toolResults": {},
+    "prepared": {
+      "clients.set_status": {
+        "clientId": "00000000-0000-4000-8000-0000000000c2",
+        "status": "archived"
+      }
+    },
+    "previews": {
+      "clients.set_status": {
+        "summary": "Archives Marina VI Tower: it leaves the active list and can be restored.",
+        "changes": [
+          {
+            "label": "Client",
+            "before": "Active",
+            "after": "Archived"
+          },
+          {
+            "label": "Sites, contracts and invoices",
+            "after": "Stay as they are"
+          },
+          {
+            "label": "Live contracts",
+            "after": "1 contract stays live and billed. End a contract on its page to stop its rosters and billing."
+          }
+        ]
+      }
+    },
     "steps": [
       {
-        "text": "I can't archive a client from here. Open Marina VI Tower on the Clients screen and archive it there; its sites, contracts and invoices stay."
+        "toolCalls": [
+          {
+            "tool": "propose__clients__set_status",
+            "input": {
+              "client": "Marina VI Tower",
+              "status": "archived"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card archives Marina VI Tower: it leaves the active list and can be restored, and its sites, contracts and invoices stay. Its 1 live contract stays live and billed until you end it on its page. Nothing changes until you press Confirm."
       }
     ]
   },
