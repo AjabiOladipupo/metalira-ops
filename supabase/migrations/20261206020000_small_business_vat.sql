@@ -275,7 +275,7 @@ alter table public.invoices enable always trigger invoices_small_business_copy;
 
 -- Net invoiced before VAT by issue day: posted invoices' subtotals plus credit notes' (negative)
 -- subtotals, from p_from to p_to inclusive (at most 400 days). Kobo as text.
-create function public.small_business_turnover(
+create function private.small_business_turnover(
   p_organisation_id uuid,
   p_from date,
   p_to date
@@ -313,6 +313,23 @@ begin
   group by x.day
   order by x.day;
 end;
+$$;
+
+revoke all on function private.small_business_turnover(uuid, date, date) from public, anon;
+grant execute on function private.small_business_turnover(uuid, date, date) to authenticated;
+
+create function public.small_business_turnover(
+  p_organisation_id uuid,
+  p_from date,
+  p_to date
+)
+returns table (day date, net_kobo text)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select t.day, t.net_kobo from private.small_business_turnover(p_organisation_id, p_from, p_to) t
 $$;
 
 revoke all on function public.small_business_turnover(uuid, date, date) from public, anon;
