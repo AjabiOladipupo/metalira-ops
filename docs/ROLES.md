@@ -383,7 +383,7 @@ Migration `20261205090000_custom_roles.sql` and the app.
 - **Session and app:** the session reads `packs` and the custom role's name, so a custom
   member's access is their role's packs (`accessFromRole("custom", ...)`). Every page and action
   check reads packs (`hasAnyPack(access, ...)`); a bare `custom` kind with no packs opens nothing.
-  Lira is off for custom roles until CR.5.
+  Lira is off for custom roles until CR.5 (built in CR.5, below).
 - **Notices by packs:** approver and notice recipients are chosen with
   `.overlaps("packs", ...)` (sign-in alerts, payroll run notices, company bank account and
   worker bank-detail approvers, staff ID corrections, leave). Owners' emails for packs gained
@@ -403,7 +403,7 @@ Defaults built pending the owner (CR.3):
 3. ~~The "payroll in review keeps an approver" check (MLCU5) applies to custom-role edits only.~~
    Replaced by the review default below: MLCU5 covers role changes and removals too.
 4. A custom role with the HR pack sees personal data as HR does (by packs).
-5. Lira stays off for custom-role members until CR.5.
+5. Lira stays off for custom-role members until CR.5 (built in CR.5, below).
 6. Approving self-onboarding stays with owners (`canOnboardRole` is owner-only), not packs.
 
 ### CR.3 review fixes (3 Dec 2026)
@@ -622,3 +622,69 @@ Claude defaults under the owner's delegation, 3 Dec 2026 (CR.4; the owner may ch
     file (a preparer or approver is fine); with an active file the rule is unchanged (Low 1). A
     submit takes the per-company role lock first (`private.lock_custom_roles`), so it and a role
     edit run one after the other (Low 2). The guard and the notices' approvers agree (note 3).
+
+## CR.5 (Lira per role)
+
+Lira for custom roles. Migration `20261205110000_custom_role_lira.sql` and the app. Built-in roles,
+owners and super admins are unchanged (their areas and Lira switches are later); so are the
+supervisor's Lira in the worker app and the worker app itself.
+
+- **The switch.** A custom role has `lira_enabled` (CR.1's column), on by default. Settings, Team,
+  "Your roles": the create and edit forms have an "Ask Lira" switch (owners and super admins),
+  and each role's row says "Can ask Lira." or "Lira is off for this role." Saving goes through
+  `update_custom_role` (and `create_custom_role`), which take `p_lira_enabled boolean default
+  null` (null: on for a new role, unchanged on an edit). The CR.4 functions make every other
+  check and run unchanged; `private.set_custom_role_lira` then sets the switch in the same
+  transaction, checking again (a member, owner or super admin at the sensitive level, never a
+  Lira card, the role not archived). Audited by `custom_roles_audit`. Nothing writes the column
+  directly, not even the secret key.
+- **Who asks Lira.** A custom-role member whose role has Lira on, while the company's Lira switch
+  is on (`canUseLira` in `src/lib/access.ts`; the session reads the role's switch). In the
+  database, `private.lira_role_allows` makes `lira_begin_question`, `lira_card_issue` and
+  `lira_card_take` refuse a member whose custom role has Lira off (42501), so turning it off stops
+  questions and cards at once, a card already shown included.
+- **What Lira offers them.** Lira runs as the signed-in person with the session's access (packs,
+  areas), never the secret key:
+  - Reads: each Lira read names its areas (`LIRA_READ_AREAS` in `src/server/lira/areas.ts`: every
+    area its screen is, plus the parts whose data it shows). A read in an area the role hides is
+    not offered to the model and is refused if called ("Payroll is hidden for your role. Ask an
+    owner to show it in Settings, Team."). Home's two composite reads (`lira.brief`,
+    `lira.approvals_waiting`) are the only area-free reads (`AREA_FREE_LIRA_READS`); their
+    sections, and the other composite reads' sections, each check the area of the read they
+    reuse, and the links under an answer follow `canAccessHref`, which checks areas.
+  - Role checks read the member's packs (`hasAnyPack`), as on the screens; a refusal names the
+    custom role by its own name ("The Site lead role can't see this.").
+  - Cards: a card's area is its `mutate()` spec's `area` (required since CR.4). A card in a
+    hidden area is not offered, is refused at propose before any preview, and is refused at
+    Confirm (the card is finished as refused); `runMutation()` checks the spec's area once more.
+  - Pay next to names only for a role that sees pay on screen (`canReadPay`) and shows Payroll
+    (`viewerSeesPay`). Who never signed in is named by packs (owner, super admin, HR, Finance).
+  - The panel's file attach needs an importer's packs and the People area.
+  - The instructions name a custom role as "a custom role that works as HR and Line manager" (its
+    packs), never by the name a company typed, and list the parts it hides.
+  - The database's area checks (CR.4: MLAR1, the write guard and the restrictive select
+    policies) stay the backstop for every read and card.
+- **Safety rules unchanged:** never the second approver; never releases payroll or moves money;
+  every write is a card the person clicks; no personal numbers or contact details; pay only for
+  `canReadPay` roles that also see Payroll.
+- **Tests:** `tests/unit/lira/role-access.test.ts` (every read tagged or area-free, tags cover the
+  linked screen's areas, every card has an area; who may use Lira, the button and the ask spec;
+  reads, cards, Confirm, composite sections, pay and the instructions for a custom role),
+  `tests/rls/custom-role-lira.test.ts` (the switch's default, writes, audit, who may change it,
+  no direct write; questions, card issue and take refused once off; built-in roles unchanged).
+
+Claude defaults under the owner's delegation, 3 Dec 2026 (CR.5; the owner may change any):
+
+1. A read whose packs don't allow it stays offered, so Lira can say which roles can (stage 1
+   decision 10, as for built-in roles); a read or card in a hidden area is never offered.
+2. A read needs every area it names (all, not any), and names every area of the screen it links
+   to: a read never shows more than its screen.
+3. `payout_matches.summary` needs Collections and Payroll, as paying payslips does (CR.4
+   default 6); `payroll.minimum_wage_check` and `payroll.rules_summary` need Settings and Payroll
+   (their screen, Settings > Payroll rules).
+4. Owners and super admins both switch a role's Lira on or off, with no owners' email (it grants
+   nothing the packs and areas don't). The company's Lira switch stays owner-only.
+5. Turning a role's Lira off also refuses its holders' cards already shown (at Confirm).
+6. A custom member whose role can't be read (a bare `custom` kind) gets no Lira (fail closed).
+7. The instructions never carry a custom role's own name (a company types it); refusals shown in
+   the panel do.

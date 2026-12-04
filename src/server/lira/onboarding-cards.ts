@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
-import { accessFromRole } from "@/lib/access";
+import { accessFromRole, type Access } from "@/lib/access";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { decodeLineManager, encodeLineManager } from "@/lib/people";
 import { importReviewHref } from "@/lib/people-import";
@@ -16,7 +16,7 @@ import {
   describePublishPreview,
   outsideTeamText,
 } from "@/server/capabilities/roster-previews";
-import { MutationError, type MutationContext } from "@/server/identity/mutate";
+import { accessOf, MutationError, type MutationContext } from "@/server/identity/mutate";
 import {
   bulkDepartmentSpec,
   bulkLineManagerSpec,
@@ -194,14 +194,8 @@ async function loadPlaces(ctx: ReadCtx): Promise<Pick<PeopleIndex, "sites" | "pr
 
 async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
   const [directory, managers, places] = await Promise.all([
-    // Lira runs for built-in roles only until CR.5, so the role's own packs.
-    loadPeopleDirectory(
-      ctx.supabase,
-      ctx.organisationId,
-      lagosToday(),
-      {},
-      accessFromRole(ctx.role),
-    ),
+    // The person's own packs, from the session (CR.5: a custom role's too).
+    loadPeopleDirectory(ctx.supabase, ctx.organisationId, lagosToday(), {}, accessOf(ctx)),
     loadManagerUsers(ctx.supabase, ctx.organisationId),
     loadPlaces(ctx),
   ]);
@@ -520,13 +514,17 @@ async function prepareSaveMapping(ctx: Ctx, raw: Raw): Promise<Raw | string> {
  * manager, sites and projects now. Confirm works it out again and refuses if any changed, so
  * the fields the card kept as they were aren't written over a newer change.
  */
-async function mappingPin(ctx: ReadCtx & { role?: ManagerRole }, data: { workerId: string }) {
+async function mappingPin(
+  ctx: ReadCtx & { role?: ManagerRole; access?: Access },
+  data: { workerId: string },
+) {
   const directory = await loadPeopleDirectory(
     ctx.supabase,
     ctx.organisationId,
     lagosToday(),
     {},
-    accessFromRole(ctx.role ?? "owner"),
+    // The session's access when the card's context carries it (CR.5), as before otherwise.
+    ctx.access ?? accessFromRole(ctx.role ?? "owner"),
   );
   const person = directory.everyone.find((p) => p.id === data.workerId);
   return sha256Hex(

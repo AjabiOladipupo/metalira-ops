@@ -435,6 +435,8 @@ export async function createCustomRoleAction(
     name: String(formData.get("name") ?? ""),
     packs: formData.getAll("packs").map(String),
     areas: formData.getAll("areas").map(String),
+    // CR.5: the "Ask Lira" switch. Both role forms always show it, so no "on" means off.
+    liraEnabled: formData.getAll("liraEnabled").map(String).includes("on"),
   };
   let saved: SavedCustomRole;
   try {
@@ -460,6 +462,8 @@ export async function updateCustomRoleAction(
     name: String(formData.get("name") ?? ""),
     packs: formData.getAll("packs").map(String),
     areas: formData.getAll("areas").map(String),
+    // CR.5: the "Ask Lira" switch. Both role forms always show it, so no "on" means off.
+    liraEnabled: formData.getAll("liraEnabled").map(String).includes("on"),
   };
   let saved: SavedCustomRole;
   try {

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { hasAnyPack, roleLabel } from "@/lib/access";
+import { canSeeArea, hasAnyPack, roleLabel } from "@/lib/access";
 import { PlanCard } from "@/components/shell/app-sidebar";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
@@ -109,16 +109,19 @@ async function LiraSlotInner() {
     liraTestModelActive(),
   ]);
   const status = liraButtonStatus({
-    role: session?.active?.role,
+    // CR.5: the session's access, so a custom role's own Lira switch counts.
+    role: session?.active?.access,
     hasCompany: company !== null,
     liraEnabled: company?.liraEnabled ?? false,
     connected: liraConnected() || testModel,
   });
-  // Slice L2.5: an owner or HR, with People on, can attach an employee file.
+  // Slice L2.5: an owner or HR, with People on, can attach an employee file (CR.5: and a role
+  // that shows People).
   const access = session?.active?.access;
   const canImport =
     access !== undefined &&
     hasAnyPack(access, PEOPLE_IMPORTERS) &&
+    canSeeArea(access, "people") &&
     (company?.modules.people ?? false);
   return status ? <LiraPanel status={status} canImport={canImport} /> : null;
 }

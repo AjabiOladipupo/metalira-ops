@@ -1,6 +1,7 @@
 import type { z } from "zod";
 
-import type { Access } from "@/lib/access";
+import { accessFromRole, canSeeArea, type Access } from "@/lib/access";
+import { canReadPay } from "@/lib/pay-access";
 import type { LiraPick } from "@/lib/lira";
 import type { BusinessType, Modules } from "@/lib/modules";
 import { isManagerRole, type ManagerRole } from "@/lib/roles";
@@ -79,6 +80,21 @@ export interface ReadViewer {
   access?: Access;
   modules: Modules;
   businessType: BusinessType;
+}
+
+/** The viewer's packs and areas: the session's access, or what the built-in `role` gives. */
+export function viewerAccess(viewer: ReadViewer): Access {
+  return viewer.access ?? accessFromRole(viewer.role);
+}
+
+/**
+ * Whether a read puts pay next to names for this viewer (L2.R decision C, CR.5): a role that sees
+ * pay on screen (`canReadPay`) and, for a custom role, shows the Payroll area.
+ */
+export function viewerSeesPay(viewer: ReadViewer | undefined): boolean {
+  if (!viewer) return false;
+  const access = viewerAccess(viewer);
+  return canReadPay(access) && canSeeArea(access, "payroll");
 }
 
 /** What a read gets: the person's own client and company, and who they are when known. */

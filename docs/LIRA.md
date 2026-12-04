@@ -141,6 +141,7 @@ Merge approval for Lira work is standing (owner, 2 Dec 2026); the reviews still 
 - **`payroll.inputs` is `agent: true`** (counts only, owner, HR and Finance), linked to Payroll. In a small company a count of 1 (one worker with no pay rate) can point to a person; that is fine here because only roles that can open the payroll screens see it, but a later read for wider roles must not copy the pattern.
 - **Every `agent: true` read has a `LIRA_LINKS` entry**, enforced by `tests/unit/lira/tools.test.ts`.
 - **Five fixture companies** in `src/server/lira/eval/companies.ts` (hospital, retailer, delivery riders, construction crews, freelancer), with read results typed against the real loaders, and their questions in `fixtures/lira/sector-*.md`, every row with a recorded replay.
+- **Custom roles (CR.5, docs/ROLES.md "CR.5 (Lira per role)"):** a custom-role member asks Lira while their role's own "Ask Lira" switch and the company's are on. The tool list is also filtered by the role's areas: every read names its areas in `src/server/lira/areas.ts` (`LIRA_READ_AREAS`, or the two area-free Home reads), every card its spec's `area`; a read or card in a hidden area is not offered and is refused at execution and at Confirm. Role checks read the member's packs. Built-in roles are unchanged.
 - **Gap (closed by L2.3):** decision 40 asks "what came in this month", but `payments.summary` and `statements.summary` had no by-month split. L2.3 added it (below).
 
 ### What L2.3 built (3 Dec 2026, PR from `slice/lira-2-3-reads`)

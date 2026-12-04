@@ -28,6 +28,9 @@ import { teamDbError } from "./team";
  *
  * Slice CR.4: a role also names the parts of the app it shows (`areas`). Owners and super admins
  * may show or hide any area; hiding only narrows what the packs give.
+ *
+ * Slice CR.5: a role also has an "Ask Lira" switch (`lira_enabled`, on by default). With it on,
+ * and the company's Lira on, its holders ask Lira, filtered by their packs and the role's areas.
  */
 
 type Client = SupabaseClient<Database>;
@@ -38,6 +41,8 @@ export interface CustomRoleRow {
   packs: CustomRolePack[];
   /** The parts of the app it shows (CR.4), in APP_AREAS order. */
   areas: AppArea[];
+  /** Whether its holders may ask Lira (CR.5). */
+  liraEnabled: boolean;
   /** People who hold it now. */
   holders: number;
   /** Invites waiting to be accepted with it. */
@@ -65,7 +70,7 @@ export async function loadCustomRoles(
   const [roles, holders, invites] = await Promise.all([
     supabase
       .from("custom_roles")
-      .select("id, name, packs, areas")
+      .select("id, name, packs, areas, lira_enabled")
       .eq("organisation_id", organisationId)
       .is("archived_at", null)
       .order("name"),
@@ -98,6 +103,7 @@ export async function loadCustomRoles(
     name: r.name,
     packs: orderedPacks(r.packs),
     areas: orderedAreas(r.areas),
+    liraEnabled: r.lira_enabled,
     holders: held.get(r.id) ?? 0,
     pendingInvites: waiting.get(r.id) ?? 0,
   }));
@@ -192,12 +198,21 @@ const areasSchema = z
       .transform((areas) => orderedAreas(areas)),
   );
 
-const createSchema = z.object({ name: nameSchema, packs: packsSchema, areas: areasSchema });
+/** The "Ask Lira" switch (CR.5). Left out: on for a new role, unchanged on an edit. */
+const liraSchema = z.boolean("Choose whether the role can ask Lira.").optional();
+
+const createSchema = z.object({
+  name: nameSchema,
+  packs: packsSchema,
+  areas: areasSchema,
+  liraEnabled: liraSchema,
+});
 const updateSchema = z.object({
   customRoleId: z.uuid("That role wasn't found."),
   name: nameSchema,
   packs: packsSchema,
   areas: areasSchema,
+  liraEnabled: liraSchema,
 });
 const archiveSchema = z.object({ customRoleId: z.uuid("That role wasn't found.") });
 
@@ -206,6 +221,8 @@ export interface SavedCustomRole {
   name: string;
   packs: CustomRolePack[];
   areas: AppArea[];
+  /** The switch as sent, or null when the save left it as it was. */
+  liraEnabled: boolean | null;
 }
 
 async function currentPacks(supabase: Client, organisationId: string, id: string): Promise<Role[]> {
@@ -230,10 +247,17 @@ export const createCustomRoleSpec: MutationSpec<typeof createSchema, SavedCustom
       p_name: data.name,
       p_packs: data.packs,
       p_areas: data.areas,
+      ...(data.liraEnabled === undefined ? {} : { p_lira_enabled: data.liraEnabled }),
     });
     if (error) throw customRoleDbError(error, "create_custom_role");
     if (!id) throw new Error("create_custom_role returned nothing");
-    return { id, name: data.name, packs: orderedPacks(data.packs), areas: data.areas };
+    return {
+      id,
+      name: data.name,
+      packs: orderedPacks(data.packs),
+      areas: data.areas,
+      liraEnabled: data.liraEnabled ?? true,
+    };
   },
 };
 
@@ -251,6 +275,7 @@ export const updateCustomRoleSpec: MutationSpec<typeof updateSchema, SavedCustom
       p_name: data.name,
       p_packs: data.packs,
       p_areas: data.areas,
+      ...(data.liraEnabled === undefined ? {} : { p_lira_enabled: data.liraEnabled }),
     });
     if (error) throw customRoleDbError(error, "update_custom_role");
     return {
@@ -258,6 +283,7 @@ export const updateCustomRoleSpec: MutationSpec<typeof updateSchema, SavedCustom
       name: data.name,
       packs: orderedPacks(data.packs),
       areas: data.areas,
+      liraEnabled: data.liraEnabled ?? null,
     };
   },
 };

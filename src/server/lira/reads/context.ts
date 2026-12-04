@@ -3,9 +3,15 @@ import "server-only";
 import { hasAnyPack } from "@/lib/access";
 import type { LiraLink } from "@/lib/lira";
 import { canAccessHref, moduleForHref } from "@/lib/nav";
-import type { Capability, ReadContext, ReadViewer } from "@/server/capabilities/types";
+import {
+  viewerAccess,
+  type Capability,
+  type ReadContext,
+  type ReadViewer,
+} from "@/server/capabilities/types";
 import { MutationError } from "@/server/identity/mutate";
 
+import { hiddenReadArea } from "../areas";
 import { LIRA_LINKS } from "../links";
 import { toldWhoIsAsking } from "./names";
 
@@ -52,12 +58,15 @@ export type SectionResult<T> =
   | { status: "failed" };
 
 /**
- * Whether the person may run `capability` for this company: their role is in its `roles`, and
- * Lira's dispatcher would offer it (its screen's part, and READ_MODULE's, are on).
+ * Whether the person may run `capability` for this company: their role is in its `roles`, their
+ * role shows its areas (CR.5, ../areas.ts), and Lira's dispatcher would offer it (its screen's
+ * part, and READ_MODULE's, are on).
  */
 export async function mayRead(ctx: CompositeContext, capability: Capability): Promise<boolean> {
   if (capability.kind !== "read" || typeof capability.read !== "function") return false;
-  if (!hasAnyPack(ctx.viewer.access ?? ctx.viewer.role, capability.roles)) return false;
+  const access = viewerAccess(ctx.viewer);
+  if (!hasAnyPack(access, capability.roles)) return false;
+  if (hiddenReadArea(capability.name, access)) return false;
   const { liraToolAvailability } = await import("../tools");
   return (
     liraToolAvailability(capability, {
@@ -104,7 +113,7 @@ export function mayDecide(
   capability: Capability | undefined,
   href: string,
 ): boolean {
-  const who = ctx.viewer.access ?? ctx.viewer.role;
+  const who = viewerAccess(ctx.viewer);
   if (!capability || !hasAnyPack(who, capability.roles)) return false;
   const part = moduleForHref(href);
   if (part && !ctx.viewer.modules[part]) return false;
@@ -119,9 +128,7 @@ export function screenFor(ctx: CompositeContext, readName: string): LiraLink | n
 /** `link` if the person's role may open it with the company's parts, else null. */
 export function screen(ctx: CompositeContext, link: LiraLink | null): LiraLink | null {
   if (!link) return null;
-  return canAccessHref(ctx.viewer.access ?? ctx.viewer.role, link.href, ctx.viewer.modules)
-    ? link
-    : null;
+  return canAccessHref(viewerAccess(ctx.viewer), link.href, ctx.viewer.modules) ? link : null;
 }
 
 /** The distinct links, in order, for the result's `links` (the panel shows them). */

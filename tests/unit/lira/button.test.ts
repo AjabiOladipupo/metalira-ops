@@ -10,14 +10,15 @@ import { MANAGER_ROLES, ROLES } from "@/lib/roles";
  */
 describe("liraButtonStatus", () => {
   const on = { hasCompany: true, liraEnabled: true, connected: true };
-  // Custom roles get Lira with CR.5; until then it is off for them (CR.3).
+  // A bare custom kind has no role read with it, so no Lira (CR.5: the role's own switch decides;
+  // tests/unit/lira/role-access.test.ts covers custom roles' access).
   const BUILT_IN = MANAGER_ROLES.filter((r) => r !== "custom");
 
   it("shows the ready panel to every manager role while Lira is on and connected", () => {
     for (const role of BUILT_IN) expect(liraButtonStatus({ role, ...on })).toBe("ready");
   });
 
-  it("shows a custom role no button until CR.5", () => {
+  it("shows a bare custom kind no button: its role's Lira switch wasn't read (fail closed)", () => {
     expect(liraButtonStatus({ role: "custom", ...on })).toBeNull();
     expect(liraButtonStatus({ role: "custom", ...on, liraEnabled: false })).toBeNull();
   });

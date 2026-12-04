@@ -3,14 +3,16 @@ import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 
-import { hasAnyPack, accessFromRole } from "@/lib/access";
+import { hasAnyPack, type Access } from "@/lib/access";
 import type { LiraLink } from "@/lib/lira";
 import type { BusinessType, ModuleId, Modules } from "@/lib/modules";
 import { canAccessHref, moduleForHref } from "@/lib/nav";
 import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
 import { CAPABILITIES } from "@/server/capabilities/registry";
 import type { Capability } from "@/server/capabilities/types";
-import { MutationError, type MutationContext } from "@/server/identity/mutate";
+import { accessOf, MutationError, type MutationContext } from "@/server/identity/mutate";
+
+import { hiddenReadArea, liraAreaRefusal } from "./areas";
 
 import { cleanResult } from "./clean";
 import { LIRA_LINKS } from "./links";
@@ -30,6 +32,10 @@ import { COMPOSITE_READS, toldWhoIsAsking } from "./reads/names";
  * running staff at client sites, is not offered at all (fewer tokens, fewer wrong answers), and
  * the dispatcher refuses it again if it is called anyway. Role is not filtered here: a read the
  * person's role can't see stays listed so Lira can say which roles can (stage 1 decision 10).
+ *
+ * Slice CR.5 (docs/ROLES.md): checks read the person's access (their packs, from the session),
+ * and a read in a part of the app their custom role hides (./areas.ts) is not offered at all and
+ * is refused if called anyway.
  */
 
 /** What decides which reads a company is offered. */
@@ -42,6 +48,11 @@ export interface LiraCompany {
 
 export interface LiraToolContext extends Omit<MutationContext, "role">, LiraCompany {
   role: ManagerRole;
+  /**
+   * The person's access from the session (CR.5): their packs, a custom role's areas and Lira
+   * switch. Without it, the access the built-in `role` gives (tests, the eval harness).
+   */
+  access?: Access;
 }
 
 export interface LiraToolbox {
@@ -138,7 +149,8 @@ export function capabilityForTool(toolName: string): Capability | undefined {
 const NO_INPUT = z.object({});
 
 function roleList(roles: readonly ManagerRole[]): string {
-  const labels = roles.map((r) => ROLE_LABELS[r]);
+  // "Custom role" is a kind, not a pack: it never names who can (CR.5).
+  const labels = roles.filter((r) => r !== "custom").map((r) => ROLE_LABELS[r]);
   if (labels.length <= 1) return labels.join("");
   return `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
 }
@@ -152,13 +164,16 @@ export async function runLiraRead(
   if (!isLiraTool(capability)) {
     return { ok: false, refusal: "Lira can't use that." };
   }
-  // Lira runs for built-in roles only until CR.5, so the role's own packs.
-  if (!hasAnyPack(accessFromRole(ctx.role), capability.roles)) {
+  // By the person's packs (CR.5: a custom role's too), then the parts of the app it shows.
+  const access = accessOf(ctx);
+  if (!hasAnyPack(access, capability.roles)) {
     return {
       ok: false,
-      refusal: `The ${ROLE_LABELS[ctx.role]} role can't see this. ${roleList(capability.roles)} can.`,
+      refusal: `The ${access.label} role can't see this. ${roleList(capability.roles)} can.`,
     };
   }
+  const hidden = hiddenReadArea(capability.name, access);
+  if (hidden) return { ok: false, refusal: liraAreaRefusal(hidden) };
   const availability = liraToolAvailability(capability, ctx);
   if (availability === "no_screen") return { ok: false, refusal: "Lira can't use that." };
   if (availability === "switched_off") {
@@ -187,6 +202,8 @@ export async function runLiraRead(
             viewer: {
               userId: ctx.userId,
               role: ctx.role,
+              // CR.5: packs and areas, so each section and the pay checks follow the role.
+              access,
               modules: ctx.modules,
               businessType: ctx.businessType,
             },
@@ -217,7 +234,10 @@ export function createLiraToolbox(
   // Screens a composite read's sections point at (L2.3), in the order they came.
   const sectionLinks = new Map<string, LiraLink[]>();
   const tools: ToolSet = {};
+  const access = accessOf(ctx);
+  // CR.5: a read in a part of the app the person's role hides is not offered at all.
   for (const capability of liraCapabilitiesFor(ctx)) {
+    if (hiddenReadArea(capability.name, access)) continue;
     tools[toolNameFor(capability.name)] = tool({
       description: capability.description,
       inputSchema: (capability.input ?? NO_INPUT) as z.ZodType<Record<string, unknown>>,
@@ -238,7 +258,7 @@ export function createLiraToolbox(
       const links: LiraLink[] = [];
       const add = (link: LiraLink | undefined) => {
         if (!link || seen.has(link.href)) return;
-        if (!canAccessHref(accessFromRole(ctx.role), link.href, ctx.modules)) return;
+        if (!canAccessHref(access, link.href, ctx.modules)) return;
         seen.add(link.href);
         links.push(link);
       };

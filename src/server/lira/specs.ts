@@ -7,9 +7,9 @@ import { lagosToday } from "@/lib/dates";
 import { askLiraSchema, LIRA_COPY, type AskLiraResult } from "@/lib/lira";
 import { isBusinessType } from "@/lib/modules";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
-import { isCustomRole } from "@/lib/access";
+import { canSeeArea, canUseLira, hasAnyPack } from "@/lib/access";
 import { isManagerRole, MANAGER_ROLES } from "@/lib/roles";
-import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import { accessOf, MutationError, type MutationSpec } from "@/server/identity/mutate";
 
 import { askModel } from "./ask";
 import { liraConfig, type LiraConfig } from "./config";
@@ -72,9 +72,17 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
     run: async (ctx): Promise<AskLiraResult> => {
       const config = deps.config();
       if (!config) return { ok: false, code: "not_connected", message: LIRA_COPY.notConnected };
-      // Lira for custom roles comes with CR.5 (docs/ROLES.md): refused until then.
-      if (!isManagerRole(ctx.role) || isCustomRole(ctx.role)) {
-        return { ok: false, code: "forbidden", message: "Only managers can ask Lira." };
+      // CR.5 (docs/ROLES.md): a custom role asks Lira only while its own Lira switch is on; the
+      // database checks it again (lira_begin_question).
+      const access = accessOf(ctx);
+      if (!isManagerRole(ctx.role) || !canUseLira(access)) {
+        return {
+          ok: false,
+          code: "forbidden",
+          message: access.lira
+            ? "Only managers can ask Lira."
+            : "Lira is off for your role. Ask an owner to turn it on in Settings, Team.",
+        };
       }
 
       const begin = await beginQuestion(ctx.supabase, ctx.organisationId, config.model);
@@ -109,6 +117,8 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
       const toolCtx: LiraToolContext = {
         ...ctx,
         role: ctx.role,
+        // CR.5: packs, areas and the role's Lira switch, from the session.
+        access,
         modules,
         // Fail closed: with no business type, the clock-in and post reads follow Shifts alone.
         businessType: isBusinessType(company?.business_type) ? company.business_type : "services",
@@ -130,14 +140,17 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
           model: deps.model(config),
           instructions: liraInstructions({
             role: ctx.role,
+            access,
             companyName: company?.name ?? "your company",
             today: lagosToday(),
             modules,
-            // Slice L2.5: only for a role that can import, with People on.
+            // Slice L2.5: only for a role that can import, with People on (CR.5: by packs, and a
+            // role that shows People).
             attachedImport:
               ctx.data.importBatchId &&
               modules.people &&
-              (PEOPLE_IMPORTERS as readonly string[]).includes(ctx.role)
+              hasAnyPack(access, PEOPLE_IMPORTERS) &&
+              canSeeArea(access, "people")
                 ? ctx.data.importBatchId
                 : undefined,
           }),

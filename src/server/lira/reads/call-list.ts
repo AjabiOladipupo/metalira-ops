@@ -1,8 +1,9 @@
 import "server-only";
 
+import { hasAnyPack } from "@/lib/access";
 import { callList, type CallList } from "@/lib/billing/call-list";
 import type { LiraLink } from "@/lib/lira";
-import type { ReadContext } from "@/server/capabilities/types";
+import { viewerAccess, type ReadContext } from "@/server/capabilities/types";
 import { loadAgeing, loadReminderPauses } from "@/server/business/collections/ageing-data";
 import { loadClientNames } from "@/server/business/collections/payments-data";
 import { organisationToday } from "@/server/business/contracts-data";
@@ -50,12 +51,10 @@ export async function collectionsCallList(
   if (!ageingRead || !(await mayRead(ctx, ageingRead))) {
     throw new MutationError("forbidden", "Your role can't see what clients owe.");
   }
-  const today = await (deps.today ?? ((c) => organisationToday(c.supabase, c.organisationId)))(
-    ctx,
-  );
+  const today = await (deps.today ?? ((c) => organisationToday(c.supabase, c.organisationId)))(ctx);
   // Pauses are read as on the Ageing screen, by its readers (`ageing.summary`'s roles, the same
   // AGEING_READERS list that reads pauses: owner, admin and Finance).
-  const readsPauses = ageingRead.roles.includes(ctx.viewer.role);
+  const readsPauses = hasAnyPack(viewerAccess(ctx.viewer), ageingRead.roles);
   const [{ ageing, balances }, names, pauses] = await Promise.all([
     (deps.ageing ?? loadAgeing)(ctx.supabase, ctx.organisationId, { today }),
     (deps.names ?? loadClientNames)(ctx.supabase, ctx.organisationId),

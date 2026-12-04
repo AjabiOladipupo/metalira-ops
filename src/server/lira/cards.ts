@@ -14,7 +14,7 @@ import {
   type LiraCard,
   type LiraLink,
 } from "@/lib/lira";
-import { accessFromRole, hasAnyPack } from "@/lib/access";
+import { areaHiddenMessage, hasAnyPack, type Access } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { isManagerRole, ROLE_LABELS, type ManagerRole, type Role } from "@/lib/roles";
 import {
@@ -39,10 +39,16 @@ import { readClientDetails } from "@/server/capabilities/client-site-previews";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
 import type { Capability, CapabilityPreview } from "@/server/capabilities/types";
 import { setModulesSpec } from "@/server/identity/company-mutations";
-import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
+import {
+  accessOf,
+  MutationError,
+  type MutationContext,
+  type MutationSpec,
+} from "@/server/identity/mutate";
 import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
+import { hiddenCardArea } from "./areas";
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
 import { MESSAGE_CARDS } from "./message-cards";
@@ -735,8 +741,11 @@ export interface CardTable<R extends Role = ManagerRole> {
   cards: Readonly<Record<string, CardConfig<R>>>;
   /** Whether a capability may ever be offered from this table. */
   isCard: (c: Capability) => boolean;
-  /** Whether the person's role may make this change. */
-  roleAllowed: (c: Capability, role: R) => boolean;
+  /**
+   * Whether the person's role may make this change: by their kind (the supervisor's table) or by
+   * their packs, from the session's `access` (the manager app's, CR.5: custom roles too).
+   */
+  roleAllowed: (c: Capability, role: R, access: Access) => boolean;
   store: CardStore;
 }
 
@@ -762,9 +771,8 @@ export function managerCardTable(store: CardStore): CardTable {
   return {
     cards: checkCardConfigs(LIRA_CARDS),
     isCard: isCardCapability,
-    // By packs (CR.1): a super admin holds every manager pack.
-    // Lira runs for built-in roles only until CR.5, so the role's own packs.
-    roleAllowed: (c, role) => hasAnyPack(accessFromRole(role), c.roles),
+    // By packs (CR.1): a super admin holds every manager pack; a custom role its own (CR.5).
+    roleAllowed: (c, _role, access) => hasAnyPack(access, c.roles),
     store,
   };
 }
@@ -956,7 +964,8 @@ function extraRows(config: Pick<CardConfig<Role>, "fields">, raw: Raw): LiraCard
 }
 
 function roleList(roles: readonly ManagerRole[]): string {
-  const labels = roles.map((r) => ROLE_LABELS[r]);
+  // "Custom role" is a kind, not a pack: it never names who can (CR.5).
+  const labels = roles.filter((r) => r !== "custom").map((r) => ROLE_LABELS[r]);
   if (labels.length <= 1) return labels.join("");
   return `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
 }
@@ -976,19 +985,26 @@ export type ProposeContext<R extends Role = ManagerRole> = Omit<MutationContext,
   modules: Modules;
 };
 
-/** Whether the person could make this change at all: role and part of the app. */
+/**
+ * Whether the person could make this change at all: role (their packs), the part of the app
+ * their custom role shows (CR.5, the card's spec `area`) and the company's switch.
+ */
 function offerRefusal<R extends Role>(
   table: CardTable<R>,
   ctx: ProposeContext<R>,
   capability: Capability,
 ): string | null {
   if (!table.isCard(capability) || !Object.hasOwn(table.cards, capability.name)) return CANT;
-  if (!table.roleAllowed(capability, ctx.role)) {
+  const access = accessOf(ctx);
+  if (!table.roleAllowed(capability, ctx.role, access)) {
     return isManagerRole(ctx.role)
-      ? `The ${ROLE_LABELS[ctx.role]} role can't make this change. ${roleList(capability.roles)} can.`
+      ? `The ${access.label} role can't make this change. ${roleList(capability.roles)} can.`
       : "Your role can't make this change.";
   }
-  const part = table.cards[capability.name]?.spec.module;
+  const config = table.cards[capability.name];
+  const hidden = config ? hiddenCardArea(config.spec, access) : null;
+  if (hidden) return areaHiddenMessage(hidden);
+  const part = config?.spec.module;
   if (part && !ctx.modules[part]) return "That part of the app is switched off for this company.";
   return null;
 }
@@ -1029,6 +1045,8 @@ export async function proposeWith<R extends Role>(
     userId: ctx.userId,
     organisationId: ctx.organisationId,
     role: ctx.role,
+    // CR.5: the person's packs and areas, for the card's own role-aware reads.
+    access: accessOf(ctx),
   };
   try {
     let raw = formStyle(rawInput as Raw);
@@ -1203,6 +1221,8 @@ export interface ConfirmSession<R extends Role = ManagerRole> {
   userId: string;
   organisationId: string;
   role: R;
+  /** The session's access (CR.5); without it, what the built-in `role` gives. */
+  access?: Access;
 }
 
 export type ConfirmOutcome =
@@ -1316,9 +1336,17 @@ export async function confirmWith<R extends Role>(
     await store.finish(cardId, "refused");
     return { ok: false, message: REFUSALS.not_found };
   }
-  if (!table.roleAllowed(capability, session.role)) {
+  const access = accessOf(session);
+  if (!table.roleAllowed(capability, session.role, access)) {
     await store.finish(cardId, "refused");
     return { ok: false, message: REFUSALS.forbidden };
+  }
+  // CR.5: a card in a part of the app the person's role now hides is refused (mutate() checks the
+  // spec's area again as it runs).
+  const hidden = hiddenCardArea(config.spec, access);
+  if (hidden) {
+    await store.finish(cardId, "refused");
+    return { ok: false, message: areaHiddenMessage(hidden) };
   }
   // The card's own context, as checked before the take (never stored or hashed).
   const bound = boundContext(config, context);

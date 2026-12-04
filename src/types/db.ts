@@ -3997,7 +3997,7 @@ isOneToOne: false
 { Args: { "p_contract": Json,"p_organisation_id": string,"p_site_ids"?: (string)[] }; Returns: string
                            },
 "create_custom_role":
-{ Args: { "p_areas"?: (string)[],"p_name": string,"p_organisation_id": string,"p_packs": (Database["public"]['Enums']["membership_role"])[] }; Returns: string
+{ Args: { "p_areas"?: (string)[],"p_lira_enabled"?: boolean,"p_name": string,"p_organisation_id": string,"p_packs": (Database["public"]['Enums']["membership_role"])[] }; Returns: string
                            },
 "create_first_organisation":
 { Args: { "p_name": string }; Returns: string
@@ -4745,7 +4745,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: string
                            },
 "update_custom_role":
-{ Args: { "p_areas"?: (string)[],"p_custom_role_id": string,"p_name": string,"p_organisation_id": string,"p_packs": (Database["public"]['Enums']["membership_role"])[] }; Returns: undefined
+{ Args: { "p_areas"?: (string)[],"p_custom_role_id": string,"p_lira_enabled"?: boolean,"p_name": string,"p_organisation_id": string,"p_packs": (Database["public"]['Enums']["membership_role"])[] }; Returns: undefined
                            },
 "update_draft_contract":
 { Args: { "p_contract": Json,"p_contract_id": string,"p_organisation_id": string,"p_site_ids"?: (string)[] }; Returns: string
