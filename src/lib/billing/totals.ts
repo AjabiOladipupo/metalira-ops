@@ -58,7 +58,22 @@ function totalsFrom(
     ? sumKobo(lines.filter((l) => l.vatable).map((l) => l.amountKobo))
     : 0n;
   const vatRateBps = charges ? vat.rateBps : 0;
-  const vatKobo = charges ? (vatOverride ?? applyBps(vatableKobo, vatRateBps)) : 0n;
+  // FP.5: VAT once on the gross VAT-able lines, plus each deposit deduction's own VAT share (zero
+  // or negative). With no deduction this is the VAT once on the VAT-able lines, as always.
+  const deductions = lines.filter((l) => l.unit === "deposit_deduction");
+  const grossVatable = vatableKobo - sumKobo(deductions.filter((l) => l.vatable).map((l) => l.amountKobo));
+  const vatKobo = charges
+    ? (vatOverride ??
+      (deductions.length === 0
+        ? applyBps(vatableKobo, vatRateBps)
+        : applyBps(grossVatable, vatRateBps) +
+          sumKobo(
+            deductions.map((l) => {
+              const s = l.sources[0];
+              return s?.kind === "deposit_deduction" ? s.vatKobo : 0n;
+            }),
+          )))
+    : 0n;
   const totalKobo = subtotalKobo + vatKobo;
   const expectedWhtKobo =
     client.deductsWht === "expected" ? sumKobo(lines.map((l) => l.expectedWhtKobo)) : 0n;
@@ -89,16 +104,32 @@ function totalsFrom(
   };
 }
 
-/** An invoice's totals from its priced lines (every amount zero or above). */
+/**
+ * An invoice's totals from its priced lines (every amount zero or above, except a final invoice's
+ * deposit deductions, FP.5). With deductions, the subtotal, the VAT-able amount and the expected
+ * WHT are what is left after them, and none may go below zero.
+ */
 export function invoiceTotals(
   lines: readonly PricedLine[],
   vat: InvoiceVat,
   client: ClientTax,
 ): InvoiceTotals {
-  if (lines.some((l) => l.amountKobo < 0n)) {
+  if (lines.some((l) => l.amountKobo < 0n && l.unit !== "deposit_deduction")) {
     throw new RangeError("invoiceTotals: an invoice line can't be negative; use a credit note");
   }
-  return totalsFrom(lines, vat, client, null);
+  if (lines.some((l) => l.unit === "deposit_deduction" && l.amountKobo >= 0n)) {
+    throw new RangeError("invoiceTotals: a deposit deduction is negative");
+  }
+  const totals = totalsFrom(lines, vat, client, null);
+  if (
+    totals.subtotalKobo < 0n ||
+    totals.vatableKobo < 0n ||
+    totals.vatKobo < 0n ||
+    sumKobo(lines.map((l) => l.expectedWhtKobo)) < 0n
+  ) {
+    throw new RangeError("invoiceTotals: the deposits deducted are more than the invoice");
+  }
+  return totals;
 }
 
 /** What earlier credit notes on the same invoice already reversed (positive kobo). */

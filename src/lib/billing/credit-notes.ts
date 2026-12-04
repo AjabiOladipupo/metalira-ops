@@ -27,7 +27,14 @@ import type { PricedLine } from "./pricing";
 import { creditLine, creditNoteTotals } from "./totals";
 import type { InvoiceVatTreatment } from "./vat";
 
-export type CreditableLineKind = "work" | "overtime" | "fixed" | "job" | "manual";
+export type CreditableLineKind =
+  | "work"
+  | "overtime"
+  | "fixed"
+  | "job"
+  | "manual"
+  | "deposit"
+  | "deposit_deduction";
 
 /** A posted invoice line and what earlier credit notes took off it (positive kobo). */
 export interface CreditableLine {
@@ -54,6 +61,11 @@ export interface CreditableInvoice {
   creditedVatKobo: Kobo;
   creditedWhtKobo: Kobo;
   lines: readonly CreditableLine[];
+  /**
+   * FP.5, a deposit invoice: what of the deposit no final invoice deducts (positive kobo). Only
+   * that is credited; a deducted part is credited on the final invoice. Left out otherwise.
+   */
+  depositAvailableKobo?: Kobo;
 }
 
 export interface CreditPick {
@@ -139,8 +151,42 @@ export function composeCreditNote(
   const lines: ComposedCreditLine[] = [];
   const priced: PricedLine[] = [];
   const takenNow = new Map<string, Kobo>();
+  const deductionsNow: ComposedCreditLine[] = [];
   for (const { pick, line } of chosen) {
     const left = lineLeft(line);
+    // FP.5: a final invoice's deposit deduction (negative) is credited back only in full, and
+    // only by a credit note that clears the whole invoice (checked below): then the deposit is
+    // free for the invoice that replaces this one.
+    if (line.kind === "deposit_deduction") {
+      if (pick.amountKobo !== undefined || pick.billAgain || left >= 0n) {
+        throw new CreditNoteError(
+          "A deposit deduction is credited only in full, with the rest of the invoice.",
+        );
+      }
+      const credit: ComposedCreditLine = {
+        lineId: line.id,
+        position: line.position,
+        description: line.description,
+        amountKobo: -left,
+        whtKobo: -(line.expectedWhtKobo - line.creditedWhtKobo),
+        vatable: line.vatable,
+        billAgain: false,
+        clearsLine: true,
+      };
+      takenNow.set(line.id, left);
+      deductionsNow.push(credit);
+      lines.push(credit);
+      continue;
+    }
+    if (
+      line.kind === "deposit" &&
+      invoice.depositAvailableKobo !== undefined &&
+      (pick.amountKobo ?? left) > invoice.depositAvailableKobo
+    ) {
+      throw new CreditNoteError(
+        "A final invoice deducts part of this deposit: credit at most what is left of it, or credit the final invoice first.",
+      );
+    }
     const amount = pick.amountKobo ?? left;
     if (amount <= 0n || amount > left) {
       throw new CreditNoteError(`That is more than is left to credit on line ${line.position}.`);
@@ -170,6 +216,48 @@ export function composeCreditNote(
 
   const clearsInvoice = invoice.lines.every((l) => lineLeft(l) - (takenNow.get(l.id) ?? 0n) === 0n);
   const vatLeft = invoice.vatKobo - invoice.creditedVatKobo;
+  // FP.5: what the invoice's lines still stand for never goes below zero (a final invoice's work
+  // lines can't be credited past its deposit deductions), and a deduction is credited only with
+  // the rest of the invoice.
+  const subtotalAfter = invoice.lines.reduce(
+    (s, l) => s + lineLeft(l) - (takenNow.get(l.id) ?? 0n),
+    0n,
+  );
+  if (subtotalAfter < 0n) {
+    throw new CreditNoteError(
+      "That credits more than this invoice charges after its deposit. Credit the whole invoice instead.",
+    );
+  }
+  if (deductionsNow.length > 0) {
+    if (!clearsInvoice) {
+      throw new CreditNoteError(
+        "A deposit deduction is credited only in full, with the rest of the invoice.",
+      );
+    }
+    const subtotalKobo = lines.reduce((s, l) => s + l.amountKobo, 0n);
+    if (subtotalKobo >= 0n) {
+      throw new CreditNoteError("This invoice has nothing left to credit.");
+    }
+    const vatableKobo =
+      invoice.vatTreatment === "standard"
+        ? lines.filter((l) => l.vatable).reduce((s, l) => s + l.amountKobo, 0n)
+        : 0n;
+    const vatKobo = invoice.vatTreatment === "standard" ? -vatLeft : 0n;
+    const whtLeft = invoice.expectedWhtKobo - invoice.creditedWhtKobo;
+    const lineWht = lines.reduce((s, l) => s + l.whtKobo, 0n);
+    const expectedWhtKobo =
+      invoice.clientDeductsWht === "expected" ? (lineWht < -whtLeft ? -whtLeft : lineWht) : 0n;
+    return {
+      lines,
+      subtotalKobo,
+      vatableKobo,
+      vatKobo,
+      totalKobo: subtotalKobo + vatKobo,
+      expectedWhtKobo,
+      expectedVatWithheldKobo: invoice.clientWithholdsVat ? vatKobo : 0n,
+      clearsInvoice,
+    };
+  }
   const totals = creditNoteTotals(
     priced,
     {
