@@ -778,14 +778,15 @@ From docs/RULES_NIGERIA.md; each is built as a product reading until answered.
 9. The NSITF regular payroll as built, and whether redundancy and other final-pay items are in the ITF base.
 10. Caps on the NHIS and life assurance reliefs (none applied), and hourly pay in the pension base.
 
-### Open points for the employment lawyer
-1. Public holiday pay: the company multiplier, and the 1.0× floor.
-2. Maternity under Labour Act s.54, and pay below 6 months' service.
-3. The one-third cap (s.5(7)): statutory deductions outside it, clawbacks inside, leave arrears outside, and its base before same-year leave arrears.
-4. The cap on a leaver's final payslip, and future loan instalments there.
-5. The 3-month window (s.5(5)), measured from the corrected payslip's pay date to the day the correction is added and again at approval.
-6. Notice periods (s.11): the app takes the notice days from HR.
-7. The leave-in-lieu pre-fill, and reading s.18 and s.18(4) as two rules.
+### Open points for the employment lawyer (answered 4 Dec 2026)
+The employment lawyer answered all seven on 4 Dec 2026, as the owner reported them; the answers are in docs/RULES_NIGERIA.md "Employment lawyer's answers (4 Dec 2026)". In short (matches, or differs with a change planned in slice LW.1):
+1. Public holiday pay: the company multiplier, and the 1.0× floor. Contract-driven, no statutory multiplier: matches.
+2. Maternity under Labour Act s.54, and pay below 6 months' service. 12 weeks, 50% after 6 months, unpaid below: matches; nursing breaks (30 minutes twice a day) not built.
+3. The one-third cap (s.5(7)): statutory deductions outside it, clawbacks inside, leave arrears outside, and its base before same-year leave arrears. The first three match; the base is after same-year leave arrears: differs.
+4. The cap on a leaver's final payslip, and future loan instalments there. The cap doesn't apply on the final payslip, and loans and advances may be set off with a written agreement: differs.
+5. The 3-month window (s.5(5)), measured from the corrected payslip's pay date to the day the correction is added and again at approval. Measured back from the date the deduction is made on a payslip: differs.
+6. Notice periods (s.11): the app takes the notice days from HR. 1 day, 1 week, 2 weeks, 1 month by service: matches offboarding preset A (L2.14).
+7. The leave-in-lieu pre-fill, and reading s.18 and s.18(4) as two rules. The pro-rata reading matches; the daily rate is annual basic ÷ 260 or 261 working days (or the contract's daily rate), not basic monthly ÷ 20: differs.
 
 ### Check on the live site
 On ops.metaliratech.com: HR, Finance and the owner on a laptop as three different people, a worker on a phone at `/m`. Set up the six workers of the golden fixture (pay rates, Lagos tax state, PFAs, rents) with a full 20 Sep–19 Oct of approved days, and leave one of them without bank details.

@@ -57,6 +57,14 @@ Keep it up to date: when the owner decides something durable, add it here in the
 
 ## Product decisions (standing)
 
+- **Adviser answers (4 Dec 2026).** The owner's accountant and employment lawyer answered the open questions
+  (as the owner reported them). They are recorded in `docs/RULES_NIGERIA.md` "Accountant's answers (4 Dec
+  2026)" and "Employment lawyer's answers (4 Dec 2026)", with pointers in `docs/PHASE_5.md`, `docs/PHASE_6.md`,
+  `docs/FREELANCER_PACK.md` and `docs/LIRA.md`. FP.5 deposits are unblocked. Where an answer differs from the
+  app, a change is planned (each section's gap list): AC.1 billing fixes, FP.5, LW.1 payroll law fixes, L2.14,
+  L2.19, the incident photo notice wording, and a stage W redesign (consent isn't a valid lawful basis for
+  employees; DPIA and transfer safeguards first). Nothing changes until the owner approves each plan. Open
+  owner choices and the ₦25m-vs-₦100m VAT threshold check are listed there.
 - **Payments model:** customer companies connect only their own business bank account. Clients pay by
   transfer, collections are matched from uploaded statements, payroll is a bank file the company uploads.
   Monnify is only for Metalira's own subscriptions (Phase 9). Do not propose per-client virtual accounts,
@@ -321,5 +329,6 @@ merge `origin/main`, then carry on from the notes below.
 | L2.17: incident and occurrence log (docs/LIRA.md "What L2.17 built") | `slice/lira-2-17-incidents` | PR open | Migration `20261205211700_incidents.sql`: `incident_kinds`, `incidents`, `incident_notes` (append-only; notes, corrections, close, reopen and share are new rows with actor and reason), `incident_photos` (private bucket, signed links), RLS with site scope and CR.4 area Attendance. Worker app `/m/incident` (offline through the punch queue, up to 4 compressed photos), manager `/app/incidents` list, detail, log and kinds, links from Live attendance and site pages, one high-severity email to ops managers (site, kind and time only). `loadSharedIncidentsForClient` for L2.12 (client summary only). Lira: read `incidents.summary` (no free text to the model) and card `incidents.log` (never shares). Claude defaults under the owner's delegation (4 Dec 2026) in docs/LIRA.md. **Owner decisions (4 Dec 2026):** (1) photo consent is a one-time notice the first time a worker adds a photo, recorded as a `worker_consents` row of kind `incident_photo` (version 1.0); without it `attach_incident_photo` refuses a worker's photo in the database (MLINA), text-only reports never need it, and the wording is in docs/LIRA.md marked "confirm with an adviser" (it says clients get a summary, never photos, as built: owner to confirm); (2) supervisors keep seeing every incident at their crew's sites, managers' notes hidden. Left: CI green, security review, owner merge. |
 | L2.18: probation dates (later feature 3; docs/LIRA.md "What L2.18 built") | `slice/lira-2-18-probation` | PR open | Migration `20261205220000_probation.sql`: `probation_policies` (dated versions of preset A or none; owner and HR write; extension always false), `worker_probations` (made by the database when a permanent or contract employee is added; moves with a corrected start date until decided), `probation_decisions` (insert-only, once, never one's own, extension always refused, ended only with the employment ended), CR.4 area rows, MLPB1 to MLPB8. Settings > Probation, People > Probation, a badge on People and the employee page's Probation section ("Decision overdue", never confirmed on its own; the s.7 written statement date). One reminder email per probation to HR (else owners and super admins) from the daily job. Lira read `probation.due` and card `probation.confirm` (owner, super admin, HR; one person); ending employment and the preset stay on screen. **Claude defaults under the owner's delegation, 4 Dec 2026** (12, in docs/LIRA.md). **Owner:** an employment lawyer confirms preset A before it ships; notice during probation waits for L2.14. Security review: no High or Medium; L1 to L4 fixed 4 Dec (open probations filtered in the database, the employment-ended event, notes for owner and HR only, `probation.due` for owner and HR). Left: CI green, owner merge. |
 
-Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
-items from 6.7, and five deposit questions for FP.5.
+Accountant questions: the three credit-note items from 6.7 and the five deposit questions for FP.5 were
+answered on 4 Dec 2026 (`docs/RULES_NIGERIA.md` "Accountant's answers (4 Dec 2026)"). Still to ask: which
+small-business VAT threshold is current (answer 9 says ₦25m; the 1 Dec answer gave the NTA 2025 test).
