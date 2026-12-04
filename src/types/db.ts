@@ -2273,6 +2273,26 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"payroll_rotation_clause": {
+                  Row: {
+                    "confirmed": boolean,"created_at": string,"created_by": string,"effective_from": string,"id": string,"organisation_id": string,"statement": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "confirmed": boolean,"created_at"?: string,"created_by": string,"effective_from": string,"id"?: string,"organisation_id": string,"statement": string
+                  }
+                  Update: {
+                    "confirmed"?: boolean,"created_at"?: string,"created_by"?: string,"effective_from"?: string,"id"?: string,"organisation_id"?: string,"statement"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payroll_rotation_clause_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"payroll_run_decisions": {
                   Row: {
                     "actor_id": string,"created_at": string,"decision": string,"gross_kobo": number,"id": string,"inputs_sha256": string | null,"net_kobo": number,"organisation_id": string,"reason": string | null,"run_id": string,"uploaded_on": string | null,"worker_count": number
@@ -2329,26 +2349,6 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "workers"
       referencedColumns: ["organisation_id","id"]
-    }
-                  ]
-                },"payroll_rotation_clause": {
-                  Row: {
-                    "confirmed": boolean,"created_at": string,"created_by": string,"effective_from": string,"id": string,"organisation_id": string,"statement": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "confirmed": boolean,"created_at"?: string,"created_by": string,"effective_from": string,"id"?: string,"organisation_id": string,"statement": string
-                  }
-                  Update: {
-                    "confirmed"?: boolean,"created_at"?: string,"created_by"?: string,"effective_from"?: string,"id"?: string,"organisation_id"?: string,"statement"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "payroll_rotation_clause_organisation_id_fkey"
-      columns: ["organisation_id"]
-isOneToOne: false
-      referencedRelation: "organisations"
-      referencedColumns: ["id"]
     }
                   ]
                 },"payroll_runs": {
