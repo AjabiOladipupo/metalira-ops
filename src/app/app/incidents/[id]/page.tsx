@@ -56,7 +56,8 @@ function Section({
   );
 }
 
-async function IncidentPage({ id }: { id: string }) {
+async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]">["params"] }) {
+  const { id } = await params;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -220,11 +221,10 @@ async function IncidentPage({ id }: { id: string }) {
  * correction, close, reopen and share after it, each a new row with who and why. Managers close
  * and reopen; owners and ops managers share a summary with the client.
  */
-export default async function Page({ params }: PageProps<"/app/incidents/[id]">) {
-  const { id } = await params;
+export default function Page({ params }: PageProps<"/app/incidents/[id]">) {
   return (
     <RouteGate href="/app/incidents/[id]">
-      <IncidentPage id={id} />
+      <IncidentPage params={params} />
     </RouteGate>
   );
 }
