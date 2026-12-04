@@ -13,7 +13,7 @@ import {
 } from "@/server/business/collections/payments-data";
 import type { Database } from "@/types/db";
 
-import { DraftReadError, loadManualLines, priceDraft } from "./invoice-drafts";
+import { DraftReadError, loadDraftExtras, priceDraft } from "./invoice-drafts";
 
 /**
  * Invoice reads (slice 6.2), with the signed-in user's own client: RLS lets owner, admin, finance
@@ -391,13 +391,15 @@ export async function checkDraft(
   invoice: Pick<InvoiceDetail, "id" | "contractId" | "periodFrom" | "periodTo" | "inputsSha256">,
   issueDate: string,
 ): Promise<DraftCheck> {
-  const manual = await loadManualLines(supabase, organisationId, invoice.id);
+  const extras = await loadDraftExtras(supabase, organisationId, invoice.id);
   const priced = await priceDraft(supabase, organisationId, {
     contractId: invoice.contractId,
     period: { from: invoice.periodFrom, to: invoice.periodTo },
     issueDate,
     invoiceId: invoice.id,
-    manualLines: manual,
+    manualLines: extras.manual,
+    deposit: extras.deposit,
+    deductions: extras.deductions,
   });
   const p = priced.inputs.posting;
   return {

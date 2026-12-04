@@ -265,3 +265,28 @@ export function finalInvoiceSummary(
     balanceKobo: grossKobo - depositsKobo,
   };
 }
+
+/**
+ * The deposit before VAT that a client's transfer of `receivedKobo` pays (answer 7): the largest
+ * amount whose expected receipt (`receiptOf`, never decreasing as the amount grows: the invoice's
+ * total less what the client is expected to withhold) is at most the money received. `exact` says
+ * whether that receipt equals the money received; when it doesn't, the kobo left over stay with
+ * the payment as the client's credit.
+ */
+export function depositFromReceived(
+  receivedKobo: Kobo,
+  receiptOf: (amountKobo: Kobo) => Kobo,
+): { amountKobo: Kobo; exact: boolean } {
+  if (receivedKobo <= 0n) throw new DepositError("The amount received is above zero.");
+  // A receipt is at least 0.8 × the amount (WHT is at most 20%), so the answer is below 2 × it.
+  let lo = 0n;
+  let hi = receivedKobo * 2n + 1n;
+  while (hi - lo > 1n) {
+    const mid = (lo + hi) / 2n;
+    if (receiptOf(mid) <= receivedKobo) lo = mid;
+    else hi = mid;
+  }
+  if (lo <= 0n) throw new DepositError("That amount is too small for a deposit.");
+  if (lo > MAX_DEPOSIT_KOBO) throw new DepositError("That deposit is too large.");
+  return { amountKobo: lo, exact: receiptOf(lo) === receivedKobo };
+}

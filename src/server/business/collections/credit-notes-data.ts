@@ -14,6 +14,8 @@ import { toKobo, type Kobo } from "@/lib/money";
 import { compareKeys, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
+import { parseDepositFacts } from "@/server/business/invoicing/invoice-drafts";
+
 import { loadClientNames, loadInvoiceBalances, type InvoiceBalance } from "./payments-data";
 
 /**
@@ -67,12 +69,15 @@ const invoiceRow = z.object({
   client_deducts_wht: z.enum(["expected", "not_deducted"]),
   client_withholds_vat: z.boolean(),
   clients: z.object({ name: z.string() }).nullable(),
+  // FP.5: a deposit invoice is credited only as far as no final invoice deducts it.
+  kind: z.enum(["regular", "deposit"]),
+  contract_id: z.uuid(),
 });
 
 const lineRow = z.object({
   id: z.uuid(),
   position: z.number().int(),
-  kind: z.enum(["work", "overtime", "fixed", "job", "manual"]),
+  kind: z.enum(["work", "overtime", "fixed", "job", "manual", "deposit", "deposit_deduction"]),
   description: z.string(),
   amount_kobo: kobo,
   expected_wht_kobo: kobo,
@@ -91,7 +96,7 @@ export async function loadCreditableInvoice(
     supabase
       .from("invoices")
       .select(
-        "id, lifecycle, number, client_id, vat_treatment, vat_rate_bps, vat_kobo::text, expected_wht_kobo::text, client_deducts_wht, client_withholds_vat, clients(name)",
+        "id, lifecycle, number, client_id, vat_treatment, vat_rate_bps, vat_kobo::text, expected_wht_kobo::text, client_deducts_wht, client_withholds_vat, clients(name), kind, contract_id",
       )
       .eq("organisation_id", organisationId)
       .eq("id", invoiceId)
@@ -156,6 +161,19 @@ export async function loadCreditableInvoice(
     today,
     invoiceIds: [h.id],
   });
+  // FP.5: what is left of a deposit (not deducted on any final invoice). Read where the role
+  // reads invoices; otherwise the database's own check (MLDP5) is the only one.
+  let depositAvailableKobo: Kobo | undefined;
+  if (h.kind === "deposit") {
+    const { data, error } = await supabase.rpc("invoice_contract_deposits", {
+      p_organisation_id: organisationId,
+      p_contract_id: h.contract_id,
+    });
+    if (!error) {
+      const mine = parseDepositFacts(data).find((f) => f.invoiceId === h.id);
+      depositAvailableKobo = mine?.availableKobo ?? 0n;
+    }
+  }
   return {
     invoiceId: h.id,
     number: h.number,
@@ -174,6 +192,7 @@ export async function loadCreditableInvoice(
       clientWithholdsVat: h.client_withholds_vat,
       creditedVatKobo: creditedVat,
       creditedWhtKobo: creditedWht,
+      ...(depositAvailableKobo !== undefined ? { depositAvailableKobo } : {}),
       lines: (lines.data ?? []).map((raw) => {
         const l = lineRow.parse(raw);
         const c = creditedOf.get(l.id) ?? { amount: 0n, wht: 0n };
