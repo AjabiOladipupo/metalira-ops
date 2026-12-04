@@ -3,10 +3,7 @@
  * and admin built"): a made-up company as Settings > Company would read it, and stand-ins for the
  * loaders in src/server/capabilities/owner-card-data.ts. All of it is fake.
  */
-import type {
-  CompanySettings,
-  TeamAccess,
-} from "@/server/capabilities/owner-card-data";
+import type { CompanySettings, TeamAccess } from "@/server/capabilities/owner-card-data";
 
 export const OWNER_PHONE = "+2348031234567";
 export const OWNER_INVOICE_EMAIL = "accounts@coastline-security.example";

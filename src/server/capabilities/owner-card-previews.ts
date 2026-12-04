@@ -4,10 +4,7 @@ import type { z } from "zod";
 
 import { INDUSTRIES, invoiceNumberPreview, ordinal, paymentTermsLabel } from "@/lib/company";
 import { formatDate } from "@/lib/dates";
-import type {
-  saveBusinessSpec,
-  saveInvoicesSpec,
-} from "@/server/identity/company-mutations";
+import type { saveBusinessSpec, saveInvoicesSpec } from "@/server/identity/company-mutations";
 import type { saveAttendanceSpec } from "@/server/identity/attendance-settings";
 
 import {
@@ -78,7 +75,11 @@ export function describeBusinessChange(
   }
   if (before.businessType !== data.businessType) {
     changed.push("businessType");
-    rows.push({ label: "What the business does", before: before.businessType, after: data.businessType });
+    rows.push({
+      label: "What the business does",
+      before: before.businessType,
+      after: data.businessType,
+    });
   }
   if (data.payCycleStartDay !== undefined && data.payCycleStartDay !== before.payCycleStartDay) {
     changed.push("payCycleStartDay");
@@ -92,8 +93,11 @@ export function describeBusinessChange(
     changed.push("payDay");
     rows.push({ label: "Pay day", before: ordinal(before.payDay), after: ordinal(data.payDay) });
   }
-  if (rows.length === 0) return { summary: "Nothing to change: the company details are already so.", changes: [] };
-  if (changed.includes("tradingName") && data.tradingName) {
+  if (rows.length === 0)
+    return { summary: "Nothing to change: the company details are already so.", changes: [] };
+  // The form sets the name the app shows to the trading name on every save, as the screen does:
+  // shown whenever that changes it, even when the trading name itself was already so.
+  if (data.tradingName && data.tradingName !== before.name) {
     rows.push({ label: "Name the app shows", before: before.name, after: data.tradingName });
   }
   if (changed.some((k) => PRINTED.has(k))) rows.push({ label: "Invoices", after: INVOICES_KEEP });
@@ -154,7 +158,8 @@ export function describeInvoicesChange(
   if ((data.invoiceEmail ?? "") !== (before.invoiceEmail ?? "")) {
     rows.push({ label: "Invoice email", after: "Changed" });
   }
-  if (rows.length === 0) return { summary: "Nothing to change: the invoice settings are already so.", changes: [] };
+  if (rows.length === 0)
+    return { summary: "Nothing to change: the invoice settings are already so.", changes: [] };
   const terms = data.paymentTermsDays !== before.paymentTermsDays;
   return {
     summary: terms

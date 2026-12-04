@@ -140,13 +140,14 @@ export interface TeamAccess {
 /** Settings > Team, read with the screen's own loader, emails dropped here. */
 export async function loadTeamAccess(ctx: ReadCtx): Promise<TeamAccess> {
   const team = await loadTeam(ctx.supabase, ctx.organisationId);
-  const roleOf = (role: string, customRoleId: string | null) =>
-    customRoleId || role === "custom" ? "custom" : role;
+  // A company's own role is named by the company: never its name, only "custom" and its packs
+  // (CR.5 security review M1). A bare custom kind with no role row stays "custom", with no packs.
+  const roleOf = (role: string, customRoleId: string | null) => (customRoleId ? "custom" : role);
   return {
     members: team.members.map((m) => ({
       name: m.fullName?.trim() || "Name not set",
       role: roleOf(m.role, m.customRoleId),
-      customPacks: m.customRoleId || m.role === "custom" ? m.packs.map(String) : [],
+      customPacks: m.customRoleId ? m.packs.map(String) : [],
       payrollConfirmationNeeded: m.payrollConfirmationNeeded,
       joinedAt: m.joinedAt,
     })),

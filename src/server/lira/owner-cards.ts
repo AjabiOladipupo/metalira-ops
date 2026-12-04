@@ -153,7 +153,9 @@ const INVOICES_REFUSE = {
   vatRegisteredFrom: ON_SCREEN(
     "VAT registration is a tax setting, best checked with your accountant.",
   ),
-  autoEmailReceipts: ON_SCREEN("Emailing receipts to clients is switched on the screen; Lira sends no client email."),
+  autoEmailReceipts: ON_SCREEN(
+    "Emailing receipts to clients is switched on the screen; Lira sends no client email.",
+  ),
   invoiceEmail: ON_SCREEN("The invoice email is a contact detail Lira doesn't take."),
   advance: "Setup progress is the owner's own click in the setup wizard.",
 } as const;
@@ -188,7 +190,8 @@ async function prepareInvoices(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const terms = text(raw, "paymentTermsDays");
   if (terms) {
     const days = termsDays(terms);
-    if (days === null) return 'Say the payment terms as a number of days from 0 to 365, or "on receipt".';
+    if (days === null)
+      return 'Say the payment terms as a number of days from 0 to 365, or "on receipt".';
     out.paymentTermsDays = days;
     changes += 1;
   }
@@ -205,7 +208,8 @@ async function prepareInvoices(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     out.invoiceNumberStart = String(Number(start));
     changes += 1;
   }
-  if (changes === 0) return "Say what to change: the company's payment terms or the first invoice number.";
+  if (changes === 0)
+    return "Say what to change: the company's payment terms or the first invoice number.";
   return out;
 }
 
@@ -325,7 +329,9 @@ export const OWNER_CARDS: Readonly<Record<string, CardConfig>> = {
       noShowAfterMinutes: z
         .string()
         .optional()
-        .describe("Minutes after a shift starts with no clock-in before it is a no-show, 15 to 480."),
+        .describe(
+          "Minutes after a shift starts with no clock-in before it is a no-show, 15 to 480.",
+        ),
     }),
     fields: { lateGraceMinutes: null, noShowAfterMinutes: null },
     prepare: prepareAttendance,

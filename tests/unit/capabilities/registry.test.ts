@@ -263,4 +263,45 @@ describe("capability registry", () => {
       "ops_manager",
     ]);
   });
+
+  it("keeps the owner's screen-only exceptions off Lira, owners included (role parity owner)", () => {
+    // docs/LIRA.md "What role parity owner and admin built": access, roles and owners (custom
+    // roles and super admin included), Lira's own switches, the plan, the company bank account and
+    // its solo path, and money and tax settings stay on the screen for everyone.
+    for (const name of [
+      "team.invite",
+      "team.resend_invite",
+      "team.cancel_invite",
+      "team.change_role",
+      "team.remove_member",
+      "team.create_custom_role",
+      "team.update_custom_role",
+      "team.archive_custom_role",
+      "team.confirm_payroll_approver",
+      "owners.request_change",
+      "owners.decide_change",
+      "company.set_lira",
+      "company.save_plan",
+      "company_bank.request",
+      "company_bank.decide",
+      "company_bank.confirm_solo",
+      "billing.add_vat_rate_version",
+      "billing.set_reminders",
+      "payroll.add_rule_set_version",
+      "payroll.set_holiday_pay",
+      "payroll.set_remittance_due_days",
+      "office_posts.add",
+    ]) {
+      const c = findCapability(name);
+      expect(c, name).toBeDefined();
+      expect(c!.agent, name).toBe(false);
+      expect(isCardCapability(c!), name).toBe(false);
+    }
+    // The company settings Lira may change are cards of kind write on the screen's own specs.
+    for (const name of ["company.save_business", "company.save_invoices", "company.save_attendance"]) {
+      const c = findCapability(name)!;
+      expect(c.kind, name).toBe("write");
+      expect(isCardCapability(c), name).toBe(true);
+    }
+  });
 });
