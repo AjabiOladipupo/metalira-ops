@@ -287,11 +287,19 @@ export function opsLoaders() {
       [OPS.gate, OPS.store, OPS.fence].includes(checkpointId as typeof OPS.gate)
         ? OPS.apapaC
         : null,
-    loadVatRegistered: async () => true,
+    loadContractSetting: async () => ({
+      vatRegistered: true,
+      companyTermsDays: 30,
+      clientTermsDays: null,
+    }),
     loadClientContacts: async (_c: unknown, clientId: string) => opsContacts(clientId),
     loadContactClientId: async (_c: unknown, contactId: string) =>
       opsContacts(OPS.coastline).some((c) => c.id === contactId) ? OPS.coastline : null,
     loadContractRefs: async () => opsContracts(),
+    loadSiteUse: async (_c: unknown, siteId: string) => ({
+      liveContracts: siteId === OPS.apapaC ? 0 : siteId === OPS.apapaM ? 1 : 0,
+      shiftsFromToday: 0,
+    }),
     loadContractById: async (_c: unknown, contractId: string) => opsContract(contractId),
     loadContractDocs: async (_c: unknown, contractId: string) => opsDocs(contractId),
     loadDocumentContractId: async (_c: unknown, documentId: string) =>

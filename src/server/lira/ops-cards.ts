@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
+import { areaHiddenMessage, canSeeArea } from "@/lib/access";
 import { postLabel, type HeadcountLine } from "@/lib/headcount";
 import {
   removeContactSpec,
@@ -34,13 +35,14 @@ import {
   loadHeadcountFor,
   loadSiteDetailById,
   loadSiteRefs,
-  loadVatRegistered,
+  loadSiteUse,
+  loadContractSetting,
   nameKey,
   type ClientRef,
   type ContactRow,
 } from "@/server/capabilities/ops-card-data";
-import { siteLabel } from "@/server/capabilities/ops-card-previews";
-import { MutationError, type MutationContext } from "@/server/identity/mutate";
+import { siteArchiveRefusal, siteLabel } from "@/server/capabilities/ops-card-previews";
+import { accessOf, MutationError, type MutationContext } from "@/server/identity/mutate";
 import {
   addCheckpointSpec,
   createOfficeSpec,
@@ -163,7 +165,7 @@ async function clientStatusPin(ctx: ReadCtx, data: { clientId: string }): Promis
 
 const CONTACT_INPUT = {
   client: CLIENT_INPUT,
-  contact: z.string().describe("The contact, by name or email, as the person said it."),
+  contact: z.string().describe("The contact, by name, as the person said it."),
   role: z
     .enum(CONTACT_ROLES)
     .optional()
@@ -179,7 +181,10 @@ function roleOf(value: string): ContactRole | null | "unknown" {
   return "unknown";
 }
 
-/** One active contact of one client, by name or email (and role when two share a name). */
+/**
+ * One active contact of one client, by name (and role when two share a name). Never by email:
+ * the model doesn't learn a contact's email from a match (security review L2).
+ */
 async function findContact(
   ctx: Ctx,
   raw: Raw,
@@ -192,11 +197,13 @@ async function findContact(
   if (role === "unknown") return "Say the contact's role: billing, approver or operations.";
   const contacts = await loadClientContacts(ctx, client.id);
   const k = nameKey(who);
-  let found = contacts.filter((c) => nameKey(c.name) === k || nameKey(c.email) === k);
+  let found = contacts.filter((c) => nameKey(c.name) === k);
   if (role) found = found.filter((c) => c.role === role);
   if (found.length === 1) return { client, contact: found[0]!, contacts };
   if (found.length > 1) {
-    return `${client.name} has ${found.length} contacts called ${who}. Say their role or email.`;
+    return role
+      ? `${client.name} has ${found.length} ${CONTACT_ROLE_LABELS[role].toLowerCase()} contacts called ${who}. Make that change on the client page.`
+      : `${client.name} has ${found.length} contacts called ${who}. Say their role.`;
   }
   return `${client.name} has no active contact called ${who}.`;
 }
@@ -255,6 +262,11 @@ async function findSite(
 ): Promise<SiteDetail | string> {
   const ref = findSiteRef(await loadSiteRefs(ctx), text(raw, "site"), text(raw, "client"), options);
   if (typeof ref === "string") return ref;
+  // An office belongs to Settings (CR.4): refuse it here, before the card is made, for a role
+  // that can't see Settings (security review L1). The spec checks again when it runs.
+  if (ref.clientId === null && !canSeeArea(accessOf(ctx), "settings")) {
+    return areaHiddenMessage("settings");
+  }
   const site = await loadSiteDetailById(ctx, ref.id);
   return site ?? `No site called ${ref.name} was found.`;
 }
@@ -341,7 +353,18 @@ async function prepareSiteStatus(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   if (status !== "active" && status !== "archived") return "Say archive or restore.";
   const site = await findSite(ctx, raw, { archived: true });
   if (typeof site === "string") return site;
+  if (status === "archived" && site.status !== "archived") {
+    // Claude default under the owner's delegation, 3 Dec 2026 (money review M2).
+    const refusal = siteArchiveRefusal(await loadSiteUse(ctx, site.id));
+    if (refusal) return refusal;
+  }
   return { siteId: site.id, status };
+}
+
+/** A site archive's pin: the site, and the live contracts and shifts its card counted. */
+async function siteStatusPin(ctx: ReadCtx, data: { siteId: string }): Promise<string> {
+  const [site, use] = await Promise.all([sitePin(ctx, data), loadSiteUse(ctx, data.siteId)]);
+  return sha({ site, use });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -517,7 +540,9 @@ async function prepareCreateContract(ctx: Ctx, raw: Raw): Promise<Raw | string> 
     endDate: optionalValue(raw, "endDate", null),
     billingFrequency: text(raw, "billingFrequency") || "monthly",
     billingTermsDays: optionalValue(raw, "billingTermsDays", null),
-    vatApplies: (vat ? vat === "yes" : await loadVatRegistered(ctx)) ? "on" : "",
+    vatApplies: (vat ? vat === "yes" : (await loadContractSetting(ctx, client.id)).vatRegistered)
+      ? "on"
+      : "",
     coverageTargetBps: optionalValue(raw, "coverageTargetBps", null),
     responseMinutes: optionalValue(raw, "responseMinutes", null),
     slaNotes: optionalValue(raw, "slaNotes", null),
@@ -533,7 +558,9 @@ async function prepareUpdateContract(ctx: Ctx, raw: Raw): Promise<Raw | string> 
   const contract = await loadContractById(ctx, found.contract.id);
   if (!contract) return "That contract wasn't found.";
   if (contract.status !== "draft") {
-    return `${contract.reference} is ${contract.status === "active" ? "live" : "ended"}, so its terms can't change. Rates change from a date on its Rate card tab.`;
+    return contract.status === "active"
+      ? `${contract.reference} is live, so its terms can't change. Its rates change from a date on its Rate card tab.`
+      : `${contract.reference} has ended, so its terms can't change.`;
   }
   if (!CONTRACT_FIELD_KEYS.some((k) => text(raw, k))) {
     return "Say what to change: name, kind, dates, invoicing, payment terms, VAT, sites or the SLA.";
@@ -587,6 +614,8 @@ function contractPinOf(contract: ContractDetail | null) {
       frequency: contract.billingFrequency,
       terms: contract.billingTermsDays,
       vat: contract.vatApplies,
+      vatTreatment: contract.vatTreatment,
+      vatReference: contract.vatReference,
       sla: contract.sla,
       sites: contract.sites.map((s) => s.id).sort(),
     }
@@ -594,7 +623,10 @@ function contractPinOf(contract: ContractDetail | null) {
 }
 
 async function contractPin(ctx: ReadCtx, data: { contractId: string }): Promise<string> {
-  return sha(contractPinOf(await loadContractById(ctx, data.contractId)));
+  const contract = await loadContractById(ctx, data.contractId);
+  // The VAT and payment-terms rows read the company's registration and terms and the client's.
+  const setting = contract ? await loadContractSetting(ctx, contract.clientId) : null;
+  return sha({ contract: contractPinOf(contract), setting });
 }
 
 const CONTRACT_CHANGED = "That contract changed since the card was made. Ask Lira again.";
@@ -714,7 +746,9 @@ async function loadDraftHeadcount(
   const found = await findContract(ctx, raw);
   if (typeof found === "string") return found;
   if (found.contract.status !== "draft") {
-    return `${found.contract.reference} is live, so its headcount is frozen. Live posts change on the contract page.`;
+    return found.contract.status === "active"
+      ? `${found.contract.reference} is live, so its headcount is frozen. Live posts change on the contract page.`
+      : `${found.contract.reference} has ended, so its headcount can't change.`;
   }
   const hc = await loadHeadcountFor(ctx, found.contract.id);
   if (!hc.contract) return "That contract wasn't found.";
@@ -843,7 +877,14 @@ async function headcountPin(ctx: ReadCtx, data: { contractId: string }): Promise
   return sha({
     status: hc.contract?.status ?? null,
     lines: hc.lines,
-    versions: hc.contract?.versions.map((v) => [v.id, v.effectiveFrom, v.effectiveTo]) ?? null,
+    versions:
+      hc.contract?.versions.map((v) => ({
+        id: v.id,
+        from: v.effectiveFrom,
+        to: v.effectiveTo,
+        // The weekly total is priced from these lines (money review L2).
+        lines: v.lines.map((l) => [l.role, l.band, l.unit, l.rateKobo.toString(), l.currency]),
+      })) ?? null,
     sites: [...hc.siteNames].sort(),
   });
 }
@@ -997,7 +1038,7 @@ export const OPS_CARDS: Readonly<Record<string, CardConfig>> = {
     fields: { site: null, client: null, status: null },
     refuse: { siteId: SITE_ID },
     prepare: prepareSiteStatus,
-    pin: sitePin,
+    pin: siteStatusPin,
     pinMessage: SITE_CHANGED,
     done: (result) => ({
       message: "Saved.",

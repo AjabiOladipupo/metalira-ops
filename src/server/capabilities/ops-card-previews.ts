@@ -1,5 +1,7 @@
 import "server-only";
 
+import { CONTRACT_VAT_TREATMENT_LABELS, type ContractVatTreatment } from "@/lib/billing/vat";
+import { inheritedTermsLabel, paymentTermsLabel } from "@/lib/company";
 import { formatDate } from "@/lib/dates";
 import { circleAreaM2, formatArea, formatLatLng, polygonAreaM2, type LatLng } from "@/lib/geofence";
 import {
@@ -38,8 +40,11 @@ import {
   loadContactClientId,
   loadContractById,
   loadContractRefs,
+  loadContractSetting,
   loadSiteDetailById,
   loadSiteRefs,
+  loadSiteUse,
+  type SiteUse,
   type ContactRow,
 } from "./ops-card-data";
 import type { CapabilityPreview, PreviewFn } from "./types";
@@ -108,6 +113,12 @@ export function describeClientStatus(
     },
     { label: "Sites, contracts and invoices", after: "Stay as they are" },
   ];
+  if (archive) {
+    changes.push({
+      label: "Until restored",
+      after: "No new mappings, live post changes or activations",
+    });
+  }
   if (archive && liveContracts > 0) {
     changes.push({
       label: "Live contracts",
@@ -295,12 +306,24 @@ export function describeGeofenceChange(
   };
 }
 
-export const previewSetSiteStatus: PreviewFn<typeof setSiteStatusSchema> = async (ctx) =>
-  describeSiteStatus(await loadSiteDetailById(ctx, ctx.data.siteId), ctx.data.status);
+export const previewSetSiteStatus: PreviewFn<typeof setSiteStatusSchema> = async (ctx) => {
+  const [site, use] = await Promise.all([
+    loadSiteDetailById(ctx, ctx.data.siteId),
+    ctx.data.status === "archived" ? loadSiteUse(ctx, ctx.data.siteId) : null,
+  ]);
+  return describeSiteStatus(site, ctx.data.status, use);
+};
+
+/** "3 shifts are rostered here from today. Archive it on the site page after ...", or null. */
+export function siteArchiveRefusal(use: SiteUse): string | null {
+  if (use.shiftsFromToday === 0) return null;
+  return `${plural(use.shiftsFromToday, "shift is", "shifts are")} rostered here from today. Archive it on the site page after moving or cancelling them.`;
+}
 
 export function describeSiteStatus(
   site: SiteDetail | null,
   status: "active" | "archived",
+  use: SiteUse | null = null,
 ): CapabilityPreview {
   if (!site) return { summary: "That site wasn't found.", changes: [] };
   const what = site.kind === "office" ? "office" : "site";
@@ -308,6 +331,20 @@ export function describeSiteStatus(
     return { summary: `${site.name} is already ${status}.`, changes: [] };
   }
   const archive = status === "archived";
+  if (archive) {
+    // Claude default under the owner's delegation, 3 Dec 2026 (money review M2).
+    const refusal = use ? siteArchiveRefusal(use) : "Could not check the site's shifts.";
+    if (refusal) return { summary: refusal, changes: [] };
+  }
+  const clockIn =
+    archive && use
+      ? [
+          {
+            label: "Clock-in and contracts",
+            after: `${use.liveContracts > 0 ? `${plural(use.liveContracts, "live contract covers", "live contracts cover")} this site and ${use.liveContracts === 1 ? "stays" : "stay"} live; w` : "W"}orkers can't clock in here while it is archived`,
+          },
+        ]
+      : [];
   return {
     summary: archive
       ? `Archives the ${what} ${site.name}. Its checkpoints, assignments and history stay; it can be restored.`
@@ -326,6 +363,7 @@ export function describeSiteStatus(
             },
           ]
         : []),
+      ...clockIn,
     ],
   };
 }
@@ -458,9 +496,32 @@ type ContractFields = {
   slaNotes: string | null;
 };
 
-const terms = (days: number | null) =>
-  days === null ? "Client's terms" : days === 0 ? "Due on receipt" : `${days} days`;
-const vat = (on: boolean) => (on ? "Charged (7.5%)" : "Not charged");
+/**
+ * What a contract card needs besides the contract's own fields: the company's VAT registration
+ * and payment terms, the client's terms, and the contract's VAT treatment (set on its page).
+ */
+export interface ContractSetting {
+  vatRegistered: boolean;
+  vatTreatment: ContractVatTreatment;
+  vatReference: string | null;
+  clientTermsDays: number | null;
+  companyTermsDays: number;
+}
+
+/** A contract's own terms, or the terms it takes from the client or the company, as on screen. */
+const terms = (days: number | null, s: ContractSetting) =>
+  days === null
+    ? inheritedTermsLabel(s.clientTermsDays, s.companyTermsDays)
+    : paymentTermsLabel(days);
+
+/** The contract's VAT as invoices will treat it, as the contract page's `vatLabel` says it. */
+export function contractVatLabel(vatApplies: boolean, s: ContractSetting): string {
+  if (!s.vatRegistered) return "Not charged: the company isn't VAT registered";
+  if (s.vatTreatment !== "standard") {
+    return `${CONTRACT_VAT_TREATMENT_LABELS[s.vatTreatment]} · ref. ${s.vatReference ?? ""}`;
+  }
+  return vatApplies ? "Standard, 7.5%" : "Not charged on this contract";
+}
 const dates = (c: Pick<ContractFields, "startDate" | "endDate">) =>
   `From ${formatDate(c.startDate)}${c.endDate ? ` to ${formatDate(c.endDate)}` : ", rolling"}`;
 const coverage = (bps: number | null) =>
@@ -469,14 +530,14 @@ const response = (m: number | null) =>
   m === null ? NONE : `${m.toLocaleString("en-NG")} ${m === 1 ? "minute" : "minutes"}`;
 
 /** The fields a contract card shows, as label and text, in the screen's order. */
-function contractFieldRows(c: ContractFields): [string, string][] {
+function contractFieldRows(c: ContractFields, s: ContractSetting): [string, string][] {
   return [
     ["Contract", c.name],
     ["Kind", CONTRACT_TYPE_LABELS[c.type]],
     ["Dates", dates(c)],
     ["Invoiced", BILLING_FREQUENCY_LABELS[c.billingFrequency]],
-    ["Payment terms", terms(c.billingTermsDays)],
-    ["VAT", vat(c.vatApplies)],
+    ["Payment terms", terms(c.billingTermsDays, s)],
+    ["VAT", contractVatLabel(c.vatApplies, s)],
     ["Coverage target", coverage(c.coverageTargetBps)],
     ["Response time", response(c.responseMinutes)],
     ["SLA notes", c.slaNotes || NONE],
@@ -494,15 +555,23 @@ const NOT_BILLED = "Nothing is billed until the contract goes live (activation i
 /** A draft contract: every term, the sites it covers, and when billing starts. */
 export const previewCreateContract: PreviewFn<typeof createContractSchema> = async (ctx) => {
   const { data } = ctx;
-  const names = await siteNames(ctx, data.siteIds);
-  return describeCreateContract(data, names);
+  const [names, setting] = await Promise.all([
+    siteNames(ctx, data.siteIds),
+    loadContractSetting(ctx, data.clientId),
+  ]);
+  return describeCreateContract(data, names, {
+    ...setting,
+    vatTreatment: "standard",
+    vatReference: null,
+  });
 };
 
 export function describeCreateContract(
   data: ContractFields & { reference: string | null },
   sites: readonly string[],
+  setting: ContractSetting,
 ): CapabilityPreview {
-  const changes: Changes = contractFieldRows(data)
+  const changes: Changes = contractFieldRows(data, setting)
     .filter(([label, value]) => !(value === NONE && label !== "VAT"))
     .map(([label, after]) => ({ label, after }));
   changes.splice(1, 0, { label: "Reference", after: data.reference ?? "The next CTR number" });
@@ -517,35 +586,52 @@ export function describeCreateContract(
 /** A draft's terms before and after, and the sites it gains or loses. */
 export const previewUpdateContract: PreviewFn<typeof updateContractSchema> = async (ctx) => {
   const contract = await loadContractById(ctx, ctx.data.contractId);
-  const names = await siteNames(ctx, ctx.data.siteIds);
-  return describeUpdateContract(contract, ctx.data, names);
+  const [names, setting] = await Promise.all([
+    siteNames(ctx, ctx.data.siteIds),
+    contract ? loadContractSetting(ctx, contract.clientId) : null,
+  ]);
+  return describeUpdateContract(
+    contract,
+    ctx.data,
+    names,
+    contract && setting
+      ? { ...setting, vatTreatment: contract.vatTreatment, vatReference: contract.vatReference }
+      : null,
+  );
 };
 
 export function describeUpdateContract(
   contract: ContractDetail | null,
   data: ContractFields & { siteIds: string[] },
   siteNamesAfter: readonly string[],
+  setting: ContractSetting | null,
 ): CapabilityPreview {
-  if (!contract) return { summary: "That contract wasn't found.", changes: [] };
+  if (!contract || !setting) return { summary: "That contract wasn't found.", changes: [] };
   if (contract.status !== "draft") {
     return {
-      summary: `${contract.reference} is ${contract.status === "active" ? "live" : "ended"}, so its terms can't change. Rates change from a date on the Rate card tab; posts on the contract page.`,
+      summary:
+        contract.status === "active"
+          ? `${contract.reference} is live, so its terms can't change. Its rates change from a date on the Rate card tab, its posts on the contract page.`
+          : `${contract.reference} has ended, so its terms can't change.`,
       changes: [],
     };
   }
-  const before = contractFieldRows({
-    name: contract.name,
-    type: contract.type,
-    startDate: contract.startDate,
-    endDate: contract.endDate,
-    billingFrequency: contract.billingFrequency,
-    billingTermsDays: contract.billingTermsDays,
-    vatApplies: contract.vatApplies,
-    coverageTargetBps: contract.sla.coverage_target_bps ?? null,
-    responseMinutes: contract.sla.response_minutes ?? null,
-    slaNotes: contract.sla.notes ?? null,
-  });
-  const after = contractFieldRows(data);
+  const before = contractFieldRows(
+    {
+      name: contract.name,
+      type: contract.type,
+      startDate: contract.startDate,
+      endDate: contract.endDate,
+      billingFrequency: contract.billingFrequency,
+      billingTermsDays: contract.billingTermsDays,
+      vatApplies: contract.vatApplies,
+      coverageTargetBps: contract.sla.coverage_target_bps ?? null,
+      responseMinutes: contract.sla.response_minutes ?? null,
+      slaNotes: contract.sla.notes ?? null,
+    },
+    setting,
+  );
+  const after = contractFieldRows(data, setting);
   const changes: Changes = [];
   after.forEach(([label, value], i) => {
     const old = before[i]![1];

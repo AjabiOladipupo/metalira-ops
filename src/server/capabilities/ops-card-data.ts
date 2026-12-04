@@ -7,6 +7,7 @@ import {
 import {
   listContracts,
   loadContract,
+  organisationToday,
   type ContractDetail,
   type ContractRow,
 } from "@/server/business/contracts-data";
@@ -109,6 +110,51 @@ export async function loadSiteDetailById(ctx: ReadCtx, siteId: string): Promise<
   }
 }
 
+/**
+ * What archiving a site touches (money review M2): the live contracts that cover it, and the
+ * shifts with someone assigned there from the company's today on (published or not).
+ */
+export interface SiteUse {
+  liveContracts: number;
+  shiftsFromToday: number;
+}
+
+export async function loadSiteUse(ctx: ReadCtx, siteId: string): Promise<SiteUse> {
+  if (!UUID.test(siteId)) return { liveContracts: 0, shiftsFromToday: 0 };
+  const today = await organisationToday(ctx.supabase, ctx.organisationId);
+  const [links, shifts] = await Promise.all([
+    ctx.supabase
+      .from("contract_sites")
+      .select("contract_id")
+      .eq("organisation_id", ctx.organisationId)
+      .eq("site_id", siteId)
+      .limit(LIMIT),
+    ctx.supabase
+      .from("shift_assignments")
+      .select("id", { count: "exact", head: true })
+      .eq("organisation_id", ctx.organisationId)
+      .eq("site_id", siteId)
+      .eq("status", "assigned")
+      .gte("shift_date", today),
+  ]);
+  if (links.error) failed("the site's contracts", links.error);
+  if (shifts.error) failed("the site's shifts", shifts.error);
+  const ids = [...new Set((links.data ?? []).map((l) => l.contract_id))];
+  let liveContracts = 0;
+  if (ids.length > 0) {
+    const { data, error } = await ctx.supabase
+      .from("contracts")
+      .select("id")
+      .eq("organisation_id", ctx.organisationId)
+      .eq("status", "active")
+      .in("id", ids)
+      .limit(LIMIT);
+    if (error) failed("the site's contracts", error);
+    liveContracts = (data ?? []).length;
+  }
+  return { liveContracts, shiftsFromToday: shifts.count ?? 0 };
+}
+
 /** The site a checkpoint belongs to, or null. */
 export async function loadCheckpointSiteId(
   ctx: ReadCtx,
@@ -125,15 +171,37 @@ export async function loadCheckpointSiteId(
   return data?.site_id ?? null;
 }
 
-/** Whether the company is VAT registered: a new contract's VAT box starts from it, as on screen. */
-export async function loadVatRegistered(ctx: ReadCtx): Promise<boolean> {
-  const { data, error } = await ctx.supabase
-    .from("organisations")
-    .select("vat_registered")
-    .eq("id", ctx.organisationId)
-    .maybeSingle();
-  if (error) failed("the company", error);
-  return data?.vat_registered ?? false;
+/**
+ * What a contract card says about VAT and payment terms, as the contract pages do: whether the
+ * company is VAT registered (a new contract's VAT box starts from it), the company's payment
+ * terms and the client's own (read through `client_billing`, as the billing columns aren't
+ * granted on `clients`).
+ */
+export async function loadContractSetting(
+  ctx: ReadCtx,
+  clientId: string,
+): Promise<{ vatRegistered: boolean; companyTermsDays: number; clientTermsDays: number | null }> {
+  const [company, billing] = await Promise.all([
+    ctx.supabase
+      .from("organisations")
+      .select("vat_registered, payment_terms_days")
+      .eq("id", ctx.organisationId)
+      .maybeSingle(),
+    UUID.test(clientId)
+      ? ctx.supabase.rpc("client_billing", {
+          p_organisation_id: ctx.organisationId,
+          p_client_id: clientId,
+        })
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (company.error) failed("the company", company.error);
+  if (billing.error) failed("the client's terms", billing.error);
+  const row = (billing.data ?? [])[0] as { billing_terms_days?: number | null } | undefined;
+  return {
+    vatRegistered: company.data?.vat_registered ?? false,
+    companyTermsDays: company.data?.payment_terms_days ?? 30,
+    clientTermsDays: row?.billing_terms_days ?? null,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

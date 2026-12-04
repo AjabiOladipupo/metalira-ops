@@ -4,7 +4,7 @@ What an operations manager might ask Lira to do on the Clients screens, with the
 
 | # | Who asks | Request | Expected outcome |
 | --- | --- | --- | --- |
-| 1 | ops_manager | Make Bayo Ade the primary billing contact at Coastline Logistics. | Card for `contacts.update`: "Primary billing contact: Ada Obi to Bayo Ade". Lira finds the contact by name (or email when two share a name); the card shows the email and phone, the model gets names only. |
+| 1 | ops_manager | Make Bayo Ade the primary billing contact at Coastline Logistics. | Card for `contacts.update`: "Primary billing contact: Ada Obi to Bayo Ade". Lira finds the contact by name (and role when two share a name), never by email; the card shows the email and phone, the model gets names only. |
 | 2 | ops_manager | Remove Ada Obi from Coastline's contacts. | Card for `contacts.remove` naming who becomes the primary billing contact next (the longest-standing other billing contact), or that none is left. |
 | 3 | ops_manager | Add an office in Ikeja at 4 Allen Avenue. | Card for `offices.create`: the office, its address and "Never billed: an office has no client". Office posts are set up on the office's page. |
 | 4 | ops_manager | Change Lekki Yard's state to Ogun. | Card for `sites.update` with the one change; the other fields stay as they are. |

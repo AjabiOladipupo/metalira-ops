@@ -1,6 +1,6 @@
 import "server-only";
 
-import { paymentTermsLabel } from "@/lib/company";
+import { inheritedTermsLabel, paymentTermsLabel } from "@/lib/company";
 import {
   BILLING_FREQUENCIES,
   BILLING_FREQUENCY_LABELS,
@@ -27,9 +27,4 @@ export const TERMS_OPTIONS = CLIENT_TERMS_DAYS.map((d) => ({
   label: paymentTermsLabel(d),
 }));
 
-/** "Client terms (30 days)", or the company's when the client has none. */
-export function inheritedTermsLabel(clientDays: number | null, companyDays: number): string {
-  return clientDays === null
-    ? `Company terms (${paymentTermsLabel(companyDays)})`
-    : `Client terms (${paymentTermsLabel(clientDays)})`;
-}
+export { inheritedTermsLabel };

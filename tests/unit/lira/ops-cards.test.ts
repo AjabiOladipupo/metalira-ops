@@ -17,7 +17,7 @@ vi.mock("@/server/capabilities/ops-card-data", async (original) => {
     "loadSiteRefs",
     "loadSiteDetailById",
     "loadCheckpointSiteId",
-    "loadVatRegistered",
+    "loadContractSetting",
     "loadClientContacts",
     "loadContactClientId",
     "loadContractRefs",
@@ -25,6 +25,7 @@ vi.mock("@/server/capabilities/ops-card-data", async (original) => {
     "loadContractDocs",
     "loadDocumentContractId",
     "loadHeadcountFor",
+    "loadSiteUse",
   ]) {
     proxied[name] = (...args: unknown[]) =>
       (loaders.current[name] as (...a: unknown[]) => unknown)(...args);
@@ -32,11 +33,14 @@ vi.mock("@/server/capabilities/ops-card-data", async (original) => {
   return proxied;
 });
 
+import { accessFromRole, areaHiddenMessage } from "@/lib/access";
 import { findCapability } from "@/server/capabilities/registry";
 import {
   describeClientStatus,
   describeContactRemoval,
   describeContactUpdate,
+  contractVatLabel,
+  type ContractSetting,
   describeCreateContract,
   describeGeofenceChange,
   describeMoveCheckpoint,
@@ -48,7 +52,14 @@ import { isCardCapability, LIRA_CARDS, type CardConfig } from "@/server/lira/car
 import { OPS_CARDS, parseDays } from "@/server/lira/ops-cards";
 
 const ORG = "00000000-0000-4000-8000-000000000001";
-const ctx = { supabase: {}, organisationId: ORG, userId: "u1" } as never;
+const ctx = { supabase: {}, organisationId: ORG, userId: "u1", role: "ops_manager" } as never;
+const SETTING: ContractSetting = {
+  vatRegistered: true,
+  vatTreatment: "standard",
+  vatReference: null,
+  clientTermsDays: null,
+  companyTermsDays: 30,
+};
 const card = (name: string): CardConfig => OPS_CARDS[name]!;
 const prepare = (name: string, raw: Record<string, unknown>) => card(name).prepare!(ctx, raw);
 const pin = (name: string, data: unknown) => card(name).pin!(ctx, data as never);
@@ -153,7 +164,7 @@ describe("clients and contacts", () => {
     expect(
       await prepare("contacts.update", {
         client: "Coastline Logistics",
-        contact: "chi@coastline.example",
+        contact: "Chi Eze",
         name: "Chiamaka Eze",
       }),
     ).toEqual({
@@ -172,7 +183,7 @@ describe("clients and contacts", () => {
     };
     expect(
       await prepare("contacts.remove", { client: "Coastline Logistics", contact: "Ada Obi" }),
-    ).toBe("Coastline Logistics has 2 contacts called Ada Obi. Say their role or email.");
+    ).toBe("Coastline Logistics has 2 contacts called Ada Obi. Say their role.");
     expect(
       await prepare("contacts.remove", {
         client: "Coastline Logistics",
@@ -268,9 +279,10 @@ describe("sites, geofences and checkpoints", () => {
       siteId: OPS.oldSite,
       status: "active",
     });
-    expect(describeSiteStatus(opsSite(OPS.office), "archived").summary).toContain(
-      "Archives the office Head office.",
-    );
+    expect(
+      describeSiteStatus(opsSite(OPS.office), "archived", { liveContracts: 0, shiftsFromToday: 0 })
+        .summary,
+    ).toContain("Archives the office Head office.");
   });
 
   it("finds a checkpoint by name at the named site", async () => {
@@ -360,6 +372,7 @@ describe("draft contracts and documents", () => {
         reference: null,
       },
       ["Lekki Yard"],
+      SETTING,
     );
     expect(preview.changes.find((c) => c.label === "Reference")!.after).toBe("The next CTR number");
     expect(preview.changes.at(-1)!.label).toBe("Billing");
@@ -384,12 +397,14 @@ describe("draft contracts and documents", () => {
       siteIds: [OPS.apapaC],
     });
     expect(await prepare("contracts.update", { contract: "Tower cleaning", name: "X" })).toBe(
-      "CTR-0001 is live, so its terms can't change. Rates change from a date on its Rate card tab.",
+      "CTR-0001 is live, so its terms can't change. Its rates change from a date on its Rate card tab.",
     );
     expect(await prepare("contracts.update", { contract: "CTR-0002" })).toMatch(
       /^Say what to change/,
     );
-    expect(describeUpdateContract(opsContract(OPS.live), {} as never, []).changes).toEqual([]);
+    expect(describeUpdateContract(opsContract(OPS.live), {} as never, [], SETTING).changes).toEqual(
+      [],
+    );
   });
 
   it("refuses two contracts with the same name until the reference is said", async () => {
@@ -510,5 +525,227 @@ describe("headcount", () => {
       },
     };
     expect(await pin("headcount.remove", { contractId: OPS.draft })).not.toBe(before);
+  });
+});
+
+describe("review fixes (money and security reviews of PR #149)", () => {
+  it("M1: says VAT as invoices will treat it", () => {
+    expect(contractVatLabel(true, SETTING)).toBe("Standard, 7.5%");
+    expect(contractVatLabel(false, SETTING)).toBe("Not charged on this contract");
+    expect(contractVatLabel(true, { ...SETTING, vatRegistered: false })).toBe(
+      "Not charged: the company isn't VAT registered",
+    );
+    expect(
+      contractVatLabel(true, { ...SETTING, vatTreatment: "exempt", vatReference: "MSN-1" }),
+    ).toBe("Exempt (diplomatic mission) · ref. MSN-1");
+  });
+
+  it("M1: pins the contract's VAT treatment", async () => {
+    const before = await pin("contracts.update", { contractId: OPS.draft });
+    loaders.current = {
+      ...opsLoaders(),
+      loadContractById: async (_c: unknown, id: string) => {
+        const c = opsContract(id);
+        return c && { ...c, vatTreatment: "zero_rated" as const, vatReference: "HUM-1" };
+      },
+    };
+    expect(await pin("contracts.update", { contractId: OPS.draft })).not.toBe(before);
+  });
+
+  it("L3: an unsaid payment term is the client's, or the company's", () => {
+    const base = {
+      name: "Lekki patrols",
+      type: "manned_post" as const,
+      startDate: "2027-02-01",
+      endDate: null,
+      billingFrequency: "monthly" as const,
+      billingTermsDays: null,
+      vatApplies: true,
+      coverageTargetBps: null,
+      responseMinutes: null,
+      slaNotes: null,
+      reference: null,
+    };
+    const terms = (s: ContractSetting) =>
+      describeCreateContract(base, [], s).changes.find((c) => c.label === "Payment terms")!.after;
+    expect(terms(SETTING)).toBe("Company terms (30 days)");
+    expect(terms({ ...SETTING, clientTermsDays: 45 })).toBe("Client terms (45 days)");
+  });
+
+  it("M2: refuses to archive a site with shifts rostered from today", async () => {
+    loaders.current = {
+      ...opsLoaders(),
+      loadSiteUse: async () => ({ liveContracts: 1, shiftsFromToday: 3 }),
+    };
+    expect(await prepare("sites.set_status", { site: "Lekki Yard", status: "archived" })).toBe(
+      "3 shifts are rostered here from today. Archive it on the site page after moving or cancelling them.",
+    );
+    // A restore isn't refused.
+    expect(await prepare("sites.set_status", { site: "Ikeja Depot", status: "active" })).toEqual({
+      siteId: OPS.oldSite,
+      status: "active",
+    });
+    expect(
+      describeSiteStatus(opsSite(OPS.lekki), "archived", { liveContracts: 0, shiftsFromToday: 2 })
+        .changes,
+    ).toEqual([]);
+  });
+
+  it("M2: says what archiving does to clock-in and pins the counts", async () => {
+    const preview = describeSiteStatus(opsSite(OPS.apapaM), "archived", {
+      liveContracts: 1,
+      shiftsFromToday: 0,
+    });
+    expect(preview.changes.at(-1)).toEqual({
+      label: "Clock-in and contracts",
+      after:
+        "1 live contract covers this site and stays live; workers can't clock in here while it is archived",
+    });
+    const before = await pin("sites.set_status", { siteId: OPS.apapaM });
+    loaders.current = {
+      ...opsLoaders(),
+      loadSiteUse: async () => ({ liveContracts: 2, shiftsFromToday: 0 }),
+    };
+    expect(await pin("sites.set_status", { siteId: OPS.apapaM })).not.toBe(before);
+  });
+
+  it("L1: says what an archived client can't have until restored", () => {
+    const preview = describeClientStatus(
+      { name: "Marina VI Tower", status: "active" },
+      "archived",
+      0,
+    );
+    expect(preview.changes).toContainEqual({
+      label: "Until restored",
+      after: "No new mappings, live post changes or activations",
+    });
+  });
+
+  it("L2: pins the rates the weekly total is priced at", async () => {
+    const version = (rate: bigint) => ({
+      id: "00000000-0000-4000-8000-0000000000f1",
+      effectiveFrom: "2027-01-01",
+      effectiveTo: null,
+      note: null,
+      lines: [
+        {
+          role: "Guard",
+          band: "Night",
+          unit: "shift" as const,
+          rateKobo: rate,
+          currency: "NGN" as const,
+          otRateKobo: null,
+          otMultiplierBps: null,
+          serviceType: "security" as never,
+          whtRateBps: 500,
+        },
+      ],
+    });
+    const at = (rate: bigint) => async (_c: unknown, id: string) => {
+      const hc = await opsLoaders().loadHeadcountFor(_c, id);
+      return { ...hc, contract: hc.contract && { ...hc.contract, versions: [version(rate)] } };
+    };
+    loaders.current = { ...opsLoaders(), loadHeadcountFor: at(1_500_000n) };
+    const before = await pin("headcount.remove", { contractId: OPS.draft });
+    loaders.current = { ...opsLoaders(), loadHeadcountFor: at(1_600_000n) };
+    expect(await pin("headcount.remove", { contractId: OPS.draft })).not.toBe(before);
+  });
+
+  it("L5: words an ended contract as ended", async () => {
+    loaders.current = {
+      ...opsLoaders(),
+      loadContractRefs: async () =>
+        (await opsLoaders().loadContractRefs()).map((c) => ({ ...c, status: "ended" as const })),
+      loadContractById: async (_c: unknown, id: string) => {
+        const c = opsContract(id);
+        return c && { ...c, status: "ended" as const };
+      },
+    };
+    expect(await prepare("contracts.update", { contract: "CTR-0002", name: "X" })).toBe(
+      "CTR-0002 has ended, so its terms can't change.",
+    );
+    expect(await prepare("headcount.remove", { contract: "CTR-0002", post: "Gate A · Day" })).toBe(
+      "CTR-0002 has ended, so its headcount can't change.",
+    );
+  });
+
+  it("Security L1: refuses an office before the card for a role that can't see Settings", async () => {
+    const noSettings = {
+      ...(ctx as object),
+      access: { ...accessFromRole("ops_manager"), areas: new Set(["clients"]) },
+    } as never;
+    const result = await card("sites.update").prepare!(noSettings, {
+      site: "Head office",
+      client: "office",
+      state: "Ogun",
+    });
+    expect(result).toBe(areaHiddenMessage("settings"));
+    expect(
+      await card("checkpoints.add").prepare!(noSettings, {
+        site: "Head office",
+        client: "office",
+        name: "Front desk",
+      }),
+    ).toBe(areaHiddenMessage("settings"));
+    // A client's site is still found for that role.
+    expect(
+      await card("sites.update").prepare!(noSettings, { site: "Lekki Yard", state: "Ogun" }),
+    ).toMatchObject({ siteId: OPS.lekki });
+  });
+
+  it("Security L2: matches contacts by name and role, never by email", async () => {
+    expect(
+      await prepare("contacts.remove", {
+        client: "Coastline Logistics",
+        contact: "ada@coastline.example",
+      }),
+    ).toBe("Coastline Logistics has no active contact called ada@coastline.example.");
+    loaders.current = {
+      ...opsLoaders(),
+      loadClientContacts: async () => [
+        ...opsContacts(OPS.coastline),
+        { ...opsContacts(OPS.coastline)[1]!, id: OPS.chi, name: "Ada Obi" },
+      ],
+    };
+    expect(
+      await prepare("contacts.remove", {
+        client: "Coastline Logistics",
+        contact: "Ada Obi",
+        role: "billing",
+      }),
+    ).toBe(
+      "Coastline Logistics has 2 billing contacts called Ada Obi. Make that change on the client page.",
+    );
+  });
+
+  it("Security L3: keeps old and new emails and phones out of the model's sentence", () => {
+    const contacts = opsContacts(OPS.coastline);
+    const update = describeContactUpdate(contacts, {
+      contactId: OPS.ada,
+      name: "Ada Obi",
+      email: "ada.new@coastline.example",
+      phone: "08039999999",
+      isPrimary: true,
+    });
+    const removal = describeContactRemoval(contacts, OPS.ada);
+    for (const preview of [update, removal]) {
+      for (const value of [
+        "ada@coastline.example",
+        "ada.new@coastline.example",
+        "08030000001",
+        "08039999999",
+      ]) {
+        expect(preview.summary).not.toContain(value);
+      }
+    }
+    // The card shows them to the person.
+    expect(update.changes).toContainEqual({
+      label: "Email",
+      before: "ada@coastline.example",
+      after: "ada.new@coastline.example",
+    });
+    // The model gets the preview's summary: no card replaces it with its own sentence.
+    expect(OPS_CARDS["contacts.update"]!.forModel).toBeUndefined();
+    expect(OPS_CARDS["contacts.remove"]!.forModel).toBeUndefined();
   });
 });
