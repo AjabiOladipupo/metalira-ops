@@ -2976,6 +2976,19 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote: "Consent is the worker's own choice, made in the worker app.",
   },
   {
+    name: "me.read_app_notice",
+    description:
+      "A worker acknowledges the worker app notice (the current version), recording when they read it.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: z.object({}),
+    changes: "one",
+    action: at("workforce/app-notice-actions", "readAppNoticeAction"),
+    agent: false,
+    agentNote: "The worker reads the notice themselves, in the worker app.",
+  },
+  {
     name: "me.mark_inbox_read",
     description: "A worker marks one inbox message, or all of them, as read.",
     kind: "write",

@@ -4,10 +4,14 @@
  * card shows the cycle, ₦120,000 gross, an estimated take-home below it, the label "Estimate. Your
  * payslip is final.", no days waiting, and the time it was worked out, with no sideways scroll.
  * No payslip yet, so the empty state shows under the card.
+ *
+ * Security review M2 (the lawyer's wording, 4 Dec 2026): the invite records his acknowledgement
+ * of the worker app notice 2.0. With it closed (as for a worker who joined before 2.0), the next
+ * visit shows the updated notice once; "I acknowledge" records it and the app carries on.
  */
 import { expect, test, type Page } from "@playwright/test";
 
-import { adminClient, anonClient } from "../rls/helpers/supabase";
+import { adminClient, anonClient, pgClient } from "../rls/helpers/supabase";
 import { NEEDS_SUPABASE, createOwner, supabaseReady, uniqueSuffix } from "./helpers/auth";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
@@ -110,5 +114,47 @@ test("a worker sees pay so far this cycle on the Pay page at 390px", async ({
   await expect(card.getByTestId("pay-estimate-freshness")).toContainText("Needs a connection.");
   await expect(card.getByTestId("pay-estimate-net")).toBeVisible();
   await phone.setOffline(false);
+
+  // The worker app notice: acknowledged at the invite, version 2.0.
+  const db = await pgClient();
+  try {
+    const readings = async () =>
+      (
+        await db.query<{ notice_version: string; open: boolean }>(
+          `select notice_version, withdrawn_at is null as open from public.worker_consents
+           where worker_id = $1 and kind = 'app_notice' order by accepted_at`,
+          [workerId],
+        )
+      ).rows;
+    expect(await readings()).toEqual([{ notice_version: "2.0", open: true }]);
+    // As for a worker who joined before 2.0: no open reading of it.
+    await db.query(
+      `update public.worker_consents set withdrawn_at = now()
+       where worker_id = $1 and kind = 'app_notice' and withdrawn_at is null`,
+      [workerId],
+    );
+    await w.goto("/m/payslips");
+    const notice = w.getByTestId("app-notice");
+    await expect(notice).toBeVisible({ timeout: 15_000 });
+    await expect(notice.getByTestId("app-notice-updated")).toContainText(
+      "We have updated our Worker Privacy Notice",
+    );
+    await expect(notice).toContainText("external AI processor (OpenRouter)");
+    await expect(notice).not.toContainText("Standard Contractual Clauses");
+    await expect(w.getByTestId("pay-estimate")).toHaveCount(0);
+    await expectNoHorizontalScroll(w);
+    await notice.getByRole("button", { name: "I acknowledge" }).click();
+    await expect(w.getByTestId("pay-estimate")).toBeVisible({ timeout: 15_000 });
+    await expect(notice).toHaveCount(0);
+    expect(await readings()).toEqual([
+      { notice_version: "2.0", open: false },
+      { notice_version: "2.0", open: true },
+    ]);
+    // Once: the next visit goes straight to the page.
+    await w.goto("/m");
+    await expect(w.getByTestId("app-notice")).toHaveCount(0);
+  } finally {
+    await db.end();
+  }
   await phone.close();
 });
