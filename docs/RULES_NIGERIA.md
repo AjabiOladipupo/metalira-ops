@@ -128,6 +128,20 @@ Phase 5 defaults (docs/PHASE_5.md, built in slices 5.1 to 5.8), with the adviser
 - **Net pay below ₦0** is never paid; the rest of a deduction is carried to the next run (Phase 5 open question 6, product rule).
 - **A leaver** has no later payslip, so a carry on their final payslip can't be recovered through payroll; the run warns "₦X can't be recovered through payroll: the worker is leaving" (slice 5.10). Product decision (coordinator, 25 Nov 2026), pending lawyer (s.5(7) on final settlements, below).
 
+### Rotation workers' unapproved days off (owner decision 13, 3 Dec 2026; slice L2.19)
+
+- **Owner decision, confirm with an adviser.** For a monthly worker on a rotation (for example 5 on,
+  2 off), monthly pay covers worked days, approved off days and approved leave. A rotation day not
+  worked and not approved is deducted at **monthly gross × unapproved days ÷ rostered working days
+  in the cycle**, the same base as unpaid leave, rounded half up once. The pay cycle stays the 20th
+  to the 19th. This changes Phase 5 decision 8 (no automatic deduction for absence) for rotation
+  workers only.
+- Product readings (Claude defaults, 4 Dec 2026): public holidays, approved leave and office days
+  are never deducted; a day still pending is not deducted; the deduction never exceeds the cycle's
+  salary and sits outside the one-third cap (treated as a reduction of earned wages, like unpaid
+  leave). **Confirm with an employment lawyer** that a deduction for unauthorised absence on a
+  rotation is lawful under the Labour Act s.5 and how it interacts with the cap.
+
 ### The old open points, closed (25 Nov 2026)
 
 1. **Public holiday work.** Paid as the minutes actually worked (worked plus overtime) at the overtime rate × the company's holiday multiplier (default 1.0×), on top of normal pay; a monthly worker rostered on a holiday who doesn't work keeps full pay. The multiplier is the owner's decision on adviser answer 24 (contract-driven, no statutory multiplier). Built in slice 5.9c. Still for the employment lawyer.

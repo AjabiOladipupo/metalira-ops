@@ -1492,6 +1492,85 @@ The owner's brief said the client sees the photos "plus the client if a summary 
 - **Dependencies and wave:** after L2.7 (`roster.fill_gaps` shares the bulk-assign card). Wave 7.
 - **Time:** about 6 days.
 
+### What L2.19 built (4 Dec 2026, PR from `slice/lira-2-19-rotations`)
+
+Owner decision 13 (3 Dec 2026) applied: the pay cycle stays the 20th to the 19th; a rotation's
+default and first preset is "5 on, 2 off" (5 working days and 2 off days in each 7 days), and off
+days move by moving the cycle's start day (a new dated version) or the shift on the roster. The
+general model stays: a cycle of up to 84 days of D (day on), N (night on) and O (off).
+
+- **Tables** (migration `20261205223000_rotations.sql`):
+  - `rotation_patterns`: name and cycle. Never edited or removed, only archived once (MLRT1);
+    names unique among open patterns (MLRT9).
+  - `worker_rotations`: worker, pattern, post, night post, cycle start (anchor), effective_from and
+    effective_to. Dated versions that never overlap. A member starts one from tomorrow (MLRT2); a
+    started version is never edited or removed, only its end set from today. A pattern with days
+    and nights needs a night post, any other one post (MLRT4). Posts are open posts at a client's
+    active site (MLRT5); not a leaver by then (MLRT6).
+  - `set_worker_rotation` and `stop_worker_rotation` (invoker): a new version from a date closes
+    the one before and removes later ones not started.
+  - RLS: owner, admin and ops_manager write; HR reads. CR.4 area guards: patterns read in Roster,
+    Settings or People and written in Roster and Settings; worker rotations read in Roster, People
+    or Settings and written in Roster and People. Audit rows `rotation_pattern.added`, `.archived`,
+    `worker_rotation.added`, `.closed`, `.cancelled`.
+  - `rotation_plan_context` (definer, roster editors, from tomorrow, at most 6 weeks) and
+    `payroll_rotation_days` (definer, payroll readers).
+- **Pure model** `src/lib/roster/rotation.ts`: presets, cycle parsing, `codeOn`, expansion,
+  `planRotations` (one row per worker; skips approved leave, a post not staffed, a full shift, an
+  overlapping shift and days outside the employment, each with its reason), pins and the grid's
+  badges.
+- **Capability `roster.apply_rotations`** (write, many): a preview with one untickable row per
+  person (the shifts it adds, the days it skips and why, and the L2.16 certificate warning, which
+  never blocks). Confirm works every row out again; a row whose pin moved is reported and never
+  assigned; each ticked row's shifts go through `roster.assign`'s own spec
+  (`assign_worker_to_shift` and all its checks) as the person. Nothing is published.
+- **Lira**: the card "Apply rotations" (pick card, as decision 28's). The model names only the
+  weeks (1 to 6, default 6) and, if the person did, one site and its client; ids, rows, dates and
+  the ticked list never come from the model. The model gets the card's sentence (counts only);
+  names, shifts and skipped days stay on the card. The read `roster.rotations` (who is on which
+  pattern, post and site, with dates; no pay, no personal numbers) for owner, admin, ops_manager
+  and HR. Setting and stopping a worker's rotation and adding or archiving a pattern are on screen
+  only (`agent: false`). Lira never touches payroll approval or release.
+- **Payroll** (owner decision 13; **confirm with an adviser**): for a monthly worker, a rotation day
+  with an assigned shift at a client's site that was decided as not worked (every timesheet line
+  of it approved or rejected, none approved with minutes) and is not a public holiday, an office
+  day or approved leave is an unapproved day off. It is deducted at monthly gross × days ÷
+  rostered working days in the cycle, rounded half up once and split across the salary components
+  with `allocateKobo` (so pension and NHF bases fall with it). Each worker's deduction shows in the
+  run as the warning "N unapproved days off deducted" with the dates, before submitting, and as
+  lines "Unapproved days off on the rotation, … (N days)" marked "From the rotation". Phase 5
+  decision 8 is unchanged for everyone else.
+- **Screens**: Settings > Rotation patterns (presets, your own cycle, archive), the Rotation section
+  on the worker page (current and later versions, set from a date, stop), Roster > Rotations (weeks
+  and site, the ticked list, Apply) and a pattern badge on the roster grid (with "off day" when
+  someone is rostered on their rotation's off day).
+
+**Claude defaults under the owner's delegation, 4 Dec 2026** (the owner may change any of these):
+
+1. The deduction reuses the `leave_deduction` earning code with no source rows (a new code would
+   redefine `save_payroll_results`); a correction run never repeats it.
+2. Rotations run at clients' sites only. Office pay follows the usual days (HO.2), so an office
+   post can't be on a rotation and office days are never deducted.
+3. One row per person on the card and the page, at most 30 people and 300 shifts a list, and at
+   most 6 weeks ahead; a bigger company applies one site at a time.
+4. A day still pending or disputed is never deducted; the warning counts it as still open.
+5. A day decided after its period was posted is not deducted later (no arrears for rotation days).
+6. Shift times come from the post's roster requirement, not from the pattern (the plan said "shift
+   times per code"): a D day uses the post, an N day the night post. A nights-only pattern uses
+   one post.
+7. The deduction never takes more than the cycle's salary after leave deductions; it sits outside
+   the one-third cap, as unpaid leave does (a reduction of earned wages).
+8. Public holidays and approved leave are never deducted.
+9. The base is the cycle's rostered working days (as unpaid leave's), also for a joiner or leaver,
+   whose employed days limit which days count.
+10. The settings page is Settings > Rotation patterns (there is no Settings > Shifts section).
+11. The roster grid's badges show to roles that read rotations; a line manager sees none.
+
+**For the owner:** plan questions 13 (a) to (c) stay as they are: proration for a joiner on a long
+hitch follows rostered days, work on an off-rotation day is paid by the pay policy's off-day rule,
+and working-day leave counts only rostered days. No e2e test drives the Lira card yet (unit tests
+and the RLS suite cover the card, Confirm and the database).
+
 ### L2.20 Extended review and sign-off
 
 - Whole-slice security and money review of L2.10 to L2.19.
