@@ -52,21 +52,25 @@ async function assertSiteArea(
   if (canSeeArea(ctx.who, "clients") && canSeeArea(ctx.who, "settings")) return;
   let siteId = data.siteId;
   if (!siteId && data.checkpointId) {
-    const { data: checkpoint } = await ctx.supabase
+    const { data: checkpoint, error } = await ctx.supabase
       .from("site_checkpoints")
       .select("site_id")
       .eq("organisation_id", ctx.organisationId)
       .eq("id", data.checkpointId)
       .maybeSingle();
+    if (error) throw new Error(`Could not read the checkpoint (${error.code})`);
     siteId = checkpoint?.site_id;
   }
   if (!siteId) return;
-  const { data: site } = await ctx.supabase
+  const { data: site, error } = await ctx.supabase
     .from("sites")
     .select("kind")
     .eq("organisation_id", ctx.organisationId)
     .eq("id", siteId)
     .maybeSingle();
+  // A failed lookup refuses (security review L1); a site that isn't there is the change's own
+  // "not found" to give.
+  if (error) throw new Error(`Could not read the site (${error.code})`);
   if (!site) return;
   const area = site.kind === "office" ? "settings" : "clients";
   if (!canSeeArea(ctx.who, area)) throw new MutationError("forbidden", areaHiddenMessage(area));

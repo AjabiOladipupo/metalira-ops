@@ -16,6 +16,8 @@ import {
 import { requireAppAccess } from "@/server/identity/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadPendingOwnerChanges } from "@/server/identity/owners";
+import { approvalsLeftWithoutApprover } from "@/lib/area-approvers";
+import { loadAreaApprovalInputs } from "@/server/identity/area-members";
 import { loadCustomRoles } from "@/server/identity/custom-roles";
 import { loadTeam } from "@/server/identity/team";
 import { plural } from "@/lib/worker-invites";
@@ -42,10 +44,13 @@ async function TeamSettings() {
   const supabase = await createServerSupabase();
   // Custom roles (CR.3): owners and super admins manage and give them.
   const managesRoles = actsAsOwner(access);
-  const [team, pendingOwners, customRoles] = await Promise.all([
+  const [team, pendingOwners, customRoles, approvals] = await Promise.all([
     loadTeam(supabase, organisationId),
     loadPendingOwnerChanges(supabase, organisationId),
     managesRoles ? loadCustomRoles(supabase, organisationId) : Promise.resolve([]),
+    managesRoles
+      ? loadAreaApprovalInputs(supabase, organisationId)
+      : Promise.resolve({ waiting: [], members: [] }),
   ]);
   const isOwner = isOwnerKind(role);
   // The built-in roles, then (owners only) Owner (slice 1.13) and Super admin (CR.2), then the
@@ -153,6 +158,20 @@ async function TeamSettings() {
                   awaitingConfirmation={team.members
                     .filter((m) => m.customRoleId === r.id && m.payrollConfirmationNeeded)
                     .map((m) => m.fullName ?? m.email)}
+                  strandedIfHidden={{
+                    people: approvalsLeftWithoutApprover(
+                      r.id,
+                      "people",
+                      approvals.waiting,
+                      approvals.members,
+                    ),
+                    settings: approvalsLeftWithoutApprover(
+                      r.id,
+                      "settings",
+                      approvals.waiting,
+                      approvals.members,
+                    ),
+                  }}
                 />
               ))}
             </ul>

@@ -188,6 +188,9 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
   // CR.2 (owner, 3 Dec 2026): Finance a super admin gave waits for an owner's confirmation.
   if (error.code === "MLCR6") throw new MutationError("forbidden", PAYROLL_CONFIRMATION_MESSAGE);
   if (error.code === "MLAR1") throw new MutationError("forbidden", areaHiddenMessage("payroll"));
+  // CR.4 (money review M2): roles that hide Payroll leave nobody else to approve the run. The
+  // database names the owners who can fix it.
+  if (error.code === "MLAR2") throw new MutationError("invalid", error.message);
   if (error.code === "42501") {
     throw new MutationError(
       "forbidden",

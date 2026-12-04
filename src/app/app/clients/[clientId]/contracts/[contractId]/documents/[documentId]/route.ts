@@ -1,4 +1,4 @@
-import { hasAnyPack } from "@/lib/access";
+import { areaHiddenMessage, canSeeArea, hasAnyPack } from "@/lib/access";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { contractDocumentLink } from "@/server/business/contract-documents";
 import { CONTRACT_READERS } from "@/server/business/contracts";
@@ -26,6 +26,10 @@ export async function GET(
   if (!session) return plain("Sign in to open this document.", 401);
   if (!session.active || !hasAnyPack(session.active.access, CONTRACT_READERS)) {
     return plain("Your role can't open contract documents.", 403);
+  }
+  // Slice CR.4: contract documents are part of Clients.
+  if (!canSeeArea(session.active.access, "clients")) {
+    return plain(areaHiddenMessage("clients"), 403);
   }
   const { clientId, contractId, documentId } = await params;
   const download = new URL(request.url).searchParams.get("download") === "1";

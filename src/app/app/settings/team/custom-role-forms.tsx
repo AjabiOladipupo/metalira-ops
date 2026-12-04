@@ -227,15 +227,23 @@ export function CreateCustomRoleForm({ isOwner, count }: { isOwner: boolean; cou
   );
 }
 
+/** Waiting bank changes nobody else could approve if the role hid People or Settings. */
+export interface StrandedIfHidden {
+  people: number;
+  settings: number;
+}
+
 function EditCustomRoleForm({
   role,
   isOwner,
   awaitingConfirmation,
+  strandedIfHidden,
   onDone,
 }: {
   role: CustomRoleRow;
   isOwner: boolean;
   awaitingConfirmation: readonly string[];
+  strandedIfHidden: StrandedIfHidden;
   onDone: () => void;
 }) {
   const [state, action] = useActionState(updateCustomRoleAction, null);
@@ -271,6 +279,23 @@ function EditCustomRoleForm({
         packs={packs}
         error={failed?.fieldErrors?.areas}
       />
+      {strandedIfHidden.people > 0 || strandedIfHidden.settings > 0 ? (
+        // CR.4 (money review M1): a warning, not a refusal.
+        <div data-testid="custom-role-stranded" className="m-0 text-xs text-fg-muted">
+          {strandedIfHidden.people > 0 ? (
+            <p className="m-0">
+              Hiding People leaves {plural(strandedIfHidden.people, "worker bank change")} with
+              no one else to approve {strandedIfHidden.people === 1 ? "it" : "them"}.
+            </p>
+          ) : null}
+          {strandedIfHidden.settings > 0 ? (
+            <p className="m-0">
+              Hiding Settings leaves the company bank account change with no one else to approve
+              it.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {role.holders > 0 ? (
         <p className="m-0 text-xs text-fg-muted">
           {plural(role.holders, "person", "people")} with this role get the change at once.
@@ -366,11 +391,14 @@ export function CustomRoleRowView({
   role,
   isOwner,
   awaitingConfirmation = [],
+  strandedIfHidden = { people: 0, settings: 0 },
 }: {
   role: CustomRoleRow;
   isOwner: boolean;
   /** Holders whose HR or Finance still waits for an owner's confirmation (review L3). */
   awaitingConfirmation?: readonly string[];
+  /** Waiting bank changes left without an approver if this role hid the part (CR.4). */
+  strandedIfHidden?: StrandedIfHidden;
 }) {
   const [editing, setEditing] = useState(false);
   return (
@@ -393,6 +421,7 @@ export function CustomRoleRowView({
           role={role}
           isOwner={isOwner}
           awaitingConfirmation={awaitingConfirmation}
+          strandedIfHidden={strandedIfHidden}
           onDone={() => setEditing(false)}
         />
       ) : (

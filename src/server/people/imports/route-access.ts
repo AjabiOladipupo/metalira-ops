@@ -1,5 +1,5 @@
 import "server-only";
-import { hasAnyPack } from "@/lib/access";
+import { areaHiddenMessage, canSeeArea, hasAnyPack } from "@/lib/access";
 
 import { getSession } from "@/server/identity/session";
 
@@ -23,6 +23,13 @@ export async function importRouteAccess(): Promise<
       response: new Response("Only an owner or HR can download this file.", {
         status: 403,
       }),
+    };
+  }
+  // Slice CR.4: the import downloads are part of People.
+  if (!canSeeArea(session.active.access, "people")) {
+    return {
+      ok: false,
+      response: new Response(areaHiddenMessage("people"), { status: 403 }),
     };
   }
   return { ok: true, organisationId: session.active.organisationId };

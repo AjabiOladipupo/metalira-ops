@@ -122,7 +122,8 @@ const CUSTOM_ROLE_DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; m
     },
     MLCU4: {
       code: "forbidden",
-      message: "Only an owner can give a role the Admin, HR or Finance area.",
+      message:
+        "Only an owner can give a role the Admin, HR or Finance area, or show Payroll on a role that holds Finance.",
     },
     MLCU5: {
       code: "invalid",

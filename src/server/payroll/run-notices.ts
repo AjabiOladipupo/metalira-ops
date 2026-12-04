@@ -17,7 +17,7 @@ import {
   PayrollSubmittedEmail,
   payrollSubmittedSubject,
 } from "@/server/email/templates/payroll-submitted";
-import { membersHidingArea } from "@/server/identity/area-members";
+import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 /**
@@ -197,10 +197,8 @@ export async function notifyRunDecided(
         ),
       ),
     ].slice(0, 2);
-    const hiding = await membersHidingArea(admin, organisationId, "payroll");
     const addresses: string[] = [];
-    for (const userId of users) {
-      if (hiding.has(userId)) continue;
+    for (const userId of await recipientsSeeingArea(admin, organisationId, "payroll", users)) {
       // Only someone still in the company hears about its payroll.
       const { data: member } = await admin
         .from("memberships")

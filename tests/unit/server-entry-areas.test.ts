@@ -1,0 +1,166 @@
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+/**
+ * Slice CR.4 (security review M1): every way into the server from the manager app checks the
+ * caller's areas. Each Server Action export and Route Handler either goes through a mutate()
+ * spec (which names its `area`), or calls canSeeArea / canSeeAreas / revealPii (which checks the
+ * record's area) / requireAppAccess (the page gate) itself or through a helper it imports (two
+ * levels deep). The rest are listed here by name, with why they need no area.
+ */
+
+const ROOT = process.cwd();
+
+/** Exports that belong to no area of the manager app. */
+const AREA_FREE: Record<string, string> = {
+  // Signing in and out, and choosing a company.
+  "src/app/auth/callback/route.ts GET": "auth",
+  "src/app/auth/confirm/route.ts GET": "auth",
+  "src/server/identity/actions.ts signInWithPassword": "auth",
+  "src/server/identity/actions.ts sendMagicLink": "auth",
+  "src/server/identity/actions.ts signUp": "auth",
+  "src/server/identity/actions.ts signOut": "auth",
+  "src/server/identity/actions.ts switchOrganisation": "auth",
+  "src/server/identity/password-actions.ts setPasswordAction": "auth",
+  "src/server/identity/password-actions.ts sendSetPasswordLinkAction": "auth",
+  "src/server/identity/team-actions.ts acceptTeamInviteAction": "joining a company",
+  "src/server/identity/team-actions.ts signUpForInviteAction": "joining a company",
+  "src/server/identity/team-actions.ts signOutForInviteAction": "joining a company",
+  // Owners only, and owners see every area.
+  "src/server/identity/team-actions.ts requestOwnerChangeAction": "owners only",
+  // Signed out: the emailed cancel link and the public self-onboarding pages.
+  "src/server/billing/solo-bank-cancel-actions.ts cancelSoloBankChangeAction": "signed out",
+  "src/server/people/self-onboarding-public-actions.ts submitWorkerOnboardingAction": "signed out",
+  "src/server/people/self-onboarding-public-actions.ts emailOnboardingLinkAction": "signed out",
+  "src/server/people/self-onboarding-public-actions.ts submitManagerOnboardingAction":
+    "signed out",
+  "src/server/people/self-onboarding-public-actions.ts signOutForOnboardingAction": "signed out",
+  // The worker app (areas govern the manager app; owner default, 3 Dec 2026).
+  "src/server/identity/worker-actions.ts signInWorker": "worker app",
+  "src/server/identity/worker-actions.ts acceptWorkerInvite": "worker app",
+  "src/server/identity/worker-actions.ts signOutWorker": "worker app",
+  "src/server/payroll/payslip-actions.ts downloadMyPayslipAction": "worker app",
+  "src/server/payroll/payslip-actions.ts askHrAboutPayslipAction": "worker app",
+  "src/server/people/own-leave-actions.ts requestLeaveAction": "worker app",
+  "src/server/people/own-leave-actions.ts cancelOwnLeaveAction": "worker app",
+  "src/server/people/own-request-actions.ts requestOwnBankChangeAction": "worker app",
+  "src/server/people/own-request-actions.ts lookupOwnBankAccountAction": "worker app",
+  "src/server/people/own-request-actions.ts requestOwnChangeAction": "worker app",
+  "src/server/people/query-actions.ts replyToQueryAction": "worker app",
+  "src/server/workforce/checkpoint-scan-actions.ts checkpointScanContextAction": "worker app",
+  "src/server/workforce/checkpoint-scan-actions.ts recordCheckpointScanAction": "worker app",
+  "src/server/workforce/consent-actions.ts acceptConsentAction": "worker app",
+  "src/server/workforce/consent-actions.ts withdrawConsentAction": "worker app",
+  "src/server/workforce/crew-actions.ts uploadCrewPhotoAction": "worker app",
+  "src/server/workforce/inbox-actions.ts markInboxReadAction": "worker app",
+  "src/server/workforce/punch-actions.ts recordPunchAction": "worker app",
+  "src/server/workforce/punch-actions.ts uploadPunchSelfieAction": "worker app",
+  "src/server/workforce/timesheet-approval-actions.ts disputeTimesheetLineAction": "worker app",
+  "src/server/lira/supervisor/actions.ts liraClockInAction": "worker app",
+  "src/server/lira/supervisor/actions.ts approveCrewDaysAction": "worker app",
+  // Always refuses: only Lira's card runs it, and its spec names Roster.
+  "src/server/workforce/roster-actions.ts fillGapsAction": "always refuses",
+};
+
+const CHECK =
+  /[a-zA-Z]Spec\b|\bmutate\(|\brunMutation\(|\bcanSeeAreas?\(|\brevealPii\(|\brequireAppAccess\(/;
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = path.join(dir, name);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (/\.(ts|tsx)$/.test(name)) out.push(p);
+  }
+  return out;
+}
+
+function exportsOf(src: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const part of src.split(/\nexport (?:async function|const|function) /).slice(1)) {
+    const name = /^(\w+)/.exec(part)?.[1];
+    if (name) map.set(name, part);
+  }
+  return map;
+}
+
+function resolve(spec: string, fromFile: string): string | null {
+  const base = spec.startsWith(".")
+    ? path.join(path.dirname(fromFile), spec)
+    : path.join(ROOT, "src", spec.replace(/^@\//, ""));
+  for (const p of [`${base}.ts`, `${base}.tsx`, path.join(base, "index.ts")]) {
+    if (existsSync(p)) return p;
+  }
+  return null;
+}
+
+function imports(src: string): Map<string, { name: string; from: string }> {
+  const out = new Map<string, { name: string; from: string }>();
+  for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*"((?:@\/server\/|\.)[^"]+)"/g)) {
+    for (const entry of m[1]!.split(",")) {
+      const n = entry.trim().replace(/^type\s+/, "");
+      if (!n) continue;
+      const [name, local] = n.split(/\s+as\s+/);
+      out.set(local ?? name!, { name: name!, from: m[2]! });
+    }
+  }
+  return out;
+}
+
+function checked(body: string, src: string, file: string, depth: number): boolean {
+  if (CHECK.test(body)) return true;
+  if (depth === 0) return false;
+  // A helper defined in the same file (`async function editorSession()`).
+  for (const m of src.matchAll(/\n(?:async )?function (\w+)\(/g)) {
+    const local = m[1]!;
+    if (!new RegExp(`\\b${local}\\(`).test(body)) continue;
+    const start = m.index! + 1;
+    const next = src.slice(start + 1).search(/\n(?:export )?(?:async )?function |\nexport const /);
+    const fn = next === -1 ? src.slice(start) : src.slice(start, start + 1 + next);
+    if (CHECK.test(fn)) return true;
+  }
+  for (const [local, { name, from }] of imports(src)) {
+    if (!new RegExp(`\\b${local}\\(`).test(body)) continue;
+    const other = resolve(from, file);
+    if (!other) continue;
+    const otherSrc = readFileSync(other, "utf8");
+    const fn = exportsOf(otherSrc).get(name);
+    if (fn && checked(fn, otherSrc, other, depth - 1)) return true;
+  }
+  return false;
+}
+
+describe("server entry points check areas (CR.4)", () => {
+  const files = walk(path.join(ROOT, "src"));
+  const entries: string[] = [];
+  const unchecked: string[] = [];
+  for (const file of files) {
+    const rel = path.relative(ROOT, file);
+    const src = readFileSync(file, "utf8");
+    const isServer = /^\s*["']use server["']/.test(src);
+    const isRoute = file.endsWith("route.ts");
+    if (!isServer && !isRoute) continue;
+    // Cron jobs and the debug route run without a signed-in member.
+    if (rel.startsWith("src/app/api/")) continue;
+    for (const [name, body] of exportsOf(src)) {
+      // Constants such as a route's `maxDuration` are not entry points.
+      if (!/^\w+\s*[(<]/.test(body) && !/^\w+[^=\n]*=\s*async/.test(body)) continue;
+      const key = `${rel} ${name}`;
+      entries.push(key);
+      if (!(key in AREA_FREE) && !checked(body, src, file, 2)) unchecked.push(key);
+    }
+  }
+
+  it("finds the entry points", () => {
+    expect(entries.length).toBeGreaterThan(150);
+  });
+
+  it("checks an area in every one not listed as area-free", () => {
+    expect(unchecked).toEqual([]);
+  });
+
+  it("lists only entry points that exist", () => {
+    for (const key of Object.keys(AREA_FREE)) expect(entries, key).toContain(key);
+  });
+});
