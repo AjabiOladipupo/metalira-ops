@@ -2,6 +2,7 @@ import {
   incidentSendOutcome,
   isIncidentQueueKind,
   MAX_INCIDENT_PHOTOS,
+  type IncidentErrorCode,
   type IncidentPhotoResult,
   type ReportIncidentResult,
 } from "@/lib/incidents";
@@ -28,6 +29,31 @@ export interface IncidentActions {
   uploadIncidentPhoto(form: FormData): Promise<IncidentPhotoResult>;
 }
 
+/**
+ * Why the server refused a report sent from this page, by client_event_id, so the done screen can
+ * say why. In memory only (the queue keeps only its own fixed codes); a fixed code, never text.
+ */
+const refusals = new Map<string, IncidentErrorCode>();
+const listeners = new Set<() => void>();
+
+export function incidentRefusal(clientEventId: string): IncidentErrorCode | null {
+  return refusals.get(clientEventId) ?? null;
+}
+
+export function subscribeIncidentRefusals(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function rememberRefusal(clientEventId: string, code: IncidentErrorCode): void {
+  refusals.set(clientEventId, code);
+  if (refusals.size > 20) {
+    const oldest = refusals.keys().next().value;
+    if (oldest !== undefined) refusals.delete(oldest);
+  }
+  for (const listener of listeners) listener();
+}
+
 const RETRY_PHOTO = new Set(["failed", "photo_failed", "signed_out", "wrong_session"]);
 
 export function createIncidentSender(
@@ -48,6 +74,7 @@ export function createIncidentSender(
         client_event_id: report.client_event_id,
         payload: report.payload,
       });
+      if (!saved.ok) rememberRefusal(report.client_event_id, saved.code);
       const uploads: IncidentPhotoResult[] = [];
       if (saved.ok) {
         const photos = (report.photos ?? []).slice(0, MAX_INCIDENT_PHOTOS);

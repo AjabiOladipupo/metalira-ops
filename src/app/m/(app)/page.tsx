@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   Clock,
   Plane,
+  ShieldAlert,
   Users,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -15,7 +16,7 @@ import { Suspense } from "react";
 
 import { LogoMark } from "@/components/logo";
 import { ThemeButton } from "@/components/theme/theme-button";
-import { APP_HOME_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
+import { APP_HOME_PATH, WORKER_INCIDENT_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { workerMessages } from "@/lib/messages/worker";
 import { initials } from "@/lib/people";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -44,6 +45,8 @@ const TILES = [
   { href: "/m/hours", label: "My hours", Icon: Clock },
   { href: "/m/leave", label: copy.tiles.leave, Icon: Plane },
   { href: "/m/payslips", label: copy.tiles.payslips, Icon: Banknote },
+  // Slice L2.17: report an incident at a site (works offline, like a checkpoint scan).
+  { href: WORKER_INCIDENT_PATH, label: copy.tiles.incident, Icon: ShieldAlert },
   { href: "/m/help", label: copy.tiles.help, Icon: CircleHelp },
 ] as const;
 
@@ -106,7 +109,9 @@ async function HomeBody() {
   const shifts = lookup.type !== "worker" || lookup.session.shiftsEnabled;
   const tiles = shifts
     ? TILES
-    : TILES.filter((t) => t.href !== "/m/shifts" && t.href !== "/m/hours");
+    : TILES.filter(
+        (t) => t.href !== "/m/shifts" && t.href !== "/m/hours" && t.href !== WORKER_INCIDENT_PATH,
+      );
   const now = new Date();
   const supabase = shifts && lookup.type === "worker" ? await createServerSupabase() : null;
   const clock =

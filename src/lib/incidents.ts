@@ -81,7 +81,6 @@ export function hasLongNumber(text: string): boolean {
 /** Plain text: line breaks only where allowed; other control characters and < > refused. */
 export function isPlainIncidentText(text: string, multiline: boolean): boolean {
   const body = multiline ? text.replace(/\n/g, "") : text;
-  // eslint-disable-next-line no-control-regex
   return !/[\u0000-\u001f\u007f-\u009f<>]/.test(body);
 }
 
