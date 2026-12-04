@@ -373,7 +373,7 @@ The owner answered yes to both open questions: name the workers who never signed
 
 ## Owner's role-parity decisions (3 Dec 2026)
 
-Recorded for planning only; none of this is built yet.
+Recorded 3 Dec 2026. Built so far: L2.R, head office rosters (HO.2), supervisors (L2.21), custom roles (CR.1 to CR.5) and HR ("What role parity HR built" below).
 
 1. **Role parity.** Every action a role can do on screen should also be doable through Lira, as a read or a card the person clicks. Owners can do everything. The safety exceptions stay screen-only for everyone, owners included:
    - second approvals;
@@ -429,7 +429,7 @@ Status: S.1 (access, migration, reads and the worker-app sheet) on `slice/lira-s
 - **People and days by name.** The model sees names, staff IDs and dates but never ids, so the cards take a name and optionally a date, and the server finds the ids. This replaces the plan's `{lineIds}` input. A name is matched against the supervisor's whole crew (`crew_today`) before anything is narrowed to the days or requests waiting (security review L1): a staff ID, else a full name, else a first name. A first name two of the crew share is refused ("Say their full name or staff ID.") even when only one of them has anything waiting, and so is a full name two share ("Say their staff ID."); every card, the leave card included, takes a staff ID. Someone not on the crew list (a leaver with a day still waiting) is matched by full name or staff ID only. A name that matches nobody, or more than one day or request, is refused with what to say instead.
 - **Pins.** The clock-in card pins the site, each person's assignment, last punch and leave. Approve days pins each day it will approve (status, worked and overtime minutes, flags, review and running); at Confirm the plan is made again, so a day that moved into or out of the left-for-My-team list (a pay period posted since, say) changes the pin and refuses the card. The days it leaves are shown, not pinned. Reject and leave pin the day or request. Anything changed before Confirm refuses the card.
 - **Card size.** A card may now ask for up to 40 rows (`maxRows`, capped at 40 in `src/server/lira/cards.ts`; other cards keep the default).
-- **Registry test.** The blanket "no decide" rule is now a named list: `LIRA_DECISION_CARDS` (`crew_team.approve_days`, `crew_team.reject_day`, `crew_team.decide_leave`), each a supervisor card and never a manager card. Bank, company bank, owners, staff ID corrections, HR and line-manager leave decisions, the single-day screen approval and the plain crew punch stay `agent: false`.
+- **Registry test.** The blanket "no decide" rule is now a named list: `LIRA_DECISION_CARDS` (`crew_team.approve_days`, `crew_team.reject_day`, `crew_team.decide_leave`), each a supervisor card and never a manager card. Bank, company bank, owners, staff ID corrections and the plain crew punch stay `agent: false`. (Role parity HR later added the manager decision cards: see "What role parity HR built".)
 - **Tests.** `tests/unit/lira/supervisor-cards.test.ts` (each skip rule, shared names, partial finish), `tests/unit/lira/supervisor-confirm.test.ts` (the phone clock), supervisor fixture rows 8 and 11 to 14 with recorded replays, `tests/rls/lira-supervisor.test.ts` "Lira's crew cards, confirmed" (one Work Unit per approved day on the `lira` channel, none for a rejected day, MLTA1 on the supervisor's own day, `posted` for a day in an approved run, leave step 1 left `pending_hr` with the certificate not seen) and `tests/e2e/lira-supervisor-cards.spec.ts` (at 390px: refused from outside the fence, two clocked in from inside; two days approved, one rejected with a reason, leave step 1 approved).
 
 **Default on (owner, 3 Dec 2026).** Supervisor Lira is on by default; set the Vercel variable `LIRA_SUPERVISORS=0` to turn it off. The company's Lira switch (off by default) still decides whether any supervisor sees it.
@@ -449,6 +449,106 @@ Slice HO.2 lets companies roster their own offices (see `docs/PHASE_6.md` "HO.2 
 - A line manager's copy card counts shifts of people outside their team ("2 shifts of people outside your team not copied, ask HR") and never names them.
 - Office post setup (add, change hours, close, cancel a change) is screen-only: `office_posts.*` capabilities are `agent: false` (owner decision 9).
 - No change to the safety rules: every write is still a card the person clicks, and Lira never bills an office day.
+
+### What role parity HR built (4 Dec 2026, owner's role-parity decisions 1, 2 and 4)
+
+Slice `slice/rp-hr`: what HR does on screen, Lira now does as a read or a card the person clicks. The cards run the screen's own `mutate()` spec as the person, so the roles, areas, Zod schema, the database's own checks and the `lira` audit channel all apply. The model names people, days, requests and departments as the person did, and the card's prepare step finds the ids as the person. Ids never come from the model. A name that fits nobody, or more than one person, is refused with what to say instead. No migration: every card reuses an existing spec and SQL function.
+
+**New cards** (`src/server/lira/hr-cards.ts`, previews in `src/server/capabilities/hr-card-previews.ts`, loaders in `src/server/capabilities/hr-card-data.ts`):
+
+| Card | Area | What it does | Pin (Confirm refuses if it moved) |
+| --- | --- | --- | --- |
+| `timesheets.approve` | timesheets | Approves one day, named by employee and date. | The day: status, minutes, overtime, flags, punches, review, running, corrections. |
+| `timesheets.reject` | timesheets | Rejects one day with the reason the worker sees. | As above. |
+| `leave.decide_line_manager` | leave | Step 1 of one request; the worker and HR are told, as on the screen. | The request. |
+| `leave.decide_hr` | leave | Step 2 of one request, with the dry run (balance before and after, shifts it opens); the worker and ops are told, as on the screen. | The request and its dry run. |
+| `leave.cancel` | leave | Cancels one request with the reason the worker sees. | The request. |
+| `leave.adjust_balance` | leave | Adds or takes days from one balance, with the reason kept in the ledger; never below 0. | The balance. |
+| `people.resolve_change_request` | people | Marks one change request done or declined. The record itself is changed separately. | The request (status, topic, text). |
+| `people.update_worker` | people | Changes ordinary fields only: first and last name, job title, employment type, start date. | The employee's ordinary fields. |
+| `people.lira_add_worker` | people | Adds an employee with ordinary fields only: name, job title, employment type, start date, department, line manager. New capability over a new spec (`src/server/people/lira-add-worker.ts`) that runs the screen's `createWorkerSpec` with everything else blank. It creates no pay rate, so it is kind `write`, not money. | None (creates). |
+| `departments.create` | people | Adds a department, optionally with its head. | None (creates). |
+| `departments.update` | people | Renames a department or changes its head. | The department. |
+
+**New read:** `people.change_requests` (owner, super admin, admin, HR; area people). It returns who asked, the topic, the date and whether Lira may close the request. It never returns the worker's own words, which can hold a phone number or an address. The decision card shows that text to the person, never to the model (`forModel`).
+
+**Decision cards and the registry test.** `LIRA_DECISION_CARDS` (`src/server/lira/supervisor/names.ts`) is now two named lists:
+- `LIRA_SUPERVISOR_DECISION_CARDS`: the three crew cards from L2.21;
+- `LIRA_MANAGER_DECISION_CARDS`: `timesheets.approve`, `timesheets.reject`, `leave.decide_line_manager`, `leave.decide_hr` and `people.resolve_change_request`.
+
+`tests/unit/capabilities/registry.test.ts` checks the following:
+- every manager decision card is a manager card of kind `write`;
+- every supervisor decision card is a supervisor card;
+- second approvals stay `agent: false`: bank changes, the company bank account, owner changes and staff ID corrections;
+- the bulk approvals (`timesheets.bulk_approve`, `timesheets.approve_clean`, `leave.bulk_approve`), reopening and the crew punch stay `agent: false`.
+
+The person who presses Confirm is the approver, as on the screen. The database still refuses one's own day (MLTA1) and one's own leave (MLLQ6). Lira is never the second approver.
+
+**Every capability HR can reach, and its decision.**
+- **Reads (Lira answers):**
+  - Lira: `lira.brief`, `lira.approvals_waiting`.
+  - People: `people.change_requests` (new), `imports.review`, `consents.summary`, `queries.summary`.
+  - Team and roster: `team.members`, `team.summary`, `team.shifts`, `team.board_summary`, `posts.for_contract`, `required_shifts.summary`, `roster.week`, `roster.summary`, `roster.suggestions`, `roster.publication_status`.
+  - Attendance and patrols: `company.attendance_settings`, `attendance.today_summary`, `attendance.crew_summary`, `attendance.live_board`, `patrols.day`, `patrols.today_summary`.
+  - Leave and calendar: `leave.setup_summary`, `leave.summary`, `leave.requests`, `leave.balances`, `calendar.holidays`, `calendar.official_holidays`.
+  - Timesheets: `timesheets.summary`, `timesheets.days`, `timesheets.review`.
+  - Payroll: `payroll.rules_summary`, `payroll.inputs`, `payroll.run_summary`, `payroll.payslip_explain`, `payroll.readiness`, `payroll.minimum_wage_check`, `payroll.integrity_checks`, `payroll.run_variance`, `payroll.bank_file_summary`, `payroll.remittances_summary`.
+- **Cards built in this slice:** the eleven above.
+- **Cards already built (L2.5 to L2.8, L2.21 and decision 28):**
+  - People and onboarding: `people.bulk_invites`, `people.save_mapping`, `people.bulk_set_line_manager`, `people.bulk_set_department`, `people.bulk_map`, `onboarding.invite`, `onboarding.resend`, `imports.apply_fix`, `imports.commit`.
+  - Team and roster: `team.assign_shift`, `team.remove_shift`, `team.nudge_no_show`, `roster.assign`, `roster.fill_gaps`, `roster.remove_assignment`, `roster.copy_last_week`, `roster.publish`.
+  - Timesheets: `timesheets.fill_and_approve`, `timesheets.adjust_day`.
+  - Payroll: `payroll.create_run`, `payroll.submit_run`.
+- **Screen only: the owner's safety exceptions (decision 1):**
+  - Second approvals: `bank_changes.decide`, `staff_ids.decide_correction`, `owners.decide_change`.
+  - Bank details: `bank_changes.request`, `bank_changes.withdraw`, `bank_changes.reveal_account`, `bank_changes.lookup_account`, `people.check_bank_details`.
+  - Personal numbers: `people.reveal_personal_data`, `punches.selfie_link`, `payroll.set_nhf_number`, `payroll.download_schedule` (TINs and RSA PINs).
+  - Adding an employee with personal data and pay: `people.create_worker` (the card adds the ordinary fields instead) and `onboarding.approve`.
+  - Access: `people.unlock_sign_in`, `auth.sign_out`, `session.switch_company`.
+  - Lira's own controls: `lira.ask`, `lira.confirm_card`.
+- **Screen only: payroll steps after submitting, and money with no card yet.** These are `payroll.*` adjustments, corrections, final-pay items, recalculation, off-cycle runs, anomaly acknowledgement, opening balances, reliefs and their proofs, ITF turnover, remittance due days, payments, refunds and offsets, receipts, and payslip PDFs. Remittance payments and refunds stay with a person who has the bank's receipt in hand. Opening balances, reliefs and the PAYE rule set (`payroll.add_rule_set_version`, `payroll.set_holiday_pay`) need the tax adviser. Payroll adjustments and recalculation are owner decision 3, so they come in the Finance slice, which needs `LIRA_MONEY_CARDS` to grow by the owner's decision and both reviews. Also here: `people.change_pay` and `people.cancel_pay_rate` (pay rates, kind money, no card until the owner names them), and the carried-deductions read.
+- **Screen only: bulk, by the owner's U.1 and U.2 decisions.** `timesheets.bulk_approve`, `timesheets.approve_clean`, `leave.bulk_approve`, `people.bulk_end_employment` and their `preview_*` reads, plus `people.preview_bulk_invites`, `preview_bulk_reassign` and `preview_bulk_map`. Each card is its own preview, so the preview reads add nothing.
+- **Screen only: other owner decisions.** Queries: `queries.raise`, `follow_up`, `close` and `withdraw` stay a manager's own record (L2.15 plans drafts only). Office posts: `office_posts.*` (HO.2, decision 9).
+- **Screen only for now: left for the next role-parity slice (RP.HR-2).** Each is `agent: true` in the registry but has no card yet:
+  - `staff_ids.request_correction` and `withdraw_correction` (the request goes to a second approver);
+  - `calendar.add_holiday`, `remove_holiday`, `copy_holidays` and `set_work_week`;
+  - `leave.create_type`, `save_type`, `add_entitlement_version` and `apply_preset`;
+  - `timesheets.correct` (any times; `timesheets.adjust_day` already sets a day to its rostered hours).
+
+  Also screen only for now: `people.end_employment` (L2.14 brings the offboarding card), `onboarding.cancel`, `imports.start`, `imports.check` and `imports.cancel` (the file stays on the screen), `people.email_invites` and `print_invites`, and `roster.resend_notices` (sends messages; Lira sends none).
+
+**Defaults taken (Claude default under the owner's delegation, 3 Dec 2026).** The owner was away and delegated these questions. Each can be changed:
+1. **One request a card** for leave decisions, at both steps. The bulk approval stays on the Leave screen. The same goes for timesheet days: one day a card.
+2. **A sick-leave certificate is never marked seen through Lira.** The cards always send `certificateSeen` empty. Step 2 refuses to approve a request whose certificate is still unchecked: "tick Certificate seen and decide it on the Leave screen". Declining needs no certificate.
+3. **Change requests that touch bank or personal numbers are excluded.** Lira closes only requests about a name, work details or "other", and only when the text has no run of 10 or more digits. Phone, email, next of kin, NIN, tax and pension requests stay on the employee's page.
+4. **Days left to the screen.** Lira refuses a disputed day (the worker's note is on the screen), a day that needs review (the phone's time), a day still running, an already decided day, a day of someone who doesn't report to the person, and the person's own day.
+5. **No second record for a name.** Adding an employee whose full name matches an active employee is refused; someone else with the same name is added on the People screen.
+6. **The added employee has no pay, phone, email, bank, NIN, tax or pension details.** The card says to add them on People. No pay rate means the employee is not in a pay run until a person sets one.
+7. **A reason is optional on an approval and required on a rejection,** a declined leave, a declined change request, a cancellation and a balance adjustment, as on the screens.
+8. **The decision cards take the screen's roles.** Timesheet day decisions and leave step 1 are open to every role that decides them on screen (line managers for their reportees, ops managers and Finance). The database scope is unchanged. A role that can't check paid pay periods (Finance without a team) is refused by the day cards ("Lira couldn't check whether that day is in a paid pay period") and decides on the Timesheets screen.
+
+**Owner's decision (4 Dec 2026, the owner's own answer to a review question): flagged days.** The one-day approve card may approve a flagged day: overtime, a no-show, a day clocked in by a supervisor, or a clock-in outside the site. The card shows every flag, in a "Flags you approve with it" row, and the overtime minutes. This is the owner's decision, not a Claude default. A disputed day, a day that needs review (the phone's time), a running shift and the person's own day still go to the Timesheets screen (default 4).
+
+**Fixes from the money and security reviews of PR #147 (4 Dec 2026).**
+- **M1, paid pay periods.** `timesheets.approve` and `timesheets.reject` refuse a day in a paid pay period, as the L2.7 and supervisor cards do. The check is `public.lira_timesheet_posted_days` through `loadPostedDays`. The refusal reads "That day is in a paid pay period. Decide it on the Timesheets screen." The day's pin includes whether it is posted, so a run approved between the card and Confirm also refuses.
+- **L1, how leave is paid.** The step-2 decision and the cancel card show the leave type's paid or unpaid status and the pay percent. When the leave's dates fall in a paid pay period, the card adds a line:
+  - approving says "The next pay run deducts these days";
+  - cancelling an approved request says "The next pay run refunds these days";
+  - leave paid in full says the run doesn't change;
+  - if the check couldn't run, the card says so.
+- **L2, fields that change pay.** When `people.update_worker` changes the employment type or start date, the card adds "Changes how pay is worked out from the next calculation". It refuses that change while the employee has a payslip in a run in review or approved: "Change it on People after the run is released or returned". The pin includes this, so a run submitted before Confirm also refuses. A name or job title change is not affected.
+- **L3, a joiner blocks the current run.** When the start date is on or before the end of the current pay period, the add-employee card adds "Blocks the pay run for <period> until pay and tax state are set on People".
+- **Security L1, no public add action.** The add-employee capability points at `src/server/lira/hr-actions.ts#liraAddWorkerAction`, which refuses when called directly, as `crew.lira_clock_in` does. Only the card runs `liraAddWorkerSpec`, through `cards.ts`. Nothing new is exported from `src/server/people/actions.ts`.
+- **Security L2, the employee first.** The leave cards and the change-request card first find the employee among everyone the person can see, by staff ID or full name (`findWorker`). A name two people share is refused before any request is read, and there is no first-name fallback.
+
+**What L2.15 still adds.** `leave.decide_hr` is now a card, so L2.15's "HR leave decision" item is done here. The strict clean-days card and query drafts stay in L2.15.
+
+**Tests.**
+- `tests/unit/lira/hr-cards.test.ts`: each card's preview, prepare step and pin, the refusals (own, disputed and flagged days; the certificate; change-request topics and long numbers; fields other than the ordinary ones; duplicate names and departments; a balance below 0), and a moved pin refusing Confirm.
+- `tests/unit/lira/cards.test.ts`: the card list and one shown sample per card.
+- `tests/unit/capabilities/registry.test.ts`: the named decision lists.
+- `tests/unit/lira/supervisor-access.test.ts`.
+- `fixtures/lira/hr-parity.md`: 17 rows, each with a recorded replay in `fixtures/lira/recordings/hr-parity.json`, checked in `tests/unit/lira/eval.test.ts`. Rows in `leave.md`, `timesheet-approval.md`, `team.md` and `supervisor-team.md` that said these decisions were `agent: false` are updated.
 
 ## Owner's extended decisions (3 Dec 2026)
 
@@ -953,7 +1053,7 @@ The owner answered the open questions above on 3 Dec 2026. Where an answer diffe
 - **Runs as the signed-in user.** Every tool call uses the user's own Supabase client, so RLS, column grants and the role checks in `mutate()` apply exactly as on the screens. Lira never uses the secret key.
 - **Reads are instant;** they change nothing.
 - **Every write is a confirmation card** showing the preview. No write runs without the person's click, and each card confirms one capability.
-- **Never the second approver.** Lira never decides a two-person request (bank details, staff ID corrections, owner changes, the company bank account). Those capabilities are `agent: false` in the registry.
+- **Never the second approver.** Lira never decides a two-person request (bank details, staff ID corrections, owner changes, the company bank account). Those capabilities are `agent: false` in the registry. The one-person decisions a role makes on screen (one timesheet day, one leave request at step 1 or 2, one change request) are cards since role parity HR; the person who confirms decides, and they are named in `LIRA_DECISION_CARDS`.
 - **Never releases payroll or moves money.** Payroll release, payment files and anything of kind `money` stay with people. **Three named exceptions,** each a card the person confirms. `imports.commit` (committing a people import) is kind `money`, because it creates employees with their first dated pay rates, and it may be a card. Authority: owner decision 1 (3 Dec 2026, "committing the import is a confirmation card"). It pays nothing and moves no money, and its bank details always wait for a second approver (migration `20261204120000`). `payroll.create_run` and `payroll.submit_run` (preparing a regular pay run and submitting a draft for approval; owner decision 6, slice L2.6) make a draft and a request for a different person to approve; approving, the bank file, release and mark-paid stay with people. The set is `LIRA_MONEY_CARDS` in `src/server/lira/cards.ts`, and `tests/unit/capabilities/registry.test.ts` checks it is exactly these three. Any change to `commit_import_batch`'s pay behaviour needs a money review. Adding another name to the set needs the owner's decision and both reviews.
 - **The card header can only make things stricter.** While a Lira card runs, the server sends the `x-metalira-lira-card` header (only inside `runWithLiraCard`). Apart from labelling audit rows, it decides one permission: with the header present (any value), an owner's import never saves bank details without a second approver. A request sending the header itself only loses that path.
 - **Money maths only in tested code.** Lira never adds up kobo itself; totals come from the same tested functions the screens use.

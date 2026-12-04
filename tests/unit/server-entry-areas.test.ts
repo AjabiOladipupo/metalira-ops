@@ -61,6 +61,8 @@ const AREA_FREE: Record<string, string> = {
   "src/server/lira/supervisor/actions.ts approveCrewDaysAction": "worker app",
   // Always refuses: only Lira's card runs it, and its spec names Roster.
   "src/server/workforce/roster-actions.ts fillGapsAction": "always refuses",
+  // Role parity HR (security review L1 of PR #147): only the card adds; the action refuses.
+  "src/server/lira/hr-actions.ts liraAddWorkerAction": "always refuses",
 };
 
 const CHECK =

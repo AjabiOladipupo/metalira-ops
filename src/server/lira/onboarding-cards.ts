@@ -98,20 +98,20 @@ const MAX_LIST = 4000;
  * A text value the model sent, trimmed, or "" when absent. Cut one past `max`, so an over-long
  * name is refused as too long, never matched as a shorter one.
  */
-function text(raw: Raw, key: string, max = MAX_NAME): string {
+export function text(raw: Raw, key: string, max = MAX_NAME): string {
   const value = Object.hasOwn(raw, key) ? raw[key] : undefined;
   return typeof value === "string" ? value.trim().slice(0, max + 1) : "";
 }
 
 /** Case, spacing and width folded, to compare names the way a person reads them. */
-function key(value: string): string {
+export function key(value: string): string {
   return value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 const NONE = new Set(["none", "no one", "nobody", "not set", "clear"]);
 
 /** The model's way to clear a field: "none". */
-function isNone(value: string): boolean {
+export function isNone(value: string): boolean {
   return NONE.has(key(value));
 }
 
@@ -141,7 +141,7 @@ interface SiteRef {
   clientName: string | null;
 }
 
-interface PeopleIndex {
+export interface PeopleIndex {
   /** Active employees the person can read. */
   people: PeopleRow[];
   departments: { id: string; name: string }[];
@@ -192,7 +192,7 @@ async function loadPlaces(ctx: ReadCtx): Promise<Pick<PeopleIndex, "sites" | "pr
   };
 }
 
-async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
+export async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
   const [directory, managers, places] = await Promise.all([
     // The person's own packs, from the session (CR.5: a custom role's too).
     loadPeopleDirectory(ctx.supabase, ctx.organisationId, lagosToday(), {}, accessOf(ctx)),
@@ -207,7 +207,7 @@ async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
   };
 }
 
-function findWorker(index: PeopleIndex, value: string): PeopleRow | string {
+export function findWorker(index: PeopleIndex, value: string): PeopleRow | string {
   if (value.length > MAX_NAME) return "That name is too long.";
   const k = key(value);
   const byStaffId = index.people.filter((p) => key(p.staffId) === k);
@@ -272,7 +272,10 @@ function capped(ids: string[]): string[] | string {
     : ids;
 }
 
-function findDepartment(index: PeopleIndex, value: string): { id: string; name: string } | string {
+export function findDepartment(
+  index: PeopleIndex,
+  value: string,
+): { id: string; name: string } | string {
   const found = index.departments.filter((d) => key(d.name) === key(value));
   if (found.length === 1) return found[0]!;
   if (found.length > 1) {
@@ -282,7 +285,7 @@ function findDepartment(index: PeopleIndex, value: string): { id: string; name: 
 }
 
 /** A line manager: an active employee (by staff ID or name) or a manager-app user (by name). */
-function findLineManager(index: PeopleIndex, value: string): string {
+export function findLineManager(index: PeopleIndex, value: string): string {
   const k = key(value);
   const workers = index.people.filter((p) => key(p.staffId) === k || key(p.name) === k);
   const managers = index.managers.filter((m) => key(m.name) === k);

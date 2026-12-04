@@ -23,6 +23,7 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { addDays, lagosToday } from "@/lib/dates";
+import { loadPostedDays } from "@/server/capabilities/hr-card-data";
 
 import { SHA, seedPayrollRun, type SeededRun } from "./helpers/payroll";
 import {
@@ -720,5 +721,29 @@ describe("lira_fill_approve_day: the adjust-day card (owner, 3 Dec 2026)", () =>
     expect(data).toEqual(["2026-10-18", "2026-10-19"]);
     const outsider = await postedDays(lm.client, other.orgId, "2026-10-18", "2026-10-20");
     expect(outsider.error?.code).toBe("42501");
+  });
+});
+
+// Role parity HR (money review M1 and L1 of PR #147): the one-day approve and reject cards and
+// the leave cards check paid pay periods through loadPostedDays, as the person.
+describe("role parity HR: the cards' paid-period check", () => {
+  it("finds a day of the approved run as HR, so the day cards refuse it", async () => {
+    const ctx = { supabase: staff.hr.client, organisationId: owner.orgId } as never;
+    expect([...(await loadPostedDays(ctx, "2026-10-19", "2026-10-19"))!]).toEqual(["2026-10-19"]);
+    expect([...(await loadPostedDays(ctx, "2026-10-20", "2026-10-20"))!]).toEqual([]);
+  });
+
+  it("cuts a long leave to the first 63 days instead of failing", async () => {
+    const ctx = { supabase: owner.client, organisationId: owner.orgId } as never;
+    const posted = await loadPostedDays(ctx, "2026-10-01", "2027-03-31");
+    expect(posted).not.toBeNull();
+    expect(posted!.has("2026-10-19")).toBe(true);
+  });
+
+  it("gives null to a role that can't ask, and nothing of another company", async () => {
+    const finance = { supabase: staff.finance.client, organisationId: owner.orgId } as never;
+    expect(await loadPostedDays(finance, "2026-10-19", "2026-10-19")).toBeNull();
+    const outsider = { supabase: other.client, organisationId: other.orgId } as never;
+    expect([...(await loadPostedDays(outsider, "2026-10-19", "2026-10-19"))!]).toEqual([]);
   });
 });
