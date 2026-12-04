@@ -37,7 +37,9 @@ as $$
       on r.id = m.custom_role_id and r.organisation_id = m.organisation_id
     where m.organisation_id = p_organisation_id
       and m.user_id = p_user_id
-      and m.role = 'custom'
+      -- A custom role's member (memberships_custom_role_kind: custom kind = a role id), read
+      -- by the role id, not the kind (tests/rls/role-reads.test.ts).
+      and m.custom_role_id is not null
       and not coalesce(r.lira_enabled, false)
   )
 $$;

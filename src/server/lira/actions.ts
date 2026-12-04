@@ -81,7 +81,13 @@ export async function confirmLiraCardAction(input: unknown): Promise<ConfirmLira
   // CR.5 (docs/ROLES.md): a custom role confirms Lira's cards only while its Lira switch is on;
   // the database checks it again when the card is taken (lira_card_take).
   if (!active || !isManagerRole(active.role) || !canUseLira(active.access)) {
-    return { ok: false, message: "Only managers can use Lira." };
+    return {
+      ok: false,
+      message:
+        active && !active.access.lira
+          ? "Lira is off for your role. Ask an owner to turn it on in Settings, Team."
+          : "Only managers can use Lira.",
+    };
   }
   try {
     const outcome = await confirmCard(
