@@ -635,6 +635,43 @@ export const workerMessages = {
     sending: "Sending…",
     cancel: "Cancel",
   },
+  /** "Pay so far this cycle" on the Pay page (slice PE.1, owner 4 Dec 2026). */
+  payEstimate: {
+    title: "Pay so far this cycle",
+    /** "20 Nov to 19 Dec 2026 · pay day 25 Dec 2026". */
+    period: (from: string, to: string, payDay: string) => `${from} to ${to} · pay day ${payDay}`,
+    takeHome: "Estimated take-home",
+    earned: "Earned so far",
+    grossPay: "Gross pay",
+    incomeTax: "Income tax (PAYE)",
+    pension: "Your pension",
+    nhf: "Housing fund (NHF)",
+    other: "Other deductions",
+    /** "From 12 approved days and 3 h 20 min of approved overtime." */
+    counted: (days: number, overtime: string | null) =>
+      `From ${days === 1 ? "1 approved day" : `${days} approved days`}${
+        overtime ? ` and ${overtime} of approved overtime` : ""
+      }.`,
+    monthly: "Monthly pay counts the whole cycle, as your payslip does.",
+    pendingNone: "No days waiting for approval.",
+    /** "4 days waiting for approval would add ₦32,000 before deductions (about ₦29,100 take-home)." */
+    pending: (days: number, gross: string, net: string) =>
+      `${days === 1 ? "1 day" : `${days} days`} waiting for approval would add ${gross} before deductions (about ${net} take-home).`,
+    pendingNothing: (days: number) =>
+      `${days === 1 ? "1 day is" : `${days} days are`} waiting for approval. ${days === 1 ? "It adds" : "They add"} nothing to your pay as they stand.`,
+    label: "Estimate. Your payslip is final.",
+    notIncluded: "Bonuses, allowances and repayments HR adds when preparing payroll are not included.",
+    workedOut: (time: string) => `Worked out at ${time}.`,
+    offline: (time: string) => `No network. This is the figure from ${time}.`,
+    refresh: "Refresh",
+    refreshing: "Refreshing…",
+    needsConnection: "Needs a connection.",
+    noPayRate: "Your pay isn't set up in this app yet. Ask HR.",
+    notAvailable: "Your pay estimate isn't available right now. Ask HR if this goes on.",
+    paidReleased: "Your payslip for this cycle is ready.",
+    paidApproved: "Your pay for this cycle is approved. Your payslip shows here on pay day.",
+    failed: "Your pay estimate couldn't load. Try again later.",
+  },
   /** Lira for crew supervisors (slice L2.21). */
   lira: {
     ask: "Ask Lira",

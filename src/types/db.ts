@@ -4765,6 +4765,9 @@ isOneToOne: false
               "has_line_manager": boolean,"name": string
             }[]
                            },
+"my_pay_estimate_inputs":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "my_payslips":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },

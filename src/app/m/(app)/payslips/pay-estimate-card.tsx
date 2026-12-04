@@ -1,0 +1,185 @@
+import { formatDate } from "@/lib/dates";
+import { workerMessages } from "@/lib/messages/worker";
+import type { PayEstimate } from "@/lib/payroll/pay-estimate";
+import { appNaira, lessNaira, signedNaira, workerLineLabel } from "@/lib/payroll/payslip-view";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { formatMinutes } from "@/lib/timesheets/minutes";
+import { cn } from "@/lib/utils";
+import { lagosTime } from "@/lib/worker-invites";
+import { loadMyPayEstimate } from "@/server/payroll/pay-estimate";
+
+import { EstimateFreshness } from "./estimate-freshness";
+
+const copy = workerMessages.payEstimate;
+
+function Frame({ children }: { children: React.ReactNode }) {
+  return (
+    <section
+      aria-labelledby="pay-estimate"
+      className="flex flex-col gap-3 rounded-xl border border-line px-4 py-3.5"
+      data-testid="pay-estimate"
+    >
+      <h2 id="pay-estimate" className="m-0 type-label text-fg-muted">
+        {copy.title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "flex justify-between gap-3 py-2 text-[15px]",
+        strong ? "font-semibold" : "border-b border-line",
+      )}
+    >
+      <span className="min-w-0 break-words">{label}</span>
+      <span className="whitespace-nowrap tabular-nums">{value}</span>
+    </div>
+  );
+}
+
+function Plain({ text, testId }: { text: string; testId: string }) {
+  return (
+    <p className="m-0 text-[15px] text-fg-muted" data-testid={testId}>
+      {text}
+    </p>
+  );
+}
+
+/** The loading state: the card's frame and a quiet block, so nothing shifts. */
+export function PayEstimateSkeleton() {
+  return (
+    <Frame>
+      <span aria-hidden className="block h-24 rounded-lg bg-surface" />
+    </Frame>
+  );
+}
+
+function Estimate({
+  estimate,
+  time,
+}: {
+  estimate: Extract<PayEstimate, { kind: "estimate" }>;
+  time: string;
+}) {
+  const p = estimate.period;
+  const takenOut = [
+    { label: copy.incomeTax, kobo: estimate.payeKobo },
+    { label: copy.pension, kobo: estimate.pensionKobo },
+    { label: copy.nhf, kobo: estimate.nhfKobo },
+    { label: copy.other, kobo: estimate.otherDeductionsKobo },
+  ].filter((l) => l.kobo > 0n);
+  const overtime = estimate.overtimeMinutes > 0 ? formatMinutes(estimate.overtimeMinutes) : null;
+  return (
+    <>
+      <p className="m-0 text-[13px] text-fg-muted" data-testid="pay-estimate-period">
+        {copy.period(formatDate(p.start), formatDate(p.end), formatDate(p.payDate))}
+      </p>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[13px] text-fg-muted">{copy.takeHome}</span>
+        <span
+          className="font-display text-[31px] leading-[1.1] font-bold tabular-nums"
+          data-testid="pay-estimate-net"
+        >
+          {appNaira(estimate.netKobo)}
+        </span>
+        <span className="text-[13px] font-medium" data-testid="pay-estimate-label">
+          {copy.label}
+        </span>
+      </div>
+
+      <div>
+        <h3 className="m-0 mb-0.5 type-label text-fg-muted">{copy.earned}</h3>
+        {estimate.earned.map((l, i) => (
+          <Row
+            key={`${l.code}-${i}`}
+            label={workerLineLabel(l.code, l.label)}
+            value={signedNaira(l.amountKobo)}
+          />
+        ))}
+        <Row label={copy.grossPay} value={appNaira(estimate.grossKobo)} strong />
+      </div>
+      {takenOut.length > 0 ? (
+        <div data-testid="pay-estimate-taken-out">
+          {takenOut.map((l) => (
+            <Row key={l.label} label={l.label} value={lessNaira(l.kobo)} />
+          ))}
+          <Row label={copy.takeHome} value={appNaira(estimate.netKobo)} strong />
+        </div>
+      ) : null}
+
+      <p className="m-0 text-[13px] text-fg-muted" data-testid="pay-estimate-counted">
+        {copy.counted(estimate.approvedDays, overtime)}
+        {estimate.payType === "monthly" ? ` ${copy.monthly}` : null}
+      </p>
+      <p
+        className="m-0 rounded-lg bg-surface px-3 py-2.5 text-[14px]"
+        data-testid="pay-estimate-pending"
+      >
+        {estimate.pending.days === 0
+          ? copy.pendingNone
+          : estimate.pending.grossKobo === 0n
+            ? copy.pendingNothing(estimate.pending.days)
+            : copy.pending(
+                estimate.pending.days,
+                appNaira(estimate.pending.grossKobo),
+                appNaira(estimate.pending.netKobo),
+              )}
+      </p>
+      <p className="m-0 text-[13px] text-fg-muted">{copy.notIncluded}</p>
+      <EstimateFreshness time={time} />
+    </>
+  );
+}
+
+/**
+ * "Pay so far this cycle" on the Pay page (slice PE.1, owner 4 Dec 2026): the payroll engine's
+ * estimate for the signed-in worker's current cycle, from approved days and overtime only, with
+ * the days still waiting shown apart. The worker's own client and records only.
+ */
+export async function PayEstimateCard({ organisationId }: { organisationId: string }) {
+  let estimate: PayEstimate;
+  try {
+    estimate = await loadMyPayEstimate(await createServerSupabase(), organisationId);
+  } catch {
+    // The page keeps working without the card's figures (the error carries no pay).
+    return (
+      <Frame>
+        <Plain text={copy.failed} testId="pay-estimate-failed" />
+      </Frame>
+    );
+  }
+  const time = lagosTime(new Date().toISOString());
+  switch (estimate.kind) {
+    case "estimate":
+      return (
+        <Frame>
+          <Estimate estimate={estimate} time={time} />
+        </Frame>
+      );
+    case "paid":
+      return (
+        <Frame>
+          <Plain
+            text={estimate.released ? copy.paidReleased : copy.paidApproved}
+            testId="pay-estimate-paid"
+          />
+        </Frame>
+      );
+    case "no_pay_rate":
+      return (
+        <Frame>
+          <Plain text={copy.noPayRate} testId="pay-estimate-no-rate" />
+        </Frame>
+      );
+    case "not_available":
+      return (
+        <Frame>
+          <Plain text={copy.notAvailable} testId="pay-estimate-unavailable" />
+        </Frame>
+      );
+  }
+}
