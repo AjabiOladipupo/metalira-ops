@@ -441,6 +441,15 @@ vi.mock("@/server/capabilities/owner-card-data", async (original) => {
     ...f.ownerLoaders(),
   };
 });
+// Role parity RP.HR-2: the calendar, leave setup and staff ID cards read through these loaders;
+// the rows in ./hr2-fixture.ts stand in (tests/unit/lira/hr2-cards.test.ts tests the cards).
+vi.mock("@/server/capabilities/hr2-card-data", async (original) => {
+  const f = await import("./hr2-fixture");
+  return {
+    ...(await original<typeof import("@/server/capabilities/hr2-card-data")>()),
+    ...f.hr2Loaders("00000000-0000-4000-8000-000000000001"),
+  };
+});
 vi.mock("@/server/business/headcount-data", async (original) => {
   const f = await import("./ops-fixture");
   return {
@@ -643,6 +652,18 @@ describe("which capabilities can be cards", () => {
         "company.save_attendance",
         "company.save_business",
         "company.save_invoices",
+        // Role parity RP.HR-2 (owner's decisions of 3 Dec 2026).
+        "calendar.add_holiday",
+        "calendar.copy_holidays",
+        "calendar.remove_holiday",
+        "calendar.set_work_week",
+        "leave.add_entitlement_version",
+        "leave.apply_preset",
+        "leave.create_type",
+        "leave.save_type",
+        "staff_ids.request_correction",
+        "staff_ids.withdraw_correction",
+        "timesheets.correct",
       ].sort(),
     );
   });
@@ -2193,6 +2214,109 @@ const SHOWN: Record<
   "company.save_attendance": {
     input: { lateGraceMinutes: "15", noShowAfterMinutes: "2 hours" },
     texts: { lateGraceMinutes: "15 minutes", noShowAfterMinutes: "120 minutes" },
+  },  // Role parity RP.HR-2 (the rows are tests/unit/lira/hr2-fixture.ts).
+  "staff_ids.request_correction": {
+    input: { worker: "Bisi Ade", newStaffId: "CS-0010", reason: "Typo at import" },
+    texts: { worker: "Bisi Ade", newStaffId: "CS-0010", reason: "Typo at import" },
+  },
+  "staff_ids.withdraw_correction": {
+    input: { worker: "Tunde Bakare" },
+    texts: { worker: "Tunde Bakare" },
+  },
+  "calendar.add_holiday": {
+    input: { date: "2026-12-07", name: "Eid-el-Maulud" },
+    texts: { date: "7 Dec 2026", name: "Eid-el-Maulud" },
+  },
+  "calendar.remove_holiday": {
+    input: { name: "Independence Day", year: "2026" },
+    texts: { date: "1 Oct 2026", name: "Independence Day", year: "2026" },
+  },
+  "calendar.copy_holidays": {
+    input: { fromYear: "2026", toYear: "2027" },
+    texts: { fromYear: "from 2026", toYear: "into 2027" },
+  },
+  "calendar.set_work_week": {
+    input: { days: "Monday to Saturday" },
+    texts: { days: "Sat" },
+  },
+  "leave.create_type": {
+    input: {
+      name: "Study leave",
+      daysPerYear: "5",
+      paid: "paid",
+      payPercent: "50",
+      counting: "calendar days",
+      needsCertificate: "yes",
+      minServiceMonths: "6",
+      carryOverCapDays: "2",
+    },
+    texts: {
+      name: "Study leave",
+      daysPerYear: "5 calendar days",
+      paid: "Paid at 50%",
+      payPercent: "50%",
+      counting: "Calendar days",
+      needsCertificate: "Needs a certificate",
+      minServiceMonths: "6 months",
+      carryOverCapDays: "Up to 2 days",
+    },
+  },
+  "leave.save_type": {
+    input: {
+      leaveType: "Annual leave",
+      name: "Yearly leave",
+      counting: "calendar days",
+      paid: "unpaid",
+      needsCertificate: "yes",
+      minServiceMonths: "3",
+      status: "retired",
+    },
+    texts: {
+      leaveType: "Annual leave",
+      name: "Yearly leave",
+      counting: "Calendar days",
+      paid: "Unpaid from",
+      needsCertificate: "Needs a certificate",
+      minServiceMonths: "3 months",
+      status: "Retired",
+    },
+  },
+  "leave.add_entitlement_version": {
+    input: {
+      leaveType: "Annual leave",
+      from: "2027-01-01",
+      daysPerYear: "20",
+      payPercent: "50",
+      carryOverCapDays: "5",
+      payMinServiceMonths: "6",
+    },
+    texts: {
+      leaveType: "Annual leave",
+      from: "1 Jan 2027",
+      daysPerYear: "20 days a year",
+      payPercent: "50% pay",
+      carryOverCapDays: "Up to 5 days",
+      payMinServiceMonths: "6 months",
+    },
+  },
+  "leave.apply_preset": {
+    input: { preset: "A", from: "2027-01-01" },
+    texts: { preset: "Preset A", from: "1 Jan 2027" },
+  },
+  "timesheets.correct": {
+    input: {
+      worker: "Bisi Ade",
+      date: "2026-11-20",
+      change: "clock_out",
+      time: "19:00",
+      reason: "Clocked out at the gate by mistake",
+    },
+    texts: {
+      worker: "Bisi Ade",
+      date: "20 Nov 2026",
+      change: "Clock-out",
+      reason: "Clocked out at the gate by mistake (via Lira)",
+    },
   },
 };
 

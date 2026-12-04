@@ -4181,6 +4181,12 @@ isOneToOne: false
 "leave_year_organisations":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
+"lira_add_leave_entitlement_version":
+{ Args: { "p_carry_over_cap_days"?: number,"p_days_per_year": number,"p_expected_version"?: string,"p_from": string,"p_leave_type_id": string,"p_organisation_id": string,"p_pay_min_service_months"?: number,"p_pay_percent": number }; Returns: Json
+                           },
+"lira_apply_leave_preset":
+{ Args: { "p_expected": Json,"p_from"?: string,"p_organisation_id": string,"p_preset": string }; Returns: Json
+                           },
 "lira_begin_question":
 { Args: { "p_finish_hash": string,"p_model": string,"p_organisation_id": string }; Returns: string
                            },
@@ -4207,6 +4213,12 @@ isOneToOne: false
                            },
 "lira_run_sign_in_counts":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: Json
+                           },
+"lira_save_leave_type":
+{ Args: { "p_counting": string,"p_expected": Json,"p_leave_type_id": string,"p_min_service_months": number,"p_name": string,"p_needs_certificate": boolean,"p_organisation_id": string,"p_paid": boolean,"p_status": string }; Returns: string
+                           },
+"lira_set_work_week":
+{ Args: { "p_days": (number)[],"p_expected": (number)[],"p_organisation_id": string }; Returns: (number)[]
                            },
 "lira_supervisor_card_issue":
 { Args: { "p_capability": string,"p_input": Json,"p_input_sha256": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: string

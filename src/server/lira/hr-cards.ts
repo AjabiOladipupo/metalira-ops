@@ -149,7 +149,7 @@ async function prepareDay(ctx: Ctx, raw: Raw, needsReason: boolean): Promise<Raw
 export const PAID_PERIOD = "That day is in a paid pay period. Decide it on the Timesheets screen.";
 
 /** The day as the card showed it: Confirm refuses if a punch, flag, status or minute moved. */
-async function dayPin(ctx: ReadCtx, data: { lineId: string }): Promise<string> {
+export async function dayPin(ctx: ReadCtx, data: { lineId: string }): Promise<string> {
   const day = await loadDecisionDay(ctx, data.lineId);
   // A run approved between the card and Confirm puts the day in a paid period: the pin moves.
   const posted = day ? await loadPostedDays(ctx, day.workDate, day.workDate) : null;

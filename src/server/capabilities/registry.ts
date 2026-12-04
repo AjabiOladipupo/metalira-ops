@@ -593,11 +593,19 @@ import {
   previewClosePost,
 } from "./live-change-previews";
 import {
-  previewEntitlement,
-  previewHolidayCopy,
-  previewHrLeaveDecision,
-  previewPreset,
-} from "./leave-previews";
+  previewAddHolidayCard,
+  previewCopyHolidaysCard,
+  previewCorrectionCard,
+  previewCreateLeaveTypeCard,
+  previewEntitlementCard,
+  previewPresetCard,
+  previewRemoveHolidayCard,
+  previewSaveLeaveTypeCard,
+  previewSetWorkWeekCard,
+  previewStaffIdRequest,
+  previewStaffIdWithdraw,
+} from "./hr2-card-previews";
+import { previewHrLeaveDecision } from "./leave-previews";
 import {
   previewAcknowledgePayrollAnomalies,
   previewAddPayrollAdjustment,
@@ -645,7 +653,7 @@ import {
 } from "./roster-card-previews";
 import { loadImportReview, previewApplyImportFix, previewCommitImport } from "./import-previews";
 import { previewSaveMapping } from "./mapping-previews";
-import { previewApproveClean, previewCorrection } from "./timesheet-previews";
+import { previewApproveClean } from "./timesheet-previews";
 import { reminderTextPreview, reminderTextSpec } from "@/server/business/collections/reminder-text";
 import { nudgeNoShowPreview, nudgeNoShowSpec } from "@/server/workforce/no-show-nudge";
 import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability } from "./types";
@@ -2562,6 +2570,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(requestStaffIdCorrectionSpec),
     changes: "one",
     action: at("people/staff-id-actions", "requestStaffIdCorrectionAction"),
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts); a second person decides.
+    preview: previewStaffIdRequest,
     agent: true,
   },
   {
@@ -2583,6 +2593,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(withdrawStaffIdCorrectionSpec),
     changes: "one",
     action: at("people/staff-id-actions", "withdrawStaffIdCorrectionAction"),
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts); the requester only.
+    preview: previewStaffIdWithdraw,
     agent: true,
   },
   {
@@ -4211,7 +4223,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/roster-actions", "resendPublishNoticesAction"),
     agent: false,
     agentNote:
-      "Sends messages and emails to workers after a publish whose notices failed: kept to people, from the publish result.",
+      "Sends messages and emails to workers after a publish whose notices failed: kept to people, from the publish result. Role parity RP.HR-2: stays on the screen (worker emails beyond the approved payslip notices).",
   },
 
   // -------------------------------------------------------------------------
@@ -4270,6 +4282,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(addHolidaySpec),
     changes: "one",
     action: at("people/leave-setup-actions", "addHolidayAction"),
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts) with its pay effect.
+    preview: previewAddHolidayCard,
     agent: true,
   },
   {
@@ -4280,6 +4294,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(removeHolidaySpec),
     changes: "one",
     action: at("people/leave-setup-actions", "removeHolidayAction"),
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts) with its pay effect.
+    preview: previewRemoveHolidayCard,
     agent: true,
   },
   {
@@ -4291,7 +4307,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(copyHolidaysSpec),
     changes: "many",
     action: at("people/leave-setup-actions", "copyHolidaysAction"),
-    preview: previewHolidayCopy,
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts) with its pay effect.
+    preview: previewCopyHolidaysCard,
     agent: true,
   },
   {
@@ -4302,6 +4319,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(setWorkWeekSpec),
     changes: "one",
     action: at("people/leave-setup-actions", "setWorkWeekAction"),
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts); a conditional write.
+    preview: previewSetWorkWeekCard,
     agent: true,
   },
   {
@@ -4312,6 +4331,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(createLeaveTypeSpec),
     changes: "one",
     action: at("people/leave-setup-actions", "createLeaveTypeAction"),
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts) with balances.
+    preview: previewCreateLeaveTypeCard,
     agent: true,
   },
   {
@@ -4323,6 +4344,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(saveLeaveTypeSpec),
     changes: "one",
     action: at("people/leave-setup-actions", "saveLeaveTypeAction"),
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts); a conditional write.
+    preview: previewSaveLeaveTypeCard,
     agent: true,
   },
   {
@@ -4334,7 +4357,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(addEntitlementVersionSpec),
     changes: "many",
     action: at("people/leave-setup-actions", "addEntitlementVersionAction"),
-    preview: previewEntitlement,
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts); a new dated version.
+    preview: previewEntitlementCard,
     agent: true,
   },
   {
@@ -4346,7 +4370,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(applyPresetSpec),
     changes: "many",
     action: at("people/leave-setup-actions", "applyPresetAction"),
-    preview: previewPreset,
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts).
+    preview: previewPresetCard,
     agent: true,
   },
 
@@ -4671,8 +4696,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(addCorrectionSpec),
     changes: "one",
     action: at("workforce/timesheet-actions", "addTimesheetCorrectionAction"),
-    // Slice 4.3 (must-do 4): the preview shows the minutes now against after the correction.
-    preview: previewCorrection,
+    // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts): never one's own day, never a paid period.
+    preview: previewCorrectionCard,
     agent: true,
   },
 

@@ -51,6 +51,7 @@ import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 import { hiddenCardConfigArea, modelRoleSubject } from "./areas";
 import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
+import { HR2_CARDS } from "./hr2-cards";
 import { OPS_CARDS } from "./ops-cards";
 import { OWNER_CARDS } from "./owner-cards";
 import { PATROL_CARDS } from "./patrol-cards";
@@ -726,6 +727,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...OWNER_CARDS,
   // Slice L2.11 (decision 30): a site's patrol rounds.
   ...PATROL_CARDS,
+  // Role parity RP.HR-2: staff ID requests, the calendar, leave setup and timesheet corrections.
+  ...HR2_CARDS,
 };
 
 /**
