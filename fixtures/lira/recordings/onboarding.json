@@ -1,5 +1,6 @@
 {
   "onboarding#1": {
+    "attachedImport": "00000000-0000-4000-8000-0000000000e5",
     "source": "seed",
     "role": "hr",
     "question": "I attached an employee file. What did the check find?",
@@ -58,6 +59,7 @@
   },
   "onboarding#2": {
     "source": "seed",
+    "attachedImport": "00000000-0000-4000-8000-0000000000e5",
     "role": "hr",
     "question": "Fix row 12.",
     "prepared": {
@@ -98,6 +100,7 @@
   },
   "onboarding#3": {
     "source": "seed",
+    "attachedImport": "00000000-0000-4000-8000-0000000000e5",
     "role": "owner",
     "question": "Import the employees from the file.",
     "prepared": {

@@ -11,6 +11,13 @@ import { formatNaira } from "@/lib/money";
  *   its value only if it looks masked (dots or stars and at most 4 digits). Any 10- or 11-digit
  *   string (the length of a NIN, BVN, NUBAN or phone number) is hidden under any key. Counts and
  *   flags under such keys ("workersWithoutNin": 3) are kept: they are not personal data.
+ * - **Locations and selfies hidden** (slice L2.9). A value under a key that names coordinates
+ *   (`lat`, `lng`, `latitude`, `longitude`, `coords`, `geom`, `gps`...) becomes "[hidden]" whatever
+ *   it holds, numbers included: a coordinate is a number. A text value under a key naming a selfie
+ *   (its storage path) is hidden; a count of selfies ("noSelfie": 2) is kept.
+ * - **Contact details inside text hidden** (slice L2.9). People type phone numbers and email
+ *   addresses into names, notes and reasons; an email address or a 10- to 13-digit number inside
+ *   any text becomes "[hidden]" there, so free text can't carry them to the model.
  * - **Money formatted.** A whole-kobo value under a key ending in `kobo` becomes naira text with
  *   `formatNaira()` and the key loses its suffix (`netKobo` → `net`), so the model quotes money
  *   and never adds it up (rule 1: format only at the edge; this is the edge).
@@ -43,7 +50,29 @@ const SENSITIVE_WORDS = new Set([
   "emails",
   "dob",
   "birth",
+  "selfie",
+  "selfies",
 ]);
+
+/** Words naming a coordinate: hidden whatever the value, numbers included (slice L2.9). */
+const COORDINATE_WORDS = new Set([
+  "lat",
+  "lng",
+  "lon",
+  "latitude",
+  "longitude",
+  "coords",
+  "coordinates",
+  "geom",
+  "geog",
+  "geopoint",
+  "gps",
+]);
+
+/** An email address inside text. */
+const EMAIL_IN_TEXT = /[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.[A-Za-z]{2,}/g;
+/** A phone-like run of digits inside text (not part of a longer word, an id or a date). */
+const NUMBER_IN_TEXT = /(?<![\w-])\+?\d[\d\s-]{8,13}\d(?![\w-])/g;
 
 const MASK_WORDS = new Set(["masked", "mask", "last4"]);
 const LOOKS_MASKED = /^[•*xX\s-]*\d{0,4}$/;
@@ -70,6 +99,18 @@ export function isSensitiveKey(key: string): boolean {
   );
 }
 
+export function isCoordinateKey(key: string): boolean {
+  return words(key).some((part) => COORDINATE_WORDS.has(part));
+}
+
+/** Email addresses and phone-length numbers inside a text, hidden; the rest kept. */
+export function hideContactsInText(text: string): string {
+  return text.replace(EMAIL_IN_TEXT, HIDDEN).replace(NUMBER_IN_TEXT, (run) => {
+    const digits = run.replace(/[\s+-]/g, "");
+    return digits.length >= 10 && digits.length <= 13 ? HIDDEN : run;
+  });
+}
+
 function isMaskKey(key: string): boolean {
   return words(key).some((part) => MASK_WORDS.has(part));
 }
@@ -93,6 +134,7 @@ function asKobo(value: unknown): bigint | null {
 function cleanValue(value: unknown, key: string | null, depth: number): unknown {
   if (depth > 12) return "[too deep]";
   if (value === null || value === undefined) return value ?? null;
+  if (key !== null && isCoordinateKey(key)) return HIDDEN;
   if (
     key !== null &&
     isSensitiveKey(key) &&
@@ -109,6 +151,7 @@ function cleanValue(value: unknown, key: string | null, depth: number): unknown 
     if (key !== null && isMaskKey(key)) return LOOKS_MASKED.test(value) ? value : HIDDEN;
     const digits = value.replace(/[\s-]/g, "");
     if (PERSONAL_NUMBER.test(value) && /^\+?\d{10,13}$/.test(digits)) return HIDDEN;
+    return hideContactsInText(value);
   }
   if (typeof value === "bigint") return value.toString();
   if (value instanceof Date) return value.toISOString();

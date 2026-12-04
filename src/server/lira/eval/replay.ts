@@ -90,6 +90,12 @@ export interface Recording {
    * running it; the card's field checks still run on the model's input.
    */
   prepared?: Record<string, Record<string, unknown>>;
+  /**
+   * The import id of an employee file the person attached in the panel (slice L2.5), as the
+   * panel sends it: the instructions name it, as in the app (slice L2.9, so the live model can
+   * find the file it is asked about).
+   */
+  attachedImport?: string;
   steps: RecordedStep[];
 }
 
@@ -354,12 +360,13 @@ async function runManagerRecorded(
       companyName: company?.name ?? "Coastline Security",
       today: "2026-12-01",
       modules,
+      attachedImport: rec.attachedImport,
     }),
     messages: [{ role: "user", content: rec.question }],
     tools: { ...toolbox.tools, ...cardTools.tools },
     requestOptions,
   });
-  const offered = Object.keys(toolbox.tools).map((t) => capabilityForTool(t)?.name ?? t);
+  const offered =Object.keys(toolbox.tools).map((t) => capabilityForTool(t)?.name ?? t);
   return {
     outcome,
     offered,
