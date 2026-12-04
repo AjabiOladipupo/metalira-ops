@@ -423,6 +423,23 @@ vi.mock("@/server/capabilities/finance-card-data", async (original) => {
     ...f.financeDataMock(),
   };
 });
+// Role parity ops manager: the cards' loaders read the database; the rows in ./ops-fixture.ts
+// stand in here. The cards themselves are tested in tests/unit/lira/ops-cards.test.ts.
+vi.mock("@/server/capabilities/ops-card-data", async (original) => {
+  const f = await import("./ops-fixture");
+  return {
+    ...(await original<typeof import("@/server/capabilities/ops-card-data")>()),
+    ...f.opsLoaders(),
+  };
+});
+vi.mock("@/server/business/headcount-data", async (original) => {
+  const f = await import("./ops-fixture");
+  return {
+    ...(await original<typeof import("@/server/business/headcount-data")>()),
+    loadHeadcountContext: async (_s: unknown, _o: unknown, contractId: string) =>
+      f.opsHeadcount(contractId),
+  };
+});
 vi.mock("@/server/people/leave-data", async (original) => {
   const f = await import("./hr-fixture");
   const rows = [
@@ -482,6 +499,7 @@ import type { CardStore } from "@/server/supabase/lira-cards";
 
 import { sourceFiles } from "../helpers/source-files";
 import { gapContextAt } from "./fill-gaps-fixture";
+import { OPS } from "./ops-fixture";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -592,6 +610,24 @@ describe("which capabilities can be cards", () => {
         "payroll.remove_adjustment",
         "reminders.pause",
         "reminders.resume",
+        // Role parity ops manager (owner's decisions of 3 Dec 2026).
+        "checkpoints.add",
+        "checkpoints.move",
+        "checkpoints.rename",
+        "checkpoints.retire",
+        "clients.set_status",
+        "contacts.remove",
+        "contacts.update",
+        "contract_documents.remove",
+        "contracts.create",
+        "contracts.update",
+        "headcount.add",
+        "headcount.remove",
+        "headcount.update",
+        "offices.create",
+        "sites.set_geofence",
+        "sites.set_status",
+        "sites.update",
       ].sort(),
     );
   });
@@ -1825,6 +1861,269 @@ const SHOWN: Record<
   "reminders.resume": {
     input: { client: "Greenfield Foods", invoice: "INV-0414" },
     texts: { client: "Greenfield Foods", invoice: "INV-0414" },
+  },
+  // Role parity ops manager: the rows in ./ops-fixture.ts.
+  "clients.set_status": {
+    input: { client: "Marina VI Tower", status: "archived" },
+    texts: { client: "Marina VI Tower", status: "Archived" },
+  },
+  "contacts.update": {
+    input: {
+      client: "Coastline Logistics",
+      contact: "Bayo Ade",
+      role: "billing",
+      name: "Bayo Adewale",
+      email: "bayo.a@coastline.example",
+      phone: "08030000009",
+      makePrimary: "yes",
+    },
+    texts: {
+      client: "Coastline Logistics",
+      contact: "Bayo Ade",
+      role: "billing",
+      name: "Bayo Adewale",
+      email: "bayo.a@coastline.example",
+      phone: "08030000009",
+      makePrimary: "Primary billing contact",
+    },
+  },
+  "contacts.remove": {
+    input: { client: "Coastline Logistics", contact: "Ada Obi", role: "billing" },
+    texts: { client: "Coastline Logistics", contact: "Ada Obi", role: "Billing" },
+  },
+  "offices.create": {
+    input: {
+      name: "Ikeja office",
+      address: "4 Allen Avenue",
+      state: "Lagos",
+      landmark: "By the bank",
+    },
+    texts: {
+      name: "Ikeja office",
+      address: "4 Allen Avenue",
+      state: "Lagos",
+      landmark: "By the bank",
+    },
+  },
+  "sites.update": {
+    input: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      name: "Apapa Warehouse One",
+      address: "14 Wharf Road",
+      state: "Ogun",
+      landmark: "Opposite the port gate",
+    },
+    texts: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      name: "Apapa Warehouse One",
+      address: "14 Wharf Road",
+      state: "Ogun",
+      landmark: "Opposite the port gate",
+    },
+  },
+  "sites.set_geofence": {
+    input: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      lat: "6.45",
+      lng: "3.37",
+      radiusM: "200",
+    },
+    texts: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      lat: "6.45",
+      lng: "3.37",
+      radiusM: "200 m",
+    },
+  },
+  "sites.set_status": {
+    input: { site: "Lekki Yard", client: "Coastline Logistics", status: "archived" },
+    texts: { site: "Lekki Yard", client: "Coastline Logistics", status: "Archived" },
+  },
+  "checkpoints.add": {
+    input: { site: "Apapa Warehouse 1", client: "Coastline Logistics", name: "Generator house" },
+    texts: { site: "Apapa Warehouse 1", client: "Coastline Logistics", name: "Generator house" },
+  },
+  "checkpoints.rename": {
+    input: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      checkpoint: "Store room",
+      name: "Cold store",
+    },
+    texts: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      checkpoint: "Store room",
+      name: "Cold store",
+    },
+  },
+  "checkpoints.move": {
+    input: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      checkpoint: "Back fence",
+      direction: "up",
+    },
+    texts: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      checkpoint: "Back fence",
+      direction: "Place 2",
+    },
+  },
+  "checkpoints.retire": {
+    input: { site: "Apapa Warehouse 1", client: "Coastline Logistics", checkpoint: "Main gate" },
+    texts: { site: "Apapa Warehouse 1", client: "Coastline Logistics", checkpoint: "Main gate" },
+  },
+  "contracts.create": {
+    input: {
+      client: "Coastline Logistics",
+      reference: "CTR-0100",
+      name: "Lekki patrols",
+      type: "per_visit",
+      startDate: "2027-02-01",
+      endDate: "2027-12-31",
+      billingFrequency: "weekly",
+      billingTermsDays: "14",
+      vat: "no",
+      sites: "Lekki Yard",
+      coverageTargetBps: "97.5",
+      responseMinutes: "45",
+      slaNotes: "Two patrols a night",
+    },
+    texts: {
+      client: "Coastline Logistics",
+      reference: "CTR-0100",
+      name: "Lekki patrols",
+      type: "Per visit",
+      startDate: "1 Feb 2027",
+      endDate: "31 Dec 2027",
+      billingFrequency: "Weekly",
+      billingTermsDays: "14 days",
+      vat: "Not charged",
+      sites: "Lekki Yard",
+      coverageTargetBps: "97.5%",
+      responseMinutes: "45 minutes",
+      slaNotes: "Two patrols a night",
+    },
+  },
+  "contracts.update": {
+    input: {
+      contract: "CTR-0002",
+      client: "Coastline Logistics",
+      name: "Apapa guarding 2027",
+      type: "fixed_monthly",
+      startDate: "2027-01-15",
+      endDate: "2027-12-31",
+      billingFrequency: "fortnightly",
+      billingTermsDays: "45",
+      vat: "no",
+      sites: "Apapa Warehouse 1, Lekki Yard",
+      coverageTargetBps: "95",
+      responseMinutes: "20",
+      slaNotes: "Gate log kept daily",
+    },
+    texts: {
+      contract: "CTR-0002",
+      client: "Coastline Logistics",
+      name: "Apapa guarding 2027",
+      type: "Fixed monthly",
+      startDate: "15 Jan 2027",
+      endDate: "31 Dec 2027",
+      billingFrequency: "Every two weeks",
+      billingTermsDays: "45 days",
+      vat: "Not charged",
+      sites: "Lekki Yard",
+      coverageTargetBps: "95%",
+      responseMinutes: "20 minutes",
+      slaNotes: "Gate log kept daily",
+    },
+  },
+  "contract_documents.remove": {
+    input: {
+      contract: "CTR-0002",
+      client: "Coastline Logistics",
+      document: "Insurance cover",
+      reason: "Uploaded to the wrong contract",
+    },
+    texts: {
+      contract: "CTR-0002",
+      client: "Coastline Logistics",
+      document: "Insurance cover",
+      reason: "Uploaded to the wrong contract",
+    },
+    tables: {
+      contract_documents: [
+        { id: OPS.insurance, title: "Insurance cover", kind: "insurance", status: "active" },
+      ],
+    },
+  },
+  "headcount.add": {
+    input: {
+      contract: "CTR-0002",
+      client: "Coastline Logistics",
+      site: "Apapa Warehouse 1",
+      post: "Gate B",
+      role: "Guard",
+      band: "Day",
+      unit: "shift",
+      days: "Mon-Fri",
+      startTime: "07:00",
+      endTime: "19:00",
+      people: "3",
+      notes: "Bring a torch",
+    },
+    texts: {
+      contract: "CTR-0002",
+      client: "Coastline Logistics",
+      site: "Apapa Warehouse 1",
+      post: "Gate B",
+      days: "Mon",
+      startTime: "07:00",
+      endTime: "19:00",
+      people: "× 3",
+    },
+  },
+  "headcount.update": {
+    input: {
+      contract: "CTR-0002",
+      client: "Coastline Logistics",
+      site: "Apapa Warehouse 1",
+      post: "Gate A · Night",
+      newPost: "Gate C",
+      days: "weekends",
+      startTime: "19:00",
+      endTime: "07:00",
+      people: "4",
+    },
+    texts: {
+      contract: "CTR-0002",
+      client: "Coastline Logistics",
+      site: "Apapa Warehouse 1",
+      newPost: "Gate C",
+      days: "Sat",
+      startTime: "19:00",
+      endTime: "07:00",
+      people: "× 4",
+    },
+  },
+  "headcount.remove": {
+    input: {
+      contract: "CTR-0002",
+      client: "Coastline Logistics",
+      site: "Apapa Warehouse 1",
+      post: "Gate A · Day",
+    },
+    texts: {
+      contract: "CTR-0002",
+      client: "Coastline Logistics",
+      site: "Apapa Warehouse 1",
+      post: "Gate A · Day",
+    },
   },
 };
 

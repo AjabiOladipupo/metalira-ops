@@ -2,12 +2,7 @@ import "server-only";
 
 import { formatDate } from "@/lib/dates";
 import { diffRateLines, formatLineRate, formatRateKey, previewRateChange } from "@/lib/rate-cards";
-import {
-  CONTRACT_TYPE_LABELS,
-  type createContractSchema,
-  type saveRateCardSchema,
-  type updateContractSchema,
-} from "@/server/business/contract-schemas";
+import type { saveRateCardSchema } from "@/server/business/contract-schemas";
 import {
   loadRateCardVersions,
   organisationToday,
@@ -29,7 +24,6 @@ import {
   type createClientSchema,
   type quickAddClientSchema,
 } from "@/server/business/schemas";
-import type { moveCheckpointSchema } from "@/server/sites/schemas";
 
 import { DOCUMENT_KIND_LABELS, type DocumentKind } from "@/lib/contract-documents";
 import type { removeContractDocumentSchema } from "@/server/business/contract-documents";
@@ -113,89 +107,9 @@ export const previewAddContact: PreviewFn<typeof addContactSchema> = async ({
   };
 };
 
-/** Names the two checkpoints that swap places in the site's round, or says nothing moves. */
-export const previewMoveCheckpoint: PreviewFn<typeof moveCheckpointSchema> = async ({
-  supabase,
-  organisationId,
-  data,
-}) => {
-  const { data: target, error } = await supabase
-    .from("site_checkpoints")
-    .select("site_id")
-    .eq("organisation_id", organisationId)
-    .eq("id", data.checkpointId)
-    .eq("status", "active")
-    .maybeSingle();
-  if (error) throw new Error(`Could not read checkpoints: ${error.message}`);
-  if (!target) return { summary: "That checkpoint wasn't found.", changes: [] };
-  const { data: rows, error: listError } = await supabase
-    .from("site_checkpoints")
-    .select("id, name")
-    .eq("organisation_id", organisationId)
-    .eq("site_id", target.site_id)
-    .eq("status", "active")
-    .order("sort_order")
-    .order("created_at")
-    .order("id");
-  if (listError) throw new Error(`Could not read checkpoints: ${listError.message}`);
-  const list = rows ?? [];
-  const at = list.findIndex((c) => c.id === data.checkpointId);
-  const to = data.direction === "up" ? at - 1 : at + 1;
-  const moving = list[at];
-  const other = list[to];
-  if (!moving || !other) {
-    return { summary: "Nothing moves: the checkpoint is already at that end.", changes: [] };
-  }
-  return {
-    summary: `Moves ${moving.name} to place ${to + 1} and ${other.name} to place ${at + 1}.`,
-    changes: [
-      { label: moving.name, before: `Place ${at + 1}`, after: `Place ${to + 1}` },
-      { label: other.name, before: `Place ${to + 1}`, after: `Place ${at + 1}` },
-    ],
-  };
-};
-
 // ---------------------------------------------------------------------------
 // Contracts, rate cards and WHT (slice 2.4)
 // ---------------------------------------------------------------------------
-
-/** A draft contract and the sites it covers. */
-export const previewCreateContract: PreviewFn<typeof createContractSchema> = ({ data }) => {
-  const changes: CapabilityPreview["changes"] = [
-    {
-      label: "Contract",
-      after: `${data.name} (${CONTRACT_TYPE_LABELS[data.type]}, draft) from ${formatDate(data.startDate)}${
-        data.endDate ? ` to ${formatDate(data.endDate)}` : ", rolling"
-      }`,
-    },
-  ];
-  changes.push({ label: "VAT", after: data.vatApplies ? "Charged (7.5%)" : "Not charged" });
-  return {
-    summary: `Adds draft contract ${data.name} covering ${plural(data.siteIds.length, "site", "sites")}.`,
-    changes,
-  };
-};
-
-/** A draft's terms and the sites it gains or loses. */
-export const previewUpdateContract: PreviewFn<typeof updateContractSchema> = async ({
-  supabase,
-  organisationId,
-  data,
-}) => {
-  const { data: current, error } = await supabase
-    .from("contract_sites")
-    .select("site_id")
-    .eq("organisation_id", organisationId)
-    .eq("contract_id", data.contractId);
-  if (error) throw new Error(`Could not read contract sites: ${error.message}`);
-  const before = new Set((current ?? []).map((row) => row.site_id));
-  const added = data.siteIds.filter((id) => !before.has(id)).length;
-  const removed = [...before].filter((id) => !data.siteIds.includes(id)).length;
-  return {
-    summary: `Saves ${data.name}: ${plural(added, "site", "sites")} added, ${plural(removed, "site", "sites")} taken off.`,
-    changes: [{ label: "Contract", after: `${data.name} (${CONTRACT_TYPE_LABELS[data.type]})` }],
-  };
-};
 
 async function rateContext(
   ctx: Parameters<PreviewFn<typeof saveRateCardSchema>>[0],

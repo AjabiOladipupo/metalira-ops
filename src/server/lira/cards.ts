@@ -51,6 +51,7 @@ import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 import { hiddenCardArea, modelRoleSubject } from "./areas";
 import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
+import { OPS_CARDS } from "./ops-cards";
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
 import { MESSAGE_CARDS } from "./message-cards";
@@ -697,6 +698,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   // Role parity Finance (owner's decisions of 3 Dec 2026): post, payments, payroll adjustments,
   // recalculate, publish payslips, and the reminder pause and resume cards.
   ...FINANCE_CARDS,
+  // Role parity ops manager: clients, contacts, sites, checkpoints, draft contracts, headcount.
+  ...OPS_CARDS,
 };
 
 /**

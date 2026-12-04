@@ -379,8 +379,6 @@ describe("recorded cards for invites and payroll (slice L2.6)", () => {
   });
 
   it("offers Finance no prepare, submit, approve, release or bank file tool", () => {
-    // Role parity Finance (owner, 3 Dec 2026): Finance's only payroll card is finishing a
-    // released run's payslips; adjustments and recalculating stay with the run's preparers.
     const tools = Object.keys(
       createProposeTools(
         {
@@ -394,6 +392,8 @@ describe("recorded cards for invites and payroll (slice L2.6)", () => {
         { issue: vi.fn(), take: vi.fn(), finish: vi.fn() },
       ).tools,
     );
+    // Role parity Finance (owner, 3 Dec 2026): Finance's only payroll card is finishing a
+    // released run's payslips; adjustments and recalculating stay with the run's preparers.
     expect(tools.filter((t) => t.startsWith("propose__payroll__"))).toEqual([
       "propose__payroll__publish_payslips",
     ]);
@@ -578,6 +578,40 @@ describe("recorded HR cards (role parity HR)", () => {
     ];
     const leaveRun = await runRecorded(leave);
     expect(leaveRun.proposals.map((p) => p.output.ok)).toEqual([false]);
+  });
+});
+
+describe("recorded ops manager cards (role parity ops manager)", () => {
+  const rows = cases.filter((c) => c.file === "ops-parity.md");
+
+  it("records every row, proposes each card from its row and declines the screen-only ones", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(14);
+    const proposed = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      if (row.kind === "decline") expect(run.proposals, row.id).toEqual([]);
+    }
+    expect([...proposed].sort()).toEqual([
+      "checkpoints.rename",
+      "contacts.remove",
+      "contacts.update",
+      "contracts.update",
+      "headcount.update",
+      "offices.create",
+      "sites.set_status",
+      "sites.update",
+    ]);
+  });
+
+  it("never gives the model a contact's email or phone, or a site's coordinates", async () => {
+    for (const row of rows) {
+      const run = await runRecorded(recordings.get(row.id)!);
+      const model = JSON.stringify(run.proposals);
+      expect(model, row.id).not.toMatch(/@coastline|0803\d{7}|\b6\.4\d+|\b3\.3\d+/);
+    }
   });
 });
 
