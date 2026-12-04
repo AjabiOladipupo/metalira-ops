@@ -12,7 +12,11 @@ const ORG = "a0000000-0000-4000-8000-000000000001";
 const R_OFF = "c0000000-0000-4000-8000-000000000001";
 const R_NONE = "c0000000-0000-4000-8000-000000000002";
 
-const calls: { from: string[]; rpc: string[] } = { from: [], rpc: [] };
+const calls: { from: string[]; rpc: string[]; args: Record<string, unknown>[] } = {
+  from: [],
+  rpc: [],
+  args: [],
+};
 const page = { rows: [] as Record<string, unknown>[] };
 
 function chain(result: () => { data: unknown; error: unknown }) {
@@ -38,8 +42,9 @@ vi.mock("@/server/supabase/admin", () => ({
           : { data: null, error: { code: "XX000", message: "not in this test" } },
       );
     },
-    rpc: async (name: string) => {
+    rpc: async (name: string, args: Record<string, unknown>) => {
       calls.rpc.push(name);
+      calls.args.push(args);
       return { data: null, error: { code: "XX000", message: "not in this test" } };
     },
   }),
@@ -47,19 +52,20 @@ vi.mock("@/server/supabase/admin", () => ({
 
 const { retryReceipts } = await import("@/server/business/collections/receipts");
 
-const receipt = (id: string, sends: { status: string }[]) => ({
+const receipt = (id: string, sends: { status: string }[], emails = true) => ({
   id,
   organisation_id: ORG,
   receipt_cancellations: [],
   receipt_documents: [{ id: "d0000000-0000-4000-8000-000000000001" }],
   receipt_lines: [{ id: "e0000000-0000-4000-8000-000000000001" }],
   invoice_sends: sends.map((s) => ({ ...s, created_at: "2026-12-04T09:00:00Z" })),
-  organisations: { auto_email_receipts: true },
+  organisations: { auto_email_receipts: emails },
 });
 
 beforeEach(() => {
   calls.from.length = 0;
   calls.rpc.length = 0;
+  calls.args.length = 0;
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -96,5 +102,45 @@ describe("retryReceipts and receipts recorded as off", () => {
       await retryReceipts(new Date("2026-12-05T08:00:00Z"));
       expect(calls.from.length > 1, status).toBe(!done);
     }
+  });
+});
+
+describe("retryReceipts while emailing is off (migration review L1 and L2)", () => {
+  const at = new Date("2026-12-05T08:00:00Z");
+
+  it("records a paying receipt with no send as off: the claim with no contact, nothing sent", async () => {
+    page.rows = [receipt(R_NONE, [], false)];
+    expect(await retryReceipts(at)).toEqual({ checked: 1, delivered: 0 });
+    expect(calls.rpc).toEqual(["claim_receipt_email"]);
+    expect(calls.args[0]).toMatchObject({
+      p_organisation_id: ORG,
+      p_receipt_id: R_NONE,
+      p_contact_ids: [],
+      p_cc_invoice_email: false,
+      p_actor: null,
+    });
+    // Nothing else is read: no PDF, no contacts, no email.
+    expect(calls.from).toEqual(["receipts"]);
+  });
+
+  it("records one whose only sends failed or were capped as off too", async () => {
+    page.rows = [receipt(R_NONE, [{ status: "failed" }, { status: "refused_cap" }], false)];
+    await retryReceipts(at);
+    expect(calls.rpc).toEqual(["claim_receipt_email"]);
+  });
+
+  it("leaves alone a receipt already done (sent, not set up, off, or pending of any age)", async () => {
+    for (const status of ["sent", "not_configured", "off", "pending"]) {
+      calls.rpc.length = 0;
+      page.rows = [receipt(R_OFF, [{ status }], false)];
+      await retryReceipts(at);
+      expect(calls.rpc, status).toEqual([]);
+    }
+  });
+
+  it("never records a receipt that pays no invoice", async () => {
+    page.rows = [{ ...receipt(R_NONE, [], false), receipt_lines: [] }];
+    await retryReceipts(at);
+    expect(calls.rpc).toEqual([]);
   });
 });
