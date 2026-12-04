@@ -505,6 +505,36 @@ describe("owner decision (4 Dec 2026): earlier-year leave arrears come off the c
     });
   });
 
+  it("takes the arrears before a carried deduction when net pay is short (Claude default, 4 Dec 2026)", () => {
+    const run = (arrears: Kobo, carried: Kobo) =>
+      grossToNet(
+        {
+          employmentType: "permanent",
+          earnings: salary(REGULAR),
+          nhfOptIn: false,
+          annualRentKobo: 0n,
+          deductions: arrears > 0n ? [earlierArrears(arrears)] : [],
+          carriedDeductionKobo: carried,
+        },
+        NTA_2025_V2,
+        { itfApplies: true },
+      );
+    const plain = run(0n, 0n);
+    const netBefore = plain.grossKobo - plain.payeKobo - plain.pensionEmployeeKobo - plain.nhfKobo;
+    // The arrears leave ₦10,000 of net pay; a ₦50,000 carried deduction gets only that.
+    const arrears = netBefore - naira(10_000);
+    const s = run(arrears, naira(50_000));
+    expect(s.lines.find((l) => l.code === "leave_arrears")?.amountKobo).toBe(arrears);
+    expect(s.lines.find((l) => l.code === "carried_deduction")?.amountKobo).toBe(naira(10_000));
+    expect(s.netKobo).toBe(0n);
+    expect(s.carriedForwardKobo).toBe(naira(40_000));
+    // Taken first, though the payslip still lists the carried deduction above the arrears.
+    expect(s.lines.filter((l) => l.kind === "deduction").map((l) => l.code)).toEqual([
+      "carried_deduction",
+      "leave_arrears",
+    ]);
+  });
+
   it("fixes the cap on what the arrears actually took when net pay can't bear them all", () => {
     const s = withDeductions(salary(REGULAR), [
       earlierArrears(naira(400_000)),

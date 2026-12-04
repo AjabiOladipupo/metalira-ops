@@ -24,7 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addDays, lagosToday } from "@/lib/dates";
 import type { Database } from "@/types/db";
 
-import { addPayrollWorker, resultsFor, saveResults } from "./helpers/payroll";
+import { addPayrollWorker, resultsFor, saveResults, SHA } from "./helpers/payroll";
 import { approveRun } from "./helpers/payout";
 import {
   adminClient,
@@ -465,6 +465,75 @@ describe("a set-off on the leaver's final pay", () => {
       p_series_id: seriesId,
     });
     expect(carried.error?.code).toBe("MLSX5");
+  });
+});
+
+describe("a set-off made out of date by a reversal (LW.1 re-review M1)", () => {
+  it("refuses approval once the earlier month is reversed while the final pay is a draft", async () => {
+    const finance2 = await createTestUser("setoff-fin2");
+    await addMember(finance2, "finance", owner.orgId);
+    // September's instalment 1 is reversed: the loan now has 3 instalments left, not the 2 set off.
+    const reversal = await finance.client.rpc("reverse_payroll_run", {
+      p_organisation_id: owner.orgId,
+      p_run_id: sepRun,
+      p_reason: "Wrong loan instalment",
+    });
+    expect(reversal.error).toBeNull();
+    const reversed = await finance2.client.rpc("approve_payroll_reversal", {
+      p_organisation_id: owner.orgId,
+      p_run_id: reversal.data!,
+    });
+    expect(reversed.error).toBeNull();
+
+    const { data: adjustments } = await admin
+      .from("payroll_adjustments")
+      .select("id, amount_kobo, label, set_off_instalments")
+      .eq("run_id", finalRun);
+    expect(adjustments!.find((a) => a.set_off_instalments !== null)?.set_off_instalments).toBe(2);
+    const doc = resultsFor(
+      { ...leaver, adjustmentId: null },
+      { period: { start: NOV_START, end: "2026-11-19" }, anomalies: [] },
+    );
+    const slip = (doc.payslips as Record<string, unknown>[])[0]!;
+    let total = 0;
+    for (const a of adjustments!) {
+      (slip.lines as Record<string, unknown>[]).push({
+        code: "deduction",
+        kind: "deduction",
+        label: a.label,
+        amount_kobo: String(a.amount_kobo),
+        pensionable: false,
+        taxable: false,
+        sources: [{ kind: "adjustment", id: a.id, from: NOV_START, to: "2026-11-19" }],
+      });
+      total += Number(a.amount_kobo);
+    }
+    slip.other_deductions_kobo = String(total);
+    slip.net_kobo = String(BigInt(slip.net_kobo as string) - BigInt(total));
+    const t = doc.totals as Record<string, unknown>;
+    t.other_deductions_kobo = String(total);
+    t.net_kobo = String(BigInt(t.net_kobo as string) - BigInt(total));
+    expect((await saveResults(admin, owner, finalRun, doc)).error).toBeNull();
+    const submitted = await owner.client.rpc("submit_payroll_run", {
+      p_organisation_id: owner.orgId,
+      p_run_id: finalRun,
+    });
+    expect(submitted.error).toBeNull();
+    const { data: clock } = await admin.rpc("payroll_clock");
+    const checked = await admin.rpc("record_payroll_approval_check", {
+      p_organisation_id: owner.orgId,
+      p_run_id: finalRun,
+      p_actor: finance2.id,
+      p_inputs_sha256: SHA,
+      p_read_started_at: clock!,
+    });
+    expect(checked.error).toBeNull();
+    const approved = await finance2.client.rpc("approve_payroll_run", {
+      p_organisation_id: owner.orgId,
+      p_run_id: finalRun,
+    });
+    expect(approved.error?.code).toBe("MLSX7");
+    expect(approved.error?.message).toContain("out of date");
   });
 });
 

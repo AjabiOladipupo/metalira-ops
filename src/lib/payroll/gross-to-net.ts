@@ -43,13 +43,17 @@ import { traceLess, traceNaira, traceStep, type TraceStep } from "./trace";
  *    rounded once, half up, to the kobo, never below ₦0 (an over-withholding is carried on the
  *    trace and flagged). v2: a worker whose annualised total income (the year's gross × 12 ÷ m)
  *    is at or below the yearly minimum wage owes no tax.
- * 6. Net before other deductions = gross − PAYE − employee pension − NHF (always in full). The
- *    carried deduction, then other deductions in the order added, are each cut to what fits so
- *    net pay is at least ₦0 and, v2, so together with same-year clawbacks they are at most a third
- *    of the period's earned pay: earnings before recoveries less same-year unpaid leave arrears
- *    (Labour Act s.5(7); slice 5.10; slice LW.1, the employment lawyer's answer 3 of 4 Dec 2026;
- *    leave arrears stay outside it, and a leaver's final payslip has no cap); the rest is carried
- *    forward and flagged (open question 6).
+ * 6. Net before other deductions = gross − PAYE − employee pension − NHF (always in full).
+ *    Earlier-year unpaid leave arrears come first, outside the cap and limited only by net pay
+ *    (LW.1, Claude default under the owner's delegation, 4 Dec 2026: so they come off before the
+ *    carried deduction when net pay is short). Then the carried deduction, then other deductions
+ *    in the order added, are each cut to what fits so net pay is at least ₦0 and, v2, so together
+ *    with same-year clawbacks they are at most a third of the period's earned pay: earnings before
+ *    recoveries less the unpaid leave arrears taken, same-year and earlier-year (Labour Act s.5(7);
+ *    slice 5.10; slice LW.1, the employment lawyer's answer 3 and the owner's decision of 4 Dec
+ *    2026; leave arrears stay outside it; on a leaver's final payslip set-offs under a signed
+ *    agreement and in-window corrections are outside it); the rest is carried forward and flagged
+ *    (open question 6).
  * 7. NSITF = base × 1% (v2: regular pay only, the lines `isRegularEarning` names); ITF = gross ×
  *    1% when ITF applies; employer cost = gross + employer pension + NSITF + ITF.
  *

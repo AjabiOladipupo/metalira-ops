@@ -1275,6 +1275,23 @@ begin
   values (p_organisation_id, 'regular', v_start, v_end, v_pay, v_rule_set, v_uid)
   returning id into v_id;
 
+  -- LW.1 re-review (L2): take the lock of every series this run may copy or carry, in series order,
+  -- before reading them, the same lock add_final_set_off takes. A set-off added at the same moment
+  -- then either lands first (and the series is skipped below) or waits for this run.
+  perform pg_advisory_xact_lock(hashtextextended('payroll_series:' || c.series_id::text, 0))
+  from (
+    select distinct a.series_id
+    from public.payroll_adjustments a
+    join public.payroll_runs r on r.organisation_id = a.organisation_id and r.id = a.run_id
+    where a.organisation_id = p_organisation_id
+      and (
+        (r.kind = 'regular' and r.period_start = v_start and r.status = 'reversed')
+        or (r.status in ('approved', 'released') and r.period_start < v_start
+          and a.instalment_number < a.instalment_count)
+      )
+    order by a.series_id
+  ) c;
+
   -- Money review H1 (slice 5.7a): the period's latest reversed regular run's adjustments come
   -- across as they were (one-offs, recurring instalments with the same series and number, and
   -- corrections naming the same payslip), for workers employed in the period. The reversed run's
@@ -1288,11 +1305,14 @@ begin
   )
   insert into public.payroll_adjustments (
     organisation_id, run_id, worker_id, kind, label, amount_kobo, pensionable, taxable,
-    series_id, instalment_number, instalment_count, reason, created_by, corrects_payslip_id
+    series_id, instalment_number, instalment_count, reason, created_by, corrects_payslip_id,
+    deduction_basis
   )
   select a.organisation_id, v_id, a.worker_id, a.kind, a.label, a.amount_kobo, a.pensionable,
     a.taxable, a.series_id, a.instalment_number, a.instalment_count, a.reason, v_uid,
-    a.corrects_payslip_id
+    a.corrects_payslip_id,
+    -- LW.1 re-review (L3): the deduction's basis comes across with it.
+    a.deduction_basis
   from public.payroll_adjustments a
   join reversed x on x.id = a.run_id
   join public.workers w on w.organisation_id = a.organisation_id and w.id = a.worker_id
@@ -1323,10 +1343,12 @@ begin
   )
   insert into public.payroll_adjustments (
     organisation_id, run_id, worker_id, kind, label, amount_kobo, pensionable, taxable,
-    series_id, instalment_number, instalment_count, reason, created_by
+    series_id, instalment_number, instalment_count, reason, created_by, deduction_basis
   )
   select l.organisation_id, v_id, l.worker_id, l.kind, l.label, l.amount_kobo, l.pensionable,
-    l.taxable, l.series_id, l.instalment_number + 1, l.instalment_count, l.reason, v_uid
+    l.taxable, l.series_id, l.instalment_number + 1, l.instalment_count, l.reason, v_uid,
+    -- LW.1 re-review (L3): every instalment keeps the basis the series was added with.
+    l.deduction_basis
   from latest l
   join public.workers w on w.organisation_id = l.organisation_id and w.id = l.worker_id
   where l.instalment_number < l.instalment_count
@@ -2326,6 +2348,18 @@ begin
   end if;
   -- Slice LW.1 (employment lawyer, answer 5): a set-off relies on an agreement of the same worker
   -- that is still live (MLSX6), and a loan's instalments aren't deducted twice (MLSX7).
+  -- LW.1 re-review (L1): the run's agreements are locked first (void_set_off_agreement locks the
+  -- agreement for update), so a void can't land between this check and the approval.
+  perform 1
+  from public.worker_set_off_agreements g
+  where g.organisation_id = p_organisation_id
+    and g.id in (
+      select a.set_off_agreement_id from public.payroll_adjustments a
+      where a.organisation_id = p_organisation_id and a.run_id = p_run_id
+        and a.set_off_agreement_id is not null
+    )
+  order by g.id
+  for share;
   if exists (
     select 1
     from public.payroll_adjustments a
@@ -2355,6 +2389,20 @@ begin
       )
   ) then
     raise exception 'A loan or advance set off in this run is also deducted elsewhere. Remove the set-off and add it again.'
+      using errcode = 'MLSX7';
+  end if;
+  -- LW.1 re-review (M1): the instalments set off are exactly those still left. A reversal or a
+  -- discard of an earlier run since the set-off was added leaves one more instalment, which would
+  -- otherwise be dropped without being deducted.
+  if exists (
+    select 1
+    from public.payroll_adjustments a
+    cross join lateral private.set_off_series_left(p_organisation_id, a.set_off_series_id, a.id) l
+    where a.organisation_id = p_organisation_id and a.run_id = p_run_id
+      and a.set_off_series_id is not null
+      and (l ->> 'left')::integer is distinct from a.set_off_instalments
+  ) then
+    raise exception 'A loan or advance set off in this run is out of date: remove the set-off and add it again.'
       using errcode = 'MLSX7';
   end if;
   -- LW.1 review (money L6): a loan's or advance's set-off never takes more than the instalments
