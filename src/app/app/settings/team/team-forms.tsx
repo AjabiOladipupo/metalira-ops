@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
+import type { Access } from "@/lib/access";
 import type { Role } from "@/lib/roles";
 import { customRoleValue, isTeamRole, memberRefusal, TEAM_ROLE_HINTS } from "@/lib/team";
 import { lagosDate } from "@/lib/worker-invites";
@@ -215,7 +216,7 @@ export function MemberRow({
   ownerActions,
 }: {
   member: TeamMember;
-  actor: { userId: string; role: Role };
+  actor: { userId: string; access: Access | Role };
   options: Option[];
   /** Owner changes the viewer may ask for on this row (slice 1.13), from owner-forms.tsx. */
   ownerActions?: React.ReactNode;

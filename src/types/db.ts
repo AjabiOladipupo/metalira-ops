@@ -4225,7 +4225,7 @@ isOneToOne: false
                            },
 "membership_invite_lookup":
 { Args: { "p_token": string }; Returns: {
-              "email": string,"expires_at": string,"invite_id": string,"invited_at": string,"inviter_name": string,"organisation_id": string,"organisation_name": string,"role": Database["public"]['Enums']["membership_role"],"state": string
+              "custom_role_name": string,"email": string,"expires_at": string,"invite_id": string,"invited_at": string,"inviter_name": string,"organisation_id": string,"organisation_name": string,"role": Database["public"]['Enums']["membership_role"],"state": string
             }[]
                            },
 "move_site_checkpoint":
@@ -4374,6 +4374,11 @@ isOneToOne: false
                            },
 "payroll_run_inputs":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id": string,"p_worker_ids"?: (string)[] }; Returns: Json
+                           },
+"payroll_run_notice_approvers":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: {
+              "user_id": string
+            }[]
                            },
 "payroll_tax_context":
 { Args: { "p_organisation_id": string,"p_pay_date": string,"p_worker_ids": (string)[] }; Returns: Json

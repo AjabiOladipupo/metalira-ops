@@ -27,7 +27,7 @@ import {
   payVersionState,
 } from "@/lib/people";
 import type { SignInCredential } from "@/lib/pin-lockout";
-import { ROLE_LABELS, type ManagerRole, type Role } from "@/lib/roles";
+import { type ManagerRole, type Role } from "@/lib/roles";
 import { loadPayRateEarliestStart } from "@/server/payroll/run-data";
 import { sendAppliedBankChangeNotices } from "@/server/people/bank-change-notices";
 import {
@@ -200,10 +200,10 @@ function Profile({
   /** The earliest start for a new pay version (decision 17), or null for "today". */
   payFloor: string | null;
 }) {
-  const { today, canEdit, canSeePay, canEditPay, role } = ctx;
+  const { today, canEdit, canSeePay, canEditPay, access } = ctx;
   const active = worker.status === "active";
   // Line managers see their own reportees (slice 1.11): job, contact and sign-in, no pay.
-  const limited = hasOnlyPacks(role, ["line_manager"]);
+  const limited = hasOnlyPacks(access, ["line_manager"]);
   const pendingCorrection = corrections.find((c) => c.status === "pending") ?? null;
   const current = currentPayVersion(worker.payRates, today);
   const latest = worker.payRates.at(-1) ?? null;
@@ -308,7 +308,7 @@ function Profile({
         ) : null}
       </Section>
 
-      {has(SIGN_IN_VIEWERS, role) ? (
+      {has(SIGN_IN_VIEWERS, access) ? (
         <Section
           id="sign-in"
           title="Phone sign-in"
@@ -317,8 +317,8 @@ function Profile({
           <SignInPanel
             workerId={worker.id}
             credential={credential}
-            canUnlock={active && has(SIGN_IN_UNLOCKERS, role)}
-            canSendInvite={active && has(NEW_PIN_ROLES, role)}
+            canUnlock={active && has(SIGN_IN_UNLOCKERS, access)}
+            canSendInvite={active && has(NEW_PIN_ROLES, access)}
             now={new Date()}
           />
         </Section>
@@ -405,7 +405,7 @@ function Profile({
             title="Bank details"
             description="Changes need a second person to approve, then wait 72 hours before payouts use them."
             actions={
-              canViewBankChanges(role) ? (
+              canViewBankChanges(access) ? (
                 <Link href="/app/people/approvals" className="text-sm">
                   All bank changes
                 </Link>
@@ -423,7 +423,7 @@ function Profile({
                       workerId={worker.id}
                       field="bank_account"
                       masked={maskAccount(worker.bankAccountLast4)}
-                      canReveal={canSeePii(role, "bank_account")}
+                      canReveal={canSeePii(access, "bank_account")}
                       testId="bank-account"
                     />
                   ) : null,
@@ -467,7 +467,7 @@ function Profile({
                   value: worker.ninOnFile ? (
                     <span className="inline-flex flex-wrap items-center gap-x-3">
                       <span>{ninStatus(true)}</span>
-                      {canSeePii(role, "nin") ? (
+                      {canSeePii(access, "nin") ? (
                         <RevealValue
                           workerId={worker.id}
                           field="nin"
@@ -491,7 +491,7 @@ function Profile({
                       workerId={worker.id}
                       field="rsa_pin"
                       masked={maskRsaPin(worker.rsaPinLast4) || "On file"}
-                      canReveal={canSeePii(role, "rsa_pin")}
+                      canReveal={canSeePii(access, "rsa_pin")}
                       testId="rsa-pin"
                     />
                   ) : null,
@@ -524,8 +524,8 @@ function Profile({
       ) : null}
 
       <p className="m-0 text-xs text-fg-muted">
-        You are viewing as {ROLE_LABELS[role]}.{" "}
-        {canSeePii(role, "bank_account") || canSeePii(role, "nin")
+        You are viewing as {access.label}.{" "}
+        {canSeePii(access, "bank_account") || canSeePii(access, "nin")
           ? "Showing personal data in full is recorded in the audit log."
           : "Personal data is masked for your role."}
       </p>

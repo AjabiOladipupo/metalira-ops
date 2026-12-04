@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { hasOnlyPacks } from "@/lib/access";
+import { hasOnlyPacks, type Access } from "@/lib/access";
 import { encodeLineManager } from "@/lib/people";
 import {
   appRoleOf,
@@ -125,13 +125,13 @@ export function teamFilterOptions(people: readonly ScopedPerson[]): PeopleFilter
 export async function loadScopedPeople(
   supabase: Client,
   organisationId: string,
-  role: ManagerRole,
+  access: Access,
   today: string,
 ): Promise<ScopedPerson[]> {
-  if (hasOnlyPacks(role, ["line_manager"])) {
+  if (hasOnlyPacks(access, ["line_manager"])) {
     return (await loadTeamPeople(supabase, organisationId)).people;
   }
-  const directory = await loadPeopleDirectory(supabase, organisationId, today, {}, role);
+  const directory = await loadPeopleDirectory(supabase, organisationId, today, {}, access);
   return directory.everyone;
 }
 

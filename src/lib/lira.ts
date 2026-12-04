@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isCustomRole, isOwner } from "@/lib/access";
+import { accessFromRole, isCustomRole, isOwner } from "@/lib/access";
 import { isManagerRole, type Role } from "@/lib/roles";
 
 /**
@@ -118,7 +118,7 @@ export function liraButtonStatus({
 }): LiraStatus | null {
   // Lira for custom roles comes with CR.5 (docs/ROLES.md): until then it stays off for them.
   if (!role || !isManagerRole(role) || isCustomRole(role) || !hasCompany) return null;
-  if (!liraEnabled) return isOwner(role) ? "off" : null;
+  if (!liraEnabled) return isOwner(accessFromRole(role)) ? "off" : null;
   return connected ? "ready" : "not_connected";
 }
 

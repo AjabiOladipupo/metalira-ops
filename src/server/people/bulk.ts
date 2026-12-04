@@ -1,4 +1,5 @@
 import "server-only";
+import { type Access } from "@/lib/access";
 
 import { createHash } from "node:crypto";
 
@@ -9,8 +10,12 @@ import { lagosToday } from "@/lib/dates";
 import { decodeLineManager } from "@/lib/people";
 import { parsePeopleFilters } from "@/lib/people-filters";
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
-import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
-import type { ManagerRole } from "@/lib/roles";
+import {
+  MutationError,
+  type MutationContext,
+  type MutationSpec,
+  accessOf,
+} from "@/server/identity/mutate";
 
 import { peopleExportCsv, peopleExportFileName } from "./export-csv";
 import { loadManagerUsers } from "./people-data";
@@ -221,10 +226,10 @@ function safeJson(text: string | null | undefined): unknown {
 
 /** The people a selection names, within the caller's scope, by name. */
 async function resolve(
-  ctx: Pick<MutationContext, "supabase" | "organisationId"> & { role: ManagerRole },
+  ctx: Pick<MutationContext, "supabase" | "organisationId"> & { access: Access },
   selection: PeopleSelection,
 ): Promise<ScopedPerson[]> {
-  const people = await loadScopedPeople(ctx.supabase, ctx.organisationId, ctx.role, lagosToday());
+  const people = await loadScopedPeople(ctx.supabase, ctx.organisationId, ctx.access, lagosToday());
   return selectPeople(people, selection).sort(
     (a, b) =>
       a.name.localeCompare(b.name, "en", { sensitivity: "base" }) ||
@@ -241,7 +246,7 @@ async function idsFor(
   const ids =
     selection.kind === "ids"
       ? [...new Set(selection.ids)]
-      : (await resolve({ ...ctx, role: ctx.role as ManagerRole }, selection)).map((p) => p.id);
+      : (await resolve({ ...ctx, access: accessOf(ctx) }, selection)).map((p) => p.id);
   if (ids.length === 0) {
     throw new MutationError("invalid", "Nobody matches these filters.", {
       selection: "Nobody matches these filters.",
@@ -479,7 +484,7 @@ export const previewBulkReassignSpec: MutationSpec<
     const { data } = ctx;
     const ids = await idsFor(ctx, data.selection, BULK_REASSIGN_LIMIT);
     const people = await resolve(
-      { ...ctx, role: ctx.role as ManagerRole },
+      { ...ctx, access: accessOf(ctx) },
       {
         kind: "ids",
         ids,
@@ -495,7 +500,7 @@ export const previewBulkReassignSpec: MutationSpec<
         const all = await loadScopedPeople(
           ctx.supabase,
           ctx.organisationId,
-          ctx.role as ManagerRole,
+          accessOf(ctx),
           lagosToday(),
         );
         const found = all.find((p) => p.id === lm.lineManagerWorkerId && p.status === "active");
@@ -566,7 +571,7 @@ export const exportPeopleSpec: MutationSpec<typeof exportPeopleSchema, PeopleExp
   schema: exportPeopleSchema,
   roles: PEOPLE_READERS,
   run: async (ctx) => {
-    const people = await resolve({ ...ctx, role: ctx.role as ManagerRole }, ctx.data.selection);
+    const people = await resolve({ ...ctx, access: accessOf(ctx) }, ctx.data.selection);
     if (people.length === 0) {
       throw new MutationError("invalid", "Nobody to export.", { selection: "Nobody to export." });
     }

@@ -1,4 +1,5 @@
 import "server-only";
+import { accessFromRole } from "@/lib/access";
 
 import { z } from "zod";
 
@@ -4582,7 +4583,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId, viewer }, input) =>
       loadMinimumWageCheck(supabase, organisationId, periodInput.parse(input ?? {}).period, {
-        seePay: viewer ? canReadPay(viewer.role) : false,
+        seePay: viewer ? canReadPay(accessFromRole(viewer.role)) : false,
       }),
     agent: true,
   },
@@ -4598,7 +4599,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId, viewer }, input) =>
       loadIntegrityChecks(supabase, organisationId, periodInput.parse(input ?? {}).period, {
-        seePay: viewer ? canReadPay(viewer.role) : false,
+        seePay: viewer ? canReadPay(accessFromRole(viewer.role)) : false,
         // Who never signed in: owner, HR and Finance only, from the session (security L2, #137).
         readSignInNames: viewer
           ? (SIGN_IN_NAME_READERS as readonly string[]).includes(viewer.role)
@@ -4618,7 +4619,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId, viewer }, input) =>
       loadRunVariance(supabase, organisationId, periodInput.parse(input ?? {}).period, {
-        seePay: viewer ? canReadPay(viewer.role) : false,
+        seePay: viewer ? canReadPay(accessFromRole(viewer.role)) : false,
       }),
     agent: true,
   },

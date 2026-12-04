@@ -270,12 +270,20 @@ describe("who manages custom roles", () => {
 describe("names and the 20-role cap", () => {
   it("keeps names unique ignoring case among roles in use, and caps roles in use at 20", async () => {
     const o = await createTenantUser("cr3-cap", "Custom Roles Cap Ltd");
-    const first = await made(o, o.orgId, "Supervisor", ["line_manager"]);
-    expect((await create(o, o.orgId, "SUPERVISOR", ["line_manager"])).error?.code).toBe("MLCU1");
+    const first = await made(o, o.orgId, "Shift lead", ["line_manager"]);
+    expect((await create(o, o.orgId, "SHIFT LEAD", ["line_manager"])).error?.code).toBe("MLCU1");
     const other = await made(o, o.orgId, "Other", ["line_manager"]);
-    expect((await update(o, o.orgId, other, "supervisor", ["line_manager"])).error?.code).toBe(
+    expect((await update(o, o.orgId, other, "shift lead", ["line_manager"])).error?.code).toBe(
       "MLCU1",
     );
+    // Review L2: never a built-in role's name, in any case, and no format characters.
+    for (const name of ["Finance", " super ADMIN ", "Supervisor", "Operations manager", "Worker"]) {
+      expect((await create(o, o.orgId, name, ["line_manager"])).error?.code, name).toBe("MLCU7");
+    }
+    expect((await update(o, o.orgId, other, "HR", ["line_manager"])).error?.code).toBe("MLCU7");
+    for (const name of ["Site\u200Blead", "Lead\u202E", "\uFEFFLead", "Lead\u{E0041}"]) {
+      expect((await create(o, o.orgId, name, ["line_manager"])).error?.code, name).toBe("22023");
+    }
     expect((await create(o, o.orgId, "   ", ["line_manager"])).error?.code).toBe("22023");
     expect((await create(o, o.orgId, "x".repeat(61), ["line_manager"])).error?.code).toBe("22023");
     expect((await create(o, o.orgId, "No packs", [])).error?.code).toBe("22023");
@@ -286,7 +294,7 @@ describe("names and the 20-role cap", () => {
     expect((await create(o, o.orgId, "Twenty one", ["line_manager"])).error?.code).toBe("MLCU2");
     // An archived role frees its place and its name.
     expect((await archive(o, o.orgId, first)).error).toBeNull();
-    expect((await create(o, o.orgId, "Supervisor", ["line_manager"])).error).toBeNull();
+    expect((await create(o, o.orgId, "Shift lead", ["line_manager"])).error).toBeNull();
     expect((await create(o, o.orgId, "Twenty two", ["line_manager"])).error?.code).toBe("MLCU2");
   });
 });

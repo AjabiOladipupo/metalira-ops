@@ -14,7 +14,6 @@ import {
   type BulkMapRow,
 } from "@/lib/bulk-mapping";
 import { lagosToday } from "@/lib/dates";
-import type { ManagerRole } from "@/lib/roles";
 import {
   actIdsSchema,
   confirmPlan,
@@ -26,7 +25,12 @@ import {
   type PreviewScope,
   type PreviewedSet,
 } from "@/server/identity/bulk-selection";
-import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
+import {
+  MutationError,
+  type MutationContext,
+  type MutationSpec,
+  accessOf,
+} from "@/server/identity/mutate";
 
 import { BulkRefusal, peopleSelectionSchema } from "./bulk";
 import type { SavedMapping } from "./mapping";
@@ -152,7 +156,7 @@ function scopeOf(
 }
 
 async function scopedPeople(ctx: MutationContext) {
-  return loadScopedPeople(ctx.supabase, ctx.organisationId, ctx.role as ManagerRole, lagosToday());
+  return loadScopedPeople(ctx.supabase, ctx.organisationId, accessOf(ctx), lagosToday());
 }
 
 async function run(

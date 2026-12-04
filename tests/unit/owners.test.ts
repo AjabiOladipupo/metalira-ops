@@ -16,10 +16,10 @@ import {
 } from "@/lib/owners";
 import { inviteRefusal, memberRefusal, TEAM_REFUSAL_MESSAGES } from "@/lib/team";
 
-const ownerA = { userId: "u-a", role: "owner" as const };
-const ownerB = { userId: "u-b", role: "owner" as const };
-const admin = { userId: "u-admin", role: "admin" as const };
-const hr = { userId: "u-hr", role: "hr" as const };
+const ownerA = { userId: "u-a", role: "owner" as const, access: "owner" as const };
+const ownerB = { userId: "u-b", role: "owner" as const, access: "owner" as const };
+const admin = { userId: "u-admin", role: "admin" as const, access: "admin" as const };
+const hr = { userId: "u-hr", role: "hr" as const, access: "hr" as const };
 
 describe("needsSecondOwner", () => {
   it("lets one owner add an owner alone", () => {

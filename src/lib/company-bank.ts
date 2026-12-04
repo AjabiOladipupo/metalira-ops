@@ -115,12 +115,12 @@ export interface CompanyBankState {
 }
 
 /**
- * True when a request by `role` would be the first account an owner may add alone: an owner,
+ * True when a request by `access` would be the first account an owner may add alone: an owner,
  * setup unfinished, and no account approved or added that way before. The database decides
  * (under a lock, so two requests at once can't both use it); this mirrors it for the preview.
  */
-export function firstAccountAllowed(role: Access | Role, state: CompanyBankState): boolean {
-  return isOwner(role) && !state.setupCompleted && !state.firstAccountUsed;
+export function firstAccountAllowed(access: Access | Role, state: CompanyBankState): boolean {
+  return isOwner(access) && !state.setupCompleted && !state.firstAccountUsed;
 }
 
 export interface CompanyBankRequestDraft {
@@ -156,11 +156,11 @@ export type CompanyBankPreview =
  */
 export function previewCompanyBankRequest(
   draft: CompanyBankRequestDraft,
-  role: Access | Role,
+  access: Access | Role,
   state: CompanyBankState,
   now: string | Date = new Date(),
 ): CompanyBankPreview {
-  if (!canRequestCompanyBank(role)) {
+  if (!canRequestCompanyBank(access)) {
     return {
       ok: false,
       reason: "Only an owner, an admin or finance can ask to change the company bank account.",
@@ -177,7 +177,7 @@ export function previewCompanyBankRequest(
     return { ok: false, reason: "Enter the bank name and the account name" };
   }
 
-  const first = firstAccountAllowed(role, state);
+  const first = firstAccountAllowed(access, state);
   if (!first && state.hasOpenRequest) {
     return {
       ok: false,

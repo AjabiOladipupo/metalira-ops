@@ -61,7 +61,7 @@ async function TeamSettings() {
       hint: `Your company's role: ${customRolePackList(r.packs)}.`,
     })),
   ];
-  const actor = { userId: session.user.id, role };
+  const actor = { userId: session.user.id, access };
   const now = new Date();
   const ownerCount = team.members.filter((m) => isOwnerKind(m.role)).length;
   const ownerChanges: OwnerChangeView[] = pendingOwners.map((c) => ({
@@ -174,7 +174,7 @@ async function TeamSettings() {
                     now,
                   ) === "expired"
                 }
-                canManage={canManageInvite(role, i.role)}
+                canManage={canManageInvite(access, i.role)}
               />
             ))}
           </ul>
