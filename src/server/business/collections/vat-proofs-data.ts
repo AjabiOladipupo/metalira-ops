@@ -3,7 +3,11 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import type { VatProofKind, VatProofState } from "@/lib/billing/withholding-evidence";
+import {
+  evidenceFigures,
+  type VatProofKind,
+  type VatProofState,
+} from "@/lib/billing/withholding-evidence";
 import { toKobo, type Kobo } from "@/lib/money";
 import { compareKeys, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
@@ -36,6 +40,10 @@ export interface VatProofRow {
   /** The day the payment reached the bank (or credit was applied). */
   date: string;
   vatWithheldKobo: Kobo;
+  /** The standing proof's share for it (AC.1 money review M2), else 0. */
+  receivedKobo: Kobo;
+  /** The VAT withheld less that share, never below 0. */
+  awaitedKobo: Kobo;
   state: VatProofState;
   proofId: string | null;
   proofReference: string | null;
@@ -185,6 +193,7 @@ export async function loadVatProofTracker(
   );
   const withheldOf = new Map(parsed.map((a) => [a.id, a.vat_withheld_kobo]));
   const coverOf = new Map<string, string>();
+  const shareOf = new Map<string, Kobo>();
   const countOf = new Map<string, number>();
   const recordedOf = new Map<string, Kobo>();
   for (const it of items.data.filter((i) => proofIds.has(i.proof_id))) {
@@ -193,7 +202,10 @@ export async function loadVatProofTracker(
       it.proof_id,
       (recordedOf.get(it.proof_id) ?? 0n) + (withheldOf.get(it.allocation_id) ?? 0n),
     );
-    if (!voidOf.has(it.proof_id)) coverOf.set(it.allocation_id, it.proof_id);
+    if (!voidOf.has(it.proof_id)) {
+      coverOf.set(it.allocation_id, it.proof_id);
+      shareOf.set(it.allocation_id, (shareOf.get(it.allocation_id) ?? 0n) + toKobo(it.vat_kobo));
+    }
   }
   const refOf = new Map(proofRows.map((p) => [p.id, p.reference]));
   const valueDateOf = new Map(payments.data.map((p) => [p.id, p.value_date]));
@@ -201,6 +213,10 @@ export async function loadVatProofTracker(
 
   const rows: VatProofRow[] = standing.map((a) => {
     const covering = coverOf.get(a.id) ?? null;
+    const figures = evidenceFigures({
+      recordedKobo: a.vat_withheld_kobo,
+      shareKobo: covering ? (shareOf.get(a.id) ?? 0n) : null,
+    });
     return {
       allocationId: a.id,
       clientId: a.client_id,
@@ -209,7 +225,9 @@ export async function loadVatProofTracker(
       invoiceNumber: numberOf.get(a.invoice_id) ?? "",
       date: (a.payment_id ? valueDateOf.get(a.payment_id) : null) ?? a.created_at.slice(0, 10),
       vatWithheldKobo: a.vat_withheld_kobo,
-      state: covering ? "received" : "awaited",
+      receivedKobo: figures.receivedKobo,
+      awaitedKobo: figures.awaitedKobo,
+      state: figures.state === "received" || figures.state === "short" ? figures.state : "awaited",
       proofId: covering,
       proofReference: covering ? (refOf.get(covering) ?? null) : null,
     };
@@ -221,11 +239,9 @@ export async function loadVatProofTracker(
   const totals = { withheldKobo: 0n, receivedKobo: 0n, awaitedKobo: 0n, awaitedCount: 0 };
   for (const r of rows) {
     totals.withheldKobo += r.vatWithheldKobo;
-    if (r.state === "received") totals.receivedKobo += r.vatWithheldKobo;
-    else {
-      totals.awaitedKobo += r.vatWithheldKobo;
-      totals.awaitedCount += 1;
-    }
+    totals.receivedKobo += r.receivedKobo;
+    totals.awaitedKobo += r.awaitedKobo;
+    if (r.state !== "received") totals.awaitedCount += 1;
   }
 
   return {

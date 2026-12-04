@@ -10,19 +10,31 @@
  *   proof is recorded; more than the VAT withheld is refused; a payment under a standing proof
  *   can't be reversed (MLCXE); voided, it is awaited again. Lira's wht.summary counts it.
  * - VAT-off reason (answer 9): a standard contract with VAT off records "exempt supply" and the
- *   posted invoice keeps it; only owner, admin and Finance set it.
+ *   posted invoice keeps it; only owner, super admin and Finance set it (security review M1(c)),
+ *   never bank details or an account number, only while VAT is off, cleared when it turns on.
  * - Roles: ops managers and another company read none of the proofs.
+ * - Review fixes (4 Dec 2026): money M1 (a named note never takes a whole-invoice note's waiting
+ *   share), M2 (received is the share, awaited the rest), L5 (allocate_kobo equals allocateKobo);
+ *   security L2 (kept as written, direct calls refused, a role hiding Collections, MLCX9).
  */
+import { randomUUID } from "node:crypto";
+
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { lagosToday } from "@/lib/dates";
 import { wholeInvoiceWhtShares } from "@/lib/billing/withholding-evidence";
+import { allocateKobo } from "@/lib/money";
 import {
+  previewRecordWhtCreditNote,
+  recordWhtCreditNoteSchema,
   recordWhtCreditNoteSpec,
   spreadWhtCreditNoteSpec,
 } from "@/server/business/collections/credit-notes";
-import { loadInvoiceWhtBasis } from "@/server/business/collections/credit-notes-data";
+import {
+  loadInvoiceWhtBasis,
+  loadWhtTracker,
+} from "@/server/business/collections/credit-notes-data";
 import { confirmPaymentSpec, reverseAllocationSpec } from "@/server/business/collections/payments";
 import { loadVatProofTracker } from "@/server/business/collections/vat-proofs-data";
 import { recordVatProofSpec, voidVatProofSpec } from "@/server/business/collections/vat-proofs";
@@ -55,6 +67,11 @@ let owner: TenantUser;
 let other: TenantUser;
 let finance: TestUser;
 let ops: TestUser;
+let hr: TestUser;
+let companyAdmin: TestUser;
+let hidden: TestUser;
+let whtNoteId = "";
+let vatProofId = "";
 let seed: GoldenUnbilled;
 let accountId: string;
 const inv: Record<"412" | "413" | "414", string> = { "412": "", "413": "", "414": "" };
@@ -143,8 +160,13 @@ beforeAll(async () => {
   other = await createTenantUser("ac-other", "Other Accountant Answers Org");
   finance = await createTestUser("ac-fin");
   ops = await createTestUser("ac-ops");
+  hr = await createTestUser("ac-hr");
+  companyAdmin = await createTestUser("ac-admin");
+  hidden = await createTestUser("ac-hidden");
   await addMember(finance, "finance");
   await addMember(ops, "ops_manager");
+  await addMember(hr, "hr");
+  await addMember(companyAdmin, "admin");
   seed = await seedGoldenUnbilled(owner.orgId, { forPosting: { ownerId: owner.id } });
   // Marina withholds VAT at source; Greenfield's standard contract has VAT switched off.
   await db.query("update public.clients set withholds_vat = true where id = $1", [
@@ -163,6 +185,35 @@ beforeAll(async () => {
     [owner.orgId],
   );
   accountId = acct[0]!.id;
+  // A Finance-pack custom role that hides Collections, Invoices and Clients (security review L1, L2).
+  const { data: roleId, error: roleError } = await owner.client.rpc("create_custom_role", {
+    p_organisation_id: owner.orgId,
+    p_name: "Finance without collections",
+    p_packs: ["finance"],
+    p_areas: [
+      "roster",
+      "attendance",
+      "timesheets",
+      "people",
+      "team",
+      "leave",
+      "payroll",
+      "projects",
+      "unbilled",
+      "revenue",
+      "settings",
+    ],
+  });
+  expect(roleError).toBeNull();
+  const { data: token, error: inviteError } = await owner.client.rpc("create_membership_invite", {
+    p_organisation_id: owner.orgId,
+    p_email: hidden.email,
+    p_role: "custom",
+    p_custom_role_id: roleId!,
+  });
+  expect(inviteError).toBeNull();
+  const accepted = await hidden.client.rpc("accept_membership_invite", { p_token: token! });
+  expect(accepted.error).toBeNull();
 }, 240_000);
 
 afterAll(async () => {
@@ -170,7 +221,7 @@ afterAll(async () => {
 });
 
 describe("why VAT isn't charged (answer 9)", () => {
-  it("records exempt supply on the contract, only for owner, admin and Finance, and the posted invoice keeps it", async () => {
+  it("records exempt supply on the contract, only for owner, super admin and Finance, and the posted invoice keeps it", async () => {
     expect(
       await refusedCode(() =>
         runMutation(ctxOf(ops, "ops_manager"), setContractVatOffSpec, {
@@ -181,6 +232,94 @@ describe("why VAT isn't charged (answer 9)", () => {
         }),
       ),
     ).toBeDefined();
+    // Security review M1(c): admins no longer set it, on screen or by a direct call.
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(companyAdmin, "admin"), setContractVatOffSpec, {
+          contractId: seed.greenfield.contractId,
+          basis: "exempt_supply",
+          note: "",
+          reason: "Accountant's answer",
+        }),
+      ),
+    ).toBe("forbidden");
+    const byAdmin = await companyAdmin.client.rpc("set_contract_vat_off_reason", {
+      p_organisation_id: owner.orgId,
+      p_contract_id: seed.greenfield.contractId,
+      p_basis: "exempt_supply",
+      p_note: "",
+      p_reason: "Accountant's answer",
+    });
+    expect(byAdmin.error?.code).toBe("42501");
+    // Security review L1: a role hiding Clients is refused with the area's own code.
+    const byHidden = await hidden.client.rpc("set_contract_vat_off_reason", {
+      p_organisation_id: owner.orgId,
+      p_contract_id: seed.greenfield.contractId,
+      p_basis: "exempt_supply",
+      p_note: "",
+      p_reason: "Accountant's answer",
+    });
+    expect(byHidden.error?.code).toBe("MLAR1");
+    // Security review M1(a): the reason prints on invoices, so no account number or bank words.
+    for (const note of [
+      "Pay to 0123456789",
+      "Ref 0123-456 789/0",
+      "Outside Nigeria, 012.345.678.9",
+      "Bank transfer only",
+      "Send to acct ending 1234",
+      "See our account page",
+    ]) {
+      const r = await finance.client.rpc("set_contract_vat_off_reason", {
+        p_organisation_id: owner.orgId,
+        p_contract_id: seed.greenfield.contractId,
+        p_basis: "other",
+        p_note: note,
+        p_reason: "Accountant's answer",
+      });
+      expect(r.error?.code, note).toBe("MLIN4");
+      expect(
+        await refusedCode(() =>
+          runMutation(ctxOf(finance, "finance"), setContractVatOffSpec, {
+            contractId: seed.greenfield.contractId,
+            basis: "other",
+            note,
+            reason: "Accountant's answer",
+          }),
+        ),
+        note,
+      ).toBe("invalid");
+    }
+    // The check constraints refuse the same, whoever writes.
+    for (const [column, text] of [
+      ["vat_off_note", "Pay to 0123456789"],
+      ["vat_off_note", "Bank: anything"],
+      ["vat_reference", "0123 456 7890"],
+    ] as const) {
+      await db.query("begin");
+      await db.query("set local session_replication_role = replica");
+      const refused = await db
+        .query(
+          `update public.contracts set ${column} = $2${
+            column === "vat_off_note" ? ", vat_off_basis = 'other'" : ""
+          } where id = $1`,
+          [seed.greenfield.contractId, text],
+        )
+        .then(
+          () => null,
+          (e: { code?: string }) => e.code,
+        );
+      await db.query("rollback");
+      expect(refused, `${column}: ${text}`).toBe("23514");
+    }
+    // Security review M1(b): only a standard contract with VAT switched off records a reason.
+    const vatOn = await finance.client.rpc("set_contract_vat_off_reason", {
+      p_organisation_id: owner.orgId,
+      p_contract_id: seed.coastline.contractId,
+      p_basis: "exempt_supply",
+      p_note: "",
+      p_reason: "Accountant's answer",
+    });
+    expect(vatOn.error?.code).toBe("MLIN4");
     const noNote = await finance.client.rpc("set_contract_vat_off_reason", {
       p_organisation_id: owner.orgId,
       p_contract_id: seed.greenfield.contractId,
@@ -270,6 +409,25 @@ describe("why VAT isn't charged (answer 9)", () => {
       [inv["414"]],
     );
     expect(kept[0]).toEqual({ vat_off_basis: "exempt_supply", vat_off_note: null });
+
+    // Money review L3/L4: turning VAT back on clears the reason, whoever writes (the trigger is
+    // enabled always); the posted invoice keeps its own copy.
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query("update public.contracts set vat_applies = true where id = $1", [
+      seed.greenfield.contractId,
+    ]);
+    await db.query("commit");
+    const { rows: cleared } = await db.query(
+      `select vat_off_basis, vat_off_note from public.contracts where id = $1`,
+      [seed.greenfield.contractId],
+    );
+    expect(cleared[0]).toEqual({ vat_off_basis: null, vat_off_note: null });
+    const { rows: stillKept } = await db.query(
+      `select vat_off_basis from public.invoices where id = $1`,
+      [inv["414"]],
+    );
+    expect(stillKept[0]).toEqual({ vat_off_basis: "exempt_supply" });
   });
 });
 
@@ -320,6 +478,7 @@ describe("one WHT credit note over an invoice paid in parts (answer 2)", () => {
       amount: "11,950.00",
     });
     noteId = made.whtCreditNoteId;
+    whtNoteId = noteId;
     const items = await itemsOf(noteId);
     expect(items.get(first)).toBe(558_140n);
     expect(items.get(second)).toBe(372_093n);
@@ -332,6 +491,27 @@ describe("one WHT credit note over an invoice paid in parts (answer 2)", () => {
     });
     expect(new Map(preview.shares.map((s) => [s.allocationId, s.shareKobo]))).toEqual(items);
     expect(preview.awaitingPaymentKobo).toBe(264_767n);
+
+    // Money review M2: received is each payment's share, awaited the WHT recorded less it.
+    const tracker = await loadWhtTracker(finance.client, owner.orgId, lagosToday(), {
+      clientId: seed.coastline.clientId,
+    });
+    expect(tracker.rows.find((r) => r.allocationId === first)).toMatchObject({
+      state: "short",
+      receivedKobo: 558_140n,
+      awaitedKobo: 41_860n,
+    });
+    expect(tracker.rows.find((r) => r.allocationId === second)).toMatchObject({
+      state: "short",
+      receivedKobo: 372_093n,
+      awaitedKobo: 27_907n,
+    });
+    expect(tracker.totals).toMatchObject({
+      deductedKobo: 1_000_000n,
+      receivedKobo: 930_233n,
+      awaitedKobo: 69_767n,
+      awaitedCount: 2,
+    });
 
     // A payment the note covers can't be named by another note.
     expect(
@@ -356,6 +536,42 @@ describe("one WHT credit note over an invoice paid in parts (answer 2)", () => {
       ),
     ).toBe("MLCX8");
     const last = await pay(inv["412"], "COASTLINE LOGISTICS PART 3", 14_036_250n, "1950.00");
+
+    // Money review M1: the last payment waits on the whole-invoice note; naming it on another
+    // note is refused in the preview, through the spec and by a direct call.
+    const waiting = await loadWhtTracker(finance.client, owner.orgId, lagosToday(), {
+      clientId: seed.coastline.clientId,
+    });
+    expect(waiting.rows.find((r) => r.allocationId === last)).toMatchObject({
+      state: "waiting_on_note",
+      waitingNoteId: noteId,
+      receivedKobo: 0n,
+    });
+    const named = {
+      clientId: seed.coastline.clientId,
+      allocationIds: last,
+      reference: "CLL/WHT/NAMED",
+      issuedOn: lagosToday(),
+      amount: "1,950.00",
+    };
+    await expect(
+      previewRecordWhtCreditNote(ctxOf(finance, "finance"), recordWhtCreditNoteSchema.parse(named)),
+    ).rejects.toMatchObject({ code: "invalid" });
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(finance, "finance"), recordWhtCreditNoteSpec(), named),
+      ),
+    ).toBe("MLCX8");
+    const direct = await finance.client.rpc("record_wht_credit_note", {
+      p_organisation_id: owner.orgId,
+      p_id: randomUUID(),
+      p_client_id: seed.coastline.clientId,
+      p_reference: "CLL/WHT/NAMED",
+      p_issued_on: lagosToday(),
+      p_amount_kobo: "195000",
+      p_allocation_ids: [last],
+    });
+    expect(direct.error?.code).toBe("MLCX8");
     // ops managers can't spread.
     expect(
       await refusedCode(() =>
@@ -433,6 +649,7 @@ describe("proof of VAT withheld (answer 10)", () => {
       ...input,
       amount: "31,350.00",
     });
+    vatProofId = recorded.proofId;
     tracker = await loadVatProofTracker(finance.client, owner.orgId, lagosToday());
     expect(tracker.rows.find((r) => r.allocationId === allocation)!.state).toBe("received");
     expect(tracker.totals.awaitedKobo).toBe(0n);
@@ -487,5 +704,139 @@ describe("proof of VAT withheld (answer 10)", () => {
       "billing.vat_proof_recorded",
       "billing.vat_proof_voided",
     ]);
+
+    // MLCX9: a scan that isn't in storage, or isn't the size recorded, is refused.
+    const proofId = randomUUID();
+    const withScan = (size: number) =>
+      finance.client.rpc("record_vat_withholding_proof", {
+        p_organisation_id: owner.orgId,
+        p_id: proofId,
+        p_client_id: seed.marina.clientId,
+        p_kind: "schedule",
+        p_reference: "MVT/VAT/2026/10C",
+        p_issued_on: lagosToday(),
+        p_amount_kobo: "3135000",
+        p_allocation_ids: [allocation],
+        p_scan_type: "pdf",
+        p_scan_sha256: "a".repeat(64),
+        p_scan_size_bytes: size,
+      });
+    expect((await withScan(64)).error?.code).toBe("MLCX9");
+    const bytes = new TextEncoder().encode(`%PDF-1.4\n${"x".repeat(55)}`);
+    const uploaded = await admin.storage
+      .from("billing-evidence")
+      .upload(`${owner.orgId}/vat/${proofId}.pdf`, bytes, { contentType: "application/pdf" });
+    expect(uploaded.error).toBeNull();
+    expect((await withScan(bytes.length + 1)).error?.code).toBe("MLCX9");
+    const { rows: none } = await db.query<{ n: string }>(
+      `select count(*)::text as n from public.vat_withholding_proofs where id = $1`,
+      [proofId],
+    );
+    expect(none[0]!.n).toBe("0");
+    await admin.storage.from("billing-evidence").remove([`${owner.orgId}/vat/${proofId}.pdf`]);
+  });
+});
+
+describe("review fixes (4 Dec 2026)", () => {
+  it("splits in the database exactly as allocateKobo does, ties included (money review L5)", async () => {
+    const cases: [bigint, bigint[]][] = [
+      [100n, [1n, 1n, 1n]],
+      [1_000n, [3n, 3n, 3n]],
+      [7n, [1n, 1n, 1n, 1n]],
+      [10n, [2n, 2n, 1n, 0n]],
+      [5n, [1n, 2n, 3n, 4n]],
+      [1_195_000n, [600_000n, 400_000n, 195_000n]],
+      [264_767n, [195_000n, 195_000n, 390_000n]],
+      [1n, [5n, 5n, 5n, 5n, 5n]],
+      [999_999n, [333_333n, 333_333n, 333_333n]],
+    ];
+    for (const [total, weights] of cases) {
+      const { rows } = await db.query<{ parts: string[] }>(
+        "select private.allocate_kobo($1::bigint, $2::bigint[])::text[] as parts",
+        [total.toString(), weights.map(String)],
+      );
+      expect(rows[0]!.parts.map(BigInt), `${total} over ${weights.join(",")}`).toEqual(
+        allocateKobo(total, weights),
+      );
+    }
+  });
+
+  it("keeps proofs of VAT withheld as written for everyone (MLCXA)", async () => {
+    for (const table of [
+      "vat_withholding_proofs",
+      "vat_withholding_proof_items",
+      "vat_withholding_proof_voids",
+    ]) {
+      for (const sql of [
+        `update public.${table} set organisation_id = organisation_id where organisation_id = $1`,
+        `delete from public.${table} where organisation_id = $1`,
+      ]) {
+        await db.query("begin");
+        await db.query("set local session_replication_role = replica");
+        const refused = await db.query(sql, [owner.orgId]).then(
+          () => null,
+          (e: { code?: string }) => e.code,
+        );
+        await db.query("rollback");
+        expect(refused, `${table}: ${sql}`).toBe("MLCXA");
+      }
+      const truncated = await db.query(`truncate public.${table} cascade`).then(
+        () => null,
+        (e: { code?: string }) => e.code,
+      );
+      expect(truncated, table).not.toBeNull();
+    }
+  });
+
+  it("refuses direct calls from ops managers, HR, another company and a role hiding Collections", async () => {
+    const { rows: alloc } = await db.query<{ id: string }>(
+      `select allocation_id::text as id from public.vat_withholding_proof_items where proof_id = $1`,
+      [vatProofId],
+    );
+    const calls = (orgId: string) =>
+      [
+        [
+          "record_vat_withholding_proof",
+          {
+            p_organisation_id: orgId,
+            p_id: randomUUID(),
+            p_client_id: seed.marina.clientId,
+            p_kind: "schedule",
+            p_reference: "MVT/VAT/DIRECT",
+            p_issued_on: lagosToday(),
+            p_amount_kobo: "100",
+            p_allocation_ids: [alloc[0]!.id],
+          },
+        ],
+        [
+          "void_vat_withholding_proof",
+          { p_organisation_id: orgId, p_id: vatProofId, p_reason: "Direct call" },
+        ],
+        ["open_vat_withholding_proof_scan", { p_organisation_id: orgId, p_id: vatProofId }],
+        ["spread_wht_credit_note", { p_organisation_id: orgId, p_id: whtNoteId }],
+      ] as const;
+    for (const [who, user, expected] of [
+      ["ops manager", ops, "42501"],
+      ["HR", hr, "42501"],
+      ["another company", other, "42501"],
+      ["a role hiding Collections", hidden, "MLAR1"],
+    ] as const) {
+      for (const [fn, args] of calls(owner.orgId)) {
+        const r = await user.client.rpc(fn, args as never);
+        expect(r.error?.code, `${who}: ${fn}`).toBe(expected);
+      }
+    }
+    // A role hiding Collections and Invoices reads none of it.
+    for (const table of [
+      "vat_withholding_proofs",
+      "vat_withholding_proof_items",
+      "vat_withholding_proof_voids",
+      "wht_credit_notes",
+      "wht_credit_note_items",
+    ] as const) {
+      const { data, error } = await hidden.client.from(table).select("id");
+      expect(error, table).toBeNull();
+      expect(data ?? [], table).toEqual([]);
+    }
   });
 });

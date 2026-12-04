@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import golden from "../../../fixtures/october-2026-golden.json";
 import {
+  evidenceFigures,
   namedPaymentShares,
   vatCollected,
   vatProofRequest,
@@ -140,50 +141,106 @@ describe("a note or proof over named payments", () => {
   });
 });
 
-describe("VAT collected on a part payment (answer 3)", () => {
+describe("VAT collected on a part payment (answer 3, money review M3)", () => {
   const i412 = inv("INV-0412");
+  const inv412 = { invoiceVatKobo: kobo(i412.vat), invoiceTotalKobo: kobo(i412.total) };
 
-  it("is cash x invoice VAT / gross total, rounded half away from zero per payment", () => {
-    const args = {
-      invoiceVatKobo: kobo(i412.vat),
-      invoiceTotalKobo: kobo(i412.total),
-      clientWithholdsVat: false,
-    };
-    // 61,243,750 x 4,481,250 / 64,231,250 = 4,272,819.77 kobo.
-    expect(vatCollected({ ...args, cashKobo: kobo(612437.5) })).toBe(4272820n);
+  it("is the VAT in what the payment settled, rounded half away from zero per payment", () => {
+    // Cash ₦600,487.50 + WHT ₦11,950 settles ₦612,437.50: 61,243,750 x 4,481,250 / 64,231,250
+    // = 4,272,819.77 kobo of VAT, ₦42,728.20.
+    const paid = { ...inv412, cashKobo: kobo(600487.5), whtKobo: kobo(11950), vatWithheldKobo: 0n };
+    expect(vatCollected(paid)).toBe(4272820n);
     // A reversal takes back exactly what its payment counted.
-    expect(vatCollected({ ...args, cashKobo: -kobo(612437.5) })).toBe(-4272820n);
-    // Paid in full, cash equal to the total: all the VAT.
-    expect(vatCollected({ ...args, cashKobo: kobo(i412.total) })).toBe(kobo(i412.vat));
-    // Half a kobo rounds up: 1 kobo of cash on a 2-kobo invoice with 1 kobo of VAT.
+    expect(vatCollected({ ...paid, cashKobo: -paid.cashKobo, whtKobo: -paid.whtKobo })).toBe(
+      -4272820n,
+    );
+    // Paid in full: all the VAT.
+    expect(
+      vatCollected({ ...inv412, cashKobo: kobo(i412.total), whtKobo: 0n, vatWithheldKobo: 0n }),
+    ).toBe(kobo(i412.vat));
+    // Half a kobo rounds up.
     expect(
       vatCollected({
         cashKobo: 1n,
+        whtKobo: 0n,
+        vatWithheldKobo: 0n,
         invoiceVatKobo: 1n,
         invoiceTotalKobo: 2n,
-        clientWithholdsVat: false,
       }),
     ).toBe(1n);
   });
 
-  it("is 0 for a client that withholds VAT, and for an invoice with no VAT", () => {
+  it("takes off the VAT withheld on that payment, never below 0", () => {
     const i414 = inv("INV-0414");
+    const args = { invoiceVatKobo: kobo(i414.vat), invoiceTotalKobo: kobo(i414.total) };
+    // A withholding client that withheld all the VAT: nothing collected.
     expect(
       vatCollected({
-        cashKobo: kobo(396000),
-        invoiceVatKobo: kobo(i414.vat),
-        invoiceTotalKobo: kobo(i414.total),
-        clientWithholdsVat: true,
+        ...args,
+        cashKobo: kobo(i414.total) - kobo(7920) - kobo(i414.vat),
+        whtKobo: kobo(7920),
+        vatWithheldKobo: kobo(i414.vat),
       }),
     ).toBe(0n);
+    // The same client paying gross this time: the VAT is collected.
+    expect(
+      vatCollected({ ...args, cashKobo: kobo(i414.total), whtKobo: 0n, vatWithheldKobo: 0n }),
+    ).toBe(kobo(i414.vat));
+    // Withheld part of the VAT: the rest is collected.
+    expect(
+      vatCollected({
+        ...args,
+        cashKobo: kobo(i414.total) - kobo(10000),
+        whtKobo: 0n,
+        vatWithheldKobo: kobo(10000),
+      }),
+    ).toBe(kobo(i414.vat) - kobo(10000));
+    // Withheld more than the VAT in a part payment: 0, never negative.
+    expect(
+      vatCollected({ ...args, cashKobo: kobo(1000), whtKobo: 0n, vatWithheldKobo: kobo(5000) }),
+    ).toBe(0n);
+    // No VAT on the invoice.
     expect(
       vatCollected({
         cashKobo: kobo(1000),
+        whtKobo: 0n,
+        vatWithheldKobo: 0n,
         invoiceVatKobo: 0n,
         invoiceTotalKobo: kobo(1000),
-        clientWithholdsVat: false,
       }),
     ).toBe(0n);
+  });
+});
+
+describe("what a note or proof covers on the tracker (money review M2)", () => {
+  it("counts the share received and the rest awaited, short until the share reaches it", () => {
+    expect(evidenceFigures({ recordedKobo: 600000n, shareKobo: null })).toEqual({
+      state: "awaited",
+      receivedKobo: 0n,
+      awaitedKobo: 600000n,
+    });
+    expect(
+      evidenceFigures({ recordedKobo: 600000n, shareKobo: null, waitingOnNote: true }),
+    ).toEqual({ state: "waiting_on_note", receivedKobo: 0n, awaitedKobo: 600000n });
+    // A partial note.
+    expect(evidenceFigures({ recordedKobo: 600000n, shareKobo: 558140n })).toEqual({
+      state: "short",
+      receivedKobo: 558140n,
+      awaitedKobo: 41860n,
+    });
+    // A ₦0 share is short by everything recorded.
+    expect(evidenceFigures({ recordedKobo: 600000n, shareKobo: 0n })).toEqual({
+      state: "short",
+      receivedKobo: 0n,
+      awaitedKobo: 600000n,
+    });
+    // At or over what was recorded: received, nothing awaited.
+    expect(evidenceFigures({ recordedKobo: 600000n, shareKobo: 600000n }).state).toBe("received");
+    expect(evidenceFigures({ recordedKobo: 0n, shareKobo: 372093n })).toEqual({
+      state: "received",
+      receivedKobo: 372093n,
+      awaitedKobo: 0n,
+    });
   });
 });
 

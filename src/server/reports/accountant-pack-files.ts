@@ -22,9 +22,9 @@ import { csvFile } from "@/server/exports/csv";
  *   email, address, or a free-text reason. Payroll names a worker by first and last name and
  *   staff ID only (owner's answer 7: owner and Finance, as on the payroll screens).
  * - VAT is reported as invoiced (accrual), with VAT withheld by clients, the cash received and
- *   VAT collected on a cash basis (slice AC.1, the accountant's answer 3): per payment, cash
- *   received x invoice VAT / the invoice's gross total, rounded half away from zero per payment
- *   (`vatCollected`); 0 for a client that withholds VAT, whose VAT withheld has its own column.
+ *   VAT collected on a cash basis (slice AC.1, the accountant's answer 3; money review M3): per
+ *   allocation, (cash + WHT + VAT withheld) x invoice VAT / the invoice's gross total, rounded
+ *   half away from zero, less that allocation's VAT withheld, never below 0 (`vatCollected`).
  */
 
 export interface PackInvoice {
@@ -126,8 +126,8 @@ export interface PackAllocation {
   whtKobo: Kobo;
   vatWithheldKobo: Kobo;
   /**
-   * VAT collected on this cash (cash basis, AC.1): 0 for credit applied and for a client that
-   * withholds VAT. A reversal is negative.
+   * VAT collected on this allocation (cash basis, AC.1, `vatCollected`): the VAT in what it
+   * settled less its VAT withheld, never below 0; 0 for credit applied. A reversal is negative.
    */
   vatCollectedKobo: Kobo;
 }
@@ -808,8 +808,8 @@ function readme(input: AccountantPackInput, files: readonly PackFile[]): string 
     "- Paid, credited and outstanding on invoices are as they stood on the day the pack was made.",
     "- Payroll counts released runs only. Runs still in review or approved and not yet released are left out.",
     "- VAT: vat-by-month.csv shows VAT on invoices issued (accrual), VAT on credit notes, VAT collected on a cash basis, VAT your clients withheld and the cash paid to invoices.",
-    "- VAT collected (cash basis), as your accountant answered on 4 Dec 2026: for each payment, the cash paid to an invoice x the invoice's VAT / the invoice's gross total, rounded to the kobo per payment (half a kobo rounds away from zero, so a reversed payment takes back exactly what it counted). Never VAT first. Clients that withhold VAT at source pay no VAT in cash: their VAT collected is 0 and what they withheld is in VAT withheld by clients. Client credit applied to an invoice is not new cash and counts no VAT collected.",
-    "- Open point for your accountant: whether WHT a client deducts counts as consideration received for VAT collected. These figures count cash only.",
+    "- VAT collected (cash basis), from your accountant's answer of 4 Dec 2026 (proportional, never VAT first): for each payment, the VAT in what it settled is (cash + WHT deducted + VAT withheld) x the invoice's VAT / the invoice's gross total, rounded to the kobo per payment (half a kobo rounds away from zero, so a reversed payment takes back exactly what it counted). VAT collected is that less the VAT the client withheld on the same payment, never below 0. So a client that withholds all the VAT shows 0 here (what it withheld is in VAT withheld by clients), and a client that usually withholds but paid gross shows the VAT as collected. Client credit applied to an invoice is not new cash and counts no VAT collected.",
+    "- To confirm with your accountant: these figures treat the WHT a client deducts as consideration received with the payment (it is in what the payment settled), and work VAT collected per payment as above. Both are our reading, not yet confirmed.",
     "- No account numbers, NIN, BVN, RSA PIN, phone numbers or email addresses are in this pack.",
   ];
   if (input.leftOut.length > 0) {

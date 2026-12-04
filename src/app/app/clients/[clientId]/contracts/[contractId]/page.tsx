@@ -1,4 +1,4 @@
-import { hasAnyPack } from "@/lib/access";
+import { canSeeAreas, hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -22,7 +22,10 @@ import {
 } from "@/lib/rate-cards";
 import { cn } from "@/lib/utils";
 import { CONTRACT_VAT_TREATMENT_LABELS } from "@/lib/billing/vat";
-import { canSetContractVat } from "@/server/business/invoicing/billing-settings";
+import {
+  canSetContractVat,
+  canSetContractVatOff,
+} from "@/server/business/invoicing/billing-settings";
 import { loadClient } from "@/server/business/clients-data";
 import {
   listContractDocuments,
@@ -279,10 +282,13 @@ function DetailsTab({
   contract,
   termsLabel,
   canSetVat,
+  canSetVatOff,
 }: {
   contract: ContractDetail;
   termsLabel: string;
   canSetVat: boolean;
+  /** AC.1 security review M1(c): owner, super admin and Finance, with Settings and Clients shown. */
+  canSetVatOff: boolean;
 }) {
   const sla = contract.sla;
   return (
@@ -331,7 +337,7 @@ function DetailsTab({
         ) : null}
         {!contract.vatApplies &&
         contract.vatTreatment === "standard" &&
-        canSetVat &&
+        canSetVatOff &&
         contract.status !== "ended" ? (
           <ContractVatOffForm
             contractId={contract.id}
@@ -775,6 +781,9 @@ async function ContractPage({
           contract={contract}
           termsLabel={inheritedTermsLabel(client.billingTermsDays, company?.paymentTermsDays ?? 30)}
           canSetVat={canSetContractVat(ctx.access)}
+          canSetVatOff={
+            canSetContractVatOff(ctx.access) && canSeeAreas(ctx.access, ["settings", "clients"])
+          }
         />
       ) : null}
       {tab === "rates" ? (

@@ -47,10 +47,33 @@ export const canEditBillingSettings = (who: Access | Role) => has(BILLING_SETTIN
 export const canConfirmAccountant = (who: Access | Role) => has(ACCOUNTANT_CONFIRMERS, who);
 export const canSetContractVat = (who: Access | Role) => has(CONTRACT_VAT_WRITERS, who);
 
+/**
+ * Who sets why a standard contract with VAT off charges none (AC.1; security review M1(c): the
+ * reason prints on client invoices, so admin is left out): owner, super admin and Finance.
+ */
+export const CONTRACT_VAT_OFF_WRITERS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
+
+export const canSetContractVatOff = (who: Access | Role) => has(CONTRACT_VAT_OFF_WRITERS, who);
+
 /** Database refusals in plain English. */
 export function fromBillingDbError(error: PostgrestError): never {
   if (error.code === "42501") {
     throw new MutationError("forbidden", "Your role can't make this change.");
+  }
+  // CR.4 (AC.1 security review L1): a part of the app the role hides.
+  if (error.code === "MLAR1") {
+    throw new MutationError("forbidden", error.message, {}, { cause: { code: error.code } });
+  }
+  // A check constraint on text that prints on invoices (an account number in it).
+  if (error.code === "23514") {
+    throw new MutationError(
+      "invalid",
+      "That text can't hold an account number. Remove it and try again.",
+    );
   }
   if (error.code === "P0002") {
     throw new MutationError("invalid", `${error.message} Reload the page.`);
@@ -79,6 +102,17 @@ export function fromBillingDbError(error: PostgrestError): never {
 
 const PLAIN = /[\u0001-\u001f\u007f-\u009f<>]/;
 const WEB = /(:\/\/|www\.)/i;
+
+/**
+ * AC.1 security review M1 (rule 10): text that prints on client invoices never holds an account
+ * number: 10 digits in a row once spaces, dots, dashes and slashes are gone. Same as the database.
+ */
+export function hasAccountDigits(text: string): boolean {
+  return /[0-9]{10}/.test(text.replace(/[\s./-]/g, ""));
+}
+
+/** ...nor a payment instruction. */
+const PAYMENT_WORDS = /(account|acct|bank|pay\s+to)/i;
 
 function plainText(message: string, max: number) {
   return z
@@ -153,7 +187,8 @@ export const contractVatSchema = z
       data.reference.length < 1 ||
       data.reference.length > 100 ||
       PLAIN.test(data.reference) ||
-      WEB.test(data.reference)
+      WEB.test(data.reference) ||
+      hasAccountDigits(data.reference)
     ) {
       ctx.addIssue({ code: "custom", path: ["reference"], message: REFERENCE_MESSAGE });
     }
@@ -176,6 +211,14 @@ export const contractVatOffSchema = z
     reason: reasonText,
   })
   .superRefine((data, ctx) => {
+    if (data.note !== "" && (hasAccountDigits(data.note) || PAYMENT_WORDS.test(data.note))) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["note"],
+        message: "The reason prints on invoices: leave out bank details and account numbers",
+      });
+      return;
+    }
     const bad =
       data.note !== "" &&
       (data.note.length < 3 ||
@@ -266,9 +309,11 @@ export const setRemindersSpec: MutationSpec<typeof setRemindersSchema, void> = {
 
 /** Sets why a standard contract with VAT off charges none (AC.1). */
 export const setContractVatOffSpec: MutationSpec<typeof contractVatOffSchema, void> = {
-  area: "settings",
+  // Security review L1: the contract page (Clients) and the VAT settings (Settings), as the
+  // database checks.
+  area: ["settings", "clients"],
   schema: contractVatOffSchema,
-  roles: CONTRACT_VAT_WRITERS,
+  roles: CONTRACT_VAT_OFF_WRITERS,
   run: async ({ supabase, organisationId, data }) => {
     const { error } = await supabase.rpc("set_contract_vat_off_reason", {
       p_organisation_id: organisationId,

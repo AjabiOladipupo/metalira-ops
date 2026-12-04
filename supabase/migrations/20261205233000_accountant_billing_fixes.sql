@@ -29,10 +29,16 @@
 --    reversal of a payment a standing proof covers is refused (MLCXE), as for WHT (MLCXD).
 -- 3. A standard contract with VAT switched off (answer 9): contracts.vat_off_basis
 --    ('exempt_supply' prints "VAT Exempt Supply"; 'other' prints the note as the reason) and
---    vat_off_note, set by set_contract_vat_off_reason (owner, admin, Finance; audited). Invoices
---    keep their own copy (invoices.vat_off_basis, vat_off_note), set from the contract while the
---    invoice is a draft and at posting, so a posted invoice prints what it printed then. The
---    small-business footer of a company that isn't VAT registered is unchanged (the NTA 2025
+--    vat_off_note, set by set_contract_vat_off_reason (owner, super admin, Finance; Settings and
+--    Clients areas; audited; only on a standard contract with VAT off). The note prints on client
+--    invoices, so it refuses an account number (10 digits once spaces, dots, dashes and slashes
+--    go) and the words account, acct, bank and "pay to" (security review M1, rule 10); the
+--    contract's vat_reference gets the same digit rule. Invoices keep their own copy
+--    (invoices.vat_off_basis, vat_off_note), set from the contract while the invoice is a draft
+--    and at posting, so a posted invoice prints what it printed then; the reason is in the
+--    draft's hash (src/lib/billing/drafts.ts), so a change after review makes the draft stale.
+--    Turning VAT back on, or a treatment other than standard, clears the reason (trigger
+--    contracts_vat_off_clear; money review L3/L4). The small-business footer of a company that isn't VAT registered is unchanged (the NTA 2025
 --    test, owner default until the accountant confirms the threshold; no figure is invented).
 --
 -- Refusals (SQLSTATE), mapped in src/server/business/collections/credit-notes.ts and
@@ -358,6 +364,28 @@ begin
       and not private.wht_note_covers(a.organisation_id, a.id);
     if v_count <> cardinality(p_allocation_ids) then
       raise exception 'Each payment must be this client''s, with WHT recorded, not reversed and not covered by another WHT credit note.'
+        using errcode = 'MLCX8';
+    end if;
+    -- Money review M1: a payment whose invoice has a standing whole-invoice note with a share
+    -- still to spread takes that note's share; naming it here would count its WHT twice and
+    -- block that note's spread for good.
+    if exists (
+      select 1 from public.wht_credit_notes w
+      where w.organisation_id = p_organisation_id and w.invoice_id is not null
+        and w.invoice_id in (
+          select a.invoice_id from public.payment_allocations a
+          where a.organisation_id = p_organisation_id and a.id = any (p_allocation_ids)
+        )
+        and not exists (
+          select 1 from public.wht_credit_note_voids v
+          where v.organisation_id = w.organisation_id and v.wht_credit_note_id = w.id
+        )
+        and w.amount_kobo > coalesce((
+          select sum(it.wht_kobo) from public.wht_credit_note_items it
+          where it.organisation_id = w.organisation_id and it.wht_credit_note_id = w.id
+        ), 0)
+    ) then
+      raise exception 'The client''s WHT credit note for this invoice still has a share for these payments. Use "Spread over new payments" on that note instead.'
         using errcode = 'MLCX8';
     end if;
     -- The note covers at most the WHT recorded on those payments; less is a difference to
@@ -961,7 +989,16 @@ begin
   if new.entry <> 'reversal' or new.reverses_id is null then
     return new;
   end if;
-  if private.vat_proof_covers(new.organisation_id, new.reverses_id) then
+  -- Money review L2: a proof's 0 share covers nothing, so it never blocks a reversal.
+  if exists (
+    select 1 from public.vat_withholding_proof_items it
+    where it.organisation_id = new.organisation_id and it.allocation_id = new.reverses_id
+      and it.vat_kobo > 0
+      and not exists (
+        select 1 from public.vat_withholding_proof_voids v
+        where v.organisation_id = it.organisation_id and v.proof_id = it.proof_id
+      )
+  ) then
     raise exception 'The client''s proof of VAT withheld covers this allocation. Void that proof first, then reverse the allocation.'
       using errcode = 'MLCXE';
   end if;
@@ -979,6 +1016,14 @@ alter table public.payment_allocations enable always trigger payment_allocations
 -- 3. A standard contract with VAT switched off: why
 -- ---------------------------------------------------------------------------
 
+-- Security review M1(a): the contract's VAT exemption or zero-rating reference prints on client
+-- invoices too, so it refuses an account number (10 digits once spaces, dots, dashes and slashes
+-- go). NOT VALID: rows written before keep their text (production wasn't checked from here); every
+-- new or changed reference is checked.
+alter table public.contracts
+  add constraint contracts_vat_reference_no_account
+    check (regexp_replace(vat_reference, '[[:space:].\-/]', '', 'g') !~ '[0-9]{10}') not valid;
+
 alter table public.contracts
   add column vat_off_basis text
     constraint contracts_vat_off_basis_value check (vat_off_basis in ('exempt_supply', 'other')),
@@ -988,6 +1033,10 @@ alter table public.contracts
       and char_length(vat_off_note) between 3 and 200
       and vat_off_note !~ '[\x01-\x1f\x7f-\x9f<>]'
       and vat_off_note !~* '(://|www\.)'
+      -- Security review M1 (rule 10): it prints on client invoices, so no account number and no
+      -- payment instruction.
+      and regexp_replace(vat_off_note, '[[:space:].\-/]', '', 'g') !~ '[0-9]{10}'
+      and vat_off_note !~* '(account|acct|bank|pay[[:space:]]+to)'
     ),
   add constraint contracts_vat_off_shape check (
     (vat_off_basis is not null or vat_off_note is null)
@@ -1069,11 +1118,15 @@ declare
   v_reason text := private.tax_clean_text(p_reason, 500);
   v_row public.contracts%rowtype;
 begin
+  -- Security review M1(c): owner, super admin and Finance only (admin dropped).
   if private.session_uid() is null or p_organisation_id is null
-    or not private.has_role(p_organisation_id, array['owner', 'admin', 'finance']) then
+    or not private.has_role(p_organisation_id, array['owner', 'super_admin', 'finance']) then
     raise exception 'Your role can''t change a contract''s VAT settings.' using errcode = '42501';
   end if;
-  perform private.assert_any_area_visible(p_organisation_id, array['settings']);
+  -- Security review L1: set from the contract page (Clients) and part of the VAT settings
+  -- (Settings); both must show, so the contracts write guard (Clients) never refuses later.
+  perform private.assert_area_visible(p_organisation_id, 'settings');
+  perform private.assert_area_visible(p_organisation_id, 'clients');
   if v_basis is not null and v_basis not in ('exempt_supply', 'other') then
     raise exception 'Choose exempt supply or another reason.' using errcode = 'MLIN4';
   end if;
@@ -1081,6 +1134,12 @@ begin
     v_note := private.tax_clean_text(v_note, 200);
     if v_note is null or char_length(v_note) < 3 then
       raise exception 'Write the reason in 3 to 200 characters, with no web addresses.'
+        using errcode = 'MLIN4';
+    end if;
+    -- Security review M1: the note prints on client invoices; never bank details.
+    if regexp_replace(v_note, '[[:space:].\-/]', '', 'g') ~ '[0-9]{10}'
+      or v_note ~* '(account|acct|bank|pay[[:space:]]+to)' then
+      raise exception 'The reason can''t hold bank details or an account number.'
         using errcode = 'MLIN4';
     end if;
   end if;
@@ -1104,6 +1163,11 @@ begin
   end if;
   if v_row.status = 'ended' then
     raise exception 'This contract has ended; its VAT settings are kept.' using errcode = 'MLIN4';
+  end if;
+  -- Security review M1(b): only a standard contract with VAT switched off has a reason to print.
+  if v_basis is not null and (v_row.vat_treatment <> 'standard' or v_row.vat_applies) then
+    raise exception 'Only a standard contract with VAT switched off records why VAT isn''t charged.'
+      using errcode = 'MLIN4';
   end if;
   if (v_row.vat_off_basis, v_row.vat_off_note) is not distinct from (v_basis, v_note) then
     return;
@@ -1141,3 +1205,62 @@ $$;
 
 revoke all on function public.set_contract_vat_off_reason(uuid, uuid, text, text, text) from public, anon;
 grant execute on function public.set_contract_vat_off_reason(uuid, uuid, text, text, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Review fixes (4 Dec 2026)
+-- ---------------------------------------------------------------------------
+
+-- Money review L2: a WHT credit note's 0 share covers nothing, so it never blocks a reversal.
+-- Latest definition: 20261203100000_phase_6_fixups.sql, unchanged but for wht_kobo > 0.
+create or replace function private.payment_allocations_wht_note_check()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.entry <> 'reversal' or new.reverses_id is null then
+    return new;
+  end if;
+  if exists (
+    select 1
+    from public.wht_credit_note_items i
+    where i.organisation_id = new.organisation_id and i.allocation_id = new.reverses_id
+      and i.wht_kobo > 0
+      and not exists (
+        select 1 from public.wht_credit_note_voids v
+        where v.organisation_id = i.organisation_id and v.wht_credit_note_id = i.wht_credit_note_id
+      )
+  ) then
+    raise exception 'The client''s WHT credit note covers this allocation. Void that WHT credit note first, then reverse the allocation.'
+      using errcode = 'MLCXD';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.payment_allocations_wht_note_check() from public, anon, authenticated;
+
+-- Money review L3/L4: the reason for not charging VAT belongs to a standard contract with VAT off.
+-- Turning VAT back on, or moving to exempt or zero-rated, clears it in the same update (the
+-- contract's own audit row shows the VAT change; the reason is gone with it).
+create function private.contracts_vat_off_clear()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.vat_off_basis is not null and (new.vat_applies or new.vat_treatment <> 'standard') then
+    new.vat_off_basis := null;
+    new.vat_off_note := null;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.contracts_vat_off_clear() from public, anon, authenticated;
+
+create trigger contracts_vat_off_clear before update of vat_applies, vat_treatment on public.contracts
+  for each row execute function private.contracts_vat_off_clear();
+alter table public.contracts enable always trigger contracts_vat_off_clear;

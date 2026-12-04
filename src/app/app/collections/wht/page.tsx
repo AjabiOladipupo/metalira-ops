@@ -73,9 +73,12 @@ async function WhtPage() {
     loadWhtTracker(supabase, organisationId, today),
     loadVatProofTracker(supabase, organisationId, today),
   ]);
-  const awaited = tracker.rows.filter((r) => r.state === "awaited");
+  // AC.1 money review M1 and M2: short payments (a note's share below the WHT recorded) and
+  // payments waiting on their invoice's whole-invoice note are listed too; only payments no note
+  // covers can be named on a new note.
+  const awaited = tracker.rows.filter((r) => r.state !== "received");
   const awaitedInvoices = new Set(awaited.map((r) => r.invoiceId));
-  const vatAwaited = vat.rows.filter((r) => r.state === "awaited");
+  const vatAwaited = vat.rows.filter((r) => r.state !== "received");
   const vatByClient = new Map<string, { name: string; rows: VatProofRow[] }>();
   for (const r of vatAwaited) {
     const c = vatByClient.get(r.clientId) ?? { name: r.clientName, rows: [] };
@@ -146,11 +149,17 @@ async function WhtPage() {
                         <span className="text-[13px] text-fg-muted">
                           Paid {formatDate(r.date)}
                           {varianceNote(r) ? ` · ${varianceNote(r)}` : ""}
+                          {r.state === "short"
+                            ? ` · ${formatNaira(r.receivedKobo)} of ${formatNaira(r.whtKobo)} covered`
+                            : ""}
+                          {r.state === "waiting_on_note"
+                            ? " · spread the invoice's WHT credit note below"
+                            : ""}
                         </span>
                       </span>
                       <span className="flex items-center gap-3">
                         <span className="font-semibold tabular-nums" data-testid="wht-amount">
-                          {formatNaira(r.whtKobo)}
+                          {formatNaira(r.awaitedKobo)}
                         </span>
                         <Status tone="pending">{whtNoteLabel(r.state)}</Status>
                       </span>
@@ -169,12 +178,18 @@ async function WhtPage() {
                         clientName={c.name}
                         today={today}
                         invoices={[
-                          ...new Map(c.rows.map((r) => [r.invoiceId, r.invoiceNumber])),
+                          ...new Map(
+                            c.rows
+                              .filter((r) => r.state === "awaited")
+                              .map((r) => [r.invoiceId, r.invoiceNumber]),
+                          ),
                         ].map(([invoiceId, number]) => ({ invoiceId, label: number }))}
-                        awaited={c.rows.map((r) => ({
-                          allocationId: r.allocationId,
-                          label: `${r.invoiceNumber} · paid ${formatDate(r.date)} · ${formatNaira(r.whtKobo)} WHT`,
-                        }))}
+                        awaited={c.rows
+                          .filter((r) => r.state === "awaited")
+                          .map((r) => ({
+                            allocationId: r.allocationId,
+                            label: `${r.invoiceNumber} · paid ${formatDate(r.date)} · ${formatNaira(r.whtKobo)} WHT`,
+                          }))}
                       />
                     </div>
                   </details>
@@ -320,11 +335,14 @@ async function WhtPage() {
                           </Link>
                           <span className="text-[13px] text-fg-muted">
                             Paid {formatDate(r.date)}
+                            {r.state === "short"
+                              ? ` · ${formatNaira(r.receivedKobo)} of ${formatNaira(r.vatWithheldKobo)} covered`
+                              : ""}
                           </span>
                         </span>
                         <span className="flex items-center gap-3">
                           <span className="font-semibold tabular-nums">
-                            {formatNaira(r.vatWithheldKobo)}
+                            {formatNaira(r.awaitedKobo)}
                           </span>
                           <Status tone="pending">{vatProofLabel(r.state)}</Status>
                         </span>
@@ -342,10 +360,12 @@ async function WhtPage() {
                           clientId={clientId}
                           clientName={c.name}
                           today={today}
-                          awaited={c.rows.map((r) => ({
-                            allocationId: r.allocationId,
-                            label: `${r.invoiceNumber} · paid ${formatDate(r.date)} · ${formatNaira(r.vatWithheldKobo)} VAT withheld`,
-                          }))}
+                          awaited={c.rows
+                            .filter((r) => r.state === "awaited")
+                            .map((r) => ({
+                              allocationId: r.allocationId,
+                              label: `${r.invoiceNumber} · paid ${formatDate(r.date)} · ${formatNaira(r.vatWithheldKobo)} VAT withheld`,
+                            }))}
                         />
                       </div>
                     </details>

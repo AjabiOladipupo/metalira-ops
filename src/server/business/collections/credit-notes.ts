@@ -671,6 +671,15 @@ export async function previewRecordWhtCreditNote(
     clientId: data.clientId,
   });
   const rows = data.allocationIds.map((id) => tracker.rows.find((r) => r.allocationId === id));
+  // Money review M1: a payment whose invoice has a standing whole-invoice note with a share still
+  // to spread takes that note's share; naming it on another note would count its WHT twice.
+  const waiting = rows.find((r) => r?.state === "waiting_on_note");
+  if (waiting) {
+    throw new MutationError(
+      "invalid",
+      `The client's WHT credit note for ${waiting.invoiceNumber} still has a share for this payment. Use "Spread over new payments" on that note instead.`,
+    );
+  }
   if (rows.some((r) => !r || r.state !== "awaited")) {
     throw new MutationError(
       "invalid",

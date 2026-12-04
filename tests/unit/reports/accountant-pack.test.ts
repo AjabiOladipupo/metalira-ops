@@ -474,8 +474,8 @@ describe("the pack", () => {
     const readme = files[0]!.content;
     expect(readme).toContain("Accountant pack for 2026");
     expect(readme).toContain("- invoices.csv: 3 rows");
-    expect(readme).toContain("VAT collected (cash basis), as your accountant answered");
-    expect(readme).toContain("whether WHT a client deducts counts as consideration received");
+    expect(readme).toContain("VAT collected (cash basis), from your accountant's answer");
+    expect(readme).toContain("treat the WHT a client deducts as consideration received");
     expect(readme).not.toContain("Left out");
   });
 

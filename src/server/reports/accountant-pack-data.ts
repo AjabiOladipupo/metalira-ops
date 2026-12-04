@@ -223,12 +223,13 @@ async function loadMoneyIn(
     if (after) q = q.gt("id", after);
     return q.order("id").limit(limit);
   });
-  // Each paid invoice's VAT, gross total and VAT withholding, for VAT collected (AC.1).
-  const invoiceOf = new Map<string, { vat: Kobo; total: Kobo; withholds: boolean }>();
+  // Each paid invoice's VAT and gross total, for VAT collected (AC.1; money review M3: decided
+  // per allocation from what it settled and the VAT withheld on it).
+  const invoiceOf = new Map<string, { vat: Kobo; total: Kobo }>();
   for (const ids of chunks([...new Set(rows.map((r) => r.invoice_id))])) {
     const { data, error } = await supabase
       .from("invoices")
-      .select("id, vat_kobo::text, total_kobo::text, client_withholds_vat")
+      .select("id, vat_kobo::text, total_kobo::text")
       .eq("organisation_id", organisationId)
       .in("id", ids);
     if (error) throw new AccountantPackReadError("invoices paid", error.code);
@@ -236,7 +237,6 @@ async function loadMoneyIn(
       invoiceOf.set(i.id, {
         vat: k(i.vat_kobo),
         total: k(i.total_kobo),
-        withholds: i.client_withholds_vat,
       });
     }
   }
@@ -257,9 +257,10 @@ async function loadMoneyIn(
       vatCollectedKobo: inv
         ? vatCollected({
             cashKobo: k(r.amount_kobo),
+            whtKobo: k(r.wht_kobo),
+            vatWithheldKobo: k(r.vat_withheld_kobo),
             invoiceVatKobo: inv.vat,
             invoiceTotalKobo: inv.total,
-            clientWithholdsVat: inv.withholds,
           })
         : 0n,
     });

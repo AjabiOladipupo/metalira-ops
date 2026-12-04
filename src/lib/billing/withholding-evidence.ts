@@ -11,10 +11,14 @@
  *   shared in proportion to what was recorded on each (their WHT, or their VAT withheld); equal to
  *   it, each share is exactly what was recorded. SQL twin: `record_wht_credit_note` and
  *   `record_vat_withholding_proof`.
- * - `vatCollected` (answer 3): VAT collected on a payment, cash basis, is cash received × invoice
- *   VAT ÷ the invoice's gross total, rounded half away from zero per payment (so a reversal takes
- *   back exactly what its payment counted). A client that withholds VAT pays none of it in cash:
- *   0, its withheld VAT is reported on its own.
+ * - `vatCollected` (answer 3; money review M3, Claude default under the owner's delegation,
+ *   4 Dec 2026, to confirm with the accountant): decided per allocation, not per invoice flag. The
+ *   VAT in what a payment settled is (cash + WHT + VAT withheld) × invoice VAT ÷ the invoice's
+ *   gross total, rounded half away from zero; VAT collected is that less the VAT withheld on that
+ *   allocation, never below 0. A reversal takes back exactly what its payment counted. A client
+ *   that withholds VAT but pays gross shows the VAT as collected.
+ * - `evidenceFigures` (money review M2): what a payment's WHT credit note or VAT proof covers is
+ *   the share the note gave it, never the full amount recorded; the rest stays awaited.
  */
 
 import { allocateKobo, roundHalfUp, type Kobo } from "@/lib/money";
@@ -91,17 +95,52 @@ export function wholeInvoiceWhtBound(expectedWhtKobo: Kobo, recordedWhtKobo: Kob
   return a > b ? a : b;
 }
 
-/** VAT collected on one payment's cash (a reversal is negative), cash basis. */
+/**
+ * VAT collected on one allocation, cash basis (a reversal is negative): the VAT in what it settled
+ * less the VAT withheld on it, never below 0. Credit applied from a client's balance isn't passed
+ * here (no cash moved: 0).
+ */
 export function vatCollected(input: {
   cashKobo: Kobo;
+  whtKobo: Kobo;
+  vatWithheldKobo: Kobo;
   invoiceVatKobo: Kobo;
   invoiceTotalKobo: Kobo;
-  clientWithholdsVat: boolean;
 }): Kobo {
-  if (input.clientWithholdsVat || input.invoiceVatKobo <= 0n || input.invoiceTotalKobo <= 0n) {
-    return 0n;
+  if (input.invoiceVatKobo <= 0n || input.invoiceTotalKobo <= 0n) return 0n;
+  const settled = input.cashKobo + input.whtKobo + input.vatWithheldKobo;
+  const sign = settled < 0n ? -1n : 1n;
+  const abs = (k: Kobo) => (k < 0n ? -k : k);
+  const vatIn = roundHalfUp(abs(settled) * input.invoiceVatKobo, input.invoiceTotalKobo);
+  const collected = vatIn - abs(input.vatWithheldKobo);
+  return collected > 0n ? sign * collected : 0n;
+}
+
+/**
+ * A payment's place on the WHT or VAT-proof tracker (money review M2): received is the share the
+ * standing note or proof gave it (null when none covers it); awaited is what was recorded less that
+ * share, never below 0. A payment stays "short" while its share is below what was recorded.
+ * "waiting_on_note" is a payment no note covers on an invoice whose standing whole-invoice WHT
+ * credit note still has a share to spread (money review M1): spread that note, don't name it again.
+ */
+export type EvidenceState = "awaited" | "short" | "received" | "waiting_on_note";
+
+export function evidenceFigures(input: {
+  recordedKobo: Kobo;
+  shareKobo: Kobo | null;
+  waitingOnNote?: boolean;
+}): { state: EvidenceState; receivedKobo: Kobo; awaitedKobo: Kobo } {
+  const received = input.shareKobo ?? 0n;
+  const left = input.recordedKobo - received;
+  const awaitedKobo = left > 0n ? left : 0n;
+  if (input.shareKobo === null) {
+    return {
+      state: input.waitingOnNote ? "waiting_on_note" : "awaited",
+      receivedKobo: 0n,
+      awaitedKobo,
+    };
   }
-  return roundHalfUp(input.cashKobo * input.invoiceVatKobo, input.invoiceTotalKobo);
+  return { state: awaitedKobo > 0n ? "short" : "received", receivedKobo: received, awaitedKobo };
 }
 
 /** What a client sent as proof of VAT withheld (the accountant's answer 10). */
@@ -114,10 +153,12 @@ export const VAT_PROOF_KIND_LABELS: Record<VatProofKind, string> = {
   taxpromax_credit_note: "TaxPro-Max VAT credit note",
 };
 
-export type VatProofState = "awaited" | "received";
+export type VatProofState = "awaited" | "short" | "received";
 
 export function vatProofLabel(state: VatProofState): string {
-  return state === "received" ? "VAT proof received" : "Awaiting VAT proof";
+  if (state === "received") return "VAT proof received";
+  if (state === "short") return "VAT proof short";
+  return "Awaiting VAT proof";
 }
 
 /**
