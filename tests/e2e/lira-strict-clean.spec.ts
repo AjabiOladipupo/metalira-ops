@@ -200,11 +200,15 @@ test("approve the strictly clean days from one card, by site, audited as lira", 
     .select("entity, action, channel, actor_id, after")
     .eq("organisation_id", owner.orgId)
     .in("entity", ["timesheet_decisions", "work_units", "timesheet_lines"]);
-  expect(audit!.length).toBeGreaterThanOrEqual(3);
-  for (const row of audit!) {
+  // The decisions and Work Units Confirm wrote are lira. Line rows are left out: the card's own
+  // read refreshes the lines as the person before Confirm (web), as in lira-timesheet-fill.
+  const written = audit!.filter((r) => r.entity !== "timesheet_lines");
+  expect(written.length).toBeGreaterThanOrEqual(4);
+  for (const row of written) {
     expect(row.channel, row.entity).toBe("lira");
     expect(row.actor_id, row.entity).toBe(owner.userId);
   }
   const batch = audit!.find((r) => r.action === "timesheet.clean_approved");
+  expect(batch).toMatchObject({ channel: "lira", actor_id: owner.userId });
   expect(batch?.after).toMatchObject({ approved: 2, strict: true });
 });
