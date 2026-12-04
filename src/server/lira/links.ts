@@ -28,6 +28,9 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "clients.list": { href: "/app/clients", label: "Clients" },
   "sites.summary": { href: "/app/clients", label: "Clients and sites" },
   "sites.without_geofence": { href: "/app/clients", label: "Clients and sites" },
+  // Role parity ops manager: each site page lists its checkpoints; each client page its contacts.
+  "checkpoints.for_site": { href: "/app/clients", label: "Clients and sites" },
+  "contacts.for_client": { href: "/app/clients", label: "Clients" },
   "offices.list": { href: "/app/settings/offices", label: "Offices" },
   "contracts.summary": { href: "/app/clients", label: "Clients and contracts" },
   "contracts.list": { href: "/app/clients", label: "Clients and contracts" },

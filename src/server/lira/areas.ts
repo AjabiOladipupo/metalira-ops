@@ -77,6 +77,9 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   "clients.list": ["clients"],
   "sites.summary": ["clients"],
   "sites.without_geofence": ["clients"],
+  // Role parity ops manager: a client's site page (an office's under Settings is the same read).
+  "checkpoints.for_site": ["clients"],
+  "contacts.for_client": ["clients"],
   "contracts.summary": ["clients"],
   "contracts.list": ["clients"],
   "contract_documents.summary": ["clients"],

@@ -373,7 +373,7 @@ The owner answered yes to both open questions: name the workers who never signed
 
 ## Owner's role-parity decisions (3 Dec 2026)
 
-Recorded 3 Dec 2026. Built so far: L2.R, head office rosters (HO.2), supervisors (L2.21), custom roles (CR.1 to CR.5) and HR ("What role parity HR built" below).
+Recorded 3 Dec 2026. Built so far: L2.R, head office rosters (HO.2), supervisors (L2.21), custom roles (CR.1 to CR.5), HR ("What role parity HR built" below) and the operations manager ("What role parity ops manager built" below).
 
 1. **Role parity.** Every action a role can do on screen should also be doable through Lira, as a read or a card the person clicks. Owners can do everything. The safety exceptions stay screen-only for everyone, owners included:
    - second approvals;
@@ -549,6 +549,60 @@ The person who presses Confirm is the approver, as on the screen. The database s
 - `tests/unit/capabilities/registry.test.ts`: the named decision lists.
 - `tests/unit/lira/supervisor-access.test.ts`.
 - `fixtures/lira/hr-parity.md`: 17 rows, each with a recorded replay in `fixtures/lira/recordings/hr-parity.json`, checked in `tests/unit/lira/eval.test.ts`. Rows in `leave.md`, `timesheet-approval.md`, `team.md` and `supervisor-team.md` that said these decisions were `agent: false` are updated.
+
+### What role parity ops manager built (4 Dec 2026, owner's role-parity decisions 1 and 5)
+
+Slice `slice/rp-ops`: what the operations manager does on the Clients screens, Lira now does as a read or a card the person clicks. The cards run the screen's own `mutate()` spec as the person, so the roles, areas, Zod schema, the database's own checks and the `lira` audit channel all apply. The model names clients, sites, checkpoints, contacts, contracts, documents and headcount rows as the person did; the card's prepare step finds them with the person's own client and refuses a name that fits nobody or more than one ("2 sites are called Apapa Warehouse 1. Say which client's site it is, or "office" for your own office."). Ids never come from the model. Each card that changes an existing row pins what it showed, and Confirm refuses if it moved. No migration.
+
+**New cards** (`src/server/lira/ops-cards.ts`, previews in `src/server/capabilities/ops-card-previews.ts`, loaders in `src/server/capabilities/ops-card-data.ts`):
+
+| Card | Area | What it does | Pin (Confirm refuses if it moved) |
+| --- | --- | --- | --- |
+| `clients.set_status` | clients | Archives or restores one client. Says that its sites, contracts and invoices stay, that until restored it gets no new mappings, live post changes or activations, and that a live contract stays live and billed until it is ended on its page. | The client and its live contracts. |
+| `contacts.update` | clients | Changes a contact's name, email or phone, or makes them the primary for their role. The rest stays as it is. The card shows the email and phone; the model's sentence names people only. | The client's active contacts. |
+| `contacts.remove` | clients | Removes one contact (kept in the history) and names who the database makes primary next. | The client's active contacts. |
+| `offices.create` | settings | Adds an office: name, address, state, landmark. "Never billed: an office has no client". | None (creates). |
+| `sites.update` | clients | Changes a site's or office's name, address, state or landmark; "none" clears a field. | The site: details, status, geofence, checkpoints. |
+| `sites.set_geofence` | clients | Sets a circle: centre (latitude, longitude as the person typed them) and radius, keeping the site's radius when none is said. The coordinates are on the card's rows, never in the model's sentence. | The site. |
+| `sites.set_status` | clients | Archives or restores a site or office. Archiving is refused while shifts are rostered there from today; otherwise the card says how many live contracts cover the site (they stay live) and that workers can't clock in there while it is archived. | The site, its live contracts and its shifts from today. |
+| `checkpoints.add`, `checkpoints.rename`, `checkpoints.move`, `checkpoints.retire` | clients | One checkpoint at a time, by site and name. Rename keeps the QR code; retire is for good and keeps its history. | The site and its checkpoints in order. |
+| `contracts.create` | clients | Adds a draft contract with the screen's defaults (below). VAT and payment terms read as the contract page says them: "Standard, 7.5%", "Not charged on this contract" or "Not charged: the company isn't VAT registered", and "Client terms (N days)" or "Company terms (N days)" when none is set. "Nothing is billed until the contract goes live". | None (creates). |
+| `contracts.update` | clients | Changes a draft's terms or sites, before and after, with VAT as its treatment says it (Exempt or Zero-rated with its reference). A live or ended contract is refused. | The contract's status, terms, VAT treatment and sites, and the company's VAT registration and terms. |
+| `contract_documents.remove` | clients | Removes one document by title or kind, with the reason kept on record. | The document. |
+| `headcount.add`, `headcount.update`, `headcount.remove` | clients | One row of a draft contract's headcount, by post (and site when two have it), with the weekly total before and after at today's rates. Days are said as "Mon-Fri", "weekdays" or "every day". A live contract is refused. | The contract's status, rows, rate-card versions with their lines (rate key and rate in kobo) and sites. |
+
+The site and checkpoint specs check their area per site (a client's site is Clients, an office Settings). Their cards also ask for Clients, so every card has an area (`inClients` in `ops-cards.ts`); an office still needs Settings inside the spec.
+
+`contacts.update` and `contacts.remove` were `agent: false` with no preview. They now have previews and are `agent: true`. The previews of `clients.set_status`, `offices.create`, `sites.update`, `sites.set_geofence`, `sites.set_status` and the four checkpoint changes are new. Those of `checkpoints.move`, `contracts.create` and `contracts.update` moved from `previews.ts` and now name the sites and every term.
+
+**New reads** (`src/server/capabilities/ops-reads.ts`, area clients, link /app/clients): `checkpoints.for_site` (a site's active checkpoints in round order by name, its status and geofence kind, and how many are retired; never a QR token or a position on the map) and `contacts.for_client` (a client's active contacts by name, role and primary; never an email or phone).
+
+**Every capability the operations manager can reach, and its decision.**
+- **Reads (Lira answers):** `lira.brief`, `lira.approvals_waiting`, `billing.cash_pipeline`, `invoices.readiness`, `coverage.vs_contract`, `company.attendance_settings`, `team.*`, `attendance.*`, `patrols.*`, `clients.summary`, `clients.list`, `contacts.for_client` (new), `sites.summary`, `sites.without_geofence`, `checkpoints.for_site` (new), `offices.list`, `contracts.summary`, `contracts.list`, `contract_documents.summary`, `contract_documents.list`, `unbilled.summary`, `headcount.summary`, `headcount.for_contract`, `posts.for_contract`, `posts.history`, `required_shifts.summary`, `roster.week`, `roster.summary`, `roster.suggestions`, `roster.publication_status`, `leave.setup_summary`, `leave.summary`, `leave.requests`, `calendar.holidays`, `calendar.official_holidays`, `invoices.summary`, `timesheets.summary`, `timesheets.days`, `timesheets.review`, and the L2.10 business-health reads the role can see.
+- **Cards built in this slice:** the seventeen above.
+- **Cards already built:** `clients.create`, `clients.update`, `clients.quick_add`, `contacts.add`, `sites.create` (L2.2); `team.assign_shift`, `team.remove_shift`, `roster.assign`, `roster.remove_assignment`, `timesheets.fill_and_approve`, `timesheets.adjust_day` (L2.7); `roster.copy_last_week`, `roster.publish` (L2.5); `roster.fill_gaps` (decision 28); `team.nudge_no_show`, `invoices.discard_draft` (L2.8); `invoices.draft_from_unbilled`, `invoices.refresh_draft` (L2.2); `timesheets.approve`, `timesheets.reject`, `leave.decide_line_manager` (role parity HR).
+- **Screen only: the owner's safety exceptions (decision 1):** `owners.decide_change` (second approval), `punches.selfie_link` (a person's photo). Lira's own controls (`lira.ask`, `lira.confirm_card`) and access (`auth.sign_out`, `session.switch_company`) are not actions to ask Lira for.
+- **Screen only: money and going live, planned in L2.13 (decisions 39, 43 and 47).** These need the owner's L2.13 plan, not plain parity: `rate_cards.save_draft`, `rate_cards.add_version`, `rate_cards.cancel_version` (rates are dated versions); `contracts.activate`, `contracts.end` and the live contract's posts (`posts.add`, `posts.change_requirement`, `posts.cancel_requirement_change`, `posts.close`); `jobs.record`, `jobs.cancel`; and the invoice's manual lines (`invoices.add_manual_line`, `invoices.remove_manual_line`).
+- **Screen only: other owner decisions.** Office posts: `office_posts.*` (HO.2, decision 9). Bulk decisions: `timesheets.bulk_approve`, `timesheets.approve_clean`, `leave.bulk_approve` and their `preview_*` reads (U.1 and U.2); `timesheets.reopen`. Queries: `queries.*` (a manager's own record; L2.15 plans drafts only). Messages: `roster.resend_notices` (Lira sends none).
+- **Screen only: files and physical things.** `contract_documents.start_upload`, `confirm_upload` and `open` (the file is chosen and opened on screen), `invoices.pdf`, and `checkpoints.rotate_qr` (below).
+- **Screen only for now:** `timesheets.correct` (any times; left with RP.HR-2, as in the HR slice; `timesheets.adjust_day` already sets a day to its rostered hours).
+
+**Defaults taken (Claude default under the owner's delegation, 3 Dec 2026).** The owner delegated these questions. Each can be changed:
+1. **A new QR code stays on the screen.** `checkpoints.rotate_qr` stays `agent: false`: it is done when a sticker is lost or copied, and the person needs to print the new sheet and stick it at the checkpoint.
+2. **Circles only for the geofence.** A drawn outline is made on the site page's map; a card refuses an outline. The coordinates the person typed are on the card, and the model's sentence says only "a 150 m circle".
+3. **A new contract starts from the screen's defaults:** manned post, invoiced monthly, the client's payment terms, VAT as the company's registration, unless the person says otherwise. One difference from the screen (money review L4): the card ticks the client's open sites only, where the form lists every site of the client; an archived site is added on the screen. The reference is the next CTR number unless one is said. An archived client is refused.
+4. **Archiving a client doesn't end its contracts.** As on screen, a live contract stays live and billed; the card says so and points to the contract's page.
+5. **Only drafts change through Lira.** A live contract's terms, posts and headcount, its going live and its end are L2.13 (decision 43). The update and headcount cards refuse a live contract with where to do it.
+6. **Contacts are found by name within the named client,** and a role when two share a name; never by email (security review L2). A name and role that still fit two contacts are refused: "Make that change on the client page." A role's primary can't be taken away without another; removing the primary shows who the database makes primary next (the longest-standing other contact of the role).
+7. **One checkpoint, one document and one headcount row a card.** Three checkpoints are three cards.
+8. **Site and checkpoint cards need the Clients area,** as above; a custom role with Settings but not Clients makes office changes on screen. A role that can't see Settings is refused an office before the card is made (security review L1).
+9. **A site with shifts rostered from today isn't archived through Lira** (money review M2): "N shifts are rostered here from today. Archive it on the site page after moving or cancelling them." Shifts with someone assigned count, published or not. Otherwise the card names the live contracts that cover the site, which stay live, and says workers can't clock in there while it is archived. The card pins both counts.
+
+**Tests.**
+- `tests/unit/lira/ops-cards.test.ts`: name matching (shared site names, offices, archived clients and sites, shared contact and contract names), each card's prepare step and defaults, the refusals (live contracts, outlines, a role's last primary, a missing reason), the previews' wording (no coordinates in the sentence, the next primary, live contracts stay billed) and a moved pin for each kind of card.
+- `tests/unit/lira/cards.test.ts`: the card list and one shown sample per card (rows in `tests/unit/lira/ops-fixture.ts`).
+- `tests/unit/lira/tools.test.ts` and `role-access.test.ts`: the new reads have a screen and an area; every card has an area.
+- `fixtures/lira/ops-parity.md`: 14 rows, each with a recorded replay in `fixtures/lira/recordings/ops-parity.json`, checked in `tests/unit/lira/eval.test.ts`, which also checks that no contact email, phone or coordinates reach the model. `clients.md` row 6 now replays as a card.
 
 ## Owner's extended decisions (3 Dec 2026)
 

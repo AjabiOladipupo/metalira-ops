@@ -95,6 +95,13 @@ export function paymentTermsLabel(days: number): string {
   return PAYMENT_TERMS.find((t) => t.days === days)?.label ?? `${days} days`;
 }
 
+/** "Client terms (30 days)", or the company's when the client has none. */
+export function inheritedTermsLabel(clientDays: number | null, companyDays: number): string {
+  return clientDays === null
+    ? `Company terms (${paymentTermsLabel(companyDays)})`
+    : `Client terms (${paymentTermsLabel(clientDays)})`;
+}
+
 /** "1st", "2nd", "23rd", for pay day and cycle start day options. */
 export function ordinal(n: number): string {
   const tens = n % 100;

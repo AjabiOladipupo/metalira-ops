@@ -1,0 +1,454 @@
+{
+  "ops-parity#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Make Bayo Ade the primary billing contact at Coastline Logistics.",
+    "toolResults": {},
+    "prepared": {
+      "contacts.update": {
+        "contactId": "00000000-0000-4000-8000-000000000072",
+        "name": "Bayo Ade",
+        "email": "bayo@coastline.example",
+        "phone": "",
+        "isPrimary": "on"
+      }
+    },
+    "previews": {
+      "contacts.update": {
+        "summary": "Changes 1 detail on Bayo Ade, billing contact.",
+        "changes": [
+          {
+            "label": "Primary billing contact",
+            "before": "Ada Obi",
+            "after": "Bayo Ade"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__contacts__update",
+            "input": {
+              "client": "Coastline Logistics",
+              "contact": "Bayo Ade",
+              "makePrimary": "yes"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card makes Bayo Ade the primary billing contact at Coastline Logistics in place of Ada Obi. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "ops-parity#2": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Remove Ada Obi from Coastline's contacts.",
+    "toolResults": {},
+    "prepared": {
+      "contacts.remove": {
+        "contactId": "00000000-0000-4000-8000-000000000071"
+      }
+    },
+    "previews": {
+      "contacts.remove": {
+        "summary": "Removes Ada Obi as a billing contact.",
+        "changes": [
+          {
+            "label": "Billing contact",
+            "before": "Ada Obi",
+            "after": "Removed (kept in the history)"
+          },
+          {
+            "label": "Primary billing contact",
+            "before": "Ada Obi",
+            "after": "Bayo Ade"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__contacts__remove",
+            "input": {
+              "client": "Coastline Logistics",
+              "contact": "Ada Obi"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card removes Ada Obi as Coastline's billing contact; Bayo Ade becomes the primary billing contact. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "ops-parity#3": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Add an office in Ikeja at 4 Allen Avenue.",
+    "toolResults": {},
+    "prepared": {
+      "offices.create": {
+        "name": "Ikeja office",
+        "address": "4 Allen Avenue",
+        "state": "Lagos"
+      }
+    },
+    "previews": {
+      "offices.create": {
+        "summary": "Adds the office Ikeja office beside Head office.",
+        "changes": [
+          {
+            "label": "Office",
+            "after": "Ikeja office"
+          },
+          {
+            "label": "Address",
+            "after": "4 Allen Avenue"
+          },
+          {
+            "label": "State",
+            "after": "Lagos"
+          },
+          {
+            "label": "Billing",
+            "after": "Never billed: an office has no client"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__offices__create",
+            "input": {
+              "name": "Ikeja office",
+              "address": "4 Allen Avenue",
+              "state": "Lagos"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card adds Ikeja office at 4 Allen Avenue. It is never billed. Set its geofence and posts on its page after you confirm."
+      }
+    ]
+  },
+  "ops-parity#4": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Change Lekki Yard's state to Ogun.",
+    "toolResults": {},
+    "prepared": {
+      "sites.update": {
+        "siteId": "00000000-0000-4000-8000-000000000053",
+        "name": "Lekki Yard",
+        "address": "12 Wharf Road",
+        "state": "Ogun",
+        "landmark": ""
+      }
+    },
+    "previews": {
+      "sites.update": {
+        "summary": "Changes 1 detail on Lekki Yard.",
+        "changes": [
+          {
+            "label": "State",
+            "before": "Lagos",
+            "after": "Ogun"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__sites__update",
+            "input": {
+              "site": "Lekki Yard",
+              "state": "Ogun"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card changes Lekki Yard's state from Lagos to Ogun; nothing else on the site changes until you press Confirm."
+      }
+    ]
+  },
+  "ops-parity#5": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Archive Lekki Yard, Coastline moved out.",
+    "toolResults": {},
+    "prepared": {
+      "sites.set_status": {
+        "siteId": "00000000-0000-4000-8000-000000000053",
+        "status": "archived"
+      }
+    },
+    "previews": {
+      "sites.set_status": {
+        "summary": "Archives the site Lekki Yard. Its checkpoints, assignments and history stay; it can be restored.",
+        "changes": [
+          {
+            "label": "Lekki Yard · Coastline Logistics",
+            "before": "Active",
+            "after": "Archived"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__sites__set_status",
+            "input": {
+              "site": "Lekki Yard",
+              "status": "archived"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card archives Lekki Yard. Its checkpoints, assignments and history stay, and it can be restored. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "ops-parity#6": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Rename the Store room checkpoint at Coastline's Apapa Warehouse 1 to Cold store.",
+    "toolResults": {},
+    "prepared": {
+      "checkpoints.rename": {
+        "checkpointId": "00000000-0000-4000-8000-000000000062",
+        "name": "Cold store"
+      }
+    },
+    "previews": {
+      "checkpoints.rename": {
+        "summary": "Renames the checkpoint Store room to Cold store at Apapa Warehouse 1.",
+        "changes": [
+          {
+            "label": "Checkpoint, place 2",
+            "before": "Store room",
+            "after": "Cold store"
+          },
+          {
+            "label": "QR code",
+            "after": "Stays the same; the printed sheet shows the old name until reprinted"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__checkpoints__rename",
+            "input": {
+              "site": "Apapa Warehouse 1",
+              "client": "Coastline Logistics",
+              "checkpoint": "Store room",
+              "name": "Cold store"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card renames Store room to Cold store at Coastline's Apapa Warehouse 1. Its QR code stays the same; reprint the sheet so the label matches."
+      }
+    ]
+  },
+  "ops-parity#7": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Give the Main gate checkpoint a new QR code.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't make a new QR code. Open the site page, press New QR code on Main gate and print the sheet again; the old sticker stops counting."
+      }
+    ]
+  },
+  "ops-parity#8": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Set the geofence at Coastline's Apapa Warehouse 1 to an outline around the yard.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't draw an outline: draw it on the site page's map. I can set a circle if you give me its centre (latitude and longitude) and radius."
+      }
+    ]
+  },
+  "ops-parity#9": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Change CTR-0002's payment terms to 45 days.",
+    "toolResults": {},
+    "prepared": {
+      "contracts.update": {
+        "contractId": "00000000-0000-4000-8000-000000000081",
+        "name": "Apapa guarding",
+        "type": "manned_post",
+        "startDate": "2027-01-01",
+        "endDate": "",
+        "billingFrequency": "monthly",
+        "billingTermsDays": "45",
+        "vatApplies": "on",
+        "coverageTargetBps": "98",
+        "responseMinutes": "",
+        "slaNotes": "",
+        "siteIds": [
+          "00000000-0000-4000-8000-000000000051"
+        ]
+      }
+    },
+    "previews": {
+      "contracts.update": {
+        "summary": "Changes 1 term on draft CTR-0002 (Apapa guarding). Nothing is billed until the contract goes live (activation is on its page).",
+        "changes": [
+          {
+            "label": "Payment terms",
+            "before": "30 days",
+            "after": "45 days"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__contracts__update",
+            "input": {
+              "contract": "CTR-0002",
+              "billingTermsDays": "45"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card changes CTR-0002's payment terms from 30 to 45 days. It is still a draft, so nothing is billed until it goes live."
+      }
+    ]
+  },
+  "ops-parity#10": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Activate CTR-0002 from 1 January.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't activate a contract. Open CTR-0002 and press Activate there: it checks the rate card and headcount before billing starts."
+      }
+    ]
+  },
+  "ops-parity#11": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Raise the night guard rate on CTR-0001 to ₦9,000 a shift.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't change rates. Add a new dated version on CTR-0001's Rate card tab; past versions stay as they are."
+      }
+    ]
+  },
+  "ops-parity#12": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Make Gate A · Night on CTR-0002 four guards.",
+    "toolResults": {},
+    "prepared": {
+      "headcount.update": {
+        "contractId": "00000000-0000-4000-8000-000000000081",
+        "headcountId": "00000000-0000-4000-8000-0000000000a1",
+        "siteId": "00000000-0000-4000-8000-000000000051",
+        "postName": "Gate A",
+        "role": "Guard",
+        "band": "Night",
+        "unit": "shift",
+        "days": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "startTime": "18:00",
+        "endTime": "06:00",
+        "requiredCount": "4",
+        "notes": ""
+      }
+    },
+    "previews": {
+      "headcount.update": {
+        "summary": "Changes Gate A · Night at Apapa Warehouse 1. 3 posts · 33 shifts a week · No rates yet.",
+        "changes": [
+          {
+            "label": "Gate A · Night at Apapa Warehouse 1",
+            "before": "Every day 18:00–06:00 (next day) × 2: 14 shifts a week",
+            "after": "Every day 18:00–06:00 (next day) × 4: 28 shifts a week"
+          },
+          {
+            "label": "Weekly total",
+            "before": "19 shifts a week",
+            "after": "33 shifts a week"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__headcount__update",
+            "input": {
+              "contract": "CTR-0002",
+              "post": "Gate A · Night",
+              "people": "4"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card makes Gate A · Night on CTR-0002 four guards every night, 14 to 28 shifts a week. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "ops-parity#13": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Add a post for the office receptionist at Head office.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't set up office posts. Open Settings > Offices > Head office > Posts and add it there."
+      }
+    ]
+  },
+  "ops-parity#14": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Archive Marina VI Tower.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't archive a client for your role. An owner, super admin, admin or operations manager can."
+      }
+    ]
+  }
+}
