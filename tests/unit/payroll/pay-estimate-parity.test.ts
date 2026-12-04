@@ -12,6 +12,10 @@
  *   a daily worker (exempt under v1's payslips of the year), an hourly worker, declared rent
  *   without proof (the months before v2 keep their relief), earlier payslips of the year, and
  *   leave arrears whose posted run paid in a later year than its period ended.
+ * - Money re-review M2: a carried deduction from the posted run before (the run's runHistory
+ *   stand-in returns rows), an approved payslip not yet released (one total in the estimate, a
+ *   row in the run), a public holiday at a company multiplier, and a rotation worker under a
+ *   confirmed contract clause with an unapproved day off.
  */
 import { randomUUID } from "node:crypto";
 
@@ -66,6 +70,15 @@ interface Company {
   lines: Row[];
   /** Posted regular runs, for the arrears' pay years. */
   posted: Row[];
+  /** Public holidays in the cycle and the company's holiday multipliers. */
+  holidays?: string[];
+  holidayRates?: Row[];
+  /** `payroll_rotation_days`' clause and workers. */
+  rotation?: { clauseConfirmed: boolean; workers: Row[] };
+  /** The run's history read: earlier runs and their payslips' net and carried amounts. */
+  history?: { runs: Row[]; slips: Row[] };
+  /** What `my_pay_estimate_inputs` works out as each worker's carried deduction (kobo text). */
+  carried?: Record<string, string>;
 }
 
 function ruleSetRow(id: string, set: RuleSet, from: string, to: string | null): Row {
@@ -178,7 +191,7 @@ function inputsOf(c: Company, workers: Row[]): Row {
       shifts_enabled: true,
     },
     period: c.period,
-    holidays: [],
+    holidays: c.holidays ?? [],
     workers,
   };
 }
@@ -203,11 +216,11 @@ function correctionsOf(c: Company, ids: readonly string[]): Row {
   };
 }
 
-const rotationOf = (c: Company) => ({
+const rotationOf = (c: Company, ids?: readonly string[]) => ({
   version: 1,
   period: { start: c.period.start, end: c.period.end },
-  clause_confirmed: false,
-  workers: [],
+  clause_confirmed: c.rotation?.clauseConfirmed ?? false,
+  workers: (c.rotation?.workers ?? []).filter((w) => !ids || ids.includes(w.worker_id as string)),
 });
 
 /**
@@ -217,6 +230,13 @@ const rotationOf = (c: Company) => ({
 function client(c: Company) {
   const answer = (table: string, columns: string): Row[] => {
     if (table === "tax_rule_sets") return c.ruleSets;
+    if (table === "payroll_holiday_pay_rates") return c.holidayRates ?? [];
+    if (table === "payroll_runs" && columns.startsWith("id, kind, status, period_start")) {
+      return c.history?.runs ?? [];
+    }
+    if (table === "payslips" && columns.startsWith("run_id, worker_id, net_kobo")) {
+      return c.history?.slips ?? [];
+    }
     if (table === "payroll_runs" && columns === "id, kind, pay_date, rule_set_id") return c.runs;
     if (table === "payroll_runs" && columns === "period_start, pay_date") return c.posted;
     if (table === "payslips" && columns.startsWith("id, run_id, worker_id, gross_kobo")) {
@@ -276,7 +296,7 @@ function bundleFor(c: Company, workerId: string): Row {
       .map((r) => r.id),
   );
   const runs = new Map(c.runs.map((r) => [r.id, r] as const));
-  const yearSlips = c.slips
+  const allSlips = c.slips
     .filter((s) => s.worker_id === workerId)
     .map((s) => {
       const run = runs.get(s.run_id)!;
@@ -294,8 +314,26 @@ function bundleFor(c: Company, workerId: string): Row {
         ).toString(),
         paye_kobo: s.paye_kobo,
         exempt: s.employment_type === "daily" && exemptSets.has(run.rule_set_id),
+        released: (run.status ?? "released") === "released",
       };
     });
+  // Released payslips as rows; approved ones only as one total (security review L4).
+  const yearSlips = allSlips
+    .filter((y) => y.released)
+    .map((y) => {
+      const { released, ...row } = y;
+      expect(released).toBe(true);
+      return row;
+    });
+  const approved = allSlips.filter((y) => !y.released);
+  const counted = approved.filter((y) => !y.exempt);
+  const total = (k: "gross_kobo" | "chargeable_kobo" | "paye_kobo") =>
+    counted.reduce((n, y) => n + BigInt(y[k] as string), 0n).toString();
+  const latest = (rows: typeof approved) =>
+    rows
+      .map((y) => y.pay_date as string)
+      .sort()
+      .at(-1) ?? null;
   const arrearsStarts = new Set(
     (c.leaveArrears[workerId] ?? []).map((a) => a.period_start as string),
   );
@@ -309,7 +347,7 @@ function bundleFor(c: Company, workerId: string): Row {
       c,
       c.workers.filter((w) => w.worker_id === workerId),
     ),
-    rotation: rotationOf(c),
+    rotation: rotationOf(c, [workerId]),
     corrections: correctionsOf(c, [workerId]),
     tax: taxOf(
       c,
@@ -324,17 +362,17 @@ function bundleFor(c: Company, workerId: string): Row {
     pending: [],
     pending_arrears_days: 0,
     rule_sets: c.ruleSets,
-    holiday_rates: [],
+    holiday_rates: c.holidayRates ?? [],
     year_slips: yearSlips,
     unreleased_ytd: {
-      count: 0,
-      gross_kobo: "0",
-      chargeable_kobo: "0",
-      paye_kobo: "0",
-      latest_pay_date: null,
-      latest_exempt_pay_date: null,
+      count: counted.length,
+      gross_kobo: total("gross_kobo"),
+      chargeable_kobo: total("chargeable_kobo"),
+      paye_kobo: total("paye_kobo"),
+      latest_pay_date: latest(counted),
+      latest_exempt_pay_date: latest(approved.filter((y) => y.exempt)),
     },
-    carried_kobo: "0",
+    carried_kobo: c.carried?.[workerId] ?? "0",
   };
 }
 
@@ -504,5 +542,126 @@ describe("the adviser engine: the estimate and the run give identical payslips",
 
   it("with fewer employees than pension needs (the capped headcount decides the same)", async () => {
     await expectParity({ ...c, headcount: 2 });
+  });
+});
+
+describe("the run's history, holidays and rotations (money re-review M2)", () => {
+  const V1_ID = randomUUID();
+  const V2_ID = randomUUID();
+  const PREV_RUN = randomUUID();
+  const APPROVED_RUN = randomUUID();
+  const ids = {
+    holiday: randomUUID(),
+    dailyHoliday: randomUUID(),
+    rotation: randomUUID(),
+    carried: randomUUID(),
+    approved: randomUUID(),
+  };
+  const workerIds = Object.values(ids);
+  const days = weekdays(OCT.start, OCT.end, 21);
+  // 1 October, Independence Day, a Thursday in the cycle.
+  const HOLIDAY = "2026-10-01";
+  const approvedSlip = {
+    id: randomUUID(),
+    run_id: APPROVED_RUN,
+    worker_id: ids.approved,
+    gross_kobo: naira(120_000).toString(),
+    paye_kobo: naira(5_000).toString(),
+    pension_employee_kobo: naira(9_600).toString(),
+    nhf_kobo: "0",
+    employment_type: "permanent",
+  };
+  const c: Company = {
+    period: OCT,
+    payDay: 25,
+    ruleSets: [
+      ruleSetRow(V1_ID, NTA_2025_V1, "2026-01-01", "2026-06-30"),
+      ruleSetRow(V2_ID, NTA_2025_V2, "2026-07-01", null),
+    ],
+    workers: [
+      workerRow(ids.holiday, { lines: days.slice(0, 12).map((d) => line(d, 480)) }),
+      workerRow(ids.dailyHoliday, {
+        employment_type: "daily",
+        pay_rates: [rate("daily", "600000")],
+        lines: days.slice(0, 10).map((d) => line(d, 480, d === HOLIDAY ? 60 : 0)),
+      }),
+      // Rostered on every weekday; 6 October is an unapproved day off.
+      workerRow(ids.rotation, {
+        shifts: days.map((d) => ({ date: d, on_leave: false })),
+        last_rostered: days.at(-1),
+        lines: days.filter((d) => d !== "2026-10-06").map((d) => line(d, 480)),
+      }),
+      workerRow(ids.carried),
+      workerRow(ids.approved),
+    ],
+    tax: workerIds.map((id) => taxWorker(id)),
+    headcount: 5,
+    leaveArrears: {},
+    // August's run, approved and not released yet: a row for the run, a total for the estimate.
+    runs: [
+      {
+        id: APPROVED_RUN,
+        kind: "regular",
+        status: "approved",
+        pay_date: "2026-09-25",
+        rule_set_id: V2_ID,
+      },
+    ],
+    slips: [approvedSlip],
+    lines: [
+      { id: randomUUID(), payslip_id: approvedSlip.id, amount_kobo: approvedSlip.gross_kobo },
+    ],
+    posted: [],
+    holidays: [HOLIDAY],
+    holidayRates: [{ id: randomUUID(), effective_from: "2026-01-01", multiplier_bps: 20000 }],
+    rotation: {
+      clauseConfirmed: true,
+      workers: [
+        {
+          worker_id: ids.rotation,
+          ranges: [{ rotation_id: randomUUID(), from: OCT.start, to: OCT.end }],
+          absent_dates: ["2026-10-06"],
+          open_dates: [],
+          deducted_dates: [],
+          leave_refused_dates: [],
+        },
+      ],
+    },
+    // The September cycle's regular run, posted: Carried's payslip carried ₦5,000 forward.
+    history: {
+      runs: [
+        {
+          id: PREV_RUN,
+          kind: "regular",
+          status: "approved",
+          period_start: "2026-08-20",
+          period_end: "2026-09-19",
+          off_cycle_reason: null,
+          created_at: "2026-09-21T09:00:00Z",
+        },
+      ],
+      slips: workerIds.map((id) => ({
+        run_id: PREV_RUN,
+        worker_id: id,
+        net_kobo: naira(100_000).toString(),
+        carried_forward_kobo: id === ids.carried ? naira(5_000).toString() : "0",
+      })),
+    },
+    carried: { [ids.carried]: naira(5_000).toString() },
+  };
+
+  it("gives identical payslips: carried deduction, approved payslip, holiday, rotation", async () => {
+    const run = await expectParity(c);
+    const slipOf = (id: string) => run.workers.find((w) => w.workerId === id)!.payslip;
+    // Each case did something, so the parity isn't empty.
+    expect(slipOf(ids.carried).otherDeductionsKobo).toBeGreaterThan(0n);
+    expect(slipOf(ids.dailyHoliday).grossKobo).toBeGreaterThan(naira(60_000));
+    expect(
+      slipOf(ids.rotation).lines.some((l) =>
+        l.label.startsWith("Unapproved days off on the rotation"),
+      ),
+    ).toBe(true);
+    expect(slipOf(ids.holiday).grossKobo).toBeGreaterThan(naira(120_000));
+    expect(slipOf(ids.approved).payeKobo).not.toBe(slipOf(ids.holiday).payeKobo);
   });
 });
