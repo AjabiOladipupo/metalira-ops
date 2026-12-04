@@ -166,6 +166,8 @@ describe("capability registry", () => {
       "leave.decide_hr",
       "leave.decide_line_manager",
       "people.resolve_change_request",
+      // Slice L2.18 (owner, 3 Dec 2026): one employee confirmed after probation.
+      "probation.confirm",
       "timesheets.approve",
       "timesheets.reject",
     ]);
