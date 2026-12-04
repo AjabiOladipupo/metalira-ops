@@ -30,6 +30,12 @@ export const WORKER_OFFLINE_PATH = "/m/offline";
  */
 export const WORKER_CHECKPOINT_PATH = "/m/checkpoint";
 /**
+ * The worker's incident report screen (slice L2.17): static and session-free like the checkpoint
+ * page, so the service worker precaches it and a guard can report with no network. The page asks
+ * the server who is signed in (or uses the phone's last signed-in worker) and queues the report.
+ */
+export const WORKER_INCIDENT_PATH = "/m/incident";
+/**
  * user_metadata key for the path the sign-up confirmation email links back to. The template
  * (supabase/templates/confirmation.html) reads it as `{{ .Data.next_path }}`; the confirm route
  * still passes it through safeNextPath, so a value set through the Auth API directly can only
@@ -82,6 +88,7 @@ function isWorkerPublic(pathname: string): boolean {
     pathname === WORKER_SIGN_IN_PATH ||
     pathname === WORKER_OFFLINE_PATH ||
     pathname === WORKER_CHECKPOINT_PATH ||
+    pathname === WORKER_INCIDENT_PATH ||
     pathname.startsWith(`${WORKER_INVITE_PATH}/`)
   );
 }

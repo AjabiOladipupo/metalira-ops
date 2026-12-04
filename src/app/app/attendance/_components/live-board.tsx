@@ -54,10 +54,13 @@ export function LiveBoard({
   initial,
   organisationId,
   canReplace,
+  incidents = null,
 }: {
   initial: Board;
   organisationId: string;
   canReplace: boolean;
+  /** Open incidents (slice L2.17), for roles that read them; null hides the link. */
+  incidents?: { open: number; openHigh: number } | null;
 }) {
   const [board, setBoard] = useState(initial);
   const [stale, setStale] = useState(false);
@@ -123,6 +126,17 @@ export function LiveBoard({
           {stale ? " · couldn't refresh, trying again" : ""}
         </span>
         <span className="hidden flex-1 sm:block" />
+        {incidents ? (
+          <Link
+            href={incidents.openHigh > 0 ? "/app/incidents?severity=high" : "/app/incidents"}
+            className="text-sm font-medium"
+            data-testid="board-incidents"
+          >
+            {incidents.openHigh > 0
+              ? `${incidents.openHigh} high-severity ${incidents.openHigh === 1 ? "incident" : "incidents"} open`
+              : `Incidents · ${incidents.open} open`}
+          </Link>
+        ) : null}
         <label className="flex max-w-full min-w-0">
           <span className="sr-only">Site</span>
           <select

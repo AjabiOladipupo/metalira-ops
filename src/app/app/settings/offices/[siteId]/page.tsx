@@ -19,6 +19,7 @@ import { RouteGate } from "../../../_shell/slots";
 import { clientsPageContext } from "../../../clients/_components/context";
 import { GeofenceEditor } from "../../../clients/_components/geofence-editor";
 import { PatrolRoundsSection } from "../../../clients/_components/patrol-rounds-section";
+import { SiteIncidentsSection } from "../../../clients/_components/site-incidents-section";
 import {
   AddCheckpointForm,
   CheckpointRow,
@@ -213,6 +214,8 @@ async function OfficePage({
       </Section>
 
       <PatrolRoundsSection ctx={ctx} site={site} />
+
+      <SiteIncidentsSection ctx={ctx} site={site} />
     </>
   );
 }

@@ -54,6 +54,7 @@ import { HR_CARDS } from "./hr-cards";
 import { HR2_CARDS } from "./hr2-cards";
 import { OPS_CARDS } from "./ops-cards";
 import { OWNER_CARDS } from "./owner-cards";
+import { INCIDENT_CARDS } from "./incident-cards";
 import { PATROL_CARDS } from "./patrol-cards";
 import { CERTIFICATE_CARDS } from "./certificate-cards";
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
@@ -730,6 +731,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...PATROL_CARDS,
   // Slice L2.16: renewal reminders for certificates and licences.
   ...CERTIFICATE_CARDS,
+  // Slice L2.17: log an incident.
+  ...INCIDENT_CARDS,
   // Role parity RP.HR-2: staff ID requests, the calendar, leave setup and timesheet corrections.
   ...HR2_CARDS,
 };

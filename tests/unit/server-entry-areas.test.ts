@@ -71,6 +71,14 @@ const AREA_FREE: Record<string, string> = {
   "src/server/people/own-certificate-actions.ts startOwnCertificateUploadAction": "worker app",
   "src/server/people/own-certificate-actions.ts addOwnCertificateAction": "worker app",
   "src/server/people/own-certificate-actions.ts ownCertificateFileLinkAction": "worker app",
+  // Slice L2.17: a worker's own incident report and its photos, from the worker app; only Lira's
+  // card logs through incidents.log, whose action refuses.
+  "src/server/workforce/incident-actions.ts incidentReportContextAction": "worker app",
+  "src/server/workforce/incident-actions.ts reportIncidentAction": "worker app",
+  "src/server/workforce/incident-actions.ts uploadIncidentPhotoAction": "worker app",
+  "src/server/workforce/incident-actions.ts acceptIncidentPhotoConsentAction": "worker app",
+  "src/server/workforce/incident-actions.ts workerIncidentPhotoLinkAction": "worker app",
+  "src/server/lira/incident-actions.ts liraLogIncidentAction": "always refuses",
 };
 
 const CHECK =

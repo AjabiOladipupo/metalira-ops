@@ -27,6 +27,8 @@ const publicDir = path.join(root, "public");
 export const OFFLINE_URL = "/m/offline";
 /** Must match WORKER_CHECKPOINT_PATH in src/lib/auth/routes.ts (checked by a unit test). */
 export const CHECKPOINT_URL = "/m/checkpoint";
+/** Must match WORKER_INCIDENT_PATH in src/lib/auth/routes.ts (checked by a unit test). */
+export const INCIDENT_URL = "/m/incident";
 
 function commit() {
   if (process.env.VERCEL_GIT_COMMIT_SHA) return process.env.VERCEL_GIT_COMMIT_SHA;
@@ -44,6 +46,7 @@ export function precacheEntries() {
   return [
     { url: OFFLINE_URL, revision: commit() },
     { url: CHECKPOINT_URL, revision: commit() },
+    { url: INCIDENT_URL, revision: commit() },
     { url: "/worker.webmanifest", revision: md5(path.join(publicDir, "worker.webmanifest")) },
     ...icons,
   ];
