@@ -100,15 +100,20 @@ export function accountantPackSections(access: Access, modules: Modules): string
   const receipts = hasAnyPack(access, RECEIPT_READERS) && sees("collections");
   const payroll = modules.payroll && hasAnyPack(access, PAYROLL_READERS) && sees("payroll");
   const files: string[] = ["README.txt"];
-  if (sales) files.push("invoices.csv", "sales-by-month-and-client.csv");
-  if (credits) files.push("credit-notes.csv");
-  if (moneyIn) files.push("payments.csv", "collections-by-month-and-client.csv");
+  // The same order and conditions as accountantPackFiles (accountant-pack-files.ts).
+  if (sales) {
+    files.push("invoices.csv");
+    if (credits) files.push("credit-notes.csv");
+    files.push("sales-by-month-and-client.csv");
+  }
+  if (moneyIn) files.push("payments.csv");
   if (receipts) files.push("receipts.csv");
+  if (moneyIn) files.push("collections-by-month-and-client.csv");
   if (sales && credits && moneyIn) files.push("vat-by-month.csv");
   if (payroll) {
     files.push(
       "payroll-by-month.csv",
-      "payroll-per-worker.csv (personal numbers masked)",
+      "payroll-per-worker.csv (names and staff IDs, no personal numbers)",
       "remittances.csv",
     );
   }

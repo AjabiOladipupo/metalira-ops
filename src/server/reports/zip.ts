@@ -90,7 +90,7 @@ export function zipFiles(entries: readonly ZipEntry[], madeOn: string): Uint8Arr
     central.writeUInt32LE(raw.length, 24);
     central.writeUInt16LE(name.length, 28);
     // extra, comment, disk, internal attributes: 0
-    central.writeUInt32LE(0o100644 << 16, 38); // a plain file, rw-r--r--
+    central.writeUInt32LE((0o100644 << 16) >>> 0, 38); // a plain file, rw-r--r--
     central.writeUInt32LE(offset, 42);
     centrals.push(central, name);
 

@@ -1085,7 +1085,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "reports.service_report_link",
     description:
-      "Make a download link for one client's monthly service report (PDF): coverage, attendance, patrols, invoices, payments, staff names. Never emailed.",
+      "A download link for one client's monthly service report PDF (coverage, attendance, patrols, billing). Never emailed.",
     kind: "read",
     audience: "manager",
     roles: SERVICE_REPORT_MAKERS,
@@ -1098,7 +1098,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "reports.accountant_pack_link",
     description:
-      "Make a download link for the year's accountant pack (ZIP of CSVs): sales, credit notes, payments, receipts, VAT by month, payroll schedules. Never emailed.",
+      "A download link for the year's accountant pack ZIP (sales, payments, VAT by month, payroll). Never emailed.",
     kind: "read",
     audience: "manager",
     roles: ACCOUNTANT_PACK_MAKERS,

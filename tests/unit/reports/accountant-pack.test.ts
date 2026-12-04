@@ -1,0 +1,360 @@
+/**
+ * Slice L2.12, decision 41: the accountant pack's files. Every Total row is the sum of its rows
+ * in kobo; the golden October 2026 invoices and payroll (fixtures/october-2026-golden.json) come
+ * out to the kobo; the VAT report has 12 months and a Total, nets credit-note VAT and counts only
+ * cash from payments; voided remittances are left out of their Total; no file holds a personal
+ * number; the README lists the files and what was left out.
+ */
+import { describe, expect, it } from "vitest";
+
+import golden from "../../../fixtures/october-2026-golden.json";
+import { parseNairaToKobo, type Kobo } from "@/lib/money";
+import {
+  accountantPackFileName,
+  accountantPackFiles,
+  bpsPercent,
+  invoicesFile,
+  payrollPerWorkerFile,
+  remittancesFile,
+  salesByMonthFile,
+  vatByMonthFile,
+  type AccountantPackInput,
+  type PackAllocation,
+  type PackCreditNote,
+  type PackInvoice,
+  type PackPayslip,
+  type PackRemittance,
+} from "@/server/reports/accountant-pack-files";
+
+const kobo = (naira: number): Kobo => parseNairaToKobo(String(naira));
+
+/** The CSV's rows as cells (no cell in these fixtures holds a comma or a quote). */
+function table(content: string): string[][] {
+  expect(content.startsWith("﻿")).toBe(true);
+  expect(content.endsWith("\r\n")).toBe(true);
+  return content
+    .slice(1, -2)
+    .split("\r\n")
+    .map((line) => line.split(","));
+}
+
+function lastRow(content: string): string[] {
+  return table(content).at(-1)!;
+}
+
+const CLIENTS: Record<string, string> = {
+  Coastline: "Coastline Logistics Ltd",
+  Marina: "Marina Foods Ltd",
+  Greenfield: "Greenfield Estates Ltd",
+};
+
+function goldenInvoices(): PackInvoice[] {
+  return golden.invoices.map((g, i) => ({
+    number: g.number,
+    issueDate: "2026-10-31",
+    dueDate: "2026-11-30",
+    clientName: CLIENTS[g.client]!,
+    contractReference: `CTR-000${i + 1}`,
+    periodFrom: "2026-10-01",
+    periodTo: "2026-10-31",
+    subtotalKobo: kobo(g.subtotal),
+    vatRateBps: 750,
+    vatKobo: kobo(g.vat),
+    totalKobo: kobo(g.total),
+    expectedWhtKobo: 0n,
+    paidKobo: 0n,
+    whtRecordedKobo: 0n,
+    vatWithheldKobo: 0n,
+    creditedKobo: 0n,
+    outstandingKobo: kobo(g.total),
+  }));
+}
+
+const CREDIT: PackCreditNote = {
+  number: "CN-0001",
+  issueDate: "2026-11-05",
+  invoiceNumber: "INV-0413",
+  clientName: "Marina Foods Ltd",
+  subtotalKobo: kobo(10000),
+  vatKobo: kobo(750),
+  totalKobo: kobo(10750),
+};
+
+const ALLOCATIONS: PackAllocation[] = [
+  {
+    date: "2026-11-20",
+    clientName: "Coastline Logistics Ltd",
+    fromPayment: true,
+    amountKobo: kobo(612437.5),
+    whtKobo: kobo(29875),
+    vatWithheldKobo: 0n,
+  },
+  {
+    date: "2026-11-21",
+    clientName: "Marina Foods Ltd",
+    fromPayment: false,
+    amountKobo: kobo(10750),
+    whtKobo: 0n,
+    vatWithheldKobo: 0n,
+  },
+  {
+    date: "2026-12-02",
+    clientName: "Greenfield Estates Ltd",
+    fromPayment: true,
+    amountKobo: kobo(396000),
+    whtKobo: 0n,
+    vatWithheldKobo: kobo(29700),
+  },
+];
+
+function goldenPayslips(): PackPayslip[] {
+  return golden.workers.map((w, i) => ({
+    payDate: "2026-10-31",
+    periodStart: "2026-10-01",
+    periodEnd: "2026-10-31",
+    runKind: "regular",
+    workerName: w.name,
+    staffId: `MLR-00${i + 1}`,
+    grossKobo: kobo(w.gross),
+    payeKobo: kobo(w.paye),
+    pensionEmployeeKobo: kobo(w.pension_employee),
+    pensionEmployerKobo: 0n,
+    nhfKobo: 0n,
+    nsitfKobo: 0n,
+    itfKobo: 0n,
+    otherDeductionsKobo: 0n,
+    netKobo: kobo(w.net),
+    employerCostKobo: kobo(w.employer_cost),
+  }));
+}
+
+describe("bpsPercent", () => {
+  it("prints basis points as a short percentage", () => {
+    expect(bpsPercent(750)).toBe("7.5%");
+    expect(bpsPercent(500)).toBe("5%");
+    expect(bpsPercent(1)).toBe("0.01%");
+    expect(bpsPercent(0)).toBe("0%");
+  });
+});
+
+describe("invoices.csv", () => {
+  it("totals the golden October invoices to the kobo", () => {
+    const file = invoicesFile(goldenInvoices());
+    expect(file.name).toBe("invoices.csv");
+    expect(file.rows).toBe(3);
+    const rows = table(file.content);
+    expect(rows[0]![0]).toBe("Invoice");
+    expect(rows[1]).toContain("INV-0412");
+    expect(rows[1]).toContain("597500.00");
+    expect(rows[1]).toContain("44812.50");
+    expect(rows[1]).toContain("642312.50");
+    expect(rows[1]).toContain("7.5%");
+    const total = lastRow(file.content);
+    expect(total[0]).toBe("Total");
+    // 597500 + 418000 + 396000 and 44812.50 + 31350 + 29700.
+    expect(total[7]).toBe("1411500.00");
+    expect(total[9]).toBe("105862.50");
+    expect(total[10]).toBe("1517362.50");
+    expect(total[16]).toBe("1517362.50");
+  });
+});
+
+describe("sales-by-month-and-client.csv", () => {
+  it("groups by month and client and nets credit notes", () => {
+    const file = salesByMonthFile(goldenInvoices(), [CREDIT]);
+    const rows = table(file.content);
+    expect(file.rows).toBe(4);
+    expect(rows.slice(1, -1).map((r) => `${r[0]} ${r[1]}`)).toEqual([
+      "2026-10 Coastline Logistics Ltd",
+      "2026-10 Greenfield Estates Ltd",
+      "2026-10 Marina Foods Ltd",
+      "2026-11 Marina Foods Ltd",
+    ]);
+    const total = lastRow(file.content);
+    expect(total[0]).toBe("Total");
+    expect(total.at(-1)).toBe("1506612.50");
+  });
+});
+
+describe("vat-by-month.csv", () => {
+  it("has 12 months and a Total; nets credit-note VAT; counts cash from payments only", () => {
+    const file = vatByMonthFile("2026", goldenInvoices(), [CREDIT], ALLOCATIONS);
+    const rows = table(file.content);
+    expect(file.rows).toBe(12);
+    expect(rows).toHaveLength(14);
+    const byMonth = new Map(rows.slice(1).map((r) => [r[0], r]));
+    expect(byMonth.get("2026-10")).toEqual([
+      "2026-10",
+      "105862.50",
+      "0.00",
+      "105862.50",
+      "0.00",
+      "0.00",
+    ]);
+    // The credit applied on 21 Nov is not cash; the payment on 20 Nov is.
+    expect(byMonth.get("2026-11")).toEqual([
+      "2026-11",
+      "0.00",
+      "750.00",
+      "-750.00",
+      "0.00",
+      "612437.50",
+    ]);
+    expect(byMonth.get("2026-12")![4]).toBe("29700.00");
+    expect(byMonth.get("Total")).toEqual([
+      "Total",
+      "105862.50",
+      "750.00",
+      "105112.50",
+      "29700.00",
+      "1008437.50",
+    ]);
+  });
+});
+
+describe("payroll-per-worker.csv", () => {
+  it("totals the golden October payroll to the kobo, names and staff IDs only", () => {
+    const file = payrollPerWorkerFile(goldenPayslips());
+    expect(file.rows).toBe(6);
+    const rows = table(file.content);
+    expect(rows[0]).toEqual([
+      "Pay date",
+      "Period from",
+      "Period to",
+      "Run",
+      "Worker",
+      "Staff ID",
+      "Gross",
+      "PAYE",
+      "Pension (employee)",
+      "Pension (employer)",
+      "NHF",
+      "NSITF",
+      "ITF",
+      "Other deductions",
+      "Net pay",
+      "Employer cost",
+    ]);
+    const total = lastRow(file.content);
+    expect(total[6]).toBe(`${golden.totals.gross}.00`);
+    expect(total[7]).toBe(`${golden.totals.paye}.00`);
+    expect(total[8]).toBe(`${golden.totals.pension_employee}.00`);
+    expect(total[14]).toBe(`${golden.totals.net}.00`);
+    expect(total[15]).toBe(`${golden.totals.employer_cost}.00`);
+  });
+});
+
+describe("remittances.csv", () => {
+  const base: PackRemittance = {
+    payDate: "2026-10-31",
+    periodStart: "2026-10-01",
+    periodEnd: "2026-10-31",
+    kind: "paye",
+    authorityName: null,
+    workerCount: 6,
+    amountKobo: kobo(55150),
+    dueDate: "2026-11-10",
+    status: "paid",
+    voided: false,
+    paidOn: "2026-11-08",
+    paidAmountKobo: kobo(55150),
+  };
+
+  it("lists a voided remittance but leaves it out of the Total", () => {
+    const file = remittancesFile([
+      base,
+      { ...base, payDate: "2026-11-30", voided: true, paidOn: null, paidAmountKobo: null },
+    ]);
+    expect(file.rows).toBe(2);
+    const rows = table(file.content);
+    expect(rows[2]).toContain("Voided");
+    const total = lastRow(file.content);
+    expect(total[0]).toBe("Total (not voided)");
+    expect(total[6]).toBe("55150.00");
+    expect(total[10]).toBe("55150.00");
+  });
+});
+
+describe("the pack", () => {
+  function input(over: Partial<AccountantPackInput> = {}): AccountantPackInput {
+    return {
+      companyName: "Adebayo FS",
+      year: "2026",
+      madeOn: "2026-12-04",
+      invoices: goldenInvoices(),
+      creditNotes: [CREDIT],
+      payments: [
+        {
+          valueDate: "2026-11-20",
+          clientName: "Coastline Logistics Ltd",
+          amountKobo: kobo(612437.5),
+          confirmation: "person",
+        },
+      ],
+      allocations: ALLOCATIONS,
+      receipts: [],
+      runs: [],
+      payslips: goldenPayslips(),
+      remittances: [],
+      leftOut: [],
+      ...over,
+    };
+  }
+
+  it("puts the README first, then every file the role may see", () => {
+    const files = accountantPackFiles(input());
+    expect(files.map((f) => f.name)).toEqual([
+      "README.txt",
+      "invoices.csv",
+      "credit-notes.csv",
+      "sales-by-month-and-client.csv",
+      "payments.csv",
+      "receipts.csv",
+      "collections-by-month-and-client.csv",
+      "vat-by-month.csv",
+      "payroll-by-month.csv",
+      "payroll-per-worker.csv",
+      "remittances.csv",
+    ]);
+    const readme = files[0]!.content;
+    expect(readme).toContain("Accountant pack for 2026");
+    expect(readme).toContain("- invoices.csv: 3 rows");
+    expect(readme).toContain("VAT collected on a cash basis is not worked out");
+    expect(readme).not.toContain("Left out");
+  });
+
+  it("leaves out what the role hides and says so", () => {
+    const files = accountantPackFiles(
+      input({
+        payments: null,
+        allocations: null,
+        receipts: null,
+        creditNotes: null,
+        runs: null,
+        payslips: null,
+        remittances: null,
+        leftOut: ["Payroll: your role doesn't show Payroll."],
+      }),
+    );
+    expect(files.map((f) => f.name)).toEqual([
+      "README.txt",
+      "invoices.csv",
+      "sales-by-month-and-client.csv",
+    ]);
+    expect(files[0]!.content).toContain("Left out\r\n- Payroll: your role doesn't show Payroll.");
+  });
+
+  it("holds no personal numbers or contact details", () => {
+    const all = accountantPackFiles(input())
+      .map((f) => f.content)
+      .join("\n");
+    expect(all).not.toMatch(/\b\d{10}\b/); // a NUBAN or a phone number
+    expect(all).not.toMatch(/\b\d{11}\b/); // a NIN or a BVN
+    expect(all).not.toMatch(/PEN\d{12}/); // an RSA PIN
+    expect(all).not.toMatch(/@/);
+  });
+
+  it("names the ZIP by year", () => {
+    expect(accountantPackFileName("2026")).toBe("accountant-pack-2026.zip");
+  });
+});

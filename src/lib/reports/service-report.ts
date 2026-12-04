@@ -420,6 +420,7 @@ function plural(n: number, one: string, many = `${one}s`): string {
 export function serviceReportFileName(clientName: string, month: string): string {
   const slug = clientName
     .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
