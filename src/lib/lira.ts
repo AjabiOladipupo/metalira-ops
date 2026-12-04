@@ -72,7 +72,35 @@ export interface LiraCard {
    * location then, and sends it with the token. Never at propose, never to the model.
    */
   needs?: "location";
+  /**
+   * Rows the person may untick before Confirm (Lira decision 28, the pick card). All start
+   * ticked; Confirm sends the keys still ticked, and the server changes only those rows, each
+   * checked again. The browser can only leave rows out: a key the card didn't show is refused.
+   */
+  pick?: LiraPick;
 }
+
+/** One row a person may untick on a pick card: "Gate A · Night, Apapa Warehouse 3" and who. */
+export interface LiraPickRow {
+  /** The row's key on the card ("r1"), sent back at Confirm while ticked. */
+  key: string;
+  label: string;
+  after: string;
+  /** A muted line under the row ("Mapped here · 36 h this week"). */
+  note?: string;
+}
+
+export interface LiraPick {
+  /** What the rows are, above the list ("Shifts to fill"). */
+  label: string;
+  rows: LiraPickRow[];
+}
+
+/** A pick row's key: short, lower case, safe to send back. */
+export const LIRA_PICK_KEY = /^[a-z][a-z0-9_-]{0,31}$/;
+
+/** The most rows a pick card holds. */
+export const LIRA_MAX_PICK_ROWS = 30;
 
 /** Card tokens: the card's id and a random secret, `<uuid>.<43 base64url characters>`. */
 export const LIRA_CARD_TOKEN =
@@ -80,6 +108,8 @@ export const LIRA_CARD_TOKEN =
 
 export const confirmLiraCardSchema = z.object({
   token: z.string().regex(LIRA_CARD_TOKEN, "That card can't be confirmed."),
+  /** A pick card's rows still ticked (decision 28). Refused on any other card. */
+  selected: z.array(z.string().regex(LIRA_PICK_KEY)).max(LIRA_MAX_PICK_ROWS).optional(),
 });
 
 export type ConfirmLiraCardResult =
@@ -89,6 +119,8 @@ export type ConfirmLiraCardResult =
       link: LiraLink | null;
       /** Text the panel copies for the person (slice L2.8's payment reminder). */
       copy?: string;
+      /** What happened to each ticked row of a pick card (decision 28). */
+      rows?: { label: string; after: string }[];
     }
   | { ok: false; message: string };
 

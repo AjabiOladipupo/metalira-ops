@@ -17,6 +17,7 @@ import {
   removeAssignmentSpec,
   resendPublishNoticesSpec,
 } from "./roster";
+import { FILL_GAPS_ONLY_THE_CARD } from "./roster-fill-gaps";
 import { notifyPublishedRoster } from "./roster-notify";
 
 /**
@@ -79,6 +80,16 @@ export async function assignShiftAction(
   if (/^\d{4}-\d{2}-\d{2}$/.test(fields.date ?? "")) parts.push(formatShortDay(fields.date!));
   if (!result.mapped) parts.push("not mapped to this site");
   return { ok: true, status: 200, message: parts.join(" · ") };
+}
+
+/**
+ * Fill a day's gaps (Lira decision 28): only Lira's card runs this change, after the person has
+ * seen each shift and person and unticked any they don't want (src/server/workforce/
+ * roster-fill-gaps.ts). Called directly it refuses and changes nothing. The action exists so the
+ * capability registry names it.
+ */
+export async function fillGapsAction(_input: unknown): Promise<CompanyFormState> {
+  return { ok: false, status: 403, formError: FILL_GAPS_ONLY_THE_CARD };
 }
 
 /** Takes a worker off a shift, with an optional reason. The row stays, marked removed. */

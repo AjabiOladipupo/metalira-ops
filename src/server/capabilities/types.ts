@@ -1,6 +1,7 @@
 import type { z } from "zod";
 
 import type { Access } from "@/lib/access";
+import type { LiraPick } from "@/lib/lira";
 import type { BusinessType, Modules } from "@/lib/modules";
 import { isManagerRole, type ManagerRole } from "@/lib/roles";
 import type { MutationContext, MutationSpec } from "@/server/identity/mutate";
@@ -47,6 +48,12 @@ export interface CapabilityPreview {
   summary: string;
   /** The rows that will change. Masked values only; never personal data in clear. */
   changes: { label: string; before?: string; after: string }[];
+  /**
+   * Rows the person may untick before confirming (Lira decision 28, the reusable pick card): each
+   * keyed, so Confirm sends only the keys still ticked. Shown on a Lira card only for a card
+   * config with `pick`; the screens don't use it.
+   */
+  pick?: LiraPick;
 }
 
 export type PreviewFn<S extends z.ZodType> = (
