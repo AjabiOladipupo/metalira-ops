@@ -125,7 +125,7 @@ const CUSTOM_ROLE_DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; m
         "A payroll run in review would have no one left to approve it but the people who prepared it. Approve or return it first, or keep Finance and Payroll in this role.",
     },
     MLCU6: { code: "invalid", message: "That role is archived. Refresh the page." },
-    MLCU7: { code: "invalid", message: "Show at least one part of the app." },
+    MLCU8: { code: "invalid", message: "Show at least one part of the app." },
     P0002: { code: "invalid", message: "That role wasn't found. Refresh the page." },
   };
 

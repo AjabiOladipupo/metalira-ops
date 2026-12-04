@@ -24,9 +24,9 @@
 --     that Collections' statement matching writes;
 --   - a restrictive select policy on every payroll table but payroll_nhf_numbers hides its rows
 --     from such a member;
---   - the "payroll in review keeps an approver" check (MLCU5) counts only approvers who see
---     payroll, so hiding payroll from a role is refused when it would leave a run in review
---     with no approver but its preparers.
+--   - the check that keeps a payroll run an approver or releaser (MLCU5, from CR.3:
+--     private.runs_without_approver) counts only approvers who see payroll, so hiding payroll
+--     from a role is refused when it would leave a run with no one but its preparers.
 -- The solo company-bank path (private.company_bank_approver_count, solo_bank_change_blocker) is
 -- unchanged: a finance member with payroll hidden still counts there.
 --
@@ -37,7 +37,7 @@
 -- on update). Lira never manages roles: both still refuse a Lira card request. Every change is
 -- audited by custom_roles_audit.
 --
--- Error codes: MLAR1 the area is hidden for the caller's role; MLCU7 a role must show at least
+-- Error codes: MLAR1 the area is hidden for the caller's role; MLCU8 a role must show at least
 -- one area, or an unknown area.
 
 -- ---------------------------------------------------------------------------------------------
@@ -145,13 +145,13 @@ begin
     return p_default;
   end if;
   if array_position(p_areas, null) is not null or not (p_areas <@ v_all) then
-    raise exception 'choose areas from the list' using errcode = 'MLCU7';
+    raise exception 'choose areas from the list' using errcode = 'MLCU8';
   end if;
   select array_agg(a.x order by a.ord) into v_clean
   from unnest(v_all) with ordinality as a(x, ord)
   where a.x = any (p_areas);
   if v_clean is null or cardinality(v_clean) = 0 then
-    raise exception 'A role shows at least one part of the app.' using errcode = 'MLCU7';
+    raise exception 'A role shows at least one part of the app.' using errcode = 'MLCU8';
   end if;
   return v_clean;
 end;
@@ -296,32 +296,9 @@ $$;
 
 revoke all on function private.payroll_decision_confirmed_actor() from public, anon, authenticated;
 
--- Was 20261205090000: approvers who see payroll only.
-create or replace function private.review_runs_without_approver(p_organisation_id uuid)
-returns uuid[]
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select coalesce(array_agg(r.id order by r.id), '{}')
-  from public.payroll_runs r
-  where r.organisation_id = p_organisation_id
-    and r.status = 'review'
-    and not exists (
-      select 1
-      from public.memberships m
-      where m.organisation_id = p_organisation_id
-        and (
-          m.packs && array['owner', 'super_admin']::public.membership_role[]
-          or ('finance' = any (m.packs) and m.payroll_approver_confirmed_at is not null)
-        )
-        and not private.member_area_hidden(p_organisation_id, m.user_id, 'payroll')
-        and not (m.user_id = any (private.payroll_run_touchers(p_organisation_id, r.id)))
-    )
-$$;
-
-revoke all on function private.review_runs_without_approver(uuid) from public, anon, authenticated;
+-- private.runs_without_approver (the MLCU5 guard of role edits, role changes and removals) and
+-- private.payroll_run_notice_approvers (who hears a run waits) both read
+-- private.payroll_approver_confirmed, so they count only approvers who see payroll from here.
 
 -- The write guard: any insert, update or delete on a payroll table by a signed-in member whose
 -- role hides payroll in the row's company. Statement-level with transition tables, so a large
@@ -484,10 +461,11 @@ declare
   v_areas text[];
   r public.custom_roles%rowtype;
   v_before uuid[];
-  v_after uuid[];
 begin
   perform private.assert_custom_role_manager(p_organisation_id);
-  -- Locks the role: assignments (memberships_packs, for share) wait for this edit.
+  -- The per-company lock first (CR.3 review M1), then the role: assignments (memberships_packs,
+  -- for share) wait for this edit.
+  v_before := private.approver_guard_begin(p_organisation_id);
   select * into r
   from public.custom_roles x
   where x.organisation_id = p_organisation_id and x.id = p_custom_role_id
@@ -512,7 +490,6 @@ begin
     return;
   end if;
 
-  v_before := private.review_runs_without_approver(p_organisation_id);
   begin
     -- Its packs follow to every member holding it (custom_roles_propagate_packs), and the
     -- membership triggers record approver changes and the owners' grant notices. Areas are read
@@ -523,11 +500,8 @@ begin
   exception when unique_violation then
     raise exception 'A role with that name already exists.' using errcode = 'MLCU1';
   end;
-  v_after := private.review_runs_without_approver(p_organisation_id);
-  if exists (select 1 from unnest(v_after) a where not (a = any (v_before))) then
-    raise exception 'A payroll run in review would have no one left to approve it but the people who prepared it. Approve or return it first, or keep Finance and Payroll in this role.'
-      using errcode = 'MLCU5';
-  end if;
+  -- Hiding Payroll takes approvers away as taking Finance does (payroll_approver_confirmed).
+  perform private.approver_guard_end(p_organisation_id, v_before);
 end;
 $$;
 
