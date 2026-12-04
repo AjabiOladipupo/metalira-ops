@@ -7,6 +7,7 @@ import { addDays, todayIn } from "@/lib/dates";
 import { toKobo } from "@/lib/money";
 import {
   monthBounds,
+  reportInvoiceFromBalance,
   type AssignedPostDay,
   type ReportDay,
   type ReportInvoice,
@@ -77,7 +78,13 @@ async function loadAssigned(
   from: string,
   to: string,
 ): Promise<AssignedPostDay[]> {
-  const rows: { id: string; shift_id: string; site_id: string; shift_date: string; worker_id: string }[] = [];
+  const rows: {
+    id: string;
+    shift_id: string;
+    site_id: string;
+    shift_date: string;
+    worker_id: string;
+  }[] = [];
   for (const ids of chunks(siteIds)) {
     const { data, error } = await readAllPages(
       (after, limit) => {
@@ -184,9 +191,9 @@ async function loadInvoices(
   to: string,
   today: string,
 ): Promise<ReportInvoice[]> {
-  const balances = (await loadInvoiceBalances(supabase, organisationId, { today, clientId })).filter(
-    (b) => b.issueDate >= from && b.issueDate <= to,
-  );
+  const balances = (
+    await loadInvoiceBalances(supabase, organisationId, { today, clientId })
+  ).filter((b) => b.issueDate >= from && b.issueDate <= to);
   if (balances.length === 0) return [];
   const periods = new Map<string, { from: string; to: string }>();
   for (const ids of chunks(balances.map((b) => b.invoiceId))) {
@@ -199,15 +206,9 @@ async function loadInvoices(
     if (error) throw new ServiceReportReadError("invoices", error.code);
     for (const i of data ?? []) periods.set(i.id, { from: i.period_from, to: i.period_to });
   }
-  return balances.map((b) => ({
-    number: b.number,
-    issueDate: b.issueDate,
-    periodFrom: periods.get(b.invoiceId)?.from ?? "",
-    periodTo: periods.get(b.invoiceId)?.to ?? "",
-    totalKobo: b.totalKobo,
-    creditedKobo: b.creditedKobo,
-    outstandingKobo: b.outstandingKobo,
-  }));
+  // Money re-review M1: Paid includes WHT and VAT withheld, and Returned as credit is shown, so
+  // Total − Paid − Credited + Returned = Outstanding as invoice_balances has it.
+  return balances.map((b) => reportInvoiceFromBalance(b, periods.get(b.invoiceId)));
 }
 
 async function loadPayments(

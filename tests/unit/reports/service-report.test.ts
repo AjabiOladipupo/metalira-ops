@@ -16,8 +16,10 @@ import {
   monthLabel,
   percentText,
   previousMonth,
+  reportInvoiceFromBalance,
   serviceReportFileName,
   serviceReportView,
+  type ReportInvoiceBalance,
   type ServiceReportInput,
 } from "@/lib/reports/service-report";
 import { renderServiceReportPdf } from "@/server/reports/service-report-pdf";
@@ -82,7 +84,9 @@ function input(over: Partial<ServiceReportInput> = {}): ServiceReportInput {
         periodFrom: "2026-11-01",
         periodTo: "2026-11-30",
         totalKobo: kobo(642312.5),
+        paidKobo: 0n,
         creditedKobo: 0n,
+        releasedKobo: 0n,
         outstandingKobo: kobo(642312.5),
       },
       {
@@ -91,7 +95,9 @@ function input(over: Partial<ServiceReportInput> = {}): ServiceReportInput {
         periodFrom: "2026-10-01",
         periodTo: "2026-10-31",
         totalKobo: kobo(10000.25),
+        paidKobo: kobo(8000.25),
         creditedKobo: kobo(2000),
+        releasedKobo: 0n,
         outstandingKobo: 0n,
       },
     ],
@@ -162,6 +168,8 @@ describe("buildServiceReport", () => {
     expect(r.invoices!.totalKobo).toBe(65231275n);
     expect(r.invoices!.outstandingKobo).toBe(64231250n);
     expect(r.invoices!.creditedKobo).toBe(200000n);
+    expect(r.invoices!.paidKobo).toBe(800025n);
+    expect(r.invoices!.releasedKobo).toBe(0n);
     expect(r.payments!.totalKobo).toBe(1000025n);
   });
 
@@ -193,23 +201,20 @@ describe("serviceReportView", () => {
       "Payments received this month",
     ]);
     const invoices = v.tables[3]!;
-    // Money review L4: total less credited less outstanding is what was paid.
-    expect(invoices.columns).toEqual([
-      "Invoice",
-      "Issued",
-      "Work period",
-      "Total",
-      "Credited",
-      "Outstanding",
-    ]);
+    // Money re-review M1: Total − Paid − Credited = Outstanding (nothing returned as credit).
+    expect(invoices.columns).toEqual(["Invoice", "Total", "Paid", "Credited", "Outstanding"]);
+    expect(invoices.rows[0]![0]).toBe(
+      `INV-0419\nIssued ${formatDate("2026-11-02")}\nWork ${formatDate("2026-10-01")} to ${formatDate("2026-10-31")}`,
+    );
     expect(invoices.total).toEqual([
       "Total",
-      "",
-      "",
       formatNaira(65231275n),
+      formatNaira(800025n),
       formatNaira(200000n),
       formatNaira(64231250n),
     ]);
+    expect(invoices.intro).toContain("Total − Paid − Credited.");
+    expect(invoices.intro).not.toContain("the rest of the total was paid");
     expect(v.staff!.sites[0]!.people).toEqual(["Musa Ibrahim · 2 shifts", "Tunde Bello · 1 shift"]);
     expect(v.fileName).toBe("coastline-logistics-ltd-service-report-2026-11.pdf");
   });
@@ -220,6 +225,131 @@ describe("serviceReportView", () => {
     );
     expect(serviceReportFileName("***", "2026-11")).toBe("client-service-report-2026-11.pdf");
   });
+});
+
+/** An invoice's balance, outstanding worked out exactly as invoice_balances does. */
+function balance(
+  number: string,
+  b: Omit<ReportInvoiceBalance, "number" | "issueDate" | "outstandingKobo">,
+): ReportInvoiceBalance {
+  return {
+    number,
+    issueDate: "2026-11-03",
+    ...b,
+    // total − paid − WHT − VAT withheld − credited + released (20261127190000_credit_notes.sql).
+    outstandingKobo:
+      b.totalKobo -
+      b.paidKobo -
+      b.whtRecordedKobo -
+      b.vatWithheldKobo -
+      b.creditedKobo +
+      b.releasedKobo,
+  };
+}
+
+describe("invoices: paid, credited and returned as credit add up (money re-review M1)", () => {
+  // Paid in full by transfer, then credited in full: the credit note's whole total went back
+  // as client credit (to_credit), so released = credited.
+  const paidThenCredited = balance("INV-0501", {
+    totalKobo: kobo(107500),
+    paidKobo: kobo(107500),
+    whtRecordedKobo: 0n,
+    vatWithheldKobo: 0n,
+    creditedKobo: kobo(107500),
+    releasedKobo: kobo(107500),
+  });
+  // Settled with ₦95,000 cash, ₦5,000 WHT and ₦7,500 VAT withheld, then a ₦21,500 credit note
+  // (₦20,000 + ₦1,500 VAT) on the settled invoice: it keeps ₦1,000 WHT and ₦1,500 VAT withheld
+  // and gives ₦19,000 back as client credit.
+  const keepsTax = balance("INV-0502", {
+    totalKobo: kobo(107500),
+    paidKobo: kobo(95000),
+    whtRecordedKobo: kobo(5000),
+    vatWithheldKobo: kobo(7500),
+    creditedKobo: kobo(21500),
+    releasedKobo: kobo(1000 + 1500 + 19000),
+  });
+  // Part paid, part credited, nothing returned.
+  const partPaid = balance("INV-0503", {
+    totalKobo: kobo(50000),
+    paidKobo: kobo(20000),
+    whtRecordedKobo: kobo(1000),
+    vatWithheldKobo: 0n,
+    creditedKobo: kobo(5000),
+    releasedKobo: 0n,
+  });
+
+  const rows = [paidThenCredited, keepsTax, partPaid].map((b) =>
+    reportInvoiceFromBalance(b, { from: "2026-10-01", to: "2026-10-31" }),
+  );
+
+  it("counts WHT and VAT withheld in Paid and keeps what was returned", () => {
+    expect(rows[0]).toMatchObject({
+      paidKobo: kobo(107500),
+      creditedKobo: kobo(107500),
+      releasedKobo: kobo(107500),
+      outstandingKobo: 0n,
+    });
+    expect(rows[1]).toMatchObject({
+      paidKobo: kobo(107500),
+      creditedKobo: kobo(21500),
+      releasedKobo: kobo(21500),
+      outstandingKobo: 0n,
+    });
+    expect(rows[2]).toMatchObject({ paidKobo: kobo(21000), outstandingKobo: kobo(24000) });
+    for (const r of rows) {
+      expect(r.totalKobo - r.paidKobo - r.creditedKobo + r.releasedKobo).toBe(r.outstandingKobo);
+    }
+  });
+
+  it("prints Paid and Returned as credit, and every row and the total add up", () => {
+    const report = buildServiceReport(input({ invoices: rows }));
+    const v = serviceReportView(report, { naira: formatNaira, date: formatDate });
+    const t = v.tables.find((x) => x.heading === "Invoices issued this month")!;
+    expect(t.columns).toEqual([
+      "Invoice",
+      "Total",
+      "Paid",
+      "Credited",
+      "Returned as credit",
+      "Outstanding",
+    ]);
+    expect(t.intro).toContain("Total − Paid − Credited + Returned as credit");
+    expect(t.intro).not.toContain("the rest of the total was paid");
+    // A paid-then-credited invoice no longer reads as if nothing was paid.
+    expect(t.rows[0]!.slice(1)).toEqual([
+      formatNaira(kobo(107500)),
+      formatNaira(kobo(107500)),
+      formatNaira(kobo(107500)),
+      formatNaira(kobo(107500)),
+      formatNaira(0n),
+    ]);
+    const inv = report.invoices!;
+    expect(inv.totalKobo - inv.paidKobo - inv.creditedKobo + inv.releasedKobo).toBe(
+      inv.outstandingKobo,
+    );
+    expect(t.total).toEqual([
+      "Total",
+      formatNaira(inv.totalKobo),
+      formatNaira(inv.paidKobo),
+      formatNaira(inv.creditedKobo),
+      formatNaira(inv.releasedKobo),
+      formatNaira(inv.outstandingKobo),
+    ]);
+  });
+
+  it("prints the new columns in the PDF", async () => {
+    const v = serviceReportView(buildServiceReport(input({ invoices: rows })), {
+      naira: formatNaira,
+      date: formatDate,
+    });
+    const text = await pdfText(
+      await renderServiceReportPdf(v, { logoPng: null, madeOn: "2026-12-04" }),
+    );
+    expect(text).toContain("Paid");
+    expect(text).toContain("Returned as credit");
+    expect(text).toContain("INV-0502");
+  }, 30_000);
 });
 
 async function pdfText(bytes: Uint8Array): Promise<string> {

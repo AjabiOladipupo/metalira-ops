@@ -8,10 +8,7 @@ import { toKobo } from "@/lib/money";
 import { PAYROLL_READERS } from "@/lib/pay-access";
 import { CREDIT_READERS } from "@/server/business/collections/credit-notes";
 import { RECEIPT_READERS } from "@/server/business/collections/receipts";
-import {
-  loadClientNames,
-  loadInvoiceBalances,
-} from "@/server/business/collections/payments-data";
+import { loadClientNames, loadInvoiceBalances } from "@/server/business/collections/payments-data";
 import { INVOICE_READERS } from "@/server/business/invoicing/invoices";
 import { loadRemittances } from "@/server/payroll/remittance-data";
 import { readAllPages } from "@/server/supabase/read-all";
@@ -63,7 +60,10 @@ const k = (v: string | number) => toKobo(v);
 /** Every row of a query, keyset by id (the API returns 1,000 at most). */
 async function all<T extends { id: string }>(
   what: string,
-  page: (after: string | null, limit: number) => PromiseLike<{
+  page: (
+    after: string | null,
+    limit: number,
+  ) => PromiseLike<{
     data: T[] | null;
     error: { code: string } | null;
   }>,
@@ -121,6 +121,7 @@ async function loadInvoices(
       whtRecordedKobo: b?.whtRecordedKobo ?? 0n,
       vatWithheldKobo: b?.vatWithheldKobo ?? 0n,
       creditedKobo: b?.creditedKobo ?? 0n,
+      releasedKobo: b?.releasedKobo ?? 0n,
       outstandingKobo: b?.outstandingKobo ?? k(r.total_kobo),
     };
   });
@@ -357,12 +358,16 @@ async function loadPayroll(
       names.set(w.id, { name: `${w.first_name} ${w.last_name}`.trim(), staffId: w.staff_id });
     }
   }
-  const kind = (v: string): "regular" | "off_cycle" => (v === "off_cycle" ? "off_cycle" : "regular");
+  const kind = (v: string): "regular" | "off_cycle" =>
+    v === "off_cycle" ? "off_cycle" : "regular";
   // Money review L1: the remittances of exactly the runs read above (released, paid in the
   // year), never "the latest 1,000 runs". 20 runs a call: each run has a row per authority (a
   // pension row per PFA, PAYE per state), and the reads inside are capped at 1,000 rows.
   const remittanceRuns: Awaited<ReturnType<typeof loadRemittances>> = [];
-  for (const ids of chunks(runs.map((r) => r.id), REMITTANCE_RUN_CHUNK)) {
+  for (const ids of chunks(
+    runs.map((r) => r.id),
+    REMITTANCE_RUN_CHUNK,
+  )) {
     remittanceRuns.push(
       ...(await loadRemittances(supabase, organisationId, today, { runIds: ids })),
     );
@@ -458,14 +463,14 @@ export async function loadAccountantPack(
   const moneyIn = hasAnyPack(access, PAYMENT_READERS) && canSeeArea(access, "collections");
   const receiptsOn = hasAnyPack(access, RECEIPT_READERS) && canSeeArea(access, "collections");
   const payrollOn =
-    company.payroll_enabled &&
-    hasAnyPack(access, PAYROLL_READERS) &&
-    canSeeArea(access, "payroll");
+    company.payroll_enabled && hasAnyPack(access, PAYROLL_READERS) && canSeeArea(access, "payroll");
 
   if (!sales) leftOut.push("Invoices and the VAT report: your role doesn't show Invoices.");
   // One line per file set left out (security review L3: receipts on their own).
   if (!credits) {
-    leftOut.push("Credit notes (credit-notes.csv) and the VAT report: your role doesn't read credit notes.");
+    leftOut.push(
+      "Credit notes (credit-notes.csv, and the credit-note and net columns of sales-by-month-and-client.csv) and the VAT report: your role doesn't read credit notes.",
+    );
   }
   if (!moneyIn) {
     leftOut.push(
@@ -485,13 +490,7 @@ export async function loadAccountantPack(
     ? await loadInvoices(supabase, organisationId, year, today, clients)
     : null;
   const creditNotes = credits
-    ? await loadCreditNotes(
-        supabase,
-        organisationId,
-        year,
-        clients,
-        invoices?.numbers ?? new Map(),
-      )
+    ? await loadCreditNotes(supabase, organisationId, year, clients, invoices?.numbers ?? new Map())
     : null;
   const money = moneyIn
     ? await loadMoneyIn(supabase, organisationId, year, company.timezone, clients)

@@ -68,6 +68,7 @@ function goldenInvoices(): PackInvoice[] {
     whtRecordedKobo: 0n,
     vatWithheldKobo: 0n,
     creditedKobo: 0n,
+    releasedKobo: 0n,
     outstandingKobo: kobo(g.total),
   }));
 }
@@ -183,7 +184,62 @@ describe("invoices.csv", () => {
     expect(total[7]).toBe("1411500.00");
     expect(total[9]).toBe("105862.50");
     expect(total[10]).toBe("1517362.50");
-    expect(total[16]).toBe("1517362.50");
+    expect(total[17]).toBe("1517362.50");
+  });
+
+  it("prints amounts taken off as positive, with Released, and each row adds up (money re-review L-a)", () => {
+    const base = goldenInvoices()[0]!;
+    // Paid in full (₦95,000 cash, ₦5,000 WHT, ₦7,500 VAT withheld), then a ₦21,500 credit note
+    // that keeps ₦1,000 WHT and ₦1,500 VAT withheld and returns ₦19,000 as client credit.
+    const settled: PackInvoice = {
+      ...base,
+      number: "INV-0600",
+      subtotalKobo: kobo(100000),
+      vatKobo: kobo(7500),
+      totalKobo: kobo(107500),
+      paidKobo: kobo(95000),
+      whtRecordedKobo: kobo(5000),
+      vatWithheldKobo: kobo(7500),
+      creditedKobo: kobo(21500),
+      releasedKobo: kobo(21500),
+      outstandingKobo: 0n,
+    };
+    // Part paid and part credited, nothing returned.
+    const partPaid: PackInvoice = {
+      ...base,
+      number: "INV-0601",
+      subtotalKobo: kobo(50000),
+      vatKobo: 0n,
+      vatRateBps: 0,
+      totalKobo: kobo(50000),
+      paidKobo: kobo(20000),
+      whtRecordedKobo: kobo(1000),
+      vatWithheldKobo: 0n,
+      creditedKobo: kobo(5000),
+      releasedKobo: 0n,
+      outstandingKobo: kobo(24000),
+    };
+    const file = invoicesFile([settled, partPaid]);
+    const rows = table(file.content);
+    const col = (name: string) => rows[0]!.indexOf(name);
+    expect(col("Released (returned as credit)")).toBe(col("Credited") + 1);
+    const k = (cell: string) => parseNairaToKobo(cell);
+    for (const r of rows.slice(1)) {
+      // Total = Paid + WHT + VAT withheld + Credited − Released + Outstanding, as
+      // invoice_balances works out outstanding (20261127190000_credit_notes.sql).
+      expect(k(r[col("Credited")]!) >= 0n).toBe(true);
+      expect(k(r[col("Total")]!)).toBe(
+        k(r[col("Paid")]!) +
+          k(r[col("WHT recorded")]!) +
+          k(r[col("VAT withheld")]!) +
+          k(r[col("Credited")]!) -
+          k(r[col("Released (returned as credit)")]!) +
+          k(r[col("Outstanding")]!),
+      );
+    }
+    expect(rows[1]![col("Credited")]).toBe("21500.00");
+    expect(rows[1]![col("Released (returned as credit)")]).toBe("21500.00");
+    expect(rows.at(-1)![col("Released (returned as credit)")]).toBe("21500.00");
   });
 });
 
@@ -201,6 +257,29 @@ describe("sales-by-month-and-client.csv", () => {
     const total = lastRow(file.content);
     expect(total[0]).toBe("Total");
     expect(total.at(-1)).toBe("1506612.50");
+  });
+
+  it("leaves the credit-note and net columns out when the role can't read credit notes (money re-review L-b)", () => {
+    const file = salesByMonthFile(goldenInvoices(), null);
+    const rows = table(file.content);
+    expect(rows[0]).toEqual([
+      "Month",
+      "Client",
+      "Invoices",
+      "Invoiced before VAT",
+      "Invoiced VAT",
+      "Invoiced total",
+    ]);
+    expect(rows.every((r) => r.length === 6)).toBe(true);
+    expect(file.content).not.toContain("Net total");
+    expect(lastRow(file.content)).toEqual([
+      "Total",
+      "",
+      "3",
+      "1411500.00",
+      "105862.50",
+      "1517362.50",
+    ]);
   });
 });
 
@@ -415,6 +494,16 @@ describe("the pack", () => {
       "sales-by-month-and-client.csv",
     ]);
     expect(files[0]!.content).toContain("Left out\r\n- Payroll: your role doesn't show Payroll.");
+    // Money re-review L-b: no credit-note columns printed as 0.00.
+    expect(files[2]!.content).not.toContain("Credited total");
+  });
+
+  it("says invoice columns are positive amounts taken off (money re-review L-a)", () => {
+    const readme = accountantPackFiles(input())[0]!.content;
+    expect(readme).toContain(
+      "Total = Paid + WHT recorded + VAT withheld + Credited − Released + Outstanding",
+    );
+    expect(readme).toContain("positive amounts taken off the invoice's total");
   });
 
   it("holds no personal numbers or contact details", () => {

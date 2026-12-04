@@ -113,9 +113,56 @@ export interface ReportInvoice {
   periodFrom: string;
   periodTo: string;
   totalKobo: Kobo;
+  /**
+   * What the client settled: cash and applied credit, WHT recorded and VAT withheld
+   * (`invoice_balances` paid_kobo + wht_recorded_kobo + vat_withheld_kobo).
+   */
+  paidKobo: Kobo;
   /** Credit notes against it, as a positive amount (`invoice_balances.credited_kobo`). */
   creditedKobo: Kobo;
+  /**
+   * What credit notes gave back beyond what was still owed (WHT and VAT withheld kept, and
+   * client credit): `invoice_balances.released_kobo`, positive.
+   */
+  releasedKobo: Kobo;
+  /** total − paid − credited + released, as `invoice_balances.outstanding_kobo` works it out. */
   outstandingKobo: Kobo;
+}
+
+/** The `invoice_balances` figures one report row is made from (`InvoiceBalance`'s fields). */
+export interface ReportInvoiceBalance {
+  number: string;
+  issueDate: string;
+  totalKobo: Kobo;
+  paidKobo: Kobo;
+  whtRecordedKobo: Kobo;
+  vatWithheldKobo: Kobo;
+  creditedKobo: Kobo;
+  releasedKobo: Kobo;
+  outstandingKobo: Kobo;
+}
+
+/**
+ * One report row from an invoice's balance (money re-review M1). invoice_balances works out
+ * outstanding = total − paid − WHT − VAT withheld − credited + released, so Paid here is
+ * paid + WHT recorded + VAT withheld and the row reads Total − Paid − Credited + Returned as
+ * credit = Outstanding.
+ */
+export function reportInvoiceFromBalance(
+  b: ReportInvoiceBalance,
+  period: { from: string; to: string } | undefined,
+): ReportInvoice {
+  return {
+    number: b.number,
+    issueDate: b.issueDate,
+    periodFrom: period?.from ?? "",
+    periodTo: period?.to ?? "",
+    totalKobo: b.totalKobo,
+    paidKobo: b.paidKobo + b.whtRecordedKobo + b.vatWithheldKobo,
+    creditedKobo: b.creditedKobo,
+    releasedKobo: b.releasedKobo,
+    outstandingKobo: b.outstandingKobo,
+  };
 }
 
 export interface ReportPayment {
@@ -187,7 +234,9 @@ export interface ServiceReport {
   invoices: {
     rows: ReportInvoice[];
     totalKobo: Kobo;
+    paidKobo: Kobo;
     creditedKobo: Kobo;
+    releasedKobo: Kobo;
     outstandingKobo: Kobo;
   } | null;
   payments: { rows: ReportPayment[]; totalKobo: Kobo } | null;
@@ -231,7 +280,12 @@ export function coverageRows(
     .filter((s) => perSite.has(s.id))
     .map((s) => {
       const c = perSite.get(s.id)!;
-      return { site: s.name, required: c.required, covered: c.covered, open: c.required - c.covered };
+      return {
+        site: s.name,
+        required: c.required,
+        covered: c.covered,
+        open: c.required - c.covered,
+      };
     })
     .sort(byName);
 }
@@ -348,7 +402,10 @@ export function buildServiceReport(input: ServiceReportInput): ServiceReport {
     const done = sum(rows, (r) => r.done);
     const part = sum(rows, (r) => r.part);
     const missed = sum(rows, (r) => r.missed);
-    patrols = { rows, totals: { done, part, missed, rate: percentText(done, done + part + missed) } };
+    patrols = {
+      rows,
+      totals: { done, part, missed, rate: percentText(done, done + part + missed) },
+    };
   }
 
   const invoices = input.invoices
@@ -357,7 +414,9 @@ export function buildServiceReport(input: ServiceReportInput): ServiceReport {
           (a, b) => a.issueDate.localeCompare(b.issueDate) || a.number.localeCompare(b.number),
         ),
         totalKobo: sumKobo(input.invoices, (r) => r.totalKobo),
+        paidKobo: sumKobo(input.invoices, (r) => r.paidKobo),
         creditedKobo: sumKobo(input.invoices, (r) => r.creditedKobo),
+        releasedKobo: sumKobo(input.invoices, (r) => r.releasedKobo),
         outstandingKobo: sumKobo(input.invoices, (r) => r.outstandingKobo),
       }
     : null;
@@ -522,31 +581,48 @@ export function serviceReportView(
   }
 
   if (report.invoices) {
+    const inv = report.invoices;
+    // Money re-review M1: Total − Paid − Credited + Returned as credit = Outstanding, row by row,
+    // as invoice_balances works it out. "Returned as credit" shows only when a credit note gave
+    // something back.
+    const returned = inv.rows.some((r) => r.releasedKobo !== 0n);
+    const money = (
+      r: Pick<
+        ReportInvoice,
+        "totalKobo" | "paidKobo" | "creditedKobo" | "releasedKobo" | "outstandingKobo"
+      >,
+    ) => [
+      fmt.naira(r.totalKobo),
+      fmt.naira(r.paidKobo),
+      fmt.naira(r.creditedKobo),
+      ...(returned ? [fmt.naira(r.releasedKobo)] : []),
+      fmt.naira(r.outstandingKobo),
+    ];
+    const moneyColumns = [
+      "Total",
+      "Paid",
+      "Credited",
+      ...(returned ? ["Returned as credit"] : []),
+      "Outstanding",
+    ];
     tables.push({
       heading: "Invoices issued this month",
-      intro:
-        "Credited is what credit notes took off. Outstanding is what was still owed on the day this report was made; the rest of the total was paid (tax withheld included).",
-      columns: ["Invoice", "Issued", "Work period", "Total", "Credited", "Outstanding"],
-      numeric: [false, false, false, true, true, true],
-      rows: report.invoices.rows.map((r) => [
-        r.number,
-        fmt.date(r.issueDate),
-        r.periodFrom && r.periodTo ? `${fmt.date(r.periodFrom)} to ${fmt.date(r.periodTo)}` : "",
-        fmt.naira(r.totalKobo),
-        fmt.naira(r.creditedKobo),
-        fmt.naira(r.outstandingKobo),
+      intro: returned
+        ? "Paid is what you settled: transfers, credit applied and tax you withheld. Credited is what credit notes took off. Returned as credit is what a credit note gave back beyond what was still owed. Outstanding is what was still owed on the day this report was made: Total − Paid − Credited + Returned as credit."
+        : "Paid is what you settled: transfers, credit applied and tax you withheld. Credited is what credit notes took off. Outstanding is what was still owed on the day this report was made: Total − Paid − Credited.",
+      columns: ["Invoice", ...moneyColumns],
+      numeric: [false, ...moneyColumns.map(() => true)],
+      rows: inv.rows.map((r) => [
+        [
+          r.number,
+          `Issued ${fmt.date(r.issueDate)}`,
+          ...(r.periodFrom && r.periodTo
+            ? [`Work ${fmt.date(r.periodFrom)} to ${fmt.date(r.periodTo)}`]
+            : []),
+        ].join("\n"),
+        ...money(r),
       ]),
-      total:
-        report.invoices.rows.length > 0
-          ? [
-              "Total",
-              "",
-              "",
-              fmt.naira(report.invoices.totalKobo),
-              fmt.naira(report.invoices.creditedKobo),
-              fmt.naira(report.invoices.outstandingKobo),
-            ]
-          : null,
+      total: inv.rows.length > 0 ? ["Total", ...money(inv)] : null,
       empty: "No invoices were issued to you this month.",
     });
   }

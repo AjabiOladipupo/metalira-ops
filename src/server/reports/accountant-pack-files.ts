@@ -43,7 +43,11 @@ export interface PackInvoice {
   paidKobo: Kobo;
   whtRecordedKobo: Kobo;
   vatWithheldKobo: Kobo;
+  /** Credit notes against it, positive: an amount taken off the total. */
   creditedKobo: Kobo;
+  /** What credit notes gave back beyond what was owed (`invoice_balances.released_kobo`). */
+  releasedKobo: Kobo;
+  /** Total − paid − WHT − VAT withheld − credited + released (`invoice_balances`). */
   outstandingKobo: Kobo;
 }
 
@@ -247,6 +251,7 @@ export const INVOICE_COLUMNS = [
   "WHT recorded",
   "VAT withheld",
   "Credited",
+  "Released (returned as credit)",
   "Outstanding",
 ] as const;
 
@@ -276,6 +281,7 @@ export function invoicesFile(rows: readonly PackInvoice[]): PackFile {
         naira(r.whtRecordedKobo),
         naira(r.vatWithheldKobo),
         naira(r.creditedKobo),
+        naira(r.releasedKobo),
         naira(r.outstandingKobo),
       ]),
       [
@@ -295,6 +301,7 @@ export function invoicesFile(rows: readonly PackInvoice[]): PackFile {
         t((r) => r.whtRecordedKobo),
         t((r) => r.vatWithheldKobo),
         t((r) => r.creditedKobo),
+        t((r) => r.releasedKobo),
         t((r) => r.outstandingKobo),
       ],
     ]),
@@ -357,32 +364,52 @@ export const SALES_COLUMNS = [
 
 type ClientRow = { clientName: string };
 
+/**
+ * Sales by month and client. `credits` is null when the role can't read credit notes: the
+ * credit-note and net columns are then left out rather than printed as 0.00 (money re-review L-b),
+ * and the README's "Left out" says so.
+ */
 export function salesByMonthFile(
   invoices: readonly PackInvoice[],
-  credits: readonly PackCreditNote[],
+  credits: readonly PackCreditNote[] | null,
 ): PackFile {
+  const withCredits = credits !== null;
   const groups = new Map<
     string,
     { month: string; clientName: string; inv: PackInvoice[]; cn: PackCreditNote[] }
   >();
   const add = (date: string, r: ClientRow) => {
     const key = `${month(date)}|${r.clientName}`;
-    const cur = groups.get(key) ?? { month: month(date), clientName: r.clientName, inv: [], cn: [] };
+    const cur = groups.get(key) ?? {
+      month: month(date),
+      clientName: r.clientName,
+      inv: [],
+      cn: [],
+    };
     groups.set(key, cur);
     return cur;
   };
   for (const r of invoices) add(r.issueDate, r).inv.push(r);
-  for (const r of credits) add(r.issueDate, r).cn.push(r);
+  for (const r of credits ?? []) add(r.issueDate, r).cn.push(r);
   const rows = sortedKeys(groups);
-  const line = (label: [string, string], inv: readonly PackInvoice[], cn: readonly PackCreditNote[]) => {
+  const line = (
+    label: [string, string],
+    inv: readonly PackInvoice[],
+    cn: readonly PackCreditNote[],
+  ) => {
     const invTotal = sumKobo(inv, (r) => r.totalKobo);
-    const cnTotal = sumKobo(cn, (r) => r.totalKobo);
     return [
       ...label,
       String(inv.length),
       naira(sumKobo(inv, (r) => r.subtotalKobo)),
       naira(sumKobo(inv, (r) => r.vatKobo)),
       naira(invTotal),
+      ...(withCredits ? creditCells(cn, invTotal) : []),
+    ];
+  };
+  const creditCells = (cn: readonly PackCreditNote[], invTotal: Kobo) => {
+    const cnTotal = sumKobo(cn, (r) => r.totalKobo);
+    return [
       String(cn.length),
       naira(sumKobo(cn, (r) => r.subtotalKobo)),
       naira(sumKobo(cn, (r) => r.vatKobo)),
@@ -394,9 +421,9 @@ export function salesByMonthFile(
   return {
     name: "sales-by-month-and-client.csv",
     rows: rows.length,
-    content: csvFile(SALES_COLUMNS, [
+    content: csvFile(withCredits ? SALES_COLUMNS : SALES_COLUMNS.slice(0, 6), [
       ...rows.map((g) => line([g.month, g.clientName], g.inv, g.cn)),
-      line(["Total", ""], invoices, credits),
+      line(["Total", ""], invoices, credits ?? []),
     ]),
   };
 }
@@ -502,11 +529,20 @@ export function collectionsByMonthFile(
   };
   for (const p of payments) add(p.valueDate, p).pay.push(p);
   for (const a of allocations) add(a.date, a).alloc.push(a);
-  const line = (label: [string, string], pay: readonly PackPayment[], alloc: readonly PackAllocation[]) => [
+  const line = (
+    label: [string, string],
+    pay: readonly PackPayment[],
+    alloc: readonly PackAllocation[],
+  ) => [
     ...label,
     String(pay.length),
     naira(sumKobo(pay, (r) => r.amountKobo)),
-    naira(sumKobo(alloc.filter((a) => a.fromPayment), (r) => r.amountKobo)),
+    naira(
+      sumKobo(
+        alloc.filter((a) => a.fromPayment),
+        (r) => r.amountKobo,
+      ),
+    ),
     naira(sumKobo(alloc, (r) => r.whtKobo)),
     naira(sumKobo(alloc, (r) => r.vatWithheldKobo)),
   ];
@@ -554,7 +590,12 @@ export function vatByMonthFile(
       naira(cnVat),
       naira(vat + cnVat),
       naira(sumKobo(alloc, (r) => r.vatWithheldKobo)),
-      naira(sumKobo(alloc.filter((a) => a.fromPayment), (r) => r.amountKobo)),
+      naira(
+        sumKobo(
+          alloc.filter((a) => a.fromPayment),
+          (r) => r.amountKobo,
+        ),
+      ),
     ];
   };
   return {
@@ -754,7 +795,8 @@ function readme(input: AccountantPackInput, files: readonly PackFile[]): string 
     "- Amounts are in naira with two decimals. Each file ends with a Total row.",
     "- Invoices and credit notes count in the month of their issue date; payments, WHT and VAT withheld in the month of the bank's value date; payroll in the month of its pay date.",
     "- WHT and VAT withheld on client credit applied to an invoice (no bank payment of its own) count in the month the credit was applied, by Lagos time, not by a bank value date.",
-    "- Credit notes are shown as negative amounts, as in your books. Net figures add them: invoiced plus credited.",
+    "- Credit notes are shown as negative amounts, as in your books (credit-notes.csv, sales-by-month-and-client.csv and vat-by-month.csv). Net figures add them: invoiced plus credited.",
+    "- invoices.csv is the exception: Paid, WHT recorded, VAT withheld and Credited are positive amounts taken off the invoice's total, and Released (returned as credit) is what a credit note gave back beyond what was still owed (WHT or VAT withheld kept, or credit for the client). Each row adds up: Total = Paid + WHT recorded + VAT withheld + Credited − Released + Outstanding.",
     "- Paid, credited and outstanding on invoices are as they stood on the day the pack was made.",
     "- Payroll counts released runs only. Runs still in review or approved and not yet released are left out.",
     "- VAT: vat-by-month.csv shows VAT on invoices issued (accrual), VAT on credit notes, VAT your clients withheld and the cash paid to invoices. VAT collected on a cash basis is not worked out: confirm with your accountant how a part payment splits into VAT.",
@@ -772,7 +814,7 @@ export function accountantPackFiles(input: AccountantPackInput): PackFile[] {
   if (input.invoices) {
     files.push(invoicesFile(input.invoices));
     if (input.creditNotes) files.push(creditNotesFile(input.creditNotes));
-    files.push(salesByMonthFile(input.invoices, input.creditNotes ?? []));
+    files.push(salesByMonthFile(input.invoices, input.creditNotes));
   }
   if (input.payments) files.push(paymentsFile(input.payments));
   if (input.receipts) files.push(receiptsFile(input.receipts));
