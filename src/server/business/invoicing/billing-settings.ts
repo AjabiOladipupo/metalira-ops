@@ -178,12 +178,16 @@ export const contractVatOffSchema = z
   .superRefine((data, ctx) => {
     const bad =
       data.note !== "" &&
-      (data.note.length < 3 || data.note.length > 200 || PLAIN.test(data.note) || WEB.test(data.note));
+      (data.note.length < 3 ||
+        data.note.length > 200 ||
+        PLAIN.test(data.note) ||
+        WEB.test(data.note));
     if (bad || (data.basis === "other" && data.note === "")) {
       ctx.addIssue({
         code: "custom",
         path: ["note"],
-        message: "Write the reason the invoice prints, in 3 to 200 characters, with no web addresses",
+        message:
+          "Write the reason the invoice prints, in 3 to 200 characters, with no web addresses",
       });
     }
   });

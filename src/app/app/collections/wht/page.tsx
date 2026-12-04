@@ -168,9 +168,9 @@ async function WhtPage() {
                         clientId={clientId}
                         clientName={c.name}
                         today={today}
-                        invoices={[...new Map(c.rows.map((r) => [r.invoiceId, r.invoiceNumber]))].map(
-                          ([invoiceId, number]) => ({ invoiceId, label: number }),
-                        )}
+                        invoices={[
+                          ...new Map(c.rows.map((r) => [r.invoiceId, r.invoiceNumber])),
+                        ].map(([invoiceId, number]) => ({ invoiceId, label: number }))}
                         awaited={c.rows.map((r) => ({
                           allocationId: r.allocationId,
                           label: `${r.invoiceNumber} · paid ${formatDate(r.date)} · ${formatNaira(r.whtKobo)} WHT`,
@@ -318,7 +318,9 @@ async function WhtPage() {
                           <Link href={`/app/invoices/${r.invoiceId}`} className="font-medium">
                             {r.invoiceNumber}
                           </Link>
-                          <span className="text-[13px] text-fg-muted">Paid {formatDate(r.date)}</span>
+                          <span className="text-[13px] text-fg-muted">
+                            Paid {formatDate(r.date)}
+                          </span>
                         </span>
                         <span className="flex items-center gap-3">
                           <span className="font-semibold tabular-nums">

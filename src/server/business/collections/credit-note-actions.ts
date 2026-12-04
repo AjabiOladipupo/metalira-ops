@@ -340,7 +340,11 @@ export async function voidVatProofAction(
   _prev: CreditFormState,
   formData: FormData,
 ): Promise<CreditFormState> {
-  const { state, result } = await twoStep(formFields(formData), voidVatProofSpec, previewVoidVatProof);
+  const { state, result } = await twoStep(
+    formFields(formData),
+    voidVatProofSpec,
+    previewVoidVatProof,
+  );
   if (!result) return state;
   revalidate();
   return { ok: true, status: 200, message: "Proof voided." };

@@ -2385,7 +2385,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "wht_credit_notes.record",
     description:
-      "Records a client's WHT credit note for an invoice (spread over its part payments in proportion) or for the payments it names, with an optional scan of it.",
+      "Records a client's WHT credit note for a whole invoice or for named payments, with an optional scan.",
     kind: "money",
     audience: "manager",
     ...fromSpec(recordWhtCreditNoteSpec()),
@@ -2436,7 +2436,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "vat_proofs.record",
     description:
-      "Records a client's proof of VAT withheld (a VAT withholding schedule, remittance receipt or TaxPro-Max VAT credit note) for payments with VAT withheld, with an optional scan.",
+      "Records a client's proof of VAT withheld for payments with VAT withheld, with an optional scan.",
     kind: "money",
     audience: "manager",
     ...fromSpec(recordVatProofSpec()),
@@ -3256,7 +3256,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "me.incident_photo",
-    description: "Adds one photo to an incident report the worker just sent, from the phone's queue.",
+    description:
+      "Adds one photo to an incident report the worker just sent, from the phone's queue.",
     kind: "write",
     audience: "worker",
     roles: [],
@@ -3468,7 +3469,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "probation.end_employment",
-    description: "Ends an employee's employment during probation, with a reason, and records the decision.",
+    description:
+      "Ends an employee's employment during probation, with a reason, and records the decision.",
     kind: "write",
     audience: "manager",
     ...fromSpec(endProbationSpec),
@@ -3480,7 +3482,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "probation.set_policy",
-    description: "Sets the company's probation preset (3 months or none) from a date, as a dated version.",
+    description:
+      "Sets the company's probation preset (3 months or none) from a date, as a dated version.",
     kind: "write",
     audience: "manager",
     ...fromSpec(setProbationPolicySpec),

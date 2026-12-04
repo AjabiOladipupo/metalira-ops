@@ -237,7 +237,9 @@ export async function vatProofScanLink(
   }
   const { data: signed, error: signError } = await createAdminSupabase()
     .storage.from(WHT_EVIDENCE_BUCKET)
-    .createSignedUrl(parsed.storage_path, 60, { download: `vat-withheld-proof.${parsed.scan_type}` });
+    .createSignedUrl(parsed.storage_path, 60, {
+      download: `vat-withheld-proof.${parsed.scan_type}`,
+    });
   if (signError || !signed?.signedUrl) {
     console.error("vat_proof_scan.sign_failed:", signError?.name ?? "no url");
     return { ok: false, message: "The scan can't be opened now. Try again in a minute." };

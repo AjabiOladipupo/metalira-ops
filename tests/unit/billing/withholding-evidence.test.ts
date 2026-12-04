@@ -157,7 +157,12 @@ describe("VAT collected on a part payment (answer 3)", () => {
     expect(vatCollected({ ...args, cashKobo: kobo(i412.total) })).toBe(kobo(i412.vat));
     // Half a kobo rounds up: 1 kobo of cash on a 2-kobo invoice with 1 kobo of VAT.
     expect(
-      vatCollected({ cashKobo: 1n, invoiceVatKobo: 1n, invoiceTotalKobo: 2n, clientWithholdsVat: false }),
+      vatCollected({
+        cashKobo: 1n,
+        invoiceVatKobo: 1n,
+        invoiceTotalKobo: 2n,
+        clientWithholdsVat: false,
+      }),
     ).toBe(1n);
   });
 

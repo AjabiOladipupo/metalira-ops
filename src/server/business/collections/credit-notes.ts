@@ -240,7 +240,11 @@ export const recordWhtCreditNoteSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.split === "invoice" && !v.invoiceId) {
-      ctx.addIssue({ code: "custom", path: ["invoiceId"], message: "Choose the invoice it covers" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["invoiceId"],
+        message: "Choose the invoice it covers",
+      });
     }
     if (v.split === "payments" && v.allocationIds.length === 0) {
       ctx.addIssue({
@@ -603,9 +607,17 @@ export async function previewRecordWhtCreditNote(
   const amount = data.amount!;
   const scanText = hasScan ? ", with the scan" : "";
   if (data.split === "invoice") {
-    const basis = await loadInvoiceWhtBasis(ctx.supabase, ctx.organisationId, data.invoiceId!, today);
+    const basis = await loadInvoiceWhtBasis(
+      ctx.supabase,
+      ctx.organisationId,
+      data.invoiceId!,
+      today,
+    );
     if (!basis || basis.clientId !== data.clientId) {
-      throw new MutationError("invalid", `That invoice isn't this client's posted invoice. ${reload}.`);
+      throw new MutationError(
+        "invalid",
+        `That invoice isn't this client's posted invoice. ${reload}.`,
+      );
     }
     if (basis.coveredByAnother) {
       throw new MutationError(
@@ -614,7 +626,10 @@ export async function previewRecordWhtCreditNote(
       );
     }
     if (basis.newPayments.length === 0) {
-      throw new MutationError("invalid", "No payment on this invoice is waiting for this WHT credit note.");
+      throw new MutationError(
+        "invalid",
+        "No payment on this invoice is waiting for this WHT credit note.",
+      );
     }
     const bound = wholeInvoiceWhtBound(basis.expectedWhtKobo, basis.recordedWhtKobo);
     if (amount > bound) {
@@ -698,7 +713,10 @@ export async function previewSpreadWhtCreditNote(
   const tracker = await loadWhtTracker(ctx.supabase, ctx.organisationId, today);
   const note = tracker.notes.find((n) => n.id === data.whtCreditNoteId);
   if (!note || note.voided || !note.invoiceId) {
-    throw new MutationError("invalid", `That WHT credit note isn't standing on an invoice. ${reload}.`);
+    throw new MutationError(
+      "invalid",
+      `That WHT credit note isn't standing on an invoice. ${reload}.`,
+    );
   }
   const basis = await loadInvoiceWhtBasis(
     ctx.supabase,
@@ -708,7 +726,10 @@ export async function previewSpreadWhtCreditNote(
     note.id,
   );
   if (!basis || basis.newPayments.length === 0) {
-    throw new MutationError("invalid", "No payment on this invoice is waiting for this WHT credit note.");
+    throw new MutationError(
+      "invalid",
+      "No payment on this invoice is waiting for this WHT credit note.",
+    );
   }
   if (basis.coveredByAnother) {
     throw new MutationError(

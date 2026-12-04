@@ -30,10 +30,7 @@ export function ContractVatOffForm({
   basis: VatOffBasis | null;
   note: string | null;
 }) {
-  const [state, action] = useActionState<CompanyFormState, FormData>(
-    setContractVatOffAction,
-    null,
-  );
+  const [state, action] = useActionState<CompanyFormState, FormData>(setContractVatOffAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = (state && !state.ok ? state.values?.basis : undefined) as Choice | undefined;
   const [chosen, setChosen] = useState<Choice>(typed ?? basis ?? "none");

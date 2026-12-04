@@ -3,10 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
-import {
-  VAT_PROOF_KINDS,
-  VAT_PROOF_KIND_LABELS,
-} from "@/lib/billing/withholding-evidence";
+import { VAT_PROOF_KINDS, VAT_PROOF_KIND_LABELS } from "@/lib/billing/withholding-evidence";
 import {
   openVatProofScanAction,
   openWhtScanAction,
@@ -117,26 +114,26 @@ export function RecordWhtCreditNoteForm({
           error={errors?.invoiceId}
         />
       ) : (
-      <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
-        <legend className="mb-1 text-[13px] font-medium">Payments it covers</legend>
-        {awaited.map((a) => (
-          <label key={a.allocationId} className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-4 shrink-0"
-              checked={chosen.includes(a.allocationId)}
-              onChange={(e) =>
-                setChosen((c) =>
-                  e.target.checked
-                    ? [...c, a.allocationId]
-                    : c.filter((id) => id !== a.allocationId),
-                )
-              }
-            />
-            <span className="min-w-0 break-words">{a.label}</span>
-          </label>
-        ))}
-      </fieldset>
+        <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
+          <legend className="mb-1 text-[13px] font-medium">Payments it covers</legend>
+          {awaited.map((a) => (
+            <label key={a.allocationId} className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 shrink-0"
+                checked={chosen.includes(a.allocationId)}
+                onChange={(e) =>
+                  setChosen((c) =>
+                    e.target.checked
+                      ? [...c, a.allocationId]
+                      : c.filter((id) => id !== a.allocationId),
+                  )
+                }
+              />
+              <span className="min-w-0 break-words">{a.label}</span>
+            </label>
+          ))}
+        </fieldset>
       )}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-start gap-3">
         <Field label="Credit note number" name="reference" required error={errors?.reference} />
@@ -338,9 +335,7 @@ export function RecordVatProofForm({
               checked={chosen.includes(a.allocationId)}
               onChange={(e) =>
                 setChosen((c) =>
-                  e.target.checked
-                    ? [...c, a.allocationId]
-                    : c.filter((x) => x !== a.allocationId),
+                  e.target.checked ? [...c, a.allocationId] : c.filter((x) => x !== a.allocationId),
                 )
               }
             />

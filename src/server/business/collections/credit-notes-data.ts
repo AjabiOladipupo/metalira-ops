@@ -618,7 +618,8 @@ export async function loadWhtTracker(
     );
     recordedKobo.set(
       it.wht_credit_note_id,
-      (recordedKobo.get(it.wht_credit_note_id) ?? 0n) + (whtOfAllocation.get(it.allocation_id) ?? 0n),
+      (recordedKobo.get(it.wht_credit_note_id) ?? 0n) +
+        (whtOfAllocation.get(it.allocation_id) ?? 0n),
     );
     if (!voidOf.has(it.wht_credit_note_id)) coverOf.set(it.allocation_id, it.wht_credit_note_id);
   }
@@ -792,7 +793,9 @@ export async function loadInvoiceWhtBasis(
   if (voids.error) throw new CreditReadError("WHT credit note voids", voids.error.code);
   const voided = new Set((voids.data ?? []).map((v) => v.wht_credit_note_id));
   const live = (items.data ?? []).filter((i) => !voided.has(i.wht_credit_note_id));
-  const mine = new Set(live.filter((i) => i.wht_credit_note_id === noteId).map((i) => i.allocation_id));
+  const mine = new Set(
+    live.filter((i) => i.wht_credit_note_id === noteId).map((i) => i.allocation_id),
+  );
   let given = 0n;
   if (noteId) {
     const all = await supabase
