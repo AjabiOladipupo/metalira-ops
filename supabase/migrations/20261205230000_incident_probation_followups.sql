@@ -2,24 +2,34 @@
 -- L2.18 migrations (20261205211700_incidents.sql, 20261205220000_probation.sql) are already in
 -- production, so every change here redefines their functions and policies.
 --
--- 1. Reports about a supervisor (owner, 4 Dec 2026): a supervisor never sees an incident report
---    that is about them; managers still see every report.
+-- 1. Reports about a supervisor (owner, 4 Dec 2026): a report about someone never reaches that
+--    person; managers and HR still see every report.
 --    * The worker app's form has "This is about my supervisor". report_incident stores
 --      `about_supervisor` and, from the reporter's own record at that moment, the person named:
---      `about_worker_id` (a supervisor who is a worker) or `about_membership_id` (a manager-app
---      line manager who is not a worker). Both are reported facts: never changed (the guard).
+--      `about_worker_id` (a supervisor who is a worker), `about_membership_id` (a manager-app
+--      line manager) and `about_user_id` (that membership's login, security review L2). All are
+--      reported facts: never changed (the guard).
 --    * Crew supervisors (workers with a crew) never see a report flagged about a supervisor, at
 --      all (private.supervisor_incident_ids), so the person named, their peers at the site and
 --      their own supervisor read none of it. my_worker_incidents, the photo rows and Storage all
 --      read that one function, so the list, the photo links and Storage agree.
---    * Line managers (any manager role someone reports to) keep their team's sites, except a
---      report naming them (private.incidents_about_me): the table, so its notes and photos and
---      Storage too, and Lira's incidents.summary, which reads under their own RLS.
---    * Owner, admin, HR (super admins hold admin and hr) and ops_manager read every report
---      (owner, 4 Dec 2026: "Managers and HR still see everything"), within the area policies.
---    * The person named never adds a note, correction or photo to it (a BEFORE INSERT guard on
---      incident_notes and incident_photos), unless they are owner, admin or ops_manager.
+--    * Owners read every report. Admin, HR (super admins hold admin and hr) and ops_manager read
+--      every report (owner, 4 Dec 2026: "Managers and HR still see everything") and line managers
+--      their team's sites, within the area policies, except a report naming them
+--      (private.incidents_about_me, matched by worker record, membership or login): the person a
+--      report names never reads it, whatever their role, unless they are an owner (security
+--      review M1, Claude default under the owner's delegation, 4 Dec 2026). That covers the
+--      table, so its notes, photos and Storage, and Lira's incidents.summary, which reads under
+--      their own RLS. A line manager who also supervises a crew reads no report about a
+--      supervisor (security review L3).
+--    * The person named adds no note of any kind (correction, close, reopen, share, unshare) and
+--      no photo to it, unless they are an owner: a BEFORE INSERT guard on incident_notes and
+--      incident_photos, and add_incident_note refuses first, with the same message as any
+--      refused change (security review L6). The high-severity email leaves them out
+--      (src/server/workforce/incident-notify.ts).
 --    * The reporter still sees their own report by its title, as before.
+--    * Older incidents (security review L1): production held no incidents when this was built,
+--      so no report needs the new columns backfilled.
 -- 2. Kind names (security review L-B): the active-kind checks in report_incident, log_incident and
 --    add_incident_note read the kind FOR SHARE, so a rename waits for a report being filed under
 --    that kind and then sees it (MLINQ), and a report waits for a rename and then files under the
@@ -33,7 +43,11 @@
 --    path; the words stay only in probation_decisions, read by owner, super admin and HR through
 --    probation_decision_notes. Who, what and when stay in the audit row. Rows written before this
 --    migration still hold the words: the audit log's admin branch no longer shows those rows
---    (owners and super admins still do, as they may read the notes).
+--    (owners and super admins still do, as they may read the notes). Security review L4: the
+--    trigger fires under any session_replication_role (`enable always`), hides note and reason
+--    on every `probation.%` action too, and hides an ending's reason only when it is tied to a
+--    probation decision (its `probation_decision_id`, or an `ended` decision dated that day), so
+--    the ending of a later re-employment keeps its reason.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. Long numbers: `,` and `_` join digits (L-C)
@@ -48,15 +62,15 @@ set search_path = ''
 as $$
   select d || '(' || j || '*' || d || '){9,}'
   from (select
-    '[0-9٠-٩۰-۹߀-߉०-९০-৯'
-    || '੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯'
-    || '൦-൯෦-෯๐-๙໐-໙༠-༩၀-၉'
-    || '႐-႙០-៩᠐-᠙᥆-᥏᧐-᧙᪀-᪉'
-    || '᪐-᪙᭐-᭙᮰-᮹᱀-᱉᱐-᱙꘠-꘩'
-    || '꣐-꣙꤀-꤉꧐-꧙꧰-꧹꩐-꩙꯰-꯹'
-    || '０-９]'::text as d,
-    '[ \t\n\r\u000b\u000c./(),_ ­  -‍‐-―  '
-    || '  ⁠−　﹘﹣－﻿-]'::text as j
+    '[0-9\u0660-\u0669\u06f0-\u06f9\u07c0-\u07c9\u0966-\u096f\u09e6-\u09ef'
+    || '\u0a66-\u0a6f\u0ae6-\u0aef\u0b66-\u0b6f\u0be6-\u0bef\u0c66-\u0c6f\u0ce6-\u0cef'
+    || '\u0d66-\u0d6f\u0de6-\u0def\u0e50-\u0e59\u0ed0-\u0ed9\u0f20-\u0f29\u1040-\u1049'
+    || '\u1090-\u1099\u17e0-\u17e9\u1810-\u1819\u1946-\u194f\u19d0-\u19d9\u1a80-\u1a89'
+    || '\u1a90-\u1a99\u1b50-\u1b59\u1bb0-\u1bb9\u1c40-\u1c49\u1c50-\u1c59\ua620-\ua629'
+    || '\ua8d0-\ua8d9\ua900-\ua909\ua9d0-\ua9d9\ua9f0-\ua9f9\uaa50-\uaa59\uabf0-\uabf9'
+    || '\uff10-\uff19]'::text as d,
+    '[ \t\n\r\u000b\u000c./(),_\u00a0\u00ad\u1680\u2000-\u200d\u2010-\u2015\u2028\u2029'
+    || '\u202f\u205f\u2060\u2212\u3000\ufe58\ufe63\uff0d\ufeff-]'::text as j
   ) x
 $$;
 
@@ -70,10 +84,16 @@ alter table public.incidents
   -- (a membership; no foreign key, so removing a member never needs an update here).
   add column about_worker_id uuid,
   add column about_membership_id uuid,
+  -- The login behind that supervisor at report time (security review L2), so a membership
+  -- removed and given again, or a second membership of the same person, still matches.
+  add column about_user_id uuid,
   add constraint incidents_about_worker_fkey foreign key (organisation_id, about_worker_id)
     references public.workers (organisation_id, id),
   add constraint incidents_about_shape check (
-    (about_supervisor or (about_worker_id is null and about_membership_id is null))
+    (
+      about_supervisor
+      or (about_worker_id is null and about_membership_id is null and about_user_id is null)
+    )
     and (not about_supervisor or source = 'worker_app')
   );
 
@@ -81,7 +101,7 @@ create index incidents_about_supervisor_idx on public.incidents (organisation_id
   where about_supervisor;
 
 comment on column public.incidents.about_supervisor is
-  'The reporter said the report is about their supervisor (FU.1): crew supervisors never read it, and the person named never reads it as a line manager.';
+  'The reporter said the report is about their supervisor (FU.1): crew supervisors never read it, and the person named never reads it unless they are an owner.';
 
 -- As 20261205211700_incidents.sql, with the about columns among the reported facts.
 create or replace function private.incidents_guard()
@@ -103,12 +123,12 @@ begin
     new.id, new.organisation_id, new.site_id, new.occurred_at, new.reported_at, new.kind_id,
     new.severity, new.title, new.description, new.source, new.reported_by,
     new.reporter_worker_id, new.client_event_id, new.payload_hash, new.created_at,
-    new.about_supervisor, new.about_worker_id, new.about_membership_id
+    new.about_supervisor, new.about_worker_id, new.about_membership_id, new.about_user_id
   ) is distinct from (
     old.id, old.organisation_id, old.site_id, old.occurred_at, old.reported_at, old.kind_id,
     old.severity, old.title, old.description, old.source, old.reported_by,
     old.reporter_worker_id, old.client_event_id, old.payload_hash, old.created_at,
-    old.about_supervisor, old.about_worker_id, old.about_membership_id
+    old.about_supervisor, old.about_worker_id, old.about_membership_id, old.about_user_id
   ) then
     raise exception 'What was reported never changes. Add a correction instead.'
       using errcode = 'MLIN1';
@@ -117,9 +137,10 @@ begin
 end;
 $$;
 
--- The incidents that name the signed-in person as the reporter's supervisor, as a worker or as a
--- manager-app line manager. Line managers never read these (the table's policy), and the person
--- named never adds notes or photos to them unless they are owner, admin or ops_manager.
+-- The incidents that name the signed-in person as the reporter's supervisor: by their worker
+-- record, their membership or their login (security review L2). The person named never reads
+-- these and never adds notes or photos to them, whatever their role, unless they are an owner
+-- (security review M1).
 create function private.incidents_about_me()
 returns setof uuid
 language sql
@@ -131,7 +152,8 @@ as $$
   from public.incidents i
   where i.about_supervisor
     and (
-      i.about_worker_id in (select private.my_worker_ids())
+      i.about_user_id = (select private.session_uid())
+      or i.about_worker_id in (select private.my_worker_ids())
       or i.about_membership_id in (
         select m.id from public.memberships m
         where m.user_id = (select private.session_uid())
@@ -146,18 +168,56 @@ grant execute on function private.incidents_about_me() to authenticated, service
 -- 3. Reports about a supervisor: every read path
 -- ---------------------------------------------------------------------------------------------
 
--- The table (and so its notes, photo rows and Storage, which read it): owner, admin, HR (super
--- admins hold admin and hr) and ops_manager every incident, reports about a supervisor included
--- (owner, 4 Dec 2026: "Managers and HR still see everything"); a line manager their team's sites,
--- except a report naming them. The area policies (Live attendance) still apply on top.
+-- The organisations where the signed-in person supervises a crew through their own worker
+-- record: someone at that company reports to that record (line_manager_worker_id), whatever the
+-- membership's role, so a manager who is also a worker with a crew counts (security review L3).
+create or replace function private.incident_crew_supervisor_org_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select distinct m.organisation_id
+  from public.memberships m
+  join public.workers sup
+    on sup.organisation_id = m.organisation_id and sup.id = m.worker_id
+  join public.workers w
+    on w.organisation_id = m.organisation_id and w.line_manager_worker_id = m.worker_id
+  where m.user_id = (select private.session_uid())
+    and m.worker_id is not null
+    and w.id <> m.worker_id
+    and w.status = 'active'
+    and sup.status = 'active'
+    and (sup.end_date is null or sup.end_date >= private.org_today(m.organisation_id))
+$$;
+
+revoke all on function private.incident_crew_supervisor_org_ids() from public, anon;
+grant execute on function private.incident_crew_supervisor_org_ids() to authenticated, service_role;
+
+-- The table (and so its notes, photo rows and Storage, which read it): owners every incident;
+-- admin, HR (super admins hold admin and hr) and ops_manager every incident, reports about a
+-- supervisor included (owner, 4 Dec 2026: "Managers and HR still see everything"); a line manager
+-- their team's sites. Whatever the role, the person a report names never reads it unless they are
+-- an owner (security review M1), and a line manager who also supervises a crew never reads a
+-- report about a supervisor (security review L3). The area policies (Live attendance) still apply.
 alter policy incidents_select on public.incidents
   using (
     organisation_id in (select private.user_org_ids())
     and (
-      organisation_id in (select private.role_org_ids(array['owner', 'admin', 'hr', 'ops_manager']))
+      organisation_id in (select private.role_org_ids(array['owner']))
       or (
-        site_id in (select private.line_manager_site_ids())
-        and id not in (select private.incidents_about_me())
+        id not in (select private.incidents_about_me())
+        and (
+          organisation_id in (select private.role_org_ids(array['admin', 'hr', 'ops_manager']))
+          or (
+            site_id in (select private.line_manager_site_ids())
+            and not (
+              about_supervisor
+              and organisation_id in (select private.incident_crew_supervisor_org_ids())
+            )
+          )
+        )
       )
     )
   );
@@ -183,9 +243,11 @@ as $$
     and i.site_id in (select private.my_supervisor_site_ids())
 $$;
 
--- BEFORE INSERT on incident_notes and incident_photos: the person a report names never adds a
--- note, correction or photo to it, unless they are owner, admin or ops_manager. The secret key
--- (no signed-in person) is unaffected.
+-- BEFORE INSERT on incident_notes and incident_photos: the person a report names adds no note of
+-- any kind (note, correction, close, reopen, share, unshare) and no photo to it, whatever their
+-- role, unless they are an owner (security review M1). The refusal reads like any other refused
+-- change, so it never tells them a report is about them (security review L6). The secret key (no
+-- signed-in person) is unaffected.
 create function private.incident_refuse_person_named()
 returns trigger
 language plpgsql
@@ -195,8 +257,8 @@ as $$
 begin
   if private.session_uid() is not null
     and new.incident_id in (select private.incidents_about_me())
-    and not private.has_role(new.organisation_id, array['owner', 'admin', 'ops_manager']) then
-    raise exception 'This report is about you, so someone else handles it.' using errcode = '42501';
+    and not private.has_role(new.organisation_id, array['owner']) then
+    raise exception 'Your role can''t change this incident.' using errcode = '42501';
   end if;
   return new;
 end;
@@ -247,6 +309,7 @@ declare
   v_about boolean := coalesce(p_about_supervisor, false);
   v_about_worker uuid;
   v_about_membership uuid;
+  v_about_user uuid;
   v_fingerprint jsonb;
   v_hash text;
   v_kind uuid;
@@ -351,16 +414,24 @@ begin
     into v_about_worker, v_about_membership
     from public.workers w
     where w.organisation_id = v_org and w.id = v_worker;
+    -- The supervisor's login now (security review L2): the named membership's, or the one that
+    -- holds the supervisor's worker record.
+    select m.user_id into v_about_user
+    from public.memberships m
+    where m.organisation_id = v_org
+      and (m.id = v_about_membership or (v_about_worker is not null and m.worker_id = v_about_worker))
+    order by (m.id = v_about_membership) desc nulls last, m.created_at
+    limit 1;
   end if;
 
   insert into public.incidents (
     organisation_id, site_id, occurred_at, kind_id, severity, title, description, source,
     reported_by, reporter_worker_id, client_event_id, payload_hash, current_kind_id,
-    current_severity, about_supervisor, about_worker_id, about_membership_id
+    current_severity, about_supervisor, about_worker_id, about_membership_id, about_user_id
   ) values (
     v_org, p_site_id, p_occurred_at, p_kind_id, p_severity, p_title, p_description,
     'worker_app', v_uid, v_worker, p_client_event_id, v_hash, p_kind_id, p_severity,
-    v_about, v_about_worker, v_about_membership
+    v_about, v_about_worker, v_about_membership, v_about_user
   )
   returning * into v_row;
 
@@ -491,7 +562,8 @@ begin
 end;
 $$;
 
--- As 20261205211700_incidents.sql, with a correction's new kind read FOR SHARE.
+-- As 20261205211700_incidents.sql, with a correction's new kind read FOR SHARE, and the person a
+-- report names refused like anyone who can't change it (security review M1, L6).
 create or replace function private.add_incident_note(
   p_organisation_id uuid,
   p_incident_id uuid,
@@ -521,6 +593,12 @@ begin
   where i.organisation_id = p_organisation_id and i.id = p_incident_id
   for update;
   if not found or not private.incident_noter(p_organisation_id, v_incident.site_id) then
+    raise exception 'Your role can''t change this incident.' using errcode = '42501';
+  end if;
+  -- The person a report names: the same refusal as above, before any status check, so nothing
+  -- tells them the report exists or what state it is in (security review M1, L6).
+  if v_incident.id in (select private.incidents_about_me())
+    and not private.has_role(p_organisation_id, array['owner']) then
     raise exception 'Your role can''t change this incident.' using errcode = '42501';
   end if;
   if p_kind in ('closed', 'reopened')
@@ -606,23 +684,36 @@ $$;
 -- 6. Probation notes hidden in the audit log (owner, 4 Dec 2026)
 -- ---------------------------------------------------------------------------------------------
 
--- The workers whose probation ended with the employment (a decision `ended`), in the caller's
--- companies. The audit log's admin branch reads it.
-create function private.probation_ended_worker_ids()
-returns setof uuid
+-- Whether the worker's probation ended with their employment (a decision `ended`) within a day
+-- of `p_at`, in one of the caller's companies: an audit row written then belongs to that
+-- decision. A later ending, after the person was employed again, doesn't (security review L4).
+-- The audit log's admin branch reads it.
+create function private.probation_ended_near(
+  p_organisation_id uuid,
+  p_worker_id uuid,
+  p_at timestamptz
+)
+returns boolean
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select d.worker_id
-  from public.probation_decisions d
-  where d.decision = 'ended'
-    and d.organisation_id in (select private.user_org_ids())
+  select exists (
+    select 1
+    from public.probation_decisions d
+    where d.organisation_id = p_organisation_id
+      and d.organisation_id in (select private.user_org_ids())
+      and d.worker_id = p_worker_id
+      and d.decision = 'ended'
+      and d.decided_on between (p_at at time zone 'UTC')::date - 1
+        and (p_at at time zone 'UTC')::date + 1
+  )
 $$;
 
-revoke all on function private.probation_ended_worker_ids() from public, anon;
-grant execute on function private.probation_ended_worker_ids() to authenticated, service_role;
+revoke all on function private.probation_ended_near(uuid, uuid, timestamptz) from public, anon;
+grant execute on function private.probation_ended_near(uuid, uuid, timestamptz)
+  to authenticated, service_role;
 
 -- A JSON row image without its `key`, marked `<key>_hidden` (true when it held words).
 create function private.audit_hide_key(p_doc jsonb, p_key text)
@@ -654,13 +745,18 @@ security definer
 set search_path = ''
 as $$
 begin
-  if new.entity = 'probation_decisions' then
-    new.before := private.audit_hide_key(new.before, 'note');
-    new.after := private.audit_hide_key(new.after, 'note');
+  -- A decision's row images, and any app event named probation.* (security review L4): no note or
+  -- reason, in the row images or the reason column.
+  if new.entity = 'probation_decisions' or new.action like 'probation.%' then
+    new.before := private.audit_hide_key(private.audit_hide_key(new.before, 'note'), 'reason');
+    new.after := private.audit_hide_key(private.audit_hide_key(new.after, 'note'), 'reason');
     if new.reason is not null then
       new.reason := null;
       new.after := coalesce(new.after, '{}'::jsonb) || jsonb_build_object('reason_hidden', true);
     end if;
+  -- The employment-ended event that belongs to a probation decision: it names the decision
+  -- (endProbationSpec sends its id), or the worker's probation ended with their employment today.
+  -- A later ending, after the person was employed again, keeps its reason (security review L4).
   elsif new.action = 'people.employment_ended'
     and new.entity_id is not null
     and exists (
@@ -668,6 +764,10 @@ begin
       where d.organisation_id = new.organisation_id
         and d.worker_id = new.entity_id
         and d.decision = 'ended'
+        and (
+          d.id::text = coalesce(new.after ->> 'probation_decision_id', '')
+          or d.decided_on = private.org_today(new.organisation_id)
+        )
     ) then
     new.after := coalesce(private.audit_hide_key(new.after, 'reason'), '{}'::jsonb)
       || jsonb_build_object('reason_hidden', true, 'probation', true);
@@ -682,6 +782,8 @@ revoke all on function private.audit_log_hide_probation_notes() from public, ano
 create trigger audit_log_hide_probation_notes
   before insert on public.audit_log
   for each row execute function private.audit_log_hide_probation_notes();
+-- Fires under any session_replication_role too (security review L4).
+alter table public.audit_log enable always trigger audit_log_hide_probation_notes;
 
 -- The whole audit log: owners and super admins, unchanged. Admins keep the non-payroll part, but
 -- no longer the rows written before this migration that still hold a probation note or an
@@ -709,7 +811,8 @@ alter policy audit_log_select on public.audit_log
       and not (
         action = 'people.employment_ended'
         and reason is not null
-        and entity_id in (select private.probation_ended_worker_ids())
+        and entity_id is not null
+        and private.probation_ended_near(organisation_id, entity_id, at)
       )
     )
   );

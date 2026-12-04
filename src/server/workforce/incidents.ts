@@ -66,8 +66,9 @@ export const INCIDENT_PHOTOS_BUCKET = "incident-photos";
  * Who opens the incident screens: every manager role. Owner, admin, HR and ops manager read every
  * incident (HR since FU.1, owner 4 Dec 2026: "Managers and HR still see everything"); any other
  * manager reads only those at their team's sites, as any line manager does (Finance who
- * line-manage included, as for rosters), never a report naming them, and RLS decides which rows.
- * A manager nobody reports to sees an empty list.
+ * line-manage included, as for rosters), and RLS decides which rows. Nobody but an owner reads a
+ * report about a supervisor that names them, whatever their role (FU.1 security review M1, Claude
+ * default under the owner's delegation, 4 Dec 2026). A manager nobody reports to sees an empty list.
  */
 export const INCIDENT_READERS: readonly ManagerRole[] = [
   "owner",

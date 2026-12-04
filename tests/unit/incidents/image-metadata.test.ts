@@ -147,9 +147,11 @@ describe("stripping camera metadata from incident photos (security review M3)", 
   });
 
   it("drops metadata hidden after a scan", () => {
+    const sof = segment(0xc0, [8, 0, 16, 0, 16, 1, 1, 0x11, 0]);
     const hidden = new Uint8Array([
       0xff,
       0xd8,
+      ...sof,
       ...segment(0xda, [1, 1, 0, 0, 63, 0]),
       0x12,
       ...segment(0xe1, exifWithGps()),
@@ -160,6 +162,7 @@ describe("stripping camera metadata from incident photos (security review M3)", 
     expect(Array.from(out)).toEqual([
       0xff,
       0xd8,
+      ...sof,
       ...segment(0xda, [1, 1, 0, 0, 63, 0]),
       0x12,
       0xff,
@@ -315,6 +318,34 @@ describe("allowlists (security review L-A)", () => {
     expect(contains(out, GPS_LATITUDE_ENTRY)).toBe(false);
   });
 
+  it("refuses a JPEG without a frame and a scan, or with DAC, DNL, DHP or EXP (L5)", () => {
+    const ok = [0xff, 0xd8, ...jfif, ...table, ...frame, ...scan, 0xff, 0xd9];
+    expect(stripJpegMetadata(new Uint8Array(ok))).not.toBeNull();
+    // No scan, no frame, or a scan before the frame.
+    expect(
+      stripJpegMetadata(new Uint8Array([0xff, 0xd8, ...jfif, ...frame, 0xff, 0xd9])),
+    ).toBeNull();
+    expect(
+      stripJpegMetadata(new Uint8Array([0xff, 0xd8, ...jfif, ...table, 0xff, 0xd9])),
+    ).toBeNull();
+    expect(
+      stripJpegMetadata(new Uint8Array([0xff, 0xd8, ...table, ...scan, 0xff, 0xd9])),
+    ).toBeNull();
+    expect(
+      stripJpegMetadata(new Uint8Array([0xff, 0xd8, ...scan, ...frame, ...scan, 0xff, 0xd9])),
+    ).toBeNull();
+    // DAC, DNL, DHP and EXP, before or after the scan.
+    for (const marker of [0xcc, 0xdc, 0xde, 0xdf]) {
+      const odd = segment(marker, [0, 1, 2, 3]);
+      expect(
+        stripJpegMetadata(new Uint8Array([0xff, 0xd8, ...odd, ...frame, ...scan, 0xff, 0xd9])),
+      ).toBeNull();
+      expect(
+        stripJpegMetadata(new Uint8Array([0xff, 0xd8, ...frame, ...scan, ...odd, 0xff, 0xd9])),
+      ).toBeNull();
+    }
+  });
+
   const vp8 = chunk("VP8 ", [0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, 0x10, 0x00, 0x10, 0x00, 0xaa]);
 
   function webp(chunks: number[][], trailing: number[] = []): Uint8Array {
@@ -322,23 +353,17 @@ describe("allowlists (security review L-A)", () => {
     return new Uint8Array([...ascii("RIFF"), ...u32le(body.length), ...body, ...trailing]);
   }
 
-  it("keeps only VP8, VP8L, VP8X, ALPH, ANIM, ANMF and ICCP chunks, by exact case", () => {
+  it("keeps only VP8, VP8L, VP8X, ALPH and ICCP chunks, by exact case", () => {
     const vp8x = chunk("VP8X", [0x20 | 0x10 | 0x08 | 0x04 | 0x02, 0, 0, 0, 15, 0, 0, 15, 0, 0]);
     const iccp = chunk("ICCP", [1, 2, 3, 4]);
-    const anim = chunk("ANIM", [0, 0, 0, 0, 0, 0]);
-    const anmf = chunk("ANMF", [1, 2, 3, 4, 5, 6, 7, 8]);
     const alph = chunk("ALPH", [9, 9, 9]);
-    const vp8l = chunk("VP8L", [0x2f, 1, 2, 3, 4]);
     const input = webp([
       vp8x,
       chunk("exif", exifWithGps().slice(6)),
       iccp,
-      anim,
       chunk("Exif", exifWithGps().slice(6)),
-      anmf,
       chunk("xmp ", XMP),
       alph,
-      vp8l,
       chunk("vp8 ", [1, 2, 3, 4]),
       vp8,
       chunk("JUNK", ascii("Lagos 6.45N")),
@@ -356,14 +381,26 @@ describe("allowlists (security review L-A)", () => {
     ]) {
       expect(contains(out, gone)).toBe(false);
     }
-    // ICC, alpha and animation flags stay; EXIF and XMP are no longer announced.
+    // ICC, alpha and the other flags stay; EXIF and XMP are no longer announced.
     const cleanVp8x = [...vp8x];
     cleanVp8x[8] = 0x20 | 0x10 | 0x02;
-    expect(Array.from(out)).toEqual(
-      Array.from(webp([cleanVp8x, iccp, anim, anmf, alph, vp8l, vp8])),
-    );
+    expect(Array.from(out)).toEqual(Array.from(webp([cleanVp8x, iccp, alph, vp8])));
     const riffSize = out[4]! | (out[5]! << 8) | (out[6]! << 16) | (out[7]! << 24);
     expect(riffSize).toBe(out.length - 8);
+  });
+
+  it("refuses a WebP without exactly one picture, or an animation (security review L5)", () => {
+    const vp8l = chunk("VP8L", [0x2f, 1, 2, 3, 4]);
+    const vp8x = chunk("VP8X", [0x02, 0, 0, 0, 15, 0, 0, 15, 0, 0]);
+    expect(stripWebpMetadata(webp([vp8l]))).not.toBeNull();
+    expect(stripWebpMetadata(webp([vp8x]))).toBeNull();
+    expect(stripWebpMetadata(webp([vp8x, chunk("ICCP", [1, 2])]))).toBeNull();
+    expect(stripWebpMetadata(webp([vp8, vp8l]))).toBeNull();
+    expect(stripWebpMetadata(webp([vp8, vp8]))).toBeNull();
+    expect(stripWebpMetadata(webp([vp8x, chunk("ANIM", [0, 0, 0, 0, 0, 0]), vp8]))).toBeNull();
+    expect(
+      stripWebpMetadata(webp([vp8x, vp8, chunk("ANMF", [1, 2, 3, 4, 5, 6, 7, 8])])),
+    ).toBeNull();
   });
 
   it("drops bytes after the RIFF", () => {

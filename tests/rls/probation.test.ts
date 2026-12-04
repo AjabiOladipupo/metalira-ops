@@ -542,7 +542,22 @@ describe("probation words in the audit log (owner, 4 Dec 2026, FU.1)", () => {
     const db = await pgClient();
     try {
       await db.query("begin");
+      // The trigger fires even as a replica (security review L4)...
       await db.query("set local session_replication_role = replica");
+      await db.query(
+        `insert into public.audit_log (organisation_id, action, entity, entity_id, after, reason)
+         values ($1, 'probation.note_test', 'workers', $2, $3, 'Replica words')`,
+        [owner.orgId, rows[0]!.entityId, JSON.stringify({ note: "Replica words" })],
+      );
+      const replica = await db.query<{ after: unknown; reason: string | null }>(
+        "select after, reason from public.audit_log where action = 'probation.note_test' and entity_id = $1",
+        [rows[0]!.entityId],
+      );
+      expect(JSON.stringify(replica.rows)).not.toContain("Replica words");
+      await db.query("rollback");
+      // ...so the rows written before FU.1 are made with the trigger off, in this transaction only.
+      await db.query("begin");
+      await db.query("alter table public.audit_log disable trigger audit_log_hide_probation_notes");
       for (const r of rows) {
         await db.query(
           `insert into public.audit_log (organisation_id, action, entity, entity_id, after, reason)
@@ -550,6 +565,9 @@ describe("probation words in the audit log (owner, 4 Dec 2026, FU.1)", () => {
           [owner.orgId, r.action, r.entity, r.entityId, JSON.stringify(r.after), r.reason ?? null],
         );
       }
+      await db.query(
+        "alter table public.audit_log enable always trigger audit_log_hide_probation_notes",
+      );
       await db.query("commit");
     } finally {
       await db.end();
@@ -624,6 +642,56 @@ describe("probation words in the audit log (owner, 4 Dec 2026, FU.1)", () => {
       });
       expect(rows.some((r) => r.action === "probation_decisions.insert")).toBe(true);
     }
+
+    // A later ending (employed again, then ended on the employee page) keeps its reason; one
+    // that names the decision is still hidden (security review L4). The decision is moved back
+    // 30 days with its guard off, in this transaction only.
+    const db = await pgClient();
+    try {
+      await db.query("begin");
+      await db.query(
+        "alter table public.probation_decisions disable trigger probation_decisions_immutable",
+      );
+      await db.query(
+        "update public.probation_decisions set decided_on = decided_on - 30 where id = $1",
+        [ended.data],
+      );
+      await db.query(
+        "alter table public.probation_decisions enable trigger probation_decisions_immutable",
+      );
+      await db.query("commit");
+    } finally {
+      await db.end();
+    }
+    const later = (after: Record<string, unknown>, reason: string) =>
+      owner.client.rpc("log_audit", {
+        p_organisation_id: owner.orgId,
+        p_action: "people.employment_ended",
+        p_entity: "workers",
+        p_entity_id: id,
+        p_before: null as never,
+        p_after: after as never,
+        p_reason: reason,
+      });
+    expect((await later({ end_date: today }, "Second contract ended")).error).toBeNull();
+    expect(
+      (await later({ end_date: today, probation_decision_id: ended.data }, "Linked words")).error,
+    ).toBeNull();
+    const again = JSON.stringify(await auditRows(staff.admin, id));
+    expect(again).toContain("Second contract ended");
+    expect(again).not.toContain("Linked words");
+    // Any probation.* event loses its note and reason too.
+    const custom = await owner.client.rpc("log_audit", {
+      p_organisation_id: owner.orgId,
+      p_action: "probation.reminder_checked",
+      p_entity: "workers",
+      p_entity_id: id,
+      p_before: null as never,
+      p_after: { note: "Private words" } as never,
+      p_reason: "Private words",
+    });
+    expect(custom.error).toBeNull();
+    expect(JSON.stringify(await auditRows(owner, id))).not.toContain("Private words");
 
     // Ending employment on the employee page (no probation decision) keeps its reason.
     const plain = await addWorker(owner.orgId);

@@ -69,6 +69,17 @@ async function addMember(user: TestUser, role: Role, orgId = owner.orgId) {
   expect(error).toBeNull();
 }
 
+async function membershipOf(userId: string): Promise<string> {
+  const { data, error } = await admin
+    .from("memberships")
+    .select("id")
+    .eq("organisation_id", owner.orgId)
+    .eq("user_id", userId)
+    .single();
+  expect(error).toBeNull();
+  return data!.id;
+}
+
 async function lineManagerMembership(): Promise<string> {
   const { data, error } = await admin
     .from("memberships")
@@ -1097,6 +1108,7 @@ describe("reports about a supervisor (owner, 4 Dec 2026, FU.1)", () => {
       about_supervisor: true,
       about_worker_id: sup.id,
       about_membership_id: null,
+      about_user_id: sup.userId,
     });
     expect(await incidentRow(plain)).toMatchObject({
       about_supervisor: false,
@@ -1131,32 +1143,118 @@ describe("reports about a supervisor (owner, 4 Dec 2026, FU.1)", () => {
     }
   });
 
-  it("HR reads a report naming them, but never notes it or adds a photo (owner, 4 Dec 2026)", async () => {
-    const hrMembership = await admin
-      .from("memberships")
-      .select("id")
-      .eq("organisation_id", owner.orgId)
-      .eq("user_id", staff.hr.id)
-      .single();
-    expect(hrMembership.error).toBeNull();
-    const w = await addWorker(siteB, hrMembership.data!.id);
+  it("never reach the person they name, whatever their role, unless an owner (review M1, L2, L6)", async () => {
+    const opsNamed = await createTestUser("in-ops-named");
+    const adminNamed = await createTestUser("in-admin-named");
+    await addMember(opsNamed, "ops_manager");
+    await addMember(adminNamed, "admin");
+    // The refusal for an incident they can't change at all: the person named gets the same one.
+    const generic = await note(staff.ops.client, randomUUID(), "note", { body: "Hello." });
+    expect(generic.error?.code).toBe("42501");
+
+    for (const named of [staff.hr, opsNamed, adminNamed]) {
+      const membership = await membershipOf(named.id);
+      const w = await addWorker(siteB, membership);
+      const about = await reported(w, { site: siteB, about: true });
+      expect(await incidentRow(about)).toMatchObject({
+        about_supervisor: true,
+        about_worker_id: null,
+        about_membership_id: membership,
+        about_user_id: named.id,
+      });
+      expect((await note(owner.client, about, "note", { body: "Owner's note." })).error).toBeNull();
+      const photo = await seededPhoto(owner.orgId, about);
+
+      // No row, no notes, no photo row or link.
+      const seen = await named.client.from("incidents").select("id").eq("id", about);
+      expect(seen.data ?? []).toEqual([]);
+      const notes = await named.client.from("incident_notes").select("id").eq("incident_id", about);
+      expect(notes.data ?? []).toEqual([]);
+      expect(await photoAccess(named.client, photo)).toEqual({ row: false, link: false });
+
+      // No note of any kind, with the same words as any refused change.
+      for (const [kind, fields] of [
+        ["note", { body: "About me." }],
+        ["correction", { severity: "high", reason: "Not so bad." }],
+        ["closed", { reason: "Sorted." }],
+        ["reopened", { reason: "Again." }],
+        ["shared", { body: "A summary." }],
+        ["unshared", { reason: "Too soon." }],
+      ] as const) {
+        const refused = await note(named.client, about, kind, fields);
+        expect(refused.error?.code).toBe("42501");
+        expect(refused.error?.message).toBe(generic.error?.message);
+      }
+      // No photo, even one already uploaded to its path.
+      const up = await admin.storage
+        .from("incident-photos")
+        .upload(`${owner.orgId}/${about}/2.webp`, WEBP, { contentType: "image/webp" });
+      expect(up.error).toBeNull();
+      const attach = await named.client.rpc("attach_incident_photo", {
+        p_organisation_id: owner.orgId,
+        p_incident_id: about,
+        p_position: 2,
+        p_ext: "webp",
+      });
+      expect(attach.error?.code).toBe("42501");
+
+      // Everyone else who reads every incident still does, with the notes and photo.
+      for (const who of [owner, staff.ops, staff.admin, staff.hr].filter((u) => u !== named)) {
+        const all = await who.client.from("incidents").select("id").eq("id", about);
+        expect(all.data).toEqual([{ id: about }]);
+        expect(await photoAccess(who.client, photo)).toEqual({ row: true, link: true });
+      }
+    }
+    expect(
+      (await note(staff.hr.client, randomUUID(), "note", { body: "Hello." })).error?.message,
+    ).toBe(generic.error?.message);
+  });
+
+  it("still reach an owner they name, who can act on them", async () => {
+    const membership = await membershipOf(owner.id);
+    const w = await addWorker(siteB, membership);
     const about = await reported(w, { site: siteB, about: true });
-    expect(await incidentRow(about)).toMatchObject({ about_membership_id: hrMembership.data!.id });
-    const seen = await staff.hr.client.from("incidents").select("id").eq("id", about);
-    expect(seen.data).toEqual([{ id: about }]);
-    const blind = await note(staff.hr.client, about, "note", { body: "About me." });
-    expect(blind.error?.code).toBe("42501");
-    const up = await admin.storage
-      .from("incident-photos")
-      .upload(`${owner.orgId}/${about}/1.webp`, WEBP, { contentType: "image/webp" });
-    expect(up.error).toBeNull();
-    const attach = await staff.hr.client.rpc("attach_incident_photo", {
-      p_organisation_id: owner.orgId,
-      p_incident_id: about,
-      p_position: 1,
-      p_ext: "webp",
+    expect(await incidentRow(about)).toMatchObject({
+      about_membership_id: membership,
+      about_user_id: owner.id,
     });
-    expect(attach.error?.code).toBe("42501");
+    const seen = await owner.client.from("incidents").select("id").eq("id", about);
+    expect(seen.data).toEqual([{ id: about }]);
+    expect((await note(owner.client, about, "note", { body: "I'll look." })).error).toBeNull();
+    expect((await note(owner.client, about, "closed", { reason: "Handled." })).error).toBeNull();
+  });
+
+  it("stay hidden from a line manager who also supervises a crew (review L3)", async () => {
+    // A line manager who is also a worker with a crew reporting to their worker record.
+    const lmw = await createTestUser("in-lm-crew");
+    const own = await plainWorker({ site: siteA });
+    const m = await admin
+      .from("memberships")
+      .insert({
+        organisation_id: owner.orgId,
+        user_id: lmw.id,
+        role: "line_manager",
+        worker_id: own.id,
+      })
+      .select("id")
+      .single();
+    expect(m.error).toBeNull();
+    await plainWorker({ site: siteA, lineManagerWorker: own.id });
+    await plainWorker({ site: siteB, lineManagerWorker: own.id });
+    // A plain line manager with a reportee at the same site, for comparison.
+    await addWorker(siteB, await lineManagerMembership());
+
+    const sup = await plainWorker({ site: siteB });
+    const crew = await plainWorker({ site: siteB, lineManagerWorker: sup.id, login: true });
+    const about = await reported(crew, { site: siteB, about: true });
+    const plain = await reported(crew, { site: siteB });
+
+    const read = async (c: Client) =>
+      ((await c.from("incidents").select("id").in("id", [about, plain])).data ?? [])
+        .map((r) => r.id)
+        .sort();
+    expect(await read(lmw.client)).toEqual([plain]);
+    expect(await read(staff.lineManager.client)).toEqual([about, plain].sort());
   });
 
   it("hides them from the line manager they name, who can't note or add photos to them", async () => {
@@ -1168,6 +1266,7 @@ describe("reports about a supervisor (owner, 4 Dec 2026, FU.1)", () => {
       about_supervisor: true,
       about_worker_id: null,
       about_membership_id: lm,
+      about_user_id: staff.lineManager.id,
     });
 
     const seen = await staff.lineManager.client
