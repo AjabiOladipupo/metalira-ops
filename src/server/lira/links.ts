@@ -83,4 +83,12 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "invoices.readiness": { href: "/app/unbilled", label: "Unbilled work" },
   "collections.call_list": { href: "/app/collections/ageing", label: "Ageing" },
   "coverage.vs_contract": { href: "/app/roster", label: "Roster" },
+  // L2.10 reads (docs/LIRA.md "L2.10 More reads"). clients.health and work.unlogged also return
+  // the links of their own sections.
+  "contracts.ending_soon": { href: "/app/clients", label: "Clients and contracts" },
+  "clients.health": { href: "/app/clients", label: "Clients" },
+  "billing.overtime_leak": { href: "/app/unbilled", label: "Unbilled work" },
+  "wht.summary": { href: "/app/collections/wht", label: "WHT credit notes" },
+  "payments.short_explain": { href: "/app/collections", label: "Collections" },
+  "work.unlogged": { href: "/app/unbilled", label: "Unbilled work" },
 };
