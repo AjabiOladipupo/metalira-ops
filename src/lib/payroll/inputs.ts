@@ -468,7 +468,7 @@ const rotationDaysSchema = z.object({
     .array(
       z.object({
         worker_id: z.string().min(1),
-        ranges: z.array(z.object({ from: isoDate, to: isoDate })).min(1),
+        ranges: z.array(z.object({ rotation_id: z.uuid(), from: isoDate, to: isoDate })).min(1),
         absent_dates: z.array(isoDate),
         open_dates: z.array(isoDate),
       }),
@@ -477,7 +477,7 @@ const rotationDaysSchema = z.object({
 });
 
 export interface RotationDays {
-  ranges: { from: string; to: string }[];
+  ranges: { rotationId: string; from: string; to: string }[];
   absentDates: string[];
   openDates: string[];
 }
@@ -487,7 +487,11 @@ export function parseRotationDays(raw: unknown): Map<string, RotationDays> {
   return new Map(
     parsed.workers.map((w) => [
       w.worker_id,
-      { ranges: w.ranges, absentDates: w.absent_dates, openDates: w.open_dates },
+      {
+        ranges: w.ranges.map((g) => ({ rotationId: g.rotation_id, from: g.from, to: g.to })),
+        absentDates: w.absent_dates,
+        openDates: w.open_dates,
+      },
     ]),
   );
 }

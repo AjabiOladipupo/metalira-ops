@@ -22,8 +22,9 @@ import {
   type PayPolicy,
   type RotationDaysInput,
 } from "@/lib/payroll/earnings";
-import { parseRotationDays, type PayRateInput } from "@/lib/payroll/inputs";
-import { workerAnomalies } from "@/lib/payroll/run";
+import { parseRotationDays, type LeaveInput, type PayRateInput } from "@/lib/payroll/inputs";
+import { correctionEarnings } from "@/lib/payroll/off-cycle";
+import { resultsPayload, workerAnomalies, workerPayslip } from "@/lib/payroll/run";
 import { describeAnomaly } from "@/lib/payroll/anomaly-text";
 import { NTA_2025_V2 } from "@/lib/payroll/rule-set";
 import { codeOn } from "@/lib/roster/rotation";
@@ -38,6 +39,7 @@ const POLICY: PayPolicy = {
 };
 const GROSS = 12_000_000n;
 const CYCLE = "DDDDDOO";
+const ROT_ID = "00000000-0000-4000-8000-0000000000aa";
 
 function monthly(over: Partial<PayRateInput> = {}): PayRateInput {
   return {
@@ -61,7 +63,12 @@ const WORKING = Array.from({ length: 30 }, (_, i) => addDays(OCT.start, i)).filt
 );
 
 function rotation(over: Partial<RotationDaysInput> = {}): RotationDaysInput {
-  return { ranges: [{ from: OCT.start, to: OCT.end }], absentDates: [], openDates: [], ...over };
+  return {
+    ranges: [{ rotationId: ROT_ID, from: OCT.start, to: OCT.end }],
+    absentDates: [],
+    openDates: [],
+    ...over,
+  };
 }
 
 function worker(over: Partial<EarningsWorker> = {}): EarningsWorker {
@@ -119,7 +126,14 @@ describe("unapproved days off on a rotation (owner decision 13)", () => {
     expect(lines.map((l) => -l.amountKobo)).toEqual(
       allocateKobo(exact, [6_000_000n, 3_600_000n, 2_400_000n]),
     );
-    expect(lines.every((l) => l.code === "leave_deduction" && l.sources.length === 0)).toBe(true);
+    // Each line names both days as rotation_day sources of the rotation version (review H1).
+    for (const l of lines) {
+      expect(l.code).toBe("leave_deduction");
+      expect(l.sources).toEqual([
+        { kind: "rotation_day", id: ROT_ID, date: "2026-09-28" },
+        { kind: "rotation_day", id: ROT_ID, date: "2026-10-07" },
+      ]);
+    }
     expect(lines[0]).toMatchObject({ pensionable: true, nhfBase: true, taxable: true });
     expect(lines[0]!.label).toBe(
       "Unapproved days off on the rotation, 28 Sep, 7 Oct (2 days), basic",
@@ -141,18 +155,49 @@ describe("unapproved days off on a rotation (owner decision 13)", () => {
     expect(total(rotationLines(r.lines))).toBe(-roundHalfUp(GROSS * 3n, 22n));
   });
 
-  it("never deducts an off day of the rotation, a day outside it, or a day with no shift", () => {
+  it("deducts only rostered days missed: a shift on an O day counts, no shift or outside the rotation doesn't", () => {
+    // The rule is the roster, not the pattern: a day counts when a shift was rostered and missed.
+    // Fri 25 Sep is an O day of the pattern with no shift: never deducted. Fri 9 Oct is an O day
+    // the roster gave a shift (the rotation's off days move), missed: deducted. Mon 28 Sep is
+    // before this version starts: never deducted. Tue 13 Oct has no shift at all: never deducted.
+    const friday = "2026-10-09";
+    expect(codeOn(CYCLE, OCT.start, friday)).toBe("O");
     const r = run(
       worker({
+        shifts: [...WORKING.filter((d) => d !== "2026-10-13"), friday].map((date) => ({
+          date,
+          onLeave: false,
+        })),
         rotation: rotation({
-          ranges: [{ from: "2026-10-01", to: OCT.end }],
-          // Friday 25 Sep is an off day; 28 Sep is before the rotation starts.
-          absentDates: ["2026-09-25", "2026-09-28"],
+          ranges: [{ rotationId: ROT_ID, from: "2026-10-01", to: OCT.end }],
+          absentDates: ["2026-09-25", "2026-09-28", friday, "2026-10-13"],
         }),
       }),
     );
-    expect(rotationLines(r.lines)).toEqual([]);
-    expect(r.flags).not.toContain("rotation_days_deducted");
+    expect(r.days.rotationDeductedDates).toEqual([friday]);
+    expect(total(rotationLines(r.lines))).toBe(-roundHalfUp(GROSS, BigInt(r.days.rostered)));
+    expect(rotationLines(r.lines)[0]!.sources).toEqual([
+      { kind: "rotation_day", id: ROT_ID, date: friday },
+    ]);
+  });
+
+  it("names each day's own version when the rotation changed in the cycle", () => {
+    const later = "00000000-0000-4000-8000-0000000000bb";
+    const r = run(
+      worker({
+        rotation: rotation({
+          ranges: [
+            { rotationId: ROT_ID, from: OCT.start, to: "2026-10-04" },
+            { rotationId: later, from: "2026-10-05", to: OCT.end },
+          ],
+          absentDates: ["2026-09-28", "2026-10-07"],
+        }),
+      }),
+    );
+    expect(rotationLines(r.lines)[0]!.sources).toEqual([
+      { kind: "rotation_day", id: ROT_ID, date: "2026-09-28" },
+      { kind: "rotation_day", id: later, date: "2026-10-07" },
+    ]);
   });
 
   it("lists days not decided yet without deducting them", () => {
@@ -326,14 +371,14 @@ describe("payroll_rotation_days", () => {
       workers: [
         {
           worker_id: "00000000-0000-4000-8000-000000000001",
-          ranges: [{ from: OCT.start, to: OCT.end }],
+          ranges: [{ rotation_id: ROT_ID, from: OCT.start, to: OCT.end }],
           absent_dates: ["2026-10-07"],
           open_dates: [],
         },
       ],
     });
     expect(map.get("00000000-0000-4000-8000-000000000001")).toEqual({
-      ranges: [{ from: OCT.start, to: OCT.end }],
+      ranges: [{ rotationId: ROT_ID, from: OCT.start, to: OCT.end }],
       absentDates: ["2026-10-07"],
       openDates: [],
     });
@@ -341,5 +386,173 @@ describe("payroll_rotation_days", () => {
 
   it("refuses a shape it doesn't know", () => {
     expect(() => parseRotationDays({ version: 2, workers: [] })).toThrow();
+    // A range without its rotation version can't name the deduction's source.
+    expect(() =>
+      parseRotationDays({
+        version: 1,
+        period: OCT,
+        workers: [
+          {
+            worker_id: "w1",
+            ranges: [{ from: OCT.start, to: OCT.end }],
+            absent_dates: [],
+            open_dates: [],
+          },
+        ],
+      }),
+    ).toThrow();
+  });
+});
+
+const UNPAID = (startDate: string, endDate: string): LeaveInput => ({
+  requestId: randomUUID(),
+  typeCode: "unpaid",
+  counting: "working_days",
+  startDate,
+  endDate,
+  payPercent: 0,
+  payBelowService: false,
+});
+
+describe("with the rest of the payslip (review M2)", () => {
+  it("unpaid leave and the rotation together never take more than the salary", () => {
+    // Basic ₦60,000.21 makes both deductions round up: 5 days of unpaid leave take ₦27,272.78 and
+    // the 17 rotation days ₦92,727.44, a kobo more than the salary left, so the rotation is capped.
+    const odd = monthly({ basic: 6_000_021n });
+    const gross = 12_000_021n;
+    const leave = UNPAID("2026-09-20", "2026-09-24");
+    const r = run(
+      worker({ payRates: [odd], leave: [leave], rotation: rotation({ absentDates: WORKING }) }),
+    );
+    const leaveLines = r.lines.filter((l) => l.label.startsWith("Unpaid leave"));
+    expect(total(leaveLines)).toBe(-roundHalfUp(gross * 5n, 22n));
+    // Leave days are never rotation days.
+    expect(r.days.rotationDeductedDates).toEqual(WORKING.slice(5));
+    const step = r.trace.find((t) => t.step === "rotation_absence")!;
+    expect(step.inputs).toMatchObject({
+      days: 17,
+      deduction_kobo: roundHalfUp(gross * 17n, 22n).toString(),
+      capped_kobo: (gross - roundHalfUp(gross * 5n, 22n)).toString(),
+    });
+    expect(step.formula).toContain("capped");
+    expect(total(r.lines)).toBe(0n);
+  });
+
+  it("PAYE, pension and NHF follow the reduced pay, as for a lower salary", () => {
+    const absent = ["2026-09-28", "2026-10-07"];
+    const deducted = run(worker({ rotation: rotation({ absentDates: absent }) }));
+    const parts = allocateKobo(roundHalfUp(GROSS * 2n, 22n), [6_000_000n, 3_600_000n, 2_400_000n]);
+    // The same month on a salary already reduced by the deduction, with no rotation.
+    const lower = run(
+      worker({
+        rotation: undefined,
+        payRates: [
+          monthly({
+            basic: 6_000_000n - parts[0]!,
+            housing: 3_600_000n - parts[1]!,
+            transport: 2_400_000n - parts[2]!,
+          }),
+        ],
+      }),
+    );
+    const slip = (earnings: ReturnType<typeof run>) =>
+      workerPayslip(
+        {
+          employmentType: "permanent",
+          earnings,
+          adjustments: [],
+          nhfOptIn: true,
+          nhfNumberOnFile: true,
+          annualRentKobo: 0n,
+          carriedDeductionKobo: 0n,
+        },
+        NTA_2025_V2,
+        { itfApplies: false, ruleSetId: "test" },
+      );
+    const a = slip(deducted);
+    const b = slip(lower);
+    expect(a.grossKobo).toBe(GROSS - roundHalfUp(GROSS * 2n, 22n));
+    expect(a.grossKobo).toBe(b.grossKobo);
+    expect(a.payeKobo).toBe(b.payeKobo);
+    expect(a.pensionEmployeeKobo).toBe(b.pensionEmployeeKobo);
+    expect(a.pensionEmployerKobo).toBe(b.pensionEmployerKobo);
+    expect(a.nhfKobo).toBe(b.nhfKobo);
+    expect(a.netKobo).toBe(b.netKobo);
+    expect(a.payeKobo > 0n && a.pensionEmployeeKobo > 0n && a.nhfKobo > 0n).toBe(true);
+    // Less than the full salary's, so the deduction came off before tax.
+    const full = slip(run(worker({ rotation: undefined })));
+    expect(a.payeKobo < full.payeKobo).toBe(true);
+    expect(a.pensionEmployeeKobo < full.pensionEmployeeKobo).toBe(true);
+    expect(a.nhfKobo < full.nhfKobo).toBe(true);
+
+    // Saved as rotation_day sources, one day each (save_payroll_results checks the version).
+    const payload = resultsPayload(
+      OCT,
+      [
+        {
+          workerId: "w1",
+          employmentType: "permanent",
+          taxState: "Lagos",
+          pfaName: null,
+          earnings: deducted,
+          payslip: a,
+        },
+      ],
+      [],
+      false,
+    );
+    const stored = payload.payslips[0]!.lines.filter((l) =>
+      l.label.startsWith("Unapproved days off on the rotation"),
+    );
+    expect(stored.length).toBe(3);
+    for (const l of stored) {
+      expect(l.sources).toEqual([
+        { kind: "rotation_day", id: ROT_ID, from: "2026-09-28", to: "2026-09-28", off_day: false },
+        { kind: "rotation_day", id: ROT_ID, from: "2026-10-07", to: "2026-10-07", off_day: false },
+      ]);
+    }
+  });
+
+  it("a correction run drops the rotation lines (they belong to the salary's run)", () => {
+    const r = run(worker({ rotation: rotation({ absentDates: ["2026-10-07"] }) }));
+    expect(rotationLines(r.lines).length).toBeGreaterThan(0);
+    const c = correctionEarnings(r);
+    expect(rotationLines(c.lines)).toEqual([]);
+    expect(c.lines.some((l) => l.sources.some((s) => s.kind === "rotation_day"))).toBe(false);
+    expect(c.days.rotationDeductedDates).toEqual([]);
+  });
+});
+
+describe("deducted once (review H1)", () => {
+  it("unpaid leave approved over a day before the run: the day is leave, never deducted twice", () => {
+    const r = run(
+      worker({
+        leave: [UNPAID("2026-10-07", "2026-10-07")],
+        rotation: rotation({ absentDates: ["2026-10-07"] }),
+      }),
+    );
+    expect(r.days.rotationDeductedDates).toBeUndefined();
+    expect(rotationLines(r.lines)).toEqual([]);
+    // Unpaid leave alone takes the day, once.
+    expect(total(r.lines)).toBe(GROSS - roundHalfUp(GROSS, 22n));
+  });
+
+  it("paid leave approved over a day before the run: the day is paid, nothing deducted", () => {
+    const paid: LeaveInput = {
+      ...UNPAID("2026-10-07", "2026-10-07"),
+      typeCode: "annual",
+      payPercent: 100,
+    };
+    const r = run(worker({ leave: [paid], rotation: rotation({ absentDates: ["2026-10-07"] }) }));
+    expect(rotationLines(r.lines)).toEqual([]);
+    expect(total(r.lines)).toBe(GROSS);
+  });
+
+  it("a day a posted run deducted is not in the next read, so the engine never deducts it again", () => {
+    // payroll_rotation_days leaves out a day a standing rotation_day source holds; after posting
+    // leave can't be approved over it (MLTA5, tests/rls/rotation-payroll.test.ts).
+    const r = run(worker({ rotation: rotation({ absentDates: [] }) }));
+    expect(rotationLines(r.lines)).toEqual([]);
+    expect(total(r.lines)).toBe(GROSS);
   });
 });

@@ -1506,7 +1506,8 @@ general model stays: a cycle of up to 84 days of D (day on), N (night on) and O 
     effective_to. Dated versions that never overlap. A member starts one from tomorrow (MLRT2); a
     started version is never edited or removed, only its end set from today. A pattern with days
     and nights needs a night post, any other one post (MLRT4). Posts are open posts at a client's
-    active site (MLRT5); not a leaver by then (MLRT6).
+    active site (MLRT5); not a leaver by then, nor a worker whose status is ended (MLRT6). A
+    closed version only ever closes earlier (MLRT1).
   - `set_worker_rotation` and `stop_worker_rotation` (invoker): a new version from a date closes
     the one before and removes later ones not started.
   - RLS: owner, admin and ops_manager write; HR reads. CR.4 area guards: patterns read in Roster,
@@ -1532,9 +1533,11 @@ general model stays: a cycle of up to 84 days of D (day on), N (night on) and O 
   and HR. Setting and stopping a worker's rotation and adding or archiving a pattern are on screen
   only (`agent: false`). Lira never touches payroll approval or release.
 - **Payroll** (owner decision 13; **confirm with an adviser**): for a monthly worker, a rotation day
-  with an assigned shift at a client's site that was decided as not worked (every timesheet line
-  of it approved or rejected, none approved with minutes) and is not a public holiday, an office
-  day or approved leave is an unapproved day off. It is deducted at monthly gross × days ÷
+  with an assigned shift at a client's site where every timesheet line the worker has that day
+  (any shift, an office or no shift) is approved and none has minutes (a no-show, or a day
+  approved at 0), and that is not a public holiday, an office day or approved leave, is an
+  unapproved day off. A shift the roster put on an O day of the pattern and missed counts too:
+  the rule is the roster, not the pattern. It is deducted at monthly gross × days ÷
   rostered working days in the cycle, rounded half up once and split across the salary components
   with `allocateKobo` (so pension and NHF bases fall with it). Each worker's deduction shows in the
   run as the warning "N unapproved days off deducted" with the dates, before submitting, and as
@@ -1547,13 +1550,14 @@ general model stays: a cycle of up to 84 days of D (day on), N (night on) and O 
 
 **Claude defaults under the owner's delegation, 4 Dec 2026** (the owner may change any of these):
 
-1. The deduction reuses the `leave_deduction` earning code with no source rows (a new code would
-   redefine `save_payroll_results`); a correction run never repeats it.
+1. The deduction reuses the `leave_deduction` earning code; each day is a `rotation_day` source
+   (see the review fixes below); a correction run never repeats it.
 2. Rotations run at clients' sites only. Office pay follows the usual days (HO.2), so an office
    post can't be on a rotation and office days are never deducted.
 3. One row per person on the card and the page, at most 30 people and 300 shifts a list, and at
    most 6 weeks ahead; a bigger company applies one site at a time.
-4. A day still pending or disputed is never deducted; the warning counts it as still open.
+4. A day still pending, disputed or rejected is never deducted; the warning counts it as still
+   open (a rejected day waits for a correction; see L1 below).
 5. A day decided after its period was posted is not deducted later (no arrears for rotation days).
 6. Shift times come from the post's roster requirement, not from the pattern (the plan said "shift
    times per code"): a D day uses the post, an N day the night post. A nights-only pattern uses
@@ -1566,7 +1570,39 @@ general model stays: a cycle of up to 84 days of D (day on), N (night on) and O 
 10. The settings page is Settings > Rotation patterns (there is no Settings > Shifts section).
 11. The roster grid's badges show to roles that read rotations; a line manager sees none.
 
-**For the owner:** plan questions 13 (a) to (c) stay as they are: proration for a joiner on a long
+**Review fixes (4 Dec 2026, money and security reviews of PR #161)**, in the same migration
+(not yet in production, edited in place):
+
+- **H1, deducted once.** Each deducted day is stored on the payslip as a `rotation_day` source
+  (the rotation version, that one day), so the paid-once constraint holds it, a later read
+  (`payroll_rotation_days`, now taking `p_run_id`) leaves out a day another standing payslip
+  deducted, and `save_payroll_results` (redefined from its latest version with one branch)
+  checks the source is the worker's own version that day on a leave deduction line. This also
+  gives the lines the source every earning line needs (MLOC9). Leave over a deducted day: the
+  review's fallback was taken, as the refund path (a refund line kind, its tax treatment and
+  5.7c's corrections read) is a slice of its own. Leave is never approved over a day a posted
+  run deducted (`leave_requests_rotation_deducted`, MLTA5: "Keep the leave off that day, and
+  settle it with a payroll adjustment in the next run"), paid or unpaid, so it is never deducted
+  twice or left unrefunded. Leave approved before the run is posted is left out of the deduction
+  as before (the run's leave check makes it recalculate).
+- **M1.** Worked is judged on every line the worker has that day (no shift join, no site
+  filter: a no-shift clock-in and an office shift count); the client-shift filter only picks the
+  candidate days. Open looks at every line too.
+- **L1 (Claude default under the owner's delegation, 4 Dec 2026).** A rejected day is open, not
+  absent: only a no-show or a day approved at 0 minutes is an unapproved day off.
+- **L2.** `approve_payroll_run` (redefined from its latest version) refuses with MLPRF when a
+  worker's rotation was set, stopped or closed after the run was read.
+- **S1** Confirm checks the people and shift caps again on the ticked plans. **S2** a closed
+  version is never extended or reopened. **S3** `rotation_plan_context` checks the Roster area.
+  **S4** the MLRT7 checks that could never fire are gone (MLRT7 stays the receipts' code). **S5**
+  a worker whose status is ended is refused even with a later last day.
+- Tests: `tests/rls/rotation-payroll.test.ts` (day classification, the clipped range, the sources,
+  paid once, leave refused over a deducted day, paid and unpaid) and the unit cases in
+  `tests/unit/payroll/rotation-absence.test.ts` (with unpaid leave at the cap, PAYE, pension and
+  NHF on the reduced pay, a correction run, a shift on an O day).
+
+**For the owner:** a refund path for leave approved over a deducted day (instead of an
+adjustment) is a later slice if wanted. Plan questions 13 (a) to (c) stay as they are: proration for a joiner on a long
 hitch follows rostered days, work on an off-rotation day is paid by the pay policy's off-day rule,
 and working-day leave counts only rostered days. No e2e test drives the Lira card yet (unit tests
 and the RLS suite cover the card, Confirm and the database).

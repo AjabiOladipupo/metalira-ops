@@ -72,7 +72,9 @@ export function offCycleItf(
  */
 export function correctionEarnings(e: EarningsResult): EarningsResult {
   const lines = e.lines.filter(
-    (l) => l.sources.length > 0 && l.sources.every((s) => s.kind !== "pay_rate"),
+    (l) =>
+      l.sources.length > 0 &&
+      l.sources.every((s) => s.kind !== "pay_rate" && s.kind !== "rotation_day"),
   );
   return {
     workerId: e.workerId,

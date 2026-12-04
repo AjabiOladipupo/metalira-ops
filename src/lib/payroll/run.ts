@@ -920,6 +920,8 @@ function storedSource(ref: PaySourceRef, period: { start: string; end: string })
       return { kind: ref.kind, id: ref.id, from: ref.from, to: ref.to, off_day: false };
     case "adjustment":
       return { kind: ref.kind, id: ref.id, from: period.start, to: period.end, off_day: false };
+    case "rotation_day":
+      return { kind: ref.kind, id: ref.id, from: ref.date, to: ref.date, off_day: false };
   }
 }
 

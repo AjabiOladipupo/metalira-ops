@@ -509,6 +509,16 @@ export async function runApplyRotations(
     rows.push(row);
   }
 
+  // The caps again at Confirm (security S1): the ticked plans as they are now, never more than
+  // one list's people or ROTATION_MAX_ASSIGNMENTS shifts at once.
+  if (todo.length > 0) {
+    const reason = noPlanReason(
+      todo.map((t) => t.plan),
+      data.weeks,
+    );
+    if (reason) throw new MutationError("invalid", reason);
+  }
+
   let assigned = 0;
   outer: for (const [n, { row, plan }] of todo.entries()) {
     const refusals: string[] = [];

@@ -78,10 +78,6 @@ const DB_REFUSALS: Record<string, { message: string; field?: string }> = {
   },
   MLRT5: { message: "Choose an open post at one of your clients' active sites.", field: "postId" },
   MLRT6: { message: "This employee has left by then.", field: "effectiveFrom" },
-  MLRT7: {
-    message: "This rotation already changed today. Change it from tomorrow.",
-    field: "effectiveFrom",
-  },
   MLRT8: { message: "This employee has no rotation to stop after that day.", field: "lastDay" },
   MLRT9: { message: "There's already a pattern with that name.", field: "name" },
   MLAR1: { message: "This part of the app is hidden for your role." },

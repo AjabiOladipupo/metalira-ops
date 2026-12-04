@@ -366,6 +366,49 @@ describe("worker_rotations (slice L2.19)", () => {
     expect(none.error?.code).toBe("MLRT8");
   });
 
+  it("never extends a stopped version (security S2)", async () => {
+    const [stopped] = await versions();
+    const longer = await owner.client
+      .from("worker_rotations")
+      .update({ effective_to: addDays(today, 5) } as never)
+      .eq("id", stopped!.id);
+    expect((longer.error as { code?: string } | null)?.code).toBe("MLRT1");
+    const reopened = await owner.client
+      .from("worker_rotations")
+      .update({ effective_to: null } as never)
+      .eq("id", stopped!.id);
+    expect(reopened.error).not.toBeNull();
+    expect((await versions())[0]!.effective_to).toBe(addDays(today, 3));
+  });
+
+  it("refuses a worker who has ended, even with a later last day (security S5)", async () => {
+    const ended = await admin
+      .from("workers")
+      .insert({
+        organisation_id: owner.orgId,
+        staff_id: "ROT-END",
+        first_name: "Sade",
+        last_name: "Left",
+        employment_type: "permanent",
+        start_date: "2025-01-06",
+        status: "ended",
+        end_date: addDays(today, 30),
+      } as never)
+      .select("id")
+      .single();
+    expect(ended.error).toBeNull();
+    const refused = await owner.client.rpc("set_worker_rotation", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: (ended.data as { id: string }).id,
+      p_pattern_id: pattern,
+      p_post_id: dayPost,
+      p_night_post_id: null as unknown as string,
+      p_anchor_date: tomorrow,
+      p_effective_from: tomorrow,
+    });
+    expect(refused.error?.code).toBe("MLRT6");
+  });
+
   it("is read by owner, ops and HR, not Finance, a line manager or another company", async () => {
     for (const who of [owner, staff.ops, staff.hr]) {
       const { data } = await who.client

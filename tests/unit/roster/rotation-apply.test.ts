@@ -10,6 +10,18 @@ import { MutationError, type MutationContext } from "@/server/identity/mutate";
 
 import { lagosTomorrow, planContextJson, ROT } from "./rotation-fixture";
 
+// The shift cap, lowered by one test to show Confirm checks it again on the ticked plans.
+const cap = vi.hoisted(() => ({ value: null as number | null }));
+vi.mock("@/lib/roster/rotation", async (original) => {
+  const real = await original<typeof import("@/lib/roster/rotation")>();
+  return {
+    ...real,
+    get ROTATION_MAX_ASSIGNMENTS() {
+      return cap.value ?? real.ROTATION_MAX_ASSIGNMENTS;
+    },
+  };
+});
+
 vi.mock("@/server/people/certificates-data", async (original) => ({
   ...(await original<typeof import("@/server/people/certificates-data")>()),
   loadRosterCertificateNotes: vi.fn(async () => ({})),
@@ -73,6 +85,7 @@ function ctx(): MutationContext {
 beforeEach(() => {
   context = planContextJson({ from: FROM, days: 14 });
   assigned.length = 0;
+  cap.value = null;
 });
 
 async function prepared(weeks = 2) {
@@ -160,6 +173,18 @@ describe("Confirm", () => {
     );
     expect(result.rows[0]).toMatchObject({ outcome: "partly", assigned: 9, planned: 10 });
     expect(result.rows[0]!.reason).toContain("This person is on another shift");
+  });
+
+  it("checks the shift cap again on the ticked plans (security S1)", async () => {
+    const out = await prepared();
+    cap.value = 15;
+    await expect(
+      runApplyRotations({ ...ctx(), data: { ...out.input, selected: ["r1", "r2"] } }),
+    ).rejects.toMatchObject({ code: "invalid", message: expect.stringContaining("more than 15") });
+    expect(assigned).toEqual([]);
+    // One person's 10 shifts fit.
+    const one = await runApplyRotations({ ...ctx(), data: { ...out.input, selected: ["r2"] } });
+    expect(one).toMatchObject({ assigned: 10 });
   });
 
   it("refuses without the ticked list, and a key that isn't on it", async () => {

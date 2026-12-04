@@ -139,7 +139,9 @@ Phase 5 defaults (docs/PHASE_5.md, built in slices 5.1 to 5.8), with the adviser
 - Product readings (Claude defaults, 4 Dec 2026): public holidays, approved leave and office days
   are never deducted; a day still pending is not deducted; the deduction never exceeds the cycle's
   salary and sits outside the one-third cap (treated as a reduction of earned wages, like unpaid
-  leave). **Confirm with an employment lawyer** that a deduction for unauthorised absence on a
+  leave). Only a no-show or a day approved at 0 minutes counts; a rejected day stays open for a
+  correction (Claude default, 4 Dec 2026). A deducted day is deducted once; leave is not approved
+  over it after posting, and HR settles it with an adjustment. **Confirm with an employment lawyer** that a deduction for unauthorised absence on a
   rotation is lawful under the Labour Act s.5 and how it interacts with the cap.
 
 ### The old open points, closed (25 Nov 2026)

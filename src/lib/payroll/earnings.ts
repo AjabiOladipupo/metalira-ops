@@ -169,11 +169,14 @@ export interface EarningsWorker {
 
 /** A rotation worker's days in the cycle (see `public.payroll_rotation_days`). */
 export interface RotationDaysInput {
-  /** The rotation's days inside the cycle. */
-  ranges: readonly { from: string; to: string }[];
-  /** Rostered client days decided as not worked (every line approved or rejected, no minutes). */
+  /** The rotation's days inside the cycle, each with its version (the deduction's source). */
+  ranges: readonly { rotationId: string; from: string; to: string }[];
+  /**
+   * Rostered client days where every line that day is approved with no minutes (a no-show, or a
+   * day approved at 0), not deducted by another standing payslip.
+   */
   absentDates: readonly string[];
-  /** Such days with a line still pending or disputed: not deducted. */
+  /** Such days not worked with a line still pending, disputed or rejected: not deducted. */
   openDates: readonly string[];
 }
 
@@ -729,8 +732,8 @@ export interface RotationAbsenceResult {
  * unpaid leave's do), capped at what the salary still pays. A day counts when it is a rostered
  * working day of the calendar with an assigned shift, inside the employment and the rotation, was
  * decided as not worked, and is not a public holiday, an office day or approved leave, on a monthly
- * pay version. Its lines carry no source (nothing else pays these days), so a correction run never
- * repeats them. `open` lists rotation days not decided yet, never deducted.
+ * pay version. Each line names every day as a `rotation_day` source (paid once; a correction
+ * run drops them). `open` lists rotation days not decided yet, never deducted.
  */
 export function rotationAbsence(a: RotationAbsenceArgs): {
   result: RotationAbsenceResult | null;
@@ -738,7 +741,8 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
 } {
   const r = a.rotation;
   if (!r) return { result: null, open: [] };
-  const inRotation = (d: string) => r.ranges.some((x) => x.from <= d && d <= x.to);
+  const versionFor = (d: string) => r.ranges.find((x) => x.from <= d && d <= x.to);
+  const inRotation = (d: string) => versionFor(d) !== undefined;
   const onShift = new Set(a.shifts.filter((s) => !s.onLeave).map((s) => s.date));
   const onLeave = (d: string) => a.leave.some((l) => l.startDate <= d && l.endDate >= d);
   const counts = (d: string) =>
@@ -783,6 +787,13 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
     .join(", ");
   const more = runs.length > 4 ? ` and ${runs.length - 4} more` : "";
   const label = `Unapproved days off on the rotation, ${shown}${more} (${plural(dates.length, "day")})`;
+  // Each day names its rotation version, so it is deducted once (the paid-once constraint) and
+  // leave is never approved over it once posted (review H1).
+  const sources: PaySourceRef[] = dates.map((date) => ({
+    kind: "rotation_day",
+    id: versionFor(date)?.rotationId ?? "",
+    date,
+  }));
   const lines: EarningLine[] = [];
   COMPONENTS.forEach((component, i) => {
     const amount = parts[i] ?? 0n;
@@ -794,7 +805,7 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
       pensionable: component.pensionable,
       nhfBase: component.nhfBase,
       taxable: true,
-      sources: [],
+      sources,
     });
   });
   return {

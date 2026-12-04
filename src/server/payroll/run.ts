@@ -412,11 +412,14 @@ async function loadRotationDays(
   organisationId: string,
   periodStart: string,
   workerIds: readonly string[],
+  runId: string | null,
 ): Promise<{ raw: unknown; byWorker: Map<string, RotationDays> }> {
   const { data, error } = await supabase.rpc("payroll_rotation_days", {
     p_organisation_id: organisationId,
     p_period_start: periodStart,
     p_worker_ids: [...workerIds],
+    // A day another standing payslip deducted is left out; this run's own draft never hides it.
+    ...(runId ? { p_run_id: runId } : {}),
   });
   // The code only: the message can name the period or the company.
   if (error) throw new Error(`Could not read rotation days (${error.code})`);
@@ -995,6 +998,7 @@ export async function calculateRun(
           organisationId,
           period.start,
           inputs.workers.map((w) => w.workerId),
+          target.runId,
         );
 
   // Decision 15: one rule set for the whole run, the version in force on the pay date.
