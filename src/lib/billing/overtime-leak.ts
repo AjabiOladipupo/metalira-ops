@@ -159,9 +159,7 @@ function priceOvertime(units: readonly LeakUnit[], contract: LeakContract): Kobo
     id: contract.id,
     endDate: contract.endDate,
   });
-  return lines
-    .filter((l) => l.unit === "overtime_hour")
-    .reduce((sum, l) => sum + l.amountKobo, 0n);
+  return lines.filter((l) => l.unit === "overtime_hour").reduce((sum, l) => sum + l.amountKobo, 0n);
 }
 
 const PRICED: ReadonlySet<LeakReason> = new Set([
@@ -224,7 +222,8 @@ export function overtimeLeak(
       let value: Kobo | null = null;
       if (PRICED.has(reason)) {
         const byContract = new Map<string, LeakUnit[]>();
-        for (const u of own) byContract.set(u.contractId, [...(byContract.get(u.contractId) ?? []), u]);
+        for (const u of own)
+          byContract.set(u.contractId, [...(byContract.get(u.contractId) ?? []), u]);
         value = 0n;
         for (const [contractId, list] of byContract) {
           value += priceOvertime(list, contracts.get(contractId)!);
@@ -233,7 +232,11 @@ export function overtimeLeak(
       } else {
         unpricedMinutes += minutes;
       }
-      const t = totals.get(reason) ?? { units: 0, minutes: 0, value: PRICED.has(reason) ? 0n : null };
+      const t = totals.get(reason) ?? {
+        units: 0,
+        minutes: 0,
+        value: PRICED.has(reason) ? 0n : null,
+      };
       t.units += own.length;
       t.minutes += minutes;
       if (t.value !== null && value !== null) t.value += value;

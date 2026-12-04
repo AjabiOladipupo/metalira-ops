@@ -10,7 +10,11 @@ import {
   type ClientCreditNotes,
   type ClientOverdue,
 } from "@/lib/billing/client-health";
-import { contractsEndingSoon, ENDING_SOON_MAX_DAYS, type EndingContract } from "@/lib/contracts-ending";
+import {
+  contractsEndingSoon,
+  ENDING_SOON_MAX_DAYS,
+  type EndingContract,
+} from "@/lib/contracts-ending";
 import { addDays } from "@/lib/dates";
 import type { LiraLink } from "@/lib/lira";
 import type { Coverage } from "@/lib/roster-coverage";
@@ -188,7 +192,8 @@ export async function clientHealth(
   const { supabase, organisationId } = ctx;
   const clients = await (deps.clients ?? loadClientRows)(supabase, organisationId);
   const match = matchClient(typed, clients);
-  if (match.status === "none") throw new MutationError("invalid", `No client called ${typed} was found.`);
+  if (match.status === "none")
+    throw new MutationError("invalid", `No client called ${typed} was found.`);
   if (match.status === "several") {
     throw new MutationError(
       "invalid",
@@ -227,7 +232,12 @@ export async function clientHealth(
       "timesheets.summary",
       async () => ({
         since,
-        ...(await (deps.disputes ?? loadDisputes)(supabase, organisationId, await siteIdsOnce(), since)),
+        ...(await (deps.disputes ?? loadDisputes)(
+          supabase,
+          organisationId,
+          await siteIdsOnce(),
+          since,
+        )),
       }),
       () => hasAnyPack(access, COMPANY_TIMESHEET_READERS),
     ),

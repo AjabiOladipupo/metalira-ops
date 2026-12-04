@@ -93,14 +93,23 @@ export interface OvertimeLeakDeps {
   today?: (supabase: Client, organisationId: string) => Promise<string>;
   /** The billing engine's inputs (contracts, their rate cards, sites), as Unbilled reads them. */
   inputs?: (supabase: Client, organisationId: string, upTo: string) => Promise<UnbilledInputs>;
-  units?: (supabase: Client, organisationId: string, from: string, to: string) => Promise<UnitRow[]>;
+  units?: (
+    supabase: Client,
+    organisationId: string,
+    from: string,
+    to: string,
+  ) => Promise<UnitRow[]>;
   posts?: (
     supabase: Client,
     organisationId: string,
     ids: string[],
   ) => Promise<{ id: string; role: string; band: string }[]>;
   sources?: (supabase: Client, organisationId: string, unitIds: string[]) => Promise<SourceRow[]>;
-  postedInvoices?: (supabase: Client, organisationId: string, ids: string[]) => Promise<Set<string>>;
+  postedInvoices?: (
+    supabase: Client,
+    organisationId: string,
+    ids: string[],
+  ) => Promise<Set<string>>;
 }
 
 async function loadInputs(supabase: Client, organisationId: string, upTo: string) {
@@ -109,7 +118,8 @@ async function loadInputs(supabase: Client, organisationId: string, upTo: string
     p_up_to: upTo,
   });
   if (error) {
-    if (error.code === "42501") throw new MutationError("forbidden", "Your role can't see billing.");
+    if (error.code === "42501")
+      throw new MutationError("forbidden", "Your role can't see billing.");
     throw new LiraReadError("unbilled inputs", error.code);
   }
   return parseUnbilledInputs(data);
@@ -193,7 +203,11 @@ export async function billingOvertimeLeak(
     (deps.sources ?? loadSources)(supabase, organisationId, unitIds),
   ]);
   const lapsedInvoices = [...new Set(sources.filter((s) => !s.stands).map((s) => s.invoice_id))];
-  const posted = await (deps.postedInvoices ?? loadPosted)(supabase, organisationId, lapsedInvoices);
+  const posted = await (deps.postedInvoices ?? loadPosted)(
+    supabase,
+    organisationId,
+    lapsedInvoices,
+  );
 
   const postOf = new Map(posts.map((p) => [p.id, p]));
   const contracts = new Map<string, LeakContract>();
@@ -242,7 +256,11 @@ export async function billingOvertimeLeak(
     if (!s.stands && posted.has(s.invoice_id)) cur.creditedBillAgain = true;
     sourcesOf.set(s.work_unit_id, cur);
   }
-  const none: LeakSources = { overtimeStands: false, normalStands: false, creditedBillAgain: false };
+  const none: LeakSources = {
+    overtimeStands: false,
+    normalStands: false,
+    creditedBillAgain: false,
+  };
   const leak = overtimeLeak(leakUnits, (id) => sourcesOf.get(id) ?? none, contracts, period);
   return {
     ...leak,

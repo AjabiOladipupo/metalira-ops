@@ -50,7 +50,9 @@ export const endingSoonInput = z.object({
     .min(1)
     .max(ENDING_SOON_MAX_DAYS)
     .optional()
-    .describe("How many days ahead (1 to 180, default 60). 'Before February' is the days to 31 Jan."),
+    .describe(
+      "How many days ahead (1 to 180, default 60). 'Before February' is the days to 31 Jan.",
+    ),
 });
 
 export async function contractsEndingRead(
@@ -228,7 +230,10 @@ export async function paymentsShortExplain(
   if (parsed.invoice) {
     const number = parsed.invoice.toUpperCase();
     if (!/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(number)) {
-      throw new MutationError("invalid", "Give the invoice number as it is printed, like INV-0414.");
+      throw new MutationError(
+        "invalid",
+        "Give the invoice number as it is printed, like INV-0414.",
+      );
     }
     const id = await (deps.findInvoice ?? findInvoiceId)(ctx.supabase, ctx.organisationId, number);
     if (!id) throw new MutationError("invalid", `No posted invoice ${number} was found.`);

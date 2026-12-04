@@ -219,9 +219,7 @@ export async function workUnloggedRead(
   const checkVisits = ctx.viewer.businessType === "workforce" || ctx.viewer.modules.shifts;
   const siteIds = [
     ...new Set(
-      contracts
-        .filter((c) => c.type === "per_job" || checkVisits)
-        .flatMap((c) => c.siteIds),
+      contracts.filter((c) => c.type === "per_job" || checkVisits).flatMap((c) => c.siteIds),
     ),
   ];
   const lines = siteIds.length
@@ -257,7 +255,9 @@ export async function workUnloggedRead(
     ...result,
     links: distinctLinks([
       result.visitDaysPending > 0 ? screenFor(ctx, "timesheets.summary") : null,
-      result.jobDaysNotLogged > 0 ? screen(ctx, { href: "/app/clients", label: "Clients and contracts" }) : null,
+      result.jobDaysNotLogged > 0
+        ? screen(ctx, { href: "/app/clients", label: "Clients and contracts" })
+        : null,
     ]),
   };
 }
