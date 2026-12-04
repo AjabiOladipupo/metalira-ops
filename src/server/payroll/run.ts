@@ -414,17 +414,30 @@ async function loadRotationDays(
   workerIds: readonly string[],
   runId: string | null,
 ): Promise<{ raw: unknown; byWorker: Map<string, RotationDays> }> {
-  const { data, error } = await supabase.rpc("payroll_rotation_days", {
-    p_organisation_id: organisationId,
-    p_period_start: periodStart,
-    p_worker_ids: [...workerIds],
-    // A day another standing payslip deducted is left out; this run's own draft never hides it.
-    ...(runId ? { p_run_id: runId } : {}),
-  });
-  // The code only: the message can name the period or the company.
-  if (error) throw new Error(`Could not read rotation days (${error.code})`);
-  return { raw: data, byWorker: parseRotationDays(data) };
+  // Review L-d: in batches under the function's 2,000-worker cap, so a big company's run never
+  // fails here. The function answers only for workers with a rotation in the cycle (or a day a
+  // posted run deducted), so the batches merge into one small object for the hash.
+  const ids = [...workerIds];
+  let merged: { workers: unknown[] } & Record<string, unknown> = { workers: [] };
+  for (let i = 0; i === 0 || i < ids.length; i += ROTATION_BATCH) {
+    const { data, error } = await supabase.rpc("payroll_rotation_days", {
+      p_organisation_id: organisationId,
+      p_period_start: periodStart,
+      p_worker_ids: ids.slice(i, i + ROTATION_BATCH),
+      // A day another standing payslip deducted is left out; this run's own draft never hides it.
+      ...(runId ? { p_run_id: runId } : {}),
+    });
+    // The code only: the message can name the period or the company.
+    if (error) throw new Error(`Could not read rotation days (${error.code})`);
+    const part = (data ?? {}) as { workers?: unknown } & Record<string, unknown>;
+    const workers = Array.isArray(part.workers) ? part.workers : [];
+    merged = { ...part, workers: [...merged.workers, ...workers] };
+  }
+  return { raw: merged, byWorker: parseRotationDays(merged) };
 }
+
+/** The most worker ids one `payroll_rotation_days` call takes (its own cap is 2,000). */
+const ROTATION_BATCH = 2000;
 
 /** A saved run's kind and, for an off-cycle run, its reason and workers (slice 5.7b). */
 async function runScope(
@@ -1289,6 +1302,9 @@ export async function calculateRun(
         noShowDates: e.days.noShowDates,
         rotationDeductedDates: e.days.rotationDeductedDates ?? [],
         rotationOpenDates: e.days.rotationOpenDates ?? [],
+        rotationNotDeductedDates: e.days.rotationNotDeductedDates ?? [],
+        rotationWorkedLaterDates: e.days.rotationWorkedLaterDates ?? [],
+        rotationLeaveRefusedDates: e.days.rotationLeaveRefusedDates ?? [],
         payslip: slip,
         bank: bank.byWorker.get(w.workerId) ?? null,
         previousNetKobo: historyOf(w.workerId).previousNetKobo,

@@ -18,6 +18,13 @@
  * Deducted once (review H1): each deducted day is a `rotation_day` source on the payslip; once the
  * run posts, the days stay out of later reads and leave is never approved over them (MLTA5), paid or
  * unpaid, so the day is settled with an adjustment. Leave on another day is approved as usual.
+ * The next read names the deducted days and the leave still waiting over them (review L-a, L-b).
+ * Once the run is reversed its sources are freed and the leave is approved (review L-e).
+ *
+ * The contract clause (employment lawyer, 4 Dec 2026): without "Rotation deduction clause
+ * confirmed" in force on the cycle's first day nothing is deducted and the run warns for each day;
+ * HR confirms it (dated, audited) and the recalculated run deducts. A rotation set or stopped, or
+ * the clause changed, after approval read the run is refused (MLPRF, review L-e).
  */
 import { randomUUID } from "node:crypto";
 
@@ -25,7 +32,7 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runMutation } from "@/server/identity/mutate";
-import { approveRunSpec, createRunSpec } from "@/server/payroll/runs";
+import { approveRunSpec, createRunSpec, recalculateRunSpec } from "@/server/payroll/runs";
 import type { Database } from "@/types/db";
 
 import {
@@ -50,6 +57,8 @@ let db: pg.Client;
 let owner: TenantUser;
 let hr: TestUser;
 let finance: TestUser;
+let finance2: TestUser;
+let pattern: string;
 let clientSite: string;
 let office: string;
 let tunde: string;
@@ -60,6 +69,7 @@ let octRun: string;
 let unpaidType: string;
 let paidType: string;
 let shiftCount = 0;
+let refusedLeave: string;
 
 const ctxOf = (user: TestUser, role: Role) => ({
   supabase: user.client,
@@ -127,6 +137,17 @@ async function addRotation(workerId: string, pattern: string, to: string | null)
   return id;
 }
 
+/** A later version, from a date, as the database owner (a rotation set since approval read). */
+async function addRotationFrom(workerId: string, from: string): Promise<void> {
+  await asOwnerWithTriggersOff(
+    `insert into public.worker_rotations (id, organisation_id, worker_id, pattern_id, post_id,
+       anchor_date, effective_from, effective_to, created_at, updated_at)
+     values (gen_random_uuid(), $1, $2, $3, gen_random_uuid(), $4::date, $4::date, null,
+             clock_timestamp(), clock_timestamp())`,
+    [owner.orgId, workerId, pattern, from],
+  );
+}
+
 /** One timesheet line: at a client shift, an office shift, or a clock-in with no shift. */
 async function addLine(
   workerId: string,
@@ -173,7 +194,16 @@ async function addLine(
   );
 }
 
-async function rotationDays(runId?: string) {
+interface RotationWorker {
+  worker_id: string;
+  ranges: { rotation_id: string; from: string; to: string }[];
+  absent_dates: string[];
+  open_dates: string[];
+  deducted_dates: string[];
+  leave_refused_dates: string[];
+}
+
+async function rotationRead(runId?: string) {
   const { data, error } = await hr.client.rpc("payroll_rotation_days", {
     p_organisation_id: owner.orgId,
     p_period_start: OCT_START,
@@ -181,17 +211,43 @@ async function rotationDays(runId?: string) {
     ...(runId ? { p_run_id: runId } : {}),
   });
   expect(error).toBeNull();
-  const workers = (
-    data as {
-      workers: {
-        worker_id: string;
-        ranges: { rotation_id: string; from: string; to: string }[];
-        absent_dates: string[];
-        open_dates: string[];
-      }[];
-    }
-  ).workers;
+  return data as unknown as { clause_confirmed: boolean; workers: RotationWorker[] };
+}
+
+async function rotationDays(runId?: string) {
+  const { workers } = await rotationRead(runId);
   return new Map(workers.map((w) => [w.worker_id, w]));
+}
+
+/** The server's input check for `who` (as approve does), then their approval as an RPC. */
+async function checkThenApprove(who: TestUser, between: () => Promise<void>) {
+  const clock = await admin.rpc("payroll_clock");
+  const { data: run } = await admin
+    .from("payroll_runs")
+    .select("inputs_sha256")
+    .eq("id", octRun)
+    .single();
+  const check = await admin.rpc("record_payroll_approval_check", {
+    p_organisation_id: owner.orgId,
+    p_run_id: octRun,
+    p_actor: who.id,
+    p_inputs_sha256: run!.inputs_sha256!,
+    p_read_started_at: clock.data!,
+  });
+  expect(check.error).toBeNull();
+  await between();
+  return who.client.rpc("approve_payroll_run", {
+    p_organisation_id: owner.orgId,
+    p_run_id: octRun,
+  });
+}
+
+function setClause(by: TestUser, confirmed: boolean, from = OCT_START) {
+  return by.client.rpc("set_rotation_clause", {
+    p_organisation_id: owner.orgId,
+    p_confirmed: confirmed,
+    p_effective_from: from,
+  });
 }
 
 async function pendingLeave(workerId: string, typeId: string, start: string, end: string) {
@@ -224,9 +280,11 @@ beforeAll(async () => {
   owner = await createTenantUser("rotp-owner", "Rotation Payroll Org");
   hr = await createTestUser("rotp-hr", "Halima Bello");
   finance = await createTestUser("rotp-finance", "Femi Finance");
+  finance2 = await createTestUser("rotp-finance2", "Funmi Finance");
   for (const [user, role] of [
     [hr, "hr"],
     [finance, "finance"],
+    [finance2, "finance"],
   ] as const) {
     const { error } = await insertMembership(admin, {
       organisation_id: owner.orgId,
@@ -254,17 +312,18 @@ beforeAll(async () => {
   );
   office = rows[0]!.id;
 
-  const pattern = await admin
+  const made = await admin
     .from("rotation_patterns")
     .insert({ organisation_id: owner.orgId, name: "5 on, 2 off", cycle: "DDDDDOO" })
     .select("id")
     .single();
-  expect(pattern.error).toBeNull();
+  expect(made.error).toBeNull();
+  pattern = made.data!.id;
 
   tunde = await addWorker("Tunde", "Bakare");
   kemi = await addWorker("Kemi", "Lawal");
-  tundeRotation = await addRotation(tunde, pattern.data!.id, null);
-  kemiRotation = await addRotation(kemi, pattern.data!.id, "2026-10-04");
+  tundeRotation = await addRotation(tunde, pattern, null);
+  kemiRotation = await addRotation(kemi, pattern, "2026-10-04");
 
   await addLine(tunde, "2026-09-28", "client", "approved", 0);
   await addLine(tunde, "2026-09-29", "client", "rejected", 0);
@@ -325,9 +384,90 @@ describe("which rotation days count (review M1, M2, L1)", () => {
   });
 });
 
+describe("the contract clause (employment lawyer, 4 Dec 2026)", () => {
+  it("without it, the run deducts nothing and warns for each day", async () => {
+    expect((await rotationRead()).clause_confirmed).toBe(false);
+    octRun = (await runMutation(ctxOf(hr, "hr"), createRunSpec, { periodStart: OCT_START })).runId;
+    const { data: sources } = await admin
+      .from("payslip_sources")
+      .select("id")
+      .eq("run_id", octRun)
+      .eq("source_kind", "rotation_day");
+    expect(sources).toEqual([]);
+    const { data: slips } = await admin.from("payslips").select("id").eq("run_id", octRun);
+    expect(slips!.length).toBe(2);
+    const { data: lines } = await admin
+      .from("payslip_lines")
+      .select("id")
+      .in(
+        "payslip_id",
+        slips!.map((x) => x.id),
+      )
+      .like("label", "Unapproved days off on the rotation%");
+    expect(lines).toEqual([]);
+    const { data: anomaly } = await admin
+      .from("payroll_anomalies")
+      .select("severity, detail")
+      .eq("run_id", octRun)
+      .eq("worker_id", tunde)
+      .eq("code", "rotation_days_not_deducted")
+      .single();
+    expect(anomaly).toMatchObject({
+      severity: "warning",
+      detail: { days: 2, dates: ["2026-09-28", "2026-10-07"] },
+    });
+  });
+
+  it("only the owner or HR confirms it: a finance user is refused, nothing is written", async () => {
+    const { error } = await setClause(finance, true);
+    expect(error?.code).toBe("42501");
+    const { data } = await admin
+      .from("payroll_rotation_clause")
+      .select("id")
+      .eq("organisation_id", owner.orgId);
+    expect(data).toEqual([]);
+  });
+
+  it("HR confirms it from the cycle's first day, dated and audited with the statement", async () => {
+    const { data: id, error } = await setClause(hr, true);
+    expect(error).toBeNull();
+    const { data: row } = await admin
+      .from("payroll_rotation_clause")
+      .select("confirmed, effective_from, statement, created_by")
+      .eq("id", id!)
+      .single();
+    expect(row).toEqual({
+      confirmed: true,
+      effective_from: OCT_START,
+      statement:
+        "Our contracts or handbook state that unapproved days off on a rotation are deducted at monthly gross × days ÷ rostered working days",
+      created_by: hr.id,
+    });
+    const { data: audit } = await admin
+      .from("audit_log")
+      .select("action, actor_id")
+      .eq("organisation_id", owner.orgId)
+      .eq("entity", "payroll_rotation_clause")
+      .eq("entity_id", id!);
+    expect(audit).toEqual([{ action: "payroll.rotation_clause_confirmed", actor_id: hr.id }]);
+    // Insert-only, even for the database owner: a change is a new row.
+    await expect(
+      db.query("update public.payroll_rotation_clause set confirmed = false where id = $1", [id]),
+    ).rejects.toMatchObject({ code: "MLYA5" });
+    // A cycle starting before the clause's date still deducts nothing.
+    const { data: before } = await hr.client.rpc("payroll_rotation_days", {
+      p_organisation_id: owner.orgId,
+      p_period_start: "2026-08-20",
+      p_worker_ids: [tunde],
+    });
+    expect((before as { clause_confirmed: boolean }).clause_confirmed).toBe(false);
+    expect((await rotationRead()).clause_confirmed).toBe(true);
+  });
+});
+
 describe("a deducted day is paid once (review H1)", () => {
   it("October deducts the days, each named as a rotation_day source of its lines", async () => {
-    octRun = (await runMutation(ctxOf(hr, "hr"), createRunSpec, { periodStart: OCT_START })).runId;
+    await runMutation(ctxOf(hr, "hr"), recalculateRunSpec, { runId: octRun });
     const { data: slip } = await admin
       .from("payslips")
       .select("id")
@@ -393,6 +533,26 @@ describe("a deducted day is paid once (review H1)", () => {
       p_run_id: octRun,
     });
     expect(sub.error).toBeNull();
+
+    // Review L-e: a rotation set or stopped, or the clause changed, after approval read the run.
+    // None of these changes October's days, so the run then approves as it is.
+    const set = await checkThenApprove(finance, async () => {
+      await addRotationFrom(tunde, "2027-01-01");
+    });
+    expect(set.error?.code).toBe("MLPRF");
+    const stopped = await checkThenApprove(finance, async () => {
+      await asOwnerWithTriggersOff(
+        `update public.worker_rotations set effective_to = date '2026-12-31',
+           updated_at = clock_timestamp()
+         where id = $1`,
+        [tundeRotation],
+      );
+    });
+    expect(stopped.error?.code).toBe("MLPRF");
+    const clause = await checkThenApprove(finance, async () => {
+      expect((await setClause(hr, true)).error).toBeNull();
+    });
+    expect(clause.error?.code).toBe("MLPRF");
     await runMutation(ctxOf(finance, "finance"), approveRunSpec, { runId: octRun });
     expect((await rotationDays()).get(tunde)!.absent_dates).toEqual([]);
     expect((await rotationDays()).get(kemi)!.absent_dates).toEqual([]);
@@ -400,6 +560,7 @@ describe("a deducted day is paid once (review H1)", () => {
 
   it("refuses unpaid leave over a deducted day: it would deduct the day twice", async () => {
     const id = await pendingLeave(tunde, unpaidType, "2026-10-07", "2026-10-07");
+    refusedLeave = id;
     const { error } = await decide(id);
     expect(error?.code).toBe("MLTA5");
     expect(error?.message).toContain("payroll adjustment");
@@ -417,6 +578,46 @@ describe("a deducted day is paid once (review H1)", () => {
   it("approves leave on a day the run didn't deduct", async () => {
     const id = await pendingLeave(tunde, unpaidType, "2026-10-08", "2026-10-08");
     const { error } = await decide(id);
+    expect(error).toBeNull();
+  });
+
+  it("the next read names the deducted days and the leave refused over them (review L-a, L-b)", async () => {
+    const days = await rotationDays();
+    expect(days.get(tunde)).toMatchObject({
+      deducted_dates: ["2026-09-28", "2026-10-07"],
+      leave_refused_dates: ["2026-09-28", "2026-10-07"],
+    });
+    expect(days.get(kemi)).toMatchObject({
+      deducted_dates: ["2026-10-01"],
+      leave_refused_dates: [],
+    });
+  });
+
+  it("once the run is reversed, its sources are freed and the leave is approved (review L-e)", async () => {
+    const reversed = await finance.client.rpc("reverse_payroll_run", {
+      p_organisation_id: owner.orgId,
+      p_run_id: octRun,
+      p_reason: "Wrong cycle",
+    });
+    expect(reversed.error).toBeNull();
+    const approved = await finance2.client.rpc("approve_payroll_reversal", {
+      p_organisation_id: owner.orgId,
+      p_run_id: octRun,
+    });
+    expect(approved.error).toBeNull();
+    const { data: sources } = await admin
+      .from("payslip_sources")
+      .select("stands")
+      .eq("run_id", octRun)
+      .eq("source_kind", "rotation_day");
+    expect(sources!.length).toBeGreaterThan(0);
+    expect(sources!.every((x) => x.stands === false)).toBe(true);
+    expect((await rotationDays()).get(tunde)).toMatchObject({
+      deducted_dates: [],
+      leave_refused_dates: [],
+    });
+    // The request refused before goes through now.
+    const { error } = await decide(refusedLeave);
     expect(error).toBeNull();
   });
 });

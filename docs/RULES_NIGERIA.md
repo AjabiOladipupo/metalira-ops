@@ -143,6 +143,15 @@ Phase 5 defaults (docs/PHASE_5.md, built in slices 5.1 to 5.8), with the adviser
   correction (Claude default, 4 Dec 2026). A deducted day is deducted once; leave is not approved
   over it after posting, and HR settles it with an adjustment. **Confirm with an employment lawyer** that a deduction for unauthorised absence on a
   rotation is lawful under the Labour Act s.5 and how it interacts with the cap.
+- **Confirmed by the employment lawyer (4 Dec 2026), with a contract clause.** The deduction is
+  lawful only when the employment contract or handbook states it explicitly. Built as a company
+  setting on Settings > Payroll rules, "Rotation deduction clause confirmed": the owner or HR
+  confirms "Our contracts or handbook state that unapproved days off on a rotation are deducted at
+  monthly gross × days ÷ rostered working days" from a date (dated, insert-only, audited;
+  withdrawing it is a new row). A pay cycle (20th to 19th) reads the statement in force on its
+  first day. Without it no rotation deduction is made: the run shows each would-be deduction as a
+  warning only ("Not deducted: confirm the contract clause in Settings > Payroll rules"). The
+  lawyer's answer does not yet cover the one-third cap; the deduction stays outside it, as above.
 
 ### The old open points, closed (25 Nov 2026)
 

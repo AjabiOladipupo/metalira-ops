@@ -29,11 +29,16 @@ import {
   canWriteTaxRecords,
   loadCompanyTaxRecords,
 } from "@/server/payroll/tax-records";
+import { ROTATION_CLAUSE_STATEMENT, rotationClauseOn } from "@/server/payroll/rotation-clause";
 
 import { RouteGate } from "../../_shell/slots";
 import { RemitDueDaysForm } from "../../payroll/remittances/_components/remittance-forms";
 import { ConfirmAdviserForm } from "./_components/payroll-rules-forms";
-import { ImportOpeningForm, ItfTurnoverForm } from "../../people/_components/tax-relief-forms";
+import {
+  ImportOpeningForm,
+  ItfTurnoverForm,
+  RotationClauseForm,
+} from "../../people/_components/tax-relief-forms";
 import { HolidayPaySection } from "./_components/holiday-pay-section";
 
 export const metadata: Metadata = { title: "Payroll rules" };
@@ -82,12 +87,13 @@ async function PayrollRulesPage({
 }) {
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const taxYear = Number(ctx.today.slice(0, 4));
-  const [rules, dueDays, tax, holidayPay, exemptCap] = await Promise.all([
+  const [rules, dueDays, tax, holidayPay, exemptCap, rotationClause] = await Promise.all([
     loadPayrollRules(ctx.supabase, ctx.organisationId),
     loadRemitDueDays(ctx.supabase, ctx.organisationId),
     loadCompanyTaxRecords(ctx.supabase, ctx.organisationId, taxYear),
     loadHolidayPay(ctx.supabase, ctx.organisationId),
     loadLossOfOfficeCap(ctx.supabase, ctx.organisationId),
+    rotationClauseOn(ctx.supabase, ctx.organisationId, lagosToday()),
   ]);
   const canEditTax = canWriteTaxRecords(ctx.access);
   const canEdit = canEditPayrollRules(ctx.access);
@@ -328,6 +334,33 @@ async function PayrollRulesPage({
         </div>
         {canEditTax ? (
           <ItfTurnoverForm value={tax.itfTurnoverOver50m} today={lagosToday()} />
+        ) : null}
+      </section>
+
+      <section aria-labelledby="rotation-clause" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 id="rotation-clause" className="m-0 type-h2">
+            Rotation deduction clause
+          </h2>
+          <p className="m-0 text-sm text-fg-muted">
+            An unapproved day off on a rotation is deducted at monthly gross × days ÷ rostered
+            working days only when your employment contracts or handbook say so. Without this
+            confirmed, a run deducts nothing and shows each day as a warning.
+          </p>
+          <p className="m-0 text-sm" data-testid="rotation-clause-state">
+            {rotationClause.confirmed && rotationClause.effectiveFrom
+              ? `Confirmed from ${formatDate(rotationClause.effectiveFrom)}.`
+              : rotationClause.effectiveFrom
+                ? `Not confirmed (withdrawn from ${formatDate(rotationClause.effectiveFrom)}).`
+                : "Not confirmed."}
+          </p>
+        </div>
+        {canEditTax ? (
+          <RotationClauseForm
+            confirmed={rotationClause.confirmed}
+            statement={ROTATION_CLAUSE_STATEMENT}
+            today={lagosToday()}
+          />
         ) : null}
       </section>
 

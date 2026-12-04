@@ -33,11 +33,18 @@
 --    deducts them from a monthly worker's pay at monthly gross x days ÷ rostered working days in
 --    the cycle (owner decision 13; confirm with an adviser), leaving out office days, public
 --    holidays and approved leave, and shows each in the run (`rotation_days_deducted`).
--- 8. `private.payroll_anomaly_severity` gains `rotation_days_deducted` (a warning).
+--    It also returns `clause_confirmed` (section 12), each worker's `deducted_dates` (days a posted
+--    run deducted) and `leave_refused_dates` (leave still waiting over one).
+-- 8. `private.payroll_anomaly_severity` gains `rotation_days_deducted`, `rotation_days_not_deducted`,
+--    `rotation_day_worked_later` and `rotation_leave_refused` (warnings).
 -- 9. Each deducted day is a `rotation_day` payslip source (paid once), and leave is never
 --    approved over a day a posted run deducted (settled with an adjustment instead).
--- 10. `private.save_payroll_results` accepts the `rotation_day` source.
--- 11. `private.approve_payroll_run` refuses when a rotation changed after the run was read.
+-- 10. `private.save_payroll_results` accepts the `rotation_day` source (a day of the run's own
+--     period, on a regular, final-pay or missed-worker run).
+-- 11. `private.approve_payroll_run` refuses when a rotation or the clause changed after the run
+--     was read.
+-- 12. `payroll_rotation_clause` and `set_rotation_clause` (employment lawyer, 4 Dec 2026): no
+--     deduction unless the company confirms its contracts or handbook state it.
 --
 -- Error codes: MLRT1 a version is never edited or removed once started, a pattern never edited;
 -- MLRT2 a start before tomorrow, or a close before today; MLRT3 an archived or unknown pattern;
@@ -753,6 +760,7 @@ as $$
 declare
   v_start date;
   v_end date;
+  v_clause boolean;
   v_result jsonb;
 begin
   perform private.require_payroll_reader(p_organisation_id);
@@ -767,6 +775,9 @@ begin
   if v_start is null or v_start <> p_period_start then
     raise exception 'That isn''t the start of a pay period.' using errcode = '22023';
   end if;
+  -- The employment lawyer (4 Dec 2026): lawful only with a contract or handbook clause. The
+  -- company's statement in force on the cycle's first day decides the whole cycle.
+  v_clause := private.rotation_clause_on(p_organisation_id, v_start);
 
   with ranges as (
     select r.id as rotation_id, r.worker_id, greatest(r.effective_from, v_start) as from_date,
@@ -807,19 +818,53 @@ begin
       on l.organisation_id = p_organisation_id and l.worker_id = c.worker_id
       and l.work_date = c.work_date
     group by c.worker_id, c.work_date
+  ),
+  -- Days a posted run (approved or released, not this one) deducted, in the last 400 days: an
+  -- arrears day paid on one is flagged (review L-a), as is leave still waiting over one (L-b).
+  deducted as (
+    select distinct s.worker_id, d::date as work_date
+    from public.payslip_sources s
+    join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+    cross join lateral generate_series(s.from_date, s.to_date, interval '1 day') d
+    where s.organisation_id = p_organisation_id
+      and s.source_kind = 'rotation_day' and s.stands
+      and r.status in ('approved', 'released')
+      and (p_run_id is null or s.run_id <> p_run_id)
+      and (p_worker_ids is null or s.worker_id = any (p_worker_ids))
+      and s.to_date >= v_end - 400 and s.from_date <= v_end
+  ),
+  people as (
+    select g.worker_id from ranges g
+    union
+    select d.worker_id from deducted d
   )
   select jsonb_build_object(
     'version', 1,
     'period', jsonb_build_object('start', v_start, 'end', v_end),
+    'clause_confirmed', v_clause,
     'workers', coalesce((
       select jsonb_agg(jsonb_build_object(
         'worker_id', w.worker_id,
-        'ranges', (
+        'ranges', coalesce((
           select jsonb_agg(jsonb_build_object(
               'rotation_id', g.rotation_id, 'from', g.from_date, 'to', g.to_date
             ) order by g.from_date)
           from ranges g where g.worker_id = w.worker_id
-        ),
+        ), '[]'::jsonb),
+        'deducted_dates', coalesce((
+          select jsonb_agg(d.work_date order by d.work_date)
+          from deducted d where d.worker_id = w.worker_id
+        ), '[]'::jsonb),
+        'leave_refused_dates', coalesce((
+          select jsonb_agg(d.work_date order by d.work_date)
+          from deducted d
+          where d.worker_id = w.worker_id and exists (
+            select 1 from public.leave_requests q
+            where q.organisation_id = p_organisation_id and q.worker_id = d.worker_id
+              and q.status in ('pending_line_manager', 'pending_hr')
+              and d.work_date between q.start_date and q.end_date
+          )
+        ), '[]'::jsonb),
         'absent_dates', coalesce((
           select jsonb_agg(d.work_date order by d.work_date)
           from day_lines d
@@ -841,7 +886,7 @@ begin
             and not private.on_office_day(p_organisation_id, d.worker_id, d.work_date)
         ), '[]'::jsonb)
       ) order by w.worker_id)
-      from (select distinct g.worker_id from ranges g) w
+      from people w
     ), '[]'::jsonb)
   )
   into v_result;
@@ -899,8 +944,11 @@ as $$
       'paye_not_withheld', 'recovery_carried',
       -- Slice 5.10 (money review round 2, M2 and M3).
       'no_opening_balance', 'leaver_carry_unrecoverable',
-      -- Slice L2.19 (owner decision 13): a rotation worker's unapproved days off, deducted.
-      'rotation_days_deducted'
+      -- Slice L2.19 (owner decision 13): a rotation worker's unapproved days off, deducted, or
+      -- not deducted without the contract clause; an arrears day worked on a deducted day; leave
+      -- waiting over a deducted day.
+      'rotation_days_deducted', 'rotation_days_not_deducted', 'rotation_day_worked_later',
+      'rotation_leave_refused'
     ) then 'warning'
   end
 $$;
@@ -1284,7 +1332,13 @@ begin
           )
           -- Slice L2.19 (review H1): a rotation's unapproved day off, deducted once: one day of
           -- the worker's own rotation version, on a leave deduction line only.
-          when 'rotation_day' then v_code = 'leave_deduction' and v_from = v_to and exists (
+          -- Review L-c: a day of the run's own period, on a regular, final-pay or missed-worker
+          -- run (a correction or one-off run never deducts one).
+          when 'rotation_day' then v_code = 'leave_deduction' and v_from = v_to
+            and v_from between v_run.period_start and v_run.period_end
+            and (v_run.kind = 'regular'
+              or (v_run.kind = 'off_cycle' and v_run.off_cycle_reason in ('final_pay', 'missed_worker')))
+            and exists (
             select 1 from public.worker_rotations w
             where w.organisation_id = p_organisation_id and w.id = v_src_id
               and w.worker_id = v_worker and w.effective_from <= v_from
@@ -1964,6 +2018,12 @@ begin
     where w.organisation_id = p_organisation_id
       and w.worker_id in (select worker_id from scope)
       and greatest(w.created_at, w.updated_at) > v_check.read_started_at
+    -- The contract clause confirmed or withdrawn since the run was read.
+    union all
+    select 1
+    from public.payroll_rotation_clause c
+    where c.organisation_id = p_organisation_id
+      and c.created_at > v_check.read_started_at
   ) then
     raise exception 'Something changed while you were approving. Try again.'
       using errcode = 'MLPRF';
@@ -2024,3 +2084,174 @@ begin
   return v_id;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 12. The contract clause (employment lawyer, 4 Dec 2026): no deduction without it
+-- ---------------------------------------------------------------------------------------------
+
+-- The company's statement that its contracts or handbook state the deduction, from a date. Dated
+-- and insert-only (as payroll_itf_turnover): a withdrawal is a new row. A cycle deducts only when
+-- the row in force on its first day (the 20th) is confirmed.
+create table public.payroll_rotation_clause (
+  id uuid primary key default gen_random_uuid(),
+  organisation_id uuid not null references public.organisations (id),
+  confirmed boolean not null,
+  effective_from date not null
+    constraint payroll_rotation_clause_from check (effective_from between '2000-01-01' and '2100-12-31'),
+  -- The exact words confirmed, kept with the row.
+  statement text not null
+    constraint payroll_rotation_clause_statement check (char_length(statement) between 1 and 500),
+  created_by uuid not null,
+  created_at timestamptz not null default now(),
+  constraint payroll_rotation_clause_organisation_id_id_key unique (organisation_id, id)
+);
+
+create index payroll_rotation_clause_org_idx
+  on public.payroll_rotation_clause (organisation_id, effective_from desc, created_at desc);
+
+comment on table public.payroll_rotation_clause is
+  'The company confirms (or withdraws) that its contracts or handbook state the rotation deduction, from a date (slice L2.19, employment lawyer 4 Dec 2026). Insert-only; the latest row in force on a cycle''s first day counts. Owner or HR, audited.';
+
+create function private.payroll_rotation_clause_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op <> 'INSERT' then
+    raise exception 'These payroll records are kept as written. Add a new one instead.'
+      using errcode = 'MLYA5';
+  end if;
+  -- The statement's clock, as approval compares it with its read (MLPRF).
+  new.created_at := clock_timestamp();
+  return new;
+end;
+$$;
+
+revoke all on function private.payroll_rotation_clause_guard() from public, anon, authenticated;
+
+create trigger payroll_rotation_clause_guard before insert or update or delete
+  on public.payroll_rotation_clause
+  for each row execute function private.payroll_rotation_clause_guard();
+alter table public.payroll_rotation_clause enable always trigger payroll_rotation_clause_guard;
+create trigger payroll_rotation_clause_no_truncate before truncate on public.payroll_rotation_clause
+  for each statement execute function private.payroll_tax_records_no_truncate();
+alter table public.payroll_rotation_clause enable always trigger payroll_rotation_clause_no_truncate;
+
+alter table public.payroll_rotation_clause enable row level security;
+create policy payroll_rotation_clause_select on public.payroll_rotation_clause
+  for select to authenticated
+  using (organisation_id in (select private.role_org_ids(array['owner', 'hr', 'finance'])));
+revoke all on table public.payroll_rotation_clause from anon, authenticated, service_role;
+grant select on table public.payroll_rotation_clause to authenticated, service_role;
+
+insert into private.area_tables (table_name, read_areas, write_areas, own_column, own_write, split)
+values ('payroll_rotation_clause', '{payroll}', '{payroll}', null, false, null);
+
+do $$
+declare
+  t text := 'payroll_rotation_clause';
+begin
+  execute format(
+    'create trigger %I after insert on public.%I referencing new table as new_rows '
+    'for each statement execute function private.area_write_guard()',
+    t || '_area_ins', t);
+  execute format(
+    'create trigger %I after update on public.%I '
+    'referencing old table as old_rows new table as new_rows '
+    'for each statement execute function private.area_write_guard()',
+    t || '_area_upd', t);
+  execute format(
+    'create trigger %I after delete on public.%I referencing old table as old_rows '
+    'for each statement execute function private.area_write_guard()',
+    t || '_area_del', t);
+  execute format('alter table public.%I enable always trigger %I', t, t || '_area_ins');
+  execute format('alter table public.%I enable always trigger %I', t, t || '_area_upd');
+  execute format('alter table public.%I enable always trigger %I', t, t || '_area_del');
+end;
+$$;
+
+create policy payroll_rotation_clause_area on public.payroll_rotation_clause as restrictive
+  for select to authenticated
+  using (organisation_id not in (select private.hidden_all_area_org_ids(array['payroll'])));
+
+-- The statement in force on a date (the latest row from that date or before); false when none.
+-- No role check: only definers call it.
+create function private.rotation_clause_on(p_organisation_id uuid, p_on date)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select c.confirmed from public.payroll_rotation_clause c
+    where c.organisation_id = p_organisation_id and c.effective_from <= p_on
+    order by c.effective_from desc, c.created_at desc
+    limit 1
+  ), false)
+$$;
+
+revoke all on function private.rotation_clause_on(uuid, date) from public, anon, authenticated;
+
+-- Confirms or withdraws the clause from a date (owner or HR with Payroll shown), audited with the
+-- statement's words.
+create function private.set_rotation_clause(
+  p_organisation_id uuid,
+  p_confirmed boolean,
+  p_effective_from date
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_payroll_tax_writer(p_organisation_id);
+  v_statement constant text := 'Our contracts or handbook state that unapproved days off on a rotation are deducted at monthly gross × days ÷ rostered working days';
+  v_id uuid;
+begin
+  if p_confirmed is null or p_effective_from is null
+    or p_effective_from not between '2000-01-01' and '2100-12-31' then
+    raise exception 'Say whether the clause is confirmed, and from when.' using errcode = '22023';
+  end if;
+  perform private.payroll_tax_org_lock(p_organisation_id, false);
+  insert into public.payroll_rotation_clause (
+    organisation_id, confirmed, effective_from, statement, created_by
+  ) values (p_organisation_id, p_confirmed, p_effective_from, v_statement, v_uid)
+  returning id into v_id;
+  perform private.log_audit_impl(
+    p_organisation_id,
+    case when p_confirmed then 'payroll.rotation_clause_confirmed'
+      else 'payroll.rotation_clause_withdrawn' end,
+    'payroll_rotation_clause', v_id, null,
+    jsonb_build_object(
+      'confirmed', p_confirmed, 'effective_from', p_effective_from, 'statement', v_statement
+    ),
+    null
+  );
+  return v_id;
+end;
+$$;
+
+revoke all on function private.set_rotation_clause(uuid, boolean, date) from public, anon;
+grant execute on function private.set_rotation_clause(uuid, boolean, date) to authenticated;
+
+create function public.set_rotation_clause(
+  p_organisation_id uuid,
+  p_confirmed boolean,
+  p_effective_from date
+)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.set_rotation_clause(p_organisation_id, p_confirmed, p_effective_from)
+$$;
+
+revoke all on function public.set_rotation_clause(uuid, boolean, date) from public, anon;
+grant execute on function public.set_rotation_clause(uuid, boolean, date) to authenticated;

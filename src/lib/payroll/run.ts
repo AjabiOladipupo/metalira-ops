@@ -299,7 +299,13 @@ export type AnomalyCode =
    * Slice L2.19 (owner decision 13, 3 Dec 2026; confirm with an adviser): a rotation worker's
    * unapproved days off deducted, with their dates, for HR to see before submitting.
    */
-  | "rotation_days_deducted";
+  | "rotation_days_deducted"
+  /** Slice L2.19 (employment lawyer, 4 Dec 2026): not deducted, the contract clause unconfirmed. */
+  | "rotation_days_not_deducted"
+  /** Slice L2.19 (review L-a): an arrears day worked on a day a posted run deducted. */
+  | "rotation_day_worked_later"
+  /** Slice L2.19 (review L-b): leave waiting over a day a posted run deducted. */
+  | "rotation_leave_refused";
 
 /** Blocking anomalies are fixed, never acknowledged (MUST 4: no_rostered_days blocks). */
 export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
@@ -313,6 +319,9 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   open_timesheet_days: "warning",
   no_show_days: "warning",
   rotation_days_deducted: "warning",
+  rotation_days_not_deducted: "warning",
+  rotation_day_worked_later: "warning",
+  rotation_leave_refused: "warning",
   bank_missing: "warning",
   bank_in_hold: "warning",
   bank_not_checked: "warning",
@@ -385,6 +394,12 @@ export interface WorkerAnomalyInput {
   rotationDeductedDates?: readonly string[];
   /** Slice L2.19: rotation days not worked and not decided yet (never deducted). */
   rotationOpenDates?: readonly string[];
+  /** Slice L2.19: would-be deductions, not made without the contract clause. */
+  rotationNotDeductedDates?: readonly string[];
+  /** Slice L2.19 (review L-a): arrears days worked on a day a posted run deducted. */
+  rotationWorkedLaterDates?: readonly string[];
+  /** Slice L2.19 (review L-b): deducted days a waiting leave request covers. */
+  rotationLeaveRefusedDates?: readonly string[];
   /** Null when the engine refused the worker (calculation_failed). */
   payslip: PayslipResult | null;
   bank: BankState | null;
@@ -449,6 +464,33 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
         days: rotationDays.length,
         dates: [...rotationDays],
         open_days: (w.rotationOpenDates ?? []).length,
+      }),
+    );
+  }
+  const notDeducted = w.rotationNotDeductedDates ?? [];
+  if (notDeducted.length > 0) {
+    out.push(
+      anomaly("rotation_days_not_deducted", w.workerId, {
+        days: notDeducted.length,
+        dates: [...notDeducted],
+      }),
+    );
+  }
+  const workedLater = w.rotationWorkedLaterDates ?? [];
+  if (workedLater.length > 0) {
+    out.push(
+      anomaly("rotation_day_worked_later", w.workerId, {
+        days: workedLater.length,
+        dates: [...workedLater],
+      }),
+    );
+  }
+  const leaveRefused = w.rotationLeaveRefusedDates ?? [];
+  if (leaveRefused.length > 0) {
+    out.push(
+      anomaly("rotation_leave_refused", w.workerId, {
+        days: leaveRefused.length,
+        dates: [...leaveRefused],
       }),
     );
   }

@@ -561,6 +561,7 @@ import {
   startProofSpec,
   verifyReliefSpec,
 } from "@/server/payroll/tax-records";
+import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
 import {
   askHrSchema,
   downloadPayslipSpec,
@@ -682,6 +683,7 @@ import {
   previewImportOpeningBalances,
   previewRecordOpeningBalance,
   previewSetItfTurnover,
+  previewSetRotationClause,
   previewSetNhfNumber,
   previewVerifyPayrollRelief,
 } from "./payroll-previews";
@@ -6065,6 +6067,20 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewSetItfTurnover,
     agent: false,
     agentNote: TAX_RECORDS_NOTE,
+  },
+  {
+    name: "payroll.set_rotation_clause",
+    description:
+      "Confirms or withdraws that the contracts or handbook state the rotation day-off deduction.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(rotationClauseSpec),
+    changes: "one",
+    action: at("payroll/tax-records-actions", "setRotationClauseAction"),
+    preview: previewSetRotationClause,
+    agent: false,
+    agentNote:
+      "Whether the employment contracts or handbook state the deduction is the owner's or HR's statement, made on the screen with the documents in hand (slice L2.19, employment lawyer 4 Dec 2026).",
   },
   // -------------------------------------------------------------------------
   // Statutory remittances (payroll/remittance-actions.ts, slice 5.6)

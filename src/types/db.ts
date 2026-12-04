@@ -2331,6 +2331,26 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"payroll_rotation_clause": {
+                  Row: {
+                    "confirmed": boolean,"created_at": string,"created_by": string,"effective_from": string,"id": string,"organisation_id": string,"statement": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "confirmed": boolean,"created_at"?: string,"created_by": string,"effective_from": string,"id"?: string,"organisation_id": string,"statement": string
+                  }
+                  Update: {
+                    "confirmed"?: boolean,"created_at"?: string,"created_by"?: string,"effective_from"?: string,"id"?: string,"organisation_id"?: string,"statement"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payroll_rotation_clause_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"payroll_runs": {
                   Row: {
                     "approved_at": string | null,"approved_by": string | null,"calculated_at": string | null,"calculated_by": string | null,"carried_forward_kobo": number,"created_at": string,"currency": string,"discard_reason": string | null,"discarded_at": string | null,"discarded_by": string | null,"employer_cost_kobo": number,"gross_kobo": number,"id": string,"inputs_sha256": string | null,"itf_applies": boolean,"itf_kobo": number,"kind": string,"needs_recalculation": boolean,"net_kobo": number,"nhf_kobo": number,"nsitf_kobo": number,"off_cycle_note": string | null,"off_cycle_reason": string | null,"organisation_id": string,"other_deductions_kobo": number,"pay_date": string,"paye_kobo": number,"pension_employee_kobo": number,"pension_employer_kobo": number,"period_end": string,"period_start": string,"prepared_by": string,"released_at": string | null,"released_by": string | null,"reverses_run_id": string | null,"rule_set_id": string,"status": string,"submitted_at": string | null,"submitted_by": string | null,"updated_at": string,"worker_count": number
@@ -5222,6 +5242,9 @@ isOneToOne: false
                            },
 "set_remittance_due_days":
 { Args: { "p_itf"?: number,"p_nhf"?: number,"p_nsitf"?: number,"p_organisation_id": string,"p_paye"?: number }; Returns: undefined
+                           },
+"set_rotation_clause":
+{ Args: { "p_confirmed": boolean,"p_effective_from": string,"p_organisation_id": string }; Returns: string
                            },
 "set_work_week":
 { Args: { "p_days": (number)[],"p_organisation_id": string }; Returns: (number)[]

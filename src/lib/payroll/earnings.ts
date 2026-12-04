@@ -178,6 +178,16 @@ export interface RotationDaysInput {
   absentDates: readonly string[];
   /** Such days not worked with a line still pending, disputed or rejected: not deducted. */
   openDates: readonly string[];
+  /**
+   * The employment lawyer (4 Dec 2026): the company confirmed its contracts or handbook state the
+   * deduction, as in force on the cycle's first day. False: nothing is deducted; each day that
+   * would have been is a warning only.
+   */
+  clauseConfirmed: boolean;
+  /** Days a posted run deducted (review L-a, L-b), to flag an arrears day worked on one. */
+  deductedDates?: readonly string[];
+  /** Deducted days a leave request still waiting covers (it can't be approved over them). */
+  leaveRefusedDates?: readonly string[];
 }
 
 export interface EarningsInput {
@@ -216,6 +226,12 @@ export type EarningsFlag =
   | "no_show_days"
   /** Slice L2.19: a rotation worker's unapproved days off were deducted. */
   | "rotation_days_deducted"
+  /** Slice L2.19 (employment lawyer): such days found, not deducted without the contract clause. */
+  | "rotation_days_not_deducted"
+  /** Slice L2.19 (review L-a): an arrears day paid now was deducted by a posted run. */
+  | "rotation_day_worked_later"
+  /** Slice L2.19 (review L-b): leave waiting over a day a posted run deducted. */
+  | "rotation_leave_refused"
   | "open_timesheet_days"
   /** Days outside employment counted on the company's days for a worker who has a roster. */
   | "roster_pattern_unknown";
@@ -245,6 +261,12 @@ export interface EarningsResult {
     rotationDeductedDates?: string[];
     /** Slice L2.19: rotation days not worked and not decided yet (not deducted). */
     rotationOpenDates?: string[];
+    /** Slice L2.19: days that would be deducted but the contract clause isn't confirmed. */
+    rotationNotDeductedDates?: string[];
+    /** Slice L2.19 (review L-a): arrears days worked now on a day a posted run deducted. */
+    rotationWorkedLaterDates?: string[];
+    /** Slice L2.19 (review L-b): deducted days a waiting leave request covers. */
+    rotationLeaveRefusedDates?: string[];
     /** Employed working days or worked days with no pay rate in force. */
     unratedDates: string[];
   };
@@ -738,9 +760,11 @@ export interface RotationAbsenceResult {
 export function rotationAbsence(a: RotationAbsenceArgs): {
   result: RotationAbsenceResult | null;
   open: string[];
+  /** Days that would be deducted, kept as a warning: the contract clause isn't confirmed. */
+  notDeducted: string[];
 } {
   const r = a.rotation;
-  if (!r) return { result: null, open: [] };
+  if (!r) return { result: null, open: [], notDeducted: [] };
   const versionFor = (d: string) => r.ranges.find((x) => x.from <= d && d <= x.to);
   const inRotation = (d: string) => versionFor(d) !== undefined;
   const onShift = new Set(a.shifts.filter((s) => !s.onLeave).map((s) => s.date));
@@ -766,7 +790,11 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
     perRate.set(rate.id, entry);
     dates.push(day.date);
   }
-  if (dates.length === 0 || a.rostered === 0 || a.available <= 0n) return { result: null, open };
+  // The employment lawyer (4 Dec 2026): lawful only when the contract or handbook states it.
+  if (!r.clauseConfirmed) return { result: null, open, notDeducted: dates };
+  if (dates.length === 0 || a.rostered === 0 || a.available <= 0n) {
+    return { result: null, open, notDeducted: [] };
+  }
   const weights = COMPONENTS.map((_, i) =>
     [...perRate.values()].reduce(
       (sum, e) => sum + (componentAmounts(e.rate)[i] ?? 0n) * BigInt(e.days),
@@ -778,7 +806,7 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
     BigInt(a.rostered),
   );
   const total = exact > a.available ? a.available : exact;
-  if (total <= 0n) return { result: null, open };
+  if (total <= 0n) return { result: null, open, notDeducted: [] };
   const parts = allocateKobo(total, weights);
   const runs = dateRuns(dates);
   const shown = runs
@@ -810,6 +838,7 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
   });
   return {
     open,
+    notDeducted: [],
     result: {
       lines,
       dates,
@@ -1276,6 +1305,20 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     for (const r of rotation.result.rates) usedRates.add(r);
     flags.add("rotation_days_deducted");
   }
+  if (rotation.notDeducted.length > 0) flags.add("rotation_days_not_deducted");
+  // Review L-a: an arrears day worked now that a posted run deducted (refund by adjustment).
+  const deductedBefore = new Set(worker.rotation?.deductedDates ?? []);
+  const workedLater = [
+    ...new Set(
+      worker.arrears
+        .filter((x) => x.workedMinutes > 0 && deductedBefore.has(x.workDate))
+        .map((x) => x.workDate),
+    ),
+  ].sort();
+  if (workedLater.length > 0) flags.add("rotation_day_worked_later");
+  // Review L-b: leave waiting over a deducted day (approving it is refused, MLTA5).
+  const leaveRefused = [...(worker.rotation?.leaveRefusedDates ?? [])].sort();
+  if (leaveRefused.length > 0) flags.add("rotation_leave_refused");
 
   // --- Leave arrears: approved after its period was posted (slice 5.7c) ---------------------
   const deductions: DeductionLine[] = [];
@@ -1421,7 +1464,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   }
 
   // --- Flags ---------------------------------------------------------------------------------
-  const deducted = new Set(rotation.result?.dates ?? []);
+  const deducted = new Set([...(rotation.result?.dates ?? []), ...rotation.notDeducted]);
   const noShowDates = worker.noShowDates.filter(
     (d) => d >= period.start && d <= period.end && !deducted.has(d),
   );
@@ -1444,6 +1487,11 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
       noShowDates,
       ...(rotation.result ? { rotationDeductedDates: rotation.result.dates } : {}),
       ...(rotation.open.length > 0 ? { rotationOpenDates: rotation.open } : {}),
+      ...(rotation.notDeducted.length > 0
+        ? { rotationNotDeductedDates: rotation.notDeducted }
+        : {}),
+      ...(workedLater.length > 0 ? { rotationWorkedLaterDates: workedLater } : {}),
+      ...(leaveRefused.length > 0 ? { rotationLeaveRefusedDates: leaveRefused } : {}),
       unratedDates: [...unrated].sort(),
     },
     payRateIds: [...usedRates].sort(),

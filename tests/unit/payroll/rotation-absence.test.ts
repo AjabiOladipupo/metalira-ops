@@ -67,6 +67,8 @@ function rotation(over: Partial<RotationDaysInput> = {}): RotationDaysInput {
     ranges: [{ rotationId: ROT_ID, from: OCT.start, to: OCT.end }],
     absentDates: [],
     openDates: [],
+    // The contract clause is confirmed in these cases; "without the contract clause" covers false.
+    clauseConfirmed: true,
     ...over,
   };
 }
@@ -374,18 +376,40 @@ describe("payroll_rotation_days", () => {
           ranges: [{ rotation_id: ROT_ID, from: OCT.start, to: OCT.end }],
           absent_dates: ["2026-10-07"],
           open_dates: [],
+          deducted_dates: [],
+          leave_refused_dates: [],
+        },
+        {
+          // Listed only for a day a posted run deducted (review L-a, L-b): no ranges.
+          worker_id: "00000000-0000-4000-8000-000000000002",
+          ranges: [],
+          absent_dates: [],
+          open_dates: [],
+          deducted_dates: ["2026-09-08"],
+          leave_refused_dates: ["2026-09-08"],
         },
       ],
+      clause_confirmed: false,
     });
     expect(map.get("00000000-0000-4000-8000-000000000001")).toEqual({
       ranges: [{ rotationId: ROT_ID, from: OCT.start, to: OCT.end }],
       absentDates: ["2026-10-07"],
       openDates: [],
+      clauseConfirmed: false,
+      deductedDates: [],
+      leaveRefusedDates: [],
+    });
+    expect(map.get("00000000-0000-4000-8000-000000000002")).toMatchObject({
+      ranges: [],
+      deductedDates: ["2026-09-08"],
+      leaveRefusedDates: ["2026-09-08"],
     });
   });
 
   it("refuses a shape it doesn't know", () => {
     expect(() => parseRotationDays({ version: 2, workers: [] })).toThrow();
+    // Without the clause flag the run can't tell whether to deduct.
+    expect(() => parseRotationDays({ version: 1, period: OCT, workers: [] })).toThrow();
     // A range without its rotation version can't name the deduction's source.
     expect(() =>
       parseRotationDays({
@@ -397,8 +421,11 @@ describe("payroll_rotation_days", () => {
             ranges: [{ from: OCT.start, to: OCT.end }],
             absent_dates: [],
             open_dates: [],
+            deducted_dates: [],
+            leave_refused_dates: [],
           },
         ],
+        clause_confirmed: true,
       }),
     ).toThrow();
   });
@@ -554,5 +581,121 @@ describe("deducted once (review H1)", () => {
     const r = run(worker({ rotation: rotation({ absentDates: [] }) }));
     expect(rotationLines(r.lines)).toEqual([]);
     expect(total(r.lines)).toBe(GROSS);
+  });
+});
+
+function anomaliesOf(r: ReturnType<typeof run>) {
+  return workerAnomalies({
+    workerId: "w1",
+    employmentType: "permanent",
+    startDate: "2025-01-06",
+    endDate: null,
+    period: OCT,
+    taxState: "Lagos",
+    pfaName: "A PFA",
+    hasRsaPin: true,
+    earningsFlags: r.flags,
+    noShowDates: r.days.noShowDates,
+    rotationDeductedDates: r.days.rotationDeductedDates ?? [],
+    rotationOpenDates: r.days.rotationOpenDates ?? [],
+    rotationNotDeductedDates: r.days.rotationNotDeductedDates ?? [],
+    rotationWorkedLaterDates: r.days.rotationWorkedLaterDates ?? [],
+    rotationLeaveRefusedDates: r.days.rotationLeaveRefusedDates ?? [],
+    payslip: null,
+    bank: null,
+    previousNetKobo: null,
+    paidBefore: true,
+    rules: NTA_2025_V2,
+  });
+}
+
+describe("without the contract clause (employment lawyer, 4 Dec 2026)", () => {
+  it("deducts nothing and warns for each day that would have been", () => {
+    const absent = ["2026-09-28", "2026-10-07"];
+    const r = run(
+      worker({
+        noShowDates: absent,
+        rotation: rotation({ absentDates: absent, clauseConfirmed: false }),
+      }),
+    );
+    expect(rotationLines(r.lines)).toEqual([]);
+    expect(total(r.lines)).toBe(GROSS);
+    expect(r.flags).toContain("rotation_days_not_deducted");
+    expect(r.flags).not.toContain("rotation_days_deducted");
+    expect(r.days.rotationNotDeductedDates).toEqual(absent);
+    // The warning names the days; they aren't listed again as plain no-shows.
+    expect(r.days.noShowDates).toEqual([]);
+    const found = anomaliesOf(r).find((a) => a.code === "rotation_days_not_deducted")!;
+    expect(found).toMatchObject({ severity: "warning", detail: { days: 2, dates: absent } });
+    const text = describeAnomaly(found.code, found.detail, "Bisi Ade");
+    expect(text.body).toContain(
+      "Not deducted: confirm the contract clause in Settings > Payroll rules",
+    );
+  });
+
+  it("deducts the same days once the clause is confirmed", () => {
+    const absent = ["2026-09-28", "2026-10-07"];
+    const r = run(worker({ rotation: rotation({ absentDates: absent, clauseConfirmed: true }) }));
+    expect(total(rotationLines(r.lines))).toBe(-roundHalfUp(GROSS * 2n, 22n));
+    expect(r.days.rotationNotDeductedDates).toBeUndefined();
+  });
+});
+
+describe("after a deduction was posted (review L-a, L-b)", () => {
+  const arrearsDay = (workDate: string, workedMinutes: number) => ({
+    id: randomUUID(),
+    workDate,
+    workedMinutes,
+    otMinutes: 0,
+    hasShift: true,
+    projectId: null,
+    periodStart: "2026-08-20",
+    weekShiftRank: 1,
+    weekShiftDays: 5,
+    weekOffDaysPaid: 0,
+  });
+
+  it("warns when an arrears day worked now was deducted as an unapproved day off", () => {
+    const r = run(
+      worker({
+        arrears: [arrearsDay("2026-09-08", 480), arrearsDay("2026-09-09", 480)],
+        rotation: rotation({ deductedDates: ["2026-09-08"] }),
+      }),
+    );
+    expect(r.days.rotationWorkedLaterDates).toEqual(["2026-09-08"]);
+    const found = anomaliesOf(r).find((a) => a.code === "rotation_day_worked_later")!;
+    expect(found).toMatchObject({ severity: "warning", detail: { dates: ["2026-09-08"] } });
+    expect(describeAnomaly(found.code, found.detail, "Bisi Ade").body).toContain(
+      "Deducted as an unapproved day off but now worked: add a refund adjustment",
+    );
+  });
+
+  it("never warns for an arrears day with no minutes", () => {
+    const r = run(
+      worker({
+        arrears: [arrearsDay("2026-09-08", 0)],
+        rotation: rotation({ deductedDates: ["2026-09-08"] }),
+      }),
+    );
+    expect(r.days.rotationWorkedLaterDates).toBeUndefined();
+  });
+
+  it("warns for leave waiting over a deducted day, for a worker with no rotation this cycle", () => {
+    const r = run(
+      worker({
+        rotation: rotation({
+          ranges: [],
+          deductedDates: ["2026-09-08"],
+          leaveRefusedDates: ["2026-09-08"],
+        }),
+      }),
+    );
+    expect(total(r.lines)).toBe(GROSS);
+    expect(r.days.rotationLeaveRefusedDates).toEqual(["2026-09-08"]);
+    const found = anomaliesOf(r).find((a) => a.code === "rotation_leave_refused")!;
+    expect(found).toMatchObject({ severity: "warning", detail: { dates: ["2026-09-08"] } });
+    expect(describeAnomaly(found.code, found.detail, "Bisi Ade").body).toContain(
+      "Leave refused over a deducted day: settle with an adjustment",
+    );
   });
 });

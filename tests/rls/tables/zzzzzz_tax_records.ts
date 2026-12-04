@@ -171,4 +171,24 @@ export const tables: TableSpec[] = [
     }),
     patch: { over_50m: false },
   },
+  // Slice L2.19 (employment lawyer, 4 Dec 2026): the rotation deduction clause.
+  {
+    ...base("payroll_rotation_clause"),
+    seed: async ({ side }) => {
+      const { error } = await side.client.rpc("set_rotation_clause", {
+        p_organisation_id: side.orgId,
+        p_confirmed: true,
+        p_effective_from: "2026-01-01",
+      });
+      if (error) throw new Error(`payroll_rotation_clause: ${error.message}`);
+    },
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      confirmed: true,
+      effective_from: "2026-01-01",
+      statement: "Attack",
+      created_by: randomUUID(),
+    }),
+    patch: { confirmed: false },
+  },
 ];

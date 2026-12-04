@@ -1634,8 +1634,40 @@ general model stays: a cycle of up to 84 days of D (day on), N (night on) and O 
   `tests/unit/payroll/rotation-absence.test.ts` (with unpaid leave at the cap, PAYE, pension and
   NHF on the reduced pay, a correction run, a shift on an O day).
 
+**Money re-review fixes and the lawyer's answer (4 Dec 2026)**, in the same migration (not in
+production, edited in place):
+
+- **The contract clause (employment lawyer, 4 Dec 2026).** The deduction is lawful only when the
+  employment contract or handbook states it. New `payroll_rotation_clause` (dated, insert-only,
+  audited `payroll.rotation_clause_confirmed` / `_withdrawn`, RLS owner, HR and Finance read, the
+  Payroll area) written by `set_rotation_clause` (owner or HR, as the ITF switch). On Settings >
+  Payroll rules, "Rotation deduction clause". `payroll_rotation_days` returns `clause_confirmed`,
+  the statement in force on the cycle's first day (the 20th). Without it nothing is deducted and
+  the run warns `rotation_days_not_deducted` with the dates ("Not deducted: confirm the contract
+  clause in Settings > Payroll rules"). A clause change after approval read the run is refused
+  (MLPRF).
+- **L-a.** `payroll_rotation_days` returns each worker's `deducted_dates` (days a posted run
+  deducted, other than this run, last 400 days); an arrears day paid now on one of them raises
+  `rotation_day_worked_later` ("Deducted as an unapproved day off but now worked: add a refund
+  adjustment").
+- **L-b (Claude default under the owner's delegation, 4 Dec 2026).** The refusal-plus-adjustment
+  fallback stays: MLTA5 refuses leave over a deducted day and the request stays waiting. The next
+  run for that worker warns `rotation_leave_refused` with the day ("Leave refused over a deducted
+  day: settle with an adjustment"), worked out from the waiting request (`leave_refused_dates`),
+  so nothing extra is stored and the warning goes once the request is decided or cancelled. No
+  inbox item is sent.
+- **L-c.** `save_payroll_results` takes a `rotation_day` source only for a day inside the run's
+  own period, on a regular, final-pay or missed-worker run.
+- **L-d.** The server reads rotation days in batches of at most 2,000 workers (the function's
+  cap) and merges them; the function answers only for workers with a rotation in the cycle or a
+  deducted day, so a big company's run never fails there.
+- **L-e.** RLS tests: leave over a deducted day is approved once the run is reversed (sources
+  freed); `approve_payroll_run` refuses with MLPRF after a rotation is set or stopped, or the
+  clause changes, since the run was read.
+
 **For the owner:** a refund path for leave approved over a deducted day (instead of an
-adjustment) is a later slice if wanted. Plan questions 13 (a) to (c) stay as they are: proration for a joiner on a long
+adjustment) is a later slice if wanted. Each company must tick "Rotation deduction clause" on
+Settings > Payroll rules before any rotation deduction is made. Plan questions 13 (a) to (c) stay as they are: proration for a joiner on a long
 hitch follows rostered days, work on an off-rotation day is paid by the pay policy's off-day rule,
 and working-day leave counts only rostered days. No e2e test drives the Lira card yet (unit tests
 and the RLS suite cover the card, Confirm and the database).

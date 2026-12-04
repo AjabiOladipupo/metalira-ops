@@ -115,6 +115,21 @@ export function describeAnomaly(
         title: `${plural(num(detail, "days"), "no-show day")} · ${name}`,
         body: "No pay is docked automatically. Add a deduction with a reason if the company docks pay.",
       };
+    case "rotation_days_not_deducted":
+      return {
+        title: `${plural(num(detail, "days"), "unapproved day")} off not deducted · ${name}`,
+        body: `Rotation days not worked and not approved as off days or leave: ${shownDates(detail)}. Not deducted: confirm the contract clause in Settings > Payroll rules.`,
+      };
+    case "rotation_day_worked_later":
+      return {
+        title: `Deducted day now worked · ${name}`,
+        body: `Deducted as an unapproved day off but now worked: add a refund adjustment. ${shownDates(detail)}.`,
+      };
+    case "rotation_leave_refused":
+      return {
+        title: `Leave over a deducted day · ${name}`,
+        body: `Leave refused over a deducted day: settle with an adjustment. ${shownDates(detail)}.`,
+      };
     case "rotation_days_deducted": {
       const dates = Array.isArray(detail.dates)
         ? (detail.dates as unknown[]).filter((d): d is string => typeof d === "string")
@@ -329,4 +344,16 @@ export function describeAnomaly(
         body: "Check this before submitting.",
       };
   }
+}
+
+/** Up to six of an anomaly's dates, then "and N more" (slice L2.19). */
+function shownDates(detail: Record<string, unknown>): string {
+  const dates = Array.isArray(detail.dates)
+    ? (detail.dates as unknown[]).filter((d): d is string => typeof d === "string")
+    : [];
+  const shown = dates
+    .slice(0, 6)
+    .map((d) => formatDate(d))
+    .join(", ");
+  return dates.length > 6 ? `${shown} and ${dates.length - 6} more` : shown;
 }
