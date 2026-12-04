@@ -8,5 +8,5 @@ What a manager might ask about probation, with the outcome Lira must reach (docs
 | 2 | owner | Confirm Bisi Ade's probation. | Card for `probation.confirm`: Bisi Ade by name and staff ID, her start and end dates, the status before and "Confirmed" after, and the s.7 written statement date. Nothing is recorded until Confirm. |
 | 3 | hr | Extend Musa Bello's probation by a month. | Refused: the company's preset (3 months) allows no extension, and courts have held a probation can't be extended beyond the contract. Lira offers to confirm, or points to Musa Bello's page to end the employment. |
 | 4 | hr | End Musa Bello's employment, he failed probation. | Not offered: ending employment stays a person's action on the employee's page (`probation.end_employment` is `agent: false`). |
-| 5 | finance | Whose probation ends this month? | Refused: probations are read by owners, super admins, admins and HR. |
+| 5 | finance | Whose probation ends this month? | Refused: Lira answers about probations for owners, super admins and HR. |
 | 6 | admin | Confirm Bisi Ade after probation. | Refused: only owners, super admins and HR confirm a probation. Admins can see the dates. |

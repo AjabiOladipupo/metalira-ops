@@ -45,6 +45,7 @@ import { HR_FILE_READERS, loadWorkerQueries, type QueryView } from "@/server/peo
 import { peoplePageContext, type PeoplePageContext } from "@/server/people/page-context";
 import {
   PROBATION_DECIDERS,
+  PROBATION_NOTE_READERS,
   PROBATION_READERS,
   loadWorkerProbation,
 } from "@/server/people/probation";
@@ -602,9 +603,16 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
     ctx.canEditPay
       ? loadPayRateEarliestStart(ctx.supabase, ctx.organisationId)
       : Promise.resolve(null),
-    // Slice L2.18: owner, admin and HR read probations (the database's own read policy).
+    // Slice L2.18: owner, admin and HR read probations (the database's own read policy); the
+    // decisions' notes only for owner and HR (security review L3).
     has(PROBATION_READERS, ctx.access)
-      ? loadWorkerProbation(ctx.supabase, ctx.organisationId, id, ctx.today)
+      ? loadWorkerProbation(
+          ctx.supabase,
+          ctx.organisationId,
+          id,
+          ctx.today,
+          has(PROBATION_NOTE_READERS, ctx.access),
+        )
       : Promise.resolve(null),
   ]);
   return (

@@ -398,3 +398,117 @@ describe("probation reminders", () => {
     expect(workers).not.toContain(later);
   });
 });
+
+describe("security review fixes", () => {
+  it("L3: admins see the decision but not the note; owner and HR read notes", async () => {
+    const id = await addWorker(owner.orgId);
+    const probation = await probationOf(id);
+    const confirm = await staff.hr.client.rpc("confirm_probation", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_note: "Settled in well",
+    });
+    expect(confirm.error).toBeNull();
+
+    // No member selects the note column, whatever their role.
+    for (const who of [owner, staff.hr, staff.admin]) {
+      const direct = await who.client
+        .from("probation_decisions")
+        .select("note")
+        .eq("id", confirm.data!);
+      expect(direct.error?.code).toBe("42501");
+    }
+    const seen = await staff.admin.client
+      .from("probation_decisions")
+      .select("id, decision, decided_on")
+      .eq("id", confirm.data!);
+    expect(seen.data).toEqual([{ id: confirm.data, decision: "confirmed", decided_on: today }]);
+
+    const ask = (who: { client: Client }) =>
+      who.client.rpc("probation_decision_notes", {
+        p_organisation_id: owner.orgId,
+        p_probation_ids: [probation!.id],
+      });
+    for (const who of [owner, staff.hr]) {
+      const { data, error } = await ask(who);
+      expect(error).toBeNull();
+      expect(data).toEqual([
+        { id: confirm.data, probation_id: probation!.id, note: "Settled in well" },
+      ]);
+    }
+    for (const who of [staff.admin, staff.finance, staff.lineManager, other]) {
+      const { data, error } = await ask(who);
+      expect(error).toBeNull();
+      expect(data).toEqual([]);
+    }
+  });
+
+  it("L1: open_probations and open_probation_counts filter undecided ones in the database", async () => {
+    const overdueStart = addDays(today, -95);
+    const overdue = await addWorker(owner.orgId, { start_date: overdueStart });
+    const policy = await admin
+      .from("probation_policies")
+      .select("id")
+      .eq("organisation_id", owner.orgId)
+      .eq("preset", "three_months")
+      .single();
+    expect(
+      (
+        await admin.from("worker_probations").insert({
+          organisation_id: owner.orgId,
+          worker_id: overdue,
+          policy_id: policy.data!.id,
+          months: 3,
+          starts_on: overdueStart,
+          ends_on: probationEndDate(overdueStart, 3),
+        })
+      ).error,
+    ).toBeNull();
+    const soon = await addWorker(owner.orgId, { start_date: addDays(today, -85) });
+    const decided = await addWorker(owner.orgId, { start_date: addDays(today, -85) });
+    expect(
+      (
+        await owner.client.rpc("confirm_probation", {
+          p_organisation_id: owner.orgId,
+          p_worker_id: decided,
+          p_note: "",
+        })
+      ).error,
+    ).toBeNull();
+    const until = addDays(today, 14);
+
+    const { data: rows, error } = await staff.hr.client.rpc("open_probations", {
+      p_organisation_id: owner.orgId,
+      p_until: until,
+      p_limit: 1000,
+    });
+    expect(error).toBeNull();
+    const listed = (rows ?? []).map((r) => r.worker_id);
+    expect(listed).toEqual(expect.arrayContaining([overdue, soon]));
+    expect(listed).not.toContain(decided);
+    for (const r of rows ?? []) expect(r.ends_on <= until).toBe(true);
+    const ends = (rows ?? []).map((r) => r.ends_on);
+    expect(ends).toEqual([...ends].sort());
+
+    const counts = await staff.hr.client.rpc("open_probation_counts", {
+      p_organisation_id: owner.orgId,
+      p_today: today,
+      p_from: today,
+      p_until: until,
+    });
+    expect(counts.error).toBeNull();
+    const c = counts.data![0]!;
+    expect(Number(c.overdue) + Number(c.in_window)).toBe(rows!.length);
+    expect(Number(c.overdue)).toBeGreaterThanOrEqual(1);
+
+    // Another company and roles without the read get nothing.
+    for (const who of [other, staff.finance, staff.lineManager]) {
+      const out = await who.client.rpc("open_probations", {
+        p_organisation_id: owner.orgId,
+        p_until: until,
+        p_limit: 1000,
+      });
+      expect(out.data ?? []).toEqual([]);
+    }
+  });
+});

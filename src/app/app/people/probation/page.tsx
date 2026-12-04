@@ -70,7 +70,9 @@ async function Probation() {
   ]);
   const current = policyOn(versions, ctx.today);
   const onPreset = current?.preset === "three_months";
-  const overdue = open.due.filter((r) => r.state === "overdue").length;
+  // Counted in the database, so a large company's totals are whole (security review L1).
+  const overdue = open.counts.overdue;
+  const toDecide = open.counts.overdue + open.counts.inWindow;
   const later = recent.filter((r) => r.state === "on_probation");
   const decided = recent.filter((r) => r.state !== "on_probation" && r.state !== "due" && r.state !== "overdue");
 
@@ -81,9 +83,9 @@ async function Probation() {
         eyebrow="People"
         title="Probation"
         description={
-          open.due.length === 0
+          toDecide === 0
             ? "Nobody needs a probation decision in the next 14 days."
-            : `${open.due.length} to decide${overdue > 0 ? ` · ${overdue} overdue` : ""}`
+            : `${toDecide} to decide${overdue > 0 ? ` · ${overdue} overdue` : ""}`
         }
         actions={
           <Button asChild variant="outline">
@@ -127,6 +129,11 @@ async function Probation() {
                 ))}
               </ul>
             )}
+            {open.due.length < toDecide ? (
+              <p className="m-0 text-sm text-fg-muted">
+                Showing the {open.due.length} soonest of {toDecide}.
+              </p>
+            ) : null}
           </section>
           {later.length > 0 ? (
             <section aria-labelledby="on-probation" className="flex flex-col gap-2">

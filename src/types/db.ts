@@ -4722,6 +4722,16 @@ isOneToOne: false
 "open_payslip_document":
 { Args: { "p_organisation_id": string,"p_payslip_id": string }; Returns: Json
                            },
+"open_probation_counts":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_today": string,"p_until": string }; Returns: {
+              "before_window": number,"in_window": number,"later": number,"overdue": number
+            }[]
+                           },
+"open_probations":
+{ Args: { "p_limit": number,"p_organisation_id": string,"p_until": string }; Returns: {
+              "ends_on": string,"first_name": string,"id": string,"job_title": string,"last_name": string,"months": number,"staff_id": string,"starts_on": string,"worker_id": string
+            }[]
+                           },
 "open_receipt_document":
 { Args: { "p_organisation_id": string,"p_receipt_id": string }; Returns: Json
                            },
@@ -4839,6 +4849,11 @@ isOneToOne: false
                            },
 "preview_timesheet_correction":
 { Args: { "p_corrected_at"?: string,"p_kind": string,"p_line_id": string,"p_minutes"?: number,"p_organisation_id": string,"p_ot_minutes"?: number,"p_punch_id"?: string,"p_reason": string }; Returns: Json
+                           },
+"probation_decision_notes":
+{ Args: { "p_organisation_id": string,"p_probation_ids": (string)[] }; Returns: {
+              "id": string,"note": string,"probation_id": string
+            }[]
                            },
 "probation_reminders_due":
 { Args: { "p_limit": number }; Returns: {

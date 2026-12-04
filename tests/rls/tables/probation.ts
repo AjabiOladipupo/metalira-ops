@@ -84,6 +84,8 @@ export const tables: TableSpec[] = [
   {
     table: "probation_decisions",
     ...byOrg,
+    // No member reads the note column (owner and HR read notes through probation_decision_notes).
+    selectColumns: "id, organisation_id, probation_id, worker_id, decision, decided_on",
     seed: async ({ admin, side }) => {
       const probationId = await firstId(admin, "worker_probations", side.orgId);
       const { data: probation, error: readError } = await admin

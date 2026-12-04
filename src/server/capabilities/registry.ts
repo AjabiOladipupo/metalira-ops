@@ -694,7 +694,7 @@ import { reminderTextPreview, reminderTextSpec } from "@/server/business/collect
 import { nudgeNoShowPreview, nudgeNoShowSpec } from "@/server/workforce/no-show-nudge";
 import { previewConfirmProbation } from "./probation-previews";
 import {
-  PROBATION_READERS,
+  PROBATION_DECIDERS,
   confirmProbationSpec,
   endProbationSpec,
   loadProbationDue,
@@ -3385,7 +3385,8 @@ export const CAPABILITIES: readonly Capability[] = [
       "Lists probations due for a decision in a window or month, and every overdue one, with up to 30 names and dates.",
     kind: "read",
     audience: "manager",
-    roles: PROBATION_READERS,
+    // Owner and HR, who decide (security review L4); admins read probations on screen only.
+    roles: PROBATION_DECIDERS,
     input: probationDueInput,
     changes: "none",
     action: null,

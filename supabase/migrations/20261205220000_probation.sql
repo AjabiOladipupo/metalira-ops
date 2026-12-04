@@ -419,7 +419,12 @@ create policy probation_decisions_insert on public.probation_decisions for inser
   with check (organisation_id in (select private.role_org_ids(array['owner', 'hr'])));
 
 revoke all on table public.probation_decisions from anon, authenticated;
-grant select on table public.probation_decisions to authenticated;
+-- Every column but the note: admins see the decision and its day, not the person's words. Owner
+-- and HR read notes through probation_decision_notes (security review L3).
+grant select (
+  id, organisation_id, probation_id, worker_id, decision, extended_to, decided_on, decided_by,
+  created_at
+) on table public.probation_decisions to authenticated;
 grant insert (organisation_id, probation_id, worker_id, decision, note, extended_to)
   on table public.probation_decisions to authenticated;
 
@@ -706,6 +711,119 @@ revoke all on function public.set_probation_policy(uuid, text, date) from public
 grant execute on function public.confirm_probation(uuid, uuid, text) to authenticated;
 grant execute on function public.end_probation_employment(uuid, uuid, date, text) to authenticated;
 grant execute on function public.set_probation_policy(uuid, text, date) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 6b. Reads: decision notes (owner and HR) and undecided probations filtered in the database
+-- ---------------------------------------------------------------------------------------------
+
+-- The notes of the given probations' decisions, for owner and HR (super admins hold the hr pack)
+-- in a company whose role shows People; nothing for anyone else (security review L3).
+create function private.probation_decision_notes(p_organisation_id uuid, p_probation_ids uuid[])
+returns table (id uuid, probation_id uuid, note text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select d.id, d.probation_id, d.note
+  from public.probation_decisions d
+  where p_organisation_id is not null
+    and cardinality(p_probation_ids) <= 1000
+    and private.has_role(p_organisation_id, array['owner', 'hr'])
+    and p_organisation_id not in (select private.hidden_area_org_ids(array['people']))
+    and d.organisation_id = p_organisation_id
+    and d.probation_id = any (p_probation_ids)
+    and d.note is not null
+$$;
+
+revoke all on function private.probation_decision_notes(uuid, uuid[]) from public, anon;
+grant execute on function private.probation_decision_notes(uuid, uuid[]) to authenticated;
+
+create function public.probation_decision_notes(p_organisation_id uuid, p_probation_ids uuid[])
+returns table (id uuid, probation_id uuid, note text)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.probation_decision_notes(p_organisation_id, p_probation_ids)
+$$;
+
+revoke all on function public.probation_decision_notes(uuid, uuid[]) from public, anon;
+grant execute on function public.probation_decision_notes(uuid, uuid[]) to authenticated;
+
+-- Undecided probations of employees still working here, ending on or before p_until (the overdue
+-- ones included), soonest first, at most p_limit (1 to 1000). Invoker: the caller's own RLS
+-- (owner, admin, HR). The filter runs here, so a large company never gets a short or empty list
+-- (security review L1).
+create function public.open_probations(p_organisation_id uuid, p_until date, p_limit integer)
+returns table (
+  id uuid,
+  worker_id uuid,
+  starts_on date,
+  ends_on date,
+  months smallint,
+  first_name text,
+  last_name text,
+  staff_id text,
+  job_title text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select p.id, p.worker_id, p.starts_on, p.ends_on, p.months,
+    w.first_name, w.last_name, w.staff_id, w.job_title
+  from public.worker_probations p
+  join public.workers w on w.organisation_id = p.organisation_id and w.id = p.worker_id
+  where p.organisation_id = p_organisation_id
+    and w.status = 'active'
+    and p.ends_on <= p_until
+    and not exists (
+      select 1 from public.probation_decisions d
+      where d.organisation_id = p.organisation_id and d.probation_id = p.id
+        and d.decision in ('confirmed', 'ended')
+    )
+  order by p.ends_on, p.id
+  limit least(greatest(coalesce(p_limit, 500), 1), 1000)
+$$;
+
+-- The same undecided probations counted: overdue (ended before p_today), in the window
+-- (p_from or p_today, whichever is later, to p_until), before the window (not overdue, ending
+-- before p_from) and later (after p_until).
+create function public.open_probation_counts(
+  p_organisation_id uuid,
+  p_today date,
+  p_from date,
+  p_until date
+)
+returns table (overdue bigint, in_window bigint, before_window bigint, later bigint)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select
+    count(*) filter (where p.ends_on < p_today),
+    count(*) filter (where p.ends_on >= greatest(p_from, p_today) and p.ends_on <= p_until),
+    count(*) filter (where p.ends_on >= p_today and p.ends_on < p_from),
+    count(*) filter (where p.ends_on > p_until)
+  from public.worker_probations p
+  join public.workers w on w.organisation_id = p.organisation_id and w.id = p.worker_id
+  where p.organisation_id = p_organisation_id
+    and w.status = 'active'
+    and not exists (
+      select 1 from public.probation_decisions d
+      where d.organisation_id = p.organisation_id and d.probation_id = p.id
+        and d.decision in ('confirmed', 'ended')
+    )
+$$;
+
+revoke all on function public.open_probations(uuid, date, integer) from public, anon;
+revoke all on function public.open_probation_counts(uuid, date, date, date) from public, anon;
+grant execute on function public.open_probations(uuid, date, integer) to authenticated;
+grant execute on function public.open_probation_counts(uuid, date, date, date) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 7. Reminders (the daily job, secret key only)

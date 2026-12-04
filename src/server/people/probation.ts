@@ -48,6 +48,13 @@ export const PROBATION_READERS = [
   "hr",
 ] as const satisfies readonly ManagerRole[];
 
+/**
+ * Who reads a decision's note: owner and HR only (security review L3). Admins see the decision
+ * and its day, not the person's words; the database grants no note column and the notes come
+ * only through `probation_decision_notes`.
+ */
+export const PROBATION_NOTE_READERS = PROBATION_DECIDERS;
+
 const NOTE_MAX = 500;
 
 /** A note or reason: plain words, no long numbers (the database checks the same, MLPB6). */
@@ -172,6 +179,15 @@ export const endProbationSpec: MutationSpec<typeof endProbationSchema, Probation
     if (error) fromDbError(error, "reason");
     return { id: id!, workerId: data.workerId };
   },
+  // The same event as Ending employment on the employee's page (endEmploymentSpec), with the
+  // reason (security review L2). The row changes are audited by trigger.
+  event: ({ data }) => ({
+    action: "people.employment_ended",
+    entity: "workers",
+    entityId: data.workerId,
+    after: { end_date: data.endDate },
+    reason: data.reason,
+  }),
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -241,29 +257,85 @@ function finalDecision(rows: readonly DecisionView[]): DecisionView | null {
   return rows.find((d) => d.decision === "confirmed" || d.decision === "ended") ?? null;
 }
 
+/** Ids per `.in()` filter, so a large company's read never makes an over-long request. */
+export const ID_CHUNK = 200;
+
+export function chunks<T>(items: readonly T[], size = ID_CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/**
+ * The decisions on these probations, newest first. Notes only with `withNotes` (owner and HR):
+ * the database refuses the note column to everyone and returns notes only to owner and HR.
+ */
 async function loadDecisions(
   supabase: Client,
   organisationId: string,
   probationIds: readonly string[],
+  withNotes = false,
 ): Promise<Map<string, DecisionView[]>> {
   const out = new Map<string, DecisionView[]>();
   if (probationIds.length === 0) return out;
-  const { data, error } = await supabase
-    .from("probation_decisions")
-    .select("probation_id, decision, note, decided_on, created_at")
-    .eq("organisation_id", organisationId)
-    .in("probation_id", [...probationIds])
-    .order("created_at", { ascending: false })
-    .limit(MAX_ROWS);
-  if (error) throw new Error(`Could not read probation decisions (${error.code})`);
-  for (const row of data ?? []) {
+  const rows: {
+    id: string;
+    probation_id: string;
+    decision: string;
+    decided_on: string;
+    created_at: string;
+  }[] = [];
+  for (const ids of chunks([...new Set(probationIds)])) {
+    const { data, error } = await supabase
+      .from("probation_decisions")
+      .select("id, probation_id, decision, decided_on, created_at")
+      .eq("organisation_id", organisationId)
+      .in("probation_id", ids)
+      .order("created_at", { ascending: false })
+      .limit(MAX_ROWS);
+    if (error) throw new Error(`Could not read probation decisions (${error.code})`);
+    rows.push(...(data ?? []));
+  }
+  const notes = new Map<string, string>();
+  if (withNotes && rows.length > 0) {
+    const { data, error } = await supabase.rpc("probation_decision_notes", {
+      p_organisation_id: organisationId,
+      p_probation_ids: [...new Set(rows.map((r) => r.probation_id))],
+    });
+    if (error) throw new Error(`Could not read probation notes (${error.code})`);
+    for (const n of data ?? []) notes.set(n.id, n.note);
+  }
+  rows.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+  for (const row of rows) {
     const list = out.get(row.probation_id) ?? [];
     list.push({
       decision: row.decision as ProbationDecision,
-      note: row.note,
+      note: notes.get(row.id) ?? null,
       decidedOn: row.decided_on,
     });
     out.set(row.probation_id, list);
+  }
+  return out;
+}
+
+async function loadWorkers(supabase: Client, organisationId: string, workerIds: readonly string[]) {
+  const out: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    staff_id: string;
+    job_title: string | null;
+    status: string;
+  }[] = [];
+  for (const ids of chunks([...new Set(workerIds)])) {
+    const { data, error } = await supabase
+      .from("workers")
+      .select("id, first_name, last_name, staff_id, job_title, status")
+      .eq("organisation_id", organisationId)
+      .in("id", ids)
+      .limit(ID_CHUNK);
+    if (error) throw new Error(`Could not read employees (${error.code})`);
+    out.push(...(data ?? []));
   }
   return out;
 }
@@ -281,22 +353,19 @@ async function toViews(
   today: string,
 ): Promise<ProbationView[]> {
   if (rows.length === 0) return [];
-  const workerIds = [...new Set(rows.map((r) => r.worker_id))];
   const [workers, decisions] = await Promise.all([
-    supabase
-      .from("workers")
-      .select("id, first_name, last_name, staff_id, job_title, status")
-      .eq("organisation_id", organisationId)
-      .in("id", workerIds)
-      .limit(MAX_ROWS),
+    loadWorkers(
+      supabase,
+      organisationId,
+      rows.map((r) => r.worker_id),
+    ),
     loadDecisions(
       supabase,
       organisationId,
       rows.map((r) => r.id),
     ),
   ]);
-  if (workers.error) throw new Error(`Could not read employees (${workers.error.code})`);
-  const byId = new Map((workers.data ?? []).map((w) => [w.id, w]));
+  const byId = new Map(workers.map((w) => [w.id, w]));
   const views: ProbationView[] = [];
   for (const row of rows) {
     const worker = byId.get(row.worker_id);
@@ -323,12 +392,16 @@ async function toViews(
   return views;
 }
 
-/** One employee's probation, or null when they have none (or the role can't read it). */
+/**
+ * One employee's probation, or null when they have none (or the role can't read it). Notes only
+ * with `withNotes` (owner and HR; the database returns none to anyone else).
+ */
 export async function loadWorkerProbation(
   supabase: Client,
   organisationId: string,
   workerId: string,
   today: string,
+  withNotes = false,
 ): Promise<(ProbationView & { decisions: DecisionView[] }) | null> {
   const { data, error } = await supabase
     .from("worker_probations")
@@ -340,33 +413,74 @@ export async function loadWorkerProbation(
   if (!data) return null;
   const [view] = await toViews(supabase, organisationId, [data], today);
   if (!view) return null;
-  const decisions = (await loadDecisions(supabase, organisationId, [data.id])).get(data.id) ?? [];
+  const decisions =
+    (await loadDecisions(supabase, organisationId, [data.id], withNotes)).get(data.id) ?? [];
   return { ...view, decisions };
 }
 
+/** At most this many undecided probations by row; the rest are counted. */
+export const OPEN_ROWS = 500;
+
+export interface OpenCounts {
+  /** Ended before today with no decision. */
+  overdue: number;
+  /** Ending from `from` (or today, whichever is later) to `until`. */
+  inWindow: number;
+  /** Not overdue, ending before `from` (a month asked for ahead). */
+  beforeWindow: number;
+  /** Ending after `until`. */
+  later: number;
+}
+
 /**
- * Probations still waiting for a decision whose end date is on or before `until` (the overdue
- * ones included), soonest first, and how many more are undecided after that. Employees who left
- * are left out.
+ * Undecided probations of employees still working here whose end date is on or before `until`
+ * (the overdue ones included), soonest first, at most OPEN_ROWS, with the counts worked out in
+ * the database (security review L1: never a short or empty list in a large company).
  */
 export async function loadOpenProbations(
   supabase: Client,
   organisationId: string,
   today: string,
   until: string,
-): Promise<{ due: ProbationView[]; laterCount: number }> {
-  const { data, error } = await supabase
-    .from("worker_probations")
-    .select("id, worker_id, starts_on, ends_on, months")
-    .eq("organisation_id", organisationId)
-    .order("ends_on", { ascending: true })
-    .limit(MAX_ROWS);
-  if (error) throw new Error(`Could not read probations (${error.code})`);
-  const views = await toViews(supabase, organisationId, data ?? [], today);
-  const open = views.filter((v) => v.decision === null && v.workerActive);
+  from: string = today,
+): Promise<{ due: ProbationView[]; counts: OpenCounts }> {
+  const [rows, counts] = await Promise.all([
+    supabase.rpc("open_probations", {
+      p_organisation_id: organisationId,
+      p_until: until,
+      p_limit: OPEN_ROWS,
+    }),
+    supabase.rpc("open_probation_counts", {
+      p_organisation_id: organisationId,
+      p_today: today,
+      p_from: from,
+      p_until: until,
+    }),
+  ]);
+  if (rows.error) throw new Error(`Could not read probations (${rows.error.code})`);
+  if (counts.error) throw new Error(`Could not count probations (${counts.error.code})`);
+  const c = counts.data?.[0];
+  const due: ProbationView[] = (rows.data ?? []).map((r) => ({
+    id: r.id,
+    workerId: r.worker_id,
+    name: `${r.first_name} ${r.last_name}`.trim(),
+    staffId: r.staff_id,
+    jobTitle: r.job_title,
+    workerActive: true,
+    startsOn: r.starts_on,
+    endsOn: r.ends_on,
+    months: r.months,
+    decision: null,
+    state: probationState({ endsOn: r.ends_on, decision: null, workerActive: true }, today),
+  }));
   return {
-    due: open.filter((v) => v.endsOn <= until),
-    laterCount: open.filter((v) => v.endsOn > until).length,
+    due,
+    counts: {
+      overdue: Number(c?.overdue ?? 0),
+      inWindow: Number(c?.in_window ?? 0),
+      beforeWindow: Number(c?.before_window ?? 0),
+      later: Number(c?.later ?? 0),
+    },
   };
 }
 
@@ -393,13 +507,13 @@ export async function countProbationsToDecide(
   organisationId: string,
   today: string,
 ): Promise<number> {
-  const { due } = await loadOpenProbations(
+  const { counts } = await loadOpenProbations(
     supabase,
     organisationId,
     today,
     addDays(today, PROBATION_REMINDER_DAYS),
   );
-  return due.length;
+  return counts.overdue + counts.inWindow;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -447,8 +561,9 @@ export async function loadProbationDue(
     ? monthEnd(input.month)
     : addDays(today, input.days ?? 31);
   const from = input.month ? `${input.month}-01` : today;
-  const { due, laterCount } = await loadOpenProbations(supabase, organisationId, today, until);
+  const { due, counts } = await loadOpenProbations(supabase, organisationId, today, until, from);
   const listed = due.filter((v) => v.endsOn < today || v.endsOn >= from);
+  const total = counts.overdue + counts.inWindow;
   const people = listed.slice(0, DUE_NAMES).map((v) => ({
     name: v.name,
     staffId: v.staffId,
@@ -464,11 +579,11 @@ export async function loadProbationDue(
         ? "3 months, no extension (preset A; confirm with an adviser)"
         : "no probation preset in force",
     window: { from, until },
-    overdue: listed.filter((v) => v.state === "overdue").length,
-    dueInWindow: listed.filter((v) => v.state !== "overdue").length,
+    overdue: counts.overdue,
+    dueInWindow: counts.inWindow,
     people,
-    more: Math.max(0, listed.length - people.length),
-    otherUndecided: laterCount + due.filter((v) => !listed.includes(v)).length,
+    more: Math.max(0, total - people.length),
+    otherUndecided: counts.later + counts.beforeWindow,
     note: "Nobody is confirmed until a person records it. Lira can offer a card to confirm one person; ending employment stays on the employee's page.",
   };
 }
