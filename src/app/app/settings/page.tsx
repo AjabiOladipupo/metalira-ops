@@ -49,6 +49,11 @@ const SECTIONS = [
     body: "Working and off days in a repeating cycle, such as 5 on, 2 off.",
   },
   {
+    href: "/app/settings/probation",
+    title: "Probation",
+    body: "3 months from the start date, or none, for new employees.",
+  },
+  {
     href: "/app/settings/leave",
     title: "Leave",
     body: "Leave types, days a year and pay, from a preset or your own.",

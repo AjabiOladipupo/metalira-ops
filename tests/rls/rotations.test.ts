@@ -431,7 +431,7 @@ describe("worker_rotations (slice L2.19)", () => {
       `select action from public.audit_log
        where organisation_id = $1 and action like 'worker_rotation.%' or
              (organisation_id = $1 and action like 'rotation_pattern.%')
-       order by created_at`,
+       order by at`,
       [owner.orgId],
     );
     const actions = new Set(rows.map((r) => r.action));

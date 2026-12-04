@@ -25,9 +25,9 @@
 --    `.cancelled`, with the row before and after, the caller as actor, in the same transaction.
 -- 5. `public.set_worker_rotation` and `public.stop_worker_rotation` (security invoker: the
 --    caller's own RLS), as `set_patrol_schedule` and `stop_patrol_schedule` do.
--- 6. `public.rotation_plan_context` (definer, roster editors with the Roster shown): the versions,
+-- 6. `public.rotation_plan_context` (a wrapper of the private definer, roster editors with the Roster shown): the versions,
 --    post-days, assignments and approved leave a plan needs, as one jsonb (no row cap).
--- 7. `public.payroll_rotation_days` (definer, payroll readers): per worker on a rotation in the
+-- 7. `public.payroll_rotation_days` (a wrapper of the private definer, payroll readers): per worker on a rotation in the
 --    pay period, the rotation's days and the rostered client days where every line the worker
 --    has that day is approved with no minutes (a rejected day stays open, not a day off). The engine (src/lib/payroll/earnings.ts)
 --    deducts them from a monthly worker's pay at monthly gross x days ÷ rostered working days in
@@ -573,7 +573,7 @@ grant execute on function public.stop_worker_rotation(uuid, uuid, date) to authe
 -- assign_worker_to_shift checks) and who is assigned there; the workers' own assignments from the
 -- day before to the day after (overlaps); and their approved leave. One jsonb, so no row cap
 -- applies. The roster checks every row again when it is assigned.
-create function public.rotation_plan_context(
+create function private.rotation_plan_context(
   p_organisation_id uuid,
   p_from date,
   p_to date,
@@ -702,6 +702,25 @@ begin
 end;
 $$;
 
+revoke all on function private.rotation_plan_context(uuid, date, date, uuid) from public, anon;
+grant execute on function private.rotation_plan_context(uuid, date, date, uuid) to authenticated;
+
+-- The callable name, as the caller (definers live in private).
+create function public.rotation_plan_context(
+  p_organisation_id uuid,
+  p_from date,
+  p_to date,
+  p_site_id uuid default null
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.rotation_plan_context(p_organisation_id, p_from, p_to, p_site_id)
+$$;
+
 revoke all on function public.rotation_plan_context(uuid, date, date, uuid) from public, anon;
 grant execute on function public.rotation_plan_context(uuid, date, date, uuid) to authenticated;
 
@@ -719,7 +738,7 @@ grant execute on function public.rotation_plan_context(uuid, date, date, uuid) t
 -- A day another standing payslip (not of p_run_id) already deducted is left out, so it is
 -- deducted once. Each range names its rotation version (`rotation_id`), the deduction's source.
 -- Only what a payroll reader may read (owner, HR, finance with Payroll shown).
-create function public.payroll_rotation_days(
+create function private.payroll_rotation_days(
   p_organisation_id uuid,
   p_period_start date,
   p_worker_ids uuid[] default null,
@@ -828,6 +847,26 @@ begin
   into v_result;
   return v_result;
 end;
+$$;
+
+revoke all on function private.payroll_rotation_days(uuid, date, uuid[], uuid) from public, anon;
+grant execute on function private.payroll_rotation_days(uuid, date, uuid[], uuid)
+  to authenticated, service_role;
+
+-- The callable name, as the caller (definers live in private).
+create function public.payroll_rotation_days(
+  p_organisation_id uuid,
+  p_period_start date,
+  p_worker_ids uuid[] default null,
+  p_run_id uuid default null
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.payroll_rotation_days(p_organisation_id, p_period_start, p_worker_ids, p_run_id)
 $$;
 
 revoke all on function public.payroll_rotation_days(uuid, date, uuid[], uuid) from public, anon;

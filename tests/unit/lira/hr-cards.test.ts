@@ -161,6 +161,7 @@ describe("role parity HR: the cards", () => {
       "leave.decide_hr",
       "leave.decide_line_manager",
       "people.resolve_change_request",
+      "probation.confirm",
       "timesheets.approve",
       "timesheets.reject",
     ]);

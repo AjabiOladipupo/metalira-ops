@@ -595,6 +595,8 @@ describe("which capabilities can be cards", () => {
         "credentials.remind",
         // Slice L2.17: log an incident.
         "incidents.log",
+        // Slice L2.18: confirm one employee after probation.
+        "probation.confirm",
         "people.bulk_invites",
         "payroll.create_run",
         "payroll.submit_run",
@@ -2045,6 +2047,33 @@ const SHOWN: Record<
     texts: {},
     tables: CERTIFICATE_TABLES,
   },
+  // Slice L2.18: Bisi Ade (l25) on probation, undecided.
+  "probation.confirm": {
+    input: { person: "Bisi Ade", note: "Strong first three months" },
+    texts: { person: "Bisi Ade", note: "Strong first three months" },
+    tables: {
+      workers: [
+        {
+          id: l25.W1,
+          first_name: "Bisi",
+          last_name: "Ade",
+          staff_id: "CS-0001",
+          job_title: "Guard",
+          status: "active",
+        },
+      ],
+      worker_probations: [
+        {
+          id: "00000000-0000-4000-8000-0000000018a1",
+          worker_id: l25.W1,
+          starts_on: "2026-10-01",
+          ends_on: "2026-12-31",
+          months: 3,
+        },
+      ],
+      probation_decisions: [],
+    },
+  },
   // Slice L2.17: the site from ./ops-fixture.ts, the kind from incident_kinds.
   "incidents.log": {
     input: {
@@ -3489,5 +3518,116 @@ describe("credentials.remind (slice L2.16)", () => {
       store,
     );
     expect(!nobody.ok && nobody.refusal).toContain("Musa Bello has no certificate expiring");
+  });
+});
+
+describe("probation.confirm (slice L2.18)", () => {
+  const confirm = findCapability("probation.confirm")!;
+  const PROBATION = "00000000-0000-4000-8000-0000000018a1";
+  function tables(extra: Record<string, Row[]> = {}): Record<string, Row[]> {
+    return {
+      organisations: [{ id: ORG }],
+      memberships: [{ worker_id: null, role: "hr" }],
+      workers: [
+        {
+          id: l25.W1,
+          first_name: "Bisi",
+          last_name: "Ade",
+          staff_id: "CS-0001",
+          job_title: "Guard",
+          status: "active",
+        },
+      ],
+      worker_probations: [
+        {
+          id: PROBATION,
+          worker_id: l25.W1,
+          starts_on: "2026-10-01",
+          ends_on: "2026-12-31",
+          months: 3,
+        },
+      ],
+      probation_decisions: [],
+      ...extra,
+    };
+  }
+
+  beforeEach(() => mockL25());
+
+  it("shows who, their dates and the status, with the model's name found on the server", async () => {
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(
+      ctx("hr", fakeDb(tables())),
+      confirm,
+      { person: "Bisi Ade" },
+      store,
+    );
+    expect(out).toMatchObject({ ok: true });
+    if (!out.ok) return;
+    expect(out.card.summary).toContain("Confirms Bisi Ade (CS-0001) after probation.");
+    expect(out.card.changes).toEqual(
+      expect.arrayContaining([
+        { label: "Employee", after: "Bisi Ade · CS-0001" },
+        { label: "Started", after: "1 Oct 2026" },
+        expect.objectContaining({ label: "Status", after: "Confirmed" }),
+      ]),
+    );
+    const issued = calls.find((c) => c.op === "issue")!.args as { input: Record<string, unknown> };
+    expect(issued.input.workerId).toBe(l25.W1);
+  });
+
+  it("refuses ids, ending employment and roles that don't decide probation", async () => {
+    const { store } = fakeStore();
+    for (const input of [
+      { workerId: l25.W1 },
+      { person: "Bisi Ade", endDate: "2026-12-31" },
+      { person: "Bisi Ade", reason: "Not a fit" },
+    ]) {
+      const out = await proposeCard(ctx("owner", fakeDb(tables())), confirm, input, store);
+      expect(out, JSON.stringify(input)).toMatchObject({ ok: false });
+    }
+    for (const role of ["admin", "finance", "ops_manager", "line_manager"] as const) {
+      const out = await proposeCard(
+        ctx(role, fakeDb(tables())),
+        confirm,
+        { person: "Bisi Ade" },
+        store,
+      );
+      expect(out, role).toMatchObject({ ok: false });
+    }
+  });
+
+  // One's own probation: loadOwnWorkerIds is mocked empty in this file; the database refuses it
+  // (MLPB7, tests/rls/probation.test.ts).
+  it("refuses a decided probation and someone with none", async () => {
+    const { store } = fakeStore();
+    const decided = await proposeCard(
+      ctx(
+        "hr",
+        fakeDb(
+          tables({
+            probation_decisions: [
+              {
+                probation_id: PROBATION,
+                decision: "confirmed",
+                note: null,
+                decided_on: "2026-12-01",
+              },
+            ],
+          }),
+        ),
+      ),
+      confirm,
+      { person: "Bisi Ade" },
+      store,
+    );
+    expect(decided).toMatchObject({ ok: false });
+    const none = await proposeCard(
+      ctx("hr", fakeDb(tables({ worker_probations: [] }))),
+      confirm,
+      { person: "Bisi Ade" },
+      store,
+    );
+    expect(none).toMatchObject({ ok: false });
   });
 });
