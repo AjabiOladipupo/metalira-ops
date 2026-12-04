@@ -216,6 +216,21 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   line manager to check and adjust, or the line manager can also prompt lira to adjust it." Lira's bulk
   fill-and-approve card never fills it; the `timesheets.adjust_day` card sets one named day to its rostered
   hours with the person's reason "(via Lira)", approving only if asked (timesheet correctors, reportees only).
+- **Data protection (owner, 4 Dec 2026, after the employment lawyer's answers):** CLAUDE.md rule 9 now rests
+  selfies, photos and location on a lawful basis (contract, legitimate interests or legal obligation) with a notice
+  shown first and its reading recorded, not on consent; consent screens become notices. Stage W: the owner turns
+  worker Lira on and each worker can switch it off for themselves (notice, not consent); a DPIA, the worker privacy
+  notice and transfer safeguards come before W.2. Live manager Lira already sends names abroad: the owner gets
+  OpenRouter's data processing agreement / standard contractual clauses; Claude adds the cross-border line to the
+  privacy notice and confirms zero data retention is set.
+- **Adviser answers, defaults (owner, 4 Dec 2026: "use the recommended defaults"):** leave in lieu ÷ 260 working
+  days a year (a company setting; notice pay stays ÷ 20); minimum wage for daily workers on 22 days a month and
+  hourly on 40 hours a week; no one-third cap on a leaver's final payslip or final-pay run (net never below 0);
+  loans, advances or property come off final pay only against a recorded written agreement; the small-business
+  VAT test stays NTA 2025's (not ₦25m) and the wording waits for the accountant; the other gap-list defaults in
+  docs/RULES_NIGERIA.md apply. Slices: AC.1 (billing), LW.1 (payroll law), FP.5 (deposits, unblocked), L2.14.
+- **Owner's terminal is Windows PowerShell (4 Dec 2026).** Give PowerShell commands, not bash. When a branch
+  needs deleting, reply with the PowerShell command only.
 - **Worker pay estimate (owner, 4 Dec 2026):** workers see "Pay so far this cycle" on the worker app's Pay page,
   built as its own slice (PE.1) straight after L2.18 and L2.19; worker-facing Lira (stage W) reads and explains it.
   The payroll engine works it out, never the model. It shows gross and an estimated take-home (after PAYE, pension and
