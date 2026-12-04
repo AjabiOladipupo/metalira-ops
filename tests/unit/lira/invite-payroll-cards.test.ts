@@ -713,7 +713,7 @@ describe("payroll: submit for approval (decision 6)", () => {
     expect(m.submitRun).not.toHaveBeenCalled();
   });
 
-  it("refuses an off-cycle draft named by its id: only regular runs", async () => {
+  it("refuses a run named by its id: the server finds the regular draft by its period (L2.9)", async () => {
     m.loadRun.mockResolvedValue(savedRun({ kind: "off_cycle" }));
     const { store, issued } = fakeStore();
     const out = await proposeCard(
@@ -723,6 +723,7 @@ describe("payroll: submit for approval (decision 6)", () => {
       store,
     );
     expect(out.ok).toBe(false);
+    if (!out.ok) expect(out.refusal).toMatch(/by its period/);
     expect(issued).toEqual([]);
     expect(m.previewSubmit).not.toHaveBeenCalled();
     expect(m.submitRun).not.toHaveBeenCalled();
