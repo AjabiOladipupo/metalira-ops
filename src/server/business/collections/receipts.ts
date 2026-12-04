@@ -582,6 +582,36 @@ export async function issueReceiptDocuments(
  * send over yesterday's cap goes today. Reads newest first, page by page, so receipts already done
  * never crowd out the ones that still need it (money review M4).
  */
+/** A receipt send in one of these is done for the daily job (`off` since review M1). */
+const RECEIPT_SEND_DONE: readonly string[] = ["sent", "not_configured", "pending", "off"];
+
+/**
+ * The server's own claim with no contact, for a paying receipt while the company doesn't email
+ * receipts: claim_receipt_email records it as off (once) and sends nothing. If emailing was
+ * switched on meanwhile, the claim skips it ("no_contact") and the next run sends it as usual.
+ * Never throws.
+ */
+async function recordReceiptOff(organisationId: string, receiptId: string): Promise<void> {
+  try {
+    const admin = createAdminSupabase({ channel: "system" });
+    const { error } = await admin.rpc("claim_receipt_email", {
+      p_organisation_id: organisationId,
+      p_receipt_id: receiptId,
+      p_contact_ids: [],
+      p_cc_invoice_email: false,
+      p_actor: null as unknown as string,
+      p_company_cap: billingCompanyCap(),
+      p_client_cap: BILLING_EMAIL_CAPS.client,
+      p_platform_cap: billingPlatformCap(),
+    });
+    if (error && error.code !== "MLRT3" && error.code !== "MLRT4") {
+      console.error("receipt.off_record_failed:", `code ${error.code}`);
+    }
+  } catch (error) {
+    logFailure("receipt.off_record_failed:", error);
+  }
+}
+
 export async function retryReceipts(
   now: Date = new Date(),
 ): Promise<{ checked: number; delivered: number }> {
@@ -610,10 +640,18 @@ export async function retryReceipts(
       const paysInvoice = ((r.receipt_lines as unknown[] | null) ?? []).length > 0;
       const emails =
         (r.organisations as { auto_email_receipts: boolean } | null)?.auto_email_receipts ?? false;
+      // Done: an email went, was recorded as not set up or as off, or one is pending (any age,
+      // as before). A failed or capped send alone isn't done.
       const done = ((r.invoice_sends as { status: string }[] | null) ?? []).some((x) =>
-        ["sent", "not_configured", "pending", "off"].includes(x.status),
+        RECEIPT_SEND_DONE.includes(x.status),
       );
-      if (hasPdf && (!emails || !paysInvoice || done)) continue;
+      if (hasPdf && (!paysInvoice || done)) continue;
+      if (hasPdf && !emails) {
+        // Emailing is off and nothing is recorded yet (no send, or only a failed or capped one):
+        // record it as off, so switching emails on never sends it later (migration review L1).
+        await recordReceiptOff(r.organisation_id, r.id);
+        continue;
+      }
       if (await deliverReceipt(r.organisation_id, r.id)) delivered += 1;
     }
     if (rows.length < PAGE) break;
