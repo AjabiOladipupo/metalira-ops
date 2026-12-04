@@ -289,18 +289,24 @@ async function withNames(
       .in("id", patternIds),
     supabase
       .from("posts")
-      .select("id, name, site_id, sites ( name )")
+      .select("id, name, site_id")
       .eq("organisation_id", organisationId)
       .in("id", postIds),
   ]);
   if (patterns.error) throw new Error(`Could not read rotation patterns (${patterns.error.code})`);
   if (posts.error) throw new Error(`Could not read posts (${posts.error.code})`);
+  // posts has no foreign key to sites (only through contract_sites): read the sites on their own.
+  const siteNames = await loadSiteRows(
+    supabase,
+    organisationId,
+    (posts.data ?? []).map((p) => p.site_id),
+  );
   const patternOf = new Map((patterns.data ?? []).map((p) => [p.id, p]));
   const postOf = new Map(
-    (posts.data ?? []).map((p) => {
-      const site = (p as unknown as { sites: { name: string } | null }).sites;
-      return [p.id, { name: p.name, siteName: site?.name ?? "" }];
-    }),
+    (posts.data ?? []).map((p) => [
+      p.id,
+      { name: p.name, siteName: siteNames.get(p.site_id)?.name ?? "" },
+    ]),
   );
   return rows.map((r) => ({
     id: r.id,
@@ -362,6 +368,29 @@ export async function loadRotationsBetween(
   return out;
 }
 
+/** Sites by id (name, kind, status, placeholder), in chunks. */
+async function loadSiteRows(
+  supabase: Client,
+  organisationId: string,
+  siteIds: readonly string[],
+): Promise<Map<string, { name: string; kind: string; status: string; is_placeholder: boolean }>> {
+  const ids = [...new Set(siteIds)];
+  const out = new Map<
+    string,
+    { name: string; kind: string; status: string; is_placeholder: boolean }
+  >();
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data, error } = await supabase
+      .from("sites")
+      .select("id, name, kind, status, is_placeholder")
+      .eq("organisation_id", organisationId)
+      .in("id", ids.slice(i, i + 300));
+    if (error) throw new Error(`Could not read sites (${error.code})`);
+    for (const s of data ?? []) out.set(s.id, s);
+  }
+  return out;
+}
+
 /** The posts a rotation can use: open posts at clients' active sites, by site and post name. */
 export async function loadRotationPosts(
   supabase: Client,
@@ -369,18 +398,19 @@ export async function loadRotationPosts(
 ): Promise<{ id: string; label: string }[]> {
   const { data, error } = await supabase
     .from("posts")
-    .select("id, name, status, sites!inner ( name, kind, status, is_placeholder )")
+    .select("id, name, site_id")
     .eq("organisation_id", organisationId)
     .eq("status", "open")
     .limit(2000);
   if (error) throw new Error(`Could not read posts (${error.code})`);
+  const sites = await loadSiteRows(
+    supabase,
+    organisationId,
+    (data ?? []).map((p) => p.site_id),
+  );
   return (data ?? [])
     .flatMap((p) => {
-      const site = (
-        p as unknown as {
-          sites: { name: string; kind: string; status: string; is_placeholder: boolean } | null;
-        }
-      ).sites;
+      const site = sites.get(p.site_id);
       if (!site || site.kind !== "client" || site.status !== "active" || site.is_placeholder) {
         return [];
       }
