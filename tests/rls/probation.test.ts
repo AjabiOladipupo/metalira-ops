@@ -1,0 +1,400 @@
+/**
+ * Slice L2.18: probation dates against the real database.
+ * - The preset: owner and HR set it from today as a new dated version (set_probation_policy);
+ *   admins read it; Finance and line managers can't read or set it; a past date is refused
+ *   (MLPB8); a version is never edited (MLPB1).
+ * - A new permanent or contract employee gets a probation from the preset in force that day,
+ *   with the end date src/lib/probation.ts works out; casual workers get none; a corrected start
+ *   date moves an undecided probation.
+ * - Decisions: owner and HR only; once (MLPB3); never one's own (MLPB7); an extension is always
+ *   refused (MLPB5); "ended" only with the employment ended (MLPB4), through
+ *   end_probation_employment; insert-only (MLPB1); each one writes an audit row.
+ * - Finance and line managers read no probations; another company reads none.
+ * - Reminders: probation_reminders_due is the secret key's only and lists undecided probations
+ *   ending within 14 days.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { addDays, lagosToday } from "@/lib/dates";
+import { probationEndDate } from "@/lib/probation";
+
+import {
+  adminClient,
+  createTenantUser,
+  createTestUser,
+  insertMembership,
+  pgClient,
+  type Client,
+  type TenantUser,
+  type TestUser,
+} from "./helpers/supabase";
+
+let admin: Client;
+let owner: TenantUser;
+let other: TenantUser;
+const staff = {} as Record<"hr" | "admin" | "finance" | "lineManager", TestUser>;
+const today = lagosToday();
+let counter = 0;
+
+async function addWorker(orgId: string, fields: Record<string, unknown> = {}): Promise<string> {
+  counter += 1;
+  const { data, error } = await admin
+    .from("workers")
+    .insert({
+      organisation_id: orgId,
+      staff_id: `PB-${String(counter).padStart(4, "0")}`,
+      first_name: "Bisi",
+      last_name: `Ade ${counter}`,
+      employment_type: "permanent",
+      start_date: today,
+      ...fields,
+    } as never)
+    .select("id")
+    .single();
+  expect(error).toBeNull();
+  return data!.id;
+}
+
+async function probationOf(workerId: string) {
+  const { data, error } = await admin
+    .from("worker_probations")
+    .select("id, starts_on, ends_on, months")
+    .eq("worker_id", workerId)
+    .maybeSingle();
+  expect(error).toBeNull();
+  return data;
+}
+
+beforeAll(async () => {
+  admin = adminClient();
+  owner = await createTenantUser("pb-owner", "Coastline Security");
+  other = await createTenantUser("pb-other", "Harbour Guards");
+  const roles = { hr: "hr", admin: "admin", finance: "finance", lineManager: "line_manager" };
+  for (const [key, role] of Object.entries(roles) as [keyof typeof roles, string][]) {
+    staff[key] = await createTestUser(`pb-${key}`);
+    const { error } = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: staff[key].id,
+      role,
+    });
+    expect(error).toBeNull();
+  }
+});
+
+afterAll(async () => {
+  // Nothing to undo: each run makes its own companies.
+});
+
+describe("the probation preset", () => {
+  it("is off until set; owner and HR set it from today, admins read it", async () => {
+    expect(await addWorker(owner.orgId).then(probationOf)).toBeNull();
+
+    const set = await owner.client.rpc("set_probation_policy", {
+      p_organisation_id: owner.orgId,
+      p_preset: "three_months",
+      p_effective_from: today,
+    });
+    expect(set.error).toBeNull();
+
+    const read = await staff.admin.client.from("probation_policies").select("preset, months");
+    expect(read.error).toBeNull();
+    expect(read.data).toEqual([{ preset: "three_months", months: 3 }]);
+    for (const who of [staff.finance, staff.lineManager]) {
+      const none = await who.client.from("probation_policies").select("id");
+      expect(none.data ?? []).toEqual([]);
+    }
+    expect((await other.client.from("probation_policies").select("id")).data).toEqual([]);
+  });
+
+  it("refuses admins, Finance and line managers, a past date and an edited version", async () => {
+    for (const who of [staff.admin, staff.finance, staff.lineManager]) {
+      const out = await who.client.rpc("set_probation_policy", {
+        p_organisation_id: owner.orgId,
+        p_preset: "none",
+        p_effective_from: addDays(today, 30),
+      });
+      expect(out.error?.code).toBe("42501");
+    }
+    const past = await staff.hr.client.rpc("set_probation_policy", {
+      p_organisation_id: owner.orgId,
+      p_preset: "none",
+      p_effective_from: addDays(today, -1),
+    });
+    expect(past.error?.code).toBe("MLPB8");
+
+    const db = await pgClient();
+    try {
+      await expect(
+        db.query(
+          "update public.probation_policies set preset = 'none', months = null where organisation_id = $1",
+          [owner.orgId],
+        ),
+      ).rejects.toMatchObject({ code: "MLPB1" });
+      // No extension is ever stored (presets B and C were dropped): the guard clears it.
+      const { rows } = await db.query<{ extension_allowed: boolean }>(
+        `insert into public.probation_policies
+           (organisation_id, preset, months, extension_allowed, effective_from)
+         values ($1, 'three_months', 3, true, '2099-01-01')
+         returning extension_allowed`,
+        [other.orgId],
+      );
+      expect(rows[0]!.extension_allowed).toBe(false);
+    } finally {
+      await db.end();
+    }
+  });
+
+  it("schedules a later version and closes the one before", async () => {
+    const later = addDays(today, 60);
+    const out = await staff.hr.client.rpc("set_probation_policy", {
+      p_organisation_id: owner.orgId,
+      p_preset: "none",
+      p_effective_from: later,
+    });
+    expect(out.error).toBeNull();
+    const { data } = await admin
+      .from("probation_policies")
+      .select("preset, effective_from, effective_to")
+      .eq("organisation_id", owner.orgId)
+      .order("effective_from");
+    expect(data).toEqual([
+      { preset: "three_months", effective_from: today, effective_to: addDays(later, -1) },
+      { preset: "none", effective_from: later, effective_to: null },
+    ]);
+  });
+});
+
+describe("each new employee's probation", () => {
+  it("starts on their start date and ends where src/lib/probation.ts says", async () => {
+    for (const start of [today, addDays(today, -10), addDays(today, 20)]) {
+      const id = await addWorker(owner.orgId, { start_date: start });
+      expect(await probationOf(id)).toMatchObject({
+        starts_on: start,
+        ends_on: probationEndDate(start, 3),
+        months: 3,
+      });
+    }
+    // Past its end already: none.
+    expect(await addWorker(owner.orgId, { start_date: "2020-01-06" }).then(probationOf)).toBeNull();
+    // Casual workers have no probation.
+    expect(
+      await addWorker(owner.orgId, { employment_type: "casual" }).then(probationOf),
+    ).toBeNull();
+  });
+
+  it("works out the same end dates as the app, month ends and leap years too", async () => {
+    const db = await pgClient();
+    try {
+      for (const start of ["2026-11-30", "2026-01-31", "2027-11-30", "2028-02-29", "2026-10-01"]) {
+        const { rows } = await db.query<{ d: string }>(
+          "select private.probation_end_date($1::date, 3)::text as d",
+          [start],
+        );
+        expect(rows[0]!.d, start).toBe(probationEndDate(start, 3));
+      }
+    } finally {
+      await db.end();
+    }
+  });
+
+  it("moves with a corrected start date until decided; members can't write it", async () => {
+    const id = await addWorker(owner.orgId);
+    const corrected = addDays(today, 7);
+    const { error } = await admin.from("workers").update({ start_date: corrected }).eq("id", id);
+    expect(error).toBeNull();
+    expect(await probationOf(id)).toMatchObject({
+      starts_on: corrected,
+      ends_on: probationEndDate(corrected, 3),
+    });
+    const write = await owner.client
+      .from("worker_probations")
+      .update({ ends_on: "2099-01-01" })
+      .eq("worker_id", id)
+      .select("id");
+    expect(write.error?.code).toBe("42501");
+  });
+
+  it("is read by owner, admin and HR only", async () => {
+    const id = await addWorker(owner.orgId);
+    for (const who of [owner, staff.admin, staff.hr]) {
+      const { data } = await who.client.from("worker_probations").select("id").eq("worker_id", id);
+      expect(data).toHaveLength(1);
+    }
+    for (const who of [staff.finance, staff.lineManager, other]) {
+      const { data } = await who.client.from("worker_probations").select("id").eq("worker_id", id);
+      expect(data ?? []).toEqual([]);
+    }
+  });
+});
+
+describe("probation decisions", () => {
+  it("HR confirms once, with an audit row; never edited or removed", async () => {
+    const id = await addWorker(owner.orgId);
+    const first = await staff.hr.client.rpc("confirm_probation", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_note: "Settled in well",
+    });
+    expect(first.error).toBeNull();
+    const again = await owner.client.rpc("confirm_probation", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_note: "",
+    });
+    expect(again.error?.code).toBe("MLPB3");
+
+    const db = await pgClient();
+    try {
+      const audit = await db.query("select 1 from public.audit_log where entity_id = $1", [
+        first.data,
+      ]);
+      expect(audit.rowCount).toBeGreaterThan(0);
+      await expect(
+        db.query("update public.probation_decisions set note = 'x' where id = $1", [first.data]),
+      ).rejects.toMatchObject({ code: "MLPB1" });
+      await expect(
+        db.query("delete from public.probation_decisions where id = $1", [first.data]),
+      ).rejects.toMatchObject({ code: "MLPB1" });
+    } finally {
+      await db.end();
+    }
+    // A decided probation keeps its dates.
+    const before = await probationOf(id);
+    await admin.from("workers").update({ start_date: addDays(today, 3) }).eq("id", id);
+    expect(await probationOf(id)).toEqual(before);
+  });
+
+  it("refuses admins, Finance, line managers and another company", async () => {
+    const id = await addWorker(owner.orgId);
+    for (const who of [staff.admin, staff.finance, staff.lineManager, other]) {
+      const out = await who.client.rpc("confirm_probation", {
+        p_organisation_id: owner.orgId,
+        p_worker_id: id,
+        p_note: "",
+      });
+      expect(out.error?.code).toBe("42501");
+    }
+  });
+
+  it("never lets anyone decide their own probation", async () => {
+    const id = await addWorker(owner.orgId);
+    const hrSelf = await createTestUser("pb-hr-self");
+    const { error } = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: hrSelf.id,
+      role: "hr",
+      worker_id: id,
+    });
+    expect(error).toBeNull();
+    const confirm = await hrSelf.client.rpc("confirm_probation", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_note: "",
+    });
+    expect(confirm.error?.code).toBe("MLPB7");
+    const end = await hrSelf.client.rpc("end_probation_employment", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_end_date: today,
+      p_reason: "Leaving",
+    });
+    expect(end.error?.code).toBe("MLPB7");
+  });
+
+  it("always refuses an extension, before and after the end date", async () => {
+    const current = await addWorker(owner.orgId);
+    // A probation past its end date with no decision (added before it ended).
+    const lapsedStart = addDays(today, -95);
+    const lapsed = await addWorker(owner.orgId, { start_date: lapsedStart });
+    const policy = await admin
+      .from("probation_policies")
+      .select("id")
+      .eq("organisation_id", owner.orgId)
+      .eq("preset", "three_months")
+      .single();
+    const seeded = await admin.from("worker_probations").insert({
+      organisation_id: owner.orgId,
+      worker_id: lapsed,
+      policy_id: policy.data!.id,
+      months: 3,
+      starts_on: lapsedStart,
+      ends_on: probationEndDate(lapsedStart, 3),
+    });
+    expect(seeded.error).toBeNull();
+    for (const workerId of [current, lapsed]) {
+      const probation = await probationOf(workerId);
+      expect(probation).not.toBeNull();
+      const out = await staff.hr.client.from("probation_decisions").insert({
+        organisation_id: owner.orgId,
+        probation_id: probation!.id,
+        worker_id: workerId,
+        decision: "extended",
+        note: "More time",
+        extended_to: addDays(today, 30),
+      } as never);
+      expect(out.error?.code).toBe("MLPB5");
+    }
+  });
+
+  it("records 'ended' only with the employment ended, and needs a reason", async () => {
+    const id = await addWorker(owner.orgId);
+    const probation = await probationOf(id);
+    const direct = await owner.client.from("probation_decisions").insert({
+      organisation_id: owner.orgId,
+      probation_id: probation!.id,
+      worker_id: id,
+      decision: "ended",
+      note: "Not a fit",
+    } as never);
+    expect(direct.error?.code).toBe("MLPB4");
+
+    const noReason = await owner.client.rpc("end_probation_employment", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_end_date: today,
+      p_reason: " ",
+    });
+    expect(noReason.error?.code).toBe("MLPB6");
+
+    const ended = await owner.client.rpc("end_probation_employment", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_end_date: today,
+      p_reason: "Not a fit for night shifts",
+    });
+    expect(ended.error).toBeNull();
+    const { data: worker } = await admin.from("workers").select("status").eq("id", id).single();
+    expect(worker?.status).toBe("ended");
+    const confirm = await owner.client.rpc("confirm_probation", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_note: "",
+    });
+    expect(confirm.error?.code).toBe("MLPB3");
+  });
+
+  it("refuses a note with phone or ID numbers", async () => {
+    const id = await addWorker(owner.orgId);
+    const out = await owner.client.rpc("confirm_probation", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_note: "Call 08031234567",
+    });
+    expect(out.error?.code).toBe("MLPB6");
+  });
+});
+
+describe("probation reminders", () => {
+  it("are the secret key's only and list undecided probations ending within 14 days", async () => {
+    const due = await addWorker(owner.orgId, { start_date: addDays(today, -85) });
+    const later = await addWorker(owner.orgId);
+    const out = await owner.client.rpc("probation_reminders_due", { p_limit: 100 });
+    expect(out.error?.code).toBe("42501");
+
+    const { data, error } = await admin.rpc("probation_reminders_due", { p_limit: 200 });
+    expect(error).toBeNull();
+    const workers = (data ?? []).map((r) => r.worker_id);
+    expect(workers).toContain(due);
+    expect(workers).not.toContain(later);
+  });
+});

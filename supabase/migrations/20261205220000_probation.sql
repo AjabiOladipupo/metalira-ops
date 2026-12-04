@@ -715,7 +715,7 @@ grant execute on function public.set_probation_policy(uuid, text, date) to authe
 -- that have had no reminder (manager_emails kind `probation_due`), soonest first. The daily job
 -- claims each with public.claim_manager_email before sending; a claim refused by the caps leaves
 -- the probation here for the next day.
-create function public.probation_reminders_due(p_limit integer)
+create function private.probation_reminders_due(p_limit integer)
 returns table (
   organisation_id uuid,
   probation_id uuid,
@@ -750,6 +750,29 @@ as $$
     )
   order by p.ends_on, p.id
   limit least(greatest(coalesce(p_limit, 100), 1), 200)
+$$;
+
+revoke all on function private.probation_reminders_due(integer) from public, anon, authenticated;
+grant execute on function private.probation_reminders_due(integer) to service_role;
+
+-- The cron job's entry point (secret key only), as certificate_digest_counts.
+create function public.probation_reminders_due(p_limit integer)
+returns table (
+  organisation_id uuid,
+  probation_id uuid,
+  worker_id uuid,
+  first_name text,
+  last_name text,
+  staff_id text,
+  starts_on date,
+  ends_on date
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.probation_reminders_due(p_limit)
 $$;
 
 revoke all on function public.probation_reminders_due(integer) from public, anon, authenticated;
