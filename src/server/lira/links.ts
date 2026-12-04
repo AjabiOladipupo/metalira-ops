@@ -104,6 +104,8 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   // L2.10 reads (docs/LIRA.md "L2.10 More reads"). clients.health and work.unlogged also return
   // the links of their own sections.
   "contracts.ending_soon": { href: "/app/clients", label: "Clients and contracts" },
+  // Slice L2.13 (decision 47): a rate change worked out before its card.
+  "rate_cards.propose_uplift": { href: "/app/clients", label: "Clients and contracts" },
   "clients.health": { href: "/app/clients", label: "Clients" },
   "reports.service_report_link": { href: "/app/reports", label: "Reports" },
   "reports.accountant_pack_link": { href: "/app/reports", label: "Reports" },

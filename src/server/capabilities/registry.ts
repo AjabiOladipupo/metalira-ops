@@ -152,6 +152,7 @@ import {
   updateContactSpec,
 } from "@/server/business/clients";
 import {
+  CONTRACT_EDITORS,
   CONTRACT_READERS,
   addRateCardVersionSpec,
   cancelRateCardVersionSpec,
@@ -614,6 +615,8 @@ import {
   previewUpdateHeadcount,
 } from "./previews";
 import { previewActivateContract, previewEndContract } from "./activation-previews";
+import { upliftSummary } from "./billing-card-data";
+import { previewRecordJob } from "./billing-card-previews";
 import {
   previewApproveOnboarding,
   previewCancelOnboarding,
@@ -832,7 +835,26 @@ const rosterSuggestionsInput = z.object({
 });
 
 const RECORD_JOB =
-  "Recording or cancelling a job adds or takes away billable work (kind money): kept to people, who saw the job done.";
+  "Cancelling a job takes away billable work (kind money): kept to people, with their reason, on the Jobs tab.";
+
+/** Slice L2.13 (decision 47): the uplift read's input; the contract by its words, never an id. */
+const upliftInput = z.object({
+  contract: z
+    .string()
+    .max(200)
+    .optional()
+    .default("")
+    .describe("The contract, by its reference (CTR-0002) or name."),
+  client: z.string().max(200).optional().default("").describe("The client, by name."),
+  percent: z.string().max(20).describe("The change, like +12% or -5% (from -50% to +100%)."),
+  from: z.string().max(10).describe("The day the new rates would start, YYYY-MM-DD, after today."),
+  overtime: z
+    .string()
+    .max(20)
+    .optional()
+    .default("")
+    .describe('"no" to leave overtime rates as they are.'),
+});
 
 /** The unbilled read: up to a day (the latest month end when left out) and some clients. */
 /** billing.cash_pipeline (L2.3): every role that reads at least one of its stages. */
@@ -4214,8 +4236,7 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("business/contract-actions", "addRateCardVersionAction"),
     preview: previewAddRateCardVersion,
-    agent: false,
-    agentNote: RATES,
+    agent: true,
   },
   {
     name: "rate_cards.cancel_version",
@@ -4227,6 +4248,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("business/contract-actions", "cancelRateCardVersionAction"),
     agent: false,
     agentNote: RATES,
+  },
+  {
+    name: "rate_cards.propose_uplift",
+    description:
+      "Works out a percent rate change on a live contract from a future day, line by line (old and new rates, overtime too unless left out). Changes nothing: the card is rate_cards.add_version.",
+    kind: "read",
+    audience: "manager",
+    roles: CONTRACT_EDITORS,
+    input: upliftInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => upliftSummary(ctx, upliftInput.parse(input ?? {})),
+    agent: true,
   },
   // -------------------------------------------------------------------------
   // Contract documents (business/contract-document-actions.ts, slice 2.6)
@@ -4339,8 +4373,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(recordJobSpec),
     changes: "one",
     action: at("business/invoicing/job-actions", "recordJobAction"),
-    agent: false,
-    agentNote: RECORD_JOB,
+    preview: previewRecordJob,
+    agent: true,
   },
   {
     name: "jobs.cancel",
@@ -4449,8 +4483,7 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("business/activation-actions", "activateContractAction"),
     preview: previewActivateContract,
-    agent: false,
-    agentNote: GO_LIVE,
+    agent: true,
   },
   {
     name: "contracts.end",
@@ -4513,8 +4546,7 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("business/live-changes-actions", "changeRequirementAction"),
     preview: previewChangeRequirement,
-    agent: false,
-    agentNote: LIVE_CHANGE,
+    agent: true,
   },
   {
     name: "posts.cancel_requirement_change",
@@ -4539,8 +4571,7 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("business/live-changes-actions", "addPostAction"),
     preview: previewAddPost,
-    agent: false,
-    agentNote: LIVE_CHANGE,
+    agent: true,
   },
   {
     name: "posts.close",
@@ -4552,8 +4583,7 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("business/live-changes-actions", "closePostAction"),
     preview: previewClosePost,
-    agent: false,
-    agentNote: LIVE_CHANGE,
+    agent: true,
   },
   {
     name: "posts.history",

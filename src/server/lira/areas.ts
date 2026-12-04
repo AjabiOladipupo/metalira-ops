@@ -34,6 +34,7 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   // L2.10 reads (docs/LIRA.md "L2.10 More reads"). The client health card opens Clients, and each
   // of its sections checks its own read's areas (reads/context.ts `mayRead`).
   "contracts.ending_soon": ["clients"],
+  "rate_cards.propose_uplift": ["clients"],
   "clients.health": ["clients"],
   "reports.service_report_link": ["clients"],
   "reports.accountant_pack_link": ["invoices"],
