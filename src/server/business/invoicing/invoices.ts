@@ -918,6 +918,17 @@ export async function previewPostInvoice(
             },
           ]
         : []),
+      // AC.2: the small-business footer a not_registered invoice prints (in the draft's hash).
+      ...(d.vatTreatment === "not_registered"
+        ? [
+            {
+              label: "VAT wording",
+              after:
+                d.smallBusinessFooter ??
+                "None: the small-business conditions aren't confirmed in Settings",
+            },
+          ]
+        : []),
       { label: "Total", after: money(d.totals.totalKobo) },
       {
         label: "Held out",

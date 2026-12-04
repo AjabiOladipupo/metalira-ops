@@ -4,15 +4,66 @@ import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { SMALL_BUSINESS_CONDITIONS } from "@/lib/billing/small-business";
 import {
   addVatVersionAction,
   confirmAccountantAction,
+  declareSmallBusinessAction,
   setRemindersAction,
   type VatVersionFormState,
 } from "@/server/business/invoicing/billing-settings-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 
 const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] items-start gap-4";
+
+/**
+ * The small-business declaration (AC.2): one tick box per NTA 2025 condition, unticked to start,
+ * so each save is a fresh, deliberate answer. An unticked box is saved as a no.
+ */
+export function SmallBusinessDeclarationForm() {
+  const [state, action] = useActionState<CompanyFormState, FormData>(
+    declareSmallBusinessAction,
+    null,
+  );
+  return (
+    <form
+      action={action}
+      aria-label="Small-business declaration"
+      className="flex flex-col gap-3"
+      key={state?.ok ? "saved" : "editing"}
+    >
+      <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+        <legend className="mb-2 text-sm font-semibold">
+          Tick each condition the company meets today
+        </legend>
+        {SMALL_BUSINESS_CONDITIONS.map((c) => (
+          <label key={c.field} className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              name={c.field}
+              defaultChecked={!state?.ok && state?.values?.[c.field] === "on"}
+              className="mt-0.5 size-4 shrink-0"
+            />
+            <span className="min-w-0 break-words">{c.label}</span>
+          </label>
+        ))}
+      </fieldset>
+      <p className="m-0 text-[13px] text-fg-muted">
+        Saved with your name and the time. An unticked box is saved as a no, and invoices then print
+        no exemption wording.
+      </p>
+      <FormAlert message={state && !state.ok ? state.formError : undefined} />
+      {state?.ok ? (
+        <p role="status" className="m-0 text-sm">
+          {state.message}
+        </p>
+      ) : null}
+      <SubmitButton pendingLabel="Saving…" className="sm:w-auto sm:self-start sm:px-5">
+        Save declaration
+      </SubmitButton>
+    </form>
+  );
+}
 
 function typed(state: CompanyFormState, name: string, fallback: string): string {
   return state?.values?.[name] ?? fallback;

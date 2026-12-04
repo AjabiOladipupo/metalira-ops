@@ -476,6 +476,9 @@ describe("the pack", () => {
     expect(readme).toContain("- invoices.csv: 3 rows");
     expect(readme).toContain("VAT collected (cash basis), from your accountant's answer");
     expect(readme).toContain("treat the WHT a client deducts as consideration received");
+    // AC.2: the accountant's follow-up answers 2 and 4 (4 Dec 2026) confirmed the method.
+    expect(readme).toContain("- Confirmed by your accountant (4 Dec 2026):");
+    expect(readme).not.toContain("not yet confirmed");
     expect(readme).not.toContain("Left out");
   });
 

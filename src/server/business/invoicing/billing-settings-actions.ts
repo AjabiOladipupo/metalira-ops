@@ -14,6 +14,7 @@ import { formFields } from "@/server/identity/schemas";
 import {
   addVatVersionSpec,
   confirmAccountantSpec,
+  declareSmallBusinessSpec,
   previewVatVersionSpec,
   setContractVatOffSpec,
   setContractVatSpec,
@@ -131,6 +132,28 @@ export async function setRemindersAction(
     ok: true,
     status: 200,
     message: fields.enabled === "on" ? "Reminders are on" : "Reminders are off",
+  };
+}
+
+/** Records the small-business declaration (AC.2): the three conditions, one tick box each. */
+export async function declareSmallBusinessAction(
+  _prev: CompanyFormState,
+  formData: FormData,
+): Promise<CompanyFormState> {
+  const fields = formFields(formData);
+  let result;
+  try {
+    result = await mutate(declareSmallBusinessSpec, fields);
+  } catch (error) {
+    return refusal(error, fields);
+  }
+  revalidatePath(BILLING_PATH);
+  return {
+    ok: true,
+    status: 200,
+    message: result.qualifies
+      ? 'Declaration saved. Invoices posted from now print "VAT Exempt – Small Business (NTA 2025)".'
+      : "Declaration saved. The company doesn't meet every condition, so invoices print no exemption wording. Speak to your accountant about VAT registration.",
   };
 }
 

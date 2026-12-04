@@ -19,7 +19,7 @@ import {
   printedRate,
   type InvoiceDocumentInput,
 } from "@/lib/billing/invoice-document";
-import { SMALL_BUSINESS_FOOTER } from "@/lib/billing/vat";
+import { SMALL_BUSINESS_FOOTER, SMALL_BUSINESS_FOOTER_V1 } from "@/lib/billing/vat";
 import { parseNairaToKobo, type Kobo } from "@/lib/money";
 import { renderInvoicePdf } from "@/server/business/invoicing/invoice-pdf";
 import { pdfWordParts } from "@/server/pdf/fonts";
@@ -200,11 +200,58 @@ describe("the invoice's words (accountant's answers, 1 Dec 2026)", () => {
         vatTreatment: "not_registered",
         vatKobo: 0n,
         totalKobo: kobo(inv0412.subtotal),
+        // AC.2: posted while the company's declaration met all three conditions.
+        smallBusinessFooter: SMALL_BUSINESS_FOOTER,
       }),
     );
     expect(view.totals.map((r) => r.label)).toEqual(["Subtotal", "Total due"]);
-    expect(view.vatNote).toBe(SMALL_BUSINESS_FOOTER);
+    expect(view.vatNote).toBe("VAT Exempt – Small Business (NTA 2025)");
     expect(JSON.stringify(view.totals)).not.toMatch(/VAT 0|VAT ₦0/);
+  });
+
+  it("prints no exemption wording when the declaration didn't qualify (AC.2)", () => {
+    const view = invoiceDocumentView(
+      coastline({
+        vatTreatment: "not_registered",
+        vatKobo: 0n,
+        totalKobo: kobo(inv0412.subtotal),
+        smallBusinessFooter: "",
+      }),
+    );
+    expect(view.totals.map((r) => r.label)).toEqual(["Subtotal", "Total due"]);
+    expect(view.vatNote).toBeNull();
+  });
+
+  it("keeps the 1 Dec 2026 footer on an invoice posted before AC.2", () => {
+    const view = invoiceDocumentView(
+      coastline({
+        vatTreatment: "not_registered",
+        vatKobo: 0n,
+        totalKobo: kobo(inv0412.subtotal),
+        smallBusinessFooter: null,
+      }),
+    );
+    expect(view.vatNote).toBe(SMALL_BUSINESS_FOOTER_V1);
+  });
+
+  it("prints the small-business footer on the PDF, en dash included (AC.2)", async () => {
+    const bytes = await renderInvoicePdf(
+      coastline({
+        vatTreatment: "not_registered",
+        vatKobo: 0n,
+        totalKobo: kobo(inv0412.subtotal),
+        smallBusinessFooter: SMALL_BUSINESS_FOOTER,
+      }),
+      { madeOn: "2026-12-04" },
+    );
+    const text = (await pdfText(bytes)).replace(/\s+/g, "");
+    expect(text).toContain("VATExempt–SmallBusiness(NTA2025)");
+    expect(text).not.toContain("Supplierisasmallbusiness");
+  }, 30_000);
+
+  it("prints nothing about VAT exemption for a standard invoice", () => {
+    const view = invoiceDocumentView(coastline({ smallBusinessFooter: SMALL_BUSINESS_FOOTER }));
+    expect(view.vatNote).toBeNull();
   });
 
   it("prints the exempt wording with the mission's reference and no VAT line", () => {
