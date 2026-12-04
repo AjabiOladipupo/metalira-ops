@@ -320,3 +320,32 @@ export function customRoleIdOf(value: string): string | null {
   const match = /^custom:([0-9a-f-]{36})$/i.exec(value);
   return match ? match[1]!.toLowerCase() : null;
 }
+
+/**
+ * Names a custom role may not take (CR.3, security review L2): the built-in roles' names, in
+ * lower case. Compared case-insensitively after trimming and joining spaces. Keep in step with
+ * `private.reserved_role_names()` (a unit test compares them).
+ */
+export const RESERVED_ROLE_NAMES = [
+  "owner",
+  "super admin",
+  "admin",
+  "hr",
+  "finance",
+  "operations manager",
+  "ops manager",
+  "line manager",
+  "supervisor",
+  "crew supervisor",
+  "worker",
+  "client approver",
+  "custom role",
+  "guard",
+  "cleaner",
+] as const;
+
+/** True when `name` is a built-in role's name, in any case. */
+export function isReservedRoleName(name: string): boolean {
+  const key = name.replace(/\s+/g, " ").trim().toLowerCase();
+  return (RESERVED_ROLE_NAMES as readonly string[]).includes(key);
+}

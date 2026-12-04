@@ -49,15 +49,10 @@ export async function lookupTeamInvite(token: string): Promise<TeamInviteView> {
       // An invite from before slice 1.12 with a role this page can't grant.
       const kind = data.role;
       if (!isTeamRole(kind) && kind !== "owner" && kind !== "custom") return { state: "invalid" };
-      // A custom role (CR.3) reads by its name, from the invite's own row.
-      let roleLabel = ROLE_LABELS[kind];
+      // A custom role (CR.3) reads by its name, which the lookup returns with the invite.
+      let roleLabel: string = ROLE_LABELS[kind];
       if (kind === "custom") {
-        const { data: named } = await createAdminSupabase()
-          .from("membership_invites")
-          .select("custom_roles ( name )")
-          .eq("id", data.invite_id)
-          .maybeSingle();
-        const name = named?.custom_roles?.name;
+        const name = data.custom_role_name;
         if (!name) return { state: "invalid" };
         roleLabel = name;
       }

@@ -198,6 +198,12 @@ const DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; message: stri
   },
   // A custom role archived since the page loaded (CR.3).
   MLCR9: { code: "invalid", message: "That role is archived. Choose another." },
+  // A role change or removal that would leave a payroll run with no approver or releaser (CR.3).
+  MLCU5: {
+    code: "invalid",
+    message:
+      "A payroll run in review or waiting for release would have no one left to approve or release it but the people who prepared it. Approve, release or return it first, or keep Finance with someone else.",
+  },
 };
 
 /** Turns a refusal from one of the team functions into a MutationError the form can show. */

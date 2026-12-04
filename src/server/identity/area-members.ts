@@ -16,20 +16,22 @@ export async function membersHidingArea(
   organisationId: string,
   area: AppArea,
 ): Promise<Set<string>> {
-  const { data: members, error } = await supabase
+  // Plain filters only, then narrowed here: a company has a few dozen members and 20 roles.
+  const { data: rows, error } = await supabase
     .from("memberships")
     .select("user_id, custom_role_id")
-    .eq("organisation_id", organisationId)
-    .not("custom_role_id", "is", null);
+    .eq("organisation_id", organisationId);
   if (error) throw new Error(`Could not read members (${error.code})`);
-  if (!members || members.length === 0) return new Set();
+  const members = (rows ?? []).filter((m) => m.custom_role_id);
+  if (members.length === 0) return new Set();
   const { data: roles, error: rolesError } = await supabase
     .from("custom_roles")
     .select("id, areas")
-    .eq("organisation_id", organisationId)
-    .in("id", [...new Set(members.flatMap((m) => (m.custom_role_id ? [m.custom_role_id] : [])))]);
+    .eq("organisation_id", organisationId);
   if (rolesError) throw new Error(`Could not read roles (${rolesError.code})`);
-  const hiding = new Set((roles ?? []).filter((r) => !r.areas.includes(area)).map((r) => r.id));
+  const hiding = new Set(
+    (roles ?? []).filter((r) => !(r.areas ?? []).includes(area)).map((r) => r.id),
+  );
   return new Set(
     members.flatMap((m) => (m.custom_role_id && hiding.has(m.custom_role_id) ? [m.user_id] : [])),
   );
