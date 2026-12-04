@@ -40,11 +40,11 @@ const BODY =
 export async function loadCollectionRails(
   supabase: SupabaseClient<Database>,
   organisationId: string,
-  role: Access | ManagerRole,
+  access: Access | ManagerRole,
   options: { fromSetup?: boolean } = {},
 ): Promise<CollectionRail[]> {
   const now = new Date();
-  const summary = await loadCompanyBankSummary(supabase, organisationId, role, now);
+  const summary = await loadCompanyBankSummary(supabase, organisationId, access, now);
   const open = summary.open;
   let waiting: string | null = null;
   if (open?.status === "pending") {
@@ -62,7 +62,7 @@ export async function loadCollectionRails(
       status: summary.current?.label ?? "No account yet",
       connected: summary.current !== null,
       waiting,
-      action: canRequestCompanyBank(role)
+      action: canRequestCompanyBank(access)
         ? {
             href,
             label: summary.current || open ? "Manage bank account" : "Add bank account",

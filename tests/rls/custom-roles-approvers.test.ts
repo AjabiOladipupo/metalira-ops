@@ -34,7 +34,6 @@ import {
   createTestUser,
   pgClient,
   type Client,
-  type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
 

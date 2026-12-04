@@ -572,7 +572,7 @@ export interface CompanyBankSummary {
 export async function loadCompanyBankSummary(
   supabase: Client,
   organisationId: string,
-  role: Access | ManagerRole,
+  access: Access | ManagerRole,
   now: Date = new Date(),
 ): Promise<CompanyBankSummary> {
   const { data, error } = await supabase.rpc("org_bank_account_masked", {
@@ -595,7 +595,7 @@ export async function loadCompanyBankSummary(
     : null;
 
   let open: CompanyBankSummary["open"] = null;
-  if (canRequestCompanyBank(role)) {
+  if (canRequestCompanyBank(access)) {
     const { data: waiting, error: openError } = await supabase
       .from("organisation_bank_accounts")
       .select("status, bank_name, account_name, bank_account_last4, applies_after")
@@ -637,14 +637,14 @@ export interface CompanyBankViewer {
 
 export function companyBankViewer(
   userId: string,
-  role: Access | ManagerRole,
+  access: Access | ManagerRole,
   now: Date,
 ): CompanyBankViewer {
   return {
     userId,
-    canRequest: canRequestCompanyBank(role),
-    isApprover: canApproveCompanyBank(role),
-    canReveal: canRevealCompanyBank(role),
+    canRequest: canRequestCompanyBank(access),
+    isApprover: canApproveCompanyBank(access),
+    canReveal: canRevealCompanyBank(access),
     now: now.toISOString(),
   };
 }

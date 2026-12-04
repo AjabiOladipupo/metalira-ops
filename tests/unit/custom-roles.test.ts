@@ -87,8 +87,8 @@ describe("custom roles (CR.3)", () => {
     expect(canManageInvite("super_admin", "custom")).toBe(true);
     expect(canManageInvite("admin", "custom")).toBe(false);
     const holder = { userId: "u-2", role: "custom" as const };
-    expect(memberRefusal({ userId: "u-1", role: "owner" }, holder)).toBeNull();
-    expect(memberRefusal({ userId: "u-1", role: "admin" }, holder)).toBe("owner_only");
+    expect(memberRefusal({ userId: "u-1", access: "owner" }, holder)).toBeNull();
+    expect(memberRefusal({ userId: "u-1", access: "admin" }, holder)).toBe("owner_only");
   });
 
   it("gives a custom role's holder the team rights of its packs, never owner rights", () => {

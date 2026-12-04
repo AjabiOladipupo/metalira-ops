@@ -140,34 +140,34 @@ export interface TeamTarget {
 
 /** Why `actor` may not change or remove `target`, or null when they may. */
 export function memberRefusal(
-  actor: { userId: string; role: Access | Role },
+  actor: { userId: string; access: Access | Role },
   target: TeamTarget,
 ): TeamRefusal | null {
-  if (!canManageTeam(actor.role)) return "not_allowed";
+  if (!canManageTeam(actor.access)) return "not_allowed";
   if (target.userId === actor.userId) return "own_membership";
   if (isOwner(target.role)) return "owner_protected";
   // A custom role's holder (CR.3) is changed or removed by an owner or a super admin.
-  if (target.role === CUSTOM) return actsAsOwner(actor.role) ? null : "owner_only";
+  if (target.role === CUSTOM) return actsAsOwner(actor.access) ? null : "owner_only";
   if (!isTeamRole(target.role)) return "not_a_manager";
-  if (isSuperAdminRole(target.role) && !isOwner(actor.role)) {
-    return actsAsOwner(actor.role) ? "super_admin_protected" : "owner_only_super_admin";
+  if (isSuperAdminRole(target.role) && !isOwner(actor.access)) {
+    return actsAsOwner(actor.access) ? "super_admin_protected" : "owner_only_super_admin";
   }
-  if (isOwnerOnlyRole(target.role) && !actsAsOwner(actor.role)) return "owner_only";
+  if (isOwnerOnlyRole(target.role) && !actsAsOwner(actor.access)) return "owner_only";
   return null;
 }
 
 /** Why `actor` may not give `target` the role `next`, or null when they may. */
 export function roleChangeRefusal(
-  actor: { userId: string; role: Access | Role },
+  actor: { userId: string; access: Access | Role },
   target: TeamTarget,
   next: string,
 ): TeamRefusal | null {
   const refusal = memberRefusal(actor, target);
   if (refusal) return refusal;
-  if (next === CUSTOM) return actsAsOwner(actor.role) ? null : "owner_only";
+  if (next === CUSTOM) return actsAsOwner(actor.access) ? null : "owner_only";
   if (!isTeamRole(next)) return "bad_role";
-  if (isSuperAdminRole(next) && !isOwner(actor.role)) return "owner_only_super_admin";
-  if (isOwnerOnlyRole(next) && !actsAsOwner(actor.role)) return "owner_only";
+  if (isSuperAdminRole(next) && !isOwner(actor.access)) return "owner_only_super_admin";
+  if (isOwnerOnlyRole(next) && !actsAsOwner(actor.access)) return "owner_only";
   if (next === target.role) return "same_role";
   return null;
 }

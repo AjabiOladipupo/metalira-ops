@@ -3,8 +3,7 @@ import "server-only";
 import { lagosToday } from "@/lib/dates";
 import { mappingChanges, type MappingSnapshot } from "@/lib/mapping";
 import { decodeLineManager } from "@/lib/people";
-import type { ManagerRole } from "@/lib/roles";
-import { MutationError } from "@/server/identity/mutate";
+import { MutationError, accessOf } from "@/server/identity/mutate";
 import {
   loadMappingTargets,
   loadPeopleDirectory,
@@ -22,13 +21,12 @@ import type { PreviewFn } from "./types";
  */
 export const previewSaveMapping: PreviewFn<typeof saveMappingSchema> = async (ctx) => {
   const { data } = ctx;
-  const role = ctx.role as ManagerRole;
   const directory = await loadPeopleDirectory(
     ctx.supabase,
     ctx.organisationId,
     lagosToday(),
     {},
-    role,
+    accessOf(ctx),
   );
   const row = directory.everyone.find((p) => p.id === data.workerId);
   if (!row) throw new MutationError("invalid", "That employee wasn't found.");

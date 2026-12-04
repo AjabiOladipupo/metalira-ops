@@ -373,10 +373,10 @@ export async function loadPeopleDirectory(
   organisationId: string,
   today: string,
   filters: DirectoryFilters = {},
-  role?: Access | ManagerRole,
+  access?: Access,
 ): Promise<PeopleDirectory> {
-  const seePay = role ? canReadPay(role) : false;
-  const seeInvites = role ? hasAnyPack(role, INVITE_READERS) : false;
+  const seePay = access ? canReadPay(access) : false;
+  const seeInvites = access ? hasAnyPack(access, INVITE_READERS) : false;
   const [workers, departments, sites, projects, assignments, managers, payTypes, invited] =
     await Promise.all([
       readAll<WorkerListRow>("employees", (from, to) =>

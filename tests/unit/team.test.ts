@@ -17,9 +17,9 @@ import {
 
 // Slice 1.12 rules. The database enforces the same ones (tests/rls/team.test.ts).
 
-const owner = { userId: "u-owner", role: "owner" as const };
-const admin = { userId: "u-admin", role: "admin" as const };
-const hr = { userId: "u-hr", role: "hr" as const };
+const owner = { userId: "u-owner", role: "owner" as const, access: "owner" as const };
+const admin = { userId: "u-admin", role: "admin" as const, access: "admin" as const };
+const hr = { userId: "u-hr", role: "hr" as const, access: "hr" as const };
 
 describe("who may grant which role", () => {
   it("offers the five manager roles and super admin, never owner, worker or client approver", () => {
@@ -56,7 +56,11 @@ describe("who may grant which role", () => {
 });
 
 describe("the super admin (CR.2)", () => {
-  const superAdmin = { userId: "u-sa", role: "super_admin" as const };
+  const superAdmin = {
+    userId: "u-sa",
+    role: "super_admin" as const,
+    access: "super_admin" as const,
+  };
 
   it("is given, changed and taken away by an owner only", () => {
     expect(inviteRefusal("owner", "super_admin")).toBeNull();
@@ -64,7 +68,7 @@ describe("the super admin (CR.2)", () => {
       expect(inviteRefusal(actor, "super_admin")).toBe("owner_only_super_admin");
       expect(grantableRoles(actor)).not.toContain("super_admin");
     }
-    const other = { userId: "u-sa2", role: "super_admin" as const };
+    const other = { userId: "u-sa2", role: "super_admin" as const, access: "super_admin" as const };
     expect(memberRefusal(owner, other)).toBeNull();
     expect(memberRefusal(superAdmin, other)).toBe("super_admin_protected");
     expect(memberRefusal(admin, other)).toBe("owner_only_super_admin");

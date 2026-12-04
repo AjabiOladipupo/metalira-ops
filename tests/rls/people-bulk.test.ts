@@ -11,6 +11,7 @@
  * - A line manager's filters and export never reach anyone but their reportees, and the export
  *   never carries personal data or pay.
  */
+import { accessFromRole } from "@/lib/access";
 import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
@@ -440,7 +441,12 @@ describe("line manager scope and the export", () => {
       .eq("department_id", departmentId);
     expect(direct.data ?? []).toEqual([]);
 
-    const people = await loadScopedPeople(lineManager.client, owner.orgId, "line_manager", TODAY);
+    const people = await loadScopedPeople(
+      lineManager.client,
+      owner.orgId,
+      accessFromRole("line_manager"),
+      TODAY,
+    );
     const byDept = selectPeople(people, {
       kind: "filters",
       filters: { ...EMPTY_FILTERS, dept: departmentId },

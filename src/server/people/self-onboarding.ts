@@ -7,7 +7,6 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
 import { canEditPay } from "@/lib/pay-access";
-import { isManagerRole } from "@/lib/roles";
 import {
   canOnboardRole,
   emailsLeft,
@@ -444,7 +443,7 @@ export const approveOnboardingSpec: MutationSpec<
   schema: approveOnboardingSchema,
   roles: ONBOARDING_STAFF,
   run: async ({ supabase, organisationId, role, access = accessFromRole(role), data }) => {
-    if (data.payType && !(isManagerRole(role) && canEditPay(role))) {
+    if (data.payType && !canEditPay(access)) {
       throw new MutationError("forbidden", "Only the owner or HR can set pay.");
     }
     const { data: inv, error: readError } = await supabase
