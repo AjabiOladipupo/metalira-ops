@@ -27,7 +27,8 @@ import type { YearToDate } from "./contract";
 import type { EarningsFlag, EarningsResult } from "./earnings";
 import { grossToNet, PayrollInputError } from "./gross-to-net";
 import type { RuleSet } from "./rule-set";
-import { storedTrace, traceStep, type StoredTrace } from "./trace";
+import type { CorrectionLot } from "./overpayment-window";
+import { storedTrace, traceNaira, traceStep, type StoredTrace } from "./trace";
 
 // ---------------------------------------------------------------------------
 // Adjustments in the engine
@@ -145,6 +146,13 @@ export interface WorkerPayslipInput {
   reliefs?: { nhisAnnualKobo: Kobo; lifeAssuranceAnnualKobo: Kobo };
   /** Slice 5.9a: rent relief for the months before proof was required. */
   rentBeforeProof?: { annualRentKobo: Kobo; months: number };
+  /**
+   * Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): the carried overpayment
+   * parts now outside the window, measured to this run's pay date
+   * (src/lib/payroll/overpayment-window.ts). They come off the carried deduction brought in and
+   * are never taken.
+   */
+  carryWindow?: { expired: readonly CorrectionLot[]; payDate: string; maxMonths: number };
 }
 
 export interface WorkerPayslipOptions {
@@ -154,6 +162,8 @@ export interface WorkerPayslipOptions {
   pensionApplies?: boolean;
   /** Slice 5.9a: the worker's last payslip of the tax year. */
   lastOfYear?: boolean;
+  /** Slice LW.1: the worker's final payslip, so no one-third cap (answer 3, 4 Dec 2026). */
+  finalPayslip?: boolean;
 }
 
 /** One worker's payslip: the earnings stage's lines and trace, the adjustments, gross to net. */
@@ -166,6 +176,29 @@ export function workerPayslip(
   // Slice 5.7c: leave arrears come off after tax, before the adjustments' deductions.
   adj.deductions.unshift(...(input.earnings.deductions ?? []));
   const priorTrace = [...input.earnings.trace];
+  // Slice LW.1: carried overpayment parts outside the window are written off, not taken.
+  const expired = input.carryWindow ? sumKobo(input.carryWindow.expired.map((l) => l.kobo)) : 0n;
+  const brought = input.carriedDeductionKobo > 0n ? input.carriedDeductionKobo : 0n;
+  const writtenOff = expired < brought ? expired : brought;
+  if (writtenOff > 0n && input.carryWindow) {
+    const w = input.carryWindow;
+    priorTrace.push(
+      traceStep(
+        "carry_window_passed",
+        `${traceNaira(writtenOff)} of an earlier overpayment not deducted`,
+        `Overpaid on ${[...new Set(w.expired.map((l) => l.overpaidOn))].join(", ")}, more than ${w.maxMonths} months before this pay date (${w.payDate}), so it can't be deducted from wages (Labour Act s.5(5)). Recover it another way, outside payroll.`,
+        writtenOff,
+        "Employment lawyer 4 Dec 2026, answer 4: the window ends at the deducting payslip's pay date",
+        {
+          written_off_kobo: writtenOff.toString(),
+          brought_kobo: brought.toString(),
+          max_months: w.maxMonths,
+          pay_date: w.payDate,
+          overpaid_on: [...new Set(w.expired.map((l) => l.overpaidOn))].join(","),
+        },
+      ),
+    );
+  }
   for (const e of adj.earnings) {
     priorTrace.push(
       e.code === "clawback"
@@ -192,7 +225,7 @@ export function workerPayslip(
       nhfOptIn: input.nhfOptIn,
       annualRentKobo: input.annualRentKobo,
       deductions: adj.deductions,
-      carriedDeductionKobo: input.carriedDeductionKobo,
+      carriedDeductionKobo: input.carriedDeductionKobo - writtenOff,
       ...(input.nhfNumberOnFile !== undefined ? { nhfNumberOnFile: input.nhfNumberOnFile } : {}),
       ...(input.reliefs ? { reliefs: input.reliefs } : {}),
       ...(input.rentBeforeProof ? { rentBeforeProof: input.rentBeforeProof } : {}),
@@ -205,6 +238,7 @@ export function workerPayslip(
       ...(input.yearToDate ? { yearToDate: input.yearToDate } : {}),
       ...(options.pensionApplies !== undefined ? { pensionApplies: options.pensionApplies } : {}),
       ...(options.lastOfYear ? { lastOfYear: true } : {}),
+      ...(options.finalPayslip ? { noDeductionCap: true } : {}),
     },
   );
 }
@@ -305,7 +339,12 @@ export type AnomalyCode =
   /** Slice L2.19 (review L-a): an arrears day worked on a day a posted run deducted. */
   | "rotation_day_worked_later"
   /** Slice L2.19 (review L-b): leave waiting over a day a posted run deducted. */
-  | "rotation_leave_refused";
+  | "rotation_leave_refused"
+  /**
+   * Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
+   * overpayment is now outside the window at this run's pay date, so it isn't deducted.
+   */
+  | "overpayment_window_passed";
 
 /** Blocking anomalies are fixed, never acknowledged (MUST 4: no_rostered_days blocks). */
 export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
@@ -346,6 +385,7 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   recovery_carried: "warning",
   no_opening_balance: "warning",
   leaver_carry_unrecoverable: "warning",
+  overpayment_window_passed: "warning",
 };
 
 export type AnomalyDetail = Record<string, string | number | boolean | string[]>;
@@ -574,6 +614,17 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
       anomaly("leaver_carry_unrecoverable", w.workerId, {
         naira: groupedNaira(slip.carriedForwardKobo / 100n),
         kobo: Number(slip.carriedForwardKobo % 100n),
+      }),
+    );
+  }
+  // Slice LW.1: a carried overpayment part outside the window, written off (not taken).
+  const windowStep = slip?.trace.find((t) => t.step === "carry_window_passed");
+  if (windowStep && windowStep.valueKobo !== null && windowStep.valueKobo > 0n) {
+    out.push(
+      anomaly("overpayment_window_passed", w.workerId, {
+        naira: groupedNaira(windowStep.valueKobo / 100n),
+        kobo: Number(windowStep.valueKobo % 100n),
+        months: Number(windowStep.inputs.max_months ?? 3),
       }),
     );
   }

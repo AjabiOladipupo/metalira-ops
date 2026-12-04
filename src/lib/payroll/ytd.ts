@@ -200,12 +200,16 @@ export function yearToDateFor(a: YearToDateArgs): YearToDate {
 
 /**
  * Slice 5.9a (Labour Act s.5(5), tax adviser): an overpayment paid more than `maxMonths` months
- * before `today` (its discovery) can't be deducted from wages. Months are calendar months, the
- * day clamped to the month's end, as SQL's `date - interval 'n months'`.
+ * before `deductedOn` can't be deducted from wages. Slice LW.1 (the employment lawyer, 4 Dec 2026,
+ * answer 4): `deductedOn` is the pay date of the payslip that actually takes the deduction (the
+ * run's pay date), not today, and a remainder carried to a later run is measured again against
+ * that later run's pay date (src/lib/payroll/overpayment-window.ts). Months are calendar months,
+ * the day clamped to the month's end, as SQL's `date - interval 'n months'` (25 Nov reaches back
+ * to 25 Aug; 31 May to 28 Feb).
  */
-export function overpaymentTooOld(paidOn: string, today: string, maxMonths: number): boolean {
-  const { y, m } = ym(today);
-  const day = Number(today.slice(8, 10));
+export function overpaymentTooOld(paidOn: string, deductedOn: string, maxMonths: number): boolean {
+  const { y, m } = ym(deductedOn);
+  const day = Number(deductedOn.slice(8, 10));
   const total = y * 12 + (m - 1) - maxMonths;
   const ty = Math.floor(total / 12);
   const tm = (total % 12) + 1;

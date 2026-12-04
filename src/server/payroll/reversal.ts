@@ -4,7 +4,6 @@ import { areaHiddenMessage } from "@/lib/access";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { lagosToday } from "@/lib/dates";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira, parseNairaToKobo, toKobo, type Kobo } from "@/lib/money";
 import { negatedTotals } from "@/lib/payroll/reversal";
@@ -366,7 +365,8 @@ export async function previewCorrection(
     throw new MutationError("invalid", "A correction names a released payslip.");
   }
   // Slice 5.9a (Labour Act s.5(5), tax adviser): an overpayment older than the run's rule set's
-  // limit can't be deducted from wages (add_payroll_correction refuses it too, MLYA1).
+  // limit can't be deducted from wages (add_payroll_correction refuses it too, MLYA1). Slice LW.1
+  // (the employment lawyer, answer 4): measured to this run's pay date, when the deduction is made.
   if (data.kind === "deduction") {
     const { data: set, error: setError } = await ctx.supabase
       .from("tax_rule_sets")
@@ -378,10 +378,10 @@ export async function previewCorrection(
     const months = set
       ? parseRuleSet(set.name, set.rules, set.policy).rules.adviser?.clawback.maxAgeMonths
       : undefined;
-    if (months !== undefined && overpaymentTooOld(corrected.payDate, lagosToday(), months)) {
+    if (months !== undefined && overpaymentTooOld(corrected.payDate, run.payDate, months)) {
       throw new MutationError(
         "invalid",
-        `This overpayment was paid more than ${months} months ago, so it can't be deducted from wages (Labour Act s.5(5)). Recover it another way, outside payroll.`,
+        `This overpayment was paid more than ${months} months before this run's pay date, so it can't be deducted from wages (Labour Act s.5(5)). Recover it another way, outside payroll.`,
       );
     }
   }

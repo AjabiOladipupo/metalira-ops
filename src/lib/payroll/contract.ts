@@ -187,6 +187,12 @@ export interface GrossToNetOptions {
    * leaver's final pay), so PAYE this payslip can't withhold needs settling at year end.
    */
   lastOfYear?: boolean;
+  /**
+   * Slice LW.1 (the employment lawyer, 4 Dec 2026, answer 3): this is the worker's final payslip
+   * (they leave in the run's period, or a final-pay run), so the one-third cap doesn't apply: on
+   * termination lawful debts may be set off against final pay. Net pay is still never below ₦0.
+   */
+  noDeductionCap?: boolean;
 }
 
 /**

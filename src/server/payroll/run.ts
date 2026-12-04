@@ -60,10 +60,12 @@ import {
   type RunTotals,
   type WorkerResult,
 } from "@/lib/payroll/run";
+import { outstandingCorrectionLots, windowWriteOff } from "@/lib/payroll/overpayment-window";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails } from "./bank-checks";
+import { loadCarryLotSlips } from "./overpayment-carry";
 import { payPolicyFor } from "./inputs";
 
 /**
@@ -1158,6 +1160,13 @@ export async function calculateRun(
   const lastOfYearFor = (w: { endDate: string | null }) =>
     target.payDate.slice(5, 7) === "12" ||
     (w.endDate !== null && w.endDate >= period.start && w.endDate <= period.end);
+  // Slice LW.1 (the employment lawyer, 4 Dec 2026, answer 3): a leaver's final payslip, the
+  // regular run of the period they leave in or a final-pay run, has no one-third cap. A
+  // correction or one-off run is never the final payslip.
+  const finalPayslipFor = (w: { endDate: string | null }) =>
+    !adjustmentsOnly &&
+    (offCycle?.reason === "final_pay" ||
+      (w.endDate !== null && w.endDate >= period.start && w.endDate <= period.end));
   const reliefsFor = (workerId: string) => {
     const list = tax.workers.get(workerId)?.reliefs ?? [];
     const sum = (kind: string) =>
@@ -1175,6 +1184,32 @@ export async function calculateRun(
       carriedKobo: offCycleCarriedKobo(h.carriedKobo, adjustmentsOnly, settledLater.get(workerId)),
       paidBefore,
     };
+  };
+
+  // Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
+  // overpayment is measured again against this run's pay date; one outside the window is written
+  // off, never taken.
+  const maxAgeMonths = adviser?.clawback.maxAgeMonths;
+  const carryWorkers =
+    maxAgeMonths === undefined
+      ? []
+      : runWorkers.filter((w) => historyOf(w.workerId).carriedKobo > 0n).map((w) => w.workerId);
+  const lotSlips = await loadCarryLotSlips(
+    supabase,
+    organisationId,
+    carryWorkers,
+    period.start,
+    target.runId,
+  );
+  const carryWindowOf = (workerId: string) => {
+    if (maxAgeMonths === undefined) return undefined;
+    const brought = historyOf(workerId).carriedKobo;
+    if (brought <= 0n) return undefined;
+    const lots = outstandingCorrectionLots(lotSlips.get(workerId) ?? [], brought);
+    const w = windowWriteOff(lots, target.payDate, maxAgeMonths);
+    return w.expired.length > 0
+      ? { expired: w.expired, payDate: target.payDate, maxMonths: maxAgeMonths }
+      : undefined;
   };
 
   // Slice 5.9a (money review L3): arrears decide their tax year by the posted run's pay date.
@@ -1227,6 +1262,10 @@ export async function calculateRun(
               nhfOptIn: w.statutory.nhfOptIn,
               annualRentKobo: rentFor(w.workerId, w.statutory.annualRentKobo).rent,
               carriedDeductionKobo: historyOf(w.workerId).carriedKobo,
+              ...(() => {
+                const window = carryWindowOf(w.workerId);
+                return window ? { carryWindow: window } : {};
+              })(),
               yearToDate: ytdOf(w.workerId),
               nhfNumberOnFile: tax.workers.get(w.workerId)?.hasNhfNumber ?? false,
               reliefs: reliefsFor(w.workerId),
@@ -1241,6 +1280,7 @@ export async function calculateRun(
               ruleSetId: ruleSetId ?? "starting values, not yet saved",
               pensionApplies,
               lastOfYear: lastOfYearFor(w),
+              finalPayslip: finalPayslipFor(w),
             },
           ),
         );
