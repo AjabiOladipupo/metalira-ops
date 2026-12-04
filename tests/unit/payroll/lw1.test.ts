@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 
 import { allocateKobo, parseNairaToKobo, type Kobo } from "@/lib/money";
 import { carriedLedgers } from "@/lib/payroll/carried";
-import type { EarningLine, PayslipResult } from "@/lib/payroll/contract";
+import type { DeductionLine, EarningLine, PayslipResult } from "@/lib/payroll/contract";
 import { isRotationAdjustmentLabel, ROTATION_WAGE_ADJUSTMENT_LABEL } from "@/lib/payroll/earnings";
 import { finalPayDue } from "@/lib/payroll/final-pay";
 import { grossToNet } from "@/lib/payroll/gross-to-net";
@@ -444,11 +444,11 @@ describe("owner decision (4 Dec 2026): earlier-year leave arrears come off the c
     code: "leave_arrears" as const,
     label: "Unpaid leave, December 2025, recovered after tax",
     amountKobo: amount,
-    sources: [],
+    sources: [] as DeductionLine["sources"],
   });
   const withDeductions = (
     earnings: EarningLine[],
-    deductions: { code?: "leave_arrears"; label: string; amountKobo: Kobo; sources: [] }[],
+    deductions: DeductionLine[],
   ) =>
     grossToNet(
       {
