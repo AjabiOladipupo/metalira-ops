@@ -74,16 +74,20 @@ export interface CertificateView {
   issuedOn: string | null;
   expiresOn: string | null;
   hasFile: boolean;
-  status: "active" | "replaced" | "removed";
+  status: "pending" | "active" | "replaced" | "removed" | "rejected";
   source: "manager" | "worker";
   createdAt: string;
   removedReason: string | null;
+  /** Why a worker's own upload wasn't accepted. */
+  rejectedReason: string | null;
+  /** When a pending upload was confirmed or rejected. */
+  checkedAt: string | null;
   state: CertificateState;
   daysLeft: number | null;
 }
 
 const CERT_COLUMNS =
-  "id, worker_id, certificate_type_id, number_last4, issued_on, expires_on, file_id, status, source, created_at, removed_reason, certificate_types ( name, warn_days )";
+  "id, worker_id, certificate_type_id, number_last4, issued_on, expires_on, file_id, status, source, created_at, removed_reason, rejected_reason, checked_at, certificate_types ( name, warn_days )";
 
 type CertRow = {
   id: string;
@@ -97,6 +101,8 @@ type CertRow = {
   source: string;
   created_at: string;
   removed_reason: string | null;
+  rejected_reason: string | null;
+  checked_at: string | null;
   certificate_types: { name: string; warn_days: number } | null;
 };
 
@@ -117,18 +123,24 @@ function toView(r: CertRow, today: string): CertificateView {
     source: r.source as CertificateView["source"],
     createdAt: r.created_at,
     removedReason: r.removed_reason,
+    rejectedReason: r.rejected_reason,
+    checkedAt: r.checked_at,
     state,
     daysLeft,
   };
 }
 
-/** One worker's certificates, current first, then the history (newest first). */
+/**
+ * One worker's certificates: the current ones, their own uploads waiting for a check (owner,
+ * 4 Dec 2026: these replace nothing until an editor confirms them), then the history (newest
+ * first).
+ */
 export async function loadWorkerCertificates(
   supabase: Client,
   organisationId: string,
   workerId: string,
   today: string,
-): Promise<{ current: CertificateView[]; history: CertificateView[] }> {
+): Promise<{ current: CertificateView[]; waiting: CertificateView[]; history: CertificateView[] }> {
   const { data, error } = await supabase
     .from("worker_certificates")
     .select(CERT_COLUMNS)
@@ -142,8 +154,73 @@ export async function loadWorkerCertificates(
     current: rows
       .filter((r) => r.status === "active")
       .sort((a, b) => a.typeName.localeCompare(b.typeName)),
-    history: rows.filter((r) => r.status !== "active"),
+    waiting: rows.filter((r) => r.status === "pending"),
+    history: rows.filter((r) => r.status !== "active" && r.status !== "pending"),
   };
+}
+
+export interface WaitingRow {
+  id: string;
+  workerId: string;
+  workerName: string;
+  staffId: string | null;
+  typeName: string;
+  expiresOn: string | null;
+  createdAt: string;
+}
+
+/**
+ * Workers' own uploads waiting for a check, oldest first, as the person reads them (RLS), for
+ * People > Certificates and Lira's count. At most 200 listed; `total` counts them all.
+ */
+export async function loadWaitingCertificates(
+  supabase: Client,
+  organisationId: string,
+  typeId: string | null = null,
+): Promise<{ rows: WaitingRow[]; total: number }> {
+  let query = supabase
+    .from("worker_certificates")
+    .select("id, worker_id, expires_on, created_at, certificate_types ( name )", {
+      count: "exact",
+    })
+    .eq("organisation_id", organisationId)
+    .eq("status", "pending")
+    .order("created_at")
+    .limit(200);
+  if (typeId) query = query.eq("certificate_type_id", typeId);
+  const { data, error, count } = await query;
+  if (error) throw new Error(`Could not read certificates (${error.code})`);
+  const raw = (data ?? []) as unknown as {
+    id: string;
+    worker_id: string;
+    expires_on: string | null;
+    created_at: string;
+    certificate_types: { name: string } | null;
+  }[];
+  if (raw.length === 0) return { rows: [], total: count ?? 0 };
+  const workers = await supabase
+    .from("workers")
+    .select("id, first_name, last_name, staff_id, status")
+    .eq("organisation_id", organisationId)
+    .in("id", [...new Set(raw.map((r) => r.worker_id))]);
+  if (workers.error) throw new Error(`Could not read people (${workers.error.code})`);
+  const byWorker = new Map((workers.data ?? []).map((w) => [w.id, w]));
+  const rows = raw.flatMap((r) => {
+    const w = byWorker.get(r.worker_id);
+    if (!w || w.status === "ended") return [];
+    return [
+      {
+        id: r.id,
+        workerId: r.worker_id,
+        workerName: `${w.first_name} ${w.last_name}`.trim(),
+        staffId: w.staff_id,
+        typeName: r.certificate_types?.name ?? "Certificate",
+        expiresOn: r.expires_on,
+        createdAt: r.created_at,
+      },
+    ];
+  });
+  return { rows, total: count ?? rows.length };
 }
 
 export interface ExpiringRow extends CertificateView {

@@ -11,6 +11,10 @@ export type CertificateDigestEmailProps = {
   expiring: number;
   /** All expired and not yet replaced. */
   expired: number;
+  /** Workers' own uploads waiting for a check (owner, 4 Dec 2026). */
+  waiting?: number;
+  /** Of those, uploaded in the last 24 hours. */
+  waitingNew?: number;
   /** Absolute URL of People > Certificates. */
   listUrl: string;
   appUrl: string;
@@ -18,18 +22,23 @@ export type CertificateDigestEmailProps = {
 
 const certs = (n: number) => `${n} ${n === 1 ? "certificate" : "certificates"}`;
 
-export function certificateDigestSubject(entering: number, expiredToday: number): string {
+export function certificateDigestSubject(
+  entering: number,
+  expiredToday: number,
+  waitingNew = 0,
+): string {
   if (expiredToday > 0 && entering > 0) {
     return `${certs(expiredToday)} expired today, ${entering} more expiring soon`;
   }
   if (expiredToday > 0) return `${certs(expiredToday)} expired today`;
-  return `${certs(entering)} expiring soon`;
+  if (entering > 0) return `${certs(entering)} expiring soon`;
+  return `${waitingNew} new ${waitingNew === 1 ? "certificate" : "certificates"} to check`;
 }
 
 /**
  * The managers' daily certificate digest (slice L2.16): counts only, sent only on a day when a
- * certificate entered its warning window or expired. No names, no numbers, no files: the list is
- * in the app.
+ * certificate entered its warning window or expired, or a worker uploaded one to check. No names,
+ * no numbers, no files: the list is in the app.
  */
 export function CertificateDigestEmail({
   organisationName,
@@ -37,6 +46,8 @@ export function CertificateDigestEmail({
   expiredToday,
   expiring,
   expired,
+  waiting = 0,
+  waitingNew = 0,
   listUrl,
   appUrl,
 }: CertificateDigestEmailProps) {
@@ -44,6 +55,9 @@ export function CertificateDigestEmail({
   const lines = [
     expiredToday > 0 ? `${certs(expiredToday)} expired today.` : null,
     entering > 0 ? `${certs(entering)} started their renewal warning today.` : null,
+    waiting > 0
+      ? `${certs(waiting)} uploaded by workers ${waiting === 1 ? "is" : "are"} waiting for a check${waitingNew > 0 ? ` (${waitingNew} new)` : ""}. Until one is confirmed, the certificate before stays in use.`
+      : null,
   ].filter((l): l is string => l !== null);
   return (
     <EmailLayout
@@ -59,7 +73,9 @@ export function CertificateDigestEmail({
         In all: {expiring} expiring soon and {expired} expired. A missing or expired certificate
         shows on the roster as a warning; it never blocks a shift.
       </EmailText>
-      <EmailButton href={listUrl}>See who and remind them</EmailButton>
+      <EmailButton href={listUrl}>
+        {entering + expiredToday > 0 ? "See who and remind them" : "See who and check them"}
+      </EmailButton>
     </EmailLayout>
   );
 }

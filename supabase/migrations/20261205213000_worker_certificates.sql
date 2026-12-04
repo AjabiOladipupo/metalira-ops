@@ -33,7 +33,15 @@
 -- Error codes: MLCF1 never edited or deleted; MLCF2 not found or not active any more; MLCF3 a
 -- worker who has left, or a type that is archived or another company's; MLCF4 a number or file
 -- the type needs is missing; MLCF5 dates that don't fit; MLCF6 the file isn't yours or is used;
--- MLCF7 too many uploads; MLCF8 the upload isn't in Storage as stated; MLCF9 too many types.
+-- MLCF7 too many uploads; MLCF8 the upload isn't in Storage as stated; MLCF9 too many types;
+-- MLCFA a person checking their own certificate.
+--
+-- Owner decision (4 Dec 2026, security review L3): a certificate a worker uploads for themselves
+-- is `pending` ("Waiting for a check"). It replaces nothing and counts nowhere (roster notes, the
+-- digest's expiry counts, Lira's expiry read, reminders) until an editor confirms it
+-- (`confirm_worker_certificate`: pending -> active, replacing the active one of the type) or
+-- rejects it with a reason (`reject_worker_certificate`: pending -> rejected). Rows stay
+-- insert-only (rule 4): only the status and who checked it ever change.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. certificate_types
@@ -324,7 +332,10 @@ create trigger certificate_files_audit after insert on public.certificate_files
 
 alter table public.certificate_files enable row level security;
 
--- Readers of the file: the certificate's readers (below), and the person who uploaded it.
+-- Readers of the file: the certificate's readers (below), and only while they still are one.
+-- Having uploaded a file gives no access of its own (security review M1): someone removed from
+-- the company, or moved to a role without access, can't list or open their old uploads. Writers
+-- are covered by role_org_ids and the worker by my_worker_ids.
 create policy certificate_files_select on public.certificate_files for select to authenticated
   using (
     organisation_id in (
@@ -332,16 +343,15 @@ create policy certificate_files_select on public.certificate_files for select to
     )
     or worker_id in (select private.my_reportee_ids())
     or worker_id in (select private.my_worker_ids())
-    or uploaded_by = (select private.session_uid())
   );
 
 revoke all on table public.certificate_files from anon, authenticated, service_role;
 grant select on table public.certificate_files to authenticated, service_role;
 
--- A file opens only for someone who may read its row (the policy's subquery runs under the
--- caller's own RLS on certificate_files). No insert, update or delete policies: uploads go
--- through a signed upload token the server makes for one exact path, and nobody signed in
--- removes a file.
+-- A file opens only for someone who may read its row now (the policy's subquery runs under the
+-- caller's own RLS on certificate_files, so a removed or demoted uploader can't sign it). No
+-- insert, update or delete policies: uploads go through a signed upload token the server makes
+-- for one exact path, and nobody signed in removes a file.
 create policy certificates_select on storage.objects for select to authenticated
   using (
     bucket_id = 'certificates'
@@ -482,6 +492,61 @@ revoke all on function public.record_certificate_file(uuid, uuid, uuid, uuid, te
 grant execute on function public.record_certificate_file(uuid, uuid, uuid, uuid, text, text, bigint, text)
   to service_role;
 
+-- Uploads that never became a file (security review M2): objects in `certificates` at least
+-- p_older_than_minutes old that no certificate_files row names (the tab closed between the upload
+-- and Add, or a refused file whose immediate delete failed). The secret key only;
+-- src/server/people/certificate-sweep.ts deletes them through the Storage API from the existing
+-- daily cron (/api/cron/contract-documents), as the relief-proof sweep does.
+create function private.orphan_certificate_objects(
+  p_older_than_minutes integer default 120,
+  p_limit integer default 500
+)
+returns setof text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
+    raise exception 'Only the server sweeps certificate uploads.' using errcode = '42501';
+  end if;
+  if p_older_than_minutes is null or p_older_than_minutes < 60
+    or p_limit is null or p_limit not between 1 and 1000 then
+    raise exception 'Sweep uploads at least an hour old, up to 1000 at a time.' using errcode = '22023';
+  end if;
+  return query
+    select o.name
+    from storage.objects o
+    where o.bucket_id = 'certificates'
+      and o.created_at < now() - make_interval(mins => p_older_than_minutes)
+      and not exists (
+        select 1 from public.certificate_files f where f.storage_path = o.name
+      )
+    order by o.created_at
+    limit p_limit;
+end;
+$$;
+
+revoke all on function private.orphan_certificate_objects(integer, integer) from public, anon, authenticated;
+grant execute on function private.orphan_certificate_objects(integer, integer) to service_role;
+
+create function public.orphan_certificate_objects(
+  p_older_than_minutes integer default 120,
+  p_limit integer default 500
+)
+returns setof text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.orphan_certificate_objects(p_older_than_minutes, p_limit)
+$$;
+
+revoke all on function public.orphan_certificate_objects(integer, integer) from public, anon, authenticated;
+grant execute on function public.orphan_certificate_objects(integer, integer) to service_role;
+
 -- ---------------------------------------------------------------------------------------------
 -- 4. worker_certificates
 -- ---------------------------------------------------------------------------------------------
@@ -503,8 +568,12 @@ create table public.worker_certificates (
   file_id uuid,
   source text not null
     constraint worker_certificates_source_value check (source in ('manager', 'worker')),
+  -- pending: a worker's own upload waiting for an editor's check (owner, 4 Dec 2026); it replaces
+  -- nothing until it is confirmed (active) or rejected with a reason.
   status text not null default 'active'
-    constraint worker_certificates_status_value check (status in ('active', 'replaced', 'removed')),
+    constraint worker_certificates_status_value check (
+      status in ('pending', 'active', 'replaced', 'removed', 'rejected')
+    ),
   -- The certificate that replaced this one.
   replaced_by uuid,
   ended_at timestamptz,
@@ -514,6 +583,15 @@ create table public.worker_certificates (
       removed_reason = btrim(removed_reason)
       and char_length(removed_reason) between 1 and 500
       and removed_reason !~ '[\x01-\x1f\x7f-\x9f<>]'
+    ),
+  -- Who confirmed or rejected a pending upload, and when.
+  checked_by uuid,
+  checked_at timestamptz,
+  rejected_reason text
+    constraint worker_certificates_rejected_reason_text check (
+      rejected_reason = btrim(rejected_reason)
+      and char_length(rejected_reason) between 1 and 500
+      and rejected_reason !~ '[\x01-\x1f\x7f-\x9f<>]'
     ),
   created_by uuid not null,
   created_at timestamptz not null default now(),
@@ -532,19 +610,32 @@ create table public.worker_certificates (
   constraint worker_certificates_dates check (
     expires_on is null or issued_on is null or expires_on >= issued_on
   ),
+  constraint worker_certificates_checked_pair check ((checked_by is null) = (checked_at is null)),
   constraint worker_certificates_state check (
-    (status = 'active' and replaced_by is null and ended_at is null and ended_by is null
-      and removed_reason is null)
+    (status = 'pending' and replaced_by is null and ended_at is null and ended_by is null
+      and removed_reason is null and checked_by is null and rejected_reason is null)
+    or (status = 'active' and replaced_by is null and ended_at is null and ended_by is null
+      and removed_reason is null and rejected_reason is null)
     or (status = 'replaced' and replaced_by is not null and ended_at is not null
-      and removed_reason is null)
+      and removed_reason is null and rejected_reason is null)
     or (status = 'removed' and replaced_by is null and ended_at is not null
-      and ended_by is not null and removed_reason is not null)
+      and ended_by is not null and removed_reason is not null and rejected_reason is null)
+    or (status = 'rejected' and replaced_by is null and ended_at is not null
+      and ended_by is not null and checked_by is not null and removed_reason is null
+      and rejected_reason is not null)
   )
 );
 
 create unique index worker_certificates_one_active
   on public.worker_certificates (organisation_id, worker_id, certificate_type_id)
   where status = 'active';
+-- One upload waiting for a check per worker and type: a newer one replaces it.
+create unique index worker_certificates_one_pending
+  on public.worker_certificates (organisation_id, worker_id, certificate_type_id)
+  where status = 'pending';
+create index worker_certificates_pending_idx
+  on public.worker_certificates (organisation_id, created_at)
+  where status = 'pending';
 create index worker_certificates_expiry_idx
   on public.worker_certificates (organisation_id, expires_on)
   where status = 'active';
@@ -552,10 +643,11 @@ create index worker_certificates_worker_idx
   on public.worker_certificates (organisation_id, worker_id, created_at);
 
 comment on table public.worker_certificates is
-  'Workers'' certificates and licences (L2.16). Insert-only history: replaced or removed, never edited. number_enc is sealed by the app; number_last4 is the masked display.';
+  'Workers'' certificates and licences (L2.16). Insert-only history: a worker''s own upload waits for a check (pending), then active or rejected; replaced or removed, never edited. number_enc is sealed by the app; number_last4 is the masked display.';
 
--- BEFORE UPDATE/DELETE: never deleted; only active -> replaced or active -> removed, and nothing
--- that describes the certificate ever changes.
+-- BEFORE UPDATE/DELETE: never deleted; nothing that describes the certificate ever changes; the
+-- only moves are active -> replaced or removed, pending -> active or rejected (checked by
+-- someone), and pending -> replaced (a newer upload of the same type).
 create function private.worker_certificates_guard()
 returns trigger
 language plpgsql
@@ -579,10 +671,20 @@ begin
     raise exception 'A certificate is never edited. Add the new one and it replaces this.'
       using errcode = 'MLCF1';
   end if;
-  if old.status <> 'active' or new.status = 'active' then
-    raise exception 'This certificate can''t change.' using errcode = 'MLCF2';
+  if old.status = 'active' and new.status in ('replaced', 'removed')
+    and (new.checked_by, new.checked_at, new.rejected_reason)
+      is not distinct from (old.checked_by, old.checked_at, old.rejected_reason) then
+    return new;
   end if;
-  return new;
+  if old.status = 'pending' and new.status = 'replaced'
+    and new.checked_by is null and new.checked_at is null and new.rejected_reason is null then
+    return new;
+  end if;
+  if old.status = 'pending' and new.status in ('active', 'rejected')
+    and new.checked_by is not null and new.checked_at is not null then
+    return new;
+  end if;
+  raise exception 'This certificate can''t change.' using errcode = 'MLCF2';
 end;
 $$;
 
@@ -632,12 +734,28 @@ create table public.certificate_reminders (
 
 create index certificate_reminders_certificate_idx
   on public.certificate_reminders (certificate_id, created_at);
+create index certificate_reminders_worker_idx
+  on public.certificate_reminders (organisation_id, worker_id, created_at);
 
 comment on table public.certificate_reminders is
-  'Renewal reminders sent to workers (L2.16): at most one per certificate in 7 days. Insert-only.';
+  'Renewal reminders sent to workers (L2.16): at most one per certificate in 7 days and 3 per worker in 24 hours. Insert-only.';
+
+-- Its own guard, with its own message (security review L5).
+create function private.certificate_reminders_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  raise exception 'Renewal reminders are never edited or deleted.' using errcode = 'MLCF1';
+end;
+$$;
+
+revoke all on function private.certificate_reminders_guard() from public, anon, authenticated;
 
 create trigger certificate_reminders_guard before update or delete on public.certificate_reminders
-  for each row execute function private.certificate_files_guard();
+  for each row execute function private.certificate_reminders_guard();
 create trigger certificate_reminders_audit after insert on public.certificate_reminders
   for each row execute function private.audit_row_change();
 
@@ -718,8 +836,9 @@ $$;
 
 -- Adds a certificate: by a writer of the company for anyone who hasn't left, or by the worker
 -- for themselves. The number arrives sealed for this row id (p_certificate_id) by the server; the
--- file is one the same person uploaded for this worker and nothing uses yet. The active one of
--- the same type is replaced. A worker adds at most 10 a day. Returns the id.
+-- file is one the same person uploaded for this worker and nothing uses yet. A writer's replaces
+-- the active one of the same type; one's own waits for a check (pending) and replaces only an
+-- older pending one. A worker adds at most 10 a day. Returns the id.
 create function private.add_worker_certificate(
   p_organisation_id uuid,
   p_certificate_id uuid,
@@ -741,6 +860,7 @@ declare
   v_uid uuid := private.session_uid();
   v_writer boolean;
   v_own boolean;
+  v_pending boolean;
   v_type public.certificate_types;
   v_today date;
 begin
@@ -756,6 +876,8 @@ begin
   if not v_writer and not v_own then
     raise exception 'Your role can''t add certificates for this person.' using errcode = '42501';
   end if;
+  -- One's own certificate always waits for someone else's check, an editor's too.
+  v_pending := v_own or not v_writer;
   -- CR.4: a manager whose role hides People adds only their own.
   if not v_own then
     perform private.assert_area_visible(p_organisation_id, 'people');
@@ -777,6 +899,20 @@ begin
   end if;
   if v_type.needs_number and p_number_enc is null then
     raise exception '% needs its number.', v_type.name using errcode = 'MLCF4';
+  end if;
+  -- The number as src/server/crypto/pii.ts seals it (security review L2): key version 1, a
+  -- 12-byte IV and a 16-byte tag, then the 3 to 40 characters of CERTIFICATE_NUMBER. Junk bytes,
+  -- or a last four without a number (or the other way round), are refused. A key rotation adds
+  -- its version byte here.
+  if (p_number_enc is null) <> (p_number_last4 is null) then
+    raise exception 'Enter the number again.' using errcode = '22023';
+  end if;
+  if p_number_enc is not null and (
+    case when octet_length(p_number_enc) between 32 and 69
+      then get_byte(p_number_enc, 0) <> 1 else true end
+    or p_number_last4 !~ '^[A-Za-z0-9]{1,4}$'
+  ) then
+    raise exception 'Enter the number again.' using errcode = '22023';
   end if;
   if v_type.needs_file and p_file_id is null then
     raise exception '% needs a copy of the certificate.', v_type.name using errcode = 'MLCF4';
@@ -805,9 +941,10 @@ begin
     raise exception 'That file is already on a certificate. Upload it again.' using errcode = 'MLCF6';
   end if;
 
-  perform pg_advisory_xact_lock(hashtextextended(
-    'worker_certificates:' || p_worker_id::text || ':' || p_certificate_type_id::text, 0));
-  if not v_writer then
+  -- One lock per worker (security review L1), so two uploads of different types can't both pass
+  -- the daily cap; confirm_worker_certificate takes the same lock.
+  perform pg_advisory_xact_lock(hashtextextended('worker_certificates:' || p_worker_id::text, 0));
+  if v_pending then
     if (
       select count(*) from public.worker_certificates c
       where c.organisation_id = p_organisation_id and c.worker_id = p_worker_id
@@ -815,20 +952,27 @@ begin
     ) >= 10 then
       raise exception 'That''s 10 certificates today. Try again tomorrow.' using errcode = 'MLCF7';
     end if;
+    -- A worker's own upload waits for a check (owner, 4 Dec 2026): it replaces only an older
+    -- upload of the same type that is still waiting, never the active one.
+    update public.worker_certificates c
+    set status = 'replaced', replaced_by = p_certificate_id, ended_at = now(), ended_by = v_uid
+    where c.organisation_id = p_organisation_id and c.worker_id = p_worker_id
+      and c.certificate_type_id = p_certificate_type_id and c.status = 'pending';
+  else
+    update public.worker_certificates c
+    set status = 'replaced', replaced_by = p_certificate_id, ended_at = now(), ended_by = v_uid
+    where c.organisation_id = p_organisation_id and c.worker_id = p_worker_id
+      and c.certificate_type_id = p_certificate_type_id and c.status = 'active';
   end if;
-
-  update public.worker_certificates c
-  set status = 'replaced', replaced_by = p_certificate_id, ended_at = now(), ended_by = v_uid
-  where c.organisation_id = p_organisation_id and c.worker_id = p_worker_id
-    and c.certificate_type_id = p_certificate_type_id and c.status = 'active';
 
   insert into public.worker_certificates (
     id, organisation_id, worker_id, certificate_type_id, number_enc, number_last4, issued_on,
-    expires_on, file_id, source, created_by
+    expires_on, file_id, source, status, created_by
   ) values (
     p_certificate_id, p_organisation_id, p_worker_id, p_certificate_type_id, p_number_enc,
     case when p_number_enc is null then null else upper(p_number_last4) end, p_issued_on,
-    p_expires_on, p_file_id, case when v_writer then 'manager' else 'worker' end, v_uid
+    p_expires_on, p_file_id, case when v_pending then 'worker' else 'manager' end,
+    case when v_pending then 'pending' else 'active' end, v_uid
   );
   return p_certificate_id;
 end;
@@ -875,11 +1019,123 @@ begin
 end;
 $$;
 
+-- The pending upload, locked under its worker's lock, for a check by someone else (L3, owner
+-- 4 Dec 2026): writers only, People shown, still pending, not the checker's own certificate.
+create function private.certificate_for_check(
+  p_organisation_id uuid,
+  p_certificate_id uuid
+)
+returns public.worker_certificates
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_worker uuid;
+  v_row public.worker_certificates;
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'admin', 'hr', 'ops_manager']) then
+    raise exception 'Your role can''t check certificates.' using errcode = '42501';
+  end if;
+  perform private.assert_area_visible(p_organisation_id, 'people');
+  select c.worker_id into v_worker
+  from public.worker_certificates c
+  where c.organisation_id = p_organisation_id and c.id = p_certificate_id;
+  if v_worker is null then
+    raise exception 'That certificate wasn''t found.' using errcode = 'MLCF2';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('worker_certificates:' || v_worker::text, 0));
+  select c.* into v_row
+  from public.worker_certificates c
+  where c.organisation_id = p_organisation_id and c.id = p_certificate_id
+  for update;
+  if v_row.status <> 'pending' then
+    raise exception 'That upload isn''t waiting for a check any more.' using errcode = 'MLCF2';
+  end if;
+  if v_row.created_by = v_uid or exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = v_uid
+      and m.worker_id = v_row.worker_id
+  ) then
+    raise exception 'Someone else checks your own certificate.' using errcode = 'MLCFA';
+  end if;
+  return v_row;
+end;
+$$;
+
+revoke all on function private.certificate_for_check(uuid, uuid) from public, anon, authenticated;
+
+-- Confirms a worker's own upload after looking at it: it becomes the active certificate of its
+-- type and replaces the one before (which stayed active until now).
+create function private.confirm_worker_certificate(
+  p_organisation_id uuid,
+  p_certificate_id uuid
+)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_row public.worker_certificates;
+begin
+  v_row := private.certificate_for_check(p_organisation_id, p_certificate_id);
+  if not exists (
+    select 1 from public.workers w
+    where w.organisation_id = p_organisation_id and w.id = v_row.worker_id and w.status <> 'ended'
+  ) then
+    raise exception 'That person has left.' using errcode = 'MLCF3';
+  end if;
+  update public.worker_certificates c
+  set status = 'replaced', replaced_by = v_row.id, ended_at = now(), ended_by = v_uid
+  where c.organisation_id = p_organisation_id and c.worker_id = v_row.worker_id
+    and c.certificate_type_id = v_row.certificate_type_id and c.status = 'active';
+  update public.worker_certificates c
+  set status = 'active', checked_by = v_uid, checked_at = now()
+  where c.organisation_id = p_organisation_id and c.id = v_row.id;
+end;
+$$;
+
+-- Rejects a worker's own upload, with the reason the worker sees. The certificate before stays.
+create function private.reject_worker_certificate(
+  p_organisation_id uuid,
+  p_certificate_id uuid,
+  p_reason text
+)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_reason text := btrim(coalesce(p_reason, ''));
+  v_row public.worker_certificates;
+begin
+  v_row := private.certificate_for_check(p_organisation_id, p_certificate_id);
+  if char_length(v_reason) not between 1 and 500 then
+    raise exception 'Say why it isn''t accepted.' using errcode = '22023';
+  end if;
+  update public.worker_certificates c
+  set status = 'rejected', checked_by = v_uid, checked_at = now(), ended_at = now(),
+      ended_by = v_uid, rejected_reason = v_reason
+  where c.organisation_id = p_organisation_id and c.id = v_row.id;
+end;
+$$;
+
 -- "Upload your renewal": one fixed inbox message per certificate, at most once in 7 days per
--- certificate (enforced here, under a lock per certificate). Writers only, for 1 to 30
+-- certificate and 3 a worker in 24 hours (enforced here, under a lock per worker taken in order
+-- before anything is sent). Writers only, for 1 to 30
 -- certificates. Each is `sent` (with its item, title and body, so the server can email it),
--- `recent` (reminded in the last 7 days), or `not_current` (replaced, removed, or the worker has
--- left). Never raises for one certificate: the rest still go.
+-- `recent` (reminded in the last 7 days), `capped` (the worker had 3 reminders in 24 hours),
+-- `not_current` (pending, replaced, removed, or the worker has left) or `unsendable`. Never
+-- raises for one certificate: the rest still go.
 create function private.remind_certificate_renewals(
   p_organisation_id uuid,
   p_certificate_ids uuid[]
@@ -893,6 +1149,7 @@ as $$
 declare
   v_uid uuid := private.session_uid();
   v_id uuid;
+  v_worker uuid;
   v_row record;
   v_title text;
   v_body text;
@@ -910,8 +1167,17 @@ begin
   end if;
   v_today := private.org_today(p_organisation_id);
 
+  -- Every worker's lock first, in one order, so two lists never wait on each other.
+  for v_worker in
+    select distinct c.worker_id
+    from public.worker_certificates c
+    where c.organisation_id = p_organisation_id and c.id = any (p_certificate_ids)
+    order by c.worker_id
+  loop
+    perform pg_advisory_xact_lock(hashtextextended('certificate_reminders:' || v_worker::text, 0));
+  end loop;
+
   for v_id in select distinct u from unnest(p_certificate_ids) u order by u loop
-    perform pg_advisory_xact_lock(hashtextextended('certificate_reminders:' || v_id::text, 0));
     select c.id, c.worker_id, c.status, c.expires_on, t.name as type_name, w.status as worker_status
     into v_row
     from public.worker_certificates c
@@ -931,6 +1197,15 @@ begin
       where r.certificate_id = v_id and r.created_at > now() - interval '7 days'
     ) then
       v_out := v_out || jsonb_build_object('certificate_id', v_id, 'status', 'recent');
+      continue;
+    end if;
+    -- At most 3 inbox reminders a worker in 24 hours (security review L5).
+    if (
+      select count(*) from public.certificate_reminders r
+      where r.organisation_id = p_organisation_id and r.worker_id = v_row.worker_id
+        and r.created_at > now() - interval '24 hours'
+    ) >= 3 then
+      v_out := v_out || jsonb_build_object('certificate_id', v_id, 'status', 'capped');
       continue;
     end if;
 
@@ -975,6 +1250,42 @@ grant execute on function private.add_worker_certificate(uuid, uuid, uuid, uuid,
   to authenticated;
 grant execute on function private.remove_worker_certificate(uuid, uuid, text) to authenticated;
 grant execute on function private.remind_certificate_renewals(uuid, uuid[]) to authenticated;
+revoke all on function private.confirm_worker_certificate(uuid, uuid) from public, anon;
+revoke all on function private.reject_worker_certificate(uuid, uuid, text) from public, anon;
+grant execute on function private.confirm_worker_certificate(uuid, uuid) to authenticated;
+grant execute on function private.reject_worker_certificate(uuid, uuid, text) to authenticated;
+
+create function public.confirm_worker_certificate(
+  p_organisation_id uuid,
+  p_certificate_id uuid
+)
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.confirm_worker_certificate(p_organisation_id, p_certificate_id)
+$$;
+
+create function public.reject_worker_certificate(
+  p_organisation_id uuid,
+  p_certificate_id uuid,
+  p_reason text
+)
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.reject_worker_certificate(p_organisation_id, p_certificate_id, p_reason)
+$$;
+
+revoke all on function public.confirm_worker_certificate(uuid, uuid) from public, anon;
+revoke all on function public.reject_worker_certificate(uuid, uuid, text) from public, anon;
+grant execute on function public.confirm_worker_certificate(uuid, uuid) to authenticated;
+grant execute on function public.reject_worker_certificate(uuid, uuid, text) to authenticated;
 
 create function public.add_worker_certificate(
   p_organisation_id uuid,
@@ -1091,8 +1402,11 @@ grant execute on function public.certificate_readable_workers(uuid, uuid[]) to a
 
 -- Per company, on the company's own today: certificates of active workers that entered their
 -- warning window today, that expired today (the day after their expiry date), and how many are
--- expiring and expired in all. Only companies with something new today. Counts only: no names,
--- no numbers. The daily cron job (secret key) reads it; nobody else can.
+-- expiring and expired in all; and workers' own uploads waiting for a check (all of them, and
+-- those uploaded in the last 24 hours). Only active certificates count for expiry: an upload
+-- waiting for a check changes nothing until it is confirmed (owner, 4 Dec 2026). Only companies
+-- with something new today (a warning, an expiry or a new upload to check). Counts only: no
+-- names, no numbers. The daily cron job (secret key) reads it; nobody else can.
 create function private.certificate_digest_counts()
 returns table (
   organisation_id uuid,
@@ -1100,7 +1414,9 @@ returns table (
   entering integer,
   expired_today integer,
   expiring integer,
-  expired integer
+  expired integer,
+  waiting integer,
+  waiting_new integer
 )
 language sql
 stable
@@ -1109,22 +1425,29 @@ set search_path = ''
 as $$
   with c as (
     select wc.organisation_id, private.org_today(wc.organisation_id) as today,
-      wc.expires_on, t.warn_days
+      wc.status, wc.expires_on, wc.created_at, t.warn_days
     from public.worker_certificates wc
     join public.certificate_types t
       on t.organisation_id = wc.organisation_id and t.id = wc.certificate_type_id
     join public.workers w on w.organisation_id = wc.organisation_id and w.id = wc.worker_id
-    where wc.status = 'active' and wc.expires_on is not null and w.status = 'active'
+    where w.status = 'active'
+      and (wc.status = 'pending' or (wc.status = 'active' and wc.expires_on is not null))
   )
   select c.organisation_id, c.today,
-    (count(*) filter (where c.expires_on - c.warn_days = c.today))::integer,
-    (count(*) filter (where c.expires_on = c.today - 1))::integer,
-    (count(*) filter (where c.expires_on >= c.today and c.expires_on - c.warn_days <= c.today))::integer,
-    (count(*) filter (where c.expires_on < c.today))::integer
+    (count(*) filter (where c.status = 'active' and c.expires_on - c.warn_days = c.today))::integer,
+    (count(*) filter (where c.status = 'active' and c.expires_on = c.today - 1))::integer,
+    (count(*) filter (where c.status = 'active' and c.expires_on >= c.today
+      and c.expires_on - c.warn_days <= c.today))::integer,
+    (count(*) filter (where c.status = 'active' and c.expires_on < c.today))::integer,
+    (count(*) filter (where c.status = 'pending'))::integer,
+    (count(*) filter (where c.status = 'pending'
+      and c.created_at > now() - interval '24 hours'))::integer
   from c
   group by c.organisation_id, c.today
   having count(*) filter (
-    where c.expires_on - c.warn_days = c.today or c.expires_on = c.today - 1
+    where (c.status = 'active'
+        and (c.expires_on - c.warn_days = c.today or c.expires_on = c.today - 1))
+      or (c.status = 'pending' and c.created_at > now() - interval '24 hours')
   ) > 0
 $$;
 
@@ -1138,7 +1461,9 @@ returns table (
   entering integer,
   expired_today integer,
   expiring integer,
-  expired integer
+  expired integer,
+  waiting integer,
+  waiting_new integer
 )
 language sql
 stable

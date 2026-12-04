@@ -3695,14 +3695,14 @@ isOneToOne: false
                   ]
                 },"worker_certificates": {
                   Row: {
-                    "certificate_type_id": string,"created_at": string,"created_by": string,"ended_at": string | null,"ended_by": string | null,"expires_on": string | null,"file_id": string | null,"id": string,"issued_on": string | null,"number_enc": string | null,"number_last4": string | null,"organisation_id": string,"removed_reason": string | null,"replaced_by": string | null,"source": string,"status": string,"updated_at": string,"worker_id": string
+                    "certificate_type_id": string,"checked_at": string | null,"checked_by": string | null,"created_at": string,"created_by": string,"ended_at": string | null,"ended_by": string | null,"expires_on": string | null,"file_id": string | null,"id": string,"issued_on": string | null,"number_enc": string | null,"number_last4": string | null,"organisation_id": string,"rejected_reason": string | null,"removed_reason": string | null,"replaced_by": string | null,"source": string,"status": string,"updated_at": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "certificate_type_id": string,"created_at"?: string,"created_by": string,"ended_at"?: string | null,"ended_by"?: string | null,"expires_on"?: string | null,"file_id"?: string | null,"id": string,"issued_on"?: string | null,"number_enc"?: string | null,"number_last4"?: string | null,"organisation_id": string,"removed_reason"?: string | null,"replaced_by"?: string | null,"source": string,"status"?: string,"updated_at"?: string,"worker_id": string
+                    "certificate_type_id": string,"checked_at"?: string | null,"checked_by"?: string | null,"created_at"?: string,"created_by": string,"ended_at"?: string | null,"ended_by"?: string | null,"expires_on"?: string | null,"file_id"?: string | null,"id": string,"issued_on"?: string | null,"number_enc"?: string | null,"number_last4"?: string | null,"organisation_id": string,"rejected_reason"?: string | null,"removed_reason"?: string | null,"replaced_by"?: string | null,"source": string,"status"?: string,"updated_at"?: string,"worker_id": string
                   }
                   Update: {
-                    "certificate_type_id"?: string,"created_at"?: string,"created_by"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"expires_on"?: string | null,"file_id"?: string | null,"id"?: string,"issued_on"?: string | null,"number_enc"?: string | null,"number_last4"?: string | null,"organisation_id"?: string,"removed_reason"?: string | null,"replaced_by"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string,"worker_id"?: string
+                    "certificate_type_id"?: string,"checked_at"?: string | null,"checked_by"?: string | null,"created_at"?: string,"created_by"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"expires_on"?: string | null,"file_id"?: string | null,"id"?: string,"issued_on"?: string | null,"number_enc"?: string | null,"number_last4"?: string | null,"organisation_id"?: string,"rejected_reason"?: string | null,"removed_reason"?: string | null,"replaced_by"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -4072,7 +4072,7 @@ isOneToOne: false
                            },
 "certificate_digest_counts":
 { Args: Record<PropertyKey, never>; Returns: {
-              "entering": number,"expired": number,"expired_today": number,"expiring": number,"organisation_id": string,"today": string
+              "entering": number,"expired": number,"expired_today": number,"expiring": number,"organisation_id": string,"today": string,"waiting": number,"waiting_new": number
             }[]
                            },
 "certificate_readable_workers":
@@ -4171,6 +4171,9 @@ isOneToOne: false
                            },
 "confirm_tax_rule_set":
 { Args: { "p_note": string,"p_organisation_id": string,"p_rule_set_id": string }; Returns: undefined
+                           },
+"confirm_worker_certificate":
+{ Args: { "p_certificate_id": string,"p_organisation_id": string }; Returns: undefined
                            },
 "contract_welcome_allowed":
 { Args: { "p_contact_ids": (string)[],"p_contract_id": string,"p_organisation_id": string }; Returns: string[]
@@ -4502,6 +4505,9 @@ isOneToOne: false
               "account_name": string,"bank_account_last4": string,"bank_name": string,"id": string,"in_force_from": string
             }[]
                            },
+"orphan_certificate_objects":
+{ Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
+                           },
 "orphan_relief_proof_objects":
 { Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
                            },
@@ -4703,6 +4709,9 @@ isOneToOne: false
                            },
 "reject_timesheet_line":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
+                           },
+"reject_worker_certificate":
+{ Args: { "p_certificate_id": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
                            },
 "release_payroll_run":
 { Args: { "p_batch_id": string,"p_file_sha256": string,"p_organisation_id": string,"p_run_id": string,"p_uploaded_on"?: string }; Returns: string

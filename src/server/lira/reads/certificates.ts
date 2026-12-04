@@ -9,6 +9,7 @@ import { nameKey } from "@/server/capabilities/ops-card-data";
 import {
   loadCertificateTypes,
   loadExpiringCertificates,
+  loadWaitingCertificates,
   type ExpiringRow,
 } from "@/server/people/certificates-data";
 import type { Database } from "@/types/db";
@@ -18,7 +19,9 @@ import type { Database } from "@/types/db";
  * expiry"): who has a certificate or licence expiring in a window, as the person reads it under
  * RLS. Counts per type and per site, then up to 30 people by name with the certificate's type
  * and expiry date, soonest first. Never a certificate number, never a file: the read selects
- * neither (the rows carry only the masked last four, which this drops too).
+ * neither (the rows carry only the masked last four, which this drops too). Workers' own uploads
+ * waiting for a check are left out of the counts and the list (owner, 4 Dec 2026) and counted
+ * on their own (`waitingForCheck`).
  */
 
 type Client = SupabaseClient<Database>;
@@ -56,6 +59,12 @@ export interface ExpiringCertificatesAnswer {
     lastReminded: string | null;
   }[];
   more: number;
+  /**
+   * Workers' own uploads waiting for a manager's check (owner, 4 Dec 2026), of the named type if
+   * one was named. They aren't in the counts or the list above: until one is confirmed, the
+   * certificate before it is the one that counts.
+   */
+  waitingForCheck: number;
   note?: string;
 }
 
@@ -87,7 +96,9 @@ export async function selectExpiring(
   organisationId: string,
   today: string,
   input: { window?: string | undefined; type?: string | undefined },
-): Promise<{ rows: ExpiringRow[]; label: string; type: string | null } | string> {
+): Promise<
+  { rows: ExpiringRow[]; label: string; type: string | null; typeId: string | null } | string
+> {
   const window = windowFrom(input.window, today);
   if (!window) {
     return 'Say the window as "this month", "next month", "30 days", "3 months" or "expired".';
@@ -105,7 +116,7 @@ export async function selectExpiring(
     expiredOnly: window.expiredOnly,
     typeId,
   });
-  return { rows, label: window.label, type: typeName };
+  return { rows, label: window.label, type: typeName, typeId };
 }
 
 export async function loadExpiringForLira(
@@ -123,11 +134,13 @@ export async function loadExpiringForLira(
     bySite: [],
     people: [],
     more: 0,
+    waitingForCheck: 0,
     note,
   });
   const selected = await selectExpiring(supabase, organisationId, today, input);
   if (typeof selected === "string") return empty(selected);
   const { rows } = selected;
+  const waiting = await loadWaitingCertificates(supabase, organisationId, selected.typeId);
 
   const bucket = (r: ExpiringRow) =>
     r.state === "expired" ? "expired" : r.state === "expiring" ? "expiring" : "later";
@@ -166,6 +179,7 @@ export async function loadExpiringForLira(
       lastReminded: r.lastRemindedAt ? r.lastRemindedAt.slice(0, 10) : null,
     })),
     more: Math.max(0, rows.length - listed.length),
+    waitingForCheck: waiting.total,
     ...(rows.length === 0 ? { note: "No certificate on file expires in that window." } : {}),
   };
 }

@@ -406,7 +406,9 @@ import {
   addCertificateSpec,
   addRoleRequirementSpec,
   archiveCertificateTypeSpec,
+  confirmCertificateSpec,
   createCertificateTypeSpec,
+  rejectCertificateSpec,
   remindCertificatesSpec,
   removeCertificateSpec,
   removeRoleRequirementSpec,
@@ -722,6 +724,8 @@ const CERTIFICATE_SETUP =
 /** Slice L2.16: certificate numbers and files never reach the model. */
 const CERTIFICATE_FILE =
   "Certificate numbers and files never reach the agent: they are added and opened on screen only.";
+const CERTIFICATE_CHECK =
+  "Checking a worker's own upload means looking at the file, which never reaches the agent: confirm and reject stay on the person page (owner, 4 Dec 2026).";
 const SOLO_BANK =
   "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
 const LOOKUP =
@@ -3305,6 +3309,29 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Removing a certificate stays on the employee's page, where the person sees the record and gives the reason (Claude default under the owner's delegation, 4 Dec 2026).",
+  },
+  {
+    name: "certificates.confirm",
+    description:
+      "Confirms a worker's own certificate upload after checking it; it replaces the one before.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(confirmCertificateSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "confirmCertificateAction"),
+    agent: false,
+    agentNote: CERTIFICATE_CHECK,
+  },
+  {
+    name: "certificates.reject",
+    description: "Rejects a worker's own certificate upload, with the reason the worker sees.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(rejectCertificateSpec),
+    changes: "one",
+    action: at("people/certificate-actions", "rejectCertificateAction"),
+    agent: false,
+    agentNote: CERTIFICATE_CHECK,
   },
   {
     name: "certificates.open_file",

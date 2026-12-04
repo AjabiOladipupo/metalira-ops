@@ -41,10 +41,22 @@ async function Certificates() {
   ]);
   const active = types.filter((t) => t.status === "active");
   const firstDue = mine.current.find((c) => c.state === "expired" || c.state === "expiring");
+  // Uploads not accepted in the last 30 days, with the reason, unless a newer one is waiting or
+  // was accepted since.
+  const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const rejected = mine.history.filter(
+    (c) =>
+      c.status === "rejected" &&
+      c.checkedAt !== null &&
+      Date.parse(c.checkedAt) >= cutoff &&
+      ![...mine.waiting, ...mine.current].some(
+        (n) => n.typeId === c.typeId && n.createdAt > c.createdAt,
+      ),
+  );
 
   return (
     <>
-      {mine.current.length === 0 ? (
+      {mine.current.length === 0 && mine.waiting.length === 0 ? (
         <section
           data-testid="my-certificates-empty"
           className="flex items-center gap-3 rounded-xl border border-dashed border-line px-4 py-3"
@@ -54,7 +66,7 @@ async function Certificates() {
           </p>
           <Illustration name="worker-profile" size="worker" decorative />
         </section>
-      ) : (
+      ) : mine.current.length === 0 ? null : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="my-certificates">
           {mine.current.map((c) => (
             <li key={c.id} className="flex flex-col gap-1 rounded-xl border border-line px-4 py-3">
@@ -75,13 +87,50 @@ async function Certificates() {
           ))}
         </ul>
       )}
+      {mine.waiting.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="my-certificates-waiting">
+          {mine.waiting.map((c) => (
+            <li
+              key={c.id}
+              className="flex flex-col gap-1 rounded-xl border border-dashed border-line px-4 py-3"
+            >
+              <span className="text-[15px] font-semibold">{c.typeName}</span>
+              <Status tone="pending">Waiting for a check</Status>
+              <span className="text-sm text-fg-muted">
+                {[
+                  `Uploaded ${formatDate(c.createdAt.slice(0, 10))}`,
+                  c.numberLast4 ? `No. ${maskCertificateNumber(c.numberLast4)}` : null,
+                  c.expiresOn ? `Expiry ${formatDate(c.expiresOn)}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              {c.hasFile ? (
+                <CertificateFileButton certificateId={c.id} open={ownCertificateFileLinkAction} />
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {rejected.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="my-certificates-rejected">
+          {rejected.map((c) => (
+            <li key={c.id} className="flex flex-col gap-1 rounded-xl border border-line px-4 py-3">
+              <span className="text-[15px] font-semibold">{c.typeName}</span>
+              <Status tone="action">Not accepted</Status>
+              <span className="text-sm">{c.rejectedReason}</span>
+              <span className="text-sm text-fg-muted">Upload it again below.</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <section aria-labelledby="upload-renewal" className="flex flex-col gap-3">
         <h2 id="upload-renewal" className="m-0 font-display text-lg font-bold">
           Upload a renewal
         </h2>
         <p className="m-0 text-sm text-fg-muted">
-          A new upload replaces the one you have of the same type. Your company sees it straight
-          away.
+          Your company checks each upload first. Until then, the one you have of the same type
+          stays in use.
         </p>
         <CertificateForm
           types={active}
@@ -91,6 +140,7 @@ async function Certificates() {
           today={today}
           large
           submitLabel="Upload"
+          savedNote="sent for a check"
           defaultTypeId={firstDue?.typeId}
         />
       </section>

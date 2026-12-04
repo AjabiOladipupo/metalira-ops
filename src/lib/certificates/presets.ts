@@ -207,5 +207,5 @@ export const CERTIFICATE_EDITORS = ["owner", "super_admin", "admin", "hr", "ops_
 /** Who reads a reportee's certificates: the editors and line managers. */
 export const CERTIFICATE_READERS = [...CERTIFICATE_EDITORS, "line_manager"] as const;
 
-/** The private bucket (migration 20261205210000). */
+/** The private bucket (migration 20261205213000). */
 export const CERTIFICATES_BUCKET = "certificates";

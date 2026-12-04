@@ -19,8 +19,9 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 /**
  * The managers' daily certificate digest (slice L2.16). Run from the daily cron route
  * (/api/cron/query-reminders) after the query reminders. For each company where a certificate
- * entered its warning window or expired today (public.certificate_digest_counts, on the company's
- * own date), one email to each manager who edits certificates (owner, super admin, admin, HR, ops
+ * entered its warning window or expired today, or a worker uploaded one that waits for a check
+ * (public.certificate_digest_counts, on the company's own date; the email also counts every
+ * upload waiting for a check), one email to each manager who edits certificates (owner, super admin, admin, HR, ops
  * manager; up to 10, never a custom role hiding People), counts only, with a link to People >
  * Certificates.
  *
@@ -112,13 +113,15 @@ export async function runCertificateDigest(): Promise<CertificateDigestResult> {
         try {
           await sendEmail({
             to,
-            subject: certificateDigestSubject(row.entering, row.expired_today),
+            subject: certificateDigestSubject(row.entering, row.expired_today, row.waiting_new),
             react: createElement(CertificateDigestEmail, {
               organisationName: emailDisplayName(org?.name ?? null),
               entering: row.entering,
               expiredToday: row.expired_today,
               expiring: row.expiring,
               expired: row.expired,
+              waiting: row.waiting,
+              waitingNew: row.waiting_new,
               listUrl: `${appUrl}/app/people/certificates`,
               appUrl,
             }),

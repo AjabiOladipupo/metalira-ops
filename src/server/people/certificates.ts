@@ -84,6 +84,7 @@ export function fromCertificateDbError(error: PostgrestError): never {
     throw new MutationError("invalid", message, { role: message });
   }
   if (error.code === "MLAR1") throw new MutationError("forbidden", error.message);
+  if (error.code === "MLCFA") throw new MutationError("forbidden", error.message);
   if (/^MLCF[1-9]$/.test(error.code) || error.code === "22023") {
     throw new MutationError("invalid", error.message);
   }
@@ -376,7 +377,16 @@ async function readableWorker(ctx: CertificateWriteContext, workerId: string): P
   if (data.status === "ended") throw new MutationError("invalid", "That person has left.");
 }
 
-/** Step 1: where the browser uploads the file. Changes no row. */
+/** Files a person may record in 24 hours (record_certificate_file's MLCF7). */
+export const MAX_CERTIFICATE_FILES_A_DAY = 20;
+
+/**
+ * Step 1: where the browser uploads the file. Changes no row. Refused once the person has
+ * recorded 20 files in 24 hours (security review M2), so a person at the cap can't keep filling
+ * the bucket with uploads the database would refuse anyway. Counted with the secret key, because
+ * the database's cap counts the person's files in every company, some of which they may no
+ * longer read.
+ */
 export async function startUpload(
   ctx: CertificateWriteContext,
   data: z.output<typeof startUploadSchema>,
@@ -384,18 +394,51 @@ export async function startUpload(
   const fileExt = extensionOf(data.fileName);
   if (!fileExt) throw new MutationError("invalid", "Upload a PDF, PNG or JPEG file.");
   await readableWorker(ctx, data.workerId);
+  const admin = createAdminSupabase();
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { count, error: countError } = await admin
+    .from("certificate_files")
+    .select("id", { count: "exact", head: true })
+    .eq("uploaded_by", ctx.userId)
+    .gt("created_at", since);
+  if (countError) throw new Error(`Could not count certificate files (${countError.code})`);
+  if ((count ?? 0) >= MAX_CERTIFICATE_FILES_A_DAY) {
+    throw new MutationError(
+      "invalid",
+      `That's ${MAX_CERTIFICATE_FILES_A_DAY} certificate files today. Try again tomorrow.`,
+    );
+  }
   const fileId = randomUUID();
   const path = `${ctx.organisationId}/${data.workerId}/${fileId}.${fileExt}`;
-  const { data: signed, error } = await createAdminSupabase()
-    .storage.from(CERTIFICATES_BUCKET)
+  const { data: signed, error } = await admin.storage
+    .from(CERTIFICATES_BUCKET)
     .createSignedUploadUrl(path);
   if (error || !signed) throw new Error("Could not prepare the certificate upload");
   return { fileId, path, token: signed.token, fileExt, contentType: DOCUMENT_TYPES[fileExt].mime };
 }
 
-async function deleteRefusedFile(path: string): Promise<void> {
+/**
+ * The refusals of record_certificate_file after which the upload is deleted at once (security
+ * review M2): the role (42501), the area (MLAR1), a person who has left (MLCF3), the daily cap
+ * (MLCF7) and an object that doesn't match (MLCF8). A failed magic-byte check deletes it too.
+ */
+export const DELETE_UPLOAD_ON = new Set(["42501", "MLAR1", "MLCF3", "MLCF7", "MLCF8"]);
+
+/**
+ * Deletes a refused upload, but never one a certificate_files row names: a path someone else
+ * already recorded (a replayed file id) keeps its object. Anything missed here is swept daily.
+ */
+export async function deleteRefusedFile(path: string): Promise<void> {
   try {
-    const { error } = await createAdminSupabase().storage.from(CERTIFICATES_BUCKET).remove([path]);
+    const admin = createAdminSupabase();
+    const { data: recorded, error: readError } = await admin
+      .from("certificate_files")
+      .select("id")
+      .eq("storage_path", path)
+      .maybeSingle();
+    if (readError) throw readError;
+    if (recorded) return;
+    const { error } = await admin.storage.from(CERTIFICATES_BUCKET).remove([path]);
     if (error) throw error;
   } catch (cause) {
     console.error(
@@ -437,7 +480,7 @@ export async function addCertificate(
       p_sha256: sha256,
     });
     if (error) {
-      if (error.code === "MLCF8") await deleteRefusedFile(path);
+      if (DELETE_UPLOAD_ON.has(error.code)) await deleteRefusedFile(path);
       fromCertificateDbError(error);
     }
   }
@@ -512,6 +555,58 @@ export const removeCertificateSpec: MutationSpec<typeof removeCertificateSchema,
 };
 
 // ---------------------------------------------------------------------------
+// Checking a worker's own upload (owner decision, 4 Dec 2026)
+// ---------------------------------------------------------------------------
+
+export const confirmCertificateSchema = z.object({ certificateId: z.uuid() });
+
+/**
+ * "Confirm": a worker's own upload, waiting for a check, becomes their certificate of its type
+ * and replaces the one before. Editors only, never one's own (MLCFA); the row trigger audits it.
+ */
+export const confirmCertificateSpec: MutationSpec<typeof confirmCertificateSchema, null> = {
+  area: "people",
+  module: "people",
+  schema: confirmCertificateSchema,
+  roles: CERTIFICATE_EDITORS,
+  run: async ({ supabase, organisationId, data }) => {
+    const { error } = await supabase.rpc("confirm_worker_certificate", {
+      p_organisation_id: organisationId,
+      p_certificate_id: data.certificateId,
+    });
+    if (error) fromCertificateDbError(error);
+    return null;
+  },
+};
+
+export const rejectCertificateSchema = z.object({
+  certificateId: z.uuid(),
+  reason: z
+    .string("Say why it isn't accepted.")
+    .trim()
+    .min(1, "Say why it isn't accepted.")
+    .max(500, "Keep the reason to 500 characters.")
+    .regex(NO_CONTROL, "Use plain text."),
+});
+
+/** "Reject": the upload isn't accepted; the worker sees the reason and the one before stays. */
+export const rejectCertificateSpec: MutationSpec<typeof rejectCertificateSchema, null> = {
+  area: "people",
+  module: "people",
+  schema: rejectCertificateSchema,
+  roles: CERTIFICATE_EDITORS,
+  run: async ({ supabase, organisationId, data }) => {
+    const { error } = await supabase.rpc("reject_worker_certificate", {
+      p_organisation_id: organisationId,
+      p_certificate_id: data.certificateId,
+      p_reason: data.reason,
+    });
+    if (error) fromCertificateDbError(error);
+    return null;
+  },
+};
+
+// ---------------------------------------------------------------------------
 // Renewal reminders
 // ---------------------------------------------------------------------------
 
@@ -524,7 +619,7 @@ export const remindCertificatesSchema = z.object({
 
 export interface ReminderOutcome {
   certificateId: string;
-  status: "sent" | "recent" | "not_current" | "unsendable";
+  status: "sent" | "recent" | "capped" | "not_current" | "unsendable";
   workerId?: string;
   itemId?: string;
   title?: string;
@@ -535,12 +630,14 @@ export interface RemindResult {
   outcomes: ReminderOutcome[];
   sent: number;
   recent: number;
+  /** Workers who already had 3 reminders in 24 hours. */
+  capped: number;
   skipped: number;
 }
 
 const outcomeSchema = z.object({
   certificate_id: z.uuid(),
-  status: z.enum(["sent", "recent", "not_current", "unsendable"]),
+  status: z.enum(["sent", "recent", "capped", "not_current", "unsendable"]),
   worker_id: z.uuid().optional(),
   item_id: z.uuid().optional(),
   title: z.string().optional(),
@@ -574,7 +671,8 @@ export const remindCertificatesSpec: MutationSpec<typeof remindCertificatesSchem
     }));
     const sent = outcomes.filter((o) => o.status === "sent").length;
     const recent = outcomes.filter((o) => o.status === "recent").length;
-    return { outcomes, sent, recent, skipped: outcomes.length - sent - recent };
+    const capped = outcomes.filter((o) => o.status === "capped").length;
+    return { outcomes, sent, recent, capped, skipped: outcomes.length - sent - recent - capped };
   },
 };
 
@@ -582,6 +680,7 @@ export const remindCertificatesSpec: MutationSpec<typeof remindCertificatesSchem
 export function remindMessage(r: RemindResult): string {
   const parts = [`Reminded ${r.sent}`];
   if (r.recent > 0) parts.push(`${r.recent} already reminded in the last 7 days`);
+  if (r.capped > 0) parts.push(`${r.capped} held back: 3 reminders a person a day`);
   if (r.skipped > 0) parts.push(`${r.skipped} not current any more`);
   return parts.join(" · ");
 }

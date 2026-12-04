@@ -19,7 +19,12 @@ import { loadCertificateTypes, loadWorkerCertificates } from "@/server/people/ce
 import type { PeoplePageContext } from "@/server/people/page-context";
 import { canSeePii } from "@/server/people/pii-access";
 
-import { RemindButton, RemoveCertificateForm } from "./certificate-row-forms";
+import {
+  ConfirmCertificateForm,
+  RejectCertificateForm,
+  RemindButton,
+  RemoveCertificateForm,
+} from "./certificate-row-forms";
 import { RevealValue } from "./reveal-value";
 import { Section } from "./display";
 
@@ -53,10 +58,11 @@ export async function CertificatesSection({
   ]);
   const canReveal = canSeePii(ctx.access, "certificate_number");
   const due = mine.current.filter((c) => c.state === "expired" || c.state === "expiring");
+  const waitingNote = mine.waiting.length > 0 ? ` · ${mine.waiting.length} waiting for a check` : "";
   const description =
     mine.current.length === 0
-      ? "None on file."
-      : `${mine.current.length} on file${due.length > 0 ? ` · ${due.length} to renew` : ""}`;
+      ? `None on file${waitingNote}.`
+      : `${mine.current.length} on file${due.length > 0 ? ` · ${due.length} to renew` : ""}${waitingNote}`;
 
   return (
     <Section
@@ -122,6 +128,64 @@ export async function CertificatesSection({
         </ul>
       ) : null}
 
+      {mine.waiting.length > 0 ? (
+        <ul
+          className="m-0 flex list-none flex-col gap-2 p-0"
+          data-testid="worker-certificates-waiting"
+        >
+          {mine.waiting.map((c) => (
+            <li
+              key={c.id}
+              className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 rounded-xl border border-dashed border-line px-4 py-3"
+            >
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="text-[15px] font-semibold">{c.typeName}</span>
+                <Status tone="pending">Waiting for a check</Status>
+                <span className="text-sm text-fg-muted">
+                  Uploaded by the worker {formatDate(c.createdAt.slice(0, 10))}
+                  {c.expiresOn ? ` · expiry ${formatDate(c.expiresOn)}` : " · no expiry date"}
+                  {c.issuedOn ? ` · issued ${formatDate(c.issuedOn)}` : ""}
+                </span>
+                {c.numberLast4 ? (
+                  <span className="text-sm">
+                    No.{" "}
+                    <RevealValue
+                      workerId={workerId}
+                      field="certificate_number"
+                      masked={maskCertificateNumber(c.numberLast4)}
+                      canReveal={canReveal}
+                      certificateId={c.id}
+                    />
+                  </span>
+                ) : null}
+                <span className="text-sm text-fg-muted">
+                  Until it is confirmed, the certificate before stays in use.
+                </span>
+              </div>
+              <div className="flex flex-col items-start gap-2">
+                {c.hasFile ? (
+                  <CertificateFileButton certificateId={c.id} open={certificateFileLinkAction} />
+                ) : null}
+                {canEdit && workerActive ? (
+                  <ConfirmCertificateForm
+                    certificateId={c.id}
+                    workerId={workerId}
+                    typeName={c.typeName}
+                  />
+                ) : null}
+                {canEdit ? (
+                  <RejectCertificateForm
+                    certificateId={c.id}
+                    workerId={workerId}
+                    typeName={c.typeName}
+                  />
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       {canEdit && workerActive ? (
         <details
           className="rounded-xl border border-line px-4 py-3"
@@ -158,7 +222,11 @@ export async function CertificatesSection({
                 {c.typeName}
                 {c.expiresOn ? ` · expiry ${formatDate(c.expiresOn)}` : ""}
                 {c.numberLast4 ? ` · ${maskCertificateNumber(c.numberLast4)}` : ""} ·{" "}
-                {c.status === "replaced" ? "replaced" : `removed: ${c.removedReason ?? ""}`}
+                {c.status === "replaced"
+                  ? "replaced"
+                  : c.status === "rejected"
+                    ? `not accepted: ${c.rejectedReason ?? ""}`
+                    : `removed: ${c.removedReason ?? ""}`}
               </li>
             ))}
           </ul>

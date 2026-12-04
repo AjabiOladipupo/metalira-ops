@@ -7,6 +7,8 @@ import { Field, FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import {
+  confirmCertificateAction,
+  rejectCertificateAction,
   remindCertificatesAction,
   removeCertificateAction,
 } from "@/server/people/certificate-actions";
@@ -57,6 +59,71 @@ export function RemindButton({
         </span>
       ) : null}
       {state && !state.ok ? <FormAlert message={state.formError} /> : null}
+    </form>
+  );
+}
+
+/** "Confirm" a worker's own upload after looking at it: it replaces the one before. */
+export function ConfirmCertificateForm({
+  certificateId,
+  workerId,
+  typeName,
+}: {
+  certificateId: string;
+  workerId: string;
+  typeName: string;
+}) {
+  const [state, action] = useActionState<CompanyFormState, FormData>(
+    confirmCertificateAction,
+    null,
+  );
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="certificateId" value={certificateId} />
+      <input type="hidden" name="workerId" value={workerId} />
+      <SmallSubmit pendingLabel="Confirming…">Confirm {typeName}</SmallSubmit>
+      {state && !state.ok ? <FormAlert message={state.formError} /> : null}
+    </form>
+  );
+}
+
+/** "Reject" a worker's own upload, with the reason they see. The one before stays. */
+export function RejectCertificateForm({
+  certificateId,
+  workerId,
+  typeName,
+}: {
+  certificateId: string;
+  workerId: string;
+  typeName: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [state, action] = useActionState<CompanyFormState, FormData>(rejectCertificateAction, null);
+  if (!open) {
+    return (
+      <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setOpen(true)}>
+        Reject
+      </Button>
+    );
+  }
+  return (
+    <form action={action} className="flex flex-col gap-2" aria-label={`Reject ${typeName}`}>
+      <input type="hidden" name="certificateId" value={certificateId} />
+      <input type="hidden" name="workerId" value={workerId} />
+      <Field
+        label="Why isn't it accepted?"
+        name="reason"
+        maxLength={500}
+        error={state?.fieldErrors?.reason}
+        hint="The worker sees this in the app. The certificate before stays."
+      />
+      <FormAlert message={state?.formError} />
+      <div className="flex gap-2">
+        <SmallSubmit pendingLabel="Rejecting…">Reject {typeName}</SmallSubmit>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
     </form>
   );
 }

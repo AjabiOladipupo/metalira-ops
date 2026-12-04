@@ -1170,7 +1170,7 @@ Status: built; security review (4 Dec 2026): no High or Medium; the two Lows (L1
 
 Status: built; security review below. No money review is needed: nothing here touches pay, invoices or bank details.
 
-- **Migration `20261205210000_worker_certificates.sql`.** The plan's `credential_*` names clash with `worker_credentials` (the worker PIN logins), so the tables are `certificate_*`. Lira's names stay `credentials.expiring` and `credentials.remind`.
+- **Migration `20261205213000_worker_certificates.sql`.** The plan's `credential_*` names clash with `worker_credentials` (the worker PIN logins), so the tables are `certificate_*`. Lira's names stay `credentials.expiring` and `credentials.remind`.
   - `certificate_types`: name, sector, needs_number, needs_file, warn_days 1 to 180 (default 30), active or archived. Never deleted; at most 50 active; one active type per name (without case).
   - `certificate_role_requirements`: a type and a post role as typed ("Guard"), matched to `posts.role` without case. Insert and delete only; at most 200.
   - `certificate_files`: files in the private `certificates` bucket (10 MB; PDF, PNG or JPEG), path `{organisation}/{worker}/{file}.{ext}`. Recorded only by `record_certificate_file` (secret key, naming the person who uploaded) after the server's magic-byte check and SHA-256; the function checks the object's size and type in Storage (MLCF8) and 20 files a day per person (MLCF7). Insert-only. The bucket has a read policy only: a signed-in person may read an object whose `certificate_files` row they can read; nobody writes it except through the server's signed upload URL.

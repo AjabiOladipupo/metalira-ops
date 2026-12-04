@@ -7,8 +7,16 @@
  *   deleted (MLCF1); a type that needs a number refuses without one (MLCF4).
  * - Readers: editors read every certificate, a line manager their reportees', a worker their own;
  *   Finance and another company read none. certificate_readable_workers agrees.
- * - Reminders: editors only; at most once in 7 days per certificate ("recent"); each writes an
- *   inbox item for the worker.
+ * - Reminders: editors only; at most once in 7 days per certificate ("recent") and 3 a worker in
+ *   24 hours ("capped"); each writes an inbox item for the worker; never edited.
+ * - A worker's own upload waits for a check (owner, 4 Dec 2026): it replaces nothing until an
+ *   editor confirms it, never their own (MLCFA); a rejection keeps the one before; the digest
+ *   counts it as waiting only.
+ * - The number's ciphertext must be shaped as the server seals it (security review L2).
+ * - Files: recorded with the secret key only, never by a worker for another worker, at most 20 a
+ *   day (MLCF7), checked against the object (MLCF8); no signed-in upload into the bucket; signed
+ *   only for current readers, so an uploader removed or demoted loses their old uploads (M1);
+ *   unrecorded uploads are swept (M2).
  * - The area guard (CR.4): a custom role hiding People reads no certificates.
  * - The managers' digest counts are the secret key's only.
  */
@@ -25,6 +33,7 @@ import {
   createTestUser,
   insertMembership,
   markPasswordTrusted,
+  pgClient,
   type Client,
   type TenantUser,
   type TestUser,
@@ -34,7 +43,7 @@ let admin: Client;
 let owner: TenantUser;
 let other: TenantUser;
 const staff = {} as Record<"hr" | "ops" | "finance" | "lineManager", TestUser>;
-let worker: { id: string; client: Client };
+let worker: { id: string; userId: string; client: Client };
 let reportee: string;
 let stranger: string;
 let licence: string;
@@ -62,6 +71,20 @@ async function addWorker(orgId: string, fields: Record<string, unknown> = {}): P
   return data!.id;
 }
 
+/**
+ * A value shaped as src/server/crypto/pii.ts seals a certificate number: key version 1, a 12-byte
+ * IV, a 16-byte tag and the ciphertext (3 to 40 bytes), as PostgREST's `\x` hex.
+ */
+function sealedNumber(version = 1, ciphertextBytes = 8): string {
+  const bytes = Buffer.concat([
+    Buffer.from([version]),
+    Buffer.alloc(12 + 16 + ciphertextBytes, 0xab),
+  ]);
+  return `\\x${bytes.toString("hex")}`;
+}
+
+const PDF = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n");
+
 function add(
   by: Client,
   workerId: string,
@@ -73,7 +96,7 @@ function add(
     p_certificate_id: randomUUID(),
     p_worker_id: workerId,
     p_certificate_type_id: typeId,
-    p_number_enc: (extra.number ? "\\x0102030405" : null) as never,
+    p_number_enc: (extra.number ? sealedNumber() : null) as never,
     p_number_last4: (extra.number ? "0442" : null) as never,
     p_issued_on: null as never,
     p_expires_on: (extra.expires === undefined ? addDays(today, 10) : extra.expires) as never,
@@ -132,7 +155,7 @@ beforeAll(async () => {
   await markPasswordTrusted(created.data.user!.id);
   const client = anonClient();
   expect((await client.auth.signInWithPassword({ email, password })).error).toBeNull();
-  worker = { id: workerId, client };
+  worker = { id: workerId, userId: created.data.user!.id, client };
 });
 
 afterAll(async () => {
@@ -216,6 +239,37 @@ describe("worker_certificates (slice L2.16)", () => {
     expect(crossOrg.error).not.toBeNull();
     const noNumber = await add(owner.client, reportee, numbered);
     expect(noNumber.error?.code).toBe("MLCF4");
+    // Security review L2: the number must be shaped as the server seals it, with its last four.
+    const sealedBy = (enc: string | null, last4: string | null) =>
+      owner.client.rpc("add_worker_certificate", {
+        p_organisation_id: owner.orgId,
+        p_certificate_id: randomUUID(),
+        p_worker_id: reportee,
+        p_certificate_type_id: numbered,
+        p_number_enc: enc as never,
+        p_number_last4: last4 as never,
+        p_issued_on: null as never,
+        p_expires_on: addDays(today, 10),
+        p_file_id: null as never,
+      });
+    expect((await sealedBy("\\x0102030405", "0442")).error?.code).toBe("22023");
+    expect((await sealedBy(sealedNumber(2), "0442")).error?.code).toBe("22023");
+    expect((await sealedBy(sealedNumber(1, 2), "0442")).error?.code).toBe("22023");
+    expect((await sealedBy(sealedNumber(1, 41), "0442")).error?.code).toBe("22023");
+    expect((await sealedBy(sealedNumber(), null)).error?.code).toBe("22023");
+    expect((await sealedBy(sealedNumber(), "04-2")).error?.code).toBe("22023");
+    const madeUpLast4 = await owner.client.rpc("add_worker_certificate", {
+      p_organisation_id: owner.orgId,
+      p_certificate_id: randomUUID(),
+      p_worker_id: reportee,
+      p_certificate_type_id: licence,
+      p_number_enc: null as never,
+      p_number_last4: "0442",
+      p_issued_on: null as never,
+      p_expires_on: addDays(today, 10),
+      p_file_id: null as never,
+    });
+    expect(madeUpLast4.error?.code).toBe("22023");
     expect((await add(owner.client, reportee, numbered, { number: true })).error).toBeNull();
     expect((await add(owner.client, reportee, licence, { expires: addDays(today, -2) })).error).toBeNull();
   });
@@ -223,7 +277,8 @@ describe("worker_certificates (slice L2.16)", () => {
   it("lets a worker add and read their own, and nobody else's", async () => {
     expect((await add(worker.client, worker.id, licence)).error).toBeNull();
     const [mine] = await certificatesOf(worker.id);
-    expect(mine).toMatchObject({ status: "active", source: "worker" });
+    // Owner decision (4 Dec 2026): a worker's own upload waits for a check.
+    expect(mine).toMatchObject({ status: "pending", source: "worker" });
     const someoneElse = await add(worker.client, stranger, licence);
     expect(someoneElse.error).not.toBeNull();
     const read = await worker.client.from("worker_certificates").select("worker_id");
@@ -290,6 +345,307 @@ describe("worker_certificates (slice L2.16)", () => {
   });
 });
 
+describe("a worker's own upload waits for a check (owner decision, 4 Dec 2026)", () => {
+  const confirm = (by: Client, id: string) =>
+    by.rpc("confirm_worker_certificate", { p_organisation_id: owner.orgId, p_certificate_id: id });
+  const reject = (by: Client, id: string, reason: string) =>
+    by.rpc("reject_worker_certificate", {
+      p_organisation_id: owner.orgId,
+      p_certificate_id: id,
+      p_reason: reason,
+    });
+
+  it("replaces nothing until an editor confirms it; never the worker, a line manager or another company", async () => {
+    // A manager's certificate for the worker: it stays active while the upload waits.
+    expect((await add(staff.hr.client, worker.id, licence)).error).toBeNull();
+    let rows = await certificatesOf(worker.id);
+    const pending = rows.find((r) => r.status === "pending")!;
+    const before = rows.find((r) => r.status === "active")!;
+    expect(pending).toBeDefined();
+    expect(before).toBeDefined();
+
+    expect((await confirm(worker.client, pending.id)).error?.code).toBe("42501");
+    expect((await confirm(staff.lineManager.client, pending.id)).error?.code).toBe("42501");
+    expect((await confirm(staff.finance.client, pending.id)).error?.code).toBe("42501");
+    expect((await confirm(other.client, pending.id)).error?.code).toBe("42501");
+
+    expect((await confirm(staff.hr.client, pending.id)).error).toBeNull();
+    rows = await certificatesOf(worker.id);
+    expect(rows.find((r) => r.id === pending.id)).toMatchObject({ status: "active" });
+    expect(rows.find((r) => r.id === before.id)).toMatchObject({
+      status: "replaced",
+      replaced_by: pending.id,
+    });
+    const checked = await admin
+      .from("worker_certificates")
+      .select("checked_by, checked_at")
+      .eq("id", pending.id)
+      .single();
+    expect(checked.data?.checked_by).toBe(staff.hr.id);
+    expect(checked.data?.checked_at).not.toBeNull();
+    expect((await confirm(staff.ops.client, pending.id)).error?.code).toBe("MLCF2");
+  });
+
+  it("rejects with a reason the worker reads; the one before stays", async () => {
+    const [active] = (await certificatesOf(worker.id)).filter((r) => r.status === "active");
+    expect((await add(worker.client, worker.id, licence, { expires: addDays(today, 400) })).error).toBeNull();
+    // A newer upload of the type replaces the older one waiting, never the active one.
+    expect((await add(worker.client, worker.id, licence, { expires: addDays(today, 401) })).error).toBeNull();
+    let rows = await certificatesOf(worker.id);
+    const waiting = rows.filter((r) => r.status === "pending");
+    expect(waiting).toHaveLength(1);
+    expect(rows.find((r) => r.id === active!.id)?.status).toBe("active");
+
+    expect((await reject(staff.ops.client, waiting[0]!.id, "  ")).error?.code).toBe("22023");
+    expect((await reject(worker.client, waiting[0]!.id, "Mine is fine")).error?.code).toBe("42501");
+    expect((await reject(staff.ops.client, waiting[0]!.id, "The photo is blurred")).error).toBeNull();
+    rows = await certificatesOf(worker.id);
+    expect(rows.find((r) => r.id === active!.id)?.status).toBe("active");
+    const read = await worker.client
+      .from("worker_certificates")
+      .select("status, rejected_reason")
+      .eq("id", waiting[0]!.id)
+      .single();
+    expect(read.data).toEqual({ status: "rejected", rejected_reason: "The photo is blurred" });
+    expect((await confirm(staff.hr.client, waiting[0]!.id)).error?.code).toBe("MLCF2");
+    // Never edited: a rejected upload stays rejected, even with the secret key.
+    const edit = await admin
+      .from("worker_certificates")
+      .update({ status: "active" })
+      .eq("id", waiting[0]!.id);
+    expect(edit.error?.code).toBe("MLCF2");
+  });
+
+  it("an editor's own certificate waits for someone else's check (MLCFA)", async () => {
+    const self = await addWorker(owner.orgId);
+    const hrWorker = await createTestUser("cert-hr-self");
+    expect(
+      (
+        await insertMembership(admin, {
+          organisation_id: owner.orgId,
+          user_id: hrWorker.id,
+          role: "hr",
+          worker_id: self,
+        })
+      ).error,
+    ).toBeNull();
+    expect((await add(hrWorker.client, self, licence)).error).toBeNull();
+    const [mine] = await certificatesOf(self);
+    expect(mine).toMatchObject({ status: "pending", source: "worker" });
+    expect((await confirm(hrWorker.client, mine!.id)).error?.code).toBe("MLCFA");
+    expect((await confirm(staff.hr.client, mine!.id)).error).toBeNull();
+  });
+
+  it("counts in the digest as waiting, never in the expiry counts", async () => {
+    // An upload expiring in 5 days waits; the active certificate's expiry is what counts.
+    expect((await add(worker.client, worker.id, licence, { expires: addDays(today, 5) })).error).toBeNull();
+    const { data, error } = await admin.rpc("certificate_digest_counts");
+    expect(error).toBeNull();
+    const row = (data ?? []).find((r) => r.organisation_id === owner.orgId);
+    expect(row).toBeDefined();
+    expect(row!.waiting).toBeGreaterThanOrEqual(1);
+    expect(row!.waiting_new).toBeGreaterThanOrEqual(1);
+    const active = await admin
+      .from("worker_certificates")
+      .select("expires_on")
+      .eq("organisation_id", owner.orgId)
+      .eq("status", "active")
+      .not("expires_on", "is", null);
+    const horizon = addDays(today, 30);
+    const expiring = (active.data ?? []).filter(
+      (r) => r.expires_on! >= today && r.expires_on! <= horizon,
+    ).length;
+    expect(row!.expiring).toBe(expiring);
+    // It isn't reminded either: only active certificates are.
+    const [waiting] = (await certificatesOf(worker.id)).filter((r) => r.status === "pending");
+    const remind = await staff.hr.client.rpc("remind_certificate_renewals", {
+      p_organisation_id: owner.orgId,
+      p_certificate_ids: [waiting!.id],
+    });
+    expect((remind.data as { status: string }[])[0]!.status).toBe("not_current");
+  });
+});
+
+describe("certificate files and the bucket (security review M1, M2, L4)", () => {
+  const recordArgs = (fields: {
+    worker: string;
+    fileId: string;
+    actor: string;
+    ext?: string;
+    size?: number;
+  }) => ({
+    p_organisation_id: owner.orgId,
+    p_worker_id: fields.worker,
+    p_file_id: fields.fileId,
+    p_actor: fields.actor,
+    p_file_ext: fields.ext ?? "pdf",
+    p_file_name: "licence.pdf",
+    p_size_bytes: fields.size ?? PDF.length,
+    p_sha256: "c".repeat(64),
+  });
+  const pathOf = (workerId: string, fileId: string, ext = "pdf") =>
+    `${owner.orgId}/${workerId}/${fileId}.${ext}`;
+
+  async function upload(workerId: string, fileId: string, ext = "pdf", contentType = "application/pdf") {
+    const up = await admin.storage
+      .from("certificates")
+      .upload(pathOf(workerId, fileId, ext), PDF, { contentType });
+    expect(up.error).toBeNull();
+  }
+
+  async function recorded(actor: string): Promise<string> {
+    const fileId = randomUUID();
+    await upload(stranger, fileId);
+    const { error } = await admin.rpc(
+      "record_certificate_file",
+      recordArgs({ worker: stranger, fileId, actor }),
+    );
+    expect(error).toBeNull();
+    return fileId;
+  }
+
+  const signs = async (c: Client, path: string) =>
+    !(await c.storage.from("certificates").createSignedUrl(path, 60)).error;
+  const readsRow = async (c: Client, fileId: string) =>
+    ((await c.from("certificate_files").select("id").eq("id", fileId)).data ?? []).length === 1;
+
+  it("records only with the secret key, never for another worker by a worker", async () => {
+    const fileId = randomUUID();
+    await upload(stranger, fileId);
+    const signedIn = await owner.client.rpc(
+      "record_certificate_file",
+      recordArgs({ worker: stranger, fileId, actor: owner.id }),
+    );
+    expect(signedIn.error).not.toBeNull();
+    const forAnother = await admin.rpc(
+      "record_certificate_file",
+      recordArgs({ worker: stranger, fileId, actor: worker.userId }),
+    );
+    expect(forAnother.error?.code).toBe("42501");
+  });
+
+  it("refuses an object whose size or type doesn't match (MLCF8)", async () => {
+    const sized = randomUUID();
+    await upload(stranger, sized);
+    const wrongSize = await admin.rpc(
+      "record_certificate_file",
+      recordArgs({ worker: stranger, fileId: sized, actor: owner.id, size: PDF.length + 1 }),
+    );
+    expect(wrongSize.error?.code).toBe("MLCF8");
+    const typed = randomUUID();
+    await upload(stranger, typed, "png", "application/pdf");
+    const wrongType = await admin.rpc(
+      "record_certificate_file",
+      recordArgs({ worker: stranger, fileId: typed, actor: owner.id, ext: "png" }),
+    );
+    expect(wrongType.error?.code).toBe("MLCF8");
+  });
+
+  it("records at most 20 files a person in 24 hours (MLCF7)", async () => {
+    const db = await pgClient();
+    try {
+      for (let i = 0; i < 20; i += 1) {
+        const id = randomUUID();
+        await db.query(
+          `insert into public.certificate_files
+             (id, organisation_id, worker_id, file_name, file_ext, mime_type, storage_path,
+              size_bytes, sha256, uploaded_by)
+           values ($1, $2, $3, 'licence.pdf', 'pdf', 'application/pdf', $4, 10, $5, $6)`,
+          [id, owner.orgId, stranger, pathOf(stranger, id), "d".repeat(64), staff.ops.id],
+        );
+      }
+    } finally {
+      await db.end();
+    }
+    const fileId = randomUUID();
+    await upload(stranger, fileId);
+    const capped = await admin.rpc(
+      "record_certificate_file",
+      recordArgs({ worker: stranger, fileId, actor: staff.ops.id }),
+    );
+    expect(capped.error?.code).toBe("MLCF7");
+  });
+
+  it("refuses a signed-in upload straight into the bucket", async () => {
+    for (const c of [owner.client, staff.hr.client, worker.client]) {
+      const up = await c.storage
+        .from("certificates")
+        .upload(pathOf(worker.id, randomUUID()), PDF, { contentType: "application/pdf" });
+      expect(up.error).not.toBeNull();
+    }
+  });
+
+  it("signs a file only for its readers: not another company, Finance or a stranger's worker", async () => {
+    const fileId = await recorded(staff.hr.id);
+    const path = pathOf(stranger, fileId);
+    expect(await signs(staff.hr.client, path)).toBe(true);
+    expect(await signs(owner.client, path)).toBe(true);
+    expect(await signs(other.client, path)).toBe(false);
+    expect(await signs(staff.finance.client, path)).toBe(false);
+    expect(await signs(staff.lineManager.client, path)).toBe(false);
+    expect(await signs(worker.client, path)).toBe(false);
+    expect(await readsRow(other.client, fileId)).toBe(false);
+    expect(await readsRow(staff.finance.client, fileId)).toBe(false);
+  });
+
+  it("an uploader removed or demoted reads and signs none of their old uploads (M1)", async () => {
+    const demoted = await createTestUser("cert-up-demoted");
+    const removed = await createTestUser("cert-up-removed");
+    for (const u of [demoted, removed]) {
+      const { error } = await insertMembership(admin, {
+        organisation_id: owner.orgId,
+        user_id: u.id,
+        role: "hr",
+      });
+      expect(error).toBeNull();
+    }
+    const demotedFile = await recorded(demoted.id);
+    const removedFile = await recorded(removed.id);
+    expect(await readsRow(demoted.client, demotedFile)).toBe(true);
+    expect(await signs(demoted.client, pathOf(stranger, demotedFile))).toBe(true);
+    expect(await readsRow(removed.client, removedFile)).toBe(true);
+
+    const db = await pgClient();
+    try {
+      await db.query(
+        "update public.memberships set role = 'finance' where organisation_id = $1 and user_id = $2",
+        [owner.orgId, demoted.id],
+      );
+      await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+        owner.orgId,
+        removed.id,
+      ]);
+    } finally {
+      await db.end();
+    }
+    expect(await readsRow(demoted.client, demotedFile)).toBe(false);
+    expect(await signs(demoted.client, pathOf(stranger, demotedFile))).toBe(false);
+    expect(await readsRow(removed.client, removedFile)).toBe(false);
+    expect(await signs(removed.client, pathOf(stranger, removedFile))).toBe(false);
+  });
+
+  it("sweeps uploads at least 2 hours old that no file row names, for the secret key only (M2)", async () => {
+    const args = { p_older_than_minutes: 120, p_limit: 500 };
+    expect((await owner.client.rpc("orphan_certificate_objects", args)).error).not.toBeNull();
+    const orphan = randomUUID();
+    await upload(stranger, orphan);
+    const kept = await recorded(owner.id);
+    const db = await pgClient();
+    try {
+      await db.query(
+        "update storage.objects set created_at = now() - interval '3 hours' where bucket_id = 'certificates' and name = any($1)",
+        [[pathOf(stranger, orphan), pathOf(stranger, kept)]],
+      );
+    } finally {
+      await db.end();
+    }
+    const { data: due, error } = await admin.rpc("orphan_certificate_objects", args);
+    expect(error).toBeNull();
+    expect(due).toContain(pathOf(stranger, orphan));
+    expect(due).not.toContain(pathOf(stranger, kept));
+  });
+});
+
 describe("remind_certificate_renewals (slice L2.16)", () => {
   it("reminds once in 7 days, with an inbox item; editors only", async () => {
     const [row] = (await certificatesOf(worker.id)).filter((r) => r.status === "active");
@@ -322,6 +678,39 @@ describe("remind_certificate_renewals (slice L2.16)", () => {
       p_certificate_ids: [row!.id],
     });
     expect(outsider.error?.code).toBe("42501");
+  });
+
+  it("sends at most 3 a worker in 24 hours, and is never edited (security review L5)", async () => {
+    const busy = await addWorker(owner.orgId);
+    const ids: string[] = [];
+    for (const name of ["Cap A", "Cap B", "Cap C", "Cap D"]) {
+      const type = await owner.client
+        .from("certificate_types")
+        .insert({ organisation_id: owner.orgId, name, needs_file: false })
+        .select("id")
+        .single();
+      expect(type.error).toBeNull();
+      expect((await add(owner.client, busy, type.data!.id)).error).toBeNull();
+    }
+    for (const r of await certificatesOf(busy)) ids.push(r.id);
+    const sent = await staff.hr.client.rpc("remind_certificate_renewals", {
+      p_organisation_id: owner.orgId,
+      p_certificate_ids: ids,
+    });
+    expect(sent.error).toBeNull();
+    const statuses = (sent.data as { status: string }[]).map((s) => s.status).sort();
+    expect(statuses).toEqual(["capped", "sent", "sent", "sent"]);
+    const reminders = await admin
+      .from("certificate_reminders")
+      .select("id")
+      .eq("worker_id", busy);
+    expect(reminders.data).toHaveLength(3);
+    const edit = await admin
+      .from("certificate_reminders")
+      .update({ created_at: "2000-01-01T00:00:00Z" })
+      .eq("id", reminders.data![0]!.id);
+    expect(edit.error?.code).toBe("MLCF1");
+    expect(edit.error?.message).toContain("Renewal reminders");
   });
 });
 

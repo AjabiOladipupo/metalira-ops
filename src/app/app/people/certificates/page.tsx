@@ -8,7 +8,11 @@ import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import { expiryLabel, windowFrom } from "@/lib/certificates/expiry";
-import { loadCertificateTypes, loadExpiringCertificates } from "@/server/people/certificates-data";
+import {
+  loadCertificateTypes,
+  loadExpiringCertificates,
+  loadWaitingCertificates,
+} from "@/server/people/certificates-data";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
@@ -41,11 +45,14 @@ async function Expiring({
   const ctx = await peoplePageContext();
   const key = WINDOWS.find((w) => w.key === first(query.window))?.key ?? "this month";
   const window = windowFrom(key, ctx.today)!;
-  const types = await loadCertificateTypes(ctx.supabase, ctx.organisationId);
-  const rows = await loadExpiringCertificates(ctx.supabase, ctx.organisationId, ctx.today, {
-    to: window.to,
-    expiredOnly: window.expiredOnly,
-  });
+  const [types, rows, waiting] = await Promise.all([
+    loadCertificateTypes(ctx.supabase, ctx.organisationId),
+    loadExpiringCertificates(ctx.supabase, ctx.organisationId, ctx.today, {
+      to: window.to,
+      expiredOnly: window.expiredOnly,
+    }),
+    loadWaitingCertificates(ctx.supabase, ctx.organisationId),
+  ]);
   const expired = rows.filter((r) => r.state === "expired").length;
   const none = window.expiredOnly ? "Nothing has expired" : `Nothing expires ${window.label}`;
 
@@ -78,6 +85,34 @@ async function Expiring({
           </Button>
         ))}
       </nav>
+      {waiting.rows.length > 0 ? (
+        <section aria-labelledby="waiting-check" className="flex flex-col gap-2">
+          <h2 id="waiting-check" className="m-0 text-base font-semibold">
+            {waiting.total} waiting for a check
+          </h2>
+          <p className="m-0 text-sm text-fg-muted">
+            Uploaded by the workers themselves. Open each on the person&apos;s page to look at it
+            and confirm or reject it; until then, the certificate before stays in use.
+          </p>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="waiting-certificates">
+            {waiting.rows.map((r) => (
+              <li
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-xl border border-dashed border-line px-4 py-3"
+              >
+                <Link href={`/app/people/${r.workerId}#certificates`} className="font-semibold">
+                  {r.workerName}
+                </Link>
+                <span className="text-sm text-fg-muted">
+                  {r.typeName}
+                  {r.staffId ? ` · ${r.staffId}` : ""} · uploaded{" "}
+                  {formatDate(r.createdAt.slice(0, 10))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {types.filter((t) => t.status === "active").length === 0 ? (
         <EmptyState
           illustration={<Illustration name="import-people" size="empty" decorative />}

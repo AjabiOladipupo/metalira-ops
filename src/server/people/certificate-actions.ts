@@ -19,7 +19,9 @@ import {
   addCertificateSpec,
   addRoleRequirementSpec,
   archiveCertificateTypeSpec,
+  confirmCertificateSpec,
   createCertificateTypeSpec,
+  rejectCertificateSpec,
   remindCertificatesSpec,
   remindMessage,
   removeCertificateSpec,
@@ -186,6 +188,31 @@ export async function removeCertificateAction(
     `/app/people/${workerId}`,
     LIST_PATH,
     "/app/roster",
+  ]);
+}
+
+/** "Confirm" a worker's own upload: it becomes their certificate and replaces the one before. */
+export async function confirmCertificateAction(
+  _prev: CompanyFormState,
+  formData: FormData,
+): Promise<CompanyFormState> {
+  const workerId = String(formData.get("workerId") ?? "");
+  return formAction(confirmCertificateSpec as never, formData, () => "Confirmed", [
+    `/app/people/${workerId}`,
+    LIST_PATH,
+    "/app/roster",
+  ]);
+}
+
+/** "Reject" a worker's own upload, with the reason they see; the one before stays. */
+export async function rejectCertificateAction(
+  _prev: CompanyFormState,
+  formData: FormData,
+): Promise<CompanyFormState> {
+  const workerId = String(formData.get("workerId") ?? "");
+  return formAction(rejectCertificateSpec as never, formData, () => "Not accepted", [
+    `/app/people/${workerId}`,
+    LIST_PATH,
   ]);
 }
 

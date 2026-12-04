@@ -37,6 +37,7 @@ export function CertificateForm({
   large = false,
   submitLabel = "Add certificate",
   defaultTypeId,
+  savedNote = "saved",
 }: {
   types: readonly CertificateTypeOption[];
   start: (input: { workerId: string; fileName: string; size: number }) => Promise<Started>;
@@ -48,6 +49,8 @@ export function CertificateForm({
   large?: boolean;
   submitLabel?: string;
   defaultTypeId?: string;
+  /** After the type's name once added: "saved", or the worker app's "sent for a check". */
+  savedNote?: string;
 }) {
   const router = useRouter();
   const [typeId, setTypeId] = useState(defaultTypeId ?? types[0]?.id ?? "");
@@ -124,7 +127,7 @@ export function CertificateForm({
       return;
     }
     form.reset();
-    setDone(`${type.name} saved`);
+    setDone(`${type.name} ${savedNote}`);
     startTransition(() => router.refresh());
   }
 
