@@ -306,8 +306,21 @@ export function toFillDay(
   };
 }
 
-/** Plans the card as the person: the days, what it does to each, and the totals. */
-export async function planFillApprove(ctx: ReadCtx, data: FillApproveInput): Promise<FillPlan> {
+/** The pending days a card looks at, read as the person, before it chooses any. */
+export interface CardDays {
+  range: { from: string; to: string };
+  scope: FillPlan["scope"];
+  days: FillDay[];
+  /** The person's own name, for the reasons the card records. */
+  person: string;
+}
+
+/**
+ * The days of a date range and scope as the person sees them on Timesheets (refreshed first, as
+ * opening the screen does), with their own days, posted pay periods and each day's client marked.
+ * Shared by the fill-and-approve card and the strictly clean card (slice L2.15).
+ */
+export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promise<CardDays> {
   if (!ctx.userId) refuse("Sign in again to do this.");
   const org = ctx.organisationId;
   const settings = await loadTimesheetSettings(ctx.supabase, org);
@@ -384,6 +397,17 @@ export async function planFillApprove(ctx: ReadCtx, data: FillApproveInput): Pro
       posted: postedDays.has(r.work_date),
     });
   });
+  return {
+    range: { from, to },
+    scope: { site: scope.site, client: scope.client, team: scope.team },
+    days,
+    person,
+  };
+}
+
+/** Plans the card as the person: the days, what it does to each, and the totals. */
+export async function planFillApprove(ctx: ReadCtx, data: FillApproveInput): Promise<FillPlan> {
+  const { range, scope, days, person } = await loadCardDays(ctx, data);
   const selection = selectFillDays(days);
   // Each planned day's post, for the pin (the review read doesn't return it). A selection too
   // big for a card is refused by its preview, so only a card-sized one is read.
@@ -396,12 +420,7 @@ export async function planFillApprove(ctx: ReadCtx, data: FillApproveInput): Pro
     for (const p of planned) p.day.postId = posts.get(p.day.id) ?? null;
   }
   const reasons = fillReasons(person);
-  return {
-    range: { from, to },
-    scope: { site: scope.site, client: scope.client, team: scope.team },
-    selection,
-    ...reasons,
-  };
+  return { range, scope, selection, ...reasons };
 }
 
 export function fillPlanPin(plan: FillPlan): string {

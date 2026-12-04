@@ -4360,7 +4360,7 @@ isOneToOne: false
 { Args: { "p_dry_run"?: boolean,"p_from"?: string,"p_organisation_id": string,"p_preset": string }; Returns: Json
                            },
 "approve_clean_timesheet_lines":
-{ Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string }; Returns: Json
+{ Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string,"p_strict"?: boolean }; Returns: Json
                            },
 "approve_payroll_reversal":
 { Args: { "p_not_uploaded"?: boolean,"p_organisation_id": string,"p_run_id": string }; Returns: string
@@ -4794,6 +4794,9 @@ isOneToOne: false
                            },
 "lira_supervisor_card_take":
 { Args: { "p_arm_sha256": string,"p_card_id": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: Json
+                           },
+"lira_query_draft_facts":
+{ Args: { "p_from": string,"p_kind": string,"p_organisation_id": string,"p_to": string,"p_worker_id": string }; Returns: Json
                            },
 "lira_timesheet_posted_days":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: string[]
