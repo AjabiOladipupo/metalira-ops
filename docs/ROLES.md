@@ -635,8 +635,9 @@ supervisor's Lira in the worker app and the worker app itself.
   `update_custom_role` (and `create_custom_role`), which take `p_lira_enabled boolean default
   null` (null: on for a new role, unchanged on an edit). The CR.4 functions make every other
   check and run unchanged; `private.set_custom_role_lira` then sets the switch in the same
-  transaction, checking again (a member, owner or super admin at the sensitive level, never a
-  Lira card, the role not archived). Audited by `custom_roles_audit`. Nothing writes the column
+  transaction, checking again under the per-company role lock (`private.lock_custom_roles`,
+  security review L1): a member, owner or super admin at the sensitive level, never a Lira card,
+  the role not archived. Audited by `custom_roles_audit`. Nothing writes the column
   directly, not even the secret key.
 - **Who asks Lira.** A custom-role member whose role has Lira on, while the company's Lira switch
   is on (`canUseLira` in `src/lib/access.ts`; the session reads the role's switch). In the
@@ -652,8 +653,9 @@ supervisor's Lira in the worker app and the worker app itself.
     `lira.approvals_waiting`) are the only area-free reads (`AREA_FREE_LIRA_READS`); their
     sections, and the other composite reads' sections, each check the area of the read they
     reuse, and the links under an answer follow `canAccessHref`, which checks areas.
-  - Role checks read the member's packs (`hasAnyPack`), as on the screens; a refusal names the
-    custom role by its own name ("The Site lead role can't see this.").
+  - Role checks read the member's packs (`hasAnyPack`), as on the screens. A refusal the model
+    gets never carries a custom role's typed name (security review M1): it says "Your role can't
+    see this. HR and Finance can." (`modelRoleSubject`); built-in roles keep their label.
   - Cards: a card's area is its `mutate()` spec's `area` (required since CR.4). A card in a
     hidden area is not offered, is refused at propose before any preview, and is refused at
     Confirm (the card is finished as refused); `runMutation()` checks the spec's area once more.
@@ -686,5 +688,6 @@ Claude defaults under the owner's delegation, 3 Dec 2026 (CR.5; the owner may ch
    nothing the packs and areas don't). The company's Lira switch stays owner-only.
 5. Turning a role's Lira off also refuses its holders' cards already shown (at Confirm).
 6. A custom member whose role can't be read (a bare `custom` kind) gets no Lira (fail closed).
-7. The instructions never carry a custom role's own name (a company types it); refusals shown in
-   the panel do.
+7. Nothing sent to the model carries a custom role's own name (a company types it): the
+   instructions name its packs, and refusals say "Your role" (changed after the security review,
+   M1). Only text built for the panel may use the name.

@@ -12,7 +12,7 @@ import { CAPABILITIES } from "@/server/capabilities/registry";
 import type { Capability } from "@/server/capabilities/types";
 import { accessOf, MutationError, type MutationContext } from "@/server/identity/mutate";
 
-import { hiddenReadArea, liraAreaRefusal } from "./areas";
+import { hiddenReadArea, liraAreaRefusal, modelRoleSubject } from "./areas";
 
 import { cleanResult } from "./clean";
 import { LIRA_LINKS } from "./links";
@@ -169,7 +169,8 @@ export async function runLiraRead(
   if (!hasAnyPack(access, capability.roles)) {
     return {
       ok: false,
-      refusal: `The ${access.label} role can't see this. ${roleList(capability.roles)} can.`,
+      // Never a custom role's typed name: this goes to the model (security review M1, CR.5).
+      refusal: `${modelRoleSubject(access)} can't see this. ${roleList(capability.roles)} can.`,
     };
   }
   const hidden = hiddenReadArea(capability.name, access);

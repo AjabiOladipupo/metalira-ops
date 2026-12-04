@@ -48,7 +48,7 @@ import {
 import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
-import { hiddenCardArea } from "./areas";
+import { hiddenCardArea, modelRoleSubject } from "./areas";
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
 import { MESSAGE_CARDS } from "./message-cards";
@@ -998,7 +998,8 @@ function offerRefusal<R extends Role>(
   const access = accessOf(ctx);
   if (!table.roleAllowed(capability, ctx.role, access)) {
     return isManagerRole(ctx.role)
-      ? `The ${access.label} role can't make this change. ${roleList(capability.roles)} can.`
+      ? // Never a custom role's typed name: this goes to the model (security review M1, CR.5).
+        `${modelRoleSubject(access)} can't make this change. ${roleList(capability.roles)} can.`
       : "Your role can't make this change.";
   }
   const config = table.cards[capability.name];

@@ -272,6 +272,10 @@ begin
   if p_organisation_id is null or not (p_organisation_id in (select private.user_org_ids())) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  -- The per-company role lock (security review L1), in CR.4's order: membership, the lock, the
+  -- manager check, the role. Taken again here even when a wrapper already holds it (an advisory
+  -- transaction lock is re-entrant), so a direct call is serialised like every role change.
+  perform private.lock_custom_roles(p_organisation_id);
   perform private.assert_custom_role_manager(p_organisation_id);
   select * into r
   from public.custom_roles x

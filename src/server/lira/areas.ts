@@ -145,3 +145,12 @@ export function hiddenCardArea(
 export function liraAreaRefusal(hidden: AppArea | "untagged"): string {
   return hidden === "untagged" ? "Lira can't use that for your role." : areaHiddenMessage(hidden);
 }
+
+/**
+ * The person's role as tool results name it to the model: a built-in role's label, or "Your
+ * role" for a custom role, whose name a company types (security review M1, CR.5). Text built
+ * only for the panel may use `access.label`.
+ */
+export function modelRoleSubject(access: Access): string {
+  return access.customRole ? "Your role" : `The ${access.label} role`;
+}
