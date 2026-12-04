@@ -1097,7 +1097,7 @@ export async function proposeCard(
   capability: Capability,
   rawInput: unknown,
   store: CardStore,
-  options: { recorded?: { pin: string; prepared?: Raw } } = {},
+  options: { recorded?: { pin: string; prepared?: Raw | string } } = {},
 ): Promise<ProposeOutcome> {
   return proposeWith(managerCardTable(store), ctx, capability, rawInput, options);
 }
@@ -1111,9 +1111,10 @@ export async function proposeWith<R extends Role>(
   /**
    * The eval replay has no database: its recorded preview stands in for the plan and the rows
    * read on the server, and its pin is fixed. `prepared` (L2.5) is what a prepare step that reads
-   * more than one row returned, used in place of running it.
+   * more than one row returned, used in place of running it; a string is the refusal it returned
+   * (slice L2.13: "which contract?").
    */
-  options: { recorded?: { pin: string; prepared?: Raw } } = {},
+  options: { recorded?: { pin: string; prepared?: Raw | string } } = {},
 ): Promise<ProposeOutcome> {
   const refusal = offerRefusal(table, ctx, capability);
   if (refusal) return { ok: false, refusal };
@@ -1136,8 +1137,11 @@ export async function proposeWith<R extends Role>(
     const notShown = fieldRefusal(config, raw);
     if (notShown) return { ok: false, refusal: notShown };
     const extra = extraRows(config, raw);
-    if (config.prepare && options.recorded?.prepared) {
-      raw = { ...options.recorded.prepared };
+    const recordedPrepare = options.recorded?.prepared;
+    if (config.prepare && typeof recordedPrepare === "string") {
+      return { ok: false, refusal: recordedPrepare };
+    } else if (config.prepare && recordedPrepare !== undefined) {
+      raw = { ...(recordedPrepare as Raw) };
     } else if (config.prepare) {
       const prepared = await config.prepare(cctx, raw);
       if (typeof prepared === "string") return { ok: false, refusal: prepared };

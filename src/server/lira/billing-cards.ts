@@ -752,7 +752,8 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
       const contract = await contractContext(ctx, data.contractId);
       return {
         rows: [...contract.rows, { label: "Change", after: data.note ?? "" }],
-        note: contract.note,
+        // The model hears the change too, so it can say it back ("+12% on every line ...").
+        note: data.note ? `${contract.note ?? ""} Change: ${data.note}.`.trim() : contract.note,
       };
     },
     pin: ratePin,
