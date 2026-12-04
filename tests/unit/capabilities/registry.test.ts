@@ -13,7 +13,9 @@ import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
 import { LIRA_MONEY_CARDS, isCardCapability } from "@/server/lira/cards";
 import {
   LIRA_DECISION_CARDS,
+  LIRA_MANAGER_DECISION_CARDS,
   LIRA_SUPERVISOR_CAPABILITIES,
+  LIRA_SUPERVISOR_DECISION_CARDS,
 } from "@/server/lira/supervisor/names";
 import { isSupervisorCardCapability } from "@/server/lira/supervisor/tools";
 
@@ -119,8 +121,9 @@ describe("capability registry", () => {
         expect(c.agent, c.name).toBe(LIRA_SUPERVISOR_CAPABILITIES.has(c.name));
       }
       if (/reveal|^auth\.|^account\./.test(c.name)) expect(c.agent, c.name).toBe(false);
-      // Slice L2.21 S.2: the only decisions Lira may ever offer are a crew supervisor's own
-      // step-1 decisions on their crew (LIRA_DECISION_CARDS, pinned below), never a manager's.
+      // Slice L2.21 S.2 and role parity HR: the only decisions Lira may ever offer are the named
+      // ones (LIRA_DECISION_CARDS, pinned below): a crew supervisor's step-1 decisions on their
+      // crew, and a manager's one-day, one-request decisions, never a second approval.
       if (/decide/.test(c.name)) expect(c.agent, c.name).toBe(LIRA_DECISION_CARDS.has(c.name));
       // Money writes stay with people, except the three the owner named for Lira: committing a
       // people import (decision 1, slice L2.5), preparing a run and submitting it for approval
@@ -149,22 +152,40 @@ describe("capability registry", () => {
       "crew_team.approve_days",
       "crew_team.decide_leave",
       "crew_team.reject_day",
+      // Role parity HR (owner decision 2, 3 Dec 2026): manager cards, one day or request each.
+      "leave.decide_hr",
+      "leave.decide_line_manager",
+      "people.resolve_change_request",
+      "timesheets.approve",
+      "timesheets.reject",
     ]);
     for (const name of LIRA_DECISION_CARDS) {
       const c = findCapability(name)!;
-      expect(isSupervisorCardCapability(c), name).toBe(true);
-      expect(isCardCapability(c), name).toBe(false);
+      const supervisor = LIRA_SUPERVISOR_DECISION_CARDS.has(name);
+      expect(LIRA_MANAGER_DECISION_CARDS.has(name), name).toBe(!supervisor);
+      expect(isSupervisorCardCapability(c), name).toBe(supervisor);
+      expect(isCardCapability(c), name).toBe(!supervisor);
+      // Never money, and every manager decision card is one row at a time (a card per day,
+      // per request): the bulk approvals stay on the screen.
+      expect(c.kind, name).toBe("write");
     }
-    // The screen's single-step decisions and approvals, and the crew punch, stay with people.
+    // Second approvals, the bulk and single-step screen approvals, and the crew punch stay with
+    // people.
     for (const name of [
       "bank_changes.decide",
       "company_bank.decide",
       "owners.decide_change",
       "staff_ids.decide_correction",
-      "leave.decide_hr",
-      "leave.decide_line_manager",
       "crew_team.approve_day",
       "crew.record_punch",
+      "timesheets.bulk_approve",
+      "timesheets.approve_clean",
+      "timesheets.reopen",
+      "leave.bulk_approve",
+      "people.create_worker",
+      "people.change_pay",
+      "people.reveal_personal_data",
+      "bank_changes.request",
     ]) {
       expect(findCapability(name)?.agent, name).toBe(false);
     }

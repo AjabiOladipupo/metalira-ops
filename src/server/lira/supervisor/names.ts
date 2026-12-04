@@ -26,14 +26,36 @@ export const LIRA_SUPERVISOR_CARDS: ReadonlySet<string> = new Set<string>([
 ]);
 
 /**
- * The only capabilities named `decide…` or approving a person's day that Lira may ever offer:
- * a supervisor's step-1 decisions on their own crew (slice L2.21 S.2). Never a manager card, never
- * a second approver.
+ * A supervisor's step-1 decisions on their own crew (slice L2.21 S.2): supervisor cards only.
  */
-export const LIRA_DECISION_CARDS: ReadonlySet<string> = new Set<string>([
+export const LIRA_SUPERVISOR_DECISION_CARDS: ReadonlySet<string> = new Set<string>([
   "crew_team.approve_days",
   "crew_team.decide_leave",
   "crew_team.reject_day",
+]);
+
+/**
+ * A manager's decisions as cards (owner's role-parity decision 2, 3 Dec 2026; docs/LIRA.md "What
+ * role parity HR built"): one timesheet day approved or rejected, one leave request decided at
+ * step 1 or step 2, one change request resolved. The person who presses Confirm is the one who
+ * decides, as on the screen; the database checks them again. Never a second approval of a
+ * two-person rule (bank details, staff ID corrections, owners, the company bank account).
+ */
+export const LIRA_MANAGER_DECISION_CARDS: ReadonlySet<string> = new Set<string>([
+  "leave.decide_hr",
+  "leave.decide_line_manager",
+  "people.resolve_change_request",
+  "timesheets.approve",
+  "timesheets.reject",
+]);
+
+/**
+ * The only capabilities named `decide…` or deciding a person's day, leave or request that Lira may
+ * ever offer, by name: the supervisor's and the manager's lists above.
+ */
+export const LIRA_DECISION_CARDS: ReadonlySet<string> = new Set<string>([
+  ...LIRA_SUPERVISOR_DECISION_CARDS,
+  ...LIRA_MANAGER_DECISION_CARDS,
 ]);
 
 /** Every worker-audience capability the agent may use: the registry test pins this set. */
@@ -43,7 +65,10 @@ export const LIRA_SUPERVISOR_CAPABILITIES: ReadonlySet<string> = new Set([
 ]);
 
 /** Reads hidden when the company has Shifts off. */
-export const SUPERVISOR_SHIFTS_READS: ReadonlySet<string> = new Set(["crew.today", "crew_team.days"]);
+export const SUPERVISOR_SHIFTS_READS: ReadonlySet<string> = new Set([
+  "crew.today",
+  "crew_team.days",
+]);
 
 /** Reads hidden when the company has People off. */
 export const SUPERVISOR_PEOPLE_READS: ReadonlySet<string> = new Set(["crew_team.leave"]);

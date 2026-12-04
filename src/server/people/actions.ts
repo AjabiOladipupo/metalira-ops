@@ -11,13 +11,14 @@ import { PII_FIELDS } from "@/lib/mask";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { PiiKeyError } from "@/server/crypto/pii";
 import type { CompanyFormState as PeopleFormState } from "@/server/identity/company-form-state";
-import { MutationError } from "@/server/identity/mutate";
+import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
 
 import { notifyApproversOfNewWorkerBankDetails } from "./bank-change-notices";
 import { createDepartment, updateDepartment } from "./departments";
 import { echoableValues, mappingFormInput, workerFormErrors, workerFormInput } from "./form-input";
+import { liraAddWorkerSpec } from "./lira-add-worker";
 import { saveMapping } from "./mapping";
 import {
   notifyLineManager,
@@ -91,6 +92,22 @@ export async function createWorkerAction(
   }
   refreshPeople();
   redirect(`/app/people/${created.id}`);
+}
+
+/**
+ * Adds an employee with ordinary fields only: Lira's add-employee card (docs/LIRA.md "What role
+ * parity HR built"). Phone, email, bank details, NIN, tax, pension and pay stay on the People
+ * screen's form. Registered so the capability registry names it; the card runs the same spec.
+ */
+export async function addWorkerBasicAction(input: unknown): Promise<PeopleFormState> {
+  let created: Awaited<ReturnType<typeof createWorker>>;
+  try {
+    created = await mutate(liraAddWorkerSpec, input);
+  } catch (error) {
+    return refusal(error);
+  }
+  refreshPeople();
+  return { ok: true, status: 200, message: `Added with staff ID ${created.staffId}.` };
 }
 
 export async function updateWorkerAction(

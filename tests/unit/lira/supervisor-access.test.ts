@@ -20,6 +20,7 @@ import { liraSupervisorsOn } from "@/server/lira/config";
 import { supervisorInstructions } from "@/server/lira/prompt";
 import {
   LIRA_DECISION_CARDS,
+  LIRA_SUPERVISOR_DECISION_CARDS,
   LIRA_SUPERVISOR_CAPABILITIES,
   LIRA_SUPERVISOR_CARDS,
   LIRA_SUPERVISOR_READS,
@@ -61,7 +62,9 @@ describe("the supervisor's capabilities", () => {
   });
 
   it("are the worker-audience reads named in the set, with agent: true", () => {
-    const tools = CAPABILITIES.filter(isSupervisorTool).map((c) => c.name).sort();
+    const tools = CAPABILITIES.filter(isSupervisorTool)
+      .map((c) => c.name)
+      .sort();
     expect(tools).toEqual([...LIRA_SUPERVISOR_READS].sort());
     for (const name of LIRA_SUPERVISOR_READS) {
       const c = findCapability(name)!;
@@ -82,7 +85,13 @@ describe("the supervisor's capabilities", () => {
       "crew_team.decide_leave",
       "crew_team.reject_day",
     ]);
-    expect([...LIRA_DECISION_CARDS].every((n) => LIRA_SUPERVISOR_CARDS.has(n))).toBe(true);
+    // The supervisor's decisions are supervisor cards; the manager's (role parity HR) never are.
+    expect([...LIRA_SUPERVISOR_DECISION_CARDS].every((n) => LIRA_SUPERVISOR_CARDS.has(n))).toBe(
+      true,
+    );
+    for (const name of LIRA_DECISION_CARDS) {
+      expect(LIRA_SUPERVISOR_CARDS.has(name), name).toBe(LIRA_SUPERVISOR_DECISION_CARDS.has(name));
+    }
     for (const name of LIRA_SUPERVISOR_CARDS) {
       const c = findCapability(name)!;
       expect(isSupervisorCardCapability(c), name).toBe(true);
@@ -109,10 +118,11 @@ describe("modules and links", () => {
         people: false,
       }),
     ).toBe("switched_off");
-    expect(supervisorCapabilitiesFor(noShifts).map((c) => c.name).sort()).toEqual([
-      "crew_team.leave",
-      "crew_team.summary",
-    ]);
+    expect(
+      supervisorCapabilitiesFor(noShifts)
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual(["crew_team.leave", "crew_team.summary"]);
   });
 
   it("links only to the worker app's own screens", () => {
@@ -219,8 +229,12 @@ describe("the release switch", () => {
   it("is on by default and off only with LIRA_SUPERVISORS=0", () => {
     expect(liraSupervisorsOn({} as NodeJS.ProcessEnv)).toBe(true);
     expect(liraSupervisorsOn({ LIRA_SUPERVISORS: "1" } as unknown as NodeJS.ProcessEnv)).toBe(true);
-    expect(liraSupervisorsOn({ LIRA_SUPERVISORS: "0" } as unknown as NodeJS.ProcessEnv)).toBe(false);
-    expect(liraSupervisorsOn({ LIRA_SUPERVISORS: " 0 " } as unknown as NodeJS.ProcessEnv)).toBe(false);
+    expect(liraSupervisorsOn({ LIRA_SUPERVISORS: "0" } as unknown as NodeJS.ProcessEnv)).toBe(
+      false,
+    );
+    expect(liraSupervisorsOn({ LIRA_SUPERVISORS: " 0 " } as unknown as NodeJS.ProcessEnv)).toBe(
+      false,
+    );
   });
 
   it("shows the entry only with a crew, Lira on, the flag on and a model", () => {
@@ -420,8 +434,7 @@ describe("the Confirm context", () => {
     expect(confirmSupervisorCardSchema.safeParse({ token, context: fix }).success).toBe(true);
     expect(confirmSupervisorCardSchema.safeParse({ token, extra: 1 }).success).toBe(false);
     expect(
-      confirmSupervisorCardSchema.safeParse({ token, context: { ...fix, accuracyM: 500 } })
-        .success,
+      confirmSupervisorCardSchema.safeParse({ token, context: { ...fix, accuracyM: 500 } }).success,
     ).toBe(false);
   });
 });

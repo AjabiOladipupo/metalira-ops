@@ -46,6 +46,8 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   "ageing.summary": ["collections"],
 
   "imports.review": ["people"],
+  // Role parity HR: the employee page shows change requests.
+  "people.change_requests": ["people"],
   "queries.summary": ["people"],
   "consents.summary": ["people"],
 

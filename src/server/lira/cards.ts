@@ -49,6 +49,7 @@ import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
 import { hiddenCardArea, modelRoleSubject } from "./areas";
+import { HR_CARDS } from "./hr-cards";
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
 import { MESSAGE_CARDS } from "./message-cards";
@@ -690,6 +691,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...ONBOARDING_CARDS,
   // Worker invites and payroll prepare and submit (slice L2.6).
   ...INVITE_PAYROLL_CARDS,
+  // Role parity HR (owner's decisions of 3 Dec 2026): decisions, employees, departments, leave.
+  ...HR_CARDS,
 };
 
 /**
