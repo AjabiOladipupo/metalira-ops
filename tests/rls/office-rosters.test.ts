@@ -63,6 +63,16 @@ const TODAY = lagosToday();
 const WEEK_1 = addDays(TODAY, 8 - isoWeekday(TODAY));
 const WEEK_2 = addDays(WEEK_1, 7);
 
+/**
+ * A start time for a shift that has already started today: an hour ago, but never before 00:01
+ * today in Lagos. Just after midnight, an hour ago is yesterday, and a shift dated yesterday is
+ * a past day whose roster can't change (MLRS6), which isn't what these tests are about.
+ */
+function startedToday(now: number): Date {
+  const midnight = new Date(`${lagosToday()}T00:00:00+01:00`).getTime();
+  return new Date(Math.max(now - HOUR, midnight + 60_000));
+}
+
 async function addMember(user: TestUser, role: Role): Promise<string> {
   const { data, error } = await admin
     .from("memberships")
@@ -925,7 +935,7 @@ describe("security review of HO.2", () => {
       post,
       headOffice,
       own,
-      new Date(now - HOUR),
+      startedToday(now),
       new Date(now + 7 * HOUR),
     );
     const off = await hrSelf.client.rpc("remove_assignment", {
@@ -939,7 +949,7 @@ describe("security review of HO.2", () => {
       post,
       headOffice,
       other,
-      new Date(now - HOUR),
+      startedToday(now),
       new Date(now + 7 * HOUR),
     );
     const byHr = await hr.client.rpc("remove_assignment", {
@@ -957,7 +967,7 @@ describe("security review of HO.2", () => {
       post,
       headOffice,
       reportee,
-      new Date(now - HOUR),
+      startedToday(now),
       new Date(now + 7 * HOUR),
     );
     const off = await lm.client.rpc("remove_assignment", {
