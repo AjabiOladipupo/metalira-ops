@@ -82,6 +82,7 @@ function input(over: Partial<ServiceReportInput> = {}): ServiceReportInput {
         periodFrom: "2026-11-01",
         periodTo: "2026-11-30",
         totalKobo: kobo(642312.5),
+        creditedKobo: 0n,
         outstandingKobo: kobo(642312.5),
       },
       {
@@ -90,6 +91,7 @@ function input(over: Partial<ServiceReportInput> = {}): ServiceReportInput {
         periodFrom: "2026-10-01",
         periodTo: "2026-10-31",
         totalKobo: kobo(10000.25),
+        creditedKobo: kobo(2000),
         outstandingKobo: 0n,
       },
     ],
@@ -159,6 +161,7 @@ describe("buildServiceReport", () => {
     expect(r.invoices!.rows.map((i) => i.number)).toEqual(["INV-0419", "INV-0420"]);
     expect(r.invoices!.totalKobo).toBe(65231275n);
     expect(r.invoices!.outstandingKobo).toBe(64231250n);
+    expect(r.invoices!.creditedKobo).toBe(200000n);
     expect(r.payments!.totalKobo).toBe(1000025n);
   });
 
@@ -190,7 +193,23 @@ describe("serviceReportView", () => {
       "Payments received this month",
     ]);
     const invoices = v.tables[3]!;
-    expect(invoices.total).toEqual(["Total", "", "", formatNaira(65231275n), formatNaira(64231250n)]);
+    // Money review L4: total less credited less outstanding is what was paid.
+    expect(invoices.columns).toEqual([
+      "Invoice",
+      "Issued",
+      "Work period",
+      "Total",
+      "Credited",
+      "Outstanding",
+    ]);
+    expect(invoices.total).toEqual([
+      "Total",
+      "",
+      "",
+      formatNaira(65231275n),
+      formatNaira(200000n),
+      formatNaira(64231250n),
+    ]);
     expect(v.staff!.sites[0]!.people).toEqual(["Musa Ibrahim · 2 shifts", "Tunde Bello · 1 shift"]);
     expect(v.fileName).toBe("coastline-logistics-ltd-service-report-2026-11.pdf");
   });

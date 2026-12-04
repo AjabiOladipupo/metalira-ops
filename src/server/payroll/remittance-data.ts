@@ -157,8 +157,9 @@ export async function loadRemittances(
   supabase: Client,
   organisationId: string,
   today: string,
-  options: { runId?: string; allRuns?: boolean } = {},
+  options: { runId?: string; allRuns?: boolean; runIds?: readonly string[] } = {},
 ): Promise<RemittanceRun[]> {
+  if (options.runIds && options.runIds.length === 0) return [];
   let runQuery = supabase
     .from("payroll_runs")
     .select("id, kind, period_start, period_end, pay_date, status")
@@ -167,8 +168,10 @@ export async function loadRemittances(
     .in("status", ["approved", "released", "reversed"])
     .neq("kind", "reversal")
     .order("period_start", { ascending: false })
-    .limit(options.allRuns ? 1000 : 12);
+    .limit(options.runIds ? options.runIds.length : options.allRuns ? 1000 : 12);
   if (options.runId) runQuery = runQuery.eq("id", options.runId);
+  // The accountant pack (L2.12, money review L1): exactly the runs it already read, in chunks.
+  if (options.runIds) runQuery = runQuery.in("id", [...options.runIds]);
   const { data: runs, error: runError } = await runQuery;
   if (runError) throw new Error(`Could not read payroll runs (${runError.code})`);
   if (!runs || runs.length === 0) return [];

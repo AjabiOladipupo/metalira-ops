@@ -18,6 +18,7 @@ import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { ACCOUNTANT_PACK_MAKERS, PAYMENT_READERS } from "./access";
+import { packCreditNote } from "./accountant-pack-files";
 import type {
   AccountantPackInput,
   PackAllocation,
@@ -48,10 +49,12 @@ export class AccountantPackReadError extends Error {
 }
 
 const ID_CHUNK = 200;
+/** Runs per remittance read (money review L1). */
+const REMITTANCE_RUN_CHUNK = 20;
 
-function chunks<T>(list: readonly T[]): T[][] {
+function chunks<T>(list: readonly T[], size: number = ID_CHUNK): T[][] {
   const out: T[][] = [];
-  for (let i = 0; i < list.length; i += ID_CHUNK) out.push(list.slice(i, i + ID_CHUNK));
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;
 }
 
@@ -156,15 +159,8 @@ async function loadCreditNotes(
     if (error) throw new AccountantPackReadError("invoice numbers", error.code);
     for (const i of data ?? []) numbers.set(i.id, i.number ?? "");
   }
-  return raw.map((r) => ({
-    number: r.number,
-    issueDate: r.issue_date,
-    invoiceNumber: numbers.get(r.invoice_id) ?? "",
-    clientName: clients.get(r.client_id) ?? "",
-    subtotalKobo: k(r.subtotal_kobo),
-    vatKobo: k(r.vat_kobo),
-    totalKobo: k(r.total_kobo),
-  }));
+  // The stored sign is kept (credit notes are negative); packCreditNote checks it (H1).
+  return raw.map((r) => packCreditNote(r, numbers, clients));
 }
 
 async function loadMoneyIn(
@@ -362,7 +358,15 @@ async function loadPayroll(
     }
   }
   const kind = (v: string): "regular" | "off_cycle" => (v === "off_cycle" ? "off_cycle" : "regular");
-  const remittanceRuns = await loadRemittances(supabase, organisationId, today, { allRuns: true });
+  // Money review L1: the remittances of exactly the runs read above (released, paid in the
+  // year), never "the latest 1,000 runs". 20 runs a call: each run has a row per authority (a
+  // pension row per PFA, PAYE per state), and the reads inside are capped at 1,000 rows.
+  const remittanceRuns: Awaited<ReturnType<typeof loadRemittances>> = [];
+  for (const ids of chunks(runs.map((r) => r.id), REMITTANCE_RUN_CHUNK)) {
+    remittanceRuns.push(
+      ...(await loadRemittances(supabase, organisationId, today, { runIds: ids })),
+    );
+  }
   const remittances: PackRemittance[] = remittanceRuns
     .filter((run) => run.status === "released" && run.payDate.startsWith(`${year}-`))
     .flatMap((run) =>
@@ -459,11 +463,16 @@ export async function loadAccountantPack(
     canSeeArea(access, "payroll");
 
   if (!sales) leftOut.push("Invoices and the VAT report: your role doesn't show Invoices.");
-  if (!credits || !moneyIn) {
+  // One line per file set left out (security review L3: receipts on their own).
+  if (!credits) {
+    leftOut.push("Credit notes (credit-notes.csv) and the VAT report: your role doesn't read credit notes.");
+  }
+  if (!moneyIn) {
     leftOut.push(
-      "Credit notes, payments, receipts and the VAT report: your role doesn't show Collections.",
+      "Payments (payments.csv, collections-by-month-and-client.csv) and the VAT report: your role doesn't read payments.",
     );
   }
+  if (!receiptsOn) leftOut.push("Receipts (receipts.csv): your role doesn't read receipts.");
   if (!company.payroll_enabled) leftOut.push("Payroll: Payroll is off for the company.");
   else if (!payrollOn) leftOut.push("Payroll: your role doesn't show Payroll.");
 

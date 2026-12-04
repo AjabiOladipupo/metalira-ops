@@ -15,6 +15,7 @@ import { loadLogoPng } from "@/server/pdf/logo";
 import { ACCOUNTANT_PACK_MAKERS, SERVICE_REPORT_MAKERS } from "./access";
 import { accountantPackFileName, accountantPackFiles } from "./accountant-pack-files";
 import { loadAccountantPack } from "./accountant-pack-data";
+import { takeReportDownload } from "./limit";
 import { loadServiceReport } from "./service-report-data";
 import { renderServiceReportPdf } from "./service-report-pdf";
 import { zipFiles } from "./zip";
@@ -60,6 +61,8 @@ export const serviceReportSpec: MutationSpec<
   run: async (ctx) => {
     const { supabase, organisationId, data } = ctx;
     const access = accessOf(ctx);
+    // Security review L2: 5 builds a minute and 30 an hour per person, before anything is read.
+    await takeReportDownload(supabase, organisationId);
     const loaded = await loadServiceReport({ supabase, organisationId, access }, data.clientId, data.month);
     if (!loaded) {
       throw new MutationError("invalid", "That client wasn't found.", { clientId: "not found" });
@@ -105,6 +108,7 @@ export const accountantPackSpec: MutationSpec<
   run: async (ctx) => {
     const { supabase, organisationId, data } = ctx;
     const access = accessOf(ctx);
+    await takeReportDownload(supabase, organisationId);
     const input = await loadAccountantPack({ supabase, organisationId, access }, data.year);
     if (!input) throw new MutationError("forbidden", "Your role can't make the accountant pack.");
     if (!notFuture(data.year, input.madeOn)) {

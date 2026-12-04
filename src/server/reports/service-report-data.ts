@@ -205,6 +205,7 @@ async function loadInvoices(
     periodFrom: periods.get(b.invoiceId)?.from ?? "",
     periodTo: periods.get(b.invoiceId)?.to ?? "",
     totalKobo: b.totalKobo,
+    creditedKobo: b.creditedKobo,
     outstandingKobo: b.outstandingKobo,
   }));
 }

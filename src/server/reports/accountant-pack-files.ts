@@ -1,4 +1,4 @@
-import { koboToMajorString, type Kobo } from "@/lib/money";
+import { koboToMajorString, toKobo, type Kobo } from "@/lib/money";
 import {
   REMITTANCE_KIND_LABELS,
   REMITTANCE_STATUS,
@@ -47,14 +47,60 @@ export interface PackInvoice {
   outstandingKobo: Kobo;
 }
 
+/**
+ * A credit note, with the database's sign (money review H1): amounts are negative, as stored in
+ * `credit_notes` (subtotal below zero, VAT zero or below, total = subtotal + VAT). Every file
+ * prints them negative and nets by adding: invoiced + credited.
+ */
 export interface PackCreditNote {
   number: string;
   issueDate: string;
   invoiceNumber: string;
   clientName: string;
+  /** Below zero. */
   subtotalKobo: Kobo;
+  /** Zero or below. */
   vatKobo: Kobo;
+  /** Below zero: subtotal + VAT. */
   totalKobo: Kobo;
+}
+
+/** A `credit_notes` row as the loader reads it (amounts as text, cast from bigint). */
+export interface CreditNoteRow {
+  number: string;
+  issue_date: string;
+  invoice_id: string;
+  client_id: string;
+  subtotal_kobo: string;
+  vat_kobo: string;
+  total_kobo: string;
+}
+
+/**
+ * One credit note row for the pack, keeping the stored sign. Refuses a row whose sign is not
+ * the database's (a positive amount would be added the wrong way), so a change in how credit
+ * notes are stored fails loudly here rather than doubling a total.
+ */
+export function packCreditNote(
+  row: CreditNoteRow,
+  invoiceNumbers: ReadonlyMap<string, string>,
+  clientNames: ReadonlyMap<string, string>,
+): PackCreditNote {
+  const subtotalKobo = toKobo(row.subtotal_kobo);
+  const vatKobo = toKobo(row.vat_kobo);
+  const totalKobo = toKobo(row.total_kobo);
+  if (subtotalKobo >= 0n || vatKobo > 0n || totalKobo !== subtotalKobo + vatKobo) {
+    throw new RangeError("packCreditNote: a credit note's amounts must be negative");
+  }
+  return {
+    number: row.number,
+    issueDate: row.issue_date,
+    invoiceNumber: invoiceNumbers.get(row.invoice_id) ?? "",
+    clientName: clientNames.get(row.client_id) ?? "",
+    subtotalKobo,
+    vatKobo,
+    totalKobo,
+  };
 }
 
 export interface PackPayment {
@@ -341,7 +387,8 @@ export function salesByMonthFile(
       naira(sumKobo(cn, (r) => r.subtotalKobo)),
       naira(sumKobo(cn, (r) => r.vatKobo)),
       naira(cnTotal),
-      naira(invTotal - cnTotal),
+      // Credit notes are negative (H1): net = invoiced + credited.
+      naira(invTotal + cnTotal),
     ];
   };
   return {
@@ -505,7 +552,7 @@ export function vatByMonthFile(
       label,
       naira(vat),
       naira(cnVat),
-      naira(vat - cnVat),
+      naira(vat + cnVat),
       naira(sumKobo(alloc, (r) => r.vatWithheldKobo)),
       naira(sumKobo(alloc.filter((a) => a.fromPayment), (r) => r.amountKobo)),
     ];
@@ -706,6 +753,8 @@ function readme(input: AccountantPackInput, files: readonly PackFile[]): string 
     "How to read it",
     "- Amounts are in naira with two decimals. Each file ends with a Total row.",
     "- Invoices and credit notes count in the month of their issue date; payments, WHT and VAT withheld in the month of the bank's value date; payroll in the month of its pay date.",
+    "- WHT and VAT withheld on client credit applied to an invoice (no bank payment of its own) count in the month the credit was applied, by Lagos time, not by a bank value date.",
+    "- Credit notes are shown as negative amounts, as in your books. Net figures add them: invoiced plus credited.",
     "- Paid, credited and outstanding on invoices are as they stood on the day the pack was made.",
     "- Payroll counts released runs only. Runs still in review or approved and not yet released are left out.",
     "- VAT: vat-by-month.csv shows VAT on invoices issued (accrual), VAT on credit notes, VAT your clients withheld and the cash paid to invoices. VAT collected on a cash basis is not worked out: confirm with your accountant how a part payment splits into VAT.",

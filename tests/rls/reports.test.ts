@@ -19,6 +19,7 @@ import { lagosToday } from "@/lib/dates";
 import { previousMonth } from "@/lib/reports/service-report";
 import type { ManagerRole } from "@/lib/roles";
 import { runMutation } from "@/server/identity/mutate";
+import { REPORT_DOWNLOADS_PER_MINUTE, ReportLimitError } from "@/server/reports/limit";
 import { accountantPackSpec, serviceReportSpec } from "@/server/reports/specs";
 
 import {
@@ -220,5 +221,40 @@ describe("the accountant pack", () => {
         { year },
       ),
     ).rejects.toBeDefined();
+  });
+});
+
+describe("the download limit (security review L2)", () => {
+  it("allows 5 builds a minute per person, then refuses with a clear message", async () => {
+    const user = await createTestUser("reports-limit");
+    const { error } = await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: user.id,
+      role: "finance",
+    });
+    expect(error).toBeNull();
+    const who: Who = { client: user.client, id: user.id, orgId: owner.orgId, role: "finance" };
+    for (let i = 0; i < REPORT_DOWNLOADS_PER_MINUTE; i += 1) {
+      await runMutation(ctx(who), accountantPackSpec, { year });
+    }
+    await expect(runMutation(ctx(who), accountantPackSpec, { year })).rejects.toBeInstanceOf(
+      ReportLimitError,
+    );
+    // Another person in the same company is not held up.
+    await expect(
+      runMutation(ctx(as("finance")), accountantPackSpec, { year }),
+    ).resolves.toMatchObject({ contentType: "application/zip" });
+  }, 120_000);
+
+  it("keeps the attempts out of reach and refuses a non-member", async () => {
+    const refused = await owner.client.rpc("report_download_allowed", {
+      p_organisation_id: outsider.orgId,
+    });
+    expect(refused.error?.code).toBe("42501");
+    const { rows } = await db.query<{ ok: boolean }>(
+      `select has_table_privilege('authenticated', 'private.report_download_attempts', 'select')
+          or has_table_privilege('authenticated', 'private.report_download_attempts', 'insert') as ok`,
+    );
+    expect(rows[0]!.ok).toBe(false);
   });
 });

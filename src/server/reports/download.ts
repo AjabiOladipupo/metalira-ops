@@ -6,6 +6,7 @@ import { isCrossSiteRequest } from "@/lib/cross-site";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import { getSession } from "@/server/identity/session";
 
+import { ReportLimitError } from "./limit";
 import { checkReportLink, type ReportFile } from "./links";
 import type { ReportDownload } from "./specs";
 
@@ -61,6 +62,7 @@ export async function serveReport<S extends z.ZodType, R extends ReportDownload>
   try {
     result = await mutate(spec, input);
   } catch (error) {
+    if (error instanceof ReportLimitError) return plain(error.message, 429);
     if (error instanceof MutationError) {
       if (error.code === "unauthenticated") return plain("Sign in to download reports.", 401);
       if (error.code === "forbidden") return plain(error.message, 403);

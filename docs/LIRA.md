@@ -1034,7 +1034,7 @@ Status: built; security review (4 Dec 2026): no High or Medium; the two Lows (L1
 
 ### What L2.12 built (4 Dec 2026, PR from `slice/lira-2-12-downloads`)
 
-No migration, no new table and no bucket: both files are built when the person clicks Download and streamed back. Neither is stored or emailed.
+No business table and no bucket: both files are built when the person clicks Download and streamed back. Neither is stored or emailed. One migration, `20261205210000_report_download_limit.sql`, holds the download limit (security review L2, below).
 
 - **Who makes them (owner decisions 31 and 41).**
   - Service report: owner, super admin and ops_manager (`SERVICE_REPORT_MAKERS`). The plan's admin and Finance readers are dropped: decision 31 says owner and ops_manager.
@@ -1044,7 +1044,7 @@ No migration, no new table and no bucket: both files are built when the person c
   - Shift coverage per site: the person-shifts the contracts require, rostered, and still open. A post-day counts up to its requirement.
   - Attendance per site: rostered shifts and worked shifts up to yesterday, with the rate to one decimal, half up, worked out in integers.
   - Patrol rounds per site, from L2.11's scorer (`loadSiteRoundTotals`): nights, done, part done, missed and the done rate.
-  - Invoices issued in the month, with what was still outstanding on the day the report was made.
+  - Invoices issued in the month: total, credited by credit notes and still outstanding on the day the report was made, so total less credited less outstanding is what was paid, tax withheld included (money review L4).
   - Payments received in the month, by the bank's value date.
   - "Staff on your sites": first and last name in full with the shifts each person worked (owner's answer 6). No staff ID, personal numbers, contact details or locations.
   - Incidents are not in yet. L2.17 is not merged, and the PDF says they will be added when the incident log is live.
@@ -1058,6 +1058,7 @@ No migration, no new table and no bucket: both files are built when the person c
   2. The person must be signed in with an active company.
   3. The signed link must match (`src/server/reports/links.ts`): an HMAC over company, person, file and expiry, keyed by a subkey of the personal data key. The link works for 15 minutes. Expired gives 410; another person, company, file or month gives 403.
   4. `mutate()` runs `serviceReportSpec` or `accountantPackSpec`: roles, areas (Clients or Invoices), Zod, and the audit row `report.downloaded` with what was made, never the content. The response is `no-store`, sent as an attachment.
+  5. Before anything is read, the spec takes one place in the person's download limit (security review L2): at most 5 builds a minute and 30 an hour per person, counted in the database (`private.report_download_attempts`, written only by the definer `private.report_download_allowed`, members of the company only, one advisory lock per person). Over the limit the route answers 429 with "Wait a minute and try again".
 - **Screen:** Reports (`/app/reports`, in the extra pages for owner, super admin, ops_manager and Finance).
   - Choose a client and month, or a year. A Download PDF or Download ZIP button then appears with a link signed for the person.
   - Each section shows only to the roles that make that file.
@@ -1087,6 +1088,11 @@ No migration, no new table and no bucket: both files are built when the person c
 10. **The spec areas are Clients (service report) and Invoices (pack);** each part inside checks its own area too. Claude default under the owner's delegation, 4 Dec 2026.
 11. **The year picker on Reports offers this year and the three before;** Lira takes any year from 2000 up to this year. Claude default under the owner's delegation, 4 Dec 2026.
 12. **Incidents are left out until L2.17 merges,** and the PDF says so. Claude default under the owner's delegation, 4 Dec 2026.
+13. **Accepted: the signature sits in the link's query string** (security review L3). It can appear in server logs and browser history, but it is useless without the same person's live session in the same company, and it stops working after 15 minutes; the route also refuses cross-site requests. Kept as built. Claude default under the owner's delegation, 4 Dec 2026.
+14. **Credit notes print negative in the pack,** as stored and as in the books; every net figure adds them (money review H1). Claude default under the owner's delegation, 4 Dec 2026.
+15. **The download limit is 5 a minute and 30 an hour per person** (security review L2). Claude default under the owner's delegation, 4 Dec 2026.
+
+**Review fixes (4 Dec 2026).** Money H1: credit notes are stored negative, and the pack subtracted them, so a fully credited invoice doubled instead of netting to zero; they now keep the stored sign through `packCreditNote` (which refuses a positive one) and net by adding, with a test of a fully credited invoice at 0.00. Money L1: remittances are read for exactly the year's released runs, 20 runs a call, not the latest 1,000. Money L2 and security L3 (README): credit applied is dated by Lagos time, and receipts have their own "Left out" line. Money L4: the service report's invoice table has a Credited column. Security L1: Lira lists "Staff on your sites" only when the PDF reads attendance (Shifts, People and Timesheets). Security L2: the download limit above. Security L3: accepted (default 13).
 
 ### L2.13 Billing cards: log a job, go-live and headcount, rate increase
 

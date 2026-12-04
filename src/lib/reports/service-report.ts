@@ -113,6 +113,8 @@ export interface ReportInvoice {
   periodFrom: string;
   periodTo: string;
   totalKobo: Kobo;
+  /** Credit notes against it, as a positive amount (`invoice_balances.credited_kobo`). */
+  creditedKobo: Kobo;
   outstandingKobo: Kobo;
 }
 
@@ -182,7 +184,12 @@ export interface ServiceReport {
   attendance: { rows: AttendanceRow[]; totals: Omit<AttendanceRow, "site"> } | null;
   staff: { site: string; people: StaffRow[] }[] | null;
   patrols: { rows: PatrolRow[]; totals: Omit<PatrolRow, "site" | "rule" | "nights"> } | null;
-  invoices: { rows: ReportInvoice[]; totalKobo: Kobo; outstandingKobo: Kobo } | null;
+  invoices: {
+    rows: ReportInvoice[];
+    totalKobo: Kobo;
+    creditedKobo: Kobo;
+    outstandingKobo: Kobo;
+  } | null;
   payments: { rows: ReportPayment[]; totalKobo: Kobo } | null;
   notes: string[];
 }
@@ -350,6 +357,7 @@ export function buildServiceReport(input: ServiceReportInput): ServiceReport {
           (a, b) => a.issueDate.localeCompare(b.issueDate) || a.number.localeCompare(b.number),
         ),
         totalKobo: sumKobo(input.invoices, (r) => r.totalKobo),
+        creditedKobo: sumKobo(input.invoices, (r) => r.creditedKobo),
         outstandingKobo: sumKobo(input.invoices, (r) => r.outstandingKobo),
       }
     : null;
@@ -516,14 +524,16 @@ export function serviceReportView(
   if (report.invoices) {
     tables.push({
       heading: "Invoices issued this month",
-      intro: "Outstanding is what was still owed on the day this report was made.",
-      columns: ["Invoice", "Issued", "Work period", "Total", "Outstanding"],
-      numeric: [false, false, false, true, true],
+      intro:
+        "Credited is what credit notes took off. Outstanding is what was still owed on the day this report was made; the rest of the total was paid (tax withheld included).",
+      columns: ["Invoice", "Issued", "Work period", "Total", "Credited", "Outstanding"],
+      numeric: [false, false, false, true, true, true],
       rows: report.invoices.rows.map((r) => [
         r.number,
         fmt.date(r.issueDate),
         r.periodFrom && r.periodTo ? `${fmt.date(r.periodFrom)} to ${fmt.date(r.periodTo)}` : "",
         fmt.naira(r.totalKobo),
+        fmt.naira(r.creditedKobo),
         fmt.naira(r.outstandingKobo),
       ]),
       total:
@@ -533,6 +543,7 @@ export function serviceReportView(
               "",
               "",
               fmt.naira(report.invoices.totalKobo),
+              fmt.naira(report.invoices.creditedKobo),
               fmt.naira(report.invoices.outstandingKobo),
             ]
           : null,

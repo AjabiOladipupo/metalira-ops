@@ -4567,6 +4567,9 @@ isOneToOne: false
 "reply_to_staff_query":
 { Args: { "p_body": string,"p_organisation_id": string,"p_query_id": string }; Returns: Json
                            },
+"report_download_allowed":
+{ Args: { "p_organisation_id": string }; Returns: boolean
+                           },
 "request_leave":
 { Args: { "p_end_date": string,"p_leave_type_id": string,"p_organisation_id": string,"p_reason"?: string,"p_start_date": string }; Returns: Json
                            },

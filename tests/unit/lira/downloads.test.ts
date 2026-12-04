@@ -139,11 +139,21 @@ describe("reports.service_report_link", () => {
   it("leaves out sections whose parts are off", () => {
     expect(
       serviceReportSections(accessFromRole("owner"), { shifts: false, people: false, payroll: false }),
-    ).toEqual([
-      "Invoices issued this month",
-      "Payments received this month",
+    ).toEqual(["Invoices issued this month", "Payments received this month"]);
+  });
+
+  it("lists staff names only when the PDF reads them (security review L1)", () => {
+    // People off: no attendance days, so no names in the PDF and none promised here.
+    const peopleOff = serviceReportSections(accessFromRole("owner"), {
+      shifts: true,
+      people: false,
+      payroll: true,
+    });
+    expect(peopleOff).not.toContain("Attendance");
+    expect(peopleOff).not.toContain("Staff on your sites (full names)");
+    expect(serviceReportSections(accessFromRole("ops_manager"), ALL_MODULES_ON)).toContain(
       "Staff on your sites (full names)",
-    ]);
+    );
   });
 });
 

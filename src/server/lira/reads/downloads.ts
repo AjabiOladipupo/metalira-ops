@@ -69,15 +69,11 @@ export interface ReadDownload {
 export function serviceReportSections(access: Access, modules: Modules): string[] {
   const sees = (area: Parameters<typeof canSeeArea>[1]) => canSeeArea(access, area);
   const sections: string[] = [];
+  // The PDF names staff from the attendance days, so only when it reads them (security L1).
+  const attendance =
+    modules.shifts && modules.people && hasAnyPack(access, TIMESHEET_READERS) && sees("timesheets");
   if (modules.shifts && sees("roster")) sections.push("Shift coverage");
-  if (
-    modules.shifts &&
-    modules.people &&
-    hasAnyPack(access, TIMESHEET_READERS) &&
-    sees("timesheets")
-  ) {
-    sections.push("Attendance");
-  }
+  if (attendance) sections.push("Attendance");
   if (modules.shifts && hasAnyPack(access, PATROL_SCORERS) && sees("attendance")) {
     sections.push("Patrol rounds");
   }
@@ -87,7 +83,7 @@ export function serviceReportSections(access: Access, modules: Modules): string[
   if (hasAnyPack(access, PAYMENT_READERS) && sees("collections")) {
     sections.push("Payments received this month");
   }
-  sections.push("Staff on your sites (full names)");
+  if (attendance) sections.push("Staff on your sites (full names)");
   return sections;
 }
 

@@ -13,7 +13,9 @@ import {
   accountantPackFileName,
   accountantPackFiles,
   bpsPercent,
+  creditNotesFile,
   invoicesFile,
+  packCreditNote,
   payrollPerWorkerFile,
   remittancesFile,
   salesByMonthFile,
@@ -70,15 +72,41 @@ function goldenInvoices(): PackInvoice[] {
   }));
 }
 
-const CREDIT: PackCreditNote = {
-  number: "CN-0001",
-  issueDate: "2026-11-05",
-  invoiceNumber: "INV-0413",
-  clientName: "Marina Foods Ltd",
-  subtotalKobo: kobo(10000),
-  vatKobo: kobo(750),
-  totalKobo: kobo(10750),
-};
+const INVOICE_IDS = new Map([
+  ["inv-0412", "INV-0412"],
+  ["inv-0413", "INV-0413"],
+]);
+const CLIENT_IDS = new Map([
+  ["c-coast", "Coastline Logistics Ltd"],
+  ["c-marina", "Marina Foods Ltd"],
+]);
+
+/** A credit note as the database stores it (negative), through the loader's own mapping. */
+function creditNote(
+  number: string,
+  issueDate: string,
+  invoiceId: string,
+  clientId: string,
+  subtotal: string,
+  vat: string,
+): PackCreditNote {
+  return packCreditNote(
+    {
+      number,
+      issue_date: issueDate,
+      invoice_id: invoiceId,
+      client_id: clientId,
+      subtotal_kobo: subtotal,
+      vat_kobo: vat,
+      total_kobo: String(BigInt(subtotal) + BigInt(vat)),
+    },
+    INVOICE_IDS,
+    CLIENT_IDS,
+  );
+}
+
+// N10,000 + N750 VAT credited on INV-0413, stored negative.
+const CREDIT = creditNote("CN-0001", "2026-11-05", "inv-0413", "c-marina", "-1000000", "-75000");
 
 const ALLOCATIONS: PackAllocation[] = [
   {
@@ -195,7 +223,7 @@ describe("vat-by-month.csv", () => {
     expect(byMonth.get("2026-11")).toEqual([
       "2026-11",
       "0.00",
-      "750.00",
+      "-750.00",
       "-750.00",
       "0.00",
       "612437.50",
@@ -204,10 +232,49 @@ describe("vat-by-month.csv", () => {
     expect(byMonth.get("Total")).toEqual([
       "Total",
       "105862.50",
-      "750.00",
+      "-750.00",
       "105112.50",
       "29700.00",
       "1008437.50",
+    ]);
+  });
+});
+
+describe("credit notes keep the database's sign (money review H1)", () => {
+  it("maps a stored credit note and refuses a positive one", () => {
+    expect(CREDIT).toMatchObject({
+      invoiceNumber: "INV-0413",
+      clientName: "Marina Foods Ltd",
+      subtotalKobo: -1000000n,
+      vatKobo: -75000n,
+      totalKobo: -1075000n,
+    });
+    expect(() =>
+      creditNote("CN-0009", "2026-11-05", "inv-0413", "c-marina", "1000000", "75000"),
+    ).toThrow(RangeError);
+  });
+
+  it("nets a fully credited invoice to 0.00 in sales and VAT", () => {
+    const invoice: PackInvoice = {
+      ...goldenInvoices()[0]!,
+      number: "INV-0500",
+      issueDate: "2026-11-02",
+      subtotalKobo: 1000000n,
+      vatKobo: 75000n,
+      totalKobo: 1075000n,
+    };
+    const full = creditNote("CN-0002", "2026-11-20", "inv-0412", "c-coast", "-1000000", "-75000");
+    const sales = salesByMonthFile([invoice], [full]);
+    const total = lastRow(sales.content);
+    expect(total[5]).toBe("10750.00"); // invoiced total
+    expect(total[9]).toBe("-10750.00"); // credited total, negative
+    expect(total[10]).toBe("0.00"); // net
+    const vat = table(vatByMonthFile("2026", [invoice], [full], []).content);
+    expect(vat.find((r) => r[0] === "2026-11")!.slice(1, 4)).toEqual(["750.00", "-750.00", "0.00"]);
+    expect(lastRow(creditNotesFile([full]).content).slice(4, 7)).toEqual([
+      "-10000.00",
+      "-750.00",
+      "-10750.00",
     ]);
   });
 });
@@ -321,6 +388,12 @@ describe("the pack", () => {
     expect(readme).toContain("- invoices.csv: 3 rows");
     expect(readme).toContain("VAT collected on a cash basis is not worked out");
     expect(readme).not.toContain("Left out");
+  });
+
+  it("dates credit applied by Lagos time and says credit notes are negative", () => {
+    const readme = accountantPackFiles(input())[0]!.content;
+    expect(readme).toContain("count in the month the credit was applied, by Lagos time");
+    expect(readme).toContain("Credit notes are shown as negative amounts");
   });
 
   it("leaves out what the role hides and says so", () => {
