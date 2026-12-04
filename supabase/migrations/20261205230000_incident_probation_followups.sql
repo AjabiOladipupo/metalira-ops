@@ -15,7 +15,8 @@
 --    * Line managers (any manager role someone reports to) keep their team's sites, except a
 --      report naming them (private.incidents_about_me): the table, so its notes and photos and
 --      Storage too, and Lira's incidents.summary, which reads under their own RLS.
---    * Owner, admin (super admins hold it) and ops_manager read every report, unchanged.
+--    * Owner, admin, HR (super admins hold admin and hr) and ops_manager read every report
+--      (owner, 4 Dec 2026: "Managers and HR still see everything"), within the area policies.
 --    * The person named never adds a note, correction or photo to it (a BEFORE INSERT guard on
 --      incident_notes and incident_photos), unless they are owner, admin or ops_manager.
 --    * The reporter still sees their own report by its title, as before.
@@ -145,13 +146,15 @@ grant execute on function private.incidents_about_me() to authenticated, service
 -- 3. Reports about a supervisor: every read path
 -- ---------------------------------------------------------------------------------------------
 
--- The table (and so its notes, photo rows and Storage, which read it): owner, admin and
--- ops_manager every incident; a line manager their team's sites, except a report naming them.
+-- The table (and so its notes, photo rows and Storage, which read it): owner, admin, HR (super
+-- admins hold admin and hr) and ops_manager every incident, reports about a supervisor included
+-- (owner, 4 Dec 2026: "Managers and HR still see everything"); a line manager their team's sites,
+-- except a report naming them. The area policies (Live attendance) still apply on top.
 alter policy incidents_select on public.incidents
   using (
     organisation_id in (select private.user_org_ids())
     and (
-      organisation_id in (select private.role_org_ids(array['owner', 'admin', 'ops_manager']))
+      organisation_id in (select private.role_org_ids(array['owner', 'admin', 'hr', 'ops_manager']))
       or (
         site_id in (select private.line_manager_site_ids())
         and id not in (select private.incidents_about_me())

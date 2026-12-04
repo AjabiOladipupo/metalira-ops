@@ -63,10 +63,11 @@ type Client = SupabaseClient<Database>;
 export const INCIDENT_PHOTOS_BUCKET = "incident-photos";
 
 /**
- * Who opens the incident screens: every manager role. Owner, admin and ops manager read every
- * incident; any other manager reads only those at their team's sites, as any line manager does
- * (HR or Finance who line-manage included, as for rosters), and RLS decides which rows. A
- * manager nobody reports to sees an empty list.
+ * Who opens the incident screens: every manager role. Owner, admin, HR and ops manager read every
+ * incident (HR since FU.1, owner 4 Dec 2026: "Managers and HR still see everything"); any other
+ * manager reads only those at their team's sites, as any line manager does (Finance who
+ * line-manage included, as for rosters), never a report naming them, and RLS decides which rows.
+ * A manager nobody reports to sees an empty list.
  */
 export const INCIDENT_READERS: readonly ManagerRole[] = [
   "owner",
@@ -500,13 +501,19 @@ export const addIncidentNoteSpec: MutationSpec<
   area: "attendance",
   run: async ({ supabase, organisationId, data, access, role }) => {
     const who = access ?? role;
-    if ((data.kind === "closed" || data.kind === "reopened") && !hasAnyPack(who, INCIDENT_MANAGERS)) {
+    if (
+      (data.kind === "closed" || data.kind === "reopened") &&
+      !hasAnyPack(who, INCIDENT_MANAGERS)
+    ) {
       throw new MutationError(
         "forbidden",
         "Owners, admins and operations managers close and reopen incidents.",
       );
     }
-    if ((data.kind === "shared" || data.kind === "unshared") && !hasAnyPack(who, INCIDENT_SHARERS)) {
+    if (
+      (data.kind === "shared" || data.kind === "unshared") &&
+      !hasAnyPack(who, INCIDENT_SHARERS)
+    ) {
       throw new MutationError(
         "forbidden",
         "Operations managers and owners share incidents with the client.",
@@ -562,27 +569,25 @@ export const addIncidentKindSpec: MutationSpec<typeof addIncidentKindSchema, { i
   },
 };
 
-export const updateIncidentKindSpec: MutationSpec<
-  typeof updateIncidentKindSchema,
-  { id: string }
-> = {
-  schema: updateIncidentKindSchema,
-  roles: INCIDENT_MANAGERS,
-  module: "shifts",
-  area: "attendance",
-  run: async ({ supabase, organisationId, data }) => {
-    const { data: row, error } = await supabase
-      .from("incident_kinds")
-      .update({ name: data.name, status: data.status })
-      .eq("organisation_id", organisationId)
-      .eq("id", data.kindId)
-      .select("id")
-      .maybeSingle();
-    if (error) fromIncidentDbError(error);
-    if (!row) throw new MutationError("invalid", "That kind wasn't found.");
-    return { id: row.id };
-  },
-};
+export const updateIncidentKindSpec: MutationSpec<typeof updateIncidentKindSchema, { id: string }> =
+  {
+    schema: updateIncidentKindSchema,
+    roles: INCIDENT_MANAGERS,
+    module: "shifts",
+    area: "attendance",
+    run: async ({ supabase, organisationId, data }) => {
+      const { data: row, error } = await supabase
+        .from("incident_kinds")
+        .update({ name: data.name, status: data.status })
+        .eq("organisation_id", organisationId)
+        .eq("id", data.kindId)
+        .select("id")
+        .maybeSingle();
+      if (error) fromIncidentDbError(error);
+      if (!row) throw new MutationError("invalid", "That kind wasn't found.");
+      return { id: row.id };
+    },
+  };
 
 export function addIncidentKind(input: unknown) {
   return mutate(addIncidentKindSpec, input);

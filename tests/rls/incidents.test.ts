@@ -646,7 +646,8 @@ describe("who reads", () => {
     expect(await read(owner.client)).toEqual([a, b].sort());
     expect(await read(staff.ops.client)).toEqual([a, b].sort());
     expect(await read(staff.lineManager.client)).toEqual([a]);
-    expect(await read(staff.hr.client)).toEqual([]);
+    // HR reads every incident (owner, 4 Dec 2026, FU.1: "Managers and HR still see everything").
+    expect(await read(staff.hr.client)).toEqual([a, b].sort());
     // Workers never read the table itself (security review M1): their own reports come through
     // my_worker_incidents, title only, never the words or the client's summary.
     expect(await read(mine.client)).toEqual([]);
@@ -1078,7 +1079,7 @@ describe("photos", () => {
       client.storage.from("incident-photos").createSignedUrl(path, 60);
     expect((await sign(owner.client)).error).toBeNull();
     expect((await sign(other.client)).error).not.toBeNull();
-    expect((await sign(staff.hr.client)).error).not.toBeNull();
+    expect((await sign(staff.hr.client)).error).toBeNull();
   });
 });
 
@@ -1116,15 +1117,46 @@ describe("reports about a supervisor (owner, 4 Dec 2026, FU.1)", () => {
     for (const who of [sup, peer]) {
       expect(await photoAccess(who.client, photo)).toEqual({ row: false, link: false });
     }
-    // Managers see every report, with its photo.
-    for (const who of [owner, staff.ops, staff.admin]) {
+    // Managers and HR see every report, with its notes and photo.
+    expect((await note(owner.client, about, "note", { body: "Spoke to both." })).error).toBeNull();
+    for (const who of [owner, staff.ops, staff.admin, staff.hr]) {
       const seen = await who.client
         .from("incidents")
         .select("id, about_supervisor")
         .eq("id", about);
       expect(seen.data).toEqual([{ id: about, about_supervisor: true }]);
+      const notes = await who.client.from("incident_notes").select("body").eq("incident_id", about);
+      expect(notes.data).toEqual([{ body: "Spoke to both." }]);
       expect(await photoAccess(who.client, photo)).toEqual({ row: true, link: true });
     }
+  });
+
+  it("HR reads a report naming them, but never notes it or adds a photo (owner, 4 Dec 2026)", async () => {
+    const hrMembership = await admin
+      .from("memberships")
+      .select("id")
+      .eq("organisation_id", owner.orgId)
+      .eq("user_id", staff.hr.id)
+      .single();
+    expect(hrMembership.error).toBeNull();
+    const w = await addWorker(siteB, hrMembership.data!.id);
+    const about = await reported(w, { site: siteB, about: true });
+    expect(await incidentRow(about)).toMatchObject({ about_membership_id: hrMembership.data!.id });
+    const seen = await staff.hr.client.from("incidents").select("id").eq("id", about);
+    expect(seen.data).toEqual([{ id: about }]);
+    const blind = await note(staff.hr.client, about, "note", { body: "About me." });
+    expect(blind.error?.code).toBe("42501");
+    const up = await admin.storage
+      .from("incident-photos")
+      .upload(`${owner.orgId}/${about}/1.webp`, WEBP, { contentType: "image/webp" });
+    expect(up.error).toBeNull();
+    const attach = await staff.hr.client.rpc("attach_incident_photo", {
+      p_organisation_id: owner.orgId,
+      p_incident_id: about,
+      p_position: 1,
+      p_ext: "webp",
+    });
+    expect(attach.error?.code).toBe("42501");
   });
 
   it("hides them from the line manager they name, who can't note or add photos to them", async () => {
