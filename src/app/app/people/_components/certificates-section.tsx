@@ -35,6 +35,16 @@ const TONE: Record<CertificateState, StatusTone> = {
   no_expiry: "done",
 };
 
+/** A pending upload that would expire before the certificate of its type in use now. */
+function expiresEarlier(
+  pending: { typeId: string; expiresOn: string | null },
+  current: readonly { typeId: string; expiresOn: string | null }[],
+): boolean {
+  const active = current.find((a) => a.typeId === pending.typeId);
+  if (!active || pending.expiresOn === null) return false;
+  return active.expiresOn === null || pending.expiresOn < active.expiresOn;
+}
+
 /**
  * The person page's Certificates section (slice L2.16): current certificates with their expiry,
  * the masked number (Show for owner, super admin and HR, audited), the file, Remind and Remove for
@@ -162,6 +172,12 @@ export async function CertificatesSection({
                 <span className="text-sm text-fg-muted">
                   Until it is confirmed, the certificate before stays in use.
                 </span>
+                {expiresEarlier(c, mine.current) ? (
+                  <span className="text-sm font-medium" data-testid="certificate-expires-earlier">
+                    This one expires before the {c.typeName} in use now. Check the dates before you
+                    confirm.
+                  </span>
+                ) : null}
               </div>
               <div className="flex flex-col items-start gap-2">
                 {c.hasFile ? (

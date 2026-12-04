@@ -448,6 +448,32 @@ describe("a worker's own upload waits for a check (owner decision, 4 Dec 2026)",
     expect((await confirm(staff.hr.client, mine!.id)).error).toBeNull();
   });
 
+  it("refuses to confirm an upload whose type was archived since (MLCF3)", async () => {
+    const type = await owner.client
+      .from("certificate_types")
+      .insert({ organisation_id: owner.orgId, name: "First aid", needs_file: false })
+      .select("id")
+      .single();
+    expect(type.error).toBeNull();
+    expect((await add(worker.client, worker.id, type.data!.id)).error).toBeNull();
+    const pending = (await certificatesOf(worker.id)).find((r) => r.status === "pending")!;
+    expect(
+      (
+        await owner.client
+          .from("certificate_types")
+          .update({ status: "archived" })
+          .eq("id", type.data!.id)
+      ).error,
+    ).toBeNull();
+    const refused = await confirm(staff.hr.client, pending.id);
+    expect(refused.error?.code).toBe("MLCF3");
+    expect(refused.error?.message).toContain("archived");
+    // It can still be rejected.
+    expect(
+      (await reject(staff.hr.client, pending.id, "That type is no longer used")).error,
+    ).toBeNull();
+  });
+
   it("counts in the digest as waiting, never in the expiry counts", async () => {
     // An upload expiring in 5 days waits; the active certificate's expiry is what counts.
     expect(
@@ -558,6 +584,26 @@ describe("certificate files and the bucket (security review M1, M2, L4)", () => 
       recordArgs({ worker: stranger, fileId: typed, actor: owner.id, ext: "png" }),
     );
     expect(wrongType.error?.code).toBe("MLCF8");
+  });
+
+  it("refuses an upload more than 90 minutes old, before the sweep could take it (MLCF8)", async () => {
+    const fileId = randomUUID();
+    await upload(stranger, fileId);
+    const db = await pgClient();
+    try {
+      await db.query(
+        "update storage.objects set created_at = now() - interval '100 minutes' where bucket_id = 'certificates' and name = $1",
+        [pathOf(stranger, fileId)],
+      );
+    } finally {
+      await db.end();
+    }
+    const stale = await admin.rpc(
+      "record_certificate_file",
+      recordArgs({ worker: stranger, fileId, actor: owner.id }),
+    );
+    expect(stale.error?.code).toBe("MLCF8");
+    expect(stale.error?.message).toContain("Choose it again");
   });
 
   it("records at most 20 files a person in 24 hours (MLCF7)", async () => {

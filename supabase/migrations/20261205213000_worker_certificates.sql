@@ -384,6 +384,7 @@ declare
   v_mime text;
   v_size bigint;
   v_type text;
+  v_uploaded_at timestamptz;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Only the server records certificate files.' using errcode = '42501';
@@ -436,12 +437,17 @@ begin
   v_path := p_organisation_id::text || '/' || p_worker_id::text || '/' || p_file_id::text || '.'
     || p_file_ext;
 
-  select (o.metadata ->> 'size')::bigint, o.metadata ->> 'mimetype'
-  into v_size, v_type
+  select (o.metadata ->> 'size')::bigint, o.metadata ->> 'mimetype', o.created_at
+  into v_size, v_type, v_uploaded_at
   from storage.objects o
   where o.bucket_id = 'certificates' and o.name = v_path;
   if not found then
     raise exception 'The file didn''t arrive. Choose it again.' using errcode = 'MLCF8';
+  end if;
+  -- A fresh upload only (re-review Low 1): an object older than 90 minutes may be about to go in
+  -- the daily sweep (120 minutes), so it is never recorded.
+  if v_uploaded_at is null or v_uploaded_at <= now() - interval '90 minutes' then
+    raise exception 'That upload is too old. Choose it again.' using errcode = 'MLCF8';
   end if;
   if v_size is distinct from p_size_bytes or v_type is distinct from v_mime then
     raise exception 'The upload doesn''t match the file chosen. Choose it again.'
@@ -1090,6 +1096,16 @@ begin
     where w.organisation_id = p_organisation_id and w.id = v_row.worker_id and w.status <> 'ended'
   ) then
     raise exception 'That person has left.' using errcode = 'MLCF3';
+  end if;
+  -- The type must still be in use (re-review Low 2): an archived type's upload is rejected
+  -- instead, or the type brought back first.
+  if not exists (
+    select 1 from public.certificate_types t
+    where t.organisation_id = p_organisation_id and t.id = v_row.certificate_type_id
+      and t.status = 'active'
+  ) then
+    raise exception 'That type is archived. Bring it back in Settings or reject the upload.'
+      using errcode = 'MLCF3';
   end if;
   update public.worker_certificates c
   set status = 'replaced', replaced_by = v_row.id, ended_at = now(), ended_by = v_uid
