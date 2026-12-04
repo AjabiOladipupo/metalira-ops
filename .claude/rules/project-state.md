@@ -157,7 +157,7 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   screen. Review fixes (4 Dec 2026): migration `20261205170000_receipt_email_off.sql` records a receipt issued
   while receipt emails are off as a finished `invoice_sends` row with status `off`, so the daily job never emails
   it later (M1, Claude default under the owner's delegation, 3 Dec 2026, screen receipts too; backfills the last
-  15 days); the post card shows "Not sent now" and a "Payment reminders" row (M2); `writePost` callers pinned by a
+  15 days; follow-up `20261205180000` also covers receipts whose only sends failed or were capped, and the daily job records `off` itself while emails are off); the post card shows "Not sent now" and a "Payment reminders" row (M2); `writePost` callers pinned by a
   test (L1); the adjustment and recalculation cards' model sentences come from named rows, pay totals only for
   roles that see pay (L2, L3). Still Claude defaults: `company_bank.withdraw` now agent false.
 - **Timesheet fill-and-approve (owner, 3 Dec 2026)**, in full in `docs/LIRA.md` "Timesheet fill-and-approve":
