@@ -115,6 +115,18 @@ export function describeAnomaly(
         title: `${plural(num(detail, "days"), "no-show day")} · ${name}`,
         body: "No pay is docked automatically. Add a deduction with a reason if the company docks pay.",
       };
+    case "rotation_days_deducted": {
+      const dates = Array.isArray(detail.dates)
+        ? (detail.dates as unknown[]).filter((d): d is string => typeof d === "string")
+        : [];
+      const shown = dates.slice(0, 6).map((d) => formatDate(d)).join(", ");
+      const more = dates.length > 6 ? ` and ${dates.length - 6} more` : "";
+      const open = num(detail, "open_days");
+      return {
+        title: `${plural(num(detail, "days"), "unapproved day")} off deducted · ${name}`,
+        body: `Rotation days not worked and not approved as off days or leave: ${shown}${more}. Deducted at monthly gross × days ÷ rostered working days in the cycle (owner's rule; confirm with an adviser).${open > 0 ? ` ${plural(open, "more day")} still open, not deducted.` : ""} Approve the day on the timesheet or as leave and recalculate to pay it.`,
+      };
+    }
     case "bank_missing":
       return {
         title: `No bank details · ${name}`,

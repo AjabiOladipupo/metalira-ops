@@ -294,7 +294,12 @@ export type AnomalyCode =
    * Slice 5.10 (money review round 2, M3): a leaver's payslip carries a deduction (the cap, a cut
    * or a clawback) that no later payslip will recover.
    */
-  | "leaver_carry_unrecoverable";
+  | "leaver_carry_unrecoverable"
+  /**
+   * Slice L2.19 (owner decision 13, 3 Dec 2026; confirm with an adviser): a rotation worker's
+   * unapproved days off deducted, with their dates, for HR to see before submitting.
+   */
+  | "rotation_days_deducted";
 
 /** Blocking anomalies are fixed, never acknowledged (MUST 4: no_rostered_days blocks). */
 export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
@@ -307,6 +312,7 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   leave_pay_missing: "warning",
   open_timesheet_days: "warning",
   no_show_days: "warning",
+  rotation_days_deducted: "warning",
   bank_missing: "warning",
   bank_in_hold: "warning",
   bank_not_checked: "warning",
@@ -375,6 +381,10 @@ export interface WorkerAnomalyInput {
   hasRsaPin: boolean;
   earningsFlags: readonly EarningsFlag[];
   noShowDates: readonly string[];
+  /** Slice L2.19: the rotation days deducted this cycle (empty when none). */
+  rotationDeductedDates?: readonly string[];
+  /** Slice L2.19: rotation days not worked and not decided yet (never deducted). */
+  rotationOpenDates?: readonly string[];
   /** Null when the engine refused the worker (calculation_failed). */
   payslip: PayslipResult | null;
   bank: BankState | null;
@@ -429,6 +439,16 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
       anomaly("no_show_days", w.workerId, {
         days: w.noShowDates.length,
         dates: [...w.noShowDates],
+      }),
+    );
+  }
+  const rotationDays = w.rotationDeductedDates ?? [];
+  if (rotationDays.length > 0) {
+    out.push(
+      anomaly("rotation_days_deducted", w.workerId, {
+        days: rotationDays.length,
+        dates: [...rotationDays],
+        open_days: (w.rotationOpenDates ?? []).length,
       }),
     );
   }

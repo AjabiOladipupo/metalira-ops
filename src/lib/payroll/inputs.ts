@@ -455,3 +455,39 @@ export function rosteredCalendar(
   }
   return out;
 }
+
+/**
+ * Slice L2.19 (owner decision 13, 3 Dec 2026): `public.payroll_rotation_days`'s jsonb, each
+ * rotation worker's rotation days in the cycle and the rostered client days decided as not worked
+ * (absent) or not decided yet (open). Keyed by worker; throws a ZodError when the shape is wrong.
+ */
+const rotationDaysSchema = z.object({
+  version: z.literal(1),
+  period: z.object({ start: isoDate, end: isoDate }),
+  workers: z
+    .array(
+      z.object({
+        worker_id: z.string().min(1),
+        ranges: z.array(z.object({ from: isoDate, to: isoDate })).min(1),
+        absent_dates: z.array(isoDate),
+        open_dates: z.array(isoDate),
+      }),
+    )
+    .max(5000),
+});
+
+export interface RotationDays {
+  ranges: { from: string; to: string }[];
+  absentDates: string[];
+  openDates: string[];
+}
+
+export function parseRotationDays(raw: unknown): Map<string, RotationDays> {
+  const parsed = rotationDaysSchema.parse(raw);
+  return new Map(
+    parsed.workers.map((w) => [
+      w.worker_id,
+      { ranges: w.ranges, absentDates: w.absent_dates, openDates: w.open_dates },
+    ]),
+  );
+}
