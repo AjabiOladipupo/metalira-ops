@@ -8,23 +8,32 @@ import { requestPersistentStorage } from "@/lib/offline/storage";
 import type { QueueOwner } from "@/lib/offline/types";
 import { createCrewSender } from "@/lib/punches/crew-sender";
 import { createPunchSender } from "@/lib/punches/sender";
+import { createIncidentSender } from "@/lib/incidents-sender";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import { recordCheckpointScanAction } from "@/server/workforce/checkpoint-scan-actions";
 import { recordCrewPunchAction, uploadCrewPhotoAction } from "@/server/workforce/crew-actions";
+import {
+  reportIncidentAction,
+  uploadIncidentPhotoAction,
+} from "@/server/workforce/incident-actions";
 import { recordPunchAction, uploadPunchSelfieAction } from "@/server/workforce/punch-actions";
 
 /**
- * Punches (slice 3.5), patrol scans (slice 3.8) and crew punches (slice 3.6) reach the server
- * through these Server Actions: the crew sender takes `crew_in` / `crew_out` and hands every
- * other kind on to the punch sender.
+ * Punches (slice 3.5), patrol scans (slice 3.8), crew punches (slice 3.6) and incident reports
+ * (slice L2.17) reach the server through these Server Actions: the incident sender takes
+ * `incident_report`, the crew sender `crew_in` / `crew_out`, and every other kind goes on to the
+ * punch sender.
  */
-const punchSender = createCrewSender(
-  { recordCrewPunch: recordCrewPunchAction, uploadCrewPhoto: uploadCrewPhotoAction },
-  createPunchSender({
-    recordPunch: recordPunchAction,
-    uploadSelfie: uploadPunchSelfieAction,
-    recordCheckpointScan: recordCheckpointScanAction,
-  }),
+const punchSender = createIncidentSender(
+  { reportIncident: reportIncidentAction, uploadIncidentPhoto: uploadIncidentPhotoAction },
+  createCrewSender(
+    { recordCrewPunch: recordCrewPunchAction, uploadCrewPhoto: uploadCrewPhotoAction },
+    createPunchSender({
+      recordPunch: recordPunchAction,
+      uploadSelfie: uploadPunchSelfieAction,
+      recordCheckpointScan: recordCheckpointScanAction,
+    }),
+  ),
 );
 
 /**

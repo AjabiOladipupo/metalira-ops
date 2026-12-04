@@ -145,6 +145,12 @@ describe("proxyDecision for the worker app (slice 1.9)", () => {
       type: "redirect",
       location: "/m/sign-in",
     });
+    // The incident report page too (slice L2.17): it asks the server who is signed in.
+    expect(proxyDecision("/m/incident", "", false)).toEqual({ type: "next" });
+    expect(proxyDecision("/m/incident/x", "", false)).toEqual({
+      type: "redirect",
+      location: "/m/sign-in",
+    });
   });
 
   it("sends a worker session away from the manager app and its sign-in pages", () => {

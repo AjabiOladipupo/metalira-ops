@@ -407,6 +407,18 @@ import {
 } from "@/server/workforce/patrol-schedules";
 import { loadMissedPatrols, patrolsMissedInput } from "@/server/workforce/patrol-rounds-data";
 import { previewSetPatrolSchedule } from "./patrol-previews";
+import { previewLogIncident } from "./incident-previews";
+import {
+  INCIDENT_READERS,
+  addIncidentKindSpec,
+  addIncidentNoteSpec,
+  incidentPhotoLinkSchema,
+  logIncidentSpec,
+  reportIncidentSchema,
+  updateIncidentKindSpec,
+  uploadIncidentPhotoSchema,
+} from "@/server/workforce/incidents";
+import { incidentsSummaryInput, loadIncidentSummary } from "@/server/workforce/incidents-data";
 import { markReadSchema } from "@/server/workforce/inbox";
 import {
   addCheckpointSpec,
@@ -3117,6 +3129,159 @@ export const CAPABILITIES: readonly Capability[] = [
     // Slice L2.21 S.2: only as a crew supervisor's Lira card, which shows every day first; the
     // direct action refuses. The single-day crew_team.approve_day stays with the screen.
     agent: true,
+  },
+  // -------------------------------------------------------------------------
+  // Incidents (workforce/incident-actions.ts, slice L2.17)
+  // -------------------------------------------------------------------------
+  {
+    name: "me.incident_context",
+    description:
+      "Tells the incident report page who is signed in, their sites, the incident kinds and recent reports.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: at("workforce/incident-actions", "incidentReportContextAction"),
+    agent: false,
+    agentNote: "Worker app only.",
+  },
+  {
+    name: "me.report_incident",
+    description:
+      "Records a worker's incident report from the phone's queue: site, time, kind, severity and what happened.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: reportIncidentSchema,
+    changes: "one",
+    action: at("workforce/incident-actions", "reportIncidentAction"),
+    agent: false,
+    agentNote: "A report is the worker's own, made on their phone.",
+  },
+  {
+    name: "me.incident_photo",
+    description: "Adds one photo to an incident report the worker just sent, from the phone's queue.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: uploadIncidentPhotoSchema,
+    changes: "one",
+    action: at("workforce/incident-actions", "uploadIncidentPhotoAction"),
+    agent: false,
+    agentNote: "A photo is the worker's own, taken on their phone.",
+  },
+  {
+    name: "me.incident_photo_consent",
+    description: "The worker agrees to the incident photo notice before adding their first photo.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: z.object({}),
+    changes: "one",
+    action: at("workforce/incident-actions", "acceptIncidentPhotoConsentAction"),
+    agent: false,
+    agentNote: "Consent is the worker's own choice, never an agent's.",
+  },
+  {
+    name: "me.incident_photo_link",
+    description:
+      "Opens a photo of a worker's incident report for 60 seconds, for the crew supervisor at that site.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: incidentPhotoLinkSchema,
+    changes: "none",
+    action: at("workforce/incident-actions", "workerIncidentPhotoLinkAction"),
+    agent: false,
+    agentNote: "Worker app only; photos never reach Lira.",
+  },
+  {
+    name: "incidents.summary",
+    description:
+      "Counts incidents over 1 to 31 days (default 7) by kind, severity and site, and the latest open or high ones.",
+    kind: "read",
+    audience: "manager",
+    roles: INCIDENT_READERS,
+    input: incidentsSummaryInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadIncidentSummary(supabase, organisationId, incidentsSummaryInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "incidents.log",
+    description:
+      "Logs an incident at a site or office: when, kind, severity, a title and what happened. Not shared.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(logIncidentSpec),
+    changes: "one",
+    // Only Lira's card writes through this name; the direct action refuses (lira/incident-actions).
+    action: at("lira/incident-actions", "liraLogIncidentAction"),
+    preview: previewLogIncident,
+    agent: true,
+  },
+  {
+    name: "incidents.log_screen",
+    description: "Logs an incident from the Incidents page's form.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(logIncidentSpec),
+    changes: "one",
+    action: at("workforce/incident-actions", "logIncidentAction"),
+    preview: previewLogIncident,
+    agent: false,
+    agentNote:
+      "The Incidents page's form. Lira logs with incidents.log, a card that runs the same spec after finding the site and kind by name.",
+  },
+  {
+    name: "incidents.add_note",
+    description:
+      "Adds a note, a correction, a close or reopen, or shares or unshares an incident with its client.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addIncidentNoteSpec),
+    changes: "one",
+    action: at("workforce/incident-actions", "addIncidentNoteAction"),
+    agent: false,
+    agentNote:
+      "Notes, corrections, closing and sharing stay on the incident's page, where the person reads the worker's report first; the report's words never reach Lira (Claude default under the owner's delegation, 4 Dec 2026).",
+  },
+  {
+    name: "incidents.add_kind",
+    description: "Adds an incident kind on the Incidents page.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(addIncidentKindSpec),
+    changes: "one",
+    action: at("workforce/incident-actions", "addIncidentKindAction"),
+    agent: false,
+    agentNote: "Company set-up, on screen only.",
+  },
+  {
+    name: "incidents.update_kind",
+    description: "Renames, archives or restores an incident kind on the Incidents page.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(updateIncidentKindSpec),
+    changes: "one",
+    action: at("workforce/incident-actions", "updateIncidentKindAction"),
+    agent: false,
+    agentNote: "Company set-up, on screen only.",
+  },
+  {
+    name: "incidents.photo_link",
+    description: "Opens an incident photo for 60 seconds, for a manager who reads the incident.",
+    kind: "read",
+    audience: "manager",
+    roles: INCIDENT_READERS,
+    input: incidentPhotoLinkSchema,
+    changes: "none",
+    action: at("workforce/incident-actions", "incidentPhotoLinkAction"),
+    agent: false,
+    agentNote: "Photos are shown on the incident's page only, never to the model.",
   },
   // -------------------------------------------------------------------------
   // Patrol checkpoint scans (workforce/checkpoint-scan-actions.ts, slice 3.8)

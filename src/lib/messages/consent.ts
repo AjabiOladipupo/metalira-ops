@@ -50,6 +50,27 @@ export const CONSENT_NOTICES: Record<ConsentKind, ConsentNotice> = {
   },
 };
 
+/**
+ * The incident photo notice (slice L2.17, owner decision 4 Dec 2026): agreed once, the first
+ * time a worker adds a photo to an incident report. Stored as a worker_consents row of kind
+ * 'incident_photo' with this version; the database refuses a worker's photo without it (MLINA).
+ * Kept apart from CONSENT_KINDS, which are the clock-in notices. The same version rules apply:
+ * a new version needs a row in private.consent_notice_known. Wording to confirm with an adviser
+ * (docs/LIRA.md "What L2.17 built").
+ */
+export const INCIDENT_PHOTO_CONSENT_KIND = "incident_photo" as const;
+
+export const INCIDENT_PHOTO_NOTICE: ConsentNotice = {
+  version: "1.0",
+  title: "Photos in incident reports",
+  body: [
+    "Photos you add to an incident report may show people.",
+    "Only your company's managers see them. If your company shares the incident with the client, the client gets a short summary written by a manager, not the photos.",
+    "No location is recorded with a photo.",
+  ],
+  agree: "I agree to add photos to incident reports",
+};
+
 /** The major part of a "major.minor" notice version, or null when it isn't one. */
 export function consentVersionMajor(version: string): number | null {
   const match = /^(\d{1,3})\.\d{1,3}$/.exec(version);

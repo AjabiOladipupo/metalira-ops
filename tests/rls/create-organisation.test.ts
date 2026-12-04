@@ -59,6 +59,13 @@ describe("create_organisation", () => {
       .eq("organisation_id", orgId!)
       .order("action");
     expect(audit).toEqual([
+      // Slice L2.17: every new company gets the six incident kinds.
+      ...Array.from({ length: 6 }, () => ({
+        action: "incident_kinds.insert",
+        entity: "incident_kinds",
+        actor_id: owner.id,
+        entity_id: expect.any(String),
+      })),
       {
         action: "memberships.insert",
         entity: "memberships",
@@ -87,7 +94,8 @@ describe("create_organisation", () => {
       .from("audit_log")
       .select("id")
       .eq("organisation_id", orgId!);
-    expect(ownAudit.data).toHaveLength(3);
+    // Every row above: the owner reads them all.
+    expect(ownAudit.data).toHaveLength(audit!.length);
   });
 
   it.each([

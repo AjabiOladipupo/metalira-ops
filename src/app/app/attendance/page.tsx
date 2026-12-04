@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { hasAnyPack } from "@/lib/access";
 import type { Board } from "@/lib/attendance-board";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
 import { BoardForbiddenError, loadAttendanceBoard } from "@/server/workforce/attendance-board";
 import { canEditRoster } from "@/server/workforce/roster";
+import { INCIDENT_READERS } from "@/server/workforce/incidents";
+import { loadOpenIncidentCounts } from "@/server/workforce/incidents-data";
 
 import { RouteGate } from "../_shell/slots";
 import { LiveBoard } from "./_components/live-board";
@@ -29,8 +32,18 @@ async function AttendancePage() {
     if (error instanceof BoardForbiddenError) redirect(NO_ACCESS_PATH);
     throw error;
   }
+  // Slice L2.17: the open incidents link (RLS counts only the incidents the person reads). A
+  // failed count never stops the board.
+  const incidents = hasAnyPack(access, INCIDENT_READERS)
+    ? await loadOpenIncidentCounts(supabase, organisationId).catch(() => null)
+    : null;
   return (
-    <LiveBoard initial={board} organisationId={organisationId} canReplace={canEditRoster(access)} />
+    <LiveBoard
+      initial={board}
+      organisationId={organisationId}
+      canReplace={canEditRoster(access)}
+      incidents={incidents}
+    />
   );
 }
 

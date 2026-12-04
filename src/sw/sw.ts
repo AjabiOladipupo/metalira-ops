@@ -20,6 +20,7 @@ import { BACKGROUND_SYNC_TAG, DRAIN_MESSAGE } from "../lib/offline/sync-constant
 import {
   CHECKPOINT_PATH,
   classifyRequest,
+  INCIDENT_PATH,
   OFFLINE_PATH,
   staticAssetsIn,
 } from "../lib/offline/sw-routes";
@@ -80,6 +81,13 @@ const serwist = new Serwist({
         matcher: ({ request }) =>
           request.mode === "navigate" && new URL(request.url).pathname === CHECKPOINT_PATH,
       },
+      // Slice L2.17: the incident report page, static like the checkpoint page, so a guard can
+      // report with no network; the report waits in the phone's queue.
+      {
+        url: INCIDENT_PATH,
+        matcher: ({ request }) =>
+          request.mode === "navigate" && new URL(request.url).pathname === INCIDENT_PATH,
+      },
       {
         url: OFFLINE_PATH,
         matcher: ({ request }) => request.mode === "navigate",
@@ -89,14 +97,14 @@ const serwist = new Serwist({
 });
 
 /**
- * Warms the static cache with the offline and checkpoint pages' scripts and styles, so they render fully
+ * Warms the static cache with the offline, checkpoint and incident pages' scripts and styles, so they render fully
  * (unsent count, buttons) the first time the phone is offline. Best effort: install never
  * fails because of it.
  */
 async function warmOfflinePage(): Promise<void> {
   try {
     const assets: string[] = [];
-    for (const page of [OFFLINE_PATH, CHECKPOINT_PATH]) {
+    for (const page of [OFFLINE_PATH, CHECKPOINT_PATH, INCIDENT_PATH]) {
       const response = await fetch(page, { credentials: "same-origin", cache: "no-store" });
       if (response.ok) assets.push(...staticAssetsIn(await response.text()));
     }

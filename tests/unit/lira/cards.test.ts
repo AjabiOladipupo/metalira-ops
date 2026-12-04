@@ -590,6 +590,8 @@ describe("which capabilities can be cards", () => {
         "onboarding.resend",
         // Slice L2.11 (decision 30): a site's patrol rounds.
         "patrols.set_schedule",
+        // Slice L2.17: log an incident.
+        "incidents.log",
         "people.bulk_invites",
         "payroll.create_run",
         "payroll.submit_run",
@@ -1978,6 +1980,32 @@ const SHOWN: Record<
   "sites.set_status": {
     input: { site: "Lekki Yard", client: "Coastline Logistics", status: "archived" },
     texts: { site: "Lekki Yard", client: "Coastline Logistics", status: "Archived" },
+  },
+  // Slice L2.17: the site from ./ops-fixture.ts, the kind from incident_kinds.
+  "incidents.log": {
+    input: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      when: "2026-06-03 23:40",
+      kind: "security",
+      severity: "high",
+      title: "Side gate forced",
+      description: "The side gate chain was cut. Nothing was taken from the store.",
+    },
+    texts: {
+      site: "Apapa Warehouse 1",
+      client: "Coastline Logistics",
+      when: "3 Jun 2026, 23:40",
+      kind: "Security",
+      severity: "High",
+      title: "Side gate forced",
+      description: "The side gate chain was cut. Nothing was taken from the store.",
+    },
+    tables: {
+      incident_kinds: [
+        { id: "00000000-0000-4000-8000-0000000017a1", name: "Security", status: "active", sort_order: 1 },
+      ],
+    },
   },
   // Slice L2.11: the rows in ./ops-fixture.ts (Apapa Warehouse 1 of Coastline has 3 checkpoints).
   "patrols.set_schedule": {

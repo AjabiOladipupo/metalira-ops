@@ -176,6 +176,8 @@ describe("ensureOrganisationForNewUser", () => {
       .eq("organisation_id", orgId)
       .order("action");
     expect(audit).toEqual([
+      // Slice L2.17: every new company gets the six incident kinds.
+      ...Array.from({ length: 6 }, () => ({ action: "incident_kinds.insert", actor_id: user.id })),
       { action: "memberships.insert", actor_id: user.id },
       { action: "organisations.insert", actor_id: user.id },
       // Slice 6.11: every new company gets its Head office site.
