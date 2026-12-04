@@ -3,8 +3,8 @@
  * week, leave type, entitlement version and preset cards. Each saves only while the rows are still
  * what the card showed (otherwise MLLV8, MLLV9 or MLLV7 and nothing changes), for the leave-setup
  * roles only (a custom role that hides Settings and Leave is refused, MLAR1), in the caller's own
- * company. The working week is also refused while a regular pay run is in review or approved
- * (MLLV6, money review M1 and L1).
+ * company. The working week is also refused while a pay run is in review or approved (MLLV6,
+ * money review M1 and L1); a draft run doesn't stop it.
  */
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -91,18 +91,28 @@ async function workDays(orgId: string): Promise<number[]> {
   return data.default_work_days as number[];
 }
 
-/** A regular run in review for the company, seeded past the run guard (as office-rosters). */
-async function reviewRun(orgId: string) {
+/** A regular run for the company in the given state, seeded past the run guard (as office-rosters). */
+async function seedRun(
+  orgId: string,
+  status: "draft" | "review" | "approved",
+  periodStart: string,
+) {
   await db.query("begin");
   try {
     await db.query("set local session_replication_role = replica");
     await db.query("alter table public.payroll_runs disable trigger payroll_runs_guard");
+    const submitted = status !== "draft";
+    const approved = status === "approved";
     await db.query(
       `insert into public.payroll_runs (organisation_id, kind, status, period_start, period_end,
-         pay_date, rule_set_id, prepared_by, submitted_at, submitted_by, inputs_sha256)
-       values ($1, 'regular', 'review', date '2020-01-20', date '2020-02-19', date '2020-02-25',
-         gen_random_uuid(), gen_random_uuid(), now(), gen_random_uuid(), repeat('a', 64))`,
-      [orgId],
+         pay_date, rule_set_id, prepared_by, submitted_at, submitted_by, approved_at, approved_by,
+         inputs_sha256)
+       values ($1, 'regular', $2, $3::date, $3::date + 30, $3::date + 36,
+         gen_random_uuid(), gen_random_uuid(),
+         case when $4 then now() end, case when $4 then gen_random_uuid() end,
+         case when $5 then now() end, case when $5 then gen_random_uuid() end,
+         repeat('a', 64))`,
+      [orgId, status, periodStart, submitted, approved],
     );
     await db.query("commit");
   } catch (error) {
@@ -168,9 +178,21 @@ describe("lira_set_work_week", () => {
     expect(await workDays(owner.orgId)).toEqual(now);
   });
 
+  it("still saves while a regular run is only a draft", async () => {
+    const now = await workDays(owner.orgId);
+    await seedRun(owner.orgId, "draft", "2019-11-20");
+    const { error } = await hr.client.rpc("lira_set_work_week", {
+      p_organisation_id: owner.orgId,
+      p_expected: now,
+      p_days: [1, 2, 3, 4, 5],
+    });
+    expect(error).toBeNull();
+    expect(await workDays(owner.orgId)).toEqual([1, 2, 3, 4, 5]);
+  });
+
   it("refuses while a regular run of any period is in review (MLLV6)", async () => {
     const now = await workDays(owner.orgId);
-    await reviewRun(owner.orgId);
+    await seedRun(owner.orgId, "review", "2020-01-20");
     const out = await hr.client.rpc("lira_set_work_week", {
       p_organisation_id: owner.orgId,
       p_expected: now,
@@ -179,10 +201,23 @@ describe("lira_set_work_week", () => {
     expect(out.error?.code).toBe("MLLV6");
     expect(await workDays(owner.orgId)).toEqual(now);
   });
+
+  it("refuses while a run is approved and waiting for release (MLLV6)", async () => {
+    const now = await workDays(other.orgId);
+    await seedRun(other.orgId, "approved", "2020-03-20");
+    const out = await other.client.rpc("lira_set_work_week", {
+      p_organisation_id: other.orgId,
+      p_expected: now,
+      p_days: [1, 2, 3, 4, 5, 6],
+    });
+    expect(out.error?.code).toBe("MLLV6");
+    expect(await workDays(other.orgId)).toEqual(now);
+  });
 });
 
 describe("the leave type, version and preset writes", () => {
   let typeId: string;
+  let firstVersion: string;
   const details = () => ({
     name: "Study",
     counting: "working_days",
@@ -190,7 +225,7 @@ describe("the leave type, version and preset writes", () => {
     needs_certificate: false,
     min_service_months: 0,
     status: "active",
-    latest_version_from: `${year}-01-01`,
+    latest_version_id: firstVersion,
   });
 
   beforeAll(async () => {
@@ -206,6 +241,8 @@ describe("the leave type, version and preset writes", () => {
     });
     expect(error).toBeNull();
     typeId = data!;
+    const [first] = await versions();
+    firstVersion = first!.id;
   });
 
   const save = (client: Client, expected: unknown, needsCertificate: boolean) =>
@@ -244,7 +281,9 @@ describe("the leave type, version and preset writes", () => {
   async function snapshot(): Promise<Record<string, unknown>> {
     const { data, error } = await admin
       .from("leave_types")
-      .select("id, code, name, status")
+      .select(
+        "id, code, name, counting, paid, needs_certificate, min_service_months, preset, source_label, status",
+      )
       .eq("organisation_id", owner.orgId);
     if (error) throw new Error(error.message);
     const out: Record<string, unknown> = {};
@@ -255,7 +294,18 @@ describe("the leave type, version and preset writes", () => {
         .eq("leave_type_id", t.id)
         .order("effective_from", { ascending: false })
         .limit(1);
-      out[t.id] = { code: t.code, name: t.name, status: t.status, latest: v?.[0]?.id ?? "none" };
+      out[t.id] = {
+        code: t.code,
+        name: t.name,
+        counting: t.counting,
+        paid: t.paid,
+        needs_certificate: t.needs_certificate,
+        min_service_months: t.min_service_months,
+        preset: t.preset,
+        source_label: t.source_label,
+        status: t.status,
+        latest: v?.[0]?.id ?? "none",
+      };
     }
     return out;
   }
@@ -263,7 +313,11 @@ describe("the leave type, version and preset writes", () => {
   it("saves a type only while its details and latest version are as expected", async () => {
     const moved = await save(hr.client, { ...details(), name: "Studies" }, true);
     expect(moved.error?.code).toBe("MLLV9");
-    const staleVersion = await save(hr.client, { ...details(), latest_version_from: "2000-01-01" }, true);
+    const staleVersion = await save(
+      hr.client,
+      { ...details(), latest_version_id: crypto.randomUUID() },
+      true,
+    );
     expect(staleVersion.error?.code).toBe("MLLV9");
     expect(await needsCertificate()).toBe(false);
     const { data, error } = await save(hr.client, details(), true);
@@ -290,7 +344,7 @@ describe("the leave type, version and preset writes", () => {
       client.rpc("lira_add_leave_entitlement_version", {
         p_organisation_id: owner.orgId,
         p_leave_type_id: typeId,
-        p_expected_version: expected,
+        p_expected_version: expected ?? undefined,
         p_from: nextJanuary,
         p_days_per_year: days,
         p_pay_percent: 100,
@@ -313,7 +367,6 @@ describe("the leave type, version and preset writes", () => {
       client.rpc("lira_apply_leave_preset", {
         p_organisation_id: owner.orgId,
         p_preset: "A",
-        p_from: null,
         p_expected: expected as Json,
       });
     const expected = await snapshot();
@@ -333,7 +386,26 @@ describe("the leave type, version and preset writes", () => {
     });
     expect(renamed.error).toBeNull();
     expect((await apply(hr.client, expected)).error?.code).toBe("MLLV7");
+    // Only a dated version added on the screen (no detail changed): still refused.
+    const beforeVersion = await snapshot();
+    const added = await hr.client.rpc("add_leave_entitlement_version", {
+      p_organisation_id: owner.orgId,
+      p_leave_type_id: typeId,
+      p_from: `${year + 2}-01-01`,
+      p_days_per_year: 6,
+      p_pay_percent: 100,
+    });
+    expect(added.error).toBeNull();
+    expect((await apply(hr.client, beforeVersion)).error?.code).toBe("MLLV7");
+    // As the card now shows them: the preset is written.
     const { error } = await apply(hr.client, await snapshot());
     expect(error).toBeNull();
+    const { data: presetTypes, error: readError } = await admin
+      .from("leave_types")
+      .select("code, preset")
+      .eq("organisation_id", owner.orgId)
+      .eq("preset", "A");
+    expect(readError).toBeNull();
+    expect(presetTypes!.length).toBeGreaterThan(0);
   });
 });

@@ -8,7 +8,11 @@ import type { Access } from "@/lib/access";
 import { addDays, formatDate } from "@/lib/dates";
 import { isAllowedChangeDate, versionOn } from "@/lib/leave/entitlements";
 import { correctionReasonOk } from "@/lib/timesheets/minutes";
-import { loadOwnWorkerIds, loadPostedDays, loadWorkerDays } from "@/server/capabilities/hr-card-data";
+import {
+  loadOwnWorkerIds,
+  loadPostedDays,
+  loadWorkerDays,
+} from "@/server/capabilities/hr-card-data";
 import {
   loadCalendarState,
   loadHoliday,
@@ -114,7 +118,8 @@ export function wholeOf(value: string): number | null {
 // Staff ID corrections
 // ---------------------------------------------------------------------------------------------
 
-const STAFF_ID_CHANGED = "That employee's staff ID changed since the card was made. Ask Lira again.";
+const STAFF_ID_CHANGED =
+  "That employee's staff ID changed since the card was made. Ask Lira again.";
 
 async function staffIdPin(ctx: ReadCtx, data: { workerId: string }): Promise<string> {
   const state = await loadStaffIdState(ctx, data.workerId);
@@ -152,7 +157,9 @@ async function prepareStaffIdWithdraw(ctx: Ctx, raw: Raw): Promise<Raw | string>
 
 async function withdrawPin(ctx: ReadCtx, data: { correctionId: string }): Promise<string> {
   const row = await loadStaffIdCorrection(ctx, data.correctionId);
-  return sha(row && { status: row.status, old: row.oldStaffId, new: row.newStaffId, by: row.requestedBy });
+  return sha(
+    row && { status: row.status, old: row.oldStaffId, new: row.newStaffId, by: row.requestedBy },
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -191,16 +198,23 @@ async function prepareRemoveHoliday(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   if (date && !ISO_DATE.test(date)) return "Say the holiday's date as YYYY-MM-DD.";
   if (!date && !name) return "Say the holiday's date, or its name and year.";
   const calendar = await loadCalendarState(ctx);
-  const year = date ? Number(date.slice(0, 4)) : yearText ? Number(yearText) : Number(calendar.today.slice(0, 4));
+  const year = date
+    ? Number(date.slice(0, 4))
+    : yearText
+      ? Number(yearText)
+      : Number(calendar.today.slice(0, 4));
   if (!Number.isInteger(year) || year < 2000 || year > 2100) return "Say the year as four digits.";
   const live = await loadYearHolidays(ctx, year);
   const found = date
     ? live.filter((h) => h.date === date)
     : live.filter((h) => key(h.name) === key(name));
   if (found.length === 0) {
-    return date ? `${formatDate(date)} isn't a holiday.` : `No holiday called ${name} is on the ${year} list.`;
+    return date
+      ? `${formatDate(date)} isn't a holiday.`
+      : `No holiday called ${name} is on the ${year} list.`;
   }
-  if (found.length > 1) return `${found.length} holidays in ${year} are called ${name}. Say the date.`;
+  if (found.length > 1)
+    return `${found.length} holidays in ${year} are called ${name}. Say the date.`;
   return { holidayId: found[0]!.id };
 }
 
@@ -220,7 +234,11 @@ async function copyPin(ctx: ReadCtx, data: { fromYear: number; toYear: number })
   // The dates that would be copied: the source year's days, in the target year.
   const dates = from
     .map((h) => `${data.toYear}${h.date.slice(4)}`)
-    .filter((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && d.slice(5) === new Date(`${d}T00:00:00Z`).toISOString().slice(5, 10));
+    .filter(
+      (d) =>
+        !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) &&
+        d.slice(5) === new Date(`${d}T00:00:00Z`).toISOString().slice(5, 10),
+    );
   return sha({ from, to, pay: await payPinPart(ctx, dates, calendar) });
 }
 
@@ -289,7 +307,8 @@ async function workWeekPin(ctx: ReadCtx): Promise<string> {
   return workWeekPinOf(ctx, await loadCalendarState(ctx));
 }
 
-const WEEK_CHANGED = "The working week or the pay runs changed since the card was made. Ask Lira again.";
+const WEEK_CHANGED =
+  "The working week or the pay runs changed since the card was made. Ask Lira again.";
 
 /**
  * The working week's card spec: the screen's spec, saved only while the week is still the one
@@ -385,7 +404,8 @@ export function latestVersion(t: LeaveTypeRow): LeaveTypeRow["versions"][number]
 }
 
 /**
- * A type's details as the form saves them, and its latest version's start (security review L3):
+ * A type's details as the form saves them, and its latest version's id (security review L3,
+ * re-review L-2):
  * lira_save_leave_type compares exactly these.
  */
 export function typeDetails(t: LeaveTypeRow) {
@@ -396,19 +416,31 @@ export function typeDetails(t: LeaveTypeRow) {
     needs_certificate: t.needsCertificate,
     min_service_months: t.minServiceMonths,
     status: t.status,
-    latest_version_from: latestVersion(t)?.effectiveFrom ?? null,
+    latest_version_id: latestVersion(t)?.id ?? null,
   };
 }
 
 /**
- * Every leave type with its code, name, status and latest version, keyed by id: what
- * lira_apply_leave_preset compares (private.lira_leave_types_snapshot).
+ * Every leave type with its code, details, preset, source label and latest version, keyed by id:
+ * what lira_apply_leave_preset compares (private.lira_leave_types_snapshot), the same fields as
+ * presetPinOf.
  */
 export function typesSnapshot(types: readonly LeaveTypeRow[]): Record<string, unknown> {
   return Object.fromEntries(
     types.map((t) => [
       t.id,
-      { code: t.code, name: t.name, status: t.status, latest: latestVersion(t)?.id ?? "none" },
+      {
+        code: t.code,
+        name: t.name,
+        counting: t.counting,
+        paid: t.paid,
+        needs_certificate: t.needsCertificate,
+        min_service_months: t.minServiceMonths,
+        preset: t.preset,
+        source_label: t.sourceLabel,
+        status: t.status,
+        latest: latestVersion(t)?.id ?? "none",
+      },
     ]),
   );
 }
@@ -443,7 +475,8 @@ async function prepareSaveType(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   }
   for (const field of ["paid", "needsCertificate"] as const) {
     const v = yesNo(raw, field);
-    if (v === null) return `Say yes or no for ${field === "paid" ? "paid" : "needs a certificate"}.`;
+    if (v === null)
+      return `Say yes or no for ${field === "paid" ? "paid" : "needs a certificate"}.`;
     if (v === undefined) continue;
     out[field] = v ? "on" : "";
     changes += 1;
@@ -549,8 +582,7 @@ async function prepareEntitlement(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     return `A change starts tomorrow (${formatDate(addDays(setup.today, 1))}) or on a 1 January ahead; earlier days never change.`;
   }
   // The values in force on the day before it starts, so unsaid values carry over.
-  const now =
-    versionOn(type.versions, addDays(from, -1)) ?? versionOn(type.versions, setup.today);
+  const now = versionOn(type.versions, addDays(from, -1)) ?? versionOn(type.versions, setup.today);
   const out: Raw = {
     leaveTypeId: type.id,
     effectiveFrom: from,
@@ -560,7 +592,12 @@ async function prepareEntitlement(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     payMinServiceMonths: now?.payMinServiceMonths == null ? "" : String(now.payMinServiceMonths),
   };
   let changes = 0;
-  for (const field of ["daysPerYear", "payPercent", "carryOverCapDays", "payMinServiceMonths"] as const) {
+  for (const field of [
+    "daysPerYear",
+    "payPercent",
+    "carryOverCapDays",
+    "payMinServiceMonths",
+  ] as const) {
     const value = text(raw, field);
     if (!value) continue;
     if ((field === "carryOverCapDays" || field === "payMinServiceMonths") && isNone(value)) {
@@ -569,7 +606,8 @@ async function prepareEntitlement(ctx: Ctx, raw: Raw): Promise<Raw | string> {
       continue;
     }
     const n = wholeOf(value);
-    if (n === null) return "Say whole numbers: days a year, carry-over days, pay percent or months.";
+    if (n === null)
+      return "Say whole numbers: days a year, carry-over days, pay percent or months.";
     out[field] = String(n);
     changes += 1;
   }
@@ -591,7 +629,15 @@ async function entitlementPin(ctx: ReadCtx, data: { leaveTypeId: string }): Prom
 }
 
 const presetPinOf = (types: readonly LeaveTypeRow[]) =>
-  sha(types.map((t) => ({ ...typeDetails(t), code: t.code, versions: t.versions })));
+  sha(
+    types.map((t) => ({
+      ...typeDetails(t),
+      code: t.code,
+      preset: t.preset,
+      source_label: t.sourceLabel,
+      versions: t.versions,
+    })),
+  );
 
 async function presetPin(ctx: ReadCtx): Promise<string> {
   return presetPinOf((await loadLeaveSetupState(ctx)).types);
@@ -629,7 +675,8 @@ export const entitlementCardSpec = {
     const { data: result, error } = await ctx.supabase.rpc("lira_add_leave_entitlement_version", {
       p_organisation_id: ctx.organisationId,
       p_leave_type_id: d.leaveTypeId,
-      p_expected_version: latestVersion(type)?.id ?? null,
+      // Left out (SQL null) when the type has no version yet.
+      p_expected_version: latestVersion(type)?.id ?? undefined,
       p_from: d.effectiveFrom,
       p_days_per_year: d.daysPerYear,
       p_pay_percent: d.payPercent,
@@ -661,7 +708,8 @@ export const presetCardSpec = {
     const { data: result, error } = await ctx.supabase.rpc("lira_apply_leave_preset", {
       p_organisation_id: ctx.organisationId,
       p_preset: ctx.data.preset,
-      p_from: ctx.data.effectiveFrom || null,
+      // Left out (SQL null): the preset's own default date.
+      p_from: ctx.data.effectiveFrom || undefined,
       p_expected: typesSnapshot(setup.types) as Json,
     });
     if (error) {
@@ -771,7 +819,8 @@ async function prepareCorrection(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   if (posted === null) {
     return "Lira couldn't check whether that day is in a paid pay period. Correct it on the Timesheets screen.";
   }
-  if (posted.has(date)) return "That day is in a paid pay period. Correct it on the Timesheets screen.";
+  if (posted.has(date))
+    return "That day is in a paid pay period. Correct it on the Timesheets screen.";
 
   const out: Raw = { lineId: day.id, kind: CHANGES[change], reason };
   if (change === "clock_in" || change === "clock_out") {
@@ -784,7 +833,10 @@ async function prepareCorrection(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     if (change === "clock_out") {
       const startH = day.startsAt ? Number(clockTimeOf(day.startsAt, timeZone).slice(0, 2)) : null;
       const endsNextDay = day.endsAt ? localDate(day.endsAt, timeZone) > date : false;
-      if (next === true || (next === undefined && endsNextDay && startH !== null && clock.h < startH)) {
+      if (
+        next === true ||
+        (next === undefined && endsNextDay && startH !== null && clock.h < startH)
+      ) {
         on = addDays(date, 1);
       }
     } else if (next === true) {
@@ -803,7 +855,8 @@ async function prepareCorrection(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     out.otMinutes = String(ot);
   } else {
     const punch = change === "set_aside_clock_in" ? day.inPunch : day.outPunch;
-    if (!punch) return `That day has no ${change === "set_aside_clock_in" ? "clock-in" : "clock-out"} to set aside.`;
+    if (!punch)
+      return `That day has no ${change === "set_aside_clock_in" ? "clock-in" : "clock-out"} to set aside.`;
     out.punchId = punch.id;
   }
   return out;
@@ -909,7 +962,10 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
     prepare: prepareRemoveHoliday,
     pin: removeHolidayPin,
     pinMessage: CALENDAR_CHANGED,
-    done: () => ({ message: "Holiday removed. It stays on the list as removed.", link: HOLIDAYS_LINK }),
+    done: () => ({
+      message: "Holiday removed. It stays on the list as removed.",
+      link: HOLIDAYS_LINK,
+    }),
     revalidate: HOLIDAY_PAGES,
   },
   "calendar.copy_holidays": {
@@ -935,7 +991,9 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
     spec: workWeekCardSpec,
     title: "Change the working week",
     toolInput: z.object({
-      days: z.string().describe('The working days, like "Mon-Fri", "Monday to Saturday" or "Mon, Wed, Fri".'),
+      days: z
+        .string()
+        .describe('The working days, like "Mon-Fri", "Monday to Saturday" or "Mon, Wed, Fri".'),
     }),
     fields: { days: null },
     refuse: {
@@ -966,11 +1024,20 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
       name: z.string().describe("The leave type's name."),
       daysPerYear: z.string().describe("Days a year, 0 to 366."),
       paid: z.string().describe("paid or unpaid."),
-      payPercent: z.string().optional().describe("For paid leave, the pay percentage; 100 when not said."),
+      payPercent: z
+        .string()
+        .optional()
+        .describe("For paid leave, the pay percentage; 100 when not said."),
       counting: z.string().optional().describe("working days (default) or calendar days."),
       needsCertificate: YES_NO,
-      minServiceMonths: z.string().optional().describe("Months of service before it can be taken; 0 when not said."),
-      carryOverCapDays: z.string().optional().describe('Days that carry over to next year, or "none" (default).'),
+      minServiceMonths: z
+        .string()
+        .optional()
+        .describe("Months of service before it can be taken; 0 when not said."),
+      carryOverCapDays: z
+        .string()
+        .optional()
+        .describe('Days that carry over to next year, or "none" (default).'),
     }),
     fields: {
       name: null,
@@ -1027,7 +1094,10 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
       daysPerYear: z.string().optional().describe("Days a year, 0 to 366."),
       payPercent: z.string().optional().describe("Pay percentage, 0 to 100."),
       carryOverCapDays: z.string().optional().describe('Days that carry over, or "none".'),
-      payMinServiceMonths: z.string().optional().describe('Months of service the pay needs, or "none".'),
+      payMinServiceMonths: z
+        .string()
+        .optional()
+        .describe('Months of service the pay needs, or "none".'),
     }),
     fields: {
       leaveType: null,
@@ -1041,7 +1111,10 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
     prepare: prepareEntitlement,
     pin: entitlementPin,
     pinMessage: TYPE_CHANGED,
-    done: () => ({ message: "Saved as a new dated version. Earlier days stay as they were.", link: LEAVE_LINK }),
+    done: () => ({
+      message: "Saved as a new dated version. Earlier days stay as they were.",
+      link: LEAVE_LINK,
+    }),
     revalidate: LEAVE_SETUP_PAGES,
   },
   "leave.apply_preset": {
@@ -1049,7 +1122,12 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
     title: "Apply a leave preset",
     toolInput: z.object({
       preset: z.enum(["A", "B"]).describe("Preset A or B, as Settings > Leave lists them."),
-      from: z.string().optional().describe("When changes to existing types start (YYYY-01-01); the next 1 January when not said."),
+      from: z
+        .string()
+        .optional()
+        .describe(
+          "When changes to existing types start (YYYY-01-01); the next 1 January when not said.",
+        ),
     }),
     fields: { preset: null, from: null },
     refuse: { effectiveFrom: 'Say "from" as a 1 January ahead.' },
@@ -1065,7 +1143,10 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
     },
     pin: presetPin,
     pinMessage: TYPES_CHANGED,
-    done: () => ({ message: "Preset applied. Confirm the values with an adviser.", link: LEAVE_LINK }),
+    done: () => ({
+      message: "Preset applied. Confirm the values with an adviser.",
+      link: LEAVE_LINK,
+    }),
     revalidate: LEAVE_SETUP_PAGES,
   },
 
@@ -1079,10 +1160,21 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
       change: z
         .enum(["clock_in", "clock_out", "minutes", "set_aside_clock_in", "set_aside_clock_out"])
         .describe("What to correct."),
-      time: z.string().optional().describe('For clock_in or clock_out: the time on the company clock, like "07:00".'),
-      nextDay: z.string().optional().describe('For clock_out: "yes" when the time is on the next day.'),
+      time: z
+        .string()
+        .optional()
+        .describe('For clock_in or clock_out: the time on the company clock, like "07:00".'),
+      nextDay: z
+        .string()
+        .optional()
+        .describe('For clock_out: "yes" when the time is on the next day.'),
       minutes: z.string().optional().describe('For minutes: the time worked, like "8h" or "7h30".'),
-      overtime: z.string().optional().describe('For minutes: overtime, like "1h", or "none" to clear it; kept as the day has it when not said.'),
+      overtime: z
+        .string()
+        .optional()
+        .describe(
+          'For minutes: overtime, like "1h", or "none" to clear it; kept as the day has it when not said.',
+        ),
       reason: z.string().describe("Why, in the person's own words; the worker sees it."),
     }),
     // The preview shows the day, what changes (date and time, or minutes) and the reason; the

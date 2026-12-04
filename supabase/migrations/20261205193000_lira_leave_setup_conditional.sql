@@ -9,15 +9,20 @@
 -- transaction, under the same lock the screen's function takes:
 --
 -- * public.lira_set_work_week: the company's working week, only while it is still p_expected, and
---   never while a regular pay run is in review or approved (money review M1 and L1: the week is
---   not versioned and payroll reads it each time a run is worked out). Company row lock.
+--   never while a regular or off-cycle pay run is in review or approved (money review M1 and L1,
+--   re-review: the week is not versioned and payroll reads it each time a run is worked out).
+--   Company row lock (for no key update: the screen's update of the week takes the same, and
+--   it doesn't block inserts that reference the company).
 -- * public.lira_save_leave_type: one leave type's details (name, counting, paid, certificate,
---   minimum service, status) and its latest entitlement version's start (security review L3),
---   only while they are still p_expected. Type row lock.
+--   minimum service, status) and its latest entitlement version's id (security review L3,
+--   re-review L-2), only while they are still p_expected. Type row lock.
 -- * public.lira_add_leave_entitlement_version: a dated version, only while the type's latest
 --   version is still p_expected_version (security review L2). Type row lock.
--- * public.lira_apply_leave_preset: preset A or B, only while every leave type and its latest
---   version are still p_expected (security review L2). The company's leave-types lock.
+-- * public.lira_apply_leave_preset: preset A or B, only while every leave type (its details,
+--   preset, source and latest version) is still p_expected (security review L2, re-review L-1).
+--   The company's leave-types advisory lock, then every leave type row of the company, so a
+--   screen edit of one type (which takes only its row lock) can't slip between the compare and
+--   the write.
 --
 -- Each checks the caller first (private.require_leave_setup_role: owner, admin or hr by packs, so
 -- a super admin too, with the Settings or Leave area), locks, compares, and then runs the screen's
@@ -49,7 +54,7 @@ begin
   select o.default_work_days into v_now
   from public.organisations o
   where o.id = p_organisation_id
-  for update;
+  for no key update;
   if not found then
     raise exception 'That company wasn''t found.' using errcode = 'P0002';
   end if;
@@ -59,11 +64,13 @@ begin
     raise exception 'The working week changed since the card was made. Ask Lira again.'
       using errcode = 'MLLV8';
   end if;
-  -- Any regular run not yet released is worked out on the week as it is when recalculated.
+  -- Any regular or off-cycle run not yet released is worked out on the week as it is when
+  -- recalculated. A discarded off-cycle run is always a draft; it is named for clarity.
   if exists (
     select 1 from public.payroll_runs r
     where r.organisation_id = p_organisation_id
-      and r.kind = 'regular'
+      and r.kind in ('regular', 'off_cycle')
+      and r.discarded_at is null
       and r.status in ('review', 'approved')
   ) then
     raise exception 'A pay run is in review or approved. Change the working week after it is released or returned to draft.'
@@ -114,8 +121,8 @@ $$;
 revoke all on function private.lira_latest_leave_version(uuid) from public, anon, authenticated;
 
 -- p_expected: {name, counting, paid, needs_certificate, min_service_months, status,
--- latest_version_from} as the card showed them (latest_version_from: the latest entitlement
--- version's start as YYYY-MM-DD, or null). The days, carry-over and pay of a type change only
+-- latest_version_id} as the card showed them (latest_version_id: the latest entitlement
+-- version's id, or null). The days, carry-over and pay of a type change only
 -- through dated versions (add_leave_entitlement_version); turning paid on or off adds one from
 -- tomorrow, as on screen.
 create function private.lira_save_leave_type(
@@ -137,7 +144,7 @@ set search_path = ''
 as $$
 declare
   v_type public.leave_types%rowtype;
-  v_latest date;
+  v_latest uuid;
 begin
   perform private.require_leave_setup_role(p_organisation_id);
   if p_leave_type_id is null then
@@ -150,7 +157,7 @@ begin
   if v_type.id is null then
     raise exception 'That leave type wasn''t found.' using errcode = 'P0002';
   end if;
-  select l.effective_from into v_latest from private.lira_latest_leave_version(v_type.id) l;
+  select l.id into v_latest from private.lira_latest_leave_version(v_type.id) l;
   if p_expected is null or jsonb_build_object(
       'name', v_type.name,
       'counting', v_type.counting,
@@ -158,7 +165,7 @@ begin
       'needs_certificate', v_type.needs_certificate,
       'min_service_months', v_type.min_service_months,
       'status', v_type.status,
-      'latest_version_from', to_char(v_latest, 'YYYY-MM-DD')
+      'latest_version_id', v_latest
     ) is distinct from p_expected then
     raise exception 'That leave type changed since the card was made. Ask Lira again.'
       using errcode = 'MLLV9';
@@ -211,14 +218,15 @@ grant execute on function public.lira_save_leave_type(
 -- 3. A dated entitlement version
 -- ---------------------------------------------------------------------------
 
--- p_expected_version: the type's latest version id as the card showed it (null when it had none).
+-- p_expected_version: the type's latest version id as the card showed it (null, or left out, when
+-- it had none).
 create function private.lira_add_leave_entitlement_version(
   p_organisation_id uuid,
   p_leave_type_id uuid,
-  p_expected_version uuid,
   p_from date,
   p_days_per_year integer,
   p_pay_percent integer,
+  p_expected_version uuid default null,
   p_carry_over_cap_days integer default null,
   p_pay_min_service_months smallint default null
 )
@@ -252,19 +260,19 @@ end;
 $$;
 
 revoke all on function private.lira_add_leave_entitlement_version(
-  uuid, uuid, uuid, date, integer, integer, integer, smallint
+  uuid, uuid, date, integer, integer, uuid, integer, smallint
 ) from public, anon;
 grant execute on function private.lira_add_leave_entitlement_version(
-  uuid, uuid, uuid, date, integer, integer, integer, smallint
+  uuid, uuid, date, integer, integer, uuid, integer, smallint
 ) to authenticated;
 
 create function public.lira_add_leave_entitlement_version(
   p_organisation_id uuid,
   p_leave_type_id uuid,
-  p_expected_version uuid,
   p_from date,
   p_days_per_year integer,
   p_pay_percent integer,
+  p_expected_version uuid default null,
   p_carry_over_cap_days integer default null,
   p_pay_min_service_months smallint default null
 )
@@ -275,24 +283,25 @@ security invoker
 set search_path = ''
 as $$
   select private.lira_add_leave_entitlement_version(
-    p_organisation_id, p_leave_type_id, p_expected_version, p_from, p_days_per_year,
-    p_pay_percent, p_carry_over_cap_days, p_pay_min_service_months
+    p_organisation_id, p_leave_type_id, p_from, p_days_per_year, p_pay_percent,
+    p_expected_version, p_carry_over_cap_days, p_pay_min_service_months
   )
 $$;
 
 revoke all on function public.lira_add_leave_entitlement_version(
-  uuid, uuid, uuid, date, integer, integer, integer, smallint
+  uuid, uuid, date, integer, integer, uuid, integer, smallint
 ) from public, anon;
 grant execute on function public.lira_add_leave_entitlement_version(
-  uuid, uuid, uuid, date, integer, integer, integer, smallint
+  uuid, uuid, date, integer, integer, uuid, integer, smallint
 ) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 4. A leave preset
 -- ---------------------------------------------------------------------------
 
--- What a preset depends on: every leave type of the company by id, with its code, name, status
--- and latest version id ("none" when it has none). The card sends the same object.
+-- What a preset depends on: every leave type of the company by id, with its code, details,
+-- preset, source label and latest version id ("none" when it has none). The card sends the same
+-- object (typesSnapshot in src/server/lira/hr2-cards.ts).
 create function private.lira_leave_types_snapshot(p_organisation_id uuid)
 returns jsonb
 language sql
@@ -305,6 +314,12 @@ as $$
       jsonb_build_object(
         'code', t.code,
         'name', t.name,
+        'counting', t.counting,
+        'paid', t.paid,
+        'needs_certificate', t.needs_certificate,
+        'min_service_months', t.min_service_months,
+        'preset', t.preset,
+        'source_label', t.source_label,
         'status', t.status,
         'latest', coalesce((select l.id::text from private.lira_latest_leave_version(t.id) l), 'none')
       )
@@ -320,8 +335,8 @@ revoke all on function private.lira_leave_types_snapshot(uuid) from public, anon
 create function private.lira_apply_leave_preset(
   p_organisation_id uuid,
   p_preset text,
-  p_from date,
-  p_expected jsonb
+  p_expected jsonb,
+  p_from date default null
 )
 returns jsonb
 language plpgsql
@@ -331,8 +346,13 @@ set search_path = ''
 as $$
 begin
   perform private.require_leave_setup_role(p_organisation_id);
-  -- The lock private.apply_leave_preset takes, taken first so the compare holds.
+  -- The lock private.apply_leave_preset takes, taken first, and then every leave type row of
+  -- the company (the lock a screen edit of one type takes), so the compare holds to the write.
   perform pg_advisory_xact_lock(hashtextextended('leave_types:' || p_organisation_id::text, 0));
+  perform 1 from public.leave_types t
+  where t.organisation_id = p_organisation_id
+  order by t.id
+  for update;
   if p_expected is null
     or private.lira_leave_types_snapshot(p_organisation_id) is distinct from p_expected then
     raise exception 'The leave types changed since the card was made. Ask Lira again.'
@@ -342,14 +362,14 @@ begin
 end;
 $$;
 
-revoke all on function private.lira_apply_leave_preset(uuid, text, date, jsonb) from public, anon;
-grant execute on function private.lira_apply_leave_preset(uuid, text, date, jsonb) to authenticated;
+revoke all on function private.lira_apply_leave_preset(uuid, text, jsonb, date) from public, anon;
+grant execute on function private.lira_apply_leave_preset(uuid, text, jsonb, date) to authenticated;
 
 create function public.lira_apply_leave_preset(
   p_organisation_id uuid,
   p_preset text,
-  p_from date,
-  p_expected jsonb
+  p_expected jsonb,
+  p_from date default null
 )
 returns jsonb
 language sql
@@ -357,8 +377,8 @@ volatile
 security invoker
 set search_path = ''
 as $$
-  select private.lira_apply_leave_preset(p_organisation_id, p_preset, p_from, p_expected)
+  select private.lira_apply_leave_preset(p_organisation_id, p_preset, p_expected, p_from)
 $$;
 
-revoke all on function public.lira_apply_leave_preset(uuid, text, date, jsonb) from public, anon;
-grant execute on function public.lira_apply_leave_preset(uuid, text, date, jsonb) to authenticated;
+revoke all on function public.lira_apply_leave_preset(uuid, text, jsonb, date) from public, anon;
+grant execute on function public.lira_apply_leave_preset(uuid, text, jsonb, date) to authenticated;

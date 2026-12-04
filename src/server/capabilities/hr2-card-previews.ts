@@ -48,7 +48,11 @@ import {
   type RunsWaiting,
   type WorkWeekEffects,
 } from "./hr2-card-data";
-import { describeEntitlementChange, describeHolidayCopy, describePresetResult } from "./leave-previews";
+import {
+  describeEntitlementChange,
+  describeHolidayCopy,
+  describePresetResult,
+} from "./leave-previews";
 import type { CapabilityPreview, PreviewFn } from "./types";
 
 /**
@@ -87,7 +91,8 @@ export const previewStaffIdRequest: PreviewFn<typeof requestStaffIdCorrectionSch
   ctx,
 ) => {
   const state = await loadStaffIdState(ctx, ctx.data.workerId);
-  if (!state || state.status !== "active") refuse("That employee wasn't found among active employees.");
+  if (!state || state.status !== "active")
+    refuse("That employee wasn't found among active employees.");
   if (state.pending) {
     refuse(
       `A staff ID correction for ${state.name} (${state.pending.oldStaffId} to ${state.pending.newStaffId}) is already waiting. It is approved, rejected or withdrawn first.`,
@@ -120,7 +125,8 @@ export const previewStaffIdWithdraw: PreviewFn<typeof withdrawStaffIdCorrectionS
   ctx,
 ) => {
   const row = await loadStaffIdCorrection(ctx, ctx.data.correctionId);
-  if (!row || row.status !== "pending") refuse("That correction wasn't found, or it is already decided.");
+  if (!row || row.status !== "pending")
+    refuse("That correction wasn't found, or it is already decided.");
   if (row.requestedBy !== ctx.userId) {
     refuse("Only the person who raised a staff ID correction can withdraw it.");
   }
@@ -169,10 +175,7 @@ export function periodRows(pay: PayState): Row[] {
 }
 
 /** What a holiday added on (or removed from) these dates does to days worked and leave. */
-export function holidayEffectRows(
-  effects: DateEffects | null,
-  change: "added" | "removed",
-): Row[] {
+export function holidayEffectRows(effects: DateEffects | null, change: "added" | "removed"): Row[] {
   if (!effects) {
     return [{ label: "Days worked and leave", after: "Lira couldn't count them just now" }];
   }
@@ -224,7 +227,8 @@ export const previewAddHolidayCard: PreviewFn<typeof addHolidaySchema> = async (
   const pay = await payFor(ctx, [date], calendar);
   const effects = await loadDateEffects(ctx, [date]);
   return {
-    summary: `Adds ${name} on ${formatDate(date)} as a public holiday. ${effects ? `${plural(effects.workedDays, "day", "days")} worked on it and ${plural(effects.leaveRequests, "leave request", "leave requests")} are affected.` : ""}`.trim(),
+    summary:
+      `Adds ${name} on ${formatDate(date)} as a public holiday. ${effects ? `${plural(effects.workedDays, "day", "days")} worked on it and ${plural(effects.leaveRequests, "leave request", "leave requests")} are affected.` : ""}`.trim(),
     changes: [
       { label: "Public holiday", after: `${formatDate(date)}: ${name}` },
       ...periodRows(pay),
@@ -290,7 +294,10 @@ export function describeWorkWeek(
 ): CapabilityPreview {
   const moved = movedWeekdays(calendar.workDays, days);
   if (moved.length === 0) {
-    return { summary: `The working week is already ${formatWorkDays(days)}. Nothing changes.`, changes: [] };
+    return {
+      summary: `The working week is already ${formatWorkDays(days)}. Nothing changes.`,
+      changes: [],
+    };
   }
   const rows: Row[] = [
     {
@@ -354,7 +361,7 @@ export function earlierDraftRows(waiting: RunsWaiting, current: { start: string 
     .filter((d) => d.start < current.start)
     .map((d) => ({
       label: `Pay period ${range(d)}`,
-      after: "Draft run, not paid yet: worked out on the new week when it is recalculated.",
+      after: `${d.offCycle ? "Off-cycle draft run" : "Draft run"}, not paid yet: worked out on the new week when it is recalculated.`,
     }));
 }
 
@@ -397,7 +404,10 @@ export const previewCreateLeaveTypeCard: PreviewFn<typeof createLeaveTypeSchema>
       { label: "Days a year", after: formatLeaveDays(d.daysPerYear, d.counting) },
       {
         label: "Carry-over",
-        after: d.carryOverCapDays === null ? "None" : `Up to ${plural(d.carryOverCapDays, "day", "days")}`,
+        after:
+          d.carryOverCapDays === null
+            ? "None"
+            : `Up to ${plural(d.carryOverCapDays, "day", "days")}`,
       },
       { label: "Pay", after: formatLeavePay(d.paid, d.payPercent, null) },
       { label: "Needs a certificate", after: yesNo(d.needsCertificate) },
@@ -439,9 +449,16 @@ export const previewSaveLeaveTypeCard: PreviewFn<typeof saveLeaveTypeSchema> = a
   add("Paid", yesNo(type.paid), yesNo(d.paid));
   add("Needs a certificate", yesNo(type.needsCertificate), yesNo(d.needsCertificate));
   add("Minimum service", months(type.minServiceMonths), months(d.minServiceMonths));
-  add("Status", type.status === "active" ? "Active" : "Retired", d.status === "active" ? "Active" : "Retired");
-  if (rows.length === 0) return { summary: `${type.name} already has those details. Nothing changes.`, changes: [] };
-  const waiting = effects ? plural(effects.waiting, "waiting request", "waiting requests") : "Waiting requests";
+  add(
+    "Status",
+    type.status === "active" ? "Active" : "Retired",
+    d.status === "active" ? "Active" : "Retired",
+  );
+  if (rows.length === 0)
+    return { summary: `${type.name} already has those details. Nothing changes.`, changes: [] };
+  const waiting = effects
+    ? plural(effects.waiting, "waiting request", "waiting requests")
+    : "Waiting requests";
   if (type.paid !== d.paid) {
     rows.push({
       label: "Leave pay",
@@ -463,8 +480,14 @@ export const previewSaveLeaveTypeCard: PreviewFn<typeof saveLeaveTypeSchema> = a
           : "Balances are granted again from the next leave year.",
     });
   }
-  if (type.minServiceMonths !== d.minServiceMonths || type.needsCertificate !== d.needsCertificate) {
-    rows.push({ label: "Who can ask", after: `Applies to new requests; ${waiting.toLowerCase()} are decided as they are` });
+  if (
+    type.minServiceMonths !== d.minServiceMonths ||
+    type.needsCertificate !== d.needsCertificate
+  ) {
+    rows.push({
+      label: "Who can ask",
+      after: `Applies to new requests; ${waiting.toLowerCase()} are decided as they are`,
+    });
   }
   return {
     summary: `Changes the leave type ${type.name}: ${plural(rows.length, "row", "rows")} to check. The days a year stay as they are.`,
@@ -505,14 +528,23 @@ export const previewEntitlementCard: PreviewFn<typeof entitlementVersionSchema> 
   if ((before?.carryOverCapDays ?? null) !== after.carryOverCapDays) {
     rows.push({
       label: "Carry-over",
-      before: before?.carryOverCapDays == null ? "None" : plural(before.carryOverCapDays, "day", "days"),
-      after: after.carryOverCapDays == null ? "None" : `Up to ${plural(after.carryOverCapDays, "day", "days")}`,
+      before:
+        before?.carryOverCapDays == null ? "None" : plural(before.carryOverCapDays, "day", "days"),
+      after:
+        after.carryOverCapDays == null
+          ? "None"
+          : `Up to ${plural(after.carryOverCapDays, "day", "days")}`,
     });
   }
-  if ((before?.payPercent ?? null) !== after.payPercent || (before?.payMinServiceMonths ?? null) !== after.payMinServiceMonths) {
+  if (
+    (before?.payPercent ?? null) !== after.payPercent ||
+    (before?.payMinServiceMonths ?? null) !== after.payMinServiceMonths
+  ) {
     rows.push({
       label: "Leave pay",
-      before: before ? formatLeavePay(before.payPercent > 0, before.payPercent, before.payMinServiceMonths) : undefined,
+      before: before
+        ? formatLeavePay(before.payPercent > 0, before.payPercent, before.payMinServiceMonths)
+        : undefined,
       after: `${formatLeavePay(after.payPercent > 0, after.payPercent, after.payMinServiceMonths)} for leave starting on or after ${formatDate(from)}, approved from now. ${effects ? `${plural(effects.approvedFrom, "approved request keeps", "approved requests keep")}` : "Approved requests keep"} the pay recorded when ${effects?.approvedFrom === 1 ? "it was" : "they were"} approved.`,
     });
   }
@@ -537,14 +569,25 @@ export const previewPresetCard: PreviewFn<typeof applyPresetSchema> = async (ctx
     changes: [
       ...base.changes,
       ...(created > 0
-        ? [{ label: "Balances: new types", after: `Each of ${who} is granted the new types' days for ${year} (a joiner this year, part of them)` }]
+        ? [
+            {
+              label: "Balances: new types",
+              after: `Each of ${who} is granted the new types' days for ${year} (a joiner this year, part of them)`,
+            },
+          ]
         : []),
       ...(versioned > 0
-        ? [{ label: "Balances: changed types", after: `The new days apply from ${formatDate(result.effectiveFrom)}; earlier days stay as they were` }]
+        ? [
+            {
+              label: "Balances: changed types",
+              after: `The new days apply from ${formatDate(result.effectiveFrom)}; earlier days stay as they were`,
+            },
+          ]
         : []),
       {
         label: "Leave pay",
-        after: "The preset's pay applies to leave approved from then; approved requests keep the pay recorded when they were approved",
+        after:
+          "The preset's pay applies to leave approved from then; approved requests keep the pay recorded when they were approved",
       },
       { label: "Source", after: "docs/RULES_NIGERIA.md presets, to confirm with an adviser" },
     ],
@@ -563,7 +606,9 @@ export const CORRECTION_KIND_LABELS: Record<string, string> = {
 };
 
 const minutes = (worked: number, ot: number) =>
-  ot > 0 ? `${formatMinutes(worked)} worked, ${formatMinutes(ot)} overtime` : `${formatMinutes(worked)} worked`;
+  ot > 0
+    ? `${formatMinutes(worked)} worked, ${formatMinutes(ot)} overtime`
+    : `${formatMinutes(worked)} worked`;
 
 /** "07:05" in the company's time zone. */
 export function clockTime(at: string, timeZone: string): string {
@@ -589,15 +634,31 @@ export function correctionWhat(
   const shown = (at: string | null | undefined) => (at ? clockTime(at, timeZone) : "None");
   switch (data.kind) {
     case "set_clock_in":
-      return { label: "Clock-in", before: shown(day.inPunch?.recordedAt), after: clockDateTime(data.correctedAt!, timeZone) };
+      return {
+        label: "Clock-in",
+        before: shown(day.inPunch?.recordedAt),
+        after: clockDateTime(data.correctedAt!, timeZone),
+      };
     case "set_clock_out":
-      return { label: "Clock-out", before: shown(day.outPunch?.recordedAt), after: clockDateTime(data.correctedAt!, timeZone) };
+      return {
+        label: "Clock-out",
+        before: shown(day.outPunch?.recordedAt),
+        after: clockDateTime(data.correctedAt!, timeZone),
+      };
     case "set_minutes":
-      return { label: "Minutes", before: minutes(day.workedMinutes, day.otMinutes), after: minutes(data.minutes ?? 0, data.otMinutes ?? 0) };
+      return {
+        label: "Minutes",
+        before: minutes(day.workedMinutes, day.otMinutes),
+        after: minutes(data.minutes ?? 0, data.otMinutes ?? 0),
+      };
     default: {
       const side = data.punchId === day.inPunch?.id ? "Clock-in" : "Clock-out";
       const punch = data.punchId === day.inPunch?.id ? day.inPunch : day.outPunch;
-      return { label: `${side} set aside`, before: shown(punch?.recordedAt), after: "Not counted; the punch itself is kept" };
+      return {
+        label: `${side} set aside`,
+        before: shown(punch?.recordedAt),
+        after: "Not counted; the punch itself is kept",
+      };
     }
   }
 }
@@ -612,9 +673,12 @@ export const previewCorrectionCard: PreviewFn<typeof addCorrectionSchema> = asyn
   if (!day) refuse("That timesheet day wasn't found.");
   const posted = await loadPostedDays(ctx, day.workDate, day.workDate);
   if (posted === null) {
-    refuse("Lira couldn't check whether that day is in a paid pay period. Correct it on the Timesheets screen.");
+    refuse(
+      "Lira couldn't check whether that day is in a paid pay period. Correct it on the Timesheets screen.",
+    );
   }
-  if (posted.has(day.workDate)) refuse("That day is in a paid pay period. Correct it on the Timesheets screen.");
+  if (posted.has(day.workDate))
+    refuse("That day is in a paid pay period. Correct it on the Timesheets screen.");
   const calendar = await loadCalendarState(ctx);
   const dry = await loadCorrectionDryRun(ctx, ctx.data);
   const now = minutes(dry.current.workedMinutes, dry.current.otMinutes);

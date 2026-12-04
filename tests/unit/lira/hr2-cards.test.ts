@@ -85,7 +85,12 @@ const card = (name: string): CardConfig => HR2_CARDS[name]!;
 const prepare = (name: string, raw: Record<string, unknown>) => card(name).prepare!(ctx, raw);
 const pin = (name: string, data: unknown) => card(name).pin!(ctx, data as never);
 
-const person = (id: string, name: string, staffId: string) => ({ id, name, staffId, status: "active" });
+const person = (id: string, name: string, staffId: string) => ({
+  id,
+  name,
+  staffId,
+  status: "active",
+});
 const INDEX = {
   people: [
     person(HR2_IDS.bisi, "Bisi Ade", "CS-0001"),
@@ -112,8 +117,10 @@ async function refusalOf(p: Promise<unknown>): Promise<string> {
   throw new Error("expected a refusal");
 }
 
-const rowsText = (p: { summary: string; changes: { label: string; before?: string; after: string }[] }) =>
-  [p.summary, ...p.changes.flatMap((c) => [c.label, c.before ?? "", c.after])].join("\n");
+const rowsText = (p: {
+  summary: string;
+  changes: { label: string; before?: string; after: string }[];
+}) => [p.summary, ...p.changes.flatMap((c) => [c.label, c.before ?? "", c.after])].join("\n");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -249,7 +256,11 @@ describe("staff ID corrections", () => {
       }),
     ).toMatch(/your own staff ID/);
     expect(
-      await prepare("staff_ids.request_correction", { worker: "Ngozi", newStaffId: "X", reason: "r" }),
+      await prepare("staff_ids.request_correction", {
+        worker: "Ngozi",
+        newStaffId: "X",
+        reason: "r",
+      }),
     ).toMatch(/No active employee/);
   });
 
@@ -274,7 +285,12 @@ describe("staff ID corrections", () => {
 
   it("emails the approvers after the request is saved, as the screen does", async () => {
     await card("staff_ids.request_correction").follow!(
-      { id: HR2_IDS.correction, workerId: HR2_IDS.bisi, oldStaffId: "CS-0001", newStaffId: "CS-0010" },
+      {
+        id: HR2_IDS.correction,
+        workerId: HR2_IDS.bisi,
+        oldStaffId: "CS-0001",
+        newStaffId: "CS-0010",
+      },
       { organisationId: ORG } as never,
     );
     expect(hr.notify).toHaveBeenCalledWith(ORG, HR2_IDS.correction);
@@ -292,7 +308,9 @@ describe("staff ID corrections", () => {
       /Only the person who raised/,
     );
     expect(
-      await refusalOf(preview("staff_ids.withdraw_correction", { correctionId: HR2_IDS.correction })),
+      await refusalOf(
+        preview("staff_ids.withdraw_correction", { correctionId: HR2_IDS.correction }),
+      ),
     ).toMatch(/Only the person who raised/);
   });
 
@@ -320,7 +338,10 @@ describe("the calendar", () => {
     expect(
       await refusalOf(preview("calendar.add_holiday", { date: "2026-12-25", name: "Christmas" })),
     ).toMatch(/already a holiday/);
-    loaders.current = { ...hr2Loaders(), loadPayState: async () => hr2Pay({ posted: ["2026-11-03"] }) };
+    loaders.current = {
+      ...hr2Loaders(),
+      loadPayState: async () => hr2Pay({ posted: ["2026-11-03"] }),
+    };
     expect(
       await refusalOf(preview("calendar.add_holiday", { date: "2026-11-03", name: "Day off" })),
     ).toMatch(/in a paid pay period/);
@@ -337,18 +358,21 @@ describe("the calendar", () => {
     ).toMatch(/in review/);
     loaders.current = {
       ...hr2Loaders(),
-      loadPayState: async () => "Your role can't see pay runs, so Lira can't check what this does to pay.",
+      loadPayState: async () =>
+        "Your role can't see pay runs, so Lira can't check what this does to pay.",
     };
-    expect(await refusalOf(preview("calendar.set_work_week", { days: [1, 2, 3, 4, 5, 6] }))).toMatch(
-      /can't see pay runs/,
-    );
+    expect(
+      await refusalOf(preview("calendar.set_work_week", { days: [1, 2, 3, 4, 5, 6] })),
+    ).toMatch(/can't see pay runs/);
   });
 
   it("says why a calendar change is refused", () => {
     expect(payProblem(hr2Pay())).toBeNull();
     expect(payProblem(hr2Pay({ posted: ["2026-11-03"] }))).toMatch(/3 Nov 2026 is in a paid/);
     expect(
-      payProblem(hr2Pay({ locked: [{ start: "2026-11-20", end: "2026-12-19", status: "approved" }] })),
+      payProblem(
+        hr2Pay({ locked: [{ start: "2026-11-20", end: "2026-12-19", status: "approved" }] }),
+      ),
     ).toMatch(/is approved/);
   });
 
@@ -356,10 +380,14 @@ describe("the calendar", () => {
     expect(await prepare("calendar.remove_holiday", { date: "2026-10-01" })).toEqual({
       holidayId: HR2_IDS.holiday,
     });
-    expect(await prepare("calendar.remove_holiday", { name: "independence day", year: "2026" })).toEqual({
+    expect(
+      await prepare("calendar.remove_holiday", { name: "independence day", year: "2026" }),
+    ).toEqual({
       holidayId: HR2_IDS.holiday,
     });
-    expect(await prepare("calendar.remove_holiday", { date: "2026-10-02" })).toMatch(/isn't a holiday/);
+    expect(await prepare("calendar.remove_holiday", { date: "2026-10-02" })).toMatch(
+      /isn't a holiday/,
+    );
     expect(await prepare("calendar.remove_holiday", { name: "Boxing Day", year: "2026" })).toMatch(
       /No holiday called Boxing Day/,
     );
@@ -380,7 +408,8 @@ describe("the calendar", () => {
     const before = await pin("calendar.add_holiday", { date: "2026-12-07" });
     loaders.current = {
       ...hr2Loaders(),
-      loadPayState: async () => hr2Pay({ locked: [{ start: "2026-11-20", end: "2026-12-19", status: "review" }] }),
+      loadPayState: async () =>
+        hr2Pay({ locked: [{ start: "2026-11-20", end: "2026-12-19", status: "review" }] }),
     };
     expect(await pin("calendar.add_holiday", { date: "2026-12-07" })).not.toBe(before);
   });
@@ -409,9 +438,14 @@ describe("the working week's conditional write", () => {
 
   it("refuses when the week or the pay state moved, before or inside the database", async () => {
     const pinned = await pin("calendar.set_work_week", {});
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "MLLV8", message: "moved" } });
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: null, error: { code: "MLLV8", message: "moved" } });
     await expect(run(pinned, rpc)).rejects.toThrow(/changed since the card was made/);
-    loaders.current = { ...hr2Loaders(), loadCalendarState: async () => hr2Calendar({ workDays: [1, 2, 3, 4] }) };
+    loaders.current = {
+      ...hr2Loaders(),
+      loadCalendarState: async () => hr2Calendar({ workDays: [1, 2, 3, 4] }),
+    };
     const untouched = vi.fn();
     await expect(run(pinned, untouched)).rejects.toThrow(/changed since the card was made/);
     expect(untouched).not.toHaveBeenCalled();
@@ -421,7 +455,11 @@ describe("the working week's conditional write", () => {
 
 describe("leave setup", () => {
   it("adds a type with safe defaults shown on the card", async () => {
-    const data = await prepare("leave.create_type", { name: "Study leave", daysPerYear: "5", paid: "paid" });
+    const data = await prepare("leave.create_type", {
+      name: "Study leave",
+      daysPerYear: "5",
+      paid: "paid",
+    });
     expect(data).toEqual({
       name: "Study leave",
       counting: "working_days",
@@ -436,13 +474,23 @@ describe("leave setup", () => {
     const text = rowsText(p);
     expect(text).toContain("Each of 40 active employees gets 5 days for 2026");
     expect(text).toContain("Paid in full");
-    expect(await prepare("leave.create_type", { name: "X", daysPerYear: "5" })).toMatch(/paid or unpaid/);
+    expect(await prepare("leave.create_type", { name: "X", daysPerYear: "5" })).toMatch(
+      /paid or unpaid/,
+    );
     expect(
-      await prepare("leave.create_type", { name: "X", daysPerYear: "5", paid: "unpaid", payPercent: "50" }),
+      await prepare("leave.create_type", {
+        name: "X",
+        daysPerYear: "5",
+        paid: "unpaid",
+        payPercent: "50",
+      }),
     ).toMatch(/Unpaid leave pays 0%/);
     expect(
       await refusalOf(
-        preview("leave.create_type", { ...(data as object), name: "Annual leave" } as Record<string, unknown>),
+        preview("leave.create_type", { ...(data as object), name: "Annual leave" } as Record<
+          string,
+          unknown
+        >),
       ),
     ).toMatch(/already exists/);
   });
@@ -461,10 +509,12 @@ describe("leave setup", () => {
     const p = await preview("leave.save_type", data as Record<string, unknown>);
     expect(p.changes.map((c) => c.label)).toEqual(["Paid", "Leave pay"]);
     expect(rowsText(p)).toContain("Unpaid from 5 Dec 2026 as a new dated version");
-    expect(await prepare("leave.save_type", { leaveType: "Annual leave" })).toMatch(/Say what to change/);
-    expect(await prepare("leave.save_type", { leaveType: "Annual leave", daysPerYear: "20" })).toMatch(
+    expect(await prepare("leave.save_type", { leaveType: "Annual leave" })).toMatch(
       /Say what to change/,
     );
+    expect(
+      await prepare("leave.save_type", { leaveType: "Annual leave", daysPerYear: "20" }),
+    ).toMatch(/Say what to change/);
   });
 
   it("saves a type only while its details are the ones the card showed", async () => {
@@ -492,19 +542,34 @@ describe("leave setup", () => {
           needs_certificate: false,
           min_service_months: 12,
           status: "active",
-          latest_version_from: "2026-01-01",
+          latest_version_id: HR2_IDS.version,
         },
         p_paid: false,
       }),
     );
-    const moved = vi.fn().mockResolvedValue({ data: null, error: { code: "MLLV9", message: "moved" } });
+    const moved = vi
+      .fn()
+      .mockResolvedValue({ data: null, error: { code: "MLLV9", message: "moved" } });
     await expect(
-      saveTypeCardSpec.run({ supabase: { rpc: moved }, organisationId: ORG, pinned, data } as never),
+      saveTypeCardSpec.run({
+        supabase: { rpc: moved },
+        organisationId: ORG,
+        pinned,
+        data,
+      } as never),
     ).rejects.toThrow(/changed since the card was made/);
-    loaders.current = { ...hr2Loaders(), loadLeaveSetupState: async () => hr2Setup([hr2Type({ name: "Yearly" })]) };
+    loaders.current = {
+      ...hr2Loaders(),
+      loadLeaveSetupState: async () => hr2Setup([hr2Type({ name: "Yearly" })]),
+    };
     const untouched = vi.fn();
     await expect(
-      saveTypeCardSpec.run({ supabase: { rpc: untouched }, organisationId: ORG, pinned, data } as never),
+      saveTypeCardSpec.run({
+        supabase: { rpc: untouched },
+        organisationId: ORG,
+        pinned,
+        data,
+      } as never),
     ).rejects.toThrow(/changed since the card was made/);
     expect(untouched).not.toHaveBeenCalled();
   });
@@ -532,7 +597,10 @@ describe("leave setup", () => {
       }),
     ).toMatch(/earlier days never change/);
     expect(
-      await prepare("leave.add_entitlement_version", { leaveType: "Annual leave", from: "tomorrow" }),
+      await prepare("leave.add_entitlement_version", {
+        leaveType: "Annual leave",
+        from: "tomorrow",
+      }),
     ).toMatch(/Say what changes/);
   });
 
@@ -551,7 +619,16 @@ describe("leave setup", () => {
     expect(text).toContain("3 approved requests keep the pay recorded");
     loaders.current = {
       ...hr2Loaders(),
-      loadEntitlementDryRun: async () => hr2Entitlement({ effectiveFrom: "2026-12-05", after: { daysPerYear: 300, carryOverCapDays: null, payPercent: 100, payMinServiceMonths: null } }),
+      loadEntitlementDryRun: async () =>
+        hr2Entitlement({
+          effectiveFrom: "2026-12-05",
+          after: {
+            daysPerYear: 300,
+            carryOverCapDays: null,
+            payPercent: 100,
+            payMinServiceMonths: null,
+          },
+        }),
     };
     const mid = await preview("leave.add_entitlement_version", {
       leaveTypeId: HR2_IDS.annual,
@@ -565,7 +642,10 @@ describe("leave setup", () => {
   });
 
   it("applies a preset with its source and the adviser line", async () => {
-    expect(await prepare("leave.apply_preset", { preset: "a" })).toEqual({ preset: "A", effectiveFrom: "" });
+    expect(await prepare("leave.apply_preset", { preset: "a" })).toEqual({
+      preset: "A",
+      effectiveFrom: "",
+    });
     expect(await prepare("leave.apply_preset", { preset: "C" })).toMatch(/preset A or B/);
     const p = await preview("leave.apply_preset", { preset: "A", effectiveFrom: "2027-01-01" });
     const text = rowsText(p);
@@ -575,8 +655,13 @@ describe("leave setup", () => {
 
   it("pins the types so a change on the screen refuses Confirm", async () => {
     const before = await pin("leave.add_entitlement_version", { leaveTypeId: HR2_IDS.annual });
-    loaders.current = { ...hr2Loaders(), loadLeaveSetupState: async () => hr2Setup([hr2Type({ paid: false })]) };
-    expect(await pin("leave.add_entitlement_version", { leaveTypeId: HR2_IDS.annual })).not.toBe(before);
+    loaders.current = {
+      ...hr2Loaders(),
+      loadLeaveSetupState: async () => hr2Setup([hr2Type({ paid: false })]),
+    };
+    expect(await pin("leave.add_entitlement_version", { leaveTypeId: HR2_IDS.annual })).not.toBe(
+      before,
+    );
   });
 });
 
@@ -598,7 +683,9 @@ describe("timesheet corrections", () => {
       reason: "Clocked out at the gate by mistake (via Lira)",
       correctedAt: "2026-11-20T19:00:00+01:00",
     });
-    expect(await ask({ change: "minutes", time: undefined, minutes: "8h", overtime: "1h" })).toMatchObject({
+    expect(
+      await ask({ change: "minutes", time: undefined, minutes: "8h", overtime: "1h" }),
+    ).toMatchObject({
       kind: "set_minutes",
       minutes: "480",
       otMinutes: "60",
@@ -612,7 +699,9 @@ describe("timesheet corrections", () => {
     hr.loadWorkerDays.mockResolvedValue([
       hrDay({ startsAt: "2026-11-20T17:00:00Z", endsAt: "2026-11-21T05:00:00Z" }),
     ]);
-    expect(await ask({ time: "06:00" })).toMatchObject({ correctedAt: "2026-11-21T06:00:00+01:00" });
+    expect(await ask({ time: "06:00" })).toMatchObject({
+      correctedAt: "2026-11-21T06:00:00+01:00",
+    });
   });
 
   it("sets aside the day's own punch, never one the model names", async () => {
@@ -623,7 +712,9 @@ describe("timesheet corrections", () => {
       kind: "void_punch",
       punchId: HR2_IDS.punchIn,
     });
-    expect(await ask({ change: "set_aside_clock_out", time: undefined })).toMatch(/no clock-out to set aside/);
+    expect(await ask({ change: "set_aside_clock_out", time: undefined })).toMatch(
+      /no clock-out to set aside/,
+    );
   });
 
   it("refuses one's own day, decided, disputed, running and paid days", async () => {
@@ -711,7 +802,9 @@ describe("review fixes (money M1, L2, L3; security L2, L3)", () => {
         drafts: [],
       }),
     };
-    expect(await refusalOf(preview("calendar.set_work_week", { days: [1, 2, 3, 4, 5, 6] }))).toMatch(
+    expect(
+      await refusalOf(preview("calendar.set_work_week", { days: [1, 2, 3, 4, 5, 6] })),
+    ).toMatch(
       /20 Nov 2026 to 19 Dec 2026 is in review, and it would be worked out on the new week/,
     );
     expect(workWeekProblem({ locked: [], drafts: [] })).toBeNull();
@@ -723,8 +816,9 @@ describe("review fixes (money M1, L2, L3; security L2, L3)", () => {
       loadRunsWaiting: async () => ({
         locked: [],
         drafts: [
-          { start: "2026-10-20", end: "2026-11-19" },
-          { start: "2026-11-20", end: "2026-12-19" },
+          { start: "2026-10-20", end: "2026-11-19", offCycle: false },
+          { start: "2026-10-25", end: "2026-10-31", offCycle: true },
+          { start: "2026-11-20", end: "2026-12-19", offCycle: false },
         ],
       }),
     };
@@ -732,9 +826,10 @@ describe("review fixes (money M1, L2, L3; security L2, L3)", () => {
     const text = rowsText(p);
     expect(text).toContain("Pay period 20 Oct 2026 to 19 Nov 2026");
     expect(text).toContain("worked out on the new week when it is recalculated");
+    expect(text).toContain("Off-cycle draft run, not paid yet");
     expect(
       earlierDraftRows(
-        { locked: [], drafts: [{ start: "2026-11-20", end: "2026-12-19" }] },
+        { locked: [], drafts: [{ start: "2026-11-20", end: "2026-12-19", offCycle: false }] },
         { start: "2026-11-20" },
       ),
     ).toEqual([]);
@@ -774,8 +869,8 @@ describe("review fixes (money M1, L2, L3; security L2, L3)", () => {
     );
     const calls: [string, unknown, unknown][] = [];
     const rows = [
-      // A final-pay run starting mid-period, covering the date.
-      { period_start: "2026-12-01", period_end: "2026-12-10", status: "review", kind: "final_pay" },
+      // An off-cycle run starting mid-period, covering the date.
+      { period_start: "2026-12-01", period_end: "2026-12-10", status: "review", kind: "off_cycle" },
       // An off-cycle draft that overlaps the range but not the date itself.
       { period_start: "2026-12-08", period_end: "2026-12-09", status: "draft", kind: "off_cycle" },
       { period_start: "2026-11-20", period_end: "2026-12-19", status: "draft", kind: "regular" },
@@ -841,14 +936,24 @@ describe("review fixes (money M1, L2, L3; security L2, L3)", () => {
       payMinServiceMonths: null,
     };
     const rpc = vi.fn().mockResolvedValue({ data: {}, error: null });
-    await entitlementCardSpec.run({ supabase: { rpc }, organisationId: ORG, pinned, data } as never);
+    await entitlementCardSpec.run({
+      supabase: { rpc },
+      organisationId: ORG,
+      pinned,
+      data,
+    } as never);
     expect(rpc).toHaveBeenCalledWith(
       "lira_add_leave_entitlement_version",
       expect.objectContaining({ p_expected_version: HR2_IDS.version, p_from: "2027-01-01" }),
     );
     const moved = vi.fn().mockResolvedValue({ data: null, error: { code: "MLLV7", message: "m" } });
     await expect(
-      entitlementCardSpec.run({ supabase: { rpc: moved }, organisationId: ORG, pinned, data } as never),
+      entitlementCardSpec.run({
+        supabase: { rpc: moved },
+        organisationId: ORG,
+        pinned,
+        data,
+      } as never),
     ).rejects.toThrow(/changed since the card was made/);
   });
 
@@ -860,11 +965,17 @@ describe("review fixes (money M1, L2, L3; security L2, L3)", () => {
     expect(rpc).toHaveBeenCalledWith("lira_apply_leave_preset", {
       p_organisation_id: ORG,
       p_preset: "A",
-      p_from: null,
+      p_from: undefined,
       p_expected: {
         [HR2_IDS.annual]: {
           code: "annual",
           name: "Annual leave",
+          counting: "working_days",
+          paid: true,
+          needs_certificate: false,
+          min_service_months: 12,
+          preset: hr2Type().preset,
+          source_label: hr2Type().sourceLabel,
           status: "active",
           latest: HR2_IDS.version,
         },
@@ -881,13 +992,53 @@ describe("review fixes (money M1, L2, L3; security L2, L3)", () => {
     };
     const untouched = vi.fn();
     await expect(
-      presetCardSpec.run({ supabase: { rpc: untouched }, organisationId: ORG, pinned, data } as never),
+      presetCardSpec.run({
+        supabase: { rpc: untouched },
+        organisationId: ORG,
+        pinned,
+        data,
+      } as never),
     ).rejects.toThrow(/changed since the card was made/);
     expect(untouched).not.toHaveBeenCalled();
   });
 
-  it("sends the latest version's start with a type's details (security L3)", () => {
-    expect(typeDetails(hr2Type())).toMatchObject({ latest_version_from: "2026-01-01" });
-    expect(typeDetails(hr2Type({ versions: [] }))).toMatchObject({ latest_version_from: null });
+  it("sends the latest version's id with a type's details (security L3, re-review L-2)", () => {
+    expect(typeDetails(hr2Type())).toMatchObject({ latest_version_id: HR2_IDS.version });
+    expect(typeDetails(hr2Type({ versions: [] }))).toMatchObject({ latest_version_id: null });
+  });
+
+  it("reads regular and off-cycle runs not discarded for the working week (re-review)", async () => {
+    const real = await vi.importActual<typeof import("@/server/capabilities/hr2-card-data")>(
+      "@/server/capabilities/hr2-card-data",
+    );
+    const calls: [string, unknown, unknown][] = [];
+    const rows = [
+      {
+        period_start: "2026-10-25",
+        period_end: "2026-10-31",
+        status: "approved",
+        kind: "off_cycle",
+      },
+      { period_start: "2026-11-20", period_end: "2026-12-19", status: "draft", kind: "regular" },
+    ];
+    const chain = {
+      select: () => chain,
+      eq: (c: string, v: unknown) => (calls.push(["eq", c, v]), chain),
+      in: (c: string, v: unknown) => (calls.push(["in", c, v]), chain),
+      is: (c: string, v: unknown) => (calls.push(["is", c, v]), chain),
+      order: () => chain,
+      limit: async () => ({ data: rows, error: null }),
+    };
+    const waiting = await real.loadRunsWaiting({
+      supabase: { from: () => chain } as never,
+      organisationId: ORG,
+      access: { kind: "hr", packs: new Set(["hr"]), areas: null } as never,
+    });
+    expect(calls).toContainEqual(["in", "kind", ["regular", "off_cycle"]]);
+    expect(calls).toContainEqual(["is", "discarded_at", null]);
+    expect(waiting).toEqual({
+      locked: [{ start: "2026-10-25", end: "2026-10-31", status: "approved" }],
+      drafts: [{ start: "2026-11-20", end: "2026-12-19", offCycle: false }],
+    });
   });
 });

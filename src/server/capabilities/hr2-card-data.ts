@@ -20,7 +20,10 @@ import {
   type PresetResult,
 } from "@/server/people/leave-setup-data";
 import type { EntitlementVersionInput } from "@/server/people/leave-setup-schemas";
-import { runCorrectionPreview, type CorrectionPreview } from "@/server/workforce/timesheet-approval";
+import {
+  runCorrectionPreview,
+  type CorrectionPreview,
+} from "@/server/workforce/timesheet-approval";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
 
 import { loadPostedDays } from "./hr-card-data";
@@ -297,15 +300,18 @@ export interface RunsWaiting {
   /** Regular runs in review or approved, of any period: not released yet. */
   locked: { start: string; end: string; status: string }[];
   /** Regular draft runs of any period, earliest first. */
-  drafts: { start: string; end: string }[];
+  drafts: { start: string; end: string; offCycle: boolean }[];
 }
 
 /**
- * Every regular run not yet released, whatever its period (money review M1): the working week
+ * Every regular or off-cycle run not yet released, whatever its period (money review M1 and its
+ * re-review; discarded off-cycle runs left out): the working week
  * isn't versioned, and payroll reads its current value each time a run is worked out, so a
  * change reaches every run until it is released. A string when Lira can't tell (as loadPayState).
  */
-export async function loadRunsWaiting(ctx: ReadCtx & { access?: Access }): Promise<RunsWaiting | string> {
+export async function loadRunsWaiting(
+  ctx: ReadCtx & { access?: Access },
+): Promise<RunsWaiting | string> {
   if (
     !ctx.access ||
     !hasAnyPack(ctx.access, PAY_RUN_READERS) ||
@@ -317,7 +323,8 @@ export async function loadRunsWaiting(ctx: ReadCtx & { access?: Access }): Promi
     .from("payroll_runs")
     .select("period_start, period_end, status, kind")
     .eq("organisation_id", ctx.organisationId)
-    .eq("kind", "regular")
+    .in("kind", ["regular", "off_cycle"])
+    .is("discarded_at", null)
     .in("status", ["draft", "review", "approved"])
     .order("period_start")
     .limit(200);
@@ -331,7 +338,7 @@ export async function loadRunsWaiting(ctx: ReadCtx & { access?: Access }): Promi
       .map((r) => ({ start: r.period_start, end: r.period_end, status: r.status })),
     drafts: runs
       .filter((r) => r.status === "draft")
-      .map((r) => ({ start: r.period_start, end: r.period_end })),
+      .map((r) => ({ start: r.period_start, end: r.period_end, offCycle: r.kind === "off_cycle" })),
   };
 }
 
@@ -533,8 +540,7 @@ export async function loadLeaveTypeEffects(
 /** A dry run's refusal in the screen's words (fromLeaveDbError), else "could not read". */
 function dryRunFailed(what: string, error: unknown): never {
   if (error instanceof MutationError) throw error;
-  const code =
-    error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
   if (code === "42501" || code === "22023" || code === "P0002" || /^ML(LV|HD)\d$/.test(code)) {
     fromLeaveDbError(error as PostgrestError);
   }
