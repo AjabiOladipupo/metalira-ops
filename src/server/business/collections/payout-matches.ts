@@ -222,6 +222,7 @@ export const confirmPayoutMatchSpec: MutationSpec<
   typeof confirmPayoutMatchSchema,
   { groupId: string }
 > = {
+  area: ["collections", "payroll"],
   schema: confirmPayoutMatchSchema,
   roles: PAYOUT_MATCHERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -241,6 +242,7 @@ export const reversePayoutMatchSpec: MutationSpec<
   typeof reversePayoutMatchSchema,
   { groupId: string }
 > = {
+  area: ["collections", "payroll"],
   schema: reversePayoutMatchSchema,
   roles: PAYOUT_MATCHERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -256,6 +258,7 @@ export const reversePayoutMatchSpec: MutationSpec<
 
 export const markPaidOutsideSpec: MutationSpec<typeof markPaidOutsideSchema, { groupId: string }> =
   {
+    area: ["collections", "payroll"],
     schema: markPaidOutsideSchema,
     roles: PAYOUT_MATCHERS,
     run: async ({ supabase, organisationId, data }) => {

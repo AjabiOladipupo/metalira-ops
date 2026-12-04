@@ -113,6 +113,7 @@ function num(value: unknown): number {
 }
 
 export const activateContractSpec: MutationSpec<typeof activateContractSchema, ActivationResult> = {
+  area: "clients",
   schema: activateContractSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -141,6 +142,7 @@ export function activateContract(input: unknown) {
 }
 
 export const endContractSpec: MutationSpec<typeof endContractSchema, EndResult> = {
+  area: "clients",
   schema: endContractSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {

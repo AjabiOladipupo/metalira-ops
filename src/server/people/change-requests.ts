@@ -80,6 +80,7 @@ export const resolveChangeRequestSpec: MutationSpec<
   typeof resolveChangeRequestSchema,
   { id: string; workerId: string; status: WorkerChangeRequestStatus }
 > = {
+  area: "people",
   module: "people",
   schema: resolveChangeRequestSchema,
   roles: CHANGE_REQUEST_HANDLERS,

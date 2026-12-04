@@ -288,6 +288,7 @@ export const confirmSoloCompanyBankSpec: MutationSpec<
   typeof confirmSoloCompanyBankSchema,
   ConfirmedSolo
 > = {
+  area: "settings",
   schema: confirmSoloCompanyBankSchema,
   roles: ["owner"],
   run: async ({ supabase, organisationId, data }) => {

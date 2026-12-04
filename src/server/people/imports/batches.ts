@@ -372,6 +372,7 @@ export interface StartedImport {
 }
 
 export const startImportSpec: MutationSpec<typeof startImportSchema, StartedImport> = {
+  area: "people",
   module: "people",
   schema: startImportSchema,
   roles: PEOPLE_IMPORTERS,
@@ -403,6 +404,7 @@ export const checkImportSpec: MutationSpec<
   z.ZodObject<{ batchId: typeof batchIdSchema }>,
   CheckedImport
 > = {
+  area: "people",
   module: "people",
   schema: z.object({ batchId: batchIdSchema }),
   roles: PEOPLE_IMPORTERS,
@@ -485,6 +487,7 @@ export const applyImportFixSpec: MutationSpec<
   typeof applyImportFixSchema,
   { rowNumber: number; label: string; columns: string[] }
 > = {
+  area: "people",
   module: "people",
   schema: applyImportFixSchema,
   roles: PEOPLE_IMPORTERS,
@@ -586,6 +589,7 @@ const commitResultSchema = z.object({
 });
 
 export const commitImportSpec: MutationSpec<typeof commitImportSchema, CommittedImport> = {
+  area: "people",
   module: "people",
   schema: commitImportSchema,
   roles: PEOPLE_IMPORTERS,
@@ -787,6 +791,7 @@ export const cancelImportSpec: MutationSpec<
   z.ZodObject<{ batchId: typeof batchIdSchema }>,
   { batchId: string }
 > = {
+  area: "people",
   module: "people",
   schema: z.object({ batchId: batchIdSchema }),
   roles: PEOPLE_IMPORTERS,

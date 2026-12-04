@@ -156,6 +156,7 @@ export const requestStaffIdCorrectionSpec: MutationSpec<
   typeof requestStaffIdCorrectionSchema,
   StaffIdCorrectionResult
 > = {
+  area: "people",
   module: "people",
   schema: requestStaffIdCorrectionSchema,
   roles: STAFF_ID_CORRECTORS,
@@ -189,6 +190,7 @@ export const decideStaffIdCorrectionSpec: MutationSpec<
   typeof decideStaffIdCorrectionSchema,
   StaffIdCorrectionResult
 > = {
+  area: "people",
   module: "people",
   schema: decideStaffIdCorrectionSchema,
   roles: STAFF_ID_CORRECTORS,
@@ -221,6 +223,7 @@ export const withdrawStaffIdCorrectionSpec: MutationSpec<
   typeof withdrawStaffIdCorrectionSchema,
   StaffIdCorrectionResult
 > = {
+  area: "people",
   module: "people",
   schema: withdrawStaffIdCorrectionSchema,
   roles: STAFF_ID_CORRECTORS,

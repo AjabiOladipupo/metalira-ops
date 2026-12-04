@@ -1,5 +1,5 @@
 import "server-only";
-import { hasAnyPack } from "@/lib/access";
+import { areaHiddenMessage, canSeeArea, hasAnyPack } from "@/lib/access";
 
 import { z } from "zod";
 
@@ -60,6 +60,8 @@ async function editorSession(): Promise<
   if (!hasAnyPack(session.active.access, PEOPLE_EDITORS)) {
     return fail("Only an owner, an admin or HR can check bank details.");
   }
+  // Slice CR.4: checking a worker's bank details is part of People.
+  if (!canSeeArea(session.active.access, "people")) return fail(areaHiddenMessage("people"));
   return {
     userId: session.user.id,
     organisationId: session.active.organisationId,

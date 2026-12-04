@@ -102,6 +102,7 @@ function fromDbError(error: PostgrestError, fields: { name?: string; email?: str
 // ---------------------------------------------------------------------------
 
 export const createClientSpec: MutationSpec<typeof createClientSchema, { id: string }> = {
+  area: "clients",
   schema: createClientSchema,
   roles: CLIENT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -129,6 +130,7 @@ export function createClient(input: unknown): Promise<{ id: string }> {
 }
 
 export const updateClientSpec: MutationSpec<typeof updateClientSchema, { id: string }> = {
+  area: "clients",
   schema: updateClientSchema,
   roles: CLIENT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -160,6 +162,7 @@ export function updateClient(input: unknown): Promise<{ id: string }> {
 
 /** Archive or restore. Archived clients stay on record (sites, contracts, invoices point at them). */
 export const setClientStatusSpec: MutationSpec<typeof setClientStatusSchema, { id: string }> = {
+  area: "clients",
   schema: setClientStatusSchema,
   roles: CLIENT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -182,6 +185,7 @@ export function setClientStatus(input: unknown): Promise<{ id: string }> {
 
 /** Setup step 4: a client, its billing email as the primary billing contact, and a first site. */
 export const quickAddClientSpec: MutationSpec<typeof quickAddClientSchema, { id: string }> = {
+  area: "clients",
   schema: quickAddClientSchema,
   roles: CLIENT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -209,6 +213,7 @@ export function quickAddClient(input: unknown): Promise<{ id: string }> {
  * primary demotes the old one (both in the database trigger).
  */
 export const addContactSpec: MutationSpec<typeof addContactSchema, { id: string }> = {
+  area: "clients",
   schema: addContactSchema,
   roles: CONTACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -239,6 +244,7 @@ export function addContact(input: unknown): Promise<{ id: string }> {
 
 /** Changes a contact's name, email or phone, or makes it the primary for its role. */
 export const updateContactSpec: MutationSpec<typeof updateContactSchema, { id: string }> = {
+  area: "clients",
   schema: updateContactSchema,
   roles: CONTACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -269,6 +275,7 @@ export function updateContact(input: unknown): Promise<{ id: string }> {
 
 /** Marks a contact removed. Its rows in the audit log, and anything sent to it, stay. */
 export const removeContactSpec: MutationSpec<typeof contactIdSchema, { id: string }> = {
+  area: "clients",
   schema: contactIdSchema,
   roles: CONTACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -300,6 +307,7 @@ export function removeContact(input: unknown): Promise<{ id: string }> {
  * role again, and audits the row change and the reason.
  */
 export const setClientTaxSpec: MutationSpec<typeof clientTaxSchema, { id: string }> = {
+  area: "clients",
   schema: clientTaxSchema,
   roles: CLIENT_TAX_EDITORS,
   run: async ({ supabase, organisationId, data }) => {

@@ -9,6 +9,7 @@ import {
   sendBankChangeApprovedEmail,
   sendBankChangeRequestedEmail,
 } from "@/server/email/bank-changes";
+import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 import { BANK_CHANGE_APPROVERS } from "./bank-changes";
@@ -128,12 +129,22 @@ export async function notifyApproversOfBankChange(
     if (error) throw new Error(`Could not read approvers: ${error.code}`);
     // Only someone whose approval would count (CR.3): HR and Finance holders an owner hasn't
     // confirmed yet can't approve, so they aren't asked to.
-    const approvers = (members ?? []).filter(
+    const confirmed = (members ?? []).filter(
       (m) =>
         isConfirmedBankApprover(m) &&
         m.user_id !== change.requested_by &&
         m.worker_id !== change.worker_id,
     );
+    // CR.4: a role that hides People can't open the approval, so it isn't asked to.
+    const seeing = new Set(
+      await recipientsSeeingArea(
+        admin,
+        organisationId,
+        "people",
+        confirmed.map((m) => m.user_id),
+      ),
+    );
+    const approvers = confirmed.filter((m) => seeing.has(m.user_id));
 
     let requesterName: string | null = null;
     if (!change.raised_by_worker) {

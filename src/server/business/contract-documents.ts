@@ -117,6 +117,7 @@ export const startContractDocumentSpec: MutationSpec<
   typeof startContractDocumentSchema,
   StartedDocument
 > = {
+  area: "clients",
   schema: startContractDocumentSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -190,6 +191,7 @@ export const confirmContractDocumentSpec: MutationSpec<
   typeof contractDocumentIdSchema,
   ConfirmedDocument
 > = {
+  area: "clients",
   schema: contractDocumentIdSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, userId, data }) => {
@@ -252,6 +254,7 @@ export const removeContractDocumentSpec: MutationSpec<
   typeof removeContractDocumentSchema,
   { documentId: string }
 > = {
+  area: "clients",
   schema: removeContractDocumentSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {

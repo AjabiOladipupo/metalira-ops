@@ -81,6 +81,7 @@ export const previewRuleSetVersionSpec: MutationSpec<
   typeof ruleSetVersionSchema,
   RuleSetVersionPreview
 > = {
+  area: "payroll",
   module: "payroll",
   schema: ruleSetVersionSchema,
   roles: PAYROLL_RULES_WRITERS,
@@ -96,6 +97,7 @@ export const addRuleSetVersionSpec: MutationSpec<
   typeof ruleSetVersionSchema,
   RuleSetVersionPreview
 > = {
+  area: "payroll",
   module: "payroll",
   schema: ruleSetVersionSchema,
   roles: PAYROLL_RULES_WRITERS,
@@ -138,6 +140,7 @@ export const confirmRuleSetSchema = z.object({
  * saved as the company's first version first when they haven't been yet.
  */
 export const confirmRuleSetSpec: MutationSpec<typeof confirmRuleSetSchema, void> = {
+  area: "payroll",
   module: "payroll",
   schema: confirmRuleSetSchema,
   roles: PAYROLL_RULES_CONFIRMERS,

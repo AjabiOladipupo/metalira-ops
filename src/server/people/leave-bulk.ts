@@ -213,6 +213,7 @@ async function run(
 }
 
 export const previewBulkLeaveSpec: MutationSpec<typeof previewBulkLeaveSchema, BulkLeaveResult> = {
+  area: "leave",
   module: "people",
   schema: previewBulkLeaveSchema,
   roles: LEAVE_BULK_DECIDERS,
@@ -233,6 +234,7 @@ export const previewBulkLeaveSpec: MutationSpec<typeof previewBulkLeaveSchema, B
 };
 
 export const bulkApproveLeaveSpec: MutationSpec<typeof bulkApproveLeaveSchema, BulkLeaveResult> = {
+  area: "leave",
   module: "people",
   schema: bulkApproveLeaveSchema,
   roles: LEAVE_BULK_DECIDERS,

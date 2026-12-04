@@ -13,6 +13,7 @@ import {
   sendCompanyBankSoloEmail,
   sendCompanyBankSoloReminderEmail,
 } from "@/server/email/company-bank";
+import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 import { issueSoloCancelLink } from "./solo-bank-change";
@@ -102,7 +103,8 @@ async function recipients(
     ...new Set((data ?? []).filter((m) => isConfirmedBankApprover(m)).map((m) => m.user_id)),
   ].filter((id) => id !== except);
   const out: { userId: string; email: string }[] = [];
-  for (const userId of ids) {
+  // CR.4: the company bank account is part of Settings; a role that hides it isn't emailed.
+  for (const userId of await recipientsSeeingArea(admin, organisationId, "settings", ids)) {
     const { data: user } = await admin.auth.admin.getUserById(userId);
     const email = user.user?.email;
     if (email && user.user?.email_confirmed_at) out.push({ userId, email });

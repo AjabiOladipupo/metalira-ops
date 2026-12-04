@@ -1,5 +1,5 @@
 import "server-only";
-import { hasAnyPack } from "@/lib/access";
+import { canSeeArea, hasAnyPack } from "@/lib/access";
 
 import { z } from "zod";
 
@@ -37,6 +37,8 @@ export async function runPunchSelfieLink(input: unknown): Promise<SelfieLinkResu
   const active = session?.active;
   if (!active || !hasAnyPack(active.access, SELFIE_READERS))
     return { ok: false, reason: "forbidden" };
+  // Slice CR.4: selfies open from the timesheet board, so they are part of Timesheets.
+  if (!canSeeArea(active.access, "timesheets")) return { ok: false, reason: "forbidden" };
 
   const supabase = await createServerSupabase();
   const { data: punch, error } = await supabase

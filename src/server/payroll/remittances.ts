@@ -425,6 +425,7 @@ export interface StartedReceipt {
  * remittance. Changes no row.
  */
 export const startReceiptSpec: MutationSpec<typeof startReceiptSchema, StartedReceipt> = {
+  area: "payroll",
   module: "payroll",
   schema: startReceiptSchema,
   roles: REMITTANCE_RECORDERS,
@@ -471,6 +472,7 @@ export const recordPaymentSpec: MutationSpec<
   typeof recordPaymentSchema,
   { remittanceId: string; paymentId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: recordPaymentSchema,
   roles: REMITTANCE_RECORDERS,
@@ -518,6 +520,7 @@ export const recordPaymentSpec: MutationSpec<
 };
 
 export const voidPaymentSpec: MutationSpec<typeof voidPaymentSchema, { voidId: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: voidPaymentSchema,
   roles: REMITTANCE_RECORDERS,
@@ -533,6 +536,7 @@ export const voidPaymentSpec: MutationSpec<typeof voidPaymentSchema, { voidId: s
 };
 
 export const setDueDaysSpec: MutationSpec<typeof dueDaysSchema, null> = {
+  area: "payroll",
   module: "payroll",
   schema: dueDaysSchema,
   roles: REMITTANCE_SETTINGS_EDITORS,
@@ -621,6 +625,7 @@ export interface ScheduleFile {
  * never logged or kept; a PIN that won't decrypt stops the file. Audited with the id only.
  */
 export const scheduleFileSpec: MutationSpec<typeof remittanceIdSchema, ScheduleFile> = {
+  area: "payroll",
   module: "payroll",
   schema: remittanceIdSchema,
   roles: REMITTANCE_RECORDERS,
@@ -757,6 +762,7 @@ export const scheduleFileSpec: MutationSpec<typeof remittanceIdSchema, ScheduleF
 
 /** A 60-second link that opens a payment's receipt, after an RLS-checked read of its row. */
 export const receiptLinkSpec: MutationSpec<typeof receiptLinkSchema, FileLink> = {
+  area: "payroll",
   module: "payroll",
   schema: receiptLinkSchema,
   roles: REMITTANCE_RECORDERS,

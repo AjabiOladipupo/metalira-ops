@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { hasAnyPack, toAccess, type Access } from "@/lib/access";
+import { canSeeArea, hasAnyPack, toAccess, type Access, type AppArea } from "@/lib/access";
 import { COMPANY_BANK_REVEALERS } from "@/lib/company-bank";
 import { PII_FIELDS, type PiiField } from "@/lib/mask";
 import type { Role } from "@/lib/roles";
@@ -55,6 +55,17 @@ const ENTITY_ROLES: Partial<Record<keyof typeof PII_COLUMNS, readonly Role[]>> =
 };
 
 export type PiiEntity = keyof typeof PII_COLUMNS;
+
+/**
+ * Slice CR.4: the part of the app each record belongs to. A custom role that hides it can't
+ * reveal the record's values, whichever action asks (workers' and bank changes' numbers are
+ * People, the company's own account is Settings).
+ */
+export const PII_ENTITY_AREAS: Record<PiiEntity, AppArea> = {
+  workers: "people",
+  bank_detail_changes: "people",
+  organisation_bank_accounts: "settings",
+};
 export const PII_ENTITIES = Object.keys(PII_COLUMNS) as [PiiEntity, ...PiiEntity[]];
 
 function piiColumn(entity: PiiEntity, field: PiiField): string | undefined {
@@ -143,6 +154,7 @@ export async function revealPii(input: RevealPiiInput): Promise<string | null> {
   if (!canSeePii(access, field)) throw new PiiAccessError(field);
   const narrowed = ENTITY_ROLES[entity];
   if (narrowed && !hasAnyPack(access, narrowed)) throw new PiiAccessError(field);
+  if (!canSeeArea(access, PII_ENTITY_AREAS[entity])) throw new PiiAccessError(field);
 
   const supabase = await createServerSupabase();
   // The table and column come from PII_COLUMNS, so the read goes through an untyped view of the

@@ -434,6 +434,7 @@ export async function createCustomRoleAction(
   const input = {
     name: String(formData.get("name") ?? ""),
     packs: formData.getAll("packs").map(String),
+    areas: formData.getAll("areas").map(String),
   };
   let saved: SavedCustomRole;
   try {
@@ -458,6 +459,7 @@ export async function updateCustomRoleAction(
     customRoleId: String(formData.get("customRoleId") ?? ""),
     name: String(formData.get("name") ?? ""),
     packs: formData.getAll("packs").map(String),
+    areas: formData.getAll("areas").map(String),
   };
   let saved: SavedCustomRole;
   try {

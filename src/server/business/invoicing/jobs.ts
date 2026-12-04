@@ -112,6 +112,7 @@ export interface RecordJobResult {
 }
 
 export const recordJobSpec: MutationSpec<typeof recordJobSchema, RecordJobResult> = {
+  area: "clients",
   schema: recordJobSchema,
   roles: JOB_RECORDERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -137,6 +138,7 @@ export function recordJob(input: unknown) {
 }
 
 export const cancelJobSpec: MutationSpec<typeof cancelJobSchema, { workUnitId: string }> = {
+  area: "clients",
   schema: cancelJobSchema,
   roles: JOB_RECORDERS,
   run: async ({ supabase, organisationId, data }) => {

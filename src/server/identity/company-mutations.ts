@@ -72,6 +72,7 @@ const businessSchema = businessStepFields.extend(advance).superRefine(requirePay
 const invoicesSchema = invoicesStepSchema.extend(advance);
 
 export const savePlanSpec = {
+  area: "settings",
   schema: planSchema,
   roles: COMPANY_ROLES,
   run: async (ctx) => {
@@ -86,6 +87,7 @@ export const savePlanSpec = {
 } satisfies MutationSpec<typeof planSchema, void>;
 
 export const saveBusinessSpec = {
+  area: "settings",
   schema: businessSchema,
   roles: COMPANY_ROLES,
   run: async (ctx) => {
@@ -125,6 +127,7 @@ export const saveBusinessSpec = {
 } satisfies MutationSpec<typeof businessSchema, void>;
 
 export const saveInvoicesSpec = {
+  area: "settings",
   schema: invoicesSchema,
   roles: COMPANY_ROLES,
   run: async (ctx) => {
@@ -171,6 +174,7 @@ async function loadSetupState(
  * and returns "ready"; a workforce business moves on to Employees.
  */
 export const advanceSetupSpec = {
+  area: "settings",
   schema: advanceStepSchema,
   roles: COMPANY_ROLES,
   run: async (ctx): Promise<"employees" | "ready"> => {
@@ -195,6 +199,7 @@ const noInput = z.object({});
 
 /** Employees (step 5) Continue: setup is done and the owner is no longer sent to the wizard. */
 export const completeSetupSpec = {
+  area: "settings",
   schema: noInput,
   roles: COMPANY_ROLES,
   run: async (ctx) => {
@@ -216,6 +221,7 @@ export interface ModulesResult {
  * Turning a part off needs the confirm step (`confirmed=yes`); nothing is deleted either way.
  */
 export const setModulesSpec = {
+  area: "settings",
   schema: modulesSchema,
   roles: COMPANY_ROLES,
   run: async (ctx): Promise<ModulesResult> => {
@@ -267,6 +273,7 @@ export interface LogoUploadResult {
  * of the other type, and points organisations.logo_path at it.
  */
 export const uploadLogoSpec = {
+  area: "settings",
   schema: logoSchema,
   roles: COMPANY_ROLES,
   run: async (ctx): Promise<LogoUploadResult> => {

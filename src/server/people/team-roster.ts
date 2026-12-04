@@ -41,6 +41,7 @@ function fromTeamDbError(error: PostgrestError): never {
 
 export const teamAssignShiftSpec: MutationSpec<typeof assignShiftSpec.schema, AssignResult> = {
   ...assignShiftSpec,
+  area: "team",
   roles: TEAM_ASSIGNERS,
   run: async ({ supabase, organisationId, data }) => {
     const { data: result, error } = await supabase.rpc("assign_worker_to_shift", {
@@ -64,6 +65,7 @@ export const teamRemoveAssignmentSpec: MutationSpec<
   { assignmentId: string }
 > = {
   ...removeAssignmentSpec,
+  area: "team",
   roles: TEAM_ASSIGNERS,
   run: async ({ supabase, organisationId, data }) => {
     const { error } = await supabase.rpc("remove_assignment", {

@@ -414,6 +414,7 @@ export async function previewRefund(
 /** Step 1 of a refund: where the browser uploads its receipt (one path; no row changes). */
 export const startRefundReceiptSpec: MutationSpec<typeof startRefundReceiptSchema, StartedReceipt> =
   {
+    area: "payroll",
     module: "payroll",
     schema: startRefundReceiptSchema,
     roles: REMITTANCE_RECORDERS,
@@ -456,6 +457,7 @@ export const recordRefundSpec: MutationSpec<
   typeof recordRefundSchema,
   { paymentId: string; resolutionId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: recordRefundSchema,
   roles: REMITTANCE_RECORDERS,
@@ -547,6 +549,7 @@ export const recordOffsetSpec: MutationSpec<
   typeof offsetSchema,
   { paymentId: string; resolutionId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: offsetSchema,
   roles: REMITTANCE_RECORDERS,

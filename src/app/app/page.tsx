@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { hasAnyPack } from "@/lib/access";
+import { canSeeArea, hasAnyPack } from "@/lib/access";
 import { PlaceholderPage } from "@/components/shell/placeholder-page";
 import { AGEING_BUCKET_LABEL, oldestOverdueBucket } from "@/lib/billing/ageing";
 import { formatNaira } from "@/lib/money";
@@ -62,7 +62,11 @@ async function Home() {
     hasAnyPack(session.active.access, ["line_manager"]) &&
     company?.modules.shifts !== false;
   const active = session?.active ?? null;
-  const readsOverdue = active !== null && hasAnyPack(active.access, AGEING_READERS);
+  // CR.4: a role that hides Collections doesn't get its tile either.
+  const readsOverdue =
+    active !== null &&
+    hasAnyPack(active.access, AGEING_READERS) &&
+    canSeeArea(active.access, "collections");
   return (
     <>
       {readsOverdue ? <OverdueTile organisationId={active.organisationId} /> : null}

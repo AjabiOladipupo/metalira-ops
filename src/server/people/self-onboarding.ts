@@ -278,6 +278,7 @@ export const inviteOnboardingSpec: MutationSpec<
   typeof onboardingInviteSchema,
   IssuedOnboardingInvite
 > = {
+  area: "people",
   module: "people",
   schema: onboardingInviteSchema,
   roles: ONBOARDING_STAFF,
@@ -310,6 +311,7 @@ export const resendOnboardingSpec: MutationSpec<
   typeof onboardingInviteIdSchema,
   IssuedOnboardingInvite
 > = {
+  area: "people",
   module: "people",
   schema: onboardingInviteIdSchema,
   roles: ONBOARDING_STAFF,
@@ -337,6 +339,7 @@ export const cancelOnboardingSpec: MutationSpec<
   typeof onboardingInviteIdSchema,
   { inviteId: string }
 > = {
+  area: "people",
   module: "people",
   schema: onboardingInviteIdSchema,
   roles: ONBOARDING_STAFF,
@@ -439,6 +442,7 @@ export const approveOnboardingSpec: MutationSpec<
   typeof approveOnboardingSchema,
   ApprovedOnboarding
 > = {
+  area: "people",
   module: "people",
   schema: approveOnboardingSchema,
   roles: ONBOARDING_STAFF,

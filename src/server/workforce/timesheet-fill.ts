@@ -602,6 +602,7 @@ async function runDay({
 
 /** One day of the fill-and-approve card. */
 export const fillDaySpec: MutationSpec<typeof fillDaySchema, FillDayResult> = {
+  area: "timesheets",
   module: "shifts",
   schema: fillDaySchema,
   roles: FILL_APPROVERS,
@@ -663,6 +664,7 @@ export async function writeFillApprove(
  * before anything changes.
  */
 export const fillApproveSpec: MutationSpec<typeof fillApproveSchema, FillApproveResult> = {
+  area: "timesheets",
   module: "shifts",
   schema: fillApproveSchema,
   roles: FILL_APPROVERS,
@@ -904,6 +906,7 @@ export const adjustDayWriteSchema = fillDaySchema.extend({
 });
 
 export const adjustDayWriteSpec: MutationSpec<typeof adjustDayWriteSchema, FillDayResult> = {
+  area: "timesheets",
   module: "shifts",
   schema: adjustDayWriteSchema,
   roles: TIMESHEET_CORRECTORS,
@@ -926,6 +929,7 @@ export async function writeAdjustDay(
 
 /** The spec the card runs; called any other way it refuses (the card shows the day first). */
 export const adjustDaySpec: MutationSpec<typeof adjustDaySchema, FillDayResult> = {
+  area: "timesheets",
   module: "shifts",
   schema: adjustDaySchema,
   roles: TIMESHEET_CORRECTORS,

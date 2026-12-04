@@ -96,6 +96,7 @@ export const recordCrewPunchSpec: MutationSpec<
   typeof recordCrewPunchSchema,
   RecordCrewPunchResult
 > = {
+  area: null,
   schema: recordCrewPunchSchema,
   roles: ["worker", "line_manager"],
   channel: "worker_app",

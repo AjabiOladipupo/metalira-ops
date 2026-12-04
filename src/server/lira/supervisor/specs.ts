@@ -42,6 +42,7 @@ export const SUPERVISOR_ONLY = "Lira here is for crew supervisors.";
 export function makeAskSupervisorLiraSpec(deps: SupervisorAskDeps = productionDeps) {
   return {
     schema: askSupervisorLiraSchema,
+    area: null,
     roles: ["worker"],
     channel: "worker_app",
     run: async (ctx): Promise<AskLiraResult> => {

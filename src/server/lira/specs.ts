@@ -32,6 +32,7 @@ export const LIRA_SETTERS = ["owner"] as const;
 export const setLiraSchema = z.object({ enabled: z.boolean() });
 
 export const setLiraSpec = {
+  area: "settings",
   schema: setLiraSchema,
   roles: LIRA_SETTERS,
   run: async (ctx): Promise<{ enabled: boolean; changed: boolean }> => {
@@ -66,6 +67,7 @@ const productionDeps: AskDeps = { config: () => liraConfig(), model: liraModel }
 export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
   return {
     schema: askLiraSchema,
+    area: null,
     roles: MANAGER_ROLES,
     run: async (ctx): Promise<AskLiraResult> => {
       const config = deps.config();

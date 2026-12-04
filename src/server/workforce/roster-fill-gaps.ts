@@ -437,6 +437,7 @@ export async function runFillGaps(
  * Lira's card runs it, after the person has seen and ticked the rows.
  */
 export const fillGapsSpec: MutationSpec<typeof fillGapsSchema, FillGapsResult> = {
+  area: "roster",
   module: "shifts",
   schema: fillGapsSchema,
   roles: ROSTER_SITE_ROLES,

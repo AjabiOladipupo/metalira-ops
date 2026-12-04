@@ -153,6 +153,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 export const addCorrectionSpec: MutationSpec<typeof addCorrectionSchema, CorrectionResult> = {
+  area: "timesheets",
   module: "shifts",
   schema: addCorrectionSchema,
   roles: TIMESHEET_CORRECTORS,
@@ -200,6 +201,7 @@ export const addCorrectionSpec: MutationSpec<typeof addCorrectionSchema, Correct
  * `mutate()`, and the minutes now and after it. Nothing is saved.
  */
 export const previewCorrectionSpec: MutationSpec<typeof addCorrectionSchema, CorrectionPreview> = {
+  area: "timesheets",
   module: "shifts",
   schema: addCorrectionSchema,
   roles: TIMESHEET_CORRECTORS,

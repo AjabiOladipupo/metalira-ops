@@ -10,7 +10,7 @@ import { PAYROLL_CONFIRMATION_MESSAGE, PAYROLL_READERS } from "@/lib/pay-access"
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
 import type { RunAdjustment, RunTotals } from "@/lib/payroll/run";
 import { OFF_CYCLE_REASONS, runTitle, type OffCycleReason } from "@/lib/payroll/run-format";
-import { hasAnyPack, type Access } from "@/lib/access";
+import { areaHiddenMessage, hasAnyPack, type Access } from "@/lib/access";
 import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
@@ -187,6 +187,10 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
   if (error.code === "MLPRE") throw new MutationError("invalid", TWO_PERSON_MESSAGE);
   // CR.2 (owner, 3 Dec 2026): Finance a super admin gave waits for an owner's confirmation.
   if (error.code === "MLCR6") throw new MutationError("forbidden", PAYROLL_CONFIRMATION_MESSAGE);
+  if (error.code === "MLAR1") throw new MutationError("forbidden", areaHiddenMessage("payroll"));
+  // CR.4 (money review M2): roles that hide Payroll leave nobody else to approve the run. The
+  // database names the owners who can fix it.
+  if (error.code === "MLAR2") throw new MutationError("invalid", error.message);
   if (error.code === "42501") {
     throw new MutationError(
       "forbidden",
@@ -814,6 +818,7 @@ export interface CreatedRun {
 
 /** Creates the period's run and calculates it. */
 export const createRunSpec: MutationSpec<typeof createRunSchema, CreatedRun> = {
+  area: "payroll",
   module: "payroll",
   schema: createRunSchema,
   roles: PAYROLL_PREPARERS,
@@ -844,6 +849,7 @@ export const createRunSpec: MutationSpec<typeof createRunSchema, CreatedRun> = {
 
 /** Creates an off-cycle run for chosen workers and calculates it (slice 5.7b). */
 export const createOffCycleRunSpec: MutationSpec<typeof createOffCycleRunSchema, CreatedRun> = {
+  area: "payroll",
   module: "payroll",
   schema: createOffCycleRunSchema,
   roles: PAYROLL_PREPARERS,
@@ -881,6 +887,7 @@ export const discardOffCycleRunSpec: MutationSpec<
   typeof discardOffCycleRunSchema,
   { runId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: discardOffCycleRunSchema,
   roles: PAYROLL_PREPARERS,
@@ -896,6 +903,7 @@ export const discardOffCycleRunSpec: MutationSpec<
 };
 
 export const recalculateRunSpec: MutationSpec<typeof runIdSchema, { runId: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: runIdSchema,
   roles: PAYROLL_PREPARERS,
@@ -907,6 +915,7 @@ export const recalculateRunSpec: MutationSpec<typeof runIdSchema, { runId: strin
 };
 
 export const addAdjustmentSpec: MutationSpec<typeof adjustmentSchema, { runId: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: adjustmentSchema,
   roles: PAYROLL_PREPARERS,
@@ -934,6 +943,7 @@ export const addAdjustmentSpec: MutationSpec<typeof adjustmentSchema, { runId: s
 };
 
 export const carryInstalmentSpec: MutationSpec<typeof carryInstalmentSchema, { runId: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: carryInstalmentSchema,
   roles: PAYROLL_PREPARERS,
@@ -952,6 +962,7 @@ export const carryInstalmentSpec: MutationSpec<typeof carryInstalmentSchema, { r
 
 export const removeAdjustmentSpec: MutationSpec<typeof removeAdjustmentSchema, { runId: string }> =
   {
+    area: "payroll",
     module: "payroll",
     schema: removeAdjustmentSchema,
     roles: PAYROLL_PREPARERS,
@@ -978,6 +989,7 @@ export const removeAdjustmentSpec: MutationSpec<typeof removeAdjustmentSchema, {
   };
 
 export const acknowledgeSpec: MutationSpec<typeof acknowledgeSchema, number> = {
+  area: "payroll",
   module: "payroll",
   schema: acknowledgeSchema,
   roles: PAYROLL_PREPARERS,
@@ -996,6 +1008,7 @@ export const submitRunSpec: MutationSpec<
   typeof runIdSchema,
   { runId: string; decisionId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: runIdSchema,
   roles: PAYROLL_PREPARERS,
@@ -1013,6 +1026,7 @@ export const returnRunSpec: MutationSpec<
   typeof returnRunSchema,
   { runId: string; decisionId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: returnRunSchema,
   roles: PAYROLL_APPROVERS,
@@ -1037,6 +1051,7 @@ export const approveRunSpec: MutationSpec<
   typeof runIdSchema,
   { runId: string; decisionId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: runIdSchema,
   roles: PAYROLL_APPROVERS,

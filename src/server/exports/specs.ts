@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { type Access } from "@/lib/access";
+import { type Access, type AppArea } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
 import { canReadPay, PAYROLL_READERS } from "@/lib/pay-access";
 import type { ModuleId } from "@/lib/modules";
@@ -77,6 +77,19 @@ export const LIST_EXPORTS = [
 ] as const;
 export type ListExportName = (typeof LIST_EXPORTS)[number];
 
+/** The part of the app each list is on (slice CR.4): a role that hides it can't export it. */
+export const LIST_EXPORT_AREAS: Record<ListExportName, AppArea> = {
+  clients: "clients",
+  sites: "clients",
+  attendance: "attendance",
+  timesheets: "timesheets",
+  leave: "leave",
+  payroll_runs: "payroll",
+  payslips: "payroll",
+  remittances: "payroll",
+  invoices: "invoices",
+};
+
 /** The rows of `rows` whose id was ticked, in the list's order; refuses an id not among them. */
 export function pickRows<T>(
   rows: readonly T[],
@@ -106,6 +119,7 @@ function spec<S extends z.ZodType>(options: {
   return {
     schema: options.schema,
     roles: options.roles,
+    area: LIST_EXPORT_AREAS[options.list],
     ...(options.module ? { module: options.module } : {}),
     run: async (ctx) => {
       const built = await options.build({

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 
-import { isOwner } from "@/lib/access";
+import { areaHiddenMessage, canSeeArea, isOwner } from "@/lib/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { canRequestCompanyBank, canRevealCompanyBank } from "@/lib/company-bank";
 import { formatDateTime } from "@/lib/dates";
@@ -100,6 +100,10 @@ export async function lookupCompanyBankAccountAction(input: unknown): Promise<Ba
       ok: false,
       message: "Only an owner, an admin or finance can change the company bank account.",
     };
+  }
+  // Slice CR.4: the company bank account is part of Settings.
+  if (!canSeeArea(session.active.access, "settings")) {
+    return { ok: false, message: areaHiddenMessage("settings") };
   }
   const organisationId = session.active.organisationId;
   try {

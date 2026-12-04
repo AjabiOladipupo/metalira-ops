@@ -85,7 +85,12 @@ async function twoStep<S extends z.ZodType, R>(
   if (fields.intent !== "save") {
     try {
       const p = await mutate(
-        { schema: spec.schema, roles: spec.roles, run: (ctx) => preview(ctx, ctx.data) },
+        {
+          schema: spec.schema,
+          roles: spec.roles,
+          area: spec.area,
+          run: (ctx) => preview(ctx, ctx.data),
+        },
         fields,
       );
       const { expectedTotal, expectedOutstanding, ...shown } = p;
@@ -136,6 +141,7 @@ export async function postCreditNoteAction(
         {
           schema: sendCreditNoteSpec.schema,
           roles: sendCreditNoteSpec.roles,
+          area: "collections",
           run: async (ctx) =>
             sendCreditNoteNow(ctx, await planCreditNoteSend(ctx, result.creditNoteId)),
         },
@@ -199,6 +205,7 @@ export async function downloadCreditNotePdfAction(input: unknown): Promise<Credi
         {
           schema: downloadCreditNotePdfSpec.schema,
           roles: downloadCreditNotePdfSpec.roles,
+          area: "collections",
           run: async (ctx) =>
             makeCreditNoteDocumentQuietly(ctx.organisationId, ctx.data.creditNoteId, ctx.userId),
         },

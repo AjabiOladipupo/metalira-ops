@@ -138,6 +138,7 @@ export interface RaisedBankChange {
 
 export const requestBankChangeSpec: MutationSpec<typeof requestBankChangeSchema, RaisedBankChange> =
   {
+    area: "people",
     module: "people",
     schema: requestBankChangeSchema,
     roles: BANK_CHANGE_REQUESTERS,
@@ -294,6 +295,7 @@ export const UNCHECKED_NOTE =
 
 export const decideBankChangeSpec: MutationSpec<typeof decideBankChangeSchema, DecidedBankChange> =
   {
+    area: "people",
     module: "people",
     schema: decideBankChangeSchema,
     roles: BANK_CHANGE_APPROVERS,
@@ -341,6 +343,7 @@ export const withdrawBankChangeSpec: MutationSpec<
   typeof withdrawBankChangeSchema,
   { id: string; workerId: string }
 > = {
+  area: "people",
   module: "people",
   schema: withdrawBankChangeSchema,
   roles: BANK_CHANGE_REQUESTERS,

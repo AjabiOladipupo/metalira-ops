@@ -123,6 +123,7 @@ export const requestCompanyBankSpec: MutationSpec<
   typeof requestCompanyBankSchema,
   RaisedCompanyBank
 > = {
+  area: "settings",
   schema: requestCompanyBankSchema,
   roles: COMPANY_BANK_REQUESTERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -267,6 +268,7 @@ export const decideCompanyBankSpec: MutationSpec<
   typeof decideCompanyBankSchema,
   DecidedCompanyBank
 > = {
+  area: "settings",
   schema: decideCompanyBankSchema,
   roles: COMPANY_BANK_APPROVERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -315,6 +317,7 @@ export function decideCompanyBank(input: unknown): Promise<DecidedCompanyBank> {
 // ---------------------------------------------------------------------------
 
 export const withdrawCompanyBankSpec: MutationSpec<typeof withdrawCompanyBankSchema, string> = {
+  area: "settings",
   schema: withdrawCompanyBankSchema,
   roles: COMPANY_BANK_REQUESTERS,
   run: async ({ supabase, organisationId, data }) => {

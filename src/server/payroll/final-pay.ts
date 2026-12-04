@@ -322,6 +322,7 @@ export async function previewAddFinalPayItem(
 }
 
 export const addFinalPayItemSpec: MutationSpec<typeof finalPayItemSchema, { runId: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: finalPayItemSchema,
   roles: PAYROLL_PREPARERS,

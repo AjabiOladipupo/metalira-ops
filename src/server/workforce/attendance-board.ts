@@ -10,8 +10,11 @@ import {
   type Board,
   type BoardRow,
 } from "@/lib/attendance-board";
+import { canSeeArea } from "@/lib/access";
 import type { ManagerRole } from "@/lib/roles";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { membershipAccess } from "@/server/identity/active-org";
+import { getSession } from "@/server/identity/session";
 import type { Database } from "@/types/db";
 
 /**
@@ -131,6 +134,14 @@ export type BoardResult =
 export async function runAttendanceBoard(input: unknown): Promise<BoardResult> {
   const parsed = boardInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "forbidden" };
+  // Slice CR.4: the live board is part of Live attendance.
+  const session = await getSession();
+  const membership = session?.memberships.find(
+    (m) => m.organisationId === parsed.data.organisationId,
+  );
+  if (membership && !canSeeArea(membershipAccess(membership), "attendance")) {
+    return { ok: false, reason: "forbidden" };
+  }
   try {
     const supabase = await createServerSupabase();
     return { ok: true, board: await loadAttendanceBoard(supabase, parsed.data.organisationId) };

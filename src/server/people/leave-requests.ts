@@ -173,6 +173,7 @@ export interface StepResult {
 }
 
 export const decideLineManagerSpec: MutationSpec<typeof decideLeaveSchema, StepResult> = {
+  area: "leave",
   module: "people",
   schema: decideLeaveSchema,
   roles: STEP1_ROLES,
@@ -196,6 +197,7 @@ export const decideLineManagerSpec: MutationSpec<typeof decideLeaveSchema, StepR
 };
 
 export const decideHrSpec: MutationSpec<typeof decideLeaveSchema, HrDecisionResult> = {
+  area: "leave",
   module: "people",
   schema: decideLeaveSchema,
   roles: HR_ROLES,
@@ -220,6 +222,7 @@ export interface CancelResult {
 }
 
 export const cancelLeaveSpec: MutationSpec<typeof cancelLeaveSchema, CancelResult> = {
+  area: "leave",
   module: "people",
   schema: cancelLeaveSchema,
   roles: HR_ROLES,
@@ -236,6 +239,7 @@ export const cancelLeaveSpec: MutationSpec<typeof cancelLeaveSchema, CancelResul
 };
 
 export const adjustLeaveSpec: MutationSpec<typeof adjustLeaveSchema, { balance: number }> = {
+  area: "leave",
   module: "people",
   schema: adjustLeaveSchema,
   roles: HR_ROLES,

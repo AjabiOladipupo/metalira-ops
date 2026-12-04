@@ -17,6 +17,7 @@ import {
   PayrollSubmittedEmail,
   payrollSubmittedSubject,
 } from "@/server/email/templates/payroll-submitted";
+import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 /**
@@ -81,6 +82,8 @@ export async function notifyRunSubmitted(
     }
     if (!run.data || run.data.status !== "review") return 0;
 
+    // CR.4: a custom role that hides Payroll isn't a confirmed approver, so the database list
+    // already leaves it out.
     const users = [
       ...new Set(
         (members.data ?? [])
@@ -200,7 +203,7 @@ export async function notifyRunDecided(
       ),
     ].slice(0, 2);
     const addresses: string[] = [];
-    for (const userId of users) {
+    for (const userId of await recipientsSeeingArea(admin, organisationId, "payroll", users)) {
       // Only someone still in the company hears about its payroll.
       const { data: member } = await admin
         .from("memberships")

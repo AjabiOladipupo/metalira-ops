@@ -77,8 +77,12 @@ describe("access (CR.1)", () => {
     expect(hasOnlyPacks(accessFromRole("custom"), ["line_manager"])).toBe(false);
   });
 
-  it("shows every area until CR.4", () => {
-    for (const area of APP_AREAS) expect(canSeeArea(accessFromRole("hr"), area)).toBe(true);
+  it("shows every area to built-in roles (CR.4 narrows custom roles only)", () => {
+    for (const area of APP_AREAS) {
+      expect(canSeeArea(accessFromRole("hr"), area)).toBe(true);
+      expect(canSeeArea(accessFromRole("owner"), area)).toBe(true);
+      expect(canSeeArea(accessFromRole("super_admin"), area)).toBe(true);
+    }
   });
 
   it("matches the database's lists", () => {

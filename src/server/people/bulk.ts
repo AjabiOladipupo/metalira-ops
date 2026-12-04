@@ -320,6 +320,7 @@ const previewResult = z.object({
 });
 
 export const previewBulkEndSpec: MutationSpec<typeof previewBulkEndSchema, BulkEndPreview> = {
+  area: "people",
   module: "people",
   schema: previewBulkEndSchema,
   roles: PEOPLE_EDITORS,
@@ -354,6 +355,7 @@ export interface BulkEnded {
 }
 
 export const bulkEndEmploymentSpec: MutationSpec<typeof bulkEndEmploymentSchema, BulkEnded> = {
+  area: "people",
   module: "people",
   schema: bulkEndEmploymentSchema,
   roles: PEOPLE_EDITORS,
@@ -401,6 +403,7 @@ export const bulkLineManagerSpec: MutationSpec<
   typeof bulkLineManagerSchema,
   BulkLineManagerChanged
 > = {
+  area: "people",
   module: "people",
   schema: bulkLineManagerSchema,
   roles: PEOPLE_EDITORS,
@@ -429,6 +432,7 @@ export const bulkLineManagerSpec: MutationSpec<
 };
 
 export const bulkDepartmentSpec: MutationSpec<typeof bulkDepartmentSchema, BulkReassigned> = {
+  area: "people",
   module: "people",
   schema: bulkDepartmentSchema,
   roles: PEOPLE_EDITORS,
@@ -472,6 +476,7 @@ export const previewBulkReassignSpec: MutationSpec<
   typeof previewBulkReassignSchema,
   BulkReassignPreview
 > = {
+  area: "people",
   module: "people",
   schema: previewBulkReassignSchema,
   roles: PEOPLE_EDITORS,
@@ -561,6 +566,7 @@ export interface PeopleExport {
 }
 
 export const exportPeopleSpec: MutationSpec<typeof exportPeopleSchema, PeopleExport> = {
+  area: "people",
   module: "people",
   schema: exportPeopleSchema,
   roles: PEOPLE_READERS,

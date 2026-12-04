@@ -351,6 +351,7 @@ export function clockInPreviewOf(
 }
 
 export const liraClockInSpec: MutationSpec<typeof liraClockInSchema, LiraClockInResult> = {
+  area: null,
   module: "shifts",
   schema: liraClockInSchema,
   roles: ["worker"],
@@ -620,6 +621,7 @@ export async function writeApproveDays(
 }
 
 export const approveDaysSpec: MutationSpec<typeof approveDaysSchema, ApproveDaysResult> = {
+  area: null,
   module: "shifts",
   schema: approveDaysSchema,
   roles: ["worker"],

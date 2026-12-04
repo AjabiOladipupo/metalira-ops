@@ -57,7 +57,13 @@ function previewSpec<S extends z.ZodType>(
     data: z.output<S>,
   ) => Promise<CapabilityPreview>,
 ): MutationSpec<S, CapabilityPreview> {
-  return { module: "payroll", schema, roles, run: async (ctx) => preview(ctx, ctx.data) };
+  return {
+    module: "payroll",
+    area: "payroll",
+    schema,
+    roles,
+    run: async (ctx) => preview(ctx, ctx.data),
+  };
 }
 
 const previewFinalPaySpec = previewSpec(

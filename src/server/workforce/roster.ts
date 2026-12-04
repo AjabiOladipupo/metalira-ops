@@ -141,6 +141,7 @@ export interface AssignResult {
 }
 
 export const assignShiftSpec: MutationSpec<typeof assignShiftSchema, AssignResult> = {
+  area: "roster",
   module: "shifts",
   schema: assignShiftSchema,
   roles: ROSTER_SITE_ROLES,
@@ -165,6 +166,7 @@ export const removeAssignmentSpec: MutationSpec<
   typeof removeAssignmentSchema,
   { assignmentId: string }
 > = {
+  area: "roster",
   module: "shifts",
   schema: removeAssignmentSchema,
   roles: ROSTER_SITE_ROLES,
@@ -231,6 +233,7 @@ export function toCopyWeekResult(value: unknown, weekStart: string): CopyWeekRes
 }
 
 export const copyLastWeekSpec: MutationSpec<typeof copyLastWeekSchema, CopyWeekResult> = {
+  area: "roster",
   module: "shifts",
   schema: copyLastWeekSchema,
   roles: ROSTER_SITE_ROLES,
@@ -263,6 +266,7 @@ export const publishRosterSpec: MutationSpec<
   typeof publishRosterSchema,
   PublishResult & { organisationId: string }
 > = {
+  area: "roster",
   schema: publishRosterSchema,
   roles: ROSTER_SITE_ROLES,
   module: "shifts",
@@ -289,6 +293,7 @@ export const resendPublishNoticesSpec: MutationSpec<
   typeof publishRosterSchema,
   PublishResult & { organisationId: string }
 > = {
+  area: "roster",
   schema: publishRosterSchema,
   roles: ROSTER_SITE_ROLES,
   module: "shifts",

@@ -176,6 +176,7 @@ export const setHolidayPaySpec: MutationSpec<
   typeof holidayPaySchema,
   { id: string; effectiveFrom: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: holidayPaySchema,
   roles: HOLIDAY_PAY_EDITORS,

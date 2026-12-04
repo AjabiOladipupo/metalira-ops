@@ -702,6 +702,7 @@ export const sendCreditNoteSpec: MutationSpec<
   typeof creditNoteIdSchema,
   { status: "sent" | "not_configured"; recipients: number; invoiceId: string }
 > = {
+  area: "collections",
   schema: creditNoteIdSchema,
   roles: SENDERS,
   run: async (ctx) => {
@@ -715,6 +716,7 @@ export const sendCreditNotePreview: PreviewFn<typeof creditNoteIdSchema> = (ctx)
   previewSendCreditNote(ctx, ctx.data);
 
 export const downloadCreditNotePdfSpec: MutationSpec<typeof creditNoteIdSchema, CreditNoteLink> = {
+  area: "collections",
   schema: creditNoteIdSchema,
   roles: SENDERS,
   run: async ({ supabase, organisationId, data }) =>

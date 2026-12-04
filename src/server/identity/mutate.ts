@@ -3,7 +3,14 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { z } from "zod";
 
-import { accessFromRole, hasAnyPack, type Access } from "@/lib/access";
+import {
+  accessFromRole,
+  areaHiddenMessage,
+  canSeeArea,
+  hasAnyPack,
+  type Access,
+  type AppArea,
+} from "@/lib/access";
 import type { SendableAuditChannel } from "@/lib/audit-channel";
 import { moduleName, type ModuleId } from "@/lib/modules";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -75,6 +82,14 @@ export interface MutationSpec<S extends z.ZodType, R> {
    * row-level security still governs the Data API whatever the switches say.
    */
   module?: ModuleId;
+  /**
+   * The part of the app this change belongs to (slice CR.4), or null when it belongs to none
+   * (exports pick their list's, the worker app, Lira's own bookkeeping). `runMutation()` refuses
+   * it when the caller's custom role hides the area, whatever page or card called it. Required,
+   * so every new change says where it lives. A list names a change that needs several parts at
+   * once (paying payslips from a bank statement needs Collections and Payroll).
+   */
+  area: AppArea | readonly AppArea[] | null;
   /** Makes the change. Scope every query to `organisationId`. */
   run: (args: MutationContext & { data: z.output<S> }) => Promise<R>;
   /** Optional app-level audit entry, written after `run()` succeeds. Not for row changes. */
@@ -82,6 +97,12 @@ export interface MutationSpec<S extends z.ZodType, R> {
     result: R;
     data: z.output<S>;
   }) => Omit<AuditEvent, "organisationId"> | null | undefined;
+}
+
+/** The parts of the app a spec's `area` names, none for null. */
+export function specAreas(area: AppArea | readonly AppArea[] | null): readonly AppArea[] {
+  if (area === null) return [];
+  return typeof area === "string" ? [area] : area;
 }
 
 /** `mutate()` with the caller's context supplied. Used directly by tests. */
@@ -93,6 +114,10 @@ export async function runMutation<S extends z.ZodType, R>(
   const access = accessOf(ctx);
   if (!hasAnyPack(access, spec.roles)) {
     throw new MutationError("forbidden", "Your role can't make this change.");
+  }
+  const hidden = specAreas(spec.area).find((area) => !canSeeArea(access, area));
+  if (hidden) {
+    throw new MutationError("forbidden", areaHiddenMessage(hidden));
   }
 
   const parsed = spec.schema.safeParse(input);

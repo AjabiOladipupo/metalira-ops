@@ -96,6 +96,7 @@ export function fromLeaveDbError(error: PostgrestError): never {
 // ---------------------------------------------------------------------------
 
 export const addHolidaySpec: MutationSpec<typeof addHolidaySchema, { id: string }> = {
+  area: "settings",
   module: "people",
   schema: addHolidaySchema,
   roles: LEAVE_SETUP_ROLES,
@@ -111,6 +112,7 @@ export const addHolidaySpec: MutationSpec<typeof addHolidaySchema, { id: string 
 };
 
 export const removeHolidaySpec: MutationSpec<typeof removeHolidaySchema, void> = {
+  area: "settings",
   module: "people",
   schema: removeHolidaySchema,
   roles: LEAVE_SETUP_ROLES,
@@ -124,6 +126,7 @@ export const removeHolidaySpec: MutationSpec<typeof removeHolidaySchema, void> =
 };
 
 export const copyHolidaysSpec: MutationSpec<typeof copyHolidaysSchema, HolidayCopyResult> = {
+  area: "settings",
   module: "people",
   schema: copyHolidaysSchema,
   roles: LEAVE_SETUP_ROLES,
@@ -140,6 +143,7 @@ export const copyHolidaysSpec: MutationSpec<typeof copyHolidaysSchema, HolidayCo
 };
 
 export const setWorkWeekSpec: MutationSpec<typeof workWeekSchema, { days: number[] }> = {
+  area: "settings",
   module: "people",
   schema: workWeekSchema,
   roles: LEAVE_SETUP_ROLES,
@@ -158,6 +162,7 @@ export const setWorkWeekSpec: MutationSpec<typeof workWeekSchema, { days: number
 // ---------------------------------------------------------------------------
 
 export const createLeaveTypeSpec: MutationSpec<typeof createLeaveTypeSchema, { id: string }> = {
+  area: "settings",
   module: "people",
   schema: createLeaveTypeSchema,
   roles: LEAVE_SETUP_ROLES,
@@ -180,6 +185,7 @@ export const createLeaveTypeSpec: MutationSpec<typeof createLeaveTypeSchema, { i
 };
 
 export const saveLeaveTypeSpec: MutationSpec<typeof saveLeaveTypeSchema, { id: string }> = {
+  area: "settings",
   module: "people",
   schema: saveLeaveTypeSchema,
   roles: LEAVE_SETUP_ROLES,
@@ -203,6 +209,7 @@ export const addEntitlementVersionSpec: MutationSpec<
   typeof entitlementVersionSchema,
   EntitlementChangeResult
 > = {
+  area: "settings",
   module: "people",
   schema: entitlementVersionSchema,
   roles: LEAVE_SETUP_ROLES,
@@ -223,6 +230,7 @@ export const addEntitlementVersionSpec: MutationSpec<
 };
 
 export const applyPresetSpec: MutationSpec<typeof applyPresetSchema, PresetResult> = {
+  area: "settings",
   module: "people",
   schema: applyPresetSchema,
   roles: LEAVE_SETUP_ROLES,

@@ -695,6 +695,7 @@ export type SendReceiptResult = { receiptId: string; status: "sent" | "not_confi
 
 /** "Send again": owner or Finance. Over a cap: CAP_MESSAGE, recorded, never dropped. */
 export const sendReceiptSpec: MutationSpec<typeof receiptSchema, SendReceiptResult> = {
+  area: "collections",
   schema: receiptSchema,
   roles: RECEIPT_EDITORS,
   run: async (ctx) => {
@@ -756,6 +757,7 @@ const openSchema = z.object({
  * a 60-second URL, as a download named "RCT-0001.pdf". Never log the URL.
  */
 export const downloadReceiptPdfSpec: MutationSpec<typeof receiptSchema, ReceiptLink> = {
+  area: "collections",
   schema: receiptSchema,
   roles: RECEIPT_EDITORS,
   run: async ({ supabase, organisationId, userId, data }) => {
@@ -823,6 +825,7 @@ export type CancelledReceiptPdf =
  * key read the receipt's figures to render the copy. The copy is never stored, logged or emailed.
  */
 export const cancelledReceiptPdfSpec: MutationSpec<typeof receiptSchema, CancelledReceiptPdf> = {
+  area: "collections",
   schema: receiptSchema,
   roles: RECEIPT_EDITORS,
   run: async ({ supabase, organisationId, userId, data }) => {

@@ -64,6 +64,7 @@ function rowColumns(data: HeadcountRow) {
 const NOT_FOUND = "That headcount row wasn't found. Reload the page.";
 
 export const addHeadcountSpec: MutationSpec<typeof addHeadcountSchema, { id: string }> = {
+  area: "clients",
   schema: addHeadcountSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -86,6 +87,7 @@ export function addHeadcount(input: unknown) {
 }
 
 export const updateHeadcountSpec: MutationSpec<typeof updateHeadcountSchema, { id: string }> = {
+  area: "clients",
   schema: updateHeadcountSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -107,6 +109,7 @@ export function updateHeadcount(input: unknown) {
 }
 
 export const removeHeadcountSpec: MutationSpec<typeof removeHeadcountSchema, { id: string }> = {
+  area: "clients",
   schema: removeHeadcountSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
