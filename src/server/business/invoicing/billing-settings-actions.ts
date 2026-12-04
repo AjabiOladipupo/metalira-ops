@@ -15,6 +15,7 @@ import {
   addVatVersionSpec,
   confirmAccountantSpec,
   previewVatVersionSpec,
+  setContractVatOffSpec,
   setContractVatSpec,
   setRemindersSpec,
 } from "./billing-settings";
@@ -131,6 +132,21 @@ export async function setRemindersAction(
     status: 200,
     message: fields.enabled === "on" ? "Reminders are on" : "Reminders are off",
   };
+}
+
+/** Sets why a standard contract with VAT off charges none (AC.1). */
+export async function setContractVatOffAction(
+  _prev: CompanyFormState,
+  formData: FormData,
+): Promise<CompanyFormState> {
+  const fields = formFields(formData);
+  try {
+    await mutate(setContractVatOffSpec, fields);
+  } catch (error) {
+    return refusal(error, fields);
+  }
+  revalidatePath("/app/clients", "layout");
+  return { ok: true, status: 200, message: "Saved. Invoices posted from now print it." };
 }
 
 /** Sets a contract's VAT treatment. */

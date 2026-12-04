@@ -10,7 +10,13 @@ import { printedQuantity, printedRate } from "@/lib/billing/invoice-document";
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { formatPeriod } from "@/lib/billing/pricing";
 import { whtVarianceText } from "@/lib/billing/settlement";
-import { formatVatRate, vatWording, type InvoiceVatTreatment } from "@/lib/billing/vat";
+import {
+  formatVatRate,
+  vatOffWording,
+  vatWording,
+  type InvoiceVatTreatment,
+} from "@/lib/billing/vat";
+import { vatProofRequest } from "@/lib/billing/withholding-evidence";
 import { addDays, formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
 import { SERVICE_TYPE_LABELS, serviceTypesFor } from "@/lib/rate-cards";
@@ -525,7 +531,15 @@ async function InvoicePage({
             </p>
           ) : null}
           {invoice.vatTreatment === "not_charged" ? (
-            <p className="m-0 text-[13px] text-fg-muted">VAT not charged on this contract.</p>
+            <p className="m-0 text-[13px] text-fg-muted">
+              {vatOffWording(invoice.vatOffBasis, invoice.vatOffNote) ??
+                "VAT not charged on this contract."}
+            </p>
+          ) : null}
+          {invoice.clientWithholdsVat && invoice.expectedVatWithheldKobo > 0n && number ? (
+            <p className="m-0 text-[13px] text-fg-muted">
+              {vatProofRequest(number, invoice.expectedVatWithheldKobo, formatNaira)}
+            </p>
           ) : null}
           {invoice.clientDeductsWht === "expected" && invoice.expectedWhtKobo > 0n ? (
             <p className="m-0 text-[13px] text-fg-muted">

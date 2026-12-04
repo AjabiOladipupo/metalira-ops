@@ -213,6 +213,7 @@ export function InvoiceDocument({
             </View>
           ) : null}
           {view.whtNote ? <Text style={s.note}>{view.whtNote}</Text> : null}
+          {view.vatProofNote ? <Text style={s.note}>{view.vatProofNote}</Text> : null}
 
           <View style={s.pay}>
             <View style={s.payCol}>

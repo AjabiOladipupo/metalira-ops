@@ -320,6 +320,7 @@ export async function sendInvoiceNow(
         amountToTransfer:
           view.amountToPayKobo !== invoice.totalKobo ? money(view.amountToPayKobo) : null,
         whtNote: view.paymentBreakdown.length === 0 ? view.whtNote : null,
+        vatProofNote: view.vatProofNote,
         dueLine: view.dueLine,
         period: view.workPeriod,
         bankName: view.bankName,

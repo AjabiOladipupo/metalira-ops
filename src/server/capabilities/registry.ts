@@ -108,9 +108,18 @@ import {
   recordRefundSpec as recordCreditRefundSpec,
   recordWhtCreditNotePreview,
   recordWhtCreditNoteSpec,
+  spreadWhtCreditNotePreview,
+  spreadWhtCreditNoteSpec,
   voidWhtCreditNotePreview,
   voidWhtCreditNoteSpec,
 } from "@/server/business/collections/credit-notes";
+import {
+  openVatProofScanSpec,
+  recordVatProofPreview,
+  recordVatProofSpec,
+  voidVatProofPreview,
+  voidVatProofSpec,
+} from "@/server/business/collections/vat-proofs";
 import { loadCreditNotesSummary } from "@/server/business/collections/credit-notes-data";
 import {
   allocatePaymentSpec,
@@ -296,6 +305,7 @@ import {
   BILLING_SETTINGS_READERS,
   addVatVersionSpec,
   confirmAccountantSpec,
+  setContractVatOffSpec,
   setContractVatSpec,
   setRemindersSpec,
 } from "@/server/business/invoicing/billing-settings";
@@ -2390,7 +2400,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "wht_credit_notes.record",
     description:
-      "Records a client's WHT credit note for payments with WHT deducted, with an optional scan of it.",
+      "Records a client's WHT credit note for a whole invoice or for named payments, with an optional scan.",
     kind: "money",
     audience: "manager",
     ...fromSpec(recordWhtCreditNoteSpec()),
@@ -2422,6 +2432,57 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(openWhtScanSpec),
     changes: "none",
     action: at("business/collections/credit-note-actions", "openWhtScanAction"),
+    agent: false,
+    agentNote: "A client's tax document is opened by a person on the screen.",
+  },
+  {
+    name: "wht_credit_notes.spread",
+    description:
+      "Gives an invoice-wide WHT credit note's share still waiting to the invoice's payments made since, in proportion.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(spreadWhtCreditNoteSpec),
+    changes: "many",
+    action: at("business/collections/credit-note-actions", "spreadWhtCreditNoteAction"),
+    preview: spreadWhtCreditNotePreview,
+    agent: false,
+    agentNote: CREDIT_NOTE_NOTE,
+  },
+  {
+    name: "vat_proofs.record",
+    description:
+      "Records a client's proof of VAT withheld for payments with VAT withheld, with an optional scan.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(recordVatProofSpec()),
+    changes: "many",
+    action: at("business/collections/credit-note-actions", "recordVatProofAction"),
+    preview: recordVatProofPreview,
+    agent: false,
+    agentNote: CREDIT_NOTE_NOTE,
+  },
+  {
+    name: "vat_proofs.void",
+    description:
+      "Voids a proof of VAT withheld recorded by mistake, with a reason: its payments are awaited again.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(voidVatProofSpec),
+    changes: "many",
+    action: at("business/collections/credit-note-actions", "voidVatProofAction"),
+    preview: voidVatProofPreview,
+    agent: false,
+    agentNote: CREDIT_NOTE_NOTE,
+  },
+  {
+    name: "vat_proofs.scan",
+    description:
+      "Opens the scan of a client's proof of VAT withheld through a 60-second link (owner, Finance).",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(openVatProofScanSpec),
+    changes: "none",
+    action: at("business/collections/credit-note-actions", "openVatProofScanAction"),
     agent: false,
     agentNote: "A client's tax document is opened by a person on the screen.",
   },
@@ -5053,6 +5114,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("business/invoicing/billing-settings-actions", "setRemindersAction"),
     agent: false,
     agentNote: "A billing setting: changed by the owner or Finance on the screen.",
+  },
+  {
+    name: "contracts.set_vat_off_reason",
+    description:
+      "Sets why a standard contract with VAT switched off charges none: exempt supply, or another reason its invoices print.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(setContractVatOffSpec),
+    changes: "one",
+    action: at("business/invoicing/billing-settings-actions", "setContractVatOffAction"),
+    agent: false,
+    agentNote:
+      "Decides the VAT wording printed on the client's invoices: a person checks it with the accountant.",
   },
   {
     name: "contracts.set_vat_treatment",

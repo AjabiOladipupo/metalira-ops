@@ -19,7 +19,9 @@ export interface WhtAwaitedRowInput {
   /** The day the payment reached the bank (or credit was applied). */
   date: string;
   whtKobo: Kobo;
-  state: "awaited" | "received";
+  /** What is still awaited (AC.1 money review M2: recorded less the note's share); whtKobo when absent. */
+  awaitedKobo?: Kobo;
+  state: "awaited" | "short" | "received" | "waiting_on_note";
 }
 
 export interface WhtAwaitedClient {
@@ -55,7 +57,7 @@ export function whtAwaitedByClient(
 ): WhtAwaited {
   const groups = new Map<string, { client: string; rows: WhtAwaitedRowInput[] }>();
   for (const row of rows) {
-    if (row.state !== "awaited") continue;
+    if (row.state === "received") continue;
     const g = groups.get(row.clientId) ?? { client: row.clientName, rows: [] };
     g.rows.push(row);
     groups.set(row.clientId, g);
@@ -66,7 +68,7 @@ export function whtAwaitedByClient(
     own.sort(
       (a, b) => a.date.localeCompare(b.date) || a.invoiceNumber.localeCompare(b.invoiceNumber),
     );
-    const sum = own.reduce((s, r) => s + r.whtKobo, 0n);
+    const sum = own.reduce((s, r) => s + (r.awaitedKobo ?? r.whtKobo), 0n);
     allocations += own.length;
     total += sum;
     const oldest = own[0]!;

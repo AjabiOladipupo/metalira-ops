@@ -416,14 +416,15 @@ describe("the accept line", () => {
       "received",
     );
     expect(tracker.totals.awaitedKobo).toBe(0n);
-    // A certificate for less than the WHT recorded is refused.
+    // A certificate for more than the WHT recorded on the payments it names is refused (AC.1:
+    // less is accepted and its shortfall shown).
     const short = await finance.client.rpc("record_wht_credit_note", {
       p_organisation_id: owner.orgId,
       p_id: randomUUID(),
       p_client_id: seed.greenfield.clientId,
-      p_reference: "GEL/WHT/SHORT",
+      p_reference: "GEL/WHT/OVER",
       p_issued_on: lagosToday(),
-      p_amount_kobo: "500000",
+      p_amount_kobo: "792001",
       p_allocation_ids: [greenfieldAllocationId],
     });
     expect(short.error?.code).toBe("MLCX8");
