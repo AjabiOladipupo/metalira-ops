@@ -1145,14 +1145,14 @@ isOneToOne: false
                   ]
                 },"invoices": {
                   Row: {
-                    "billed_early_reason": string | null,"client_address": string | null,"client_deducts_wht": string,"client_id": string,"client_legal_name": string | null,"client_tin": string | null,"client_withholds_vat": boolean,"contract_id": string,"contract_name": string | null,"contract_reference": string | null,"created_at": string,"created_by": string,"currency": string,"discard_reason": string | null,"discarded_at": string | null,"discarded_by": string | null,"due_date": string | null,"expected_vat_withheld_kobo": number,"expected_wht_kobo": number,"id": string,"inputs_sha256": string,"issue_date": string | null,"lifecycle": string,"number": string | null,"number_value": number | null,"organisation_bank_account_id": string | null,"organisation_id": string,"period_from": string,"period_to": string,"posted_at": string | null,"posted_by": string | null,"priced_on": string,"refreshed_at": string | null,"refreshed_by": string | null,"subtotal_kobo": number,"supplier_address": string | null,"supplier_legal_name": string | null,"supplier_rc_number": string | null,"supplier_tin": string | null,"supplier_trading_name": string | null,"terms_days": number | null,"total_kobo": number,"vat_kobo": number,"vat_off_basis": string | null,"vat_off_note": string | null,"vat_rate_bps": number,"vat_rate_id": string | null,"vat_reference": string | null,"vat_treatment": string,"vatable_kobo": number
+                    "billed_early_reason": string | null,"client_address": string | null,"client_deducts_wht": string,"client_id": string,"client_legal_name": string | null,"client_tin": string | null,"client_withholds_vat": boolean,"contract_id": string,"contract_name": string | null,"contract_reference": string | null,"created_at": string,"created_by": string,"currency": string,"discard_reason": string | null,"discarded_at": string | null,"discarded_by": string | null,"due_date": string | null,"expected_vat_withheld_kobo": number,"expected_wht_kobo": number,"id": string,"inputs_sha256": string,"issue_date": string | null,"lifecycle": string,"number": string | null,"number_value": number | null,"organisation_bank_account_id": string | null,"organisation_id": string,"period_from": string,"period_to": string,"posted_at": string | null,"posted_by": string | null,"priced_on": string,"refreshed_at": string | null,"refreshed_by": string | null,"small_business_footer": string | null,"subtotal_kobo": number,"supplier_address": string | null,"supplier_legal_name": string | null,"supplier_rc_number": string | null,"supplier_tin": string | null,"supplier_trading_name": string | null,"terms_days": number | null,"total_kobo": number,"vat_kobo": number,"vat_off_basis": string | null,"vat_off_note": string | null,"vat_rate_bps": number,"vat_rate_id": string | null,"vat_reference": string | null,"vat_treatment": string,"vatable_kobo": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "billed_early_reason"?: string | null,"client_address"?: string | null,"client_deducts_wht": string,"client_id": string,"client_legal_name"?: string | null,"client_tin"?: string | null,"client_withholds_vat": boolean,"contract_id": string,"contract_name"?: string | null,"contract_reference"?: string | null,"created_at"?: string,"created_by": string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"due_date"?: string | null,"expected_vat_withheld_kobo": number,"expected_wht_kobo": number,"id"?: string,"inputs_sha256": string,"issue_date"?: string | null,"lifecycle"?: string,"number"?: string | null,"number_value"?: number | null,"organisation_bank_account_id"?: string | null,"organisation_id": string,"period_from": string,"period_to": string,"posted_at"?: string | null,"posted_by"?: string | null,"priced_on": string,"refreshed_at"?: string | null,"refreshed_by"?: string | null,"subtotal_kobo": number,"supplier_address"?: string | null,"supplier_legal_name"?: string | null,"supplier_rc_number"?: string | null,"supplier_tin"?: string | null,"supplier_trading_name"?: string | null,"terms_days"?: number | null,"total_kobo": number,"vat_kobo": number,"vat_off_basis"?: string | null,"vat_off_note"?: string | null,"vat_rate_bps": number,"vat_rate_id"?: string | null,"vat_reference"?: string | null,"vat_treatment": string,"vatable_kobo": number
+                    "billed_early_reason"?: string | null,"client_address"?: string | null,"client_deducts_wht": string,"client_id": string,"client_legal_name"?: string | null,"client_tin"?: string | null,"client_withholds_vat": boolean,"contract_id": string,"contract_name"?: string | null,"contract_reference"?: string | null,"created_at"?: string,"created_by": string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"due_date"?: string | null,"expected_vat_withheld_kobo": number,"expected_wht_kobo": number,"id"?: string,"inputs_sha256": string,"issue_date"?: string | null,"lifecycle"?: string,"number"?: string | null,"number_value"?: number | null,"organisation_bank_account_id"?: string | null,"organisation_id": string,"period_from": string,"period_to": string,"posted_at"?: string | null,"posted_by"?: string | null,"priced_on": string,"refreshed_at"?: string | null,"refreshed_by"?: string | null,"small_business_footer"?: string | null,"subtotal_kobo": number,"supplier_address"?: string | null,"supplier_legal_name"?: string | null,"supplier_rc_number"?: string | null,"supplier_tin"?: string | null,"supplier_trading_name"?: string | null,"terms_days"?: number | null,"total_kobo": number,"vat_kobo": number,"vat_off_basis"?: string | null,"vat_off_note"?: string | null,"vat_rate_bps": number,"vat_rate_id"?: string | null,"vat_reference"?: string | null,"vat_treatment": string,"vatable_kobo": number
                   }
                   Update: {
-                    "billed_early_reason"?: string | null,"client_address"?: string | null,"client_deducts_wht"?: string,"client_id"?: string,"client_legal_name"?: string | null,"client_tin"?: string | null,"client_withholds_vat"?: boolean,"contract_id"?: string,"contract_name"?: string | null,"contract_reference"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"due_date"?: string | null,"expected_vat_withheld_kobo"?: number,"expected_wht_kobo"?: number,"id"?: string,"inputs_sha256"?: string,"issue_date"?: string | null,"lifecycle"?: string,"number"?: string | null,"number_value"?: number | null,"organisation_bank_account_id"?: string | null,"organisation_id"?: string,"period_from"?: string,"period_to"?: string,"posted_at"?: string | null,"posted_by"?: string | null,"priced_on"?: string,"refreshed_at"?: string | null,"refreshed_by"?: string | null,"subtotal_kobo"?: number,"supplier_address"?: string | null,"supplier_legal_name"?: string | null,"supplier_rc_number"?: string | null,"supplier_tin"?: string | null,"supplier_trading_name"?: string | null,"terms_days"?: number | null,"total_kobo"?: number,"vat_kobo"?: number,"vat_off_basis"?: string | null,"vat_off_note"?: string | null,"vat_rate_bps"?: number,"vat_rate_id"?: string | null,"vat_reference"?: string | null,"vat_treatment"?: string,"vatable_kobo"?: number
+                    "billed_early_reason"?: string | null,"client_address"?: string | null,"client_deducts_wht"?: string,"client_id"?: string,"client_legal_name"?: string | null,"client_tin"?: string | null,"client_withholds_vat"?: boolean,"contract_id"?: string,"contract_name"?: string | null,"contract_reference"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"due_date"?: string | null,"expected_vat_withheld_kobo"?: number,"expected_wht_kobo"?: number,"id"?: string,"inputs_sha256"?: string,"issue_date"?: string | null,"lifecycle"?: string,"number"?: string | null,"number_value"?: number | null,"organisation_bank_account_id"?: string | null,"organisation_id"?: string,"period_from"?: string,"period_to"?: string,"posted_at"?: string | null,"posted_by"?: string | null,"priced_on"?: string,"refreshed_at"?: string | null,"refreshed_by"?: string | null,"small_business_footer"?: string | null,"subtotal_kobo"?: number,"supplier_address"?: string | null,"supplier_legal_name"?: string | null,"supplier_rc_number"?: string | null,"supplier_tin"?: string | null,"supplier_trading_name"?: string | null,"terms_days"?: number | null,"total_kobo"?: number,"vat_kobo"?: number,"vat_off_basis"?: string | null,"vat_off_note"?: string | null,"vat_rate_bps"?: number,"vat_rate_id"?: string | null,"vat_reference"?: string | null,"vat_treatment"?: string,"vatable_kobo"?: number
                   }
                   Relationships: [
                     {
@@ -3225,6 +3225,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"small_business_declarations": {
+                  Row: {
+                    "declared_at": string,"declared_by": string,"fixed_assets_within_limit": boolean,"id": string,"no_professional_services": boolean,"organisation_id": string,"seq": number,"turnover_within_limit": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "declared_at"?: string,"declared_by": string,"fixed_assets_within_limit": boolean,"id"?: string,"no_professional_services": boolean,"organisation_id": string,"seq"?: never,"turnover_within_limit": boolean
+                  }
+                  Update: {
+                    "declared_at"?: string,"declared_by"?: string,"fixed_assets_within_limit"?: boolean,"id"?: string,"no_professional_services"?: boolean,"organisation_id"?: string,"seq"?: never,"turnover_within_limit"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "small_business_declarations_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"staff_id_corrections": {
                   Row: {
                     "approved_by": string | null,"cancelled_by": string | null,"created_at": string,"decided_at": string | null,"decision_note": string | null,"id": string,"new_staff_id": string,"old_staff_id": string,"organisation_id": string,"reason": string,"rejected_by": string | null,"requested_by": string,"status": Database["public"]['Enums']["staff_id_correction_status"],"updated_at": string,"worker_id": string
@@ -5125,6 +5145,9 @@ isOneToOne: false
 "record_remittance_refund":
 { Args: { "p_amount_kobo": string,"p_organisation_id": string,"p_payment_id": string,"p_receipt_id": string,"p_received_on": string,"p_reference"?: string }; Returns: string
                            },
+"record_small_business_declaration":
+{ Args: { "p_fixed_assets_within_limit": boolean,"p_no_professional_services": boolean,"p_organisation_id": string,"p_turnover_within_limit": boolean }; Returns: Json
+                           },
 "record_statement_import":
 { Args: { "p_account_id": string,"p_actor": string,"p_file_ext": string,"p_format": Json,"p_import_id": string,"p_lines": Json,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number,"p_summary": Json }; Returns: Json
                            },
@@ -5368,6 +5391,28 @@ isOneToOne: false
 "site_geofences":
 { Args: { "p_organisation_id": string,"p_site_id"?: string }; Returns: {
               "area_m2": number,"boundary": Json,"centre_lat": number,"centre_lng": number,"radius_m": number,"site_id": string
+            }[]
+                           },
+"small_business_declaration_on":
+{ Args: { "p_on": string,"p_organisation_id": string }; Returns: {
+              "declared_at": string,
+"declared_by": string,
+"fixed_assets_within_limit": boolean,
+"id": string,
+"no_professional_services": boolean,
+"organisation_id": string,
+"seq": number,
+"turnover_within_limit": boolean
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "small_business_declarations"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"small_business_turnover":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
+              "day": string,"net_kobo": string
             }[]
                            },
 "solo_bank_cancel_token_lookup":

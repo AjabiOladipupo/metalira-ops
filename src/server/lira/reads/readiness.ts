@@ -53,7 +53,10 @@ export interface BillingReadiness {
 }
 
 const BILLING_SETTINGS: LiraLink = { href: "/app/settings/billing", label: "Billing settings" };
-const BANK_ACCOUNT: LiraLink = { href: "/app/settings/bank-account", label: "Company bank account" };
+const BANK_ACCOUNT: LiraLink = {
+  href: "/app/settings/bank-account",
+  label: "Company bank account",
+};
 const COMPANY: LiraLink = { href: "/app/settings/company", label: "Company settings" };
 const CLIENTS: LiraLink = { href: "/app/clients", label: "Clients" };
 
@@ -86,7 +89,11 @@ export async function billingReadiness(
       key: "companyTin",
       label: "Company TIN",
       ok: s ? s.hasTin : null,
-      detail: s ? (s.hasTin ? "Set." : "Not set: invoices need the company's TIN.") : "Couldn't read it.",
+      detail: s
+        ? s.hasTin
+          ? "Set."
+          : "Not set: invoices need the company's TIN."
+        : "Couldn't read it.",
       fix: screen(ctx, COMPANY),
     });
   }
@@ -136,7 +143,12 @@ export async function billingReadiness(
           ? s.vatInForce
             ? `VAT registered${s.vatRegisteredFrom ? ` from ${s.vatRegisteredFrom}` : ""}; a VAT rate is in force.`
             : "VAT registered, but no VAT rate is in force today."
-          : "Not VAT registered: invoices carry no VAT.",
+          : // AC.2: still ready (owner, 3 Dec 2026); the footer follows the declaration.
+            s.smallBusinessConfirmed === true
+            ? 'Not VAT registered: invoices carry no VAT and print "VAT Exempt – Small Business (NTA 2025)".'
+            : s.smallBusinessConfirmed === false
+              ? "Not VAT registered, but the small-business declaration doesn't meet every condition: the company appears to need VAT registration. Speak to the accountant."
+              : "Not VAT registered: invoices carry no VAT. Confirm the small-business conditions in Settings, or register for VAT.",
       fix: screen(ctx, BILLING_SETTINGS),
     });
     items.push({
