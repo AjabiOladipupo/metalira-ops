@@ -407,7 +407,11 @@ async function creditLineOrRefuse(ctx: Ctx, lineId: string) {
   return { valueDate: data.value_date, amountKobo: toKobo(data.amount_kobo) };
 }
 
-function balanceChanges(
+/**
+ * Each invoice's balance before and after the allocations (pure; the confirm step's rows). Exported
+ * for Lira's payment cards (role parity Finance), which show the same rows.
+ */
+export function balanceChanges(
   rows: readonly AllocationInput[],
   balances: ReadonlyMap<string, InvoiceBalance>,
   today: string,

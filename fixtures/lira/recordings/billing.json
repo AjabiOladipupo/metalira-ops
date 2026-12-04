@@ -78,7 +78,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't post invoices. Open the draft on the Invoices screen and press Post invoice; it shows the number, due date and total before it is issued."
+        "text": "I can't find INV-0412: a draft has no number until it is posted. Tell me the client and I'll make a card to post its draft."
       }
     ]
   },

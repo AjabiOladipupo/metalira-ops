@@ -95,7 +95,8 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
     - every write is a card the person clicks;
     - names and work details allowed; NIN, BVN, bank, RSA PIN, selfies, exact locations, phone and email
       hidden; pay only for roles that see it on screen (changed by L2.R, 3 Dec 2026);
-    - no emails from Lira (31 and 41 are downloads);
+    - Lira never emails clients; payslip-ready notices to workers go out as on the screen (owner,
+      4 Dec 2026; 31 and 41 are downloads);
     - 47 inserts a new dated rate-card version;
     - posted documents are never edited.
 - **Build L2.3–L2.8 straight from the `docs/LIRA.md` slices table** (owner, 3 Dec 2026).
@@ -135,8 +136,8 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   return, reverse and release, bank files and mark-paid, bank-detail changes, manager invites and role or
   owner changes, and PII reveal. Timesheet, leave and change-request decisions become cards (the clicker is
   the approver; the registry's "no decide" rule becomes a named list). Finance cards: post an invoice,
-  record and allocate statement payments, payroll adjustments, recalculate and publish payslips; no emailing
-  client documents. Workers added and edited with ordinary fields only. Order: L2.R, head office rosters,
+  record and allocate statement payments, payroll adjustments, recalculate and publish payslips; Lira never
+  emails clients; payslip-ready notices to workers go out as on the screen (owner, 4 Dec 2026). Workers added and edited with ordinary fields only. Order: L2.R, head office rosters,
   supervisors (worker app), then HR, ops manager, Finance, owner and admin. Planned: custom roles as role
   packs and a super admin (decisions in `docs/ROLES.md`).
   - **HR built (4 Dec 2026, `slice/rp-hr`, PR open, no migration):** 11 cards (one timesheet day approve or
@@ -146,6 +147,19 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
     (one request a card; a certificate never ticked through Lira; change requests about contact details or
     personal numbers stay on screen; no second record for a name) are in `docs/LIRA.md` "What role parity
     HR built", with the HR capabilities left for RP.HR-2.
+- **Role parity Finance (built 4 Dec 2026, `slice/rp-finance`, PR open):** cards for posting an invoice, recording a
+  statement credit exactly as Collections suggests, allocating a payment to one posted invoice, payroll adjustments
+  and recalculating the regular draft (six new names in `LIRA_MONEY_CARDS`), finishing a released run's payslips and
+  pausing or resuming reminders. Details in `docs/LIRA.md` "What role parity Finance built".
+  **Owner decisions (4 Dec 2026):** (1) payroll adjustments and recalculation stay with owner, super admin and HR;
+  Finance doesn't prepare. (2) The payment cards are refused while automatic receipt emails are on. (3) The
+  publish-payslips card is allowed: Lira never emails clients; payslip-ready notices to workers go out as on the
+  screen. Review fixes (4 Dec 2026): migration `20261205170000_receipt_email_off.sql` records a receipt issued
+  while receipt emails are off as a finished `invoice_sends` row with status `off`, so the daily job never emails
+  it later (M1, Claude default under the owner's delegation, 3 Dec 2026, screen receipts too; backfills the last
+  15 days); the post card shows "Not sent now" and a "Payment reminders" row (M2); `writePost` callers pinned by a
+  test (L1); the adjustment and recalculation cards' model sentences come from named rows, pay totals only for
+  roles that see pay (L2, L3). Still Claude defaults: `company_bank.withdraw` now agent false.
 - **Timesheet fill-and-approve (owner, 3 Dec 2026)**, in full in `docs/LIRA.md` "Timesheet fill-and-approve":
   - Incomplete days: pending days on a rostered shift with a punch missing, or short of the shift, are
     filled to the rostered hours. No-shows are never filled. Each fill is a correction with the reason

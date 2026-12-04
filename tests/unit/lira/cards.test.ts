@@ -414,6 +414,15 @@ vi.mock("@/server/capabilities/hr-card-data", async (original) => {
     }),
   };
 });
+// Role parity Finance: the cards' loaders and plans read the database; the golden rows stand in
+// (tests/unit/lira/finance-fixture.ts). The cards themselves are tested in finance-cards.test.ts.
+vi.mock("@/server/capabilities/finance-card-data", async (original) => {
+  const f = await import("./finance-fixture");
+  return {
+    ...(await original<typeof import("@/server/capabilities/finance-card-data")>()),
+    ...f.financeDataMock(),
+  };
+});
 // Role parity ops manager: the cards' loaders read the database; the rows in ./ops-fixture.ts
 // stand in here. The cards themselves are tested in tests/unit/lira/ops-cards.test.ts.
 vi.mock("@/server/capabilities/ops-card-data", async (original) => {
@@ -600,6 +609,16 @@ describe("which capabilities can be cards", () => {
         "people.update_worker",
         "timesheets.approve",
         "timesheets.reject",
+        // Role parity Finance (owner's decisions of 3 Dec 2026).
+        "invoices.post",
+        "payments.allocate",
+        "payments.confirm",
+        "payroll.add_adjustment",
+        "payroll.publish_payslips",
+        "payroll.recalculate_run",
+        "payroll.remove_adjustment",
+        "reminders.pause",
+        "reminders.resume",
         // Role parity ops manager (owner's decisions of 3 Dec 2026).
         "checkpoints.add",
         "checkpoints.move",
@@ -1788,6 +1807,73 @@ const SHOWN: Record<
   "departments.update": {
     input: { department: "Security", name: "Security and patrol", head: "CS-0003" },
     texts: { department: "Security", name: "Security and patrol", head: "Kola Adebayo" },
+  },
+  // Role parity Finance (owner's decisions of 3 Dec 2026), the golden INV-0414 rows.
+  "invoices.post": {
+    input: { client: "Greenfield", period: "2026-11", issueDate: "2026-12-04" },
+    texts: { client: "Greenfield Foods", period: "30 Nov 2026", issueDate: "4 Dec 2026" },
+  },
+  "payments.confirm": {
+    input: { amount: "417,780", date: "2026-12-02", invoices: "INV-0414" },
+    texts: { amount: "₦417,780.00", date: "2 Dec 2026", invoices: "INV-0414" },
+  },
+  "payments.allocate": {
+    input: { client: "Greenfield Foods", invoice: "INV 414", amount: "50000", date: "2026-11-28" },
+    texts: {
+      client: "Greenfield Foods",
+      invoice: "INV-0414",
+      amount: "₦50,000.00",
+      date: "28 Nov 2026",
+    },
+  },
+  "payroll.add_adjustment": {
+    input: {
+      worker: "Bisi Ade",
+      kind: "earning",
+      label: "Night allowance",
+      amount: "5000",
+      instalments: 3,
+      pensionable: true,
+      regular: true,
+      reason: "Covered extra nights",
+      period: "2026-12",
+    },
+    texts: {
+      worker: "Bisi Ade",
+      kind: "Earning",
+      label: "Night allowance",
+      amount: "₦5,000.00",
+      instalments: "1 of 3 instalments",
+      pensionable: "Pensionable",
+      regular: "Recurring allowance",
+      reason: "Covered extra nights",
+      period: "19 Dec 2026",
+    },
+  },
+  "payroll.remove_adjustment": {
+    input: { worker: "Bisi Ade", item: "transport", reason: "Paid in cash", period: "2026-12" },
+    texts: {
+      worker: "Bisi Ade",
+      item: "Transport",
+      reason: "Paid in cash",
+      period: "19 Dec 2026",
+    },
+  },
+  "payroll.recalculate_run": {
+    input: { period: "2026-12" },
+    texts: { period: "19 Dec 2026" },
+  },
+  "payroll.publish_payslips": {
+    input: { period: "2026-11" },
+    texts: { period: "19 Nov 2026" },
+  },
+  "reminders.pause": {
+    input: { client: "Greenfield Foods", invoice: "INV-0414", reason: "Paying on the 10th" },
+    texts: { client: "Greenfield Foods", invoice: "INV-0414", reason: "Paying on the 10th" },
+  },
+  "reminders.resume": {
+    input: { client: "Greenfield Foods", invoice: "INV-0414" },
+    texts: { client: "Greenfield Foods", invoice: "INV-0414" },
   },
   // Role parity ops manager: the rows in ./ops-fixture.ts.
   "clients.set_status": {

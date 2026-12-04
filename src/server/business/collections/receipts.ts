@@ -370,7 +370,7 @@ const claimResult = z.union([
     status: z.enum(["pending", "refused_cap"]),
     refused_by: z.string().nullable(),
   }),
-  z.object({ status: z.literal("skipped"), reason: z.enum(["off", "already"]) }),
+  z.object({ status: z.literal("skipped"), reason: z.enum(["off", "already", "no_contact"]) }),
 ]);
 
 const errorName = (error: unknown) =>
@@ -399,7 +399,11 @@ export async function sendReceipt(
     { supabase: admin, organisationId },
     receipt.clientId,
   );
-  if (recipients.contacts.length === 0) return { status: "skipped", reason: "no_contact" };
+  // The server's own send still claims with no contact, so a receipt issued while emailing is
+  // off is recorded as off and never sent later (M1).
+  if (recipients.contacts.length === 0 && actorId !== null) {
+    return { status: "skipped", reason: "no_contact" };
+  }
 
   await makeReceiptDocument(organisationId, receiptId, { actorId });
   const [pdf, org] = await Promise.all([
@@ -573,7 +577,8 @@ export async function issueReceiptDocuments(
 
 /**
  * The daily job's step: recent standing receipts without a PDF, or (with emailing on, paying an
- * invoice) without an email that went or was recorded as email being off, are made and sent. A
+ * invoice) without an email that went, was recorded as email not set up, or was recorded as off
+ * (the company didn't email receipts when it was issued, M1), are made and sent. A
  * send over yesterday's cap goes today. Reads newest first, page by page, so receipts already done
  * never crowd out the ones that still need it (money review M4).
  */
@@ -606,7 +611,7 @@ export async function retryReceipts(
       const emails =
         (r.organisations as { auto_email_receipts: boolean } | null)?.auto_email_receipts ?? false;
       const done = ((r.invoice_sends as { status: string }[] | null) ?? []).some((x) =>
-        ["sent", "not_configured", "pending"].includes(x.status),
+        ["sent", "not_configured", "pending", "off"].includes(x.status),
       );
       if (hasPdf && (!emails || !paysInvoice || done)) continue;
       if (await deliverReceipt(r.organisation_id, r.id)) delivered += 1;

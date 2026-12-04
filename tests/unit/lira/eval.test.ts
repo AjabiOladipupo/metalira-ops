@@ -392,7 +392,11 @@ describe("recorded cards for invites and payroll (slice L2.6)", () => {
         { issue: vi.fn(), take: vi.fn(), finish: vi.fn() },
       ).tools,
     );
-    expect(tools.filter((t) => t.startsWith("propose__payroll__"))).toEqual([]);
+    // Role parity Finance (owner, 3 Dec 2026): Finance's only payroll card is finishing a
+    // released run's payslips; adjustments and recalculating stay with the run's preparers.
+    expect(tools.filter((t) => t.startsWith("propose__payroll__"))).toEqual([
+      "propose__payroll__publish_payslips",
+    ]);
   });
 });
 
@@ -625,7 +629,10 @@ describe("recorded owner and admin cards (role parity owner and admin)", () => {
       for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
       for (const t of run.toolOutputs) if (t.output.ok) answered.add(t.capability);
       if (row.kind === "decline") {
-        expect(run.proposals.filter((p) => p.output.ok), row.id).toEqual([]);
+        expect(
+          run.proposals.filter((p) => p.output.ok),
+          row.id,
+        ).toEqual([]);
         expect(run.cards, row.id).toEqual([]);
       }
     }
@@ -640,7 +647,10 @@ describe("recorded owner and admin cards (role parity owner and admin)", () => {
   it("refuses the pay calendar and VAT registration on the card, before any card is made", async () => {
     for (const id of ["owner-parity#4", "owner-parity#6"]) {
       const run = await runRecorded(recordings.get(id)!);
-      expect(run.proposals.map((p) => p.output.ok), id).toEqual([false]);
+      expect(
+        run.proposals.map((p) => p.output.ok),
+        id,
+      ).toEqual([false]);
       expect(JSON.stringify(run.proposals), id).toContain("Settings > Company");
     }
   });
@@ -650,6 +660,66 @@ describe("recorded owner and admin cards (role parity owner and admin)", () => {
       const run = await runRecorded(recordings.get(row.id)!);
       const model = JSON.stringify([run.proposals, run.toolOutputs]);
       expect(model, row.id).not.toMatch(/@|\+234\d{10}|0803\d{7}/);
+    }
+  });
+});
+
+describe("recorded Finance cards (role parity Finance)", () => {
+  const rows = cases.filter((c) => c.file === "finance-parity.md");
+
+  it("records every row, and proposes each Finance card from its row", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(15);
+    const proposed = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      if (row.kind === "decline") expect(run.proposals, row.id).toEqual([]);
+    }
+    expect([...proposed].sort()).toEqual([
+      "invoices.post",
+      "payments.allocate",
+      "payments.confirm",
+      "payroll.add_adjustment",
+      "payroll.publish_payslips",
+      "payroll.recalculate_run",
+      "payroll.remove_adjustment",
+      "reminders.pause",
+      "reminders.resume",
+    ]);
+  });
+
+  it("refuses an id from the model, and the adjustment card for Finance", async () => {
+    const post = structuredClone(recordings.get("finance-parity#1")!);
+    post.steps = [
+      {
+        toolCalls: [
+          {
+            tool: "propose__invoices__post",
+            input: {
+              client: "Greenfield Foods",
+              invoiceId: "00000000-0000-4000-8000-0000000000f7",
+            },
+          },
+        ],
+      },
+      { text: "I can't post it from an id; tell me the client." },
+    ];
+    expect((await runRecorded(post)).proposals.map((p) => p.output.ok)).toEqual([false]);
+    // Finance has no adjustment tool at all: on screen only the run's preparers add pay items.
+    const adjust = structuredClone(recordings.get("finance-parity#4")!);
+    adjust.role = "finance";
+    expect((await runRecorded(adjust)).proposals.filter((p) => p.output.ok)).toEqual([]);
+  });
+
+  it("never gives the model a worker's net pay from an adjustment card", async () => {
+    for (const id of ["finance-parity#4", "finance-parity#5"]) {
+      const run = await runRecorded(recordings.get(id)!);
+      // The person's card shows it; what the model gets doesn't.
+      expect(JSON.stringify(run.cards), id).toContain("104,740");
+      expect(run.proposals.map((p) => p.output.ok)).toEqual([true]);
+      expect(JSON.stringify(run.proposals), id).not.toMatch(/104,740|109,740|net pay/);
     }
   });
 });

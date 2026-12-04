@@ -793,8 +793,9 @@ describe("approve, release, the bank file and mark-paid stay unreachable from Li
     "payroll.download_supplementary_file",
     "payroll.confirm_supplementary_file",
     "payroll.acknowledge_anomalies",
-    "payroll.add_adjustment",
-    "payroll.recalculate_run",
+    // Role parity Finance (owner, 3 Dec 2026) made adding and removing an adjustment and
+    // recalculating the regular draft money cards; carrying an instalment and off-cycle runs stay.
+    "payroll.carry_instalment",
     "payroll.create_off_cycle_run",
     "payout_matches.confirm",
     "payout_matches.mark_paid_outside_file",
@@ -851,11 +852,14 @@ describe("approve, release, the bank file and mark-paid stay unreachable from Li
     expect(resendOnboardingSpec.event).toBeUndefined();
   });
 
-  it("prepare and submit are the only payroll money cards, beside the import commit", () => {
+  it("the payroll money cards are prepare, submit and the regular draft's changes only", () => {
     const money = CAPABILITIES.filter((c) => c.kind === "money" && c.agent).map((c) => c.name);
     expect(money.sort()).toEqual([...LIRA_MONEY_CARDS].sort());
     expect(money.filter((n) => n.startsWith("payroll.")).sort()).toEqual([
+      "payroll.add_adjustment",
       "payroll.create_run",
+      "payroll.recalculate_run",
+      "payroll.remove_adjustment",
       "payroll.submit_run",
     ]);
   });

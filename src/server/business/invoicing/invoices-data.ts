@@ -487,6 +487,8 @@ export async function loadInvoiceSending(
       .select("id, kind, status, refused_by, contact_ids, cc_invoice_email, created_at")
       .eq("organisation_id", organisationId)
       .eq("invoice_id", invoice.id)
+      // A receipt the server didn't email because emailing was off (M1) is no send to show.
+      .neq("status", "off")
       .order("created_at", { ascending: false })
       .limit(50),
     supabase
