@@ -81,6 +81,7 @@ export function RosterBoard({
   changedCells = [],
   replacement = null,
   onLeave = {},
+  certificateNotes = {},
 }: {
   siteId: string;
   weekStart: string;
@@ -101,6 +102,8 @@ export function RosterBoard({
   replacement?: ReplacementTarget | null;
   /** `${postId}|${date}` -> workers approved leave took off that post-day (slice 4.5). */
   onLeave?: Record<string, OnLeaveChip[]>;
+  /** Slice L2.16: assignment id -> the certificate the post's role needs and the worker lacks. */
+  certificateNotes?: Record<string, string>;
 }) {
   const changed = useMemo(() => new Set(changedCells), [changedCells]);
   const todayIndex = week.days.findIndex((d) => d.date === today);
@@ -227,6 +230,15 @@ export function RosterBoard({
               {notes.length > 0 ? (
                 <span className="px-1 text-[11px] leading-tight text-fg-muted">
                   {notes.join(" · ")}
+                </span>
+              ) : null}
+              {certificateNotes[a.id] ? (
+                <span
+                  className="flex items-center gap-1 px-1 text-[11px] font-medium leading-tight text-foreground"
+                  data-testid="certificate-warning"
+                >
+                  <StatusDot tone="action" />
+                  {certificateNotes[a.id]}
                 </span>
               ) : null}
             </div>

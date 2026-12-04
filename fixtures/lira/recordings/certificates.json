@@ -1,0 +1,337 @@
+{
+  "certificates#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Whose guard licences expire this month?",
+    "toolResults": {
+      "credentials.expiring": {
+        "today": "2026-12-04",
+        "window": "by the end of this month",
+        "type": "Guard licence",
+        "totals": {
+          "expired": 0,
+          "expiring": 2,
+          "later": 0
+        },
+        "byType": [
+          {
+            "type": "Guard licence",
+            "expired": 0,
+            "expiring": 2,
+            "later": 0
+          }
+        ],
+        "bySite": [
+          {
+            "site": "Apapa Warehouse 3",
+            "count": 1
+          },
+          {
+            "site": "Lekki Estate",
+            "count": 1
+          }
+        ],
+        "people": [
+          {
+            "name": "Bisi Ade",
+            "staffId": "EMP-7",
+            "certificate": "Guard licence",
+            "expiresOn": "2026-12-12",
+            "state": "expiring",
+            "lastReminded": null
+          },
+          {
+            "name": "Musa Bello",
+            "staffId": "EMP-1",
+            "certificate": "Guard licence",
+            "expiresOn": "2026-12-28",
+            "state": "expiring",
+            "lastReminded": null
+          }
+        ],
+        "more": 0
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "credentials.expiring",
+            "input": {
+              "window": "this month",
+              "type": "guard licence"
+            }
+          }
+        ]
+      },
+      {
+        "text": "2 guard licences expire by the end of this month:\n\n1. **Bisi Ade** (EMP-7), Apapa Warehouse 3: expires 12 Dec 2026.\n2. **Musa Bello** (EMP-1), Lekki Estate: expires 28 Dec 2026.\n\nNeither has been reminded yet. I can remind both to renew if you like."
+      }
+    ]
+  },
+  "certificates#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Which certificates have already expired?",
+    "toolResults": {
+      "credentials.expiring": {
+        "today": "2026-12-04",
+        "window": "already expired",
+        "type": null,
+        "totals": {
+          "expired": 1,
+          "expiring": 0,
+          "later": 0
+        },
+        "byType": [
+          {
+            "type": "First aid certificate",
+            "expired": 1,
+            "expiring": 0,
+            "later": 0
+          }
+        ],
+        "bySite": [
+          {
+            "site": "Lekki Estate",
+            "count": 1
+          }
+        ],
+        "people": [
+          {
+            "name": "Ngozi Eze",
+            "staffId": "EMP-12",
+            "certificate": "First aid certificate",
+            "expiresOn": "2026-11-30",
+            "state": "expired",
+            "lastReminded": "2026-11-20"
+          }
+        ],
+        "more": 0
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "credentials.expiring",
+            "input": {
+              "window": "expired"
+            }
+          }
+        ]
+      },
+      {
+        "text": "1 certificate has expired: **Ngozi Eze**'s first aid certificate expired on 30 Nov 2026. She was last reminded on 20 Nov 2026."
+      }
+    ]
+  },
+  "certificates#3": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "How many certificates expire in the next 90 days, by site?",
+    "toolResults": {
+      "credentials.expiring": {
+        "today": "2026-12-04",
+        "window": "in the next 90 days",
+        "type": null,
+        "totals": {
+          "expired": 1,
+          "expiring": 2,
+          "later": 0
+        },
+        "byType": [
+          {
+            "type": "Guard licence",
+            "expired": 0,
+            "expiring": 2,
+            "later": 0
+          },
+          {
+            "type": "First aid certificate",
+            "expired": 1,
+            "expiring": 0,
+            "later": 0
+          }
+        ],
+        "bySite": [
+          {
+            "site": "Lekki Estate",
+            "count": 2
+          },
+          {
+            "site": "Apapa Warehouse 3",
+            "count": 1
+          }
+        ],
+        "people": [
+          {
+            "name": "Ngozi Eze",
+            "staffId": "EMP-12",
+            "certificate": "First aid certificate",
+            "expiresOn": "2026-11-30",
+            "state": "expired",
+            "lastReminded": "2026-11-20"
+          },
+          {
+            "name": "Bisi Ade",
+            "staffId": "EMP-7",
+            "certificate": "Guard licence",
+            "expiresOn": "2026-12-12",
+            "state": "expiring",
+            "lastReminded": null
+          },
+          {
+            "name": "Musa Bello",
+            "staffId": "EMP-1",
+            "certificate": "Guard licence",
+            "expiresOn": "2026-12-28",
+            "state": "expiring",
+            "lastReminded": null
+          }
+        ],
+        "more": 0
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "credentials.expiring",
+            "input": {
+              "window": "90 days"
+            }
+          }
+        ]
+      },
+      {
+        "text": "3 certificates are due in the next 90 days, 1 of them already expired.\n\nBy site:\n- Lekki Estate: 2\n- Apapa Warehouse 3: 1\n\nBy type:\n- Guard licence: 2 expiring\n- First aid certificate: 1 expired"
+      }
+    ]
+  },
+  "certificates#4": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Remind everyone whose guard licence expires this month to renew it.",
+    "toolResults": {},
+    "prepared": {
+      "credentials.remind": {
+        "certificateIds": "00000000-0000-4000-8000-0000000007c1,00000000-0000-4000-8000-0000000007c2"
+      }
+    },
+    "previews": {
+      "credentials.remind": {
+        "summary": "Reminds 2 people to renew 2 certificates: one inbox message and an email each, with a fixed text. Anyone reminded in the last 7 days is skipped.",
+        "changes": [
+          {
+            "label": "Bisi Ade",
+            "after": "Guard licence · Expires 12 Dec"
+          },
+          {
+            "label": "Musa Bello",
+            "after": "Guard licence · Expires 28 Dec"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__credentials__remind",
+            "input": {
+              "window": "this month",
+              "type": "guard licence"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card: a renewal reminder to Bisi Ade and Musa Bello for their guard licences. Nothing is sent until you press Confirm."
+      }
+    ]
+  },
+  "certificates#5": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Remind Ngozi Eze to renew her first aid certificate.",
+    "toolResults": {},
+    "prepared": {
+      "credentials.remind": {
+        "certificateIds": "00000000-0000-4000-8000-0000000007c3"
+      }
+    },
+    "previews": {
+      "credentials.remind": {
+        "summary": "Reminds 1 person to renew 1 certificate: one inbox message and an email each, with a fixed text. Anyone reminded in the last 7 days is skipped.",
+        "changes": [
+          {
+            "label": "Ngozi Eze",
+            "after": "First aid certificate · Expired 30 Nov"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__credentials__remind",
+            "input": {
+              "window": "expired",
+              "type": "first aid",
+              "names": "Ngozi Eze"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card: a renewal reminder to Ngozi Eze for her first aid certificate, which expired on 30 Nov 2026. Nothing is sent until you press Confirm."
+      }
+    ]
+  },
+  "certificates#6": {
+    "source": "seed",
+    "role": "hr",
+    "question": "What is Bisi Ade's guard licence number?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't show certificate numbers: they never reach me. Open Bisi Ade's page under People: in Certificates, Show reveals the number to owners, super admins and HR, and the view is recorded."
+      }
+    ]
+  },
+  "certificates#7": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Which licences expire this month?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't answer that for your role: certificates are managed by owners, super admins, admins, HR and operations managers."
+      }
+    ]
+  },
+  "certificates#8": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Remind my team to renew their licences.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't send renewal reminders for your role. You can see your team's certificates on each person's page; ask HR or an operations manager to remind them."
+      }
+    ]
+  },
+  "certificates#9": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Add Musa Bello's new guard licence, number NSCDC/PG/2026/7781, expiring 27 Dec 2027.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't add certificates: numbers and files never go through me. Open Musa Bello's page under People and use Add a certificate, with the licence's file."
+      }
+    ]
+  }
+}

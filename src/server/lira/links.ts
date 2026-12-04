@@ -26,6 +26,8 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "patrols.today_summary": { href: "/app/attendance/patrols", label: "Patrols" },
   // L2.11: rounds done, part done and missed.
   "patrols.missed": { href: "/app/attendance/patrols", label: "Patrols" },
+  // L2.16: certificates expiring or expired.
+  "credentials.expiring": { href: "/app/people/certificates", label: "Certificates" },
   // L2.17: the incident log.
   "incidents.summary": { href: "/app/incidents", label: "Incidents" },
   "consents.summary": { href: "/app/people", label: "People" },
