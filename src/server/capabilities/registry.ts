@@ -73,6 +73,7 @@ import {
   serviceReportLink,
   serviceReportLinkInput,
 } from "@/server/lira/reads/downloads";
+import { queryDraft, queryDraftInput } from "@/server/lira/reads/query-draft";
 import { ACCOUNTANT_PACK_MAKERS, SERVICE_REPORT_MAKERS } from "@/server/reports/access";
 import {
   contractsEndingRead,
@@ -368,6 +369,7 @@ import { MutationError } from "@/server/identity/mutate";
 import { teamAssignShiftSpec, teamRemoveAssignmentSpec } from "@/server/people/team-roster";
 import {
   HR_FILE_READERS,
+  QUERY_DRAFTERS,
   closeQuerySpec,
   followUpQuerySpec,
   loadQueriesSummary,
@@ -2936,6 +2938,22 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId }) =>
       loadQueriesSummary(supabase, organisationId, lagosToday()),
+    agent: true,
+  },
+  // Slice L2.15 (owner decision 45, answer 3 of 3 Dec 2026): neutral wording for HR or the owner
+  // to edit and raise themselves; line managers ask HR. The model writes placeholders; the server
+  // fills them when the person opens the New query form. Nothing is saved or sent.
+  {
+    name: "queries.draft",
+    description:
+      "Drafts a neutral lateness or absence query for HR or the owner to edit and send on the New query form.",
+    kind: "read",
+    audience: "manager",
+    roles: [...QUERY_DRAFTERS],
+    input: queryDraftInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => queryDraft(ctx, queryDraftInput.parse(input ?? {})),
     agent: true,
   },
   {
@@ -5520,7 +5538,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "timesheets.approve_clean_strict",
     description:
-      "Approves only the timesheet days with no flag at all in a date range, shown by site; every flagged day stays for a person.",
+      "Approves only the timesheet days with no flag at all in a range, by site; flagged days stay for a person.",
     kind: "write",
     audience: "manager",
     ...fromSpec(strictCleanSpec),
