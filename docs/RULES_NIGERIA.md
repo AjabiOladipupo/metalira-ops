@@ -288,6 +288,15 @@ Answers the owner received from the company's accountant on 1 Dec 2026 to the Ph
 - Meta Lira Technology LTD charges no VAT while unregistered and under ₦100m turnover and ₦250m fixed assets. Voluntary registration is recommended (business clients can then claim input VAT, and Metalira recovers its own input VAT). Once registered, invoices follow NTA s.153, with 7.5% VAT shown separately.
 - Business clients will usually deduct 2% WHT on the subscription (5% if it is bundled with technical or consultancy support).
 
+### VAT report (L2.12, accountant pack)
+- `vat-by-month.csv` in the accountant pack shows, per calendar month and for the year:
+  - VAT on invoices issued (by issue date, accrual);
+  - VAT on credit notes;
+  - net VAT invoiced;
+  - VAT withheld by clients (by the bank's value date);
+  - the cash paid to invoices.
+- **Gap, confirm with an adviser:** VAT *collected* (cash basis) is not worked out. When a client pays part of an invoice, it is not settled how much of that cash is VAT: pro rata to the invoice's VAT share, or VAT first. The app posts nothing that depends on it, and the pack's README tells the accountant so.
+
 ### To check before these become rules
 - **Cash-basis VAT return.** Confirm the NTAA s.22(3) reference with the accountant. Until confirmed, the app keeps both reports (collected and invoiced) and posts nothing that depends on the choice.
 - **Facility management.** The answer gives "5% or 2%"; the app keeps the split per rate line agreed on 19 Nov (2% service lines, 5% only on a separate management-fee line).

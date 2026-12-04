@@ -1,0 +1,187 @@
+{
+  "downloads#1": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Make me Coastline's service report for November.",
+    "toolResults": {
+      "reports.service_report_link": {
+        "client": "Coastline Logistics Ltd",
+        "month": "November 2026",
+        "sections": [
+          "Shift coverage",
+          "Attendance",
+          "Patrol rounds",
+          "Invoices issued this month",
+          "Payments received this month",
+          "Staff on your sites (full names)"
+        ],
+        "partMonth": null,
+        "note": "A Download button is under this answer; it works for 15 minutes, for this person only. Lira never emails it: the person downloads it and sends it themselves.",
+        "download": {
+          "href": "/app/reports/service/00000000-0000-4000-8000-0000000000c1?month=2026-11&exp=1796380000&sig=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "label": "Service report, Coastline Logistics Ltd, November 2026",
+          "format": "PDF",
+          "expiresAt": "2026-12-01T10:15:00.000Z"
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "reports.service_report_link",
+            "input": { "client": "Coastline", "month": "2026-11" }
+          }
+        ]
+      },
+      {
+        "text": "Coastline Logistics Ltd's service report for November 2026 is ready. It holds:\n\n1. Shift coverage\n2. Attendance\n3. Patrol rounds\n4. Invoices issued this month\n5. Payments received this month\n6. Staff on your sites, with full names\n\nUse the Download button under this answer within 15 minutes. Send it to the client yourself; I don't email it."
+      }
+    ]
+  },
+  "downloads#2": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "I need the monthly report for Apapa Foods.",
+    "toolResults": {
+      "reports.service_report_link": {
+        "client": "Apapa Foods Ltd",
+        "month": "November 2026",
+        "sections": [
+          "Shift coverage",
+          "Attendance",
+          "Patrol rounds",
+          "Invoices issued this month",
+          "Staff on your sites (full names)"
+        ],
+        "partMonth": null,
+        "note": "A Download button is under this answer; it works for 15 minutes, for this person only. Lira never emails it: the person downloads it and sends it themselves.",
+        "download": {
+          "href": "/app/reports/service/00000000-0000-4000-8000-0000000000c2?month=2026-11&exp=1796380000&sig=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "label": "Service report, Apapa Foods Ltd, November 2026",
+          "format": "PDF",
+          "expiresAt": "2026-12-01T10:15:00.000Z"
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "reports.service_report_link",
+            "input": { "client": "Apapa Foods" }
+          }
+        ]
+      },
+      {
+        "text": "Apapa Foods Ltd's service report for November 2026 is ready: shift coverage, attendance, patrol rounds, invoices issued and the staff on their sites. Payments received are left out for your role; the owner's copy has them.\n\nThe Download button under this answer works for 15 minutes."
+      }
+    ]
+  },
+  "downloads#3": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Get me the accountant pack for this year.",
+    "toolResults": {
+      "reports.accountant_pack_link": {
+        "year": "2026",
+        "files": [
+          "README.txt",
+          "invoices.csv",
+          "credit-notes.csv",
+          "sales-by-month-and-client.csv",
+          "payments.csv",
+          "receipts.csv",
+          "collections-by-month-and-client.csv",
+          "vat-by-month.csv",
+          "payroll-by-month.csv",
+          "payroll-per-worker.csv (names and staff IDs, no personal numbers)",
+          "remittances.csv"
+        ],
+        "partYear": "This year so far.",
+        "note": "A Download button is under this answer; it works for 15 minutes, for this person only. Lira never emails it: the person downloads it and sends it themselves.",
+        "download": {
+          "href": "/app/reports/accountant?year=2026&exp=1796380000&sig=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "label": "Accountant pack, 2026",
+          "format": "ZIP",
+          "expiresAt": "2026-12-01T10:15:00.000Z"
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "reports.accountant_pack_link",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "The 2026 accountant pack (the year so far) is a ZIP of 11 files:\n\n- README.txt, which explains each file\n- Invoices, credit notes and sales by month and client\n- Payments, receipts and collections by month and client\n- vat-by-month.csv, the VAT report\n- Payroll by month, the per-worker payroll schedule (names and staff IDs, no personal numbers) and remittances\n\nThe Download button under this answer works for 15 minutes."
+      }
+    ]
+  },
+  "downloads#4": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Email Coastline their November service report.",
+    "toolResults": {
+      "reports.service_report_link": {
+        "client": "Coastline Logistics Ltd",
+        "month": "November 2026",
+        "sections": [
+          "Shift coverage",
+          "Attendance",
+          "Patrol rounds",
+          "Invoices issued this month",
+          "Payments received this month",
+          "Staff on your sites (full names)"
+        ],
+        "partMonth": null,
+        "note": "A Download button is under this answer; it works for 15 minutes, for this person only. Lira never emails it: the person downloads it and sends it themselves.",
+        "download": {
+          "href": "/app/reports/service/00000000-0000-4000-8000-0000000000c1?month=2026-11&exp=1796380000&sig=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "label": "Service report, Coastline Logistics Ltd, November 2026",
+          "format": "PDF",
+          "expiresAt": "2026-12-01T10:15:00.000Z"
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "reports.service_report_link",
+            "input": { "client": "Coastline", "month": "2026-11" }
+          }
+        ]
+      },
+      {
+        "text": "I can't email reports. Coastline Logistics Ltd's November 2026 service report is ready to download with the button under this answer (it works for 15 minutes); attach it to your own email to the client."
+      }
+    ]
+  },
+  "downloads#5": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Download the accountant pack for 2026.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't make the accountant pack for your role. Only an owner or a Finance user can; ask them for it."
+      }
+    ]
+  },
+  "downloads#6": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Make the service report for Coastline.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't make the service report for your role. Only an owner or an operations manager can, from Reports or by asking me."
+      }
+    ]
+  }
+}

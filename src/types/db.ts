@@ -4710,6 +4710,9 @@ isOneToOne: false
 "reply_to_staff_query":
 { Args: { "p_body": string,"p_organisation_id": string,"p_query_id": string }; Returns: Json
                            },
+"report_download_allowed":
+{ Args: { "p_organisation_id": string }; Returns: boolean
+                           },
 "report_incident":
 { Args: { "p_client_event_id": string,"p_description": string,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_kind_id": string,"p_occurred_at": string,"p_severity": string,"p_site_id": string,"p_title": string }; Returns: Json
                            },

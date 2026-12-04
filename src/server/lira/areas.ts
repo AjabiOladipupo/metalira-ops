@@ -35,6 +35,8 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   // of its sections checks its own read's areas (reads/context.ts `mayRead`).
   "contracts.ending_soon": ["clients"],
   "clients.health": ["clients"],
+  "reports.service_report_link": ["clients"],
+  "reports.accountant_pack_link": ["invoices"],
   // Approved Work Units against invoice lines: Unbilled work and Invoices.
   "billing.overtime_leak": ["unbilled", "invoices"],
   "wht.summary": ["collections"],

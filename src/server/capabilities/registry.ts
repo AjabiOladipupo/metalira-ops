@@ -68,6 +68,13 @@ import { cashPipeline, cashPipelineInput } from "@/server/lira/reads/cash";
 import { coverageInput, coverageVsContract } from "@/server/lira/reads/coverage";
 import { clientHealth, clientHealthInput } from "@/server/lira/reads/client-health";
 import {
+  accountantPackLink,
+  accountantPackLinkInput,
+  serviceReportLink,
+  serviceReportLinkInput,
+} from "@/server/lira/reads/downloads";
+import { ACCOUNTANT_PACK_MAKERS, SERVICE_REPORT_MAKERS } from "@/server/reports/access";
+import {
   contractsEndingRead,
   endingSoonInput,
   paymentsShortExplain,
@@ -1083,6 +1090,34 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "none",
     action: null,
     read: (ctx, input) => clientHealth(ctx, clientHealthInput.parse(input ?? {})),
+    agent: true,
+  },
+  // L2.12 (decisions 31 and 41): download links, never the files themselves. The link is taken
+  // out of the result before the model sees it and shown as a Download button.
+  {
+    name: "reports.service_report_link",
+    description:
+      "A download link for one client's monthly service report PDF (coverage, attendance, patrols, billing). Never emailed.",
+    kind: "read",
+    audience: "manager",
+    roles: SERVICE_REPORT_MAKERS,
+    input: serviceReportLinkInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => serviceReportLink(ctx, serviceReportLinkInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "reports.accountant_pack_link",
+    description:
+      "A download link for the year's accountant pack ZIP (sales, payments, VAT by month, payroll). Never emailed.",
+    kind: "read",
+    audience: "manager",
+    roles: ACCOUNTANT_PACK_MAKERS,
+    input: accountantPackLinkInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => accountantPackLink(ctx, accountantPackLinkInput.parse(input ?? {})),
     agent: true,
   },
   {

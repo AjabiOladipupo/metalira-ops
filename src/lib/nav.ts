@@ -486,6 +486,14 @@ export const EXTRA_PAGES: readonly {
     // CR.4: each list's own area is checked by its export spec.
     areas: [],
   },
+  // Slice L2.12: Reports, the client service report (owner and ops_manager) and the accountant
+  // pack (owner and Finance). Each download checks its own makers and areas; the page shows each
+  // to its makers only.
+  {
+    href: "/app/reports",
+    roles: ["owner", "super_admin", "ops_manager", "finance"],
+    areas: [],
+  },
   // A worker's page (slice 1.11): line managers open their own reportees to unlock phone
   // sign-in; RLS shows them no one else. Last, so the named People pages above win the tie.
   {

@@ -164,11 +164,14 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
           outputTokens: outcome.outputTokens,
           toolCalls: outcome.toolCalls.length,
         });
+        const downloads = toolbox.downloads?.() ?? [];
         return {
           ok: true,
           answer: outcome.text || "I couldn't find an answer to that.",
           links: toolbox.links(),
           cards: proposals.cards(),
+          // L2.12: signed download links, made by the download reads for this person only.
+          ...(downloads.length > 0 ? { downloads } : {}),
         };
       } catch (error) {
         // Never log the error itself: a provider error can carry the request (the question and
