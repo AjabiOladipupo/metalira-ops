@@ -120,6 +120,7 @@ function fromDbError(error: PostgrestError): never {
 }
 
 export const saveMappingSpec: MutationSpec<typeof saveMappingSchema, SavedMapping> = {
+  area: "people",
   module: "people",
   schema: saveMappingSchema,
   roles: PEOPLE_EDITORS,

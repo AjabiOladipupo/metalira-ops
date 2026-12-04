@@ -1,4 +1,4 @@
-import { hasAnyPack, type Access } from "@/lib/access";
+import { canSeeAreas, hasAnyPack, type Access, type AppArea } from "@/lib/access";
 import { ALL_MODULES_ON, type ModuleId, type Modules } from "@/lib/modules";
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
 
@@ -42,6 +42,12 @@ export type NavItem = {
    * leaves the sidebar and the page, and every page below it, shows "This part is switched off".
    */
   module?: ModuleId;
+  /**
+   * The part of the app this page is (slice CR.4). A custom role that hides it loses the item
+   * and every page below it (no-access), and mutate() refuses the area's changes. Home has none:
+   * everyone sees it.
+   */
+  area?: AppArea;
 };
 
 export type NavGroup = {
@@ -78,6 +84,7 @@ export const NAV: NavGroup[] = [
         // empty page.
         roles: ["owner", "super_admin", "admin", "ops_manager", "hr", "line_manager", "finance"],
         icon: "roster",
+        area: "roster",
         description: "Who works where, and when.",
         empty: "No shifts yet. Publish a roster to start tracking attendance.",
       },
@@ -88,6 +95,7 @@ export const NAV: NavGroup[] = [
         // Slice 3.7: the Phase 3 access table's punch readers (hr included).
         roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
         icon: "attendance",
+        area: "attendance",
         description: "Clock-ins as they happen, by site.",
         empty: "No one is on shift right now.",
       },
@@ -97,6 +105,7 @@ export const NAV: NavGroup[] = [
         href: "/app/timesheets",
         roles: MANAGERS,
         icon: "timesheets",
+        area: "timesheets",
         description: "Hours worked, overtime and exceptions to approve.",
         empty: "No timesheets to approve.",
       },
@@ -109,6 +118,7 @@ export const NAV: NavGroup[] = [
         // to them in EXTRA_PAGES, and every write action checks its own roles.
         roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
         icon: "people",
+        area: "people",
         description: "Every worker, their pay rate and where they are mapped.",
         empty: "No people yet. Import a staff list to add your team.",
       },
@@ -120,6 +130,7 @@ export const NAV: NavGroup[] = [
         // role has My team (public.my_reportees); someone with no reportees sees an empty page.
         roles: MANAGERS,
         icon: "team",
+        area: "team",
         description: "The workers who report to you.",
         empty: "No one reports to you yet.",
       },
@@ -129,6 +140,7 @@ export const NAV: NavGroup[] = [
         href: "/app/leave",
         roles: ["owner", "super_admin", "admin", "hr", "ops_manager", "line_manager"],
         icon: "leave",
+        area: "leave",
         description: "Requests, balances and who is away.",
         empty: "No leave requests waiting.",
       },
@@ -144,6 +156,7 @@ export const NAV: NavGroup[] = [
         // Slice 5.2: owner, hr and finance (admins see no payroll, PHASE_5 decision 8).
         roles: ["owner", "super_admin", "hr", "finance"],
         icon: "payroll",
+        area: "payroll",
         description: "Pay cycle 20th to 19th, paid on the 25th.",
         empty: "No payroll runs yet. Approve timesheets to prepare the first run.",
       },
@@ -157,6 +170,7 @@ export const NAV: NavGroup[] = [
         href: "/app/clients",
         roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
         icon: "clients",
+        area: "clients",
         description: "The companies you work for, their billing details and contacts.",
         empty: "No clients yet. Add the first company you work for.",
       },
@@ -165,6 +179,7 @@ export const NAV: NavGroup[] = [
         href: "/app/projects",
         roles: ["owner", "super_admin", "admin", "ops_manager"],
         icon: "projects",
+        area: "projects",
         description: "Phases, deadlines and milestones by client.",
         empty: "No projects yet.",
       },
@@ -173,6 +188,7 @@ export const NAV: NavGroup[] = [
         href: "/app/unbilled",
         roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
         icon: "unbilled",
+        area: "unbilled",
         description: "Approved work that is not on an invoice yet.",
         empty: "No unbilled work.",
       },
@@ -181,6 +197,7 @@ export const NAV: NavGroup[] = [
         href: "/app/invoices",
         roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
         icon: "invoices",
+        area: "invoices",
         description: "Draft invoices from unbilled work, check them and post them.",
         empty: "No invoices yet.",
       },
@@ -189,6 +206,7 @@ export const NAV: NavGroup[] = [
         href: "/app/collections",
         roles: ["owner", "super_admin", "admin", "finance"],
         icon: "collections",
+        area: "collections",
         description: "Invoices, payments received and what is overdue.",
         empty: "No invoices yet.",
       },
@@ -202,6 +220,7 @@ export const NAV: NavGroup[] = [
         href: "/app/revenue",
         roles: ["owner", "super_admin", "admin", "finance"],
         icon: "revenue",
+        area: "revenue",
         description: "Labour, contribution and true margin by site and client.",
         empty: "No revenue yet. Margins appear once invoices are posted.",
       },
@@ -215,6 +234,7 @@ export const NAV: NavGroup[] = [
         href: "/app/settings",
         roles: ["owner", "super_admin", "admin", "hr", "finance"],
         icon: "settings",
+        area: "settings",
         description: "Company details, pay cycle, team and connections.",
         empty: "Connections arrive in a later phase.",
       },
@@ -249,7 +269,12 @@ function moduleOn(item: NavItem, modules: Modules): boolean {
 export function navForRole(who: Access | Role, modules: Modules = ALL_MODULES_ON): NavGroup[] {
   return NAV.map((group) => ({
     label: group.label,
-    items: group.items.filter((item) => hasAnyPack(who, item.roles) && moduleOn(item, modules)),
+    items: group.items.filter(
+      (item) =>
+        hasAnyPack(who, item.roles) &&
+        moduleOn(item, modules) &&
+        canSeeAreas(who, item.area ? [item.area] : []),
+    ),
   })).filter((group) => group.items.length > 0);
 }
 
@@ -283,8 +308,13 @@ export const EXTRA_PAGES: readonly {
   roles: readonly Role[];
   /** The module the page belongs to when it isn't its nav item's (Settings > Payroll rules). */
   module?: ModuleId;
+  /**
+   * The parts of the app the page is (CR.4), each of which the role must show. Left out, the
+   * page is its nav item's area (`/app/people/approvals` is People).
+   */
+  areas?: readonly AppArea[];
 }[] = [
-  { href: "/app/setup", roles: ["owner", "super_admin", "admin"] },
+  { href: "/app/setup", roles: ["owner", "super_admin", "admin"], areas: ["settings"] },
   { href: "/app/settings/company", roles: ["owner", "super_admin", "admin"] },
   // Slice 6.11: the company's own offices (Head office and branches), edited by the roles that
   // edit sites. Listed on Settings > Company.
@@ -314,8 +344,14 @@ export const EXTRA_PAGES: readonly {
     href: "/app/settings/payroll",
     roles: ["owner", "super_admin", "hr", "finance"],
     module: "payroll",
+    areas: ["settings", "payroll"],
   },
-  { href: "/app/settings/payroll/new", roles: ["owner", "super_admin", "hr"], module: "payroll" },
+  {
+    href: "/app/settings/payroll/new",
+    roles: ["owner", "super_admin", "hr"],
+    module: "payroll",
+    areas: ["settings", "payroll"],
+  },
   // Slice 5.6: statutory remittances (owner, hr and finance record payments and download
   // schedules). Listed before the run's page so the static path wins the tie.
   {
@@ -420,6 +456,8 @@ export const EXTRA_PAGES: readonly {
   {
     href: "/app/export",
     roles: ["owner", "super_admin", "admin", "hr", "finance", "ops_manager", "line_manager"],
+    // CR.4: each list's own area is checked by its export spec.
+    areas: [],
   },
   // A worker's page (slice 1.11): line managers open their own reportees to unlock phone
   // sign-in; RLS shows them no one else. Last, so the named People pages above win the tie.
@@ -449,8 +487,24 @@ function extraPage(pathname: string) {
   )[0];
 }
 
-/** True when `who` may open `pathname` by their packs alone (see canAccessHref). */
+/**
+ * The parts of the app `pathname` is (CR.4): an extra page's own areas, else the area of the nav
+ * item whose route contains it. Home and paths under no nav item are none.
+ */
+export function areasForHref(pathname: string): readonly AppArea[] {
+  const extra = extraPage(pathname);
+  if (extra?.areas) return extra.areas;
+  const href = activeNavHref(pathname);
+  const area = href ? findNavItem(href).area : undefined;
+  return area ? [area] : [];
+}
+
+/**
+ * True when `who` may open `pathname` by their packs (see canAccessHref) and their role shows
+ * every area the page is (CR.4).
+ */
 function roleMayOpen(who: Access | Role, pathname: string): boolean {
+  if (!canSeeAreas(who, areasForHref(pathname))) return false;
   const extra = extraPage(pathname);
   if (extra) return hasAnyPack(who, extra.roles);
   const href = activeNavHref(pathname);

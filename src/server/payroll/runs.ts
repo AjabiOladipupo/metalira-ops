@@ -814,6 +814,7 @@ export interface CreatedRun {
 
 /** Creates the period's run and calculates it. */
 export const createRunSpec: MutationSpec<typeof createRunSchema, CreatedRun> = {
+  area: "payroll",
   module: "payroll",
   schema: createRunSchema,
   roles: PAYROLL_PREPARERS,
@@ -844,6 +845,7 @@ export const createRunSpec: MutationSpec<typeof createRunSchema, CreatedRun> = {
 
 /** Creates an off-cycle run for chosen workers and calculates it (slice 5.7b). */
 export const createOffCycleRunSpec: MutationSpec<typeof createOffCycleRunSchema, CreatedRun> = {
+  area: "payroll",
   module: "payroll",
   schema: createOffCycleRunSchema,
   roles: PAYROLL_PREPARERS,
@@ -881,6 +883,7 @@ export const discardOffCycleRunSpec: MutationSpec<
   typeof discardOffCycleRunSchema,
   { runId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: discardOffCycleRunSchema,
   roles: PAYROLL_PREPARERS,
@@ -896,6 +899,7 @@ export const discardOffCycleRunSpec: MutationSpec<
 };
 
 export const recalculateRunSpec: MutationSpec<typeof runIdSchema, { runId: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: runIdSchema,
   roles: PAYROLL_PREPARERS,
@@ -907,6 +911,7 @@ export const recalculateRunSpec: MutationSpec<typeof runIdSchema, { runId: strin
 };
 
 export const addAdjustmentSpec: MutationSpec<typeof adjustmentSchema, { runId: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: adjustmentSchema,
   roles: PAYROLL_PREPARERS,
@@ -934,6 +939,7 @@ export const addAdjustmentSpec: MutationSpec<typeof adjustmentSchema, { runId: s
 };
 
 export const carryInstalmentSpec: MutationSpec<typeof carryInstalmentSchema, { runId: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: carryInstalmentSchema,
   roles: PAYROLL_PREPARERS,
@@ -952,6 +958,7 @@ export const carryInstalmentSpec: MutationSpec<typeof carryInstalmentSchema, { r
 
 export const removeAdjustmentSpec: MutationSpec<typeof removeAdjustmentSchema, { runId: string }> =
   {
+    area: "payroll",
     module: "payroll",
     schema: removeAdjustmentSchema,
     roles: PAYROLL_PREPARERS,
@@ -978,6 +985,7 @@ export const removeAdjustmentSpec: MutationSpec<typeof removeAdjustmentSchema, {
   };
 
 export const acknowledgeSpec: MutationSpec<typeof acknowledgeSchema, number> = {
+  area: "payroll",
   module: "payroll",
   schema: acknowledgeSchema,
   roles: PAYROLL_PREPARERS,
@@ -996,6 +1004,7 @@ export const submitRunSpec: MutationSpec<
   typeof runIdSchema,
   { runId: string; decisionId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: runIdSchema,
   roles: PAYROLL_PREPARERS,
@@ -1013,6 +1022,7 @@ export const returnRunSpec: MutationSpec<
   typeof returnRunSchema,
   { runId: string; decisionId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: returnRunSchema,
   roles: PAYROLL_APPROVERS,
@@ -1037,6 +1047,7 @@ export const approveRunSpec: MutationSpec<
   typeof runIdSchema,
   { runId: string; decisionId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: runIdSchema,
   roles: PAYROLL_APPROVERS,

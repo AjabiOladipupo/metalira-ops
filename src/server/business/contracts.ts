@@ -133,6 +133,7 @@ export const createContractSpec: MutationSpec<
   typeof createContractSchema,
   { id: string; clientId: string }
 > = {
+  area: "clients",
   schema: createContractSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -152,6 +153,7 @@ export function createContract(input: unknown) {
 
 /** A draft's terms and sites. A live contract's terms never change (the database refuses). */
 export const updateContractSpec: MutationSpec<typeof updateContractSchema, { id: string }> = {
+  area: "clients",
   schema: updateContractSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -176,6 +178,7 @@ export function updateContract(input: unknown) {
 
 /** The rate card of a draft contract, replaced whole (nothing has used it yet). */
 export const saveDraftRateCardSpec: MutationSpec<typeof saveRateCardSchema, { id: string }> = {
+  area: "clients",
   schema: saveRateCardSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -197,6 +200,7 @@ export function saveDraftRateCard(input: unknown) {
 
 /** "Change rates from": a new version; the one before it closes the day before. */
 export const addRateCardVersionSpec: MutationSpec<typeof saveRateCardSchema, { id: string }> = {
+  area: "clients",
   schema: saveRateCardSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -218,6 +222,7 @@ export function addRateCardVersion(input: unknown) {
 
 /** Takes back the latest version before it starts; the one before it reopens. */
 export const cancelRateCardVersionSpec: MutationSpec<typeof rateCardIdSchema, { id: string }> = {
+  area: "clients",
   schema: rateCardIdSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {

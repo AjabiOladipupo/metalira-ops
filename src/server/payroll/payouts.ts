@@ -559,6 +559,7 @@ function samePlan(a: readonly PayoutPlanRow[], b: readonly PayoutPlanRow[]): boo
 
 /** Makes, stores and records the run's bank file (owner or finance). */
 export const makeBankFileSpec: MutationSpec<typeof makeBankFileSchema, MadeBankFile> = {
+  area: "payroll",
   module: "payroll",
   schema: makeBankFileSchema,
   roles: PAYOUT_MAKERS,
@@ -661,6 +662,7 @@ export const makeBankFileSpec: MutationSpec<typeof makeBankFileSchema, MadeBankF
  * the run is released a reason is needed: the file is already paid (money review L2).
  */
 export const downloadBankFileSpec: MutationSpec<typeof bankFileIdSchema, { url: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: bankFileIdSchema,
   roles: PAYOUT_MAKERS,

@@ -272,6 +272,7 @@ export interface IssuedInvite {
 
 /** Creates (or replaces) the pending invite for an address. The token exists only in the result. */
 export const inviteSpec: MutationSpec<typeof inviteSchema, IssuedInvite> = {
+  area: "settings",
   schema: inviteSchema,
   roles: TEAM_MANAGERS,
   run: async ({ supabase, organisationId, role, access, data }) => {
@@ -312,6 +313,7 @@ export const inviteIdSchema = z.object({ inviteId: z.uuid("Choose an invite.") }
 
 /** A new link for a pending or expired invite (7 more days); the old link stops working. */
 export const resendSpec: MutationSpec<typeof inviteIdSchema, IssuedInvite> = {
+  area: "settings",
   schema: inviteIdSchema,
   roles: TEAM_MANAGERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -346,6 +348,7 @@ export const resendSpec: MutationSpec<typeof inviteIdSchema, IssuedInvite> = {
 
 /** Cancels a pending invite. */
 export const cancelSpec: MutationSpec<typeof inviteIdSchema, { inviteId: string }> = {
+  area: "settings",
   schema: inviteIdSchema,
   roles: TEAM_MANAGERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -377,6 +380,7 @@ export const changeRoleSchema = z.object({
 
 /** Gives a manager another manager role. */
 export const changeRoleSpec: MutationSpec<typeof changeRoleSchema, ChangedMember> = {
+  area: "settings",
   schema: changeRoleSchema,
   roles: TEAM_MANAGERS,
   run: async ({ supabase, organisationId, role, access, data }) => {
@@ -423,6 +427,7 @@ export const memberIdSchema = z.object({ membershipId: z.uuid("Choose a member."
 
 /** Removes a manager from the company. */
 export const removeSpec: MutationSpec<typeof memberIdSchema, ChangedMember> = {
+  area: "settings",
   schema: memberIdSchema,
   roles: TEAM_MANAGERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -457,6 +462,7 @@ export interface ConfirmedApprover {
  * memberships trigger writes the audit row.
  */
 export const confirmPayrollApproverSpec: MutationSpec<typeof memberIdSchema, ConfirmedApprover> = {
+  area: "settings",
   schema: memberIdSchema,
   roles: ["owner"],
   run: async ({ supabase, organisationId, data }) => {

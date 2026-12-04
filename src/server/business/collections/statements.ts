@@ -321,6 +321,7 @@ export const startStatementUploadSpec: MutationSpec<
   typeof startStatementUploadSchema,
   StartedStatementUpload
 > = {
+  area: "collections",
   schema: startStatementUploadSchema,
   roles: STATEMENT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -374,6 +375,7 @@ export interface StatementFileView {
 export const PREVIEW_ROWS = 15;
 
 export const readStatementSpec: MutationSpec<typeof statementFileSchema, StatementFileView> = {
+  area: "collections",
   schema: statementFileSchema,
   roles: STATEMENT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -538,6 +540,7 @@ export async function previewStatement(
 }
 
 export const previewStatementSpec: MutationSpec<typeof previewStatementSchema, StatementPreview> = {
+  area: "collections",
   schema: previewStatementSchema,
   roles: STATEMENT_EDITORS,
   run: (ctx) => previewStatement(ctx, ctx.data),
@@ -562,6 +565,7 @@ export interface ImportedStatement {
 }
 
 export const importStatementSpec: MutationSpec<typeof importStatementSchema, ImportedStatement> = {
+  area: "collections",
   schema: importStatementSchema,
   roles: STATEMENT_EDITORS,
   run: async ({ supabase, organisationId, userId, data }) => {
@@ -645,6 +649,7 @@ export const importStatementSpec: MutationSpec<typeof importStatementSchema, Imp
 
 export const resolveDuplicateSpec: MutationSpec<typeof resolveDuplicateSchema, { lineId: string }> =
   {
+    area: "collections",
     schema: resolveDuplicateSchema,
     roles: STATEMENT_EDITORS,
     run: async ({ supabase, organisationId, data }) => {
@@ -660,6 +665,7 @@ export const resolveDuplicateSpec: MutationSpec<typeof resolveDuplicateSchema, {
   };
 
 export const ignoreLineSpec: MutationSpec<typeof ignoreLineSchema, { lineId: string }> = {
+  area: "collections",
   schema: ignoreLineSchema,
   roles: STATEMENT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {

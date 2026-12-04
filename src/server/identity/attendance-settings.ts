@@ -14,6 +14,7 @@ import { MutationError, type MutationSpec } from "./mutate";
  */
 
 export const saveAttendanceSpec = {
+  area: "settings",
   schema: attendanceSettingsSchema,
   roles: COMPANY_ROLES,
   run: async (ctx) => {

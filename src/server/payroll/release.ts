@@ -129,6 +129,7 @@ export const releaseRunSpec: MutationSpec<
   typeof releaseRunSchema,
   { runId: string; decisionId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: releaseRunSchema,
   roles: PAYOUT_MAKERS,

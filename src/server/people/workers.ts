@@ -178,6 +178,7 @@ export interface CreatedWorker {
 const STAFF_ID_ATTEMPTS = 3;
 
 export const createWorkerSpec: MutationSpec<typeof createWorkerSchema, CreatedWorker> = {
+  area: "people",
   module: "people",
   schema: createWorkerSchema,
   roles: PEOPLE_EDITORS,
@@ -366,6 +367,7 @@ async function loadEditedMapping(
 }
 
 export const updateWorkerSpec: MutationSpec<typeof updateWorkerSchema, UpdatedWorker> = {
+  area: "people",
   module: "people",
   schema: updateWorkerSchema,
   roles: PEOPLE_EDITORS,
@@ -481,6 +483,7 @@ export function updateWorker(input: unknown): Promise<UpdatedWorker> {
 // ---------------------------------------------------------------------------
 
 export const addPayRateSpec: MutationSpec<typeof addPayRateSchema, { id: string }> = {
+  area: "people",
   module: "people",
   schema: addPayRateSchema,
   roles: PAY_EDITORS,
@@ -508,6 +511,7 @@ export function addPayRate(input: unknown): Promise<{ id: string }> {
 // ---------------------------------------------------------------------------
 
 export const cancelPayRateSpec: MutationSpec<typeof cancelPayRateSchema, { id: string }> = {
+  area: "people",
   module: "people",
   schema: cancelPayRateSchema,
   roles: PAY_EDITORS,
@@ -535,6 +539,7 @@ export function cancelPayRate(input: unknown): Promise<{ id: string }> {
 // ---------------------------------------------------------------------------
 
 export const endEmploymentSpec: MutationSpec<typeof endEmploymentSchema, { id: string }> = {
+  area: "people",
   module: "people",
   schema: endEmploymentSchema,
   roles: PEOPLE_EDITORS,

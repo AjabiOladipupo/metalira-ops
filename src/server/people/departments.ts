@@ -30,6 +30,7 @@ function fromDbError(error: PostgrestError): never {
 }
 
 export const createDepartmentSpec: MutationSpec<typeof createDepartmentSchema, { id: string }> = {
+  area: "settings",
   schema: createDepartmentSchema,
   roles: PEOPLE_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -52,6 +53,7 @@ export function createDepartment(input: unknown): Promise<{ id: string }> {
 }
 
 export const updateDepartmentSpec: MutationSpec<typeof updateDepartmentSchema, { id: string }> = {
+  area: "settings",
   schema: updateDepartmentSchema,
   roles: PEOPLE_EDITORS,
   run: async ({ supabase, organisationId, data }) => {

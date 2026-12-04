@@ -171,6 +171,7 @@ async function currentPacks(supabase: Client, organisationId: string, id: string
 }
 
 export const createCustomRoleSpec: MutationSpec<typeof createSchema, SavedCustomRole> = {
+  area: "settings",
   schema: createSchema,
   roles: ["owner", "super_admin"],
   run: async ({ supabase, organisationId, role, access, data }) => {
@@ -188,6 +189,7 @@ export const createCustomRoleSpec: MutationSpec<typeof createSchema, SavedCustom
 };
 
 export const updateCustomRoleSpec: MutationSpec<typeof updateSchema, SavedCustomRole> = {
+  area: "settings",
   schema: updateSchema,
   roles: ["owner", "super_admin"],
   run: async ({ supabase, organisationId, role, access, data }) => {
@@ -206,6 +208,7 @@ export const updateCustomRoleSpec: MutationSpec<typeof updateSchema, SavedCustom
 };
 
 export const archiveCustomRoleSpec: MutationSpec<typeof archiveSchema, { id: string }> = {
+  area: "settings",
   schema: archiveSchema,
   roles: ["owner", "super_admin"],
   run: async ({ supabase, organisationId, data }) => {

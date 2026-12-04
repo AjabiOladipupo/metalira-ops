@@ -155,6 +155,7 @@ export interface NudgeSent {
 
 /** Sends the nudge: the database writes the item; the server then emails it. */
 export const nudgeNoShowSpec: MutationSpec<typeof nudgeNoShowSchema, NudgeSent> = {
+  area: "attendance",
   schema: nudgeNoShowSchema,
   roles: NUDGE_SENDERS,
   module: "shifts",

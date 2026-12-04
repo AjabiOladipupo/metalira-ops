@@ -172,6 +172,7 @@ export const changeRequirementSpec: MutationSpec<
   typeof changeRequirementSchema,
   RequirementChangeResult
 > = {
+  area: "clients",
   schema: changeRequirementSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -207,6 +208,7 @@ export interface AddPostResult {
 }
 
 export const addPostSpec: MutationSpec<typeof addPostSchema, AddPostResult> = {
+  area: "clients",
   schema: addPostSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -247,6 +249,7 @@ export interface ClosePostResult {
 }
 
 export const closePostSpec: MutationSpec<typeof closePostSchema, ClosePostResult> = {
+  area: "clients",
   schema: closePostSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -271,6 +274,7 @@ export function closePost(input: unknown) {
 }
 
 export const addContractSiteSpec: MutationSpec<typeof addContractSiteSchema, { siteId: string }> = {
+  area: "clients",
   schema: addContractSiteSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -298,6 +302,7 @@ export const cancelRequirementChangeSpec: MutationSpec<
   typeof cancelRequirementChangeSchema,
   CancelChangeResult
 > = {
+  area: "clients",
   schema: cancelRequirementChangeSchema,
   roles: CONTRACT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {

@@ -63,6 +63,7 @@ function failure(error: unknown): Failure {
 }
 
 const previewPaymentSpec: MutationSpec<typeof previewPaymentSchema, CapabilityPreview> = {
+  area: "payroll",
   module: "payroll",
   schema: previewPaymentSchema,
   roles: REMITTANCE_RECORDERS,
@@ -70,6 +71,7 @@ const previewPaymentSpec: MutationSpec<typeof previewPaymentSchema, CapabilityPr
 };
 
 const previewVoidSpec: MutationSpec<typeof voidPaymentSchema, CapabilityPreview> = {
+  area: "payroll",
   module: "payroll",
   schema: voidPaymentSchema,
   roles: REMITTANCE_RECORDERS,
@@ -199,6 +201,7 @@ export async function remittanceReceiptLinkAction(input: {
 // ---------------------------------------------------------------------------
 
 const previewRefundSpec: MutationSpec<typeof previewRefundSchema, CapabilityPreview> = {
+  area: "payroll",
   module: "payroll",
   schema: previewRefundSchema,
   roles: REMITTANCE_RECORDERS,
@@ -206,6 +209,7 @@ const previewRefundSpec: MutationSpec<typeof previewRefundSchema, CapabilityPrev
 };
 
 const previewOffsetSpec: MutationSpec<typeof offsetSchema, CapabilityPreview> = {
+  area: "payroll",
   module: "payroll",
   schema: offsetSchema,
   roles: REMITTANCE_RECORDERS,

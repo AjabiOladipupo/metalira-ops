@@ -97,6 +97,7 @@ export const previewBulkTimesheetSpec: MutationSpec<
   typeof previewBulkTimesheetSchema,
   BulkTimesheetResult
 > = {
+  area: "timesheets",
   module: "shifts",
   schema: previewBulkTimesheetSchema,
   roles: TIMESHEET_DECIDERS,
@@ -117,6 +118,7 @@ export const bulkApproveTimesheetSpec: MutationSpec<
   typeof bulkApproveTimesheetSchema,
   BulkTimesheetResult
 > = {
+  area: "timesheets",
   module: "shifts",
   schema: bulkApproveTimesheetSchema,
   roles: TIMESHEET_DECIDERS,

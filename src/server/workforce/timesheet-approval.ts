@@ -146,6 +146,7 @@ export interface ApproveResult {
 }
 
 export const approveLineSpec: MutationSpec<typeof approveLineSchema, ApproveResult> = {
+  area: "timesheets",
   module: "shifts",
   schema: approveLineSchema,
   roles: TIMESHEET_DECIDERS,
@@ -219,6 +220,7 @@ export interface RejectResult {
 }
 
 export const rejectLineSpec: MutationSpec<typeof rejectLineSchema, RejectResult> = {
+  area: "timesheets",
   module: "shifts",
   schema: rejectLineSchema,
   roles: TIMESHEET_DECIDERS,
@@ -246,6 +248,7 @@ export interface ReopenResult {
 }
 
 export const reopenLineSpec: MutationSpec<typeof reopenLineSchema, ReopenResult> = {
+  area: "timesheets",
   module: "shifts",
   schema: reopenLineSchema,
   roles: TIMESHEET_REOPENERS,
@@ -345,6 +348,7 @@ export async function runApproveClean(
 }
 
 export const approveCleanSpec: MutationSpec<typeof approveCleanSchema, CleanResult> = {
+  area: "timesheets",
   module: "shifts",
   schema: approveCleanSchema,
   roles: TIMESHEET_DECIDERS,

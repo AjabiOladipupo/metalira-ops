@@ -175,6 +175,7 @@ async function run(
 }
 
 export const previewBulkMapSpec: MutationSpec<typeof previewBulkMapSchema, BulkMapPreview> = {
+  area: "people",
   module: "people",
   schema: previewBulkMapSchema,
   roles: PEOPLE_EDITORS,
@@ -213,6 +214,7 @@ export const previewBulkMapSpec: MutationSpec<typeof previewBulkMapSchema, BulkM
 };
 
 export const bulkMapSpec: MutationSpec<typeof bulkMapSchema, BulkMapped> = {
+  area: "people",
   module: "people",
   schema: bulkMapSchema,
   roles: PEOPLE_EDITORS,

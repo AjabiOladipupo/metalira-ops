@@ -644,6 +644,7 @@ export async function previewApplyCredit(
 
 export const confirmPaymentSpec: MutationSpec<typeof confirmPaymentSchema, { paymentId: string }> =
   {
+    area: "collections",
     schema: confirmPaymentSchema,
     roles: PAYMENT_EDITORS,
     run: async (ctx) => {
@@ -664,6 +665,7 @@ export const confirmPaymentSpec: MutationSpec<typeof confirmPaymentSchema, { pay
   };
 
 export const keepAsCreditSpec: MutationSpec<typeof keepAsCreditSchema, { paymentId: string }> = {
+  area: "collections",
   schema: keepAsCreditSchema,
   roles: PAYMENT_EDITORS,
   run: async (ctx) => {
@@ -684,6 +686,7 @@ export const allocatePaymentSpec: MutationSpec<
   typeof allocatePaymentSchema,
   { paymentId: string }
 > = {
+  area: "collections",
   schema: allocatePaymentSchema,
   roles: PAYMENT_EDITORS,
   run: async (ctx) => {
@@ -705,6 +708,7 @@ export const reverseAllocationSpec: MutationSpec<
   typeof reverseAllocationSchema,
   { reversalId: string }
 > = {
+  area: "collections",
   schema: reverseAllocationSchema,
   roles: PAYMENT_EDITORS,
   run: async (ctx) => {
@@ -728,6 +732,7 @@ export const reverseAllocationSpec: MutationSpec<
 };
 
 export const applyCreditSpec: MutationSpec<typeof applyCreditSchema, { allocationId: string }> = {
+  area: "collections",
   schema: applyCreditSchema,
   roles: PAYMENT_EDITORS,
   run: async (ctx) => {

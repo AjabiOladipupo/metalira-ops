@@ -192,6 +192,7 @@ export interface AddOfficePostResult {
 }
 
 export const addOfficePostSpec: MutationSpec<typeof addOfficePostSchema, AddOfficePostResult> = {
+  area: "settings",
   module: "shifts",
   schema: addOfficePostSchema,
   roles: OFFICE_POST_EDITORS,
@@ -238,6 +239,7 @@ export const changeOfficePostSpec: MutationSpec<
   typeof changeOfficePostSchema,
   OfficePostChangeResult
 > = {
+  area: "settings",
   module: "shifts",
   schema: changeOfficePostSchema,
   roles: OFFICE_POST_EDITORS,
@@ -265,6 +267,7 @@ export const closeOfficePostSpec: MutationSpec<
   typeof closeOfficePostSchema,
   OfficePostChangeResult & { closedOn: string }
 > = {
+  area: "settings",
   module: "shifts",
   schema: closeOfficePostSchema,
   roles: OFFICE_POST_EDITORS,
@@ -288,6 +291,7 @@ export const cancelOfficeChangeSpec: MutationSpec<
   typeof cancelOfficeChangeSchema,
   OfficePostChangeResult
 > = {
+  area: "settings",
   module: "shifts",
   schema: cancelOfficeChangeSchema,
   roles: OFFICE_POST_EDITORS,

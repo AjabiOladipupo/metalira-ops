@@ -397,6 +397,7 @@ export const postCreditNoteSpec: MutationSpec<
     actorId: string;
   }
 > = {
+  area: "collections",
   schema: postCreditNoteSchema,
   roles: CREDIT_EDITORS,
   run: async (ctx) => {
@@ -463,6 +464,7 @@ export async function previewRecordRefund(
 }
 
 export const recordRefundSpec: MutationSpec<typeof recordRefundSchema, { refundId: string }> = {
+  area: "collections",
   schema: recordRefundSchema,
   roles: CREDIT_EDITORS,
   run: async (ctx) => {
@@ -522,6 +524,7 @@ export async function previewMatchRefund(
 }
 
 export const matchRefundSpec: MutationSpec<typeof matchRefundSchema, { matchId: string }> = {
+  area: "collections",
   schema: matchRefundSchema,
   roles: CREDIT_EDITORS,
   run: async (ctx) => {
@@ -604,6 +607,7 @@ export function recordWhtCreditNoteSpec(
 ): MutationSpec<typeof recordWhtCreditNoteSchema, { whtCreditNoteId: string }> {
   return {
     schema: recordWhtCreditNoteSchema,
+    area: "collections",
     roles: CREDIT_EDITORS,
     run: async (ctx) => {
       const { supabase, organisationId, data } = ctx;
@@ -674,6 +678,7 @@ export const voidWhtCreditNoteSpec: MutationSpec<
   typeof voidWhtCreditNoteSchema,
   { voidId: string }
 > = {
+  area: "collections",
   schema: voidWhtCreditNoteSchema,
   roles: CREDIT_EDITORS,
   run: async (ctx) => {
@@ -734,6 +739,7 @@ export async function whtScanLink(
 export const whtScanSchema = z.object({ whtCreditNoteId: z.uuid(reload) });
 
 export const openWhtScanSpec: MutationSpec<typeof whtScanSchema, ScanLink> = {
+  area: "collections",
   schema: whtScanSchema,
   roles: CREDIT_EDITORS,
   run: async ({ supabase, organisationId, data }) =>

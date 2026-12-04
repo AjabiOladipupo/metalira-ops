@@ -225,6 +225,7 @@ export interface CopiedReminder {
  * but the `pii.reveal` audit row.
  */
 export const reminderTextSpec: MutationSpec<typeof reminderTextSchema, CopiedReminder> = {
+  area: "collections",
   schema: reminderTextSchema,
   roles: REMINDER_TEXT_ROLES,
   run: async (ctx) => {

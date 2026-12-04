@@ -165,6 +165,7 @@ export const previewInviteBulkSpec: MutationSpec<
   typeof previewInviteBulkSchema,
   InviteBulkPreview
 > = {
+  area: "people",
   module: "people",
   schema: previewInviteBulkSchema,
   roles: INVITERS,
@@ -197,6 +198,7 @@ export const EMAIL_NOT_SET_UP =
  * `sendAndCommitResends` emails the new links and records the ones that went out.
  */
 export const inviteBulkSpec: MutationSpec<typeof inviteBulkSchema, InviteBulkPreview> = {
+  area: "people",
   module: "people",
   schema: inviteBulkSchema,
   roles: INVITERS,

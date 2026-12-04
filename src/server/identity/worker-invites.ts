@@ -178,6 +178,7 @@ export interface CreatedInvite {
 
 /** Creates the invites as the signed-in manager. The raw tokens exist only in the result. */
 export const createInvitesSpec: MutationSpec<typeof createInvitesSchema, CreatedInvite[]> = {
+  area: "people",
   module: "people",
   schema: createInvitesSchema,
   roles: INVITERS,

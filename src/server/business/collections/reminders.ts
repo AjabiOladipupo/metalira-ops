@@ -153,6 +153,7 @@ async function setPause(
 
 /** "Pause reminders" on a client or an invoice, with a reason. Owner or Finance. */
 export const pauseRemindersSpec: MutationSpec<typeof pauseRemindersSchema, PauseResult> = {
+  area: "collections",
   schema: pauseRemindersSchema,
   roles: REMINDER_PAUSERS,
   run: ({ supabase, organisationId, data }) => setPause(supabase, organisationId, data, true),
@@ -160,6 +161,7 @@ export const pauseRemindersSpec: MutationSpec<typeof pauseRemindersSchema, Pause
 
 /** "Resume reminders". Owner or Finance. */
 export const resumeRemindersSpec: MutationSpec<typeof resumeRemindersSchema, PauseResult> = {
+  area: "collections",
   schema: resumeRemindersSchema,
   roles: REMINDER_PAUSERS,
   run: ({ supabase, organisationId, data }) => setPause(supabase, organisationId, data, false),

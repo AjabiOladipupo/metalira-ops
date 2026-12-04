@@ -438,6 +438,7 @@ export function draftsPreviewOf(plan: DraftPlan): CapabilityPreview {
 
 /** "Draft N invoices" on the unbilled queue. */
 export const createDraftsSpec: MutationSpec<typeof createDraftsSchema, { invoiceIds: string[] }> = {
+  area: "invoices",
   schema: createDraftsSchema,
   roles: INVOICE_DRAFTERS,
   run: async (ctx) => writeDrafts(ctx, await planDrafts(ctx, ctx.data)),
@@ -527,6 +528,7 @@ export function refreshPreviewOf({
 
 /** "Refresh draft": re-prices it from current work, rates, VAT and client settings. */
 export const refreshDraftSpec: MutationSpec<typeof invoiceIdSchema, { invoiceId: string }> = {
+  area: "invoices",
   schema: invoiceIdSchema,
   roles: INVOICE_DRAFTERS,
   run: async (ctx) => {
@@ -678,6 +680,7 @@ export async function previewAddManualLine(
 
 /** "Add a line" on a draft: a one-off charge, a reimbursable or a disbursement, with a reason. */
 export const addManualLineSpec: MutationSpec<typeof addManualLineSchema, { invoiceId: string }> = {
+  area: "invoices",
   schema: addManualLineSchema,
   roles: INVOICE_DRAFTERS,
   run: async (ctx) => {
@@ -744,6 +747,7 @@ export const removeManualLineSpec: MutationSpec<
   typeof removeManualLineSchema,
   { invoiceId: string }
 > = {
+  area: "invoices",
   schema: removeManualLineSchema,
   roles: INVOICE_DRAFTERS,
   run: async (ctx) => {
@@ -780,6 +784,7 @@ export async function previewDiscardDraft(
 
 /** "Discard" a draft, with a reason. */
 export const discardDraftSpec: MutationSpec<typeof discardDraftSchema, { invoiceId: string }> = {
+  area: "invoices",
   schema: discardDraftSchema,
   roles: INVOICE_DRAFTERS,
   run: async (ctx) => {
@@ -886,6 +891,7 @@ export const postInvoiceSpec: MutationSpec<
   typeof postInvoiceSchema,
   { invoiceId: string; number: string; organisationId: string; actorId: string }
 > = {
+  area: "invoices",
   schema: postInvoiceSchema,
   roles: INVOICE_POSTERS,
   run: async (ctx) => {

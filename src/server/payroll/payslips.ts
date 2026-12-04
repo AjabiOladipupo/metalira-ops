@@ -52,6 +52,7 @@ export const askHrSchema = z.object({
 
 /** A manager's download: a 60-second link after open_payslip_document says yes (audited). */
 export const downloadPayslipSpec: MutationSpec<typeof payslipIdSchema, PayslipLink> = {
+  area: "payroll",
   schema: payslipIdSchema,
   roles: PAYSLIP_READERS,
   module: "payroll",
@@ -64,6 +65,7 @@ export const downloadPayslipSpec: MutationSpec<typeof payslipIdSchema, PayslipLi
  * release left out. Owner or finance (the people who release). Idempotent.
  */
 export const publishPayslipsSpec: MutationSpec<typeof publishPayslipsSchema, PublishResult> = {
+  area: "payroll",
   schema: publishPayslipsSchema,
   roles: PAYSLIP_PUBLISHERS,
   module: "payroll",

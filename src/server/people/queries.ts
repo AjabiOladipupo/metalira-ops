@@ -287,6 +287,7 @@ export interface RaisedQuery {
 }
 
 export const raiseQuerySpec: MutationSpec<typeof raiseQuerySchema, RaisedQuery> = {
+  area: "people",
   module: "people",
   schema: raiseQuerySchema,
   roles: QUERY_RAISERS,
@@ -347,6 +348,7 @@ function toReplyResult(organisationId: string, raw: unknown): QueryReplyResult {
 }
 
 export const followUpQuerySpec: MutationSpec<typeof followUpQuerySchema, QueryReplyResult> = {
+  area: "people",
   module: "people",
   schema: followUpQuerySchema,
   roles: QUERY_RAISERS,
@@ -385,6 +387,7 @@ async function subjectOf(supabase: Client, organisationId: string, queryId: stri
 }
 
 export const closeQuerySpec: MutationSpec<typeof closeQuerySchema, ClosedQuery> = {
+  area: "people",
   module: "people",
   schema: closeQuerySchema,
   roles: QUERY_RAISERS,
@@ -410,6 +413,7 @@ export const withdrawQuerySchema = z.object({
 });
 
 export const withdrawQuerySpec: MutationSpec<typeof withdrawQuerySchema, ClosedQuery> = {
+  area: "people",
   module: "people",
   schema: withdrawQuerySchema,
   roles: QUERY_RAISERS,

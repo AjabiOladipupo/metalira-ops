@@ -143,6 +143,7 @@ export const requestOwnerChangeSpec: MutationSpec<
   typeof requestOwnerChangeSchema,
   RequestedOwnerChange
 > = {
+  area: "settings",
   schema: requestOwnerChangeSchema,
   roles: ["owner"],
   run: async ({ supabase, organisationId, data }) => {
@@ -185,6 +186,7 @@ export const decideOwnerChangeSpec: MutationSpec<
   typeof decideOwnerChangeSchema,
   DecidedOwnerChange
 > = {
+  area: "settings",
   schema: decideOwnerChangeSchema,
   roles: MANAGER_ROLES,
   run: async ({ supabase, organisationId, data }) => {

@@ -25,6 +25,11 @@ export interface Access {
   /** The built-in roles they hold. */
   packs: ReadonlySet<Role>;
   customRole: CustomRoleRef | null;
+  /**
+   * The parts of the app their role shows (CR.4): a custom role's areas, or null for every area
+   * (built-in roles, owners and super admins). Areas only narrow what the packs give.
+   */
+  areas: ReadonlySet<AppArea> | null;
   /** How their role reads on screen: the custom role's name, or the built-in label. */
   label: string;
 }
@@ -62,6 +67,28 @@ export const APP_AREAS = [
 
 export type AppArea = (typeof APP_AREAS)[number];
 
+export function isAppArea(value: unknown): value is AppArea {
+  return typeof value === "string" && (APP_AREAS as readonly string[]).includes(value);
+}
+
+/** How each area reads on screen (Settings, Team), in APP_AREAS order. */
+export const AREA_LABELS: Record<AppArea, string> = {
+  roster: "Roster",
+  attendance: "Live attendance",
+  timesheets: "Timesheets",
+  people: "People",
+  team: "My team",
+  leave: "Leave",
+  payroll: "Payroll",
+  clients: "Clients",
+  projects: "Projects",
+  unbilled: "Unbilled work",
+  invoices: "Invoices",
+  collections: "Collections",
+  revenue: "Revenue",
+  settings: "Settings",
+};
+
 /** The packs a kind gives. A custom role's packs come from its row (CR.3), so none here. */
 export function packsForKind(kind: Role): readonly Role[] {
   if (kind === "super_admin") return SUPER_ADMIN_PACKS;
@@ -71,16 +98,19 @@ export function packsForKind(kind: Role): readonly Role[] {
 
 /**
  * The access of a member: by their kind, or for a custom role (CR.3) by the role and the packs the
- * database holds for it (`memberships.packs`). A custom kind without its role has no packs, so it
- * passes no check (fail closed).
+ * database holds for it (`memberships.packs`), and the areas it shows (CR.4). A custom kind
+ * without its role has no packs, so it passes no check (fail closed); a custom role whose areas
+ * weren't read shows none.
  */
 export function accessFromRole(
   kind: Role,
-  custom?: { role: CustomRoleRef; packs: readonly Role[] },
+  custom?: { role: CustomRoleRef; packs: readonly Role[]; areas?: readonly string[] },
 ): Access {
   const customRole = kind === "custom" && custom ? custom.role : null;
   const packs = new Set<Role>(kind === "custom" ? (custom?.packs ?? []) : packsForKind(kind));
-  return { kind, packs, customRole, label: customRole?.name ?? ROLE_LABELS[kind] };
+  const areas =
+    kind === "custom" ? new Set<AppArea>((custom?.areas ?? []).filter(isAppArea)) : null;
+  return { kind, packs, customRole, areas, label: customRole?.name ?? ROLE_LABELS[kind] };
 }
 
 /** `access` itself, or the access a bare kind gives. */
@@ -116,10 +146,23 @@ export function actsAsOwner(who: Access | Role): boolean {
   return hasAnyPack(who, ["owner", "super_admin"]);
 }
 
-/** Whether the member's role shows `area`. Every area until CR.4 adds the switches. */
+/**
+ * Whether the member's role shows `area` (CR.4). Built-in roles, owners and super admins see
+ * every area; a custom role only its own. Areas never grant: callers check packs as well.
+ */
 export function canSeeArea(who: Access | Role, area: AppArea): boolean {
-  // CR.4 reads the custom role's areas here.
-  return toAccess(who).customRole === null || APP_AREAS.includes(area);
+  const { areas } = toAccess(who);
+  return areas === null || areas.has(area);
+}
+
+/** The refusal when a change or download is in an area the role hides (the database's MLAR1). */
+export function areaHiddenMessage(area: AppArea): string {
+  return `${AREA_LABELS[area]} is hidden for your role. Ask an owner to show it in Settings, Team.`;
+}
+
+/** True when the member's role shows every one of `areas`. */
+export function canSeeAreas(who: Access | Role, areas: readonly AppArea[]): boolean {
+  return areas.every((area) => canSeeArea(who, area));
 }
 
 /** A company's own role (CR.3): what it may do comes only from its packs. */

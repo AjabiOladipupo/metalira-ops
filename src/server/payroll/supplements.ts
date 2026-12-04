@@ -490,6 +490,7 @@ async function cleanUpAfterFailure(
 
 /** Makes, stores and records a supplementary file (owner or finance). */
 export const makeSupplementSpec: MutationSpec<typeof makeSupplementSchema, MadeSupplement> = {
+  area: "payroll",
   module: "payroll",
   schema: makeSupplementSchema,
   roles: PAYOUT_MAKERS,
@@ -576,6 +577,7 @@ export const makeSupplementSpec: MutationSpec<typeof makeSupplementSchema, MadeS
 
 /** Opens a supplementary file for 60 seconds (owner or finance); the database audits it. */
 export const downloadSupplementSpec: MutationSpec<typeof supplementIdSchema, { url: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: supplementIdSchema,
   roles: PAYOUT_MAKERS,
@@ -640,6 +642,7 @@ export const confirmSupplementSpec: MutationSpec<
   typeof confirmSupplementSchema,
   { runId: string; supplementId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: confirmSupplementSchema,
   roles: PAYOUT_MAKERS,

@@ -467,6 +467,7 @@ export const reverseRunSpec: MutationSpec<
   typeof reverseRunSchema,
   { runId: string; reversalRunId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: reverseRunSchema,
   roles: PAYROLL_REVERSERS,
@@ -486,6 +487,7 @@ export const approveReversalSpec: MutationSpec<
   typeof approveReversalSchema,
   { runId: string; originalRunId: string; decisionId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: approveReversalSchema,
   roles: PAYROLL_REVERSERS,
@@ -502,6 +504,7 @@ export const approveReversalSpec: MutationSpec<
 };
 
 export const addCorrectionSpec: MutationSpec<typeof correctionSchema, { runId: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: correctionSchema,
   roles: PAYROLL_PREPARERS,

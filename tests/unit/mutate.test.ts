@@ -25,6 +25,7 @@ function context(role: MutationContext["role"], client: SupabaseClient<Database>
 const renameSpec = {
   schema: z.object({ name: z.string().trim().min(2, "Enter a name") }),
   roles: ["owner", "admin"] as const,
+  area: null,
 };
 
 describe("runMutation", () => {

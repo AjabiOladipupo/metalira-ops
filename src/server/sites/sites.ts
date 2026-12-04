@@ -2,9 +2,14 @@ import "server-only";
 
 import type { PostgrestError } from "@supabase/supabase-js";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { areaHiddenMessage, canSeeArea, type Access } from "@/lib/access";
 import { pointEwkt, polygonEwkt } from "@/lib/geofence";
+import type { Role } from "@/lib/roles";
 import { CLIENT_EDITORS } from "@/server/business/clients";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
+import type { Database } from "@/types/db";
 
 import {
   addCheckpointSchema,
@@ -29,6 +34,41 @@ import {
 
 /** Owner, admin and ops_manager write sites and checkpoints, as they write clients. */
 export const SITE_EDITORS = CLIENT_EDITORS;
+
+/**
+ * Slice CR.4: a client's site belongs to Clients and an office (`sites.kind = 'office'`) to
+ * Settings, so the same specs edit both and check the area by the site they touch. A site or
+ * checkpoint the caller can't read is left to the write itself to refuse.
+ */
+async function assertSiteArea(
+  ctx: {
+    supabase: SupabaseClient<Database>;
+    organisationId: string;
+    who: Access | Role;
+  },
+  data: { siteId?: string; checkpointId?: string },
+): Promise<void> {
+  let siteId = data.siteId;
+  if (!siteId && data.checkpointId) {
+    const { data: checkpoint } = await ctx.supabase
+      .from("site_checkpoints")
+      .select("site_id")
+      .eq("organisation_id", ctx.organisationId)
+      .eq("id", data.checkpointId)
+      .maybeSingle();
+    siteId = checkpoint?.site_id;
+  }
+  if (!siteId) return;
+  const { data: site } = await ctx.supabase
+    .from("sites")
+    .select("kind")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("id", siteId)
+    .maybeSingle();
+  if (!site) return;
+  const area = site.kind === "office" ? "settings" : "clients";
+  if (!canSeeArea(ctx.who, area)) throw new MutationError("forbidden", areaHiddenMessage(area));
+}
 
 const DUPLICATE_SITE = "This client already has a site with this name.";
 const DUPLICATE_OFFICE = "You already have an office with this name.";
@@ -99,6 +139,7 @@ export const createSiteSpec: MutationSpec<
   { id: string; clientId: string }
 > = {
   schema: createSiteSchema,
+  area: "clients",
   roles: SITE_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
     const { data: row, error } = await supabase
@@ -133,6 +174,7 @@ export function createSite(input: unknown) {
  */
 export const createOfficeSpec: MutationSpec<typeof createOfficeSchema, { id: string }> = {
   schema: createOfficeSchema,
+  area: "settings",
   roles: SITE_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
     const { data: row, error } = await supabase
@@ -162,8 +204,11 @@ export const updateSiteSpec: MutationSpec<
   { id: string; clientId: string | null }
 > = {
   schema: updateSiteSchema,
+  // CR.4: a client's site is Clients, an office is Settings (assertSiteArea in run).
+  area: null,
   roles: SITE_EDITORS,
-  run: async ({ supabase, organisationId, data }) => {
+  run: async ({ supabase, organisationId, data, access, role }) => {
+    await assertSiteArea({ supabase, organisationId, who: access ?? role }, data);
     const { data: row, error } = await supabase
       .from("sites")
       .update({
@@ -195,8 +240,11 @@ export const setGeofenceSpec: MutationSpec<
   { id: string; clientId: string | null }
 > = {
   schema: setGeofenceSchema,
+  // CR.4: a client's site is Clients, an office is Settings (assertSiteArea in run).
+  area: null,
   roles: SITE_EDITORS,
-  run: async ({ supabase, organisationId, data }) => {
+  run: async ({ supabase, organisationId, data, access, role }) => {
+    await assertSiteArea({ supabase, organisationId, who: access ?? role }, data);
     const { shape } = data;
     const patch =
       shape.kind === "circle"
@@ -225,8 +273,11 @@ export const setSiteStatusSpec: MutationSpec<
   { id: string; clientId: string | null }
 > = {
   schema: setSiteStatusSchema,
+  // CR.4: a client's site is Clients, an office is Settings (assertSiteArea in run).
+  area: null,
   roles: SITE_EDITORS,
-  run: async ({ supabase, organisationId, data }) => {
+  run: async ({ supabase, organisationId, data, access, role }) => {
+    await assertSiteArea({ supabase, organisationId, who: access ?? role }, data);
     const { data: row, error } = await supabase
       .from("sites")
       .update({ status: data.status })
@@ -251,8 +302,11 @@ export function setSiteStatus(input: unknown) {
 /** Adds a checkpoint last in the site's round. The database makes its QR token. */
 export const addCheckpointSpec: MutationSpec<typeof addCheckpointSchema, { id: string }> = {
   schema: addCheckpointSchema,
+  // CR.4: a client's site is Clients, an office is Settings (assertSiteArea in run).
+  area: null,
   roles: SITE_EDITORS,
-  run: async ({ supabase, organisationId, data }) => {
+  run: async ({ supabase, organisationId, data, access, role }) => {
+    await assertSiteArea({ supabase, organisationId, who: access ?? role }, data);
     const { data: row, error } = await supabase
       .from("site_checkpoints")
       .insert({ organisation_id: organisationId, site_id: data.siteId, name: data.name })
@@ -272,8 +326,11 @@ export function addCheckpoint(input: unknown) {
 
 export const renameCheckpointSpec: MutationSpec<typeof renameCheckpointSchema, { id: string }> = {
   schema: renameCheckpointSchema,
+  // CR.4: a client's site is Clients, an office is Settings (assertSiteArea in run).
+  area: null,
   roles: SITE_EDITORS,
-  run: async ({ supabase, organisationId, data }) => {
+  run: async ({ supabase, organisationId, data, access, role }) => {
+    await assertSiteArea({ supabase, organisationId, who: access ?? role }, data);
     const { data: row, error } = await supabase
       .from("site_checkpoints")
       .update({ name: data.name })
@@ -295,8 +352,11 @@ export function renameCheckpoint(input: unknown) {
 /** Moves a checkpoint one place in the round; the site's round is renumbered in one go. */
 export const moveCheckpointSpec: MutationSpec<typeof moveCheckpointSchema, { moved: number }> = {
   schema: moveCheckpointSchema,
+  // CR.4: a client's site is Clients, an office is Settings (assertSiteArea in run).
+  area: null,
   roles: SITE_EDITORS,
-  run: async ({ supabase, organisationId, data }) => {
+  run: async ({ supabase, organisationId, data, access, role }) => {
+    await assertSiteArea({ supabase, organisationId, who: access ?? role }, data);
     const { data: moved, error } = await supabase.rpc("move_site_checkpoint", {
       p_organisation_id: organisationId,
       p_checkpoint_id: data.checkpointId,
@@ -314,8 +374,11 @@ export function moveCheckpoint(input: unknown) {
 /** Retires a checkpoint for good: its code stops counting, and its history stays. */
 export const retireCheckpointSpec: MutationSpec<typeof checkpointIdSchema, { id: string }> = {
   schema: checkpointIdSchema,
+  // CR.4: a client's site is Clients, an office is Settings (assertSiteArea in run).
+  area: null,
   roles: SITE_EDITORS,
-  run: async ({ supabase, organisationId, data }) => {
+  run: async ({ supabase, organisationId, data, access, role }) => {
+    await assertSiteArea({ supabase, organisationId, who: access ?? role }, data);
     const { data: row, error } = await supabase
       .from("site_checkpoints")
       .update({ status: "retired" })
@@ -340,8 +403,11 @@ export function retireCheckpoint(input: unknown) {
  */
 export const rotateCheckpointQrSpec: MutationSpec<typeof checkpointIdSchema, { id: string }> = {
   schema: checkpointIdSchema,
+  // CR.4: a client's site is Clients, an office is Settings (assertSiteArea in run).
+  area: null,
   roles: SITE_EDITORS,
-  run: async ({ supabase, organisationId, data }) => {
+  run: async ({ supabase, organisationId, data, access, role }) => {
+    await assertSiteArea({ supabase, organisationId, who: access ?? role }, data);
     const { error } = await supabase.rpc("rotate_checkpoint_qr", {
       p_organisation_id: organisationId,
       p_checkpoint_id: data.checkpointId,

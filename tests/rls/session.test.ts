@@ -243,6 +243,7 @@ describe("ensureOrganisationForNewUser", () => {
 
 describe("runMutation with real RLS", () => {
   const renameSpec = {
+    area: null,
     schema: z.object({ name: z.string().trim().min(2) }),
     run: async ({
       supabase,

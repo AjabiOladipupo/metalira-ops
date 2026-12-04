@@ -73,6 +73,7 @@ function fromDbError(error: PostgrestError): never {
 }
 
 export const unlockSignInSpec: MutationSpec<typeof unlockSignInSchema, { workerId: string }> = {
+  area: "people",
   module: "people",
   schema: unlockSignInSchema,
   roles: SIGN_IN_UNLOCKERS,

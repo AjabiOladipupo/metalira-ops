@@ -429,6 +429,7 @@ export const sendInvoiceSpec: MutationSpec<
   typeof invoiceSendSchema,
   SendOutcome & { invoiceId: string }
 > = {
+  area: "invoices",
   schema: invoiceSendSchema,
   roles: INVOICE_SENDERS,
   run: async (ctx) => {
@@ -480,6 +481,7 @@ export type PostAndSendResult = {
 
 /** "Post and send": posts, makes the PDF and sends it. Owner or Finance. */
 export const postAndSendSpec: MutationSpec<typeof postInvoiceSchema, PostAndSendResult> = {
+  area: "invoices",
   schema: postInvoiceSchema,
   roles: INVOICE_SENDERS,
   run: async (ctx) => {
@@ -512,6 +514,7 @@ export const makeInvoicePdfSpec: MutationSpec<
   typeof invoiceSendSchema,
   { invoiceId: string; made: boolean }
 > = {
+  area: "invoices",
   schema: invoiceSendSchema,
   roles: INVOICE_POSTERS,
   run: async (ctx) => {
@@ -540,6 +543,7 @@ export const makeInvoicePdfSpec: MutationSpec<
 
 /** "Download PDF" on a posted invoice (owner, Finance, operations manager): a 60-second link. */
 export const downloadInvoicePdfSpec: MutationSpec<typeof invoiceSendSchema, InvoiceLink> = {
+  area: "invoices",
   schema: invoiceSendSchema,
   roles: INVOICE_PDF_READERS,
   run: ({ supabase, organisationId, data }) =>

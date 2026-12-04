@@ -924,6 +924,7 @@ export async function previewItfFlag(
 // ---------------------------------------------------------------------------
 
 export const recordOpeningSpec: MutationSpec<typeof openingBalanceSchema, { id: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: openingBalanceSchema,
   roles: TAX_RECORD_WRITERS,
@@ -947,6 +948,7 @@ export const recordOpeningSpec: MutationSpec<typeof openingBalanceSchema, { id: 
 };
 
 export const importOpeningSpec: MutationSpec<typeof importOpeningSchema, { count: number }> = {
+  area: "payroll",
   module: "payroll",
   schema: importOpeningSchema,
   roles: TAX_RECORD_WRITERS,
@@ -971,6 +973,7 @@ export const importOpeningSpec: MutationSpec<typeof importOpeningSchema, { count
 };
 
 export const declareReliefSpec: MutationSpec<typeof declareReliefSchema, { id: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: declareReliefSchema,
   roles: TAX_RECORD_WRITERS,
@@ -1003,6 +1006,7 @@ export interface StartedProof {
  * Changes no row.
  */
 export const startProofSpec: MutationSpec<typeof startProofSchema, StartedProof> = {
+  area: "payroll",
   module: "payroll",
   schema: startProofSchema,
   roles: TAX_RECORD_WRITERS,
@@ -1046,6 +1050,7 @@ export const recordProofSpec: MutationSpec<
   typeof recordProofSchema,
   { proofId: string; workerId: string }
 > = {
+  area: "payroll",
   module: "payroll",
   schema: recordProofSchema,
   roles: TAX_RECORD_WRITERS,
@@ -1085,6 +1090,7 @@ export const recordProofSpec: MutationSpec<
 };
 
 export const verifyReliefSpec: MutationSpec<typeof verifyReliefSchema, { id: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: verifyReliefSchema,
   roles: TAX_RECORD_WRITERS,
@@ -1107,6 +1113,7 @@ export interface ProofLink {
 
 /** A 60-second link to a proof file, after an RLS-checked read of its row. Audited. */
 export const proofLinkSpec: MutationSpec<typeof proofLinkSchema, ProofLink> = {
+  area: "payroll",
   module: "payroll",
   schema: proofLinkSchema,
   roles: TAX_RECORD_READERS,
@@ -1133,6 +1140,7 @@ export const proofLinkSpec: MutationSpec<typeof proofLinkSchema, ProofLink> = {
 };
 
 export const nhfNumberSpec: MutationSpec<typeof nhfNumberSchema, { id: string }> = {
+  area: "payroll",
   module: "payroll",
   schema: nhfNumberSchema,
   roles: TAX_RECORD_WRITERS,
@@ -1195,6 +1203,7 @@ export const nhfNumberSpec: MutationSpec<typeof nhfNumberSchema, { id: string }>
 };
 
 export const itfFlagSpec: MutationSpec<typeof itfFlagSchema, null> = {
+  area: "payroll",
   module: "payroll",
   schema: itfFlagSchema,
   roles: TAX_RECORD_WRITERS,

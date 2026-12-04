@@ -58,6 +58,7 @@ export async function sendReceiptAction(
         {
           schema: receiptSchema,
           roles: sendReceiptSpec.roles,
+          area: "collections",
           run: (ctx) => previewSendReceipt(ctx, ctx.data),
         },
         fields,

@@ -74,6 +74,7 @@ function previewSpec<S extends z.ZodType>(
 ): MutationSpec<S, CapabilityPreview> {
   return {
     module: "payroll",
+    area: "payroll",
     schema,
     roles: PAYOUT_MAKERS,
     run: async (ctx) => preview(ctx, ctx.data),
