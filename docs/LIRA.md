@@ -1155,6 +1155,11 @@ No business table and no bucket: both files are built when the person clicks Dow
   - Flip `people.bulk_end_employment` to `agent: true` for owner and HR.
   - Settings > Payroll > Leavers picks the preset (owner and HR).
   - For a redundancy, the card shows the Labour Act s.20 checklist (representatives told, last in first out considered, redundancy pay negotiated) as ticks the person confirms. The app doesn't judge them.
+- **The employment lawyer's answers (4 Dec 2026)** (docs/RULES_NIGERIA.md "Employment lawyer's answers (4 Dec 2026)"; as the owner reported them). Preset A's notice bands are confirmed (payroll answer 6). The plan changes:
+  - **When final pay is due:** on or before the end of the notice period, or at once on termination when pay in lieu of notice is made (s.11(9)). The card shows each person's due date and warns when the next regular run's pay date falls after it, offering the final-pay off-cycle run instead (replacing "the next regular run" as the default).
+  - **Unreturned company property:** never deducted from wages unless the worker signed a prior written agreement authorising a specific valuation deduction, or a labour officer consents (s.5(1)). The card never proposes such a deduction; whether HR may record one with the agreement on file is an owner choice.
+  - **Leaver's final payslip:** the one-third cap doesn't apply, and loans and advances may be set off against final pay under a written agreement (payroll answers 3 and 5). Built in LW.1; the card's final-pay totals then follow it.
+  - **Notice during probation:** 1 day (s.11(2)(a)) unless the contract sets a longer probation notice; HR changes the pre-fill with a reason.
 - **Tests:**
   - Unit: preset tables equal the docs; notice bands at the edges (3 months, 2 years, 5 years); the final-pay total equals the off-cycle run's figures on the October golden fixture's workers.
   - RLS: the policy table; only owner and HR.
@@ -1410,6 +1415,12 @@ Status: built; security review below. No money review is needed: nothing here to
 
 The owner's brief said the client sees the photos "plus the client if a summary is shared". As built, a client never gets photos: a shared incident gives the client only the summary the manager wrote, the site, kind, severity and dates. So the notice says that. If the owner wants clients to get photos (for example in the L2.12 service report), the notice needs a new major version and the client read needs to change. **Owner to confirm the wording**, together with the adviser.
 
+**The employment lawyer's wording (4 Dec 2026, as the owner reported it; docs/RULES_NIGERIA.md "Employment lawyer's answers (4 Dec 2026)", Lira work answer 4).** Under the NDPA 2023 the worker must get concise transparency **before the photo is taken**:
+
+> This photo will be captured, stored, and processed by [Company Name] solely for workplace incident documentation, safety compliance, and operational review. Do not include bystanders or sensitive personal data unrelated to the incident.
+
+Change planned: the notice becomes version 2.0 in these words, with the company's name filled in (a change of meaning, so workers see it again), shown before the camera opens. Given the lawyer's view that an employee's consent isn't a valid lawful basis (stage W below), whether the worker's "I agree" stays as a record that they read the notice, or the notice is shown each time with no agreement step, is an owner decision.
+
 **Security review fixes (4 Dec 2026)**
 
 - **M1, supervisors' reads.** Built as the owner's decision 2 above. The migration's `incidents_select` is now managers only (owner, admin, ops_manager, and line managers at their team's sites).
@@ -1485,7 +1496,7 @@ Status: built; waiting for the security review. No money review is needed: nothi
 11. **`probation.confirm` is a named manager decision card** (`LIRA_MANAGER_DECISION_CARDS`): the person who clicks Confirm decides. Claude default under the owner's delegation, 4 Dec 2026.
 12. **Notice during probation is not built here:** it waits for L2.14's offboarding presets. End employment uses the last working day the person enters.
 
-**For the owner:** an employment lawyer confirms preset A before it ships to customers; L2.14 picks up notice during probation.
+**For the owner:** an employment lawyer confirms preset A before it ships to customers; L2.14 picks up notice during probation. **Confirmed by the employment lawyer (4 Dec 2026)**: under s.11(2)(a) either party may end employment of less than 3 months with 1 day's notice (or 1 day's pay in lieu), unless the contract sets a longer probation notice (for example 1 or 2 weeks), which then applies. Preset A (3 months, no extension) stands; L2.14 pre-fills 1 day during probation.
 
 ### L2.19 Rotation patterns (product slice, then Lira)
 
@@ -1506,6 +1517,7 @@ Status: built; waiting for the security review. No money review is needed: nothi
     - (b) work on an off-rotation day is paid as the pay policy's off-day rule (one 8-hour overtime shift), which may not suit 12-hour hitch shifts;
     - (c) working-day leave counts only rostered days, so leave in an off hitch costs nothing.
   - No payroll formula changes in this slice until the owner answers (question 13).
+  - **The employment lawyer (4 Dec 2026, as the owner reported it):** the owner's deduction (monthly gross × unapproved days ÷ rostered working days) is lawful and enforceable as a wage adjustment for unworked days, **provided it is explicitly stated in the employment contract or handbook** and worked out strictly against the scheduled working days in that month. So the slice adds a company setting the owner or HR must turn on, confirming that their contracts or handbook carry the clause (with the date and who confirmed, audited); without it no rotation deduction is made and the run lists the unapproved days for HR. "That month" is read as the pay cycle (20th to 19th); to confirm with the lawyer.
 - **New:**
   - `rotation_patterns`: name, cycle of day codes (on-day, on-night, off) up to 84 days, shift times per code.
   - `worker_rotations`: worker, pattern, post, anchor_date, effective_from, effective_to. Dated versions, never edited once started.
@@ -1699,10 +1711,14 @@ Rough total: about 42 to 45 working days for one agent, less with parallel workt
   - ask for leave (`me.request_leave`);
   - say a day is wrong (`timesheets.dispute`).
   Nothing else. It never answers about other workers.
-- **Consent and NDPA.**
-  - Off unless the owner turns on "Lira for workers" (separate from manager Lira) and each worker opts in on `/m/me/consent` (a new `lira` kind in `worker_consents`, withdrawable at any time, with a plain-language notice of what is sent and where).
-  - The Nigeria Data Protection Act 2023 applies: consent as the lawful basis, data minimisation, a privacy notice, a data protection impact assessment before launch, and the cross-border transfer rules (the model host is outside Nigeria).
-  - **The lawyer must confirm the lawful basis, the impact assessment and the transfer rules before W.2 ships.** The section numbers are not cited here because they were not verified against the Act's text. This joins the existing open decision on EU hosting (docs/BUILD_PLAN.md "Open decisions").
+- **Consent and NDPA. To be revised (owner decision pending).** The design below used consent as the lawful basis; the employment lawyer's answers of 4 Dec 2026 rule that out.
+  - As planned (3 Dec 2026): off unless the owner turns on "Lira for workers" (separate from manager Lira) and each worker opts in on `/m/me/consent` (a new `lira` kind in `worker_consents`, withdrawable at any time, with a plain-language notice of what is sent and where). The Nigeria Data Protection Act 2023 applies: data minimisation, a privacy notice, a data protection impact assessment before launch, and the cross-border transfer rules (the model host is outside Nigeria).
+  - **The employment lawyer's answers (4 Dec 2026, as the owner reported them; docs/RULES_NIGERIA.md "Employment lawyer's answers (4 Dec 2026)", Lira work answer 5):**
+    - **Consent is not a valid lawful basis for employees** (invalid, high risk): under the NDPA 2023 and NDPC guidance an employee's consent is generally not "freely given", because of the power imbalance. The lawful basis must be **performance of a contract** (HR, payroll and shift operations) or **legitimate interests or legal obligation** (safety and statutory compliance).
+    - **A DPIA is mandatory before shipping**: workplace monitoring, location and photo tracking, and automated or AI processing of employee data are high-risk processing of vulnerable data subjects.
+    - **Cross-border transfer** to an AI service outside Nigeria is permitted under s.41 of the NDPA 2023 only if the destination has an adequate level of protection as determined by the NDPC, **or** the company uses standard contractual clauses (SCCs) or binding corporate rules, makes sure the AI vendor keeps no data and trains on none (zero retention, no training), **and** discloses the transfer in the worker privacy notice.
+  - **What changes (owner decision pending).** Proposed: the worker's opt-in becomes a notice the worker reads, not the lawful basis (a record that they saw it, kept for transparency); the owner's switch stays; a written DPIA and the worker privacy notice (naming the AI vendor, the country and the safeguards) are W.1 deliverables; W.2 doesn't ship until the DPIA is done and the transfer safeguard (an NDPC adequacy decision or SCCs with the vendor) is in place. Whether a worker can still turn worker Lira off for themselves is an owner choice.
+  - **Beyond stage W (owner decision pending).** The same answer reaches manager Lira, which already sends workers' names to the AI service (decision D), and the consent records behind the clock-in location and selfie (CLAUDE.md rule 9) and incident photos (L2.17). The transfer safeguard and privacy-notice disclosure apply to manager Lira today; the lawful basis for those features needs the owner's decision and, for rule 9, the owner's own change to CLAUDE.md. This joins the open decision on EU hosting (docs/BUILD_PLAN.md "Open decisions").
 - **Own data only.**
   - Tools are only the worker's own `me.*` reads (published shifts, hours, leave balance, payslip explanation, inbox count), run with the worker's own client under RLS.
   - No manager capability is ever in a worker's toolbox; the tool builder refuses `audience: "manager"` for a worker.
@@ -1722,7 +1738,7 @@ Rough total: about 42 to 45 working days for one agent, less with parallel workt
 - **Slices.**
   - W.1 consent, settings, caps (3 days).
   - W.2 worker tools, cards and screens (4 days).
-  - W.3 review with the lawyer's answers (2 days).
+  - W.3 review with the lawyer's answers (2 days). The answers arrived on 4 Dec 2026; W.1 and W.2 are to be re-planned around them (above) before either is built.
 
 ### Worker pay estimate (owner, 4 Dec 2026)
 
@@ -1734,7 +1750,7 @@ The owner asked that a worker can ask "based on my approved timesheets and overt
 - **When:** the screen card is slice PE.1, built straight after L2.18 and L2.19. The Lira answer comes with stage W (W.2), after the lawyer's data-protection answers.
 - **How:** the payroll engine works the figure out (the same gross-to-net code as the run, on the worker's own approved days in the current cycle, under the worker's own RLS). The model never calculates pay. Money stays integer kobo, formatted with `formatNaira()` at the edge. A worker sees only their own estimate.
   - Reviews: security-reviewer throughout; money-reviewer on the payslip explanation.
-- **Wave:** after L2.20, and not before the lawyer's NDPA answers.
+- **Wave:** after L2.20, and not before the stage W redesign that follows the lawyer's NDPA answers (4 Dec 2026).
 
 ## Open questions for the owner (extended plan, 3 Dec 2026)
 
@@ -1775,8 +1791,8 @@ The owner answered the open questions above on 3 Dec 2026. Where an answer diffe
 10. **Rate changes (47):** may go down as well as up. Each is a new dated rate-card version; a past version is never edited.
 11. **Certificates (L2.16):** a missing or expired required certificate warns; it never blocks a roster assignment.
 12. **"Share with client" on an incident (L2.17):** ops_manager. (The owner holds every role's rights, as elsewhere in the app.)
-13. **Rotations and pay (L2.19):** the pay cycle stays the 20th to the 19th (Phase 5 decision 3). A rotation is 5 working days and 2 off days in each 7 days, and the off days can move. Monthly pay covers the worked days, the approved off days and approved leave. **Any unapproved day off is deducted from the monthly pay.** This changes Phase 5 decision 8 (no automatic deduction for absence) for rotation workers. The plan proposes the same deduction base as unpaid leave (Phase 5 open question 4): monthly gross × unapproved days ÷ rostered working days in the cycle. HR sees each deduction in the run with its days before submitting. **The owner confirmed this base (3 Dec 2026); confirm with an adviser.**
-14. **Presets:** the owner chose **offboarding preset A ("Labour Act minimum notice")** and **probation preset A (3 months, no extension)**. Presets B and C are dropped. An employment lawyer confirms preset A before it ships to customers. The owner confirmed (3 Dec 2026) that HR editing the notice days with a reason covers both of these:
+13. **Rotations and pay (L2.19):** the pay cycle stays the 20th to the 19th (Phase 5 decision 3). A rotation is 5 working days and 2 off days in each 7 days, and the off days can move. Monthly pay covers the worked days, the approved off days and approved leave. **Any unapproved day off is deducted from the monthly pay.** This changes Phase 5 decision 8 (no automatic deduction for absence) for rotation workers. The plan proposes the same deduction base as unpaid leave (Phase 5 open question 4): monthly gross × unapproved days ÷ rostered working days in the cycle. HR sees each deduction in the run with its days before submitting. **The owner confirmed this base (3 Dec 2026). The employment lawyer (4 Dec 2026) says it is lawful if the contract or handbook states it explicitly** (see L2.19).
+14. **Presets:** the owner chose **offboarding preset A ("Labour Act minimum notice")** and **probation preset A (3 months, no extension)**. Presets B and C are dropped. An employment lawyer confirms preset A before it ships to customers: **both confirmed by the employment lawyer (4 Dec 2026)**, with final-pay timing and the property rule added to offboarding preset A (see L2.14). The owner confirmed (3 Dec 2026) that HR editing the notice days with a reason covers both of these:
     - Preset A covers "workers" as the Labour Act defines them. Managerial and professional staff follow their contracts, so the notice days stay editable by HR with a reason.
     - End-of-season leavers now follow preset A's notice unless HR changes it with a reason.
 15. **Worker Lira:** English only. The proposed per-worker and per-company caps apply.
