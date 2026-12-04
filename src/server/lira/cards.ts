@@ -14,7 +14,7 @@ import {
   type LiraCard,
   type LiraLink,
 } from "@/lib/lira";
-import { hasAnyPack, accessFromRole } from "@/lib/access";
+import { accessFromRole, hasAnyPack } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { isManagerRole, ROLE_LABELS, type ManagerRole, type Role } from "@/lib/roles";
 import {

@@ -55,20 +55,24 @@ const roleComparison = [
 const PACK_CHECK = "/^(hasAnyPack|hasOnlyPacks|isOwner|actsAsOwner|can[A-Z][A-Za-z]*)$/";
 const PACK_CHECK_MESSAGE =
   "Pass the caller's access (packs), not their kind: session.active.access, or accessOf(ctx) in a mutation (docs/ROLES.md, CR.3).";
-const kindToPackCheck = [
-  {
-    selector: `CallExpression[callee.name=${PACK_CHECK}][arguments.0.type='MemberExpression'][arguments.0.property.name='role'][arguments.0.object.name=/^(ctx|context|active|viewer|actor|session|me|caller)$/]`,
-    message: PACK_CHECK_MESSAGE,
-  },
-  {
-    selector: `CallExpression[callee.name=${PACK_CHECK}][arguments.0.type='MemberExpression'][arguments.0.property.name='role'][arguments.0.object.property.name='active']`,
-    message: PACK_CHECK_MESSAGE,
-  },
-  {
-    selector: `CallExpression[callee.name=${PACK_CHECK}][arguments.0.type='Identifier'][arguments.0.name='role']`,
-    message: PACK_CHECK_MESSAGE,
-  },
+// The caller's own objects: `ctx.role`, `session.active.role`, `ctx.viewer.role`, and the same
+// with optional chaining (`ctx?.role`, `ctx?.viewer?.role`), or a bare `role` (re-review L3).
+const CALLER = "/^(ctx|context|active|viewer|actor|session|me|caller)$/";
+const roleOf = (arg) => [
+  `${arg}[property.name='role'][object.name=${CALLER}]`,
+  `${arg}[property.name='role'][object.property.name=${CALLER}]`,
 ];
+const kindToPackCheck = [
+  ...roleOf(
+    "CallExpression[callee.name=" + PACK_CHECK + "] > MemberExpression.arguments:first-child",
+  ),
+  ...roleOf(
+    "CallExpression[callee.name=" +
+      PACK_CHECK +
+      "] > ChainExpression.arguments:first-child > MemberExpression.expression",
+  ),
+  `CallExpression[callee.name=${PACK_CHECK}] > Identifier.arguments:first-child[name='role']`,
+].map((selector) => ({ selector, message: PACK_CHECK_MESSAGE }));
 
 export default defineConfig([
   ...nextVitals,

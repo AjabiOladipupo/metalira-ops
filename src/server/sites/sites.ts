@@ -4,7 +4,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { areaHiddenMessage, canSeeArea, type Access } from "@/lib/access";
+import { areaHiddenMessage, canSeeArea, toAccess, type Access } from "@/lib/access";
 import { pointEwkt, polygonEwkt } from "@/lib/geofence";
 import type { Role } from "@/lib/roles";
 import { CLIENT_EDITORS } from "@/server/business/clients";
@@ -49,7 +49,7 @@ async function assertSiteArea(
   data: { siteId?: string; checkpointId?: string },
 ): Promise<void> {
   // Most callers show both parts: nothing to look up.
-  if (canSeeArea(ctx.who, "clients") && canSeeArea(ctx.who, "settings")) return;
+  if (canSeeArea(toAccess(ctx.who), "clients") && canSeeArea(toAccess(ctx.who), "settings")) return;
   let siteId = data.siteId;
   if (!siteId && data.checkpointId) {
     const { data: checkpoint, error } = await ctx.supabase
@@ -73,7 +73,7 @@ async function assertSiteArea(
   if (error) throw new Error(`Could not read the site (${error.code})`);
   if (!site) return;
   const area = site.kind === "office" ? "settings" : "clients";
-  if (!canSeeArea(ctx.who, area)) throw new MutationError("forbidden", areaHiddenMessage(area));
+  if (!canSeeArea(toAccess(ctx.who), area)) throw new MutationError("forbidden", areaHiddenMessage(area));
 }
 
 const DUPLICATE_SITE = "This client already has a site with this name.";

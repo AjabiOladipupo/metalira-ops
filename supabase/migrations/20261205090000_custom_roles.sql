@@ -533,7 +533,12 @@ immutable
 set search_path = ''
 as $$
 declare
-  v_name text := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+  -- NFKC first (re-review L4), so full-width letters and compatibility spaces read as their
+  -- plain forms, then every whitespace run, Unicode spaces included, becomes one space.
+  -- Cross-script look-alikes (a Cyrillic letter for a Latin one) are accepted, as decided.
+  v_name text := btrim(regexp_replace(
+    normalize(coalesce(p_name, ''), NFKC),
+    '[[:space:]\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]+', ' ', 'g'));
 begin
   if char_length(v_name) not between 1 and 60 then
     raise exception 'give the role a name of 1 to 60 characters' using errcode = '22023';
@@ -651,14 +656,19 @@ declare
   v_packs public.membership_role[] := private.custom_role_clean_packs(p_packs);
   v_id uuid;
 begin
+  -- Lock order (re-review L1): membership through user_org_ids (no row lock), then the
+  -- per-company lock, then the manager check, which locks the caller's membership for share.
+  -- One at a time per company, so the cap holds.
+  if p_organisation_id is null or not (p_organisation_id in (select private.user_org_ids())) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('custom_roles:' || p_organisation_id::text, 0));
   perform private.assert_custom_role_manager(p_organisation_id);
   if v_packs && private.custom_role_owner_packs() and not private.is_owner(p_organisation_id) then
     raise exception 'Only an owner can give a role the Admin, HR or Finance area.'
       using errcode = 'MLCU4';
   end if;
-  -- One at a time per company, so the cap holds.
-  perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended('custom_roles:' || p_organisation_id::text, 0));
   if (
     select count(*) from public.custom_roles r
     where r.organisation_id = p_organisation_id and r.archived_at is null
@@ -695,10 +705,14 @@ declare
   r public.custom_roles%rowtype;
   v_before uuid[];
 begin
-  perform private.assert_custom_role_manager(p_organisation_id);
-  -- The per-company lock first (review M1), then the role: assignments (memberships_packs, for
-  -- share) wait for this edit.
+  -- Lock order (review M1, re-review L1): membership through user_org_ids (no row lock), then
+  -- the per-company lock, then the manager check (the caller's membership for share), then the
+  -- role: assignments (memberships_packs, for share) wait for this edit.
+  if p_organisation_id is null or not (p_organisation_id in (select private.user_org_ids())) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
   v_before := private.approver_guard_begin(p_organisation_id);
+  perform private.assert_custom_role_manager(p_organisation_id);
   select * into r
   from public.custom_roles x
   where x.organisation_id = p_organisation_id and x.id = p_custom_role_id
@@ -910,6 +924,98 @@ grant execute on function private.change_member_role_impl(uuid, uuid, public.mem
 grant execute on function private.remove_member_impl(uuid, uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
+-- 5b. Owner changes keep an approver too (re-review M1)
+-- ---------------------------------------------------------------------------------------------
+-- Removing or demoting an owner changes memberships through private.owner_change_apply, from a
+-- request (when it applies at once) or an approval. The 20261118120000 functions are kept as they
+-- are, renamed, and called inside the per-company lock with the same before and after check.
+-- The lock comes first, before private.lock_owners and any row lock.
+
+alter function private.request_owner_change_impl(
+  uuid, public.owner_change_kind, uuid, text, public.membership_role, text
+) rename to request_owner_change_unguarded;
+alter function private.decide_owner_change_impl(uuid, uuid, text)
+  rename to decide_owner_change_unguarded;
+revoke all on function private.request_owner_change_unguarded(
+  uuid, public.owner_change_kind, uuid, text, public.membership_role, text
+) from public, anon, authenticated;
+revoke all on function private.decide_owner_change_unguarded(uuid, uuid, text)
+  from public, anon, authenticated;
+
+create function private.request_owner_change_impl(
+  p_organisation_id uuid,
+  p_kind public.owner_change_kind,
+  p_membership_id uuid,
+  p_email text,
+  p_new_role public.membership_role,
+  p_reason text
+)
+returns table (
+  change_id uuid,
+  change_status public.owner_change_status,
+  invite_token text
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_before uuid[];
+begin
+  if auth.uid() is null or p_organisation_id is null
+    or not (p_organisation_id in (select private.user_org_ids())) then
+    raise exception 'only an owner can change who owns the company' using errcode = '42501';
+  end if;
+  v_before := private.approver_guard_begin(p_organisation_id);
+  return query
+    select * from private.request_owner_change_unguarded(
+      p_organisation_id, p_kind, p_membership_id, p_email, p_new_role, p_reason);
+  perform private.approver_guard_end(p_organisation_id, v_before);
+end;
+$$;
+
+create function private.decide_owner_change_impl(
+  p_organisation_id uuid,
+  p_change_id uuid,
+  p_decision text
+)
+returns table (
+  change_id uuid,
+  change_status public.owner_change_status,
+  invite_token text
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_before uuid[];
+begin
+  if auth.uid() is null then
+    raise exception 'sign in to change the owners' using errcode = '42501';
+  end if;
+  if p_organisation_id is null or not (p_organisation_id in (select private.user_org_ids())) then
+    raise exception 'only an owner can change who owns the company' using errcode = '42501';
+  end if;
+  v_before := private.approver_guard_begin(p_organisation_id);
+  return query
+    select * from private.decide_owner_change_unguarded(p_organisation_id, p_change_id, p_decision);
+  perform private.approver_guard_end(p_organisation_id, v_before);
+end;
+$$;
+
+revoke all on function private.request_owner_change_impl(
+  uuid, public.owner_change_kind, uuid, text, public.membership_role, text
+) from public, anon;
+revoke all on function private.decide_owner_change_impl(uuid, uuid, text) from public, anon;
+grant execute on function private.request_owner_change_impl(
+  uuid, public.owner_change_kind, uuid, text, public.membership_role, text
+) to authenticated;
+grant execute on function private.decide_owner_change_impl(uuid, uuid, text) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
 -- 6. The join page names the custom role (review L4; from 20261118120000, plus its name)
 -- ---------------------------------------------------------------------------------------------
 
@@ -1006,8 +1112,8 @@ as $$
     and private.payroll_approver_confirmed(p_organisation_id, m.user_id)
     and not (m.user_id = any (private.payroll_run_touchers(p_organisation_id, p_run_id)))
   order by
-    (m.role = 'owner') desc,
-    (m.role = 'super_admin') desc,
+    ('owner' = any (m.packs)) desc,
+    ('super_admin' = any (m.packs)) desc,
     m.created_at,
     m.user_id
 $$;

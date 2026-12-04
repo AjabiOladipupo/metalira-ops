@@ -128,8 +128,9 @@ export function hasAnyPack(who: Access | Role, roles: readonly Role[]): boolean 
  * True when every pack the member holds is one of `roles` (and they hold at least one): for the
  * narrowed views, such as a line manager who sees only their reportees.
  */
-export function hasOnlyPacks(who: Access | Role, roles: readonly Role[]): boolean {
-  const { packs } = toAccess(who);
+export function hasOnlyPacks(who: Access, roles: readonly Role[]): boolean {
+  // Access only (CR.3 re-review L3): a narrowed view must never be decided by a bare kind.
+  const { packs } = who;
   return packs.size > 0 && [...packs].every((pack) => roles.includes(pack));
 }
 
@@ -149,9 +150,10 @@ export function actsAsOwner(who: Access | Role): boolean {
 /**
  * Whether the member's role shows `area` (CR.4). Built-in roles, owners and super admins see
  * every area; a custom role only its own. Areas never grant: callers check packs as well.
+ * Access only (CR.3 re-review L3).
  */
-export function canSeeArea(who: Access | Role, area: AppArea): boolean {
-  const { areas } = toAccess(who);
+export function canSeeArea(who: Access, area: AppArea): boolean {
+  const { areas } = who;
   return areas === null || areas.has(area);
 }
 
@@ -161,7 +163,7 @@ export function areaHiddenMessage(area: AppArea): string {
 }
 
 /** True when the member's role shows every one of `areas`. */
-export function canSeeAreas(who: Access | Role, areas: readonly AppArea[]): boolean {
+export function canSeeAreas(who: Access, areas: readonly AppArea[]): boolean {
   return areas.every((area) => canSeeArea(who, area));
 }
 

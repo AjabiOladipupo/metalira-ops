@@ -1,4 +1,4 @@
-import { canSeeAreas, hasAnyPack, type Access, type AppArea } from "@/lib/access";
+import { canSeeAreas, hasAnyPack, toAccess, type Access, type AppArea } from "@/lib/access";
 import { ALL_MODULES_ON, type ModuleId, type Modules } from "@/lib/modules";
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
 
@@ -273,7 +273,7 @@ export function navForRole(who: Access | Role, modules: Modules = ALL_MODULES_ON
       (item) =>
         hasAnyPack(who, item.roles) &&
         moduleOn(item, modules) &&
-        canSeeAreas(who, item.area ? [item.area] : []),
+        canSeeAreas(toAccess(who), item.area ? [item.area] : []),
     ),
   })).filter((group) => group.items.length > 0);
 }
@@ -509,7 +509,7 @@ export function areasForHref(pathname: string): readonly AppArea[] {
  * every area the page is (CR.4).
  */
 function roleMayOpen(who: Access | Role, pathname: string): boolean {
-  if (!canSeeAreas(who, areasForHref(pathname))) return false;
+  if (!canSeeAreas(toAccess(who), areasForHref(pathname))) return false;
   const extra = extraPage(pathname);
   if (extra) return hasAnyPack(who, extra.roles);
   const href = activeNavHref(pathname);

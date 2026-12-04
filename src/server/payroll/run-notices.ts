@@ -74,7 +74,12 @@ export async function notifyRunSubmitted(
       admin.from("profiles").select("full_name").eq("user_id", decision.actor_id).maybeSingle(),
     ]);
     if (run.error) throw new Error(`Could not read the run (${run.error.code})`);
-    if (members.error) throw new Error(`Could not read managers (${members.error.code})`);
+    if (members.error) {
+      // Logged with its code (an error code only, never the body), so a failing lookup is seen
+      // rather than read as "nobody to tell" (CR.3 re-review).
+      console.error("payroll.submitted_approvers_failed:", members.error.code ?? "unknown");
+      return 0;
+    }
     if (!run.data || run.data.status !== "review") return 0;
 
     // CR.4: a custom role that hides Payroll isn't a confirmed approver, so the database list

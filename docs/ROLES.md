@@ -459,6 +459,27 @@ Other fixes:
   name; the notice approvers), `tests/unit/custom-roles-review.test.ts`,
   `tests/unit/payroll/notice-recipients.test.ts`.
 
+### CR.3 re-review fixes (3 Dec 2026)
+
+- **Owner changes keep an approver (M1):** removing or demoting an owner, by request or approval,
+  runs inside the same per-company lock and before-and-after check as a role change (MLCU5).
+  `request_owner_change_impl` and `decide_owner_change_impl` are guarded wrappers around the
+  20261118120000 functions, renamed `*_unguarded`; the lock comes before `lock_owners` and any
+  row lock.
+- **Lock order (L1):** creating or editing a custom role checks membership through
+  `private.user_org_ids()`, then takes the `custom_roles:<company>` lock, then checks the manager
+  (which locks the caller's membership).
+- **Types (L3):** `hasOnlyPacks` and `canSeeArea` take only an `Access`, so a bare kind can't
+  decide a narrowed view. The ESLint rule also catches `ctx.viewer.role` and optional chaining
+  (`ctx?.role`).
+- **Names (L4):** compared after Unicode NFKC and with every whitespace run, Unicode spaces
+  included, as one space, in the database and the app (`normaliseRoleName`). Cross-script
+  look-alikes (a Cyrillic letter for a Latin one) are accepted: Claude default under the owner's
+  delegation, 3 Dec 2026.
+- **Run-submitted emails:** a failed approver lookup is logged with its error code.
+- Not done here: refusing a submission when nobody else could approve it (re-review L2) comes with
+  CR.4, by area.
+
 ## What CR.4 built
 
 Areas: the parts of the app a custom role shows. Migration `20261205100000_custom_role_areas.sql`
