@@ -149,6 +149,34 @@ async function loadAssignments(
   }, "assignments");
 }
 
+/**
+ * Who is on each post on one day at the given sites (`postId` -> worker ids), as the roster grid
+ * reads it (Lira decision 28: "Fill tomorrow's gaps"). Read with the person's own client.
+ */
+export async function loadAssignedOn(
+  supabase: Client,
+  organisationId: string,
+  date: string,
+  siteIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const sites = new Set(siteIds);
+  const rows = (await loadAssignments(supabase, organisationId, date, date)).filter((r) =>
+    sites.has(r.site_id),
+  );
+  const posts = await loadShiftPosts(supabase, organisationId, [
+    ...new Set(rows.map((r) => r.shift_id)),
+  ]);
+  const out = new Map<string, string[]>();
+  for (const r of rows) {
+    const postId = posts.get(r.shift_id);
+    if (!postId) continue;
+    const list = out.get(postId) ?? [];
+    if (!list.includes(r.worker_id)) list.push(r.worker_id);
+    out.set(postId, list);
+  }
+  return out;
+}
+
 /** shift id -> post id, for the shifts the assignments point at. */
 async function loadShiftPosts(
   supabase: Client,

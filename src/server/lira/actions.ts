@@ -89,6 +89,7 @@ export async function confirmLiraCardAction(input: unknown): Promise<ConfirmLira
         run: (spec, cardInput, armToken) =>
           runWithLiraCard(armToken, () => mutate(spec, cardInput)),
       },
+      parsed.data.selected,
     );
     if (!outcome.ok) return outcome;
     for (const page of outcome.revalidate) revalidatePath(page.path, page.type);
@@ -97,6 +98,7 @@ export async function confirmLiraCardAction(input: unknown): Promise<ConfirmLira
       message: outcome.message,
       link: outcome.link,
       ...(outcome.copy ? { copy: outcome.copy } : {}),
+      ...(outcome.rows ? { rows: outcome.rows } : {}),
     };
   } catch {
     // Never log the error: it may carry the card's input.

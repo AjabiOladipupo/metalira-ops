@@ -6,7 +6,14 @@ import { jsonSchema, tool, type ToolSet } from "ai";
 import { z } from "zod";
 
 import { formatDate } from "@/lib/dates";
-import { LIRA_CARD_TOKEN, LIRA_COPY, type LiraCard, type LiraLink } from "@/lib/lira";
+import {
+  LIRA_CARD_TOKEN,
+  LIRA_COPY,
+  LIRA_MAX_PICK_ROWS,
+  LIRA_PICK_KEY,
+  type LiraCard,
+  type LiraLink,
+} from "@/lib/lira";
 import { hasAnyPack } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { isManagerRole, ROLE_LABELS, type ManagerRole, type Role } from "@/lib/roles";
@@ -191,8 +198,24 @@ export interface CardConfig<R extends Role = ManagerRole> {
   };
   /** What the panel must collect at Confirm: "location" (slice L2.21). */
   needs?: LiraCard["needs"];
-  /** What the panel says once the change is made, and the screen to open. */
-  done: (result: unknown, input: Raw) => { message: string; link: LiraLink | null };
+  /**
+   * A card whose rows the person may untick (decision 28, the reusable pick card). `keys` gives
+   * the stored input's row keys in order; the preview must return a `pick` with exactly those
+   * keys, so what is shown is what is stored. At Confirm the panel sends the keys still ticked:
+   * at least one, each a key of this card (anything else refuses the card), and they reach the
+   * spec as `selected` beside the stored input. The spec changes only those rows and checks each
+   * again. A `pin` or `plan` on a pick card must ignore `selected`.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  pick?: { keys: (data: any) => string[] };
+  /**
+   * What the panel says once the change is made, and the screen to open. `rows` (pick cards) say
+   * what happened to each ticked row.
+   */
+  done: (
+    result: unknown,
+    input: Raw,
+  ) => { message: string; link: LiraLink | null; rows?: { label: string; after: string }[] };
   /** Pages the screen's own action refreshes after this change. */
   revalidate: readonly { path: string; type?: "layout" | "page" }[];
 }
@@ -717,10 +740,27 @@ export interface CardTable<R extends Role = ManagerRole> {
   store: CardStore;
 }
 
+/**
+ * Refuses a card table with a pick card that also has a `pin` or a `plan` (security review of
+ * decision 28, L1): a pick card's rows carry their own pins and are checked again row by row at
+ * Confirm, while a whole-card pin or plan would be worked out without the ticked rows. Run
+ * whenever a table is built, so such a card can never be offered or confirmed.
+ */
+export function checkCardConfigs<R extends Role>(
+  cards: Readonly<Record<string, CardConfig<R>>>,
+): Readonly<Record<string, CardConfig<R>>> {
+  for (const [name, config] of Object.entries(cards)) {
+    if (config.pick && (config.pin || config.plan)) {
+      throw new Error(`Lira card ${name}: a pick card can't also have a pin or a plan.`);
+    }
+  }
+  return cards;
+}
+
 /** The manager app's cards: LIRA_CARDS, `isCardCapability` and the capability's `roles`. */
 export function managerCardTable(store: CardStore): CardTable {
   return {
-    cards: LIRA_CARDS,
+    cards: checkCardConfigs(LIRA_CARDS),
     isCard: isCardCapability,
     // By packs (CR.1): a super admin holds every manager pack.
     roleAllowed: (c, role) => hasAnyPack(role, c.roles),
@@ -831,6 +871,60 @@ function cardChanges(
   const kept = rows.slice(0, limit - 1);
   return [...kept, { label: more(rows.length - kept.length), after: "" }];
 }
+
+/**
+ * A pick card's rows (decision 28): exactly the stored input's keys, in order, each value shown
+ * in full and without hidden characters. A string is the refusal.
+ */
+function pickRows(
+  preview: CapabilityPreview,
+  keys: readonly string[],
+): NonNullable<LiraCard["pick"]> | string {
+  const pick = preview.pick;
+  if (
+    !pick ||
+    pick.rows.length === 0 ||
+    pick.rows.length !== keys.length ||
+    pick.rows.some((r, i) => r.key !== keys[i] || !LIRA_PICK_KEY.test(r.key))
+  ) {
+    return "That preview didn't work just now.";
+  }
+  if (pick.rows.length > LIRA_MAX_PICK_ROWS) return TOO_MANY;
+  const texts = [pick.label, ...pick.rows.flatMap((r) => [r.label, r.after, r.note ?? ""])];
+  if (texts.some(hasHiddenChars)) return HIDDEN;
+  const rows = pick.rows.map((r) => ({
+    key: r.key,
+    label: oneLine(r.label),
+    after: oneLine(r.after),
+    ...(r.note ? { note: oneLine(r.note) } : {}),
+  }));
+  if (
+    oneLine(pick.label).length > MAX_VALUE ||
+    rows.some((r) => [r.label, r.after, r.note ?? ""].some((v) => v.length > MAX_VALUE))
+  ) {
+    return TOO_LONG;
+  }
+  return { label: oneLine(pick.label), rows };
+}
+
+/** The keys a pick card's Confirm sent: unique, each a key the card holds. */
+function pickedKeys(
+  selected: unknown,
+): { ok: true; keys: string[] | undefined } | { ok: false; message: string } {
+  if (selected === undefined) return { ok: true, keys: undefined };
+  if (
+    !Array.isArray(selected) ||
+    selected.length > LIRA_MAX_PICK_ROWS ||
+    !selected.every((k) => typeof k === "string" && LIRA_PICK_KEY.test(k)) ||
+    new Set(selected).size !== selected.length
+  ) {
+    return { ok: false, message: REFUSALS.not_found };
+  }
+  if (selected.length === 0) return { ok: false, message: NONE_TICKED };
+  return { ok: true, keys: selected as string[] };
+}
+
+const NONE_TICKED = "Tick at least one row to confirm, or press Cancel.";
 
 /** The model's input keys that are set, checked against the card's `fields` and `refuse`. */
 function fieldRefusal(
@@ -989,6 +1083,9 @@ export async function proposeWith<R extends Role>(
       : preview;
     const changes = cardChanges(shown, extra, config.more, config.maxRows);
     if (typeof changes === "string") return { ok: false, refusal: changes };
+    // A pick card's rows are the stored rows, shown in full (decision 28).
+    const pick = config.pick ? pickRows(preview, config.pick.keys(parsed.data)) : null;
+    if (typeof pick === "string") return { ok: false, refusal: pick };
 
     if (pin !== null) raw = { ...raw, [PIN_KEY]: pin };
     const json = canonicalJson(raw);
@@ -1021,6 +1118,7 @@ export async function proposeWith<R extends Role>(
         ...(config.look ? { link: config.look(parsed.data) } : {}),
         ...(config.confirmLabel ? { confirmLabel: config.confirmLabel } : {}),
         ...(config.needs ? { needs: config.needs } : {}),
+        ...(pick ? { pick } : {}),
         expiresAt: new Date(Date.now() + CARD_MINUTES * 60_000).toISOString(),
       },
     };
@@ -1114,6 +1212,8 @@ export type ConfirmOutcome =
       revalidate: CardConfig["revalidate"];
       /** Text for the person's panel to copy (the payment reminder); never logged. */
       copy?: string;
+      /** What happened to each ticked row of a pick card. */
+      rows?: { label: string; after: string }[];
     }
   | { ok: false; message: string };
 
@@ -1137,8 +1237,10 @@ export async function confirmCard(
   session: ConfirmSession,
   token: string,
   deps: ConfirmDeps,
+  /** A pick card's keys still ticked (decision 28); refused on any other card. */
+  selected?: unknown,
 ): Promise<ConfirmOutcome> {
-  return confirmWith(managerCardTable(deps.store), session, token, deps);
+  return confirmWith(managerCardTable(deps.store), session, token, deps, undefined, selected);
 }
 
 /** What the phone sent with a card that needs it, before anything is taken. */
@@ -1169,6 +1271,8 @@ function boundContext(
  * The person's Confirm click on a card of `table`: takes the card once and runs its stored
  * input. `context` is what the phone added at Confirm (a supervisor's location, slice L2.21):
  * checked here before the card is taken, and bound into the input only after the pin check.
+ * `selected` is a pick card's keys still ticked (decision 28): checked before the take (none
+ * ticked takes nothing), then against the card's own keys, and given to the spec as `selected`.
  */
 export async function confirmWith<R extends Role>(
   table: CardTable<R>,
@@ -1176,8 +1280,12 @@ export async function confirmWith<R extends Role>(
   token: string,
   deps: Pick<ConfirmDeps, "run">,
   context?: unknown,
+  selected?: unknown,
 ): Promise<ConfirmOutcome> {
   if (!LIRA_CARD_TOKEN.test(token)) return { ok: false, message: REFUSALS.not_found };
+  const picked = pickedKeys(selected);
+  // Nothing ticked: the card stays open for the person to tick a row or cancel.
+  if (!picked.ok) return { ok: false, message: picked.message };
   const [cardId, secret] = token.split(".") as [string, string];
   const armToken = newSecret();
   const store = table.store;
@@ -1220,6 +1328,19 @@ export async function confirmWith<R extends Role>(
 
   // A pinned card runs only if what it depended on is unchanged (worked out again as the person).
   const { [PIN_KEY]: pinned, ...stored } = input as Raw;
+  // A pick card needs the ticked keys, each one of its own; any other card takes none.
+  let ticked: string[] | null = null;
+  if (config.pick) {
+    const own = new Set(config.pick.keys(stored));
+    if (!picked.keys || !picked.keys.every((k) => own.has(k))) {
+      await store.finish(cardId, "refused");
+      return { ok: false, message: NO_CONTEXT };
+    }
+    ticked = picked.keys;
+  } else if (picked.keys !== undefined) {
+    await store.finish(cardId, "refused");
+    return { ok: false, message: NO_CONTEXT };
+  }
   if ((config.pin || config.plan) && typeof pinned !== "string") {
     await store.finish(cardId, "refused");
     return { ok: false, message: REFUSALS.not_found };
@@ -1258,7 +1379,9 @@ export async function confirmWith<R extends Role>(
         : config.spec;
 
   try {
-    const result = await deps.run(spec, stored, armToken);
+    // The stored input as it was hashed; a pick card's ticked keys ride beside it.
+    const runInput = ticked ? { ...stored, selected: ticked } : stored;
+    const result = await deps.run(spec, runInput, armToken);
     await store.finish(cardId, "done");
     const done = config.done(result, stored);
     let more: string | null = null;

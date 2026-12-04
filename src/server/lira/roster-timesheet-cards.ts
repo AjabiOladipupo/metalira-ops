@@ -23,6 +23,7 @@ import {
 } from "@/server/workforce/timesheet-fill";
 
 import type { CardConfig, CardPlan } from "./cards";
+import { FILL_GAPS_CARDS } from "./fill-gaps-card";
 
 /**
  * Slice L2.7's cards (docs/LIRA.md decisions 28, 29, 35, 36 and the owner's timesheet
@@ -51,6 +52,8 @@ const ADJUST_PLAN: CardPlan<AdjustPlan> = {
 };
 
 export const ROSTER_TIMESHEET_CARDS: Readonly<Record<string, CardConfig>> = {
+  // Decision 28 (fill tomorrow's gaps): the pick card, in its own file.
+  ...FILL_GAPS_CARDS,
   // Owner's decision of 3 Dec 2026: a no-show (no clock-in) stays for a person, who may ask Lira
   // to adjust that one day. The person's reason and "approve too" are shown on the card.
   "timesheets.adjust_day": {
