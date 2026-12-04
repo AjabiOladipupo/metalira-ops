@@ -105,10 +105,29 @@ const roster = vi.hoisted(() => {
     ]),
   };
 });
-vi.mock("@/server/business/activation-data", async (original) => ({
-  ...(await original<typeof import("@/server/business/activation-data")>()),
-  loadRequiredShifts: roster.loadRequiredShifts,
-}));
+vi.mock("@/server/business/activation-data", async (original) => {
+  const real = await original<typeof import("@/server/business/activation-data")>();
+  // Slice L2.13: the billing fixture's draft contract (./billing-fixture.ts); the rest as before.
+  const f = await import("./billing-fixture");
+  return {
+    ...real,
+    loadRequiredShifts: roster.loadRequiredShifts,
+    loadActivationPlan: async (...args: Parameters<typeof real.loadActivationPlan>) =>
+      f.billingActivation(args[2], args[3]?.goLiveDate ?? null) ?? real.loadActivationPlan(...args),
+  };
+});
+// Slice L2.13: a live contract's posts in the billing fixture, for the posts cards' previews.
+vi.mock("@/server/business/live-changes-data", async (original) => {
+  const real = await original<typeof import("@/server/business/live-changes-data")>();
+  const f = await import("./billing-fixture");
+  return {
+    ...real,
+    loadPostDetail: async (...args: Parameters<typeof real.loadPostDetail>) =>
+      f.billingPostDetail(args[2]) ?? real.loadPostDetail(...args),
+    loadAddPostContext: async (...args: Parameters<typeof real.loadAddPostContext>) =>
+      f.billingAddPost(args[2]) ?? real.loadAddPostContext(...args),
+  };
+});
 vi.mock("@/server/people/team-board", async (original) => ({
   ...(await original<typeof import("@/server/people/team-board")>()),
   loadOpenShifts: roster.loadOpenShifts,
@@ -361,10 +380,26 @@ vi.mock("@/server/business/collections/payments-data", async (original) => ({
   ...(await original<typeof import("@/server/business/collections/payments-data")>()),
   loadInvoiceBalances: l28.balances,
 }));
-vi.mock("@/server/business/contracts-data", async (original) => ({
-  ...(await original<typeof import("@/server/business/contracts-data")>()),
-  organisationToday: async () => "2026-12-04",
-}));
+vi.mock("@/server/business/contracts-data", async (original) => {
+  const real = await original<typeof import("@/server/business/contracts-data")>();
+  const f = await import("./billing-fixture");
+  return {
+    ...real,
+    organisationToday: async () => "2026-12-04",
+    // Slice L2.13: the database's floor for a live contract's new rates (tomorrow here), and the
+    // billing fixture's rate cards for the rate change card's preview.
+    rateCardFloor: async () => "2026-12-05",
+    loadRateCardVersions: async (...args: Parameters<typeof real.loadRateCardVersions>) => {
+      const c = f.billingContract(args[2]);
+      return c
+        ? {
+            contract: { status: c.status, startDate: c.startDate, endDate: c.endDate },
+            versions: c.versions,
+          }
+        : real.loadRateCardVersions(...args);
+    },
+  };
+});
 
 // Role parity HR: the cards' loaders read the database; fixed rows stand in here. The cards
 // themselves are tested in tests/unit/lira/hr-cards.test.ts.
@@ -427,9 +462,25 @@ vi.mock("@/server/capabilities/finance-card-data", async (original) => {
 // stand in here. The cards themselves are tested in tests/unit/lira/ops-cards.test.ts.
 vi.mock("@/server/capabilities/ops-card-data", async (original) => {
   const f = await import("./ops-fixture");
+  // Slice L2.13: the billing cards' clients and contracts sit beside the ops rows.
+  const b = await import("./billing-fixture");
+  const ops = f.opsLoaders();
   return {
     ...(await original<typeof import("@/server/capabilities/ops-card-data")>()),
-    ...f.opsLoaders(),
+    ...ops,
+    loadClientRefs: async () => [...f.opsClients(), ...b.billingClients()],
+    loadSiteRefs: async () => [...f.opsSites(), ...b.billingSites()],
+    loadContractRefs: async () => [...f.opsContracts(), ...b.billingContracts()],
+    loadContractById: async (_c: unknown, contractId: string) =>
+      f.opsContract(contractId) ?? b.billingContract(contractId),
+  };
+});
+// Slice L2.13: the billing cards' other reads (tests/unit/lira/billing-cards.test.ts tests them).
+vi.mock("@/server/capabilities/billing-card-data", async (original) => {
+  const f = await import("./billing-fixture");
+  return {
+    ...(await original<typeof import("@/server/capabilities/billing-card-data")>()),
+    ...f.billingDataLoaders(),
   };
 });
 // Role parity owner and admin: the company settings cards read the company through these loaders;
@@ -673,6 +724,13 @@ describe("which capabilities can be cards", () => {
         "staff_ids.request_correction",
         "staff_ids.withdraw_correction",
         "timesheets.correct",
+        // Slice L2.13 (decisions 39, 43 and 47).
+        "contracts.activate",
+        "jobs.record",
+        "posts.add",
+        "posts.change_requirement",
+        "posts.close",
+        "rate_cards.add_version",
       ].sort(),
     );
   });
@@ -1552,7 +1610,13 @@ const CERTIFICATE_TABLES = certificateTables();
 
 const SHOWN: Record<
   string,
-  { input: Row; texts: Record<string, string>; tables?: Record<string, Row[]> }
+  {
+    input: Row;
+    texts: Record<string, string>;
+    tables?: Record<string, Row[]>;
+    /** Slice L2.13: the company's business type when the card needs another ("workforce"). */
+    business?: LiraToolContext["businessType"];
+  }
 > = {
   "clients.create": {
     input: {
@@ -2312,6 +2376,107 @@ const SHOWN: Record<
       post: "Gate A · Day",
     },
   },
+  // Slice L2.13: the billing cards over ./billing-fixture.ts.
+  "jobs.record": {
+    business: "services",
+    input: {
+      client: "Kestrel Media",
+      contract: "CTR-0201",
+      day: "2026-12-03",
+      rate: "Logo design",
+      quantity: "2",
+      description: "Two logo options for the launch",
+      site: "Kestrel Studio",
+    },
+    texts: {
+      contract: "CTR-0201",
+      client: "Kestrel Media",
+      day: "3 Dec 2026",
+      rate: "Logo design",
+      quantity: "2",
+      description: "Two logo options for the launch",
+      site: "Kestrel Studio",
+    },
+  },
+  "contracts.activate": {
+    input: { client: "Harbour Freight", goLiveDate: "2027-01-04" },
+    texts: { contract: "CTR-0204", client: "Harbour Freight", goLiveDate: "4 Jan 2027" },
+  },
+  "posts.change_requirement": {
+    input: {
+      client: "Harbour Freight",
+      contract: "CTR-0203",
+      post: "Gate A · Night",
+      site: "Tin Can Gate",
+      from: "2026-12-15",
+      days: "weekdays",
+      startTime: "19:00",
+      endTime: "07:00",
+      people: "3",
+    },
+    texts: {
+      contract: "CTR-0203",
+      client: "Harbour Freight",
+      post: "Gate A · Night",
+      site: "Tin Can Gate",
+      from: "15 Dec 2026",
+      days: "Mon",
+      startTime: "19:00",
+      endTime: "07:00",
+      people: "3",
+    },
+  },
+  "posts.add": {
+    input: {
+      client: "Harbour Freight",
+      site: "Tin Can Yard",
+      post: "Yard gate",
+      role: "Guard",
+      band: "Night",
+      unit: "shift",
+      from: "2026-12-20",
+      days: "every day",
+      startTime: "18:00",
+      endTime: "06:00",
+      people: "2",
+    },
+    texts: {
+      contract: "CTR-0203",
+      client: "Harbour Freight",
+      site: "Tin Can Yard",
+      post: "Yard gate",
+      from: "20 Dec 2026",
+      days: "Every day",
+      startTime: "18:00",
+      endTime: "06:00",
+      people: "2",
+    },
+  },
+  "posts.close": {
+    input: {
+      client: "Harbour Freight",
+      post: "Gate A · Day",
+      lastDay: "2026-12-31",
+      reason: "The client moved day cover in-house",
+    },
+    texts: {
+      contract: "CTR-0203",
+      client: "Harbour Freight",
+      post: "Gate A · Day",
+      site: "Tin Can Gate",
+      lastDay: "31 Dec 2026",
+    },
+  },
+  "rate_cards.add_version": {
+    input: { client: "Harbour Freight", percent: "+12%", from: "2027-01-01", overtime: "no" },
+    texts: {
+      contract: "CTR-0203",
+      client: "Harbour Freight",
+      percent: "+12%",
+      from: "1 Jan 2027",
+      overtime: "overtime unchanged",
+    },
+  },
   // Role parity owner and admin: the company in ./owner-fixture.ts.
   "company.save_business": {
     input: {
@@ -2704,7 +2869,12 @@ describe("every value a card leaves to its preview is on the card", () => {
         ...(sample.tables ?? {}),
       });
       const { store } = fakeStore();
-      const out = await proposeCard(ctx("owner", db), findCapability(name)!, sample.input, store);
+      const out = await proposeCard(
+        { ...ctx("owner", db), businessType: sample.business ?? "workforce" },
+        findCapability(name)!,
+        sample.input,
+        store,
+      );
       expect(out, name).toMatchObject({ ok: true });
       if (!out.ok) return;
       const text = [

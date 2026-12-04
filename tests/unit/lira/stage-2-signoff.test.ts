@@ -31,6 +31,10 @@ function shownKeys(name: string): string[] {
 const ALLOWED_OTHER_DECISIONS: string[] = [
   "invoices.post",
   "payments.confirm",
+  // Slice L2.13 (owner decision 43, 3 Dec 2026): a live contract's posts ("posts", not posting).
+  "posts.add",
+  "posts.change_requirement",
+  "posts.close",
   // Slice L2.18 (owner, 3 Dec 2026): "card probation.confirm (owner and HR, one person per card)".
   "probation.confirm",
   "staff_ids.withdraw_correction",

@@ -4252,7 +4252,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "rate_cards.propose_uplift",
     description:
-      "Works out a percent rate change on a live contract from a future day, line by line (old and new rates, overtime too unless left out). Changes nothing: the card is rate_cards.add_version.",
+      "Works out a percent rate change on a live contract from a future day, old and new rate per line; changes nothing.",
     kind: "read",
     audience: "manager",
     roles: CONTRACT_EDITORS,

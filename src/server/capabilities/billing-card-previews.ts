@@ -103,7 +103,10 @@ export const previewRecordJob: PreviewFn<typeof recordJobSchema> = async (ctx) =
       after: `${n} ${label} ${n === 1 ? "job" : "jobs"}. Check this isn't the same job twice.`,
     });
   }
-  changes.push({ label: "Billing", after: "On the next draft invoice. Nothing is posted or sent." });
+  changes.push({
+    label: "Billing",
+    after: "On the next draft invoice. Nothing is posted or sent.",
+  });
   return {
     summary: `Logs ${data.quantity} ${label} ${data.quantity === 1 ? "job" : "jobs"} on ${formatDate(
       data.workDate,

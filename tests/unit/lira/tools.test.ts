@@ -144,6 +144,8 @@ describe("every agent read has a screen", () => {
       // logged's sections check their own reads' parts (billing.overtime_leak is in READ_MODULE).
       "contracts.ending_soon",
       "clients.health",
+      // Slice L2.13 (decision 47): a percent rate change worked out before its card.
+      "rate_cards.propose_uplift",
       // Role parity ops manager: a client's contacts (names and roles only), Clients has no switch.
       "contacts.for_client",
       "wht.summary",

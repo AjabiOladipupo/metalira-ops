@@ -66,9 +66,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const sha = (value: unknown) =>
   createHash("sha256")
     .update(
-      JSON.stringify(value ?? null, (_k, v: unknown) =>
-        typeof v === "bigint" ? v.toString() : v,
-      ),
+      JSON.stringify(value ?? null, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v)),
       "utf8",
     )
     .digest("hex");
@@ -335,7 +333,10 @@ const POST_INPUT = {
 const POST_ID = "Name the contract and the post; Lira finds it.";
 
 /** One open post of a live contract by its name (and site when two sites have it). */
-async function findPost(ctx: Ctx, raw: Raw): Promise<{ postId: string; contractId: string } | string> {
+async function findPost(
+  ctx: Ctx,
+  raw: Raw,
+): Promise<{ postId: string; contractId: string } | string> {
   const found = await findContractFor(ctx, words(raw), LIVE);
   if (typeof found === "string") return found;
   const said = text(raw, "post");
@@ -365,7 +366,10 @@ async function postContext(ctx: ReadCtx, data: { postId: string }): Promise<Card
   if (!detail) throw new MutationError("invalid", "That post wasn't found.");
   const contract = await contractContext(ctx, detail.post.contractId);
   return {
-    rows: [...contract.rows, { label: "Post", after: `${detail.post.name} at ${detail.post.siteName}` }],
+    rows: [
+      ...contract.rows,
+      { label: "Post", after: `${detail.post.name} at ${detail.post.siteName}` },
+    ],
     note: `${contract.note ?? ""} Post: ${detail.post.name} at ${detail.post.siteName}.`.trim(),
   };
 }
@@ -493,7 +497,11 @@ async function addPostPin(ctx: ReadCtx, data: { contractId: string }): Promise<s
   const context = await loadAddPostFor(ctx, data.contractId);
   return sha(
     context && {
-      contract: [context.contract.status, context.contract.endDate, context.contract.clientArchived],
+      contract: [
+        context.contract.status,
+        context.contract.endDate,
+        context.contract.clientArchived,
+      ],
       sites: context.sites,
       posts: context.sitePosts,
       rates: context.rates.map((v) => [v.id, v.effectiveFrom, v.effectiveTo, v.lines.length]),
@@ -534,9 +542,7 @@ async function prepareUplift(ctx: Ctx, raw: Raw): Promise<Raw | string> {
 /** What the new version replaces: the contract's dates, every version and the database's floor. */
 async function ratePin(ctx: ReadCtx, data: { contractId: string }): Promise<string> {
   const contract = await loadContractDetail(ctx, data.contractId);
-  const floor = contract
-    ? await loadRateFloor(ctx, data.contractId, await loadToday(ctx))
-    : null;
+  const floor = contract ? await loadRateFloor(ctx, data.contractId, await loadToday(ctx)) : null;
   return sha(
     contract && {
       status: contract.status,
@@ -574,7 +580,8 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
       siteId: "Name the site; Lira finds it.",
       rateKey: "Name the job rate; Lira finds it on the rate card.",
       workDate: "Say the day; Lira checks it.",
-      workerId: "Lira logs the job without naming who did it. Add the person on the contract's Jobs tab.",
+      workerId:
+        "Lira logs the job without naming who did it. Add the person on the contract's Jobs tab.",
     },
     prepare: prepareRecordJob,
     context: (ctx, data: { contractId: string }) => contractContext(ctx, data.contractId),
@@ -606,7 +613,8 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     prepare: prepareActivate,
     context: (ctx, data: { contractId: string }) => contractContext(ctx, data.contractId),
     pin: activationPin,
-    pinMessage: "That contract's checklist or posts changed since the card was made. Ask Lira again.",
+    pinMessage:
+      "That contract's checklist or posts changed since the card was made. Ask Lira again.",
     done: (result) => {
       const r = (result ?? {}) as Raw;
       return {
@@ -651,10 +659,16 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     toolInput: z.object({
       ...CONTRACT_INPUT,
       site: z.string().optional().describe("The client's site, by name."),
-      post: z.string().optional().describe('The post\'s name, like "Gate C"; the role names it if empty.'),
+      post: z
+        .string()
+        .optional()
+        .describe('The post\'s name, like "Gate C"; the role names it if empty.'),
       role: z.string().describe("The role, as on the rate card, like Guard."),
       band: z.string().optional().describe('The rate band, like Night, or "standard".'),
-      unit: z.enum(["shift", "hour", "visit"]).optional().describe("Billed per shift, hour or visit."),
+      unit: z
+        .enum(["shift", "hour", "visit"])
+        .optional()
+        .describe("Billed per shift, hour or visit."),
       ...REQUIREMENT_INPUT,
       from: z.string().describe("The day the post opens, YYYY-MM-DD, tomorrow or later."),
     }),
@@ -681,7 +695,8 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     prepare: prepareAddPost,
     context: (ctx, data: { contractId: string }) => contractContext(ctx, data.contractId),
     pin: addPostPin,
-    pinMessage: "That contract's sites, posts or rates changed since the card was made. Ask Lira again.",
+    pinMessage:
+      "That contract's sites, posts or rates changed since the card was made. Ask Lira again.",
     done: () => ({
       message: "Post added from that date. Rosters and billing follow it.",
       link: CLIENTS_LINK,
@@ -695,9 +710,18 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     toolInput: z.object({
       ...POST_INPUT,
       lastDay: z.string().describe("The post's last day staffed, YYYY-MM-DD."),
-      reason: z.string().describe("Why it closes, in the person's own words; kept on the change log."),
+      reason: z
+        .string()
+        .describe("Why it closes, in the person's own words; kept on the change log."),
     }),
-    fields: { contract: null, client: null, post: null, site: null, lastDay: null, reason: "Reason" },
+    fields: {
+      contract: null,
+      client: null,
+      post: null,
+      site: null,
+      lastDay: null,
+      reason: "Reason",
+    },
     refuse: { postId: POST_ID },
     prepare: prepareClosePost,
     context: postContext,
@@ -718,7 +742,8 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     fields: { contract: null, client: null, percent: null, from: null, overtime: null },
     refuse: {
       contractId: CONTRACT_ID,
-      lines: "Lira works out every line from the percent. Change single rates on the Rate card tab.",
+      lines:
+        "Lira works out every line from the percent. Change single rates on the Rate card tab.",
       effectiveFrom: 'Say the start day as "from".',
       note: "Lira writes the note itself.",
     },
@@ -733,7 +758,8 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     pin: ratePin,
     pinMessage: "That contract's rate card changed since the card was made. Ask Lira again.",
     done: () => ({
-      message: "New rates saved from that date. The current rates end the day before; nothing past was changed.",
+      message:
+        "New rates saved from that date. The current rates end the day before; nothing past was changed.",
       link: CLIENTS_LINK,
     }),
     revalidate: CLIENTS_PAGES,
