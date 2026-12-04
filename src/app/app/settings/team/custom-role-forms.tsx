@@ -65,7 +65,7 @@ function PackChoices({
         const disabled = locked && isOwnerOnlyPack(pack) && !held;
         const id = `${idPrefix}-${pack}`;
         return (
-          <label key={pack} htmlFor={id} className="flex items-start gap-2 text-sm">
+          <div key={pack} className="flex items-start gap-2 text-sm">
             <input
               id={id}
               type="checkbox"
@@ -73,16 +73,19 @@ function PackChoices({
               value={pack}
               defaultChecked={held}
               disabled={disabled}
+              aria-describedby={`${id}-hint`}
               className="mt-0.5 size-4 shrink-0 accent-foreground"
             />
             <span className="flex flex-col">
-              <span className="font-medium">{ROLE_LABELS[pack]}</span>
-              <span className="text-xs text-fg-muted">
+              <label htmlFor={id} className="font-medium">
+                {ROLE_LABELS[pack]}
+              </label>
+              <span id={`${id}-hint`} className="text-xs text-fg-muted">
                 {CUSTOM_ROLE_PACK_HINTS[pack]}
                 {disabled ? " Only an owner can add this." : ""}
               </span>
             </span>
-          </label>
+          </div>
         );
       })}
       {error ? <p className="m-0 text-xs font-medium">{error}</p> : null}
