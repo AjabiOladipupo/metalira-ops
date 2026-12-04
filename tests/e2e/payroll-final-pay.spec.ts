@@ -119,7 +119,7 @@ test("a final pay takes pay in lieu of leave and a redundancy payment split at �
     "8 days a year × 9 of 12 months, rounded down, less 0 taken in 2026 = 6 days.",
   );
   await expect(items.getByLabel("Amount (₦)")).toHaveValue("16615.38");
-  await expect(items.getByTestId("final-pay-rule")).toContainText("Labour Act s.18(4)");
+  await expect(items.getByTestId("final-pay-rule")).toContainText("whatever the length of service");
   await expect(items.getByLabel("Reason for the change")).toHaveCount(0);
   await items.getByLabel("Reason", { exact: true }).fill("Six annual leave days not taken");
   await items.getByRole("button", { name: "Preview" }).click();
