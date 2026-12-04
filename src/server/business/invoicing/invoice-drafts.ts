@@ -133,10 +133,11 @@ export async function loadDraftInputs(
     ? { basis: offRow.vat_off_basis, note: offRow.vat_off_note }
     : null;
   // AC.2: the small-business declaration decides a not_registered invoice's footer (in the hash);
-  // what was invoiced in the 12 months to the issue date is a check only.
+  // what was invoiced in the 12 months to the issue date is a check only. The declaration is the
+  // one in force on the issue date, as the posting trigger reads it (review L4).
   let declaration;
   try {
-    declaration = await loadLatestDeclaration(supabase, organisationId);
+    declaration = await loadLatestDeclaration(supabase, organisationId, args.issueDate);
   } catch (error) {
     if (error instanceof SmallBusinessReadError) {
       throw new DraftReadError(error.code, error.message);

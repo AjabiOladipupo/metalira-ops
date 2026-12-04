@@ -9,15 +9,26 @@
  * - The footer: a not_registered invoice posted while the latest declaration says yes to all
  *   three prints "VAT Exempt – Small Business (NTA 2025)", one posted after a "no" prints nothing,
  *   and the first keeps its footer. A declaration that flips the footer makes a draft stale.
- * - small_business_turnover: what was invoiced by day, before VAT, for the roles that read
- *   invoices; at most 400 days; HR and another company refused.
+ *   At posting the trigger takes the declaration lock and refuses (MLIN9) a footer that isn't the
+ *   one the draft was written with: a declaration recorded between the draft's last write and the
+ *   post (review L1). The declaration in force on a date is the latest made on or before it in the
+ *   company's time zone (review L4).
+ * - small_business_turnover: what was invoiced, before VAT and net of credit notes (a discarded
+ *   draft never counts), by day for owner, admin and Finance, as one total for the operations
+ *   manager, who can't read credit notes (review L2, L3); at most 400 days; HR and another company
+ *   refused.
  */
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { SMALL_BUSINESS_FOOTER } from "@/lib/billing/vat";
 import { declareSmallBusinessSpec } from "@/server/business/invoicing/billing-settings";
-import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
+import { postCreditNoteSpec } from "@/server/business/collections/credit-notes";
+import {
+  createDraftsSpec,
+  discardDraftSpec,
+  postInvoiceSpec,
+} from "@/server/business/invoicing/invoices";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
@@ -324,6 +335,69 @@ describe("the footer, kept at posting", () => {
     expect((await footerOf(coastline)).footer).toBe(SMALL_BUSINESS_FOOTER);
   });
 
+  it("refuses posting when a declaration recorded after the draft's last write changes its footer", async () => {
+    const marina = await draftOf(seed.marina.contractId);
+    expect((await footerOf(marina.id)).footer).toBe("");
+    const postInSql = async () => {
+      await db.query("begin");
+      try {
+        // The secret key's role, as the server posts.
+        await db.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
+        await db.query("select private.post_invoice($1, $2, $3, $4::date, $5)", [
+          owner.orgId,
+          finance.id,
+          marina.id,
+          today,
+          marina.sha,
+        ]);
+        return (await footerOf(marina.id)).footer;
+      } finally {
+        await db.query("rollback");
+      }
+    };
+    // Between the draft's last write and the post, the company now meets all three.
+    expect((await declare(owner, [true, true, true])).error).toBeNull();
+    await expect(postInSql()).rejects.toMatchObject({
+      code: "MLIN9",
+      message: "Something changed since this draft was made: refresh it.",
+    });
+    // With the footer the draft was written with in force again, the same post goes through.
+    expect((await declare(owner, [true, true, false])).error).toBeNull();
+    expect(await postInSql()).toBe("");
+    expect((await footerOf(marina.id)).footer).toBe("");
+  });
+
+  it("follows the declaration in force on the issue date, in the company's time zone", async () => {
+    expect((await declare(finance, [true, true, true])).error).toBeNull();
+    const { rows } = await db.query<{ today: boolean; yesterday: boolean }>(
+      `select private.small_business_declared($1, $2::date) as today,
+         private.small_business_declared($1, $2::date - 1) as yesterday`,
+      [owner.orgId, today],
+    );
+    // Every declaration was made today: none was in force yesterday.
+    expect(rows[0]).toEqual({ today: true, yesterday: false });
+    const { rows: yday } = await db.query<{ d: string }>("select ($1::date - 1)::text as d", [
+      today,
+    ]);
+    const onToday = await finance.client.rpc("small_business_declaration_on", {
+      p_organisation_id: owner.orgId,
+      p_on: today,
+    });
+    expect(onToday.error).toBeNull();
+    expect(onToday.data?.map((r) => r.no_professional_services)).toEqual([true]);
+    const onYesterday = await finance.client.rpc("small_business_declaration_on", {
+      p_organisation_id: owner.orgId,
+      p_on: yday[0]!.d,
+    });
+    expect(onYesterday.error).toBeNull();
+    expect(onYesterday.data).toEqual([]);
+    const fromHr = await hr.client.rpc("small_business_declaration_on", {
+      p_organisation_id: owner.orgId,
+      p_on: today,
+    });
+    expect(fromHr.data ?? []).toEqual([]);
+  });
+
   it("never changes on a posted invoice, and never prints on another treatment", async () => {
     await db.query("begin");
     try {
@@ -346,13 +420,41 @@ describe("the footer, kept at posting", () => {
 });
 
 describe("what the company invoiced", () => {
-  it("sums by day before VAT for the invoice readers, and refuses the rest", async () => {
-    const { rows } = await db.query<{ total: string }>(
-      `select sum(subtotal_kobo)::text as total from public.invoices
-       where organisation_id = $1 and lifecycle = 'posted'`,
+  it("is posted invoices before VAT plus the negative credit notes; a discarded draft never counts", async () => {
+    // One credit note in the window (the whole of the first posted invoice) and one discarded
+    // draft.
+    const { rows: first } = await db.query<{ id: string }>(
+      `select id::text from public.invoices
+       where organisation_id = $1 and lifecycle = 'posted' order by posted_at limit 1`,
       [owner.orgId],
     );
-    for (const user of [owner, finance, ops, companyAdmin]) {
+    await runMutation(ctxOf(finance, "finance"), postCreditNoteSpec, {
+      invoiceId: first[0]!.id,
+      reason: "Billed to the wrong client",
+      whole: "on",
+    });
+    const greenfield = await draftOf(seed.greenfield.contractId);
+    await runMutation(ctxOf(finance, "finance"), discardDraftSpec, {
+      invoiceId: greenfield.id,
+      expectedSha: greenfield.sha,
+      reason: "Raised by mistake",
+    });
+    const { rows } = await db.query<{ invoiced: string; credited: string; discarded: string }>(
+      `select
+         (select sum(subtotal_kobo)::text from public.invoices
+          where organisation_id = $1 and lifecycle = 'posted') as invoiced,
+         (select sum(subtotal_kobo)::text from public.credit_notes
+          where organisation_id = $1) as credited,
+         (select count(*)::text from public.invoices
+          where organisation_id = $1 and lifecycle = 'discarded') as discarded`,
+      [owner.orgId],
+    );
+    const { invoiced, credited, discarded } = rows[0]!;
+    expect(BigInt(credited)).toBeLessThan(0n);
+    expect(Number(discarded)).toBeGreaterThanOrEqual(1);
+    const expected = (BigInt(invoiced) + BigInt(credited)).toString();
+    // Owner, admin and Finance read credit notes: by day.
+    for (const user of [owner, finance, companyAdmin]) {
       const { data, error } = await user.client.rpc("small_business_turnover", {
         p_organisation_id: owner.orgId,
         p_from: "2026-01-01",
@@ -360,8 +462,19 @@ describe("what the company invoiced", () => {
       });
       expect(error).toBeNull();
       const sum = (data ?? []).reduce((s, r) => s + BigInt(r.net_kobo), 0n);
-      expect(sum.toString()).toBe(rows[0]!.total);
+      expect(sum.toString()).toBe(expected);
     }
+    // The operations manager can't read credit notes: one total, dated the window's last day.
+    const { data: opsRows, error: opsError } = await ops.client.rpc("small_business_turnover", {
+      p_organisation_id: owner.orgId,
+      p_from: "2026-01-01",
+      p_to: today,
+    });
+    expect(opsError).toBeNull();
+    expect(opsRows).toEqual([{ day: today, net_kobo: expected }]);
+  });
+
+  it("refuses HR, another company and more than 400 days", async () => {
     for (const user of [hr, other]) {
       const { error } = await user.client.rpc("small_business_turnover", {
         p_organisation_id: owner.orgId,

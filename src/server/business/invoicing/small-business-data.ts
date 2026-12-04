@@ -38,19 +38,34 @@ export class SmallBusinessReadError extends Error {
   }
 }
 
-/** The company's latest declaration, or null when none is recorded. */
+const DECLARATION_COLUMNS =
+  "id, turnover_within_limit, fixed_assets_within_limit, no_professional_services, declared_at";
+
+/**
+ * The declaration in force on `onDate`: the latest made on or before that day in the company's
+ * time zone, as the posting trigger reads it (review L4). Without a date, the latest of all.
+ * Null when none is recorded.
+ */
 export async function loadLatestDeclaration(
   supabase: Client,
   organisationId: string,
+  onDate?: string,
 ): Promise<SmallBusinessDeclaration | null> {
-  const { data, error } = await supabase
-    .from("small_business_declarations")
-    .select(
-      "id, turnover_within_limit, fixed_assets_within_limit, no_professional_services, declared_at",
-    )
-    .eq("organisation_id", organisationId)
-    .order("seq", { ascending: false })
-    .limit(1);
+  const { data, error } =
+    onDate === undefined
+      ? await supabase
+          .from("small_business_declarations")
+          .select(DECLARATION_COLUMNS)
+          .eq("organisation_id", organisationId)
+          .order("seq", { ascending: false })
+          .limit(1)
+      : await supabase
+          .rpc("small_business_declaration_on", {
+            p_organisation_id: organisationId,
+            p_on: onDate,
+          })
+          .select(DECLARATION_COLUMNS)
+          .limit(1);
   if (error) throw new SmallBusinessReadError(error.code, error.message);
   const raw = data?.[0];
   if (!raw) return null;

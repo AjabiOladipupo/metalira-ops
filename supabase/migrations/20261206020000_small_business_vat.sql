@@ -122,8 +122,9 @@ create policy small_business_declarations_area on public.small_business_declarat
     select private.hidden_all_area_org_ids(array['settings', 'invoices'])
   ));
 
--- Whether the company's latest declaration says yes to all three conditions (false with none).
-create function private.small_business_declared(p_organisation_id uuid)
+-- Whether the declaration in force on p_on says yes to all three conditions (false with none):
+-- the latest one made on or before that day in the company's time zone (review L4).
+create function private.small_business_declared(p_organisation_id uuid, p_on date)
 returns boolean
 language sql
 stable
@@ -134,12 +135,38 @@ as $$
     select d.turnover_within_limit and d.fixed_assets_within_limit and d.no_professional_services
     from public.small_business_declarations d
     where d.organisation_id = p_organisation_id
+      and (d.declared_at at time zone coalesce(
+        (select o.timezone from public.organisations o where o.id = p_organisation_id),
+        'Africa/Lagos'))::date <= p_on
     order by d.seq desc
     limit 1
   ), false)
 $$;
 
-revoke all on function private.small_business_declared(uuid) from public, anon, authenticated;
+revoke all on function private.small_business_declared(uuid, date) from public, anon, authenticated;
+
+-- The declaration in force on p_on (the latest made on or before that day in the company's time
+-- zone), as the signed-in member reads it under RLS: what an invoice draft's hash pins, so the
+-- app and the posting trigger use the same row (review L4).
+create function public.small_business_declaration_on(p_organisation_id uuid, p_on date)
+returns setof public.small_business_declarations
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select d.*
+  from public.small_business_declarations d
+  where d.organisation_id = p_organisation_id
+    and (d.declared_at at time zone coalesce(
+      (select o.timezone from public.organisations o where o.id = p_organisation_id),
+      'Africa/Lagos'))::date <= p_on
+  order by d.seq desc
+  limit 1
+$$;
+
+revoke all on function public.small_business_declaration_on(uuid, date) from public, anon;
+grant execute on function public.small_business_declaration_on(uuid, date) to authenticated;
 
 -- Records a declaration: the three answers as ticked (an unticked box is a no). Owner, super
 -- admin or Finance, with Settings shown; only while the company isn't VAT registered today.
@@ -242,23 +269,38 @@ comment on column public.invoices.small_business_footer is
 
 -- BEFORE INSERT OR UPDATE on invoices, after invoices_guard (trigger names fire in order), which
 -- refuses any change to a posted or discarded invoice first: a draft and a draft being posted
--- take the footer from the latest declaration.
+-- take the footer from the declaration in force on the issue date (today in the company's time
+-- zone while a draft has none; review L4). At posting it takes the declaration lock, so no
+-- declaration lands between this read and the commit, and refuses (MLIN9, "refresh it") when the
+-- footer is not the one the draft carried (review L1).
 create function private.invoices_small_business_copy()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_footer text;
 begin
   if new.lifecycle = 'discarded' then
     return new;
   end if;
-  new.small_business_footer := case
+  if tg_op = 'UPDATE' and old.lifecycle = 'draft' and new.lifecycle = 'posted' then
+    perform pg_advisory_xact_lock(
+      hashtextextended('small_business:' || new.organisation_id::text, 0));
+  end if;
+  v_footer := case
     when new.vat_treatment = 'not_registered'
-      and private.small_business_declared(new.organisation_id)
+      and private.small_business_declared(new.organisation_id,
+        coalesce(new.issue_date, private.org_today(new.organisation_id)))
       then 'VAT Exempt – Small Business (NTA 2025)'
     else ''
   end;
+  if tg_op = 'UPDATE' and old.lifecycle = 'draft' and new.lifecycle = 'posted'
+    and v_footer is distinct from coalesce(old.small_business_footer, '') then
+    raise exception 'Something changed since this draft was made: refresh it.' using errcode = 'MLIN9';
+  end if;
+  new.small_business_footer := v_footer;
   return new;
 end;
 $$;
@@ -295,6 +337,25 @@ begin
   perform private.assert_any_area_visible(p_organisation_id, array['settings', 'invoices']);
   if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 400 then
     raise exception 'Choose dates at most 400 days apart.' using errcode = '22023';
+  end if;
+  -- A role that can't read credit notes (only owner, admin and Finance do) gets one total for the
+  -- window, dated its last day, never the credit notes by day (review L2).
+  if not private.has_role(p_organisation_id, array['owner', 'super_admin', 'admin', 'finance']) then
+    return query
+    select p_to, coalesce(sum(x.kobo), 0)::text
+    from (
+      select i.subtotal_kobo::numeric as kobo
+      from public.invoices i
+      where i.organisation_id = p_organisation_id
+        and i.lifecycle = 'posted'
+        and i.issue_date between p_from and p_to
+      union all
+      select c.subtotal_kobo::numeric
+      from public.credit_notes c
+      where c.organisation_id = p_organisation_id
+        and c.issue_date between p_from and p_to
+    ) x;
+    return;
   end if;
   return query
   select x.day, sum(x.kobo)::text
