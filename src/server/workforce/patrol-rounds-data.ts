@@ -342,3 +342,75 @@ export async function loadMissedPatrols(
   out.sort((a, b) => b.counts.missed - a.counts.missed || b.counts.part - a.counts.part);
   return { from, to, totals, sites: out, allDone, sitesWithoutRounds };
 }
+
+// ---------------------------------------------------------------------------------------------
+// The client service report (slice L2.12): rounds per site over a month
+// ---------------------------------------------------------------------------------------------
+
+export interface SiteRoundTotals {
+  siteId: string;
+  /** The latest rule in force over the range, in words. */
+  rule: string;
+  /** Nights with rounds expected. */
+  nights: number;
+  counts: RoundCounts;
+}
+
+/**
+ * Each of `siteIds`' rounds over the nights `from` to `to` (at most 31, the last night no later
+ * than today), scored by the same pure scorer as `patrols.missed`. Sites with no rounds set are
+ * left out. Read with the person's own session; the caller checks `PATROL_SCORERS`.
+ */
+export async function loadSiteRoundTotals(
+  supabase: Client,
+  organisationId: string,
+  siteIds: readonly string[],
+  from: string,
+  to: string,
+  now: Date = new Date(),
+): Promise<SiteRoundTotals[]> {
+  if (siteIds.length === 0) return [];
+  const { timeZone } = await loadPatrolSettings(supabase, organisationId, now);
+  const today = todayIn(timeZone, now);
+  const lastNight = to > today ? today : to;
+  if (lastNight < from || addDays(from, MAX_PATROL_NIGHTS - 1) < lastNight) return [];
+  const bySite = await loadPatrolSchedulesBetween(supabase, organisationId, from, lastNight);
+  const ids = siteIds.filter((id) => bySite.has(id)).slice(0, MAX_SITES);
+  let range: { from: Date; to: Date } | null = null;
+  for (const id of ids) {
+    const r = scanRangeFor(bySite.get(id) ?? [], from, lastNight, timeZone);
+    if (!r) continue;
+    range = range
+      ? {
+          from: new Date(Math.min(range.from.getTime(), r.from.getTime())),
+          to: new Date(Math.max(range.to.getTime(), r.to.getTime())),
+        }
+      : r;
+  }
+  if (!range) return [];
+  const [checkpoints, scans] = await Promise.all([
+    loadRoundCheckpoints(supabase, organisationId, ids),
+    loadRoundScans(supabase, organisationId, ids, range),
+  ]);
+  const out: SiteRoundTotals[] = [];
+  for (const id of ids) {
+    const versions = bySite.get(id) ?? [];
+    const nights = scorePatrolNights({
+      versions,
+      checkpoints: checkpoints.get(id) ?? [],
+      scans: scans.get(id) ?? [],
+      from,
+      to: lastNight,
+      timeZone,
+      now,
+    });
+    if (nights.length === 0) continue;
+    out.push({
+      siteId: id,
+      rule: formatRoundsRule(versions.at(-1)!),
+      nights: nights.length,
+      counts: nights.reduce((sum, n) => addCounts(sum, n.counts), emptyCounts()),
+    });
+  }
+  return out;
+}

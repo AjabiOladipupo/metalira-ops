@@ -4,7 +4,7 @@ import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 
 import { hasAnyPack, type Access } from "@/lib/access";
-import type { LiraLink } from "@/lib/lira";
+import { liraDownloadIn, type LiraDownload, type LiraLink } from "@/lib/lira";
 import type { BusinessType, ModuleId, Modules } from "@/lib/modules";
 import { canAccessHref, moduleForHref } from "@/lib/nav";
 import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
@@ -16,7 +16,7 @@ import { hiddenReadArea, liraAreaRefusal, modelRoleSubject } from "./areas";
 
 import { cleanResult } from "./clean";
 import { LIRA_LINKS } from "./links";
-import { COMPOSITE_READS, toldWhoIsAsking } from "./reads/names";
+import { COMPOSITE_READS, DOWNLOAD_READS, toldWhoIsAsking } from "./reads/names";
 
 /**
  * Lira's tools (docs/LIRA_STAGE_1.md decision 7): the registry's reads that the agent may use,
@@ -59,10 +59,27 @@ export interface LiraToolbox {
   tools: ToolSet;
   /** Links to the screens behind the tools that answered, in the order first used. */
   links: () => LiraLink[];
+  /** Downloads the download reads made (L2.12), newest last; never shown to the model. */
+  downloads?: () => LiraDownload[];
 }
 
-/** What a tool returns to the model: the cleaned data, or a plain refusal. */
-export type ToolOutput = { ok: true; data: unknown } | { ok: false; refusal: string };
+/**
+ * What a tool returns: the cleaned data, or a plain refusal. A download read (L2.12) also
+ * carries its signed link in `download`, which the toolbox takes out before the model sees it.
+ */
+export type ToolOutput =
+  | { ok: true; data: unknown; download?: LiraDownload }
+  | { ok: false; refusal: string };
+
+/**
+ * Splits a download read's result (L2.12): the checked link, and the rest for the model. A link
+ * that fails the check is dropped, never passed on.
+ */
+export function takeDownload(data: unknown): { data: unknown; download: LiraDownload | null } {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return { data, download: null };
+  const { download, ...rest } = data as Record<string, unknown>;
+  return { data: rest, download: liraDownloadIn(download) };
+}
 
 /** Stage 1 exposes only reads the agent may use, for managers. */
 export function isLiraTool(c: Capability): boolean {
@@ -215,6 +232,13 @@ export async function runLiraRead(
         : { supabase: ctx.supabase, organisationId: ctx.organisationId },
       parsed.data,
     );
+    if (DOWNLOAD_READS.has(capability.name)) {
+      // L2.12: the signed link never reaches the model; the panel shows it as a button.
+      const split = takeDownload(data);
+      return split.download
+        ? { ok: true, data: cleanResult(split.data), download: split.download }
+        : { ok: true, data: cleanResult(split.data) };
+    }
     return { ok: true, data: cleanResult(data) };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {
@@ -237,6 +261,7 @@ export function createLiraToolbox(
   const used: string[] = [];
   // Screens a composite read's sections point at (L2.3), in the order they came.
   const sectionLinks = new Map<string, LiraLink[]>();
+  const downloads: LiraDownload[] = [];
   const tools: ToolSet = {};
   const access = accessOf(ctx);
   // CR.5: a read in a part of the app the person's role hides is not offered at all.
@@ -250,6 +275,14 @@ export function createLiraToolbox(
         if (output.ok && !used.includes(capability.name)) used.push(capability.name);
         if (output.ok && COMPOSITE_READS.has(capability.name)) {
           sectionLinks.set(capability.name, linksIn(output.data));
+        }
+        if (output.ok && DOWNLOAD_READS.has(capability.name)) {
+          // L2.12: keep the signed link for the panel; the model gets the rest.
+          const download = output.download ?? null;
+          if (download && !downloads.some((d) => d.href === download.href)) {
+            downloads.push(download);
+          }
+          return { ok: true, data: output.data } satisfies ToolOutput;
         }
         return output;
       },
@@ -272,6 +305,8 @@ export function createLiraToolbox(
       }
       return links;
     },
+    // At most 2 a question (the last two made): a report and a pack asked together.
+    downloads: () => downloads.slice(-2),
   };
 }
 

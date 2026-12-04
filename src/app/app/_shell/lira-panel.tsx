@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Paperclip, SendHorizontal, X } from "lucide-react";
+import { Download, Ellipsis, Paperclip, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 
@@ -21,11 +21,13 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import {
+  isLiraDownloadHref,
   isSafeLiraHref,
   LIRA_COPY,
   LIRA_MAX_CHARS,
   LIRA_MAX_TURNS,
   type LiraCard,
+  type LiraDownload,
   type LiraLink,
   type LiraStatus,
 } from "@/lib/lira";
@@ -61,6 +63,8 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   links?: LiraLink[];
+  /** Files Lira made for the person to download (slice L2.12). */
+  downloads?: LiraDownload[];
   /** Confirmation cards Lira proposed with this answer (slice L2.2). */
   cards?: LiraCard[];
   /** A refusal or error from the app, not an answer: not sent back as context. */
@@ -123,6 +127,7 @@ export function LiraPanel({
               role: "assistant",
               content: result.answer,
               links: result.links,
+              downloads: result.downloads,
               cards: result.cards,
             }
           : { role: "assistant", content: result?.message ?? LIRA_COPY.failed, notice: true },
@@ -289,6 +294,29 @@ export function LiraPanel({
                           ))}
                       </ul>
                     ) : null}
+                    {m.downloads
+                      ?.filter((d) => isLiraDownloadHref(d.href))
+                      .map((d) => (
+                        // Slice L2.12: a file made for the person; Lira never emails it.
+                        <div
+                          key={d.href}
+                          className="flex flex-col gap-2 rounded-xl border border-line p-3 sm:flex-row sm:items-center sm:justify-between"
+                          data-testid="lira-download"
+                        >
+                          <div className="flex min-w-0 flex-col">
+                            <span className="text-sm font-semibold">{d.label}</span>
+                            <span className="text-[13px] text-fg-muted">
+                              Works for 15 minutes. Nothing is emailed: you send it on.
+                            </span>
+                          </div>
+                          <Button asChild size="sm">
+                            <a href={d.href} download>
+                              <Download strokeWidth={1.75} aria-hidden />
+                              Download {d.format}
+                            </a>
+                          </Button>
+                        </div>
+                      ))}
                     {m.cards?.map((card) => (
                       <LiraCardView
                         key={card.token}

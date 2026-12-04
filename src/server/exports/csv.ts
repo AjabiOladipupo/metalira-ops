@@ -51,6 +51,11 @@ function file(header: readonly string[], rows: readonly (readonly string[])[]): 
   return `${BOM}${lines.join(CRLF)}${CRLF}`;
 }
 
+/** The same file for other downloads (the accountant pack, slice L2.12). */
+export function csvFile(header: readonly string[], rows: readonly (readonly string[])[]): string {
+  return file(header, rows);
+}
+
 /** `clients-2026-11-25.csv`. */
 export function exportFileName(list: string, today: string): string {
   return `${list}-${today}.csv`;

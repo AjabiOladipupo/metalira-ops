@@ -33,7 +33,18 @@ export const PAY_AWARE_READS: ReadonlySet<string> = new Set([
   "payroll.run_variance",
 ]);
 
-/** Whether a read is told who is asking: composite reads and pay-aware reads only. */
+/**
+ * Reads that make a download link (slice L2.12, decisions 31 and 41): told who is asking so the
+ * link is signed for that person and company, and so each says what the file will hold for
+ * their role. The dispatcher takes the link out of the result before the model sees it and shows
+ * it as a Download button under the answer.
+ */
+export const DOWNLOAD_READS: ReadonlySet<string> = new Set([
+  "reports.service_report_link",
+  "reports.accountant_pack_link",
+]);
+
+/** Whether a read is told who is asking: composite, pay-aware and download reads only. */
 export function toldWhoIsAsking(name: string): boolean {
-  return COMPOSITE_READS.has(name) || PAY_AWARE_READS.has(name);
+  return COMPOSITE_READS.has(name) || PAY_AWARE_READS.has(name) || DOWNLOAD_READS.has(name);
 }

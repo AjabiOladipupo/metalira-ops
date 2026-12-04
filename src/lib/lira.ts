@@ -124,8 +124,48 @@ export type ConfirmLiraCardResult =
     }
   | { ok: false; message: string };
 
+/**
+ * A download Lira made for the person (slice L2.12, decisions 31 and 41): a short-lived link
+ * signed for them and their company, shown as a Download button under the answer. Built by the
+ * server from a download read's result; the model never sees the link.
+ */
+export interface LiraDownload {
+  href: string;
+  label: string;
+  /** "PDF" or "ZIP", for the button. */
+  format: "PDF" | "ZIP";
+  /** ISO time the link stops working. */
+  expiresAt: string;
+}
+
+/** The two download routes of slice L2.12, with their signed query. Nothing else is shown. */
+const LIRA_DOWNLOAD_HREF =
+  /^\/app\/reports\/(service\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\?month=\d{4}-\d{2}|accountant\?year=\d{4})&exp=\d{10}&sig=[A-Za-z0-9_-]{43}$/;
+
+export function isLiraDownloadHref(href: string): boolean {
+  return LIRA_DOWNLOAD_HREF.test(href);
+}
+
+/** A download read's `download`, checked, or null (slice L2.12). */
+export function liraDownloadIn(value: unknown): LiraDownload | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { href, label, format, expiresAt } = value as Record<string, unknown>;
+  if (typeof href !== "string" || !isLiraDownloadHref(href)) return null;
+  if (typeof label !== "string" || label.length === 0 || label.length > 120) return null;
+  if (format !== "PDF" && format !== "ZIP") return null;
+  if (typeof expiresAt !== "string" || Number.isNaN(Date.parse(expiresAt))) return null;
+  return { href, label, format, expiresAt };
+}
+
 export type AskLiraResult =
-  | { ok: true; answer: string; links: LiraLink[]; cards: LiraCard[] }
+  | {
+      ok: true;
+      answer: string;
+      links: LiraLink[];
+      cards: LiraCard[];
+      /** Downloads made for this answer (slice L2.12). */
+      downloads?: LiraDownload[];
+    }
   | {
       ok: false;
       code: "off" | "not_connected" | "capped" | "forbidden" | "invalid" | "failed";

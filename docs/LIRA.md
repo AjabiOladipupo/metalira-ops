@@ -1032,6 +1032,77 @@ Status: built; security review (4 Dec 2026): no High or Medium; the two Lows (L1
 - **Dependencies and wave:** after L2.3; uses L2.11 and L2.17 when they're in (sections are added when merged). Wave 5.
 - **Time:** about 4 to 5 days.
 
+### What L2.12 built (4 Dec 2026, PR from `slice/lira-2-12-downloads`)
+
+No business table and no bucket: both files are built when the person clicks Download and streamed back. Neither is stored or emailed. One migration, `20261205210000_report_download_limit.sql`, holds the download limit (security review L2, below).
+
+- **Who makes them (owner decisions 31 and 41).**
+  - Service report: owner, super admin and ops_manager (`SERVICE_REPORT_MAKERS`). The plan's admin and Finance readers are dropped: decision 31 says owner and ops_manager.
+  - Accountant pack: owner, super admin and Finance (`ACCOUNTANT_PACK_MAKERS`).
+  - Each part of a file also needs its own read role and area: Roster for coverage, Timesheets for attendance, Attendance for patrols, Invoices for invoices, Collections for payments, credit notes and receipts, and Payroll for payroll. A part that is hidden or switched off is left out, and the file says why (a note in the PDF, "Left out" in the README).
+- **Service report** (`src/lib/reports/service-report.ts`, pure; `src/server/reports/service-report-data.ts`, `service-report-pdf.tsx`). One client and one month, as a PDF in the invoice PDF's style with the company's logo. Sections:
+  - Shift coverage per site: the person-shifts the contracts require, rostered, and still open. A post-day counts up to its requirement.
+  - Attendance per site: rostered shifts and worked shifts up to yesterday, with the rate to one decimal, half up, worked out in integers.
+  - Patrol rounds per site, from L2.11's scorer (`loadSiteRoundTotals`): nights, done, part done, missed and the done rate.
+  - Invoices issued in the month: Total, Paid (cash, credit applied, WHT recorded and VAT withheld), Credited by credit notes, Returned as credit (what a credit note gave back beyond what was still owed; the column shows only when it isn't zero) and Outstanding on the day the report was made. Each row and the total satisfy Total − Paid − Credited + Returned as credit = Outstanding, which is `invoice_balances`' own formula (outstanding = total − paid − WHT − VAT withheld − credited + released). The invoice's number, issue date and work period share the first column so the table fits the page (money review L4, money re-review M1).
+  - Payments received in the month, by the bank's value date.
+  - "Staff on your sites": first and last name in full with the shifts each person worked (owner's answer 6). No staff ID, personal numbers, contact details or locations.
+  - Incidents are not in yet. L2.17 is not merged, and the PDF says they will be added when the incident log is live.
+- **Accountant pack** (`src/server/reports/accountant-pack-files.ts`, pure; `accountant-pack-data.ts`; `zip.ts`). One calendar year, as a ZIP.
+  - Files: `README.txt`, `invoices.csv`, `credit-notes.csv`, `sales-by-month-and-client.csv`, `payments.csv`, `receipts.csv`, `collections-by-month-and-client.csv` (cash, credit applied, WHT and VAT withheld), `vat-by-month.csv`, `payroll-by-month.csv`, `payroll-per-worker.csv` (name and staff ID only, owner's answer 7) and `remittances.csv`.
+  - Amounts are naira with two decimals, straight from kobo. Every file ends with a Total row added in kobo.
+  - `invoices.csv` prints Paid, WHT recorded, VAT withheld and Credited as positive amounts taken off the total, plus "Released (returned as credit)", so each row reads Total = Paid + WHT recorded + VAT withheld + Credited − Released + Outstanding; the README says so. Credit notes are negative everywhere else (money re-review L-a).
+  - When the role can't read credit notes, `sales-by-month-and-client.csv` has no credit-note or net columns (not 0.00), and the README's "Left out" names them (money re-review L-b).
+  - Remittances, their voids, payments and offsets are read in keyset pages of the API's 1,000 rows (`readRemittanceRows`, `readAllPages`), so a large company's rows are never cut off; a failed page throws (money re-review L-c).
+  - CSV cells go through the export cell guard, so a value starting with `=`, `+`, `-` or `@` opens as text.
+  - The ZIP writer is in-house (deflate, CRC-32, fixed date, safe names only), so there is no new dependency.
+- **Download routes:** `GET /app/reports/service/[clientId]?month=` and `GET /app/reports/accountant?year=` (`src/server/reports/download.ts`). The checks run in this order:
+  1. A cross-site request gets 403.
+  2. The person must be signed in with an active company.
+  3. The signed link must match (`src/server/reports/links.ts`): an HMAC over company, person, file and expiry, keyed by a subkey of the personal data key. The link works for 15 minutes. Expired gives 410; another person, company, file or month gives 403.
+  4. `mutate()` runs `serviceReportSpec` or `accountantPackSpec`: roles, areas (Clients or Invoices), Zod, and the audit row `report.downloaded` with what was made, never the content. The response is `no-store`, sent as an attachment.
+  5. Before anything is read, the spec takes one place in the person's download limit (security review L2): at most 5 builds a minute and 30 an hour per person, counted in the database (`private.report_download_attempts`, written only by the definer `private.report_download_allowed`, members of the company only, one advisory lock per person). Over the limit the route answers 429 with "Wait a minute and try again".
+- **Screen:** Reports (`/app/reports`, in the extra pages for owner, super admin, ops_manager and Finance).
+  - Choose a client and month, or a year. A Download PDF or Download ZIP button then appears with a link signed for the person.
+  - Each section shows only to the roles that make that file.
+  - Works at 390px and 1440px.
+- **Lira:**
+  - The reads `reports.service_report_link` (client by name, month; default last month; a future month is refused) and `reports.accountant_pack_link` (year; default this year). They are told who is asking (`DOWNLOAD_READS`) and return what the file will hold for that role, plus a link signed for that person.
+  - The dispatcher takes the link out of the result before the model sees it. The panel shows it as a Download button under the answer (`LiraDownload`; only the two routes' signed form passes `isLiraDownloadHref`). The model is told it never emails a file.
+  - Areas: Clients for the service report, Invoices for the pack. Both link to Reports.
+- **VAT:** `vat-by-month.csv` gives VAT on invoices issued (accrual), VAT on credit notes, net VAT invoiced, VAT withheld by clients and cash paid to invoices, per month. VAT collected on a cash basis is not worked out; the gap is in `docs/RULES_NIGERIA.md` "VAT report (L2.12)".
+- **Tests:**
+  - Unit (`tests/unit/reports/`): assembly, view text, the PDF's text via pdf.js, and the pack totals on the golden October invoices and payroll (`fixtures/october-2026-golden.json`). The ZIP is read back with inflate and CRC. Links are checked for expiry, another person, company, file or month, and a changed signature.
+  - Lira (`tests/unit/lira/downloads.test.ts`): role refusals, client matching, defaults, and that the signed link never reaches the model.
+  - RLS: `tests/rls/reports.test.ts` (roles, the ops_manager report without payments, audit rows, cross-company).
+  - E2E: `tests/e2e/reports.spec.ts` at 390px and 1440px.
+  - Fixtures: `fixtures/lira/downloads.md` (6 rows), with hand-written replays in `fixtures/lira/recordings/downloads.json`. No live model was called.
+
+**Claude defaults under the owner's delegation, 4 Dec 2026** (the owner may confirm or change each; **risky** ones are marked):
+1. **Links work for 15 minutes**, for the person and company they were made for. Claude default under the owner's delegation, 4 Dec 2026.
+2. **Risky: ops_manager's service report has no payments section.** Operations managers can't read payments (RLS), so their copy leaves payments out and says so; the owner's copy has it. Claude default under the owner's delegation, 4 Dec 2026.
+3. **The super admin makes both files,** as owners do. Claude default under the owner's delegation, 4 Dec 2026.
+4. **Attendance runs to yesterday** for the month in progress, and the report defaults to last month. Claude default under the owner's delegation, 4 Dec 2026.
+5. **"Worked"** means a timesheet day with worked time that isn't rejected; "rostered" means a day on a rostered shift. Claude default under the owner's delegation, 4 Dec 2026.
+6. **No staff IDs on the service report,** names only. The per-worker payroll schedule in the pack has name and staff ID. Claude default under the owner's delegation, 4 Dec 2026.
+7. **Risky: payroll in the pack counts released runs only,** by pay date month. Runs still in review or approved and not yet released are left out (the README says so). Claude default under the owner's delegation, 4 Dec 2026.
+8. **Cash and WHT are dated by the bank's value date;** credit applied without a payment is dated by when it was applied, in the company's time zone. Claude default under the owner's delegation, 4 Dec 2026.
+9. **Risky: cash-basis VAT is not worked out** until the accountant confirms how a part payment splits into VAT. The pack shows accrual VAT, VAT withheld and cash received. Claude default under the owner's delegation, 4 Dec 2026.
+10. **The spec areas are Clients (service report) and Invoices (pack);** each part inside checks its own area too. Claude default under the owner's delegation, 4 Dec 2026.
+11. **The year picker on Reports offers this year and the three before;** Lira takes any year from 2000 up to this year. Claude default under the owner's delegation, 4 Dec 2026.
+12. **Incidents are left out until L2.17 merges,** and the PDF says so. Claude default under the owner's delegation, 4 Dec 2026.
+13. **Kept as built: the signature sits in the link's query string** (a security review note, not its L3, which was fixed in code). It can appear in server logs and browser history, but it is useless without the same person's live session in the same company, and it stops working after 15 minutes; the route also refuses cross-site requests. Kept as built. Claude default under the owner's delegation, 4 Dec 2026.
+14. **Credit notes print negative in the pack,** as stored and as in the books; every net figure adds them (money review H1). Claude default under the owner's delegation, 4 Dec 2026.
+15. **The download limit is 5 a minute and 30 an hour per person** (security review L2). Claude default under the owner's delegation, 4 Dec 2026.
+
+**Review fixes (4 Dec 2026).** Money H1: credit notes are stored negative, and the pack subtracted them, so a fully credited invoice doubled instead of netting to zero; they now keep the stored sign through `packCreditNote` (which refuses a positive one) and net by adding, with a test of a fully credited invoice at 0.00. Money L1: remittances are read for exactly the year's released runs, 20 runs a call, not the latest 1,000. Money L2 and security L3 (README): credit applied is dated by Lagos time, and receipts have their own "Left out" line. Money L4: the service report's invoice table has a Credited column. Security L1: Lira lists "Staff on your sites" only when the PDF reads attendance (Shifts, People and Timesheets). Security L2: the download limit above. Security L3 was fixed in code (receipts' own "Left out" line, above), not accepted; the d969d62 commit message and an earlier version of these notes said "accepted" by mistake.
+
+**Money re-review fixes (4 Dec 2026).**
+- M1: the service report's invoice table has Paid (from `invoice_balances`: paid + WHT recorded + VAT withheld) and Returned as credit (`released_kobo`, shown when not zero), and the intro states Total − Paid − Credited + Returned as credit = Outstanding instead of "the rest of the total was paid". The mapping is the pure `reportInvoiceFromBalance`. Tests: a paid-then-credited invoice (released = credited) and a credit note that keeps WHT and VAT withheld, each row and the total checked against the migration's formula, and the PDF prints the new columns.
+- L-a: `invoices.csv` keeps positive "taken off" amounts, adds "Released (returned as credit)", and the README states the row identity; a test checks it per row.
+- L-b: no credit-note or net columns in the sales file when credit notes are hidden; tested.
+- L-c: remittance reads page past 1,000 rows (`tests/unit/payroll/remittance-rows.test.ts`: 2,500 remittances and 5,000 payments, a server cap below the page size, and a failed page throwing).
+
 ### L2.13 Billing cards: log a job, go-live and headcount, rate increase
 
 - **What the owner gets.**
