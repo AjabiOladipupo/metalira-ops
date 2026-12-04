@@ -79,7 +79,12 @@ function previewSpec<S extends z.ZodType>(
     data: z.output<S>,
   ) => Promise<CapabilityPreview>,
 ): MutationSpec<S, CapabilityPreview> {
-  return { schema: spec.schema, roles: spec.roles, area: spec.area, run: (ctx) => preview(ctx, ctx.data) };
+  return {
+    schema: spec.schema,
+    roles: spec.roles,
+    area: spec.area,
+    run: (ctx) => preview(ctx, ctx.data),
+  };
 }
 
 async function twoStep<S extends z.ZodType, R>(

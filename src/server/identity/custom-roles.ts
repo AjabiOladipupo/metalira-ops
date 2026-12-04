@@ -3,6 +3,7 @@ import "server-only";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { APP_AREAS, type AppArea } from "@/lib/access";
 import { isRole, type Role } from "@/lib/roles";
 import { CUSTOM_ROLE_PACKS, customRolePacksRefusal, type CustomRolePack } from "@/lib/team";
 import type { Database } from "@/types/db";
@@ -18,6 +19,9 @@ import { teamDbError } from "./team";
  * user's own client through mutate(), so the database checks the rules again, keeps the cap of
  * 20, refuses an edit that leaves a payroll run in review with no approver but its preparers,
  * and audits the row. Lira never manages roles.
+ *
+ * Slice CR.4: a role also names the parts of the app it shows (`areas`). Owners and super admins
+ * may show or hide any area; hiding only narrows what the packs give.
  */
 
 type Client = SupabaseClient<Database>;
@@ -26,6 +30,8 @@ export interface CustomRoleRow {
   id: string;
   name: string;
   packs: CustomRolePack[];
+  /** The parts of the app it shows (CR.4), in APP_AREAS order. */
+  areas: AppArea[];
   /** People who hold it now. */
   holders: number;
   /** Invites waiting to be accepted with it. */
@@ -40,6 +46,11 @@ function orderedPacks(values: readonly (string | null)[] | null): CustomRolePack
     .sort((a, b) => (PACK_ORDER.get(a) ?? 0) - (PACK_ORDER.get(b) ?? 0));
 }
 
+function orderedAreas(values: readonly (string | null)[] | null): AppArea[] {
+  const wanted = new Set(values ?? []);
+  return APP_AREAS.filter((a) => wanted.has(a));
+}
+
 /** The company's active custom roles, by name, with who holds them. Read under RLS. */
 export async function loadCustomRoles(
   supabase: Client,
@@ -48,7 +59,7 @@ export async function loadCustomRoles(
   const [roles, holders, invites] = await Promise.all([
     supabase
       .from("custom_roles")
-      .select("id, name, packs")
+      .select("id, name, packs, areas")
       .eq("organisation_id", organisationId)
       .is("archived_at", null)
       .order("name"),
@@ -80,6 +91,7 @@ export async function loadCustomRoles(
     id: r.id,
     name: r.name,
     packs: orderedPacks(r.packs),
+    areas: orderedAreas(r.areas),
     holders: held.get(r.id) ?? 0,
     pendingInvites: waiting.get(r.id) ?? 0,
   }));
@@ -110,9 +122,10 @@ const CUSTOM_ROLE_DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; m
     MLCU5: {
       code: "invalid",
       message:
-        "A payroll run in review would have no one left to approve it but the people who prepared it. Approve or return it first, or keep Finance in this role.",
+        "A payroll run in review would have no one left to approve it but the people who prepared it. Approve or return it first, or keep Finance and Payroll in this role.",
     },
     MLCU6: { code: "invalid", message: "That role is archived. Refresh the page." },
+    MLCU7: { code: "invalid", message: "Show at least one part of the app." },
     P0002: { code: "invalid", message: "That role wasn't found. Refresh the page." },
   };
 
@@ -146,11 +159,26 @@ const packsSchema = z
       .transform((packs) => [...new Set(packs)]),
   );
 
-const createSchema = z.object({ name: nameSchema, packs: packsSchema });
+/**
+ * The parts of the app the role shows (CR.4), as repeated `areas` fields or a comma-separated
+ * string; written in APP_AREAS order. At least one.
+ */
+const areasSchema = z
+  .union([z.string(), z.array(z.string())], "Show at least one part of the app.")
+  .transform((v) => (Array.isArray(v) ? v : v.split(",")).map((a) => a.trim()).filter(Boolean))
+  .pipe(
+    z
+      .array(z.enum(APP_AREAS, "Choose parts of the app from the list."))
+      .min(1, "Show at least one part of the app.")
+      .transform((areas) => orderedAreas(areas)),
+  );
+
+const createSchema = z.object({ name: nameSchema, packs: packsSchema, areas: areasSchema });
 const updateSchema = z.object({
   customRoleId: z.uuid("That role wasn't found."),
   name: nameSchema,
   packs: packsSchema,
+  areas: areasSchema,
 });
 const archiveSchema = z.object({ customRoleId: z.uuid("That role wasn't found.") });
 
@@ -158,6 +186,7 @@ export interface SavedCustomRole {
   id: string;
   name: string;
   packs: CustomRolePack[];
+  areas: AppArea[];
 }
 
 async function currentPacks(supabase: Client, organisationId: string, id: string): Promise<Role[]> {
@@ -181,10 +210,11 @@ export const createCustomRoleSpec: MutationSpec<typeof createSchema, SavedCustom
       p_organisation_id: organisationId,
       p_name: data.name,
       p_packs: data.packs,
+      p_areas: data.areas,
     });
     if (error) throw customRoleDbError(error, "create_custom_role");
     if (!id) throw new Error("create_custom_role returned nothing");
-    return { id, name: data.name, packs: orderedPacks(data.packs) };
+    return { id, name: data.name, packs: orderedPacks(data.packs), areas: data.areas };
   },
 };
 
@@ -201,9 +231,15 @@ export const updateCustomRoleSpec: MutationSpec<typeof updateSchema, SavedCustom
       p_custom_role_id: data.customRoleId,
       p_name: data.name,
       p_packs: data.packs,
+      p_areas: data.areas,
     });
     if (error) throw customRoleDbError(error, "update_custom_role");
-    return { id: data.customRoleId, name: data.name, packs: orderedPacks(data.packs) };
+    return {
+      id: data.customRoleId,
+      name: data.name,
+      packs: orderedPacks(data.packs),
+      areas: data.areas,
+    };
   },
 };
 

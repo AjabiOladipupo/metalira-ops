@@ -16,7 +16,7 @@ import {
   type PayoutPlanRow,
 } from "@/lib/payroll/payout";
 import { runMonth } from "@/lib/payroll/run-format";
-import { hasAnyPack, type Access } from "@/lib/access";
+import { areaHiddenMessage, hasAnyPack, type Access } from "@/lib/access";
 import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { decryptPii, PiiDecryptError, PiiKeyError } from "@/server/crypto/pii";
@@ -122,6 +122,7 @@ export function fromPayoutDbError(error: Pick<PostgrestError, "code" | "message"
   if (error.code === "MLBF8") throw new MutationError("invalid", RELEASE_TWO_PERSON_MESSAGE);
   // CR.2 (owner, 3 Dec 2026): Finance a super admin gave waits for an owner's confirmation.
   if (error.code === "MLCR6") throw new MutationError("forbidden", PAYROLL_CONFIRMATION_MESSAGE);
+  if (error.code === "MLAR1") throw new MutationError("forbidden", areaHiddenMessage("payroll"));
   if (error.code === "42501") {
     throw new MutationError(
       "forbidden",

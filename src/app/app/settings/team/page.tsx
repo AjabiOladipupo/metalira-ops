@@ -137,8 +137,9 @@ async function TeamSettings() {
               Your roles
             </h2>
             <p className="m-0 text-sm text-fg-muted">
-              {customRoles.length} of {CUSTOM_ROLE_CAP} roles in use. A role is a name and the areas
-              of work it opens; everyone with it changes when you edit it.
+              {customRoles.length} of {CUSTOM_ROLE_CAP} roles in use. A role is a name, the areas of
+              work it opens and the parts of the app it shows; everyone with it changes when you
+              edit it.
               {isOwner ? "" : " Only an owner can add Admin, HR or Finance to a role."}
             </p>
           </div>

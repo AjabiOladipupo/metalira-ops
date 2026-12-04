@@ -4,6 +4,8 @@ import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { APP_AREAS, AREA_LABELS, type AppArea } from "@/lib/access";
+import { areaOpenedBy } from "@/lib/nav";
 import { ROLE_LABELS } from "@/lib/roles";
 import {
   CUSTOM_ROLE_CAP,
@@ -93,9 +95,82 @@ function PackChoices({
   );
 }
 
+/**
+ * The parts of the app the role shows (CR.4). Every part is ticked for a new role; untick one to
+ * hide it. A part none of the ticked packs opens says so: showing it adds nothing.
+ */
+function AreaChoices({
+  idPrefix,
+  current,
+  packs,
+  error,
+}: {
+  idPrefix: string;
+  current: readonly AppArea[];
+  packs: readonly string[];
+  error?: string;
+}) {
+  return (
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-1 text-[13px] font-medium">Parts of the app it shows</legend>
+      <p className="m-0 text-xs text-fg-muted">
+        Untick a part to hide it from everyone with this role. Hiding never adds anything; what they
+        can do still comes from the ticks above.
+      </p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {APP_AREAS.map((area) => {
+          const id = `${idPrefix}-area-${area}`;
+          const opened = areaOpenedBy(area).some((r) => packs.includes(r));
+          return (
+            <div key={area} className="flex items-start gap-2 text-sm">
+              <input
+                id={id}
+                type="checkbox"
+                name="areas"
+                value={area}
+                defaultChecked={current.includes(area)}
+                aria-describedby={opened ? undefined : `${id}-hint`}
+                className="mt-0.5 size-4 shrink-0 accent-foreground"
+              />
+              <span className="flex flex-col">
+                <label htmlFor={id} className="font-medium">
+                  {AREA_LABELS[area]}
+                </label>
+                {opened ? null : (
+                  <span id={`${id}-hint`} className="text-xs text-fg-muted">
+                    Not opened by these ticks.
+                  </span>
+                )}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {error ? <p className="m-0 text-xs font-medium">{error}</p> : null}
+    </fieldset>
+  );
+}
+
+/** The packs ticked in `form` now, so the area list can say which parts they open. */
+function tickedPacks(form: HTMLFormElement): string[] {
+  return new FormData(form).getAll("packs").map(String);
+}
+
+/** "Hides Payroll and Revenue" or "Shows every part": a role's areas on its row. */
+function hiddenAreasLine(areas: readonly AppArea[]): string {
+  const hidden = APP_AREAS.filter((a) => !areas.includes(a)).map((a) => AREA_LABELS[a]);
+  if (hidden.length === 0) return "Shows every part of the app.";
+  const list =
+    hidden.length === 1
+      ? hidden[0]
+      : `${hidden.slice(0, -1).join(", ")} and ${hidden[hidden.length - 1]}`;
+  return `Hides ${list}.`;
+}
+
 /** Create a role: a name and at least one pack. */
 export function CreateCustomRoleForm({ isOwner, count }: { isOwner: boolean; count: number }) {
   const [state, action] = useActionState(createCustomRoleAction, null);
+  const [packs, setPacks] = useState<string[]>([]);
   const failed = state && !state.ok ? state : null;
   const full = count >= CUSTOM_ROLE_CAP;
   if (full) {
@@ -112,6 +187,7 @@ export function CreateCustomRoleForm({ isOwner, count }: { isOwner: boolean; cou
       action={action}
       noValidate
       aria-label="Create a role"
+      onChange={(e) => setPacks(tickedPacks(e.currentTarget))}
       className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5"
     >
       <Field
@@ -129,6 +205,12 @@ export function CreateCustomRoleForm({ isOwner, count }: { isOwner: boolean; cou
         current={[]}
         isOwner={isOwner}
         error={failed?.fieldErrors?.packs}
+      />
+      <AreaChoices
+        idPrefix="new-role"
+        current={APP_AREAS}
+        packs={packs}
+        error={failed?.fieldErrors?.areas}
       />
       <FormAlert message={failed?.formError} />
       <div className="flex flex-wrap items-center gap-3">
@@ -155,12 +237,14 @@ function EditCustomRoleForm({
   onDone: () => void;
 }) {
   const [state, action] = useActionState(updateCustomRoleAction, null);
+  const [packs, setPacks] = useState<string[]>(role.packs);
   const failed = state && !state.ok ? state : null;
   return (
     <form
       action={action}
       noValidate
       aria-label={`Edit ${role.name}`}
+      onChange={(e) => setPacks(tickedPacks(e.currentTarget))}
       className="flex flex-col gap-4"
     >
       <input type="hidden" name="customRoleId" value={role.id} />
@@ -178,6 +262,12 @@ function EditCustomRoleForm({
         current={role.packs}
         isOwner={isOwner}
         error={failed?.fieldErrors?.packs}
+      />
+      <AreaChoices
+        idPrefix={`role-${role.id}`}
+        current={role.areas}
+        packs={packs}
+        error={failed?.fieldErrors?.areas}
       />
       {role.holders > 0 ? (
         <p className="m-0 text-xs text-fg-muted">
@@ -266,8 +356,11 @@ export function CustomRoleRowView({ role, isOwner }: { role: CustomRoleRow; isOw
           {role.pendingInvites > 0 ? ` · ${plural(role.pendingInvites, "pending invite")}` : ""}
         </span>
       </div>
-      <div className="text-sm" data-testid="custom-role-packs">
-        {customRolePackList(role.packs)}
+      <div className="flex flex-col gap-0.5 text-sm">
+        <span data-testid="custom-role-packs">{customRolePackList(role.packs)}</span>
+        <span className="text-fg-muted" data-testid="custom-role-areas">
+          {hiddenAreasLine(role.areas)}
+        </span>
       </div>
       {editing ? (
         <EditCustomRoleForm role={role} isOwner={isOwner} onDone={() => setEditing(false)} />

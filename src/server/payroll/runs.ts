@@ -10,7 +10,7 @@ import { PAYROLL_CONFIRMATION_MESSAGE, PAYROLL_READERS } from "@/lib/pay-access"
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
 import type { RunAdjustment, RunTotals } from "@/lib/payroll/run";
 import { OFF_CYCLE_REASONS, runTitle, type OffCycleReason } from "@/lib/payroll/run-format";
-import { hasAnyPack, type Access } from "@/lib/access";
+import { areaHiddenMessage, hasAnyPack, type Access } from "@/lib/access";
 import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
@@ -187,6 +187,7 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
   if (error.code === "MLPRE") throw new MutationError("invalid", TWO_PERSON_MESSAGE);
   // CR.2 (owner, 3 Dec 2026): Finance a super admin gave waits for an owner's confirmation.
   if (error.code === "MLCR6") throw new MutationError("forbidden", PAYROLL_CONFIRMATION_MESSAGE);
+  if (error.code === "MLAR1") throw new MutationError("forbidden", areaHiddenMessage("payroll"));
   if (error.code === "42501") {
     throw new MutationError(
       "forbidden",

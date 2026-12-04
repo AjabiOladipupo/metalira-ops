@@ -85,7 +85,12 @@ async function twoStep<S extends z.ZodType, R>(
   if (fields.intent !== "save") {
     try {
       const p = await mutate(
-        { schema: spec.schema, roles: spec.roles, area: spec.area, run: (ctx) => preview(ctx, ctx.data) },
+        {
+          schema: spec.schema,
+          roles: spec.roles,
+          area: spec.area,
+          run: (ctx) => preview(ctx, ctx.data),
+        },
         fields,
       );
       const { expectedTotal, expectedOutstanding, ...shown } = p;

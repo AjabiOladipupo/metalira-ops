@@ -487,6 +487,11 @@ function extraPage(pathname: string) {
   )[0];
 }
 
+/** The packs whose sidebar item opens `area` (CR.4), for the custom role form. */
+export function areaOpenedBy(area: AppArea): readonly Role[] {
+  return NAV_ITEMS.find((item) => item.area === area)?.roles ?? [];
+}
+
 /**
  * The parts of the app `pathname` is (CR.4): an extra page's own areas, else the area of the nav
  * item whose route contains it. Home and paths under no nav item are none.

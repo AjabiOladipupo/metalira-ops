@@ -1,4 +1,5 @@
 import "server-only";
+import { areaHiddenMessage } from "@/lib/access";
 
 import { createHash, randomUUID } from "node:crypto";
 
@@ -104,6 +105,7 @@ export function fromSupplementDbError(error: Pick<PostgrestError, "code" | "mess
   if (error.code === "MLAR9") throw new MutationError("invalid", SUPPLEMENT_TWO_PERSON_MESSAGE);
   // CR.2 (owner, 3 Dec 2026): Finance a super admin gave waits for an owner's confirmation.
   if (error.code === "MLCR6") throw new MutationError("forbidden", PAYROLL_CONFIRMATION_MESSAGE);
+  if (error.code === "MLAR1") throw new MutationError("forbidden", areaHiddenMessage("payroll"));
   if (error.code === "42501") {
     throw new MutationError(
       "forbidden",

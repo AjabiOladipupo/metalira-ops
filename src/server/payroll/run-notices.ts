@@ -17,6 +17,7 @@ import {
   PayrollSubmittedEmail,
   payrollSubmittedSubject,
 } from "@/server/email/templates/payroll-submitted";
+import { membersHidingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 /**
@@ -73,9 +74,13 @@ export async function notifyRunSubmitted(
     if (members.error) throw new Error(`Could not read managers (${members.error.code})`);
     if (!run.data || run.data.status !== "review") return 0;
 
+    // CR.4: a custom role that hides Payroll can't approve it, so it isn't told.
+    const hiding = await membersHidingArea(admin, organisationId, "payroll");
     const users = [
       ...new Set(
-        (members.data ?? []).map((m) => m.user_id).filter((id) => id !== decision.actor_id),
+        (members.data ?? [])
+          .map((m) => m.user_id)
+          .filter((id) => id !== decision.actor_id && !hiding.has(id)),
       ),
     ].slice(0, MAX_RECIPIENTS);
     const addresses: string[] = [];
@@ -189,8 +194,10 @@ export async function notifyRunDecided(
         ),
       ),
     ].slice(0, 2);
+    const hiding = await membersHidingArea(admin, organisationId, "payroll");
     const addresses: string[] = [];
     for (const userId of users) {
+      if (hiding.has(userId)) continue;
       // Only someone still in the company hears about its payroll.
       const { data: member } = await admin
         .from("memberships")

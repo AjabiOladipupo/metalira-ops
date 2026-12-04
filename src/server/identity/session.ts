@@ -67,10 +67,7 @@ export async function loadMemberships(
   ];
   const names = new Map<string, { name: string; areas: string[] }>();
   if (customIds.length > 0) {
-    const roles = await supabase
-      .from("custom_roles")
-      .select("id, name, areas")
-      .in("id", customIds);
+    const roles = await supabase.from("custom_roles").select("id, name, areas").in("id", customIds);
     if (roles.error) throw new Error(`Could not load roles: ${roles.error.message}`);
     for (const r of roles.data ?? []) names.set(r.id, { name: r.name, areas: r.areas });
   }
