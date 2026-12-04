@@ -216,13 +216,16 @@ describe("pins: each row is checked again against the day as it is now", () => {
     expect(reasons[2]).toBeNull();
   });
 
-  it("the post now covered says so", () => {
+  it("the post now covered says so, and a later row of the same person still stands", () => {
     const { rows } = picked();
     const now = gapState({
       slots: [{ ...DAY_SLOT, assigned: [GAP_WORKERS.daniel, GAP_WORKERS.ada] }, NIGHT_SLOT],
     });
-    const [first] = checkGapRows(now, rows);
-    expect(changedReason(first!, rows[0]!, gapPin)).toBe("The shift is covered now.");
+    const checked = checkGapRows(now, rows);
+    expect(changedReason(checked[0]!, rows[0]!, gapPin)).toBe("The shift is covered now.");
+    expect(changedReason(checked[1]!, rows[1]!, gapPin)).toBe("The shift is covered now.");
+    // Musa's night row was pinned with his day row booked on paper; it still is.
+    expect(changedReason(checked[2]!, rows[2]!, gapPin)).toBeNull();
   });
 
   it("the person no longer free gives the roster's own reason", () => {

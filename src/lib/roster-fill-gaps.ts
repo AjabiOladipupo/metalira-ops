@@ -281,8 +281,15 @@ export function checkGapRows(
       out.push({ key: row.key, status: "gone", reason: "That shift is no longer on the roster." });
       continue;
     }
+    // Booked on paper as when the card was made, whatever happens to this row now.
+    const booked = [...state.booked, ...paper];
+    paper.push(paperBooking(slot, row.workerId));
     if (started(slot, state.now)) {
       out.push({ key: row.key, status: "gone", reason: "That shift has started." });
+      continue;
+    }
+    if (openPlaces(slot) === 0) {
+      out.push({ key: row.key, status: "gone", reason: "The shift is covered now." });
       continue;
     }
     const worker = workersFor(state, slot.siteId).find((w) => w.id === row.workerId);
@@ -294,8 +301,7 @@ export function checkGapRows(
       });
       continue;
     }
-    const [suggestion] = rank(state, slot, [worker], [...state.booked, ...paper]);
-    paper.push(paperBooking(slot, row.workerId));
+    const [suggestion] = rank(state, slot, [worker], booked);
     out.push({
       key: row.key,
       status: "found",

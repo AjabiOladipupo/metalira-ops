@@ -229,9 +229,9 @@ test("fill tomorrow's gaps: untick a row, Confirm assigns only the ticked one, a
   // Audited as lira, as the owner.
   const { data: audit } = await admin
     .from("audit_log")
-    .select("entity, channel, actor_id")
+    .select("entity_id, channel, actor_id")
     .eq("organisation_id", org)
-    .eq("entity", "shift_assignments");
+    .eq("entity_id", after[0]!.id);
   expect(audit!.length).toBeGreaterThanOrEqual(1);
   for (const row of audit!) {
     expect(row.channel).toBe("lira");
