@@ -55,6 +55,8 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "roster.week": { href: "/app/roster", label: "Roster" },
   "roster.summary": { href: "/app/roster", label: "Roster" },
   "roster.suggestions": { href: "/app/roster", label: "Roster" },
+  // Slice L2.19: who is on which rotation (HR reads them too, so the patterns page).
+  "roster.rotations": { href: "/app/settings/rotations", label: "Rotation patterns" },
   "roster.publication_status": { href: "/app/roster", label: "Roster" },
   "leave.setup_summary": { href: "/app/settings/leave", label: "Leave settings" },
   "calendar.holidays": { href: "/app/settings/holidays", label: "Holidays" },

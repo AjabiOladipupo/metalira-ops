@@ -38,7 +38,15 @@
  * - Arrears: an approved day from a cycle already posted, priced by the same rules at the rate
  *   on that day, without the salary a monthly worker was already paid; one line per earlier
  *   cycle.
- * - Absence without leave is flagged (no-show and rejected days), never deducted.
+ * - Absence without leave is flagged (no-show and rejected days), never deducted, except on a
+ *   rotation (slice L2.19, owner decision 13 of 3 Dec 2026; confirm with an adviser): a monthly
+ *   worker's rostered client day inside their rotation that was decided as not worked (no
+ *   approved minutes, every line approved or rejected), with no approved leave, not a public
+ *   holiday and not an office day, is an unapproved day off and is deducted at monthly gross x
+ *   those days ÷ rostered days in the cycle (the unpaid leave base), rounded once, split across the
+ *   salary components with allocateKobo, and never more than the cycle's salary less its leave
+ *   deductions. Approved off days (days without a shift) and approved leave are paid. A day still
+ *   pending isn't deducted; a day decided after its period was posted isn't deducted later.
  * - Leave arrears (slice 5.7c): unpaid or part-paid leave approved after its period was posted is
  *   worked out by the same leave rule, on that period's own rostered days (the posted payslip's
  *   base and the worker's shifts then), and recovered now as an after-tax deduction (RULES_NIGERIA
@@ -152,6 +160,34 @@ export interface EarningsWorker {
    * from, so a no-shift arrears day is an off day only when that period's calendar has it off.
    */
   arrearsShifts?: readonly { date: string; onLeave: boolean }[];
+  /**
+   * Slice L2.19 (owner decision 13): the worker's rotation in the cycle, from
+   * `public.payroll_rotation_days`. Left out: no rotation, nothing deducted.
+   */
+  rotation?: RotationDaysInput;
+}
+
+/** A rotation worker's days in the cycle (see `public.payroll_rotation_days`). */
+export interface RotationDaysInput {
+  /** The rotation's days inside the cycle, each with its version (the deduction's source). */
+  ranges: readonly { rotationId: string; from: string; to: string }[];
+  /**
+   * Rostered client days where every line that day is approved with no minutes (a no-show, or a
+   * day approved at 0), not deducted by another standing payslip.
+   */
+  absentDates: readonly string[];
+  /** Such days not worked with a line still pending, disputed or rejected: not deducted. */
+  openDates: readonly string[];
+  /**
+   * The employment lawyer (4 Dec 2026): the company confirmed its contracts or handbook state the
+   * deduction, as in force on the cycle's first day. False: nothing is deducted; each day that
+   * would have been is a warning only.
+   */
+  clauseConfirmed: boolean;
+  /** Days a posted run deducted (review L-a, L-b), to flag an arrears day worked on one. */
+  deductedDates?: readonly string[];
+  /** Deducted days a leave request still waiting covers (it can't be approved over them). */
+  leaveRefusedDates?: readonly string[];
 }
 
 export interface EarningsInput {
@@ -188,6 +224,14 @@ export type EarningsFlag =
   | "no_rostered_days"
   | "leave_pay_missing"
   | "no_show_days"
+  /** Slice L2.19: a rotation worker's unapproved days off were deducted. */
+  | "rotation_days_deducted"
+  /** Slice L2.19 (employment lawyer): such days found, not deducted without the contract clause. */
+  | "rotation_days_not_deducted"
+  /** Slice L2.19 (review L-a): an arrears day paid now was deducted by a posted run. */
+  | "rotation_day_worked_later"
+  /** Slice L2.19 (review L-b): leave waiting over a day a posted run deducted. */
+  | "rotation_leave_refused"
   | "open_timesheet_days"
   /** Days outside employment counted on the company's days for a worker who has a roster. */
   | "roster_pattern_unknown";
@@ -208,8 +252,21 @@ export interface EarningsResult {
     employedRostered: number;
     /** Leave days deducted (rostered working days of unpaid or part-paid leave). */
     leaveDeducted: number;
-    /** Dates in the cycle with a no-show or rejected day (flagged only). */
+    /**
+     * Dates in the cycle with a no-show or rejected day (flagged only), less those deducted as a
+     * rotation's unapproved days off.
+     */
     noShowDates: string[];
+    /** Slice L2.19: a rotation worker's unapproved days off deducted this cycle. */
+    rotationDeductedDates?: string[];
+    /** Slice L2.19: rotation days not worked and not decided yet (not deducted). */
+    rotationOpenDates?: string[];
+    /** Slice L2.19: days that would be deducted but the contract clause isn't confirmed. */
+    rotationNotDeductedDates?: string[];
+    /** Slice L2.19 (review L-a): arrears days worked now on a day a posted run deducted. */
+    rotationWorkedLaterDates?: string[];
+    /** Slice L2.19 (review L-b): deducted days a waiting leave request covers. */
+    rotationLeaveRefusedDates?: string[];
     /** Employed working days or worked days with no pay rate in force. */
     unratedDates: string[];
   };
@@ -661,6 +718,162 @@ function leaveDeduction(a: LeaveDeductionArgs): LeaveDeductionResult | null {
   };
 }
 
+const SALARY_CODES: ReadonlySet<EarningCode> = new Set<EarningCode>([
+  "basic",
+  "housing",
+  "transport",
+  "other_allowances",
+]);
+
+export interface RotationAbsenceArgs {
+  rotation: RotationDaysInput | undefined;
+  /** The cycle's rostered working days while employed. */
+  employedWorking: readonly CalendarDay[];
+  /** Rostered days in the cycle (the proration base). */
+  rostered: number;
+  shifts: readonly { date: string; onLeave: boolean }[];
+  leave: readonly Pick<LeaveInput, "startDate" | "endDate">[];
+  holidays: ReadonlySet<string>;
+  isOffice: (date: string) => boolean;
+  payRates: readonly PayRateInput[];
+  /** The salary lines less the leave deductions so far: the most this may take. */
+  available: Kobo;
+}
+
+export interface RotationAbsenceResult {
+  lines: EarningLine[];
+  trace: TraceStep;
+  dates: string[];
+  rates: string[];
+}
+
+/**
+ * A rotation worker's unapproved days off (slice L2.19, owner decision 13 of 3 Dec 2026; confirm
+ * with an adviser): monthly gross x those days ÷ rostered days in the cycle, rounded once, split
+ * across the salary components with allocateKobo (so the pension and NHF bases fall with it, as
+ * unpaid leave's do), capped at what the salary still pays. A day counts when it is a rostered
+ * working day of the calendar with an assigned shift, inside the employment and the rotation, was
+ * decided as not worked, and is not a public holiday, an office day or approved leave, on a monthly
+ * pay version. Each line names every day as a `rotation_day` source (paid once; a correction
+ * run drops them). `open` lists rotation days not decided yet, never deducted.
+ */
+export function rotationAbsence(a: RotationAbsenceArgs): {
+  result: RotationAbsenceResult | null;
+  open: string[];
+  /** Days that would be deducted, kept as a warning: the contract clause isn't confirmed. */
+  notDeducted: string[];
+} {
+  const r = a.rotation;
+  if (!r) return { result: null, open: [], notDeducted: [] };
+  const versionFor = (d: string) => r.ranges.find((x) => x.from <= d && d <= x.to);
+  const inRotation = (d: string) => versionFor(d) !== undefined;
+  const onShift = new Set(a.shifts.filter((s) => !s.onLeave).map((s) => s.date));
+  const onLeave = (d: string) => a.leave.some((l) => l.startDate <= d && l.endDate >= d);
+  const counts = (d: string) =>
+    inRotation(d) && onShift.has(d) && !a.holidays.has(d) && !a.isOffice(d) && !onLeave(d);
+  const absent = new Set(r.absentDates);
+  const pending = new Set(r.openDates);
+  const open: string[] = [];
+  const perRate = new Map<string, { rate: PayRateInput; days: number }>();
+  const dates: string[] = [];
+  for (const day of a.employedWorking) {
+    if (!counts(day.date)) continue;
+    const rate = versionOn(a.payRates, day.date);
+    if (!rate || rate.payType !== "monthly") continue;
+    if (pending.has(day.date) && !absent.has(day.date)) {
+      open.push(day.date);
+      continue;
+    }
+    if (!absent.has(day.date)) continue;
+    const entry = perRate.get(rate.id) ?? { rate, days: 0 };
+    entry.days += 1;
+    perRate.set(rate.id, entry);
+    dates.push(day.date);
+  }
+  // The employment lawyer (4 Dec 2026): lawful only when the contract or handbook states it.
+  if (!r.clauseConfirmed) return { result: null, open, notDeducted: dates };
+  if (dates.length === 0 || a.rostered === 0 || a.available <= 0n) {
+    return { result: null, open, notDeducted: [] };
+  }
+  const weights = COMPONENTS.map((_, i) =>
+    [...perRate.values()].reduce(
+      (sum, e) => sum + (componentAmounts(e.rate)[i] ?? 0n) * BigInt(e.days),
+      0n,
+    ),
+  );
+  const exact = roundHalfUp(
+    weights.reduce((x, y) => x + y, 0n),
+    BigInt(a.rostered),
+  );
+  const total = exact > a.available ? a.available : exact;
+  if (total <= 0n) return { result: null, open, notDeducted: [] };
+  const parts = allocateKobo(total, weights);
+  const runs = dateRuns(dates);
+  const shown = runs
+    .slice(0, 4)
+    .map((x) => formatLeaveRange(x.from, x.to, false))
+    .join(", ");
+  const more = runs.length > 4 ? ` and ${runs.length - 4} more` : "";
+  const label = `Unapproved days off on the rotation, ${shown}${more} (${plural(dates.length, "day")})`;
+  // Each day names its rotation version, so it is deducted once (the paid-once constraint) and
+  // leave is never approved over it once posted (review H1).
+  const sources: PaySourceRef[] = dates.map((date) => ({
+    kind: "rotation_day",
+    id: versionFor(date)?.rotationId ?? "",
+    date,
+  }));
+  const lines: EarningLine[] = [];
+  COMPONENTS.forEach((component, i) => {
+    const amount = parts[i] ?? 0n;
+    if (amount === 0n) return;
+    lines.push({
+      code: "leave_deduction",
+      label: `${label}, ${component.label.toLowerCase()}`,
+      amountKobo: -amount,
+      pensionable: component.pensionable,
+      nhfBase: component.nhfBase,
+      taxable: true,
+      sources,
+    });
+  });
+  return {
+    open,
+    notDeducted: [],
+    result: {
+      lines,
+      dates,
+      rates: [...perRate.keys()],
+      trace: {
+        step: "rotation_absence",
+        label,
+        formula:
+          exact > total
+            ? "monthly gross x unapproved days off ÷ rostered days in the cycle, rounded once; capped at the salary left after leave"
+            : "monthly gross x unapproved days off ÷ rostered days in the cycle, rounded once",
+        inputs: {
+          days: dates.length,
+          rostered_days: a.rostered,
+          deduction_kobo: exact.toString(),
+          capped_kobo: total.toString(),
+        },
+        valueKobo: -total,
+        ruleRef: "owner decision 13 (3 Dec 2026), confirm with an adviser",
+      },
+    },
+  };
+}
+
+/** Consecutive dates joined into runs, for labels. */
+function dateRuns(dates: readonly string[]): { from: string; to: string }[] {
+  const runs: { from: string; to: string }[] = [];
+  for (const d of [...new Set(dates)].sort()) {
+    const last = runs[runs.length - 1];
+    if (last && addDays(last.to, 1) === d) last.to = d;
+    else runs.push({ from: d, to: d });
+  }
+  return runs;
+}
+
 /** The worker's earning lines for the cycle, with the trace (see the file header). */
 export function computeEarnings(input: EarningsInput, policy: PayPolicy): EarningsResult {
   const { period, worker } = input;
@@ -1071,6 +1284,42 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     trace.push(out.trace);
   }
 
+  // --- Rotation: unapproved days off (slice L2.19, owner decision 13) ----------------------
+  const rotation = rotationAbsence({
+    rotation: worker.rotation,
+    employedWorking,
+    rostered,
+    shifts: worker.shifts,
+    leave: worker.leave,
+    holidays,
+    isOffice,
+    payRates: worker.payRates,
+    // Never more than what the cycle's salary still pays after its leave deductions.
+    available: lines
+      .filter((l) => SALARY_CODES.has(l.code) || l.code === "leave_deduction")
+      .reduce((n, l) => n + l.amountKobo, 0n),
+  });
+  if (rotation.result) {
+    lines.push(...rotation.result.lines);
+    trace.push(rotation.result.trace);
+    for (const r of rotation.result.rates) usedRates.add(r);
+    flags.add("rotation_days_deducted");
+  }
+  if (rotation.notDeducted.length > 0) flags.add("rotation_days_not_deducted");
+  // Review L-a: an arrears day worked now that a posted run deducted (refund by adjustment).
+  const deductedBefore = new Set(worker.rotation?.deductedDates ?? []);
+  const workedLater = [
+    ...new Set(
+      worker.arrears
+        .filter((x) => x.workedMinutes > 0 && deductedBefore.has(x.workDate))
+        .map((x) => x.workDate),
+    ),
+  ].sort();
+  if (workedLater.length > 0) flags.add("rotation_day_worked_later");
+  // Review L-b: leave waiting over a deducted day (approving it is refused, MLTA5).
+  const leaveRefused = [...(worker.rotation?.leaveRefusedDates ?? [])].sort();
+  if (leaveRefused.length > 0) flags.add("rotation_leave_refused");
+
   // --- Leave arrears: approved after its period was posted (slice 5.7c) ---------------------
   const deductions: DeductionLine[] = [];
   for (const leave of worker.leaveArrears ?? []) {
@@ -1215,7 +1464,10 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   }
 
   // --- Flags ---------------------------------------------------------------------------------
-  const noShowDates = worker.noShowDates.filter((d) => d >= period.start && d <= period.end);
+  const deducted = new Set([...(rotation.result?.dates ?? []), ...rotation.notDeducted]);
+  const noShowDates = worker.noShowDates.filter(
+    (d) => d >= period.start && d <= period.end && !deducted.has(d),
+  );
   if (noShowDates.length > 0) flags.add("no_show_days");
   if (worker.openLineCount > 0) flags.add("open_timesheet_days");
   if (unrated.size > 0) flags.add("no_pay_rate");
@@ -1233,6 +1485,13 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
       employedRostered: employedWorking.length,
       leaveDeducted,
       noShowDates,
+      ...(rotation.result ? { rotationDeductedDates: rotation.result.dates } : {}),
+      ...(rotation.open.length > 0 ? { rotationOpenDates: rotation.open } : {}),
+      ...(rotation.notDeducted.length > 0
+        ? { rotationNotDeductedDates: rotation.notDeducted }
+        : {}),
+      ...(workedLater.length > 0 ? { rotationWorkedLaterDates: workedLater } : {}),
+      ...(leaveRefused.length > 0 ? { rotationLeaveRefusedDates: leaveRefused } : {}),
       unratedDates: [...unrated].sort(),
     },
     payRateIds: [...usedRates].sort(),
