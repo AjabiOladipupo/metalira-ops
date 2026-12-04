@@ -39,10 +39,12 @@ import {
   type PeopleRow,
 } from "@/server/people/people-data";
 import { peoplePageContext } from "@/server/people/page-context";
+import { countProbationsToDecide } from "@/server/people/probation";
 import { loadTeamPeople, teamFilterOptions } from "@/server/people/people-scope";
 
 import { RouteGate } from "../_shell/slots";
 import { BankApprovalsLink } from "./_components/bank-approvals-link";
+import { ProbationDueLink } from "./_components/probation-due-link";
 import { DepartmentTiles } from "./_components/department-tiles";
 import { NotSet, plural } from "./_components/display";
 import { MappingPanel, type MappingWorker } from "./_components/mapping-panel";
@@ -213,7 +215,8 @@ async function PeopleList({
       />
     );
   }
-  const [directory, pendingBankChanges, bulkOptions, bulkTargets] = await Promise.all([
+  const [directory, pendingBankChanges, bulkOptions, bulkTargets, probationsToDecide] =
+    await Promise.all([
     loadPeopleDirectory(
       ctx.supabase,
       ctx.organisationId,
@@ -226,10 +229,15 @@ async function PeopleList({
       : Promise.resolve(0),
     ctx.canEdit ? loadWorkerFormOptions(ctx.supabase, ctx.organisationId) : Promise.resolve(null),
     ctx.canEdit ? loadBulkMappingTargets(ctx.supabase, ctx.organisationId) : Promise.resolve(null),
+    // Slice L2.18: probations ending within 14 days or overdue (owner, admin and HR).
+    canAccessHref(ctx.access, "/app/people/probation")
+      ? countProbationsToDecide(ctx.supabase, ctx.organisationId, ctx.today)
+      : Promise.resolve(0),
   ]);
   const actions = (
     <>
       <BankApprovalsLink count={pendingBankChanges} />
+      <ProbationDueLink count={probationsToDecide} />
       <PeopleActions
         canEdit={ctx.canEdit}
         canImport={ctx.canEditPay}

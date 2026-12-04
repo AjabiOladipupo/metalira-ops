@@ -45,6 +45,9 @@ export const LIRA_MANAGER_DECISION_CARDS: ReadonlySet<string> = new Set<string>(
   "leave.decide_hr",
   "leave.decide_line_manager",
   "people.resolve_change_request",
+  // Slice L2.18 (owner, 3 Dec 2026: "card probation.confirm, owner and HR, one person per card"):
+  // one employee confirmed after probation. Ending employment stays on the screen.
+  "probation.confirm",
   "timesheets.approve",
   "timesheets.reject",
 ]);
