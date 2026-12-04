@@ -94,12 +94,22 @@ export function certificateGaps(
     seen.add(r.certificateTypeId);
     const h = byType.get(r.certificateTypeId);
     if (!h) {
-      gaps.push({ certificateTypeId: r.certificateTypeId, name: r.name, kind: "missing", expiresOn: null });
+      gaps.push({
+        certificateTypeId: r.certificateTypeId,
+        name: r.name,
+        kind: "missing",
+        expiresOn: null,
+      });
       continue;
     }
     const { state } = certificateState(h.expiresOn, r.warnDays, onDate);
     if (state === "expired" || state === "expiring") {
-      gaps.push({ certificateTypeId: r.certificateTypeId, name: r.name, kind: state, expiresOn: h.expiresOn });
+      gaps.push({
+        certificateTypeId: r.certificateTypeId,
+        name: r.name,
+        kind: state,
+        expiresOn: h.expiresOn,
+      });
     }
   }
   const rank = { missing: 0, expired: 1, expiring: 2 } as const;
@@ -122,7 +132,8 @@ export function gapNote(gaps: readonly CertificateGap[], today: string): string 
 export function endOfMonth(iso: string): string {
   const year = +iso.slice(0, 4);
   const month = +iso.slice(5, 7);
-  const next = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  const next =
+    month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
   return addDays(next, -1);
 }
 

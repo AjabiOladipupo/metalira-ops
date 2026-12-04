@@ -590,6 +590,8 @@ describe("which capabilities can be cards", () => {
         "onboarding.resend",
         // Slice L2.11 (decision 30): a site's patrol rounds.
         "patrols.set_schedule",
+        // Slice L2.16: renewal reminders for certificates and licences.
+        "credentials.remind",
         "people.bulk_invites",
         "payroll.create_run",
         "payroll.submit_run",
@@ -984,7 +986,10 @@ function fakeDb(tables: Record<string, Row[]>) {
     from(table: string) {
       let rows = tables[table] ?? [];
       const builder: Record<string, unknown> = {};
-      for (const m of ["select", "limit", "order", "in"]) builder[m] = () => builder;
+      // Range filters (slice L2.16's expiry window) keep every row: the samples hold only rows inside.
+      for (const m of ["select", "limit", "order", "in", "not", "lte", "lt"]) {
+        builder[m] = () => builder;
+      }
       builder.eq = (column: string, value: unknown) => {
         rows = rows.filter((r) => !(column in r) || r[column] === value);
         return builder;
@@ -1500,6 +1505,38 @@ const BANK_MASKED: Row = {
  * Every field a card leaves to its preview (`null` in LIRA_CARDS) must be on the card, so the
  * person sees everything Confirm writes. One sample per card, with the text each field puts on it.
  */
+/** Slice L2.16: one guard licence expiring in 3 days, never reminded (both embeds the reads use). */
+const CERT_ID = "00000000-0000-4000-8000-0000000000e7";
+const CERT_WORKER = "00000000-0000-4000-8000-0000000000a7";
+function certificateTables(): Record<string, Row[]> {
+  const soon = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  return {
+    worker_certificates: [
+      {
+        id: CERT_ID,
+        worker_id: CERT_WORKER,
+        certificate_type_id: "00000000-0000-4000-8000-0000000000e1",
+        number_last4: "0442",
+        issued_on: null,
+        expires_on: soon,
+        file_id: null,
+        status: "active",
+        source: "manager",
+        created_at: "2025-12-01T09:00:00Z",
+        removed_reason: null,
+        certificate_types: { name: "Guard licence", warn_days: 30 },
+        workers: { first_name: "Bisi", last_name: "Ade", status: "active" },
+      },
+    ],
+    workers: [
+      { id: CERT_WORKER, first_name: "Bisi", last_name: "Ade", staff_id: "EMP-7", status: "active" },
+    ],
+    worker_assignments: [],
+    certificate_reminders: [],
+  };
+}
+const CERTIFICATE_TABLES = certificateTables();
+
 const SHOWN: Record<
   string,
   { input: Row; texts: Record<string, string>; tables?: Record<string, Row[]> }
@@ -1978,6 +2015,12 @@ const SHOWN: Record<
   "sites.set_status": {
     input: { site: "Lekki Yard", client: "Coastline Logistics", status: "archived" },
     texts: { site: "Lekki Yard", client: "Coastline Logistics", status: "Archived" },
+  },
+  // Slice L2.16: the window, type and names are rows of their own; the preview lists each one.
+  "credentials.remind": {
+    input: { window: "this month", names: "Bisi Ade" },
+    texts: {},
+    tables: CERTIFICATE_TABLES,
   },
   // Slice L2.11: the rows in ./ops-fixture.ts (Apapa Warehouse 1 of Coastline has 3 checkpoints).
   "patrols.set_schedule": {
@@ -3332,5 +3375,65 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
     expect(failed).toMatchObject({ ok: true, message: "Published version 2." });
     expect(quiet).toHaveBeenCalledWith("lira.card_follow_failed: roster.publish TypeError");
     quiet.mockRestore();
+  });
+});
+
+describe("credentials.remind (slice L2.16)", () => {
+  const remind = findCapability("credentials.remind")!;
+
+  it("lists each certificate by name, type and expiry, and the words used", async () => {
+    const { store } = fakeStore();
+    const out = await proposeCard(
+      ctx("hr", fakeDb(certificateTables())),
+      remind,
+      { window: "this month", names: "Bisi Ade" },
+      store,
+    );
+    expect(out).toMatchObject({ ok: true });
+    if (!out.ok) return;
+    expect(out.card.changes).toEqual(
+      expect.arrayContaining([
+        { label: "Bisi Ade", after: expect.stringContaining("Guard licence") },
+        { label: "When", after: "this month" },
+        { label: "Only", after: "Bisi Ade" },
+      ]),
+    );
+    // The number's last four never reach the card or the model.
+    expect(JSON.stringify(out)).not.toContain("0442");
+  });
+
+  it("refuses ids from the model, and a role that doesn't manage certificates", async () => {
+    const { store } = fakeStore();
+    const withIds = await proposeCard(
+      ctx("owner", fakeDb(certificateTables())),
+      remind,
+      { certificateIds: CERT_ID },
+      store,
+    );
+    expect(withIds).toMatchObject({ ok: false });
+    const finance = await proposeCard(
+      ctx("finance", fakeDb(certificateTables())),
+      remind,
+      { window: "this month" },
+      store,
+    );
+    expect(finance).toMatchObject({ ok: false });
+  });
+
+  it("leaves off anyone reminded in the last 7 days, and a name with nothing due", async () => {
+    const { store } = fakeStore();
+    const tables = certificateTables();
+    tables.certificate_reminders = [
+      { certificate_id: CERT_ID, created_at: new Date(Date.now() - 86_400_000).toISOString() },
+    ];
+    const recent = await proposeCard(ctx("owner", fakeDb(tables)), remind, {}, store);
+    expect(!recent.ok && recent.refusal).toContain("reminded in the last 7 days");
+    const nobody = await proposeCard(
+      ctx("owner", fakeDb(certificateTables())),
+      remind,
+      { names: "Musa Bello" },
+      store,
+    );
+    expect(!nobody.ok && nobody.refusal).toContain("Musa Bello has no certificate expiring");
   });
 });

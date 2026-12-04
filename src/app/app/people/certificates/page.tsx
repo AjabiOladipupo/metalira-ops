@@ -32,7 +32,11 @@ function first(value: string | string[] | undefined): string | undefined {
  * with Remind to renew (one fixed message, at most once a week each). Owner, super admin, admin,
  * HR and ops managers.
  */
-async function Expiring({ searchParams }: { searchParams: PageProps<"/app/people/certificates">["searchParams"] }) {
+async function Expiring({
+  searchParams,
+}: {
+  searchParams: PageProps<"/app/people/certificates">["searchParams"];
+}) {
   const query = await searchParams;
   const ctx = await peoplePageContext();
   const key = WINDOWS.find((w) => w.key === first(query.window))?.key ?? "this month";
@@ -43,6 +47,7 @@ async function Expiring({ searchParams }: { searchParams: PageProps<"/app/people
     expiredOnly: window.expiredOnly,
   });
   const expired = rows.filter((r) => r.state === "expired").length;
+  const none = window.expiredOnly ? "Nothing has expired" : `Nothing expires ${window.label}`;
 
   return (
     <>
@@ -52,7 +57,7 @@ async function Expiring({ searchParams }: { searchParams: PageProps<"/app/people
         title="Certificates"
         description={
           rows.length === 0
-            ? `Nothing expires ${window.label}.`
+            ? `${none}.`
             : `${rows.length} ${window.label}${expired > 0 && !window.expiredOnly ? ` · ${expired} already expired` : ""}`
         }
         actions={
@@ -64,7 +69,10 @@ async function Expiring({ searchParams }: { searchParams: PageProps<"/app/people
       <nav aria-label="When" className="flex flex-wrap gap-2">
         {WINDOWS.map((w) => (
           <Button key={w.key} asChild variant={w.key === key ? "default" : "outline"} size="sm">
-            <Link href={`/app/people/certificates?window=${encodeURIComponent(w.key)}`} aria-current={w.key === key ? "page" : undefined}>
+            <Link
+              href={`/app/people/certificates?window=${encodeURIComponent(w.key)}`}
+              aria-current={w.key === key ? "page" : undefined}
+            >
               {w.label}
             </Link>
           </Button>
@@ -83,7 +91,7 @@ async function Expiring({ searchParams }: { searchParams: PageProps<"/app/people
       ) : rows.length === 0 ? (
         <EmptyState
           illustration={<Illustration name="all-covered" size="empty" decorative />}
-          message={`Nothing expires ${window.label}. Everyone's certificates on file are in date.`}
+          message={`${none}. Every certificate on file is in date.`}
         />
       ) : (
         <>
@@ -100,7 +108,9 @@ async function Expiring({ searchParams }: { searchParams: PageProps<"/app/people
                   <span className="text-sm">
                     {r.typeName}
                     {r.staffId ? <span className="text-fg-muted"> · {r.staffId}</span> : null}
-                    {r.sites.length > 0 ? <span className="text-fg-muted"> · {r.sites.join(", ")}</span> : null}
+                    {r.sites.length > 0 ? (
+                      <span className="text-fg-muted"> · {r.sites.join(", ")}</span>
+                    ) : null}
                   </span>
                   <Status tone={r.state === "expired" ? "action" : "partial"}>
                     {expiryLabel(r.expiresOn, r.warnDays, ctx.today)}
@@ -117,7 +127,10 @@ async function Expiring({ searchParams }: { searchParams: PageProps<"/app/people
           </ul>
           {rows.length > 1 ? (
             <div className="flex justify-end">
-              <RemindButton certificateIds={rows.slice(0, 30).map((r) => r.id)} label={`Remind all ${Math.min(rows.length, 30)}`} />
+              <RemindButton
+                certificateIds={rows.slice(0, 30).map((r) => r.id)}
+                label={`Remind all ${Math.min(rows.length, 30)}`}
+              />
             </div>
           ) : null}
         </>

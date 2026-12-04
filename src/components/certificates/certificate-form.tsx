@@ -173,7 +173,13 @@ export function CertificateForm({
           error={fieldError("number")}
           hint="As printed. Only the last 4 characters are shown afterwards."
         />
-        <Field label="Issued on (optional)" name="issuedOn" type="date" max={today} inputSize={size} />
+        <Field
+          label="Issued on (optional)"
+          name="issuedOn"
+          type="date"
+          max={today}
+          inputSize={size}
+        />
         <Field
           label="Expires on"
           name="expiresOn"
@@ -193,7 +199,11 @@ export function CertificateForm({
       </div>
       {error && !error.field ? <FormAlert message={error.message} /> : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy} className={large ? "h-[52px] w-full rounded-xl text-base" : undefined}>
+        <Button
+          type="submit"
+          disabled={busy}
+          className={large ? "h-[52px] w-full rounded-xl text-base" : undefined}
+        >
           {phase === "uploading" ? "Uploading…" : phase === "checking" ? "Checking…" : submitLabel}
         </Button>
         {done ? (
@@ -212,7 +222,9 @@ export function CertificateFileButton({
   open,
 }: {
   certificateId: string;
-  open: (input: { certificateId: string }) => Promise<{ ok: true; url: string } | { ok: false; message: string }>;
+  open: (input: {
+    certificateId: string;
+  }) => Promise<{ ok: true; url: string } | { ok: false; message: string }>;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);

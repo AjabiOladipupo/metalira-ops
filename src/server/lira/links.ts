@@ -26,6 +26,8 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "patrols.today_summary": { href: "/app/attendance/patrols", label: "Patrols" },
   // L2.11: rounds done, part done and missed.
   "patrols.missed": { href: "/app/attendance/patrols", label: "Patrols" },
+  // L2.16: certificates expiring or expired.
+  "credentials.expiring": { href: "/app/people/certificates", label: "Certificates" },
   "consents.summary": { href: "/app/people", label: "People" },
   // Role parity HR: open change requests are on each employee's page under People.
   "people.change_requests": { href: "/app/people", label: "People" },

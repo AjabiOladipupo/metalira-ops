@@ -38,7 +38,10 @@ export function RemindButton({
   workerId?: string;
   label?: string;
 }) {
-  const [state, action] = useActionState<CompanyFormState, FormData>(remindCertificatesAction, null);
+  const [state, action] = useActionState<CompanyFormState, FormData>(
+    remindCertificatesAction,
+    null,
+  );
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       {certificateIds.map((id) => (

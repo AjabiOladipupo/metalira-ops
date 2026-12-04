@@ -258,7 +258,11 @@ export async function loadRosterCertificateNotes(
   if (assignments.length === 0) return {};
   const postIds = [...new Set(assignments.map((a) => a.postId))];
   const [posts, reqs] = await Promise.all([
-    supabase.from("posts").select("id, role").eq("organisation_id", organisationId).in("id", postIds),
+    supabase
+      .from("posts")
+      .select("id, role")
+      .eq("organisation_id", organisationId)
+      .in("id", postIds),
     supabase
       .from("certificate_role_requirements")
       .select("role_key, certificate_type_id, certificate_types ( name, warn_days, status )")
@@ -330,8 +334,11 @@ export async function certificateFileLink(
     .eq("id", certificateId)
     .maybeSingle();
   if (error) throw new Error(`Could not read the certificate (${error.code})`);
-  const file = (data as unknown as { certificate_files: { storage_path: string; file_name: string } | null } | null)
-    ?.certificate_files;
+  const file = (
+    data as unknown as {
+      certificate_files: { storage_path: string; file_name: string } | null;
+    } | null
+  )?.certificate_files;
   if (!file) return null;
   const signed = await supabase.storage
     .from(CERTIFICATES_BUCKET)

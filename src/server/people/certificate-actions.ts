@@ -11,11 +11,7 @@ import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
-import {
-  PiiAccessError,
-  PiiRecordNotFoundError,
-  revealPii,
-} from "@/server/people/pii-access";
+import { PiiAccessError, PiiRecordNotFoundError, revealPii } from "@/server/people/pii-access";
 
 import { emailCertificateReminders } from "./certificate-notices";
 import {
@@ -67,7 +63,11 @@ type Failure = { ok: false; message: string; fieldErrors?: Partial<Record<string
 function failure(error: unknown): Failure {
   const r = refusal(error);
   const field = Object.values(r.fieldErrors ?? {}).find(Boolean);
-  return { ok: false, message: r.formError ?? field ?? "Check the details.", fieldErrors: r.fieldErrors };
+  return {
+    ok: false,
+    message: r.formError ?? field ?? "Check the details.",
+    fieldErrors: r.fieldErrors,
+  };
 }
 
 async function formAction(

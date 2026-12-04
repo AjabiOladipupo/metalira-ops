@@ -4,7 +4,11 @@ import { CertificateFileButton, CertificateForm } from "@/components/certificate
 import { Status, type StatusTone } from "@/components/status";
 import { hasAnyPack, canSeeArea } from "@/lib/access";
 import { formatDate } from "@/lib/dates";
-import { expiryLabel, maskCertificateNumber, type CertificateState } from "@/lib/certificates/expiry";
+import {
+  expiryLabel,
+  maskCertificateNumber,
+  type CertificateState,
+} from "@/lib/certificates/expiry";
 import { CERTIFICATE_EDITORS, CERTIFICATE_READERS } from "@/lib/certificates/presets";
 import {
   addCertificateAction,
@@ -40,7 +44,8 @@ export async function CertificatesSection({
   workerId: string;
   workerActive: boolean;
 }) {
-  if (!hasAnyPack(ctx.access, CERTIFICATE_READERS) || !canSeeArea(ctx.access, "people")) return null;
+  if (!hasAnyPack(ctx.access, CERTIFICATE_READERS) || !canSeeArea(ctx.access, "people"))
+    return null;
   const canEdit = hasAnyPack(ctx.access, CERTIFICATE_EDITORS);
   const [types, mine] = await Promise.all([
     loadCertificateTypes(ctx.supabase, ctx.organisationId),
@@ -77,7 +82,9 @@ export async function CertificatesSection({
             >
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="text-[15px] font-semibold">{c.typeName}</span>
-                <Status tone={TONE[c.state]}>{expiryLabel(c.expiresOn, c.warnDays, ctx.today)}</Status>
+                <Status tone={TONE[c.state]}>
+                  {expiryLabel(c.expiresOn, c.warnDays, ctx.today)}
+                </Status>
                 <span className="text-sm text-fg-muted">
                   {c.issuedOn ? `Issued ${formatDate(c.issuedOn)} · ` : ""}
                   {c.source === "worker" ? "Uploaded by the worker" : "Added by a manager"}
@@ -116,7 +123,10 @@ export async function CertificatesSection({
       ) : null}
 
       {canEdit && workerActive ? (
-        <details className="rounded-xl border border-line px-4 py-3" open={mine.current.length === 0}>
+        <details
+          className="rounded-xl border border-line px-4 py-3"
+          open={mine.current.length === 0}
+        >
           <summary className="cursor-pointer text-sm font-semibold">Add a certificate</summary>
           <div className="pt-4">
             {types.some((t) => t.status === "active") ? (

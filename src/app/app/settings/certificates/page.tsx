@@ -8,7 +8,11 @@ import { loadCertificateTypes } from "@/server/people/certificates-data";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
-import { AddCertificateTypeForm, AddPresetForm, CertificateTypeCard } from "./certificate-type-forms";
+import {
+  AddCertificateTypeForm,
+  AddPresetForm,
+  CertificateTypeCard,
+} from "./certificate-type-forms";
 
 export const metadata: Metadata = { title: "Certificates" };
 
@@ -64,7 +68,10 @@ async function CertificateTypes() {
         <AddPresetForm presets={presets} />
       </section>
       {archived.length > 0 ? (
-        <section aria-labelledby="archived" className="flex flex-col gap-3 border-t border-line pt-6">
+        <section
+          aria-labelledby="archived"
+          className="flex flex-col gap-3 border-t border-line pt-6"
+        >
           <h2 id="archived" className="m-0 type-h3">
             Archived · {archived.length}
           </h2>

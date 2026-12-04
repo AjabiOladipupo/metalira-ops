@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import {
-  CertificateFileButton,
-  CertificateForm,
-} from "@/components/certificates/certificate-form";
+import { CertificateFileButton, CertificateForm } from "@/components/certificates/certificate-form";
 import { Illustration } from "@/components/illustration";
 import { Status, type StatusTone } from "@/components/status";
 import { formatDate, lagosToday } from "@/lib/dates";
-import { expiryLabel, maskCertificateNumber, type CertificateState } from "@/lib/certificates/expiry";
+import {
+  expiryLabel,
+  maskCertificateNumber,
+  type CertificateState,
+} from "@/lib/certificates/expiry";
 import { workerMessages } from "@/lib/messages/worker";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";

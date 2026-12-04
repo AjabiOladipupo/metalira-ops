@@ -51,8 +51,20 @@ export const CERTIFICATE_PRESETS: readonly CertificatePreset[] = [
     title: "Security A: NSCDC-accredited guard training",
     note: "Each guard's training certificate from an NSCDC college or accredited centre, renewed yearly by company policy.",
     types: [
-      { name: "Guard training certificate", needsNumber: true, needsFile: true, warnDays: 30, roles: ["Guard", "Security guard"] },
-      { name: "Supervisor training certificate", needsNumber: true, needsFile: true, warnDays: 30, roles: ["Supervisor"] },
+      {
+        name: "Guard training certificate",
+        needsNumber: true,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Guard", "Security guard"],
+      },
+      {
+        name: "Supervisor training certificate",
+        needsNumber: true,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Supervisor"],
+      },
     ],
   },
   {
@@ -61,7 +73,13 @@ export const CERTIFICATE_PRESETS: readonly CertificatePreset[] = [
     title: "Security B: training once, no renewal",
     note: "The guard training certificate kept on file with no expiry date; only the company's own licence is renewed.",
     types: [
-      { name: "Guard training certificate", needsNumber: true, needsFile: true, warnDays: 30, roles: ["Guard", "Security guard"] },
+      {
+        name: "Guard training certificate",
+        needsNumber: true,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Guard", "Security guard"],
+      },
     ],
   },
   {
@@ -70,8 +88,20 @@ export const CERTIFICATE_PRESETS: readonly CertificatePreset[] = [
     title: "Security C: training and a yearly background check",
     note: "Guard training plus a police character certificate (background check) renewed every year.",
     types: [
-      { name: "Guard training certificate", needsNumber: true, needsFile: true, warnDays: 30, roles: ["Guard", "Security guard"] },
-      { name: "Police character certificate", needsNumber: true, needsFile: true, warnDays: 45, roles: ["Guard", "Security guard", "Supervisor"] },
+      {
+        name: "Guard training certificate",
+        needsNumber: true,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Guard", "Security guard"],
+      },
+      {
+        name: "Police character certificate",
+        needsNumber: true,
+        needsFile: true,
+        warnDays: 45,
+        roles: ["Guard", "Security guard", "Supervisor"],
+      },
     ],
   },
   {
@@ -80,8 +110,20 @@ export const CERTIFICATE_PRESETS: readonly CertificatePreset[] = [
     title: "Healthcare",
     note: "Nursing and Midwifery Council practising licence, and basic life support training.",
     types: [
-      { name: "Nursing practising licence", needsNumber: true, needsFile: true, warnDays: 60, roles: ["Nurse"] },
-      { name: "Basic life support (BLS)", needsNumber: false, needsFile: true, warnDays: 30, roles: ["Nurse", "Care assistant"] },
+      {
+        name: "Nursing practising licence",
+        needsNumber: true,
+        needsFile: true,
+        warnDays: 60,
+        roles: ["Nurse"],
+      },
+      {
+        name: "Basic life support (BLS)",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Nurse", "Care assistant"],
+      },
     ],
   },
   {
@@ -90,8 +132,20 @@ export const CERTIFICATE_PRESETS: readonly CertificatePreset[] = [
     title: "Drivers and logistics",
     note: "FRSC driver's licence, and defensive driving training where clients ask for it.",
     types: [
-      { name: "Driver's licence", needsNumber: true, needsFile: true, warnDays: 30, roles: ["Driver"] },
-      { name: "Defensive driving certificate", needsNumber: false, needsFile: true, warnDays: 30, roles: ["Driver"] },
+      {
+        name: "Driver's licence",
+        needsNumber: true,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Driver"],
+      },
+      {
+        name: "Defensive driving certificate",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Driver"],
+      },
     ],
   },
   {
@@ -100,8 +154,20 @@ export const CERTIFICATE_PRESETS: readonly CertificatePreset[] = [
     title: "Oil and gas",
     note: "Offshore safety training (BOSIET, then FOET) and a medical fitness certificate.",
     types: [
-      { name: "Offshore safety training (BOSIET/FOET)", needsNumber: true, needsFile: true, warnDays: 60, roles: [] },
-      { name: "Offshore medical certificate", needsNumber: false, needsFile: true, warnDays: 30, roles: [] },
+      {
+        name: "Offshore safety training (BOSIET/FOET)",
+        needsNumber: true,
+        needsFile: true,
+        warnDays: 60,
+        roles: [],
+      },
+      {
+        name: "Offshore medical certificate",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: [],
+      },
     ],
   },
   {
@@ -110,8 +176,20 @@ export const CERTIFICATE_PRESETS: readonly CertificatePreset[] = [
     title: "Cleaning and facilities",
     note: "Food handler's medical certificate for kitchen and canteen work, and first aid.",
     types: [
-      { name: "Food handler's medical certificate", needsNumber: false, needsFile: true, warnDays: 30, roles: ["Cleaner", "Kitchen assistant"] },
-      { name: "First aid certificate", needsNumber: false, needsFile: true, warnDays: 30, roles: [] },
+      {
+        name: "Food handler's medical certificate",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Cleaner", "Kitchen assistant"],
+      },
+      {
+        name: "First aid certificate",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: [],
+      },
     ],
   },
 ];

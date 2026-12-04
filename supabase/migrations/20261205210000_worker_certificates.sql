@@ -1045,3 +1045,69 @@ $$;
 
 revoke all on function public.certificate_readable_workers(uuid, uuid[]) from public, anon;
 grant execute on function public.certificate_readable_workers(uuid, uuid[]) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 9. The managers' daily digest (counts only)
+-- ---------------------------------------------------------------------------------------------
+
+-- Per company, on the company's own today: certificates of active workers that entered their
+-- warning window today, that expired today (the day after their expiry date), and how many are
+-- expiring and expired in all. Only companies with something new today. Counts only: no names,
+-- no numbers. The daily cron job (secret key) reads it; nobody else can.
+create function private.certificate_digest_counts()
+returns table (
+  organisation_id uuid,
+  today date,
+  entering integer,
+  expired_today integer,
+  expiring integer,
+  expired integer
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with c as (
+    select wc.organisation_id, private.org_today(wc.organisation_id) as today,
+      wc.expires_on, t.warn_days
+    from public.worker_certificates wc
+    join public.certificate_types t
+      on t.organisation_id = wc.organisation_id and t.id = wc.certificate_type_id
+    join public.workers w on w.organisation_id = wc.organisation_id and w.id = wc.worker_id
+    where wc.status = 'active' and wc.expires_on is not null and w.status = 'active'
+  )
+  select c.organisation_id, c.today,
+    (count(*) filter (where c.expires_on - c.warn_days = c.today))::integer,
+    (count(*) filter (where c.expires_on = c.today - 1))::integer,
+    (count(*) filter (where c.expires_on >= c.today and c.expires_on - c.warn_days <= c.today))::integer,
+    (count(*) filter (where c.expires_on < c.today))::integer
+  from c
+  group by c.organisation_id, c.today
+  having count(*) filter (
+    where c.expires_on - c.warn_days = c.today or c.expires_on = c.today - 1
+  ) > 0
+$$;
+
+revoke all on function private.certificate_digest_counts() from public, anon, authenticated;
+grant execute on function private.certificate_digest_counts() to service_role;
+
+create function public.certificate_digest_counts()
+returns table (
+  organisation_id uuid,
+  today date,
+  entering integer,
+  expired_today integer,
+  expiring integer,
+  expired integer
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.certificate_digest_counts()
+$$;
+
+revoke all on function public.certificate_digest_counts() from public, anon, authenticated;
+grant execute on function public.certificate_digest_counts() to service_role;

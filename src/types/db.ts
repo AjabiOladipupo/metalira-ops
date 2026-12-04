@@ -4070,6 +4070,11 @@ isOneToOne: false
 "carry_payroll_instalment":
 { Args: { "p_organisation_id": string,"p_run_id": string,"p_series_id": string }; Returns: string
                            },
+"certificate_digest_counts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "entering": number,"expired": number,"expired_today": number,"expiring": number,"organisation_id": string,"today": string
+            }[]
+                           },
 "certificate_readable_workers":
 { Args: { "p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: string[]
                            },

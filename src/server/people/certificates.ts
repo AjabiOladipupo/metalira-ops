@@ -322,7 +322,11 @@ export const removeRoleRequirementSpec: MutationSpec<
 
 export const startUploadSchema = z.object({
   workerId: z.uuid(),
-  fileName: z.string().trim().min(1, "Choose the file.").max(255, "Rename the file to something shorter."),
+  fileName: z
+    .string()
+    .trim()
+    .min(1, "Choose the file.")
+    .max(255, "Rename the file to something shorter."),
   size: z.coerce
     .number()
     .int()

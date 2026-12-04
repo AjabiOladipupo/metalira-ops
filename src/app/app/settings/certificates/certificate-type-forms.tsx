@@ -59,7 +59,12 @@ function TypeFields({ type, state }: { type?: CertificateTypeView; state: Compan
         error={state?.fieldErrors?.name}
         placeholder="Guard training certificate"
       />
-      <SelectField label="Sector" name="sector" defaultValue={type?.sector ?? "other"} options={SECTORS} />
+      <SelectField
+        label="Sector"
+        name="sector"
+        defaultValue={type?.sector ?? "other"}
+        options={SECTORS}
+      />
       <Field
         label="Warn days before expiry"
         name="warnDays"
@@ -84,7 +89,10 @@ function TypeFields({ type, state }: { type?: CertificateTypeView; state: Compan
 }
 
 export function AddCertificateTypeForm() {
-  const [state, action] = useActionState<CompanyFormState, FormData>(createCertificateTypeAction, null);
+  const [state, action] = useActionState<CompanyFormState, FormData>(
+    createCertificateTypeAction,
+    null,
+  );
   return (
     <form action={action} aria-label="Add a certificate type" className="flex flex-col gap-3">
       <TypeFields state={state} />
@@ -96,8 +104,15 @@ export function AddCertificateTypeForm() {
   );
 }
 
-export function AddPresetForm({ presets }: { presets: readonly { id: string; title: string; note: string }[] }) {
-  const [state, action] = useActionState<CompanyFormState, FormData>(addCertificatePresetAction, null);
+export function AddPresetForm({
+  presets,
+}: {
+  presets: readonly { id: string; title: string; note: string }[];
+}) {
+  const [state, action] = useActionState<CompanyFormState, FormData>(
+    addCertificatePresetAction,
+    null,
+  );
   return (
     <form action={action} aria-label="Add a starter list" className="flex flex-col gap-3">
       <SelectField
@@ -118,12 +133,18 @@ export function AddPresetForm({ presets }: { presets: readonly { id: string; tit
 
 /** One type: edit, archive or bring back, and the roles that need it. */
 export function CertificateTypeCard({ type }: { type: CertificateTypeView }) {
-  const [state, action] = useActionState<CompanyFormState, FormData>(updateCertificateTypeAction, null);
+  const [state, action] = useActionState<CompanyFormState, FormData>(
+    updateCertificateTypeAction,
+    null,
+  );
   const [archiveState, archiveAction] = useActionState<CompanyFormState, FormData>(
     archiveCertificateTypeAction,
     null,
   );
-  const [roleState, roleAction] = useActionState<CompanyFormState, FormData>(addRoleRequirementAction, null);
+  const [roleState, roleAction] = useActionState<CompanyFormState, FormData>(
+    addRoleRequirementAction,
+    null,
+  );
   const [removeState, removeAction] = useActionState<CompanyFormState, FormData>(
     removeRoleRequirementAction,
     null,
@@ -138,7 +159,9 @@ export function CertificateTypeCard({ type }: { type: CertificateTypeView }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="m-0 text-base font-semibold">
           {type.name}
-          {archived ? <span className="ml-2 text-sm font-normal text-fg-muted">Archived</span> : null}
+          {archived ? (
+            <span className="ml-2 text-sm font-normal text-fg-muted">Archived</span>
+          ) : null}
         </h3>
         <form action={archiveAction} className="flex items-center gap-2">
           <input type="hidden" name="typeId" value={type.id} />
@@ -172,7 +195,10 @@ export function CertificateTypeCard({ type }: { type: CertificateTypeView }) {
               <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
                 {type.roles.map((r) => (
                   <li key={r.id}>
-                    <form action={removeAction} className="flex items-center gap-1 rounded-full border border-line px-3 py-1 text-sm">
+                    <form
+                      action={removeAction}
+                      className="flex items-center gap-1 rounded-full border border-line px-3 py-1 text-sm"
+                    >
                       <input type="hidden" name="requirementId" value={r.id} />
                       {r.label}
                       <button
@@ -190,11 +216,25 @@ export function CertificateTypeCard({ type }: { type: CertificateTypeView }) {
             <Saved state={removeState} />
             <form action={roleAction} className="flex flex-wrap items-end gap-2">
               <input type="hidden" name="typeId" value={type.id} />
-              <Field label="Add a post role" name="role" maxLength={80} placeholder="Guard" error={roleState?.fieldErrors?.role} />
+              <Field
+                label="Add a post role"
+                name="role"
+                maxLength={80}
+                placeholder="Guard"
+                error={roleState?.fieldErrors?.role}
+              />
               <Submit variant="outline" pendingLabel="Adding…">
                 Add role
               </Submit>
-              <Saved state={roleState?.ok ? roleState : roleState && !roleState.fieldErrors?.role ? roleState : null} />
+              <Saved
+                state={
+                  roleState?.ok
+                    ? roleState
+                    : roleState && !roleState.fieldErrors?.role
+                      ? roleState
+                      : null
+                }
+              />
             </form>
           </div>
         </>
