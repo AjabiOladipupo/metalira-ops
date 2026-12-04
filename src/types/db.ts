@@ -943,17 +943,23 @@ isOneToOne: false
                   ]
                 },"incidents": {
                   Row: {
-                    "client_event_id": string | null,"client_summary": string | null,"client_visible": boolean,"closed_at": string | null,"created_at": string,"current_kind_id": string,"current_severity": string,"description": string,"id": string,"kind_id": string,"occurred_at": string,"organisation_id": string,"payload_hash": string | null,"photo_count": number,"reported_at": string,"reported_by": string,"reporter_worker_id": string | null,"severity": string,"site_id": string,"source": string,"status": string,"title": string,"updated_at": string
+                    "about_membership_id": string | null,"about_supervisor": boolean,"about_worker_id": string | null,"client_event_id": string | null,"client_summary": string | null,"client_visible": boolean,"closed_at": string | null,"created_at": string,"current_kind_id": string,"current_severity": string,"description": string,"id": string,"kind_id": string,"occurred_at": string,"organisation_id": string,"payload_hash": string | null,"photo_count": number,"reported_at": string,"reported_by": string,"reporter_worker_id": string | null,"severity": string,"site_id": string,"source": string,"status": string,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_event_id"?: string | null,"client_summary"?: string | null,"client_visible"?: boolean,"closed_at"?: string | null,"created_at"?: string,"current_kind_id": string,"current_severity": string,"description": string,"id"?: string,"kind_id": string,"occurred_at": string,"organisation_id": string,"payload_hash"?: string | null,"photo_count"?: number,"reported_at"?: string,"reported_by": string,"reporter_worker_id"?: string | null,"severity": string,"site_id": string,"source": string,"status"?: string,"title": string,"updated_at"?: string
+                    "about_membership_id"?: string | null,"about_supervisor"?: boolean,"about_worker_id"?: string | null,"client_event_id"?: string | null,"client_summary"?: string | null,"client_visible"?: boolean,"closed_at"?: string | null,"created_at"?: string,"current_kind_id": string,"current_severity": string,"description": string,"id"?: string,"kind_id": string,"occurred_at": string,"organisation_id": string,"payload_hash"?: string | null,"photo_count"?: number,"reported_at"?: string,"reported_by": string,"reporter_worker_id"?: string | null,"severity": string,"site_id": string,"source": string,"status"?: string,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "client_event_id"?: string | null,"client_summary"?: string | null,"client_visible"?: boolean,"closed_at"?: string | null,"created_at"?: string,"current_kind_id"?: string,"current_severity"?: string,"description"?: string,"id"?: string,"kind_id"?: string,"occurred_at"?: string,"organisation_id"?: string,"payload_hash"?: string | null,"photo_count"?: number,"reported_at"?: string,"reported_by"?: string,"reporter_worker_id"?: string | null,"severity"?: string,"site_id"?: string,"source"?: string,"status"?: string,"title"?: string,"updated_at"?: string
+                    "about_membership_id"?: string | null,"about_supervisor"?: boolean,"about_worker_id"?: string | null,"client_event_id"?: string | null,"client_summary"?: string | null,"client_visible"?: boolean,"closed_at"?: string | null,"created_at"?: string,"current_kind_id"?: string,"current_severity"?: string,"description"?: string,"id"?: string,"kind_id"?: string,"occurred_at"?: string,"organisation_id"?: string,"payload_hash"?: string | null,"photo_count"?: number,"reported_at"?: string,"reported_by"?: string,"reporter_worker_id"?: string | null,"severity"?: string,"site_id"?: string,"source"?: string,"status"?: string,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "incidents_about_worker_fkey"
+      columns: ["organisation_id","about_worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    },{
       foreignKeyName: "incidents_current_kind_fkey"
       columns: ["organisation_id","current_kind_id"]
 isOneToOne: false
@@ -5007,7 +5013,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: boolean
                            },
 "report_incident":
-{ Args: { "p_client_event_id": string,"p_description": string,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_kind_id": string,"p_occurred_at": string,"p_severity": string,"p_site_id": string,"p_title": string }; Returns: Json
+{ Args: { "p_about_supervisor"?: boolean,"p_client_event_id": string,"p_description": string,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_kind_id": string,"p_occurred_at": string,"p_severity": string,"p_site_id": string,"p_title": string }; Returns: Json
                            },
 "request_leave":
 { Args: { "p_end_date": string,"p_leave_type_id": string,"p_organisation_id": string,"p_reason"?: string,"p_start_date": string }; Returns: Json

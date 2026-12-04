@@ -23,6 +23,7 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { hasLongNumber } from "@/lib/incidents";
 import { INCIDENT_PHOTO_CONSENT_KIND, INCIDENT_PHOTO_NOTICE } from "@/lib/messages/consent";
 import type { Database } from "@/types/db";
 import { loadSharedIncidentsForClient } from "@/server/workforce/incidents-data";
@@ -143,6 +144,7 @@ interface ReportArgs {
   severity?: string;
   title?: string;
   description?: string;
+  about?: boolean;
 }
 
 function report(w: Worker, args: ReportArgs = {}) {
@@ -156,6 +158,7 @@ function report(w: Worker, args: ReportArgs = {}) {
     p_severity: args.severity ?? "medium",
     p_title: args.title ?? "Side gate found open",
     p_description: args.description ?? "The side gate was open at the 22:00 round.",
+    ...(args.about !== undefined ? { p_about_supervisor: args.about } : {}),
   });
 }
 
@@ -463,9 +466,7 @@ describe("a worker reports", () => {
     const w = await addWorker(siteA);
     expect((await report(w, { site: siteB })).error?.code).toBe("MLIN3");
     expect((await report(w, { worker: randomUUID() })).error?.code).toBe("MLPU9");
-    expect((await report(w, { at: new Date(Date.now() + 60 * 60_000) })).error?.code).toBe(
-      "MLIN9",
-    );
+    expect((await report(w, { at: new Date(Date.now() + 60 * 60_000) })).error?.code).toBe("MLIN9");
     expect(
       (await report(w, { at: new Date(Date.now() - 20 * 24 * 60 * 60_000) })).error?.code,
     ).toBe("MLIN9");
@@ -577,16 +578,22 @@ describe("append-only", () => {
     const lm = await lineManagerMembership();
     const w = await addWorker(siteA, lm);
     const id = await reported(w);
-    expect((await note(staff.lineManager.client, id, "note", { body: "On my way." })).error).toBeNull();
+    expect(
+      (await note(staff.lineManager.client, id, "note", { body: "On my way." })).error,
+    ).toBeNull();
     expect(
       (await note(staff.lineManager.client, id, "closed", { reason: "Sorted." })).error?.code,
     ).toBe("42501");
-    expect((await note(staff.admin.client, id, "closed", { reason: "Gate fixed." })).error).toBeNull();
+    expect(
+      (await note(staff.admin.client, id, "closed", { reason: "Gate fixed." })).error,
+    ).toBeNull();
     expect((await incidentRow(id)).status).toBe("closed");
     expect((await note(staff.ops.client, id, "closed", { reason: "Again." })).error?.code).toBe(
       "MLIN7",
     );
-    expect((await note(staff.ops.client, id, "reopened", { reason: "Open again." })).error).toBeNull();
+    expect(
+      (await note(staff.ops.client, id, "reopened", { reason: "Open again." })).error,
+    ).toBeNull();
     expect((await incidentRow(id)).status).toBe("open");
   });
 });
@@ -614,7 +621,9 @@ describe("sharing with the client", () => {
     expect(JSON.stringify(shared)).not.toContain("Worker's own words");
     expect(JSON.stringify(shared)).not.toContain(hidden);
 
-    expect((await note(staff.ops.client, id, "unshared", { reason: "Shared too soon." })).error).toBeNull();
+    expect(
+      (await note(staff.ops.client, id, "unshared", { reason: "Shared too soon." })).error,
+    ).toBeNull();
     expect((await incidentRow(id)).client_visible).toBe(false);
     expect(await loadSharedIncidentsForClient(owner.client, owner.orgId, clientId, month)).toEqual(
       [],
@@ -649,12 +658,17 @@ describe("who reads", () => {
     expect(JSON.stringify(own)).not.toContain("client_summary");
     expect((await workerList(elsewhere)).map((r) => r.id)).toEqual([b]);
     // Only for the session's own worker membership in that company.
-    const notMine = await owner.client.rpc("my_worker_incidents", { p_organisation_id: owner.orgId });
+    const notMine = await owner.client.rpc("my_worker_incidents", {
+      p_organisation_id: owner.orgId,
+    });
     expect(notMine.error?.code).toBe("MLPU1");
     // Notes are never the worker's.
     const notes = await mine.client.from("incident_notes").select("id").eq("incident_id", a);
     expect(notes.data ?? []).toEqual([]);
-    const managerNotes = await owner.client.from("incident_notes").select("id").eq("incident_id", a);
+    const managerNotes = await owner.client
+      .from("incident_notes")
+      .select("id")
+      .eq("incident_id", a);
     expect(managerNotes.data!.length).toBe(1);
   });
 });
@@ -676,10 +690,18 @@ describe("crew supervisors (owner, 4 Dec 2026; security review M1)", () => {
     expect(row).toMatchObject({ mine: false, description: "The crew member's own words." });
 
     // Never through the table, and never the notes.
-    const direct = await sup.client.from("incidents").select("id").in("id", [crewReport, managerLog]);
+    const direct = await sup.client
+      .from("incidents")
+      .select("id")
+      .in("id", [crewReport, managerLog]);
     expect(direct.data ?? []).toEqual([]);
-    expect((await note(owner.client, crewReport, "note", { body: "Manager's note." })).error).toBeNull();
-    const notes = await sup.client.from("incident_notes").select("id").eq("incident_id", crewReport);
+    expect(
+      (await note(owner.client, crewReport, "note", { body: "Manager's note." })).error,
+    ).toBeNull();
+    const notes = await sup.client
+      .from("incident_notes")
+      .select("id")
+      .eq("incident_id", crewReport);
     expect(notes.data ?? []).toEqual([]);
     expect(JSON.stringify(await workerList(sup))).not.toContain("Manager's note.");
 
@@ -759,10 +781,9 @@ describe("high-severity emails (security review M2)", () => {
     for (let i = 0; i < 6; i += 1) ids.push(await logged(staff.ops.client, siteB));
     const shared = async () =>
       (
-        await db.query<{ company: number }>(
-          "select company from private.emails_sent_24h($1)",
-          [owner.orgId],
-        )
+        await db.query<{ company: number }>("select company from private.emails_sent_24h($1)", [
+          owner.orgId,
+        ])
       ).rows[0]!.company;
     const before = await shared();
     const claim = (id: string, org = owner.orgId) =>
@@ -802,7 +823,11 @@ describe("security review lows", () => {
   it("never shares an office's incident with a client (L1)", async () => {
     const office = await admin
       .from("sites")
-      .insert({ organisation_id: owner.orgId, kind: "office", name: "Incident test office" } as never)
+      .insert({
+        organisation_id: owner.orgId,
+        kind: "office",
+        name: "Incident test office",
+      } as never)
       .select("id")
       .single();
     expect(office.error).toBeNull();
@@ -879,7 +904,9 @@ describe("security review lows", () => {
     expect(await open()).toBe(true);
 
     // Closed: refused; reopened: allowed again.
-    expect((await note(staff.ops.client, id, "closed", { reason: "Gate fixed." })).error).toBeNull();
+    expect(
+      (await note(staff.ops.client, id, "closed", { reason: "Gate fixed." })).error,
+    ).toBeNull();
     expect(await open()).toBe(false);
     await upload(id, 1);
     expect((await attach(id, 1)).error?.code).toBe("42501");
@@ -973,7 +1000,11 @@ describe("photos", () => {
       [w.id],
     );
     expect(rows).toEqual([
-      { kind: "incident_photo", notice_version: INCIDENT_PHOTO_NOTICE.version, channel: "worker_app" },
+      {
+        kind: "incident_photo",
+        notice_version: INCIDENT_PHOTO_NOTICE.version,
+        channel: "worker_app",
+      },
     ]);
     // It doesn't count as the clock-in notices.
     const clock = await db.query<{ location: boolean; selfie: boolean }>(
@@ -1048,5 +1079,223 @@ describe("photos", () => {
     expect((await sign(owner.client)).error).toBeNull();
     expect((await sign(other.client)).error).not.toBeNull();
     expect((await sign(staff.hr.client)).error).not.toBeNull();
+  });
+});
+
+describe("reports about a supervisor (owner, 4 Dec 2026, FU.1)", () => {
+  it("hides them from every crew supervisor, the one named included; managers see them", async () => {
+    const sup = await plainWorker({ site: siteA, login: true });
+    const peer = await plainWorker({ site: siteA, login: true });
+    await plainWorker({ site: siteA, lineManagerWorker: peer.id });
+    const crew = await plainWorker({ site: siteA, lineManagerWorker: sup.id, login: true });
+    const about = await reported(crew, { about: true, description: "The supervisor shouted." });
+    const plain = await reported(crew, { description: "A plain report." });
+
+    const row = await incidentRow(about);
+    expect(row).toMatchObject({
+      about_supervisor: true,
+      about_worker_id: sup.id,
+      about_membership_id: null,
+    });
+    expect(await incidentRow(plain)).toMatchObject({
+      about_supervisor: false,
+      about_worker_id: null,
+    });
+
+    for (const who of [sup, peer]) {
+      const ids = (await workerList(who)).map((r) => r.id);
+      expect(ids).toContain(plain);
+      expect(ids).not.toContain(about);
+      expect(JSON.stringify(await workerList(who))).not.toContain("The supervisor shouted.");
+    }
+    // The reporter still sees their own report by its title.
+    expect((await workerList(crew)).map((r) => r.id)).toContain(about);
+
+    // Photos follow the same rule: no row, no link.
+    const photo = await seededPhoto(owner.orgId, about);
+    for (const who of [sup, peer]) {
+      expect(await photoAccess(who.client, photo)).toEqual({ row: false, link: false });
+    }
+    // Managers see every report, with its photo.
+    for (const who of [owner, staff.ops, staff.admin]) {
+      const seen = await who.client
+        .from("incidents")
+        .select("id, about_supervisor")
+        .eq("id", about);
+      expect(seen.data).toEqual([{ id: about, about_supervisor: true }]);
+      expect(await photoAccess(who.client, photo)).toEqual({ row: true, link: true });
+    }
+  });
+
+  it("hides them from the line manager they name, who can't note or add photos to them", async () => {
+    const lm = await lineManagerMembership();
+    const w = await addWorker(siteB, lm);
+    const about = await reported(w, { site: siteB, about: true });
+    const plain = await reported(w, { site: siteB });
+    expect(await incidentRow(about)).toMatchObject({
+      about_supervisor: true,
+      about_worker_id: null,
+      about_membership_id: lm,
+    });
+
+    const seen = await staff.lineManager.client
+      .from("incidents")
+      .select("id")
+      .in("id", [about, plain]);
+    expect((seen.data ?? []).map((r) => r.id)).toEqual([plain]);
+    expect((await note(owner.client, about, "note", { body: "Manager's note." })).error).toBeNull();
+    const notes = await staff.lineManager.client
+      .from("incident_notes")
+      .select("id")
+      .eq("incident_id", about);
+    expect(notes.data ?? []).toEqual([]);
+    const photo = await seededPhoto(owner.orgId, about);
+    expect(await photoAccess(staff.lineManager.client, photo)).toEqual({ row: false, link: false });
+
+    // No note or correction from them on it; on the other report, as before.
+    const blind = await note(staff.lineManager.client, about, "note", { body: "Not me." });
+    expect(blind.error?.code).toBe("42501");
+    expect(
+      (await note(staff.lineManager.client, plain, "note", { body: "Seen." })).error,
+    ).toBeNull();
+    // Nor a photo, even one already uploaded to its path.
+    const up = await admin.storage
+      .from("incident-photos")
+      .upload(`${owner.orgId}/${about}/2.webp`, WEBP, { contentType: "image/webp" });
+    expect(up.error).toBeNull();
+    const attach = await staff.lineManager.client.rpc("attach_incident_photo", {
+      p_organisation_id: owner.orgId,
+      p_incident_id: about,
+      p_position: 2,
+      p_ext: "webp",
+    });
+    expect(attach.error?.code).toBe("42501");
+    // Owner and ops still read it all.
+    for (const who of [owner, staff.ops]) {
+      const all = await who.client.from("incidents").select("id").eq("id", about);
+      expect(all.data).toEqual([{ id: about }]);
+    }
+  });
+
+  it("is part of the resend fingerprint; reports queued before it resend as the same incident", async () => {
+    const w = await addWorker(siteA);
+    const at = new Date(Date.now() - 30 * 60_000);
+    const id = randomUUID();
+    const first = await report(w, { id, at });
+    expect(first.error).toBeNull();
+    // No flag and false are the same report.
+    expect((await report(w, { id, at, about: false })).data).toMatchObject({ duplicate: true });
+    expect((await report(w, { id, at, about: true })).error?.code).toBe("MLPU2");
+
+    const other2 = randomUUID();
+    expect((await report(w, { id: other2, at, about: true })).error).toBeNull();
+    expect((await report(w, { id: other2, at, about: true })).data).toMatchObject({
+      duplicate: true,
+    });
+    expect((await report(w, { id: other2, at })).error?.code).toBe("MLPU2");
+  });
+
+  it("never changes once reported, and a manager's log is never about a supervisor", async () => {
+    const w = await addWorker(siteA);
+    const id = await reported(w, { about: true });
+    await db.query("begin");
+    try {
+      // Even inside the note functions' own window, the reported facts stay.
+      await db.query("select set_config('metalira.incident_state', 'on', true)");
+      await expect(
+        db.query(
+          "update public.incidents set about_supervisor = false, about_worker_id = null where id = $1",
+          [id],
+        ),
+      ).rejects.toMatchObject({ code: "MLIN1" });
+    } finally {
+      await db.query("rollback");
+    }
+    const kind = kinds[0]!.id;
+    await expect(
+      db.query(
+        `insert into public.incidents (organisation_id, site_id, occurred_at, kind_id,
+           current_kind_id, severity, current_severity, title, description, source,
+           reported_by, about_supervisor)
+         values ($1, $2, now(), $3, $3, 'low', 'low', 'A log', 'Words.', 'screen', $4, true)`,
+        [owner.orgId, siteA, kind, owner.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+});
+
+describe("security review re-review lows (FU.1)", () => {
+  it("L-B: a kind's rename waits for a report being filed under it, then keeps the name", async () => {
+    const fresh = await admin
+      .from("incident_kinds")
+      .insert({ organisation_id: owner.orgId, name: "Lock race kind" })
+      .select("id")
+      .single();
+    expect(fresh.error).toBeNull();
+    const kindId = fresh.data!.id;
+    const filer = await pgClient();
+    const renamer = await pgClient();
+    try {
+      await filer.query("begin");
+      await filer.query("set local role authenticated");
+      await filer.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: owner.id, role: "authenticated" }),
+      ]);
+      const logged = await filer.query<{ id: string }>(
+        `select public.log_incident($1, $2, now() - interval '5 minutes', $3, 'low',
+           'Filed in a race', 'Words.') as id`,
+        [owner.orgId, siteA, kindId],
+      );
+      expect(logged.rows[0]!.id).toBeTruthy();
+      // While the log is uncommitted, the rename waits on the kind's row.
+      await renamer.query("set lock_timeout = '500ms'");
+      await expect(
+        renamer.query("update public.incident_kinds set name = 'Renamed in a race' where id = $1", [
+          kindId,
+        ]),
+      ).rejects.toMatchObject({ code: "55P03" });
+      await filer.query("commit");
+      // Once it commits, the rename sees the incident and keeps the name.
+      await expect(
+        renamer.query("update public.incident_kinds set name = 'Renamed in a race' where id = $1", [
+          kindId,
+        ]),
+      ).rejects.toMatchObject({ code: "MLINQ" });
+    } finally {
+      await filer.query("rollback").catch(() => undefined);
+      await filer.end();
+      await renamer.end();
+    }
+  });
+
+  it("L-C: commas and low lines join a long number, as on the phone", async () => {
+    const w = await addWorker(siteA);
+    for (const description of [
+      "Call 0803,123,4567",
+      "Account 0123_456_789",
+      "Call ０８０３，１２３，４５６７",
+    ]) {
+      expect((await report(w, { description })).error?.code).toBe("MLIN6");
+    }
+    expect((await report(w, { description: "Gate 3, post 12, 22:30." })).error).toBeNull();
+    // The database and src/lib/incidents.ts agree, string by string.
+    const samples = [
+      "0803,123,4567",
+      "0803_123_4567",
+      "0803, 123_ 4567",
+      "0803﹐123﹐4567",
+      "1,500,000,000 naira",
+      "150,000,000 naira",
+      "Gate 3, post 12, 22:30",
+      "Seen at 22:30 on 4/12/2026",
+      "(0803) 123.4567",
+    ];
+    for (const text of samples) {
+      const { rows } = await db.query<{ ok: boolean }>(
+        "select private.incident_text_ok($1, 4000, true) as ok",
+        [text],
+      );
+      expect(rows[0]!.ok, text).toBe(!hasLongNumber(text));
+    }
   });
 });

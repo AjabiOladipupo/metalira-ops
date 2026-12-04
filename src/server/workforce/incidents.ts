@@ -154,6 +154,7 @@ export async function runReportIncident(
     p_severity: payload.severity,
     p_title: payload.title,
     p_description: payload.description,
+    p_about_supervisor: payload.about_supervisor ?? false,
   });
   if (error) {
     const code = incidentCodeFromSqlState(error.code);

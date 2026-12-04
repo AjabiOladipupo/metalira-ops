@@ -260,7 +260,10 @@ describe("probation decisions", () => {
     }
     // A decided probation keeps its dates.
     const before = await probationOf(id);
-    await admin.from("workers").update({ start_date: addDays(today, 3) }).eq("id", id);
+    await admin
+      .from("workers")
+      .update({ start_date: addDays(today, 3) })
+      .eq("id", id);
     expect(await probationOf(id)).toEqual(before);
   });
 
@@ -510,5 +513,187 @@ describe("security review fixes", () => {
       });
       expect(out.data ?? []).toEqual([]);
     }
+  });
+});
+
+describe("probation words in the audit log (owner, 4 Dec 2026, FU.1)", () => {
+  interface AuditRow {
+    id: string;
+    action: string;
+    before: Record<string, unknown> | null;
+    after: Record<string, unknown> | null;
+    reason: string | null;
+  }
+
+  async function auditRows(who: { client: Client }, entityId: string): Promise<AuditRow[]> {
+    const { data, error } = await who.client
+      .from("audit_log")
+      .select("id, action, before, after, reason")
+      .eq("organisation_id", owner.orgId)
+      .eq("entity_id", entityId);
+    expect(error).toBeNull();
+    return (data ?? []) as AuditRow[];
+  }
+
+  /** Writes audit rows as they were before FU.1: triggers off for this transaction only. */
+  async function legacyAudit(
+    rows: { action: string; entity: string; entityId: string; after: object; reason?: string }[],
+  ) {
+    const db = await pgClient();
+    try {
+      await db.query("begin");
+      await db.query("set local session_replication_role = replica");
+      for (const r of rows) {
+        await db.query(
+          `insert into public.audit_log (organisation_id, action, entity, entity_id, after, reason)
+           values ($1, $2, $3, $4, $5, $6)`,
+          [owner.orgId, r.action, r.entity, r.entityId, JSON.stringify(r.after), r.reason ?? null],
+        );
+      }
+      await db.query("commit");
+    } finally {
+      await db.end();
+    }
+  }
+
+  it("keeps a decision's note out of the audit row; admins still see that it happened", async () => {
+    const id = await addWorker(owner.orgId);
+    const confirm = await staff.hr.client.rpc("confirm_probation", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_note: "Settled in well on nights",
+    });
+    expect(confirm.error).toBeNull();
+    for (const who of [owner, staff.admin]) {
+      const rows = await auditRows(who, confirm.data!);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(JSON.stringify(row)).not.toContain("Settled in well");
+        expect(row.after).toMatchObject({ decision: "confirmed", note_hidden: true });
+        expect(row.after).not.toHaveProperty("note");
+      }
+    }
+    // A confirmation with no note says nothing was hidden.
+    const quiet = await addWorker(owner.orgId);
+    const bare = await owner.client.rpc("confirm_probation", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: quiet,
+      p_note: "",
+    });
+    expect(bare.error).toBeNull();
+    const [row] = await auditRows(owner, bare.data!);
+    expect(row?.after).toMatchObject({ note_hidden: false });
+    // The words stay in the decision, for owner and HR.
+    const probation = await probationOf(id);
+    const notes = await staff.hr.client.rpc("probation_decision_notes", {
+      p_organisation_id: owner.orgId,
+      p_probation_ids: [probation!.id],
+    });
+    expect(notes.data?.[0]?.note).toBe("Settled in well on nights");
+  });
+
+  it("hides the reason of ending employment during probation, from any path", async () => {
+    const id = await addWorker(owner.orgId);
+    const ended = await owner.client.rpc("end_probation_employment", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: id,
+      p_end_date: today,
+      p_reason: "Missed three night shifts",
+    });
+    expect(ended.error).toBeNull();
+    // The event as an older app wrote it, reason and all: the database hides it.
+    const event = await owner.client.rpc("log_audit", {
+      p_organisation_id: owner.orgId,
+      p_action: "people.employment_ended",
+      p_entity: "workers",
+      p_entity_id: id,
+      p_before: null as never,
+      p_after: { end_date: today, reason: "Missed three night shifts" },
+      p_reason: "Missed three night shifts",
+    });
+    expect(event.error).toBeNull();
+    for (const who of [owner, staff.admin]) {
+      const rows = [...(await auditRows(who, id)), ...(await auditRows(who, ended.data!))];
+      expect(JSON.stringify(rows)).not.toContain("Missed three night shifts");
+      const logged = rows.find((r) => r.action === "people.employment_ended");
+      expect(logged).toMatchObject({ reason: null });
+      expect(logged?.after).toMatchObject({
+        end_date: today,
+        reason_hidden: true,
+        probation: true,
+      });
+      expect(rows.some((r) => r.action === "probation_decisions.insert")).toBe(true);
+    }
+
+    // Ending employment on the employee page (no probation decision) keeps its reason.
+    const plain = await addWorker(owner.orgId);
+    const plainEvent = await owner.client.rpc("log_audit", {
+      p_organisation_id: owner.orgId,
+      p_action: "people.employment_ended",
+      p_entity: "workers",
+      p_entity_id: plain,
+      p_before: null as never,
+      p_after: { end_date: today },
+      p_reason: "Resigned",
+    });
+    expect(plainEvent.error).toBeNull();
+    const [kept] = (await auditRows(staff.admin, plain)).filter(
+      (r) => r.action === "people.employment_ended",
+    );
+    expect(kept?.reason).toBe("Resigned");
+  });
+
+  it("shows admins none of the older rows that still hold the words; owners still read them", async () => {
+    const confirmed = await addWorker(owner.orgId);
+    const confirm = await owner.client.rpc("confirm_probation", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: confirmed,
+      p_note: "",
+    });
+    expect(confirm.error).toBeNull();
+    const endedId = await addWorker(owner.orgId);
+    const end = await owner.client.rpc("end_probation_employment", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: endedId,
+      p_end_date: today,
+      p_reason: "Not a fit",
+    });
+    expect(end.error).toBeNull();
+    await legacyAudit([
+      {
+        action: "probation_decisions.insert",
+        entity: "probation_decisions",
+        entityId: confirm.data!,
+        after: { decision: "confirmed", note: "Old words" },
+      },
+      {
+        action: "people.employment_ended",
+        entity: "workers",
+        entityId: endedId,
+        after: { end_date: today },
+        reason: "Old reason",
+      },
+      // Someone whose probation didn't end with the employment: their row stays for admins.
+      {
+        action: "people.employment_ended",
+        entity: "workers",
+        entityId: confirmed,
+        after: { end_date: today },
+        reason: "Moved away",
+      },
+    ]);
+    const adminSees = JSON.stringify([
+      ...(await auditRows(staff.admin, confirm.data!)),
+      ...(await auditRows(staff.admin, endedId)),
+    ]);
+    expect(adminSees).not.toContain("Old words");
+    expect(adminSees).not.toContain("Old reason");
+    const ownerSees = JSON.stringify([
+      ...(await auditRows(owner, confirm.data!)),
+      ...(await auditRows(owner, endedId)),
+    ]);
+    expect(ownerSees).toContain("Old words");
+    expect(ownerSees).toContain("Old reason");
+    expect(JSON.stringify(await auditRows(staff.admin, confirmed))).toContain("Moved away");
   });
 });

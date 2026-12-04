@@ -1,41 +1,103 @@
 /**
  * Strips camera metadata from an incident photo before it is stored (slice L2.17, security review
- * M3). The phone redraws every photo on a canvas, which already drops EXIF, but the server never
- * trusts that: a JPEG loses its APP1 (EXIF, XMP) and APP13 (Photoshop IPTC) segments, a WebP its
- * `EXIF` and `XMP ` chunks (and the VP8X flags that announce them). The picture's own data is
- * copied byte for byte. Bytes that don't parse cleanly are refused (null), never stored as they
- * came. Isomorphic: no I/O.
+ * M3; allowlists from security review L-A, FU.1). The phone redraws every photo on a canvas,
+ * which already drops EXIF, but the server never trusts that. It keeps only what a picture needs
+ * and drops everything else:
+ *
+ * - JPEG: APP0 (JFIF), APP2 (ICC profile), APP14 (Adobe), the quantisation and Huffman tables,
+ *   the frame headers, restart intervals, the scans with their data and restart markers. Every
+ *   other APPn segment (EXIF, XMP, IPTC, maker notes, anything) and every comment (COM) is
+ *   dropped, wherever it sits, between scans too. The file ends at its first end-of-image marker:
+ *   bytes after it are dropped.
+ * - WebP: the chunks VP8, VP8L, VP8X, ALPH, ANIM, ANMF and ICCP (exact case). Every other chunk
+ *   (EXIF, XMP, or a look-alike such as `exif`) is dropped, the VP8X flags no longer announce
+ *   EXIF or XMP, and the RIFF size is set to what is kept. Bytes after the RIFF are dropped.
+ *
+ * The picture's own data is copied byte for byte. Bytes that don't parse cleanly are refused
+ * (null), never stored as they came. Isomorphic: no I/O.
  */
 
-const JPEG_APP1 = 0xe1;
-const JPEG_APP13 = 0xed;
-const JPEG_SOS = 0xda;
+const JPEG_SOI = 0xd8;
 const JPEG_EOI = 0xd9;
+const JPEG_SOS = 0xda;
 
-/** Markers that stand alone, with no length after them: TEM and RST0 to RST7. */
-function standalone(marker: number): boolean {
-  return marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7);
+/** The APPn segments kept, each only with its own signature at the start of its body. */
+const JPEG_APP_SIGNATURES: ReadonlyMap<number, readonly number[]> = new Map([
+  [0xe0, ascii("JFIF\0")],
+  [0xe2, ascii("ICC_PROFILE\0")],
+  [0xee, ascii("Adobe")],
+]);
+
+function ascii(s: string): number[] {
+  return Array.from(s, (c) => c.charCodeAt(0));
 }
 
-/** The JPEG without its APP1 and APP13 segments, or null when the segments don't parse. */
+/** A restart marker, RST0 to RST7. */
+function restart(marker: number): boolean {
+  return marker >= 0xd0 && marker <= 0xd7;
+}
+
+/** A frame header SOF0 to SOF15 (not DHT C4, JPG C8 or DAC CC). */
+function frameHeader(marker: number): boolean {
+  return marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+}
+
+/** Whether a segment with a length is kept: tables, frame headers, DRI and the signed APPn. */
+function keepJpegSegment(marker: number, body: Uint8Array): boolean {
+  // DQT, DHT, DRI.
+  if (marker === 0xdb || marker === 0xc4 || marker === 0xdd) return true;
+  if (frameHeader(marker)) return true;
+  const signature = JPEG_APP_SIGNATURES.get(marker);
+  if (!signature || body.length < signature.length) return false;
+  return signature.every((b, k) => body[k] === b);
+}
+
+/**
+ * Where a scan's entropy-coded data ends: at the first 0xFF that is not stuffing (0xFF 0x00) and
+ * not a restart marker. Null when the file ends first.
+ */
+function scanEnd(bytes: Uint8Array, from: number): number | null {
+  let k = from;
+  while (k < bytes.length) {
+    if (bytes[k] !== 0xff) {
+      k += 1;
+      continue;
+    }
+    const next = bytes[k + 1];
+    if (next === undefined) return null;
+    if (next === 0x00 || restart(next)) {
+      k += 2;
+      continue;
+    }
+    return k;
+  }
+  return null;
+}
+
+/** The JPEG with only the allowlisted segments, cut at its end-of-image marker, or null. */
 export function stripJpegMetadata(bytes: Uint8Array): Uint8Array | null {
-  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== JPEG_SOI) return null;
   const kept: Uint8Array[] = [bytes.subarray(0, 2)];
   let i = 2;
   while (i < bytes.length) {
     if (bytes[i] !== 0xff) return null;
-    // Fill bytes: any number of 0xFF before a marker.
+    // Fill bytes: any number of 0xFF before a marker (dropped).
     let j = i;
     while (j < bytes.length && bytes[j] === 0xff) j += 1;
     if (j >= bytes.length) return null;
     const marker = bytes[j]!;
-    if (marker === 0x00) return null;
+    if (marker === 0x00 || marker === JPEG_SOI) return null;
     if (marker === JPEG_EOI) {
       kept.push(bytes.subarray(j - 1, j + 1));
       return join(kept);
     }
-    if (standalone(marker)) {
+    if (restart(marker)) {
       kept.push(bytes.subarray(j - 1, j + 1));
+      i = j + 1;
+      continue;
+    }
+    if (marker === 0x01) {
+      // TEM: stands alone, carries nothing; dropped.
       i = j + 1;
       continue;
     }
@@ -44,19 +106,15 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array | null {
     if (length < 2 || j + 1 + length > bytes.length) return null;
     const end = j + 1 + length;
     if (marker === JPEG_SOS) {
-      // The scan and everything after it is picture data, copied as it is. Inside scan data an
-      // 0xFF is always followed by 0x00 or a restart marker, so an APP1 or APP13 marker there is
-      // a real segment hidden after the first scan: refused.
-      const rest = bytes.subarray(j - 1);
-      for (let k = 2 + length; k + 1 < rest.length; k += 1) {
-        if (rest[k] === 0xff && (rest[k + 1] === JPEG_APP1 || rest[k + 1] === JPEG_APP13)) {
-          return null;
-        }
-      }
-      kept.push(rest);
-      return join(kept);
+      const dataEnd = scanEnd(bytes, end);
+      if (dataEnd === null) return null;
+      kept.push(bytes.subarray(j - 1, dataEnd));
+      i = dataEnd;
+      continue;
     }
-    if (marker !== JPEG_APP1 && marker !== JPEG_APP13) kept.push(bytes.subarray(j - 1, end));
+    if (keepJpegSegment(marker, bytes.subarray(j + 3, end))) {
+      kept.push(bytes.subarray(j - 1, end));
+    }
     i = end;
   }
   return null;
@@ -66,7 +124,9 @@ const fourCC = (bytes: Uint8Array, at: number) =>
   String.fromCharCode(bytes[at]!, bytes[at + 1]!, bytes[at + 2]!, bytes[at + 3]!);
 
 function readU32(bytes: Uint8Array, at: number): number {
-  return (bytes[at]! | (bytes[at + 1]! << 8) | (bytes[at + 2]! << 16) | (bytes[at + 3]! << 24)) >>> 0;
+  return (
+    (bytes[at]! | (bytes[at + 1]! << 8) | (bytes[at + 2]! << 16) | (bytes[at + 3]! << 24)) >>> 0
+  );
 }
 
 function writeU32(bytes: Uint8Array, at: number, value: number): void {
@@ -76,11 +136,22 @@ function writeU32(bytes: Uint8Array, at: number, value: number): void {
   bytes[at + 3] = (value >>> 24) & 0xff;
 }
 
+/** The WebP chunks kept, by their exact four-character code. */
+const WEBP_KEPT_CHUNKS: ReadonlySet<string> = new Set([
+  "VP8 ",
+  "VP8L",
+  "VP8X",
+  "ALPH",
+  "ANIM",
+  "ANMF",
+  "ICCP",
+]);
+
 /** VP8X flags: bit 3 says an EXIF chunk follows, bit 2 an XMP chunk. */
 const VP8X_EXIF = 0x08;
 const VP8X_XMP = 0x04;
 
-/** The WebP without its EXIF and XMP chunks, or null when the RIFF container doesn't parse. */
+/** The WebP with only the allowlisted chunks, or null when the RIFF container doesn't parse. */
 export function stripWebpMetadata(bytes: Uint8Array): Uint8Array | null {
   if (bytes.length < 12 || fourCC(bytes, 0) !== "RIFF" || fourCC(bytes, 8) !== "WEBP") {
     return null;
@@ -100,7 +171,7 @@ export function stripWebpMetadata(bytes: Uint8Array): Uint8Array | null {
       const chunk = bytes.slice(i, end);
       chunk[8] = chunk[8]! & ~(VP8X_EXIF | VP8X_XMP);
       kept.push(chunk);
-    } else if (id !== "EXIF" && id !== "XMP ") {
+    } else if (WEBP_KEPT_CHUNKS.has(id)) {
       kept.push(bytes.subarray(i, end));
     }
     i = end;

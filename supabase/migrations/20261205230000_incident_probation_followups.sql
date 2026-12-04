@@ -1,0 +1,712 @@
+-- Slice FU.1 (docs/LIRA.md "What FU.1 built"): incident and probation follow-ups. The L2.17 and
+-- L2.18 migrations (20261205211700_incidents.sql, 20261205220000_probation.sql) are already in
+-- production, so every change here redefines their functions and policies.
+--
+-- 1. Reports about a supervisor (owner, 4 Dec 2026): a supervisor never sees an incident report
+--    that is about them; managers still see every report.
+--    * The worker app's form has "This is about my supervisor". report_incident stores
+--      `about_supervisor` and, from the reporter's own record at that moment, the person named:
+--      `about_worker_id` (a supervisor who is a worker) or `about_membership_id` (a manager-app
+--      line manager who is not a worker). Both are reported facts: never changed (the guard).
+--    * Crew supervisors (workers with a crew) never see a report flagged about a supervisor, at
+--      all (private.supervisor_incident_ids), so the person named, their peers at the site and
+--      their own supervisor read none of it. my_worker_incidents, the photo rows and Storage all
+--      read that one function, so the list, the photo links and Storage agree.
+--    * Line managers (any manager role someone reports to) keep their team's sites, except a
+--      report naming them (private.incidents_about_me): the table, so its notes and photos and
+--      Storage too, and Lira's incidents.summary, which reads under their own RLS.
+--    * Owner, admin (super admins hold it) and ops_manager read every report, unchanged.
+--    * The person named never adds a note, correction or photo to it (a BEFORE INSERT guard on
+--      incident_notes and incident_photos), unless they are owner, admin or ops_manager.
+--    * The reporter still sees their own report by its title, as before.
+-- 2. Kind names (security review L-B): the active-kind checks in report_incident, log_incident and
+--    add_incident_note read the kind FOR SHARE, so a rename waits for a report being filed under
+--    that kind and then sees it (MLINQ), and a report waits for a rename and then files under the
+--    new name. The FK's KEY SHARE lock doesn't conflict with a name change, hence the row lock.
+-- 3. Long numbers (security review L-C): `,` and `_` join digits too (after NFKC, so fullwidth and
+--    small commas and low lines count). src/lib/incidents.ts `hasLongNumber` checks the same.
+-- 4. Probation notes in the audit log (owner, 4 Dec 2026): the note or reason written when a
+--    probation is decided, and the reason of the `people.employment_ended` event that ending
+--    employment during probation writes, are hidden in the audit log. A BEFORE INSERT trigger on
+--    audit_log replaces them with `note_hidden` / `reason_hidden` markers, for every row from any
+--    path; the words stay only in probation_decisions, read by owner, super admin and HR through
+--    probation_decision_notes. Who, what and when stay in the audit row. Rows written before this
+--    migration still hold the words: the audit log's admin branch no longer shows those rows
+--    (owners and super admins still do, as they may read the notes).
+
+-- ---------------------------------------------------------------------------------------------
+-- 1. Long numbers: `,` and `_` join digits (L-C)
+-- ---------------------------------------------------------------------------------------------
+
+-- As 20261205211700_incidents.sql, with `,` and `_` among the joiners.
+create or replace function private.incident_long_number_pattern()
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select d || '(' || j || '*' || d || '){9,}'
+  from (select
+    '[0-9٠-٩۰-۹߀-߉०-९০-৯'
+    || '੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯'
+    || '൦-൯෦-෯๐-๙໐-໙༠-༩၀-၉'
+    || '႐-႙០-៩᠐-᠙᥆-᥏᧐-᧙᪀-᪉'
+    || '᪐-᪙᭐-᭙᮰-᮹᱀-᱉᱐-᱙꘠-꘩'
+    || '꣐-꣙꤀-꤉꧐-꧙꧰-꧹꩐-꩙꯰-꯹'
+    || '０-９]'::text as d,
+    '[ \t\n\r\u000b\u000c./(),_ ­  -‍‐-―  '
+    || '  ⁠−　﹘﹣－﻿-]'::text as j
+  ) x
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 2. Reports about a supervisor: the columns
+-- ---------------------------------------------------------------------------------------------
+
+alter table public.incidents
+  add column about_supervisor boolean not null default false,
+  -- The reporter's supervisor when they sent it: a worker, or a manager-app user who isn't one
+  -- (a membership; no foreign key, so removing a member never needs an update here).
+  add column about_worker_id uuid,
+  add column about_membership_id uuid,
+  add constraint incidents_about_worker_fkey foreign key (organisation_id, about_worker_id)
+    references public.workers (organisation_id, id),
+  add constraint incidents_about_shape check (
+    (about_supervisor or (about_worker_id is null and about_membership_id is null))
+    and (not about_supervisor or source = 'worker_app')
+  );
+
+create index incidents_about_supervisor_idx on public.incidents (organisation_id)
+  where about_supervisor;
+
+comment on column public.incidents.about_supervisor is
+  'The reporter said the report is about their supervisor (FU.1): crew supervisors never read it, and the person named never reads it as a line manager.';
+
+-- As 20261205211700_incidents.sql, with the about columns among the reported facts.
+create or replace function private.incidents_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'Incidents are never deleted. Close one with a reason instead.'
+      using errcode = 'MLIN1';
+  end if;
+  if coalesce(current_setting('metalira.incident_state', true), '') <> 'on' then
+    raise exception 'Incidents are never edited. Add a note or a correction instead.'
+      using errcode = 'MLIN1';
+  end if;
+  if (
+    new.id, new.organisation_id, new.site_id, new.occurred_at, new.reported_at, new.kind_id,
+    new.severity, new.title, new.description, new.source, new.reported_by,
+    new.reporter_worker_id, new.client_event_id, new.payload_hash, new.created_at,
+    new.about_supervisor, new.about_worker_id, new.about_membership_id
+  ) is distinct from (
+    old.id, old.organisation_id, old.site_id, old.occurred_at, old.reported_at, old.kind_id,
+    old.severity, old.title, old.description, old.source, old.reported_by,
+    old.reporter_worker_id, old.client_event_id, old.payload_hash, old.created_at,
+    old.about_supervisor, old.about_worker_id, old.about_membership_id
+  ) then
+    raise exception 'What was reported never changes. Add a correction instead.'
+      using errcode = 'MLIN1';
+  end if;
+  return new;
+end;
+$$;
+
+-- The incidents that name the signed-in person as the reporter's supervisor, as a worker or as a
+-- manager-app line manager. Line managers never read these (the table's policy), and the person
+-- named never adds notes or photos to them unless they are owner, admin or ops_manager.
+create function private.incidents_about_me()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select i.id
+  from public.incidents i
+  where i.about_supervisor
+    and (
+      i.about_worker_id in (select private.my_worker_ids())
+      or i.about_membership_id in (
+        select m.id from public.memberships m
+        where m.user_id = (select private.session_uid())
+      )
+    )
+$$;
+
+revoke all on function private.incidents_about_me() from public, anon;
+grant execute on function private.incidents_about_me() to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- 3. Reports about a supervisor: every read path
+-- ---------------------------------------------------------------------------------------------
+
+-- The table (and so its notes, photo rows and Storage, which read it): owner, admin and
+-- ops_manager every incident; a line manager their team's sites, except a report naming them.
+alter policy incidents_select on public.incidents
+  using (
+    organisation_id in (select private.user_org_ids())
+    and (
+      organisation_id in (select private.role_org_ids(array['owner', 'admin', 'ops_manager']))
+      or (
+        site_id in (select private.line_manager_site_ids())
+        and id not in (select private.incidents_about_me())
+      )
+    )
+  );
+
+-- As 20261205211700_incidents.sql, without any report about a supervisor: crew supervisors read
+-- none of those (owner, 4 Dec 2026). my_worker_incidents, the photo rows' policies and Storage
+-- read this one list.
+create or replace function private.supervisor_incident_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select i.id
+  from public.incidents i
+  where i.source = 'worker_app'
+    and not i.about_supervisor
+    and i.organisation_id in (
+      select m.organisation_id from public.memberships m
+      where m.user_id = (select private.session_uid()) and m.role = 'worker'
+    )
+    and i.site_id in (select private.my_supervisor_site_ids())
+$$;
+
+-- BEFORE INSERT on incident_notes and incident_photos: the person a report names never adds a
+-- note, correction or photo to it, unless they are owner, admin or ops_manager. The secret key
+-- (no signed-in person) is unaffected.
+create function private.incident_refuse_person_named()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if private.session_uid() is not null
+    and new.incident_id in (select private.incidents_about_me())
+    and not private.has_role(new.organisation_id, array['owner', 'admin', 'ops_manager']) then
+    raise exception 'This report is about you, so someone else handles it.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.incident_refuse_person_named() from public, anon, authenticated;
+
+create trigger incident_notes_person_named
+  before insert on public.incident_notes
+  for each row execute function private.incident_refuse_person_named();
+create trigger incident_photos_person_named
+  before insert on public.incident_photos
+  for each row execute function private.incident_refuse_person_named();
+
+-- ---------------------------------------------------------------------------------------------
+-- 4. report_incident: "This is about my supervisor", and the kind read FOR SHARE (L-B)
+-- ---------------------------------------------------------------------------------------------
+
+drop function public.report_incident(uuid, uuid, uuid, uuid, timestamptz, uuid, text, text, text);
+drop function private.report_incident(uuid, uuid, uuid, uuid, timestamptz, uuid, text, text, text);
+
+-- As 20261205211700_incidents.sql, plus p_about_supervisor: the supervisor named is taken from
+-- the reporter's own record now, never from input. The resend fingerprint adds the flag only
+-- when it is set, so a report queued before this change resends as the same incident.
+create function private.report_incident(
+  p_expected_organisation_id uuid,
+  p_expected_worker_id uuid,
+  p_client_event_id uuid,
+  p_site_id uuid,
+  p_occurred_at timestamptz,
+  p_kind_id uuid,
+  p_severity text,
+  p_title text,
+  p_description text,
+  p_about_supervisor boolean
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_org uuid;
+  v_worker uuid;
+  v_status public.worker_status;
+  v_about boolean := coalesce(p_about_supervisor, false);
+  v_about_worker uuid;
+  v_about_membership uuid;
+  v_fingerprint jsonb;
+  v_hash text;
+  v_kind uuid;
+  v_existing public.incidents;
+  v_row public.incidents;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to the worker app to report an incident.' using errcode = '42501';
+  end if;
+
+  select m.organisation_id, m.worker_id, w.status into v_org, v_worker, v_status
+  from public.memberships m
+  join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
+  where m.user_id = v_uid
+    and m.role = 'worker'
+    and m.worker_id is not null
+    and m.organisation_id = p_expected_organisation_id
+    and m.worker_id = p_expected_worker_id;
+  if v_worker is null then
+    if exists (
+      select 1 from public.memberships m
+      where m.user_id = v_uid and m.role = 'worker' and m.worker_id is not null
+    ) then
+      raise exception 'This report was saved by someone else on this phone.'
+        using errcode = 'MLPU9';
+    end if;
+    raise exception 'Only a worker reports incidents from the worker app.' using errcode = 'MLPU1';
+  end if;
+
+  if p_client_event_id is null or p_site_id is null or p_occurred_at is null
+    or p_kind_id is null or p_severity is null or p_title is null or p_description is null then
+    raise exception 'This report is incomplete.' using errcode = 'MLPU5';
+  end if;
+
+  perform set_config('metalira.audit_channel', 'worker_app', true);
+  perform pg_advisory_xact_lock(hashtextextended('incidents:' || v_worker::text, 0));
+
+  -- The resend check's fingerprint: a JSON array keeps every field apart, so no two different
+  -- reports share it by moving a separator between fields (security review L3). The supervisor
+  -- flag is added only when set, so reports queued before it existed keep their fingerprint.
+  v_fingerprint := jsonb_build_array(
+    p_site_id, (extract(epoch from p_occurred_at) * 1000)::bigint, p_kind_id, p_severity,
+    p_title, p_description
+  );
+  if v_about then
+    v_fingerprint := v_fingerprint || jsonb_build_array('about_supervisor');
+  end if;
+  v_hash := encode(sha256(convert_to(v_fingerprint::text, 'UTF8')), 'hex');
+
+  select i.* into v_existing
+  from public.incidents i
+  where i.organisation_id = v_org and i.client_event_id = p_client_event_id;
+  if found then
+    if v_existing.reporter_worker_id is distinct from v_worker
+      or v_existing.payload_hash is distinct from v_hash then
+      raise exception 'A different report was already sent under this id.'
+        using errcode = 'MLPU2';
+    end if;
+    return jsonb_build_object(
+      'id', v_existing.id, 'duplicate', true, 'severity', v_existing.severity
+    );
+  end if;
+
+  if v_status = 'ended' then
+    raise exception 'You have left this company, so you can''t report incidents.'
+      using errcode = 'MLPU3';
+  end if;
+  if not private.org_shifts_enabled(v_org) then
+    raise exception 'Shifts is switched off for your company.' using errcode = 'MLPU4';
+  end if;
+  if p_severity not in ('low', 'medium', 'high') then
+    raise exception 'Choose low, medium or high.' using errcode = 'MLPU5';
+  end if;
+  if p_occurred_at < now() - interval '14 days' or p_occurred_at > now() + interval '10 minutes' then
+    raise exception 'The time must be in the last 14 days.' using errcode = 'MLIN9';
+  end if;
+  if not private.incident_text_ok(p_title, 120, false)
+    or not private.incident_text_ok(p_description, 4000, true) then
+    raise exception 'Use plain words, with no phone or account numbers.' using errcode = 'MLIN6';
+  end if;
+  if p_site_id not in (select private.worker_incident_site_ids(v_org, v_worker)) then
+    raise exception 'Choose one of your sites.' using errcode = 'MLIN3';
+  end if;
+  -- FOR SHARE: a rename of this kind waits for this report, then sees it (security review L-B).
+  select k.id into v_kind
+  from public.incident_kinds k
+  where k.organisation_id = v_org and k.id = p_kind_id and k.status = 'active'
+  for share;
+  if v_kind is null then
+    raise exception 'Choose one of the kinds on the list.' using errcode = 'MLIN4';
+  end if;
+  if (
+    select count(*) from public.incidents i
+    where i.reporter_worker_id = v_worker and i.reported_at > now() - interval '24 hours'
+  ) >= 20 then
+    raise exception 'You have sent 20 reports today. Tell your supervisor directly.'
+      using errcode = 'MLIN5';
+  end if;
+
+  if v_about then
+    select w.line_manager_worker_id, w.line_manager_membership_id
+    into v_about_worker, v_about_membership
+    from public.workers w
+    where w.organisation_id = v_org and w.id = v_worker;
+  end if;
+
+  insert into public.incidents (
+    organisation_id, site_id, occurred_at, kind_id, severity, title, description, source,
+    reported_by, reporter_worker_id, client_event_id, payload_hash, current_kind_id,
+    current_severity, about_supervisor, about_worker_id, about_membership_id
+  ) values (
+    v_org, p_site_id, p_occurred_at, p_kind_id, p_severity, p_title, p_description,
+    'worker_app', v_uid, v_worker, p_client_event_id, v_hash, p_kind_id, p_severity,
+    v_about, v_about_worker, v_about_membership
+  )
+  returning * into v_row;
+
+  return jsonb_build_object('id', v_row.id, 'duplicate', false, 'severity', v_row.severity);
+end;
+$$;
+
+revoke all on function private.report_incident(uuid, uuid, uuid, uuid, timestamptz, uuid, text, text, text, boolean)
+  from public, anon;
+grant execute on function private.report_incident(uuid, uuid, uuid, uuid, timestamptz, uuid, text, text, text, boolean)
+  to authenticated;
+
+create function public.report_incident(
+  p_expected_organisation_id uuid,
+  p_expected_worker_id uuid,
+  p_client_event_id uuid,
+  p_site_id uuid,
+  p_occurred_at timestamptz,
+  p_kind_id uuid,
+  p_severity text,
+  p_title text,
+  p_description text,
+  p_about_supervisor boolean default false
+)
+returns jsonb
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.report_incident(
+    p_expected_organisation_id, p_expected_worker_id, p_client_event_id, p_site_id,
+    p_occurred_at, p_kind_id, p_severity, p_title, p_description, p_about_supervisor
+  )
+$$;
+
+revoke all on function public.report_incident(uuid, uuid, uuid, uuid, timestamptz, uuid, text, text, text, boolean)
+  from public, anon;
+grant execute on function public.report_incident(uuid, uuid, uuid, uuid, timestamptz, uuid, text, text, text, boolean)
+  to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 5. log_incident and add_incident_note: the kind read FOR SHARE (L-B)
+-- ---------------------------------------------------------------------------------------------
+
+-- As 20261205211700_incidents.sql, with the kind read FOR SHARE.
+create or replace function private.log_incident(
+  p_organisation_id uuid,
+  p_site_id uuid,
+  p_occurred_at timestamptz,
+  p_kind_id uuid,
+  p_severity text,
+  p_title text,
+  p_description text
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_site record;
+  v_source text := 'screen';
+  v_card text;
+  v_kind uuid;
+  v_id uuid;
+begin
+  if v_uid is null or p_organisation_id is null or p_site_id is null
+    or not private.incident_noter(p_organisation_id, p_site_id) then
+    raise exception 'Your role can''t log incidents at this site.' using errcode = '42501';
+  end if;
+  if not private.org_shifts_enabled(p_organisation_id) then
+    raise exception 'Shifts is switched off for your company.' using errcode = 'MLPU4';
+  end if;
+  select s.status, s.is_placeholder into v_site
+  from public.sites s
+  where s.organisation_id = p_organisation_id and s.id = p_site_id;
+  if not found or v_site.status <> 'active' or v_site.is_placeholder then
+    raise exception 'Choose an active site.' using errcode = 'MLIN3';
+  end if;
+  if p_severity is null or p_severity not in ('low', 'medium', 'high') then
+    raise exception 'Choose low, medium or high.' using errcode = 'MLIN6';
+  end if;
+  if p_occurred_at is null or p_occurred_at < now() - interval '31 days'
+    or p_occurred_at > now() + interval '10 minutes' then
+    raise exception 'The time must be in the last 31 days.' using errcode = 'MLIN9';
+  end if;
+  if not private.incident_text_ok(p_title, 120, false)
+    or not private.incident_text_ok(p_description, 4000, true) then
+    raise exception 'Use plain words, with no phone or account numbers.' using errcode = 'MLIN6';
+  end if;
+  -- FOR SHARE: a rename of this kind waits for this log, then sees it (security review L-B).
+  select k.id into v_kind
+  from public.incident_kinds k
+  where k.organisation_id = p_organisation_id and k.id = p_kind_id and k.status = 'active'
+  for share;
+  if v_kind is null then
+    raise exception 'Choose one of the kinds on the list.' using errcode = 'MLIN4';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('incidents:' || v_uid::text, 0));
+  if (
+    select count(*) from public.incidents i
+    where i.reported_by = v_uid and i.reported_at > now() - interval '24 hours'
+  ) >= 50 then
+    raise exception 'You have logged 50 incidents today.' using errcode = 'MLIN5';
+  end if;
+
+  begin
+    v_card := nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-metalira-lira-card';
+    if v_card is not null and private.lira_card_armed(v_card, p_organisation_id) then
+      v_source := 'lira';
+    end if;
+  exception when others then
+    v_source := 'screen';
+  end;
+
+  insert into public.incidents (
+    organisation_id, site_id, occurred_at, kind_id, severity, title, description, source,
+    reported_by, current_kind_id, current_severity
+  ) values (
+    p_organisation_id, p_site_id, p_occurred_at, p_kind_id, p_severity, p_title, p_description,
+    v_source, v_uid, p_kind_id, p_severity
+  )
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- As 20261205211700_incidents.sql, with a correction's new kind read FOR SHARE.
+create or replace function private.add_incident_note(
+  p_organisation_id uuid,
+  p_incident_id uuid,
+  p_kind text,
+  p_body text,
+  p_reason text,
+  p_new_severity text,
+  p_new_kind_id uuid
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_incident public.incidents;
+  v_kind uuid;
+  v_id uuid;
+begin
+  if v_uid is null or p_organisation_id is null or p_incident_id is null then
+    raise exception 'Your role can''t change incidents.' using errcode = '42501';
+  end if;
+  select i.* into v_incident
+  from public.incidents i
+  where i.organisation_id = p_organisation_id and i.id = p_incident_id
+  for update;
+  if not found or not private.incident_noter(p_organisation_id, v_incident.site_id) then
+    raise exception 'Your role can''t change this incident.' using errcode = '42501';
+  end if;
+  if p_kind in ('closed', 'reopened')
+    and not private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager']) then
+    raise exception 'Owners, admins and operations managers close incidents.'
+      using errcode = '42501';
+  end if;
+  if p_kind in ('shared', 'unshared')
+    and not private.has_role(p_organisation_id, array['owner', 'ops_manager']) then
+    raise exception 'Owners and operations managers share incidents with the client.'
+      using errcode = '42501';
+  end if;
+
+  if p_kind = 'closed' and v_incident.status <> 'open' then
+    raise exception 'This incident is already closed.' using errcode = 'MLIN7';
+  elsif p_kind = 'reopened' and v_incident.status <> 'closed' then
+    raise exception 'This incident is open.' using errcode = 'MLIN7';
+  elsif p_kind = 'shared' and exists (
+    select 1 from public.sites s
+    where s.organisation_id = p_organisation_id and s.id = v_incident.site_id
+      and (s.kind = 'office' or s.client_id is null)
+  ) then
+    -- An office has no client to share with (security review L1).
+    raise exception 'An office''s incidents are never shared with a client.' using errcode = 'MLINP';
+  elsif p_kind = 'unshared' and not v_incident.client_visible then
+    raise exception 'This incident isn''t shared with the client.' using errcode = 'MLIN7';
+  elsif p_kind = 'correction'
+    and (p_new_severity is null or p_new_severity = v_incident.current_severity)
+    and (p_new_kind_id is null or p_new_kind_id = v_incident.current_kind_id)
+    and p_body is null then
+    raise exception 'A correction changes the severity, the kind or adds the corrected words.'
+      using errcode = 'MLIN7';
+  end if;
+  if p_new_kind_id is not null then
+    -- FOR SHARE: a rename of this kind waits for this correction, then sees it (L-B).
+    select k.id into v_kind
+    from public.incident_kinds k
+    where k.organisation_id = p_organisation_id and k.id = p_new_kind_id and k.status = 'active'
+    for share;
+    if v_kind is null then
+      raise exception 'Choose one of the kinds on the list.' using errcode = 'MLIN4';
+    end if;
+  end if;
+  if (p_body is not null and not private.incident_text_ok(p_body,
+        case when p_kind = 'shared' then 1000 else 2000 end, true))
+    or (p_reason is not null and not private.incident_text_ok(p_reason, 500, true)) then
+    raise exception 'Use plain words, with no phone or account numbers.' using errcode = 'MLIN6';
+  end if;
+
+  insert into public.incident_notes (
+    organisation_id, incident_id, kind, body, reason, new_severity, new_kind_id, author_id
+  ) values (
+    p_organisation_id, p_incident_id, p_kind, p_body, p_reason,
+    case when p_kind = 'correction' then p_new_severity end,
+    case when p_kind = 'correction' then p_new_kind_id end,
+    v_uid
+  )
+  returning id into v_id;
+
+  if p_kind <> 'note' then
+    perform set_config('metalira.incident_state', 'on', true);
+    update public.incidents i
+    set current_severity = case when p_kind = 'correction' and p_new_severity is not null
+          then p_new_severity else i.current_severity end,
+        current_kind_id = case when p_kind = 'correction' and p_new_kind_id is not null
+          then p_new_kind_id else i.current_kind_id end,
+        status = case p_kind when 'closed' then 'closed' when 'reopened' then 'open'
+          else i.status end,
+        closed_at = case p_kind when 'closed' then now() when 'reopened' then null
+          else i.closed_at end,
+        client_visible = case p_kind when 'shared' then true when 'unshared' then false
+          else i.client_visible end,
+        client_summary = case p_kind when 'shared' then p_body when 'unshared' then null
+          else i.client_summary end
+    where i.organisation_id = p_organisation_id and i.id = p_incident_id;
+    perform set_config('metalira.incident_state', 'off', true);
+  end if;
+  return v_id;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 6. Probation notes hidden in the audit log (owner, 4 Dec 2026)
+-- ---------------------------------------------------------------------------------------------
+
+-- The workers whose probation ended with the employment (a decision `ended`), in the caller's
+-- companies. The audit log's admin branch reads it.
+create function private.probation_ended_worker_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select d.worker_id
+  from public.probation_decisions d
+  where d.decision = 'ended'
+    and d.organisation_id in (select private.user_org_ids())
+$$;
+
+revoke all on function private.probation_ended_worker_ids() from public, anon;
+grant execute on function private.probation_ended_worker_ids() to authenticated, service_role;
+
+-- A JSON row image without its `key`, marked `<key>_hidden` (true when it held words).
+create function private.audit_hide_key(p_doc jsonb, p_key text)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_doc is null or jsonb_typeof(p_doc) <> 'object' or not (p_doc ? p_key) then p_doc
+    else (p_doc - p_key) || jsonb_build_object(
+      p_key || '_hidden', jsonb_typeof(p_doc -> p_key) <> 'null'
+    )
+  end
+$$;
+
+revoke all on function private.audit_hide_key(jsonb, text) from public, anon, authenticated;
+
+-- BEFORE INSERT on audit_log, for every row from any path (row triggers, log_audit, the secret
+-- key): a probation decision's note never reaches the audit log, nor the reason of the
+-- `people.employment_ended` event for someone whose probation ended with their employment. The
+-- words stay in probation_decisions (owner, super admin and HR read them through
+-- probation_decision_notes); the audit row keeps who, what and when, and says the words are
+-- hidden.
+create function private.audit_log_hide_probation_notes()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.entity = 'probation_decisions' then
+    new.before := private.audit_hide_key(new.before, 'note');
+    new.after := private.audit_hide_key(new.after, 'note');
+    if new.reason is not null then
+      new.reason := null;
+      new.after := coalesce(new.after, '{}'::jsonb) || jsonb_build_object('reason_hidden', true);
+    end if;
+  elsif new.action = 'people.employment_ended'
+    and new.entity_id is not null
+    and exists (
+      select 1 from public.probation_decisions d
+      where d.organisation_id = new.organisation_id
+        and d.worker_id = new.entity_id
+        and d.decision = 'ended'
+    ) then
+    new.after := coalesce(private.audit_hide_key(new.after, 'reason'), '{}'::jsonb)
+      || jsonb_build_object('reason_hidden', true, 'probation', true);
+    new.reason := null;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.audit_log_hide_probation_notes() from public, anon, authenticated;
+
+create trigger audit_log_hide_probation_notes
+  before insert on public.audit_log
+  for each row execute function private.audit_log_hide_probation_notes();
+
+-- The whole audit log: owners and super admins, unchanged. Admins keep the non-payroll part, but
+-- no longer the rows written before this migration that still hold a probation note or an
+-- ended-in-probation reason (new rows never do: the trigger above hides the words, so admins see
+-- that the event happened). Was 20261204180200_super_admin.sql.
+alter policy audit_log_select on public.audit_log
+  using (
+    organisation_id in (select private.role_org_ids(array['owner', 'super_admin']))
+    or (
+      organisation_id in (select private.role_org_ids(array['admin']))
+      and entity not in ('pay_rates', 'tax_rule_sets')
+      and entity not like 'payroll\_%'
+      and entity not like 'payslip%'
+      and entity not like 'payout\_%'
+      and entity not like 'statutory\_%'
+      and action not like 'payroll.%'
+      and action not like 'statutory.%'
+      and not (
+        entity = 'probation_decisions'
+        and (
+          coalesce(jsonb_typeof(after -> 'note'), 'null') <> 'null'
+          or coalesce(jsonb_typeof(before -> 'note'), 'null') <> 'null'
+        )
+      )
+      and not (
+        action = 'people.employment_ended'
+        and reason is not null
+        and entity_id in (select private.probation_ended_worker_ids())
+      )
+    )
+  );
