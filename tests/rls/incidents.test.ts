@@ -7,8 +7,13 @@
  * - Incidents, notes and photos are append-only: no direct insert, update or delete for anyone
  *   signed in; corrections, closing, reopening and sharing are notes with an actor and a reason.
  * - Closing is for owner, admin and ops; sharing for owner and ops, with a summary.
- * - Reads: owner and ops every incident; a line manager their team's sites; a worker their own;
- *   notes never to a worker; another company nothing.
+ * - Reads: owner and ops every incident; a line manager their team's sites; workers never the
+ *   table: a worker's own reports by title through my_worker_incidents, and a crew supervisor the
+ *   app reports at their crew's sites (same company, mapped today) with words and photos, never a
+ *   manager's log (owner, 4 Dec 2026); notes never to a worker; another company nothing.
+ * - Security review fixes: the incident emails' own cap (M2), office incidents never shared (L1),
+ *   kind names kept once used (L2), the sha256 fingerprint (L3), the reporter's photo window (L4)
+ *   and long numbers across joiners and scripts (L6).
  * - Photos: the object must be uploaded first; a signed URL only for a reader.
  * - The client service report's read gives shared incidents only, with the summary, never the
  *   report's words.
@@ -180,6 +185,182 @@ function note(
 async function incidentRow(id: string) {
   const { rows } = await db.query("select * from public.incidents where id = $1", [id]);
   return rows[0] as Record<string, unknown>;
+}
+
+interface WorkerListRow {
+  id: string;
+  mine: boolean;
+  description: string | null;
+  photos: { id: string; position: number }[];
+}
+
+/** The worker app's list, read with the worker's own session (my_worker_incidents). */
+async function workerList(w: { client: Client; org: string }): Promise<WorkerListRow[]> {
+  const { data, error } = await w.client.rpc("my_worker_incidents", { p_organisation_id: w.org });
+  expect(error).toBeNull();
+  return data as unknown as WorkerListRow[];
+}
+
+/**
+ * A worker added with the secret key: mapped to `site` from `from` (no mapping when null),
+ * reporting to `lineManagerWorker`, and signed in with a password when `login`.
+ */
+async function plainWorker(opts: {
+  org?: string;
+  site: string | null;
+  from?: string;
+  lineManagerWorker?: string;
+  login?: boolean;
+}): Promise<Worker> {
+  counter += 1;
+  const org = opts.org ?? owner.orgId;
+  const { data, error } = await admin
+    .from("workers")
+    .insert({
+      organisation_id: org,
+      staff_id: `IP-${String(counter).padStart(4, "0")}`,
+      first_name: "Ada",
+      last_name: `Okafor ${counter}`,
+      employment_type: "permanent",
+      start_date: "2025-01-06",
+      ...(opts.lineManagerWorker ? { line_manager_worker_id: opts.lineManagerWorker } : {}),
+    })
+    .select("id")
+    .single();
+  expect(error).toBeNull();
+  const workerId = data!.id;
+  if (opts.site) {
+    const map = await admin.from("worker_assignments").insert({
+      organisation_id: org,
+      worker_id: workerId,
+      site_id: opts.site,
+      effective_from: opts.from ?? "2025-01-06",
+    });
+    expect(map.error).toBeNull();
+  }
+  if (!opts.login) return { id: workerId, org, userId: "", client: anonClient() };
+  // A worker-app login (app_metadata.login), signed in by an emailed link as addWorker's.
+  const email = `w-${workerId}@workers.metalira.invalid`;
+  const created = await admin.auth.admin.createUser({
+    email,
+    email_confirm: true,
+    app_metadata: { login: "worker" },
+  });
+  expect(created.error).toBeNull();
+  const membership = await admin.from("memberships").insert({
+    organisation_id: org,
+    user_id: created.data.user!.id,
+    role: "worker",
+    worker_id: workerId,
+  });
+  expect(membership.error).toBeNull();
+  const link = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  expect(link.error).toBeNull();
+  const client = anonClient();
+  const verified = await client.auth.verifyOtp({
+    type: "email",
+    token_hash: link.data.properties!.hashed_token,
+  });
+  expect(verified.error).toBeNull();
+  return { id: workerId, org, userId: created.data.user!.id, client };
+}
+
+/** A worker-app report inserted with the secret key (for a worker with no login). */
+async function seededReport(
+  org: string,
+  site: string,
+  workerId: string,
+  reportedAt?: Date,
+): Promise<string> {
+  const kind = await admin
+    .from("incident_kinds")
+    .select("id")
+    .eq("organisation_id", org)
+    .order("sort_order")
+    .limit(1)
+    .single();
+  expect(kind.error).toBeNull();
+  const { data, error } = await admin
+    .from("incidents")
+    .insert({
+      organisation_id: org,
+      site_id: site,
+      occurred_at: new Date(Date.now() - 30 * 60_000).toISOString(),
+      kind_id: kind.data!.id,
+      current_kind_id: kind.data!.id,
+      severity: "medium",
+      current_severity: "medium",
+      title: "Seeded report",
+      description: "Seeded words.",
+      source: "worker_app",
+      reported_by: owner.id,
+      reporter_worker_id: workerId,
+      client_event_id: randomUUID(),
+      ...(reportedAt
+        ? {
+            reported_at: reportedAt.toISOString(),
+            occurred_at: new Date(reportedAt.getTime() - 10 * 60_000).toISOString(),
+          }
+        : {}),
+    })
+    .select("id")
+    .single();
+  expect(error).toBeNull();
+  return data!.id;
+}
+
+/** An incident a manager logged on screen. */
+async function logged(client: Client, site: string): Promise<string> {
+  const { data, error } = await client.rpc("log_incident", {
+    p_organisation_id: owner.orgId,
+    p_site_id: site,
+    p_occurred_at: new Date(Date.now() - 20 * 60_000).toISOString(),
+    p_kind_id: kinds[2]!.id,
+    p_severity: "low",
+    p_title: "Logged by a manager",
+    p_description: "Manager's own words.",
+  });
+  expect(error).toBeNull();
+  return data as string;
+}
+
+/** Puts a photo at position 1 with the secret key and records its row, as the server would. */
+async function seededPhoto(org: string, incidentId: string): Promise<{ id: string; path: string }> {
+  const path = `${org}/${incidentId}/1.webp`;
+  const up = await admin.storage
+    .from("incident-photos")
+    .upload(path, WEBP, { contentType: "image/webp" });
+  expect(up.error).toBeNull();
+  const { data, error } = await admin
+    .from("incident_photos")
+    .insert({
+      organisation_id: org,
+      incident_id: incidentId,
+      position: 1,
+      storage_path: path,
+      content_type: "image/webp",
+      size_bytes: WEBP.length,
+      uploaded_by: owner.id,
+    })
+    .select("id")
+    .single();
+  expect(error).toBeNull();
+  return { id: data!.id, path };
+}
+
+/** What a session sees of a photo: its row and a signed link. */
+async function photoAccess(client: Client, photo: { id: string; path: string }) {
+  const row = await client.from("incident_photos").select("id").eq("id", photo.id);
+  const signed = await client.storage.from("incident-photos").createSignedUrl(photo.path, 60);
+  return {
+    row: (row.data ?? []).length === 1,
+    link: !signed.error && Boolean(signed.data?.signedUrl),
+  };
+}
+
+/** A company day (Lagos, UTC+1) as YYYY-MM-DD, `days` from today. */
+function lagosDay(days: number): string {
+  return new Date(Date.now() + 60 * 60_000 + days * 24 * 60 * 60_000).toISOString().slice(0, 10);
 }
 
 beforeAll(async () => {
@@ -442,7 +623,7 @@ describe("sharing with the client", () => {
 });
 
 describe("who reads", () => {
-  it("owner and ops every incident, a line manager their team's sites, a worker their own", async () => {
+  it("owner and ops every incident, a line manager their team's sites, a worker their own titles", async () => {
     const lm = await lineManagerMembership();
     const mine = await addWorker(siteA, lm);
     const elsewhere = await addWorker(siteB);
@@ -457,14 +638,288 @@ describe("who reads", () => {
     expect(await read(staff.ops.client)).toEqual([a, b].sort());
     expect(await read(staff.lineManager.client)).toEqual([a]);
     expect(await read(staff.hr.client)).toEqual([]);
-    expect(await read(mine.client)).toEqual([a]);
-    expect(await read(elsewhere.client)).toEqual([b]);
+    // Workers never read the table itself (security review M1): their own reports come through
+    // my_worker_incidents, title only, never the words or the client's summary.
+    expect(await read(mine.client)).toEqual([]);
+    expect(await read(elsewhere.client)).toEqual([]);
     expect(await read(other.client)).toEqual([]);
+    const own = await workerList(mine);
+    expect(own.map((r) => r.id)).toEqual([a]);
+    expect(own[0]).toMatchObject({ mine: true, description: null, photos: [] });
+    expect(JSON.stringify(own)).not.toContain("client_summary");
+    expect((await workerList(elsewhere)).map((r) => r.id)).toEqual([b]);
+    // Only for the session's own worker membership in that company.
+    const notMine = await owner.client.rpc("my_worker_incidents", { p_organisation_id: owner.orgId });
+    expect(notMine.error?.code).toBe("MLPU1");
     // Notes are never the worker's.
     const notes = await mine.client.from("incident_notes").select("id").eq("incident_id", a);
     expect(notes.data ?? []).toEqual([]);
     const managerNotes = await owner.client.from("incident_notes").select("id").eq("incident_id", a);
     expect(managerNotes.data!.length).toBe(1);
+  });
+});
+
+describe("crew supervisors (owner, 4 Dec 2026; security review M1)", () => {
+  it("read workers' app reports at their crew's sites with the words and photos, never a manager's log", async () => {
+    const sup = await plainWorker({ site: siteA, login: true });
+    const crew = await plainWorker({ site: siteA, lineManagerWorker: sup.id, login: true });
+    const crewReport = await reported(crew, { description: "The crew member's own words." });
+    const managerLog = await logged(owner.client, siteA);
+    const opsLog = await logged(staff.ops.client, siteA);
+
+    const list = await workerList(sup);
+    const ids = list.map((r) => r.id);
+    expect(ids).toContain(crewReport);
+    expect(ids).not.toContain(managerLog);
+    expect(ids).not.toContain(opsLog);
+    const row = list.find((r) => r.id === crewReport)!;
+    expect(row).toMatchObject({ mine: false, description: "The crew member's own words." });
+
+    // Never through the table, and never the notes.
+    const direct = await sup.client.from("incidents").select("id").in("id", [crewReport, managerLog]);
+    expect(direct.data ?? []).toEqual([]);
+    expect((await note(owner.client, crewReport, "note", { body: "Manager's note." })).error).toBeNull();
+    const notes = await sup.client.from("incident_notes").select("id").eq("incident_id", crewReport);
+    expect(notes.data ?? []).toEqual([]);
+    expect(JSON.stringify(await workerList(sup))).not.toContain("Manager's note.");
+
+    // A worker's report at a site with none of their crew isn't theirs.
+    const away = await plainWorker({ site: siteB });
+    const awayReport = await seededReport(owner.orgId, siteB, away.id);
+    expect((await workerList(sup)).map((r) => r.id)).not.toContain(awayReport);
+
+    // The crew member isn't a supervisor: their own report only, by its title.
+    const crewList = await workerList(crew);
+    expect(crewList.map((r) => r.id)).toEqual([crewReport]);
+    expect(crewList[0]).toMatchObject({ mine: true, description: null, photos: [] });
+
+    // Photos follow the same rule: the row, the link and the list agree.
+    const crewPhoto = await seededPhoto(owner.orgId, crewReport);
+    const managerPhoto = await seededPhoto(owner.orgId, managerLog);
+    const awayPhoto = await seededPhoto(owner.orgId, awayReport);
+    expect(await photoAccess(sup.client, crewPhoto)).toEqual({ row: true, link: true });
+    expect(await photoAccess(sup.client, managerPhoto)).toEqual({ row: false, link: false });
+    expect(await photoAccess(sup.client, awayPhoto)).toEqual({ row: false, link: false });
+    expect((await workerList(sup)).find((r) => r.id === crewReport)!.photos).toEqual([
+      { id: crewPhoto.id, position: 1 },
+    ]);
+    expect(await photoAccess(crew.client, crewPhoto)).toEqual({ row: false, link: false });
+    expect(await photoAccess(owner.client, managerPhoto)).toEqual({ row: true, link: true });
+    expect(await photoAccess(other.client, crewPhoto)).toEqual({ row: false, link: false });
+  });
+
+  it("supervising a crew in one company reads nothing in another", async () => {
+    const sup = await plainWorker({ site: siteA, login: true });
+    await plainWorker({ site: siteA, lineManagerWorker: sup.id });
+    // The same login is a plain worker, with no crew, at the other company's office.
+    const office = await admin
+      .from("sites")
+      .insert({ organisation_id: other.orgId, kind: "office", name: "Lekki office" } as never)
+      .select("id")
+      .single();
+    expect(office.error).toBeNull();
+    const otherSite = (office.data as { id: string }).id;
+    const there = await plainWorker({ org: other.orgId, site: otherSite });
+    const joined = await admin.from("memberships").insert({
+      organisation_id: other.orgId,
+      user_id: sup.userId,
+      role: "worker",
+      worker_id: there.id,
+    });
+    expect(joined.error).toBeNull();
+    const colleague = await plainWorker({ org: other.orgId, site: otherSite });
+    const theirReport = await seededReport(other.orgId, otherSite, colleague.id);
+    const theirPhoto = await seededPhoto(other.orgId, theirReport);
+
+    expect(await workerList({ client: sup.client, org: other.orgId })).toEqual([]);
+    expect(await photoAccess(sup.client, theirPhoto)).toEqual({ row: false, link: false });
+    const direct = await sup.client.from("incidents").select("id").eq("id", theirReport);
+    expect(direct.data ?? []).toEqual([]);
+  });
+
+  it("a crew mapping that starts tomorrow grants nothing today", async () => {
+    const sup = await plainWorker({ site: siteA, login: true });
+    await plainWorker({ site: siteB, from: lagosDay(1), lineManagerWorker: sup.id });
+    const away = await plainWorker({ site: siteB });
+    const report = await seededReport(owner.orgId, siteB, away.id);
+    const photo = await seededPhoto(owner.orgId, report);
+    expect((await workerList(sup)).map((r) => r.id)).not.toContain(report);
+    expect(await photoAccess(sup.client, photo)).toEqual({ row: false, link: false });
+
+    // A crew member mapped there from today brings it in.
+    await plainWorker({ site: siteB, from: lagosDay(0), lineManagerWorker: sup.id });
+    expect((await workerList(sup)).map((r) => r.id)).toContain(report);
+    expect(await photoAccess(sup.client, photo)).toEqual({ row: true, link: true });
+  });
+});
+
+describe("high-severity emails (security review M2)", () => {
+  it("have their own cap of 5 incidents a company a day and never use the shared caps", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i += 1) ids.push(await logged(staff.ops.client, siteB));
+    const shared = async () =>
+      (
+        await db.query<{ company: number }>(
+          "select company from private.emails_sent_24h($1)",
+          [owner.orgId],
+        )
+      ).rows[0]!.company;
+    const before = await shared();
+    const claim = (id: string, org = owner.orgId) =>
+      admin.rpc("claim_incident_high_email", {
+        p_organisation_id: org,
+        p_incident_id: id,
+        p_recipients: 5,
+      });
+    for (const id of ids.slice(0, 5)) expect((await claim(id)).data).toBe(true);
+    // Once per incident, and the sixth that day is left to the in-app banner.
+    expect((await claim(ids[0]!)).data).toBe(false);
+    expect((await claim(ids[5]!)).data).toBe(false);
+    // Payroll, leave and worker notices keep their whole shared cap.
+    expect(await shared()).toBe(before);
+    // Another company's id never claims ours.
+    expect((await claim(ids[5]!, other.orgId)).data).toBe(false);
+    // The shared claim refuses the kind; nobody signed in claims at all.
+    const viaShared = await admin.rpc("claim_manager_email", {
+      p_organisation_id: owner.orgId,
+      p_kind: "incident_high",
+      p_ref_id: ids[5]!,
+      p_recipients: 1,
+      p_org_cap: 30,
+      p_global_cap: 80,
+    });
+    expect(viaShared.error?.code).toBe("22023");
+    const signedIn = await owner.client.rpc("claim_incident_high_email", {
+      p_organisation_id: owner.orgId,
+      p_incident_id: ids[5]!,
+      p_recipients: 1,
+    });
+    expect(signedIn.error).not.toBeNull();
+  });
+});
+
+describe("security review lows", () => {
+  it("never shares an office's incident with a client (L1)", async () => {
+    const office = await admin
+      .from("sites")
+      .insert({ organisation_id: owner.orgId, kind: "office", name: "Incident test office" } as never)
+      .select("id")
+      .single();
+    expect(office.error).toBeNull();
+    const id = await logged(owner.client, (office.data as { id: string }).id);
+    const shared = await note(staff.ops.client, id, "shared", { body: "A short summary." });
+    expect(shared.error?.code).toBe("MLINP");
+    expect((await incidentRow(id)).client_visible).toBe(false);
+  });
+
+  it("keeps the name of a kind that incidents use (L2)", async () => {
+    await logged(owner.client, siteB);
+    const used = kinds[2]!;
+    const renamed = await owner.client
+      .from("incident_kinds")
+      .update({ name: "Renamed" })
+      .eq("id", used.id)
+      .select("id");
+    expect(renamed.error?.code).toBe("MLINQ");
+    // Archiving and restoring it is fine; a kind nobody used yet can be renamed.
+    const archive = (status: "archived" | "active") =>
+      owner.client.from("incident_kinds").update({ status }).eq("id", used.id);
+    expect((await archive("archived")).error).toBeNull();
+    expect((await archive("active")).error).toBeNull();
+    const fresh = await owner.client
+      .from("incident_kinds")
+      .insert({ organisation_id: owner.orgId, name: "Fire alarm" })
+      .select("id")
+      .single();
+    expect(fresh.error).toBeNull();
+    const freshRename = await owner.client
+      .from("incident_kinds")
+      .update({ name: "Fire" })
+      .eq("id", fresh.data!.id);
+    expect(freshRename.error).toBeNull();
+  });
+
+  it("fingerprints a resend with sha256 over the fields as a JSON array (L3)", async () => {
+    const w = await addWorker(siteA);
+    const id = await reported(w);
+    expect((await incidentRow(id)).payload_hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("lets the reporter add photos only to an open, unshared report within 24 hours (L4)", async () => {
+    const w = await plainWorker({ site: siteA, login: true });
+    const consent = await w.client.rpc("accept_worker_consent", {
+      p_organisation_id: owner.orgId,
+      p_kind: INCIDENT_PHOTO_CONSENT_KIND,
+      p_notice_version: INCIDENT_PHOTO_NOTICE.version,
+    });
+    expect(consent.error).toBeNull();
+    const id = await reported(w);
+    const open = async (incident = id) =>
+      (
+        await w.client.rpc("my_incident_photo_open", {
+          p_organisation_id: owner.orgId,
+          p_incident_id: incident,
+        })
+      ).data;
+    const attach = (incident: string, position: number) =>
+      w.client.rpc("attach_incident_photo", {
+        p_organisation_id: owner.orgId,
+        p_incident_id: incident,
+        p_position: position,
+        p_ext: "webp",
+      });
+    const upload = async (incident: string, position: number) => {
+      const up = await admin.storage
+        .from("incident-photos")
+        .upload(`${owner.orgId}/${incident}/${position}.webp`, WEBP, {
+          contentType: "image/webp",
+        });
+      expect(up.error).toBeNull();
+    };
+    expect(await open()).toBe(true);
+
+    // Closed: refused; reopened: allowed again.
+    expect((await note(staff.ops.client, id, "closed", { reason: "Gate fixed." })).error).toBeNull();
+    expect(await open()).toBe(false);
+    await upload(id, 1);
+    expect((await attach(id, 1)).error?.code).toBe("42501");
+    expect((await note(staff.ops.client, id, "reopened", { reason: "Again." })).error).toBeNull();
+    expect(await open()).toBe(true);
+
+    // Shared with the client: refused.
+    expect((await note(staff.ops.client, id, "shared", { body: "Summary." })).error).toBeNull();
+    expect(await open()).toBe(false);
+    expect((await attach(id, 1)).error?.code).toBe("42501");
+    expect((await incidentRow(id)).photo_count).toBe(0);
+
+    // More than 24 hours after the report: refused.
+    const late = await seededReport(
+      owner.orgId,
+      siteA,
+      w.id,
+      new Date(Date.now() - 25 * 60 * 60_000),
+    );
+    expect(await open(late)).toBe(false);
+    await upload(late, 1);
+    expect((await attach(late, 1)).error?.code).toBe("42501");
+
+    // Someone else's report: never.
+    const theirs = await reported(await addWorker(siteA));
+    expect(await open(theirs)).toBe(false);
+  });
+
+  it("treats dots, slashes, brackets and other scripts' digits as part of a long number (L6)", async () => {
+    const w = await addWorker(siteA);
+    for (const description of [
+      "Call (0803) 123.4567",
+      "Account 0123/456/789",
+      "Call ٠٨٠٣١٢٣٤٥٦٧",
+      "Call ０８０３ １２３ ４５６７",
+      "Call 0803​1234567",
+    ]) {
+      expect((await report(w, { description })).error?.code).toBe("MLIN6");
+    }
+    expect((await report(w, { description: "Seen at 22:30 on 4/12/2026." })).error).toBeNull();
   });
 });
 

@@ -4061,6 +4061,9 @@ isOneToOne: false
 "claim_inbox_email":
 { Args: { "p_global_cap": number,"p_item_id": string,"p_org_cap": number }; Returns: boolean
                            },
+"claim_incident_high_email":
+{ Args: { "p_incident_id": string,"p_organisation_id": string,"p_recipients": number }; Returns: boolean
+                           },
 "claim_manager_email":
 { Args: { "p_global_cap": number,"p_kind": string,"p_org_cap": number,"p_organisation_id": string,"p_recipients": number,"p_ref_id": string }; Returns: boolean
                            },
@@ -4409,6 +4412,9 @@ isOneToOne: false
 "my_incident_context":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"my_incident_photo_open":
+{ Args: { "p_incident_id": string,"p_organisation_id": string }; Returns: boolean
+                           },
 "my_leave_calendar":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: Json
                            },
@@ -4434,6 +4440,9 @@ isOneToOne: false
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
               "can_dispute": boolean,"early_minutes": number,"ends_at": string,"exceptions": (string)[],"in_recorded_at": string,"last_correction_reason": string,"last_decision": string,"last_decision_reason": string,"late_minutes": number,"line_id": string,"ot_minutes": number,"out_recorded_at": string,"post_name": string,"scheduled_minutes": number,"site_name": string,"starts_at": string,"status": string,"work_date": string,"worked_minutes": number
             }[]
+                           },
+"my_worker_incidents":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "no_show_nudge":
 { Args: { "p_assignment_id": string,"p_organisation_id": string }; Returns: Json

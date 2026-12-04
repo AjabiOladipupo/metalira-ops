@@ -4,7 +4,9 @@
 --
 -- 1. `incident_kinds`: per company, editable (owner, admin, ops_manager). Six kinds are seeded
 --    for every company (Security, Safety, Property, Access, Client request, Other). A kind is
---    archived, never deleted; at most 30 a company; the last active kind can't be archived.
+--    archived, never deleted; at most 30 a company; the last active kind can't be archived; a
+--    kind any incident or correction uses keeps its name (MLINQ), so a report never changes
+--    meaning after it was filed.
 -- 2. `incidents`: one report (site, occurred_at, kind, severity, title, description, who reported
 --    it and from where, the phone's client_event_id). The reported facts are never edited
 --    (rule 4). The current kind and severity, the status (open, closed), whether it is shared
@@ -21,9 +23,11 @@
 --    own session: Storage lets a member open a photo only when they can read its row.
 -- 5. Who (RLS, packs): owner, admin (super admins hold it) and ops_manager read every incident
 --    and close or reopen; a line manager reads the incidents at their team's sites
---    (private.line_manager_site_ids) and adds notes there; a crew supervisor (a worker with a
---    crew) reads the incidents at their crew's and their own sites in the worker app; every
---    worker reads their own reports. Sharing with the client is owner and ops_manager (owner's
+--    (private.line_manager_site_ids) and adds notes there. Workers never read the table: the
+--    worker app reads through public.my_worker_incidents, a worker's own reports by title and,
+--    for a crew supervisor (a worker with a crew), the reports workers sent from the app at their
+--    crew's sites in the same company, with the words and photos (owner, 4 Dec 2026). Incidents
+--    a manager logged stay hidden from supervisors. Sharing with the client is owner and ops_manager (owner's
 --    answer 12, 3 Dec 2026; super admins hold the ops_manager pack). Notes are read by managers
 --    who read the incident, never by workers. Areas (CR.4): Live attendance.
 -- 6. `report_incident` (the worker app, idempotent by client_event_id) and `log_incident` (the
@@ -39,7 +43,8 @@
 -- active kind archived, or 30 kinds); MLIN5 too many reports in 24 hours; MLIN6 text that isn't
 -- plain or holds a long number; MLIN7 a status change that doesn't fit (closing a closed
 -- incident); MLIN8 a photo that doesn't fit (5th photo, wrong path, no file); MLIN9 a time out
--- of range; MLINA a worker's photo without the photo notice. The worker app's session errors
+-- of range; MLINA a worker's photo without the photo notice; MLINP sharing an office's incident
+-- with a client; MLINQ renaming a kind that incidents use. The worker app's session errors
 -- reuse the punch codes (MLPU1 not a worker, MLPU2 a different report under the same id, MLPU3 left, MLPU4 Shifts off, MLPU5 incomplete, MLPU9
 -- another login's queue).
 
@@ -48,9 +53,37 @@
 -- ---------------------------------------------------------------------------------------------
 
 -- Plain text for incidents: trimmed, 1..p_max characters, line breaks only where allowed, no
--- other control characters, no < or >, and no run of 10 or more digits with only spaces or
--- hyphens between them (a phone, account, NIN or BVN; the inbox's rule). Times and dates stay
--- allowed ("22:30 on 4/12").
+-- other control characters, no < or >, and no run of 10 or more digits (a phone, account, NIN or
+-- BVN number). The digit check reads the text after NFKC (fullwidth and styled digits become
+-- 0-9) and counts the other scripts' decimal digits (Arabic-Indic, Devanagari, Thai, Myanmar and
+-- the rest of the BMP's) as digits too. Between digits it lets through any run of joiners:
+-- spaces of every width, line breaks, tabs, . / ( ), every kind of hyphen, dash or minus, and the
+-- invisible zero-width characters (security review L6). Times and dates keep a colon or a word
+-- between them, so "22:30 on 4/12/2026" stays allowed. src/lib/incidents.ts `hasLongNumber`
+-- checks the same before a report is queued.
+create function private.incident_long_number_pattern()
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select d || '(' || j || '*' || d || '){9,}'
+  from (select
+    '[0-9\u0660-\u0669\u06f0-\u06f9\u07c0-\u07c9\u0966-\u096f\u09e6-\u09ef'
+    || '\u0a66-\u0a6f\u0ae6-\u0aef\u0b66-\u0b6f\u0be6-\u0bef\u0c66-\u0c6f\u0ce6-\u0cef'
+    || '\u0d66-\u0d6f\u0de6-\u0def\u0e50-\u0e59\u0ed0-\u0ed9\u0f20-\u0f29\u1040-\u1049'
+    || '\u1090-\u1099\u17e0-\u17e9\u1810-\u1819\u1946-\u194f\u19d0-\u19d9\u1a80-\u1a89'
+    || '\u1a90-\u1a99\u1b50-\u1b59\u1bb0-\u1bb9\u1c40-\u1c49\u1c50-\u1c59\ua620-\ua629'
+    || '\ua8d0-\ua8d9\ua900-\ua909\ua9d0-\ua9d9\ua9f0-\ua9f9\uaa50-\uaa59\uabf0-\uabf9'
+    || '\uff10-\uff19]'::text as d,
+    '[ \t\n\r\u000b\u000c./()\u00a0\u00ad\u1680\u2000-\u200d\u2010-\u2015\u2028\u2029'
+    || '\u202f\u205f\u2060\u2212\u3000\ufe58\ufe63\uff0d\ufeff-]'::text as j
+  ) x
+$$;
+
+revoke all on function private.incident_long_number_pattern() from public, anon;
+grant execute on function private.incident_long_number_pattern() to authenticated, service_role;
+
 create function private.incident_text_ok(p_text text, p_max integer, p_multiline boolean)
 returns boolean
 language sql
@@ -63,15 +96,17 @@ as $$
     and case when p_multiline
       then p_text !~ '[\x01-\x09\x0b-\x1f\x7f-\x9f<>]'
       else p_text !~ '[\x01-\x1f\x7f-\x9f<>]' end
-    and p_text !~ '[0-9]([ -]*[0-9]){9,}'
+    and normalize(p_text, NFKC) !~ private.incident_long_number_pattern()
 $$;
 
 revoke all on function private.incident_text_ok(text, integer, boolean) from public, anon;
 grant execute on function private.incident_text_ok(text, integer, boolean)
   to authenticated, service_role;
 
--- The sites a crew supervisor (a worker someone reports to) reads incidents at: where they and
--- their crew are mapped today. Empty for anyone without a crew.
+-- The sites a crew supervisor (an active worker someone in the same company reports to) reads
+-- worker reports at: where they and their active crew are mapped today, in that company only.
+-- A mapping that starts tomorrow grants nothing yet. Empty for anyone without a crew. (Security
+-- review M1: supervising a crew in one company never reaches another.)
 create function private.my_supervisor_site_ids()
 returns setof uuid
 language sql
@@ -79,16 +114,39 @@ stable
 security definer
 set search_path = ''
 as $$
+  with sup as (
+    select m.organisation_id, m.worker_id, private.org_today(m.organisation_id) as today
+    from public.memberships m
+    join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
+    where m.user_id = (select private.session_uid())
+      and m.role = 'worker'
+      and m.worker_id is not null
+      and w.status = 'active'
+      and (w.end_date is null or w.end_date >= private.org_today(m.organisation_id))
+      and exists (
+        select 1 from public.workers c
+        where c.organisation_id = m.organisation_id
+          and c.line_manager_worker_id = m.worker_id
+          and c.id <> m.worker_id
+          and c.status = 'active'
+      )
+  )
   select distinct wa.site_id
-  from public.memberships m
-  join public.worker_assignments wa on wa.organisation_id = m.organisation_id
-  where m.user_id = (select private.session_uid())
-    and m.role = 'worker'
-    and m.worker_id is not null
-    and wa.site_id is not null
-    and (wa.effective_to is null or wa.effective_to >= private.org_today(m.organisation_id))
-    and exists (select 1 from private.my_supervised_crew_ids())
-    and (wa.worker_id = m.worker_id or wa.worker_id in (select private.my_supervised_crew_ids()))
+  from sup
+  join public.worker_assignments wa on wa.organisation_id = sup.organisation_id
+  where wa.site_id is not null
+    and wa.effective_from <= sup.today
+    and (wa.effective_to is null or wa.effective_to >= sup.today)
+    and (
+      wa.worker_id = sup.worker_id
+      or exists (
+        select 1 from public.workers c
+        where c.organisation_id = sup.organisation_id
+          and c.id = wa.worker_id
+          and c.line_manager_worker_id = sup.worker_id
+          and c.status = 'active'
+      )
+    )
 $$;
 
 revoke all on function private.my_supervisor_site_ids() from public, anon;
@@ -191,6 +249,22 @@ begin
   if (new.id, new.organisation_id, new.created_at, new.created_by)
     is distinct from (old.id, old.organisation_id, old.created_at, old.created_by) then
     raise exception 'Only a kind''s name, order and status change.' using errcode = 'MLIN1';
+  end if;
+  -- A kind's name is part of every incident filed under it (security review L2): once any
+  -- incident or correction uses the kind, its name stays. Archive it and add a new one instead.
+  if new.name is distinct from old.name and (
+    exists (
+      select 1 from public.incidents i
+      where i.organisation_id = old.organisation_id
+        and (i.kind_id = old.id or i.current_kind_id = old.id)
+    )
+    or exists (
+      select 1 from public.incident_notes n
+      where n.organisation_id = old.organisation_id and n.new_kind_id = old.id
+    )
+  ) then
+    raise exception 'This kind is on incidents already, so its name stays. Archive it and add a new one.'
+      using errcode = 'MLINQ';
   end if;
   if old.status = 'active' and new.status = 'archived' then
     perform pg_advisory_xact_lock(hashtextextended('incident_kinds:' || new.organisation_id, 0));
@@ -398,20 +472,47 @@ create trigger incidents_audit
 
 alter table public.incidents enable row level security;
 
+-- The table itself is the managers': every column, every row they may read. Workers (crew
+-- supervisors included) never read it directly: the worker app reads through
+-- public.my_worker_incidents below, which gives only the columns the owner decided (security
+-- review M1).
 create policy incidents_select on public.incidents for select to authenticated
   using (
     organisation_id in (select private.user_org_ids())
     and (
       organisation_id in (select private.role_org_ids(array['owner', 'admin', 'ops_manager']))
       or site_id in (select private.line_manager_site_ids())
-      or site_id in (select private.my_supervisor_site_ids())
-      or reporter_worker_id in (select private.my_worker_ids())
     )
   );
 
 -- Every write goes through the functions below.
 revoke all on table public.incidents from anon, authenticated;
 grant select on table public.incidents to authenticated;
+
+-- The incidents a crew supervisor reads (owner, 4 Dec 2026, replacing "every incident"): only
+-- reports workers sent from the worker app at their crew's sites (private.my_supervisor_site_ids,
+-- same company, mapped today), with the words and photos. Incidents a manager logged on screen or
+-- through Lira stay hidden from them, as do the notes and the client's summary. The photo row and
+-- Storage policies use this same list, so a supervisor's photo link and Storage agree.
+create function private.supervisor_incident_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select i.id
+  from public.incidents i
+  where i.source = 'worker_app'
+    and i.organisation_id in (
+      select m.organisation_id from public.memberships m
+      where m.user_id = (select private.session_uid()) and m.role = 'worker'
+    )
+    and i.site_id in (select private.my_supervisor_site_ids())
+$$;
+
+revoke all on function private.supervisor_incident_ids() from public, anon;
+grant execute on function private.supervisor_incident_ids() to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- 3. incident_notes (insert-only)
@@ -531,10 +632,15 @@ create trigger incident_photos_audit
 
 alter table public.incident_photos enable row level security;
 
+-- A manager who reads the incident, or a crew supervisor for a worker's report at their crew's
+-- sites (private.supervisor_incident_ids).
 create policy incident_photos_select on public.incident_photos for select to authenticated
   using (
     organisation_id in (select private.user_org_ids())
-    and incident_id in (select i.id from public.incidents i)
+    and (
+      incident_id in (select i.id from public.incidents i)
+      or incident_id in (select private.supervisor_incident_ids())
+    )
   );
 
 revoke all on table public.incident_photos from anon, authenticated;
@@ -545,8 +651,10 @@ values ('incident-photos', 'incident-photos', false, 614400, array['image/jpeg',
 on conflict (id) do nothing;
 
 -- A member opens a photo (by a signed URL made with their own session) only when they can read
--- its row. No insert, update or delete for anyone signed in: the server uploads with the secret
--- key after checking the bytes.
+-- its row: a manager who reads the incident, or a crew supervisor for a worker's report at their
+-- crew's sites, exactly as incident_photos_select (so the photo links and Storage agree). No
+-- insert, update or delete for anyone signed in: the server uploads with the secret key after
+-- checking the bytes and stripping their metadata.
 create policy incident_photos_read on storage.objects for select to authenticated
   using (
     bucket_id = 'incident-photos'
@@ -676,7 +784,10 @@ create policy incident_notes_area on public.incident_notes as restrictive for se
   using (organisation_id not in (select private.hidden_area_org_ids(array['attendance'])));
 create policy incident_photos_area on public.incident_photos as restrictive for select
   to authenticated
-  using (incident_id in (select i.id from public.incidents i));
+  using (
+    incident_id in (select i.id from public.incidents i)
+    or incident_id in (select private.supervisor_incident_ids())
+  );
 create policy incident_kinds_area on public.incident_kinds as restrictive for select
   to authenticated
   using (organisation_id in (select private.user_org_ids()));
@@ -746,10 +857,12 @@ begin
   perform set_config('metalira.audit_channel', 'worker_app', true);
   perform pg_advisory_xact_lock(hashtextextended('incidents:' || v_worker::text, 0));
 
-  v_hash := md5(concat_ws('|',
+  -- The resend check's fingerprint: a JSON array keeps every field apart, so no two different
+  -- reports share it by moving a separator between fields (security review L3).
+  v_hash := encode(sha256(convert_to(jsonb_build_array(
     p_site_id, (extract(epoch from p_occurred_at) * 1000)::bigint, p_kind_id, p_severity,
     p_title, p_description
-  ));
+  )::text, 'UTF8')), 'hex');
 
   select i.* into v_existing
   from public.incidents i
@@ -1099,6 +1212,13 @@ begin
     raise exception 'This incident is already closed.' using errcode = 'MLIN7';
   elsif p_kind = 'reopened' and v_incident.status <> 'closed' then
     raise exception 'This incident is open.' using errcode = 'MLIN7';
+  elsif p_kind = 'shared' and exists (
+    select 1 from public.sites s
+    where s.organisation_id = p_organisation_id and s.id = v_incident.site_id
+      and (s.kind = 'office' or s.client_id is null)
+  ) then
+    -- An office has no client to share with (security review L1).
+    raise exception 'An office''s incidents are never shared with a client.' using errcode = 'MLINP';
   elsif p_kind = 'unshared' and not v_incident.client_visible then
     raise exception 'This incident isn''t shared with the client.' using errcode = 'MLIN7';
   elsif p_kind = 'correction'
@@ -1187,8 +1307,9 @@ grant execute on function public.add_incident_note(uuid, uuid, text, text, text,
 -- ---------------------------------------------------------------------------------------------
 
 -- The photo at {org}/{incident}/{position}.{ext}, uploaded by the server after checking its
--- bytes. The caller must be the worker who reported the incident (signed in to the worker app)
--- or a manager who may add notes to it; the object must be in the bucket at exactly that path;
+-- bytes. The caller must be the worker who reported the incident (signed in to the worker app,
+-- still active, the incident open and unshared, within 24 hours of the report) or a manager who
+-- may add notes to it; the object must be in the bucket at exactly that path;
 -- at most 4. The same path again is the same photo (a resend). Returns the photo's id.
 create function private.attach_incident_photo(
   p_organisation_id uuid,
@@ -1230,6 +1351,23 @@ begin
   if v_incident.reporter_worker_id is not null
     and v_incident.reporter_worker_id in (select private.my_worker_ids()) then
     perform set_config('metalira.audit_channel', 'worker_app', true);
+    -- The reporter's own path is for the photos that travel with the report (security review
+    -- L4): only while they still work here, the incident is open and not shared with the client,
+    -- and within 24 hours of the report. A manager who may add notes adds photos at any time.
+    if not private.incident_noter(p_organisation_id, v_incident.site_id) and (
+      v_incident.status <> 'open'
+      or v_incident.client_visible
+      or now() > v_incident.reported_at + interval '24 hours'
+      or not exists (
+        select 1 from public.workers w
+        where w.organisation_id = p_organisation_id
+          and w.id = v_incident.reporter_worker_id
+          and w.status = 'active'
+      )
+    ) then
+      raise exception 'Photos can be added to a report for 24 hours, while it is open.'
+        using errcode = '42501';
+    end if;
   end if;
   if p_position is null or p_position not between 1 and 4 or p_ext not in ('jpg', 'webp') then
     raise exception 'That photo doesn''t fit.' using errcode = 'MLIN8';
@@ -1307,3 +1445,280 @@ revoke all on function public.attach_incident_photo(uuid, uuid, smallint, text)
   from public, anon;
 grant execute on function public.attach_incident_photo(uuid, uuid, smallint, text)
   to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 10. The worker app's reads (security review M1)
+-- ---------------------------------------------------------------------------------------------
+
+-- The worker app's list: the worker's own reports (title, site, kind, severity, status only)
+-- and, for a crew supervisor, the reports workers sent from the app at their crew's sites in the
+-- same company, with the words and the photos' ids (owner, 4 Dec 2026). Never the notes, the
+-- client's summary, whether it was shared, or anything a manager logged. The last 14 days,
+-- newest first, at most 30.
+create function private.my_worker_incidents(p_organisation_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_worker uuid;
+begin
+  select m.worker_id into v_worker
+  from public.memberships m
+  where m.user_id = (select private.session_uid())
+    and m.role = 'worker'
+    and m.worker_id is not null
+    and m.organisation_id = p_organisation_id;
+  if v_worker is null then
+    raise exception 'Only a worker reads this.' using errcode = 'MLPU1';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+        'id', x.id,
+        'site_id', x.site_id,
+        'site_name', x.site_name,
+        'occurred_at', x.occurred_at,
+        'kind_name', x.kind_name,
+        'severity', x.current_severity,
+        'title', x.title,
+        'status', x.status,
+        'mine', x.mine,
+        'description', case when x.crew then x.description end,
+        'photos', case when x.crew then x.photos else '[]'::jsonb end
+      ) order by x.occurred_at desc, x.id)
+    from (
+      select i.id, i.site_id, s.name as site_name, i.occurred_at, k.name as kind_name,
+        i.current_severity, i.title, i.status, i.description,
+        i.reporter_worker_id = v_worker as mine,
+        i.id in (select private.supervisor_incident_ids()) as crew,
+        coalesce((
+          select jsonb_agg(jsonb_build_object('id', p.id, 'position', p.position)
+            order by p.position)
+          from public.incident_photos p
+          where p.organisation_id = i.organisation_id and p.incident_id = i.id
+        ), '[]'::jsonb) as photos
+      from public.incidents i
+      join public.sites s on s.organisation_id = i.organisation_id and s.id = i.site_id
+      join public.incident_kinds k
+        on k.organisation_id = i.organisation_id and k.id = i.current_kind_id
+      where i.organisation_id = p_organisation_id
+        and i.occurred_at >= now() - interval '14 days'
+        and (
+          i.reporter_worker_id = v_worker
+          or i.id in (select private.supervisor_incident_ids())
+        )
+      order by i.occurred_at desc, i.id
+      limit 30
+    ) x
+  ), '[]'::jsonb);
+end;
+$$;
+
+revoke all on function private.my_worker_incidents(uuid) from public, anon;
+grant execute on function private.my_worker_incidents(uuid) to authenticated;
+
+create function public.my_worker_incidents(p_organisation_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.my_worker_incidents(p_organisation_id)
+$$;
+
+revoke all on function public.my_worker_incidents(uuid) from public, anon;
+grant execute on function public.my_worker_incidents(uuid) to authenticated;
+
+-- Whether the signed-in worker may still add a photo to their own report (the server asks before
+-- it uploads anything): their report, still active, open, unshared, within 24 hours of the report
+-- and under 4 photos. attach_incident_photo checks all of it again.
+create function private.my_incident_photo_open(p_organisation_id uuid, p_incident_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.incidents i
+    join public.memberships m
+      on m.organisation_id = i.organisation_id and m.worker_id = i.reporter_worker_id
+    join public.workers w on w.organisation_id = i.organisation_id and w.id = i.reporter_worker_id
+    where i.organisation_id = p_organisation_id
+      and i.id = p_incident_id
+      and m.user_id = (select private.session_uid())
+      and m.role = 'worker'
+      and w.status = 'active'
+      and i.status = 'open'
+      and not i.client_visible
+      and now() <= i.reported_at + interval '24 hours'
+      and i.photo_count < 4
+  )
+$$;
+
+revoke all on function private.my_incident_photo_open(uuid, uuid) from public, anon;
+grant execute on function private.my_incident_photo_open(uuid, uuid) to authenticated;
+
+create function public.my_incident_photo_open(p_organisation_id uuid, p_incident_id uuid)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.my_incident_photo_open(p_organisation_id, p_incident_id)
+$$;
+
+revoke all on function public.my_incident_photo_open(uuid, uuid) from public, anon;
+grant execute on function public.my_incident_photo_open(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 11. High-severity emails: their own cap (security review M2)
+-- ---------------------------------------------------------------------------------------------
+
+-- High-severity incident emails have their own per-company cap: at most 5 incidents a company in
+-- any 24 hours are emailed (each to at most 5 managers); after that only the in-app banner and
+-- count show. They are kept in manager_emails (kind `incident_high`, one claim per incident) but
+-- never count against the shared caps that payroll, leave and worker notices depend on (30 a
+-- company and 80 overall a day): private.emails_sent_24h leaves them out.
+create or replace function private.emails_sent_24h(p_organisation_id uuid)
+returns table (company integer, overall integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with sent as (
+    select i.organisation_id, 1 as n
+    from public.inbox_items i
+    where i.emailed_at > now() - interval '24 hours'
+    union all
+    select e.organisation_id, e.recipients
+    from public.manager_emails e
+    where e.created_at > now() - interval '24 hours'
+      and e.kind <> 'incident_high'
+  )
+  select
+    coalesce(sum(n) filter (where organisation_id = p_organisation_id), 0)::integer,
+    coalesce(sum(n), 0)::integer
+  from sent
+$$;
+
+revoke all on function private.emails_sent_24h(uuid) from public, anon, authenticated;
+grant execute on function private.emails_sent_24h(uuid) to service_role;
+
+-- Slice 4.4's shared claim, unchanged except that it refuses the `incident_high` kind, which
+-- has its own claim below and never counts against these caps.
+create or replace function private.claim_manager_email(
+  p_organisation_id uuid,
+  p_kind text,
+  p_ref_id uuid,
+  p_recipients integer,
+  p_org_cap integer,
+  p_global_cap integer
+)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_sent record;
+begin
+  if p_org_cap is null or p_org_cap < 0 or p_global_cap is null or p_global_cap < 0 then
+    raise exception 'Caps must be zero or more.' using errcode = '22023';
+  end if;
+  if p_recipients is null or p_recipients not between 1 and 10 then
+    raise exception 'Send to 1 to 10 managers.' using errcode = '22023';
+  end if;
+  if p_kind = 'incident_high' then
+    raise exception 'High-severity incident emails have their own claim.' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('inbox_email_cap', 0));
+  if exists (select 1 from public.manager_emails e where e.kind = p_kind and e.ref_id = p_ref_id) then
+    return false;
+  end if;
+  select * into v_sent from private.emails_sent_24h(p_organisation_id);
+  if v_sent.company + p_recipients > p_org_cap or v_sent.overall + p_recipients > p_global_cap then
+    return false;
+  end if;
+  insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+  values (p_organisation_id, p_kind, p_ref_id, p_recipients);
+  return true;
+end;
+$$;
+
+-- One claim per incident, under the caps' own lock; false when this incident was already emailed
+-- or the company has had 5 incident emails in the last 24 hours. The shared claim refuses the
+-- kind, so these emails only ever go through here.
+create function private.claim_incident_high_email(
+  p_organisation_id uuid,
+  p_incident_id uuid,
+  p_recipients integer
+)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_organisation_id is null or p_incident_id is null then
+    raise exception 'Name the incident.' using errcode = '22023';
+  end if;
+  if p_recipients is null or p_recipients not between 1 and 5 then
+    raise exception 'Send to 1 to 5 managers.' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('inbox_email_cap', 0));
+  if not exists (
+    select 1 from public.incidents i
+    where i.organisation_id = p_organisation_id and i.id = p_incident_id
+  ) then
+    return false;
+  end if;
+  if exists (
+    select 1 from public.manager_emails e
+    where e.kind = 'incident_high' and e.ref_id = p_incident_id
+  ) then
+    return false;
+  end if;
+  if (
+    select count(*) from public.manager_emails e
+    where e.organisation_id = p_organisation_id
+      and e.kind = 'incident_high'
+      and e.created_at > now() - interval '24 hours'
+  ) >= 5 then
+    return false;
+  end if;
+  insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+  values (p_organisation_id, 'incident_high', p_incident_id, p_recipients);
+  return true;
+end;
+$$;
+
+revoke all on function private.claim_incident_high_email(uuid, uuid, integer)
+  from public, anon, authenticated;
+grant execute on function private.claim_incident_high_email(uuid, uuid, integer) to service_role;
+
+create function public.claim_incident_high_email(
+  p_organisation_id uuid,
+  p_incident_id uuid,
+  p_recipients integer
+)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.claim_incident_high_email(p_organisation_id, p_incident_id, p_recipients)
+$$;
+
+revoke all on function public.claim_incident_high_email(uuid, uuid, integer)
+  from public, anon, authenticated;
+grant execute on function public.claim_incident_high_email(uuid, uuid, integer) to service_role;

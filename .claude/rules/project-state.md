@@ -206,6 +206,13 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   hours with the person's reason "(via Lira)", approving only if asked (timesheet correctors, reportees only).
 - **Adjust-day approval (owner, 3 Dec 2026):** the `timesheets.adjust_day` card keeps "Also approves the day:
   Yes/No" as a field shown on the card before Confirm. No tick box is built.
+- **L2.17 incidents (owner, 4 Dec 2026):** a worker's first incident photo needs a one-time photo notice
+  (`incident_photo` consent, MLINA). **Supervisors (replacing the earlier "every incident" answer):** a crew
+  supervisor sees only the incidents workers report from the app at their crew's sites (same company, mapped
+  today), with the words and photos; incidents a manager logs on screen or through Lira stay hidden from them,
+  as do notes and the client's summary. Workers never read the `incidents` table; the worker app reads through
+  `my_worker_incidents`. High-severity incident emails have their own cap (5 incidents a company a day) and
+  never use the shared manager email caps. Details in `docs/LIRA.md` "What L2.17 built".
 
 ## Freelancer pack (services companies)
 

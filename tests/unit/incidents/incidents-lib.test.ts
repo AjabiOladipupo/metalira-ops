@@ -46,6 +46,22 @@ describe("incident text", () => {
     expect(hasLongNumber("Post 12, gate 3, 22:30")).toBe(false);
     expect(hasLongNumber("123456789")).toBe(false);
   });
+
+  it("joins digits across dots, slashes, brackets, odd spaces and dashes, after NFKC (L6)", () => {
+    expect(hasLongNumber("(0803) 123.4567")).toBe(true);
+    expect(hasLongNumber("0123/456/789")).toBe(true);
+    expect(hasLongNumber("0803 123– 4567")).toBe(true);
+    expect(hasLongNumber("0803​1234567")).toBe(true);
+    expect(hasLongNumber("0803\n123\n4567")).toBe(true);
+    // Fullwidth digits (NFKC) and other scripts' digits count as digits.
+    expect(hasLongNumber("０８０３１２３４５６７")).toBe(true);
+    expect(hasLongNumber("٠٨٠٣١٢٣٤٥٦٧")).toBe(true);
+    expect(hasLongNumber("0803١٢٣٤٥٦٧")).toBe(true);
+    // A colon or a word still breaks the run: times and dates stay allowed.
+    expect(hasLongNumber("Seen at 22:30 on 4/12/2026")).toBe(false);
+    expect(hasLongNumber("04/12/2026 at 22:30")).toBe(false);
+    expect(hasLongNumber("Gate 3, post 12, 22:30")).toBe(false);
+  });
 });
 
 describe("the queued report", () => {

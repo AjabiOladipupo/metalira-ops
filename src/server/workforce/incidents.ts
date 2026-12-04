@@ -29,6 +29,7 @@ import {
   INCIDENT_PHOTO_NOTICE,
   consentVersionMajor,
 } from "@/lib/messages/consent";
+import { stripImageMetadata } from "@/lib/image-metadata";
 import { sniffSelfie, SELFIE_MIME } from "@/lib/punches/image-bytes";
 import type { ManagerRole } from "@/lib/roles";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
@@ -45,7 +46,8 @@ import { queueOwnerSchema } from "./punches";
  *   session, like a clock-in; the database takes the worker and company from the session
  *   (public.report_incident) and checks the queue's owner again. Idempotent by the phone's
  *   client_event_id. Photos: the bytes are checked here (JPEG or WebP by their magic bytes, 600
- *   KB at most), uploaded with the secret key to the incident's own path, then attached with the
+ *   KB at most) and stripped of EXIF, XMP and IPTC (src/lib/image-metadata.ts), uploaded with
+ *   the secret key to the incident's own path, then attached with the
  *   worker's own session (public.attach_incident_photo), which checks the reporter, the object,
  *   the path and the count again; a refused attach removes the object.
  * - From the manager screens and Lira's card: `mutate()` specs (role, Shifts on, the Live
@@ -202,24 +204,30 @@ export async function runUploadIncidentPhoto(
   // refuses the attach as well (MLINA).
   if (!(await hasIncidentPhotoConsent(ctx))) return { ok: false, code: "photo_consent" };
 
-  // The worker's own report, read under RLS with their session.
-  const { data: incident, error } = await ctx.supabase
-    .from("incidents")
-    .select("id, organisation_id, reporter_worker_id, photo_count")
-    .eq("organisation_id", ctx.organisationId)
-    .eq("id", parsed.data.incidentId)
-    .eq("reporter_worker_id", ctx.workerId)
-    .maybeSingle();
+  // The worker's own report, still open to photos (open, unshared, within 24 hours, the worker
+  // still here, under 4), asked with their own session before anything is uploaded. Workers
+  // don't read the incidents table itself (security review M1).
+  const { data: open, error } = await ctx.supabase.rpc("my_incident_photo_open", {
+    p_organisation_id: ctx.organisationId,
+    p_incident_id: parsed.data.incidentId,
+  });
   if (error) {
     console.error("incidents.photo_failed:", error.code ?? "unknown");
     return { ok: false, code: "photo_failed" };
   }
-  if (!incident) return { ok: false, code: "photo_refused" };
+  if (open !== true) return { ok: false, code: "photo_refused" };
+
+  // Camera metadata (EXIF, XMP, IPTC: where and when, the phone's make) never reaches storage,
+  // whatever the phone did (security review M3). Bytes that don't parse are refused.
+  const clean = stripImageMetadata(bytes, ext);
+  if (!clean || incidentPhotoProblem(clean) !== null || sniffSelfie(clean) !== ext) {
+    return { ok: false, code: "photo_invalid" };
+  }
   return storeAndAttach(ctx.supabase, {
-    organisationId: incident.organisation_id,
-    incidentId: incident.id,
+    organisationId: ctx.organisationId,
+    incidentId: parsed.data.incidentId,
     position: parsed.data.position,
-    bytes,
+    bytes: clean,
     ext,
     channel: "worker_app",
   });
@@ -334,6 +342,11 @@ const DB_REFUSALS: Record<string, { message: string; field?: string }> = {
   MLIN9: {
     message: `The time must be in the last ${MANAGER_BACKDATE_DAYS} days.`,
     field: "occurredAt",
+  },
+  MLINP: { message: "An office's incidents are never shared with a client." },
+  MLINQ: {
+    message: "This kind is on incidents already, so its name stays. Archive it and add a new one.",
+    field: "name",
   },
   MLPU4: { message: "Shifts is switched off for your company." },
   MLAR1: { message: "This part of the app is hidden for your role." },

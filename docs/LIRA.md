@@ -1209,12 +1209,12 @@ Status: built; security review (4 Dec 2026): no High or Medium; the two Lows (L1
   - Photos are kept in the private `incident-photos` bucket at `<company>/<incident>/<n>.webp`. The server checks the magic bytes and makes the upload. Managers open a photo with a 60-second signed link made under their own session.
 - **Worker app.**
   - `/m/incident` is a static precached page, opened from the "Report incident" tile on home (hidden when Shifts is off). It works offline through the punch queue (`createIncidentSender`) with the phone's event id, like a checkpoint scan.
-  - The form has site, time, kind, severity, title, what happened and up to 4 photos. Photos are compressed on the phone (WebP, 1280px, 600KB) and the EXIF data is dropped.
-  - Supervisors see their crew sites' recent incidents, without notes.
+  - The form has site, time, kind, severity, title, what happened and up to 4 photos. Photos are compressed on the phone (WebP, 1280px, 600KB), and the server strips any EXIF, XMP or IPTC left before storing them (security review M3, below).
+  - A crew supervisor sees, under Recent reports, the reports workers sent from the app at their crew's sites, with what happened and the photos (owner, 4 Dec 2026, below). A worker sees only their own reports' titles. Neither sees notes.
 - **Manager app.**
   - The `/app/incidents` list has filters, a banner with the open high-severity count, and an empty state. Detail pages are at `/app/incidents/[id]`, logging at `/app/incidents/new` and kinds at `/app/incidents/kinds`.
   - It is also linked from Live attendance (open count) and from the client site and office pages.
-- **Email.** One email per incident when it is logged high or corrected to high. It goes to the ops managers (else the owners, super admins and admins, at most 5, never the person who reported it). It names only the site, kind and time (`IncidentHighEmail`).
+- **Email.** One email per incident when it is logged high or corrected to high. It goes to the ops managers (else the owners, super admins and admins, at most 5, never the person who reported it, never someone whose custom role hides Live attendance). It names only the site, kind and time (`IncidentHighEmail`). At most 5 incidents a company a day are emailed, on their own cap (security review M2, below).
 - **Client read for L2.12.** `loadSharedIncidentsForClient` returns a client's shared incidents for a month. It gives only the summary the sharer wrote, the site, kind, severity and dates: never the report, notes, photos or who reported it.
 - **Lira.**
   - The read `incidents.summary` (area Attendance, link Incidents) gives counts by kind and severity and the latest incidents. It gives no title, description, notes or reporter, so worker free text never reaches the model.
@@ -1241,14 +1241,14 @@ Status: built; security review (4 Dec 2026): no High or Medium; the two Lows (L1
 3. **Notices.**
    - Managers have no inbox, so the in-app notice is the open high-severity banner and count on Incidents and Live attendance.
    - High incidents send one email each. The plan said "an inbox item and one email to the site's ops manager". There is no per-site ops manager, so the email goes to every ops manager (fallbacks above).
-4. **Photos.** Scene photos only. No location is recorded and the EXIF data is stripped. Consent is now an owner decision (below).
-5. **Free text.** Words with a 10+ digit number, `<` or `>` are refused, on the phone and in the database (no phone, account, NIN or BVN numbers).
+4. **Photos.** Scene photos only. No location is recorded and the EXIF data is stripped (on the phone, and again on the server). Consent is now an owner decision (below).
+5. **Free text.** Words with a 10+ digit number, `<` or `>` are refused, on the phone and in the database (no phone, account, NIN or BVN numbers). The digits may be joined by spaces, line breaks, `. / ( )` or dashes, and other scripts' digits count (security review L6).
 6. **Limits.**
    - Reports: 20 per worker a day and 50 logs per manager a day.
    - Backdating: 14 days for workers and 31 for managers. The future is refused.
-   - Photos: 4 an incident.
+   - Photos: 4 an incident. A worker adds photos to their own report only within 24 hours of sending it, while it is open and not shared, and while they still work there (security review L4).
    - Title 120 characters, description 4,000, client summary 1,000.
-7. **Offline form.** The worker's site and kind names are cached on the phone per worker, so the form opens offline after one online visit.
+7. **Offline form.** The worker's site and kind names are cached on the phone per worker, so the form opens offline after one online visit. Signing out clears them for every worker on the phone (security review L7).
 8. **Empty state.** The empty list reuses the "all-covered" illustration.
 9. **Lira's reach.** Lira logs incidents but never adds notes, corrects, closes, shares or attaches photos.
 10. **Withdrawing the photo notice.** The database lets a worker withdraw it (`withdraw_worker_consent` with kind `incident_photo`), but there is no screen for it yet. Me > Location and selfie lists only the clock-in notices. A follow-up adds it there.
@@ -1262,7 +1262,11 @@ Status: built; security review (4 Dec 2026): no High or Medium; the two Lows (L1
    - The form shows the notice in place of the photo button until the worker agrees, which needs network. Offline, the agreement cached from the last online visit counts, and the database checks it again when the photos send.
    - It is kept apart from the location and selfie notices, which stay the clock-in screen's.
    - Tests: `tests/rls/incidents.test.ts` covers the refusal, agreeing, an unknown version, withdrawing, and that it is not a clock-in consent. `tests/unit/incidents/incident-photo-consent.test.ts` covers that nothing is uploaded without it. The e2e test agrees on the phone.
-2. **Supervisors: kept as built.** A crew supervisor sees every incident at their crew's sites, with the words and photos. Managers' notes stay hidden from them.
+2. **Supervisors: workers' reports only (owner, 4 Dec 2026, replacing the earlier "every incident" answer).** A crew supervisor sees only the incidents workers report from the app at their crew's sites, with what happened and the photos. Incidents a manager logs on screen or through Lira stay hidden from them, as do the notes, the client's summary and whether it was shared. How it is built:
+   - "Their crew's sites" are the sites where they and their active crew are mapped today, in the same company only (`private.my_supervisor_site_ids`). A mapping that starts tomorrow grants nothing yet. Supervising a crew in one company never reaches another.
+   - Workers, supervisors included, no longer read the `incidents` table. The worker app reads through `public.my_worker_incidents`: a worker's own reports by title, site, kind, severity and status; for a supervisor, the crew's app reports with the description and the photos' ids.
+   - Photos follow one rule, `private.supervisor_incident_ids`, used by the photo rows' policy and so by Storage. The supervisor opens a photo with a 60-second link made with their own session (`workerIncidentPhotoLinkAction`, `me.incident_photo_link`, worker app only).
+   - Tests: `tests/rls/incidents.test.ts` "crew supervisors" (a worker's report is shown, a manager's log is hidden, another company is hidden, a mapping from tomorrow is hidden, photos follow the same rules).
 
 **The photo notice wording (version 1.0, confirm with an adviser):**
 
@@ -1277,6 +1281,20 @@ Status: built; security review (4 Dec 2026): no High or Medium; the two Lows (L1
 > [I agree to add photos to incident reports]
 
 The owner's brief said the client sees the photos "plus the client if a summary is shared". As built, a client never gets photos: a shared incident gives the client only the summary the manager wrote, the site, kind, severity and dates. So the notice says that. If the owner wants clients to get photos (for example in the L2.12 service report), the notice needs a new major version and the client read needs to change. **Owner to confirm the wording**, together with the adviser.
+
+**Security review fixes (4 Dec 2026)**
+
+- **M1, supervisors' reads.** Built as the owner's decision 2 above. The migration's `incidents_select` is now managers only (owner, admin, ops_manager, and line managers at their team's sites).
+- **M2, email caps.** High-severity incident emails have their own cap: at most 5 incidents a company in any 24 hours (each to at most 5 managers), claimed once per incident by `public.claim_incident_high_email`, server-only. After that only the open high-severity banner and count show. These emails are recorded in `manager_emails` with kind `incident_high`, but `private.emails_sent_24h` leaves them out, so they never use the shared caps (30 a company, 80 overall a day) that payroll, leave and worker notices depend on. `private.claim_manager_email` refuses the kind. There is no separate overall cap across companies (Claude default under the owner's delegation, 4 Dec 2026). Tests: `tests/unit/incidents/incident-notify.test.ts` and the RLS test "high-severity emails".
+- **M3, EXIF.** The server strips camera metadata before storage (`src/lib/image-metadata.ts`): a JPEG's APP1 (EXIF, XMP) and APP13 (IPTC) segments, and a WebP's `EXIF` and `XMP ` chunks with their VP8X flags. The picture data is copied byte for byte. A file that doesn't parse, or hides an APP1 or APP13 segment after the scan, is refused. Test: `tests/unit/incidents/image-metadata.test.ts`, with a GPS-tagged JPEG and WebP built in the test (no real photo).
+- **L1.** An office's incident can't be shared with a client (`add_incident_note`, MLINP).
+- **L2. Kind names are locked once in use.** A kind that any incident or correction uses keeps its name (MLINQ). The manager can archive it and add a new one. Chosen over copying the name onto each incident, so a report never changes meaning after it was filed, with no extra column. The Kinds page says so.
+- **L3.** The resend fingerprint is `sha256` of `jsonb_build_array(...)::text`, so moving a separator between fields can't make two reports match.
+- **L4.** The reporter's own photo path works only while the worker is active, the incident is open and unshared, and within 24 hours of `reported_at` (`attach_incident_photo`). The server asks `public.my_incident_photo_open` first and uploads nothing otherwise. Managers who may add notes still add photos at any time.
+- **L5.** Email recipients go through the shared CR.4 filter (`recipientsSeeingArea`, area Live attendance).
+- **L6.** `incident_text_ok` reads the text after NFKC. It counts every script's decimal digits, and lets spaces of any width, line breaks, `. / ( )`, hyphens, dashes, minus signs and zero-width characters join a number. The phone's `hasLongNumber` checks the same, as a superset. "22:30 on 4/12/2026" and "04/12/2026 at 22:30" stay allowed. "04/12/2026 22:30" is now refused, because it has 10 joined digits.
+- **L7.** Signing out of the worker app clears every worker's cached incident site and kind names on the phone (`clearIncidentFormChoices`).
+- Error codes: MLINP and MLINQ are new. The MLIN family is shared with invoicing, so each incident function maps only its own codes.
 
 ### L2.18 Probation dates (product slice, then Lira)
 

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { clearIncidentFormChoices } from "@/lib/incidents-form-cache";
 import { workerMessages } from "@/lib/messages/worker";
 import { clearQueue, getActiveQueue } from "@/lib/offline/active-queue";
 import { countUnsent } from "@/lib/offline/queue";
@@ -13,7 +14,8 @@ const copy = workerMessages.offline;
 /**
  * The worker's sign-out button. Signing out deletes the worker's offline queue from the phone
  * (the next person on a shared phone must not send it), so when punches are still unsent it
- * warns first and only deletes them if the worker insists. With no network it refuses: the
+ * warns first and only deletes them if the worker insists. The incident form's cached site and
+ * kind names are cleared as well. With no network it refuses: the
  * sign-out request itself needs the network, and the queue must not be lost for nothing.
  */
 export function WorkerSignOutForm({
@@ -43,6 +45,8 @@ export function WorkerSignOutForm({
     } catch {
       // The queue could not be deleted; sign out anyway (the next sign-in opens its own queue).
     }
+    // The incident form's cached site and kind names go too (security review L7).
+    clearIncidentFormChoices();
     confirmed.current = true;
     formRef.current?.requestSubmit();
   }

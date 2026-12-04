@@ -20,6 +20,7 @@ import {
   type IncidentReportPayload,
   type IncidentSeverity,
 } from "@/lib/incidents";
+import { readIncidentFormChoices, writeIncidentFormChoices } from "@/lib/incidents-form-cache";
 import { compressIncidentPhoto } from "@/lib/incidents-photo";
 import { incidentRefusal, subscribeIncidentRefusals } from "@/lib/incidents-sender";
 import { INCIDENT_PHOTO_NOTICE } from "@/lib/messages/consent";
@@ -30,6 +31,7 @@ import { enqueue } from "@/lib/offline/queue";
 import type { QueueOwner, QueueStatus } from "@/lib/offline/types";
 import {
   acceptIncidentPhotoConsentAction,
+  workerIncidentPhotoLinkAction,
   incidentReportContextAction,
   type IncidentReportContext,
 } from "@/server/workforce/incident-actions";
@@ -65,50 +67,9 @@ type Phase =
   | { name: "done"; context: FormContext; id: string; db: QueueDb; live: boolean };
 
 // The phone keeps the last form's choices (site and kind names only) per worker, so a report
-// can be written with no network. Never the report itself: that lives only in the queue.
-const formKey = (owner: QueueOwner) =>
-  `metalira.incidentForm.${owner.organisationId.toLowerCase()}.${owner.workerId.toLowerCase()}`;
-
-interface Choices {
-  sites: Choice[];
-  kinds: Choice[];
-  photoConsent?: boolean;
-}
-
-const choicesSchema = (value: unknown): value is Choices => {
-  if (!value || typeof value !== "object") return false;
-  const v = value as { sites?: unknown; kinds?: unknown; photoConsent?: unknown };
-  if (v.photoConsent !== undefined && typeof v.photoConsent !== "boolean") return false;
-  const list = (x: unknown) =>
-    Array.isArray(x) &&
-    x.every(
-      (c) =>
-        c &&
-        typeof c === "object" &&
-        typeof (c as Choice).id === "string" &&
-        typeof (c as Choice).name === "string",
-    );
-  return list(v.sites) && list(v.kinds);
-};
-
-function readChoices(owner: QueueOwner): Choices | null {
-  try {
-    const raw = localStorage.getItem(formKey(owner));
-    if (!raw) return null;
-    const value: unknown = JSON.parse(raw);
-    return choicesSchema(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeChoices(owner: QueueOwner, choices: Choices): void {
-  try {
-    localStorage.setItem(formKey(owner), JSON.stringify(choices));
-  } catch {
-    // Storage blocked: an offline report then needs the network first.
-  }
-}
+// can be written with no network; signing out clears them (src/lib/incidents-form-cache.ts).
+const readChoices = readIncidentFormChoices;
+const writeChoices = writeIncidentFormChoices;
 
 const sameOwner = (a: QueueOwner, b: QueueOwner) =>
   a.organisationId.toLowerCase() === b.organisationId.toLowerCase() &&
@@ -570,6 +531,66 @@ function formatWhen(at: string): string {
     .replace(" at ", ", ");
 }
 
+/**
+ * A crew supervisor's view of a worker's report at their crew's sites (owner, 4 Dec 2026): what
+ * happened and the photos, each opened by a 60-second link made with the supervisor's session.
+ */
+function CrewReportDetails({ report }: { report: Recent[number] }) {
+  const [error, setError] = useState<string | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
+
+  async function openPhoto(photoId: string) {
+    setError(null);
+    setOpening(photoId);
+    // Opened before the await so the phone's browser doesn't block it as a pop-up.
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
+    try {
+      const link = await workerIncidentPhotoLinkAction({ photoId });
+      if (link.ok) {
+        if (tab) tab.location.href = link.url;
+        else window.location.assign(link.url);
+      } else {
+        tab?.close();
+        setError(copy.photoUnavailable);
+      }
+    } catch {
+      tab?.close();
+      setError(copy.photoUnavailable);
+    } finally {
+      setOpening(null);
+    }
+  }
+
+  return (
+    <details className="pt-1">
+      <summary className="cursor-pointer text-[15px] font-semibold">{copy.crewDetails}</summary>
+      <p className="m-0 pt-2 text-[15px] break-words whitespace-pre-line">{report.description}</p>
+      {report.photos.length > 0 ? (
+        <div className="flex flex-wrap gap-2 pt-2">
+          {report.photos.map((p) => (
+            <Button
+              key={p.id}
+              type="button"
+              variant="outline"
+              className="h-11 rounded-lg"
+              disabled={opening !== null}
+              onClick={() => void openPhoto(p.id)}
+            >
+              {copy.photoN(p.position)}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="m-0 pt-2 text-[13px] font-semibold">
+          {error}
+        </p>
+      ) : null}
+    </details>
+  );
+}
+
 function RecentList({ recent }: { recent: Recent }) {
   return (
     <section aria-labelledby="incident-recent" className="flex flex-col gap-2 pt-4">
@@ -594,6 +615,7 @@ function RecentList({ recent }: { recent: Recent }) {
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+              {r.description !== null ? <CrewReportDetails report={r} /> : null}
             </li>
           ))}
         </ul>

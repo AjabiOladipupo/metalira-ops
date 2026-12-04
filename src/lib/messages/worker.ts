@@ -570,6 +570,10 @@ export const workerMessages = {
     yours: "Yours",
     open: "Open",
     closed: "Closed",
+    /** A crew supervisor's view of a worker's report at their crew's sites. */
+    crewDetails: "What happened",
+    photoN: (n: number) => `Photo ${n}`,
+    photoUnavailable: "This photo can't be opened now. Try again with network.",
   },
   /** Queries from the line manager or HR (slice 4.6), per the WkProfile and WkHome boards. */
   queries: {

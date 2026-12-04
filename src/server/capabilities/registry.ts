@@ -3149,6 +3149,19 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote: "Consent is the worker's own choice, never an agent's.",
   },
   {
+    name: "me.incident_photo_link",
+    description:
+      "Opens a photo of a worker's incident report for 60 seconds, for the crew supervisor at that site.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: incidentPhotoLinkSchema,
+    changes: "none",
+    action: at("workforce/incident-actions", "workerIncidentPhotoLinkAction"),
+    agent: false,
+    agentNote: "Worker app only; photos never reach Lira.",
+  },
+  {
     name: "incidents.summary",
     description:
       "Counts incidents over 1 to 31 days (default 7) by kind, severity and site, and the latest open or high ones.",

@@ -24,7 +24,7 @@ async function KindsPage() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Incident kinds"
-        description={`${active} in use, up to 30. Kinds are archived, never deleted, so past incidents keep theirs.`}
+        description={`${active} in use, up to 30. Kinds are archived, never deleted, and a kind on any incident keeps its name, so past incidents keep theirs.`}
         back={{ href: "/app/incidents", label: "Incidents" }}
       />
       <div className="max-w-2xl rounded-xl border border-line p-4">

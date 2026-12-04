@@ -4,11 +4,11 @@ import { createElement } from "react";
 import { z } from "zod";
 
 import { INCIDENT_SEVERITIES } from "@/lib/incidents";
-import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
 import { emailAppUrl } from "@/server/email/config";
 import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { IncidentHighEmail, incidentHighSubject } from "@/server/email/templates/incident-high";
+import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 /**
@@ -19,8 +19,12 @@ import { createAdminSupabase } from "@/server/supabase/admin";
  * inbox yet (docs/PHASE_4.md), so the in-app notice is the open high-severity count on the
  * Incidents page and on Live attendance.
  *
- * One claim per incident (public.claim_manager_email, kind `incident_high`): a resend of the
- * same report never emails twice, and the shared caps (30 a company, 80 overall a day) hold.
+ * One claim per incident (public.claim_incident_high_email): a resend of the same report never
+ * emails twice. These emails have their own cap, at most 5 incidents a company in any 24 hours
+ * (security review M2); after that only the in-app banner and count show. They never count
+ * against the shared caps (30 a company, 80 overall a day) that payroll, leave and worker
+ * notices depend on. Recipients whose custom role hides Live attendance are left out
+ * (recipientsSeeingArea, security review L5).
  * The email names the site, the company's kind and the time; never the report's words.
  *
  * Runs after the report is saved (from `after()`), with the secret key because manager addresses
@@ -43,7 +47,16 @@ async function recipients(admin: Admin, organisationId: string, reportedBy: stri
     .eq("organisation_id", organisationId)
     .overlaps("packs", ["owner", "super_admin", "admin", "ops_manager"]);
   if (error) throw new Error(`Could not read managers (${error.code})`);
-  const members = (data ?? []).filter((m) => m.user_id !== reportedBy);
+  // Only members who can open Incidents (Live attendance), never the person who reported it.
+  const seeing = new Set(
+    await recipientsSeeingArea(
+      admin,
+      organisationId,
+      "attendance",
+      (data ?? []).map((m) => m.user_id),
+    ),
+  );
+  const members = (data ?? []).filter((m) => m.user_id !== reportedBy && seeing.has(m.user_id));
   let users = members
     .filter((m) => m.packs.includes("ops_manager") && !m.packs.includes("admin"))
     .map((m) => m.user_id);
@@ -101,13 +114,10 @@ export async function notifyHighIncident(
     }
     if (addresses.length === 0) return 0;
 
-    const claim = await admin.rpc("claim_manager_email", {
+    const claim = await admin.rpc("claim_incident_high_email", {
       p_organisation_id: organisationId,
-      p_kind: "incident_high",
-      p_ref_id: incidentId,
+      p_incident_id: incidentId,
       p_recipients: addresses.length,
-      p_org_cap: INBOX_EMAIL_CAPS.perCompany,
-      p_global_cap: INBOX_EMAIL_CAPS.overall,
     });
     if (claim.error) throw new Error(`Could not check the email caps (${claim.error.code})`);
     if (!claim.data) return 0;

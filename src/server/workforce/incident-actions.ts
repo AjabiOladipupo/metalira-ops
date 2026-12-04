@@ -91,7 +91,7 @@ export async function incidentReportContextAction(): Promise<IncidentReportConte
   try {
     const [context, recent] = await Promise.all([
       loadWorkerIncidentContext(ctx.supabase, ctx.organisationId),
-      loadWorkerIncidents(ctx.supabase, ctx.organisationId, ctx.workerId),
+      loadWorkerIncidents(ctx.supabase, ctx.organisationId),
     ]);
     const names = new Map(context.sites.map((s) => [s.id, s.name]));
     return {
@@ -110,6 +110,43 @@ export async function incidentReportContextAction(): Promise<IncidentReportConte
   } catch (error) {
     console.error("incidents.context_failed:", error instanceof Error ? error.name : "unknown");
     return { ok: false, code: "failed" };
+  }
+}
+
+export type WorkerIncidentPhotoLinkResult =
+  | { ok: true; url: string }
+  | { ok: false; code: "signed_out" | "not_worker" | "not_found" };
+
+/**
+ * A 60-second link to one photo of a worker's report, for the crew supervisor who reads it in the
+ * worker app (owner, 4 Dec 2026), made with the supervisor's own session. The photo row and
+ * Storage use the same rule (private.supervisor_incident_ids: workers' app reports at their
+ * crew's sites, same company), so a row the supervisor can't read gives no link. Never logged.
+ */
+export async function workerIncidentPhotoLinkAction(
+  input: unknown,
+): Promise<WorkerIncidentPhotoLinkResult> {
+  const parsed = incidentPhotoLinkSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, code: "not_found" };
+  const session = await own();
+  if (!session.ok) return { ok: false, code: session.code };
+  const { supabase, organisationId } = session.ctx;
+  try {
+    const { data: photo, error } = await supabase
+      .from("incident_photos")
+      .select("storage_path")
+      .eq("organisation_id", organisationId)
+      .eq("id", parsed.data.photoId)
+      .maybeSingle();
+    if (error || !photo) return { ok: false, code: "not_found" };
+    const { data, error: signError } = await supabase.storage
+      .from(INCIDENT_PHOTOS_BUCKET)
+      .createSignedUrl(photo.storage_path, 60);
+    if (signError || !data?.signedUrl) return { ok: false, code: "not_found" };
+    return { ok: true, url: data.signedUrl };
+  } catch (error) {
+    console.error("incidents.photo_link_failed:", error instanceof Error ? error.name : "unknown");
+    return { ok: false, code: "not_found" };
   }
 }
 

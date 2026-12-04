@@ -18,8 +18,10 @@ import { incidentTimeZone } from "./incidents";
 /**
  * Incidents and occurrences (slice L2.17): the reads. Every loader reads with the caller's own
  * Supabase client, so row-level security decides what they see: owner, admin and ops_manager
- * every incident; a line manager their team's sites; a crew supervisor their crew's sites; a
- * worker their own reports. Notes are read by managers only.
+ * every incident; a line manager their team's sites. Workers never read the table: the worker
+ * app reads through public.my_worker_incidents (`loadWorkerIncidents`), a worker's own reports by
+ * title and, for a crew supervisor, workers' app reports at their crew's sites with the words and
+ * photos. Notes are read by managers only.
  *
  * - `loadIncidents` and `loadIncident`: the list and detail screens.
  * - `loadIncidentSummary`: Lira's `incidents.summary`, counts by kind and severity and a short
@@ -608,44 +610,62 @@ export interface WorkerIncidentRow {
   id: string;
   occurredAt: string;
   siteId: string;
-  /** Null when the worker can't read the site's row (a crew member's site): use the context's. */
   siteName: string | null;
   kindName: string;
   severity: IncidentSeverity;
   title: string;
   status: IncidentStatus;
   mine: boolean;
+  /**
+   * A crew supervisor's view of a worker's report at their crew's sites (owner, 4 Dec 2026): the
+   * words and the photos. Null and empty in the worker's own list.
+   */
+  description: string | null;
+  photos: { id: string; position: number }[];
 }
 
+const workerIncidentsSchema = z.array(
+  z.object({
+    id: z.uuid(),
+    site_id: z.uuid(),
+    site_name: z.string().nullable(),
+    occurred_at: z.string(),
+    kind_name: z.string().nullable(),
+    severity: z.string(),
+    title: z.string(),
+    status: z.string(),
+    mine: z.boolean(),
+    description: z.string().nullable(),
+    photos: z.array(z.object({ id: z.uuid(), position: z.number().int() })),
+  }),
+);
+
 /**
- * The worker's own reports, and a supervisor's crew's sites' incidents, from the last 14 days,
- * newest first (at most 30). RLS decides which.
+ * The worker's own reports (titles only) and, for a crew supervisor, the reports workers sent from
+ * the app at their crew's sites, with the words and photos, from the last 14 days, newest first
+ * (at most 30). Read through public.my_worker_incidents with the worker's own session: workers
+ * never read the incidents table itself (security review M1), so the notes, the client's summary
+ * and anything a manager logged stay out.
  */
 export async function loadWorkerIncidents(
   supabase: Client,
   organisationId: string,
-  workerId: string,
 ): Promise<WorkerIncidentRow[]> {
-  const since = new Date(Date.now() - 14 * 24 * 60 * 60_000).toISOString();
-  const { data, error } = await supabase
-    .from("incidents")
-    .select(
-      "id, site_id, occurred_at, current_severity, title, status, reporter_worker_id, sites ( name ), kind:incident_kinds!incidents_current_kind_fkey ( name )",
-    )
-    .eq("organisation_id", organisationId)
-    .gte("occurred_at", since)
-    .order("occurred_at", { ascending: false })
-    .limit(30);
+  const { data, error } = await supabase.rpc("my_worker_incidents", {
+    p_organisation_id: organisationId,
+  });
   if (error) throw new Error(`Could not read incidents (${error.code})`);
-  return (data ?? []).map((r) => ({
+  return workerIncidentsSchema.parse(data ?? []).map((r) => ({
     id: r.id,
     occurredAt: r.occurred_at,
     siteId: r.site_id,
-    siteName: r.sites?.name ?? null,
-    kindName: r.kind?.name ?? "Other",
-    severity: asSeverity(r.current_severity),
+    siteName: r.site_name,
+    kindName: r.kind_name ?? "Other",
+    severity: asSeverity(r.severity),
     title: r.title,
     status: (r.status === "closed" ? "closed" : "open") as IncidentStatus,
-    mine: r.reporter_worker_id === workerId,
+    mine: r.mine,
+    description: r.description,
+    photos: r.photos,
   }));
 }

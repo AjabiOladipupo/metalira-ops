@@ -70,12 +70,23 @@ export function normaliseIncidentText(text: string): string {
 }
 
 /**
- * True when the text holds a run of 10 or more digits with only spaces or hyphens between
- * them: a phone, account, NIN or BVN number (the worker inbox's rule). Times and dates such as
- * "22:30 on 4/12/2026" stay allowed because a colon or slash breaks the run.
+ * Between two digits of a long number, any run of these joins them (security review L6): spaces
+ * of every width, line breaks, tabs, `. / ( )`, every hyphen, dash and minus, and the invisible
+ * zero-width characters. The database's `private.incident_long_number_pattern` uses the same set
+ * (this one is a superset through `\s`, so the phone never queues what the database refuses).
+ */
+const NUMBER_JOINERS =
+  "[\\s./()\\u00ad\\u1680\\u2000-\\u200d\\u2010-\\u2015\\u2028\\u2029\\u202f\\u205f\\u2060\\u2212\\u3000\\ufe58\\ufe63\\uff0d\\ufeff-]";
+const LONG_NUMBER = new RegExp(`\\p{Nd}(${NUMBER_JOINERS}*\\p{Nd}){9,}`, "u");
+
+/**
+ * True when the text holds a run of 10 or more digits joined only by spaces, line breaks, dots,
+ * slashes, brackets or dashes: a phone, account, NIN or BVN number. It reads the text after NFKC
+ * (fullwidth and styled digits become 0-9) and counts every script's decimal digits. Times and
+ * dates such as "22:30 on 4/12/2026" stay allowed because a colon or a word breaks the run.
  */
 export function hasLongNumber(text: string): boolean {
-  return /[0-9]([ -]*[0-9]){9,}/.test(text);
+  return LONG_NUMBER.test(text.normalize("NFKC"));
 }
 
 /** Plain text: line breaks only where allowed; other control characters and < > refused. */
