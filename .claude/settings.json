@@ -1,11 +1,6 @@
 {
-  "permissions": {
-    "deny": [
-      "Read(./.env)",
-      "Read(./.env.*)",
-      "Bash(supabase db push --linked*)",
-      "Bash(git push --force*)"
-    ]
+    "permissions": {
+    "allow": ["mcp__Supabase__execute_sql", "mcp__Supabase__list_migrations"],
   },
   "hooks": {
     "PostToolUse": [
