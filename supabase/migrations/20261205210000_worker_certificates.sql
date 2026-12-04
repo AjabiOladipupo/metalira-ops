@@ -1006,3 +1006,42 @@ grant execute on function public.add_worker_certificate(uuid, uuid, uuid, uuid, 
   to authenticated;
 grant execute on function public.remove_worker_certificate(uuid, uuid, text) to authenticated;
 grant execute on function public.remind_certificate_renewals(uuid, uuid[]) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 8. Whose certificates the person may read (the roster's warnings)
+-- ---------------------------------------------------------------------------------------------
+
+-- Of p_worker_ids, those whose certificates the caller may read under worker_certificates' own
+-- rules (editors every worker, line managers their reportees, a worker themselves, and not a
+-- custom role hiding People, My team and Roster). The roster says "no licence on file" only for
+-- these, never for a worker whose certificates the caller can't see. Invoker: the caller's RLS.
+create function public.certificate_readable_workers(
+  p_organisation_id uuid,
+  p_worker_ids uuid[]
+)
+returns setof uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select u.id
+  from unnest(coalesce(p_worker_ids, '{}')) as u (id)
+  where cardinality(p_worker_ids) <= 500
+    and p_organisation_id not in (
+      select private.hidden_all_area_org_ids(array['people', 'team', 'roster'])
+    )
+    and (
+      p_organisation_id in (
+        select private.role_org_ids(array['owner', 'admin', 'hr', 'ops_manager'])
+      )
+      or u.id in (select private.my_reportee_ids())
+      or u.id in (select private.my_worker_ids())
+    )
+    and exists (
+      select 1 from public.workers w where w.organisation_id = p_organisation_id and w.id = u.id
+    )
+$$;
+
+revoke all on function public.certificate_readable_workers(uuid, uuid[]) from public, anon;
+grant execute on function public.certificate_readable_workers(uuid, uuid[]) to authenticated;

@@ -90,7 +90,12 @@ describe("maskNin", () => {
 
 describe("maskPii", () => {
   it("masks every field and never returns the full value", () => {
-    const full = { nin: "12345678901", bank_account: "0123457712", rsa_pin: "PEN100012344421" };
+    const full = {
+      nin: "12345678901",
+      bank_account: "0123457712",
+      rsa_pin: "PEN100012344421",
+      certificate_number: "NSCDC/PG/2026/0442",
+    };
     for (const field of PII_FIELDS) {
       const masked = maskPii(field, full[field]);
       expect(masked).not.toBe("");
@@ -98,5 +103,7 @@ describe("maskPii", () => {
     }
     expect(maskPii("bank_account", "7712")).toBe("••••7712");
     expect(maskPii("rsa_pin", "4421")).toBe("PEN••••4421");
+    expect(maskPii("certificate_number", "0442")).toBe("••••0442");
+    expect(maskPii("certificate_number", "ab-12")).toBe("••••AB12");
   });
 });

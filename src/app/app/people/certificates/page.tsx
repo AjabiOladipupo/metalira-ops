@@ -1,0 +1,135 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import { EmptyState } from "@/components/empty-state";
+import { Illustration } from "@/components/illustration";
+import { PageHeader } from "@/components/page-header";
+import { Status } from "@/components/status";
+import { Button } from "@/components/ui/button";
+import { formatDate } from "@/lib/dates";
+import { expiryLabel, windowFrom } from "@/lib/certificates/expiry";
+import { loadCertificateTypes, loadExpiringCertificates } from "@/server/people/certificates-data";
+import { peoplePageContext } from "@/server/people/page-context";
+
+import { RouteGate } from "../../_shell/slots";
+import { RemindButton } from "../_components/certificate-row-forms";
+
+export const metadata: Metadata = { title: "Certificates" };
+
+const WINDOWS = [
+  { key: "this month", label: "This month" },
+  { key: "next month", label: "Next month" },
+  { key: "90 days", label: "Next 90 days" },
+  { key: "expired", label: "Expired" },
+] as const;
+
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * People > Certificates (slice L2.16): who has a certificate or licence expiring, soonest first,
+ * with Remind to renew (one fixed message, at most once a week each). Owner, super admin, admin,
+ * HR and ops managers.
+ */
+async function Expiring({ searchParams }: { searchParams: PageProps<"/app/people/certificates">["searchParams"] }) {
+  const query = await searchParams;
+  const ctx = await peoplePageContext();
+  const key = WINDOWS.find((w) => w.key === first(query.window))?.key ?? "this month";
+  const window = windowFrom(key, ctx.today)!;
+  const types = await loadCertificateTypes(ctx.supabase, ctx.organisationId);
+  const rows = await loadExpiringCertificates(ctx.supabase, ctx.organisationId, ctx.today, {
+    to: window.to,
+    expiredOnly: window.expiredOnly,
+  });
+  const expired = rows.filter((r) => r.state === "expired").length;
+
+  return (
+    <>
+      <PageHeader
+        back={{ href: "/app/people", label: "People" }}
+        eyebrow="People"
+        title="Certificates"
+        description={
+          rows.length === 0
+            ? `Nothing expires ${window.label}.`
+            : `${rows.length} ${window.label}${expired > 0 && !window.expiredOnly ? ` · ${expired} already expired` : ""}`
+        }
+        actions={
+          <Button asChild variant="outline">
+            <Link href="/app/settings/certificates">Certificate types</Link>
+          </Button>
+        }
+      />
+      <nav aria-label="When" className="flex flex-wrap gap-2">
+        {WINDOWS.map((w) => (
+          <Button key={w.key} asChild variant={w.key === key ? "default" : "outline"} size="sm">
+            <Link href={`/app/people/certificates?window=${encodeURIComponent(w.key)}`} aria-current={w.key === key ? "page" : undefined}>
+              {w.label}
+            </Link>
+          </Button>
+        ))}
+      </nav>
+      {types.filter((t) => t.status === "active").length === 0 ? (
+        <EmptyState
+          illustration={<Illustration name="import-people" size="empty" decorative />}
+          message="No certificate types yet. Set them up, then add each person's on their page."
+          action={
+            <Button asChild variant="outline">
+              <Link href="/app/settings/certificates">Set up certificates</Link>
+            </Button>
+          }
+        />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          illustration={<Illustration name="all-covered" size="empty" decorative />}
+          message={`Nothing expires ${window.label}. Everyone's certificates on file are in date.`}
+        />
+      ) : (
+        <>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="expiring-certificates">
+            {rows.map((r) => (
+              <li
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border border-line px-4 py-3"
+              >
+                <div className="flex min-w-0 flex-col gap-1">
+                  <Link href={`/app/people/${r.workerId}#certificates`} className="font-semibold">
+                    {r.workerName}
+                  </Link>
+                  <span className="text-sm">
+                    {r.typeName}
+                    {r.staffId ? <span className="text-fg-muted"> · {r.staffId}</span> : null}
+                    {r.sites.length > 0 ? <span className="text-fg-muted"> · {r.sites.join(", ")}</span> : null}
+                  </span>
+                  <Status tone={r.state === "expired" ? "action" : "partial"}>
+                    {expiryLabel(r.expiresOn, r.warnDays, ctx.today)}
+                  </Status>
+                  {r.lastRemindedAt ? (
+                    <span className="text-xs text-fg-muted">
+                      Reminded {formatDate(r.lastRemindedAt.slice(0, 10))}
+                    </span>
+                  ) : null}
+                </div>
+                <RemindButton certificateIds={[r.id]} />
+              </li>
+            ))}
+          </ul>
+          {rows.length > 1 ? (
+            <div className="flex justify-end">
+              <RemindButton certificateIds={rows.slice(0, 30).map((r) => r.id)} label={`Remind all ${Math.min(rows.length, 30)}`} />
+            </div>
+          ) : null}
+        </>
+      )}
+    </>
+  );
+}
+
+export default function Page({ searchParams }: PageProps<"/app/people/certificates">) {
+  return (
+    <RouteGate href="/app/people/certificates">
+      <Expiring searchParams={searchParams} />
+    </RouteGate>
+  );
+}

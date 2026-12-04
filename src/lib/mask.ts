@@ -69,7 +69,11 @@ export function ninStatus(onFile: boolean): "On file" | "Missing" {
 }
 
 /** The personal data fields that are encrypted at rest and masked for most roles. */
-export const PII_FIELDS = ["nin", "bank_account", "rsa_pin"] as const;
+/**
+ * `certificate_number` (slice L2.16): a worker's certificate or licence number, sealed on
+ * `worker_certificates.number_enc` and shown as its last four characters.
+ */
+export const PII_FIELDS = ["nin", "bank_account", "rsa_pin", "certificate_number"] as const;
 export type PiiField = (typeof PII_FIELDS)[number];
 
 /** The masked form of one field, from its full value or its last four digits. */
@@ -81,5 +85,12 @@ export function maskPii(field: PiiField, value: Maybe): string {
       return maskAccount(value);
     case "rsa_pin":
       return maskRsaPin(value);
+    case "certificate_number": {
+      const tail4 = (value ?? "")
+        .replace(/[^A-Za-z0-9]/g, "")
+        .slice(-4)
+        .toUpperCase();
+      return tail4 ? `${MASK.repeat(4)}${tail4}` : "";
+    }
   }
 }

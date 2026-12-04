@@ -4070,6 +4070,9 @@ isOneToOne: false
 "carry_payroll_instalment":
 { Args: { "p_organisation_id": string,"p_run_id": string,"p_series_id": string }; Returns: string
                            },
+"certificate_readable_workers":
+{ Args: { "p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: string[]
+                           },
 "change_member_role":
 { Args: { "p_custom_role_id"?: string,"p_membership_id": string,"p_organisation_id": string,"p_role": Database["public"]['Enums']["membership_role"] }; Returns: {
               "member_email": string,"member_name": string,"member_user_id": string,"new_role": Database["public"]['Enums']["membership_role"],"old_role": Database["public"]['Enums']["membership_role"]

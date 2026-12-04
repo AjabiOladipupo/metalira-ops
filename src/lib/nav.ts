@@ -335,6 +335,13 @@ export const EXTRA_PAGES: readonly {
   // read; owner and finance change (the owner alone records the accountant's confirmation).
   { href: "/app/settings/billing", roles: ["owner", "super_admin", "admin", "finance"] },
   { href: "/app/settings/departments", roles: ["owner", "super_admin", "admin", "hr"] },
+  // Slice L2.16: certificate and licence types and the post roles that need them.
+  {
+    href: "/app/settings/certificates",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    module: "people",
+    areas: ["people"],
+  },
   // Slice 4.1: leave types, presets, holidays and the working week.
   { href: "/app/settings/leave", roles: ["owner", "super_admin", "admin", "hr"] },
   { href: "/app/settings/holidays", roles: ["owner", "super_admin", "admin", "hr"] },
@@ -438,6 +445,12 @@ export const EXTRA_PAGES: readonly {
   // Slice 1.8: importing employees writes workers, pay and bank details. Owner and HR only since
   // pay is theirs (owner decision, 23 Nov 2026).
   { href: "/app/people/import", roles: ["owner", "super_admin", "hr"] },
+  // Slice L2.16: certificates expiring or expired, with Remind to renew.
+  {
+    href: "/app/people/certificates",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    areas: ["people"],
+  },
   // Worker invites and PIN resets (slice 1.9): the roles that may create invites.
   { href: "/app/people/invites", roles: ["owner", "super_admin", "admin", "hr"] },
   // Self-onboarding invites and their review (slice U.4): the owner or HR.
