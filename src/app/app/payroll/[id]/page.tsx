@@ -423,6 +423,7 @@ function EarningsStep({
             <div className="pt-3">
               <SetOffAgreementForm
                 workers={d.offCycleWorkers.map((w) => ({ id: w.id, name: w.name }))}
+                series={setOff.series}
                 today={lagosToday()}
               />
             </div>
@@ -1235,6 +1236,7 @@ async function RunPage({
             workerId: a.workerId,
             kind: a.kind,
             signedOn: a.signedOn,
+            seriesId: a.seriesId,
             line: agreementLine(a),
             hasScan: a.hasScan,
             voided: a.voided?.reason ?? null,

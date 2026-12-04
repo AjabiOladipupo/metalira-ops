@@ -7,12 +7,7 @@ import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { DOCUMENT_ACCEPT, DOCUMENT_TYPE_HINT, checkChosenFile } from "@/lib/contract-documents";
 import { formatNaira, toKobo } from "@/lib/money";
-import {
-  SET_OFF_KINDS,
-  SET_OFF_KIND_LABELS,
-  agreementFits,
-  type SetOffKind,
-} from "@/lib/payroll/set-off";
+import { SET_OFF_KINDS, SET_OFF_KIND_LABELS, type SetOffKind } from "@/lib/payroll/set-off";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import type { RunFormState } from "@/server/payroll/run-actions";
 import {
@@ -34,6 +29,8 @@ export interface SetOffAgreementItem {
   workerId: string;
   kind: SetOffKind;
   signedOn: string;
+  /** A loan's or advance's recurring deduction series. */
+  seriesId: string | null;
   /** "Loan · signed 3 Mar 2026 · …" */
   line: string;
   hasScan: boolean;
@@ -63,12 +60,17 @@ export interface SetOffWorker {
  */
 export function SetOffAgreementForm({
   workers,
+  series,
   today,
 }: {
   workers: readonly SetOffWorker[];
+  series: readonly SetOffSeriesItem[];
   today: string;
 }) {
   const router = useRouter();
+  const [workerId, setWorkerId] = useState(workers.length === 1 ? workers[0]!.id : "");
+  const [kind, setKind] = useState<SetOffKind>("loan");
+  const mySeries = series.filter((s) => s.workerId === workerId);
   const [phase, setPhase] = useState<"idle" | "uploading" | "checking">("idle");
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -79,7 +81,6 @@ export function SetOffAgreementForm({
     setError(null);
     setDone(null);
     const data = new FormData(form);
-    const workerId = String(data.get("workerId") ?? "");
     if (!workerId) {
       setError({ message: "Choose the worker.", field: "workerId" });
       return;
@@ -125,6 +126,9 @@ export function SetOffAgreementForm({
       kind: String(data.get("kind") ?? ""),
       signedOn: String(data.get("signedOn") ?? ""),
       description: String(data.get("description") ?? ""),
+      seriesId: String(data.get("seriesId") ?? ""),
+      amount: String(data.get("amount") ?? ""),
+      lateReason: String(data.get("lateReason") ?? ""),
       fileId: upload?.fileId ?? null,
       fileExt: upload?.fileExt ?? null,
       fileName: upload?.fileName ?? null,
@@ -158,16 +162,42 @@ export function SetOffAgreementForm({
           name="workerId"
           required
           placeholder="Choose a worker"
-          defaultValue={workers.length === 1 ? workers[0]!.id : ""}
+          defaultValue={workerId}
+          onChange={(e) => setWorkerId(e.target.value)}
           options={workers.map((w) => ({ value: w.id, label: w.name }))}
           error={fieldError("workerId")}
         />
         <SelectField
           label="Covers"
           name="kind"
-          defaultValue="loan"
+          defaultValue={kind}
+          onChange={(e) => setKind(e.target.value as SetOffKind)}
           options={SET_OFF_KINDS.map((k) => ({ value: k, label: SET_OFF_KIND_LABELS[k] }))}
         />
+        {kind === "property" ? (
+          <Field
+            label="Agreed value (₦)"
+            name="amount"
+            inputMode="decimal"
+            required
+            hint="The most that can be set off against it."
+            error={fieldError("amount")}
+          />
+        ) : (
+          <SelectField
+            label="Loan or advance"
+            name="seriesId"
+            required
+            placeholder={
+              mySeries.length === 0 ? "No recurring deduction left" : "Choose the deduction"
+            }
+            options={mySeries.map((s) => ({
+              value: s.seriesId,
+              label: `${s.label}: ${s.left} of ${s.instalmentCount} left`,
+            }))}
+            error={fieldError("seriesId")}
+          />
+        )}
         <Field label="Signed on" name="signedOn" type="date" required max={today} />
         <Field
           label="What it covers"
@@ -185,6 +215,14 @@ export function SetOffAgreementForm({
           hint={DOCUMENT_TYPE_HINT}
         />
       </div>
+      {kind === "property" ? null : (
+        <Field
+          label="Signed after the first instalment? Say why (optional)"
+          name="lateReason"
+          maxLength={500}
+          error={fieldError("lateReason")}
+        />
+      )}
       <p className="m-0 text-sm text-fg-muted">
         By recording it you confirm the worker signed it. It is kept as written; void it with a
         reason if it was recorded in error.
@@ -286,8 +324,12 @@ function SetOffFields({
   const [seriesId, setSeriesId] = useState(valueOf(state, "seriesId", ""));
   const mySeries = series.filter((s) => s.workerId === workerId);
   const chosen = mySeries.find((s) => s.seriesId === seriesId) ?? null;
+  // A loan's or advance's set-off rests on the agreement that covers that very series.
   const live = agreements.filter(
-    (a) => a.workerId === workerId && !a.voided && agreementFits(a.kind, chosen !== null),
+    (a) =>
+      a.workerId === workerId &&
+      !a.voided &&
+      (chosen ? a.seriesId === chosen.seriesId : a.kind === "property"),
   );
   return (
     <>
@@ -349,6 +391,7 @@ function SetOffFields({
           </>
         ) : null}
       </div>
+      {chosen ? <input type="hidden" name="shownAmountKobo" value={chosen.amountKobo} /> : null}
       {chosen ? (
         <p className="m-0 text-sm" data-testid="set-off-series-amount">
           Comes off: {chosen.left} × {formatNaira(toKobo(chosen.instalmentKobo))} ={" "}

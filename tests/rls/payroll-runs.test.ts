@@ -527,6 +527,7 @@ describe("save_payroll_results", () => {
       p_taxable: false,
       p_instalments: 3,
       p_reason: "Advance of 1 Sep",
+      p_deduction_basis: "loan_or_advance",
     });
     expect(adj.error).toBeNull();
     // No payslip for the second worker and no anomaly naming them: refused.
@@ -661,6 +662,7 @@ describe("recurring items (money review M-new-1)", () => {
       p_taxable: false,
       p_instalments: 3,
       p_reason: "₦30,000 loan of 1 Aug",
+      p_deduction_basis: "loan_or_advance",
     });
     expect(loan.error).toBeNull();
     const saved = await saveResults(

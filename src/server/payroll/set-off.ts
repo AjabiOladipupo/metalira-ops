@@ -56,7 +56,7 @@ type Ctx = Pick<MutationContext, "supabase" | "organisationId" | "userId">;
 export const SET_OFF_BUCKET = "set-off-agreements";
 export const SET_OFF_ATTESTERS = TAX_RECORD_WRITERS;
 const SIGNED_URL_SECONDS = 60;
-/** Scans a person may record in 24 hours (record_set_off_agreement_file's MLSOF). */
+/** Scans a person may record in 24 hours (record_set_off_agreement's MLSXF). */
 export const MAX_SET_OFF_SCANS_A_DAY = 20;
 
 const NO_CONTROL = /^[^\p{Cc}<>]*$/u;
@@ -73,7 +73,7 @@ const freeText = (max: number, what: string) =>
 
 /** Database refusals in plain English. */
 export function fromSetOffDbError(error: { code: string; message: string }): never {
-  if (/^MLSO[1-7F]$/.test(error.code) || error.code === "MLYA5") {
+  if (/^MLSX[1-9F]$/.test(error.code) || error.code === "MLYA5") {
     throw new MutationError("invalid", error.message);
   }
   if (error.code === "42501") {
@@ -95,6 +95,10 @@ export interface SetOffAgreementView {
   kind: SetOffKind;
   signedOn: string;
   description: string;
+  /** A loan's or advance's recurring deduction series (money review M2). */
+  seriesId: string | null;
+  /** Company property: the agreed value (money review H2). */
+  amountKobo: Kobo | null;
   hasScan: boolean;
   createdAt: string;
   voided: { reason: string; at: string } | null;
@@ -109,7 +113,9 @@ export async function loadSetOffAgreements(
   if (workerIds.length === 0) return [];
   const { data, error } = await supabase
     .from("worker_set_off_agreements")
-    .select("id, worker_id, kind, signed_on, description, file_id, created_at")
+    .select(
+      "id, worker_id, kind, signed_on, description, file_id, created_at, series_id, amount_kobo::text",
+    )
     .eq("organisation_id", organisationId)
     .in("worker_id", [...workerIds])
     .order("created_at", { ascending: false });
@@ -134,6 +140,8 @@ export async function loadSetOffAgreements(
             kind: a.kind as SetOffKind,
             signedOn: a.signed_on,
             description: a.description,
+            seriesId: a.series_id,
+            amountKobo: a.amount_kobo === null ? null : toKobo(a.amount_kobo),
             hasScan: a.file_id !== null,
             createdAt: a.created_at,
             voided: voids.get(a.id) ?? null,
@@ -151,18 +159,27 @@ export async function loadSeriesLeft(
 ): Promise<Map<string, SeriesLeft[]>> {
   const out = new Map<string, SeriesLeft[]>();
   if (workerIds.length === 0) return out;
-  const { data, error } = await supabase
-    .from("payroll_adjustments")
-    .select(
-      "id, worker_id, series_id, kind, label, amount_kobo::text, instalment_number, instalment_count, created_at, set_off_series_id, set_off_instalments, payroll_runs!payroll_adjustments_run_fkey ( status, kind, discarded_at )",
-    )
-    .eq("organisation_id", organisationId)
-    .in("worker_id", [...workerIds])
-    .eq("kind", "deduction")
-    .or("instalment_count.gt.1,set_off_series_id.not.is.null");
-  if (error) throw new Error(`Could not read the recurring deductions (${error.code})`);
+  // LW.1 review (money L5): paged, so a worker with many instalments never loses rows.
+  const PAGE = 1000;
+  const data: unknown[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data: page, error } = await supabase
+      .from("payroll_adjustments")
+      .select(
+        "id, worker_id, series_id, kind, label, amount_kobo::text, instalment_number, instalment_count, created_at, set_off_series_id, set_off_instalments, payroll_runs!payroll_adjustments_run_fkey ( status, kind, discarded_at )",
+      )
+      .eq("organisation_id", organisationId)
+      .in("worker_id", [...workerIds])
+      .eq("kind", "deduction")
+      .or("instalment_count.gt.1,set_off_series_id.not.is.null")
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`Could not read the recurring deductions (${error.code})`);
+    data.push(...(page ?? []));
+    if ((page ?? []).length < PAGE) break;
+  }
   const byWorker = new Map<string, SeriesRow[]>();
-  for (const r of (data ?? []) as unknown as {
+  for (const r of data as unknown as {
     id: string;
     worker_id: string;
     series_id: string;
@@ -201,12 +218,16 @@ export async function loadSeriesLeft(
   return out;
 }
 
-/** A 60-second link to an agreement's scan, for someone who may read it now (RLS). */
-export async function setOffScanLink(
+/**
+ * The scan of an agreement the person may read now (under their own RLS), or null. The caller
+ * signs its link with `signSetOffScan` only after `mutate()` wrote the audit row (security L1:
+ * no storage policy lets anyone signed in read the bucket).
+ */
+export async function setOffScanFile(
   supabase: Client,
   organisationId: string,
   agreementId: string,
-): Promise<string | null> {
+): Promise<{ path: string; fileName: string } | null> {
   const { data, error } = await supabase
     .from("worker_set_off_agreements")
     .select("set_off_agreement_files ( storage_path, file_name )")
@@ -220,9 +241,19 @@ export async function setOffScanLink(
     } | null
   )?.set_off_agreement_files;
   if (!file) return null;
-  const signed = await supabase.storage
-    .from(SET_OFF_BUCKET)
-    .createSignedUrl(file.storage_path, SIGNED_URL_SECONDS, { download: file.file_name });
+  // The path is the company's own (the row's shape check), read as the person.
+  if (!file.storage_path.startsWith(`${organisationId}/`)) return null;
+  return { path: file.storage_path, fileName: file.file_name };
+}
+
+/** A 60-second link to a scan `setOffScanFile` returned, signed with the secret key. */
+export async function signSetOffScan(file: {
+  path: string;
+  fileName: string;
+}): Promise<string | null> {
+  const signed = await createAdminSupabase()
+    .storage.from(SET_OFF_BUCKET)
+    .createSignedUrl(file.path, SIGNED_URL_SECONDS, { download: file.fileName });
   if (signed.error || !signed.data) return null;
   return signed.data.signedUrl;
 }
@@ -249,15 +280,55 @@ export interface StartedSetOffUpload {
   contentType: string;
 }
 
-export const addSetOffAgreementSchema = z.object({
-  workerId: z.uuid(),
-  kind: z.enum(SET_OFF_KINDS, "Choose a loan, an advance or company property"),
-  signedOn: z.iso.date("Enter the date the worker signed it"),
-  description: freeText(200, "what it covers"),
-  fileId: z.uuid().nullable().default(null),
-  fileExt: z.enum(["pdf", "png", "jpg"]).nullable().default(null),
-  fileName: z.string().trim().max(255).nullable().default(null),
-});
+const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+
+const nairaAmount = z.preprocess(
+  blankToNull,
+  z
+    .string()
+    .nullable()
+    .default(null)
+    .transform((v, ctx): Kobo | null => {
+      if (v === null) return null;
+      try {
+        const k = parseNairaToKobo(v);
+        if (k <= 0n || k > 100_000_000_000n) throw new RangeError("range");
+        return k;
+      } catch {
+        ctx.addIssue({ code: "custom", message: "Enter an amount above ₦0" });
+        return z.NEVER;
+      }
+    }),
+);
+
+export const addSetOffAgreementSchema = z
+  .object({
+    workerId: z.uuid(),
+    kind: z.enum(SET_OFF_KINDS, "Choose a loan, an advance or company property"),
+    signedOn: z.iso.date("Enter the date the worker signed it"),
+    description: freeText(200, "what it covers"),
+    /** A loan or advance: the recurring deduction it covers (money review M2). */
+    seriesId: z.preprocess(blankToNull, z.uuid().nullable().default(null)),
+    /** Company property: the agreed value in naira (money review H2). */
+    amount: nairaAmount,
+    /** Signed after the series' first instalment: why. */
+    lateReason: z.preprocess(blankToNull, freeText(500, "why").nullable().default(null)),
+    fileId: z.uuid().nullable().default(null),
+    fileExt: z.enum(["pdf", "png", "jpg"]).nullable().default(null),
+    fileName: z.string().trim().max(255).nullable().default(null),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === "property" && v.amount === null) {
+      ctx.addIssue({ code: "custom", message: "Enter the agreed value", path: ["amount"] });
+    }
+    if (v.kind !== "property" && v.seriesId === null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Choose the loan or advance it covers",
+        path: ["seriesId"],
+      });
+    }
+  });
 
 /** The worker as the person reads them (RLS), or a refusal. */
 async function readableWorker(ctx: Ctx, workerId: string): Promise<void> {
@@ -302,9 +373,6 @@ export async function startSetOffUpload(
   return { fileId, path, token: signed.token, fileExt, contentType: DOCUMENT_TYPES[fileExt].mime };
 }
 
-/** Refusals of record_set_off_agreement_file after which the upload is deleted at once. */
-const DELETE_UPLOAD_ON = new Set(["42501", "MLAR1", "MLSO2", "MLSOF"]);
-
 /** Deletes a refused upload, never one a set_off_agreement_files row names. Swept daily too. */
 async function deleteRefusedScan(path: string): Promise<void> {
   try {
@@ -323,12 +391,28 @@ async function deleteRefusedScan(path: string): Promise<void> {
   }
 }
 
-/** Step 2: check and record the scan (if any), then record the agreement as the person. */
+/**
+ * Step 2: record the agreement, as the person; with a scan, the server checks its bytes, then one
+ * definer call (the secret key, for the person) runs every agreement check before recording the
+ * scan and the agreement together (security L2), so a refusal leaves no scan row and the upload
+ * is deleted.
+ */
 export async function addSetOffAgreement(
   ctx: Ctx,
   data: z.output<typeof addSetOffAgreementSchema>,
 ): Promise<{ id: string }> {
   await readableWorker(ctx, data.workerId);
+  const agreement = {
+    p_organisation_id: ctx.organisationId,
+    p_worker_id: data.workerId,
+    p_kind: data.kind,
+    p_signed_on: data.signedOn,
+    p_description: data.description,
+    // Whole kobo as text: no number ever holds kobo. No defaults in the scan call's SQL.
+    p_amount_kobo: (data.kind === "property" ? data.amount!.toString() : null) as unknown as string,
+    p_series_id: (data.kind === "property" ? null : data.seriesId) as unknown as string,
+    p_late_reason: (data.kind === "property" ? null : data.lateReason) as unknown as string,
+  };
   if (data.fileId) {
     if (!data.fileExt) throw new MutationError("invalid", "Choose the file again.");
     const path = `${ctx.organisationId}/${data.workerId}/${data.fileId}.${data.fileExt}`;
@@ -344,29 +428,23 @@ export async function addSetOffAgreement(
       throw new MutationError("invalid", check.message);
     }
     const sha256 = createHash("sha256").update(bytes).digest("hex");
-    const { error } = await admin.rpc("record_set_off_agreement_file", {
-      p_organisation_id: ctx.organisationId,
-      p_worker_id: data.workerId,
-      p_file_id: data.fileId,
+    const { data: id, error } = await admin.rpc("record_set_off_agreement", {
+      ...agreement,
       p_actor: ctx.userId,
+      p_file_id: data.fileId,
       p_file_ext: data.fileExt,
       p_file_name: sanitiseFileName(data.fileName ?? "agreement", data.fileExt),
       p_size_bytes: bytes.length,
       p_sha256: sha256,
     });
     if (error) {
-      if (DELETE_UPLOAD_ON.has(error.code)) await deleteRefusedScan(path);
+      // Nothing was recorded (one transaction): the upload goes at once.
+      await deleteRefusedScan(path);
       fromSetOffDbError(error);
     }
+    return { id: id! };
   }
-  const { data: id, error } = await ctx.supabase.rpc("add_set_off_agreement", {
-    p_organisation_id: ctx.organisationId,
-    p_worker_id: data.workerId,
-    p_kind: data.kind,
-    p_signed_on: data.signedOn,
-    p_description: data.description,
-    ...(data.fileId ? { p_file_id: data.fileId } : {}),
-  });
+  const { data: id, error } = await ctx.supabase.rpc("add_set_off_agreement", agreement);
   if (error) fromSetOffDbError(error);
   return { id: id! };
 }
@@ -433,23 +511,18 @@ export const finalSetOffSchema = z
     /** A loan's or advance's recurring deduction; none for company property. */
     seriesId: optionalUuid,
     /** Company property only: the amount in naira. */
-    amount: z.preprocess(
-      (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+    amount: nairaAmount,
+    /**
+     * A loan or advance: what the form showed would come off, whole kobo (money review L2), so
+     * the database's check that it is still what is left is real.
+     */
+    shownAmountKobo: z.preprocess(
+      blankToNull,
       z
         .string()
+        .regex(/^[0-9]{1,12}$/, "Reload the page and try again")
         .nullable()
-        .default(null)
-        .transform((v, ctx): Kobo | null => {
-          if (v === null) return null;
-          try {
-            const k = parseNairaToKobo(v);
-            if (k <= 0n || k > 100_000_000_000n) throw new RangeError("range");
-            return k;
-          } catch {
-            ctx.addIssue({ code: "custom", message: "Enter an amount above ₦0" });
-            return z.NEVER;
-          }
-        }),
+        .default(null),
     ),
     /** Company property only: what it is. */
     label: z.preprocess(
@@ -459,6 +532,9 @@ export const finalSetOffSchema = z
     reason: freeText(500, "why"),
   })
   .superRefine((v, ctx) => {
+    if (v.seriesId !== null && v.shownAmountKobo === null) {
+      ctx.addIssue({ code: "custom", message: "Reload the page and try again", path: ["seriesId"] });
+    }
     if (v.seriesId === null && (v.amount === null || v.label === null)) {
       if (v.amount === null) {
         ctx.addIssue({ code: "custom", message: "Enter the amount", path: ["amount"] });
@@ -497,6 +573,9 @@ async function planSetOff(
         ? "A loan or advance needs a loan or advance agreement."
         : "Company property needs a company property agreement.",
     );
+  }
+  if (data.seriesId !== null && agreement.seriesId !== data.seriesId) {
+    throw new MutationError("invalid", "That agreement covers another loan or advance.");
   }
   if (data.seriesId !== null) {
     const series = (
@@ -585,8 +664,9 @@ export const finalSetOffSpec: MutationSpec<typeof finalSetOffSchema, { runId: st
       p_agreement_id: d.agreementId,
       // No defaults in SQL: null for a property set-off's series and a loan's label.
       p_series_id: d.seriesId as unknown as string,
-      // Whole kobo as text: no number ever holds kobo.
-      p_amount_kobo: plan.amountKobo.toString(),
+      // Whole kobo as text: no number ever holds kobo. A loan's is what the form showed, so the
+      // database refuses it if what is left changed since (MLSX4, money review L2).
+      p_amount_kobo: d.seriesId !== null ? d.shownAmountKobo! : plan.amountKobo.toString(),
       p_label: (d.seriesId ? null : d.label) as unknown as string,
       p_reason: d.reason,
     });
@@ -599,5 +679,6 @@ export const finalSetOffSpec: MutationSpec<typeof finalSetOffSchema, { runId: st
 
 /** "Signed on 3 Mar 2026 · Loan · Salary advance of March" for lists. */
 export function agreementLine(a: SetOffAgreementView): string {
-  return `${SET_OFF_KIND_LABELS[a.kind]} · signed ${formatDate(a.signedOn)} · ${a.description}`;
+  const value = a.amountKobo !== null ? ` · agreed value ${money(a.amountKobo)}` : "";
+  return `${SET_OFF_KIND_LABELS[a.kind]} · signed ${formatDate(a.signedOn)}${value} · ${a.description}`;
 }

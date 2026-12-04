@@ -21,14 +21,34 @@
 --    - payroll_adjustments.set_off_agreement_id, set_off_series_id, set_off_instalments.
 --    - add_final_set_off: on a final-pay run (a draft), a loan's or advance's remaining
 --      instalments in one deduction (exactly what is left of the series), or a property amount,
---      each pointing at a live agreement of the same worker and kind (MLSO1 to MLSO5).
---    - approve_payroll_run rechecks: the agreement is still live (MLSO6) and the series isn't
---      deducted twice (MLSO7).
+--      each pointing at a live agreement of the same worker and kind (MLSX1 to MLSX5).
+--    - approve_payroll_run rechecks: the agreement is still live (MLSX6) and the series isn't
+--      deducted twice (MLSX7).
 --
--- Errors: MLSO1 not a final-pay draft or the worker isn't on it; MLSO2 the agreement isn't this
--- worker's, is voided or is the wrong kind; MLSO3 the series isn't this worker's loan or advance,
--- or nothing is left; MLSO4 the amount is out of date; MLSO5 already set off on a standing run;
--- MLSO6 / MLSO7 at approval; MLSOF the scan (as MLCF7 and MLCF8 for certificates).
+-- Errors: MLSX1 not a final-pay draft or the worker isn't on it; MLSX2 the agreement isn't this
+-- worker's, is voided, is the wrong kind or covers another loan; MLSX3 the series isn't this
+-- worker's loan or advance, or nothing is left; MLSX4 the amount is out of date, or more than
+-- is left of a property's agreed value; MLSX5 already set off on a standing run; MLSX6 / MLSX7
+-- at approval; MLSX8 someone acting on their own worker record (as MLCFA and MLPB7); MLSX9 a
+-- payroll adjustment deducting a loss, damage or a fine; MLSXF the scan (as MLCF7 and MLCF8).
+-- (MLSO1 to MLSO7 are self-onboarding's codes, so these are MLSX.)
+--
+-- Review fixes (4 Dec 2026), marked "LW.1 review":
+-- - security M1 and L3, money L3: private.payroll_run_touchers also names who attested an
+--   agreement a set-off in the run relies on, and who set the annual working days a
+--   leave-in-lieu item of the run was worked out on, so neither approves the run (MLPRE).
+-- - security M2: MLSX8 in the agreement, void and set-off functions.
+-- - security L1: no storage read policy; the server signs a scan's link with the secret key
+--   after reading the agreement under the person's own RLS and writing the audit row.
+-- - security L2: one definer call checks everything, then records the scan and the agreement.
+-- - money H2: a property agreement carries its agreed valuation; set-offs against it never pass
+--   it (under the agreement's lock, and again at approval); one set-off per agreement a run.
+-- - money M1: create_payroll_run skips a series with a standing set-off.
+-- - money M2: a loan or advance agreement names its series; signed after the series' first
+--   instalment only with a reason.
+-- - money L1: approval refuses a run worked out before this migration (payroll_lw1_at).
+-- - owner answer 2 (Claude default under the owner's delegation, 4 Dec 2026): a deduction added
+--   as a payroll adjustment states its basis; loss, damage or discipline is refused (MLSX9).
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. Annual working days (a dated payroll setting)
@@ -245,7 +265,7 @@ alter table public.set_off_agreement_files enable always trigger set_off_agreeme
 create trigger set_off_agreement_files_no_truncate before truncate on public.set_off_agreement_files
   for each statement execute function private.payroll_tax_records_no_truncate();
 alter table public.set_off_agreement_files enable always trigger set_off_agreement_files_no_truncate;
--- Audited by record_set_off_agreement_file as a payroll.* event (not the row-change trigger),
+-- Audited by record_set_off_agreement as a payroll.* event (not the row-change trigger),
 -- so the audit log's admin branch hides it like every other payroll row.
 
 alter table public.set_off_agreement_files enable row level security;
@@ -256,148 +276,11 @@ create policy set_off_agreement_files_select on public.set_off_agreement_files
 revoke all on table public.set_off_agreement_files from anon, authenticated, service_role;
 grant select on table public.set_off_agreement_files to authenticated, service_role;
 
--- A scan opens only for someone who may read its row now (the subquery runs under the caller's own
--- RLS). No insert, update or delete policies: uploads go through a signed upload token the server
--- makes for one exact path, and nobody signed in removes a file.
-create policy set_off_agreements_select on storage.objects for select to authenticated
-  using (
-    bucket_id = 'set-off-agreements'
-    and exists (select 1 from public.set_off_agreement_files f where f.storage_path = objects.name)
-  );
+-- LW.1 review (security L1): no storage policies at all. Uploads go through a signed upload token
+-- the server makes for one exact path; a scan opens through a 60-second link the server signs
+-- with the secret key only after reading the agreement under the person's own RLS and writing
+-- the audit row; nobody signed in reads or removes a file directly.
 
--- Records a scan the server checked (the secret key only), as record_certificate_file: the object
--- must be at the file's own path, fresh, with that size and type. The actor is an owner or HR of
--- the company with Payroll shown. At most 20 a person in 24 hours.
-create function private.record_set_off_agreement_file(
-  p_organisation_id uuid,
-  p_worker_id uuid,
-  p_file_id uuid,
-  p_actor uuid,
-  p_file_ext text,
-  p_file_name text,
-  p_size_bytes bigint,
-  p_sha256 text
-)
-returns uuid
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
-declare
-  v_path text;
-  v_mime text;
-  v_size bigint;
-  v_type text;
-  v_uploaded_at timestamptz;
-begin
-  if coalesce(auth.role(), '') <> 'service_role' then
-    raise exception 'Only the server records agreement scans.' using errcode = '42501';
-  end if;
-  if p_actor is null or p_organisation_id is null or p_worker_id is null or p_file_id is null
-    or not exists (
-      select 1 from public.memberships m
-      where m.organisation_id = p_organisation_id and m.user_id = p_actor
-        and m.packs::text[] && array['owner', 'hr']
-    ) then
-    raise exception 'Only an owner or HR can record a set-off agreement.' using errcode = '42501';
-  end if;
-  if private.member_area_hidden(p_organisation_id, p_actor, 'payroll') then
-    raise exception 'This part of the app is hidden for your role (payroll).' using errcode = 'MLAR1';
-  end if;
-  if not exists (
-    select 1 from public.workers w
-    where w.organisation_id = p_organisation_id and w.id = p_worker_id
-  ) then
-    raise exception 'That person wasn''t found.' using errcode = 'MLSO2';
-  end if;
-
-  perform pg_advisory_xact_lock(hashtextextended('set_off_agreement_files:' || p_actor::text, 0));
-  if (
-    select count(*) from public.set_off_agreement_files f
-    where f.uploaded_by = p_actor and f.created_at > now() - interval '24 hours'
-  ) >= 20 then
-    raise exception 'That''s 20 agreement scans today. Try again tomorrow.' using errcode = 'MLSOF';
-  end if;
-
-  v_mime := case p_file_ext
-    when 'pdf' then 'application/pdf'
-    when 'png' then 'image/png'
-    when 'jpg' then 'image/jpeg'
-  end;
-  if v_mime is null then
-    raise exception 'Upload a PDF, PNG or JPEG.' using errcode = 'MLSOF';
-  end if;
-  v_path := p_organisation_id::text || '/' || p_worker_id::text || '/' || p_file_id::text || '.'
-    || p_file_ext;
-
-  select (o.metadata ->> 'size')::bigint, o.metadata ->> 'mimetype', o.created_at
-  into v_size, v_type, v_uploaded_at
-  from storage.objects o
-  where o.bucket_id = 'set-off-agreements' and o.name = v_path;
-  if not found then
-    raise exception 'The file didn''t arrive. Choose it again.' using errcode = 'MLSOF';
-  end if;
-  if v_uploaded_at is null or v_uploaded_at <= now() - interval '90 minutes' then
-    raise exception 'That upload is too old. Choose it again.' using errcode = 'MLSOF';
-  end if;
-  if v_size is distinct from p_size_bytes or v_type is distinct from v_mime then
-    raise exception 'The upload doesn''t match the file chosen. Choose it again.'
-      using errcode = 'MLSOF';
-  end if;
-
-  perform set_config('metalira.audit_channel', 'web', true);
-  insert into public.set_off_agreement_files (
-    id, organisation_id, worker_id, file_name, file_ext, mime_type, storage_path, size_bytes,
-    sha256, uploaded_by
-  ) values (
-    p_file_id, p_organisation_id, p_worker_id, p_file_name, p_file_ext, v_mime, v_path,
-    p_size_bytes, p_sha256, p_actor
-  );
-  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after, channel)
-  values (
-    p_organisation_id, p_actor, 'payroll.set_off_scan_recorded', 'set_off_agreement_files', p_file_id,
-    jsonb_build_object(
-      'worker_id', p_worker_id, 'file_ext', p_file_ext, 'size_bytes', p_size_bytes,
-      'sha256', p_sha256
-    ),
-    'web'
-  );
-  return p_file_id;
-end;
-$$;
-
-revoke all on function private.record_set_off_agreement_file(uuid, uuid, uuid, uuid, text, text, bigint, text)
-  from public, anon, authenticated;
-grant execute on function private.record_set_off_agreement_file(uuid, uuid, uuid, uuid, text, text, bigint, text)
-  to service_role;
-
-create function public.record_set_off_agreement_file(
-  p_organisation_id uuid,
-  p_worker_id uuid,
-  p_file_id uuid,
-  p_actor uuid,
-  p_file_ext text,
-  p_file_name text,
-  p_size_bytes bigint,
-  p_sha256 text
-)
-returns uuid
-language sql
-volatile
-security invoker
-set search_path = ''
-as $$
-  select private.record_set_off_agreement_file(
-    p_organisation_id, p_worker_id, p_file_id, p_actor, p_file_ext, p_file_name, p_size_bytes,
-    p_sha256
-  )
-$$;
-
-revoke all on function public.record_set_off_agreement_file(uuid, uuid, uuid, uuid, text, text, bigint, text)
-  from public, anon, authenticated;
-grant execute on function public.record_set_off_agreement_file(uuid, uuid, uuid, uuid, text, text, bigint, text)
-  to service_role;
 
 -- Uploads that never became a scan: objects in `set-off-agreements` at least
 -- p_older_than_minutes old that no set_off_agreement_files row names. The secret key only;
@@ -469,6 +352,20 @@ create table public.worker_set_off_agreements (
     ),
   file_id uuid
     constraint worker_set_off_agreements_file_once unique,
+  -- LW.1 review (money M2): a loan's or advance's agreement names the recurring deduction series
+  -- it covers; (money H2) a property agreement carries the agreed valuation, in kobo.
+  series_id uuid,
+  amount_kobo bigint
+    constraint worker_set_off_agreements_amount_range check (amount_kobo between 1 and 100000000000),
+  -- Why it was signed after the series' first instalment, when it was (money M2).
+  late_reason text
+    constraint worker_set_off_agreements_late_reason_text check (
+      late_reason is null or (
+        late_reason = btrim(late_reason) and char_length(late_reason) between 1 and 500
+        and late_reason !~ '[\x01-\x1f\x7f-\x9f<>]' and late_reason !~* '(://|www\.)'
+        and not private.has_personal_number(late_reason)
+      )
+    ),
   -- The owner or HR who attests that the worker signed it.
   attested_by uuid not null,
   created_at timestamptz not null default now(),
@@ -476,8 +373,15 @@ create table public.worker_set_off_agreements (
   constraint worker_set_off_agreements_worker_fkey foreign key (organisation_id, worker_id)
     references public.workers (organisation_id, id),
   constraint worker_set_off_agreements_file_fkey foreign key (organisation_id, file_id)
-    references public.set_off_agreement_files (organisation_id, id)
+    references public.set_off_agreement_files (organisation_id, id),
+  constraint worker_set_off_agreements_debt check (
+    (kind = 'property' and amount_kobo is not null and series_id is null and late_reason is null)
+    or (kind in ('loan', 'advance') and series_id is not null and amount_kobo is null)
+  )
 );
+
+create index worker_set_off_agreements_series_idx
+  on public.worker_set_off_agreements (organisation_id, series_id) where series_id is not null;
 
 create index worker_set_off_agreements_worker_idx
   on public.worker_set_off_agreements (organisation_id, worker_id, created_at);
@@ -593,32 +497,44 @@ begin
 end;
 $$;
 
--- Records an agreement (owner or HR with Payroll shown), with the scan the server recorded, if
--- any: the same worker's and not used by another agreement. Signed today or before. Audited.
-create function private.add_set_off_agreement(
+
+-- The checks every new agreement passes (LW.1 review), for the actor: never their own worker
+-- record (MLSX8); a kind; signed today or before; what it covers; the worker; for property the
+-- agreed valuation (money H2), for a loan or advance the worker's own recurring deduction series
+-- (money M2), with a reason when it was signed after the series' first instalment. Returns the
+-- cleaned values. No role check: the two callers check the actor first.
+create function private.set_off_agreement_checked(
   p_organisation_id uuid,
   p_worker_id uuid,
+  p_actor uuid,
   p_kind text,
   p_signed_on date,
   p_description text,
-  p_file_id uuid default null
+  p_amount_kobo text,
+  p_series_id uuid,
+  p_late_reason text
 )
-returns uuid
+returns jsonb
 language plpgsql
-volatile
+stable
 security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.session_uid();
   v_description text := private.tax_clean_text(p_description, 200);
-  v_id uuid := gen_random_uuid();
+  v_late text := private.tax_clean_text(p_late_reason, 500);
+  v_amount bigint;
+  v_left jsonb;
+  v_first date;
 begin
-  if v_uid is null or p_organisation_id is null
-    or not private.has_role(p_organisation_id, array['owner', 'hr']) then
-    raise exception 'Only an owner or HR can record a set-off agreement.' using errcode = '42501';
+  if exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = p_actor
+      and m.worker_id = p_worker_id
+  ) then
+    raise exception 'You can''t record a set-off agreement on your own pay record. Ask another owner or HR.'
+      using errcode = 'MLSX8';
   end if;
-  perform private.assert_any_area_visible(p_organisation_id, array['payroll']);
   if p_kind is null or p_kind not in ('loan', 'advance', 'property') then
     raise exception 'Choose a loan, an advance or company property.' using errcode = '22023';
   end if;
@@ -630,34 +546,107 @@ begin
     raise exception 'Say what it covers in up to 200 characters, with no web addresses or personal numbers.'
       using errcode = '22023';
   end if;
-  if not exists (
+  if p_worker_id is null or not exists (
     select 1 from public.workers w
     where w.organisation_id = p_organisation_id and w.id = p_worker_id
   ) then
-    raise exception 'That person wasn''t found.' using errcode = 'MLSO2';
+    raise exception 'That person wasn''t found.' using errcode = 'MLSX2';
   end if;
-  if p_file_id is not null and not exists (
-    select 1 from public.set_off_agreement_files f
-    where f.organisation_id = p_organisation_id and f.id = p_file_id and f.worker_id = p_worker_id
-  ) then
-    raise exception 'That scan isn''t this worker''s. Choose it again.' using errcode = 'MLSOF';
+  if p_kind = 'property' then
+    if p_series_id is not null then
+      raise exception 'A company property agreement covers one amount, not a recurring deduction.'
+        using errcode = 'MLSX3';
+    end if;
+    if p_amount_kobo is null or p_amount_kobo !~ '^[0-9]{1,12}$' then
+      raise exception 'Enter the agreed value: whole kobo, above ₦0 and at most ₦1,000,000,000.'
+        using errcode = '22023';
+    end if;
+    v_amount := p_amount_kobo::bigint;
+    if v_amount <= 0 or v_amount > 100000000000 then
+      raise exception 'The agreed value is above ₦0 and at most ₦1,000,000,000.' using errcode = '22023';
+    end if;
+    return jsonb_build_object('description', v_description, 'amount_kobo', v_amount::text);
   end if;
-  if p_file_id is not null and exists (
-    select 1 from public.worker_set_off_agreements a where a.file_id = p_file_id
-  ) then
-    raise exception 'That scan is already on another agreement. Choose it again.' using errcode = 'MLSOF';
+  if p_amount_kobo is not null then
+    raise exception 'A loan or advance agreement covers its recurring deduction; it has no separate amount.'
+      using errcode = '22023';
   end if;
+  if p_series_id is null then
+    raise exception 'Choose the loan or advance it covers.' using errcode = 'MLSX3';
+  end if;
+  v_left := private.set_off_series_left(p_organisation_id, p_series_id, null);
+  if v_left is null or (v_left ->> 'worker_id')::uuid <> p_worker_id
+    or v_left ->> 'kind' <> 'deduction' or (v_left ->> 'instalment_count')::integer < 2 then
+    raise exception 'That isn''t one of this worker''s recurring deductions.' using errcode = 'MLSX3';
+  end if;
+  -- The series' first instalment: the earliest pay date of a standing run that carries it.
+  select min(r.pay_date) into v_first
+  from public.payroll_adjustments a
+  join public.payroll_runs r on r.organisation_id = a.organisation_id and r.id = a.run_id
+  where a.organisation_id = p_organisation_id and a.series_id = p_series_id
+    and a.set_off_agreement_id is null
+    and r.status <> 'reversed' and r.kind <> 'reversal' and r.discarded_at is null;
+  if v_first is not null and p_signed_on > v_first then
+    if v_late is null or private.has_personal_number(v_late) then
+      raise exception 'It was signed after the first instalment was deducted. Say why, in up to 500 characters.'
+        using errcode = 'MLSX3';
+    end if;
+  else
+    v_late := null;
+  end if;
+  return jsonb_build_object('description', v_description, 'late_reason', v_late);
+end;
+$$;
+
+revoke all on function private.set_off_agreement_checked(uuid, uuid, uuid, text, date, text, text, uuid, text)
+  from public, anon, authenticated;
+
+-- Records an agreement without a scan (owner or HR with Payroll shown, as themselves). Audited.
+create function private.add_set_off_agreement(
+  p_organisation_id uuid,
+  p_worker_id uuid,
+  p_kind text,
+  p_signed_on date,
+  p_description text,
+  p_amount_kobo text default null,
+  p_series_id uuid default null,
+  p_late_reason text default null
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_checked jsonb;
+  v_id uuid := gen_random_uuid();
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'hr']) then
+    raise exception 'Only an owner or HR can record a set-off agreement.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['payroll']);
+  v_checked := private.set_off_agreement_checked(
+    p_organisation_id, p_worker_id, v_uid, p_kind, p_signed_on, p_description, p_amount_kobo,
+    p_series_id, p_late_reason
+  );
   perform set_config('metalira.audit_channel', 'web', true);
   insert into public.worker_set_off_agreements (
-    id, organisation_id, worker_id, kind, signed_on, description, file_id, attested_by
+    id, organisation_id, worker_id, kind, signed_on, description, series_id, amount_kobo,
+    late_reason, attested_by
   ) values (
-    v_id, p_organisation_id, p_worker_id, p_kind, p_signed_on, v_description, p_file_id, v_uid
+    v_id, p_organisation_id, p_worker_id, p_kind, p_signed_on, v_checked ->> 'description',
+    p_series_id, (v_checked ->> 'amount_kobo')::bigint, v_checked ->> 'late_reason', v_uid
   );
   perform private.log_audit_impl(
     p_organisation_id, 'payroll.set_off_agreement_added', 'worker_set_off_agreements', v_id, null,
     jsonb_build_object(
       'worker_id', p_worker_id, 'kind', p_kind, 'signed_on', p_signed_on,
-      'description', v_description, 'file_id', p_file_id
+      'description', v_checked ->> 'description', 'series_id', p_series_id,
+      'amount_kobo', v_checked ->> 'amount_kobo', 'late_reason', v_checked ->> 'late_reason',
+      'file_id', null
     ),
     null
   );
@@ -665,8 +654,8 @@ begin
 end;
 $$;
 
-revoke all on function private.add_set_off_agreement(uuid, uuid, text, date, text, uuid) from public, anon;
-grant execute on function private.add_set_off_agreement(uuid, uuid, text, date, text, uuid) to authenticated;
+revoke all on function private.add_set_off_agreement(uuid, uuid, text, date, text, text, uuid, text) from public, anon;
+grant execute on function private.add_set_off_agreement(uuid, uuid, text, date, text, text, uuid, text) to authenticated;
 
 create function public.add_set_off_agreement(
   p_organisation_id uuid,
@@ -674,7 +663,9 @@ create function public.add_set_off_agreement(
   p_kind text,
   p_signed_on date,
   p_description text,
-  p_file_id uuid default null
+  p_amount_kobo text default null,
+  p_series_id uuid default null,
+  p_late_reason text default null
 )
 returns uuid
 language sql
@@ -683,15 +674,189 @@ security invoker
 set search_path = ''
 as $$
   select private.add_set_off_agreement(
-    p_organisation_id, p_worker_id, p_kind, p_signed_on, p_description, p_file_id
+    p_organisation_id, p_worker_id, p_kind, p_signed_on, p_description, p_amount_kobo,
+    p_series_id, p_late_reason
   )
 $$;
 
-revoke all on function public.add_set_off_agreement(uuid, uuid, text, date, text, uuid) from public, anon;
-grant execute on function public.add_set_off_agreement(uuid, uuid, text, date, text, uuid) to authenticated;
+revoke all on function public.add_set_off_agreement(uuid, uuid, text, date, text, text, uuid, text) from public, anon;
+grant execute on function public.add_set_off_agreement(uuid, uuid, text, date, text, text, uuid, text) to authenticated;
+
+-- Records an agreement with the scan the server checked from its bytes (the secret key only,
+-- LW.1 review security L2): every agreement check first, then the scan's (the object at the
+-- file's own path, fresh, with that size and type), then the scan and the agreement together, so
+-- a refusal leaves no scan row. The actor is an owner or HR of the company with Payroll shown. At
+-- most 20 scans a person in 24 hours. Two audit rows, the actor's.
+create function private.record_set_off_agreement(
+  p_organisation_id uuid,
+  p_worker_id uuid,
+  p_actor uuid,
+  p_kind text,
+  p_signed_on date,
+  p_description text,
+  p_amount_kobo text,
+  p_series_id uuid,
+  p_late_reason text,
+  p_file_id uuid,
+  p_file_ext text,
+  p_file_name text,
+  p_size_bytes bigint,
+  p_sha256 text
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_checked jsonb;
+  v_path text;
+  v_mime text;
+  v_size bigint;
+  v_type text;
+  v_uploaded_at timestamptz;
+  v_id uuid := gen_random_uuid();
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Only the server records agreement scans.' using errcode = '42501';
+  end if;
+  if p_actor is null or p_organisation_id is null or p_file_id is null
+    or not exists (
+      select 1 from public.memberships m
+      where m.organisation_id = p_organisation_id and m.user_id = p_actor
+        and m.packs::text[] && array['owner', 'hr']
+    ) then
+    raise exception 'Only an owner or HR can record a set-off agreement.' using errcode = '42501';
+  end if;
+  if private.member_area_hidden(p_organisation_id, p_actor, 'payroll') then
+    raise exception 'This part of the app is hidden for your role (payroll).' using errcode = 'MLAR1';
+  end if;
+  v_checked := private.set_off_agreement_checked(
+    p_organisation_id, p_worker_id, p_actor, p_kind, p_signed_on, p_description, p_amount_kobo,
+    p_series_id, p_late_reason
+  );
+
+  perform pg_advisory_xact_lock(hashtextextended('set_off_agreement_files:' || p_actor::text, 0));
+  if (
+    select count(*) from public.set_off_agreement_files f
+    where f.uploaded_by = p_actor and f.created_at > now() - interval '24 hours'
+  ) >= 20 then
+    raise exception 'That''s 20 agreement scans today. Try again tomorrow.' using errcode = 'MLSXF';
+  end if;
+
+  v_mime := case p_file_ext
+    when 'pdf' then 'application/pdf'
+    when 'png' then 'image/png'
+    when 'jpg' then 'image/jpeg'
+  end;
+  if v_mime is null then
+    raise exception 'Upload a PDF, PNG or JPEG.' using errcode = 'MLSXF';
+  end if;
+  v_path := p_organisation_id::text || '/' || p_worker_id::text || '/' || p_file_id::text || '.'
+    || p_file_ext;
+
+  select (o.metadata ->> 'size')::bigint, o.metadata ->> 'mimetype', o.created_at
+  into v_size, v_type, v_uploaded_at
+  from storage.objects o
+  where o.bucket_id = 'set-off-agreements' and o.name = v_path;
+  if not found then
+    raise exception 'The file didn''t arrive. Choose it again.' using errcode = 'MLSXF';
+  end if;
+  if v_uploaded_at is null or v_uploaded_at <= now() - interval '90 minutes' then
+    raise exception 'That upload is too old. Choose it again.' using errcode = 'MLSXF';
+  end if;
+  if v_size is distinct from p_size_bytes or v_type is distinct from v_mime then
+    raise exception 'The upload doesn''t match the file chosen. Choose it again.'
+      using errcode = 'MLSXF';
+  end if;
+
+  perform set_config('metalira.audit_channel', 'web', true);
+  insert into public.set_off_agreement_files (
+    id, organisation_id, worker_id, file_name, file_ext, mime_type, storage_path, size_bytes,
+    sha256, uploaded_by
+  ) values (
+    p_file_id, p_organisation_id, p_worker_id, p_file_name, p_file_ext, v_mime, v_path,
+    p_size_bytes, p_sha256, p_actor
+  );
+  insert into public.worker_set_off_agreements (
+    id, organisation_id, worker_id, kind, signed_on, description, file_id, series_id,
+    amount_kobo, late_reason, attested_by
+  ) values (
+    v_id, p_organisation_id, p_worker_id, p_kind, p_signed_on, v_checked ->> 'description',
+    p_file_id, p_series_id, (v_checked ->> 'amount_kobo')::bigint, v_checked ->> 'late_reason',
+    p_actor
+  );
+  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after, channel)
+  values
+    (
+      p_organisation_id, p_actor, 'payroll.set_off_scan_recorded', 'set_off_agreement_files',
+      p_file_id,
+      jsonb_build_object(
+        'worker_id', p_worker_id, 'file_ext', p_file_ext, 'size_bytes', p_size_bytes,
+        'sha256', p_sha256
+      ),
+      'web'
+    ),
+    (
+      p_organisation_id, p_actor, 'payroll.set_off_agreement_added', 'worker_set_off_agreements',
+      v_id,
+      jsonb_build_object(
+        'worker_id', p_worker_id, 'kind', p_kind, 'signed_on', p_signed_on,
+        'description', v_checked ->> 'description', 'series_id', p_series_id,
+        'amount_kobo', v_checked ->> 'amount_kobo', 'late_reason', v_checked ->> 'late_reason',
+        'file_id', p_file_id
+      ),
+      'web'
+    );
+  return v_id;
+end;
+$$;
+
+revoke all on function private.record_set_off_agreement(
+  uuid, uuid, uuid, text, date, text, text, uuid, text, uuid, text, text, bigint, text
+) from public, anon, authenticated;
+grant execute on function private.record_set_off_agreement(
+  uuid, uuid, uuid, text, date, text, text, uuid, text, uuid, text, text, bigint, text
+) to service_role;
+
+create function public.record_set_off_agreement(
+  p_organisation_id uuid,
+  p_worker_id uuid,
+  p_actor uuid,
+  p_kind text,
+  p_signed_on date,
+  p_description text,
+  p_amount_kobo text,
+  p_series_id uuid,
+  p_late_reason text,
+  p_file_id uuid,
+  p_file_ext text,
+  p_file_name text,
+  p_size_bytes bigint,
+  p_sha256 text
+)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.record_set_off_agreement(
+    p_organisation_id, p_worker_id, p_actor, p_kind, p_signed_on, p_description, p_amount_kobo,
+    p_series_id, p_late_reason, p_file_id, p_file_ext, p_file_name, p_size_bytes, p_sha256
+  )
+$$;
+
+revoke all on function public.record_set_off_agreement(
+  uuid, uuid, uuid, text, date, text, text, uuid, text, uuid, text, text, bigint, text
+) from public, anon, authenticated;
+grant execute on function public.record_set_off_agreement(
+  uuid, uuid, uuid, text, date, text, text, uuid, text, uuid, text, text, bigint, text
+) to service_role;
 
 -- Voids an agreement with a reason (owner or HR with Payroll shown). Posted payslips that set off
--- against it stay as they are; a draft's set-off against it is refused at approval (MLSO6).
+-- against it stay as they are; a draft's set-off against it is refused at approval (MLSX6).
 create function private.void_set_off_agreement(
   p_organisation_id uuid,
   p_agreement_id uuid,
@@ -724,10 +889,15 @@ begin
   if v_agreement.id is null then
     raise exception 'That agreement wasn''t found.' using errcode = 'P0002';
   end if;
+  -- LW.1 review (security M2): never on one's own worker record.
+  if v_agreement.worker_id in (select private.my_worker_ids()) then
+    raise exception 'You can''t void a set-off agreement on your own pay record. Ask another owner or HR.'
+      using errcode = 'MLSX8';
+  end if;
   if exists (
     select 1 from public.worker_set_off_agreement_voids v where v.agreement_id = p_agreement_id
   ) then
-    raise exception 'That agreement is already voided.' using errcode = 'MLSO2';
+    raise exception 'That agreement is already voided.' using errcode = 'MLSX2';
   end if;
   perform set_config('metalira.audit_channel', 'web', true);
   insert into public.worker_set_off_agreement_voids (id, organisation_id, agreement_id, reason, voided_by)
@@ -831,10 +1001,38 @@ $$;
 
 revoke all on function private.set_off_series_left(uuid, uuid, uuid) from public, anon, authenticated;
 
+-- LW.1 review (money H2): what standing runs (not reversed, not a reversal, not discarded) set off
+-- against an agreement, leaving out one adjustment. No role check: only definers call it.
+create function private.set_off_agreement_taken(
+  p_organisation_id uuid,
+  p_agreement_id uuid,
+  p_skip_id uuid
+)
+returns bigint
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(sum(a.amount_kobo), 0)::bigint
+  from public.payroll_adjustments a
+  join public.payroll_runs r on r.organisation_id = a.organisation_id and r.id = a.run_id
+  where a.organisation_id = p_organisation_id and a.set_off_agreement_id = p_agreement_id
+    and r.status <> 'reversed' and r.kind <> 'reversal' and r.discarded_at is null
+    and a.id is distinct from p_skip_id
+$$;
+
+revoke all on function private.set_off_agreement_taken(uuid, uuid, uuid) from public, anon, authenticated;
+
+-- One set-off per agreement on a run (a double click adds nothing).
+create unique index payroll_adjustments_set_off_once
+  on public.payroll_adjustments (run_id, set_off_agreement_id)
+  where set_off_agreement_id is not null;
+
 -- Adds a set-off to a leaver's final pay (payroll preparer, a final-pay run that is a draft, the
 -- worker on it), against a live agreement of the same worker:
 -- - loan or advance: p_series_id names the worker's recurring deduction series; the deduction is
---   the instalments left × the last instalment's amount, and p_amount_kobo must equal it (MLSO4);
+--   the instalments left × the last instalment's amount, and p_amount_kobo must equal it (MLSX4);
 -- - property: p_amount_kobo and p_label as entered, no series.
 create function private.add_final_set_off(
   p_organisation_id uuid,
@@ -861,6 +1059,7 @@ declare
   v_amount bigint;
   v_left jsonb;
   v_count integer;
+  v_taken bigint;
   v_id uuid := gen_random_uuid();
 begin
   if p_amount_kobo is null or p_amount_kobo !~ '^[0-9]{1,12}$' then
@@ -878,10 +1077,15 @@ begin
   v_run := private.payroll_lock_run(p_organisation_id, p_run_id);
   if v_run.kind <> 'off_cycle' or v_run.off_cycle_reason is distinct from 'final_pay'
     or v_run.status <> 'draft' or v_run.discarded_at is not null then
-    raise exception 'A set-off goes only on a final-pay run that is a draft.' using errcode = 'MLSO1';
+    raise exception 'A set-off goes only on a final-pay run that is a draft.' using errcode = 'MLSX1';
   end if;
   if not private.payroll_run_has_worker(p_organisation_id, p_run_id, p_worker_id) then
-    raise exception 'That worker isn''t on this final-pay run.' using errcode = 'MLSO1';
+    raise exception 'That worker isn''t on this final-pay run.' using errcode = 'MLSX1';
+  end if;
+  -- LW.1 review (security M2): never on one's own worker record.
+  if p_worker_id in (select private.my_worker_ids()) then
+    raise exception 'You can''t set off against your own final pay. Ask another person who prepares payroll.'
+      using errcode = 'MLSX8';
   end if;
 
   select a.* into v_agreement from public.worker_set_off_agreements a
@@ -889,30 +1093,42 @@ begin
   if v_agreement.id is null or v_agreement.worker_id <> p_worker_id or exists (
     select 1 from public.worker_set_off_agreement_voids v where v.agreement_id = p_agreement_id
   ) then
-    raise exception 'That agreement isn''t this worker''s, or it was voided.' using errcode = 'MLSO2';
+    raise exception 'That agreement isn''t this worker''s, or it was voided.' using errcode = 'MLSX2';
+  end if;
+  -- LW.1 review (money H2): one set-off per agreement on a run, so a second click adds nothing.
+  if exists (
+    select 1 from public.payroll_adjustments a
+    where a.organisation_id = p_organisation_id and a.run_id = p_run_id
+      and a.set_off_agreement_id = p_agreement_id
+  ) then
+    raise exception 'This agreement is already set off on this run.' using errcode = 'MLSX5';
   end if;
 
   perform set_config('metalira.audit_channel', 'web', true);
   if v_agreement.kind in ('loan', 'advance') then
     if p_series_id is null then
-      raise exception 'Choose the loan or advance being repaid.' using errcode = 'MLSO3';
+      raise exception 'Choose the loan or advance being repaid.' using errcode = 'MLSX3';
+    end if;
+    -- LW.1 review (money M2): the agreement covers this series.
+    if v_agreement.series_id is distinct from p_series_id then
+      raise exception 'That agreement covers another loan or advance.' using errcode = 'MLSX2';
     end if;
     perform pg_advisory_xact_lock(hashtextextended('payroll_series:' || p_series_id::text, 0));
     v_left := private.set_off_series_left(p_organisation_id, p_series_id, null);
     if v_left is null or (v_left ->> 'worker_id')::uuid <> p_worker_id
       or v_left ->> 'kind' <> 'deduction' or (v_left ->> 'instalment_count')::integer < 2 then
-      raise exception 'That isn''t one of this worker''s recurring deductions.' using errcode = 'MLSO3';
+      raise exception 'That isn''t one of this worker''s recurring deductions.' using errcode = 'MLSX3';
     end if;
     if (v_left ->> 'set_off')::integer > 0 then
-      raise exception 'This loan or advance is already set off on another run.' using errcode = 'MLSO5';
+      raise exception 'This loan or advance is already set off on another run.' using errcode = 'MLSX5';
     end if;
     v_count := (v_left ->> 'left')::integer;
     if v_count < 1 then
-      raise exception 'Nothing is left of that loan or advance.' using errcode = 'MLSO3';
+      raise exception 'Nothing is left of that loan or advance.' using errcode = 'MLSX3';
     end if;
     if v_amount <> v_count * (v_left ->> 'instalment_kobo')::bigint then
       raise exception 'The amount left is out of date. Reload the page and try again.'
-        using errcode = 'MLSO4';
+        using errcode = 'MLSX4';
     end if;
     v_label := left(
       'Set-off: ' || (v_left ->> 'label') || ', ' || v_count
@@ -929,13 +1145,21 @@ begin
     );
   else
     if p_series_id is not null then
-      raise exception 'A property set-off is one amount, not a recurring deduction.' using errcode = 'MLSO3';
+      raise exception 'A property set-off is one amount, not a recurring deduction.' using errcode = 'MLSX3';
     end if;
     v_label := private.tax_clean_text(p_label, 70);
     if v_label is null then
       raise exception 'Name the property in up to 70 characters, with no web addresses.' using errcode = '22023';
     end if;
     v_label := 'Set-off: ' || v_label;
+    -- LW.1 review (money H2): never more than the agreed value less what standing runs already set
+    -- off against it, under the agreement's lock.
+    perform pg_advisory_xact_lock(hashtextextended('set_off_agreement:' || p_agreement_id::text, 0));
+    v_taken := private.set_off_agreement_taken(p_organisation_id, p_agreement_id, null);
+    if v_amount > v_agreement.amount_kobo - v_taken then
+      raise exception 'That is more than is left of the agreed value. Reload the page to see what is left.'
+        using errcode = 'MLSX4';
+    end if;
     insert into public.payroll_adjustments (
       id, organisation_id, run_id, worker_id, kind, label, amount_kobo, pensionable, taxable,
       series_id, instalment_number, instalment_count, reason, created_by, set_off_agreement_id
@@ -987,7 +1211,161 @@ $$;
 revoke all on function public.add_final_set_off(uuid, uuid, uuid, uuid, uuid, text, text, text) from public, anon;
 grant execute on function public.add_final_set_off(uuid, uuid, uuid, uuid, uuid, text, text, text) to authenticated;
 
--- A carried instalment of a series already set off is refused (MLSO5): the rest of the loan is
+-- ---------------------------------------------------------------------------------------------
+-- LW.1 review (money M1): a new regular run skips a series already set off
+-- ---------------------------------------------------------------------------------------------
+
+-- 20261122180000_payroll_reversal.sql's private.create_payroll_run (its latest version), copied
+-- exactly but that the copy from a reversed run and the next instalments skip a series with a
+-- set-off on a standing run, marked "LW.1 review". Before, a leaver whose end date falls in the
+-- next period, with the rest of a loan set off on their final pay, made the trigger refuse the
+-- whole company's run. The trigger stays for adjustments added by hand. The grants stand.
+create or replace function private.create_payroll_run(
+  p_organisation_id uuid,
+  p_period_start date,
+  p_pay_date date default null
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_payroll_preparer(p_organisation_id);
+  v_start date;
+  v_end date;
+  v_pay date;
+  v_rule_set uuid;
+  v_id uuid;
+  v_carried integer;
+  v_from_reversed integer;
+begin
+  if p_period_start is null then
+    raise exception 'Choose the pay period.' using errcode = '22023';
+  end if;
+  select p.period_start, p.period_end, p.pay_date into v_start, v_end, v_pay
+  from private.payroll_period_for(p_organisation_id, p_period_start) p;
+  if v_start is null or v_start <> p_period_start then
+    raise exception 'Choose a pay period by its first day.' using errcode = '22023';
+  end if;
+  v_pay := coalesce(p_pay_date, v_pay);
+  if v_pay < v_start or v_pay > v_end + 45 then
+    raise exception 'The pay date falls in the period or up to 45 days after it.' using errcode = '22023';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('payroll_runs:' || p_organisation_id::text, 0));
+  if exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.kind = 'regular' and r.period_start = v_start
+      and r.status <> 'reversed'
+  ) then
+    raise exception 'A payroll run for this period already exists.' using errcode = 'MLPRA';
+  end if;
+
+  perform private.ensure_tax_rule_set(p_organisation_id);
+  select t.id into v_rule_set from private.tax_rule_set_on(p_organisation_id, v_pay) t;
+  if v_rule_set is null then
+    raise exception 'No payroll rules are in force on the pay date.' using errcode = '22023';
+  end if;
+
+  insert into public.payroll_runs (
+    organisation_id, kind, period_start, period_end, pay_date, rule_set_id, prepared_by
+  )
+  values (p_organisation_id, 'regular', v_start, v_end, v_pay, v_rule_set, v_uid)
+  returning id into v_id;
+
+  -- Money review H1 (slice 5.7a): the period's latest reversed regular run's adjustments come
+  -- across as they were (one-offs, recurring instalments with the same series and number, and
+  -- corrections naming the same payslip), for workers employed in the period. The reversed run's
+  -- rows no longer hold their instalment numbers (payroll_adjustments_series_once).
+  with reversed as (
+    select r.id from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.kind = 'regular'
+      and r.period_start = v_start and r.status = 'reversed'
+    order by r.created_at desc
+    limit 1
+  )
+  insert into public.payroll_adjustments (
+    organisation_id, run_id, worker_id, kind, label, amount_kobo, pensionable, taxable,
+    series_id, instalment_number, instalment_count, reason, created_by, corrects_payslip_id
+  )
+  select a.organisation_id, v_id, a.worker_id, a.kind, a.label, a.amount_kobo, a.pensionable,
+    a.taxable, a.series_id, a.instalment_number, a.instalment_count, a.reason, v_uid,
+    a.corrects_payslip_id
+  from public.payroll_adjustments a
+  join reversed x on x.id = a.run_id
+  join public.workers w on w.organisation_id = a.organisation_id and w.id = a.worker_id
+  where a.organisation_id = p_organisation_id
+    and w.start_date <= v_end and (w.end_date is null or w.end_date >= v_start)
+    -- LW.1 review (money M1): never a series with a set-off on a standing run (the rest of the loan
+    -- is on the leaver's final pay; payroll_adjustments_set_off_series_check would refuse it).
+    and not exists (
+      select 1
+      from public.payroll_adjustments so
+      join public.payroll_runs sr on sr.organisation_id = so.organisation_id and sr.id = so.run_id
+      where so.organisation_id = p_organisation_id and so.set_off_series_id = a.series_id
+        and sr.status <> 'reversed' and sr.kind <> 'reversal' and sr.discarded_at is null
+    )
+  order by a.created_at, a.id;
+  get diagnostics v_from_reversed = row_count;
+
+  -- Recurring adjustments: the next instalment of each series whose latest instalment was paid
+  -- in a posted run of an earlier period.
+  with latest as (
+    select distinct on (a.series_id) a.*
+    from public.payroll_adjustments a
+    join public.payroll_runs r on r.organisation_id = a.organisation_id and r.id = a.run_id
+    where a.organisation_id = p_organisation_id
+      and r.status in ('approved', 'released')
+      and r.period_start < v_start
+    order by a.series_id, a.instalment_number desc
+  )
+  insert into public.payroll_adjustments (
+    organisation_id, run_id, worker_id, kind, label, amount_kobo, pensionable, taxable,
+    series_id, instalment_number, instalment_count, reason, created_by
+  )
+  select l.organisation_id, v_id, l.worker_id, l.kind, l.label, l.amount_kobo, l.pensionable,
+    l.taxable, l.series_id, l.instalment_number + 1, l.instalment_count, l.reason, v_uid
+  from latest l
+  join public.workers w on w.organisation_id = l.organisation_id and w.id = l.worker_id
+  where l.instalment_number < l.instalment_count
+    and (w.end_date is null or w.end_date >= v_start)
+    and not exists (
+      select 1
+      from public.payroll_adjustments x
+      join public.payroll_runs xr on xr.organisation_id = x.organisation_id and xr.id = x.run_id
+      where x.series_id = l.series_id and x.instalment_number = l.instalment_number + 1
+        and xr.status <> 'reversed'
+    )
+    -- LW.1 review (money M1): never a series with a set-off on a standing run (the rest of the loan
+    -- is on the leaver's final pay; payroll_adjustments_set_off_series_check would refuse it).
+    and not exists (
+      select 1
+      from public.payroll_adjustments so
+      join public.payroll_runs sr on sr.organisation_id = so.organisation_id and sr.id = so.run_id
+      where so.organisation_id = p_organisation_id and so.set_off_series_id = l.series_id
+        and sr.status <> 'reversed' and sr.kind <> 'reversal' and sr.discarded_at is null
+    );
+  get diagnostics v_carried = row_count;
+
+  perform private.log_audit_impl(
+    p_organisation_id, 'payroll.run_created', 'payroll_runs', v_id, null,
+    jsonb_build_object(
+      'period_start', v_start, 'period_end', v_end, 'pay_date', v_pay,
+      'rule_set_id', v_rule_set, 'recurring_adjustments', v_carried,
+      'from_reversed_run', v_from_reversed
+    ),
+    null
+  );
+  return v_id;
+exception
+  when unique_violation then
+    raise exception 'A payroll run for this period already exists.' using errcode = 'MLPRA';
+end;
+$$;
+
+-- A carried instalment of a series already set off is refused (MLSX5): the rest of the loan is
 -- on the final payslip. Under the series' lock (payroll_adjustments_series_once takes it first).
 create function private.payroll_adjustments_set_off_series_check()
 returns trigger
@@ -1003,7 +1381,7 @@ begin
     where a.organisation_id = new.organisation_id and a.set_off_series_id = new.series_id
       and r.status <> 'reversed' and r.kind <> 'reversal' and r.discarded_at is null
   ) then
-    raise exception 'The rest of this loan or advance is set off on a final payslip.' using errcode = 'MLSO5';
+    raise exception 'The rest of this loan or advance is set off on a final payslip.' using errcode = 'MLSX5';
   end if;
   return new;
 end;
@@ -1579,6 +1957,142 @@ end;
 $$;
 
 
+-- LW.1 review (money L1): the moment this migration ran. A run worked out before it is sent back
+-- to HR at approval (MLPRD), as payroll_fixup2_at does: the cap's base, the final payslip's cap,
+-- the overpayment window and leave in lieu change output without changing a run's inputs hash.
+do $do$
+begin
+  execute format(
+    'create function private.payroll_lw1_at() returns timestamptz language sql immutable '
+    'set search_path = '''' as %L',
+    'select ' || quote_literal(clock_timestamp()::text) || '::timestamptz'
+  );
+end;
+$do$;
+
+revoke all on function private.payroll_lw1_at() from public, anon, authenticated;
+
+-- 20261122280000_payroll_fixup2.sql's private.payroll_run_touchers (its latest version), copied
+-- exactly with two sources added, marked "LW.1 review". The grants stand (none).
+create or replace function private.payroll_run_touchers(p_organisation_id uuid, p_run_id uuid)
+returns uuid[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with run as (
+    select extract(year from r.pay_date)::integer as yr
+    from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.id = p_run_id
+  ),
+  ws as (
+    select s.worker_id from public.payslips s
+    where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+    union
+    select a.worker_id from public.payroll_adjustments a
+    where a.organisation_id = p_organisation_id and a.run_id = p_run_id
+  )
+  select coalesce(array_agg(distinct t.uid) filter (where t.uid is not null), '{}')
+  from (
+    select r.prepared_by as uid from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.id = p_run_id
+    union all
+    select r.calculated_by from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.id = p_run_id
+    union all
+    select r.submitted_by from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.id = p_run_id
+    union all
+    select d.actor_id from public.payroll_run_decisions d
+    where d.organisation_id = p_organisation_id and d.run_id = p_run_id
+      and d.decision = 'submitted'
+    union all
+    select a.created_by from public.payroll_adjustments a
+    where a.organisation_id = p_organisation_id and a.run_id = p_run_id
+    union all
+    select a.acknowledged_by from public.payroll_anomalies a
+    where a.organisation_id = p_organisation_id and a.run_id = p_run_id
+    union all
+    select l.actor_id from public.audit_log l
+    where l.organisation_id = p_organisation_id and l.entity = 'payroll_runs'
+      and l.entity_id = p_run_id
+      and l.action in ('payroll.results_saved', 'payroll.run_created', 'payroll.run_submitted',
+        'payroll.adjustment_added', 'payroll.adjustment_removed', 'payroll.anomalies_acknowledged',
+        'payroll.instalment_carried')
+    -- Slice 5.10 (security review round 2, L1): the tax records of the run's workers in its tax
+    -- year.
+    union all
+    select b.created_by
+    from public.payroll_opening_balances b, run
+    where b.organisation_id = p_organisation_id and b.tax_year = run.yr
+      and b.worker_id in (select worker_id from ws)
+    union all
+    select d.created_by
+    from public.payroll_relief_declarations d, run
+    where d.organisation_id = p_organisation_id and d.tax_year = run.yr
+      and d.worker_id in (select worker_id from ws)
+    union all
+    select p.checked_by
+    from public.payroll_relief_proofs p
+    join public.payroll_relief_declarations d
+      on d.organisation_id = p.organisation_id and d.id = p.declaration_id
+    cross join run
+    where p.organisation_id = p_organisation_id and d.tax_year = run.yr
+      and p.worker_id in (select worker_id from ws)
+    union all
+    select v.created_by
+    from public.payroll_relief_verifications v
+    join public.payroll_relief_declarations d
+      on d.organisation_id = v.organisation_id and d.id = v.declaration_id
+    cross join run
+    where v.organisation_id = p_organisation_id and d.tax_year = run.yr
+      and v.worker_id in (select worker_id from ws)
+    -- Whoever set the declared rent now on file in the run's tax year (Lagos dates), read from
+    -- the row's own stamp (security review round 2, M-1), never from the audit log.
+    union all
+    select w.rent_declared_by
+    from public.workers w, run
+    where w.organisation_id = p_organisation_id and w.id in (select worker_id from ws)
+      and extract(year from (w.rent_declared_at at time zone 'Africa/Lagos'))::integer = run.yr
+    -- And whoever saved or removed the NHF number on file (NHF is taken only with one).
+    union all
+    select n.created_by
+    from (
+      select distinct on (nn.worker_id) nn.created_by
+      from public.payroll_nhf_numbers nn
+      where nn.organisation_id = p_organisation_id
+        and nn.worker_id in (select worker_id from ws)
+      order by nn.worker_id, nn.created_at desc, nn.id desc
+    ) n
+    -- LW.1 review (security M1, money L3): whoever attested an agreement a set-off in the run
+    -- relies on.
+    union all
+    select g.attested_by
+    from public.payroll_adjustments a
+    join public.worker_set_off_agreements g
+      on g.organisation_id = a.organisation_id and g.id = a.set_off_agreement_id
+    where a.organisation_id = p_organisation_id and a.run_id = p_run_id
+    -- LW.1 review (security L3): whoever set the annual working days a leave-in-lieu item of the
+    -- run was worked out on (the row in force on the worker's last day, as the pre-fill reads it).
+    union all
+    select d.created_by
+    from public.payroll_final_pay_items i
+    join public.payroll_runs r on r.organisation_id = i.organisation_id and r.id = i.run_id
+    join public.workers w on w.organisation_id = i.organisation_id and w.id = i.worker_id
+    cross join lateral (
+      select a.created_by
+      from public.payroll_annual_working_days a
+      where a.organisation_id = p_organisation_id
+        and a.effective_from <= coalesce(w.end_date, r.period_end)
+      order by a.effective_from desc, a.created_at desc
+      limit 1
+    ) d
+    where i.organisation_id = p_organisation_id and i.run_id = p_run_id
+      and i.item_type = 'leave_in_lieu' and i.annual_working_days is not null
+  ) t
+$$;
+
 -- 20261205223000_rotations.sql's private.approve_payroll_run (its latest version), copied exactly
 -- except for the overpayment window (from this run's pay date) and the set-off checks, marked
 -- "Slice LW.1". The grants stand.
@@ -1641,6 +2155,11 @@ begin
   -- Slice 5.10 (money review round 2, L2): worked out before the engine changed.
   if v_run.calculated_at < private.payroll_fixup2_at() then
     raise exception 'The run was worked out before the payroll engine changed on 25 Nov 2026. Return it to HR to recalculate.'
+      using errcode = 'MLPRD';
+  end if;
+  -- LW.1 review (money L1): worked out before the employment lawyer's payroll fixes.
+  if v_run.calculated_at < private.payroll_lw1_at() then
+    raise exception 'The run was worked out before the payroll rules changed on 4 Dec 2026. Return it to HR to recalculate.'
       using errcode = 'MLPRD';
   end if;
 
@@ -1806,7 +2325,7 @@ begin
       using errcode = 'MLYA1';
   end if;
   -- Slice LW.1 (employment lawyer, answer 5): a set-off relies on an agreement of the same worker
-  -- that is still live (MLSO6), and a loan's instalments aren't deducted twice (MLSO7).
+  -- that is still live (MLSX6), and a loan's instalments aren't deducted twice (MLSX7).
   if exists (
     select 1
     from public.payroll_adjustments a
@@ -1817,10 +2336,12 @@ begin
       and (
         g.id is null or g.worker_id <> a.worker_id
         or exists (select 1 from public.worker_set_off_agreement_voids v where v.agreement_id = g.id)
+        -- LW.1 review (money M2): a loan's or advance's agreement covers this very series.
+        or (g.kind <> 'property' and g.series_id is distinct from a.set_off_series_id)
       )
   ) then
     raise exception 'A set-off in this run relies on an agreement that was voided. Remove it, or record the new agreement and add it again.'
-      using errcode = 'MLSO6';
+      using errcode = 'MLSX6';
   end if;
   if exists (
     select 1
@@ -1834,7 +2355,34 @@ begin
       )
   ) then
     raise exception 'A loan or advance set off in this run is also deducted elsewhere. Remove the set-off and add it again.'
-      using errcode = 'MLSO7';
+      using errcode = 'MLSX7';
+  end if;
+  -- LW.1 review (money L6): a loan's or advance's set-off never takes more than the instalments
+  -- still left at their amount.
+  if exists (
+    select 1
+    from public.payroll_adjustments a
+    cross join lateral private.set_off_series_left(p_organisation_id, a.set_off_series_id, a.id) l
+    where a.organisation_id = p_organisation_id and a.run_id = p_run_id
+      and a.set_off_series_id is not null
+      and a.amount_kobo > (l ->> 'left')::bigint * (l ->> 'instalment_kobo')::bigint
+  ) then
+    raise exception 'A set-off in this run takes more than is left of its loan or advance. Remove it and add it again.'
+      using errcode = 'MLSX7';
+  end if;
+  -- LW.1 review (money H2): set-offs against a property agreement, on every standing run, never
+  -- pass its agreed value.
+  if exists (
+    select 1
+    from public.payroll_adjustments a
+    join public.worker_set_off_agreements g
+      on g.organisation_id = a.organisation_id and g.id = a.set_off_agreement_id
+    where a.organisation_id = p_organisation_id and a.run_id = p_run_id
+      and g.kind = 'property'
+      and a.amount_kobo + private.set_off_agreement_taken(p_organisation_id, g.id, a.id) > g.amount_kobo
+  ) then
+    raise exception 'Set-offs against a company property agreement in this run pass its agreed value. Remove one and add it again.'
+      using errcode = 'MLSX7';
   end if;
   -- Slice 5.10 (money review round 2, L3): the clawbacks of a corrected payslip, this run's and
   -- other standing runs' together, are at most what its taxable earnings paid (save checks it
@@ -2080,3 +2628,186 @@ as $$
 $$;
 
 revoke all on function private.payroll_anomaly_severity(text) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 7. LW.1 review (owner answer 2): a hand-added deduction states its basis
+-- ---------------------------------------------------------------------------------------------
+
+-- What a hand-added deduction repays (null for earnings, set-offs, corrections and rows copied
+-- before this column). Claude default under the owner's delegation, 4 Dec 2026, confirm with an
+-- adviser: the only deductions are statutory ones, overpayment corrections inside the 3-month
+-- window, unpaid leave and unworked days (wage adjustments), and loans, advances or property
+-- under a recorded signed agreement; loss, damage and discipline are refused (MLSX9).
+alter table public.payroll_adjustments
+  add column deduction_basis text
+    constraint payroll_adjustments_deduction_basis_value check (
+      deduction_basis in ('loan_or_advance', 'worker_requested')
+    ),
+  add constraint payroll_adjustments_deduction_basis_kind check (
+    deduction_basis is null or kind = 'deduction'
+  );
+
+comment on column public.payroll_adjustments.deduction_basis is
+  'Slice LW.1 (owner answer 2): what a deduction added by hand repays: loan_or_advance (a loan or salary advance the worker agreed to) or worker_requested (asked for in writing). Loss, damage and fines are refused (MLSX9).';
+
+-- 20261122280000_payroll_fixup2.sql's add_payroll_adjustment (its latest version), copied exactly
+-- with p_deduction_basis added, marked "LW.1 review". The signature changes, so the old one goes.
+drop function public.add_payroll_adjustment(
+  uuid, uuid, uuid, text, text, text, boolean, boolean, integer, text, boolean
+);
+drop function private.add_payroll_adjustment(
+  uuid, uuid, uuid, text, text, text, boolean, boolean, integer, text, boolean
+);
+
+create function private.add_payroll_adjustment(
+  p_organisation_id uuid,
+  p_run_id uuid,
+  p_worker_id uuid,
+  p_kind text,
+  p_label text,
+  p_amount_kobo text,
+  p_pensionable boolean,
+  p_taxable boolean,
+  p_instalments integer,
+  p_reason text,
+  p_regular boolean default false,
+  p_deduction_basis text default null
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_payroll_preparer(p_organisation_id);
+  v_run public.payroll_runs%rowtype;
+  v_label text := private.tax_clean_text(p_label, 80);
+  v_reason text := private.tax_clean_text(p_reason, 500);
+  v_id uuid := gen_random_uuid();
+  v_amount bigint;
+begin
+  -- Whole kobo as a string of digits, so no JavaScript number ever carries the amount.
+  if p_amount_kobo is null or p_amount_kobo !~ '^[0-9]{1,12}$' then
+    raise exception 'The amount is whole kobo, above ₦0 and at most ₦1,000,000,000.' using errcode = '22023';
+  end if;
+  v_amount := p_amount_kobo::bigint;
+  if p_kind is null or p_kind not in ('earning', 'deduction') then
+    raise exception 'Choose an earning or a deduction.' using errcode = '22023';
+  end if;
+  if v_label is null then
+    raise exception 'Name the item in up to 80 characters, with no web addresses.' using errcode = '22023';
+  end if;
+  if v_reason is null then
+    raise exception 'Give a reason of up to 500 characters, with no web addresses.' using errcode = '22023';
+  end if;
+  if v_amount <= 0 or v_amount > 100000000000 then
+    raise exception 'The amount is above ₦0 and at most ₦1,000,000,000.' using errcode = '22023';
+  end if;
+  if p_instalments is null or p_instalments not between 1 and 60 then
+    raise exception 'Instalments are 1 to 60.' using errcode = '22023';
+  end if;
+  -- Slice 5.10: a recurring allowance is an earning over 2 or more instalments.
+  if coalesce(p_regular, false) and (p_kind <> 'earning' or p_instalments < 2) then
+    raise exception 'Only an earning over 2 or more instalments is a recurring allowance.'
+      using errcode = '22023';
+  end if;
+  -- LW.1 review (owner answer 2; Claude default under the owner's delegation, 4 Dec 2026, confirm
+  -- with an adviser): Labour Act s.5 allows only lawful deductions. A deduction added by hand
+  -- states what it repays: a loan or salary advance the worker agreed to, or a deduction the
+  -- worker asked for in writing. A loss, damage or a fine never comes off wages this way (MLSX9).
+  if p_kind = 'deduction' then
+    if p_deduction_basis = 'loss_damage_discipline' then
+      raise exception 'A loss, damage or a fine can''t come off wages through a payroll adjustment. Recover it outside payroll, or, for a leaver, as a company property set-off under a signed agreement.'
+        using errcode = 'MLSX9';
+    end if;
+    if p_deduction_basis is null or p_deduction_basis not in ('loan_or_advance', 'worker_requested') then
+      raise exception 'Say what the deduction is for: a loan or advance the worker agreed to, or a deduction the worker asked for in writing.'
+        using errcode = '22023';
+    end if;
+  elsif p_deduction_basis is not null then
+    raise exception 'Only a deduction has a basis.' using errcode = '22023';
+  end if;
+  v_run := private.payroll_lock_run(p_organisation_id, p_run_id);
+  if v_run.status <> 'draft' then
+    raise exception 'Adjustments change only while the run is a draft.' using errcode = 'MLPRD';
+  end if;
+  if p_worker_id is null or not exists (
+    select 1 from public.workers w
+    where w.organisation_id = p_organisation_id and w.id = p_worker_id
+  ) then
+    raise exception 'That worker wasn''t found.' using errcode = 'P0002';
+  end if;
+  -- Only a worker the run pays: employed on some day of the period.
+  if not exists (
+    select 1 from public.workers w
+    where w.organisation_id = p_organisation_id and w.id = p_worker_id
+      and w.start_date <= v_run.period_end
+      and (w.end_date is null or w.end_date >= v_run.period_start)
+  ) then
+    raise exception 'That worker isn''t employed in this pay period.' using errcode = '22023';
+  end if;
+
+  insert into public.payroll_adjustments (
+    id, organisation_id, run_id, worker_id, kind, label, amount_kobo, pensionable, taxable,
+    series_id, instalment_number, instalment_count, reason, created_by, regular, deduction_basis
+  )
+  values (
+    v_id, p_organisation_id, p_run_id, p_worker_id, p_kind, v_label, v_amount,
+    p_kind = 'earning' and coalesce(p_pensionable, false),
+    p_kind = 'earning' and coalesce(p_taxable, true),
+    v_id, 1, p_instalments, v_reason, v_uid, coalesce(p_regular, false), p_deduction_basis
+  );
+  update public.payroll_runs r set needs_recalculation = true where r.id = p_run_id;
+  perform private.log_audit_impl(
+    p_organisation_id, 'payroll.adjustment_added', 'payroll_runs', p_run_id, null,
+    jsonb_build_object(
+      'adjustment_id', v_id, 'worker_id', p_worker_id, 'kind', p_kind, 'label', v_label,
+      'amount_kobo', v_amount::text, 'instalments', p_instalments,
+      'regular', coalesce(p_regular, false), 'deduction_basis', p_deduction_basis
+    ),
+    v_reason
+  );
+  return v_id;
+end;
+$$;
+
+revoke all on function private.add_payroll_adjustment(
+  uuid, uuid, uuid, text, text, text, boolean, boolean, integer, text, boolean, text
+) from public, anon;
+grant execute on function private.add_payroll_adjustment(
+  uuid, uuid, uuid, text, text, text, boolean, boolean, integer, text, boolean, text
+) to authenticated;
+
+create function public.add_payroll_adjustment(
+  p_organisation_id uuid,
+  p_run_id uuid,
+  p_worker_id uuid,
+  p_kind text,
+  p_label text,
+  p_amount_kobo text,
+  p_pensionable boolean,
+  p_taxable boolean,
+  p_instalments integer,
+  p_reason text,
+  p_regular boolean default false,
+  p_deduction_basis text default null
+)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.add_payroll_adjustment(
+    p_organisation_id, p_run_id, p_worker_id, p_kind, p_label, p_amount_kobo, p_pensionable,
+    p_taxable, p_instalments, p_reason, p_regular, p_deduction_basis
+  )
+$$;
+
+revoke all on function public.add_payroll_adjustment(
+  uuid, uuid, uuid, text, text, text, boolean, boolean, integer, text, boolean, text
+) from public, anon;
+grant execute on function public.add_payroll_adjustment(
+  uuid, uuid, uuid, text, text, text, boolean, boolean, integer, text, boolean, text
+) to authenticated;

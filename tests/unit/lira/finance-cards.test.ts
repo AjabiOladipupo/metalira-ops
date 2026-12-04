@@ -626,6 +626,7 @@ describe("payroll: the regular draft", () => {
       instalments: "3",
       pensionable: "on",
       regular: "on",
+      deductionBasis: "",
       reason: "Covered extra nights",
     });
     expect(

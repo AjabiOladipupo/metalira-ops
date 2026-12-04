@@ -17,7 +17,8 @@ import {
   finalSetOffSchema,
   finalSetOffSpec,
   previewFinalSetOff,
-  setOffScanLink,
+  setOffScanFile,
+  signSetOffScan,
   startSetOffUploadSpec,
   voidSetOffAgreementSpec,
   type StartedSetOffUpload,
@@ -108,15 +109,18 @@ export async function voidSetOffAgreementAction(
 
 const agreementIdSchema = z.object({ agreementId: z.uuid() });
 
-const scanLinkSpec: MutationSpec<typeof agreementIdSchema, { url: string }> = {
+const scanLinkSpec: MutationSpec<
+  typeof agreementIdSchema,
+  { path: string; fileName: string }
+> = {
   area: "payroll",
   module: "payroll",
   schema: agreementIdSchema,
   roles: PAYROLL_READERS,
   run: async ({ supabase, organisationId, data }) => {
-    const url = await setOffScanLink(supabase, organisationId, data.agreementId);
-    if (!url) throw new MutationError("invalid", "There's no scan for this agreement.");
-    return { url };
+    const file = await setOffScanFile(supabase, organisationId, data.agreementId);
+    if (!file) throw new MutationError("invalid", "There's no scan for this agreement.");
+    return file;
   },
   event: ({ data }) => ({
     action: "payroll.set_off_scan_opened",
@@ -125,15 +129,22 @@ const scanLinkSpec: MutationSpec<typeof agreementIdSchema, { url: string }> = {
   }),
 };
 
-/** "View scan": a 60-second link, made as the person (the bucket's policy decides). */
+/**
+ * "View scan": the agreement read under the person's own RLS and the audit row written by
+ * `mutate()`, then a 60-second link signed with the secret key (security L1).
+ */
 export async function setOffScanLinkAction(input: {
   agreementId: string;
 }): Promise<{ ok: true; url: string } | Failure> {
+  let file: { path: string; fileName: string };
   try {
-    return { ok: true, ...(await mutate(scanLinkSpec, input)) };
+    file = await mutate(scanLinkSpec, input);
   } catch (error) {
     return failure(error);
   }
+  const url = await signSetOffScan(file);
+  if (!url) return { ok: false, message: "The scan couldn't be opened. Try again in a minute." };
+  return { ok: true, url };
 }
 
 const previewSetOffSpec: MutationSpec<typeof finalSetOffSchema, CapabilityPreview> = {

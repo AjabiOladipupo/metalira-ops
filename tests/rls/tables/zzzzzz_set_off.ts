@@ -104,18 +104,21 @@ export const tables: TableSpec[] = [
       const { error } = await side.client.rpc("add_set_off_agreement", {
         p_organisation_id: side.orgId,
         p_worker_id: workerId,
-        p_kind: "advance",
+        p_kind: "property",
         p_signed_on: "2026-03-02",
-        p_description: "Salary advance of March 2026; balance off final pay",
+        p_description: "Company laptop; its value off final pay if not returned",
+        // LW.1 review (money H2): a property agreement carries its agreed value.
+        p_amount_kobo: "25000000",
       });
       if (error) throw new Error(`worker_set_off_agreements: ${error.message}`);
     },
     attackInsert: ({ victim }) => ({
       organisation_id: victim.orgId,
       worker_id: randomUUID(),
-      kind: "loan",
+      kind: "property",
       signed_on: "2026-03-02",
       description: "Planted",
+      amount_kobo: 100,
       attested_by: randomUUID(),
     }),
     patch: { description: "Changed" },
