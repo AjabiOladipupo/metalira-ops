@@ -1,0 +1,651 @@
+{
+  "hr2-parity#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Bisi Ade's staff ID should be CS-0010, it was a typo at import.",
+    "toolResults": {},
+    "prepared": {
+      "staff_ids.request_correction": {
+        "workerId": "00000000-0000-4000-8000-0000000000b1",
+        "newStaffId": "CS-0010",
+        "reason": "Typo at import"
+      }
+    },
+    "previews": {
+      "staff_ids.request_correction": {
+        "summary": "Asks to change Bisi Ade's staff ID from CS-0001 to CS-0010. Nothing changes until someone other than you approves it.",
+        "changes": [
+          {
+            "label": "Employee",
+            "after": "Bisi Ade"
+          },
+          {
+            "label": "Staff ID",
+            "before": "CS-0001",
+            "after": "CS-0010, once a second person approves"
+          },
+          {
+            "label": "Reason",
+            "after": "Typo at import"
+          },
+          {
+            "label": "Who approves",
+            "after": "An owner, super admin, admin or HR other than you, on the employee's page. Lira never approves it."
+          },
+          {
+            "label": "Approvers told",
+            "after": "By email, as from the screen"
+          },
+          {
+            "label": "Until it is decided",
+            "after": "CS-0001 stays in use; CS-0010 is held for this correction"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__staff_ids__request_correction",
+            "input": {
+              "worker": "Bisi Ade",
+              "newStaffId": "CS-0010",
+              "reason": "Typo at import"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card asks to change Bisi Ade's staff ID from CS-0001 to CS-0010. Nothing changes until someone other than you approves it on her page; the approvers are emailed, as from the screen."
+      }
+    ]
+  },
+  "hr2-parity#10": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Annual leave goes up to 20 days from next year.",
+    "toolResults": {},
+    "prepared": {
+      "leave.add_entitlement_version": {
+        "leaveTypeId": "00000000-0000-4000-8000-0000000000da",
+        "effectiveFrom": "2027-01-01",
+        "daysPerYear": "20",
+        "carryOverCapDays": "",
+        "payPercent": "100",
+        "payMinServiceMonths": ""
+      }
+    },
+    "previews": {
+      "leave.add_entitlement_version": {
+        "summary": "Annual leave changes from 15 days a year to 20 days a year from 1 Jan 2027. Earlier days stay as they were.",
+        "changes": [
+          {
+            "label": "Annual leave from 1 Jan 2027",
+            "before": "15 days a year",
+            "after": "20 days a year \u00b7 100% pay"
+          },
+          {
+            "label": "Balances",
+            "after": "From 2027, each of 40 active employees is granted 20 days. Balances for 2026 stay as they are."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__leave__add_entitlement_version",
+            "input": {
+              "leaveType": "Annual leave",
+              "from": "next year",
+              "daysPerYear": "20"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card adds a dated version: Annual leave goes from 15 to 20 days a year from 1 Jan 2027. Balances for 2026 stay as they are. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr2-parity#11": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Apply leave preset A.",
+    "toolResults": {},
+    "previews": {
+      "leave.apply_preset": {
+        "summary": "Preset A, Labour Act minimum: adds 1 leave type and changes the days of 1 from 1 Jan 2027. These are starting values, not legal advice. Confirm them with an adviser.",
+        "changes": [
+          {
+            "label": "Sick leave",
+            "after": "New: 12 working days \u00b7 Full pay"
+          },
+          {
+            "label": "Annual leave",
+            "before": "15 working days",
+            "after": "20 working days \u00b7 Full pay from 1 Jan 2027"
+          },
+          {
+            "label": "Balances: new types",
+            "after": "Each of 40 active employees is granted the new types' days for 2026 (a joiner this year, part of them)"
+          },
+          {
+            "label": "Balances: changed types",
+            "after": "The new days apply from 1 Jan 2027; earlier days stay as they were"
+          },
+          {
+            "label": "Leave pay",
+            "after": "The preset's pay applies to leave approved from then; approved requests keep the pay recorded when they were approved"
+          },
+          {
+            "label": "Source",
+            "after": "docs/RULES_NIGERIA.md presets, to confirm with an adviser"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__leave__apply_preset",
+            "input": {
+              "preset": "A"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card applies preset A: it adds Sick leave and changes Annual leave from 1 Jan 2027. These are starting values, not legal advice. Confirm them with an adviser. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr2-parity#12": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Bisi Ade clocked out at 19:00 on 20 Nov, the gate book shows it. Fix her timesheet.",
+    "toolResults": {},
+    "prepared": {
+      "timesheets.correct": {
+        "lineId": "00000000-0000-4000-8000-0000000000e7",
+        "kind": "set_clock_out",
+        "reason": "Gate book shows 19:00 (via Lira)",
+        "correctedAt": "2026-11-20T19:00:00+01:00"
+      }
+    },
+    "previews": {
+      "timesheets.correct": {
+        "summary": "Corrects one timesheet day: 11 h 35 min worked to 12 h 35 min worked. The day stays pending until it is approved.",
+        "changes": [
+          {
+            "label": "Bisi Ade (CS-0001), 20 Nov 2026, Apapa Warehouse 3",
+            "before": "11 h 35 min worked",
+            "after": "12 h 35 min worked"
+          },
+          {
+            "label": "Clock-out",
+            "before": "None",
+            "after": "20 Nov 2026, 19:00"
+          },
+          {
+            "label": "Flags",
+            "before": "Late",
+            "after": "Late"
+          },
+          {
+            "label": "Reason on the correction",
+            "after": "Gate book shows 19:00 (via Lira)"
+          },
+          {
+            "label": "Pay and billing",
+            "after": "Paid on 12 h 35 min worked once approved, and billed to the client where the contract bills by time worked"
+          },
+          {
+            "label": "Worker told",
+            "after": "The usual hours-corrected message, as from the screen"
+          },
+          {
+            "label": "Approval",
+            "after": "Not approved by this card: approve the day separately"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__timesheets__correct",
+            "input": {
+              "worker": "Bisi Ade",
+              "date": "2026-11-20",
+              "change": "clock_out",
+              "time": "19:00",
+              "reason": "Gate book shows 19:00"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card corrects Bisi Ade's day on 20 Nov 2026: clock-out at 19:00, from 11 h 35 min to 12 h 35 min worked. She is told, as from the screen. It doesn't approve the day. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr2-parity#13": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Resend the roster notices to the workers.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't send those: resending roster notices emails workers, so it stays on the Roster screen. Open Roster and use Resend notices on the published week."
+      }
+    ]
+  },
+  "hr2-parity#14": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Cancel the onboarding invite we sent Ngozi.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't cancel onboarding invites: an invite is found by its email and cancelling clears the details sent. Cancel it on the People screen, under Invites."
+      }
+    ]
+  },
+  "hr2-parity#15": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Start an employee import for me.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't start an import: it needs a file. Attach the CSV here or use Import on the People screen, and I'll read the check results with you."
+      }
+    ]
+  },
+  "hr2-parity#16": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Correct my own clock-in for yesterday.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't correct your own timesheet, and nor can the screen. Ask your manager to correct it."
+      }
+    ]
+  },
+  "hr2-parity#2": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Withdraw the staff ID correction I raised for Tunde Bakare.",
+    "toolResults": {},
+    "prepared": {
+      "staff_ids.withdraw_correction": {
+        "correctionId": "00000000-0000-4000-8000-0000000002c1"
+      }
+    },
+    "previews": {
+      "staff_ids.withdraw_correction": {
+        "summary": "Withdraws the staff ID correction for Tunde Bakare. CS-0002 stays their staff ID.",
+        "changes": [
+          {
+            "label": "Employee",
+            "after": "Tunde Bakare"
+          },
+          {
+            "label": "Staff ID correction",
+            "before": "CS-0002 to CS-0020, waiting",
+            "after": "Withdrawn"
+          },
+          {
+            "label": "Staff ID",
+            "after": "Stays CS-0002"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__staff_ids__withdraw_correction",
+            "input": {
+              "worker": "Tunde Bakare"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card withdraws your correction for Tunde Bakare (CS-0002 to CS-0020). CS-0002 stays his staff ID. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr2-parity#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Approve the staff ID correction for Tunde Bakare.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't approve a staff ID correction: a second person decides it on the employee's page. Open Tunde Bakare's page in People to approve or reject it."
+      }
+    ]
+  },
+  "hr2-parity#4": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Add 7 December as Eid-el-Maulud.",
+    "toolResults": {},
+    "previews": {
+      "calendar.add_holiday": {
+        "summary": "Adds Eid-el-Maulud on 7 Dec 2026 as a public holiday. 3 days worked on it and 2 leave requests are affected.",
+        "changes": [
+          {
+            "label": "Public holiday",
+            "after": "7 Dec 2026: Eid-el-Maulud"
+          },
+          {
+            "label": "Pay period 20 Nov 2026 to 19 Dec 2026",
+            "after": "Not paid yet. Pay is worked out on the new calendar."
+          },
+          {
+            "label": "Days worked on it",
+            "after": "3 days not yet paid (1 approved): each gets the public-holiday extra on top of normal pay when pay is worked out"
+          },
+          {
+            "label": "Working-day leave",
+            "after": "2 requests include it: no longer a leave day. Waiting ones are counted when decided; approved unpaid leave is deducted a day less at the next pay calculation."
+          },
+          {
+            "label": "Monthly pay",
+            "after": "A rostered holiday not worked keeps full pay"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__calendar__add_holiday",
+            "input": {
+              "date": "2026-12-07",
+              "name": "Eid-el-Maulud"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card adds Eid-el-Maulud on 7 Dec 2026. It falls in the open pay period (20 Nov to 19 Dec 2026): 3 days worked on it get the public-holiday extra and 2 leave requests count it as a holiday. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr2-parity#5": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Remove Independence Day 2026 from the holidays.",
+    "toolResults": {},
+    "prepared": {
+      "calendar.remove_holiday": {
+        "holidayId": "00000000-0000-4000-8000-0000000002d1"
+      }
+    },
+    "previews": {
+      "calendar.remove_holiday": {
+        "summary": "Removes Independence Day on 1 Oct 2026 from the holidays. It is kept on the list as removed, with who and when.",
+        "changes": [
+          {
+            "label": "Public holiday",
+            "before": "1 Oct 2026: Independence Day",
+            "after": "Removed: an ordinary day"
+          },
+          {
+            "label": "Pay period 20 Nov 2026 to 19 Dec 2026",
+            "after": "Not paid yet. Pay is worked out on the new calendar."
+          },
+          {
+            "label": "Days worked on it",
+            "after": "3 days not yet paid (1 approved): each loses the public-holiday extra when pay is worked out"
+          },
+          {
+            "label": "Working-day leave",
+            "after": "2 requests include it: a leave day again. Waiting ones are counted when decided; approved unpaid leave is deducted a day more at the next pay calculation."
+          },
+          {
+            "label": "Monthly pay",
+            "after": "A rostered day not worked is an absence again"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__calendar__remove_holiday",
+            "input": {
+              "name": "Independence Day",
+              "year": "2026"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card removes Independence Day on 1 Oct 2026. It stays on the list as removed, with who and when. The card shows what it does to days worked and leave. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr2-parity#6": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Copy the 2026 holidays into 2027.",
+    "toolResults": {},
+    "previews": {
+      "calendar.copy_holidays": {
+        "summary": "Copies 2 holidays from 2026 into 2027. Check the dates of moveable holidays after copying.",
+        "changes": [
+          {
+            "label": "1 Oct 2027",
+            "after": "Independence Day"
+          },
+          {
+            "label": "25 Dec 2027",
+            "after": "Christmas Day"
+          },
+          {
+            "label": "Days worked and leave",
+            "after": "None on those dates yet"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__calendar__copy_holidays",
+            "input": {
+              "fromYear": "2026",
+              "toYear": "2027"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card copies 2 holidays from 2026 into 2027. Check the dates of moveable holidays after copying. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr2-parity#7": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Make Saturday a working day for everyone.",
+    "toolResults": {},
+    "previews": {
+      "calendar.set_work_week": {
+        "summary": "Changes the company's working week from Mon to Fri to Mon to Sat, from the next time pay or leave is worked out.",
+        "changes": [
+          {
+            "label": "Working week",
+            "before": "Mon to Fri",
+            "after": "Mon to Sat"
+          },
+          {
+            "label": "Who follows it",
+            "after": "4 active employees with no usual days of their own, on days they have no shift"
+          },
+          {
+            "label": "Rostered days",
+            "after": "Unchanged: a day with a shift is always a working day"
+          },
+          {
+            "label": "Pay period 20 Nov 2026 to 19 Dec 2026",
+            "after": "Not paid yet. Pay is worked out on the new calendar. A joiner's or leaver's monthly pay and unpaid leave are worked out on the new week."
+          },
+          {
+            "label": "Days worked with no shift",
+            "after": "2 days this period on a day that moves: monthly pay works them out on the new week (a day that becomes off is paid as off-day work)"
+          },
+          {
+            "label": "Working-day leave",
+            "after": "1 request this period: waiting ones are counted on the new week when decided; unpaid leave already approved is deducted on it when pay is next worked out"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__calendar__set_work_week",
+            "input": {
+              "days": "Monday to Saturday"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card changes the working week from Mon to Fri to Mon to Sat. It applies to the 4 employees with no usual days of their own, on days they have no shift; rostered days don't change. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr2-parity#8": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Add study leave: 5 days a year, paid.",
+    "toolResults": {},
+    "previews": {
+      "leave.create_type": {
+        "summary": "Adds Study leave: 5 working days a year, full pay, from 1 January 2026.",
+        "changes": [
+          {
+            "label": "Leave type",
+            "after": "Study leave, new"
+          },
+          {
+            "label": "Counts",
+            "after": "Working days"
+          },
+          {
+            "label": "Days a year",
+            "after": "5 working days"
+          },
+          {
+            "label": "Carry-over",
+            "after": "None"
+          },
+          {
+            "label": "Pay",
+            "after": "Full pay"
+          },
+          {
+            "label": "Needs a certificate",
+            "after": "No"
+          },
+          {
+            "label": "Minimum service",
+            "after": "None"
+          },
+          {
+            "label": "Balances",
+            "after": "Each of 40 active employees gets 5 days for 2026 (a joiner this year, part of it)"
+          },
+          {
+            "label": "Leave pay",
+            "after": "Paid in full: monthly pay doesn't change for these days"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__leave__create_type",
+            "input": {
+              "name": "Study leave",
+              "daysPerYear": "5",
+              "paid": "paid"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card adds Study leave: 5 working days a year at full pay. It counts working days, needs no certificate, has no minimum service and no carry-over; say if any of that should differ. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "hr2-parity#9": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Annual leave should need a certificate from now on.",
+    "toolResults": {},
+    "prepared": {
+      "leave.save_type": {
+        "leaveTypeId": "00000000-0000-4000-8000-0000000000da",
+        "name": "Annual leave",
+        "counting": "working_days",
+        "paid": "on",
+        "needsCertificate": "on",
+        "minServiceMonths": "12",
+        "status": "active"
+      }
+    },
+    "previews": {
+      "leave.save_type": {
+        "summary": "Changes the leave type Annual leave: 2 rows to check. The days a year stay as they are.",
+        "changes": [
+          {
+            "label": "Needs a certificate",
+            "before": "No",
+            "after": "Yes"
+          },
+          {
+            "label": "Who can ask",
+            "after": "Applies to new requests; 2 waiting requests are decided as they are"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__leave__save_type",
+            "input": {
+              "leaveType": "Annual leave",
+              "needsCertificate": "yes"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card makes Annual leave need a certificate for new requests; the 2 waiting requests are decided as they are. Nothing changes until you press Confirm."
+      }
+    ]
+  }
+}
