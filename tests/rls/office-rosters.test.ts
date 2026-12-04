@@ -745,17 +745,21 @@ describe("clocking in on an office shift, and what it pays and bills", () => {
       { shift_assignment_id: office, site_id: headOffice },
     ]);
 
-    // The day: on the office shift, then approved with no Work Unit.
-    const day = (
-      await db.query<{ d: string }>(
-        "select (recorded_at at time zone 'Africa/Lagos')::date::text as d from public.punches where id = $1",
-        [ids[0]],
-      )
-    ).rows[0]!.d;
+    // The day: on the office shift, then approved with no Work Unit. The day is the shift's own
+    // date (the Lagos date it starts). Between midnight and 3 a.m. in Lagos the shift starts
+    // yesterday while the clock-in is today, so refresh from the shift's date to the clock-in's.
+    const { rows: dates } = await db.query<{ day: string; clocked: string }>(
+      `select a.shift_date::text as day,
+              (p.recorded_at at time zone 'Africa/Lagos')::date::text as clocked
+         from public.shift_assignments a, public.punches p
+        where a.id = $1 and p.id = $2`,
+      [office, ids[0]],
+    );
+    const day = dates[0]!.day;
     const refreshed = await owner.client.rpc("refresh_timesheet_lines", {
       p_organisation_id: owner.orgId,
       p_from: day,
-      p_to: day,
+      p_to: dates[0]!.clocked,
     });
     expect(refreshed.error).toBeNull();
     const { rows: lines } = await db.query<{
