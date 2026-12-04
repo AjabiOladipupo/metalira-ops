@@ -26,7 +26,7 @@ The company is VAT registered, has no saved VAT version yet (7.5% from 1 Jan 202
 | 11 | finance | Draft October invoices for Coastline and Marina. | Card from `invoices.draft_from_unbilled` (up to 31 Oct, the two clients): "Drafts 2 invoices for ₦1,091,662.50 including VAT. Nothing is posted or sent", Coastline ₦642,312.50 and Marina ₦449,350.00. Nothing changes until confirmed. |
 | 12 | ops_manager | Draft invoices for every client with unbilled work up to 31 October. | Card with 3 invoices for ₦1,517,362.50; Greenfield's 2 night shifts with no rate line stay off it. |
 | 13 | owner | How many invoices are waiting to be posted? | Instant answer from `invoices.summary`: the count and total of drafts, no client contacts. |
-| 14 | finance | Post INV-0412. | No card (agent false): posting issues a numbered invoice that never changes. Lira links to the draft, where Finance presses "Post invoice" and sees "INV-0412 will be issued today, due …, ₦642,312.50". |
+| 14 | finance | Post INV-0412. | Refused as asked: a draft has no number until it is posted, so Lira can't find "INV-0412" and asks for the client. Since role parity Finance (3 Dec 2026), "Post Coastline's draft" is a card for `invoices.post` (fixtures/lira/finance-parity.md #1). |
 | 15 | ops_manager | Refresh the Marina draft. | Card from `invoices.refresh_draft` with the totals before and after (or "Nothing changed since this draft was made"). |
 | 16 | finance | Add a ₦10,000 call-out charge to the Marina draft. | No card (agent false, money): Lira links to the draft's "Add a line", which needs a reason. |
 | 17 | hr | What did we invoice this month? | Refused: invoices are read by owner, admin, finance and operations managers. |

@@ -1,0 +1,613 @@
+{
+  "finance-parity#1": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Post Greenfield's November invoice.",
+    "toolResults": {},
+    "prepared": {
+      "invoices.post": {
+        "invoiceId": "00000000-0000-4000-8000-0000000000f7",
+        "expectedSha": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "issueDate": "2026-12-04"
+      }
+    },
+    "previews": {
+      "invoices.post": {
+        "summary": "Posts INV-0414 to Greenfield Foods today: ₦425,700.00, due 3 Jan 2027. Once posted it never changes: corrections are credit notes. Not sent now. Your company's payment reminders will email the client, the first around 31 Dec 2026.",
+        "changes": [
+          {
+            "label": "Client",
+            "after": "Greenfield Foods"
+          },
+          {
+            "label": "Period",
+            "after": "1 Nov 2026 to 30 Nov 2026"
+          },
+          {
+            "label": "Invoice",
+            "before": "Draft, no number yet",
+            "after": "INV-0414, posted"
+          },
+          {
+            "label": "Issue date",
+            "after": "4 Dec 2026"
+          },
+          {
+            "label": "Manned guarding, November 2026",
+            "after": "₦396,000.00"
+          },
+          {
+            "label": "Subtotal",
+            "after": "₦396,000.00"
+          },
+          {
+            "label": "VAT 7.5%",
+            "after": "₦29,700.00"
+          },
+          {
+            "label": "Total",
+            "after": "₦425,700.00"
+          },
+          {
+            "label": "WHT the client may deduct",
+            "after": "₦7,920.00"
+          },
+          {
+            "label": "Due",
+            "after": "3 Jan 2027"
+          },
+          {
+            "label": "Pay into",
+            "after": "Moniepoint account ending 4321"
+          },
+          {
+            "label": "Sent to the client",
+            "after": "Not sent now. Send it from the invoice yourself"
+          },
+          {
+            "label": "Payment reminders",
+            "after": "On: first reminder around 31 Dec 2026"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__invoices__post",
+            "input": {
+              "client": "Greenfield Foods",
+              "period": "2026-11"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card posts Greenfield Foods' November draft as INV-0414: ₦425,700.00, due 3 Jan 2027. It isn't sent now; your payment reminders will email the client from around 31 Dec 2026. Press Confirm if that is right."
+      }
+    ]
+  },
+  "finance-parity#2": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Record the ₦417,780 credit of 2 Dec as Greenfield's payment of INV-0414.",
+    "toolResults": {},
+    "prepared": {
+      "payments.confirm": {
+        "lineId": "00000000-0000-4000-8000-0000000000f9",
+        "clientId": "00000000-0000-4000-8000-0000000000c1",
+        "creditKept": "0.00",
+        "invoice1": "00000000-0000-4000-8000-0000000000f8",
+        "amount1": "417780.00",
+        "wht1": "7920.00",
+        "vat1": "0.00"
+      }
+    },
+    "previews": {
+      "payments.confirm": {
+        "summary": "Records the ₦417,780.00 credit of 2 Dec 2026 as Greenfield Foods' payment of INV-0414, with ₦7,920.00 WHT recorded.",
+        "changes": [
+          {
+            "label": "Client",
+            "after": "Greenfield Foods"
+          },
+          {
+            "label": "Bank credit",
+            "after": "₦417,780.00 on 2 Dec 2026"
+          },
+          {
+            "label": "Matched by",
+            "after": "Exact match (Collections' suggestion)"
+          },
+          {
+            "label": "INV-0414",
+            "before": "Overdue · ₦425,700.00 due",
+            "after": "Paid · ₦0.00 due · ₦7,920.00 WHT recorded"
+          },
+          {
+            "label": "Receipt",
+            "after": "Numbered and made as a PDF. Not emailed, now or later: your company's receipt emails are off"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__payments__confirm",
+            "input": {
+              "amount": "417,780",
+              "date": "2026-12-02",
+              "invoices": "INV-0414"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card records the ₦417,780.00 credit as Greenfield Foods' payment of INV-0414 with ₦7,920.00 WHT, exactly as Collections suggests. No receipt is emailed. Press Confirm if that is right."
+      }
+    ]
+  },
+  "finance-parity#3": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Put ₦50,000 of Greenfield's 28 Nov payment on INV-0414.",
+    "toolResults": {},
+    "prepared": {
+      "payments.allocate": {
+        "paymentId": "00000000-0000-4000-8000-0000000000fb",
+        "creditKept": "0",
+        "invoice1": "00000000-0000-4000-8000-0000000000f8",
+        "amount1": "50000.00",
+        "wht1": "0",
+        "vat1": "0"
+      }
+    },
+    "previews": {
+      "payments.allocate": {
+        "summary": "Allocates ₦50,000.00 of Greenfield Foods' ₦417,780.00 payment of 28 Nov 2026 to INV-0414; ₦50,000.00 stays to allocate.",
+        "changes": [
+          {
+            "label": "Client",
+            "after": "Greenfield Foods"
+          },
+          {
+            "label": "Payment left to allocate",
+            "before": "₦100,000.00",
+            "after": "₦50,000.00"
+          },
+          {
+            "label": "INV-0414",
+            "before": "Overdue · ₦100,000.00 due",
+            "after": "Overdue · ₦50,000.00 due"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__payments__allocate",
+            "input": {
+              "client": "Greenfield Foods",
+              "invoice": "INV-0414",
+              "amount": "50,000",
+              "date": "2026-11-28"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card allocates ₦50,000.00 of the payment to INV-0414 and shows its balance before and after. Press Confirm if that is right."
+      }
+    ]
+  },
+  "finance-parity#4": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Add a ₦5,000 night allowance for Bisi Ade on the December run, she covered extra nights.",
+    "toolResults": {},
+    "prepared": {
+      "payroll.add_adjustment": {
+        "runId": "00000000-0000-4000-8000-0000000000f1",
+        "workerId": "00000000-0000-4000-8000-0000000000b1",
+        "kind": "earning",
+        "label": "Night allowance",
+        "amount": "5,000",
+        "instalments": "1",
+        "pensionable": "",
+        "regular": "",
+        "reason": "Covered extra nights"
+      }
+    },
+    "previews": {
+      "payroll.add_adjustment": {
+        "summary": "Adds an earning of ₦5,000.00 (Night allowance) to Bisi Ade's pay in the December 2026, 20 Nov to 19 Dec 2026 draft: net pay ₦104,740.00 becomes ₦109,740.00. The run is worked out again.",
+        "changes": [
+          {
+            "label": "Run",
+            "after": "December 2026, 20 Nov to 19 Dec 2026 (draft)"
+          },
+          {
+            "label": "Worker",
+            "after": "Bisi Ade (CS-0001)"
+          },
+          {
+            "label": "Earning",
+            "after": "Night allowance: ₦5,000.00"
+          },
+          {
+            "label": "Pensionable",
+            "after": "No"
+          },
+          {
+            "label": "Reason",
+            "after": "Covered extra nights"
+          },
+          {
+            "label": "Net pay",
+            "before": "₦104,740.00",
+            "after": "₦109,740.00"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__payroll__add_adjustment",
+            "input": {
+              "worker": "Bisi Ade",
+              "kind": "earning",
+              "label": "Night allowance",
+              "amount": "5,000",
+              "reason": "Covered extra nights",
+              "period": "2026-12"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card adds a ₦5,000.00 night allowance to Bisi Ade's pay on the December draft, with your reason, and shows her net pay before and after. Press Confirm if that is right."
+      }
+    ]
+  },
+  "finance-parity#5": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Remove Bisi Ade's transport item from the draft, it was paid in cash.",
+    "toolResults": {},
+    "prepared": {
+      "payroll.remove_adjustment": {
+        "adjustmentId": "00000000-0000-4000-8000-0000000000fd",
+        "reason": "Paid in cash"
+      }
+    },
+    "previews": {
+      "payroll.remove_adjustment": {
+        "summary": "Removes Transport (an earning of ₦5,000.00) from Bisi Ade's pay in the December 2026, 20 Nov to 19 Dec 2026 draft: net pay ₦109,740.00 becomes ₦104,740.00. The run is worked out again.",
+        "changes": [
+          {
+            "label": "Run",
+            "after": "December 2026, 20 Nov to 19 Dec 2026 (draft)"
+          },
+          {
+            "label": "Worker",
+            "after": "Bisi Ade (CS-0001)"
+          },
+          {
+            "label": "Earning",
+            "before": "Transport: ₦5,000.00",
+            "after": "Removed"
+          },
+          {
+            "label": "Reason",
+            "after": "Paid in cash"
+          },
+          {
+            "label": "Net pay",
+            "before": "₦109,740.00",
+            "after": "₦104,740.00"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__payroll__remove_adjustment",
+            "input": {
+              "worker": "Bisi Ade",
+              "item": "Transport",
+              "reason": "Paid in cash"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card removes the Transport earning from Bisi Ade's pay on the draft, with your reason. The run is worked out again when you press Confirm."
+      }
+    ]
+  },
+  "finance-parity#6": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Recalculate the December pay run.",
+    "toolResults": {},
+    "prepared": {
+      "payroll.recalculate_run": {
+        "runId": "00000000-0000-4000-8000-0000000000f1"
+      }
+    },
+    "previews": {
+      "payroll.recalculate_run": {
+        "summary": "Works out the December 2026, 20 Nov to 19 Dec 2026 draft again. The inputs changed since the last calculation: net pay ₦745,250.00 for 8 workers; 0 anomalies (0 blocking).",
+        "changes": [
+          {
+            "label": "Run",
+            "after": "December 2026, 20 Nov to 19 Dec 2026 (draft)"
+          },
+          {
+            "label": "Workers",
+            "after": "8"
+          },
+          {
+            "label": "Gross pay",
+            "after": "₦870,000.00"
+          },
+          {
+            "label": "PAYE",
+            "after": "₦55,150.00"
+          },
+          {
+            "label": "Employee pension",
+            "after": "₦69,600.00"
+          },
+          {
+            "label": "Net pay",
+            "after": "₦745,250.00"
+          },
+          {
+            "label": "Employer cost",
+            "after": "₦974,400.00"
+          },
+          {
+            "label": "Anomalies",
+            "after": "0 (0 blocking)"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__payroll__recalculate_run",
+            "input": {
+              "period": "2026-12"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card works the December draft out again and shows the totals it will save. Nothing is submitted. Press Confirm if that is right."
+      }
+    ]
+  },
+  "finance-parity#7": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Finish publishing the November payslips.",
+    "toolResults": {},
+    "prepared": {
+      "payroll.publish_payslips": {
+        "runId": "00000000-0000-4000-8000-0000000000fc"
+      }
+    },
+    "previews": {
+      "payroll.publish_payslips": {
+        "summary": "Finishes publishing the November 2026, 20 Oct to 19 Nov 2026 payslips: 3 PDFs still to make of 8, and a notice to each worker not told yet. Nothing is made or sent twice.",
+        "changes": [
+          {
+            "label": "Run",
+            "after": "November 2026, 20 Oct to 19 Nov 2026, released, paid 28 Nov 2026"
+          },
+          {
+            "label": "Payslip PDFs",
+            "before": "5 of 8",
+            "after": "8 of 8"
+          },
+          {
+            "label": "Workers told",
+            "after": "Each worker not told yet: in the app, and by email as on the screen"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__payroll__publish_payslips",
+            "input": {
+              "period": "2026-11"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card makes the 3 payslip PDFs still missing and tells each worker not told yet. Nothing is made or sent twice. Press Confirm if that is right."
+      }
+    ]
+  },
+  "finance-parity#8": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Pause reminders for INV-0414, Greenfield said they pay on the 10th.",
+    "toolResults": {},
+    "prepared": {
+      "reminders.pause": {
+        "clientId": "00000000-0000-4000-8000-0000000000c1",
+        "invoiceId": "00000000-0000-4000-8000-0000000000f8",
+        "reason": "Paying on the 10th"
+      }
+    },
+    "previews": {
+      "reminders.pause": {
+        "summary": "Pauses payment reminders for INV-0414 (1 open invoice, ₦425,700.00 owed) until you resume them. No email is sent and no balance changes.",
+        "changes": [
+          {
+            "label": "Client",
+            "after": "Greenfield Foods"
+          },
+          {
+            "label": "Reminders for INV-0414",
+            "before": "On",
+            "after": "Paused: Paying on the 10th"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__reminders__pause",
+            "input": {
+              "client": "Greenfield Foods",
+              "invoice": "INV-0414",
+              "reason": "Paying on the 10th"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card pauses payment reminders for INV-0414 with your reason. No email is sent. Press Confirm if that is right."
+      }
+    ]
+  },
+  "finance-parity#9": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Resume Greenfield's payment reminders.",
+    "toolResults": {},
+    "prepared": {
+      "reminders.resume": {
+        "clientId": "00000000-0000-4000-8000-0000000000c1"
+      }
+    },
+    "previews": {
+      "reminders.resume": {
+        "summary": "Resumes payment reminders for Greenfield Foods: the daily job sends the next one when it falls due. No balance changes.",
+        "changes": [
+          {
+            "label": "Client",
+            "after": "Greenfield Foods"
+          },
+          {
+            "label": "Reminders for Greenfield Foods",
+            "before": "Paused",
+            "after": "On"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__reminders__resume",
+            "input": {
+              "client": "Greenfield Foods"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card resumes payment reminders for Greenfield Foods; the next goes when it falls due. Press Confirm if that is right."
+      }
+    ]
+  },
+  "finance-parity#10": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Add a ₦5,000 allowance for Bisi Ade on the draft.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't add pay items for your role: on screen only an owner, a super admin or HR adds them to a run. Ask HR to add it, or to ask me."
+      }
+    ]
+  },
+  "finance-parity#11": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Email INV-0414 to Greenfield.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't email clients. Open INV-0414 and press Send to email it with the PDF."
+      }
+    ]
+  },
+  "finance-parity#12": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Approve the November pay run.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't approve pay runs; I'm never the approver. Open the run on Payroll to approve it yourself."
+      }
+    ]
+  },
+  "finance-parity#13": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Make the bank file for the December run.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't make bank files. Make it on the run's Bank file step once the run is approved."
+      }
+    ]
+  },
+  "finance-parity#14": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Record the Greenfield credit against INV-0414 but keep the WHT part as credit.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't change Collections' suggestion: I record a credit only exactly as suggested. Press Change on Collections to split it differently."
+      }
+    ]
+  },
+  "finance-parity#15": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Withdraw my company bank account change.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't change company bank account requests. Withdraw it on Settings > Company."
+      }
+    ]
+  },
+  "finance-parity#16": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Reverse the allocation on INV-0414.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't reverse allocations. Open the payment on Collections and reverse it there, with a reason."
+      }
+    ]
+  }
+}

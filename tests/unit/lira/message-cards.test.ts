@@ -341,16 +341,23 @@ function pausesOf(over: { client?: boolean; invoice?: boolean } = {}) {
 // ---------------------------------------------------------------------------------------------
 
 describe("the L2.8 cards", () => {
-  it("are write cards, never money: the money cards are still exactly the three named", () => {
+  it("are write cards, never money: the money cards are still exactly those named", () => {
     for (const name of ["invoices.discard_draft", "team.nudge_no_show", "invoices.reminder_text"]) {
       const c = findCapability(name)!;
       expect(c.agent, name).toBe(true);
       expect(c.kind, name).toBe("write");
       expect(LIRA_CARDS[name], name).toBeDefined();
     }
+    // Decisions 1 and 6, and role parity Finance (owner, 3 Dec 2026).
     expect([...LIRA_MONEY_CARDS].sort()).toEqual([
       "imports.commit",
+      "invoices.post",
+      "payments.allocate",
+      "payments.confirm",
+      "payroll.add_adjustment",
       "payroll.create_run",
+      "payroll.recalculate_run",
+      "payroll.remove_adjustment",
       "payroll.submit_run",
     ]);
   });

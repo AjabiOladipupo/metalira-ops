@@ -45,6 +45,19 @@ const registered = CAPABILITIES.flatMap((c) =>
   c.action ? [`${c.action.module}#${c.action.export}`] : [],
 );
 
+/** The owner's named money cards (decisions 1 and 6, role parity Finance of 3 Dec 2026). */
+const NAMED_MONEY_CARDS = [
+  "imports.commit",
+  "invoices.post",
+  "payments.allocate",
+  "payments.confirm",
+  "payroll.add_adjustment",
+  "payroll.create_run",
+  "payroll.recalculate_run",
+  "payroll.remove_adjustment",
+  "payroll.submit_run",
+];
+
 describe("capability registry", () => {
   it("finds the Server Action modules", () => {
     expect(actionModules.length).toBeGreaterThan(5);
@@ -125,16 +138,13 @@ describe("capability registry", () => {
       // ones (LIRA_DECISION_CARDS, pinned below): a crew supervisor's step-1 decisions on their
       // crew, and a manager's one-day, one-request decisions, never a second approval.
       if (/decide/.test(c.name)) expect(c.agent, c.name).toBe(LIRA_DECISION_CARDS.has(c.name));
-      // Money writes stay with people, except the three the owner named for Lira: committing a
+      // Money writes stay with people, except those the owner named for Lira: committing a
       // people import (decision 1, slice L2.5), preparing a run and submitting it for approval
-      // (decision 6, slice L2.6).
+      // (decision 6, slice L2.6), and role parity Finance (3 Dec 2026): posting an invoice,
+      // recording and allocating client payments, payroll adjustments and recalculating.
       if (c.kind === "money") expect(c.agent, c.name).toBe(LIRA_MONEY_CARDS.has(c.name));
     }
-    expect([...LIRA_MONEY_CARDS].sort()).toEqual([
-      "imports.commit",
-      "payroll.create_run",
-      "payroll.submit_run",
-    ]);
+    expect([...LIRA_MONEY_CARDS].sort()).toEqual(NAMED_MONEY_CARDS);
     expect([...LIRA_SUPERVISOR_CAPABILITIES].sort()).toEqual([
       "crew.lira_clock_in",
       "crew.today",
@@ -197,9 +207,9 @@ describe("capability registry", () => {
       (c) =>
         c.name.startsWith("payroll.") &&
         !c.name.endsWith("_summary") &&
-        /approve|release|bank_file|supplementary_file|reverse|return_run|publish_payslips|payslip_pdf/.test(
-          c.name,
-        ),
+        // Role parity Finance (owner, 3 Dec 2026): publishing a released run's payslips is a card
+        // (pinned below); approving, releasing, reversing, returning and bank files never are.
+        /approve|release|bank_file|supplementary_file|reverse|return_run|payslip_pdf/.test(c.name),
     ).map((c) => c.name);
     for (const name of [
       "payroll.approve_run",
@@ -222,10 +232,15 @@ describe("capability registry", () => {
     ]) {
       expect(findCapability(name)?.agent, name).toBe(false);
     }
+    // Publishing payslips is the one step after release Lira offers, as a write card (never
+    // money): it makes the missing PDFs and tells workers, released runs only.
+    const publish = findCapability("payroll.publish_payslips")!;
+    expect(publish.kind).toBe("write");
+    expect(isCardCapability(publish)).toBe(true);
   });
 
-  it("has exactly three money capabilities the agent may offer, each as a card", () => {
-    const named = ["imports.commit", "payroll.create_run", "payroll.submit_run"];
+  it("has exactly the named money capabilities the agent may offer, each as a card", () => {
+    const named = NAMED_MONEY_CARDS;
     expect(
       CAPABILITIES.filter((c) => c.kind === "money" && c.agent)
         .map((c) => c.name)

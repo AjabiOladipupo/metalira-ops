@@ -39,6 +39,7 @@ import {
 } from "@/server/business/collections/payments-data";
 import { approvalsWaiting } from "@/server/lira/reads/approvals";
 import { crewDaysRead, crewLeaveRead, crewTodayRead } from "@/server/lira/supervisor/reads";
+import { previewPublishPayslipsCapability } from "./finance-card-data";
 import { changeRequestsForModel, loadOpenChangeRequests } from "./hr-card-data";
 import {
   previewAdjustBalance,
@@ -1859,7 +1860,11 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(withdrawCompanyBankSpec),
     changes: "one",
     action: at("billing/company-bank-actions", "withdrawCompanyBankAction"),
-    agent: true,
+    // Role parity Finance (Claude default under the owner's delegation, 3 Dec 2026): company
+    // bank account changes stay on the screen in full, withdrawing one's own request included.
+    agent: false,
+    agentNote:
+      "Company bank account requests are made, approved and withdrawn on Settings > Company by a person; Lira never changes bank details (docs/LIRA.md safety rules).",
   },
   {
     name: "company_bank.confirm_solo",
@@ -2088,8 +2093,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("business/collections/payment-actions", "confirmPaymentAction"),
     preview: previewConfirmPaymentCapability,
-    agent: false,
-    agentNote: PAYMENT_NOTE,
+    // Role parity Finance (owner, 3 Dec 2026): a money card (LIRA_MONEY_CARDS), only exactly as
+    // Collections suggests, to posted invoices, and never when receipts are emailed to clients.
+    agent: true,
   },
   {
     name: "payments.keep_as_credit",
@@ -2113,8 +2119,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("business/collections/payment-actions", "allocatePaymentAction"),
     preview: previewAllocatePaymentCapability,
-    agent: false,
-    agentNote: PAYMENT_NOTE,
+    // Role parity Finance (owner, 3 Dec 2026): a money card, cash to one posted invoice of the
+    // payment's client; WHT or VAT withheld and credit kept stay on the screen.
+    agent: true,
   },
   {
     name: "payments.reverse_allocation",
@@ -4397,9 +4404,10 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("business/invoicing/invoice-actions", "postInvoiceAction"),
     preview: postInvoicePreview,
-    agent: false,
-    agentNote:
-      "Posting issues a numbered invoice the client must pay and that never changes: a person's decision (LIRA.md).",
+    // Role parity Finance (owner, 3 Dec 2026): "post an invoice" is a money card
+    // (LIRA_MONEY_CARDS): the draft and the bank account pinned, FP.3's post_invoice checks kept,
+    // nothing emailed.
+    agent: true,
   },
   // Invoice PDF and email (business/invoicing/invoice-actions.ts, slice 6.3)
   {
@@ -4884,8 +4892,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("payroll/run-actions", "recalculateRunAction"),
     preview: previewRecalculatePayrollRun,
-    agent: false,
-    agentNote: NO_PAYROLL,
+    // Role parity Finance (owner, 3 Dec 2026): a money card on the regular draft only.
+    agent: true,
   },
   {
     name: "payroll.add_adjustment",
@@ -4897,8 +4905,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("payroll/run-actions", "addAdjustmentAction"),
     preview: previewAddPayrollAdjustment,
-    agent: false,
-    agentNote: NO_PAYROLL,
+    // Role parity Finance (owner, 3 Dec 2026): a money card on the regular draft only.
+    agent: true,
   },
   {
     name: "payroll.carry_instalment",
@@ -4923,8 +4931,9 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("payroll/run-actions", "removeAdjustmentAction"),
     preview: previewRemovePayrollAdjustment,
-    agent: false,
-    agentNote: NO_PAYROLL,
+    // Role parity Finance (owner, 3 Dec 2026): a money card on the regular draft only; never a
+    // final-pay item or a correction.
+    agent: true,
   },
   {
     name: "payroll.add_final_pay_item",
@@ -5181,8 +5190,10 @@ export const CAPABILITIES: readonly Capability[] = [
     input: publishPayslipsSpec.schema,
     changes: "many",
     action: at("payroll/payslip-actions", "publishPayslipsAction"),
-    agent: false,
-    agentNote: NO_PAYROLL,
+    preview: previewPublishPayslipsCapability,
+    // Role parity Finance (owner, 3 Dec 2026): a card, released runs only; it tells workers as
+    // the screen does (in the app and by email), never a client.
+    agent: true,
   },
   {
     name: "me.payslip_pdf",

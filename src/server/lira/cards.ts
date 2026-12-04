@@ -49,6 +49,7 @@ import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
 import { hiddenCardArea, modelRoleSubject } from "./areas";
+import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
 import { OPS_CARDS } from "./ops-cards";
 import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
@@ -73,9 +74,9 @@ import type { LiraToolContext, ToolOutput } from "./tools";
  * card's arm token on every request so the audit rows say `lira`. The model has no confirm tool.
  *
  * Only writes the registry marks `agent: true`, of kind `write`, for managers, with a preview and
- * a spec listed below. Never `money`, except the three the owner named (`LIRA_MONEY_CARDS`):
+ * a spec listed below. Never `money`, except those the owner named (`LIRA_MONEY_CARDS`):
  * committing an import (decision 1), preparing a regular run and submitting a draft for approval
- * (decision 6). Card inputs are never logged.
+ * (decision 6), and the role parity Finance cards (3 Dec 2026). Card inputs are never logged.
  */
 
 /** Cards Lira may offer in one answer. */
@@ -154,10 +155,15 @@ export interface CardConfig<R extends Role = ManagerRole> {
   /**
    * The sentence the model gets in place of the card's, when the card's names a person's contact
    * details or lists people (worker invites): the person sees the card in full, the model the
-   * role or the counts.
+   * role or the counts. `who` is the person asking (their role and packs), for a sentence that
+   * leaves out what their role doesn't see on screen (pay totals, role parity Finance L3).
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  forModel?: (data: any, shown: CapabilityPreview) => string;
+  forModel?: (
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    data: any,
+    shown: CapabilityPreview,
+    who: { role: R; access?: Access },
+  ) => string;
   /**
    * The tool description the model gets for this card, when the capability's own describes more
    * than the card does (the resend-only chase card).
@@ -694,6 +700,9 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...INVITE_PAYROLL_CARDS,
   // Role parity HR (owner's decisions of 3 Dec 2026): decisions, employees, departments, leave.
   ...HR_CARDS,
+  // Role parity Finance (owner's decisions of 3 Dec 2026): post, payments, payroll adjustments,
+  // recalculate, publish payslips, and the reminder pause and resume cards.
+  ...FINANCE_CARDS,
   // Role parity ops manager: clients, contacts, sites, checkpoints, draft contracts, headcount.
   ...OPS_CARDS,
 };
@@ -712,6 +721,18 @@ export const LIRA_MONEY_CARDS: ReadonlySet<string> = new Set([
   "imports.commit",
   "payroll.create_run",
   "payroll.submit_run",
+  // Role parity Finance (owner, 3 Dec 2026): "post an invoice; record client payments from
+  // statements and allocate them to invoices; payroll adjustments, recalculate a run". Each is
+  // planned as the person and pinned; posting keeps FP.3's post_invoice checks; payments go only
+  // to posted invoices, exactly as Collections suggests, and never when receipts are emailed;
+  // payroll changes only the regular draft. Lira never approves, returns, reverses or releases a
+  // run, makes a bank file, marks pay paid or emails a client.
+  "invoices.post",
+  "payments.confirm",
+  "payments.allocate",
+  "payroll.add_adjustment",
+  "payroll.remove_adjustment",
+  "payroll.recalculate_run",
 ]);
 
 /** Whether Lira may ever offer this capability as a card. */
@@ -1135,7 +1156,7 @@ export async function proposeWith<R extends Role>(
     return {
       ok: true,
       // The model's sentence: the card's, unless it names a person's contact details or people.
-      summary: config.forModel ? clip(config.forModel(parsed.data, shown)) : summary,
+      summary: config.forModel ? clip(config.forModel(parsed.data, shown, cctx)) : summary,
       card: {
         token: `${issued.id}.${secret}`,
         title: config.title,
