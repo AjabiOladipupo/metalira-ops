@@ -1536,7 +1536,7 @@ Follow-ups to L2.17 and L2.18: the owner's decisions of 4 Dec 2026, the L2.17 se
 - The words stay only in `probation_decisions`, which no member selects directly; owner, super admin and HR read them through `probation_decision_notes`. Who, what and when stay in the audit row.
 - `endProbationSpec` no longer sends the reason at all: its event has the end date, the decision's id and `reason_hidden`.
 - Ending employment on the employee page (not a probation decision) keeps its reason, as before.
-- Audit rows are never edited, so rows written before FU.1 still hold the words. The audit log's admin branch no longer shows those rows (a decision row with a note, or an employment-ended row with a reason written within a day of an `ended` decision for that worker, `private.probation_ended_near`). Owners and super admins still see them, as they may read the notes.
+- Audit rows are never edited, so rows written before FU.1 still hold the words. The audit log's admin branch no longer shows those rows (a decision row with a note, or an employment-ended row with a reason written within a day of an `ended` decision for that worker, `private.probation_ended_days`). Owners and super admins still see them, as they may read the notes.
 
 **3. Security review re-review lows (L2.17)**
 

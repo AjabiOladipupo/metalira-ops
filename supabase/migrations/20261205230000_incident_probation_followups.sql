@@ -684,36 +684,26 @@ $$;
 -- 6. Probation notes hidden in the audit log (owner, 4 Dec 2026)
 -- ---------------------------------------------------------------------------------------------
 
--- Whether the worker's probation ended with their employment (a decision `ended`) within a day
--- of `p_at`, in one of the caller's companies: an audit row written then belongs to that
--- decision. A later ending, after the person was employed again, doesn't (security review L4).
--- The audit log's admin branch reads it.
-create function private.probation_ended_near(
-  p_organisation_id uuid,
-  p_worker_id uuid,
-  p_at timestamptz
-)
-returns boolean
+-- The workers whose probation ended with their employment (a decision `ended`), each with the
+-- days within one of that decision, in the caller's companies: an audit row written on one of
+-- those days (UTC) belongs to that decision. A later ending, after the person was employed again,
+-- doesn't (security review L4). The audit log's admin branch reads it once per statement.
+create function private.probation_ended_days()
+returns table (worker_id uuid, day date)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select exists (
-    select 1
-    from public.probation_decisions d
-    where d.organisation_id = p_organisation_id
-      and d.organisation_id in (select private.user_org_ids())
-      and d.worker_id = p_worker_id
-      and d.decision = 'ended'
-      and d.decided_on between (p_at at time zone 'UTC')::date - 1
-        and (p_at at time zone 'UTC')::date + 1
-  )
+  select d.worker_id, d.decided_on + o.n
+  from public.probation_decisions d
+  cross join (values (-1), (0), (1)) as o (n)
+  where d.organisation_id in (select private.user_org_ids())
+    and d.decision = 'ended'
 $$;
 
-revoke all on function private.probation_ended_near(uuid, uuid, timestamptz) from public, anon;
-grant execute on function private.probation_ended_near(uuid, uuid, timestamptz)
-  to authenticated, service_role;
+revoke all on function private.probation_ended_days() from public, anon;
+grant execute on function private.probation_ended_days() to authenticated, service_role;
 
 -- A JSON row image without its `key`, marked `<key>_hidden` (true when it held words).
 create function private.audit_hide_key(p_doc jsonb, p_key text)
@@ -812,7 +802,9 @@ alter policy audit_log_select on public.audit_log
         action = 'people.employment_ended'
         and reason is not null
         and entity_id is not null
-        and private.probation_ended_near(organisation_id, entity_id, at)
+        and (entity_id, (at at time zone 'UTC')::date) in (
+          select k.worker_id, k.day from private.probation_ended_days() k
+        )
       )
     )
   );
