@@ -11,8 +11,9 @@ import type { Kobo } from "@/lib/money";
  *   left of it set off in one deduction: the instalments not on a standing run × the last
  *   instalment's amount, exactly as the database's `add_final_set_off` works it out;
  * - company property is one amount, named, against a property agreement.
- * Without an agreement nothing extra comes off. The one-third cap doesn't apply to a final
- * payslip (answer 3), but net pay never goes below ₦0: what doesn't fit is left over and shown.
+ * Without an agreement nothing extra comes off. On a final payslip a set-off is outside the
+ * one-third cap (answers 3 and 5; every other deduction stays under it), but net pay never goes
+ * below ₦0: what doesn't fit is left over and shown.
  */
 
 export const SET_OFF_KINDS = ["loan", "advance", "property"] as const;

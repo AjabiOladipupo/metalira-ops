@@ -61,7 +61,7 @@ function salary(grossKobo: Kobo, extra: EarningLine[] = []): EarningLine[] {
 
 function slip(
   earnings: EarningLine[],
-  o: { deductions?: Kobo[]; finalPayslip?: boolean } = {},
+  o: { deductions?: Kobo[]; finalPayslip?: boolean; setOffs?: Kobo[] } = {},
 ): PayslipResult {
   return grossToNet(
     {
@@ -69,11 +69,19 @@ function slip(
       earnings,
       nhfOptIn: false,
       annualRentKobo: 0n,
-      deductions: (o.deductions ?? []).map((amountKobo, i) => ({
-        label: `Loan ${i + 1}`,
-        amountKobo,
-        sources: [{ kind: "adjustment", id: randomUUID() }],
-      })),
+      deductions: [
+        ...(o.deductions ?? []).map((amountKobo, i) => ({
+          label: `Loan ${i + 1}`,
+          amountKobo,
+          sources: [{ kind: "adjustment" as const, id: randomUUID() }],
+        })),
+        ...(o.setOffs ?? []).map((amountKobo, i) => ({
+          label: `Set-off ${i + 1}`,
+          amountKobo,
+          sources: [{ kind: "adjustment" as const, id: randomUUID() }],
+          uncappedOnFinal: true,
+        })),
+      ],
       carriedDeductionKobo: 0n,
     },
     NTA_2025_V2,
@@ -133,19 +141,54 @@ describe("answer 3: the cap's base after same-year leave arrears", () => {
   });
 });
 
-describe("answer 3: no cap on a leaver's final payslip", () => {
-  it("takes the whole ₦150,000 loan where a regular payslip would take ₦100,000", () => {
+describe("answers 3 and 5 (money review H1): a final payslip lifts the cap only for set-offs and corrections", () => {
+  it("still caps an ad-hoc deduction on a final payslip at ₦100,000", () => {
     const s = slip(salary(REGULAR), { deductions: [naira(150_000)], finalPayslip: true });
-    expect(s.otherDeductionsKobo).toBe(naira(150_000));
-    expect(s.carriedForwardKobo).toBe(0n);
-    expect(s.flags).not.toContain("deduction_capped");
+    expect(s.otherDeductionsKobo).toBe(naira(100_000));
+    expect(s.carriedForwardKobo).toBe(naira(50_000));
+    expect(s.flags).toContain("deduction_capped");
     const cap = s.trace.find((t) => t.step === "deduction_cap")!;
-    expect(cap.valueKobo).toBeNull();
+    expect(cap.valueKobo).toBe(naira(100_000));
     expect(cap.inputs).toMatchObject({ final_payslip: "true" });
   });
 
+  it("takes the whole ₦150,000 set-off under a signed agreement", () => {
+    const s = slip(salary(REGULAR), { setOffs: [naira(150_000)], finalPayslip: true });
+    expect(s.otherDeductionsKobo).toBe(naira(150_000));
+    expect(s.carriedForwardKobo).toBe(0n);
+    expect(s.flags).not.toContain("deduction_capped");
+  });
+
+  it("caps the ad-hoc deduction and not the set-off on the same final payslip", () => {
+    const s = slip(salary(REGULAR), {
+      deductions: [naira(150_000)],
+      setOffs: [naira(120_000)],
+      finalPayslip: true,
+    });
+    const line = (label: string) => s.lines.find((l) => l.label === label)?.amountKobo;
+    expect(line("Loan 1")).toBe(naira(100_000));
+    expect(line("Set-off 1")).toBe(naira(120_000));
+    expect(s.carriedForwardKobo).toBe(naira(50_000));
+  });
+
+  it("keeps a set-off under the cap on a payslip that isn't final", () => {
+    const s = slip(salary(REGULAR), { setOffs: [naira(150_000)] });
+    expect(s.otherDeductionsKobo).toBe(naira(100_000));
+    expect(s.flags).toContain("deduction_capped");
+  });
+
+  it("marks set-offs and corrections, never other adjustments, as outside the cap on a final payslip", () => {
+    const base = { ...correction(naira(1_000)), preTax: false };
+    const { deductions } = adjustmentLines([
+      { ...base, id: randomUUID(), correctsPayslipId: null, setOff: true },
+      { ...base, id: randomUUID(), correctsPayslipId: randomUUID(), priorTaxYear: 2025 },
+      { ...base, id: randomUUID(), correctsPayslipId: null },
+    ]);
+    expect(deductions.map((d) => d.uncappedOnFinal === true)).toEqual([true, true, false]);
+  });
+
   it("never takes net pay below ₦0: what doesn't fit is left over", () => {
-    const s = slip(salary(REGULAR), { deductions: [naira(400_000)], finalPayslip: true });
+    const s = slip(salary(REGULAR), { setOffs: [naira(400_000)], finalPayslip: true });
     const netBefore = s.grossKobo - s.payeKobo - s.pensionEmployeeKobo - s.nhfKobo;
     expect(s.netKobo).toBe(0n);
     expect(s.otherDeductionsKobo).toBe(netBefore);

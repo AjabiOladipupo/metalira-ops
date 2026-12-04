@@ -200,7 +200,7 @@ async function runAdjustments(
   const { data, error } = await supabase
     .from("payroll_adjustments")
     .select(
-      "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, created_at, corrects_payslip_id, regular",
+      "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, created_at, corrects_payslip_id, regular, set_off_agreement_id",
     )
     .eq("organisation_id", organisationId)
     .eq("run_id", runId)
@@ -209,6 +209,7 @@ async function runAdjustments(
   if (error) throw new Error(`Could not read the run's adjustments (${error.code})`);
   return (data ?? []).map((a) => ({
     correctsPayslipId: a.corrects_payslip_id,
+    ...(a.set_off_agreement_id !== null ? { setOff: true } : {}),
     id: a.id,
     workerId: a.worker_id,
     kind: a.kind === "deduction" ? "deduction" : "earning",

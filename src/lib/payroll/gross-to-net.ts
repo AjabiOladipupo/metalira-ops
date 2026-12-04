@@ -83,7 +83,8 @@ const REF = {
   nhfConditions: "Tax adviser 24 Nov 2026: NHF Act",
   nsitf: "Tax adviser 24 Nov 2026: NSITF on regular pay (ECA 2010)",
   cap: "Labour Act s.5(7); employment lawyer 4 Dec 2026, answer 3",
-  finalPay: "Employment lawyer 4 Dec 2026, answer 3: no cap on a leaver's final payslip",
+  finalPay:
+    "Labour Act s.5(1), s.5(7); employment lawyer 4 Dec 2026, answers 3 and 5: on a final payslip only set-offs under a signed agreement and overpayment corrections inside the window are outside the cap",
   recovery: "Coordinator decision 25 Nov 2026: recoveries never block the run",
 } as const;
 
@@ -198,14 +199,18 @@ export function grossToNet(
   // actual earned gross, that is the earnings before recoveries net of same-year unpaid leave
   // arrears (a reduction of unearned wages, not a deduction), as far as this payslip takes them.
   // Clawbacks stay out of the base and count inside the cap with the carried deduction and other
-  // deductions; leave arrears stay outside it (earlier-year arrears, after tax, too). A leaver's
-  // final payslip has no cap at all (`options.noDeductionCap`, answer 3): net is still never
-  // below ₦0. Owner decision (4 Dec 2026): earlier-year unpaid leave arrears (recovered after
+  // deductions; leave arrears stay outside it (earlier-year arrears, after tax, too). On a
+  // leaver's final payslip (`options.noDeductionCap`; answers 3 and 5, with s.5(1)) only the
+  // set-offs under a signed agreement and the overpayment corrections inside the 3-month window
+  // (clawbacks, and deductions marked `uncappedOnFinal`) are outside the cap; every other
+  // deduction stays under it (Claude default under the owner's delegation, 4 Dec 2026, money
+  // review H1). Net is still never below ₦0. Owner decision (4 Dec 2026): earlier-year unpaid leave arrears (recovered after
   // tax, `leave_arrears` deductions) also come off the base, as far as the payslip takes them.
   // Clawbacks before tax are held to the cap on the base less every earlier-year arrear asked
   // for; once tax is worked out and the arrears are taken (before the other deductions), the cap
   // is fixed on what they actually took, so it is never below what the clawbacks used.
-  const capApplies = adviser !== null && options.noDeductionCap !== true;
+  const capApplies = adviser !== null;
+  const finalPayslip = options.noDeductionCap === true;
   const earnedBeforeRecoveries = sumKobo(
     earnings.filter((e) => !e.recovery).map((e) => e.amountKobo),
   );
@@ -293,7 +298,7 @@ export function grossToNet(
       }
       // Slice 5.10 (money review round 2, H1): a clawback counts inside the one-third cap.
       let overCap = false;
-      if (e.code === "clawback" && capRoom !== null) {
+      if (e.code === "clawback" && capRoom !== null && !finalPayslip) {
         if (taken > capRoom) {
           taken = capRoom;
           overCap = true;
@@ -890,26 +895,16 @@ export function grossToNet(
         traceStep(
           "deduction_cap",
           `Clawbacks and other deductions at most ${adviser.deductionCap.numerator}/${adviser.deductionCap.denominator} of earned pay`,
-          `${traceNaira(capBase)} earned this period${leaveArrearsTaken + earlierArrearsTaken > 0n ? ` (${traceNaira(earnedBeforeRecoveries)} less ${traceNaira(leaveArrearsTaken + earlierArrearsTaken)} unpaid leave arrears)` : ""} × ${adviser.deductionCap.numerator} ÷ ${adviser.deductionCap.denominator}, rounded down${hasClawback ? `; ${traceNaira(capKobo - (capRoom ?? 0n))} used by clawbacks before tax` : ""}`,
+          `${traceNaira(capBase)} earned this period${leaveArrearsTaken + earlierArrearsTaken > 0n ? ` (${traceNaira(earnedBeforeRecoveries)} less ${traceNaira(leaveArrearsTaken + earlierArrearsTaken)} unpaid leave arrears)` : ""} × ${adviser.deductionCap.numerator} ÷ ${adviser.deductionCap.denominator}, rounded down${hasClawback && !finalPayslip ? `; ${traceNaira(capKobo - (capRoom ?? 0n))} used by clawbacks before tax` : ""}${finalPayslip ? "; final payslip: set-offs under a signed agreement and overpayment corrections are outside it" : ""}`,
           capKobo,
-          REF.cap,
+          finalPayslip ? REF.finalPay : REF.cap,
           {
             cap_base_kobo: capBase.toString(),
             earned_before_recoveries_kobo: earnedBeforeRecoveries.toString(),
             leave_arrears_kobo: leaveArrearsTaken.toString(),
             earlier_year_leave_arrears_kobo: earlierArrearsTaken.toString(),
+            ...(finalPayslip ? { final_payslip: true } : {}),
           },
-        ),
-      );
-    } else if (options.noDeductionCap === true) {
-      trace.push(
-        traceStep(
-          "deduction_cap",
-          "No one-third cap: the worker's final payslip",
-          "On leaving, lawful debts may be set off against final pay; net pay is still never below ₦0",
-          null,
-          REF.finalPay,
-          { final_payslip: true },
         ),
       );
     }
@@ -918,9 +913,15 @@ export function grossToNet(
   // Leave arrears (late-approved unpaid leave of an earlier tax year, recovered after tax) stay
   // outside the one-third cap whatever the year (owner decision, 25 Nov 2026): only net pay
   // limits them (taken above). Everything else here counts inside the cap.
-  const take = (wanted: Kobo): Kobo => {
+  const take = (wanted: Kobo, outsideCap = false): Kobo => {
     let taken = wanted < room ? wanted : room;
     if (taken < wanted) wasCut = true;
+    if (outsideCap) {
+      room -= taken;
+      other += taken;
+      carriedForward += wanted - taken;
+      return taken;
+    }
     if (capRoom !== null && taken > capRoom) {
       taken = capRoom;
       wasCapped = true;
@@ -958,7 +959,10 @@ export function grossToNet(
   }
   for (const [i, d] of input.deductions.entries()) {
     const already = arrearsTaken.get(i);
-    const taken = already !== undefined ? already : take(d.amountKobo);
+    const taken =
+      already !== undefined
+        ? already
+        : take(d.amountKobo, finalPayslip && d.uncappedOnFinal === true);
     lines.push({
       code: d.code ?? "deduction",
       kind: "deduction",

@@ -61,6 +61,8 @@ export interface RunAdjustment {
   preTaxCapKobo?: bigint;
   /** Slice 5.7a: the released payslip a correction names (null for other adjustments). */
   correctsPayslipId?: string | null;
+  /** Slice LW.1: a set-off on a final payslip under a signed agreement (`set_off_agreement_id`). */
+  setOff?: boolean;
   /**
    * Slice 5.10 (money review round 2, L4): HR marked this recurring earning a regular allowance
    * (`payroll_adjustments.regular`), so it is regular monthly pay in NSITF's base. Everything else
@@ -124,6 +126,8 @@ export function adjustmentLines(adjustments: readonly RunAdjustment[]): {
             : adjustmentLabel(a),
         amountKobo: a.amountKobo,
         sources,
+        // Slice LW.1 (money review H1): outside the cap on a final payslip only.
+        ...(a.setOff === true || a.correctsPayslipId ? { uncappedOnFinal: true } : {}),
       });
     }
   }

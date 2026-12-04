@@ -129,6 +129,11 @@ export interface DeductionLine {
   label: string;
   amountKobo: bigint;
   sources: PaySourceRef[];
+  /**
+   * Slice LW.1 (money review H1): on a final payslip this deduction is outside the one-third cap:
+   * a set-off under a signed agreement, or an overpayment correction inside the 3-month window.
+   */
+  uncappedOnFinal?: boolean;
 }
 
 export type EmploymentType = "permanent" | "contract" | "casual" | "daily";
@@ -189,8 +194,9 @@ export interface GrossToNetOptions {
   lastOfYear?: boolean;
   /**
    * Slice LW.1 (the employment lawyer, 4 Dec 2026, answer 3): this is the worker's final payslip
-   * (they leave in the run's period, or a final-pay run), so the one-third cap doesn't apply: on
-   * termination lawful debts may be set off against final pay. Net pay is still never below ₦0.
+   * (they leave in the run's period, or a final-pay run): set-offs under a signed agreement and
+   * overpayment corrections inside the window are outside the one-third cap; every other
+   * deduction stays under it (money review H1). Net pay is still never below ₦0.
    */
   noDeductionCap?: boolean;
 }

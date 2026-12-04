@@ -565,7 +565,7 @@ export async function previewFinalSetOff(
     });
   }
   return {
-    summary: `Sets off ${money(plan.amountKobo)} against the worker's final pay ("${plan.label}"), under their signed agreement: net pay ${b === null ? "can't be worked out yet" : money(b)} becomes ${a === null ? "something that can't be worked out" : money(a)}. The one-third cap doesn't apply to a final payslip; net pay never goes below ₦0, and what doesn't fit is shown as left over. The run is recalculated.`,
+    summary: `Sets off ${money(plan.amountKobo)} against the worker's final pay ("${plan.label}"), under their signed agreement: net pay ${b === null ? "can't be worked out yet" : money(b)} becomes ${a === null ? "something that can't be worked out" : money(a)}. A set-off under a signed agreement is outside the one-third cap on a final payslip; net pay never goes below ₦0, and what doesn't fit is shown as left over. The run is recalculated.`,
     changes,
   };
 }
