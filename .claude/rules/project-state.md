@@ -57,6 +57,14 @@ Keep it up to date: when the owner decides something durable, add it here in the
 
 ## Product decisions (standing)
 
+- **Adviser answers (4 Dec 2026).** The owner's accountant and employment lawyer answered the open questions
+  (as the owner reported them). They are recorded in `docs/RULES_NIGERIA.md` "Accountant's answers (4 Dec
+  2026)" and "Employment lawyer's answers (4 Dec 2026)", with pointers in `docs/PHASE_5.md`, `docs/PHASE_6.md`,
+  `docs/FREELANCER_PACK.md` and `docs/LIRA.md`. FP.5 deposits are unblocked. Where an answer differs from the
+  app, a change is planned (each section's gap list): AC.1 billing fixes, FP.5, LW.1 payroll law fixes, L2.14,
+  L2.19, the incident photo notice wording, and a stage W redesign (consent isn't a valid lawful basis for
+  employees; DPIA and transfer safeguards first). Nothing changes until the owner approves each plan. Open
+  owner choices and the ₦25m-vs-₦100m VAT threshold check are listed there.
 - **Payments model:** customer companies connect only their own business bank account. Clients pay by
   transfer, collections are matched from uploaded statements, payroll is a bank file the company uploads.
   Monnify is only for Metalira's own subscriptions (Phase 9). Do not propose per-client virtual accounts,
@@ -208,6 +216,21 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
   line manager to check and adjust, or the line manager can also prompt lira to adjust it." Lira's bulk
   fill-and-approve card never fills it; the `timesheets.adjust_day` card sets one named day to its rostered
   hours with the person's reason "(via Lira)", approving only if asked (timesheet correctors, reportees only).
+- **Data protection (owner, 4 Dec 2026, after the employment lawyer's answers):** CLAUDE.md rule 9 now rests
+  selfies, photos and location on a lawful basis (contract, legitimate interests or legal obligation) with a notice
+  shown first and its reading recorded, not on consent; consent screens become notices. Stage W: the owner turns
+  worker Lira on and each worker can switch it off for themselves (notice, not consent); a DPIA, the worker privacy
+  notice and transfer safeguards come before W.2. Live manager Lira already sends names abroad: the owner gets
+  OpenRouter's data processing agreement / standard contractual clauses; Claude adds the cross-border line to the
+  privacy notice and confirms zero data retention is set.
+- **Adviser answers, defaults (owner, 4 Dec 2026: "use the recommended defaults"):** leave in lieu ÷ 260 working
+  days a year (a company setting; notice pay stays ÷ 20); minimum wage for daily workers on 22 days a month and
+  hourly on 40 hours a week; no one-third cap on a leaver's final payslip or final-pay run (net never below 0);
+  loans, advances or property come off final pay only against a recorded written agreement; the small-business
+  VAT test stays NTA 2025's (not ₦25m) and the wording waits for the accountant; the other gap-list defaults in
+  docs/RULES_NIGERIA.md apply. Slices: AC.1 (billing), LW.1 (payroll law), FP.5 (deposits, unblocked), L2.14.
+- **Owner's terminal is Windows PowerShell (4 Dec 2026).** Give PowerShell commands, not bash. When a branch
+  needs deleting, reply with the PowerShell command only.
 - **Worker pay estimate (owner, 4 Dec 2026):** workers see "Pay so far this cycle" on the worker app's Pay page,
   built as its own slice (PE.1) straight after L2.18 and L2.19; worker-facing Lira (stage W) reads and explains it.
   The payroll engine works it out, never the model. It shows gross and an estimated take-home (after PAYE, pension and
@@ -335,5 +358,6 @@ merge `origin/main`, then carry on from the notes below.
 | L2.18: probation dates (later feature 3; docs/LIRA.md "What L2.18 built") | `slice/lira-2-18-probation` | PR open | Migration `20261205220000_probation.sql`: `probation_policies` (dated versions of preset A or none; owner and HR write; extension always false), `worker_probations` (made by the database when a permanent or contract employee is added; moves with a corrected start date until decided), `probation_decisions` (insert-only, once, never one's own, extension always refused, ended only with the employment ended), CR.4 area rows, MLPB1 to MLPB8. Settings > Probation, People > Probation, a badge on People and the employee page's Probation section ("Decision overdue", never confirmed on its own; the s.7 written statement date). One reminder email per probation to HR (else owners and super admins) from the daily job. Lira read `probation.due` and card `probation.confirm` (owner, super admin, HR; one person); ending employment and the preset stay on screen. **Claude defaults under the owner's delegation, 4 Dec 2026** (12, in docs/LIRA.md). **Owner:** an employment lawyer confirms preset A before it ships; notice during probation waits for L2.14. Security review: no High or Medium; L1 to L4 fixed 4 Dec (open probations filtered in the database, the employment-ended event, notes for owner and HR only, `probation.due` for owner and HR). Left: CI green, owner merge. |
 | FU.1: incident and probation follow-ups (owner decisions 4 Dec 2026; docs/LIRA.md "What FU.1 built") | `slice/fu-1-followups` | PR open | Migration `20261205230000_incident_probation_followups.sql`: `incidents.about_supervisor` with the supervisor named from the reporter's record (`about_worker_id` or `about_membership_id`, reported facts, never changed); `supervisor_incident_ids` leaves out every report about a supervisor; `incidents_select`'s line-manager branch leaves out reports naming them (`private.incidents_about_me`), and a guard refuses their notes and photos on them; the worker form's "This is about my supervisor" box (resend fingerprint unchanged for reports without it). Security review re-review lows: L-A allowlisted JPEG segments and WebP chunks, JPEG cut at its end marker; L-B the active-kind checks read the kind FOR SHARE; L-C `,` and `_` join long numbers in SQL and `hasLongNumber`. Probation: a BEFORE INSERT trigger on `audit_log` hides decision notes and the ended-in-probation reason (`note_hidden`, `reason_hidden`), `endProbationSpec` no longer sends the reason, and the admin audit branch leaves out older rows that still hold the words. HR (and super admin through the hr pack) reads every incident with notes and photos (owner, 4 Dec 2026); the three defaults were accepted; production had no incidents, so no L-C text check is needed. Left: CI green, security review, owner merge. |
 
-Open accountant questions (recorded in `docs/PHASE_6.md` and `docs/FREELANCER_PACK.md`): three credit-note
-items from 6.7, and five deposit questions for FP.5.
+Accountant questions: the three credit-note items from 6.7 and the five deposit questions for FP.5 were
+answered on 4 Dec 2026 (`docs/RULES_NIGERIA.md` "Accountant's answers (4 Dec 2026)"). Still to ask: which
+small-business VAT threshold is current (answer 9 says ₦25m; the 1 Dec answer gave the NTA 2025 test).

@@ -16,7 +16,7 @@ A one-person consultancy can sign up, add a client, send a quote, bill a deposit
 
 **c. Quotes (estimates).** New: create a quote, send it (the person sends it, or the app emails it when they click Send), and when the client accepts, turn it into a contract or a draft invoice.
 
-**d. Deposits and billing in advance, for services companies only.** Phase 6 decision 3 says billing is always in arrears. The owner approves an exception for services companies: a deposit invoice before the work, and a final invoice that deducts it. VAT and WHT follow docs/RULES_NIGERIA.md; what it doesn't answer goes to the accountant (below).
+**d. Deposits and billing in advance, for services companies only.** Phase 6 decision 3 says billing is always in arrears. The owner approves an exception for services companies: a deposit invoice before the work, and a final invoice that deducts it. VAT and WHT follow docs/RULES_NIGERIA.md; the accountant answered the rest on 4 Dec 2026 (section d).
 
 **e. Consultancy WHT default of 5% for freelancers.** The owner's decision (2 Dec 2026, replacing the 2% first planned), consistent with the WHT Regulations 2024 and the accountant's 1 Dec 2026 answer, so nothing is pending. Recorded in docs/RULES_NIGERIA.md under "Owner's decisions (decided)".
 
@@ -127,12 +127,18 @@ Workforce companies: no change. A workforce `record_job` still needs a real cont
 - **Final invoice:** when the work is billed, a line "Less: deposit, INV-0123" deducts the deposit's pre-VAT amount, so VAT and expected WHT on the final invoice are on what is left. A deposit can be deducted once; the database tracks how much of it has been used.
 - **Unused deposit** (job cancelled): a credit note on the deposit invoice (needs 6.7), then a refund recorded as 6.7's `record_credit_refund`.
 - **Where the rules are clear (docs/RULES_NIGERIA.md):** VAT's tax point is the earliest of invoice issued and payment received (NTA s.146), so the deposit invoice carries VAT at issue. WHT is always on the amount before VAT. A small business shows no VAT line on either invoice. Credit-note handling after WHT was deducted follows "Credit notes" in the accountant's answers.
-- **Needs the accountant before it is built** (do not invent):
-  1. Is VAT on the final invoice worked out on the balance after the deposit (proposed), with the deposit's VAT shown as already invoiced?
-  2. Does a client deduct WHT on the deposit payment, at the same line rate, and is it right that the final invoice's expected WHT is only on the remaining pre-VAT amount?
-  3. If a deposit is refunded after the client deducted WHT on it, is the treatment the same as a credit note after payment (keep the WHT credit, refund the net)?
-  4. A deposit received by transfer **before** any invoice: does that create a tax point the app must invoice for at once?
-  5. Any wording a deposit invoice must print.
+- **Answered by the accountant (4 Dec 2026)** (docs/RULES_NIGERIA.md "Accountant's answers (4 Dec 2026)", answers 4 to 8; as the owner reported them). The questions as asked, and the answers:
+  1. Is VAT on the final invoice worked out on the balance after the deposit, with the deposit's VAT shown as already invoiced? **Yes.** VAT strictly on the remaining balance (total contract value − deposit). The final invoice shows the gross contract sum, the deposit already invoiced or paid with its VAT, and the net balance subject to new VAT.
+  2. Does a client deduct WHT on the deposit payment, at the same line rate, and is the final invoice's expected WHT only on the remaining pre-VAT amount? **Yes.** WHT is deducted when the deposit is paid, at the applicable rate on the deposit's pre-VAT value; the final invoice's expected WHT is strictly on the remaining pre-VAT balance.
+  3. A deposit refunded after the client deducted WHT on it: the same as a credit note after payment? **Yes.** Refund only the net cash received; the company keeps the WHT credit note as an asset against its Companies Income Tax.
+  4. A deposit received by transfer before any invoice: a tax point the app must invoice at once? **Yes.** Receipt of a payment, an advance deposit included, is an immediate tax point requiring a tax invoice or deposit receipt showing VAT.
+  5. Wording a deposit invoice must print? **Yes:** every statutory tax-invoice particular: the supplier's name, address and TIN; the customer's name and address; a sequential invoice number; the date of supply or payment; a description that says "Advance Deposit for [Service]"; the gross amount, the VAT rate (7.5%) and the VAT amount.
+- **What this means for FP.5** (to plan with the owner):
+  - The "Less: deposit, INV-0123" line deducts the deposit's pre-VAT amount, as planned (answers 1 and 2). The final invoice also prints the gross contract sum and the deposit's VAT as already invoiced.
+  - The deposit invoice's description reads "Advance Deposit for <service>" in place of "Advance payment" (answer 5), with its date of supply or payment.
+  - A statement credit that names no invoice but is a client's deposit needs a deposit invoice (or receipt) dated the day it was received (answer 4). Proposed: Collections offers "Make a deposit invoice for this payment" on an unmatched credit, posted with the bank's value date as its date of payment; nothing is made without a person.
+  - A small business (not VAT registered) still prints no VAT line on either invoice (the 1 Dec answer); answer 5's VAT rate and amount apply to a registered company. To check with the accountant (docs/RULES_NIGERIA.md "To check against the 1 Dec 2026 answers").
+  - Proposed reading of "deposit paid" (answer 1): the deposit invoiced and posted is deducted, whether or not it has been paid yet, because its VAT was charged at its own tax point. Owner to confirm.
 
 ## e. Consultancy WHT default
 
@@ -168,7 +174,7 @@ Cash and POS card takings through a POS platform's export or API, matched like b
 ### FP.5 Deposits and the final invoice (decision d)
 - Deposit invoice kind, deduction line, usage tracking, refund through credit notes.
 - **Done when:** a 50% deposit and the final invoice together charge exactly the quote's total, VAT and expected WHT, to the kobo, using the accountant's answers; a cancelled job's deposit is credited and refunded through 6.7.
-- **money-reviewer (required)**, security-reviewer. **Blocked until the accountant answers the five questions in d.**
+- **money-reviewer (required)**, security-reviewer. **Unblocked (4 Dec 2026):** the accountant answered the five questions in d. Plan to approve with the owner before building.
 
 ### FP.6 Pack review and sign-off
 - Whole-pack money and security review, fixtures for a freelancer company in `fixtures/lira/` (with Lira stage 2's decisions 37, 38, 40 and 42).
@@ -177,7 +183,7 @@ Cash and POS card takings through a POS platform's export or API, matched like b
 
 - **Wave 1:** FP.1, FP.2 and FP.3 in parallel. FP.3 can start now (it touches only the bank-account table), but merges only after its security review.
 - **Wave 2:** FP.4, after **6.10** (Phase 6 sign-off), so quotes reuse the finished invoice PDF, email and numbering.
-- **Wave 3:** FP.5, after FP.4, **6.7** (credit notes and refunds, in flight) and 6.10, and after the accountant's answers.
+- **Wave 3:** FP.5, after FP.4, **6.7** (credit notes and refunds) and 6.10. The accountant's answers arrived on 4 Dec 2026.
 - **Wave 4:** FP.6.
 
 ## Risks
@@ -194,4 +200,4 @@ Cash and POS card takings through a POS platform's export or API, matched like b
 2. ~~Answers to the solo bank-change questions (a).~~ Given 2 Dec 2026 ("Owner's answers").
 3. ~~Placeholder site or nullable site (b).~~ Placeholder.
 4. ~~Quotes' client online accept link now or later.~~ Now.
-5. The accountant's answers to d's five questions (still needed before FP.5). The consultancy default (e) is decided at 5%.
+5. ~~The accountant's answers to d's five questions.~~ Given 4 Dec 2026 (section d). The consultancy default (e) is decided at 5%.
