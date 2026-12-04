@@ -321,6 +321,8 @@ export async function sendInvoiceNow(
           view.amountToPayKobo !== invoice.totalKobo ? money(view.amountToPayKobo) : null,
         whtNote: view.paymentBreakdown.length === 0 ? view.whtNote : null,
         vatProofNote: view.vatProofNote,
+        // AC.2: the VAT wording the PDF prints (the small-business footer among them).
+        vatNote: view.vatNote,
         dueLine: view.dueLine,
         period: view.workPeriod,
         bankName: view.bankName,

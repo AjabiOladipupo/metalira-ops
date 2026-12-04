@@ -12,6 +12,7 @@ import { formatPeriod } from "@/lib/billing/pricing";
 import { whtVarianceText } from "@/lib/billing/settlement";
 import {
   formatVatRate,
+  printedSmallBusinessFooter,
   vatOffWording,
   vatWording,
   type InvoiceVatTreatment,
@@ -300,6 +301,16 @@ async function InvoicePage({
   const number = invoice.number ?? (check ? formatInvoiceNumber(check.nextNumber) : null);
   const vatLabel = vatRowLabel(invoice.vatTreatment, invoice.vatRateBps);
   const wording = vatWording(invoice.vatTreatment);
+  // AC.2: a draft shows the footer it would print now (the live check), a posted invoice the one
+  // it was posted with.
+  const smallBusinessFooter =
+    invoice.vatTreatment !== "not_registered"
+      ? null
+      : isDraft
+        ? check
+          ? check.draft.smallBusinessFooter
+          : invoice.smallBusinessFooter || null
+        : printedSmallBusinessFooter(invoice.smallBusinessFooter);
   const warnings: DraftWarning[] = check?.draft.warnings ?? [];
   const blocking = warnings.filter((w) => w.blocksPosting);
   const earliestIssue = (() => {
@@ -534,6 +545,11 @@ async function InvoicePage({
             <p className="m-0 text-[13px] text-fg-muted">
               {vatOffWording(invoice.vatOffBasis, invoice.vatOffNote) ??
                 "VAT not charged on this contract."}
+            </p>
+          ) : null}
+          {smallBusinessFooter ? (
+            <p className="m-0 text-[13px] text-fg-muted" data-testid="small-business-footer">
+              {smallBusinessFooter}
             </p>
           ) : null}
           {invoice.clientWithholdsVat && invoice.expectedVatWithheldKobo > 0n && number ? (

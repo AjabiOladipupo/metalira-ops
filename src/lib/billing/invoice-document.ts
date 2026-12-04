@@ -7,10 +7,12 @@
  * - NTA s.153: the supplier's TIN and RC number, the sequential number, the supply date (the
  *   work period), the client's name, the gross amount, and the VAT rate and amount shown apart.
  * - VAT line: "VAT 7.5%" (standard) or "VAT 0.00%" (zero-rated); none at all for an exempt
- *   supply, a company that isn't VAT registered (the small-business footer) or a contract with
- *   VAT off. The exempt, zero-rated and small-business wording prints with its reference; a
- *   contract with VAT off prints "VAT Exempt Supply" or its recorded reason (AC.1, the
- *   accountant's answer 9), and nothing when no reason is recorded.
+ *   supply, a company that isn't VAT registered or a contract with VAT off. The exempt and
+ *   zero-rated wording prints with its reference; a contract with VAT off prints "VAT Exempt
+ *   Supply" or its recorded reason (AC.1, the accountant's answer 9), and nothing when no reason
+ *   is recorded. A company that isn't VAT registered prints the footer kept on the invoice at
+ *   posting (AC.2): "VAT Exempt – Small Business (NTA 2025)" while its declaration met the NTA
+ *   2025 test, nothing otherwise, and the 1 Dec 2026 footer on invoices posted before AC.2.
  * - A VAT-withholding client is asked for its proof of the VAT withheld: a VAT withholding
  *   schedule or remittance receipt (or the TaxPro-Max VAT credit note) showing the company's TIN,
  *   the invoice number and the VAT amount (AC.1, answer 10).
@@ -25,6 +27,7 @@
 import { formatMinutes, formatPeriod } from "@/lib/billing/pricing";
 import {
   formatVatRate,
+  printedSmallBusinessFooter,
   vatOffWording,
   vatWording,
   type InvoiceVatTreatment,
@@ -79,6 +82,11 @@ export interface InvoiceDocumentInput {
   /** Why a not_charged invoice charges no VAT (AC.1), as copied from the contract at posting. */
   vatOffBasis?: VatOffBasis | null;
   vatOffNote?: string | null;
+  /**
+   * A not_registered invoice's footer as kept at posting (AC.2, `invoices.small_business_footer`):
+   * "" prints nothing; null or left out means posted before AC.2 (the 1 Dec 2026 footer).
+   */
+  smallBusinessFooter?: string | null;
   subtotalKobo: Kobo;
   vatKobo: Kobo;
   totalKobo: Kobo;
@@ -210,7 +218,9 @@ export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentV
     ? `${wording}${doc.vatReference ? ` Reference ${doc.vatReference}.` : ""}`
     : doc.vatTreatment === "not_charged"
       ? vatOffWording(doc.vatOffBasis ?? null, doc.vatOffNote ?? null)
-      : null;
+      : doc.vatTreatment === "not_registered"
+        ? printedSmallBusinessFooter(doc.smallBusinessFooter ?? null)
+        : null;
 
   const whtExpected = doc.clientDeductsWht === "expected" && doc.expectedWhtKobo > 0n;
   const vatWithheld = doc.clientWithholdsVat ? doc.expectedVatWithheldKobo : 0n;
