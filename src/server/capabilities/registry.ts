@@ -476,6 +476,18 @@ import {
   resendPublishNoticesSpec,
 } from "@/server/workforce/roster";
 import { fillGapsSpec, previewFillGaps } from "@/server/workforce/roster-fill-gaps";
+import { applyRotationsSpec, previewApplyRotations } from "@/server/workforce/rotation-apply";
+import {
+  archivePatternSpec,
+  createPatternSpec,
+  setWorkerRotationSpec,
+  stopWorkerRotationSpec,
+} from "@/server/workforce/rotations";
+import {
+  loadRotationsRead,
+  rotationsReadInput,
+  ROTATION_READERS,
+} from "@/server/workforce/rotations-read";
 import {
   loadMyPublishedShifts,
   loadPublicationStatus,
@@ -559,6 +571,7 @@ import {
   startProofSpec,
   verifyReliefSpec,
 } from "@/server/payroll/tax-records";
+import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
 import {
   askHrSchema,
   downloadPayslipSpec,
@@ -680,6 +693,7 @@ import {
   previewImportOpeningBalances,
   previewRecordOpeningBalance,
   previewSetItfTurnover,
+  previewSetRotationClause,
   previewSetNhfNumber,
   previewVerifyPayrollRelief,
 } from "./payroll-previews";
@@ -4734,6 +4748,82 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewFillGaps,
     agent: true,
   },
+  // Slice L2.19 (rotation patterns): the roster fills ahead from each worker's rotation. One list
+  // shows each person's shifts and skipped days; the person unticks anyone; Confirm assigns the
+  // ticked people's shifts only, each through roster.assign's own spec, after checking each row.
+  {
+    name: "roster.apply_rotations",
+    description:
+      "Assigns each worker's rotation shifts for the next 1 to 6 weeks, for the people left ticked.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(applyRotationsSpec),
+    changes: "many",
+    action: at("workforce/rotation-actions", "applyRotationsAction"),
+    preview: previewApplyRotations,
+    agent: true,
+  },
+  {
+    name: "roster.rotations",
+    description:
+      "Lists who is on a rotation pattern now or from a coming date: name, pattern, post and site, and the dates.",
+    kind: "read",
+    audience: "manager",
+    roles: ROTATION_READERS,
+    input: rotationsReadInput,
+    changes: "none",
+    action: null,
+    read: ({ supabase, organisationId }, input) =>
+      loadRotationsRead(supabase, organisationId, rotationsReadInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "rotations.add_pattern",
+    description: "Adds a rotation pattern (a cycle of day, night and off days) on Settings.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(createPatternSpec),
+    changes: "one",
+    action: at("workforce/rotation-actions", "createPatternAction"),
+    agent: false,
+    agentNote:
+      "Patterns are set up on Settings > Rotation patterns, where the person sees the cycle (Claude default under the owner's delegation, 4 Dec 2026).",
+  },
+  {
+    name: "rotations.archive_pattern",
+    description: "Archives a rotation pattern; rotations already on it stay.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(archivePatternSpec),
+    changes: "one",
+    action: at("workforce/rotation-actions", "archivePatternAction"),
+    agent: false,
+    agentNote: "Screen only, with the patterns list in view.",
+  },
+  {
+    name: "rotations.set_worker",
+    description:
+      "Puts an employee on a rotation pattern from a date, with an anchor date and the post (and night post).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setWorkerRotationSpec),
+    changes: "many",
+    action: at("workforce/rotation-actions", "setWorkerRotationAction"),
+    agent: false,
+    agentNote:
+      "Set on the worker page, where the person sees the pattern and the pay effect (Claude default under the owner's delegation, 4 Dec 2026). Lira applies rotations to the roster with roster.apply_rotations.",
+  },
+  {
+    name: "rotations.stop_worker",
+    description: "Stops an employee's rotation after a last day; shifts already made stay.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(stopWorkerRotationSpec),
+    changes: "many",
+    action: at("workforce/rotation-actions", "stopWorkerRotationAction"),
+    agent: false,
+    agentNote: "Screen only, on the worker page.",
+  },
   {
     name: "roster.remove_assignment",
     description:
@@ -6053,6 +6143,20 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewSetItfTurnover,
     agent: false,
     agentNote: TAX_RECORDS_NOTE,
+  },
+  {
+    name: "payroll.set_rotation_clause",
+    description:
+      "Confirms or withdraws that the contracts or handbook state the rotation day-off deduction.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(rotationClauseSpec),
+    changes: "one",
+    action: at("payroll/tax-records-actions", "setRotationClauseAction"),
+    preview: previewSetRotationClause,
+    agent: false,
+    agentNote:
+      "Whether the employment contracts or handbook state the deduction is the owner's or HR's statement, made on the screen with the documents in hand (slice L2.19, employment lawyer 4 Dec 2026).",
   },
   // -------------------------------------------------------------------------
   // Statutory remittances (payroll/remittance-actions.ts, slice 5.6)

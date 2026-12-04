@@ -288,7 +288,11 @@ function EarningsStep({
                   <td className="px-3 py-3">{i.label}</td>
                   <td className={TDN}>{formatNaira(i.amountKobo)}</td>
                   <td className={cn(TD, "text-fg-muted")}>
-                    {i.code === "leave_deduction" ? "From leave" : "From timesheets"}
+                    {i.code === "leave_deduction"
+                      ? i.label.startsWith("Unapproved days off on the rotation")
+                        ? "From the rotation"
+                        : "From leave"
+                      : "From timesheets"}
                   </td>
                 </tr>
               ))}

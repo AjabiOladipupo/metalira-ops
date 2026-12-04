@@ -342,6 +342,20 @@ export const EXTRA_PAGES: readonly {
     module: "people",
     areas: ["people"],
   },
+  // Slice L2.19: rotation patterns. Roster editors add and archive; HR reads (worker pages).
+  {
+    href: "/app/settings/rotations",
+    roles: ["owner", "super_admin", "admin", "ops_manager", "hr"],
+    module: "shifts",
+    areas: ["settings", "roster"],
+  },
+  // Slice L2.19: apply each worker's rotation to the coming weeks (the roster editors).
+  {
+    href: "/app/roster/rotations",
+    roles: ["owner", "super_admin", "admin", "ops_manager"],
+    module: "shifts",
+    areas: ["roster"],
+  },
   // Slice L2.18: the probation preset (owner and HR change it; admins read).
   {
     href: "/app/settings/probation",

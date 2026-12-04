@@ -1491,12 +1491,79 @@ Status: built; waiting for the security review. No money review is needed: nothi
 6. **One reminder email per probation** to the company's HR (else its owners and super admins), at most 5, never the employee, never a custom role hiding People. Managers have no inbox yet (docs/PHASE_4.md), so the in-app notice is the badge on People and the Probation page. Claude default under the owner's delegation, 4 Dec 2026.
 7. **The s.7 written statement date is shown with the probation reminder and on the employee page,** not as a separate email (under preset A the two dates are a day apart). Claude default under the owner's delegation, 4 Dec 2026.
 8. **Confirming before the end date is allowed.** Claude default under the owner's delegation, 4 Dec 2026.
-9. **Admins see probation dates and decisions but not the note or reason** (security review L3); owners, super admins and HR decide and read the notes, and only they get Lira's `probation.due` (L4). The audit log, which admins read (CR.4 default), still holds the note as written. Claude default under the owner's delegation, 4 Dec 2026.
+9. **Admins see probation dates and decisions but not the note or reason** (security review L3); owners, super admins and HR decide and read the notes, and only they get Lira's `probation.due` (L4). The audit log, which admins read (CR.4 default), held the note as written until FU.1 (owner, 4 Dec 2026: now hidden there, see "What FU.1 built"). Claude default under the owner's delegation, 4 Dec 2026.
 10. **Risky: ending employment and the preset stay on screen** (`agent: false`); Lira only confirms. Claude default under the owner's delegation, 4 Dec 2026.
 11. **`probation.confirm` is a named manager decision card** (`LIRA_MANAGER_DECISION_CARDS`): the person who clicks Confirm decides. Claude default under the owner's delegation, 4 Dec 2026.
 12. **Notice during probation is not built here:** it waits for L2.14's offboarding presets. End employment uses the last working day the person enters.
 
 **For the owner:** an employment lawyer confirms preset A before it ships to customers; L2.14 picks up notice during probation. **Confirmed by the employment lawyer (4 Dec 2026)**: under s.11(2)(a) either party may end employment of less than 3 months with 1 day's notice (or 1 day's pay in lieu), unless the contract sets a longer probation notice (for example 1 or 2 weeks), which then applies. Preset A (3 months, no extension) stands; L2.14 pre-fills 1 day during probation.
+
+### What FU.1 built (4 Dec 2026, PR from `slice/fu-1-followups`)
+
+Follow-ups to L2.17 and L2.18: the owner's decisions of 4 Dec 2026, the L2.17 security re-review's three lows, and the FU.1 security review's fixes (one medium, six lows; section 4). Migration `20261205230000_incident_probation_followups.sql` (the L2.17 and L2.18 migrations are in production, so their functions and policies are redefined here, never edited).
+
+**Owner decisions (4 Dec 2026)**
+
+1. **Supervisors never see an incident report that is about them.** Managers still see everything.
+2. **Probation notes are hidden in the audit log** from everyone except owner, super admin and HR. Admins still see that the event happened.
+3. **Certificate presets:** the owner decides after testing. No change.
+
+**1. Reports about a supervisor: how it is built**
+
+- **The form.** The worker app's report form has a "This is about my supervisor" box ("Supervisors won't see this report. Your managers still do."). It travels in the queued report as `about_supervisor` (optional, so reports queued before the change still send).
+- **What is stored.** `report_incident` takes `p_about_supervisor` and stores `incidents.about_supervisor`. The person named is taken from the reporter's own record at that moment, never from input: `about_worker_id` (a crew supervisor, who is a worker) or `about_membership_id` (a manager-app line manager who isn't one), plus `about_user_id`, that person's login at report time (review L2). These are reported facts: the incidents guard refuses any change, and a check keeps them on worker-app reports only. The resend fingerprint adds the flag only when it is set, so a report queued before FU.1 resends as the same incident, and a resend that changes the flag is refused (MLPU2).
+- **Who reads it (every path applies the same rule).**
+  - Crew supervisors read **no** report about a supervisor: not the one named, not a peer at the same site, not the named supervisor's own supervisor. `private.supervisor_incident_ids` leaves them out, and the worker app's list (`my_worker_incidents`), the photo rows' policies and the Storage policy all read that one function, so the list, the photo links and Storage agree.
+  - **The person a report names never reads it, whatever their role, unless they are an owner** (review M1, Claude default under the owner's delegation, 4 Dec 2026: the owner's intent is that a report about someone never reaches that person). `private.incidents_about_me` matches them by worker record, membership or login, and the `incidents` policy leaves those rows out of every branch but the owner's. Its notes, photo rows and Storage objects follow the table, and so does Lira's `incidents.summary`, which reads under the person's own RLS. The high-severity email leaves them out too (`src/server/workforce/incident-notify.ts`, even an owner).
+  - Line managers (any manager role someone reports to) keep their team's sites. A line manager who also supervises a crew through their own worker record reads no report about a supervisor (review L3, `private.incident_crew_supervisor_org_ids`, scoped to the company).
+  - Owner, admin, HR (super admins hold admin and hr) and ops_manager read every other incident at the company, reports about a supervisor included, with the notes, photo rows and Storage objects, which follow the table (owner, 4 Dec 2026: "Managers and HR still see everything"). The Live attendance area policies still apply. HR's read is new in FU.1 (L2.17 gave HR only their team's sites as a line manager); HR still logs, notes and closes only as before.
+  - The reporter still sees their own report by its title.
+  - Lira's supervisor reads (`crew.today`, `crew_team.*`) never read incidents, so nothing changes there.
+- **Writes.** The person named adds no note of any kind (note, correction, close, reopen, share, unshare) and no photo to the report unless they are an owner (review M1): `add_incident_note` refuses first, before any status check, and a BEFORE INSERT guard on `incident_notes` and `incident_photos` refuses whichever function inserts. Both use the same 42501 "Your role can't change this incident." as any refused change, so the refusal never tells them a report about them exists (review L6).
+- **On screen.** The manager's incident page shows "About: The reporter's supervisor. Supervisors don't see this report."
+- **Defaults accepted by the owner (4 Dec 2026):**
+  - A report about a supervisor is hidden from every crew supervisor, not just the one named, so peers and the named supervisor's own supervisor (often friends or the same crew) don't see it either. Managers and HR handle it.
+  - The line manager it names doesn't see it. Since review M1 that holds whatever role they have, unless they are an owner.
+  - Managers logging an incident on screen or through Lira can't mark it as about someone (supervisors never see managers' logs anyway).
+
+**2. Probation words in the audit log: how it is built**
+
+- A BEFORE INSERT trigger on `audit_log` (`private.audit_log_hide_probation_notes`) runs for every row, from every path (row triggers, `log_audit`, the secret key):
+  - a `probation_decisions` row image loses its `note`, replaced by `note_hidden` (true when there were words);
+  - any app event named `probation.*` loses its note and reason too (review L4);
+  - a `people.employment_ended` event tied to a probation decision loses its reason (column and `after`), marked `reason_hidden` and `probation`. Tied means it names the decision (`after.probation_decision_id`, as `endProbationSpec` sends) or the worker has an `ended` decision dated that day; the ending of a later re-employment keeps its reason (review L4).
+- The trigger is `enable always`, so it fires under any `session_replication_role` too (review L4).
+- The words stay only in `probation_decisions`, which no member selects directly; owner, super admin and HR read them through `probation_decision_notes`. Who, what and when stay in the audit row.
+- `endProbationSpec` no longer sends the reason at all: its event has the end date, the decision's id and `reason_hidden`.
+- Ending employment on the employee page (not a probation decision) keeps its reason, as before.
+- Audit rows are never edited, so rows written before FU.1 still hold the words. The audit log's admin branch no longer shows those rows (a decision row with a note, or an employment-ended row with a reason written within a day of an `ended` decision for that worker, `private.probation_ended_days`). Owners and super admins still see them, as they may read the notes.
+
+**3. Security review re-review lows (L2.17)**
+
+- **L-A, image metadata** (`src/lib/image-metadata.ts`). JPEG: only APP0 (JFIF), APP2 (ICC profile), APP14 (Adobe), the quantisation and Huffman tables, frame headers, DRI, scans with their data and restart markers are kept, each APPn only with its own signature; every other APPn and every COM is dropped, between scans too, and the file is cut at its first end-of-image marker (trailing bytes dropped). WebP: only `VP8 `, `VP8L`, `VP8X`, `ALPH`, `ANIM`, `ANMF` and `ICCP` (exact case) are kept (since review L5, `ANIM` and `ANMF` refuse the file), the VP8X flags no longer announce EXIF or XMP, the RIFF size is fixed and bytes after the RIFF are dropped. Tests with crafted files: trailing data, APP3, COM, look-alike APP0 and APP2, metadata between scans, lower-case `exif`, `xmp ` and `vp8 ` chunks.
+- **L-B, kind-name race.** The active-kind checks in `report_incident`, `log_incident` and `add_incident_note` (a correction's new kind) read the kind `FOR SHARE`. A rename waits for a report being filed under that kind and then sees it (MLINQ); a report waiting on a rename files under the new name. (The foreign key's KEY SHARE lock doesn't conflict with a name change, hence the row lock.) RLS test: a rename during an uncommitted log times out on the lock, then is refused.
+- **L-C, long numbers.** `,` and `_` now join digits too, in `private.incident_long_number_pattern` and in `hasLongNumber` (after NFKC, so fullwidth and small commas and the fullwidth low line count). "1,500,000,000" is now refused; "150,000,000" and "Gate 3, post 12, 22:30" stay allowed. The RLS test compares the database and `hasLongNumber` string by string.
+  - **Older incidents:** the incident texts' checks use this pattern, and Postgres checks every column again whenever an incident's state changes, so an incident written before FU.1 with 10 or more digits joined by commas would refuse its own close. Production had no incidents when FU.1 was built (4 Dec 2026), so nothing needs checking; for any other database, this read-only query should return no rows:
+    `select id from public.incidents where not private.incident_text_ok(title, 120, false) or not private.incident_text_ok(description, 4000, true) or (client_summary is not null and not private.incident_text_ok(client_summary, 1000, true));`
+
+**4. FU.1 security review (4 Dec 2026): one medium, six lows, all fixed in the same migration (not yet in production)**
+
+- **M1:** the person a report names never reads it or acts on it unless they are an owner, and is left out of the high-severity email (section 1). Claude default under the owner's delegation, 4 Dec 2026.
+- **L1:** moot. Production held no incidents when this was built, so no report needs `about_*` backfilled.
+- **L2:** `about_user_id` stores the named membership's login at report time, and `incidents_about_me` also matches on `session_uid()`.
+- **L3:** a line manager who also supervises a crew reads no report about a supervisor. A user has one membership per company, and `my_supervised_crew_ids` counts only worker memberships, so the check reads the caller's own worker record in the incident's company (someone reports to it), whatever the membership's role.
+- **L4:** the audit trigger is `enable always`, hides note and reason on `probation.%` actions, and hides an ending's reason only when it is tied to the decision. The admin branch's check for older rows uses the decision's day too.
+- **L5:** a JPEG needs a frame header before its first scan and at least one scan, and DAC (0xCC), DNL (0xDC), DHP (0xDE) and EXP (0xDF) are refused. A WebP needs exactly one `VP8 ` or `VP8L` chunk, and `ANIM` and `ANMF` are refused: an incident photo is one still picture.
+- **L6:** the named person's refusal is the generic 42501 "Your role can't change this incident.".
+
+**5. FU.1 re-review (4 Dec 2026): one medium, three lows, fixed in the same migration**
+
+- **M-1, the audit log:** audit rows carry a report's words (title, description, note bodies). In `audit_log_select` only owners now read every row; super admins and admins don't read the rows of an incident that names them, nor its notes' and photos' rows (matched by `entity_id` for the incident, by the row image's `incident_id` for notes and photos), through the set helper `private.incidents_about_me_keys()` (one subquery per statement). Other audit rows are unaffected.
+- **L-1, photos:** `attach_incident_photo` refuses the person named right after its permission check, before any resend or position check, with its usual "You can't add photos to this incident." (the refusal anyone gets there, so it says nothing about the report; `add_incident_note` keeps its own "Your role can't change this incident.").
+- **L-2, crew-supervising line managers:** `add_incident_note` and `attach_incident_photo` also refuse, with the same words, a caller without owner, admin, HR or ops manager on a report about a supervisor when they supervise a crew in that company, so they can't write to it blind or learn its state. The reporter's own photo path is unaffected.
+- **L-3:** `private.incidents_about_me()` reads only the caller's own companies.
+
+**Tests.** `tests/rls/incidents.test.ts` "reports about a supervisor" (hidden from the named and a peer supervisor with photos, managers see it; HR, ops manager, admin and super admin named never read it, its notes or photo and can't add any kind of note or a photo, with the generic refusal, while the others read it; a named admin and super admin read none of its audit rows, an owner does, other rows unchanged (M-1); a photo resend is refused (L-1); the crew-supervising line manager can't note or add photos (L-2); an owner named still reads and acts; a line manager with a crew doesn't read it while a plain line manager at the site does (L3); hidden from the named line manager, no note or photo from them; `about_user_id` stored; the fingerprint; the facts never change, never on a manager's log) and "security review re-review lows" (L-B, L-C); `tests/rls/probation.test.ts` "probation words in the audit log" (decision notes hidden, the ended reason hidden from any path, the employee page's reason kept, older rows hidden from admins and shown to owners, a later re-employment's ending keeps its reason, `probation.*` events hidden, the trigger under replica role); unit tests `tests/unit/incidents/image-metadata.test.ts` (L-A, L5), `tests/unit/incidents/incident-notify.test.ts` (the named person never emailed), `tests/unit/incidents/incidents-lib.test.ts` (L-C), `tests/unit/probation/probation-server.test.ts` (the event without the reason).
 
 ### L2.19 Rotation patterns (product slice, then Lira)
 
@@ -1536,6 +1603,153 @@ Status: built; waiting for the security review. No money review is needed: nothi
 - **Payroll-week safeguard** as for L2.14.
 - **Dependencies and wave:** after L2.7 (`roster.fill_gaps` shares the bulk-assign card). Wave 7.
 - **Time:** about 6 days.
+
+### What L2.19 built (4 Dec 2026, PR from `slice/lira-2-19-rotations`)
+
+Owner decision 13 (3 Dec 2026) applied: the pay cycle stays the 20th to the 19th; a rotation's
+default and first preset is "5 on, 2 off" (5 working days and 2 off days in each 7 days), and off
+days move by moving the cycle's start day (a new dated version) or the shift on the roster. The
+general model stays: a cycle of up to 84 days of D (day on), N (night on) and O (off).
+
+- **Tables** (migration `20261205223000_rotations.sql`):
+  - `rotation_patterns`: name and cycle. Never edited or removed, only archived once (MLRT1);
+    names unique among open patterns (MLRT9).
+  - `worker_rotations`: worker, pattern, post, night post, cycle start (anchor), effective_from and
+    effective_to. Dated versions that never overlap. A member starts one from tomorrow (MLRT2); a
+    started version is never edited or removed, only its end set from today. A pattern with days
+    and nights needs a night post, any other one post (MLRT4). Posts are open posts at a client's
+    active site (MLRT5); not a leaver by then, nor a worker whose status is ended (MLRT6). A
+    closed version only ever closes earlier (MLRT1).
+  - `set_worker_rotation` and `stop_worker_rotation` (invoker): a new version from a date closes
+    the one before and removes later ones not started.
+  - RLS: owner, admin and ops_manager write; HR reads. CR.4 area guards: patterns read in Roster,
+    Settings or People and written in Roster and Settings; worker rotations read in Roster, People
+    or Settings and written in Roster and People. Audit rows `rotation_pattern.added`, `.archived`,
+    `worker_rotation.added`, `.closed`, `.cancelled`.
+  - `rotation_plan_context` (definer, roster editors, from tomorrow, at most 6 weeks) and
+    `payroll_rotation_days` (definer, payroll readers).
+- **Pure model** `src/lib/roster/rotation.ts`: presets, cycle parsing, `codeOn`, expansion,
+  `planRotations` (one row per worker; skips approved leave, a post not staffed, a full shift, an
+  overlapping shift and days outside the employment, each with its reason), pins and the grid's
+  badges.
+- **Capability `roster.apply_rotations`** (write, many): a preview with one untickable row per
+  person (the shifts it adds, the days it skips and why, and the L2.16 certificate warning, which
+  never blocks). Confirm works every row out again; a row whose pin moved is reported and never
+  assigned; each ticked row's shifts go through `roster.assign`'s own spec
+  (`assign_worker_to_shift` and all its checks) as the person. Nothing is published.
+- **Lira**: the card "Apply rotations" (pick card, as decision 28's). The model names only the
+  weeks (1 to 6, default 6) and, if the person did, one site and its client; ids, rows, dates and
+  the ticked list never come from the model. The model gets the card's sentence (counts only);
+  names, shifts and skipped days stay on the card. The read `roster.rotations` (who is on which
+  pattern, post and site, with dates; no pay, no personal numbers) for owner, admin, ops_manager
+  and HR. Setting and stopping a worker's rotation and adding or archiving a pattern are on screen
+  only (`agent: false`). Lira never touches payroll approval or release.
+- **Payroll** (owner decision 13; **confirm with an adviser**): for a monthly worker, a rotation day
+  with an assigned shift at a client's site where every timesheet line the worker has that day
+  (any shift, an office or no shift) is approved and none has minutes (a no-show, or a day
+  approved at 0), and that is not a public holiday, an office day or approved leave, is an
+  unapproved day off. A shift the roster put on an O day of the pattern and missed counts too:
+  the rule is the roster, not the pattern. It is deducted at monthly gross × days ÷
+  rostered working days in the cycle, rounded half up once and split across the salary components
+  with `allocateKobo` (so pension and NHF bases fall with it). Each worker's deduction shows in the
+  run as the warning "N unapproved days off deducted" with the dates, before submitting, and as
+  lines "Unapproved days off on the rotation, … (N days)" marked "From the rotation". Phase 5
+  decision 8 is unchanged for everyone else.
+- **Screens**: Settings > Rotation patterns (presets, your own cycle, archive), the Rotation section
+  on the worker page (current and later versions, set from a date, stop), Roster > Rotations (weeks
+  and site, the ticked list, Apply) and a pattern badge on the roster grid (with "off day" when
+  someone is rostered on their rotation's off day).
+
+**Claude defaults under the owner's delegation, 4 Dec 2026** (the owner may change any of these):
+
+1. The deduction reuses the `leave_deduction` earning code; each day is a `rotation_day` source
+   (see the review fixes below); a correction run never repeats it.
+2. Rotations run at clients' sites only. Office pay follows the usual days (HO.2), so an office
+   post can't be on a rotation and office days are never deducted.
+3. One row per person on the card and the page, at most 30 people and 300 shifts a list, and at
+   most 6 weeks ahead; a bigger company applies one site at a time.
+4. A day still pending, disputed or rejected is never deducted; the warning counts it as still
+   open (a rejected day waits for a correction; see L1 below).
+5. A day decided after its period was posted is not deducted later (no arrears for rotation days).
+6. Shift times come from the post's roster requirement, not from the pattern (the plan said "shift
+   times per code"): a D day uses the post, an N day the night post. A nights-only pattern uses
+   one post.
+7. The deduction never takes more than the cycle's salary after leave deductions; it sits outside
+   the one-third cap, as unpaid leave does (a reduction of earned wages).
+8. Public holidays and approved leave are never deducted.
+9. The base is the cycle's rostered working days (as unpaid leave's), also for a joiner or leaver,
+   whose employed days limit which days count.
+10. The settings page is Settings > Rotation patterns (there is no Settings > Shifts section).
+11. The roster grid's badges show to roles that read rotations; a line manager sees none.
+
+**Review fixes (4 Dec 2026, money and security reviews of PR #161)**, in the same migration
+(not yet in production, edited in place):
+
+- **H1, deducted once.** Each deducted day is stored on the payslip as a `rotation_day` source
+  (the rotation version, that one day), so the paid-once constraint holds it, a later read
+  (`payroll_rotation_days`, now taking `p_run_id`) leaves out a day another standing payslip
+  deducted, and `save_payroll_results` (redefined from its latest version with one branch)
+  checks the source is the worker's own version that day on a leave deduction line. This also
+  gives the lines the source every earning line needs (MLOC9). Leave over a deducted day: the
+  review's fallback was taken, as the refund path (a refund line kind, its tax treatment and
+  5.7c's corrections read) is a slice of its own. Leave is never approved over a day a posted
+  run deducted (`leave_requests_rotation_deducted`, MLTA5: "Keep the leave off that day, and
+  settle it with a payroll adjustment in the next run"), paid or unpaid, so it is never deducted
+  twice or left unrefunded. Leave approved before the run is posted is left out of the deduction
+  as before (the run's leave check makes it recalculate).
+- **M1.** Worked is judged on every line the worker has that day (no shift join, no site
+  filter: a no-shift clock-in and an office shift count); the client-shift filter only picks the
+  candidate days. Open looks at every line too.
+- **L1 (Claude default under the owner's delegation, 4 Dec 2026).** A rejected day is open, not
+  absent: only a no-show or a day approved at 0 minutes is an unapproved day off.
+- **L2.** `approve_payroll_run` (redefined from its latest version) refuses with MLPRF when a
+  worker's rotation was set, stopped or closed after the run was read.
+- **S1** Confirm checks the people and shift caps again on the ticked plans. **S2** a closed
+  version is never extended or reopened. **S3** `rotation_plan_context` checks the Roster area.
+  **S4** the MLRT7 checks that could never fire are gone (MLRT7 stays the receipts' code). **S5**
+  a worker whose status is ended is refused even with a later last day.
+- Tests: `tests/rls/rotation-payroll.test.ts` (day classification, the clipped range, the sources,
+  paid once, leave refused over a deducted day, paid and unpaid) and the unit cases in
+  `tests/unit/payroll/rotation-absence.test.ts` (with unpaid leave at the cap, PAYE, pension and
+  NHF on the reduced pay, a correction run, a shift on an O day).
+
+**Money re-review fixes and the lawyer's answer (4 Dec 2026)**, in the same migration (not in
+production, edited in place):
+
+- **The contract clause (employment lawyer, 4 Dec 2026).** The deduction is lawful only when the
+  employment contract or handbook states it. New `payroll_rotation_clause` (dated, insert-only,
+  audited `payroll.rotation_clause_confirmed` / `_withdrawn`, RLS owner, HR and Finance read, the
+  Payroll area) written by `set_rotation_clause` (owner or HR, as the ITF switch). On Settings >
+  Payroll rules, "Rotation deduction clause". `payroll_rotation_days` returns `clause_confirmed`,
+  the statement in force on the cycle's first day (the 20th). Without it nothing is deducted and
+  the run warns `rotation_days_not_deducted` with the dates ("Not deducted: confirm the contract
+  clause in Settings > Payroll rules"). A clause change after approval read the run is refused
+  (MLPRF).
+- **L-a.** `payroll_rotation_days` returns each worker's `deducted_dates` (days a posted run
+  deducted, other than this run, last 400 days); an arrears day paid now on one of them raises
+  `rotation_day_worked_later` ("Deducted as an unapproved day off but now worked: add a refund
+  adjustment").
+- **L-b (Claude default under the owner's delegation, 4 Dec 2026).** The refusal-plus-adjustment
+  fallback stays: MLTA5 refuses leave over a deducted day and the request stays waiting. The next
+  run for that worker warns `rotation_leave_refused` with the day ("Leave refused over a deducted
+  day: settle with an adjustment"), worked out from the waiting request (`leave_refused_dates`),
+  so nothing extra is stored and the warning goes once the request is decided or cancelled. No
+  inbox item is sent.
+- **L-c.** `save_payroll_results` takes a `rotation_day` source only for a day inside the run's
+  own period, on a regular, final-pay or missed-worker run.
+- **L-d.** The server reads rotation days in batches of at most 2,000 workers (the function's
+  cap) and merges them; the function answers only for workers with a rotation in the cycle or a
+  deducted day, so a big company's run never fails there.
+- **L-e.** RLS tests: leave over a deducted day is approved once the run is reversed (sources
+  freed); `approve_payroll_run` refuses with MLPRF after a rotation is set or stopped, or the
+  clause changes, since the run was read.
+
+**For the owner:** a refund path for leave approved over a deducted day (instead of an
+adjustment) is a later slice if wanted. Each company must tick "Rotation deduction clause" on
+Settings > Payroll rules before any rotation deduction is made. Plan questions 13 (a) to (c) stay as they are: proration for a joiner on a long
+hitch follows rostered days, work on an off-rotation day is paid by the pay policy's off-day rule,
+and working-day leave counts only rostered days. No e2e test drives the Lira card yet (unit tests
+and the RLS suite cover the card, Confirm and the database).
 
 ### L2.20 Extended review and sign-off
 

@@ -36,6 +36,7 @@ import {
   type ProofLink,
   type StartedProof,
 } from "./tax-records";
+import { previewRotationClause, rotationClauseSchema, rotationClauseSpec } from "./rotation-clause";
 
 /**
  * Server Actions for payroll tax records (slice 5.9a): opening balances, relief declarations and
@@ -196,6 +197,26 @@ export async function setItfTurnoverAction(
     message: "Saved. Runs use it from their next calculation.",
     paths: [SETTINGS_PATH],
   }));
+}
+
+/**
+ * Settings > Payroll rules: the rotation deduction clause (slice L2.19, employment lawyer 4 Dec
+ * 2026). Owner or HR; dated and audited.
+ */
+export async function setRotationClauseAction(
+  _prev: TaxFormState,
+  formData: FormData,
+): Promise<TaxFormState> {
+  return previewThenSave(
+    formData,
+    previewSpec(rotationClauseSchema, previewRotationClause),
+    rotationClauseSpec,
+    () => ({
+      message:
+        "Saved. Runs for pay cycles starting from that date use it at their next calculation.",
+      paths: [SETTINGS_PATH],
+    }),
+  );
 }
 
 /**

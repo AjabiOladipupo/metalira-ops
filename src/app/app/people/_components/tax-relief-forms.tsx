@@ -14,6 +14,7 @@ import {
   recordReliefProofAction,
   reliefProofLinkAction,
   setItfTurnoverAction,
+  setRotationClauseAction,
   setNhfNumberAction,
   startReliefProofAction,
   verifyReliefAction,
@@ -554,6 +555,54 @@ export function ItfTurnoverForm({ value, today }: { value: boolean; today: strin
             placeholder="Audited accounts for 2025"
             defaultValue={val(state, "reason")}
             error={err(state, "reason")}
+          />
+        </>
+      )}
+    </PreviewSaveForm>
+  );
+}
+
+/**
+ * Settings > Payroll rules: the rotation deduction clause (slice L2.19, employment lawyer 4 Dec
+ * 2026). The owner or HR confirms the statement from a date, or withdraws it.
+ */
+export function RotationClauseForm({
+  confirmed,
+  statement,
+  today,
+}: {
+  confirmed: boolean;
+  statement: string;
+  today: string;
+}) {
+  return (
+    <PreviewSaveForm
+      action={setRotationClauseAction}
+      label="Rotation deduction clause"
+      hidden={{}}
+      previewLabel="Check the change"
+      saveLabel="Confirm and save"
+    >
+      {(state) => (
+        <>
+          <SelectField
+            label="Contract clause"
+            name="confirmed"
+            options={[
+              { value: "true", label: `Confirmed: "${statement}"` },
+              { value: "false", label: "Not confirmed: deduct nothing, show a warning" },
+            ]}
+            defaultValue={val(state, "confirmed", confirmed ? "true" : "false")}
+            error={err(state, "confirmed")}
+          />
+          <Field
+            label="From"
+            name="effectiveFrom"
+            type="date"
+            required
+            hint="A pay cycle (20th to 19th) uses what is in force on its first day."
+            defaultValue={val(state, "effectiveFrom", today)}
+            error={err(state, "effectiveFrom")}
           />
         </>
       )}

@@ -82,6 +82,7 @@ export function RosterBoard({
   replacement = null,
   onLeave = {},
   certificateNotes = {},
+  rotationBadges = {},
 }: {
   siteId: string;
   weekStart: string;
@@ -104,6 +105,8 @@ export function RosterBoard({
   onLeave?: Record<string, OnLeaveChip[]>;
   /** Slice L2.16: assignment id -> the certificate the post's role needs and the worker lacks. */
   certificateNotes?: Record<string, string>;
+  /** Slice L2.19: assignment id -> the worker's rotation pattern that day ("5 on, 2 off"). */
+  rotationBadges?: Record<string, string>;
 }) {
   const changed = useMemo(() => new Set(changedCells), [changedCells]);
   const todayIndex = week.days.findIndex((d) => d.date === today);
@@ -232,9 +235,17 @@ export function RosterBoard({
                   {notes.join(" · ")}
                 </span>
               ) : null}
+              {rotationBadges[a.id] ? (
+                <span
+                  className="self-start rounded-full border border-line px-1.5 text-[10px] leading-4 font-medium text-fg-muted"
+                  data-testid="rotation-badge"
+                >
+                  {rotationBadges[a.id]}
+                </span>
+              ) : null}
               {certificateNotes[a.id] ? (
                 <span
-                  className="flex items-center gap-1 px-1 text-[11px] font-medium leading-tight text-foreground"
+                  className="flex items-center gap-1 px-1 text-[11px] leading-tight font-medium text-foreground"
                   data-testid="certificate-warning"
                 >
                   <StatusDot tone="action" />

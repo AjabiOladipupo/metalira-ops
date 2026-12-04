@@ -455,3 +455,54 @@ export function rosteredCalendar(
   }
   return out;
 }
+
+/**
+ * Slice L2.19 (owner decision 13, 3 Dec 2026): `public.payroll_rotation_days`'s jsonb, each
+ * rotation worker's rotation days in the cycle and the rostered client days decided as not worked
+ * (absent) or not decided yet (open). Keyed by worker; throws a ZodError when the shape is wrong.
+ */
+const rotationDaysSchema = z.object({
+  version: z.literal(1),
+  period: z.object({ start: isoDate, end: isoDate }),
+  // The contract clause in force on the cycle's first day (employment lawyer, 4 Dec 2026).
+  clause_confirmed: z.boolean(),
+  workers: z
+    .array(
+      z.object({
+        worker_id: z.string().min(1),
+        // Empty for a worker listed only for a day a posted run deducted (review L-a, L-b).
+        ranges: z.array(z.object({ rotation_id: z.uuid(), from: isoDate, to: isoDate })),
+        absent_dates: z.array(isoDate),
+        open_dates: z.array(isoDate),
+        deducted_dates: z.array(isoDate),
+        leave_refused_dates: z.array(isoDate),
+      }),
+    )
+    .max(5000),
+});
+
+export interface RotationDays {
+  ranges: { rotationId: string; from: string; to: string }[];
+  absentDates: string[];
+  openDates: string[];
+  clauseConfirmed: boolean;
+  deductedDates: string[];
+  leaveRefusedDates: string[];
+}
+
+export function parseRotationDays(raw: unknown): Map<string, RotationDays> {
+  const parsed = rotationDaysSchema.parse(raw);
+  return new Map(
+    parsed.workers.map((w) => [
+      w.worker_id,
+      {
+        ranges: w.ranges.map((g) => ({ rotationId: g.rotation_id, from: g.from, to: g.to })),
+        absentDates: w.absent_dates,
+        openDates: w.open_dates,
+        clauseConfirmed: parsed.clause_confirmed,
+        deductedDates: w.deducted_dates,
+        leaveRefusedDates: w.leave_refused_dates,
+      },
+    ]),
+  );
+}

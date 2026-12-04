@@ -3,7 +3,7 @@
  * - L1: undecided probations are filtered and counted in the database (open_probations,
  *   open_probation_counts), and ids go to `.in()` in chunks of 200.
  * - L2: ending employment during probation writes the same people.employment_ended event as the
- *   employee page, with the reason.
+ *   employee page; the reason stays in probation_decisions, never in the audit log (FU.1).
  * - L3: the decisions' note column is never selected; notes come only through
  *   probation_decision_notes, and only when asked for (owner and HR).
  * - L4: Lira's probation.due is for owner and HR (super admins hold the hr pack) only.
@@ -98,7 +98,10 @@ describe("L1: reads that scale", () => {
       },
     );
     const out = await loadOpenProbations(client as never, ORG, "2026-12-04", "2026-12-18");
-    expect(calls.map((c) => c.rpc ?? c.table)).toEqual(["open_probations", "open_probation_counts"]);
+    expect(calls.map((c) => c.rpc ?? c.table)).toEqual([
+      "open_probations",
+      "open_probation_counts",
+    ]);
     expect(out.counts).toEqual({ overdue: 1, inWindow: 740, beforeWindow: 0, later: 3000 });
     expect(out.due).toHaveLength(1);
     expect(out.due[0]).toMatchObject({ name: "Musa Bello", state: "overdue", decision: null });
@@ -147,7 +150,9 @@ describe("L3: notes only for owner and HR", () => {
   it("never selects the note column, and asks for notes only when told to", async () => {
     const without = fake(tables, {});
     const view = await loadWorkerProbation(without.client as never, ORG, "w1", "2026-12-04");
-    expect(view?.decisions).toEqual([{ decision: "confirmed", note: null, decidedOn: "2026-12-01" }]);
+    expect(view?.decisions).toEqual([
+      { decision: "confirmed", note: null, decidedOn: "2026-12-01" },
+    ]);
     expect(without.calls.some((c) => c.rpc === "probation_decision_notes")).toBe(false);
     for (const c of without.calls.filter((c) => c.table === "probation_decisions")) {
       expect(c.select).not.toMatch(/note/);
@@ -156,7 +161,13 @@ describe("L3: notes only for owner and HR", () => {
     const withNotes = fake(tables, {
       probation_decision_notes: [{ id: "d1", probation_id: "p1", note: "Settled in well" }],
     });
-    const full = await loadWorkerProbation(withNotes.client as never, ORG, "w1", "2026-12-04", true);
+    const full = await loadWorkerProbation(
+      withNotes.client as never,
+      ORG,
+      "w1",
+      "2026-12-04",
+      true,
+    );
     expect(full?.decisions[0]?.note).toBe("Settled in well");
   });
 
@@ -166,17 +177,18 @@ describe("L3: notes only for owner and HR", () => {
 });
 
 describe("L2: ending employment writes the employee page's event", () => {
-  it("records people.employment_ended with the end date and the reason", () => {
+  it("records people.employment_ended with the end date, never the reason (owner, 4 Dec 2026)", () => {
     const event = endProbationSpec.event?.({
       data: { workerId: "w1", endDate: "2026-12-31", reason: "Not a fit for nights" },
+      result: { id: "d1", workerId: "w1" },
     } as never);
     expect(event).toEqual({
       action: "people.employment_ended",
       entity: "workers",
       entityId: "w1",
-      after: { end_date: "2026-12-31" },
-      reason: "Not a fit for nights",
+      after: { end_date: "2026-12-31", probation_decision_id: "d1", reason_hidden: true },
     });
+    expect(JSON.stringify(event)).not.toContain("Not a fit for nights");
   });
 });
 
