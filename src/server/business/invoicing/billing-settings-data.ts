@@ -9,8 +9,12 @@ import {
   formatDocumentNumber,
   type BillingSequenceKind,
 } from "@/lib/billing/numbers";
+import { declarationQualifies, type SmallBusinessDeclaration } from "@/lib/billing/small-business";
 import { VAT_RATE_V1, type VatRateVersion } from "@/lib/billing/vat";
+import type { Kobo } from "@/lib/money";
 import type { Database } from "@/types/db";
+
+import { loadInvoicedLast12Months, loadLatestDeclaration } from "./small-business-data";
 
 /**
  * Reads for Settings > Billing (slice 6.0), under RLS as the signed-in member (owner, admin and
@@ -48,6 +52,14 @@ export interface BillingSettingsView {
     cap: number;
   };
   accountant: { confirmedAt: string | null; note: string | null };
+  /**
+   * AC.2: the latest small-business declaration (null: none) and what the company invoiced in
+   * the last 12 months, before VAT and net of credit notes (null: couldn't be read).
+   */
+  smallBusiness: {
+    declaration: SmallBusinessDeclaration | null;
+    invoicedLast12MonthsKobo: Kobo | null;
+  };
 }
 
 const TEMPLATE: StoredVatVersion = {
@@ -133,8 +145,14 @@ export async function loadBillingSettings(
     };
   });
 
+  const [declaration, invoicedLast12MonthsKobo] = await Promise.all([
+    loadLatestDeclaration(supabase, organisationId),
+    loadInvoicedLast12Months(supabase, organisationId, today),
+  ]);
+
   const s = settings.data;
   return {
+    smallBusiness: { declaration, invoicedLast12MonthsKobo },
     today,
     registration: {
       registered: org.data.vat_registered,
@@ -216,5 +234,11 @@ export async function loadBillingSettingsSummary(supabase: Client, organisationI
     remindersEnabled: s.reminders.enabled,
     accountantConfirmed: s.accountant.confirmedAt !== null,
     hasTin: s.tin !== null,
+    // AC.2: whether the latest small-business declaration meets all three conditions (null:
+    // none recorded), and when it was recorded.
+    smallBusinessConfirmed: s.smallBusiness.declaration
+      ? declarationQualifies(s.smallBusiness.declaration)
+      : null,
+    smallBusinessDeclaredAt: s.smallBusiness.declaration?.declaredAt ?? null,
   };
 }
