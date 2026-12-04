@@ -32,7 +32,14 @@ export const SOURCE_LABELS: Record<IncidentSource, string> = {
   lira: "Logged with Lira",
 };
 
-export const NOTE_KINDS = ["note", "correction", "closed", "reopened", "shared", "unshared"] as const;
+export const NOTE_KINDS = [
+  "note",
+  "correction",
+  "closed",
+  "reopened",
+  "shared",
+  "unshared",
+] as const;
 export type IncidentNoteKind = (typeof NOTE_KINDS)[number];
 
 export const NOTE_KIND_LABELS: Record<IncidentNoteKind, string> = {
@@ -71,18 +78,18 @@ export function normaliseIncidentText(text: string): string {
 
 /**
  * Between two digits of a long number, any run of these joins them (security review L6): spaces
- * of every width, line breaks, tabs, `. / ( )`, every hyphen, dash and minus, and the invisible
- * zero-width characters. The database's `private.incident_long_number_pattern` uses the same set
+ * of every width, line breaks, tabs, `. / ( ) , _` (the comma and low line added by security
+ * review L-C), every hyphen, dash and minus, and the invisible zero-width characters. The database's `private.incident_long_number_pattern` uses the same set
  * (this one is a superset through `\s`, so the phone never queues what the database refuses).
  */
 const NUMBER_JOINERS =
-  "[\\s./()\\u00ad\\u1680\\u2000-\\u200d\\u2010-\\u2015\\u2028\\u2029\\u202f\\u205f\\u2060\\u2212\\u3000\\ufe58\\ufe63\\uff0d\\ufeff-]";
+  "[\\s./(),_\\u00ad\\u1680\\u2000-\\u200d\\u2010-\\u2015\\u2028\\u2029\\u202f\\u205f\\u2060\\u2212\\u3000\\ufe58\\ufe63\\uff0d\\ufeff-]";
 const LONG_NUMBER = new RegExp(`\\p{Nd}(${NUMBER_JOINERS}*\\p{Nd}){9,}`, "u");
 
 /**
  * True when the text holds a run of 10 or more digits joined only by spaces, line breaks, dots,
- * slashes, brackets or dashes: a phone, account, NIN or BVN number. It reads the text after NFKC
- * (fullwidth and styled digits become 0-9) and counts every script's decimal digits. Times and
+ * slashes, brackets, commas, low lines or dashes: a phone, account, NIN or BVN number. It reads
+ * the text after NFKC (fullwidth and styled digits become 0-9) and counts every script's decimal digits. Times and
  * dates such as "22:30 on 4/12/2026" stay allowed because a colon or a word breaks the run.
  */
 export function hasLongNumber(text: string): boolean {
@@ -148,6 +155,12 @@ export const incidentReportPayloadSchema = z.object({
   severity: z.enum(INCIDENT_SEVERITIES),
   title: incidentText(TITLE_MAX, false),
   description: incidentText(DESCRIPTION_MAX, true),
+  /**
+   * The worker says the report is about their supervisor (owner, 4 Dec 2026, FU.1): no crew
+   * supervisor reads it, and the person named never reads it as a line manager. Optional, so a
+   * report queued before this field existed still sends.
+   */
+  about_supervisor: z.boolean().optional(),
 });
 
 export type IncidentReportPayload = z.output<typeof incidentReportPayloadSchema>;
@@ -307,8 +320,7 @@ export function incidentCodeFromSqlState(sqlState: string | undefined | null): I
 
 /** What the report action answers. Never carries server text. */
 export type ReportIncidentResult =
-  | { ok: true; incidentId: string; duplicate: boolean }
-  | { ok: false; code: IncidentErrorCode };
+  { ok: true; incidentId: string; duplicate: boolean } | { ok: false; code: IncidentErrorCode };
 
 /** What a photo upload answers. */
 export type IncidentPhotoResult = { ok: true } | { ok: false; code: IncidentErrorCode };

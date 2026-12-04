@@ -18,6 +18,7 @@ type Row = Record<string, unknown>;
 
 const state = {
   memberships: [] as Row[],
+  about: {} as Row,
   claim: true,
   rpcCalls: [] as { name: string; args: Row }[],
 };
@@ -26,7 +27,10 @@ vi.mock("@/server/supabase/admin", () => ({
   createAdminSupabase: () => ({
     rpc(name: string, args: Row) {
       state.rpcCalls.push({ name, args });
-      return Promise.resolve({ data: name === "claim_incident_high_email" ? state.claim : null, error: null });
+      return Promise.resolve({
+        data: name === "claim_incident_high_email" ? state.claim : null,
+        error: null,
+      });
     },
     from(table: string) {
       const builder: Record<string, unknown> = {};
@@ -45,6 +49,11 @@ vi.mock("@/server/supabase/admin", () => ({
                   sites: { name: "Apapa Warehouse 3" },
                   kind: { name: "Security" },
                   organisations: { name: "Test Ltd", timezone: "Africa/Lagos" },
+                  about_supervisor: false,
+                  about_user_id: null,
+                  about_membership_id: null,
+                  about_worker_id: null,
+                  ...state.about,
                 }
               : null,
           error: null,
@@ -104,6 +113,7 @@ beforeEach(() => {
     { user_id: id(9), packs: ["ops_manager"], custom_role_id: null },
     { user_id: id(4), packs: ["owner"], custom_role_id: null },
   ];
+  state.about = {};
   state.claim = true;
   state.rpcCalls = [];
   sent.length = 0;
@@ -138,5 +148,32 @@ describe("notifyHighIncident", () => {
     ];
     expect(await notifyHighIncident(ORG, INCIDENT)).toBe(1);
     expect(sent).toEqual([to(id(4))]);
+  });
+
+  it("never emails the person a report about a supervisor names (FU.1 review M1)", async () => {
+    state.memberships = [
+      { id: "m1", user_id: id(1), worker_id: null, packs: ["ops_manager"], custom_role_id: null },
+      { id: "m3", user_id: id(3), worker_id: "w3", packs: ["ops_manager"], custom_role_id: null },
+      { id: "m5", user_id: id(5), worker_id: null, packs: ["ops_manager"], custom_role_id: null },
+      { id: "m4", user_id: id(4), worker_id: null, packs: ["owner"], custom_role_id: null },
+    ];
+    // Named by membership, by worker record and by user: each left out.
+    state.about = { about_supervisor: true, about_membership_id: "m1" };
+    await notifyHighIncident(ORG, INCIDENT);
+    expect(sent).toEqual([to(id(3)), to(id(5))]);
+    sent.length = 0;
+    state.about = { about_supervisor: true, about_worker_id: "w3", about_user_id: id(5) };
+    await notifyHighIncident(ORG, INCIDENT);
+    expect(sent).toEqual([to(id(1))]);
+    // An owner who is named isn't emailed either, even as the only one left.
+    sent.length = 0;
+    state.memberships = [
+      { id: "m4", user_id: id(4), worker_id: null, packs: ["owner"], custom_role_id: null },
+    ];
+    state.about = { about_supervisor: true, about_membership_id: "m4" };
+    expect(await notifyHighIncident(ORG, INCIDENT)).toBe(0);
+    // Without the mark, nobody is left out.
+    state.about = { about_supervisor: false, about_membership_id: "m4" };
+    expect(await notifyHighIncident(ORG, INCIDENT)).toBe(1);
   });
 });

@@ -33,7 +33,8 @@ export const metadata: Metadata = { title: "Incident" };
 function noteLine(note: IncidentNoteView): string | null {
   if (note.kind !== "correction") return null;
   const parts: string[] = [];
-  if (note.newSeverity) parts.push(`Severity to ${SEVERITY_LABELS[note.newSeverity].toLowerCase()}`);
+  if (note.newSeverity)
+    parts.push(`Severity to ${SEVERITY_LABELS[note.newSeverity].toLowerCase()}`);
   if (note.newKindName) parts.push(`Kind to ${note.newKindName}`);
   if (note.body) parts.push("Words corrected");
   return parts.length > 0 ? parts.join(" · ") : null;
@@ -72,7 +73,8 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
   const sharer = hasAnyPack(access, INCIDENT_SHARERS) && incident.siteKind === "client";
   const when = (at: string) => formatIncidentWhen(at, timeZone);
   const corrected =
-    incident.severity !== incident.reportedSeverity || incident.kindName !== incident.reportedKindName;
+    incident.severity !== incident.reportedSeverity ||
+    incident.kindName !== incident.reportedKindName;
   const siteHref =
     incident.siteKind === "office"
       ? `/app/settings/offices/${incident.siteId}`
@@ -81,7 +83,11 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
         : null;
 
   return (
-    <div className="flex flex-col gap-5" data-testid="incident-detail" data-status={incident.status}>
+    <div
+      className="flex flex-col gap-5"
+      data-testid="incident-detail"
+      data-status={incident.status}
+    >
       <PageHeader
         eyebrow={`${SEVERITY_LABELS[incident.severity]} severity · ${incident.kindName}`}
         title={incident.title}
@@ -95,7 +101,15 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
             <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-fg-muted">Status</dt>
               <dd className="m-0 flex items-center gap-2" data-testid="incident-status-value">
-                <StatusDot tone={incident.status === "closed" ? "done" : incident.severity === "high" ? "action" : "pending"} />
+                <StatusDot
+                  tone={
+                    incident.status === "closed"
+                      ? "done"
+                      : incident.severity === "high"
+                        ? "action"
+                        : "pending"
+                  }
+                />
                 {incident.status === "closed"
                   ? `Closed${incident.closedAt ? ` ${when(incident.closedAt)}` : ""}`
                   : "Open"}
@@ -106,6 +120,14 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
                   .filter(Boolean)
                   .join(" · ")}
               </dd>
+              {incident.aboutSupervisor ? (
+                <>
+                  <dt className="text-fg-muted">About</dt>
+                  <dd className="m-0" data-testid="incident-about-supervisor">
+                    The reporter&apos;s supervisor. Supervisors don&apos;t see this report.
+                  </dd>
+                </>
+              ) : null}
               <dt className="text-fg-muted">Site</dt>
               <dd className="m-0 break-words">
                 {siteHref ? <Link href={siteHref}>{incident.siteName}</Link> : incident.siteName}
@@ -127,7 +149,10 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
                     : "Not shared"}
               </dd>
             </dl>
-            <p className="m-0 text-[15px] whitespace-pre-wrap break-words" data-testid="incident-description">
+            <p
+              className="m-0 text-[15px] break-words whitespace-pre-wrap"
+              data-testid="incident-description"
+            >
               {incident.description}
             </p>
             {incident.photos.length > 0 ? (
@@ -160,7 +185,7 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
                       <span className="text-sm font-semibold">{noteLine(note)}</span>
                     ) : null}
                     {note.body ? (
-                      <p className="m-0 text-sm whitespace-pre-wrap break-words">{note.body}</p>
+                      <p className="m-0 text-sm break-words whitespace-pre-wrap">{note.body}</p>
                     ) : null}
                     {note.reason ? (
                       <p className="m-0 text-sm break-words text-fg-muted">Why: {note.reason}</p>
@@ -186,7 +211,7 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
           {sharer ? (
             <Section title="Share with the client" testId="incident-share">
               {incident.clientVisible && incident.clientSummary ? (
-                <p className="m-0 rounded-lg bg-surface px-3 py-2 text-sm whitespace-pre-wrap break-words">
+                <p className="m-0 rounded-lg bg-surface px-3 py-2 text-sm break-words whitespace-pre-wrap">
                   {incident.clientSummary}
                 </p>
               ) : null}

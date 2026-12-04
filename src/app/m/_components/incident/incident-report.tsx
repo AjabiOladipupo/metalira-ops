@@ -137,7 +137,10 @@ function DoneScreen({
   else line = copy.sending;
 
   return (
-    <div className="flex flex-1 flex-col justify-center gap-4 px-4 pb-6" data-testid="incident-done">
+    <div
+      className="flex flex-1 flex-col justify-center gap-4 px-4 pb-6"
+      data-testid="incident-done"
+    >
       <span className="flex size-[72px] items-center justify-center rounded-full bg-foreground text-background">
         {refused ? (
           <ShieldAlert strokeWidth={2} className="size-9" aria-hidden />
@@ -194,6 +197,7 @@ function ReportForm({
   const [severity, setSeverity] = useState<IncidentSeverity>("medium");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [aboutSupervisor, setAboutSupervisor] = useState(false);
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoConsent, setPhotoConsent] = useState(context.photoConsent);
@@ -272,6 +276,7 @@ function ReportForm({
         severity,
         title: normaliseIncidentText(title),
         description: normaliseIncidentText(description),
+        ...(aboutSupervisor ? { about_supervisor: true } : {}),
       },
     };
   }
@@ -395,6 +400,24 @@ function ReportForm({
         <span className="text-[13px] text-fg-muted">{copy.severityHint}</span>
       </fieldset>
 
+      <label className="flex items-start gap-3 text-[15px] font-semibold">
+        <input
+          type="checkbox"
+          name="about_supervisor"
+          checked={aboutSupervisor}
+          onChange={(e) => setAboutSupervisor(e.target.checked)}
+          aria-describedby={id("about-hint")}
+          className="mt-0.5 size-6 shrink-0 accent-foreground"
+          data-testid="incident-about-supervisor"
+        />
+        <span className="flex flex-col gap-1">
+          {copy.aboutSupervisor}
+          <span id={id("about-hint")} className="text-[13px] font-normal text-fg-muted">
+            {copy.aboutSupervisorHint}
+          </span>
+        </span>
+      </label>
+
       <label className="flex flex-col gap-1.5 text-[15px] font-semibold">
         {copy.titleLabel}
         <input
@@ -436,7 +459,10 @@ function ReportForm({
         </span>
         <div className="grid grid-cols-4 gap-2">
           {photos.map((p, i) => (
-            <div key={p.url} className="relative aspect-square overflow-hidden rounded-lg bg-surface">
+            <div
+              key={p.url}
+              className="relative aspect-square overflow-hidden rounded-lg bg-surface"
+            >
               {/* eslint-disable-next-line @next/next/no-img-element -- a local blob preview */}
               <img src={p.url} alt="" className="size-full object-cover" />
               <button
@@ -602,7 +628,10 @@ function RecentList({ recent }: { recent: Recent }) {
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="incident-recent">
           {recent.map((r) => (
-            <li key={r.id} className="flex flex-col gap-0.5 rounded-xl border border-line px-4 py-3">
+            <li
+              key={r.id}
+              className="flex flex-col gap-0.5 rounded-xl border border-line px-4 py-3"
+            >
               <span className="text-[15px] font-semibold break-words">{r.title}</span>
               <span className="text-[13px] text-fg-muted">
                 {[
