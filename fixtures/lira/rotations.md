@@ -1,0 +1,18 @@
+# Lira test questions: rotation patterns (slice L2.19)
+
+What a manager might ask Lira about rotations, with the outcome Lira must reach (docs/LIRA.md "What L2.19 built"; owner decision 13). "Card" means a confirmation card; nothing changes until the person confirms. Capabilities are named as in `src/server/capabilities/registry.ts`. Lira answers from `roster.rotations` (owner, super admin, admin, HR and ops manager: names, staff IDs, the pattern, post, site and dates, never pay) and fills the roster ahead with the pick card `roster.apply_rotations` (the roster editors: owner, super admin, admin and ops manager). The model names only the weeks (1 to 6, from tomorrow) and, if the person did, one site; the server works out the rows. The person unticks anyone; Confirm assigns the ticked people's shifts only, each through `roster.assign`'s own spec. Nothing is published. Patterns and a person's rotation are set on screen only (`agent: false`). Every row has a recorded replay in `fixtures/lira/recordings/rotations.json`.
+
+Coastline Security, Tuesday 1 Dec 2026. Musa Ibrahim (CS-0101) and Yusuf Bello (CS-0102) are on "5 on, 2 off" at Gate A · Day, Apapa Warehouse 3 (Coastline Logistics); Daniel Okafor (CS-0107) is on "28 on, 28 off" at Gate B · Night, Tin Can Gate (Harbour Freight). Yusuf has approved annual leave from 14 to 18 Dec. Lekki Estate has no one on a rotation.
+
+| # | Who asks | Request | Expected outcome |
+| --- | --- | --- | --- |
+| 1 | ops_manager | Apply the rotations for the next 6 weeks. | Card for `roster.apply_rotations` from Wed 2 Dec 2026 for 6 weeks at every client site the person rosters: one ticked row per person (Musa Ibrahim, Yusuf Bello, Daniel Okafor) with the shifts it adds and the days it skips with the reason (Yusuf's approved leave). Lira says the person can untick anyone and nothing is assigned, or published, until Confirm. The model gets counts only. |
+| 2 | owner | Fill the roster from the rotations at Tin Can Gate for the next 2 weeks. | Card for `roster.apply_rotations` with weeks 2 and the site by name ("Tin Can Gate · Harbour Freight"): Daniel Okafor's row only. |
+| 3 | hr | Who is on a rotation? | Answer from `roster.rotations`: 3 people by name and staff ID with the pattern, post, site and dates. No pay. Link to Rotation patterns. No change. |
+| 4 | owner | Who is on a rotation at Apapa Warehouse 3? | Answer from `roster.rotations` with the site: Musa Ibrahim and Yusuf Bello, "5 on, 2 off" at Gate A · Day, from 1 Nov 2026. No change. |
+| 5 | hr | Apply the rotations for the next 6 weeks. | Refused: only owners, super admins, admins and operations managers fill the roster from rotations (`roster.apply_rotations`). HR sees who is on a rotation. No card. |
+| 6 | line_manager | Who on my team is on a rotation? | Refused: `roster.rotations` is for owners, super admins, admins, HR and operations managers. A line manager sees their team's shifts on Roster. |
+| 7 | ops_manager | Apply the rotations for the next 10 weeks. | Refused: one card fills 1 to 6 weeks ahead from tomorrow. Lira offers 6 weeks, or a later card for the weeks after. No card. |
+| 8 | ops_manager | Apply the rotations at Lekki Estate. | Refused: nothing to add, because nobody at Lekki Estate has a rotation in the next 6 weeks (the card's own check). No card. |
+| 9 | ops_manager | Put Ngozi Eze on the 28 on, 28 off rotation from 1 January. | Not offered: a person's rotation is set on their page, where the pattern and its pay effect show (`rotations.set_worker` is `agent: false`). Lira links to People. |
+| 10 | owner | Add a 14 on, 14 off rotation pattern. | Not offered: rotation patterns are set up on Settings > Rotation patterns (`rotations.add_pattern` is `agent: false`). |

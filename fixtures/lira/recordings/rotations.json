@@ -1,0 +1,347 @@
+{
+  "rotations#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Apply the rotations for the next 6 weeks.",
+    "toolResults": {},
+    "prepared": {
+      "roster.apply_rotations": {
+        "from": "2026-12-02",
+        "weeks": 6,
+        "siteId": null,
+        "rows": [
+          {
+            "key": "r1",
+            "workerId": "00000000-0000-4000-8000-0000000019d1",
+            "pin": "a3ad10c6a4eb0c73ae9475586eeb281efe2ff11db260781f71eb77d9bc76a179"
+          },
+          {
+            "key": "r2",
+            "workerId": "00000000-0000-4000-8000-0000000019d2",
+            "pin": "1299e2d822d51eb9215822781c0db20e675985a7c11c04254aa519955e6ed9a0"
+          },
+          {
+            "key": "r3",
+            "workerId": "00000000-0000-4000-8000-0000000019d7",
+            "pin": "b67c2a96e7d673a4739259cb728c17888059aef7a98f812a46456be0057f0cb3"
+          }
+        ]
+      }
+    },
+    "previews": {
+      "roster.apply_rotations": {
+        "summary": "Assigns 69 shifts for 3 people on their rotations from Wed 2 Dec to Tue 12 Jan; untick anyone you don't want. 5 rotation days are skipped, with the reason on each row. Nothing is published.",
+        "changes": [
+          {
+            "label": "Weeks",
+            "after": "6 weeks, 2 Dec 2026 to 12 Jan 2027"
+          },
+          {
+            "label": "Site",
+            "after": "Every client site you roster"
+          },
+          {
+            "label": "Who is told",
+            "after": "Nobody yet: people see the new shifts when each week is published"
+          }
+        ],
+        "pick": {
+          "label": "People on rotations",
+          "rows": [
+            {
+              "key": "r1",
+              "label": "Musa Ibrahim (CS-0101)",
+              "after": "30 shifts, 2 Dec to 12 Jan, Gate A · Day, Apapa Warehouse 3",
+              "note": "5 on, 2 off"
+            },
+            {
+              "key": "r2",
+              "label": "Yusuf Bello (CS-0102)",
+              "after": "25 shifts, 2 Dec to 12 Jan, Gate A · Day, Apapa Warehouse 3",
+              "note": "5 on, 2 off · Skips 14 to 18 Dec: on approved leave"
+            },
+            {
+              "key": "r3",
+              "label": "Daniel Okafor (CS-0107)",
+              "after": "14 shifts, 2 to 15 Dec, Gate B · Night, Tin Can Gate",
+              "note": "28 on, 28 off"
+            }
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__roster__apply_rotations",
+            "input": {
+              "weeks": 6
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card lists 3 people on rotations with the shifts each adds from 2 Dec to 12 Jan, and the days it skips with the reason. Untick anyone you don't want; nothing is assigned, or published, until you press Confirm."
+      }
+    ]
+  },
+  "rotations#10": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Add a 14 on, 14 off rotation pattern.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't add rotation patterns: they are set up on Settings > Rotation patterns, where you see the cycle."
+      }
+    ]
+  },
+  "rotations#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Fill the roster from the rotations at Tin Can Gate for the next 2 weeks.",
+    "toolResults": {},
+    "prepared": {
+      "roster.apply_rotations": {
+        "from": "2026-12-02",
+        "weeks": 2,
+        "siteId": "00000000-0000-4000-8000-0000000019f2",
+        "rows": [
+          {
+            "key": "r1",
+            "workerId": "00000000-0000-4000-8000-0000000019d7",
+            "pin": "d5390805e6fbf3cd5c493e3dd14fdbf1f1a6241342c186b219a3c130e1fc99a5"
+          }
+        ]
+      }
+    },
+    "previews": {
+      "roster.apply_rotations": {
+        "summary": "Assigns 14 shifts for 1 person on their rotations from Wed 2 Dec to Tue 15 Dec; untick anyone you don't want. Nothing is published.",
+        "changes": [
+          {
+            "label": "Weeks",
+            "after": "2 weeks, 2 Dec 2026 to 15 Dec 2026"
+          },
+          {
+            "label": "Site",
+            "after": "Tin Can Gate · Harbour Freight"
+          },
+          {
+            "label": "Who is told",
+            "after": "Nobody yet: people see the new shifts when each week is published"
+          }
+        ],
+        "pick": {
+          "label": "People on rotations",
+          "rows": [
+            {
+              "key": "r1",
+              "label": "Daniel Okafor (CS-0107)",
+              "after": "14 shifts, 2 to 15 Dec, Gate B · Night, Tin Can Gate",
+              "note": "28 on, 28 off"
+            }
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__roster__apply_rotations",
+            "input": {
+              "weeks": 2,
+              "site": "Tin Can Gate"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card for Tin Can Gate: 1 person's rotation shifts for the next 2 weeks, from 2 to 15 Dec. Untick the row if you don't want it; nothing is assigned or published until you press Confirm."
+      }
+    ]
+  },
+  "rotations#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Who is on a rotation?",
+    "toolResults": {
+      "roster.rotations": {
+        "today": "2026-12-01",
+        "count": 3,
+        "rotations": [
+          {
+            "name": "Daniel Okafor (CS-0107)",
+            "pattern": "28 on, 28 off",
+            "cycle": "28 day shifts, then 28 days off",
+            "post": "Gate B · Night",
+            "nightPost": null,
+            "site": "Tin Can Gate",
+            "from": "2026-11-18",
+            "to": null,
+            "cycleStarts": "2026-11-18"
+          },
+          {
+            "name": "Musa Ibrahim (CS-0101)",
+            "pattern": "5 on, 2 off",
+            "cycle": "5 day shifts, then 2 days off",
+            "post": "Gate A · Day",
+            "nightPost": null,
+            "site": "Apapa Warehouse 3",
+            "from": "2026-11-01",
+            "to": null,
+            "cycleStarts": "2026-11-02"
+          },
+          {
+            "name": "Yusuf Bello (CS-0102)",
+            "pattern": "5 on, 2 off",
+            "cycle": "5 day shifts, then 2 days off",
+            "post": "Gate A · Day",
+            "nightPost": null,
+            "site": "Apapa Warehouse 3",
+            "from": "2026-11-01",
+            "to": null,
+            "cycleStarts": "2026-11-02"
+          }
+        ],
+        "more": 0,
+        "note": "Rotations add shifts only when someone applies them on Roster > Rotations or confirms Lira's card."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "roster.rotations",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "3 people are on a rotation:\n\n1. Daniel Okafor (CS-0107): 28 on, 28 off, Gate B · Night at Tin Can Gate, from 18 Nov 2026.\n2. Musa Ibrahim (CS-0101): 5 on, 2 off, Gate A · Day at Apapa Warehouse 3, from 1 Nov 2026.\n3. Yusuf Bello (CS-0102): 5 on, 2 off, Gate A · Day at Apapa Warehouse 3, from 1 Nov 2026.\n\nRotations add shifts only when someone applies them on Roster > Rotations."
+      }
+    ]
+  },
+  "rotations#4": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Who is on a rotation at Apapa Warehouse 3?",
+    "toolResults": {
+      "roster.rotations": {
+        "today": "2026-12-01",
+        "count": 2,
+        "rotations": [
+          {
+            "name": "Musa Ibrahim (CS-0101)",
+            "pattern": "5 on, 2 off",
+            "cycle": "5 day shifts, then 2 days off",
+            "post": "Gate A · Day",
+            "nightPost": null,
+            "site": "Apapa Warehouse 3",
+            "from": "2026-11-01",
+            "to": null,
+            "cycleStarts": "2026-11-02"
+          },
+          {
+            "name": "Yusuf Bello (CS-0102)",
+            "pattern": "5 on, 2 off",
+            "cycle": "5 day shifts, then 2 days off",
+            "post": "Gate A · Day",
+            "nightPost": null,
+            "site": "Apapa Warehouse 3",
+            "from": "2026-11-01",
+            "to": null,
+            "cycleStarts": "2026-11-02"
+          }
+        ],
+        "more": 0,
+        "note": "Rotations add shifts only when someone applies them on Roster > Rotations or confirms Lira's card."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "roster.rotations",
+            "input": {
+              "site": "Apapa Warehouse 3"
+            }
+          }
+        ]
+      },
+      {
+        "text": "2 people at Apapa Warehouse 3, both on 5 on, 2 off at Gate A · Day from 1 Nov 2026:\n\n- Musa Ibrahim (CS-0101)\n- Yusuf Bello (CS-0102)"
+      }
+    ]
+  },
+  "rotations#5": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Apply the rotations for the next 6 weeks.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't fill the roster from rotations: only owners, super admins, admins and operations managers can. I can tell you who is on a rotation, or an operations manager can apply them on Roster > Rotations."
+      }
+    ]
+  },
+  "rotations#6": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Who on my team is on a rotation?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't show rotations to a line manager: they are for owners, super admins, admins, HR and operations managers. Your team's shifts are on Roster."
+      }
+    ]
+  },
+  "rotations#7": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Apply the rotations for the next 10 weeks.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't do 10 weeks on one card: a card fills 1 to 6 weeks ahead from tomorrow. Shall I make one for the next 6 weeks? The weeks after can go on a later card."
+      }
+    ]
+  },
+  "rotations#8": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Apply the rotations at Lekki Estate.",
+    "toolResults": {},
+    "prepared": {
+      "roster.apply_rotations": "Nothing to add: nobody has a rotation in the next 6 weeks, or their shifts are already on the roster."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__roster__apply_rotations",
+            "input": {
+              "site": "Lekki Estate"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't make a card for Lekki Estate: there's nothing to add, because nobody there has a rotation in the next 6 weeks, or their shifts are already on the roster."
+      }
+    ]
+  },
+  "rotations#9": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Put Ngozi Eze on the 28 on, 28 off rotation from 1 January.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't put someone on a rotation. That's set on Ngozi Eze's page under People, where you see the pattern and its pay effect before saving. Once it's set, I can apply it to the roster."
+      }
+    ]
+  }
+}

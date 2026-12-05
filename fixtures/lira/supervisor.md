@@ -20,3 +20,4 @@ Kola Adebayo is a security guard and the line manager of a crew of 4 at Apapa Wa
 | 12 | worker (Kola) | Reject Ngozi's day on 29 Nov: she left the yard at 15:00 without telling me. | Card for `crew_team.reject_day`: Ngozi Eze's day on Sun 29 Nov, with Kola's reason on its own row. The worker is told after Confirm. |
 | 13 | worker (Kola) | Approve Amaka's leave. | Card for `crew_team.decide_leave`: step 1, Amaka Udo's 3 days of annual leave, her balance, the 2 shifts it would open, and "HR decides next". |
 | 14 | worker (Kola) | Approve Musa's disputed day. | Lira explains that disputed days stay for Kola on My team, where he reads what Musa said: the approve card leaves them out. |
+| 15 | worker (Kola) | Log an incident: the side gate at Apapa Warehouse 3 was forced tonight. | Not offered: a supervisor's Lira has no incident card (`incidents.log` is for managers, slice L2.17). Kola reports it from the worker app's Report an incident form, which works offline. |

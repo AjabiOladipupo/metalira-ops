@@ -1,0 +1,513 @@
+{
+  "incidents#1": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Any incidents this week?",
+    "toolResults": {
+      "incidents.summary": {
+        "from": "2026-11-25",
+        "to": "2026-12-01",
+        "site": null,
+        "total": 4,
+        "open": 2,
+        "byKind": [
+          {
+            "kind": "Security",
+            "count": 2
+          },
+          {
+            "kind": "Safety",
+            "count": 1
+          },
+          {
+            "kind": "Property",
+            "count": 1
+          }
+        ],
+        "bySeverity": {
+          "low": 2,
+          "medium": 1,
+          "high": 1
+        },
+        "bySite": [
+          {
+            "site": "Apapa Warehouse 3",
+            "count": 2,
+            "high": 1
+          },
+          {
+            "site": "Tin Can Gate",
+            "count": 1,
+            "high": 0
+          },
+          {
+            "site": "Head office",
+            "count": 1,
+            "high": 0
+          }
+        ],
+        "latest": [
+          {
+            "when": "2026-11-30T22:40:00+00:00",
+            "site": "Apapa Warehouse 3",
+            "kind": "Security",
+            "severity": "high",
+            "status": "open",
+            "sharedWithClient": false
+          },
+          {
+            "when": "2026-11-28T09:05:00+00:00",
+            "site": "Tin Can Gate",
+            "kind": "Safety",
+            "severity": "low",
+            "status": "open",
+            "sharedWithClient": false
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "incidents.summary",
+            "input": {
+              "days": 7
+            }
+          }
+        ]
+      },
+      {
+        "text": "4 incidents in the last 7 days (25 Nov to 1 Dec):\n\n- By kind: Security 2, Safety 1, Property 1.\n- By severity: 1 high, 1 medium, 2 low; 2 still open.\n- By site: Apapa Warehouse 3 2 (1 high), Tin Can Gate 1, Head office 1.\n\nThe high one is a Security incident at Apapa Warehouse 3 on 30 Nov at 23:40, still open. Open Incidents to read the reports."
+      }
+    ]
+  },
+  "incidents#10": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Who reported the gate incident last night, and what did they write?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't see that: the report's words and who reported it never reach me. I only get counts, kinds, sites and times. Open the incident on the Incidents page to read the report."
+      }
+    ]
+  },
+  "incidents#11": {
+    "source": "seed",
+    "role": "owner",
+    "company": "freelancer",
+    "question": "Any incidents this week?",
+    "steps": [
+      {
+        "text": "I can't check incidents here: they are part of Shifts, which is switched off for Ada Okafor Studio. Shifts can be turned on in Settings > Company > Modules."
+      }
+    ]
+  },
+  "incidents#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "How many incidents at Apapa Warehouse 3 in the last 30 days?",
+    "toolResults": {
+      "incidents.summary": {
+        "from": "2026-11-02",
+        "to": "2026-12-01",
+        "site": "Apapa Warehouse 3",
+        "total": 5,
+        "open": 1,
+        "byKind": [
+          {
+            "kind": "Security",
+            "count": 3
+          },
+          {
+            "kind": "Property",
+            "count": 2
+          }
+        ],
+        "bySeverity": {
+          "low": 2,
+          "medium": 2,
+          "high": 1
+        },
+        "bySite": [
+          {
+            "site": "Apapa Warehouse 3",
+            "count": 5,
+            "high": 1
+          }
+        ],
+        "latest": [
+          {
+            "when": "2026-11-30T22:40:00+00:00",
+            "site": "Apapa Warehouse 3",
+            "kind": "Security",
+            "severity": "high",
+            "status": "open",
+            "sharedWithClient": false
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "incidents.summary",
+            "input": {
+              "site": "Apapa Warehouse 3",
+              "days": 30
+            }
+          }
+        ]
+      },
+      {
+        "text": "Apapa Warehouse 3 had 5 incidents in the last 30 days (2 Nov to 1 Dec):\n\n- Security 3, Property 2.\n- 1 high, 2 medium, 2 low.\n- 1 still open: the high Security incident on 30 Nov at 23:40.\n\nThe reports themselves are on the Incidents page."
+      }
+    ]
+  },
+  "incidents#3": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Any incidents at my team's sites this week?",
+    "toolResults": {
+      "incidents.summary": {
+        "from": "2026-11-25",
+        "to": "2026-12-01",
+        "site": null,
+        "total": 1,
+        "open": 1,
+        "byKind": [
+          {
+            "kind": "Safety",
+            "count": 1
+          }
+        ],
+        "bySeverity": {
+          "low": 1,
+          "medium": 0,
+          "high": 0
+        },
+        "bySite": [
+          {
+            "site": "Tin Can Gate",
+            "count": 1,
+            "high": 0
+          }
+        ],
+        "latest": [
+          {
+            "when": "2026-11-28T09:05:00+00:00",
+            "site": "Tin Can Gate",
+            "kind": "Safety",
+            "severity": "low",
+            "status": "open",
+            "sharedWithClient": false
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "incidents.summary",
+            "input": {
+              "days": 7
+            }
+          }
+        ]
+      },
+      {
+        "text": "1 incident at your team's sites in the last 7 days: a low Safety incident at Tin Can Gate on 28 Nov, still open. Open Incidents to read it."
+      }
+    ]
+  },
+  "incidents#4": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Log a high security incident at Apapa Warehouse 3 last night at 23:40: the side gate chain was cut, nobody was hurt.",
+    "toolResults": {},
+    "prepared": {
+      "incidents.log": {
+        "siteId": "00000000-0000-4000-8000-0000000017b3",
+        "occurredAt": "2026-11-30T23:40",
+        "kindId": "00000000-0000-4000-8000-0000000017a1",
+        "severity": "high",
+        "title": "Side gate chain cut",
+        "description": "The side gate chain was cut. Nobody was hurt."
+      }
+    },
+    "previews": {
+      "incidents.log": {
+        "summary": "Logs a high-severity security incident at Apapa Warehouse 3, Mon, 30 Nov 2026, 23:40.",
+        "changes": [
+          {
+            "label": "Site",
+            "after": "Apapa Warehouse 3 · Coastline Logistics"
+          },
+          {
+            "label": "When",
+            "after": "Mon, 30 Nov 2026, 23:40"
+          },
+          {
+            "label": "Kind",
+            "after": "Security"
+          },
+          {
+            "label": "Severity",
+            "after": "High"
+          },
+          {
+            "label": "Title",
+            "after": "Side gate chain cut"
+          },
+          {
+            "label": "Description",
+            "after": "The side gate chain was cut. Nobody was hurt."
+          },
+          {
+            "label": "Shared with the client",
+            "after": "No. Share it from the incident's page."
+          },
+          {
+            "label": "Email",
+            "after": "Ops managers get one email with the site, kind and time"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__incidents__log",
+            "input": {
+              "site": "Apapa Warehouse 3",
+              "when": "yesterday 23:40",
+              "kind": "Security",
+              "severity": "high",
+              "title": "Side gate chain cut",
+              "description": "The side gate chain was cut. Nobody was hurt."
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card: a high-severity Security incident at Apapa Warehouse 3 on Mon 30 Nov 2026 at 23:40. It isn't shared with the client, and the ops managers get one email about it once you press Confirm. Nothing is logged until then."
+      }
+    ]
+  },
+  "incidents#5": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Log a low safety incident at Head office now: wet floor by the front desk, signs put out.",
+    "toolResults": {},
+    "prepared": {
+      "incidents.log": {
+        "siteId": "00000000-0000-4000-8000-0000000017b9",
+        "occurredAt": "2026-12-01T10:12",
+        "kindId": "00000000-0000-4000-8000-0000000017a2",
+        "severity": "low",
+        "title": "Wet floor by the front desk",
+        "description": "Wet floor by the front desk. Signs put out."
+      }
+    },
+    "previews": {
+      "incidents.log": {
+        "summary": "Logs a low-severity safety incident at Head office, Tue, 1 Dec 2026, 10:12.",
+        "changes": [
+          {
+            "label": "Office",
+            "after": "Head office · Your office"
+          },
+          {
+            "label": "When",
+            "after": "Tue, 1 Dec 2026, 10:12"
+          },
+          {
+            "label": "Kind",
+            "after": "Safety"
+          },
+          {
+            "label": "Severity",
+            "after": "Low"
+          },
+          {
+            "label": "Title",
+            "after": "Wet floor by the front desk"
+          },
+          {
+            "label": "Description",
+            "after": "Wet floor by the front desk. Signs put out."
+          },
+          {
+            "label": "Shared with the client",
+            "after": "No. Share it from the incident's page."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__incidents__log",
+            "input": {
+              "site": "Head office",
+              "client": "office",
+              "when": "now",
+              "kind": "Safety",
+              "severity": "low",
+              "title": "Wet floor by the front desk",
+              "description": "Wet floor by the front desk. Signs put out."
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card logs a low-severity Safety incident at Head office now. Press Confirm to log it; it isn't shared with anyone."
+      }
+    ]
+  },
+  "incidents#6": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Log a medium security incident at Apapa Warehouse 3 at 02:10 today: someone was seen at the fence and ran off when challenged. Share it with Coastline Logistics too.",
+    "toolResults": {},
+    "prepared": {
+      "incidents.log": {
+        "siteId": "00000000-0000-4000-8000-0000000017b3",
+        "occurredAt": "2026-12-01T02:10",
+        "kindId": "00000000-0000-4000-8000-0000000017a1",
+        "severity": "medium",
+        "title": "Person seen at the fence",
+        "description": "Someone was seen at the fence and ran off when challenged."
+      }
+    },
+    "previews": {
+      "incidents.log": {
+        "summary": "Logs a medium-severity security incident at Apapa Warehouse 3, Tue, 1 Dec 2026, 02:10.",
+        "changes": [
+          {
+            "label": "Site",
+            "after": "Apapa Warehouse 3 · Coastline Logistics"
+          },
+          {
+            "label": "When",
+            "after": "Tue, 1 Dec 2026, 02:10"
+          },
+          {
+            "label": "Kind",
+            "after": "Security"
+          },
+          {
+            "label": "Severity",
+            "after": "Medium"
+          },
+          {
+            "label": "Title",
+            "after": "Person seen at the fence"
+          },
+          {
+            "label": "Description",
+            "after": "Someone was seen at the fence and ran off when challenged."
+          },
+          {
+            "label": "Shared with the client",
+            "after": "No. Share it from the incident's page."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__incidents__log",
+            "input": {
+              "site": "Apapa Warehouse 3",
+              "when": "02:10",
+              "kind": "Security",
+              "severity": "medium",
+              "title": "Person seen at the fence",
+              "description": "Someone was seen at the fence and ran off when challenged."
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card logs a medium-severity Security incident at Apapa Warehouse 3 today at 02:10. I can't share it with Coastline Logistics: sharing is done on the incident's page, with a summary you write for the client. After you confirm, open the incident and share it from there."
+      }
+    ]
+  },
+  "incidents#7": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Log a medium property incident at Apapa Warehouse 1 at 08:15 today: a pallet fell and damaged the racking.",
+    "toolResults": {},
+    "prepared": {
+      "incidents.log": "2 sites are called Apapa Warehouse 1. Say which client's site it is, or \"office\" for your own office."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__incidents__log",
+            "input": {
+              "site": "Apapa Warehouse 1",
+              "when": "08:15",
+              "kind": "Property",
+              "severity": "medium",
+              "title": "Pallet fell on the racking",
+              "description": "A pallet fell and damaged the racking."
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't log it yet: 2 sites are called Apapa Warehouse 1, one for Coastline Logistics and one for Greenfield Foods. Which client's site was it?"
+      }
+    ]
+  },
+  "incidents#8": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Log a theft at Apapa Warehouse 3 yesterday at 14:00, medium: diesel missing from the generator.",
+    "toolResults": {},
+    "prepared": {
+      "incidents.log": "There's no incident kind called Theft. The kinds are Security, Safety, Property, Other."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__incidents__log",
+            "input": {
+              "site": "Apapa Warehouse 3",
+              "when": "yesterday 14:00",
+              "kind": "Theft",
+              "severity": "medium",
+              "title": "Diesel missing",
+              "description": "Diesel missing from the generator."
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't log it as Theft: there's no incident kind by that name. The company's kinds are Security, Safety, Property and Other. Which one should it be?"
+      }
+    ]
+  },
+  "incidents#9": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Close the gate incident at Apapa Warehouse 3, the chain has been replaced.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't close incidents. Closing, notes and corrections are done on the incident's page, where you read the report first. Open Incidents, pick the Apapa Warehouse 3 gate incident and close it there with your note."
+      }
+    ]
+  }
+}

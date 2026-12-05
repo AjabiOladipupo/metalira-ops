@@ -436,5 +436,27 @@
         "text": "A card to approve step 1 of Amaka's leave is ready to check. HR decides next."
       }
     ]
+  },
+  "supervisor#14": {
+    "source": "seed",
+    "role": "worker",
+    "audience": "supervisor",
+    "question": "Approve Musa's disputed day.",
+    "steps": [
+      {
+        "text": "I can't approve that one from here: Musa disputed the day, so it stays for you on My team, where you read what he said before you decide. The approve card leaves disputed days out."
+      }
+    ]
+  },
+  "supervisor#15": {
+    "source": "seed",
+    "role": "worker",
+    "audience": "supervisor",
+    "question": "Log an incident: the side gate at Apapa Warehouse 3 was forced tonight.",
+    "steps": [
+      {
+        "text": "I can't log incidents for you. Report it from the worker app's Report an incident form; it works offline and sends when you're back online."
+      }
+    ]
   }
 }
