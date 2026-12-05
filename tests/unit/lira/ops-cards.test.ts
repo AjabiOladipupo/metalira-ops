@@ -89,16 +89,15 @@ describe("role parity ops manager: the cards", () => {
   });
 
   it("keeps the screen-only actions off cards", () => {
-    for (const name of [
-      "checkpoints.rotate_qr",
-      "contracts.activate",
-      "contracts.end",
-      "office_posts.add",
-      "rate_cards.add_version",
-      "jobs.record",
-    ]) {
+    for (const name of ["checkpoints.rotate_qr", "contracts.end", "office_posts.add"]) {
       expect(OPS_CARDS[name], name).toBeUndefined();
       expect(LIRA_CARDS[name], name).toBeUndefined();
+    }
+    // Going live, rates and jobs are slice L2.13's own cards (src/server/lira/billing-cards.ts),
+    // not role parity's.
+    for (const name of ["contracts.activate", "rate_cards.add_version", "jobs.record"]) {
+      expect(OPS_CARDS[name], name).toBeUndefined();
+      expect(LIRA_CARDS[name], name).toBeDefined();
     }
   });
 });

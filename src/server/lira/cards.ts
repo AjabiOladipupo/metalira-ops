@@ -15,7 +15,7 @@ import {
   type LiraLink,
 } from "@/lib/lira";
 import { areaHiddenMessage, hasAnyPack, type Access, type AppArea } from "@/lib/access";
-import type { Modules } from "@/lib/modules";
+import type { BusinessType, Modules } from "@/lib/modules";
 import { isManagerRole, ROLE_LABELS, type ManagerRole, type Role } from "@/lib/roles";
 import {
   createClientSpec,
@@ -49,6 +49,7 @@ import { createSiteSpec } from "@/server/sites/sites";
 import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
 import { hiddenCardConfigArea, modelRoleSubject } from "./areas";
+import { BILLING_CARDS } from "./billing-cards";
 import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
 import { HR2_CARDS } from "./hr2-cards";
@@ -130,6 +131,13 @@ export interface CardConfig<R extends Role = ManagerRole> {
    * own area and the spec checks it again at Confirm.
    */
   anyArea?: readonly AppArea[];
+  /**
+   * Slice L2.13: whether the person's company is offered this card at all, from its business type
+   * and switches (a job card only for a services or project business; posts only for a company
+   * running staff at sites). A string is why not: the card is not offered, and is refused if
+   * proposed anyway. A context without a business type fails closed.
+   */
+  applies?: (company: { businessType?: BusinessType; modules: Modules }) => string | null;
   /** The card's heading. */
   title: string;
   /**
@@ -738,6 +746,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...INCIDENT_CARDS,
   // Role parity RP.HR-2: staff ID requests, the calendar, leave setup and timesheet corrections.
   ...HR2_CARDS,
+  // Slice L2.13 (decisions 39, 43 and 47): log a job, go live, a live contract's posts, rates.
+  ...BILLING_CARDS,
 };
 
 /**
@@ -766,6 +776,13 @@ export const LIRA_MONEY_CARDS: ReadonlySet<string> = new Set([
   "payroll.add_adjustment",
   "payroll.remove_adjustment",
   "payroll.recalculate_run",
+  // Slice L2.13 (owner decisions 39 and 47, 3 Dec 2026): "log a finished job, a card, only for
+  // services or project businesses" and "a rate increase draft: a card that adds a new dated
+  // rate-card version". The job is priced by the invoice drafts' own pricing and goes on the
+  // unbilled queue (nothing posted or sent); the rate change is a new dated version from a day
+  // that hasn't started, the one before closing the day before (rule 3, never edited).
+  "jobs.record",
+  "rate_cards.add_version",
 ]);
 
 /** Whether Lira may ever offer this capability as a card. */
@@ -1043,6 +1060,8 @@ const CANT = "Lira can't offer that change.";
 export type ProposeContext<R extends Role = ManagerRole> = Omit<MutationContext, "role"> & {
   role: R;
   modules: Modules;
+  /** What the company does (slice L2.13, a card's `applies`); manager contexts always carry it. */
+  businessType?: BusinessType;
 };
 
 /**
@@ -1067,6 +1086,8 @@ function offerRefusal<R extends Role>(
   if (hidden) return areaHiddenMessage(hidden);
   const part = config?.spec.module;
   if (part && !ctx.modules[part]) return "That part of the app is switched off for this company.";
+  const notHere = config?.applies?.({ businessType: ctx.businessType, modules: ctx.modules });
+  if (notHere) return notHere;
   return null;
 }
 
@@ -1076,7 +1097,7 @@ export async function proposeCard(
   capability: Capability,
   rawInput: unknown,
   store: CardStore,
-  options: { recorded?: { pin: string; prepared?: Raw } } = {},
+  options: { recorded?: { pin: string; prepared?: Raw | string } } = {},
 ): Promise<ProposeOutcome> {
   return proposeWith(managerCardTable(store), ctx, capability, rawInput, options);
 }
@@ -1090,9 +1111,10 @@ export async function proposeWith<R extends Role>(
   /**
    * The eval replay has no database: its recorded preview stands in for the plan and the rows
    * read on the server, and its pin is fixed. `prepared` (L2.5) is what a prepare step that reads
-   * more than one row returned, used in place of running it.
+   * more than one row returned, used in place of running it; a string is the refusal it returned
+   * (slice L2.13: "which contract?").
    */
-  options: { recorded?: { pin: string; prepared?: Raw } } = {},
+  options: { recorded?: { pin: string; prepared?: Raw | string } } = {},
 ): Promise<ProposeOutcome> {
   const refusal = offerRefusal(table, ctx, capability);
   if (refusal) return { ok: false, refusal };
@@ -1115,8 +1137,11 @@ export async function proposeWith<R extends Role>(
     const notShown = fieldRefusal(config, raw);
     if (notShown) return { ok: false, refusal: notShown };
     const extra = extraRows(config, raw);
-    if (config.prepare && options.recorded?.prepared) {
-      raw = { ...options.recorded.prepared };
+    const recordedPrepare = options.recorded?.prepared;
+    if (config.prepare && typeof recordedPrepare === "string") {
+      return { ok: false, refusal: recordedPrepare };
+    } else if (config.prepare && recordedPrepare !== undefined) {
+      raw = { ...(recordedPrepare as Raw) };
     } else if (config.prepare) {
       const prepared = await config.prepare(cctx, raw);
       if (typeof prepared === "string") return { ok: false, refusal: prepared };
