@@ -5006,6 +5006,9 @@ isOneToOne: false
 "leave_year_organisations":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
+"link_own_clock_record_sole_owner":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
+                           },
 "lira_add_leave_entitlement_version":
 { Args: { "p_carry_over_cap_days"?: number,"p_days_per_year": number,"p_expected_version"?: string,"p_from": string,"p_leave_type_id": string,"p_organisation_id": string,"p_pay_min_service_months"?: number,"p_pay_percent": number }; Returns: Json
                            },
@@ -5716,6 +5719,9 @@ isOneToOne: false
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
               "day": string,"net_kobo": string
             }[]
+                           },
+"sole_owner_clock_link_option":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "solo_bank_cancel_token_lookup":
 { Args: { "p_token_id": string }; Returns: {

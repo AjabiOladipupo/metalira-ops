@@ -65,6 +65,11 @@ export type ManagerClockLinkOwnerEmailProps = {
   /** The employee record's name and staff ID. */
   workerName: string | null;
   staffId: string | null;
+  /**
+   * Slice MC.3: the company's only owner linked their own login in one step (they get this email
+   * themselves). Defaults to false: a link another owner started.
+   */
+  selfLinked?: boolean;
   /** Absolute URL of the employee page. */
   workerUrl: string;
   appUrl: string;
@@ -72,6 +77,10 @@ export type ManagerClockLinkOwnerEmailProps = {
 
 export const managerClockLinkOwnerSubject = (organisationName: string | null) =>
   `A login with full access now clocks in${organisationName ? ` at ${organisationName}` : ""}`;
+
+/** Slice MC.3: the subject when the only owner linked their own login. */
+export const soleOwnerSelfLinkSubject = (organisationName: string | null) =>
+  `Your login was linked to your employee record${organisationName ? ` at ${organisationName}` : ""}`;
 
 /**
  * Slice MC.1 (security review M2): tells every owner that an owner's or super admin's login was
@@ -83,12 +92,34 @@ export function ManagerClockLinkOwnerEmail({
   roleLabel,
   workerName,
   staffId,
+  selfLinked = false,
   workerUrl,
   appUrl,
 }: ManagerClockLinkOwnerEmailProps) {
   const company = organisationName ?? "your company";
   const who = managerName ?? `Someone who is ${roleLabel}`;
   const record = workerName ? `${workerName}${staffId ? ` (${staffId})` : ""}` : "an employee";
+  if (selfLinked) {
+    return (
+      <EmailLayout
+        appUrl={appUrl}
+        preview={`Your login is now linked to the employee record of ${record}.`}
+        reason={`You received this email because you are an owner of ${company} in ${APP_NAME}.`}
+      >
+        <EmailHeading>Your login was linked to your employee record</EmailHeading>
+        <EmailText>
+          After you typed your password, your owner login at {company} was linked to the employee
+          record of {record}. You now clock in from My time and see your own hours, leave and pay
+          under Me. Your role stays the same.
+        </EmailText>
+        <EmailText>
+          If you didn&apos;t do this, change your password now. Only another owner can unlink it,
+          on the employee page.
+        </EmailText>
+        <EmailButton href={workerUrl}>Open the employee page</EmailButton>
+      </EmailLayout>
+    );
+  }
   return (
     <EmailLayout
       appUrl={appUrl}

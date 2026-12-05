@@ -58,6 +58,7 @@ import {
   acceptManagerClockLinkSpec,
   cancelManagerClockLinkSpec,
   declineManagerClockLinkSpec,
+  linkOwnRecordSoleOwnerSpec,
   startManagerClockLinkSpec,
   unlinkManagerClockLinkSpec,
 } from "@/server/people/manager-clock-links";
@@ -3193,6 +3194,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/manager-clock-link-actions", "declineManagerClockLinkAction"),
     agent: false,
     agentNote: "The person's own sign-in choice, made from their own login.",
+  },
+  {
+    name: "me.link_own_record_sole_owner",
+    description:
+      "The company's only owner links their own login to their own employee record, after typing their password.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(linkOwnRecordSoleOwnerSpec),
+    changes: "many",
+    action: at("people/manager-clock-link-actions", "linkOwnRecordSoleOwnerAction"),
+    agent: false,
+    agentNote:
+      "A sign-in change that needs the owner's password typed in the last 5 minutes (slice MC.3, owner 5 Dec 2026); refused through Lira in the database (MLMCD).",
   },
   {
     name: "me.record_punch_manager",

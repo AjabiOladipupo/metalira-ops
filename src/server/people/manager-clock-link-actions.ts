@@ -4,10 +4,14 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 
+import { isOwner } from "@/lib/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { REAUTH_WINDOW_MINUTES, soloReauthAllowed } from "@/server/billing/solo-bank-change";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
-import { MutationError, mutate } from "@/server/identity/mutate";
+import { MutationError, mutate, runMutation } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
+import { getSession } from "@/server/identity/session";
 
 import {
   acceptManagerClockLinkSpec,
@@ -15,6 +19,7 @@ import {
   declineManagerClockLinkSpec,
   emailManagerClockLink,
   emailOwnersOfLinkedOwner,
+  linkOwnRecordSoleOwnerSpec,
   startManagerClockLinkSpec,
   unlinkManagerClockLinkSpec,
 } from "./manager-clock-links";
@@ -142,4 +147,85 @@ export async function declineManagerClockLinkAction(
   }
   revalidatePath("/app/my-time/link");
   return { ok: true, status: 200, message: "Link declined" };
+}
+
+const SOLE_OWNER_ONLY = "Only the company's owner can link their own record this way.";
+const WRONG_PASSWORD = "That password isn't right.";
+
+/**
+ * Slice MC.3 (owner, 5 Dec 2026): the company's only owner links their own login to their own
+ * employee record in one step. As FP.3's solo bank path (billing/company-bank-actions.ts): the
+ * password re-entry is counted first (5 in 15 minutes, the same counter), then signs the owner in
+ * again on the server, and the link runs with that same client so the database sees a password
+ * sign-in from the last 5 minutes. The database decides the rest (one owner, no reset or emailed
+ * sign-in link in 14 days, the record's rules). Every owner (here, the owner) is emailed after the
+ * response. The password is never logged or echoed.
+ */
+export async function linkOwnRecordSoleOwnerAction(
+  _prev: CompanyFormState,
+  formData: FormData,
+): Promise<CompanyFormState> {
+  const { password = "", ...fields } = formFields(formData);
+  const session = await getSession();
+  if (!session) redirect(SIGN_IN_PATH);
+  if (!session.active || !isOwner(session.active.access)) {
+    return { ok: false, status: 403, formError: SOLE_OWNER_ONLY };
+  }
+  if (!password) {
+    return {
+      ok: false,
+      status: 400,
+      formError: "Enter your password to confirm it's you.",
+      fieldErrors: { password: "Enter your password" },
+    };
+  }
+  if (!(await soloReauthAllowed(session.user.id))) {
+    return {
+      ok: false,
+      status: 400,
+      formError: `Too many tries. Wait ${REAUTH_WINDOW_MINUTES} minutes, then enter your password again.`,
+    };
+  }
+  let linked;
+  try {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: session.user.email,
+      password,
+    });
+    if (error || data.user?.id !== session.user.id) {
+      if (data.user && data.user.id !== session.user.id) {
+        await supabase.auth.signOut({ scope: "local" });
+      }
+      return {
+        ok: false,
+        status: 400,
+        formError: WRONG_PASSWORD,
+        fieldErrors: { password: WRONG_PASSWORD },
+      };
+    }
+    linked = await runMutation(
+      {
+        supabase,
+        userId: session.user.id,
+        organisationId: session.active.organisationId,
+        role: session.active.role,
+        access: session.active.access,
+      },
+      linkOwnRecordSoleOwnerSpec,
+      fields,
+    );
+  } catch (error) {
+    return refusal(error);
+  }
+  const { linkId, workerId } = linked;
+  after(() => emailOwnersOfLinkedOwner(linkId));
+  // The sidebar gains the Me pages.
+  revalidatePath("/app", "layout");
+  refreshWorker(workerId);
+  return {
+    ok: true,
+    status: 200,
+    message: "Linked. Your own shifts, hours, leave and pay now show under Me.",
+  };
 }

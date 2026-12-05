@@ -2,13 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/page-header";
+import { isOwner } from "@/lib/access";
+import { isSoleOwnerOption } from "@/lib/sole-owner-link";
 import { formatShiftHours, formatShortDay, timeIn } from "@/lib/roster";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { currentShift } from "@/server/workforce/clock-data";
 import { getPageSession } from "@/server/identity/session";
-import { loadMyManagerClockLinks } from "@/server/people/manager-clock-links";
+import {
+  loadMyManagerClockLinks,
+  loadSoleOwnerLinkOption,
+} from "@/server/people/manager-clock-links";
 import { MY_TIME_DAYS_AHEAD, loadMyTime } from "@/server/workforce/my-time";
 
+import { SoleOwnerLinkPanel } from "../people/_components/sole-owner-link-panel";
 import { RouteGate } from "../_shell/slots";
 import { MyClock } from "./my-clock";
 import { AppNoticeCard, NoticeCard } from "./notice-card";
@@ -52,15 +58,24 @@ async function MyTimePage() {
   const view = await loadMyTime(supabase, active.organisationId, session.user.id);
 
   if (!view) {
-    const waiting = await loadMyManagerClockLinks(supabase);
+    const [waiting, soleOwner] = await Promise.all([
+      loadMyManagerClockLinks(supabase),
+      // Slice MC.3: the company's only owner links their own record here (null for others).
+      isOwner(active.access)
+        ? loadSoleOwnerLinkOption(supabase, active.organisationId)
+        : Promise.resolve(null),
+    ]);
+    const solo = soleOwner && isSoleOwnerOption(soleOwner) ? soleOwner : null;
     return (
       <>
         <PageHeader title="My time" description="Clock in and out for your own day." />
         <Card title="Your login isn't linked" testId="my-time-unlinked">
           <p className="m-0 text-sm">
-            If you are also an employee of {active.organisationName}, ask HR to link your manager
-            login to your employee record. Then you see your shifts and clock in here.
+            {solo
+              ? `If you are also an employee of ${active.organisationName}, link your owner login to your employee record. Then you see your shifts and clock in here.`
+              : `If you are also an employee of ${active.organisationName}, ask HR to link your manager login to your employee record. Then you see your shifts and clock in here.`}
           </p>
+          {solo ? <SoleOwnerLinkPanel option={solo} /> : null}
           {waiting.length > 0 ? (
             <p className="m-0 text-sm">
               <Link href={`${PATH}/link`}>

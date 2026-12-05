@@ -15,7 +15,9 @@ import {
   ManagerClockLinkOwnerEmail,
   managerClockLinkOwnerSubject,
   managerClockLinkSubject,
+  soleOwnerSelfLinkSubject,
 } from "@/server/email/templates/manager-clock-link";
+import { SOLE_OWNER_LINK_STATES, type SoleOwnerLinkOption } from "@/lib/sole-owner-link";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
@@ -71,12 +73,22 @@ export const MANAGER_CLOCK_LINK_REFUSALS: Readonly<Record<string, string>> = {
   MLMCD: "Clock-in links are made on screen, not through Lira.",
   MLMCE: "Only an owner can link or unlink an owner's or super admin's login.",
   MLMCF: "That manager login's email changed in the last 7 days. Link it after that.",
+  // Slice MC.3: the sole owner's one-step link to their own record.
+  MLMCG:
+    "Your company has more than one owner. Ask another owner to link your login on your employee page.",
+  MLMCH: "Enter your password again to link your own record.",
+  MLMCI:
+    "Your password was reset or changed, or you signed in with an emailed link, in the last 14 days. Link your record after that.",
 };
 
 function fromDbError(error: PostgrestError): never {
   const message = error.code ? MANAGER_CLOCK_LINK_REFUSALS[error.code] : undefined;
   if (error.code === "MLMC1" || error.code === "MLMCE" || error.code === "42501") {
     throw new MutationError("forbidden", message ?? MANAGER_CLOCK_LINK_REFUSALS.MLMC1!);
+  }
+  // Slice MC.3: a sign-in that isn't fresh shows on the password field.
+  if (error.code === "MLMCH" && message) {
+    throw new MutationError("invalid", message, { password: message });
   }
   if (message) throw new MutationError("invalid", message);
   if (error.code?.startsWith("MLAR")) {
@@ -196,9 +208,70 @@ export const declineManagerClockLinkSpec: MutationSpec<typeof linkIdSchema, void
   },
 };
 
+/**
+ * Slice MC.3 (owner, 5 Dec 2026): the company's only owner links their own login to their own
+ * employee record in one step. Owner only; the database also wants exactly one owner (MLMCG), a
+ * password typed in the last 5 minutes (MLMCH, FP.3's fresh sign-in) and no password reset or
+ * emailed sign-in link in the last 14 days (MLMCI), plus every MC.1 rule on the record. Run with
+ * the client that has just signed in again (manager-clock-link-actions.ts). No area: a person's
+ * own record belongs to none, as accepting a link.
+ */
+export const linkOwnRecordSoleOwnerSpec: MutationSpec<
+  typeof workerLinkSchema,
+  { linkId: string; workerId: string }
+> = {
+  schema: workerLinkSchema,
+  roles: ["owner"],
+  area: null,
+  run: async ({ supabase, organisationId, data }) => {
+    const { data: row, error } = await supabase.rpc("link_own_clock_record_sole_owner", {
+      p_organisation_id: organisationId,
+      p_worker_id: data.workerId,
+    });
+    if (error) fromDbError(error);
+    const parsed = z.object({ link_id: z.uuid(), worker_id: z.uuid() }).parse(row);
+    return { linkId: parsed.link_id, workerId: parsed.worker_id };
+  },
+};
+
 // ---------------------------------------------------------------------------
 // Reads
 // ---------------------------------------------------------------------------
+
+const soleOwnerOptionSchema = z.object({
+  state: z.enum(SOLE_OWNER_LINK_STATES),
+  worker_id: z.uuid().optional(),
+  worker_name: z.string().nullable().optional(),
+  staff_id: z.string().nullable().optional(),
+});
+
+/** Reads the database's answer; null when it isn't one. */
+export function parseSoleOwnerLinkOption(data: unknown): SoleOwnerLinkOption | null {
+  const parsed = soleOwnerOptionSchema.safeParse(data);
+  if (!parsed.success) return null;
+  return {
+    state: parsed.data.state,
+    workerId: parsed.data.worker_id ?? null,
+    workerName: parsed.data.worker_name ?? null,
+    staffId: parsed.data.staff_id ?? null,
+  };
+}
+
+/**
+ * Slice MC.3: whether the signed-in owner may link their own record in one step, for which record
+ * (name and staff ID), and if not, why. Null for anyone who isn't an owner of the company, or
+ * when it can't be read.
+ */
+export async function loadSoleOwnerLinkOption(
+  supabase: Client,
+  organisationId: string,
+): Promise<SoleOwnerLinkOption | null> {
+  const { data, error } = await supabase.rpc("sole_owner_clock_link_option", {
+    p_organisation_id: organisationId,
+  });
+  if (error || data === null) return null;
+  return parseSoleOwnerLinkOption(data);
+}
 
 export const MANAGER_CLOCK_LINK_STATES = [
   "linked",
@@ -389,6 +462,8 @@ const ownerNoticeSchema = z.object({
   worker_id: z.uuid(),
   worker_name: z.string().nullable(),
   staff_id: z.string().nullable(),
+  // Slice MC.3: the sole owner linked their own login in one step.
+  self_linked: z.boolean().optional(),
   owner_user_ids: z.array(z.uuid()),
 });
 
@@ -397,7 +472,7 @@ const OWNER_NOTICE_LIMIT = 10;
 
 /**
  * Security review M2: once an owner's or super admin's login accepts a link, every owner is
- * emailed (up to 10), once per link, inside the shared manager email caps. Runs from `after()`
+ * emailed (up to 10), once per link (slice MC.3: the sole owner's own one-step link too), inside the shared manager email caps. Runs from `after()`
  * with the secret key (addresses live in Supabase Auth); every fact comes from the saved link.
  * Any other link sends nothing. Returns how many emails went out; logs error names only.
  */
@@ -439,13 +514,16 @@ export async function emailOwnersOfLinkedOwner(linkId: string): Promise<number> 
     for (const to of recipients) {
       await sendEmail({
         to,
-        subject: managerClockLinkOwnerSubject(organisationName),
+        subject: facts.self_linked
+          ? soleOwnerSelfLinkSubject(organisationName)
+          : managerClockLinkOwnerSubject(organisationName),
         react: createElement(ManagerClockLinkOwnerEmail, {
           organisationName,
           managerName: emailDisplayName(facts.manager_name),
           roleLabel: facts.manager_role === "owner" ? "an owner" : "a super admin",
           workerName: emailDisplayName(facts.worker_name),
           staffId: facts.staff_id,
+          selfLinked: facts.self_linked ?? false,
           workerUrl: `${appUrl}/app/people/${facts.worker_id}`,
           appUrl,
         }),

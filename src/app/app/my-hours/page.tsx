@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { MyHoursView } from "@/app/m/(app)/hours/hours-view";
 import { PageHeader } from "@/components/page-header";
+import { isOwner } from "@/lib/access";
 import { MY_HOURS_NAV_ITEM } from "@/lib/nav";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
@@ -40,7 +41,7 @@ async function MyHoursPage({
     return (
       <>
         {header}
-        <NotLinked organisationName={active.organisationName} />
+        <NotLinked organisationName={active.organisationName} owner={isOwner(active.access)} />
       </>
     );
   }

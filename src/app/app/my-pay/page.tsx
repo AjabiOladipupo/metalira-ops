@@ -5,6 +5,7 @@ import { PayEstimateCard, PayEstimateSkeleton } from "@/app/m/(app)/payslips/pay
 import { DownloadPdfButton, MonthSwitcher } from "@/app/m/(app)/payslips/payslip-controls";
 import { PayslipDetail } from "@/app/m/(app)/payslips/payslip-detail";
 import { PageHeader } from "@/components/page-header";
+import { isOwner } from "@/lib/access";
 import { formatDate } from "@/lib/dates";
 import { workerMessages } from "@/lib/messages/worker";
 import { MY_PAY_NAV_ITEM } from "@/lib/nav";
@@ -54,7 +55,7 @@ async function MyPayPage({
     return (
       <>
         {header}
-        <NotLinked organisationName={active.organisationName} />
+        <NotLinked organisationName={active.organisationName} owner={isOwner(active.access)} />
       </>
     );
   }

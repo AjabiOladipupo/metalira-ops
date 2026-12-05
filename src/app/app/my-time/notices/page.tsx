@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { ConsentScreen } from "@/app/m/_components/consent-screen";
 import { PageHeader } from "@/components/page-header";
+import { isOwner } from "@/lib/access";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
@@ -38,7 +39,7 @@ async function NoticesPage() {
     return (
       <>
         {header}
-        <NotLinked organisationName={active.organisationName} />
+        <NotLinked organisationName={active.organisationName} owner={isOwner(active.access)} />
       </>
     );
   }
