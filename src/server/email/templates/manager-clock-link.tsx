@@ -65,13 +65,51 @@ export type ManagerClockLinkOwnerEmailProps = {
   /** The employee record's name and staff ID. */
   workerName: string | null;
   staffId: string | null;
+  /**
+   * Slice MC.3: the company's only owner linked their own login in one step (they get this email
+   * themselves). Defaults to false: a link another owner started.
+   */
+  selfLinked?: boolean;
+  /**
+   * Money review L1 (slice MC.3): pay rates, and adjustments on runs not yet released, that the
+   * linked manager added to this record themselves before the link. Shown when above 0.
+   */
+  ownPayRates?: number;
+  ownOpenAdjustments?: number;
   /** Absolute URL of the employee page. */
   workerUrl: string;
   appUrl: string;
 };
 
+/**
+ * Money review L1: one sentence about pay items the linked manager set on their own record, or
+ * null when there are none.
+ */
+export function ownPayItemsSentence(
+  ownPayRates: number,
+  ownOpenAdjustments: number,
+  selfLinked: boolean,
+): string | null {
+  const parts: string[] = [];
+  if (ownPayRates > 0) parts.push(`${ownPayRates} pay ${ownPayRates === 1 ? "rate" : "rates"}`);
+  if (ownOpenAdjustments > 0) {
+    parts.push(
+      `${ownOpenAdjustments} payroll ${ownOpenAdjustments === 1 ? "adjustment" : "adjustments"} on runs not yet released`,
+    );
+  }
+  if (parts.length === 0) return null;
+  const items = parts.join(" and ");
+  return selfLinked
+    ? `You added ${items} to this record yourself. Ask HR or a super admin to check them.`
+    : `They added ${items} to this record themselves. Check them on the employee page.`;
+}
+
 export const managerClockLinkOwnerSubject = (organisationName: string | null) =>
   `A login with full access now clocks in${organisationName ? ` at ${organisationName}` : ""}`;
+
+/** Slice MC.3: the subject when the only owner linked their own login. */
+export const soleOwnerSelfLinkSubject = (organisationName: string | null) =>
+  `Your login was linked to your employee record${organisationName ? ` at ${organisationName}` : ""}`;
 
 /**
  * Slice MC.1 (security review M2): tells every owner that an owner's or super admin's login was
@@ -83,12 +121,38 @@ export function ManagerClockLinkOwnerEmail({
   roleLabel,
   workerName,
   staffId,
+  selfLinked = false,
+  ownPayRates = 0,
+  ownOpenAdjustments = 0,
   workerUrl,
   appUrl,
 }: ManagerClockLinkOwnerEmailProps) {
   const company = organisationName ?? "your company";
   const who = managerName ?? `Someone who is ${roleLabel}`;
   const record = workerName ? `${workerName}${staffId ? ` (${staffId})` : ""}` : "an employee";
+  const payItems = ownPayItemsSentence(ownPayRates, ownOpenAdjustments, selfLinked);
+  if (selfLinked) {
+    return (
+      <EmailLayout
+        appUrl={appUrl}
+        preview={`Your login is now linked to the employee record of ${record}.`}
+        reason={`You received this email because you are an owner of ${company} in ${APP_NAME}.`}
+      >
+        <EmailHeading>Your login was linked to your employee record</EmailHeading>
+        <EmailText>
+          After you typed your password, your owner login at {company} was linked to the employee
+          record of {record}. You now clock in from My time and see your own hours, leave and pay
+          under Me. Your role stays the same.
+        </EmailText>
+        <EmailText>
+          If you didn&apos;t do this, change your password now. Only another owner can unlink it, on
+          the employee page.
+        </EmailText>
+        {payItems ? <EmailText>{payItems}</EmailText> : null}
+        <EmailButton href={workerUrl}>Open the employee page</EmailButton>
+      </EmailLayout>
+    );
+  }
   return (
     <EmailLayout
       appUrl={appUrl}
@@ -97,13 +161,14 @@ export function ManagerClockLinkOwnerEmail({
     >
       <EmailHeading>A login with full access now clocks in</EmailHeading>
       <EmailText>
-        {who}, {roleLabel} at {company}, accepted a link from their login to the employee record
-        of {record}. They now clock in and out from My time for that record.
+        {who}, {roleLabel} at {company}, accepted a link from their login to the employee record of{" "}
+        {record}. They now clock in and out from My time for that record.
       </EmailText>
       <EmailText>
         If this isn&apos;t right, an owner can unlink it on the employee page. Their role stays the
         same either way.
       </EmailText>
+      {payItems ? <EmailText>{payItems}</EmailText> : null}
       <EmailButton href={workerUrl}>Open the employee page</EmailButton>
     </EmailLayout>
   );

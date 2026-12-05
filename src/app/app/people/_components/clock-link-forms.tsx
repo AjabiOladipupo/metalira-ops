@@ -3,13 +3,14 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
-import { FormAlert } from "@/components/form";
+import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import {
   acceptManagerClockLinkAction,
   cancelManagerClockLinkAction,
   declineManagerClockLinkAction,
+  linkOwnRecordSoleOwnerAction,
   startManagerClockLinkAction,
   unlinkManagerClockLinkAction,
 } from "@/server/people/manager-clock-link-actions";
@@ -128,5 +129,83 @@ export function AcceptClockLinkForms({ linkId }: { linkId: string }) {
       <Result state={accepted} />
       <Result state={declined} />
     </div>
+  );
+}
+
+/**
+ * Slice MC.3: the company's only owner links their own login to their own employee record. The
+ * password signs them in again on the server (the database wants a password sign-in in the last
+ * 5 minutes, as for confirming a bank-account change alone). Shown on My time and on the owner's
+ * own employee page.
+ */
+export function SoleOwnerLinkForm({
+  workerId,
+  recordLabel,
+  warning,
+}: {
+  workerId: string;
+  /** "Ada Obi (MC-0001)". */
+  recordLabel: string;
+  /**
+   * Money review L2: who sets the owner's pay, approves their days and decides their leave once
+   * linked; `nobody` when no other member could (shown prominently, never a refusal).
+   */
+  warning: { rule: string; nobody: string | null };
+}) {
+  const [state, action] = useActionState<CompanyFormState, FormData>(
+    linkOwnRecordSoleOwnerAction,
+    null,
+  );
+  if (state?.ok) {
+    return (
+      <p role="status" className="m-0 text-sm font-medium" data-testid="sole-owner-link-done">
+        {state.message}
+      </p>
+    );
+  }
+  const errors = state && !state.ok ? state.fieldErrors : undefined;
+  return (
+    <form
+      action={action}
+      aria-label="Link my own employee record"
+      data-testid="sole-owner-link"
+      className="flex min-w-0 flex-col gap-3 rounded-lg border border-line p-3 sm:p-4"
+    >
+      <input type="hidden" name="workerId" value={workerId} />
+      <div className="flex flex-col gap-1">
+        <span className="text-[15px] font-medium">Link my own employee record</span>
+        <p className="m-0 text-sm text-fg-muted">
+          You are the company&apos;s only owner, so nobody else can link your login. Enter your
+          password to link it to {recordLabel}. You then clock in from My time and see your own
+          hours, leave and pay under Me. Only another owner can unlink it. We email you when
+          it&apos;s done.
+        </p>
+      </div>
+      <p className="m-0 text-sm" data-testid="sole-owner-link-rule">
+        {warning.rule}
+      </p>
+      {warning.nobody ? (
+        <div
+          role="alert"
+          data-testid="sole-owner-link-nobody"
+          className="rounded-xl border border-foreground bg-surface p-3 text-sm font-medium sm:p-4"
+        >
+          {warning.nobody}
+        </div>
+      ) : null}
+      <Field
+        label="Your password"
+        name="password"
+        type="password"
+        autoComplete="current-password"
+        required
+        error={errors?.password}
+        className="max-w-sm"
+      />
+      <FormAlert message={state && !state.ok && !errors?.password ? state.formError : undefined} />
+      <div className="max-w-sm">
+        <SubmitButton pendingLabel="Linking…">Link my own employee record</SubmitButton>
+      </div>
+    </form>
   );
 }

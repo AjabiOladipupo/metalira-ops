@@ -1,15 +1,18 @@
-import { canSeeArea, hasAnyPack } from "@/lib/access";
+import { canSeeArea, hasAnyPack, isOwner } from "@/lib/access";
+import { isSoleOwnerOption } from "@/lib/sole-owner-link";
 import {
   MANAGER_CLOCK_LINK_STARTERS,
   MANAGER_CLOCK_LINK_UNLINKERS,
   linkExpiryDay,
   loadManagerClockLinkState,
+  loadSoleOwnerLinkOption,
   type ManagerClockLinkState,
 } from "@/server/people/manager-clock-links";
 import type { PeoplePageContext } from "@/server/people/page-context";
 
 import { CancelClockLinkForm, StartClockLinkForm, UnlinkClockLinkForm } from "./clock-link-forms";
 import { Section } from "./display";
+import { SoleOwnerLinkPanel } from "./sole-owner-link-panel";
 
 function describe(state: ManagerClockLinkState, firstName: string): string {
   const manager = state.managerName ?? "their manager login";
@@ -54,6 +57,13 @@ export async function ClockLinkSection({
   const state = await loadManagerClockLinkState(ctx.supabase, ctx.organisationId, workerId);
   if (!state) return null;
   const canUnlink = hasAnyPack(ctx.access, MANAGER_CLOCK_LINK_UNLINKERS) && !state.self;
+  // Slice MC.3: on their own record, the company's only owner links it themselves.
+  const soleOwner =
+    state.state === "self" && isOwner(ctx.access)
+      ? await loadSoleOwnerLinkOption(ctx.supabase, ctx.organisationId)
+      : null;
+  const ownPanel =
+    soleOwner && isSoleOwnerOption(soleOwner) && soleOwner.workerId === workerId ? soleOwner : null;
 
   return (
     <Section
@@ -63,8 +73,11 @@ export async function ClockLinkSection({
     >
       <div className="flex flex-col gap-3" data-testid="manager-clock-link">
         <p className="m-0 text-sm" data-state={state.state}>
-          {describe(state, firstName)}
+          {ownPanel
+            ? "This is your own record. You are the company's only owner, so you link it yourself."
+            : describe(state, firstName)}
         </p>
+        {ownPanel ? <SoleOwnerLinkPanel option={ownPanel} /> : null}
         {state.state === "eligible" ? (
           <StartClockLinkForm
             workerId={workerId}
@@ -77,8 +90,8 @@ export async function ClockLinkSection({
         {state.state === "linked" && canUnlink ? (
           <>
             <p className="m-0 text-xs text-fg-muted">
-              Unlink only on a day they haven&apos;t clocked in or out. Their punches and
-              timesheets stay on the record.
+              Unlink only on a day they haven&apos;t clocked in or out. Their punches and timesheets
+              stay on the record.
             </p>
             <UnlinkClockLinkForm workerId={workerId} />
           </>

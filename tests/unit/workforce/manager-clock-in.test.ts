@@ -252,6 +252,14 @@ describe("manager clock-in links (slice MC.1)", () => {
         "MLMCE",
         // Re-review fixes (5 Dec 2026).
         "MLMCF",
+        // Slice MC.3: the sole owner's one-step link.
+        "MLMCG",
+        "MLMCH",
+        "MLMCI",
+        "MLMCJ",
+        "MLMCK",
+        "MLMCL",
+        "MLMCM",
       ],
     );
   });

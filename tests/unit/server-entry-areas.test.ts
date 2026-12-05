@@ -215,6 +215,8 @@ const AREA_NULL_SPECS: Record<
   // decides whose record it is (the caller's own membership).
   "src/server/people/manager-clock-links.ts acceptManagerClockLinkSpec": "own clock-in",
   "src/server/people/manager-clock-links.ts declineManagerClockLinkSpec": "own clock-in",
+  // Slice MC.3: the sole owner links their own record (owner only; owners hide no area).
+  "src/server/people/manager-clock-links.ts linkOwnRecordSoleOwnerSpec": "own clock-in",
   "src/server/workforce/my-time.ts recordMyPunchSpec": "own clock-in",
   "src/server/workforce/my-time.ts uploadMySelfieSpec": "own clock-in",
   "src/server/workforce/my-time.ts acceptMyNoticeSpec": "own clock-in",

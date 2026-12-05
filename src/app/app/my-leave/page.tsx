@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { MyLeaveView } from "@/app/m/(app)/leave/leave-view";
 import { PageHeader } from "@/components/page-header";
+import { isOwner } from "@/lib/access";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { MY_LEAVE_NAV_ITEM } from "@/lib/nav";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -31,7 +32,7 @@ async function MyLeavePage() {
     return (
       <>
         {header}
-        <NotLinked organisationName={active.organisationName} />
+        <NotLinked organisationName={active.organisationName} owner={isOwner(active.access)} />
       </>
     );
   }
