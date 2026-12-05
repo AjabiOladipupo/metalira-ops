@@ -195,7 +195,27 @@ as $$ select * from private.offboarding_preset_rows() $$;
 
 -- Preset A's notice for someone who started on p_start, given notice on p_notice_on: complete
 -- months of service on that day (private.payroll_complete_months(start, day - 1), as
--- serviceMonthsOn) and the days.
+-- serviceMonthsOn) and the days. A definer only because members can't run
+-- private.payroll_complete_months; it reads no table.
+create function private.offboarding_notice_days_on(
+  p_start date,
+  p_notice_on date,
+  p_probation_days integer
+)
+returns table (months integer, days integer)
+language sql
+immutable
+security definer
+set search_path = ''
+as $$
+  select m.n, private.offboarding_notice_days(m.n, p_probation_days)
+  from (select private.payroll_complete_months(p_start, p_notice_on - 1) as n) m
+$$;
+
+revoke all on function private.offboarding_notice_days_on(date, date, integer) from public, anon;
+grant execute on function private.offboarding_notice_days_on(date, date, integer)
+  to authenticated, service_role;
+
 create function public.offboarding_notice_days(
   p_start date,
   p_notice_on date,
@@ -206,10 +226,7 @@ language sql
 immutable
 security invoker
 set search_path = ''
-as $$
-  select m.n, private.offboarding_notice_days(m.n, p_probation_days)
-  from (select private.payroll_complete_months(p_start, p_notice_on - 1) as n) m
-$$;
+as $$ select * from private.offboarding_notice_days_on(p_start, p_notice_on, p_probation_days) $$;
 
 create function public.offboarding_notice_ends_on(p_notice_on date, p_days integer)
 returns date
@@ -367,7 +384,7 @@ revoke all on function private.offboarding_probation_days(uuid, date) from publi
 -- removed, the version in force closes the day before, and the new one is added with no end.
 -- Owner and HR packs only (super admins hold the hr pack), in a company whose role shows Settings.
 -- Returns its id.
-create function public.set_offboarding_policy(
+create function private.set_offboarding_policy(
   p_organisation_id uuid,
   p_probation_notice_days integer,
   p_effective_from date
@@ -430,6 +447,23 @@ begin
   returning id into v_id;
   return v_id;
 end;
+$$;
+
+revoke all on function private.set_offboarding_policy(uuid, integer, date) from public, anon;
+grant execute on function private.set_offboarding_policy(uuid, integer, date) to authenticated;
+
+create function public.set_offboarding_policy(
+  p_organisation_id uuid,
+  p_probation_notice_days integer,
+  p_effective_from date
+)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.set_offboarding_policy(p_organisation_id, p_probation_notice_days, p_effective_from)
 $$;
 
 revoke all on function public.set_offboarding_policy(uuid, integer, date) from public, anon;
@@ -555,7 +589,8 @@ create policy worker_offboardings_select on public.worker_offboardings for selec
 
 -- Members never write it directly: only end_employment_with_notice (below). They read every
 -- column but the two reasons (security review L1: Finance and admins never read why someone
--- left); owner, super admin and HR read those through public.offboarding_reasons.
+-- left); owner, super admin and HR read those through public.offboarding_reasons (its private
+-- definer checks the role).
 revoke all on table public.worker_offboardings from anon, authenticated;
 grant select (
   id, organisation_id, worker_id, end_date, notice_on, category, service_months, policy_id,
@@ -565,7 +600,7 @@ grant select (
 
 -- The leaving reason and the notice reason of a worker's endings, newest first: owner and HR packs
 -- (super admins hold the hr pack), in a company whose role shows People.
-create function public.offboarding_reasons(p_organisation_id uuid, p_worker_id uuid)
+create function private.offboarding_reasons(p_organisation_id uuid, p_worker_id uuid)
 returns table (
   id uuid,
   end_date date,
@@ -593,6 +628,24 @@ begin
     limit 50;
 end;
 $$;
+
+revoke all on function private.offboarding_reasons(uuid, uuid) from public, anon;
+grant execute on function private.offboarding_reasons(uuid, uuid) to authenticated;
+
+create function public.offboarding_reasons(p_organisation_id uuid, p_worker_id uuid)
+returns table (
+  id uuid,
+  end_date date,
+  category text,
+  reason text,
+  notice_reason text,
+  created_at timestamptz
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select * from private.offboarding_reasons(p_organisation_id, p_worker_id) $$;
 
 revoke all on function public.offboarding_reasons(uuid, uuid) from public, anon;
 grant execute on function public.offboarding_reasons(uuid, uuid) to authenticated;
