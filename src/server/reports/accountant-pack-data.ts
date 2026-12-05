@@ -85,7 +85,7 @@ async function loadInvoices(
     let q = supabase
       .from("invoices")
       .select(
-        "id, number, issue_date, due_date, client_id, contract_reference, period_from, period_to, subtotal_kobo::text, vat_rate_bps, vat_kobo::text, total_kobo::text, expected_wht_kobo::text",
+        "id, number, issue_date, due_date, client_id, contract_reference, period_from, period_to, subtotal_kobo::text, vat_rate_bps, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, deposit_paid_on",
       )
       .eq("organisation_id", organisationId)
       .eq("lifecycle", "posted")
@@ -124,6 +124,8 @@ async function loadInvoices(
       creditedKobo: b?.creditedKobo ?? 0n,
       releasedKobo: b?.releasedKobo ?? 0n,
       outstandingKobo: b?.outstandingKobo ?? k(r.total_kobo),
+      // FP.5 (money review L1): a deposit received before its invoice, its date of payment.
+      ...(r.deposit_paid_on ? { vatPointDate: r.deposit_paid_on } : {}),
     };
   });
   return { rows, numbers };

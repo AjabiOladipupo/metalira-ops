@@ -5,15 +5,17 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import type { DeductionRecord, DepositFacts } from "@/lib/billing/deposits";
 import {
   computeDraft,
   draftCanonicalText,
   type ComputedDraft,
+  type DepositRecord,
   type DraftInputs,
   type ManualLineRecord,
 } from "@/lib/billing/drafts";
 import type { BillingPeriod } from "@/lib/billing/periods";
-import { VAT_OFF_BASES } from "@/lib/billing/vat";
+import { VAT_OFF_BASES, type InvoiceVatTreatment } from "@/lib/billing/vat";
 import { toKobo } from "@/lib/money";
 import { SERVICE_TYPES } from "@/lib/rate-cards";
 import type { Database } from "@/types/db";
@@ -186,14 +188,43 @@ export async function priceDraft(
     issueDate: string;
     invoiceId?: string | null;
     manualLines?: readonly ManualLineRecord[];
+    /** FP.5: a deposit invoice's deposit. */
+    deposit?: DepositRecord | null;
+    /** FP.5: the deposits a final invoice deducts. */
+    deductions?: readonly DeductionRecord[];
   },
 ): Promise<PricedDraft> {
   const inputs = await loadDraftInputs(supabase, organisationId, args);
+  // FP.5 (money review L2): a deposit received by transfer takes the VAT rate in force on its date
+  // of payment, its tax point (confirm with the accountant), as the database checks.
+  const paidOn = args.deposit?.paidOn ?? null;
+  if (paidOn !== null && paidOn !== args.issueDate) {
+    const { data, error } = await supabase.rpc("invoice_vat_rate_on", {
+      p_organisation_id: organisationId,
+      p_on: paidOn,
+    });
+    if (error) throw new DraftReadError(error.code, error.message);
+    const rate = z.number().int().min(0).max(10_000).nullable().parse(data ?? null);
+    inputs.vat = { ...inputs.vat, rateBps: rate ?? 0 };
+    inputs.vatRateFound = rate !== null;
+  }
+  const deductions = args.deductions ?? [];
+  if (deductions.length > 0) {
+    // What is left of each deposit for this draft (its own deductions not counted).
+    inputs.deposits = await loadContractDeposits(
+      supabase,
+      organisationId,
+      args.contractId,
+      args.invoiceId ?? null,
+    );
+  }
   const draft = computeDraft(inputs, {
     contractId: args.contractId,
     period: args.period,
     issueDate: args.issueDate,
     manualLines: args.manualLines ?? [],
+    deposit: args.deposit ?? null,
+    deductions,
   });
   return { draft, inputs, inputsSha256: draftSha256(draft) };
 }
@@ -237,4 +268,164 @@ export async function loadManualLines(
       disbursement: r.disbursement,
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// FP.5: deposits
+// ---------------------------------------------------------------------------
+
+const koboText = z.string().regex(/^\d{1,15}$/);
+
+const depositFactsSchema = z.object({
+  invoice_id: z.uuid(),
+  number: z.string().min(1).max(40),
+  contract_id: z.uuid(),
+  issue_date: isoDate,
+  service: z.string().min(1).max(200),
+  amount_kobo: koboText,
+  wht_rate_bps: z.number().int().min(0).max(2000),
+  wht_kobo: koboText,
+  vat_kobo: koboText,
+  service_type: z.enum(SERVICE_TYPES),
+  vat_treatment: z.enum([
+    "standard",
+    "exempt",
+    "zero_rated",
+    "not_registered",
+    "not_charged",
+  ] as const satisfies readonly InvoiceVatTreatment[]),
+  vat_rate_bps: z.number().int().min(0).max(10_000),
+  available_kobo: koboText,
+  vat_left_kobo: koboText,
+  wht_left_kobo: koboText,
+  client_deducts_wht: z.enum(["expected", "not_deducted"]),
+  client_withholds_vat: z.boolean(),
+  paid_kobo: koboText,
+  deductible_kobo: koboText,
+});
+
+/** The read's JSON as deposit facts. Throws on anything unexpected. */
+export function parseDepositFacts(raw: unknown): DepositFacts[] {
+  return z
+    .array(depositFactsSchema)
+    .max(500)
+    .parse(raw)
+    .map((r) => ({
+      invoiceId: r.invoice_id,
+      number: r.number,
+      contractId: r.contract_id,
+      issueDate: r.issue_date,
+      service: r.service,
+      amountKobo: toKobo(r.amount_kobo),
+      whtRateBps: r.wht_rate_bps,
+      whtKobo: toKobo(r.wht_kobo),
+      vatKobo: toKobo(r.vat_kobo),
+      serviceType: r.service_type,
+      vatTreatment: r.vat_treatment,
+      vatRateBps: r.vat_rate_bps,
+      availableKobo: toKobo(r.available_kobo),
+      vatLeftKobo: toKobo(r.vat_left_kobo),
+      whtLeftKobo: toKobo(r.wht_left_kobo),
+      clientDeductsWht: r.client_deducts_wht,
+      clientWithholdsVat: r.client_withholds_vat,
+      paidKobo: toKobo(r.paid_kobo),
+      deductibleKobo: toKobo(r.deductible_kobo),
+    }));
+}
+
+/**
+ * The contract's posted deposit invoices with what is left of each for `invoiceId` (null: for a
+ * new invoice), read as the signed-in user (public.invoice_contract_deposits checks the role, the
+ * trusted session and the Invoices area).
+ */
+export async function loadContractDeposits(
+  supabase: Client,
+  organisationId: string,
+  contractId: string,
+  invoiceId: string | null,
+): Promise<DepositFacts[]> {
+  const { data, error } = await supabase.rpc("invoice_contract_deposits", {
+    p_organisation_id: organisationId,
+    p_contract_id: contractId,
+    ...(invoiceId ? { p_invoice_id: invoiceId } : {}),
+  });
+  if (error) throw new DraftReadError(error.code, error.message);
+  return parseDepositFacts(data);
+}
+
+/** What a draft keeps besides its priced work: manual lines, its deposit, its deductions. */
+export interface DraftExtras {
+  manual: ManualLineRecord[];
+  deposit: DepositRecord | null;
+  deductions: DeductionRecord[];
+}
+
+const depositHeadSchema = z.object({
+  kind: z.enum(["regular", "deposit"]),
+  deposit_service: z.string().min(1).max(200).nullable(),
+  deposit_base_kobo: koboText.nullable(),
+  deposit_percent_bps: z.number().int().min(1).max(10_000).nullable(),
+  deposit_paid_on: isoDate.nullable(),
+  deposit_statement_line_id: z.uuid().nullable(),
+});
+
+const depositRowSchema = z.object({
+  kind: z.enum(["deposit", "deposit_deduction"]),
+  position: z.number().int(),
+  amount_kobo: z.string().regex(/^-?\d{1,15}$/),
+  service_type: z.enum(SERVICE_TYPES),
+  wht_rate_bps: z.number().int().min(0).max(2000),
+  deposit_invoice_id: z.uuid().nullable(),
+});
+
+/** A draft's manual lines, its deposit (a deposit invoice) and the deposits it deducts. */
+export async function loadDraftExtras(
+  supabase: Client,
+  organisationId: string,
+  invoiceId: string,
+): Promise<DraftExtras> {
+  const manual = await loadManualLines(supabase, organisationId, invoiceId);
+  const { data: head, error: headError } = await supabase
+    .from("invoices")
+    .select(
+      "kind, deposit_service, deposit_base_kobo::text, deposit_percent_bps, deposit_paid_on, deposit_statement_line_id",
+    )
+    .eq("organisation_id", organisationId)
+    .eq("id", invoiceId)
+    .maybeSingle();
+  if (headError) throw new DraftReadError(headError.code, headError.message);
+  if (!head) throw new DraftReadError("P0002", "That invoice wasn't found.");
+  const h = depositHeadSchema.parse(head);
+  const { data, error } = await supabase
+    .from("invoice_lines")
+    .select("kind, position, amount_kobo::text, service_type, wht_rate_bps, deposit_invoice_id")
+    .eq("organisation_id", organisationId)
+    .eq("invoice_id", invoiceId)
+    .in("kind", ["deposit", "deposit_deduction"])
+    .order("position");
+  if (error) throw new DraftReadError(error.code, error.message);
+  const rows = (data ?? []).map((r) => depositRowSchema.parse(r));
+  let deposit: DepositRecord | null = null;
+  if (h.kind === "deposit") {
+    const line = rows.find((r) => r.kind === "deposit");
+    if (!line || h.deposit_service === null) {
+      throw new DraftReadError("MLDP2", "This deposit invoice has no deposit line. Discard it.");
+    }
+    deposit = {
+      service: h.deposit_service,
+      amountKobo: toKobo(line.amount_kobo),
+      serviceType: line.service_type,
+      whtRateBps: line.wht_rate_bps,
+      baseKobo: h.deposit_base_kobo === null ? null : toKobo(h.deposit_base_kobo),
+      percentBps: h.deposit_percent_bps,
+      paidOn: h.deposit_paid_on,
+      statementLineId: h.deposit_statement_line_id,
+    };
+  }
+  const deductions = rows.flatMap((r): DeductionRecord[] =>
+    r.kind === "deposit_deduction" && r.deposit_invoice_id
+      ? [{ depositInvoiceId: r.deposit_invoice_id, amountKobo: -toKobo(r.amount_kobo) }]
+      : [],
+  );
+  return { manual, deposit, deductions };
 }

@@ -174,7 +174,113 @@ Cash and POS card takings through a POS platform's export or API, matched like b
 ### FP.5 Deposits and the final invoice (decision d)
 - Deposit invoice kind, deduction line, usage tracking, refund through credit notes.
 - **Done when:** a 50% deposit and the final invoice together charge exactly the quote's total, VAT and expected WHT, to the kobo, using the accountant's answers; a cancelled job's deposit is credited and refunded through 6.7.
-- **money-reviewer (required)**, security-reviewer. **Unblocked (4 Dec 2026):** the accountant answered the five questions in d. Plan to approve with the owner before building.
+- **money-reviewer (required)**, security-reviewer. **Unblocked (4 Dec 2026):** the accountant answered the five questions in d. Built 4 Dec 2026 (see "What FP.5 built").
+
+### What FP.5 built (4 Dec 2026, `slice/fp-5-deposits`, PR open)
+
+Migration `20261206030000_deposits.sql`, no new table: columns on `invoices` (`kind` regular or
+deposit, `deposit_service`, `deposit_base_kobo`, `deposit_percent_bps`, `deposit_paid_on`,
+`deposit_statement_line_id`) and `invoice_lines` (`deposit_invoice_id`, `deduction_vat_kobo`),
+which keep their RLS, CR.4 area rows, guards and isolation entries. Refusals MLDP1 to MLDP7.
+Pure maths in `src/lib/billing/deposits.ts`, twinned in SQL (`private.deposit_facts`,
+`private.deposit_deduction_figures`); the database refuses a draft whose figures differ (MLIN7).
+
+- **Deposit invoice (answers 5, 7, 8).** Invoices > New deposit invoice (services companies;
+  owner, super admin, Finance, ops manager): a contract, "Advance Deposit for <service>", a
+  fixed amount or a percentage of a sum, the service type and WHT rate. One line at the amount
+  before VAT; VAT charged on it now (its own tax point); expected WHT on the amount before VAT.
+  Posted with the next `INV-` number like any invoice, never edited, credited to cancel. The
+  invoice and PDF print "Advance deposit · billed <date>" or "· date of payment <date>".
+- **Final invoice (answers 4 and 5).** On a regular draft of the same contract, "Deduct a
+  deposit" adds "Less: deposit, INV-0123": minus the amount before VAT (all that is left, or a
+  part), minus the deposit's WHT and VAT for it. The final invoice's VAT is the VAT on its gross
+  lines plus the deductions' VAT shares (the VAT on the balance) and its expected WHT is on the
+  balance before VAT. The totals print "Gross contract sum", each deposit "(VAT ₦X already
+  invoiced)" and "Net balance", then VAT and Total due. A deduction is removed with Remove. Use
+  is tracked by the lines: a deposit can't be deducted past what is left (MLDP4), under a
+  per-deposit lock taken by drafting, refreshing, posting and crediting.
+- **Refunds (answer 6).** A deposit invoice is credited only up to what no final invoice deducts
+  (MLDP5); then 6.7's client credit and `record_credit_refund` refund the net cash, and the WHT
+  credit and VAT withheld are kept, as 6.7 already does. A deduction is given back only by a
+  credit note that clears the whole final invoice, which frees the deposit for its replacement.
+- **A deposit paid before any invoice (answer 7).** Collections > Not matched > "Make a deposit
+  invoice" (owner, super admin, Finance; services companies) drafts a deposit invoice dated the
+  bank's value date for that credit (one per credit, MLDP6). The person posts it, then records the
+  payment against it as usual.
+- **Small businesses.** A company that isn't VAT registered prints no VAT line on either invoice;
+  the footer comes from AC.2's helpers unchanged.
+- **Tests:** `tests/unit/billing/deposits.test.ts` (every split, the 1-kobo rounding edge, partial
+  and refused deductions, unregistered company, money received, credit notes; golden fixtures
+  unchanged), the final-invoice rows in `tests/unit/billing/invoice-pdf.test.ts`,
+  `tests/rls/deposits.test.ts` against the real database, and `tests/e2e/deposits.spec.ts` at 390px.
+
+**Claude defaults under the owner's delegation, 4 Dec 2026** (for the owner to confirm or change):
+1. **The rounding kobo.** The final invoice's VAT is half_up(gross VAT-able × rate) plus the
+   deductions' VAT shares, so the deposit and the final invoice together charge exactly the gross
+   sum's VAT and WHT; the final invoice's own VAT can differ by 1 kobo from the rate applied to its
+   balance. Claude default under the owner's delegation, 4 Dec 2026.
+2. **Only what the client has paid of a deposit is deducted** (replaces "deducted once posted, paid
+   or not"). The paid part before VAT is the deposit's amount × what is settled on it (cash, WHT
+   and VAT withheld) ÷ its total, rounded down, or all of it once nothing is outstanding; a
+   deduction past it is refused (MLDP7, "Record its payment in Collections first"), when drafting
+   and again when posting, so a final invoice never prints "Less: deposit" for money still owed
+   and no deposit receivable is left stranded. A payment recorded or reversed makes the draft stale.
+   Claude default under the owner's delegation, 5 Dec 2026 (review M2).
+3. **Same VAT only.** A deposit invoiced with another VAT treatment or rate than the final invoice
+   is refused (MLDP3) until the accountant says how to show it. Claude default under the owner's
+   delegation, 4 Dec 2026.
+4. **A percentage is of a sum the person enters** (the contract or quote total) until FP.4's quotes
+   can supply it. Claude default under the owner's delegation, 4 Dec 2026.
+5. **A deposit from a statement credit** uses the bank's value date as its one-day period, date of
+   payment and tax point: the VAT rate and treatment in force that day (CLAUDE.md rule 3), and its
+   accrual VAT is reported in that month in the accountant pack's `vat-by-month.csv` (review L1
+   and L2, Claude default under the owner's delegation, 5 Dec 2026; confirm with the accountant); its amount before VAT is the largest whose expected receipt
+   (total − expected WHT − VAT withheld) is at most the money received, and the kobo left over stay
+   as the client's credit when the payment is recorded. Claude default under the owner's
+   delegation, 4 Dec 2026.
+6. **Who:** invoice drafters draft deposits and deductions; only owner, super admin and Finance make
+   one from a statement credit (it touches Collections). Claude default under the owner's
+   delegation, 4 Dec 2026.
+7. **Draft contracts** take a deposit (work hasn't started). Claude default under the owner's
+   delegation, 4 Dec 2026.
+8. **A deduction is credited only in full**, with a credit note clearing the whole final invoice;
+   other lines of a final invoice are credited only up to what it charges after its deposits.
+   Claude default under the owner's delegation, 4 Dec 2026.
+9. **Partial deductions** take VAT and WHT at the rate on the part (capped at what is left); the
+   last deduction takes the rest exactly, so a part deducted and then credited can leave the
+   remaining kobo of rounding on the next deduction. Claude default under the owner's delegation,
+   4 Dec 2026.
+10. **A deposit invoice has no "Add a line"**; Lira has no deposit cards (screen only, `agent:
+    false`). Claude default under the owner's delegation, 4 Dec 2026.
+
+**Review fixes (5 Dec 2026, money and security reviews of PR #173, no High).** All in the same
+migration (not in production yet):
+- Money M1: a credit note on a deposit reads what is left of it under its lock. Crediting the rest
+  takes exactly the VAT and WHT left; a part is capped at them (`post_credit_note` and
+  `composeCreditNote`). A ₦10,000 deposit with ₦5,000.20 deducted and ₦4,999.80 credited gives
+  back exactly ₦750.00 of VAT across the two.
+- Money M2: default 2 above (MLDP7).
+- Money M3: a final invoice that a 100% deposit brings to ₦0 is still reversed, by a credit note of
+  ₦0 that gives its deductions back and clears it (`credit_notes.subtotal_kobo` may now be 0, and
+  only then).
+- Money L1 and L2: default 5 above. L3: a deduction also needs the deposit's client tax settings
+  (WHT deducted, VAT withheld) to match the final invoice's (MLDP3). L4: the database checks a
+  percentage deposit is its sum at that percentage, and that a deposit for a statement credit
+  expects no more than the credit received. L5: posting reads the statement credit `FOR SHARE`.
+  L6: deposits are locked in id order before a draft is written; "(VAT ₦0.00 already invoiced)"
+  isn't printed; the credit note line that gives a deduction back reads "Deposit deduction
+  reversed, INV-0123".
+- Security M1: "Make a deposit invoice" needs the Collections and Invoices areas (spec and page).
+  L1: refreshing or discarding a deposit made for a statement credit is owner, super admin or
+  Finance only (by pack). The credit's value date stays visible to invoice readers, since it
+  prints on the invoice. L2: `create_invoice_drafts` refuses any kind but regular. L3: RLS tests
+  for another company's deposit and credit. L4: Lira's refresh card refuses deposit drafts and
+  drafts with deductions (they stay on the screen; docs/LIRA.md).
+
+**For the accountant:** a deposit invoice of a small business (answer 8 lists the VAT rate and
+amount; the 1 Dec rule prints no VAT line: built as the 1 Dec rule); a deposit and final invoice at
+different VAT rates (refused for now); the tax-point month and rate of a deposit taken from a
+statement credit (built as its date of payment); deducting a deposit only once it is paid (built so).
 
 ### FP.6 Pack review and sign-off
 - Whole-pack money and security review, fixtures for a freelancer company in `fixtures/lira/` (with Lira stage 2's decisions 37, 38, 40 and 42).

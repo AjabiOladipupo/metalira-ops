@@ -52,10 +52,26 @@ export type LineSource =
       reason: string;
       /** Slice 6.0 (the accountant): true for a disbursement that meets the 4 agency conditions. */
       disbursement?: boolean;
-    };
+    }
+  /** FP.5: a deposit invoice's one line, "Advance Deposit for <service>". */
+  | { kind: "deposit"; service: string }
+  /**
+   * FP.5: a final invoice's "Less: deposit, INV-0123" line. `vatKobo` (zero or negative) is the
+   * deposit's VAT this deduction takes back off the invoice's VAT.
+   */
+  | { kind: "deposit_deduction"; depositInvoiceId: string; depositNumber: string; vatKobo: Kobo };
 
 export type PricedLineUnit =
-  "shift" | "hour" | "visit" | "month" | "job" | "overtime_hour" | "manual";
+  | "shift"
+  | "hour"
+  | "visit"
+  | "month"
+  | "job"
+  | "overtime_hour"
+  | "manual"
+  // FP.5: a deposit invoice's line, and a final invoice's deposit deduction (negative).
+  | "deposit"
+  | "deposit_deduction";
 
 export interface PricedLine {
   /** "Guard · Day shifts, 1–31 Oct 2026 · Apapa Warehouse 3". */

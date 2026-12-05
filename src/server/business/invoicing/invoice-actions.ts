@@ -11,6 +11,16 @@ import { MutationError, mutate, type MutationSpec } from "@/server/identity/muta
 import { formFields } from "@/server/identity/schemas";
 import type { z } from "zod";
 
+import {
+  addDeductionSpec,
+  createDepositSpec,
+  depositFromCreditSpec,
+  previewAddDeduction,
+  previewCreateDeposit,
+  previewDepositFromCredit,
+  previewRemoveDeduction,
+  removeDeductionSpec,
+} from "./deposits";
 import { makeInvoiceDocumentQuietly, type InvoiceLink } from "./invoice-documents";
 import {
   downloadInvoicePdfSpec,
@@ -262,4 +272,57 @@ export async function downloadInvoicePdfAction(input: unknown): Promise<InvoiceL
     );
     return { ok: false, message: "The PDF didn't open. Try again in a minute." };
   }
+}
+
+// ---------------------------------------------------------------------------
+// FP.5: deposits
+// ---------------------------------------------------------------------------
+
+/** "New deposit invoice" (services companies): preview, then draft it and open it. */
+export async function createDepositAction(
+  _prev: InvoiceFormState,
+  formData: FormData,
+): Promise<InvoiceFormState> {
+  const { state, result } = await twoStep(formData, createDepositSpec, previewCreateDeposit);
+  if (!result) return state;
+  revalidatePath("/app/invoices");
+  redirect(`/app/invoices/${result.invoiceId}`);
+}
+
+/** "Deposit for this payment" on an unmatched statement credit (answer 7). Owner or Finance. */
+export async function depositFromCreditAction(
+  _prev: InvoiceFormState,
+  formData: FormData,
+): Promise<InvoiceFormState> {
+  const { state, result } = await twoStep(
+    formData,
+    depositFromCreditSpec,
+    previewDepositFromCredit,
+  );
+  if (!result) return state;
+  revalidatePath("/app/invoices");
+  revalidatePath("/app/collections/statements");
+  redirect(`/app/invoices/${result.invoiceId}`);
+}
+
+/** "Deduct a deposit" on a regular draft. */
+export async function addDeductionAction(
+  _prev: InvoiceFormState,
+  formData: FormData,
+): Promise<InvoiceFormState> {
+  const { state, result } = await twoStep(formData, addDeductionSpec, previewAddDeduction);
+  if (!result) return state;
+  revalidatePath(`/app/invoices/${result.invoiceId}`);
+  return { ok: true, status: 200, message: "Deposit deducted" };
+}
+
+/** Removes a deposit deduction from a draft. */
+export async function removeDeductionAction(
+  _prev: InvoiceFormState,
+  formData: FormData,
+): Promise<InvoiceFormState> {
+  const { state, result } = await twoStep(formData, removeDeductionSpec, previewRemoveDeduction);
+  if (!result) return state;
+  revalidatePath(`/app/invoices/${result.invoiceId}`);
+  return { ok: true, status: 200, message: "Deduction removed" };
 }

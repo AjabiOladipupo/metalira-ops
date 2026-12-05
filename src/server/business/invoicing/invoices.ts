@@ -16,7 +16,15 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Json } from "@/types/db";
 
-import { DraftReadError, loadManualLines, priceDraft, type PricedDraft } from "./invoice-drafts";
+import { DepositError } from "@/lib/billing/deposits";
+
+import {
+  DraftReadError,
+  loadDraftExtras,
+  priceDraft,
+  type DraftExtras,
+  type PricedDraft,
+} from "./invoice-drafts";
 import { draftPayload } from "@/lib/billing/drafts";
 import { loadUnbilledQueue, UnbilledReadError } from "./unbilled";
 
@@ -69,7 +77,8 @@ const moneyShort = (k: Kobo) => formatNaira(k, { whole: k % 100n === 0n });
 // Errors
 // ---------------------------------------------------------------------------
 
-const PLAIN_CODES = /^(MLIN[0-9A-Z]|MLHO4|MLINB)$/;
+// FP.5 adds the deposit refusals (MLDP1 to MLDP6).
+const PLAIN_CODES = /^(MLIN[0-9A-Z]|MLHO4|MLINB|MLDP[1-7])$/;
 
 /** Maps a refusal from the invoice functions to a MutationError, never echoing input. */
 export function fromInvoiceDbError(error: Pick<PostgrestError, "code" | "message">): never {
@@ -109,7 +118,7 @@ function fromReadError(error: unknown): never {
 // Reads used by the writes
 // ---------------------------------------------------------------------------
 
-interface InvoiceHead {
+export interface InvoiceHead {
   id: string;
   contractId: string;
   clientId: string;
@@ -131,7 +140,7 @@ async function readHead(
   const { data, error } = await ctx.supabase
     .from("invoices")
     .select(
-      "id, contract_id, client_id, lifecycle, period_from, period_to, inputs_sha256, billed_early_reason, subtotal_kobo::text, vat_kobo::text, total_kobo::text, invoice_lines(count)",
+      "id, contract_id, client_id, lifecycle, period_from, period_to, inputs_sha256, billed_early_reason, subtotal_kobo::text, vat_kobo::text, total_kobo::text, invoice_lines!invoice_lines_invoice_fkey(count)",
     )
     .eq("organisation_id", ctx.organisationId)
     .eq("id", invoiceId)
@@ -168,7 +177,7 @@ async function readHead(
   };
 }
 
-async function draftHead(
+export async function draftHead(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   invoiceId: string,
   /** The draft as the person saw it (its inputs hash): a draft changed since is refused. */
@@ -192,11 +201,19 @@ async function draftHead(
   return head;
 }
 
-async function repriceDraft(
+/** A draft's manual lines, deposit and deductions, as stored (FP.5 adds the last two). */
+export async function draftExtras(
+  ctx: Pick<MutationContext, "supabase" | "organisationId">,
+  invoiceId: string,
+): Promise<DraftExtras> {
+  return loadDraftExtras(ctx.supabase, ctx.organisationId, invoiceId).catch(fromReadError);
+}
+
+export async function repriceDraft(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   head: InvoiceHead,
   issueDate: string,
-  manual: readonly ManualLineRecord[],
+  extras: DraftExtras,
 ): Promise<PricedDraft> {
   try {
     return await priceDraft(ctx.supabase, ctx.organisationId, {
@@ -204,18 +221,29 @@ async function repriceDraft(
       period: { from: head.periodFrom, to: head.periodTo },
       issueDate,
       invoiceId: head.id,
-      manualLines: manual,
+      manualLines: extras.manual,
+      deposit: extras.deposit,
+      deductions: extras.deductions,
     });
   } catch (error) {
+    // FP.5: a deduction the engine refuses (written for the screen, no personal data).
+    if (error instanceof DepositError) throw new MutationError("invalid", error.message);
     fromReadError(error);
   }
 }
+
+export type RefreshEvent =
+  | "refreshed"
+  | "manual_line_added"
+  | "manual_line_removed"
+  | "deposit_deducted"
+  | "deposit_deduction_removed";
 
 export async function writeRefresh(
   ctx: Pick<MutationContext, "organisationId" | "userId">,
   head: InvoiceHead,
   priced: PricedDraft,
-  event: "refreshed" | "manual_line_added" | "manual_line_removed",
+  event: RefreshEvent,
 ): Promise<{ invoiceId: string }> {
   if (priced.draft.lines.length === 0) {
     throw new MutationError(
@@ -241,7 +269,7 @@ export async function writeRefresh(
   return { invoiceId: head.id };
 }
 
-function totalsChanges(
+export function totalsChanges(
   before: { subtotalKobo: Kobo; vatKobo: Kobo; totalKobo: Kobo; lines: number } | null,
   after: ComputedDraft,
 ): CapabilityPreview["changes"] {
@@ -283,7 +311,7 @@ export function vatLabel(draft: Pick<ComputedDraft, "vatTreatment" | "vatRateBps
 
 const isoDate = (message: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, message);
 const uuid = z.uuid("Reload the page and try again.");
-const plainReason = (min: number, max: number, message: string) =>
+export const plainReason = (min: number, max: number, message: string) =>
   z
     .string()
     .transform((v) => v.replace(/\s+/g, " ").trim())
@@ -475,7 +503,7 @@ export async function writeDrafts(
 // ---------------------------------------------------------------------------
 
 /** The draft's inputs hash as the screen showed it (the confirm press changes that draft only). */
-const requiredSha = z.string().regex(/^[0-9a-f]{64}$/, "Reload the page and try again.");
+export const requiredSha = z.string().regex(/^[0-9a-f]{64}$/, "Reload the page and try again.");
 /** Optional only on "Refresh draft", which Lira may offer (it re-prices whatever is there). */
 const expectedSha = requiredSha.optional();
 
@@ -489,10 +517,7 @@ export async function refreshPlan(
 ) {
   const head = await draftHead(ctx, invoiceId, sha);
   const today = await organisationToday(ctx.supabase, ctx.organisationId);
-  const manual = await loadManualLines(ctx.supabase, ctx.organisationId, head.id).catch(
-    fromReadError,
-  );
-  const priced = await repriceDraft(ctx, head, today, manual);
+  const priced = await repriceDraft(ctx, head, today, await draftExtras(ctx, head.id));
   return { head, priced };
 }
 
@@ -638,17 +663,24 @@ async function manualPlan(
 ) {
   const head = await draftHead(ctx, invoiceId, sha);
   const today = await organisationToday(ctx.supabase, ctx.organisationId);
-  const manual = await loadManualLines(ctx.supabase, ctx.organisationId, head.id).catch(
-    fromReadError,
-  );
-  const current = await repriceDraft(ctx, head, today, manual);
+  const extras = await draftExtras(ctx, head.id);
+  if (extras.deposit) {
+    throw new MutationError(
+      "invalid",
+      "A deposit invoice has its deposit line only. Discard it and draft it again to change it.",
+    );
+  }
+  const current = await repriceDraft(ctx, head, today, extras);
   if (current.inputsSha256 !== head.inputsSha256) {
     throw new MutationError(
       "invalid",
       "Something changed since this draft was made. Refresh it first, then change its lines.",
     );
   }
-  const next = await repriceDraft(ctx, head, today, change(manual));
+  const next = await repriceDraft(ctx, head, today, {
+    ...extras,
+    manual: change(extras.manual),
+  });
   return { head, current, next };
 }
 
@@ -835,10 +867,7 @@ export async function planPost(
       `The issue date can't be before the period ends (${formatDate(head.periodTo)}).`,
     );
   }
-  const manual = await loadManualLines(ctx.supabase, ctx.organisationId, head.id).catch(
-    fromReadError,
-  );
-  const priced = await repriceDraft(ctx, head, data.issueDate, manual);
+  const priced = await repriceDraft(ctx, head, data.issueDate, await draftExtras(ctx, head.id));
   const latest = priced.inputs.posting.latestIssueDate;
   if (latest !== null && data.issueDate < latest) {
     throw new MutationError(

@@ -303,10 +303,15 @@ export async function planCreditNote(
   if (!view) throw new MutationError("invalid", "Only a posted invoice is credited.");
   const picks: CreditPick[] = data.whole
     ? view.invoice.lines
-        .filter((l) => lineLeft(l) > 0n)
+        // FP.5: a whole credit also gives back the deposit deductions (negative lines).
+        .filter((l) => lineLeft(l) !== 0n)
         .map((l) => ({
           lineId: l.id,
-          billAgain: data.againAll.has(l.id) && l.kind !== "manual",
+          billAgain:
+            data.againAll.has(l.id) &&
+            l.kind !== "manual" &&
+            l.kind !== "deposit" &&
+            l.kind !== "deposit_deduction",
         }))
     : data.picks;
   let composed: ComposedCreditNote;
@@ -445,7 +450,9 @@ export const postCreditNoteSpec: MutationSpec<
       p_invoice_id: data.invoiceId,
       p_lines: plan.composed.lines.map((l) => ({
         line_id: l.lineId,
-        amount_kobo: (-l.amountKobo).toString(),
+        // A credit line is negative, except a deposit deduction given back (FP.5), which is
+        // positive; the database takes each as its size.
+        amount_kobo: (l.amountKobo < 0n ? -l.amountKobo : l.amountKobo).toString(),
         bill_again: l.billAgain,
       })),
       p_reason: data.reason,

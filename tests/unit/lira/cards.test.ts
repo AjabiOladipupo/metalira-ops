@@ -1392,6 +1392,29 @@ describe("invoice draft cards", () => {
     expect(plans.refreshPlan).toHaveBeenCalledWith(expect.anything(), INVOICE, SHA_STORED);
   });
 
+  it("refresh: refuses a deposit draft or a draft that deducts a deposit (FP.5 security L4)", async () => {
+    const db = fakeDb({ invoices: [{ inputs_sha256: SHA_STORED }], clients: [CLIENT_ROW] });
+    const { store, calls } = fakeStore();
+    for (const [extra, words] of [
+      [{ deposit: { amountKobo: 29_875_000n }, deductions: [] }, "deposit invoice's draft"],
+      [{ deposit: null, deductions: [{ depositInvoiceId: INVOICE }] }, "deducts a deposit"],
+    ] as const) {
+      const plan = refreshPlanOf(PIN_1);
+      plans.refreshPlan.mockResolvedValueOnce({
+        ...plan,
+        priced: { ...plan.priced, draft: { ...plan.priced.draft, ...extra } },
+      });
+      const out = await proposeCard(
+        ctx("ops_manager", db),
+        findCapability("invoices.refresh_draft")!,
+        { invoiceId: INVOICE },
+        store,
+      );
+      expect(out).toMatchObject({ ok: false, refusal: expect.stringContaining(words) });
+    }
+    expect(calls).toEqual([]);
+  });
+
   it("refresh: refuses a posted or discarded invoice, or a failed read, before any card", async () => {
     const { store, calls } = fakeStore();
     const gone = await proposeCard(

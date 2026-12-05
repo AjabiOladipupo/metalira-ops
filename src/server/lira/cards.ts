@@ -388,9 +388,32 @@ const DRAFTS_PLAN: CardPlan<DraftPlan> = {
 
 type RefreshPlan = Awaited<ReturnType<typeof refreshPlan>>;
 
+/**
+ * FP.5 (security review L4): Lira never refreshes a deposit invoice's draft or a draft that
+ * deducts a deposit; those stay on the screen, where the person sees the deposit's figures.
+ */
+export function liraRefreshRefusal(draft: {
+  deposit?: unknown;
+  deductions?: readonly unknown[];
+}): string | null {
+  if (draft.deposit) {
+    return "Lira doesn't refresh a deposit invoice's draft. Refresh it on Invoices.";
+  }
+  if (draft.deductions && draft.deductions.length > 0) {
+    return "Lira doesn't refresh a draft that deducts a deposit. Refresh it on Invoices.";
+  }
+  return null;
+}
+
 const REFRESH_PLAN: CardPlan<RefreshPlan> = {
-  make: (ctx, data: { invoiceId: string; expectedSha?: string }) =>
-    refreshPlan(ctx, data.invoiceId, data.expectedSha),
+  // The draft as stored and re-priced carries its deposit and deductions: checked when the card
+  // is made and again at Confirm (the plan is made again then).
+  make: async (ctx, data: { invoiceId: string; expectedSha?: string }) => {
+    const plan = await refreshPlan(ctx, data.invoiceId, data.expectedSha);
+    const refusal = liraRefreshRefusal(plan.priced.draft);
+    if (refusal) throw new MutationError("invalid", refusal);
+    return plan;
+  },
   // Which draft: its client and period (a draft has no number until it is posted).
   preview: async (ctx, _data, plan) => {
     const preview = refreshPreviewOf(plan);
