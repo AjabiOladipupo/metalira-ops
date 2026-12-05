@@ -23,7 +23,7 @@ import {
 import { readIncidentFormChoices, writeIncidentFormChoices } from "@/lib/incidents-form-cache";
 import { compressIncidentPhoto } from "@/lib/incidents-photo";
 import { incidentRefusal, subscribeIncidentRefusals } from "@/lib/incidents-sender";
-import { INCIDENT_PHOTO_NOTICE } from "@/lib/messages/consent";
+import { INCIDENT_PHOTO_NOTICE, incidentPhotoNotice } from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
 import { getActiveQueue, lastQueueOwner, queueEvent } from "@/lib/offline/active-queue";
 import { queueDb, type QueueDb } from "@/lib/offline/db";
@@ -57,6 +57,8 @@ interface FormContext {
   kinds: Choice[];
   /** The worker agreed to the photo notice (owner, 4 Dec 2026); the database checks it again. */
   photoConsent: boolean;
+  /** The company's name for the photo notice; empty offline before the server first answered. */
+  companyName: string;
   recent: Recent | null;
 }
 
@@ -485,11 +487,13 @@ function ReportForm({
             <h2 id={id("photo-notice")} className="m-0 text-[15px] font-semibold">
               {INCIDENT_PHOTO_NOTICE.title}
             </h2>
-            {INCIDENT_PHOTO_NOTICE.body.map((line) => (
-              <p key={line} className="m-0 text-[15px]">
-                {line}
-              </p>
-            ))}
+            {incidentPhotoNotice(context.companyName || copy.photoNoticeCompany).body.map(
+              (line) => (
+                <p key={line} className="m-0 text-[15px]">
+                  {line}
+                </p>
+              ),
+            )}
             {online ? (
               <Button
                 type="button"
@@ -694,6 +698,7 @@ export function IncidentReport() {
             sites: choices.sites,
             kinds: choices.kinds,
             photoConsent: choices.photoConsent === true,
+            companyName: choices.companyName ?? "",
             recent: null,
           },
         });
@@ -720,6 +725,7 @@ export function IncidentReport() {
         sites: context.sites,
         kinds: context.kinds,
         photoConsent: context.photoConsent,
+        companyName: context.companyName,
       });
       if (context.left) {
         setPhase({ name: "blocked", message: copy.left });
@@ -741,6 +747,7 @@ export function IncidentReport() {
           sites: context.sites,
           kinds: context.kinds,
           photoConsent: context.photoConsent,
+          companyName: context.companyName,
           recent: context.recent,
         },
       });

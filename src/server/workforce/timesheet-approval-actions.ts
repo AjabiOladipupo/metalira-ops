@@ -21,6 +21,7 @@ import {
   type CleanResult,
 } from "./timesheet-approval";
 import { adjustDaySpec, fillApproveSpec } from "./timesheet-fill";
+import { strictCleanSpec } from "./timesheet-strict";
 
 /**
  * Server Actions for timesheet approval (slice 4.3). Manager actions go through `mutate()` (role,
@@ -194,6 +195,21 @@ export async function disputeTimesheetLineAction(
 export async function fillAndApproveTimesheetsAction(input: unknown): Promise<CompanyFormState> {
   try {
     await mutate(fillApproveSpec, input);
+  } catch (error) {
+    return refusal(error);
+  }
+  return { ok: true, status: 200, message: "Saved" };
+}
+
+/**
+ * Approve the strictly clean days (slice L2.15): only Lira's confirmation card runs this change,
+ * after showing the days by site; the spec itself refuses any other caller
+ * (src/server/workforce/timesheet-strict.ts). The action exists so the capability registry names
+ * it.
+ */
+export async function approveStrictCleanAction(input: unknown): Promise<CompanyFormState> {
+  try {
+    await mutate(strictCleanSpec, input);
   } catch (error) {
     return refusal(error);
   }

@@ -21,10 +21,7 @@ export async function nudgeNoShowAction(input: unknown): Promise<NudgeNoShowResu
         message: error.code === "unauthenticated" ? "Sign in again to send this." : error.message,
       };
     }
-    console.error(
-      "workforce.nudge_failed:",
-      error instanceof Error ? error.name : "unknown error",
-    );
+    console.error("workforce.nudge_failed:", error instanceof Error ? error.name : "unknown error");
     return { ok: false, message: "That wasn't sent. Try again in a minute." };
   }
 }

@@ -26,11 +26,20 @@ vi.mock("@/server/business/invoicing/invoices", async (original) => ({
 
 // The timesheet fill-and-approve plan (slice L2.7) reads the database; its selection and card are
 // tested in tests/unit/lira/fill-approve.test.ts. Here a fixed plan stands in.
-const fill = vi.hoisted(() => ({ planFillApprove: vi.fn(), planAdjustDay: vi.fn() }));
+const fill = vi.hoisted(() => ({
+  planFillApprove: vi.fn(),
+  planAdjustDay: vi.fn(),
+  loadCardDays: vi.fn(),
+  postsOf: vi.fn(async () => new Map<string, string | null>()),
+  reviewRunDaysOf: vi.fn(async () => new Set<string>()),
+}));
 vi.mock("@/server/workforce/timesheet-fill", async (original) => ({
   ...(await original<typeof import("@/server/workforce/timesheet-fill")>()),
   planFillApprove: fill.planFillApprove,
   planAdjustDay: fill.planAdjustDay,
+  loadCardDays: fill.loadCardDays,
+  postsOf: fill.postsOf,
+  reviewRunDaysOf: fill.reviewRunDaysOf,
 }));
 
 // Decision 28's fill-gaps card loads the day through SQL functions; a fixed day stands in here
@@ -586,6 +595,8 @@ describe("which capabilities can be cards", () => {
         "timesheets.fill_and_approve",
         // Owner's decision of 3 Dec 2026.
         "timesheets.adjust_day",
+        // Slice L2.15 (decision 44): the strictly clean days.
+        "timesheets.approve_clean_strict",
         // Slice L2.6.
         "onboarding.invite",
         "onboarding.resend",
@@ -1658,6 +1669,22 @@ const SHOWN: Record<
       team: "Night guards",
     },
   },
+  "timesheets.approve_clean_strict": {
+    input: {
+      from: "2026-11-20",
+      to: "2026-11-21",
+      client: "Greenfield Foods",
+      site: "Apapa Warehouse 1",
+      team: "Night guards",
+    },
+    texts: {
+      from: "20 Nov 2026",
+      to: "21 Nov 2026",
+      client: "Greenfield Foods",
+      site: "Apapa Warehouse 1",
+      team: "Night guards",
+    },
+  },
   "timesheets.adjust_day": {
     input: {
       worker: "Musa Bello",
@@ -2487,6 +2514,28 @@ function fillPlanSample() {
   };
 }
 
+/** The days the strict clean card (L2.15) reads: Musa's 20 Nov with both punches, no flag. */
+function strictDaysSample() {
+  const day = fillPlanSample().selection.fills[0]!.day;
+  return {
+    range: { from: "2026-11-20", to: "2026-11-21" },
+    scope: { client: "Greenfield Foods", site: "Apapa Warehouse 1", team: "Night guards" },
+    days: [
+      {
+        ...day,
+        workedMinutes: 720,
+        exceptions: [],
+        outPunch: {
+          id: "00000000-0000-4000-8000-0000000000f7",
+          geofence: "inside",
+          source: "self",
+        },
+      },
+    ],
+    person: "Ada Obi",
+  };
+}
+
 /** The adjust-day card's plan for Musa's no-show on 20 Nov (a clock-out only). */
 function adjustPlanSample() {
   const day = fillPlanSample().selection.fills[0]!.day;
@@ -2636,6 +2685,8 @@ describe("every value a card leaves to its preview is on the card", () => {
     fill.planFillApprove.mockResolvedValue(fillPlanSample());
     fill.planAdjustDay.mockReset();
     fill.planAdjustDay.mockResolvedValue(adjustPlanSample());
+    fill.loadCardDays.mockReset();
+    fill.loadCardDays.mockResolvedValue(strictDaysSample());
     mockL25();
     gaps.load.mockReset();
     gaps.load.mockResolvedValue(gapContextAt(L25_SITE));

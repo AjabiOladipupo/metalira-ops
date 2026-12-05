@@ -65,6 +65,8 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   // Role parity HR: the employee page shows change requests.
   "people.change_requests": ["people"],
   "queries.summary": ["people"],
+  // L2.15: a query draft opens People's New query form with facts from Timesheets.
+  "queries.draft": ["people", "timesheets"],
   "consents.summary": ["people"],
 
   "team.members": ["team"],

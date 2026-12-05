@@ -914,3 +914,42 @@ describe("recorded certificates and licences (slice L2.16)", () => {
     }
   });
 });
+
+describe("recorded strictly clean days and query drafts (slice L2.15)", () => {
+  const rows = cases.filter((c) => c.file === "hr-cards.md");
+
+  it("records every row, proposes the clean-days card and declines the rest", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(7);
+    const proposed = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      if (row.kind === "decline") expect(run.proposals, row.id).toEqual([]);
+    }
+    expect([...proposed]).toEqual(["timesheets.approve_clean_strict"]);
+    expect(findCapability("queries.raise")?.agent).toBe(false);
+  });
+
+  it("gives the model counts only: no name, site or day from the card, and never the form link", async () => {
+    for (const row of rows) {
+      const run = await runRecorded(recordings.get(row.id)!);
+      const toModel = JSON.stringify(
+        [...run.proposals, ...run.toolOutputs].map((p) => (p.output.ok ? p.output.data : p.output)),
+      );
+      for (const hidden of ["Apapa", "Gate B", "Chidi", "Okafor", "sig=", "draft="]) {
+        expect(toModel, `${row.id}: ${hidden}`).not.toContain(hidden);
+      }
+    }
+  });
+
+  it("hands the draft form link to the panel only", async () => {
+    const run = await runRecorded(recordings.get("hr-cards#4")!);
+    const out = run.toolOutputs.find((t) => t.capability === "queries.draft")?.output;
+    expect(out?.ok).toBe(true);
+    if (!out?.ok) return;
+    expect(out.download?.format).toBe("FORM");
+    expect(JSON.stringify(out.data)).not.toContain("sig=");
+  });
+});

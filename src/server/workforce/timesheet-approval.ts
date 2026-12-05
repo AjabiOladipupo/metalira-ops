@@ -302,6 +302,8 @@ const REFUSAL_CODES: readonly CleanRefusal[] = [
   "running",
   "needs_review",
   "flagged",
+  "posted",
+  "changed",
 ];
 
 export function parseCleanResult(value: unknown): CleanResult {
@@ -342,6 +344,26 @@ export async function runApproveClean(
     p_organisation_id: organisationId,
     p_line_ids: lineIds,
     p_dry_run: dryRun,
+  });
+  if (error) fromApprovalDbError(error);
+  return parseCleanResult(data);
+}
+
+/**
+ * Lira's strictly clean card (slice L2.15): approve_clean_timesheet_lines with p_strict, never a
+ * dry run. The database checks each day again with the strict test and skips any that changed
+ * (`changed`) or fall in a posted pay period (`posted`).
+ */
+export async function runApproveCleanStrict(
+  supabase: Client,
+  organisationId: string,
+  lineIds: string[],
+): Promise<CleanResult> {
+  const { data, error } = await supabase.rpc("approve_clean_timesheet_lines", {
+    p_organisation_id: organisationId,
+    p_line_ids: lineIds,
+    p_dry_run: false,
+    p_strict: true,
   });
   if (error) fromApprovalDbError(error);
   return parseCleanResult(data);
