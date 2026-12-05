@@ -15,6 +15,7 @@ import {
   reliefProofLinkAction,
   setItfTurnoverAction,
   setRotationClauseAction,
+  setAnnualWorkingDaysAction,
   setNhfNumberAction,
   startReliefProofAction,
   verifyReliefAction,
@@ -601,6 +602,49 @@ export function RotationClauseForm({
             type="date"
             required
             hint="A pay cycle (20th to 19th) uses what is in force on its first day."
+            defaultValue={val(state, "effectiveFrom", today)}
+            error={err(state, "effectiveFrom")}
+          />
+        </>
+      )}
+    </PreviewSaveForm>
+  );
+}
+
+/**
+ * Settings > Payroll rules: the annual working days pay in lieu of untaken leave is worked out on
+ * (slice LW.1, employment lawyer 4 Dec 2026). The owner or HR sets them from today or later.
+ */
+export function AnnualWorkingDaysForm({ days, today }: { days: number; today: string }) {
+  return (
+    <PreviewSaveForm
+      action={setAnnualWorkingDaysAction}
+      label="Annual working days"
+      hidden={{}}
+      previewLabel="Check the change"
+      saveLabel="Confirm and save"
+    >
+      {(state) => (
+        <>
+          <Field
+            label="Annual working days"
+            name="days"
+            type="number"
+            inputMode="numeric"
+            min={200}
+            max={366}
+            required
+            hint="260 is 5 days a week for 52 weeks."
+            defaultValue={val(state, "days", String(days))}
+            error={err(state, "days")}
+          />
+          <Field
+            label="From"
+            name="effectiveFrom"
+            type="date"
+            required
+            min={today}
+            hint="A final pay uses the days in force on the worker's last day."
             defaultValue={val(state, "effectiveFrom", today)}
             error={err(state, "effectiveFrom")}
           />

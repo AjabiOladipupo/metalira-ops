@@ -30,11 +30,13 @@ import {
   loadCompanyTaxRecords,
 } from "@/server/payroll/tax-records";
 import { ROTATION_CLAUSE_STATEMENT, rotationClauseOn } from "@/server/payroll/rotation-clause";
+import { annualWorkingDaysOn } from "@/server/payroll/annual-working-days";
 
 import { RouteGate } from "../../_shell/slots";
 import { RemitDueDaysForm } from "../../payroll/remittances/_components/remittance-forms";
 import { ConfirmAdviserForm } from "./_components/payroll-rules-forms";
 import {
+  AnnualWorkingDaysForm,
   ImportOpeningForm,
   ItfTurnoverForm,
   RotationClauseForm,
@@ -87,13 +89,14 @@ async function PayrollRulesPage({
 }) {
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const taxYear = Number(ctx.today.slice(0, 4));
-  const [rules, dueDays, tax, holidayPay, exemptCap, rotationClause] = await Promise.all([
+  const [rules, dueDays, tax, holidayPay, exemptCap, rotationClause, annualDays] = await Promise.all([
     loadPayrollRules(ctx.supabase, ctx.organisationId),
     loadRemitDueDays(ctx.supabase, ctx.organisationId),
     loadCompanyTaxRecords(ctx.supabase, ctx.organisationId, taxYear),
     loadHolidayPay(ctx.supabase, ctx.organisationId),
     loadLossOfOfficeCap(ctx.supabase, ctx.organisationId),
     rotationClauseOn(ctx.supabase, ctx.organisationId, lagosToday()),
+    annualWorkingDaysOn(ctx.supabase, ctx.organisationId, lagosToday()),
   ]);
   const canEditTax = canWriteTaxRecords(ctx.access);
   const canEdit = canEditPayrollRules(ctx.access);
@@ -362,6 +365,24 @@ async function PayrollRulesPage({
             today={lagosToday()}
           />
         ) : null}
+      </section>
+
+      <section aria-labelledby="annual-working-days" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 id="annual-working-days" className="m-0 type-h2">
+            Annual working days
+          </h2>
+          <p className="m-0 text-sm text-fg-muted">
+            Pay in lieu of untaken leave on a final pay is unused days ÷ annual working days ×
+            annual basic (basic pay only). Notice pay stays days × basic ÷ 20.
+          </p>
+          <p className="m-0 text-sm" data-testid="annual-working-days-state">
+            {annualDays.effectiveFrom
+              ? `${annualDays.days} days, from ${formatDate(annualDays.effectiveFrom)}.`
+              : `${annualDays.days} days (the default).`}
+          </p>
+        </div>
+        {canEditTax ? <AnnualWorkingDaysForm days={annualDays.days} today={lagosToday()} /> : null}
       </section>
 
       <section aria-labelledby="opening-balances" className="flex flex-col gap-3">

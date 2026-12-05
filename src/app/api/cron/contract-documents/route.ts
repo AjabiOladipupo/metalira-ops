@@ -3,6 +3,7 @@ import { runStatementUploadSweep } from "@/server/business/collections/statement
 import { runPayrollFileSweep } from "@/server/payroll/payout-sweep";
 import { runReceiptSweep } from "@/server/payroll/receipt-sweep";
 import { runReliefProofSweep } from "@/server/payroll/relief-proof-sweep";
+import { runSetOffUploadSweep } from "@/server/payroll/set-off-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
 import { isCronRequest } from "@/server/people/imports/sweep";
 
@@ -63,6 +64,16 @@ export async function GET(request: Request) {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Slice LW.1: set-off agreement uploads that never became a scan.
+  let setOffUploadsDeleted: number | null = null;
+  try {
+    setOffUploadsDeleted = (await runSetOffUploadSweep()).deleted;
+  } catch (error) {
+    console.error(
+      "payroll.set_off_upload_sweep_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   // Client receipts are retried by /api/cron/billing (slice 6.8 moved 6.6's step there).
   return Response.json({
     ...result,
@@ -71,5 +82,6 @@ export async function GET(request: Request) {
     proofUploadsDeleted,
     statementUploadsDeleted,
     certificateUploadsDeleted,
+    setOffUploadsDeleted,
   });
 }

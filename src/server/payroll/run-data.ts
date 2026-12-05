@@ -261,6 +261,8 @@ export interface RunWorker {
   id: string;
   name: string;
   staffId: string;
+  /** Slice LW.1: the worker's last day, for a final-pay run's due date. */
+  endDate?: string | null;
 }
 
 export interface RunDetail {
@@ -418,17 +420,25 @@ export async function loadRunDetail(
     const ids = (a.detail as { worker_ids?: unknown } | null)?.worker_ids;
     if (Array.isArray(ids)) for (const id of ids) if (typeof id === "string") workerIds.add(id);
   }
-  const workerRows = new Map<string, { name: string; staffId: string; jobTitle: string | null }>();
+  const workerRows = new Map<
+    string,
+    { name: string; staffId: string; jobTitle: string | null; endDate: string | null }
+  >();
   const idList = [...workerIds];
   for (let i = 0; i < idList.length; i += 200) {
     const { data, error } = await supabase
       .from("workers")
-      .select("id, first_name, last_name, staff_id, job_title")
+      .select("id, first_name, last_name, staff_id, job_title, end_date")
       .eq("organisation_id", organisationId)
       .in("id", idList.slice(i, i + 200));
     if (error) throw new Error(`Could not read workers (${error.code})`);
     for (const w of data ?? []) {
-      workerRows.set(w.id, { name: fullName(w), staffId: w.staff_id, jobTitle: w.job_title });
+      workerRows.set(w.id, {
+        name: fullName(w),
+        staffId: w.staff_id,
+        jobTitle: w.job_title,
+        endDate: w.end_date,
+      });
     }
   }
   const names = new Map([...workerRows].map(([id, w]) => [id, w.name] as const));
@@ -489,7 +499,12 @@ export async function loadRunDetail(
   const offCycleWorkers: RunWorker[] = (chosen.data ?? [])
     .map((c) => {
       const w = workerRows.get(c.worker_id);
-      return { id: c.worker_id, name: w?.name ?? "A worker", staffId: w?.staffId ?? "" };
+      return {
+        id: c.worker_id,
+        name: w?.name ?? "A worker",
+        staffId: w?.staffId ?? "",
+        endDate: w?.endDate ?? null,
+      };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 

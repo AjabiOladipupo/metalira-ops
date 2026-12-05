@@ -21,8 +21,8 @@ export const metadata: Metadata = { title: "Probation" };
 
 /**
  * Settings > Probation (slice L2.18; docs/RULES_NIGERIA.md "Probation presets"): the company's
- * probation preset as dated versions. The owner kept preset A (3 months, no extension); an
- * employment lawyer confirms it before customers rely on it. Owner and HR change it; admins read.
+ * probation preset as dated versions. The owner kept preset A (3 months, no extension); the
+ * employment lawyer confirmed it on 4 Dec 2026. Owner and HR change it; admins read.
  */
 async function ProbationSettings() {
   const ctx = await peoplePageContext();

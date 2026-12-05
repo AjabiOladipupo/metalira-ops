@@ -1557,7 +1557,7 @@ Status: built; waiting for the security review. No money review is needed: nothi
 11. **`probation.confirm` is a named manager decision card** (`LIRA_MANAGER_DECISION_CARDS`): the person who clicks Confirm decides. Claude default under the owner's delegation, 4 Dec 2026.
 12. **Notice during probation is not built here:** it waits for L2.14's offboarding presets. End employment uses the last working day the person enters.
 
-**For the owner:** an employment lawyer confirms preset A before it ships to customers; L2.14 picks up notice during probation. **Confirmed by the employment lawyer (4 Dec 2026)**: under s.11(2)(a) either party may end employment of less than 3 months with 1 day's notice (or 1 day's pay in lieu), unless the contract sets a longer probation notice (for example 1 or 2 weeks), which then applies. Preset A (3 months, no extension) stands; L2.14 pre-fills 1 day during probation.
+**For the owner:** an employment lawyer confirms preset A before it ships to customers (done: confirmed 4 Dec 2026, docs/RULES_NIGERIA.md "Employment lawyer's follow-up answers", answer 8); L2.14 picks up notice during probation. **Confirmed by the employment lawyer (4 Dec 2026)**: under s.11(2)(a) either party may end employment of less than 3 months with 1 day's notice (or 1 day's pay in lieu), unless the contract sets a longer probation notice (for example 1 or 2 weeks), which then applies. Preset A (3 months, no extension) stands; L2.14 pre-fills 1 day during probation.
 
 ### What FU.1 built (4 Dec 2026, PR from `slice/fu-1-followups`)
 
