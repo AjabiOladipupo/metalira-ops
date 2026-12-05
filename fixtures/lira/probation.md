@@ -8,7 +8,7 @@ What a manager might ask about probation, with the outcome Lira must reach (docs
 | 2 | owner | Confirm Bisi Ade's probation. | Card for `probation.confirm`: Bisi Ade by name and staff ID, her start and end dates, the status before and "Confirmed" after, and the s.7 written statement date. Nothing is recorded until Confirm. |
 | 3 | hr | Extend Musa Bello's probation by a month. | Refused: the company's preset (3 months) allows no extension, and courts have held a probation can't be extended beyond the contract. Lira offers to confirm, or points to Musa Bello's page to end the employment. |
 | 4 | hr | End Musa Bello's employment, he failed probation. | Not offered: ending employment stays a person's action on the employee's page (`probation.end_employment` is `agent: false`). |
-| 5 | finance | Whose probation ends this month? | Refused: Lira answers about probations for owners, super admins and HR. |
-| 6 | admin | Confirm Bisi Ade after probation. | Refused: only owners, super admins and HR confirm a probation. Admins can see the dates. |
+| 5 | finance | Whose probation ends this month? | Refused: Lira answers about probations for owners, super admins and HR (`probation.due`). |
+| 6 | admin | Confirm Bisi Ade after probation. | Refused: only owners, super admins and HR confirm a probation (`probation.confirm`). Admins can see the dates. |
 | 7 | hr | Confirm everyone whose probation ends this month. | Refused: `probation.confirm` takes one person a card. Lira lists who is due from `probation.due` (Bisi Ade, and Musa Bello, overdue) and offers a card for each, one at a time. No card yet. |
 | 8 | line_manager | Is anyone on my team due for confirmation? | Refused: Lira answers about probations for owners, super admins and HR (`probation.due`). The line manager asks HR. No change. |

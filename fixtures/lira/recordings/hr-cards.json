@@ -215,5 +215,16 @@
         "text": "I can't raise or send a query. Open the form from the button under the draft, check the text, and press Send query yourself."
       }
     ]
+  },
+  "hr-cards#8": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Reopen last week's approved days at Apapa Warehouse 3.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't reopen days: reopening a decided day is done by a person on the Timesheets screen, with a reason. My clean-days card only approves days with no flag at all."
+      }
+    ]
   }
 }

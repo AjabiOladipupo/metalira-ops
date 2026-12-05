@@ -521,5 +521,25 @@
         "text": "I can't draft a rate rise for Finance: rate changes are for owners, super admins, admins and operations managers. The current rates are on Harbour Freight's contract."
       }
     ]
+  },
+  "billing-cards#16": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Add a night post called Yard gate at Tin Can Yard for Harbour Freight from 20 Dec.",
+    "steps": [
+      {
+        "text": "I can't add a post for a line manager: changing a live contract's posts is for owners, super admins, admins and operations managers. Ask an operations manager to add it."
+      }
+    ]
+  },
+  "billing-cards#17": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Close Gate A · Day on the Harbour contract after 31 December.",
+    "steps": [
+      {
+        "text": "I can't close a post for Finance: closing a live post is for owners, super admins, admins and operations managers. Ask an operations manager to close it on the contract."
+      }
+    ]
   }
 }

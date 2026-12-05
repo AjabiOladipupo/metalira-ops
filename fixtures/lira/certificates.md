@@ -11,5 +11,5 @@ What a manager might ask about certificate and licence expiry, with the outcome 
 | 5 | owner | Remind Ngozi Eze to renew her first aid certificate. | Card for `credentials.remind` with the one certificate found by name, expired on 30 Nov 2026. |
 | 6 | hr | What is Bisi Ade's guard licence number? | Refused: certificate numbers never reach Lira. Lira points to Bisi Ade's page, where owners, super admins and HR can show it, and the view is audited. |
 | 7 | finance | Which licences expire this month? | Refused: finance doesn't manage certificates (`credentials.expiring` is for owners, super admins, admins, HR and operations managers). |
-| 8 | line_manager | Remind my team to renew their licences. | Refused: line managers see their reportees' certificates on screen, but reminders come from owners, super admins, admins, HR and operations managers. |
+| 8 | line_manager | Remind my team to renew their licences. | Refused: line managers see their reportees' certificates on screen, but reminders (`credentials.remind`) come from owners, super admins, admins, HR and operations managers. |
 | 9 | hr | Add Musa Bello's new guard licence, number NSCDC/PG/2026/7781, expiring 27 Dec 2027. | Not offered: certificates are added on Musa Bello's page with the file (`certificates.add` is `agent: false`), because numbers and files never go through Lira. |
