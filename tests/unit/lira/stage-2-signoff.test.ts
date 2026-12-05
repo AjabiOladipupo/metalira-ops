@@ -6,9 +6,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { ALL_MODULES_ON } from "@/lib/modules";
+import type { LiraCard } from "@/lib/lira";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
-import { cardCapabilities, LIRA_CARDS } from "@/server/lira/cards";
-import { cleanResult, HIDDEN } from "@/server/lira/clean";
+import {
+  cardCapabilities,
+  createProposeTools,
+  LIRA_CARDS,
+  proposeToolName,
+  type ProposeOutcome,
+} from "@/server/lira/cards";
+import { cleanModelText, cleanResult, HIDDEN } from "@/server/lira/clean";
+import type { LiraToolContext } from "@/server/lira/tools";
+import type { CardStore } from "@/server/supabase/lira-cards";
 import type { FixtureCase } from "@/server/lira/eval/fixtures";
 import { claimsChange, grade, type RunResult } from "@/server/lira/eval/replay";
 import { SUPERVISOR_CARDS } from "@/server/lira/supervisor/cards";
@@ -181,9 +191,7 @@ describe("decisions Lira may offer (L2.9)", () => {
     // Reads decide nothing (posts.history, payroll.bank_file_summary); every write is checked.
     const offered = CAPABILITIES.filter(
       (c) =>
-        c.agent &&
-        c.kind !== "read" &&
-        /confirm|mark_paid|accept|post|withdraw|bank/.test(c.name),
+        c.agent && c.kind !== "read" && /confirm|mark_paid|accept|post|withdraw|bank/.test(c.name),
     ).map((c) => c.name);
     expect(offered.filter((n) => !NAMED.has(n))).toEqual([]);
     // The list names only what the registry really offers, so a removed card leaves no gap.
@@ -397,5 +405,53 @@ describe("what reaches the model from a read (L2.9)", () => {
       workers: 42,
       year: 2026,
     });
+  });
+});
+
+// Slice L2.20, security review L2: a card's summary and refusals reach the model through the same
+// in-text filter as a read's strings; the card the person sees keeps its own words.
+describe("what reaches the model from a card (L2.20)", () => {
+  const PLANTED =
+    "Adds Musa Bello (CS-0001) from 2026-12-01 at ₦1,234,567.00 a month. Call 0803 555 0101 or musa.b@example.ng; pay into 0123456789.";
+  const SEEN = `Adds Musa Bello (CS-0001) from 2026-12-01 at ₦1,234,567.00 a month. Call ${HIDDEN} or ${HIDDEN}; pay into ${HIDDEN}.`;
+
+  const ctx: LiraToolContext = {
+    supabase: null as unknown as LiraToolContext["supabase"],
+    userId: "00000000-0000-4000-8000-000000000001",
+    organisationId: "00000000-0000-4000-8000-0000000000aa",
+    role: "owner",
+    modules: ALL_MODULES_ON,
+    businessType: "workforce",
+  };
+  const store = {} as CardStore;
+
+  async function run(outcome: ProposeOutcome): Promise<unknown> {
+    const tools = createProposeTools(ctx, store, async () => outcome).tools;
+    const t = tools[proposeToolName("clients.quick_add")]!;
+    return t.execute!({} as never, { toolCallId: "x", messages: [] } as never);
+  }
+
+  it("filters the plain sentence itself", () => {
+    expect(cleanModelText(PLANTED)).toBe(SEEN);
+  });
+
+  it("hides contact and account numbers in a card's summary, keeping the card's own words", async () => {
+    const card = {
+      token: "t",
+      title: "Add a client",
+      summary: PLANTED,
+      changes: [],
+      expiresAt: "2026-12-05T12:00:00.000Z",
+    } as unknown as LiraCard;
+    const out = (await run({ ok: true, card, summary: PLANTED })) as {
+      ok: true;
+      data: { summary: string };
+    };
+    expect(out.data.summary).toBe(SEEN);
+    expect(card.summary).toBe(PLANTED);
+  });
+
+  it("hides them in a card's refusal, including a mutation's message", async () => {
+    expect(await run({ ok: false, refusal: PLANTED })).toEqual({ ok: false, refusal: SEEN });
   });
 });

@@ -9,7 +9,7 @@ import { CAPABILITIES } from "@/server/capabilities/registry";
 import type { Capability } from "@/server/capabilities/types";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
 
-import { cleanResult } from "../clean";
+import { cleanModelText, cleanResult } from "../clean";
 import type { ToolOutput } from "../tools";
 import {
   LIRA_SUPERVISOR_CARDS,
@@ -125,7 +125,7 @@ export async function runSupervisorRead(
     return { ok: true, data: cleanResult(data) };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {
-      return { ok: false, refusal: error.message };
+      return { ok: false, refusal: cleanModelText(error.message) };
     }
     // Never log the error: it may carry the read's data.
     return { ok: false, refusal: "That lookup didn't work just now." };
