@@ -247,7 +247,11 @@ export function finalInvoiceRows(
   for (const d of deductions) {
     const vat = -(d.deductionVatKobo ?? 0n);
     rows.push({
-      label: vatShown ? `${d.description} (VAT ${money(vat)} already invoiced)` : d.description,
+      // Review L6: no "(VAT ₦0.00 already invoiced)" when the share is nothing.
+      label:
+        vatShown && vat !== 0n
+          ? `${d.description} (VAT ${money(vat)} already invoiced)`
+          : d.description,
       value: `−${money(-d.amountKobo)}`,
     });
   }

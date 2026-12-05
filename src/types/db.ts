@@ -4880,6 +4880,9 @@ isOneToOne: false
               "account_id": string,"replaced_on": string
             }[]
                            },
+"invoice_vat_rate_on":
+{ Args: { "p_on": string,"p_organisation_id": string }; Returns: number
+                           },
 "issue_solo_bank_cancel_token":
 { Args: { "p_account_id": string,"p_token_hash": string,"p_token_id": string,"p_user_id": string }; Returns: string
                            },

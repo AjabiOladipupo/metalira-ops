@@ -8,6 +8,7 @@ import {
   DepositError,
   type DeductionRecord,
   type DepositFacts,
+  unpaidMessage,
 } from "@/lib/billing/deposits";
 import {
   computeDraft,
@@ -407,7 +408,8 @@ export const depositFromCreditSpec: MutationSpec<
   typeof depositFromCreditSchema,
   { invoiceId: string }
 > = {
-  area: "collections",
+  // Security review M1: it reads a statement credit and drafts an invoice, so both areas.
+  area: ["collections", "invoices"],
   schema: depositFromCreditSchema,
   roles: DEPOSIT_FROM_CREDIT_ROLES,
   run: async (ctx) => writeDeposit(ctx, (await planDepositFromCredit(ctx, ctx.data)).priced),
@@ -518,11 +520,20 @@ function withDeduction(data: z.output<typeof addDeductionSchema>) {
     if (!facts) {
       throw new MutationError("invalid", "That deposit isn't a posted deposit of this contract.");
     }
-    const amountKobo = data.amount ?? facts.availableKobo;
+    // Money review M2: only what the client has paid of it is deducted; blank means all of that.
+    const amountKobo = data.amount ?? facts.deductibleKobo;
     if (amountKobo > facts.availableKobo) {
       throw new MutationError(
         "invalid",
         `Only ${money(facts.availableKobo)} of ${facts.number} is left to deduct.`,
+      );
+    }
+    if (amountKobo <= 0n || amountKobo > facts.deductibleKobo) {
+      throw new MutationError(
+        "invalid",
+        facts.deductibleKobo > 0n
+          ? `Only ${money(facts.deductibleKobo)} of ${facts.number} is paid and left to deduct. Record the rest of its payment first, or deduct less.`
+          : unpaidMessage(facts.number),
       );
     }
     return [...deductions, { depositInvoiceId: data.depositInvoiceId, amountKobo }];

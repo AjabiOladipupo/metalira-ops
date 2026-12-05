@@ -411,6 +411,8 @@ Answers the owner received from the company's accountant (Nigerian tax and accou
 
 ### To check against the 1 Dec 2026 answers
 - **Deposit invoices of a small business.** Answer 8 lists the VAT rate and amount; the 1 Dec answer says a small business prints no VAT line. The plan keeps the 1 Dec rule for unregistered companies (no VAT line on either invoice) until the accountant says otherwise; FP.5 built it so. The follow-up answer 1 (a qualifying small business is exempt from charging VAT) agrees with it.
+- **Deposits taken from a statement credit (FP.5 review, 5 Dec 2026).** The app treats the bank's value date as the tax point: the deposit invoice takes the VAT rate and treatment in force that day, and the accountant pack reports its VAT in that month, though the invoice is issued later. Confirm the tax-point month and rate with the accountant.
+- **Deducting a deposit only once it is paid (FP.5 review M2, 5 Dec 2026).** A final invoice deducts only the part of a deposit the client has paid (cash, WHT and VAT withheld settled on it); an unpaid deposit stays owed on its own invoice. Confirm with the accountant that a final invoice shouldn't deduct a deposit invoiced but not yet paid (answer 4 says "the deposit already invoiced or paid").
 - **"VAT Exempt Supply"** is general; the 1 Dec wording for a diplomatic mission ("Exempt supply (diplomatic mission)") stays for that case.
 
 ### Changes planned (gap list, 4 Dec 2026)

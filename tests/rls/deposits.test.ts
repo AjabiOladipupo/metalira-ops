@@ -6,12 +6,16 @@
  *   <service>", and posts with its own number like any invoice.
  * - The final invoice deducts the whole deposit: deposit + final charge exactly the gross sum's
  *   VAT, WHT and total (answers 4 and 5). A second deduction of a used deposit, a deduction on
- *   another contract and a forged deduction payload are refused.
+ *   another contract or of another company's deposit and a forged deduction payload are refused.
+ * - Only what the client has paid of a deposit is deducted (money review M2, MLDP7): nothing
+ *   before a payment, the paid part after a part payment, all of it once paid.
  * - Credit notes: the deposit is credited only up to what no final invoice deducts (MLDP5); a
  *   whole credit of the final invoice gives the deduction back and frees the deposit (answer 6).
  * - A deposit for an unmatched statement credit (answer 7): owner or Finance only, dated the
  *   bank's value date, its amount worked out from the money received, once per credit (MLDP6);
- *   the payment is then confirmed against it in Collections.
+ *   the payment is then confirmed against it in Collections. Another company's credit is refused,
+ *   and the operations manager can't refresh or discard such a draft (security review L1).
+ * - The unbilled queue's draft function drafts regular invoices only (security review L2).
  * - invoice_contract_deposits is read by invoice readers of the company only.
  */
 import type pg from "pg";
@@ -63,7 +67,10 @@ let finance: TestUser;
 let ops: TestUser;
 let hr: TestUser;
 let seed: GoldenUnbilled;
+let otherSeed: GoldenUnbilled;
 let accountId = "";
+let otherAccountId = "";
+let otherDepositId = "";
 let today = "";
 let depositId = "";
 let finalId = "";
@@ -160,6 +167,51 @@ async function latestDraft(kind: "deposit" | "regular") {
   return rows[0]?.id;
 }
 
+const otherCtx = () => ({
+  supabase: other.client,
+  userId: other.id,
+  organisationId: other.orgId,
+  role: "owner" as Role,
+});
+
+/** A statement credit on the company's account, recorded as an import; its line's id and date. */
+async function statementCredit(
+  orgId: string,
+  account: string,
+  actor: string,
+  narration: string,
+  kobo: bigint,
+) {
+  const made = await recordImport(
+    admin,
+    orgId,
+    account,
+    actor,
+    statementCsv([{ narration, creditKobo: kobo }]),
+  );
+  expect(made.error).toBeNull();
+  const { rows } = await db.query<{ id: string; value_date: string }>(
+    `select id::text, value_date::text from public.bank_statement_lines
+     where import_id = $1 and direction = 'credit'`,
+    [made.importId],
+  );
+  return rows[0]!;
+}
+
+/** The database's own deduction check, as a final invoice's draft and posting run it. */
+async function figuresCode(amountKobo: bigint): Promise<string | undefined> {
+  try {
+    await db.query("select * from private.deposit_deduction_figures($1, $2, null, $3)", [
+      owner.orgId,
+      depositId,
+      amountKobo.toString(),
+    ]);
+    return undefined;
+  } catch (error) {
+    return (error as { code?: string }).code;
+  }
+}
+
 beforeAll(async () => {
   const env = loadLocalEnv();
   process.env.NEXT_PUBLIC_SUPABASE_URL = env.apiUrl;
@@ -176,12 +228,17 @@ beforeAll(async () => {
   await addMember(ops, "ops_manager");
   await addMember(hr, "hr");
   seed = await seedGoldenUnbilled(owner.orgId, { forPosting: { ownerId: owner.id } });
-  const { rows: acct } = await db.query<{ id: string }>(
-    `select id::text from public.organisation_bank_accounts
-     where organisation_id = $1 and status = 'active' limit 1`,
-    [owner.orgId],
-  );
-  accountId = acct[0]!.id;
+  otherSeed = await seedGoldenUnbilled(other.orgId, { forPosting: { ownerId: other.id } });
+  const account = async (orgId: string) => {
+    const { rows } = await db.query<{ id: string }>(
+      `select id::text from public.organisation_bank_accounts
+       where organisation_id = $1 and status = 'active' limit 1`,
+      [orgId],
+    );
+    return rows[0]!.id;
+  };
+  accountId = await account(owner.orgId);
+  otherAccountId = await account(other.orgId);
   const { rows } = await db.query<{ d: string }>("select private.org_today($1)::text as d", [
     owner.orgId,
   ]);
@@ -261,15 +318,90 @@ describe("the deposit invoice", () => {
     const posted = await post(depositId);
     expect(posted).toMatchObject({ lifecycle: "posted", kind: "deposit", number: "INV-0412" });
   });
+
+  it("is never drafted through the unbilled queue's function (security review L2)", async () => {
+    const { error } = await admin.rpc("create_invoice_drafts", {
+      p_organisation_id: owner.orgId,
+      p_actor: finance.id,
+      p_drafts: [{ kind: "deposit", contract_id: seed.coastline.contractId }] as unknown as Json,
+    });
+    expect(error?.code).toBe("MLIN7");
+  });
 });
 
-describe("the final invoice", () => {
-  it("deducts the whole deposit: the pair charge the gross sum's VAT, WHT and total exactly", async () => {
+describe("only what the client has paid is deducted (money review M2)", () => {
+  it("deducts nothing before a payment, the paid part after a part payment, all once paid", async () => {
     await runMutation(ctxOf(finance, "finance"), createDraftsSpec, {
       upTo: "2026-10-31",
       clientIds: seed.coastline.clientId,
     });
     finalId = (await latestDraft("regular"))!;
+    const deduct = async (amount?: string) =>
+      refusedCode(async () =>
+        runMutation(ctxOf(finance, "finance"), addDeductionSpec, {
+          invoiceId: finalId,
+          expectedSha: (await invoice(finalId)).sha,
+          depositInvoiceId: depositId,
+          ...(amount ? { amount } : {}),
+        }),
+      );
+    expect(await deduct()).toMatch(/Only what the client has paid of deposit INV-0412/);
+    expect(await figuresCode(1n)).toBe("MLDP7");
+
+    // ₦100,000 paid of ₦321,156.25: ₦93,023.25 of the deposit before VAT, rounded down.
+    const part = await statementCredit(
+      owner.orgId,
+      accountId,
+      owner.id,
+      "COASTLINE PART PAYMENT INV0412",
+      10_000_000n,
+    );
+    await runMutation(ctxOf(finance, "finance"), confirmPaymentSpec, {
+      lineId: part.id,
+      invoice1: depositId,
+      amount1: "100,000",
+      wht1: "0",
+      vat1: "0",
+      intent: "save",
+    });
+    const { data } = await finance.client.rpc("invoice_contract_deposits", {
+      p_organisation_id: owner.orgId,
+      p_contract_id: seed.coastline.contractId,
+    });
+    expect(data).toEqual([
+      expect.objectContaining({
+        invoice_id: depositId,
+        available_kobo: "29875000",
+        paid_kobo: "9302325",
+        deductible_kobo: "9302325",
+      }),
+    ]);
+    expect(await deduct("100,000")).toMatch(/Only ₦93,023\.25 of INV-0412 is paid/);
+    expect(await figuresCode(9_302_326n)).toBe("MLDP7");
+    expect(await figuresCode(9_302_325n)).toBeUndefined();
+
+    // The rest, less the 2% WHT the client deducts: all of it is then deducted.
+    const rest = await statementCredit(
+      owner.orgId,
+      accountId,
+      owner.id,
+      "COASTLINE BALANCE INV0412",
+      21_518_125n,
+    );
+    await runMutation(ctxOf(finance, "finance"), confirmPaymentSpec, {
+      lineId: rest.id,
+      invoice1: depositId,
+      amount1: "215,181.25",
+      wht1: "5,975",
+      vat1: "0",
+      intent: "save",
+    });
+    expect(await figuresCode(29_875_000n)).toBeUndefined();
+  });
+});
+
+describe("the final invoice", () => {
+  it("deducts the whole deposit: the pair charge the gross sum's VAT, WHT and total exactly", async () => {
     const gross = await invoice(finalId);
     expect(gross).toMatchObject({ subtotal: "59750000", vat: "4481250", wht: "1195000" });
     await runMutation(ctxOf(ops, "ops_manager"), addDeductionSpec, {
@@ -369,6 +501,32 @@ describe("the final invoice", () => {
       message: "A deduction's figures aren't its deposit's.",
     });
     expect((await invoice(finalId)).sha).toBe(fin.sha);
+    // Another company's posted deposit, named in the real payload: refused (security review L3).
+    await setServices(other.orgId);
+    const theirs = await runMutation(otherCtx(), createDepositSpec, {
+      ...newDeposit(),
+      contractId: otherSeed.coastline.contractId,
+    });
+    otherDepositId = theirs.invoiceId;
+    await runMutation(otherCtx(), postInvoiceSpec, {
+      invoiceId: otherDepositId,
+      expectedSha: (await invoice(otherDepositId)).sha,
+      issueDate: today,
+    });
+    ded.deduction_vat_kobo = "-2240625";
+    ded.deposit_invoice_id = otherDepositId;
+    payload.totals.vat_kobo = (BigInt(payload.totals.vat_kobo!) + 1n).toString();
+    payload.totals.total_kobo = (BigInt(payload.totals.total_kobo!) + 1n).toString();
+    const cross = await admin.rpc("refresh_invoice_draft", {
+      p_organisation_id: owner.orgId,
+      p_actor: finance.id,
+      p_invoice_id: finalId,
+      p_expected_sha256: fin.sha,
+      p_draft: payload as unknown as Json,
+      p_event: "refreshed",
+    });
+    expect(cross.error?.code).toBe("CROSS");
+    expect((await invoice(finalId)).sha).toBe(fin.sha);
     // A deduction on another contract's draft is refused too.
     await runMutation(ctxOf(finance, "finance"), createDraftsSpec, {
       upTo: "2026-10-31",
@@ -436,7 +594,7 @@ describe("the final invoice", () => {
       p_lines: [{ line_id: rows[0]!.id, amount_kobo: "100", bill_again: false }] as unknown as Json,
       p_reason: "Client cancelled part of the job",
       p_expected_total_kobo: "108",
-      p_expected_outstanding_kobo: "32115625",
+      p_expected_outstanding_kobo: "0",
     });
     expect(error?.code).toBe("MLDP5");
   });
@@ -497,6 +655,24 @@ describe("a deposit paid by transfer (answer 7)", () => {
       await refusedCode(() => runMutation(ctxOf(ops, "ops_manager"), depositFromCreditSpec, form)),
     ).toMatch(/^forbidden/);
     const done = await runMutation(ctxOf(finance, "finance"), depositFromCreditSpec, form);
+    // The operations manager drafts invoices but can't refresh or discard this one (security
+    // review L1); the bank's value date still prints on it, for every invoice reader.
+    const asOps = await admin.rpc("refresh_invoice_draft", {
+      p_organisation_id: owner.orgId,
+      p_actor: ops.id,
+      p_invoice_id: done.invoiceId,
+      p_expected_sha256: (await invoice(done.invoiceId)).sha,
+      p_draft: {} as unknown as Json,
+      p_event: "refreshed",
+    });
+    expect(asOps.error?.code).toBe("42501");
+    const discard = await ops.client.rpc("discard_invoice_draft", {
+      p_organisation_id: owner.orgId,
+      p_invoice_id: done.invoiceId,
+      p_reason: "Not needed",
+      p_expected_sha: (await invoice(done.invoiceId)).sha,
+    });
+    expect(discard.error?.code).toBe("42501");
     const inv = await invoice(done.invoiceId);
     expect(inv).toMatchObject({
       kind: "deposit",
@@ -520,5 +696,39 @@ describe("a deposit paid by transfer (answer 7)", () => {
       intent: "save",
     });
     expect(paid.paymentId).toBeTruthy();
+  });
+
+  it("refuses another company's statement credit (security review L3)", async () => {
+    const theirs = await statementCredit(
+      other.orgId,
+      otherAccountId,
+      other.id,
+      "OTHER CLIENT ADVANCE",
+      31_518_125n,
+    );
+    const { error } = await admin.rpc("create_deposit_invoice_draft", {
+      p_organisation_id: owner.orgId,
+      p_actor: finance.id,
+      p_draft: {
+        kind: "deposit",
+        inputs_sha256: "0".repeat(64),
+        client_id: seed.coastline.clientId,
+        contract_id: seed.coastline.contractId,
+        period_from: theirs.value_date,
+        period_to: theirs.value_date,
+        priced_on: theirs.value_date,
+        deposit_service: "Facility management, December 2026",
+        deposit_statement_line_id: theirs.id,
+        deposit_paid_on: theirs.value_date,
+        lines: [],
+        totals: {},
+      } as unknown as Json,
+    });
+    expect(error?.code).toBe("MLDP6");
+    const { rows } = await db.query(
+      "select count(*)::int as n from public.invoices where deposit_statement_line_id = $1",
+      [theirs.id],
+    );
+    expect(rows[0]).toEqual({ n: 0 });
   });
 });

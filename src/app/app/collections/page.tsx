@@ -1,4 +1,4 @@
-import { hasAnyPack } from "@/lib/access";
+import { canSeeArea, hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -413,6 +413,8 @@ async function CollectionsPage({
     tab === "unmatched" &&
     unmatched.length > 0 &&
     hasAnyPack(access, DEPOSIT_FROM_CREDIT_ROLES) &&
+    // Security review M1: the deposit is an invoice, so the role must show Invoices too.
+    canSeeArea(access, "invoices") &&
     (await isServicesCompany(supabase, organisationId))
       ? await loadDepositContracts(supabase, organisationId)
       : [];

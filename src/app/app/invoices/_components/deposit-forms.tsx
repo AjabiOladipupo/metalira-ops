@@ -252,7 +252,7 @@ export function DeductDepositForm({
               name="amount"
               inputMode="decimal"
               defaultValue={valueOf(state, "amount")}
-              hint="Leave empty for all that is left."
+              hint="Leave empty for all that is paid and left."
               error={errors?.amount}
             />
           </div>

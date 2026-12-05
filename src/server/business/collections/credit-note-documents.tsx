@@ -12,6 +12,7 @@ import { formatVatRate } from "@/lib/billing/vat";
 import { vatWithheldCreditLine } from "@/lib/billing/withholding-evidence";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira, toKobo, type Kobo } from "@/lib/money";
+import { creditNoteLineDescription } from "@/lib/billing/credit-notes";
 import { emailAppUrl } from "@/server/email/config";
 import { EmailConfigError, EmailSendError, sendClientEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
@@ -141,7 +142,7 @@ export async function loadCreditNoteDocument(
       .maybeSingle(),
     client
       .from("credit_note_lines")
-      .select("position, amount_kobo::text, bill_again, invoice_lines(description)")
+      .select("position, amount_kobo::text, bill_again, invoice_lines(description, kind)")
       .eq("organisation_id", organisationId)
       .eq("credit_note_id", creditNoteId)
       .order("position"),
@@ -175,8 +176,10 @@ export async function loadCreditNoteDocument(
     vatRateBps: h.vat_rate_bps,
     clientWithholdsVat: inv.client_withholds_vat,
     lines: (lines.data ?? []).map((l) => ({
-      description:
-        (l.invoice_lines as { description?: string } | null)?.description ?? "Invoice line",
+      // FP.5 (review L6): a deduction given back reads as that, not as the deduction again.
+      description: creditNoteLineDescription(
+        (l.invoice_lines as { description?: string; kind?: string } | null) ?? null,
+      ),
       amountKobo: toKobo(l.amount_kobo),
       billAgain: l.bill_again,
     })),

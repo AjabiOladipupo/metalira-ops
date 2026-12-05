@@ -132,18 +132,38 @@ export interface DepositFacts {
   availableKobo: Kobo;
   vatLeftKobo: Kobo;
   whtLeftKobo: Kobo;
+  /** The client's tax settings on the deposit invoice (a final invoice must have the same). */
+  clientDeductsWht: "expected" | "not_deducted";
+  clientWithholdsVat: boolean;
+  /**
+   * Money review M2: the part of the deposit before VAT the client has settled (in proportion to
+   * what is allocated to it, rounded down; all of it once nothing is outstanding), and what of
+   * that is left to deduct (paid, not credited, not yet deducted). Only that is deducted: Claude
+   * default under the owner's delegation, 5 Dec 2026 (review M2).
+   */
+  paidKobo: Kobo;
+  deductibleKobo: Kobo;
 }
 
 /** The VAT share and WHT a deduction of `amountKobo` takes (both zero or negative). */
 export function deductionFigures(
   deposit: Pick<
     DepositFacts,
-    "availableKobo" | "vatLeftKobo" | "whtLeftKobo" | "vatRateBps" | "whtRateBps"
+    | "availableKobo"
+    | "vatLeftKobo"
+    | "whtLeftKobo"
+    | "vatRateBps"
+    | "whtRateBps"
+    | "deductibleKobo"
+    | "number"
   >,
   amountKobo: Kobo,
 ): { vatKobo: Kobo; whtKobo: Kobo } {
   if (amountKobo <= 0n || amountKobo > deposit.availableKobo) {
     throw new DepositError("That is more than is left of the deposit.");
+  }
+  if (amountKobo > deposit.deductibleKobo) {
+    throw new DepositError(unpaidMessage(deposit.number));
   }
   if (amountKobo === deposit.availableKobo) {
     return { vatKobo: -deposit.vatLeftKobo, whtKobo: -deposit.whtLeftKobo };
@@ -190,17 +210,35 @@ export function deductionLine(deposit: DepositFacts, amountKobo: Kobo): PricedLi
   };
 }
 
+/** The refusal (MLDP7 in the database) for more of a deposit than the client has paid. */
+export function unpaidMessage(depositNumber: string): string {
+  return `Only what the client has paid of deposit ${depositNumber} is deducted. Record its payment in Collections first, or deduct less.`;
+}
+
 /** Why a deposit can't be deducted on a final invoice; null when it can. */
 export function deductionRefusal(
   deposit: DepositFacts,
-  invoice: { contractId: string; vatTreatment: InvoiceVatTreatment; vatRateBps: number },
+  invoice: {
+    contractId: string;
+    vatTreatment: InvoiceVatTreatment;
+    vatRateBps: number;
+    clientDeductsWht: "expected" | "not_deducted";
+    clientWithholdsVat: boolean;
+  },
 ): string | null {
   if (deposit.contractId !== invoice.contractId) {
     return "A deposit is deducted only on its own contract's invoices.";
   }
   if (deposit.availableKobo <= 0n) return `Nothing is left of ${deposit.number} to deduct.`;
-  if (deposit.vatTreatment !== invoice.vatTreatment || deposit.vatRateBps !== invoice.vatRateBps) {
-    return `${deposit.number} was invoiced with different VAT. Ask your accountant how to deduct it; the app doesn't yet.`;
+  if (deposit.deductibleKobo <= 0n) return unpaidMessage(deposit.number);
+  // Review L3: the same VAT and the same client tax settings, as the database compares.
+  if (
+    deposit.vatTreatment !== invoice.vatTreatment ||
+    deposit.vatRateBps !== invoice.vatRateBps ||
+    deposit.clientDeductsWht !== invoice.clientDeductsWht ||
+    deposit.clientWithholdsVat !== invoice.clientWithholdsVat
+  ) {
+    return `${deposit.number} was invoiced with different VAT or client tax settings. Ask your accountant how to deduct it; the app doesn't yet.`;
   }
   return null;
 }

@@ -51,6 +51,7 @@
 --         than in full with the whole invoice, or past what the invoice charges)
 --   MLDP6 that statement credit can't take a deposit invoice (not an unmatched credit, or it
 --         has one already)
+--   MLDP7 more of a deposit than the client has paid of it (money review M2)
 
 -- ---------------------------------------------------------------------------
 -- 1. Columns
@@ -195,6 +196,12 @@ create index invoice_lines_deposit_idx
 alter table public.credit_note_lines drop constraint credit_note_lines_amount_range;
 alter table public.credit_note_lines add constraint credit_note_lines_amount_range
   check (amount_kobo between -100000000000000 and 100000000000000 and amount_kobo <> 0);
+-- A note of nothing (money review M3): a final invoice a 100% deposit brings to zero is reversed
+-- by a note whose deductions given back equal its other lines (post_credit_note allows a zero
+-- subtotal only then).
+alter table public.credit_notes drop constraint credit_notes_subtotal_range;
+alter table public.credit_notes add constraint credit_notes_subtotal_range
+  check (subtotal_kobo between -100000000000000 and 0);
 alter table public.credit_note_lines drop constraint credit_note_lines_wht_range;
 alter table public.credit_note_lines add constraint credit_note_lines_wht_range
   check (expected_wht_kobo between -100000000000000 and 100000000000000);
@@ -217,6 +224,30 @@ $$;
 
 revoke all on function private.is_services_company(uuid) from public, anon, authenticated;
 
+-- A deposit invoice made for a statement credit reads the company's statements, so only an
+-- owner, a super admin or a Finance holder (by pack, as the screen's DEPOSIT_FROM_CREDIT_ROLES)
+-- drafts, refreshes or discards one (security review L1). p_actor is named by the server.
+create function private.deposit_credit_actor(p_organisation_id uuid, p_actor uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_actor is null or not exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = p_actor
+      and m.packs::text[] && array['owner', 'super_admin', 'finance']
+  ) then
+    raise exception 'Only an owner or Finance changes a deposit invoice made for a statement credit.'
+      using errcode = '42501';
+  end if;
+end;
+$$;
+
+revoke all on function private.deposit_credit_actor(uuid, uuid) from public, anon, authenticated;
+
 -- Every writer that reads what is left of a deposit takes this first.
 create function private.deposit_lock(p_deposit_invoice_id uuid)
 returns void
@@ -233,6 +264,11 @@ revoke all on function private.deposit_lock(uuid) from public, anon, authenticat
 -- deductions (the invoice being drafted or posted). No row when it isn't a posted deposit.
 -- Used: the deposit's part on deduction lines of drafts and posted invoices whose line no credit
 -- note has credited back. Credited: the deposit's own credit notes.
+-- Paid (money review M2): the part of the deposit before VAT the client has settled (cash, WHT
+-- and VAT withheld allocated to it), in proportion to its total, rounded down; all of it once
+-- nothing is outstanding. Deductible: what is left that is also paid and not yet used, so a final
+-- invoice never deducts a deposit the client still owes (Claude default under the owner's
+-- delegation, 5 Dec 2026, review M2).
 create function private.deposit_facts(
   p_organisation_id uuid,
   p_deposit_invoice_id uuid,
@@ -257,7 +293,11 @@ returns table (
   used_kobo bigint,
   available_kobo bigint,
   vat_left_kobo bigint,
-  wht_left_kobo bigint
+  wht_left_kobo bigint,
+  client_deducts_wht text,
+  client_withholds_vat boolean,
+  paid_kobo bigint,
+  deductible_kobo bigint
 )
 language sql
 stable
@@ -267,7 +307,8 @@ as $$
   with d as (
     select i.id, i.number, i.contract_id, i.client_id, i.issue_date, i.deposit_service,
            i.vat_kobo, i.vat_treatment, i.vat_rate_bps, l.id as line_id, l.amount_kobo,
-           l.wht_rate_bps, l.expected_wht_kobo, l.service_type
+           l.wht_rate_bps, l.expected_wht_kobo, l.service_type, i.total_kobo,
+           i.client_deducts_wht, i.client_withholds_vat
     from public.invoices i
     join public.invoice_lines l
       on l.organisation_id = i.organisation_id and l.invoice_id = i.id and l.kind = 'deposit'
@@ -301,14 +342,29 @@ as $$
         select 1 from public.credit_note_lines cl
         where cl.organisation_id = p_organisation_id and cl.invoice_line_id = l.id
       )
+  ),
+  settled as (
+    select coalesce(sum(pa.amount_kobo + pa.wht_kobo + pa.vat_withheld_kobo), 0)::bigint as amount
+    from public.payment_allocations pa
+    where pa.organisation_id = p_organisation_id and pa.invoice_id = p_deposit_invoice_id
+  ),
+  paid as (
+    select case
+      when private.invoice_outstanding(p_organisation_id, d.id) <= 0 then d.amount_kobo
+      when d.total_kobo <= 0 or s.amount <= 0 then 0
+      else least(floor(d.amount_kobo::numeric * s.amount / d.total_kobo)::bigint, d.amount_kobo)
+    end as amount
+    from d, settled s
   )
   select d.id, d.number, d.contract_id, d.client_id, d.issue_date, d.deposit_service, d.line_id,
          d.amount_kobo, d.wht_rate_bps, d.expected_wht_kobo, d.vat_kobo, d.service_type,
          d.vat_treatment, d.vat_rate_bps, c.amount, u.amount,
          greatest(d.amount_kobo - c.amount - u.amount, 0),
          greatest(d.vat_kobo - cv.vat - u.vat, 0),
-         greatest(d.expected_wht_kobo - c.wht - u.wht, 0)
-  from d, credited c, credited_vat cv, used u
+         greatest(d.expected_wht_kobo - c.wht - u.wht, 0),
+         d.client_deducts_wht, d.client_withholds_vat, p.amount,
+         greatest(least(d.amount_kobo - c.amount - u.amount, p.amount - u.amount), 0)
+  from d, credited c, credited_vat cv, used u, paid p
 $$;
 
 revoke all on function private.deposit_facts(uuid, uuid, uuid) from public, anon, authenticated;
@@ -316,7 +372,8 @@ revoke all on function private.deposit_facts(uuid, uuid, uuid) from public, anon
 -- The VAT share and WHT (both zero or negative) a deduction of p_amount (positive) of a deposit
 -- takes, as src/lib/billing/deposits.ts `deductionFigures`: the rest of the deposit takes exactly
 -- the VAT and WHT it has left; a part takes its amount at the deposit's rates, half up, capped at
--- what is left. Raises MLDP3 (not a posted deposit) or MLDP4 (more than is left).
+-- what is left. Raises MLDP3 (not a posted deposit), MLDP4 (more than is left) or MLDP7 (more
+-- than the client has paid of it, review M2).
 create function private.deposit_deduction_figures(
   p_organisation_id uuid,
   p_deposit_invoice_id uuid,
@@ -340,6 +397,10 @@ begin
   if p_amount is null or p_amount <= 0 or p_amount > v_f.available_kobo then
     raise exception 'That is more than is left of deposit %. Reload and check what is left.',
       v_f.number using errcode = 'MLDP4';
+  end if;
+  if p_amount > v_f.deductible_kobo then
+    raise exception 'Only what the client has paid of deposit % is deducted. Record its payment in Collections first, or deduct less.',
+      v_f.number using errcode = 'MLDP7';
   end if;
   if p_amount = v_f.available_kobo then
     vat_kobo := -v_f.vat_left_kobo;
@@ -488,10 +549,13 @@ begin
   where cl.organisation_id = p_organisation_id and cl.id = v_contract.client_id
   for share;
   -- The VAT treatment and rate on the issue date, and the client's tax settings, worked out
-  -- again here: they must be what the draft was priced with.
-  v_treatment := private.invoice_vat_treatment(p_organisation_id, v_contract.id, v_on);
+  -- again here: they must be what the draft was priced with. FP.5 (review L2, CLAUDE.md rule 3):
+  -- a deposit received by transfer takes the versions in force on its tax point, the date of
+  -- payment (confirm with the accountant).
+  v_treatment := private.invoice_vat_treatment(p_organisation_id, v_contract.id,
+    coalesce(v_paid_on, v_on));
   select r.id, r.rate_bps into v_vat_id, v_vat_bps
-  from private.invoice_vat_rate(p_organisation_id, v_on) r;
+  from private.invoice_vat_rate(p_organisation_id, coalesce(v_paid_on, v_on)) r;
   if v_vat_bps is null then
     raise exception 'No VAT rate is in force on the issue date.' using errcode = 'MLIN7';
   end if;
@@ -610,6 +674,19 @@ begin
     raise exception 'A draft has at most 500 lines.' using errcode = 'MLIN7';
   end if;
 
+  -- FP.5 (review L6): the deposits deducted are locked first, in id order, as posting and
+  -- crediting take them, so two writers never wait on each other's locks.
+  for v_dep in
+    select distinct (e ->> 'deposit_invoice_id')::uuid
+    from jsonb_array_elements(p_draft -> 'lines') e
+    where jsonb_typeof(e) = 'object' and (e ->> 'kind') = 'deposit_deduction'
+      and coalesce(e ->> 'deposit_invoice_id', '')
+        ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    order by 1
+  loop
+    perform private.deposit_lock(v_dep);
+  end loop;
+
   for v_line in select e from jsonb_array_elements(p_draft -> 'lines') e loop
     -- FP.5: only a deposit deduction is negative (amount, rate and WHT; the VAT share too).
     v_neg := jsonb_typeof(v_line) = 'object' and (v_line ->> 'kind') = 'deposit_deduction';
@@ -663,6 +740,11 @@ begin
         raise exception 'A deposit line is "Advance Deposit for" its service, above zero and VAT-able.'
           using errcode = 'MLDP2';
       end if;
+      -- Review L4: a percentage deposit is its sum at that percentage, rounded half up once.
+      if v_inv.deposit_percent_bps is not null and v_amount <> private.billing_div_half_up(
+          v_inv.deposit_base_kobo::numeric * v_inv.deposit_percent_bps, 10000) then
+        raise exception 'A percentage deposit is its sum at that percentage.' using errcode = 'MLDP2';
+      end if;
     elsif v_kind = 'deposit_deduction' then
       -- FP.5 (answers 4 and 5): minus a posted deposit of this contract, with its WHT rate and
       -- service type, its WHT and VAT share for that amount (the rest of the deposit takes
@@ -679,13 +761,16 @@ begin
       if coalesce(v_line ->> 'deduction_vat_kobo', '') !~ '^-?[0-9]{1,15}$' then
         raise exception 'A deduction carries its VAT share.' using errcode = 'MLIN7';
       end if;
-      perform private.deposit_lock(v_dep);
       select f.* into v_facts from private.deposit_facts(p_organisation_id, v_dep, p_invoice_id) f;
       if v_facts.invoice_id is null or v_facts.contract_id <> v_inv.contract_id then
         raise exception 'Only a posted deposit of this contract is deducted.' using errcode = 'MLDP3';
       end if;
-      if v_facts.vat_treatment <> v_inv.vat_treatment or v_facts.vat_rate_bps <> v_inv.vat_rate_bps then
-        raise exception '% was invoiced with different VAT. Ask your accountant how to deduct it.',
+      -- The same VAT and, review L3, the same client tax settings (WHT deducted, VAT withheld):
+      -- otherwise the deposit's WHT or VAT withheld and the balance's don't add up.
+      if v_facts.vat_treatment <> v_inv.vat_treatment or v_facts.vat_rate_bps <> v_inv.vat_rate_bps
+        or v_facts.client_deducts_wht <> v_inv.client_deducts_wht
+        or v_facts.client_withholds_vat <> v_inv.client_withholds_vat then
+        raise exception '% was invoiced with different VAT or client tax settings. Ask your accountant how to deduct it.',
           v_facts.number using errcode = 'MLDP3';
       end if;
       select g.* into v_fig
@@ -954,6 +1039,16 @@ begin
     raise exception 'The draft''s totals aren''t the sums of its lines with VAT once.'
       using errcode = 'MLIN7';
   end if;
+  -- Review L4: a deposit for a statement credit expects no more than the credit received (its
+  -- total less the WHT and VAT the client keeps back).
+  if v_inv.deposit_statement_line_id is not null and (v_sub + v_vat
+      - case when v_inv.client_deducts_wht = 'expected' then v_wht_sum else 0 end
+      - case when v_inv.client_withholds_vat then v_vat else 0 end) > (
+        select l.amount_kobo from public.bank_statement_lines l
+        where l.organisation_id = p_organisation_id and l.id = v_inv.deposit_statement_line_id
+      ) then
+    raise exception 'The deposit expects more than the statement credit received.' using errcode = 'MLDP6';
+  end if;
   update public.invoices i
   set subtotal_kobo = v_sub, vatable_kobo = v_vatable, vat_kobo = v_vat, total_kobo = v_sub + v_vat,
       expected_wht_kobo = case when v_inv.client_deducts_wht = 'expected' then v_wht_sum else 0 end,
@@ -1004,6 +1099,10 @@ begin
   end if;
   if v_inv.lifecycle <> 'draft' then
     raise exception 'Only a draft changes. This invoice is %.', v_inv.lifecycle using errcode = 'MLINF';
+  end if;
+  -- FP.5 (security review L1): a deposit made for a statement credit, owner or Finance only.
+  if v_inv.deposit_statement_line_id is not null then
+    perform private.deposit_credit_actor(p_organisation_id, p_actor);
   end if;
   if p_expected_sha256 is distinct from v_inv.inputs_sha256 then
     raise exception 'Someone changed this draft while you were looking at it. Reload it.'
@@ -1107,6 +1206,8 @@ declare
   v_ded record;
   v_facts record;
   v_fig record;
+  v_credit public.bank_statement_lines%rowtype;
+  v_tax_on date;
 begin
   perform private.invoice_server_actor(
     p_organisation_id, p_actor, array['owner', 'finance'],
@@ -1187,12 +1288,14 @@ begin
     if not private.is_services_company(p_organisation_id) then
       raise exception 'Deposit invoices are for services companies.' using errcode = 'MLDP1';
     end if;
+    -- Review L5: the credit is read FOR SHARE, so a match or an ignore waits for this posting.
+    if v_inv.deposit_statement_line_id is not null then
+      select l.* into v_credit from public.bank_statement_lines l
+      where l.organisation_id = p_organisation_id and l.id = v_inv.deposit_statement_line_id
+      for share;
+    end if;
     if v_inv.deposit_statement_line_id is not null and (
-      not exists (
-        select 1 from public.bank_statement_lines l
-        where l.organisation_id = p_organisation_id and l.id = v_inv.deposit_statement_line_id
-          and l.direction = 'credit' and l.status = 'new'
-      )
+      v_credit.id is null or v_credit.direction <> 'credit' or v_credit.status <> 'new'
       or exists (
         select 1 from public.payments p
         where p.organisation_id = p_organisation_id
@@ -1214,9 +1317,17 @@ begin
     from private.deposit_facts(p_organisation_id, v_ded.deposit_invoice_id, p_invoice_id) f;
     if v_facts.invoice_id is null or v_facts.contract_id <> v_inv.contract_id
       or v_facts.vat_treatment <> v_inv.vat_treatment or v_facts.vat_rate_bps <> v_inv.vat_rate_bps
+      or v_facts.client_deducts_wht <> v_inv.client_deducts_wht
+      or v_facts.client_withholds_vat <> v_inv.client_withholds_vat
       or v_facts.available_kobo < -v_ded.amount_kobo then
       raise exception 'A deposit this invoice deducts changed since the draft was made: refresh it.'
         using errcode = 'MLIN9';
+    end if;
+    -- Review M2: only what the client has paid of the deposit is deducted (a payment reversed
+    -- since the draft refuses here).
+    if v_facts.deductible_kobo < -v_ded.amount_kobo then
+      raise exception 'Only what the client has paid of deposit % is deducted. Record its payment in Collections first, or deduct less.',
+        v_facts.number using errcode = 'MLDP7';
     end if;
     select g.* into v_fig
     from private.deposit_deduction_figures(
@@ -1229,9 +1340,12 @@ begin
   end loop;
 
   -- The VAT treatment and rate on the issue date, and the client's tax settings, are the draft's.
+  -- FP.5 (review L2): a deposit received by transfer, those on its date of payment (its tax
+  -- point; confirm with the accountant).
+  v_tax_on := coalesce(v_inv.deposit_paid_on, p_issue_date);
   select r.id, r.rate_bps into v_vat_id, v_vat_bps
-  from private.invoice_vat_rate(p_organisation_id, p_issue_date) r;
-  if private.invoice_vat_treatment(p_organisation_id, v_inv.contract_id, p_issue_date)
+  from private.invoice_vat_rate(p_organisation_id, v_tax_on) r;
+  if private.invoice_vat_treatment(p_organisation_id, v_inv.contract_id, v_tax_on)
       is distinct from v_inv.vat_treatment
     or v_vat_bps is distinct from v_inv.vat_rate_bps
     or v_client.deducts_wht <> v_inv.client_deducts_wht
@@ -1407,6 +1521,9 @@ declare
   v_rows jsonb := '[]'::jsonb;
   -- FP.5: deposits.
   v_deposit_available bigint;
+  v_deposit_vat_left bigint;
+  v_deposit_wht_left bigint;
+  v_deposit_credit bigint;
   v_deductions integer := 0;
   v_left_after bigint;
   v_dep uuid;
@@ -1455,7 +1572,8 @@ begin
     perform private.deposit_lock(v_dep);
   end loop;
   if v_inv.kind = 'deposit' then
-    select f.available_kobo into v_deposit_available
+    select f.available_kobo, f.vat_left_kobo, f.wht_left_kobo
+    into v_deposit_available, v_deposit_vat_left, v_deposit_wht_left
     from private.deposit_facts(p_organisation_id, p_invoice_id, null) f;
   end if;
 
@@ -1510,6 +1628,16 @@ begin
         when v_amount = v_left then -v_wht_left
         else greatest(private.billing_div_half_away(-v_amount::numeric * v_line.wht_rate_bps, 10000), -v_wht_left)
       end;
+      -- FP.5 (money review M1): a deposit's credit is measured against what no final invoice
+      -- deducts: the rest of it takes exactly the WHT left, a part is capped at it (the VAT
+      -- likewise, below), so deductions and credits together give back exactly the deposit's.
+      if v_line.kind = 'deposit' then
+        v_deposit_credit := v_amount;
+        v_wht := case
+          when v_amount = v_deposit_available then -v_deposit_wht_left
+          else greatest(v_wht, -v_deposit_wht_left)
+        end;
+      end if;
     end if;
     v_pos := v_pos + 1;
     v_subtotal := v_subtotal - v_amount;
@@ -1558,7 +1686,9 @@ begin
     raise exception 'A deposit deduction is credited only in full, with the rest of the invoice.'
       using errcode = 'MLDP5';
   end if;
-  if v_subtotal >= 0 then
+  -- Money review M3: a final invoice that a 100% deposit brings to nothing still reverses, with a
+  -- note of nothing that gives its deductions back and clears it.
+  if v_subtotal > 0 or (v_subtotal = 0 and not (v_deductions > 0 and v_clears)) then
     raise exception 'This invoice has nothing left to credit.' using errcode = 'MLDP5';
   end if;
   if v_inv.vat_treatment = 'standard' then
@@ -1569,6 +1699,13 @@ begin
       when v_clears then -v_vat_left
       else greatest(private.billing_div_half_away(v_vatable::numeric * v_inv.vat_rate_bps, 10000), -v_vat_left)
     end;
+    -- FP.5 (money review M1): a deposit's VAT, as its WHT above.
+    if v_deposit_credit is not null then
+      v_vat := case
+        when v_deposit_credit = v_deposit_available then -v_deposit_vat_left
+        else greatest(v_vat, -v_deposit_vat_left)
+      end;
+    end if;
   else
     v_vatable := 0;
     v_vat := 0;
@@ -1731,10 +1868,7 @@ begin
     raise exception 'The draft isn''t a deposit invoice.' using errcode = 'MLDP2';
   end if;
   if nullif(p_draft ->> 'deposit_statement_line_id', '') is not null then
-    perform private.invoice_server_actor(
-      p_organisation_id, p_actor, array['owner', 'finance'],
-      'Only an owner or Finance makes a deposit invoice for a statement credit.'
-    );
+    perform private.deposit_credit_actor(p_organisation_id, p_actor);
   end if;
   perform private.ensure_vat_rate_core(p_organisation_id);
   v_head := private.invoice_draft_header(p_organisation_id, p_draft);
@@ -1846,7 +1980,11 @@ begin
       'vat_rate_bps', f.vat_rate_bps,
       'available_kobo', f.available_kobo::text,
       'vat_left_kobo', f.vat_left_kobo::text,
-      'wht_left_kobo', f.wht_left_kobo::text
+      'wht_left_kobo', f.wht_left_kobo::text,
+      'client_deducts_wht', f.client_deducts_wht,
+      'client_withholds_vat', f.client_withholds_vat,
+      'paid_kobo', f.paid_kobo::text,
+      'deductible_kobo', f.deductible_kobo::text
     ) order by f.issue_date, f.number)
     from public.invoices i
     cross join lateral private.deposit_facts(p_organisation_id, i.id, p_invoice_id) f
@@ -1873,3 +2011,196 @@ as $$ select private.invoice_contract_deposits(p_organisation_id, p_contract_id,
 
 revoke all on function public.invoice_contract_deposits(uuid, uuid, uuid) from public, anon;
 grant execute on function public.invoice_contract_deposits(uuid, uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 9. Drafting from the unbilled queue (its latest definition, 20261127130000, plus: regular
+--    invoices only, security review L2)
+-- ---------------------------------------------------------------------------
+
+create or replace function private.create_invoice_drafts(
+  p_organisation_id uuid,
+  p_actor uuid,
+  p_drafts jsonb
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_draft jsonb;
+  v_head jsonb;
+  v_id uuid;
+  v_ids uuid[] := '{}';
+begin
+  perform private.invoice_server_actor(
+    p_organisation_id, p_actor, array['owner', 'finance', 'ops_manager'],
+    'Only an owner, Finance or an operations manager drafts invoices.'
+  );
+  if p_drafts is null or jsonb_typeof(p_drafts) <> 'array' or jsonb_array_length(p_drafts) = 0
+    or jsonb_array_length(p_drafts) > 200 then
+    raise exception 'Draft 1 to 200 invoices at a time.' using errcode = '22023';
+  end if;
+  perform private.ensure_vat_rate_core(p_organisation_id);
+  perform set_config('metalira.audit_channel', 'web', true);
+  perform set_config('metalira.invoice_write', 'on', true);
+
+  for v_draft in select e from jsonb_array_elements(p_drafts) e loop
+    -- FP.5 (security review L2): drafts from the unbilled queue are regular invoices; a deposit
+    -- is drafted only through create_deposit_invoice_draft.
+    if jsonb_typeof(v_draft) = 'object' and coalesce(v_draft ->> 'kind', 'regular') <> 'regular' then
+      raise exception 'The draft isn''t in the expected shape.' using errcode = 'MLIN7';
+    end if;
+    v_head := private.invoice_draft_header(p_organisation_id, v_draft);
+    begin
+      insert into public.invoices (
+        organisation_id, client_id, contract_id, period_from, period_to, billed_early_reason,
+        lifecycle, priced_on, vat_treatment, vat_rate_id, vat_rate_bps, vat_reference,
+        client_deducts_wht, client_withholds_vat, subtotal_kobo, vatable_kobo, vat_kobo,
+        total_kobo, expected_wht_kobo, expected_vat_withheld_kobo, inputs_sha256, created_by
+      ) values (
+        p_organisation_id, (v_head ->> 'client_id')::uuid, (v_head ->> 'contract_id')::uuid,
+        (v_head ->> 'period_from')::date, (v_head ->> 'period_to')::date,
+        v_head ->> 'billed_early_reason', 'draft', (v_head ->> 'priced_on')::date,
+        v_head ->> 'vat_treatment', (v_head ->> 'vat_rate_id')::uuid,
+        (v_head ->> 'vat_rate_bps')::integer, v_head ->> 'vat_reference',
+        v_head ->> 'client_deducts_wht', (v_head ->> 'client_withholds_vat')::boolean,
+        0, 0, 0, 0, 0, 0, v_head ->> 'inputs_sha256', p_actor
+      )
+      returning id into v_id;
+    exception when exclusion_violation then
+      raise exception 'A draft for this contract and period already exists. Open it and refresh it.'
+        using errcode = 'MLING';
+    end;
+    perform private.write_invoice_draft_lines(p_organisation_id, v_id, v_draft);
+    v_ids := v_ids || v_id;
+    insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after)
+    select p_organisation_id, p_actor, 'invoice.drafted', 'invoices', v_id, null,
+      jsonb_build_object(
+        'contract_id', i.contract_id, 'period_from', i.period_from, 'period_to', i.period_to,
+        'lines', (select count(*) from public.invoice_lines l where l.invoice_id = i.id),
+        'subtotal_kobo', i.subtotal_kobo::text, 'vat_kobo', i.vat_kobo::text,
+        'total_kobo', i.total_kobo::text, 'inputs_sha256', i.inputs_sha256,
+        'billed_early', i.billed_early_reason is not null
+      )
+    from public.invoices i where i.id = v_id;
+  end loop;
+  perform set_config('metalira.invoice_write', '', true);
+  return jsonb_build_object('invoice_ids', to_jsonb(v_ids));
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 10. Discarding a draft (its latest definition, 20261204150000, plus: a deposit made for a
+--     statement credit is discarded by an owner, a super admin or Finance only, security review
+--     L1). The credit's value date stays readable by invoice readers: it prints on the invoice.
+-- ---------------------------------------------------------------------------
+
+create or replace function private.discard_invoice_draft(
+  p_organisation_id uuid,
+  p_invoice_id uuid,
+  p_reason text,
+  p_expected_sha text
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_inv public.invoices%rowtype;
+  v_reason text;
+begin
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'finance', 'ops_manager']) then
+    raise exception 'Only an owner, Finance or an operations manager discards draft invoices.'
+      using errcode = '42501';
+  end if;
+  v_reason := private.invoice_text(p_reason, 3, 500,
+    'Say why in plain text, 3 to 500 characters, without web addresses.');
+  if p_expected_sha is null or p_expected_sha !~ '^[0-9a-f]{64}$' then
+    raise exception 'Reload the draft and try again.' using errcode = '22023';
+  end if;
+  select i.* into v_inv from public.invoices i
+  where i.organisation_id = p_organisation_id and i.id = p_invoice_id
+  for update;
+  if not found then
+    raise exception 'That invoice wasn''t found.' using errcode = 'P0002';
+  end if;
+  if v_inv.lifecycle <> 'draft' then
+    raise exception 'Only a draft is discarded. A posted invoice is credited.' using errcode = 'MLINF';
+  end if;
+  -- FP.5 (security review L1): a deposit made for a statement credit, owner or Finance only.
+  if v_inv.deposit_statement_line_id is not null
+    and not private.has_role(p_organisation_id, array['owner', 'super_admin', 'finance']) then
+    raise exception 'Only an owner or Finance changes a deposit invoice made for a statement credit.'
+      using errcode = '42501';
+  end if;
+  if v_inv.inputs_sha256 is distinct from p_expected_sha then
+    raise exception 'Something changed since this draft was made: refresh it.' using errcode = 'MLIN9';
+  end if;
+  perform set_config('metalira.invoice_write', 'on', true);
+  update public.invoices i
+  set lifecycle = 'discarded', discarded_by = v_uid, discarded_at = now(), discard_reason = v_reason
+  where i.organisation_id = p_organisation_id and i.id = p_invoice_id;
+  update public.invoice_line_sources s
+  set stands = false
+  where s.organisation_id = p_organisation_id and s.invoice_id = p_invoice_id and s.stands;
+  perform set_config('metalira.invoice_write', '', true);
+  perform private.log_audit_impl(
+    p_organisation_id, 'invoice.draft_discarded', 'invoices', p_invoice_id,
+    jsonb_build_object('lifecycle', 'draft', 'total_kobo', v_inv.total_kobo::text),
+    jsonb_build_object('lifecycle', 'discarded'),
+    v_reason
+  );
+  return jsonb_build_object('invoice_id', p_invoice_id);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 11. The VAT rate on a deposit's date of payment (money review L2)
+-- ---------------------------------------------------------------------------
+
+-- A deposit received by transfer is priced at the VAT rate in force on its date of payment (its
+-- tax point, CLAUDE.md rule 3; confirm with the accountant), which can be more than the 7 days
+-- invoice_draft_inputs reads back. Invoice drafters' read, the Invoices area. Null: no rate.
+create function private.invoice_vat_rate_on(p_organisation_id uuid, p_on date)
+returns integer
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_bps integer;
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'super_admin', 'finance', 'ops_manager']) then
+    raise exception 'Your role can''t draft invoices.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['invoices']);
+  if p_on is null or p_on > private.org_today(p_organisation_id)
+    or p_on < private.org_today(p_organisation_id) - 400 then
+    raise exception 'A deposit''s date is one day, up to today.' using errcode = 'MLDP2';
+  end if;
+  select r.rate_bps into v_bps from private.invoice_vat_rate(p_organisation_id, p_on) r;
+  return v_bps;
+end;
+$$;
+
+revoke all on function private.invoice_vat_rate_on(uuid, date) from public, anon;
+grant execute on function private.invoice_vat_rate_on(uuid, date) to authenticated;
+
+create function public.invoice_vat_rate_on(p_organisation_id uuid, p_on date)
+returns integer
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select private.invoice_vat_rate_on(p_organisation_id, p_on) $$;
+
+revoke all on function public.invoice_vat_rate_on(uuid, date) from public, anon;
+grant execute on function public.invoice_vat_rate_on(uuid, date) to authenticated;

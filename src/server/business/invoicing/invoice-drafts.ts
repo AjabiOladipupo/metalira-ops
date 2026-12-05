@@ -195,6 +195,19 @@ export async function priceDraft(
   },
 ): Promise<PricedDraft> {
   const inputs = await loadDraftInputs(supabase, organisationId, args);
+  // FP.5 (money review L2): a deposit received by transfer takes the VAT rate in force on its date
+  // of payment, its tax point (confirm with the accountant), as the database checks.
+  const paidOn = args.deposit?.paidOn ?? null;
+  if (paidOn !== null && paidOn !== args.issueDate) {
+    const { data, error } = await supabase.rpc("invoice_vat_rate_on", {
+      p_organisation_id: organisationId,
+      p_on: paidOn,
+    });
+    if (error) throw new DraftReadError(error.code, error.message);
+    const rate = z.number().int().min(0).max(10_000).nullable().parse(data ?? null);
+    inputs.vat = { ...inputs.vat, rateBps: rate ?? 0 };
+    inputs.vatRateFound = rate !== null;
+  }
   const deductions = args.deductions ?? [];
   if (deductions.length > 0) {
     // What is left of each deposit for this draft (its own deductions not counted).
@@ -285,6 +298,10 @@ const depositFactsSchema = z.object({
   available_kobo: koboText,
   vat_left_kobo: koboText,
   wht_left_kobo: koboText,
+  client_deducts_wht: z.enum(["expected", "not_deducted"]),
+  client_withholds_vat: z.boolean(),
+  paid_kobo: koboText,
+  deductible_kobo: koboText,
 });
 
 /** The read's JSON as deposit facts. Throws on anything unexpected. */
@@ -309,6 +326,10 @@ export function parseDepositFacts(raw: unknown): DepositFacts[] {
       availableKobo: toKobo(r.available_kobo),
       vatLeftKobo: toKobo(r.vat_left_kobo),
       whtLeftKobo: toKobo(r.wht_left_kobo),
+      clientDeductsWht: r.client_deducts_wht,
+      clientWithholdsVat: r.client_withholds_vat,
+      paidKobo: toKobo(r.paid_kobo),
+      deductibleKobo: toKobo(r.deductible_kobo),
     }));
 }
 

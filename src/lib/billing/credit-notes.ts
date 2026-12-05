@@ -60,6 +60,13 @@ export interface CreditableInvoice {
    * that is credited; a deducted part is credited on the final invoice. Left out otherwise.
    */
   depositAvailableKobo?: Kobo;
+  /**
+   * FP.5 (money review M1), a deposit invoice: the deposit's VAT and WHT that no final invoice
+   * deducts and no credit note took (positive kobo). A credit of the rest of the deposit takes
+   * exactly these; a part is capped at them. Left out otherwise.
+   */
+  depositVatLeftKobo?: Kobo;
+  depositWhtLeftKobo?: Kobo;
 }
 
 export interface CreditPick {
@@ -146,6 +153,7 @@ export function composeCreditNote(
   const priced: PricedLine[] = [];
   const takenNow = new Map<string, Kobo>();
   const deductionsNow: ComposedCreditLine[] = [];
+  let depositCredit: Kobo | undefined;
   for (const { pick, line } of chosen) {
     const left = lineLeft(line);
     // FP.5: a final invoice's deposit deduction (negative) is credited back only in full, and
@@ -190,10 +198,27 @@ export function composeCreditNote(
         "Only a line with Work Units or days, credited in full, can be billed again.",
       );
     }
-    const credited = creditLine(asPriced(line), amount, {
+    let credited = creditLine(asPriced(line), amount, {
       amountKobo: line.creditedKobo,
       whtKobo: line.creditedWhtKobo,
     });
+    // FP.5 (money review M1): a deposit's credit is measured against what no final invoice
+    // deducts: the rest takes exactly the WHT left, a part is capped at it (the VAT below).
+    if (
+      line.kind === "deposit" &&
+      invoice.depositAvailableKobo !== undefined &&
+      invoice.depositWhtLeftKobo !== undefined
+    ) {
+      depositCredit = amount;
+      const whtLeft = invoice.depositWhtLeftKobo;
+      const wht =
+        amount === invoice.depositAvailableKobo
+          ? -whtLeft
+          : credited.expectedWhtKobo < -whtLeft
+            ? -whtLeft
+            : credited.expectedWhtKobo;
+      credited = { ...credited, expectedWhtKobo: wht };
+    }
     priced.push(credited);
     takenNow.set(line.id, amount);
     lines.push({
@@ -229,7 +254,9 @@ export function composeCreditNote(
       );
     }
     const subtotalKobo = lines.reduce((s, l) => s + l.amountKobo, 0n);
-    if (subtotalKobo >= 0n) {
+    // Money review M3: a final invoice a 100% deposit brings to nothing still reverses, with a
+    // note of nothing that gives its deductions back (this branch always clears the invoice).
+    if (subtotalKobo > 0n) {
       throw new CreditNoteError("This invoice has nothing left to credit.");
     }
     const vatableKobo =
@@ -266,14 +293,29 @@ export function composeCreditNote(
       creditedSoFar: { vatKobo: invoice.creditedVatKobo, whtKobo: invoice.creditedWhtKobo },
     },
   );
+  // FP.5 (money review M1): a deposit's VAT, as its WHT above.
+  let vatKobo = totals.vatKobo;
+  if (
+    depositCredit !== undefined &&
+    invoice.vatTreatment === "standard" &&
+    invoice.depositVatLeftKobo !== undefined
+  ) {
+    const vatLeftOfDeposit = invoice.depositVatLeftKobo;
+    vatKobo =
+      depositCredit === invoice.depositAvailableKobo
+        ? -vatLeftOfDeposit
+        : vatKobo < -vatLeftOfDeposit
+          ? -vatLeftOfDeposit
+          : vatKobo;
+  }
   return {
     lines,
     subtotalKobo: totals.subtotalKobo,
     vatableKobo: totals.vatableKobo,
-    vatKobo: totals.vatKobo,
-    totalKobo: totals.totalKobo,
+    vatKobo,
+    totalKobo: totals.subtotalKobo + vatKobo,
     expectedWhtKobo: totals.expectedWhtKobo,
-    expectedVatWithheldKobo: totals.expectedVatWithheldKobo,
+    expectedVatWithheldKobo: invoice.clientWithholdsVat ? vatKobo : totals.expectedVatWithheldKobo,
     clearsInvoice,
   };
 }
@@ -370,4 +412,20 @@ export function allocationExpectedWht(a: {
   const n = a.expectedWhtKobo * a.settledKobo;
   const q = n / a.invoiceTotalKobo;
   return (n % a.invoiceTotalKobo) * 2n >= a.invoiceTotalKobo ? q + 1n : q;
+}
+
+/**
+ * A credit note line's text (FP.5, review L6): the invoice line's description, except that a
+ * final invoice's deposit deduction given back reads "Deposit deduction reversed, INV-0123" (its
+ * amount is positive: the deposit is owed against again).
+ */
+export function creditNoteLineDescription(
+  line: { description?: string; kind?: string } | null,
+): string {
+  const description = line?.description ?? "Invoice line";
+  if (line?.kind !== "deposit_deduction") return description;
+  const number = /^Less: deposit, (.+)$/.exec(description)?.[1];
+  return number
+    ? `Deposit deduction reversed, ${number}`
+    : `Deposit deduction reversed: ${description}`;
 }

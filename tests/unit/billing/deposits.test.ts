@@ -109,6 +109,11 @@ function factsOf(
     availableKobo: line.amountKobo,
     vatLeftKobo: d.totals.vatKobo,
     whtLeftKobo: line.expectedWhtKobo,
+    clientDeductsWht: draftInputs().contracts.find((c) => c.id === IDS.cContract)!.clientTax.deductsWht,
+    clientWithholdsVat: draftInputs().contracts.find((c) => c.id === IDS.cContract)!.clientTax.withholdsVat,
+    // Paid in full (review M2): every part of it may be deducted.
+    paidKobo: line.amountKobo,
+    deductibleKobo: line.amountKobo,
     ...used,
   };
 }

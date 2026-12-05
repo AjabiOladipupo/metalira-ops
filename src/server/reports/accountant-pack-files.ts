@@ -50,6 +50,12 @@ export interface PackInvoice {
   releasedKobo: Kobo;
   /** Total − paid − WHT − VAT withheld − credited + released (`invoice_balances`). */
   outstandingKobo: Kobo;
+  /**
+   * FP.5 (money review L1): the VAT tax point when it isn't the issue date: a deposit received by
+   * transfer before its invoice (answer 7), its date of payment. Accrual VAT is reported in that
+   * month. Confirm with the accountant (docs/RULES_NIGERIA.md).
+   */
+  vatPointDate?: string;
 }
 
 /**
@@ -94,7 +100,9 @@ export function packCreditNote(
   const subtotalKobo = toKobo(row.subtotal_kobo);
   const vatKobo = toKobo(row.vat_kobo);
   const totalKobo = toKobo(row.total_kobo);
-  if (subtotalKobo >= 0n || vatKobo > 0n || totalKobo !== subtotalKobo + vatKobo) {
+  // FP.5 (money review M3): a note of nothing reverses a final invoice a 100% deposit brought to
+  // nothing, so zero is allowed; a positive amount never is.
+  if (subtotalKobo > 0n || vatKobo > 0n || totalKobo !== subtotalKobo + vatKobo) {
     throw new RangeError("packCreditNote: a credit note's amounts must be negative");
   }
   return {
@@ -613,7 +621,7 @@ export function vatByMonthFile(
       ...months.map((m) =>
         line(
           m,
-          invoices.filter((r) => month(r.issueDate) === m),
+          invoices.filter((r) => month(r.vatPointDate ?? r.issueDate) === m),
           credits.filter((r) => month(r.issueDate) === m),
           allocations.filter((r) => month(r.date) === m),
         ),

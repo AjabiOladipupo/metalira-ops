@@ -395,6 +395,9 @@ export function draftCanonicalInputs(
               availableKobo: facts ? facts.availableKobo.toString() : null,
               vatLeftKobo: facts ? facts.vatLeftKobo.toString() : null,
               whtLeftKobo: facts ? facts.whtLeftKobo.toString() : null,
+              // Review M2: what of it is paid and left, so a payment recorded or reversed
+              // since makes the draft stale.
+              deductibleKobo: facts ? facts.deductibleKobo.toString() : null,
               vatRateBps: facts ? facts.vatRateBps : null,
               whtRateBps: facts ? facts.whtRateBps : null,
             };
@@ -461,9 +464,11 @@ export function computeDraft(
     : priceContractPeriod(contract, cards, priceable, period, (id) => siteNames.get(id) ?? "Site");
   held.push(...priced.held);
 
+  // FP.5 (money review L2): a deposit received by transfer is taxed on its date of payment (its
+  // tax point; the caller reads the rate in force that day). Confirm with the accountant.
   const treatment = resolveVatTreatment({
     registration: inputs.vat,
-    issueDate,
+    issueDate: deposit?.paidOn ?? issueDate,
     contractTreatment: contract.vatTreatment,
     contractVatApplies: contract.vatApplies,
   });
@@ -477,6 +482,8 @@ export function computeDraft(
       contractId,
       vatTreatment: treatment,
       vatRateBps: vat.rateBps,
+      clientDeductsWht: contract.clientTax.deductsWht,
+      clientWithholdsVat: contract.clientTax.withholdsVat,
     });
     if (refusal) throw new DepositError(refusal);
     return deductionLine(facts, d.amountKobo);

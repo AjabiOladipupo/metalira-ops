@@ -328,20 +328,26 @@ async function InvoicePage({
       periodFrom: invoice.periodFrom,
     }) ?? formatPeriod({ from: invoice.periodFrom, to: invoice.periodTo });
   // FP.5: deposits this regular draft can deduct (posted, of its contract, with something left).
+  // Money review M2: only what the client has paid of a deposit is deducted; one with nothing
+  // paid yet is named, so the person knows to record its payment first.
   let deductible: { value: string; label: string }[] = [];
+  let awaitingPayment: string[] = [];
   if (isDraft && canDraft && !invoice.deposit) {
     try {
       const deducted = new Set(invoice.lines.map((l) => l.depositInvoiceId).filter(Boolean));
-      deductible = (
+      const open = (
         await loadContractDeposits(supabase, organisationId, invoice.contractId, invoice.id)
-      )
-        .filter((d) => d.availableKobo > 0n && !deducted.has(d.invoiceId))
+      ).filter((d) => d.availableKobo > 0n && !deducted.has(d.invoiceId));
+      deductible = open
+        .filter((d) => d.deductibleKobo > 0n)
         .map((d) => ({
           value: d.invoiceId,
-          label: `${d.number} · ${formatNaira(d.availableKobo)} left before VAT`,
+          label: `${d.number} · ${formatNaira(d.deductibleKobo)} paid and left before VAT`,
         }));
+      awaitingPayment = open.filter((d) => d.deductibleKobo <= 0n).map((d) => d.number);
     } catch {
       deductible = [];
+      awaitingPayment = [];
     }
   }
   const number = invoice.number ?? (check ? formatInvoiceNumber(check.nextNumber) : null);
@@ -709,20 +715,29 @@ async function InvoicePage({
                   </p>
                   <RefreshDraftForm invoiceId={invoice.id} expectedSha={invoice.inputsSha256} />
                 </section>
-                {deductible.length > 0 ? (
+                {deductible.length > 0 || awaitingPayment.length > 0 ? (
                   <section className="flex flex-col gap-2" aria-labelledby="deduct-heading">
                     <h2 id="deduct-heading" className="m-0 type-h3">
                       Deduct a deposit
                     </h2>
                     <p className="m-0 text-[13px] text-fg-muted">
-                      VAT and WHT here are then on the balance only. The invoice shows the gross
-                      sum, the deposit with its VAT and the balance.
+                      Only what the client has paid of a deposit is deducted. VAT and WHT here are
+                      then on the balance only. The invoice shows the gross sum, the deposit with
+                      its VAT and the balance.
                     </p>
-                    <DeductDepositForm
-                      invoiceId={invoice.id}
-                      expectedSha={invoice.inputsSha256}
-                      deposits={deductible}
-                    />
+                    {awaitingPayment.length > 0 ? (
+                      <p className="m-0 text-[13px] text-fg-muted" data-testid="deposit-unpaid">
+                        Not paid yet: {awaitingPayment.join(", ")}. Record the payment in
+                        Collections first.
+                      </p>
+                    ) : null}
+                    {deductible.length > 0 ? (
+                      <DeductDepositForm
+                        invoiceId={invoice.id}
+                        expectedSha={invoice.inputsSha256}
+                        deposits={deductible}
+                      />
+                    ) : null}
                   </section>
                 ) : null}
                 {invoice.deposit ? null : (

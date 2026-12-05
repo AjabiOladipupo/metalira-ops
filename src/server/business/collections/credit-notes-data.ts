@@ -164,6 +164,7 @@ export async function loadCreditableInvoice(
   // FP.5: what is left of a deposit (not deducted on any final invoice). Read where the role
   // reads invoices; otherwise the database's own check (MLDP5) is the only one.
   let depositAvailableKobo: Kobo | undefined;
+  let depositLeft: { depositVatLeftKobo: Kobo; depositWhtLeftKobo: Kobo } | undefined;
   if (h.kind === "deposit") {
     const { data, error } = await supabase.rpc("invoice_contract_deposits", {
       p_organisation_id: organisationId,
@@ -172,6 +173,11 @@ export async function loadCreditableInvoice(
     if (!error) {
       const mine = parseDepositFacts(data).find((f) => f.invoiceId === h.id);
       depositAvailableKobo = mine?.availableKobo ?? 0n;
+      // Money review M1: the VAT and WHT left of it, which a credit of the rest takes exactly.
+      depositLeft = {
+        depositVatLeftKobo: mine?.vatLeftKobo ?? 0n,
+        depositWhtLeftKobo: mine?.whtLeftKobo ?? 0n,
+      };
     }
   }
   return {
@@ -193,6 +199,7 @@ export async function loadCreditableInvoice(
       creditedVatKobo: creditedVat,
       creditedWhtKobo: creditedWht,
       ...(depositAvailableKobo !== undefined ? { depositAvailableKobo } : {}),
+      ...(depositLeft ?? {}),
       lines: (lines.data ?? []).map((raw) => {
         const l = lineRow.parse(raw);
         const c = creditedOf.get(l.id) ?? { amount: 0n, wht: 0n };
