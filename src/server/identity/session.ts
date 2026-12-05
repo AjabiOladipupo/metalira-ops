@@ -116,19 +116,21 @@ export async function loadMemberships(
           )
         : // A built-in kind's packs are fixed (the database's memberships_packs gives the same).
           accessFromRole(row.role);
+    // Slice MC.1: a manager login linked to their own employee record (an accepted link row)
+    // clocks in from My time. Left out otherwise.
+    const linked =
+      row.role !== "worker" &&
+      row.worker_id !== null &&
+      accepted.has(`${row.organisation_id}:${row.worker_id}`)
+        ? row.worker_id
+        : null;
     return [
       {
         organisationId: row.organisation_id,
         organisationName: row.organisations.name,
         role: row.role,
         access,
-        // Slice MC.1: a manager login linked to their own employee record clocks in from My time.
-        linkedWorkerId:
-          row.role !== "worker" &&
-          row.worker_id &&
-          accepted.has(`${row.organisation_id}:${row.worker_id}`)
-            ? row.worker_id
-            : null,
+        ...(linked ? { linkedWorkerId: linked } : {}),
       },
     ];
   });

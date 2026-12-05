@@ -287,17 +287,17 @@ revoke all on function private.membership_clock_linked(uuid) from public, anon, 
 -- The clock-in paths take a membership's worker record only from a worker's own login, or from a
 -- manager login with an accepted link (security L2 / money L3). A manager membership holding a
 -- worker record any other way (the secret key, test set-up) never clocks in through it.
-create function private.membership_may_clock(p_membership_id uuid, p_role text)
+create function private.membership_may_clock(p_membership_id uuid, p_is_worker boolean)
 returns boolean
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select p_role = 'worker' or private.membership_clock_linked(p_membership_id)
+  select coalesce(p_is_worker, false) or private.membership_clock_linked(p_membership_id)
 $$;
 
-revoke all on function private.membership_may_clock(uuid, text) from public, anon, authenticated;
+revoke all on function private.membership_may_clock(uuid, boolean) from public, anon, authenticated;
 
 -- The caller's identity for "never your own" refusals (money review M2): every worker record
 -- their logins hold now, and every record they were ever linked to by a clock-in link (accepted
@@ -384,7 +384,7 @@ begin
   where m.organisation_id = p_organisation_id
     and m.user_id = (select private.session_uid())
     and m.worker_id is not null
-    and private.membership_may_clock(m.id, m.role::text);
+    and private.membership_may_clock(m.id, m.role = 'worker');
   if v_worker is null then
     raise exception 'Only the employee can do this, signed in to their own login.'
       using errcode = 'MLCN1';
@@ -1170,14 +1170,14 @@ begin
   where m.user_id = v_uid
     -- Slice MC.1: a worker's own login, or a manager login with an accepted clock-in link.
     and m.worker_id is not null
-    and private.membership_may_clock(m.id, m.role::text)
+    and private.membership_may_clock(m.id, m.role = 'worker')
     and m.organisation_id = p_expected_organisation_id
     and m.worker_id = p_expected_worker_id;
   if v_worker is null then
     if exists (
       select 1 from public.memberships m
       where m.user_id = v_uid and m.worker_id is not null
-        and private.membership_may_clock(m.id, m.role::text)
+        and private.membership_may_clock(m.id, m.role = 'worker')
     ) then
       raise exception 'This punch was saved by someone else on this phone.' using errcode = 'MLPU9';
     end if;
@@ -1477,7 +1477,7 @@ begin
     and m.user_id = (select private.session_uid())
     -- Slice MC.1: a worker's own login, or a manager login with an accepted clock-in link.
     and m.worker_id is not null
-    and private.membership_may_clock(m.id, m.role::text);
+    and private.membership_may_clock(m.id, m.role = 'worker');
   if v_worker is null then
     raise exception 'Only the worker can do this, signed in to the worker app.' using errcode = 'MLPU1';
   end if;
@@ -1571,7 +1571,7 @@ begin
     -- Slice MC.1: a worker's own login, or a manager login with an accepted clock-in link.
     where m.user_id = p_actor and m.worker_id is not null
       and m.organisation_id = v_punch.organisation_id and m.worker_id = v_punch.worker_id
-      and private.membership_may_clock(m.id, m.role::text)
+      and private.membership_may_clock(m.id, m.role = 'worker')
   ) then
     raise exception 'That punch wasn''t found.' using errcode = 'MLPS1';
   end if;
@@ -1787,7 +1787,7 @@ begin
   where m.organisation_id = p_organisation_id
     and m.user_id = (select private.session_uid())
     -- Slice MC.1: a worker's own login, or a manager login with an accepted clock-in link.
-    and private.membership_may_clock(m.id, m.role::text)
+    and private.membership_may_clock(m.id, m.role = 'worker')
     and m.worker_id is not null;
   if v_worker is null then
     raise exception 'Only the worker can do this, signed in to the worker app.' using errcode = 'MLCN1';

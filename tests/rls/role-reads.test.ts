@@ -45,6 +45,14 @@ const ALLOWED: Record<string, string> = {
   "private.change_member_role_unguarded": "the target's old and new kind",
   "private.remove_member_unguarded": "the target's kind",
   "private.memberships_payroll_confirm": "a strict owner's grant of finance counts as confirmed",
+  // Slice MC.1 (security review M2): an owner's or super admin's login is linked and unlinked by
+  // a strict owner only, every strict owner is emailed, and only those kinds get an employee
+  // record outside a link's trigger checks.
+  "private.start_manager_clock_link": "an owner's or super admin's login needs an owner",
+  "private.accept_manager_clock_link": "an owner's or super admin's login needs an owner starter",
+  "private.unlink_manager_clock_link": "an owner's or super admin's login needs an owner",
+  "private.memberships_manager_worker_link": "owner and super admin kinds are never test set-up",
+  "private.manager_clock_link_owner_notice": "the linked kind, and the strict owners emailed",
 };
 
 const MEMBERSHIP_ALIAS = /\bpublic\.memberships\s+(?:as\s+)?([a-z_][a-z0-9_]*)/g;

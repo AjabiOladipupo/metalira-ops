@@ -985,20 +985,23 @@ describe("own records the worker app doesn't write stay People's (fix check M)",
       .select("id")
       .single();
     expect(rate.error).toBeNull();
-    await expect(
-      asMember(
-        h.id,
-        `insert into public.pay_rates (organisation_id, worker_id, pay_type, basic_kobo,
+    const ownInsert = `insert into public.pay_rates (organisation_id, worker_id, pay_type, basic_kobo,
            housing_kobo, transport_kobo, other_allowances_kobo, effective_from)
-         values ($1, $2, 'monthly', 9000000, 0, 0, 0, '2027-06-01')`,
-        [o.orgId, mine],
-      ),
-    ).rejects.toMatchObject({ code: "MLAR1" });
-    await expect(
-      asMember(h.id, "update public.pay_rates set basic_kobo = basic_kobo where id = $1", [
-        rate.data!.id,
-      ]),
-    ).rejects.toMatchObject({ code: "MLAR1" });
+         values ('${o.orgId}', '${mine}', 'monthly', 9000000, 0, 0, 0, '2027-06-01')`;
+    const ownUpdate = `update public.pay_rates set basic_kobo = basic_kobo where id = '${rate.data!.id}'`;
+    // Slice MC.1 (owner decision, 5 Dec 2026): one's own pay is refused first (MLPOW)...
+    await expect(asMember(h.id, ownInsert, [])).rejects.toMatchObject({ code: "MLPOW" });
+    await expect(asMember(h.id, ownUpdate, [])).rejects.toMatchObject({ code: "MLPOW" });
+    // ...and the area guard refuses it on its own too (the own-pay trigger is off for the
+    // rolled-back transaction only).
+    const withoutOwnPay = (sql: string) =>
+      `alter table public.pay_rates disable trigger pay_rates_not_own; ${sql}`;
+    await expect(asMember(h.id, withoutOwnPay(ownInsert), [])).rejects.toMatchObject({
+      code: "MLAR1",
+    });
+    await expect(asMember(h.id, withoutOwnPay(ownUpdate), [])).rejects.toMatchObject({
+      code: "MLAR1",
+    });
     await expect(
       asMember(h.id, "update public.workers set first_name = 'Adaeze' where id = $1", [mine]),
     ).rejects.toMatchObject({ code: "MLAR1" });
