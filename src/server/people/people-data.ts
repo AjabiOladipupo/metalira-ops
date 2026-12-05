@@ -10,6 +10,8 @@ import {
   matchesPeopleFilters,
   normaliseTitle,
   type AppRole,
+  type FilterOption,
+  type PeopleFilterOptions,
   type PeopleFilters,
 } from "@/lib/people-filters";
 import { hasAnyPack, type Access } from "@/lib/access";
@@ -221,22 +223,8 @@ export interface PeopleRow {
   invited: boolean;
 }
 
-/** A filter choice: a value and its label, with how many active employees have it. */
-export interface FilterOption {
-  value: string;
-  label: string;
-}
-
-/** The choices the filters offer, from the employees the caller can see. */
-export interface PeopleFilterOptions {
-  sites: FilterOption[];
-  lineManagers: FilterOption[];
-  jobTitles: FilterOption[];
-  /** Whether the employment type (as paid) filter applies: the roles that see pay. */
-  payTypes: boolean;
-  /** Whether "Invited" applies: the roles that read worker invites. */
-  invited: boolean;
-}
+/** The filter choices' shapes live in src/lib/people-filters.ts (the browser reads them too). */
+export type { FilterOption, PeopleFilterOptions };
 
 export interface DepartmentSummary {
   id: string;

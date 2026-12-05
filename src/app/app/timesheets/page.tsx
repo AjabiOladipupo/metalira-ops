@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { PeopleFiltersForm } from "@/components/people-filters-form";
 import { hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import { isFiltered, parsePeopleFilters, peopleFilterParams } from "@/lib/people-filters";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
 import { loadTeamMembers } from "@/server/people/team";
 import { SELFIE_READERS } from "@/server/workforce/punch-selfie-link";
 import { TIMESHEET_REOPENERS } from "@/server/workforce/timesheet-approval";
+import {
+  TIMESHEET_DEFAULT_STATUS,
+  filterDaysByPeople,
+  loadTimesheetFilterChoices,
+} from "@/server/workforce/timesheet-filters";
 import { loadTimesheetReview, recentPeriods } from "@/server/workforce/timesheet-review-data";
 import { TIMESHEET_CORRECTORS, TIMESHEET_READERS } from "@/server/workforce/timesheets";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
@@ -48,9 +55,28 @@ async function TimesheetsPage({
     loadTimesheetReview(supabase, organisationId, period),
     loadTimesheetSettings(supabase, organisationId),
   ]);
+  // Slice TS.1: the People filters narrow the days the caller already reads, never widen them.
+  const filters = parsePeopleFilters(query, TIMESHEET_DEFAULT_STATUS);
+  const choices = await loadTimesheetFilterChoices(supabase, organisationId, access, review.today);
+  const days = filterDaysByPeople(review.days, choices.people, filters);
+  const filterQuery = peopleFilterParams(filters, TIMESHEET_DEFAULT_STATUS).toString();
   return (
     <TimesheetBoard
-      review={review}
+      review={{ ...review, days }}
+      filtered={isFiltered(filters, TIMESHEET_DEFAULT_STATUS)}
+      filterQuery={filterQuery}
+      filtersForm={
+        <PeopleFiltersForm
+          filters={filters}
+          options={choices.options}
+          departments={choices.departments}
+          action="/app/timesheets"
+          keep={{ period: review.period.start }}
+          search
+          defaultStatus={TIMESHEET_DEFAULT_STATUS}
+          label="Filter timesheet days"
+        />
+      }
       periods={recentPeriods(review.today, settings.payCycleStartDay)}
       canCorrect={hasAnyPack(access, TIMESHEET_CORRECTORS)}
       canReopen={hasAnyPack(access, TIMESHEET_REOPENERS)}

@@ -64,6 +64,8 @@ const AREA_FREE: Record<string, string> = {
   "src/server/workforce/roster-actions.ts fillGapsAction": "always refuses",
   // Role parity HR (security review L1 of PR #147): only the card adds; the action refuses.
   "src/server/lira/hr-actions.ts liraAddWorkerAction": "always refuses",
+  // Slice TS.1 (security review L4): one day's correction through Lira is its card alone.
+  "src/server/lira/hr-actions.ts liraCorrectTimesheetAction": "always refuses",
   // Slice L2.11: only Lira's card sets rounds through patrols.set_schedule; the action refuses.
   "src/server/lira/patrol-actions.ts liraSetPatrolScheduleAction": "always refuses",
   // Slice L2.16: only Lira's card reminds through credentials.remind; the action refuses.

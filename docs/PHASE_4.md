@@ -404,3 +404,72 @@ On ops.metaliratech.com: managers and HR on a laptop, a worker on a phone at `/m
 13. **4.7** As a line manager, open My team: the headline ("1 person reports to you") counts only their reportees. Use Assign a shift to put one on an open shift at their site; it shows on the roster. As HR or ops, My team isn't in the menu.
 14. **4.7** In My team's Leave tab, approve step 1 of a request: it shows the balance and the shifts HR's approval would open; "Approve, send to HR" turns it to "With HR". In the Queries tab, raise a query with a reply-by date. Repeat on a phone-width window.
 15. **4.7b** As a worker-supervisor on the phone, the Home Approvals row opens My team: approve a crew member's day, then approve step 1 of their leave. There are no queries on this screen.
+
+## TS.1 Timesheet filters and bulk adjust (owner's plan, 5 Dec 2026)
+
+Built on `slice/ts-1-timesheet-bulk-adjust`, migration `20261206100000_timesheet_bulk_adjust.sql`.
+
+- **Filters on Timesheets.** The People filters (name or staff ID, department, site, line manager, job title,
+  app access, employment type for roles that see pay, status) sit above the days, kept in the URL next to
+  `?period=`. One form for both pages (`src/components/people-filters-form.tsx`, rules in
+  `src/lib/people-filters.ts`). They only narrow the days the person can already read.
+- **Adjust hours on many days.** Tick days or "Select all filtered" (at most 500), then Adjust hours: either a
+  clock-in and clock-out (24-hour HH:MM on each day's own date in the company's time zone; a clock-out earlier
+  than the clock-in is the next day) or hours worked and overtime (together at most 24 hours), one reason for
+  all, and "Also approve these days" (off by default). "Check the new hours" shows each day now and after and
+  the days skipped with why; Confirm acts only on the days the preview showed (signed digest, 15 minutes).
+  Each day gets its own insert-only correction rows through the single correction's checks; the run writes a
+  `timesheet.bulk_adjusted` audit row. A day that can't be approved stays corrected and is listed with why.
+  Roles are those that correct on screen: owner, super admin, admin and ops_manager anyone's day; HR, Finance
+  and line managers their reportees' only, checked again in the database. Never a Lira card.
+- **The single Adjust hours form** has "Set clock-in and clock-out", 24-hour times on the day's own date and
+  "Next day" for a clock-out. A clock-out at or before the clock-in is refused in the database (MLTS5), for
+  one day and in bulk.
+
+Claude defaults under the owner's delegation, 5 Dec 2026 (the owner may change any):
+
+1. Status filter is Any on Timesheets (a leaver's last days still need deciding); People keeps Active.
+2. Each worker gets one notice per bulk adjustment, listing up to 10 days, so the email caps hold.
+3. In times mode a day whose minutes were already set is skipped ("Its hours were set directly"), because a
+   set-minutes correction overrides any times.
+4. Days still running (the shift hasn't ended) are skipped; disputed days can be adjusted, as on screen.
+5. A day's hours are skipped as "Already has these hours" when its times (or its last set minutes) are
+   already the ones asked, so nothing is written twice.
+6. A clock-in is always on the day's own date (the plan's wording). A night shift whose clock-in came after
+   midnight is set with hours worked instead; the preview shows the hours before Confirm.
+7. With "Also approve", the preview says how many approved days fall in a pay period whose regular payroll
+   run is in review, and to recalculate the run afterwards (money review L2). Without approval nothing
+   reaches payroll, so no line is shown.
+8. With "Also approve", a day still disputed by the worker or needing review after its correction (a
+   delayed or late-synced punch, an unverified phone clock) stays corrected and is not approved; it comes
+   back "Corrected, not approved" with why, for a person to open (money review M1). Other flags (late,
+   early, outside the site, overtime and so on) are approved as the single Approve on screen approves them,
+   and each day's flags after the change are listed in the preview before Confirm.
+
+9. The server sends a run's previewed days to the database in chunks of at most 100 days a call, in
+   order, each chunk its own transaction (500 days in one call came close to the 8-second request limit).
+   Every chunk's `timesheet.bulk_adjusted` audit row carries the same run id, so the chunks of one run join
+   up. The preview is chunked the same way. Each worker still gets one notice for the whole run, sent after
+   the last chunk. If a chunk fails, the run stops: the earlier chunks stay saved and the person sees
+   "Saved N of M days. Try the rest again." Trying again is safe, because a saved day comes back as
+   "Already has these hours" or, once approved, as decided. A direct database call still takes up to 500
+   days.
+
+What bulk adjust skips, each listed with why: days not on the person's list, their own days, days of
+people who don't report to them, decided days, days in a posted pay period (an approved regular run; an
+arrears day there is changed through the next run, not here), days still running (the shift hasn't
+ended), days whose minutes were set directly (times mode only), days already as asked ("Already has these
+hours", so a repeated Confirm adds no rows and no notices), and times too far from the shift or in the
+future. The days must lie within 62 days of each other.
+
+Review fixes (5 Dec 2026, same migration): money M1 (above), M2 (tests: one Work Unit as the single
+approval makes, a repeated Confirm decides nothing again, the same minutes as the single path on a
+late-within-grace overtime day and a night shift, running days, a run in review), L1 (`unchanged`), L2 (the
+recalculate line), L3 (the days are rebuilt once before and once after the corrections, not per day, and
+the approval no longer rebuilds the day a second time: 500 days with approval took about 5.5 seconds on a
+local stack, inside the 8-second request limit), L4 (62 days), L6 (the skip list above); security L1 (days
+the person can't see are listed last in id order, with no name or date), L2 (the worker's notice stays
+within the inbox's 1,000 characters: the reason is cut to 300 and the days listed while they fit), L3 (the
+single correction, approve and reject check the Timesheets area, MLAR1), L4 (the screen's form is its
+own capability, `timesheets.adjust_hours`, on its own spec; `timesheets.correct` stays Lira's card, with an
+action that refuses when called directly).

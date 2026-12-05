@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useMemo, useRef, useState, useTransition } from "react";
 
 import { EmptyState } from "@/components/empty-state";
-import { FormAlert, SelectField } from "@/components/form";
+import { FormAlert } from "@/components/form";
 import { Illustration } from "@/components/illustration";
 import {
   RowCheckbox,
@@ -33,7 +33,6 @@ import { formatMinutes } from "@/lib/timesheets/minutes";
 import { cn } from "@/lib/utils";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { punchSelfieLinkAction } from "@/server/workforce/punch-actions";
-import { addTimesheetCorrectionAction } from "@/server/workforce/timesheet-actions";
 import {
   approveCleanTimesheetLinesAction,
   approveTimesheetLineAction,
@@ -47,6 +46,7 @@ import type {
   TimesheetReview,
 } from "@/server/workforce/timesheet-review-data";
 
+import { AdjustForm } from "./adjust-form";
 import { TimesheetBulkBar } from "./timesheet-bulk";
 
 /**
@@ -134,12 +134,20 @@ export function TimesheetBoard({
   canCorrect,
   canReopen,
   canSeeSelfie,
+  filtered = false,
+  filterQuery = "",
+  filtersForm = null,
 }: {
   review: TimesheetReview;
   periods: string[];
   canCorrect: boolean;
   canReopen: boolean;
   canSeeSelfie: boolean;
+  /** Slice TS.1: the People filters narrow the days (the page has already applied them). */
+  filtered?: boolean;
+  /** The filters as URL params, kept when the period changes. */
+  filterQuery?: string;
+  filtersForm?: React.ReactNode;
 }) {
   const router = useRouter();
   const zone = review.timeZone;
@@ -179,7 +187,11 @@ export function TimesheetBoard({
           <span className="sr-only">Pay period</span>
           <select
             value={review.period.start}
-            onChange={(e) => router.push(`/app/timesheets?period=${e.target.value}`)}
+            onChange={(e) =>
+              router.push(
+                `/app/timesheets?period=${e.target.value}${filterQuery ? `&${filterQuery}` : ""}`,
+              )
+            }
             className="h-10 max-w-full min-w-0 rounded-lg border border-line bg-background px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
           >
             {(periods.includes(review.period.start)
@@ -206,7 +218,11 @@ export function TimesheetBoard({
         </p>
       </div>
 
-      {days.length === 0 ? (
+      {filtersForm}
+
+      {days.length === 0 && filtered ? (
+        <EmptyState message="No days in this period match these filters." />
+      ) : days.length === 0 ? (
         <EmptyState message="No one has worked a shift in this period yet. Days appear here once shifts start." />
       ) : (canCorrect ? toDecide : openForAll) === 0 &&
         days.every((d) => d.status !== "pending") ? (
@@ -220,7 +236,7 @@ export function TimesheetBoard({
         // Slice U.2: tick days to approve them together or export them. Keyed by the period, so
         // another period starts with nothing ticked.
         <RowSelection
-          key={review.period.start}
+          key={`${review.period.start}?${filterQuery}`}
           rowIds={days.map((d) => d.id)}
           matchingCount={days.length}
           noun={{ one: "day", many: "days" }}
@@ -232,9 +248,15 @@ export function TimesheetBoard({
               className="min-w-0 overflow-hidden rounded-xl border border-line"
             >
               <div className="flex items-center gap-2 border-b border-line px-4 py-1.5">
-                <SelectAllCheckbox label="Select every day in this period" />
+                <SelectAllCheckbox
+                  label={
+                    filtered
+                      ? `Select all ${days.length} days matching the filters`
+                      : "Select every day in this period"
+                  }
+                />
                 <span aria-hidden className="text-[13px] text-fg-muted">
-                  Select all
+                  {filtered ? `Select all ${days.length} filtered` : "Select all"}
                 </span>
               </div>
               <ul className="m-0 list-none p-0" data-testid="timesheet-list">
@@ -540,151 +562,6 @@ function ReasonForm({
       <ResultLine state={state} />
       <Button type="submit" className="h-11 rounded-lg" disabled={pending}>
         {pending ? "Saving…" : submit}
-      </Button>
-    </form>
-  );
-}
-
-/** "+01:00" for the zone on that day, so a typed local time means the company's clock. */
-function zoneOffset(zone: string, local: string): string {
-  try {
-    const name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" })
-      .formatToParts(new Date(`${local}:00Z`))
-      .find((p) => p.type === "timeZoneName")?.value;
-    const match = /GMT([+-]\d{2}:\d{2})/.exec(name ?? "");
-    return match?.[1] ?? "+01:00";
-  } catch {
-    return "+01:00";
-  }
-}
-
-const KIND_OPTIONS = [
-  { value: "set_clock_out", label: "Set the clock-out time" },
-  { value: "set_clock_in", label: "Set the clock-in time" },
-  { value: "set_minutes", label: "Set the minutes worked" },
-  { value: "void_punch", label: "Set a punch aside" },
-] as const;
-
-function AdjustForm({ day, zone }: { day: ReviewDay; zone: string }) {
-  const [state, action, pending] = useActionState<CompanyFormState, FormData>(
-    addTimesheetCorrectionAction,
-    null,
-  );
-  const [kind, setKind] = useState<string>(
-    day.exceptions.includes("no_clock_out") ? "set_clock_out" : "set_minutes",
-  );
-  const [local, setLocal] = useState("");
-  // The preview a change in the form makes stale (the next answer clears it).
-  const [staleFor, setStaleFor] = useState<CompanyFormState>(null);
-  const dirty = staleFor !== null && staleFor === state;
-  const ready = !dirty && state?.ok === true && state.values?.confirm === "ready";
-  const saved = state?.ok === true && !state.values;
-  const punches = [
-    day.inPunch
-      ? { value: day.inPunch.id, label: `Clock-in at ${timeIn(day.inPunch.recordedAt, zone)}` }
-      : null,
-    day.outPunch
-      ? { value: day.outPunch.id, label: `Clock-out at ${timeIn(day.outPunch.recordedAt, zone)}` }
-      : null,
-  ].filter((p): p is { value: string; label: string } => p !== null);
-  const errors = state && !state.ok ? state.fieldErrors : undefined;
-
-  return (
-    <form
-      action={action}
-      onChange={() => setStaleFor(state)}
-      className="flex flex-col gap-3 rounded-xl border border-line p-3"
-      aria-label="Adjust hours"
-    >
-      <input type="hidden" name="lineId" value={day.id} />
-      <input type="hidden" name="confirm" value={ready ? "1" : ""} />
-      <SelectField
-        label="What to correct"
-        name="kind"
-        value={kind}
-        onChange={(e) => setKind(e.target.value)}
-        options={KIND_OPTIONS}
-        error={errors?.kind}
-      />
-      {kind === "set_clock_in" || kind === "set_clock_out" ? (
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-          Time on the company&apos;s clock
-          <input
-            type="datetime-local"
-            value={local}
-            onChange={(e) => setLocal(e.target.value)}
-            className="h-11 rounded-lg border border-line bg-background px-3 text-[15px] font-normal"
-            required
-          />
-          <input
-            type="hidden"
-            name="correctedAt"
-            value={local ? `${local}:00${zoneOffset(zone, local)}` : ""}
-          />
-          {errors?.correctedAt ? <span className="text-xs">{errors.correctedAt}</span> : null}
-        </label>
-      ) : null}
-      {kind === "set_minutes" ? (
-        <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-            Minutes worked
-            <input
-              name="minutes"
-              type="number"
-              min={0}
-              max={1440}
-              required
-              defaultValue={state?.values?.minutes ?? String(day.workedMinutes)}
-              className="h-11 rounded-lg border border-line bg-background px-3 text-[15px] font-normal tabular-nums"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-            Overtime minutes
-            <input
-              name="otMinutes"
-              type="number"
-              min={0}
-              max={1440}
-              defaultValue={state?.values?.otMinutes ?? String(day.otMinutes)}
-              className="h-11 rounded-lg border border-line bg-background px-3 text-[15px] font-normal tabular-nums"
-            />
-          </label>
-        </div>
-      ) : null}
-      {kind === "void_punch" ? (
-        <SelectField
-          label="Punch to set aside"
-          name="punchId"
-          defaultValue={state?.values?.punchId ?? ""}
-          options={punches}
-          placeholder={punches.length === 0 ? "No punches on this day" : "Choose a punch"}
-          error={errors?.punchId}
-        />
-      ) : null}
-      <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-        Reason
-        <textarea
-          name="reason"
-          required
-          maxLength={500}
-          rows={2}
-          defaultValue={state?.values?.reason ?? ""}
-          className="rounded-lg border border-line bg-background px-3 py-2 text-[15px] font-normal"
-        />
-      </label>
-      {state && !state.ok ? <FormAlert message={state.formError} /> : null}
-      {ready ? (
-        <p className="m-0 rounded-lg bg-surface px-3 py-2 text-sm" data-testid="correction-preview">
-          {state.message}
-        </p>
-      ) : null}
-      {saved ? (
-        <p className="m-0 text-sm font-medium" role="status" data-testid="correction-saved">
-          {state.message}
-        </p>
-      ) : null}
-      <Button type="submit" className="h-11 rounded-lg" disabled={pending}>
-        {pending ? "Checking…" : ready ? "Save correction" : "Check the new hours"}
       </Button>
     </form>
   );

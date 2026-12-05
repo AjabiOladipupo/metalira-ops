@@ -122,6 +122,9 @@ export function fromApprovalDbError(error: PostgrestError): never {
       message.endsWith("Reload the page.") ? message : `${message} Reload the page.`,
     );
   }
+  if (error.code === "MLAR1") {
+    throw new MutationError("forbidden", "Timesheets are hidden for your role.");
+  }
   if (/^MLT[AS][1-7]$/.test(error.code) || error.code === "22023") {
     throw new MutationError("invalid", error.message);
   }

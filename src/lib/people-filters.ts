@@ -11,7 +11,9 @@ import { matchesPeopleSearch, type PayType } from "@/lib/people";
  *   title    job title (exact, ignoring case and spaces), or "none"
  *   role     app access: owner, admin, hr, finance, ops_manager, line_manager, supervisor, worker
  *   type     employment type as paid: monthly, daily or hourly (the pay version in force today)
- *   status   active (the default), ended or invited (active, invited, not signed in yet)
+ *   status   active (the default), ended or invited (active, invited, not signed in yet); "any"
+ *            leaves status out (the default on Timesheets, slice TS.1: a leaver's last days
+ *            still need deciding)
  *
  * Filters combine with AND. They only ever narrow the rows the caller may read: a line manager
  * filters their own reportees, never the company.
@@ -52,6 +54,23 @@ export const APP_ROLE_LABELS: Record<AppRole, string> = {
 
 export const PAY_TYPES = ["monthly", "daily", "hourly"] as const satisfies readonly PayType[];
 
+/** A filter choice: a value and its label. */
+export interface FilterOption {
+  value: string;
+  label: string;
+}
+
+/** The choices the filters offer, from the employees the caller can see. */
+export interface PeopleFilterOptions {
+  sites: FilterOption[];
+  lineManagers: FilterOption[];
+  jobTitles: FilterOption[];
+  /** Whether the employment type (as paid) filter applies: the roles that see pay. */
+  payTypes: boolean;
+  /** Whether "Invited" applies: the roles that read worker invites. */
+  invited: boolean;
+}
+
 /** The value that matches people with nothing set (no department, site, line manager or title). */
 export const NONE = "none";
 
@@ -63,8 +82,13 @@ export interface PeopleFilters {
   title: string;
   role: AppRole | "";
   type: PayType | "";
-  status: PeopleStatus;
+  status: PeopleStatusFilter;
 }
+
+/** A status filter: one status, or "any" (no status filter). */
+export type PeopleStatusFilter = PeopleStatus | "any";
+
+export const ANY_STATUS = "any" as const;
 
 export const DEFAULT_STATUS: PeopleStatus = "active";
 
@@ -107,7 +131,10 @@ export function normaliseTitle(title: string | null | undefined): string {
 }
 
 /** The filters in a URL's search params. Unknown or malformed values are ignored. */
-export function parsePeopleFilters(params: RawParams): PeopleFilters {
+export function parsePeopleFilters(
+  params: RawParams,
+  defaultStatus: PeopleStatusFilter = DEFAULT_STATUS,
+): PeopleFilters {
   const title = first(params.title).replace(/\s+/g, " ").slice(0, 120);
   return {
     q: first(params.q).slice(0, 100),
@@ -117,12 +144,15 @@ export function parsePeopleFilters(params: RawParams): PeopleFilters {
     title,
     role: oneOf(first(params.role), APP_ROLES),
     type: oneOf(first(params.type), PAY_TYPES),
-    status: oneOf(first(params.status), PEOPLE_STATUSES) || DEFAULT_STATUS,
+    status: oneOf(first(params.status), [...PEOPLE_STATUSES, ANY_STATUS]) || defaultStatus,
   };
 }
 
 /** The filters as search params, in a fixed order, leaving out blanks and the default status. */
-export function peopleFilterParams(filters: PeopleFilters): URLSearchParams {
+export function peopleFilterParams(
+  filters: PeopleFilters,
+  defaultStatus: PeopleStatusFilter = DEFAULT_STATUS,
+): URLSearchParams {
   const search = new URLSearchParams();
   if (filters.q) search.set("q", filters.q);
   if (filters.dept) search.set("dept", filters.dept);
@@ -131,22 +161,28 @@ export function peopleFilterParams(filters: PeopleFilters): URLSearchParams {
   if (filters.title) search.set("title", filters.title);
   if (filters.role) search.set("role", filters.role);
   if (filters.type) search.set("type", filters.type);
-  if (filters.status !== DEFAULT_STATUS) search.set("status", filters.status);
+  if (filters.status !== defaultStatus) search.set("status", filters.status);
   return search;
 }
 
 /** How many filters (search excluded) differ from the defaults. */
-export function activeFilterCount(filters: PeopleFilters): number {
+export function activeFilterCount(
+  filters: PeopleFilters,
+  defaultStatus: PeopleStatusFilter = DEFAULT_STATUS,
+): number {
   return (
     [filters.dept, filters.site, filters.manager, filters.title, filters.role, filters.type].filter(
       Boolean,
-    ).length + (filters.status !== DEFAULT_STATUS ? 1 : 0)
+    ).length + (filters.status !== defaultStatus ? 1 : 0)
   );
 }
 
 /** True when the search or any filter narrows the list. */
-export function isFiltered(filters: PeopleFilters): boolean {
-  return Boolean(filters.q) || activeFilterCount(filters) > 0;
+export function isFiltered(
+  filters: PeopleFilters,
+  defaultStatus: PeopleStatusFilter = DEFAULT_STATUS,
+): boolean {
+  return Boolean(filters.q) || activeFilterCount(filters, defaultStatus) > 0;
 }
 
 /** What a filter looks at, for one person. */
