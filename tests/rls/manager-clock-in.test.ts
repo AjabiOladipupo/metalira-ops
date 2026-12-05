@@ -23,6 +23,8 @@
  *   rule; a linked record's reportees never become the manager's; the patched functions hold no
  *   my_worker_ids() refusal; own-pay refusals fail closed; a new record (MLMCB) or a login whose
  *   own email changed (MLMCF) waits 7 days; a linked punch needs the worker app notice.
+ * - L2.20 (security review L1): after an unlink, raising, following up, closing or drafting
+ *   (Lira) a query about one's own former record is refused (MLQY4).
  */
 import { randomUUID } from "node:crypto";
 
@@ -938,6 +940,82 @@ describe("after an unlink, TS.1's corrections still refuse one's own day", () =>
       [line],
     );
     expect(rows[0]!.n).toBe(0);
+  });
+});
+
+describe("after an unlink, a query about one's own record is still refused (L2.20 security L1)", () => {
+  let pair: { user: TestUser; worker: string };
+  const raiseAbout = (client: Client, workerId: string) =>
+    client.rpc("raise_staff_query", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: workerId,
+      p_kind: "lateness",
+      p_subject: "Lateness at Gate A",
+      p_body: "You clocked in after your shift started at Gate A. Please explain.",
+      p_reply_by: addDays(today, 7),
+    });
+  const draftFacts = (client: Client, workerId: string) =>
+    client.rpc("lira_query_draft_facts", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: workerId,
+      p_kind: "lateness",
+      p_from: addDays(today, -10),
+      p_to: today,
+    });
+
+  beforeAll(async () => {
+    pair = await freshPair("unlinked-query", "hr");
+    await link(pair.user, pair.worker);
+    expect((await unlink(owner.client, pair.worker)).error).toBeNull();
+    expect(await workerIdOf(pair.user.id)).toBeNull();
+  });
+
+  it("refuses Lira's draft facts and raising a query about the former record (MLQY4)", async () => {
+    expect((await draftFacts(pair.user.client, pair.worker)).error?.code).toBe("MLQY4");
+    expect((await raiseAbout(pair.user.client, pair.worker)).error?.code).toBe("MLQY4");
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.staff_queries where worker_id = $1",
+      [pair.worker],
+    );
+    expect(rows[0]!.n).toBe(0);
+    // HR still drafts and raises for someone else.
+    const someone = await addWorker();
+    expect((await draftFacts(pair.user.client, someone)).error).toBeNull();
+    expect((await raiseAbout(pair.user.client, someone)).error).toBeNull();
+  });
+
+  it("refuses following up or closing a query an owner raised about it (MLQY4)", async () => {
+    const raised = await raiseAbout(owner.client, pair.worker);
+    expect(raised.error).toBeNull();
+    const queryId = raised.data as unknown as string;
+    const followUp = await pair.user.client.rpc("reply_to_staff_query", {
+      p_organisation_id: owner.orgId,
+      p_query_id: queryId,
+      p_body: "Please reply by Friday.",
+    });
+    expect(followUp.error?.code).toBe("MLQY4");
+    const closed = await pair.user.client.rpc("close_staff_query", {
+      p_organisation_id: owner.orgId,
+      p_query_id: queryId,
+      p_outcome: "Explanation accepted.",
+    });
+    expect(closed.error?.code).toBe("MLQY4");
+    const { rows } = await db.query<{ status: string; replies: number }>(
+      `select q.status,
+              (select count(*)::int from public.staff_query_replies r where r.query_id = q.id) as replies
+         from public.staff_queries q where q.id = $1`,
+      [queryId],
+    );
+    expect(rows[0]).toEqual({ status: "awaiting_reply", replies: 0 });
+    // The unlinked login never replies as the employee either: the reply's grant keeps today's
+    // link (private.staff_query_is_worker); the refusals read the identity.
+    const { rows: who } = await asMember(
+      pair.user.id,
+      `select private.staff_query_is_worker($1, $2) as worker,
+              private.staff_query_is_self($1, $2) as self`,
+      [owner.orgId, pair.worker],
+    );
+    expect(who[0]).toEqual({ worker: false, self: true });
   });
 });
 

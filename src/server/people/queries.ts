@@ -261,7 +261,7 @@ function fromDbError(error: PostgrestError, field?: string): never {
     case "MLQY3":
       throw new MutationError("invalid", "This employee has left the company.");
     case "MLQY4":
-      throw new MutationError("forbidden", "You can't raise or close a query about yourself.");
+      throw new MutationError("forbidden", "You can't raise, follow up or close a query about yourself.");
     case "MLQY5": {
       const message = "Choose a reply-by date from today to 60 days ahead.";
       throw new MutationError("invalid", message, { replyBy: message });
