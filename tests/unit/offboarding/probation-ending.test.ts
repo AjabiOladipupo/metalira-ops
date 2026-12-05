@@ -5,9 +5,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  NOTICE_NOT_PREFILLED_WARNING,
   PROBATION_NOTICE_WARNING,
   endedInProbation,
-  probationNoticeWarning,
+  noticeInLieuWarning,
+  noticeItemStands,
 } from "@/lib/offboarding/probation-ending";
 
 describe("endedInProbation", () => {
@@ -30,25 +32,43 @@ describe("endedInProbation", () => {
   });
 });
 
-describe("probationNoticeWarning", () => {
-  it("warns when a probation ending has no notice recorded and no notice item", () => {
+describe("noticeInLieuWarning", () => {
+  it("uses the probation wording for a probation ending, the neutral one otherwise", () => {
     expect(
-      probationNoticeWarning({
-        endedInProbation: true,
-        noticeRecorded: false,
-        hasNoticeItem: false,
-      }),
+      noticeInLieuWarning({ endedInProbation: true, noticeRecorded: false, hasNoticeItem: false }),
     ).toBe("Ended during probation: notice in lieu not pre-filled. Check the notice days.");
-    expect(PROBATION_NOTICE_WARNING).not.toMatch(/\p{Extended_Pictographic}/u);
+    expect(
+      noticeInLieuWarning({ endedInProbation: false, noticeRecorded: false, hasNoticeItem: false }),
+    ).toBe("Notice in lieu not pre-filled. Check the notice days.");
+    for (const w of [PROBATION_NOTICE_WARNING, NOTICE_NOT_PREFILLED_WARNING]) {
+      expect(w).not.toMatch(/\p{Extended_Pictographic}/u);
+    }
   });
 
-  it("says nothing once notice is recorded or paid in lieu, or for any other ending", () => {
+  it("says nothing once notice is recorded or pay in lieu stands", () => {
     for (const facts of [
       { endedInProbation: true, noticeRecorded: true, hasNoticeItem: false },
       { endedInProbation: true, noticeRecorded: false, hasNoticeItem: true },
-      { endedInProbation: false, noticeRecorded: false, hasNoticeItem: false },
+      { endedInProbation: false, noticeRecorded: true, hasNoticeItem: false },
+      { endedInProbation: false, noticeRecorded: false, hasNoticeItem: true },
     ]) {
-      expect(probationNoticeWarning(facts)).toBeNull();
+      expect(noticeInLieuWarning(facts)).toBeNull();
     }
+  });
+});
+
+describe("noticeItemStands", () => {
+  const run = { status: "draft", kind: "off_cycle", discardedAt: null, periodEnd: "2026-12-19" };
+  it("counts a standing run of the current employment only", () => {
+    expect(noticeItemStands(run, "2026-10-01")).toBe(true);
+    expect(noticeItemStands({ ...run, periodEnd: "2026-10-01" }, "2026-10-01")).toBe(true);
+    expect(noticeItemStands({ ...run, periodEnd: "2026-04-19" }, "2026-10-01")).toBe(false);
+    expect(noticeItemStands({ ...run, status: "reversed" }, "2026-10-01")).toBe(false);
+    expect(noticeItemStands({ ...run, kind: "reversal" }, "2026-10-01")).toBe(false);
+    expect(noticeItemStands({ ...run, discardedAt: "2026-11-30T10:00:00Z" }, "2026-10-01")).toBe(
+      false,
+    );
+    expect(noticeItemStands(null, "2026-10-01")).toBe(false);
+    expect(noticeItemStands(run, null)).toBe(true);
   });
 });

@@ -4,6 +4,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { formatNaira, parseNairaToKobo, toKobo, type Kobo } from "@/lib/money";
+import { noticeItemStands } from "@/lib/offboarding/probation-ending";
 import {
   FINAL_PAY_ITEMS,
   FINAL_PAY_ITEM_TYPES,
@@ -359,23 +360,38 @@ export const addFinalPayItemSpec: MutationSpec<typeof finalPayItemSchema, { runI
 };
 
 /**
- * The workers who have pay in lieu of notice on this run (slice L2.20, money review L1: the
- * probation-ending warning stops once one is added). A removed item is deleted with its earning
- * rows, so every row here is live.
+ * The workers with pay in lieu of notice standing for their current employment, on any run (this
+ * one included): runs not reversed, not a reversal and not discarded (`other_run_item_types`'
+ * filter) whose period ends on or after the worker's start date (slice L2.20 money re-review).
+ * The notice warning stops once one is there. A removed item is deleted with its earning rows.
+ * It fails toward a warning: a read that fails gives no one, so everyone is warned.
  */
-export async function loadNoticeItemWorkerIds(
+export async function loadStandingNoticeItemWorkerIds(
   supabase: Client,
   organisationId: string,
-  runId: string,
+  startDates: ReadonlyMap<string, string | null>,
 ): Promise<Set<string>> {
+  const out = new Set<string>();
+  const ids = [...startDates.keys()].slice(0, 500);
+  if (ids.length === 0) return out;
   const { data, error } = await supabase
     .from("payroll_final_pay_items")
-    .select("worker_id")
+    .select(
+      "worker_id, payroll_runs!payroll_final_pay_items_run_fkey ( status, kind, discarded_at, period_end )",
+    )
     .eq("organisation_id", organisationId)
-    .eq("run_id", runId)
-    .eq("item_type", "notice_in_lieu");
-  if (error) throw new Error(`Could not read the final-pay items (${error.code})`);
-  return new Set((data ?? []).map((i) => i.worker_id));
+    .eq("item_type", "notice_in_lieu")
+    .in("worker_id", ids)
+    .limit(2000);
+  if (error) return out;
+  for (const i of data ?? []) {
+    const r = i.payroll_runs;
+    const run = r
+      ? { status: r.status, kind: r.kind, discardedAt: r.discarded_at, periodEnd: r.period_end }
+      : null;
+    if (noticeItemStands(run, startDates.get(i.worker_id) ?? null)) out.add(i.worker_id);
+  }
+  return out;
 }
 
 /**

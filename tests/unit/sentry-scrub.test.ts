@@ -369,3 +369,32 @@ describe("FP.3 cancel link (security review H3)", () => {
     );
   });
 });
+
+describe("L2.20 query draft link fragment (re-review security L1)", () => {
+  const DRAFT = "eyJraW5kIjoibGF0ZW5lc3MiLCJzdWJqZWN0IjoiTGF0ZSJ9";
+  const SIG = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
+  const PAGE = "/app/people/0b9f5a7e-3c1d-4e2f-9a8b-7c6d5e4f3a2b";
+  const LINK = `${PAGE}#query-draft=${DRAFT}.1796380000.${SIG}`;
+
+  it("filters the draft and signature from breadcrumb from/to, request.url and text", () => {
+    const event = scrubEvent({
+      request: { url: `https://ops.example.com${LINK}` },
+      breadcrumbs: [
+        { category: "navigation", data: { from: "/app", to: LINK } },
+        { category: "navigation", data: { from: LINK, to: `${PAGE}#hr-file` } },
+        { message: `opened ${LINK}` },
+      ],
+      transaction: LINK,
+    } as Parameters<typeof scrubEvent>[0]);
+    const all = JSON.stringify(event);
+    expect(all).not.toContain(DRAFT);
+    expect(all).not.toContain(SIG);
+    expect(all).not.toContain("1796380000");
+    expect(event.request?.url).toBe(`https://ops.example.com${PAGE}#query-draft=${FILTERED}`);
+    expect(event.breadcrumbs?.[0]?.data?.to).toBe(`${PAGE}#query-draft=${FILTERED}`);
+    expect(event.breadcrumbs?.[1]?.data).toEqual({
+      from: `${PAGE}#query-draft=${FILTERED}`,
+      to: `${PAGE}#hr-file`,
+    });
+  });
+});

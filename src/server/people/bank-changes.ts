@@ -542,7 +542,11 @@ export interface BankChangeViewer {
   isApprover: boolean;
   /** Owner, HR or finance: may see bank account numbers in full (owner decision 7). */
   canRevealAccount: boolean;
-  /** Worker records linked to the viewer's own login: nobody decides their own bank details. */
+  /**
+   * The viewer's own worker records: held by their login now, or ever linked by a clock-in link
+   * (MC.1's identity, accepted or since unlinked; L2.20 re-review). Nobody decides their own bank
+   * details, staff ID, probation or queries; the screens hide those buttons, the database refuses.
+   */
   ownWorkerIds: readonly string[];
   /** Now, as an ISO string, so the whole page agrees on whether a hold has ended. */
   now: string;
@@ -559,17 +563,29 @@ export async function loadBankChangeViewer(
   role: Access | ManagerRole,
   canRevealAccount: boolean,
 ): Promise<BankChangeViewer> {
-  const { data, error } = await supabase
-    .from("memberships")
-    .select("worker_id")
-    .eq("organisation_id", organisationId)
-    .eq("user_id", userId);
+  const [{ data, error }, { data: links }] = await Promise.all([
+    supabase
+      .from("memberships")
+      .select("worker_id")
+      .eq("organisation_id", organisationId)
+      .eq("user_id", userId),
+    // The records the viewer was linked to (private.identity_worker_ids_for's second half). A
+    // failed read only shows a button the database still refuses.
+    supabase
+      .from("manager_clock_links")
+      .select("worker_id")
+      .eq("organisation_id", organisationId)
+      .eq("manager_user_id", userId)
+      .in("status", ["accepted", "unlinked"]),
+  ]);
   if (error) throw new Error(`Could not read your membership: ${error.message}`);
+  const own = new Set((data ?? []).flatMap((m) => (m.worker_id ? [m.worker_id] : [])));
+  for (const l of links ?? []) own.add(l.worker_id);
   return {
     userId,
     isApprover: isBankChangeApprover(role),
     canRevealAccount,
-    ownWorkerIds: (data ?? []).flatMap((m) => (m.worker_id ? [m.worker_id] : [])),
+    ownWorkerIds: [...own],
     now: new Date().toISOString(),
   };
 }

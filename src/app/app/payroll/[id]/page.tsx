@@ -8,7 +8,7 @@ import { Status } from "@/components/status";
 import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira, sumKobo, toKobo, type Kobo } from "@/lib/money";
-import { probationNoticeWarning } from "@/lib/offboarding/probation-ending";
+import { noticeInLieuWarning } from "@/lib/offboarding/probation-ending";
 import { describeAnomaly } from "@/lib/payroll/anomaly-text";
 import { TAX_ADVISER_LINE } from "@/lib/payroll/rule-set";
 import { negatedTotals } from "@/lib/payroll/reversal";
@@ -59,7 +59,7 @@ import {
 import { agreementLine, loadSeriesLeft, loadSetOffAgreements } from "@/server/payroll/set-off";
 import {
   loadFinalPayPrefill,
-  loadNoticeItemWorkerIds,
+  loadStandingNoticeItemWorkerIds,
   staleExemptItems,
 } from "@/server/payroll/final-pay";
 import {
@@ -1279,16 +1279,17 @@ async function RunPage({
         new Map(d.offCycleWorkers.map((w) => [w.id, w.endDate ?? null])),
       )
     : new Map<string, WorkerNotice>();
-  // Slice L2.20 (money review L1): an ending through the probation decision records no notice,
-  // so the pre-fill above has nothing; warn (never block) until pay in lieu of notice is added.
+  // Slice L2.20 (money review L1 and re-review): a leaver with no notice recorded for this
+  // ending (a probation decision, an ending before L2.14, plain end employment) has nothing
+  // pre-filled; warn (never block) until pay in lieu of notice stands for the current employment.
+  // Both reads fail toward the warning; the probation wording only when a decision is readable.
+  const startDates = new Map(
+    [...(prefillMap?.values() ?? [])].map((p) => [p.workerId, p.startDate] as const),
+  );
   const [probationEnded, noticeItems] = prefillMap
     ? await Promise.all([
-        loadProbationEndedIds(
-          ctx.supabase,
-          ctx.organisationId,
-          new Map([...prefillMap.values()].map((p) => [p.workerId, p.startDate])),
-        ),
-        loadNoticeItemWorkerIds(ctx.supabase, ctx.organisationId, d.run.id),
+        loadProbationEndedIds(ctx.supabase, ctx.organisationId, startDates),
+        loadStandingNoticeItemWorkerIds(ctx.supabase, ctx.organisationId, startDates),
       ])
     : [new Set<string>(), new Set<string>()];
   const finalPayWorkers: FinalPayWorker[] | null = prefillMap
@@ -1314,12 +1315,10 @@ async function RunPage({
                   noticeInLieuDays: ((n) => (n?.outcome === "in_lieu" ? n.unworkedDays : null))(
                     notices.get(w.id),
                   ),
-                  probationWarning: probationNoticeWarning({
+                  noticeWarning: noticeInLieuWarning({
                     endedInProbation: probationEnded.has(w.id),
                     noticeRecorded: notices.has(w.id),
-                    hasNoticeItem:
-                      noticeItems.has(w.id) ||
-                      (p.otherRunItemTypes ?? []).includes("notice_in_lieu"),
+                    hasNoticeItem: noticeItems.has(w.id),
                   }),
                 },
               ]

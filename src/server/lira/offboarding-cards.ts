@@ -11,7 +11,7 @@ import {
   inLieuByDefault,
   isLeaverCategory,
 } from "@/lib/offboarding/presets";
-import { probationNoticeWarning } from "@/lib/offboarding/probation-ending";
+import { noticeInLieuWarning } from "@/lib/offboarding/probation-ending";
 import { offboardPin } from "@/server/capabilities/offboarding-previews";
 import { loadOwnWorkerIds } from "@/server/capabilities/hr-card-data";
 import { organisationToday } from "@/server/business/contracts-data";
@@ -27,6 +27,7 @@ import {
   type EmploymentEnded,
   type EndEmploymentWithNoticeInput,
 } from "@/server/people/offboarding";
+import { loadStandingNoticeItemWorkerIds } from "@/server/payroll/final-pay";
 import { createOffCycleRunSpec } from "@/server/payroll/runs";
 
 import type { CardConfig, CardContext } from "./cards";
@@ -323,28 +324,27 @@ async function finalPayContext(
 ): Promise<CardContext> {
   const leavers = (await loadLeavers(ctx)).filter((l) => data.workerIds.includes(l.id));
   const late = leavers.filter((l) => data.payDate > l.endDate).length;
-  // Slice L2.20 (money review L1): an ending through the probation decision records no notice,
-  // so the run's Earnings step can't pre-fill notice in lieu; the card says so (warn only).
-  const [notices, probationEnded] = await Promise.all([
+  // Slice L2.20 (money review L1 and re-review): with no notice recorded for this ending the
+  // run's Earnings step can't pre-fill notice in lieu; the card says so (warn only) unless pay in
+  // lieu of notice already stands for the current employment. Reads fail toward the warning.
+  const startDates = new Map(leavers.map((l) => [l.id, l.startDate] as const));
+  const [notices, probationEnded, noticeItems] = await Promise.all([
     loadOffboardingNotices(
       ctx.supabase,
       ctx.organisationId,
       new Map(leavers.map((l) => [l.id, l.endDate])),
     ),
-    loadProbationEndedIds(
-      ctx.supabase,
-      ctx.organisationId,
-      new Map(leavers.map((l) => [l.id, l.startDate])),
-    ),
+    loadProbationEndedIds(ctx.supabase, ctx.organisationId, startDates),
+    loadStandingNoticeItemWorkerIds(ctx.supabase, ctx.organisationId, startDates),
   ]);
   return {
     rows: leavers
       .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }))
       .map((l) => {
-        const warning = probationNoticeWarning({
+        const warning = noticeInLieuWarning({
           endedInProbation: probationEnded.has(l.id),
           noticeRecorded: notices.has(l.id),
-          hasNoticeItem: false,
+          hasNoticeItem: noticeItems.has(l.id),
         });
         return {
           label: `${l.name} · ${l.staffId}`,

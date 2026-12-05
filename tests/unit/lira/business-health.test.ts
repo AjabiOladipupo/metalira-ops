@@ -963,6 +963,25 @@ describe("client health", () => {
     });
   });
 
+  // L2.20 re-review: a ₦0 note among six real ones never takes one of the 5 numbers shown.
+  it("shows 5 real note numbers when a ₦0 note is the newest", () => {
+    const real = Array.from({ length: 6 }, (_, i) => ({
+      number: `CN-010${i}`,
+      issueDate: `2026-11-2${i}`,
+      totalKobo: -kobo(1000 * (i + 1)),
+    }));
+    const r = clientCreditNotes(
+      [...real, { number: "CN-0199", issueDate: "2026-12-03", totalKobo: 0n }],
+      "2026-11-04",
+    );
+    expect(r).toEqual({
+      since: "2026-11-04",
+      creditNotes: 6,
+      creditedKobo: kobo(21000).toString(),
+      numbers: ["CN-0105", "CN-0104", "CN-0103", "CN-0102", "CN-0101"],
+    });
+  });
+
   const DEPS = {
     today: async () => "2026-12-04",
     clients: async () => [

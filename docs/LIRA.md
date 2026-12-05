@@ -1963,17 +1963,33 @@ found no High or Medium; these are its Lows and one note.
   fragment over a stored nonce, because it keeps the signed link and its checks unchanged and adds
   no table, policy, area row, cleanup job or audit row for what is a read. The panel opens form
   links with a plain link, so a link to the page already open still fills the form (hashchange).
-- **Money L1, final pay after a probation ending.** `end_probation_employment` writes no
-  `worker_offboardings` row, so final pay's notice-in-lieu pre-fill had nothing to fill from. The
-  run's Earnings step and Lira's final-pay card now warn "Ended during probation: notice in lieu
-  not pre-filled. Check the notice days." while the current employment ended through a probation
-  decision, no notice was recorded for that ending and no pay in lieu of notice is on a run. Warn,
-  never block; no new rule (`src/lib/offboarding/probation-ending.ts`). **Claude default under the
-  owner's delegation, 5 Dec 2026:** a decision counts for the current employment when it was
-  recorded on or after the start date; the warning reads decisions as the person (owner, admin, HR,
-  People shown), so a preparer whose role hides People sees none.
+- **Money L1, final pay with nothing pre-filled for notice.** `end_probation_employment` writes
+  no `worker_offboardings` row, so final pay's notice-in-lieu pre-fill had nothing to fill from.
+  After the re-review the warning is neutral and fails toward showing: on the run's Earnings step
+  and Lira's final-pay card, any leaver with no notice recorded for this ending (no matching
+  `worker_offboardings` row: a probation ending, an ending before L2.14, the plain end-employment
+  path, a start date edited after the decision) and no pay in lieu of notice standing for the
+  current employment gets "Notice in lieu not pre-filled. Check the notice days." The wording is
+  "Ended during probation: notice in lieu not pre-filled. Check the notice days." only when a
+  readable probation decision shows a probation ending of the current employment (recorded on or
+  after the start date). A read that fails (decisions, notices or items), or a role that can't
+  read decisions, gives the neutral warning, never none. An item stands when its run is not
+  reversed, not a reversal and not discarded (the `other_run_item_types` filter) and its period
+  ends on or after the worker's start date; the card reads them too (it no longer assumes none).
+  Warn, never block; no new rule (`src/lib/offboarding/probation-ending.ts`,
+  `loadStandingNoticeItemWorkerIds` in `src/server/payroll/final-pay.ts`). **Claude default under
+  the owner's delegation, 5 Dec 2026.**
 - **Money L2, ₦0 credit notes in client health.** FP.5's ₦0 reversal notes are left out of the
-  credit-note count, total and numbers.
+  credit-note count, total and numbers (a test with a ₦0 note and six real ones shows 5 real
+  numbers).
+- **Re-review, security:** Sentry's scrubber (`src/lib/observability/scrub.ts`,
+  `scrubPathTokens`) replaces everything after `#query-draft=` with `[Filtered]` wherever it
+  appears, so navigation breadcrumbs (`from`, `to`), `request.url`, messages and transaction names
+  never carry the draft or its signature (tests in `tests/unit/sentry-scrub.test.ts`). The person
+  page's own-record flag (`loadBankChangeViewer`'s `ownWorkerIds`) now also holds records the
+  viewer was ever linked to by a clock-in link (accepted or unlinked, read from
+  `manager_clock_links` as the viewer), so the Raise query form, probation and staff ID and
+  bank-change buttons are hidden for one's own former record (the database already refuses).
 - **Money note, TS.1 bulk adjust preview (not built).** A line saying that 0-minute approved days
   of a rotation worker will be deducted under the rotation clause does not fit the existing
   preview: the rotation days come from `payroll_rotation_days`, which only payroll readers may call
