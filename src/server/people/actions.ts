@@ -11,7 +11,7 @@ import { PII_FIELDS } from "@/lib/mask";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { PiiKeyError } from "@/server/crypto/pii";
 import type { CompanyFormState as PeopleFormState } from "@/server/identity/company-form-state";
-import { MutationError } from "@/server/identity/mutate";
+import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
 
@@ -25,7 +25,9 @@ import {
   shouldNotifyLineManager,
 } from "./mapping-notify";
 import { PiiAccessError, PiiRecordNotFoundError, revealPii } from "./pii-access";
-import { addPayRate, cancelPayRate, createWorker, endEmployment, updateWorker } from "./workers";
+import { BulkRefusal } from "./bulk";
+import { endEmploymentWithNoticeSpec } from "./offboarding";
+import { addPayRate, cancelPayRate, createWorker, updateWorker } from "./workers";
 
 /**
  * Server Actions for the People screens (slice 1.5). Each one goes through a helper that runs
@@ -158,16 +160,36 @@ export async function endEmploymentAction(
   formData: FormData,
 ): Promise<PeopleFormState> {
   const fields = formFields(formData);
+  // Slice L2.14: the employee page ends one person with preset A's notice and a leaving reason,
+  // through the same spec as Lira's card (mutate(): roles, People area, Zod, audit).
+  const input = { ...fields, workerIds: fields.workerId ?? "" };
+  let ended: Awaited<ReturnType<typeof endEmploymentWithNoticeSpec.run>>;
   try {
-    await endEmployment(fields);
+    ended = await mutate(endEmploymentWithNoticeSpec, input);
   } catch (error) {
-    return refusal(error, echoableValues(fields));
+    if (error instanceof BulkRefusal && error.problems[0]) {
+      return refusal(
+        new MutationError("invalid", error.problems[0].reason),
+        echoableValues(fields),
+      );
+    }
+    return refusal(error, echoableValues(fields), (e) => ({
+      ...e,
+      ...(e.workerIds ? { endDate: e.workerIds } : {}),
+    }));
   }
   refreshPeople();
+  const person = ended.people[0];
+  const notice =
+    person?.noticeOutcome === "in_lieu"
+      ? ` Notice of ${person.noticeDays} ${person.noticeDays === 1 ? "day" : "days"} is paid in lieu.`
+      : person?.noticeOutcome === "worked"
+        ? ` Notice runs to ${formatDate(person.noticeEndsOn)}.`
+        : "";
   return {
     ok: true,
     status: 200,
-    message: `Employment ends on ${fields.endDate ? formatDate(fields.endDate) : "that day"}.`,
+    message: `Employment ends on ${formatDate(ended.endDate)}.${notice} Final pay is due by ${formatDate(ended.endDate)}.`,
   };
 }
 

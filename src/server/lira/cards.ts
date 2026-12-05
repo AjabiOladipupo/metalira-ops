@@ -51,6 +51,7 @@ import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 import { hiddenCardConfigArea, modelRoleSubject } from "./areas";
 import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
+import { OFFBOARDING_CARDS } from "./offboarding-cards";
 import { HR2_CARDS } from "./hr2-cards";
 import { OPS_CARDS } from "./ops-cards";
 import { OWNER_CARDS } from "./owner-cards";
@@ -738,6 +739,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...INCIDENT_CARDS,
   // Role parity RP.HR-2: staff ID requests, the calendar, leave setup and timesheet corrections.
   ...HR2_CARDS,
+  // Slice L2.14: end employment with preset A's notice, and prepare the leavers' final pay.
+  ...OFFBOARDING_CARDS,
 };
 
 /**
@@ -766,6 +769,11 @@ export const LIRA_MONEY_CARDS: ReadonlySet<string> = new Set([
   "payroll.add_adjustment",
   "payroll.remove_adjustment",
   "payroll.recalculate_run",
+  // Slice L2.14 (owner, 3 Dec 2026, answer 9: "Lira prepares the final-pay run as a second
+  // card"): a final-pay off-cycle draft for named leavers only, prepared as the person (owner,
+  // super admin, HR). Lira never approves, returns, releases it, makes its bank file or marks it
+  // paid; a different person approves it (rule 10).
+  "payroll.create_off_cycle_run",
 ]);
 
 /** Whether Lira may ever offer this capability as a card. */

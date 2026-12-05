@@ -385,10 +385,10 @@ import {
   addPayRateSpec,
   cancelPayRateSpec,
   createWorkerSpec,
-  endEmploymentSpec,
   PEOPLE_EDITORS,
   updateWorkerSpec,
 } from "@/server/people/workers";
+import { endEmploymentWithNoticeSpec } from "@/server/people/offboarding";
 import { listOffices, listSitesWithoutGeofence, loadSitesSummary } from "@/server/sites/sites-data";
 import { saveAttendanceSpec, loadAttendanceSettings } from "@/server/identity/attendance-settings";
 import { consentKindSchema } from "@/server/workforce/consents";
@@ -731,6 +731,7 @@ import { previewApproveClean } from "./timesheet-previews";
 import { reminderTextPreview, reminderTextSpec } from "@/server/business/collections/reminder-text";
 import { nudgeNoShowPreview, nudgeNoShowSpec } from "@/server/workforce/no-show-nudge";
 import { previewConfirmProbation } from "./probation-previews";
+import { previewOffboard } from "./offboarding-previews";
 import {
   PROBATION_DECIDERS,
   confirmProbationSpec,
@@ -1677,14 +1678,17 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "people.end_employment",
-    description: "Ends an employee's employment on a date and closes their mapping.",
+    description:
+      "Ends employment for one or more employees on a last working day, with why they leave, the notice offboarding preset A gives each and when final pay is due.",
     kind: "write",
     audience: "manager",
-    ...fromSpec(endEmploymentSpec),
+    ...fromSpec(endEmploymentWithNoticeSpec),
     changes: "many",
     action: at("people/actions", "endEmploymentAction"),
-    agent: false,
-    agentNote: NO_PREVIEW,
+    preview: previewOffboard,
+    // Slice L2.14 (owner, 3 Dec 2026, decision 19 and preset A): a card the person confirms. The
+    // final-pay run is a second card (payroll.create_off_cycle_run, final pay only).
+    agent: true,
   },
   {
     name: "people.reveal_personal_data",
@@ -5740,8 +5744,10 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("payroll/run-actions", "createOffCycleRunAction"),
     preview: previewCreateOffCyclePayrollRun,
-    agent: false,
-    agentNote: NO_PAYROLL,
+    // Slice L2.14 (owner, 3 Dec 2026, answer 9: "Lira prepares the final-pay run as a second
+    // card"): a money card for a final-pay run only; its prepare step sets the reason. Approval,
+    // the bank file and release stay with people, and the two-person rule applies.
+    agent: true,
   },
   {
     name: "payroll.discard_off_cycle_run",
