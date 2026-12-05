@@ -25,7 +25,8 @@ export type NavIcon =
   | "invoices"
   | "collections"
   | "revenue"
-  | "settings";
+  | "settings"
+  | "my_time";
 
 export type NavItem = {
   label: string;
@@ -243,6 +244,34 @@ export const NAV: NavGroup[] = [
 ];
 
 export const NAV_ITEMS: NavItem[] = NAV.flatMap((group) => group.items);
+
+/**
+ * Slice MC.1: "My time", for a manager login linked to their own employee record only (the
+ * sidebar adds it with `withMyTime`). Not in NAV, so it never decides a page's roles or area: its
+ * pages are EXTRA_PAGES rows.
+ */
+export const MY_TIME_NAV_ITEM: NavItem = {
+  label: "My time",
+  href: "/app/my-time",
+  icon: "my_time",
+  roles: MANAGERS,
+  description: "Your shifts, and clock in and out for your own day.",
+  empty: "No shifts for you in the next 14 days.",
+  module: "shifts",
+};
+
+/** The sidebar with "My time" first after Home, when the login is linked and Shifts is on. */
+export function withMyTime(
+  groups: NavGroup[],
+  linked: boolean,
+  modules: Modules = ALL_MODULES_ON,
+): NavGroup[] {
+  if (!linked || !modules.shifts) return groups;
+  const [first, ...rest] = groups;
+  const mine: NavGroup = { label: "Me", items: [MY_TIME_NAV_ITEM] };
+  if (first && first.label === null) return [first, mine, ...rest];
+  return [mine, ...groups];
+}
 
 export function findNavItem(href: string): NavItem {
   const item = NAV_ITEMS.find((i) => i.href === href);
@@ -542,6 +571,12 @@ export const EXTRA_PAGES: readonly {
     roles: ["owner", "super_admin", "ops_manager", "finance"],
     areas: [],
   },
+  // Slice MC.1: My time (own shifts and clock-in) for any manager login linked to their own
+  // employee record; the page itself shows nothing to a login that isn't linked. The link screen
+  // is where a manager accepts or declines a link waiting for them. Both belong to no area: a
+  // custom role that hides parts of the app never hides a person's own clock-in.
+  { href: "/app/my-time", roles: MANAGERS, module: "shifts", areas: [] },
+  { href: "/app/my-time/link", roles: MANAGERS, areas: [] },
   // A worker's page (slice 1.11): line managers open their own reportees to unlock phone
   // sign-in; RLS shows them no one else. Last, so the named People pages above win the tie.
   {

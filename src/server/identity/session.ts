@@ -58,7 +58,7 @@ export async function loadMemberships(
 ): Promise<Membership[]> {
   const { data, error } = await supabase
     .from("memberships")
-    .select("organisation_id, role, packs, custom_role_id, organisations ( name )")
+    .select("organisation_id, role, packs, custom_role_id, worker_id, organisations ( name )")
     .eq("user_id", userId);
   if (error) throw new Error(`Could not load memberships: ${error.message}`);
 
@@ -105,6 +105,8 @@ export async function loadMemberships(
         organisationName: row.organisations.name,
         role: row.role,
         access,
+        // Slice MC.1: a manager login linked to their own employee record clocks in from My time.
+        linkedWorkerId: row.role !== "worker" ? (row.worker_id ?? null) : null,
       },
     ];
   });

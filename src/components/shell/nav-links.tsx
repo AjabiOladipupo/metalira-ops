@@ -25,7 +25,11 @@ export function NavLinks({ groups, onNavigate }: { groups: NavGroup[]; onNavigat
           ) : null}
           {group.items.map((item) => {
             const Icon = NAV_ICONS[item.icon];
-            const isActive = item.href === active;
+            // Pages outside NAV (My time, slice MC.1) light up on their own route.
+            const isActive =
+              item.href === active ||
+              (active === undefined &&
+                (pathname === item.href || pathname.startsWith(`${item.href}/`)));
             return (
               <Link
                 key={item.href}

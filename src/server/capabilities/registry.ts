@@ -55,6 +55,14 @@ import {
 } from "./hr-card-previews";
 import { liraAddWorkerSpec } from "@/server/people/lira-add-worker";
 import {
+  acceptManagerClockLinkSpec,
+  cancelManagerClockLinkSpec,
+  declineManagerClockLinkSpec,
+  startManagerClockLinkSpec,
+  unlinkManagerClockLinkSpec,
+} from "@/server/people/manager-clock-links";
+import { acceptMyNoticeSpec, recordMyPunchSpec } from "@/server/workforce/my-time";
+import {
   approveDaysSchema,
   liraClockInSchema,
   previewApproveDays,
@@ -3103,6 +3111,104 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/punch-actions", "uploadPunchSelfieAction"),
     agent: false,
     agentNote: "A selfie is the worker's own, taken on their phone.",
+  },
+  // -------------------------------------------------------------------------
+  // Manager clock-in (slice MC.1): links on the employee page, My time in the manager app
+  // -------------------------------------------------------------------------
+  {
+    name: "people.start_clock_link",
+    description:
+      "Asks to link a manager login to the employee record with the same email, so they clock in from the manager app; emails the manager to accept.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startManagerClockLinkSpec),
+    changes: "one",
+    action: at("people/manager-clock-link-actions", "startManagerClockLinkAction"),
+    agent: false,
+    agentNote:
+      "Linking a login to a record is a sign-in change, made on the employee page (owner decision, 5 Dec 2026).",
+  },
+  {
+    name: "people.cancel_clock_link",
+    description: "Cancels a clock-in link still waiting for the manager to accept.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(cancelManagerClockLinkSpec),
+    changes: "one",
+    action: at("people/manager-clock-link-actions", "cancelManagerClockLinkAction"),
+    agent: false,
+    agentNote: "A sign-in change, on the employee page only.",
+  },
+  {
+    name: "people.unlink_clock_link",
+    description:
+      "Unlinks a manager login from their employee record (owner or super admin), never on a day with punches.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(unlinkManagerClockLinkSpec),
+    changes: "many",
+    action: at("people/manager-clock-link-actions", "unlinkManagerClockLinkAction"),
+    agent: false,
+    agentNote: "Owner or super admin only, on screen (owner decision, 5 Dec 2026).",
+  },
+  {
+    name: "me.accept_clock_link",
+    description:
+      "A manager accepts the link to their own employee record, so they clock in from My time.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(acceptManagerClockLinkSpec),
+    changes: "many",
+    action: at("people/manager-clock-link-actions", "acceptManagerClockLinkAction"),
+    agent: false,
+    agentNote: "The person's own sign-in choice, made from their own login.",
+  },
+  {
+    name: "me.decline_clock_link",
+    description: "A manager declines a clock-in link waiting for them.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(declineManagerClockLinkSpec),
+    changes: "one",
+    action: at("people/manager-clock-link-actions", "declineManagerClockLinkAction"),
+    agent: false,
+    agentNote: "The person's own sign-in choice, made from their own login.",
+  },
+  {
+    name: "me.record_punch_manager",
+    description:
+      "A manager linked to their own employee record clocks in or out from My time, with the worker app's checks.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(recordMyPunchSpec),
+    changes: "one",
+    action: at("workforce/my-time-actions", "recordMyPunchAction"),
+    agent: false,
+    agentNote: "A punch is the person's own, made at the site with their location.",
+  },
+  {
+    name: "me.upload_punch_selfie_manager",
+    description: "Takes the selfie of a clock-in a linked manager just recorded on My time.",
+    kind: "write",
+    audience: "manager",
+    roles: MANAGER_ROLES,
+    input: uploadSelfieSchema,
+    changes: "one",
+    action: at("workforce/my-time-actions", "uploadMySelfieAction"),
+    agent: false,
+    agentNote: "A selfie is the person's own, taken on their device.",
+  },
+  {
+    name: "me.accept_notice_manager",
+    description:
+      "A linked manager records reading the location or selfie notice before their first clock-in.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(acceptMyNoticeSpec),
+    changes: "one",
+    action: at("workforce/my-time-actions", "acceptMyNoticeAction"),
+    agent: false,
+    agentNote: "Reading a notice is the person's own step, made before they clock in.",
   },
   {
     name: "punches.selfie_link",

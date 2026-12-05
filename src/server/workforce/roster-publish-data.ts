@@ -56,6 +56,8 @@ export async function previewPublishRoster(
 
 export interface MyShift {
   id: string;
+  /** The shift's company (a person may work in more than one). */
+  organisationId: string;
   date: string;
   startsAt: string;
   endsAt: string;
@@ -78,6 +80,7 @@ export async function loadMyPublishedShifts(
   if (error) throw new Error(`Could not read your shifts (${error.code})`);
   return (data ?? []).map((r) => ({
     id: r.assignment_id,
+    organisationId: r.organisation_id,
     date: r.shift_date,
     startsAt: r.starts_at,
     endsAt: r.ends_at,
