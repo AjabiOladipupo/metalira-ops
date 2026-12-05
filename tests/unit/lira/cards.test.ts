@@ -162,10 +162,55 @@ const l26 = vi.hoisted(() => ({
     notInPreview: [],
   })),
 }));
-vi.mock("@/server/payroll/runs", async (original) => ({
-  ...(await original<typeof import("@/server/payroll/runs")>()),
-  planCreateRun: l26.planCreateRun,
-  previewSubmit: l26.previewSubmit,
+vi.mock("@/server/payroll/runs", async (original) => {
+  const { formatDate } = await import("@/lib/dates");
+  return {
+    ...(await original<typeof import("@/server/payroll/runs")>()),
+    planCreateRun: l26.planCreateRun,
+    previewSubmit: l26.previewSubmit,
+    // Slice L2.14: the engine's off-cycle preview is tested with the payroll module.
+    previewCreateOffCycleRun: async (_ctx: unknown, d: { payDate: string }) => ({
+      summary: `Prepares an off-cycle run (final pay), paid ${formatDate(d.payDate)}.`,
+      changes: [{ label: "Net pay", after: "₦150,000.00" }],
+    }),
+  };
+});
+// Slice L2.14: the offboarding plan reads the database and the payroll engine; its card is tested
+// in tests/unit/lira/offboarding-cards.test.ts. A fixed plan for the named people stands in.
+vi.mock("@/server/people/offboarding", async (original) => ({
+  ...(await original<typeof import("@/server/people/offboarding")>()),
+  planOffboard: async (
+    _ctx: unknown,
+    data: { workerIds: string[]; endDate: string; category: string; noticeDays: number | null },
+  ) => ({
+    endDate: data.endDate,
+    noticeOn: "2026-12-04",
+    category: data.category,
+    probationNoticeDays: 1,
+    policyId: null,
+    people: data.workerIds.map((id) => ({
+      workerId: id,
+      name: "Bisi Ade",
+      staffId: "CS-0001",
+      startDate: "2026-01-05",
+      refusal: null,
+      futureShifts: 2,
+      leavePending: 0,
+      leaveApproved: 0,
+      serviceMonths: 10,
+      presetDays: 5,
+      noticeDays: data.noticeDays ?? 5,
+      noticeLabel: "1 week",
+      noticeEndsOn: "2026-12-11",
+      outcome: "worked",
+      finalPayDueOn: data.endDate,
+      pay: null,
+    })),
+    showPay: false,
+    payUnavailable: false,
+    totals: null,
+    regularPayDate: null,
+  }),
 }));
 vi.mock("@/server/payroll/run-data", async (original) => ({
   ...(await original<typeof import("@/server/payroll/run-data")>()),
@@ -597,6 +642,9 @@ describe("which capabilities can be cards", () => {
         "incidents.log",
         // Slice L2.18: confirm one employee after probation.
         "probation.confirm",
+        // Slice L2.14: end employment with preset A's notice, then the final-pay run.
+        "people.end_employment",
+        "payroll.create_off_cycle_run",
         "people.bulk_invites",
         "payroll.create_run",
         "payroll.submit_run",
@@ -2046,6 +2094,41 @@ const SHOWN: Record<
     input: { window: "this month", names: "Bisi Ade" },
     texts: {},
     tables: CERTIFICATE_TABLES,
+  },
+  // Slice L2.14: Bisi Ade (l25) leaves at the end of the season, with HR's 5 days' notice.
+  "people.end_employment": {
+    input: {
+      people: "Bisi Ade",
+      endDate: "2026-12-31",
+      category: "end_of_season",
+      reason: "Season over at the site",
+      noticeDays: 5,
+      noticeReason: "Contract notice",
+    },
+    texts: {
+      people: "Bisi Ade",
+      endDate: "31 Dec 2026",
+      category: "End of season",
+      noticeDays: "5 for everyone here",
+    },
+  },
+  "payroll.create_off_cycle_run": {
+    input: { people: "Bisi Ade", payDate: "2026-12-15" },
+    texts: { people: "Bisi Ade · CS-0001", payDate: "15 Dec 2026" },
+    tables: {
+      workers: [
+        {
+          id: l25.W1,
+          first_name: "Bisi",
+          last_name: "Ade",
+          staff_id: "CS-0001",
+          status: "active",
+          start_date: "2026-01-05",
+          end_date: "2026-12-15",
+        },
+      ],
+      payroll_period: [{ period_start: "2026-11-20", period_end: "2026-12-19" }],
+    },
   },
   // Slice L2.18: Bisi Ade (l25) on probation, undecided.
   "probation.confirm": {

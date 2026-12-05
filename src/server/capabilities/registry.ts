@@ -1679,7 +1679,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "people.end_employment",
     description:
-      "Ends employment for one or more employees on a last working day, with why they leave, the notice offboarding preset A gives each and when final pay is due.",
+      "Ends employment on a last working day, with the reason, preset A notice and final-pay due date.",
     kind: "write",
     audience: "manager",
     ...fromSpec(endEmploymentWithNoticeSpec),
