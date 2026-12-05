@@ -16,11 +16,41 @@ import {
 /** Slice MC.2: the worker app's actions, or a linked manager's (the notices page under My time). */
 type Variant = "worker" | "manager";
 
-const copy = workerMessages.consent;
+const workerCopy = workerMessages.consent;
 
-/** Slice MC.2: what withdrawing means for a linked manager, who has no supervisor clocking them in. */
-const MANAGER_DECLINE_NOTE =
-  "If you withdraw, you can't clock in from My time until you read the notice again. Another manager can still correct your day.";
+interface ScreenCopy {
+  intro: string;
+  declineNote: string;
+  agree: string;
+  agreePending: string;
+  withdraw: string;
+  withdrawPending: string;
+  agreedOn: (date: string) => string;
+  notAgreed: string;
+  withdrawnOn: (date: string) => string;
+}
+
+/**
+ * Slice MC.2 (security review L4, CLAUDE.md rule 9): the manager notices page words these as
+ * notices read, never as consent given: location and selfie rest on a lawful basis, not on a
+ * choice. The worker app's screen keeps its words until the stage W redesign.
+ */
+const MANAGER_COPY: ScreenCopy = {
+  intro:
+    "Clocking in from My time records your location and takes a selfie. Read each notice before your first clock-in.",
+  declineNote:
+    "If you withdraw your reading, you can't clock in from My time until you read the notice again. Another manager can still correct your day.",
+  agree: "I have read this",
+  agreePending: "Saving…",
+  withdraw: "Withdraw my reading",
+  withdrawPending: "Withdrawing…",
+  agreedOn: (date: string) => `You read this on ${date}`,
+  notAgreed: "Not read yet",
+  withdrawnOn: (date: string) => `You withdrew your reading on ${date}`,
+};
+
+const copyFor = (variant: Variant): ScreenCopy =>
+  variant === "manager" ? MANAGER_COPY : workerCopy;
 
 /** One notice's state, as the page read it ("14 Nov 2026" dates already formatted). */
 export interface ConsentCardState {
@@ -68,6 +98,7 @@ function ConsentCard({ state, variant }: { state: ConsentCardState; variant: Var
     null,
   );
   const headingId = `consent-${state.kind}`;
+  const copy = copyFor(variant);
 
   return (
     <section
@@ -103,7 +134,9 @@ function ConsentCard({ state, variant }: { state: ConsentCardState; variant: Var
           </PendingButton>
         ) : (
           <>
-            <p className="m-0 text-sm text-fg-muted">{notice.agree}.</p>
+            {variant === "manager" ? null : (
+              <p className="m-0 text-sm text-fg-muted">{notice.agree}.</p>
+            )}
             <PendingButton variant="default" pending={copy.agreePending}>
               {copy.agree}
             </PendingButton>
@@ -129,6 +162,7 @@ export function ConsentScreen({
   consents: readonly ConsentCardState[];
   variant?: Variant;
 }) {
+  const copy = copyFor(variant);
   return (
     <div className="flex flex-col gap-4">
       <p className="m-0 text-[15px]">{copy.intro}</p>
@@ -141,7 +175,7 @@ export function ConsentScreen({
         />
       ))}
       <p className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]" data-testid="consent-decline">
-        {variant === "manager" ? MANAGER_DECLINE_NOTE : copy.declineNote}
+        {copy.declineNote}
       </p>
     </div>
   );

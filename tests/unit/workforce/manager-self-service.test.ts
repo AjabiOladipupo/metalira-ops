@@ -68,13 +68,20 @@ interface Fake {
   membership: { worker_id: string | null; role: string } | null;
   /** Whether the link to that record is accepted (default yes). */
   accepted?: boolean;
+  /** The day or leave request read under RLS (default: the linked record's own). */
+  row?: { worker_id: string } | null;
+  /** The filters the row read was made with, recorded per table. */
+  filters?: Record<string, [string, unknown][]>;
 }
 
 function client(fake: Fake): SupabaseClient<Database> {
-  const query = (row: unknown) => {
+  const query = (table: string, row: unknown) => {
     const q = {
       select: () => q,
-      eq: () => q,
+      eq: (column: string, value: unknown) => {
+        if (fake.filters) (fake.filters[table] ??= []).push([column, value]);
+        return q;
+      },
       maybeSingle: async () => ({ data: row, error: null }),
     };
     return q;
@@ -83,7 +90,16 @@ function client(fake: Fake): SupabaseClient<Database> {
     rpc: fake.rpc,
     from: (table: string) =>
       query(
-        table === "memberships" ? fake.membership : fake.accepted === false ? null : { id: "link" },
+        table,
+        table === "memberships"
+          ? fake.membership
+          : table === "manager_clock_links"
+            ? fake.accepted === false
+              ? null
+              : { id: "link" }
+            : fake.row === undefined
+              ? { worker_id: WORKER }
+              : fake.row,
       ),
   } as unknown as SupabaseClient<Database>;
 }
@@ -258,4 +274,46 @@ describe("Download PDF on My pay (slice MC.2)", () => {
     ).rejects.toMatchObject({ code: "forbidden" });
     expect(payslips.link).not.toHaveBeenCalled();
   });
+});
+
+describe("the dispute and the cancel read the row first (slice MC.2, security review L2)", () => {
+  const OWN_ROW = [
+    {
+      name: "dispute",
+      table: "timesheet_lines",
+      run: (ctx: MutationContext) =>
+        runMutation(ctx, disputeMyDaySpec, { lineId: LINE, reason: "I was there until six" }),
+    },
+    {
+      name: "cancel leave",
+      table: "leave_requests",
+      run: (ctx: MutationContext) => runMutation(ctx, cancelMyLeaveSpec, { requestId: LINE }),
+    },
+  ] as const;
+
+  for (const spec of OWN_ROW) {
+    it(`${spec.name}: reads the row in the active company only`, async () => {
+      const filters: Record<string, [string, unknown][]> = {};
+      const rpc = vi.fn().mockResolvedValue({ data: { id: "r1" }, error: null });
+      await spec.run(context("finance", { rpc, membership: linked("finance"), filters }));
+      expect(filters[spec.table]).toEqual([
+        ["organisation_id", ORG],
+        ["id", LINE],
+      ]);
+      expect(rpc).toHaveBeenCalledTimes(1);
+    });
+
+    it(`${spec.name}: someone else's row, or none, is not found and never reaches the database`, async () => {
+      for (const row of [{ worker_id: "b0000000-0000-4000-8000-00000000000a" }, null]) {
+        const rpc = vi.fn();
+        await expect(
+          spec.run(context("hr", { rpc, membership: linked("hr"), row })),
+        ).rejects.toMatchObject({
+          code: "invalid",
+          message: expect.stringContaining("wasn't found"),
+        });
+        expect(rpc).not.toHaveBeenCalled();
+      }
+    });
+  }
 });

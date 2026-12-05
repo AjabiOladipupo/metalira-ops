@@ -458,13 +458,16 @@ gets nothing.
   - `private.cancel_leave_request(uuid, uuid, text)` is patched by a `DO` block against its exact pre-image
     (the own-request branch takes a linked login; the pre-image and `my_identity_worker_ids()` checked once
     each).
-  - Unchanged, already the caller's own record through `private.my_worker_ids()`: `my_payslips`,
-    `open_payslip_document`, `my_pay_estimate_inputs`, `my_timesheet_days`, `dispute_timesheet_line`.
+  - New helper `private.my_self_worker_ids()`: the caller's records through a worker login or an
+    accepted link only. `my_payslips`, `open_payslip_document`, `my_pay_estimate_inputs` (its record
+    lookup), `assert_estimate_scope`, `my_timesheet_days` and `dispute_timesheet_line` are patched by a
+    `DO` block to read it instead of `private.my_worker_ids()` (each held it exactly once; nothing else
+    in them changes). `private.my_worker_ids()` itself is unchanged (review fixes, money L2).
 - Pages: `/app/my-hours` (the pay period's days, Refresh, "This is wrong"; Shifts on), `/app/my-leave`
   (days left, waiting requests with Cancel request, Ask for leave, past requests), `/app/my-pay` (released
   payslips with the month switcher and Download PDF, and PE.1's "Pay so far this cycle", "Estimate. Your
-  payslip is final.") and `/app/my-time/notices` (location and selfie notices with Withdraw and I agree,
-  linked from My time). The worker app's views are shared with a `manager` variant; the worker app is
+  payslip is final.") and `/app/my-time/notices` (location and selfie notices with "I have read this"
+  and "Withdraw my reading", linked from My time). The worker app's views are shared with a `manager` variant; the worker app is
   unchanged. A login that isn't linked sees how to get linked.
 - The "Me" group: My time and My hours with Shifts on, My leave and My pay always.
 - Server: `src/server/workforce/my-self-service.ts` (specs, each checking the link first) and
@@ -494,11 +497,39 @@ gets nothing.
    else's payslip from My pay.
 5. Refresh on My hours rebuilds only the linked record's days; a Finance or line manager's other reads are
    unchanged.
-6. Withdrawing a notice is allowed (reverses MC.1 default 5); My time asks for it again before the next
-   clock-in.
+6. Withdrawing a location or selfie notice reading is allowed (reverses MC.1 default 5); My time asks for
+   it again before the next clock-in.
 7. Known gaps: a custom role showing none of Settings, Leave, People or Team can't read leave types, so its
    Ask for leave list is empty; the company's only owner with no line manager has nobody to decide step 1
    of their own leave (an HR user or second owner can); the RLS leave tests skip in the last days of a year.
+
+### Review fixes (5 Dec 2026)
+
+Money and security reviews of PR #179: no High or Medium. Lows fixed in the same migration (not yet in
+production):
+
+- **Security L1, money L1 (tests):** `tests/rls/manager-self-service.test.ts` now covers a link accepted
+  then unlinked, a cancelled link and a declined link (every self-service call refused: MLCN1 or 42501
+  for the leave and notice calls, MLLQ6 when the old request is the person's own, not found for the
+  dispute, payslips and estimate refused, days empty); a linked manager calling with another company's
+  ids, and with their own record's id there; and, as a linked Finance user and a linked ops manager, a
+  refresh over a posted period leaving an approved day unchanged, the dispute of that day refused (MLTA5)
+  and the dispute of an invoiced day refused (MLINB).
+- **Security L2:** "This is wrong" and "Cancel request" read the day or request under the caller's own
+  RLS first, in the active company, and go on only when it belongs to the linked record; anything else is
+  "not found" before the database is asked (unit tests).
+- **Security L3:** `withdraw_worker_consent` lets a linked manager login withdraw the location and selfie
+  notices only; the incident photo notice is refused (MLCN1) and stays the worker app's.
+- **Security L4 (rule 9):** the manager notices page words them as notices read, not consent: "I have
+  read this", "Withdraw my reading", "You read this on …", no "your choice". The worker app's own screen
+  keeps its consent wording in this slice; the stage W redesign changes it (consent screens become
+  notices, owner 4 Dec 2026).
+- **Money L2:** the worker app's payslip, estimate and day reads and the dispute find the caller's
+  record only through a worker login or an accepted link (`private.my_self_worker_ids()`), never from
+  `memberships.worker_id` alone, so a manager membership given a record by the secret key without a link
+  gets nothing (RLS test). Production had no such membership (checked 5 Dec 2026), so no data changes.
+- **Note (informational):** the dispute, leave and notice audit rows from a linked manager keep the
+  `worker_app` channel the database sets; a `manager_self` channel is a later change.
 
 ### How to check it on the preview
 
@@ -506,5 +537,6 @@ gets nothing.
 2. My hours: Refresh, then "This is wrong" on a day with a reason; an ops manager sees it disputed.
 3. My leave: ask for 2 days; the record's line manager gets the email; Cancel request works while waiting.
 4. My pay: after a released run with the record, the payslip shows and Download PDF opens it.
-5. My time > Location and selfie notices: Withdraw location; My time asks for the notice again.
+5. My time > Location and selfie notices: "Withdraw my reading" on location; My time asks for the notice
+   again.
 6. A manager login that isn't linked sees "Your login isn't linked" on each page.

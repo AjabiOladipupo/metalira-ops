@@ -5,12 +5,13 @@
 -- employee record (an accepted `manager_clock_links` row) and clock in from My time. MC.2 gives that
 -- login the worker app's other self-service for the same record, from the manager app's "Me" group:
 -- their own payslips and "Pay so far this cycle", their own days with "This is wrong", leave
--- requests and withdrawing one, and withdrawing a location, selfie or incident photo notice.
+-- requests and withdrawing one, and withdrawing a location or selfie notice.
 --
--- Most of it needs no database change, because the worker app's reads and the dispute already take
--- the record from any membership holding it (`private.my_worker_ids()`): `my_payslips`,
--- `open_payslip_document` (with `assert_payslip_area`'s own-payslip pass), `my_pay_estimate_inputs`
--- (and its estimate-mode scope check), `my_timesheet_days` and `dispute_timesheet_line`. The
+-- The worker app's reads and the dispute took the record from any membership holding it
+-- (`private.my_worker_ids()`): `my_payslips`, `open_payslip_document` (with
+-- `assert_payslip_area`'s own-payslip pass), `my_pay_estimate_inputs` (and its estimate-mode scope
+-- check), `my_timesheet_days` and `dispute_timesheet_line`. Section 6 narrows them to a worker
+-- login or an accepted link (`private.my_self_worker_ids()`, money review L2). The
 -- functions below took the record only from a `worker` login; each now also takes it from a manager
 -- login with an accepted link for exactly that membership, record and user
 -- (`private.membership_may_clock`, as MC.1's clock-in paths do). Nothing else changes in them:
@@ -29,7 +30,7 @@
 -- What stays refused (tests/rls/manager-self-service.test.ts): deciding, approving or correcting
 -- one's own day or leave (MLTA1, MLTS1, MLLQ6), one's own pay (MC.1's MLPOW and MLPOA), and anything
 -- for a manager login whose link waits, was cancelled or was unlinked (reads use the current link
--- only, MC.1 review M2). No new table.
+-- only, MC.1 review M2). No new table; one new helper, `private.my_self_worker_ids()`.
 --
 -- Production check after deploy: `private.my_worker_in`, `private.withdraw_worker_consent`,
 -- `private.leave_balances`, `private.refresh_timesheet_lines` and `private.cancel_leave_request`
@@ -78,7 +79,8 @@ revoke all on function private.my_worker_in(uuid) from public, anon, authenticat
 -- ---------------------------------------------------------------------------------------------
 
 -- As 20261205211700_incidents.sql, with a linked manager login taken too (MC.1's Claude default 5
--- reversed: a linked manager withdraws a notice from the manager app, as a worker does).
+-- reversed: a linked manager withdraws a notice from the manager app, as a worker does), for the
+-- location and selfie notices only (security review L3).
 create or replace function private.withdraw_worker_consent(p_organisation_id uuid, p_kind text)
 returns boolean
 language plpgsql
@@ -99,7 +101,10 @@ begin
   where m.organisation_id = p_organisation_id
     and m.user_id = (select private.session_uid())
     and m.worker_id is not null
-    and private.membership_may_clock(m.id, m.role = 'worker');
+    and private.membership_may_clock(m.id, m.role = 'worker')
+    -- Security review L3: a linked manager withdraws only the clock-in notices (location and
+    -- selfie); the incident photo notice is the worker app's.
+    and (m.role = 'worker' or p_kind in ('location', 'selfie'));
   if v_worker is null then
     raise exception 'Only the employee can do this, signed in to their own login.'
       using errcode = 'MLCN1';
@@ -336,3 +341,78 @@ begin
   execute replace(v_def, v_old, v_new);
 end;
 $mc2_cancel$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 6. Review fixes (money review L2, 5 Dec 2026): the worker app's own-record reads and the dispute
+--    find the caller's record only through a worker login or an accepted clock-in link
+-- ---------------------------------------------------------------------------------------------
+
+-- private.my_worker_ids() takes any membership with worker_id set. MC.1's memberships trigger lets
+-- a manager login get a worker_id only through an accepted link, but the secret key (test set-up,
+-- support) can still write one. These reads and the dispute now go through this narrower helper, so
+-- such a membership gets nothing. private.my_worker_ids() itself is unchanged (other callers keep
+-- its meaning). Production had no manager membership with a worker_id and no accepted link
+-- (checked 5 Dec 2026), so nothing changes for existing data.
+create function private.my_self_worker_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.worker_id
+  from public.memberships m
+  where m.user_id = (select private.session_uid())
+    and m.worker_id is not null
+    and private.membership_may_clock(m.id, m.role = 'worker')
+$$;
+
+revoke all on function private.my_self_worker_ids() from public, anon;
+grant execute on function private.my_self_worker_ids() to authenticated, service_role;
+
+-- Patched in place against their current bodies: each holds `private.my_worker_ids()` exactly
+-- once, swapped for `private.my_self_worker_ids()`; nothing else changes (PE.1's estimate asserts
+-- and the payroll gate lines are kept as they are).
+--   * private.my_payslips(uuid)
+--   * private.open_payslip_document(uuid, uuid) (the non-payroll-reader branch)
+--   * private.my_timesheet_days(uuid, date, date)
+--   * private.dispute_timesheet_line(uuid, text)
+--   * private.my_pay_estimate_inputs(uuid) (the record lookup)
+--   * private.assert_estimate_scope(uuid, uuid[]) (PE.1's scope check, kept in step)
+-- Production check after deploy: each holds `private.my_self_worker_ids()` once and
+-- `private.my_worker_ids()` no more; `my_pay_estimate_inputs` keeps its count of
+-- `private.assert_estimate_scope(` and `payroll_gate` as before the patch.
+do $mc2_self$
+declare
+  v_fn text;
+  v_def text;
+  v_new text;
+begin
+  foreach v_fn in array array[
+    'private.my_payslips(uuid)',
+    'private.open_payslip_document(uuid, uuid)',
+    'private.my_timesheet_days(uuid, date, date)',
+    'private.dispute_timesheet_line(uuid, text)',
+    'private.my_pay_estimate_inputs(uuid)',
+    'private.assert_estimate_scope(uuid, uuid[])'
+  ] loop
+    v_def := pg_get_functiondef(v_fn::regprocedure);
+    if array_length(string_to_array(v_def, 'private.my_worker_ids()'), 1) <> 2 then
+      raise exception 'MC.2: % no longer reads private.my_worker_ids() exactly once', v_fn;
+    end if;
+    if strpos(v_def, 'private.my_self_worker_ids()') > 0 then
+      raise exception 'MC.2: % already reads private.my_self_worker_ids()', v_fn;
+    end if;
+    v_new := replace(v_def, 'private.my_worker_ids()', 'private.my_self_worker_ids()');
+    if v_fn = 'private.my_pay_estimate_inputs(uuid)' and (
+      array_length(string_to_array(v_new, 'assert_estimate_scope'), 1)
+        <> array_length(string_to_array(v_def, 'assert_estimate_scope'), 1)
+      or array_length(string_to_array(v_new, 'payroll_gate'), 1)
+        <> array_length(string_to_array(v_def, 'payroll_gate'), 1)
+    ) then
+      raise exception 'MC.2: the estimate''s scope lines changed';
+    end if;
+    execute v_new;
+  end loop;
+end;
+$mc2_self$;

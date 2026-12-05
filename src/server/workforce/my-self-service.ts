@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { MANAGER_ROLES } from "@/lib/roles";
-import type { MutationSpec } from "@/server/identity/mutate";
+import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { cancelOwnLeaveSchema, requestLeaveSchema } from "@/server/people/leave-request-schemas";
 import {
   runCancelOwnLeave,
@@ -40,6 +40,32 @@ import { loadMyHours, type MyHours } from "./timesheet-review-data";
 
 type Client = SupabaseClient<Database>;
 
+const DAY = "That day wasn't found. Reload the page.";
+const REQUEST = "That request wasn't found. Reload the page.";
+
+/**
+ * Security review L2: the row must be the linked record's own, in the active company, before the
+ * database is asked to act on it. Read under the caller's own RLS; a row of another record, of
+ * another company or not readable answers "not found", as the database would.
+ */
+async function requireOwnRow(
+  supabase: Client,
+  table: "timesheet_lines" | "leave_requests",
+  organisationId: string,
+  id: string,
+  workerId: string,
+  notFound: string,
+): Promise<void> {
+  const { data, error } = await supabase
+    .from(table)
+    .select("worker_id")
+    .eq("organisation_id", organisationId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(`Could not read the row (${error.code})`);
+  if (!data || data.worker_id !== workerId) throw new MutationError("invalid", notFound);
+}
+
 /** "This is wrong" under one of the linked record's own days on My hours. */
 export const disputeMyDaySpec: MutationSpec<typeof disputeLineSchema, { lineId: string }> = {
   schema: disputeLineSchema,
@@ -47,7 +73,8 @@ export const disputeMyDaySpec: MutationSpec<typeof disputeLineSchema, { lineId: 
   module: "shifts",
   area: null,
   run: async ({ supabase, organisationId, userId, data }) => {
-    await requireLinked({ supabase, organisationId, userId });
+    const workerId = await requireLinked({ supabase, organisationId, userId });
+    await requireOwnRow(supabase, "timesheet_lines", organisationId, data.lineId, workerId, DAY);
     return runDisputeLine({ supabase }, data);
   },
 };
@@ -72,12 +99,20 @@ export const cancelMyLeaveSpec: MutationSpec<typeof cancelOwnLeaveSchema, void> 
   roles: MANAGER_ROLES,
   area: null,
   run: async ({ supabase, organisationId, userId, data }) => {
-    await requireLinked({ supabase, organisationId, userId });
+    const workerId = await requireLinked({ supabase, organisationId, userId });
+    await requireOwnRow(
+      supabase,
+      "leave_requests",
+      organisationId,
+      data.requestId,
+      workerId,
+      REQUEST,
+    );
     await runCancelOwnLeave({ supabase, organisationId }, data);
   },
 };
 
-/** "Withdraw" on a location, selfie or incident photo notice the linked record agreed to. */
+/** "Withdraw my reading" on the location or selfie notice (security review L3: those two only). */
 export const withdrawMyNoticeSpec: MutationSpec<typeof consentKindSchema, void> = {
   schema: consentKindSchema,
   roles: MANAGER_ROLES,

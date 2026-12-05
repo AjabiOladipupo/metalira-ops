@@ -101,7 +101,7 @@ function refreshNotices(): void {
   revalidatePath("/app/my-time");
 }
 
-/** "Withdraw" on a notice the linked record agreed to. */
+/** "Withdraw my reading" on a notice the linked record read. */
 export async function withdrawMyNoticeAction(
   _prev: WorkerActionState,
   formData: FormData,
@@ -114,11 +114,11 @@ export async function withdrawMyNoticeAction(
   refreshNotices();
   return {
     ok: true,
-    message: "Withdrawn. You can't clock in from My time until you read it again.",
+    message: "Reading withdrawn. You can't clock in from My time until you read it again.",
   };
 }
 
-/** "I agree" on a notice from the notices page (MC.1's spec, as on My time). */
+/** "I have read this" on a notice from the notices page (MC.1's spec, as on My time). */
 export async function agreeMyNoticeAction(
   _prev: WorkerActionState,
   formData: FormData,
@@ -129,7 +129,7 @@ export async function agreeMyNoticeAction(
     return refusal(error, "my_notice_agree", workerMessages.consent.failed);
   }
   refreshNotices();
-  return { ok: true, message: workerMessages.consent.agreed };
+  return { ok: true, message: "Saved. You have read this notice." };
 }
 
 export type MyPayslipLinkState = { ok: true; url: string } | { ok: false; message: string };
