@@ -37,8 +37,12 @@
 -- range (as before); MLTS4 the reason; 22023 a bad mode or more than 500 days; 42501 the role;
 -- MLAR1 the Timesheets area hidden for the caller's role.
 -- Skip codes (bulk): not_found, own, not_yours, decided, posted, running, minutes_set,
--- out_of_range, out_before_in, too_long. Approval codes: own, not_yours, decided, running,
--- changed, not_found, refused.
+-- unchanged, out_of_range, out_before_in, too_long. Approval codes: disputed, needs_review, own,
+-- not_yours, decided, running, changed, not_found, refused.
+-- 4. Review fixes (5 Dec 2026): the single correction, approve and reject also check the
+--    Timesheets area (MLAR1, security review L3); bulk leaves disputed and needs-review days
+--    unapproved, skips a day already as asked, marks days whose regular run is in review,
+--    refreshes once up front and keeps to 62 days (money review M1, L1 to L4).
 --
 -- No new table, so no new isolation entry. Lines and corrections keep no write grants.
 
@@ -47,7 +51,11 @@
 -- ---------------------------------------------------------------------------------------------
 
 -- Was private.add_timesheet_correction (20261201300000_line_manager_any_role.sql), unchanged but
--- for p_check_pair and the MLTS5 check at the end. Only definer functions call it.
+-- for the Timesheets area check (security review L3), p_check_pair and the MLTS5 check at the
+-- end. p_check_pair false means the caller rebuilds the day itself and the pair is known good:
+-- a clock-in set together with its clock-out (the clock-out's call follows at once and checks
+-- the pair), or bulk adjust (both times set, the clock-out after the clock-in by construction;
+-- its days rebuilt together after its loop). Only definer functions call it.
 create function private.timesheet_correction_apply(
   p_organisation_id uuid,
   p_line_id uuid,
@@ -82,6 +90,8 @@ begin
     and not private.is_line_manager_in(p_organisation_id) then
     raise exception 'Your role can''t correct timesheets.' using errcode = '42501';
   end if;
+  -- Security review L3 (5 Dec 2026): a role hiding Timesheets corrects nothing (MLAR1).
+  perform private.assert_area_visible(p_organisation_id, 'timesheets');
 
   select l.* into v_line
   from public.timesheet_lines l
@@ -158,9 +168,13 @@ begin
   )
   returning id into v_id;
 
-  perform private.timesheet_refresh(
-    p_organisation_id, v_line.work_date, v_line.work_date, array[v_line.worker_id]
-  );
+  -- The day is rebuilt from its corrections. A clock-in set together with a clock-out
+  -- (p_check_pair false), and bulk adjust, rebuild the day themselves (money L3).
+  if coalesce(p_check_pair, true) then
+    perform private.timesheet_refresh(
+      p_organisation_id, v_line.work_date, v_line.work_date, array[v_line.worker_id]
+    );
+  end if;
 
   select l.* into v_line from public.timesheet_lines l where l.id = v_line.id;
 
@@ -408,9 +422,17 @@ grant execute on function public.preview_timesheet_clock_times(uuid, uuid, times
 -- ---------------------------------------------------------------------------------------------
 
 -- Returns {dry_run, done: [{line_id, worker_name, work_date, worker_id, before: {worked_minutes,
--- ot_minutes}, after: {worked_minutes, ot_minutes, exceptions}, approved, approve_code}],
--- skipped: [{line_id, code, worker_name, work_date}]}. A day the caller can't read is
--- `not_found` with no name. worker_id is returned for the server's notice to the worker only.
+-- ot_minutes}, after: {worked_minutes, ot_minutes, exceptions}, approved, approve_code,
+-- run_in_review}], skipped: [{line_id, code, worker_name, work_date}]}. A day the caller can't
+-- read is `not_found` with no name or date, listed after every other day in id order (security
+-- review L1). worker_id is returned for the server's notice to the worker only.
+--
+-- Review fixes (5 Dec 2026): with p_approve a day still disputed or needing review after its
+-- correction stays corrected and isn't approved (approve_code `disputed`, `needs_review`, money
+-- M1); a day already as asked is skipped as `unchanged`, so a repeat adds no rows (money L1);
+-- `run_in_review` marks a day whose period's regular run is in review (money L2); the days the
+-- caller may correct are refreshed once up front, as approve_clean does, and must lie within 62
+-- days of each other (money L3, L4).
 create function private.bulk_adjust_timesheet_lines(
   p_organisation_id uuid,
   p_line_ids uuid[],
@@ -437,6 +459,8 @@ declare
   v_zone text;
   v_ids uuid[];
   v_workers uuid[];
+  v_from date;
+  v_to date;
   v_row record;
   v_line public.timesheet_lines;
   v_before public.timesheet_lines;
@@ -447,6 +471,10 @@ declare
   v_approve_code text;
   v_done jsonb := '[]'::jsonb;
   v_skipped jsonb := '[]'::jsonb;
+  v_hidden jsonb := '[]'::jsonb;
+  v_fixed jsonb := '[]'::jsonb;
+  v_fixed_workers uuid[];
+  v_fix record;
   v_approved_count integer := 0;
   v_out_json jsonb;
 begin
@@ -504,36 +532,51 @@ begin
   v_reader := private.has_role(p_organisation_id, array['owner', 'admin', 'hr', 'ops_manager']);
   v_wide := private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager']);
 
-  -- Only the workers whose days the caller may correct are locked (as approve_clean does), in
-  -- one call so the locks are always taken in the same order.
-  select coalesce(array_agg(distinct l.worker_id), '{}'::uuid[]) into v_workers
+  -- Only the days the caller may correct are locked and refreshed (as approve_clean does), so
+  -- nobody locks or refreshes other people's days by listing them.
+  select coalesce(array_agg(distinct l.worker_id), '{}'::uuid[]), min(l.work_date), max(l.work_date)
+  into v_workers, v_from, v_to
   from public.timesheet_lines l
   where l.organisation_id = p_organisation_id and l.id = any (v_ids)
     and l.worker_id not in (select private.my_worker_ids())
     and (v_wide or l.worker_id in (select private.my_reportee_ids()));
+  if v_to - v_from > 62 then
+    raise exception 'Choose days within 62 days of each other.' using errcode = '22023';
+  end if;
 
   begin
     if cardinality(v_workers) > 0 then
       perform private.timesheet_lock(p_organisation_id, v_workers);
+      -- Once for the range, so each day below starts from its punches as they are now.
+      perform private.timesheet_refresh(p_organisation_id, v_from, v_to, v_workers);
     end if;
 
+    -- Days the caller may read first, by date and name; the rest after them by id only, so their
+    -- order says nothing about them.
     for v_row in
-      select u.id as line_id, l.id as found_id, l.worker_id,
-        nullif(btrim(concat_ws(' ', w.first_name, w.last_name)), '') as worker_name,
-        l.work_date
-      from unnest(v_ids) as u (id)
-      left join public.timesheet_lines l
-        on l.organisation_id = p_organisation_id and l.id = u.id
-      left join public.workers w on w.organisation_id = l.organisation_id and w.id = l.worker_id
-      order by l.work_date nulls last, worker_name, u.id
+      select q.*
+      from (
+        select u.id as line_id, l.id as found_id, l.worker_id,
+          nullif(btrim(concat_ws(' ', w.first_name, w.last_name)), '') as worker_name,
+          l.work_date,
+          (l.id is not null and (
+            v_reader
+            or l.worker_id in (select private.my_reportee_ids())
+            or l.worker_id in (select private.my_worker_ids())
+          )) as readable
+        from unnest(v_ids) as u (id)
+        left join public.timesheet_lines l
+          on l.organisation_id = p_organisation_id and l.id = u.id
+        left join public.workers w on w.organisation_id = l.organisation_id and w.id = l.worker_id
+      ) q
+      order by q.readable desc,
+        case when q.readable then q.work_date end,
+        case when q.readable then q.worker_name end,
+        q.line_id
     loop
       -- A day the caller may not read is "not found", with no name.
-      if v_row.found_id is null or not (
-        v_reader
-        or v_row.worker_id in (select private.my_reportee_ids())
-        or v_row.worker_id in (select private.my_worker_ids())
-      ) then
-        v_skipped := v_skipped || jsonb_build_object('line_id', v_row.line_id, 'code', 'not_found');
+      if not v_row.readable then
+        v_hidden := v_hidden || jsonb_build_object('line_id', v_row.line_id, 'code', 'not_found');
         continue;
       end if;
 
@@ -551,40 +594,66 @@ begin
 
       if v_code is null then
         begin
-          -- The day as it is now (its punches brought in), locked.
-          v_before := private.timesheet_fresh_line(p_organisation_id, v_line.id);
+          -- The day as refreshed above, locked.
+          select l.* into v_before
+          from public.timesheet_lines l
+          where l.organisation_id = p_organisation_id and l.id = v_line.id
+          for update;
           if v_before.status not in ('pending', 'disputed') then
             v_code := 'decided';
           elsif private.timesheet_line_running(p_organisation_id, v_before.id) then
             v_code := 'running';
-          elsif p_mode = 'times' and exists (
-            select 1 from public.timesheet_corrections x
-            where x.organisation_id = p_organisation_id and x.line_id = v_before.id
-              and x.kind = 'set_minutes'
+          elsif p_mode = 'times' then
+            v_in := (v_before.work_date + p_clock_in)::timestamp at time zone v_zone;
+            v_out := (
+              v_before.work_date + case when p_clock_out < p_clock_in then 1 else 0 end
+              + p_clock_out
+            )::timestamp at time zone v_zone;
+            if exists (
+              select 1 from public.timesheet_corrections x
+              where x.organisation_id = p_organisation_id and x.line_id = v_before.id
+                and x.kind = 'set_minutes'
+            ) then
+              -- A day whose minutes were set keeps them whatever its times say.
+              v_code := 'minutes_set';
+            elsif private.timesheet_effective_time(p_organisation_id, v_before, 'in') = v_in
+              and private.timesheet_effective_time(p_organisation_id, v_before, 'out') = v_out then
+              v_code := 'unchanged';
+            end if;
+          elsif exists (
+            select 1
+            from (
+              select x.minutes, x.ot_minutes
+              from public.timesheet_corrections x
+              where x.organisation_id = p_organisation_id and x.line_id = v_before.id
+                and x.kind = 'set_minutes'
+              order by x.seq desc
+              limit 1
+            ) last
+            where last.minutes = p_minutes
+              and coalesce(last.ot_minutes, 0) = coalesce(p_ot_minutes, 0)
           ) then
-            -- A day whose minutes were set keeps them whatever its times say.
-            v_code := 'minutes_set';
+            v_code := 'unchanged';
           end if;
 
+          -- Each row goes through the single correction's checks; the days are rebuilt together
+          -- after the loop (money review L3: one rebuild for the run, not one a day). The pair
+          -- needs no check here: the clock-out is after the clock-in by construction (the next
+          -- day when earlier, equal refused above) and at most 24 hours later.
           if v_code is null then
             if p_mode = 'times' then
-              v_in := (v_before.work_date + p_clock_in)::timestamp at time zone v_zone;
-              v_out := (
-                v_before.work_date + case when p_clock_out < p_clock_in then 1 else 0 end
-                + p_clock_out
-              )::timestamp at time zone v_zone;
               perform private.timesheet_correction_apply(
                 p_organisation_id, v_before.id, 'set_clock_in', v_in, null, null, null,
                 v_reason, false
               );
               perform private.timesheet_correction_apply(
                 p_organisation_id, v_before.id, 'set_clock_out', v_out, null, null, null,
-                v_reason, true
+                v_reason, false
               );
             else
               perform private.timesheet_correction_apply(
                 p_organisation_id, v_before.id, 'set_minutes', null, p_minutes,
-                coalesce(p_ot_minutes, 0), null, v_reason, true
+                coalesce(p_ot_minutes, 0), null, v_reason, false
               );
             end if;
           end if;
@@ -607,45 +676,88 @@ begin
         continue;
       end if;
 
+      v_fixed := v_fixed || jsonb_build_object(
+        'line_id', v_before.id, 'worker_id', v_before.worker_id,
+        'worker_name', v_row.worker_name,
+        'worked_minutes', v_before.worked_minutes, 'ot_minutes', v_before.ot_minutes
+      );
+    end loop;
+
+    -- The corrected days rebuilt once, together.
+    select coalesce(array_agg(distinct (f ->> 'worker_id')::uuid), '{}'::uuid[])
+    into v_fixed_workers
+    from jsonb_array_elements(v_fixed) as f;
+    if cardinality(v_fixed_workers) > 0 then
+      perform private.timesheet_refresh(p_organisation_id, v_from, v_to, v_fixed_workers);
+    end if;
+
+    for v_fix in select f from jsonb_array_elements(v_fixed) as f
+    loop
+      select l.* into v_line
+      from public.timesheet_lines l
+      where l.organisation_id = p_organisation_id and l.id = (v_fix.f ->> 'line_id')::uuid;
+
       v_approved := false;
       v_approve_code := null;
       if coalesce(p_approve, false) then
-        begin
-          perform private.approve_timesheet_line(p_organisation_id, v_before.id, null);
-          v_approved := true;
-        exception
-          when sqlstate 'MLTA1' then v_approve_code := 'own';
-          when sqlstate 'MLTA2' then v_approve_code := 'decided';
-          when sqlstate 'MLTA3' then v_approve_code := 'running';
-          when sqlstate 'MLTA7' then v_approve_code := 'changed';
-          when sqlstate '42501' then v_approve_code := 'not_yours';
-          when sqlstate 'P0002' then v_approve_code := 'not_found';
-          when sqlstate 'MLTA4' then v_approve_code := 'refused';
-        end;
+        -- A dispute or a day needing review stays for a person to look at (money review M1).
+        if v_line.status = 'disputed' then
+          v_approve_code := 'disputed';
+        elsif v_line.needs_review then
+          v_approve_code := 'needs_review';
+        else
+          -- The single approval's checks without its second rebuild of the day (money L3): the
+          -- day was rebuilt just now, under this worker's lock, and was checked above as not
+          -- one's own, pending, and not running. timesheet_approve_one is what
+          -- approve_timesheet_line and approve_clean call to decide and make the Work Unit.
+          begin
+            if not private.timesheet_can_decide(p_organisation_id, v_line.worker_id) then
+              v_approve_code := 'not_yours';
+            else
+              perform private.timesheet_approve_one(v_line, null, v_uid);
+              v_approved := true;
+            end if;
+          exception
+            when sqlstate 'MLTA1' then v_approve_code := 'own';
+            when sqlstate 'MLTA2' then v_approve_code := 'decided';
+            when sqlstate 'MLTA3' then v_approve_code := 'running';
+            when sqlstate 'MLTA7' then v_approve_code := 'changed';
+            when sqlstate '42501' then v_approve_code := 'not_yours';
+            when sqlstate 'P0002' then v_approve_code := 'not_found';
+            when sqlstate 'MLTA4' then v_approve_code := 'refused';
+          end;
+        end if;
       end if;
       if v_approved then
         v_approved_count := v_approved_count + 1;
       end if;
 
-      select l.* into v_line
-      from public.timesheet_lines l
-      where l.organisation_id = p_organisation_id and l.id = v_before.id;
       v_done := v_done || jsonb_build_object(
         'line_id', v_line.id,
         'worker_id', v_line.worker_id,
-        'worker_name', v_row.worker_name,
+        'worker_name', v_fix.f -> 'worker_name',
         'work_date', v_line.work_date,
         'before', jsonb_build_object(
-          'worked_minutes', v_before.worked_minutes, 'ot_minutes', v_before.ot_minutes
+          'worked_minutes', v_fix.f -> 'worked_minutes', 'ot_minutes', v_fix.f -> 'ot_minutes'
         ),
         'after', jsonb_build_object(
           'worked_minutes', v_line.worked_minutes, 'ot_minutes', v_line.ot_minutes,
           'exceptions', to_jsonb(v_line.exceptions)
         ),
         'approved', v_approved,
-        'approve_code', v_approve_code
+        'approve_code', v_approve_code,
+        'run_in_review', exists (
+          select 1
+          from public.payroll_runs r
+          where r.organisation_id = p_organisation_id
+            and r.kind = 'regular'
+            and r.status = 'review'
+            and v_line.work_date between r.period_start and r.period_end
+        )
       );
     end loop;
+
+    v_skipped := v_skipped || v_hidden;
 
     if not coalesce(p_dry_run, false) and jsonb_array_length(v_done) > 0 then
       perform private.log_audit_impl(
@@ -653,9 +765,11 @@ begin
         jsonb_build_object(
           'mode', p_mode,
           'clock_in', p_clock_in, 'clock_out', p_clock_out,
-          'minutes', p_minutes, 'ot_minutes', case when p_mode = 'minutes' then coalesce(p_ot_minutes, 0) end,
+          'minutes', p_minutes,
+          'ot_minutes', case when p_mode = 'minutes' then coalesce(p_ot_minutes, 0) end,
           'adjusted', jsonb_array_length(v_done), 'skipped', jsonb_array_length(v_skipped),
-          'approve', coalesce(p_approve, false), 'approved', v_approved_count
+          'approve', coalesce(p_approve, false), 'approved', v_approved_count,
+          'from', v_from, 'to', v_to
         ),
         v_reason
       );
@@ -716,3 +830,128 @@ revoke all on function public.bulk_adjust_timesheet_lines(
 grant execute on function public.bulk_adjust_timesheet_lines(
   uuid, uuid[], text, text, time, time, integer, integer, boolean, boolean
 ) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 4. The Timesheets area on the single approve and reject (security review L3, 5 Dec 2026)
+-- ---------------------------------------------------------------------------------------------
+
+-- Bodies as in 20261201300000_line_manager_any_role.sql, with private.assert_area_visible(
+-- 'timesheets') after the role gate: a custom role hiding Timesheets decides no day (MLAR1). A
+-- built-in role (and a crew supervisor) is never refused by it.
+create or replace function private.approve_timesheet_line(
+  p_organisation_id uuid,
+  p_line_id uuid,
+  p_reason text
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_reason text := private.timesheet_clean_reason(p_reason);
+  v_before public.timesheet_lines;
+  v_line public.timesheet_lines;
+  v_result jsonb;
+begin
+  if v_uid is null or p_organisation_id is null then
+    raise exception 'Sign in to decide timesheets.' using errcode = '42501';
+  end if;
+  if not private.has_role(
+    p_organisation_id, array['owner', 'admin', 'ops_manager', 'line_manager', 'worker']
+  ) and not private.is_line_manager_in(p_organisation_id) then
+    raise exception 'Your role can''t decide timesheets.' using errcode = '42501';
+  end if;
+  perform private.assert_area_visible(p_organisation_id, 'timesheets');
+  select l.* into v_before
+  from public.timesheet_lines l
+  where l.organisation_id = p_organisation_id and l.id = p_line_id;
+  if not found then
+    raise exception 'That timesheet day wasn''t found.' using errcode = 'P0002';
+  end if;
+  perform private.timesheet_assert_decider(p_organisation_id, v_before.worker_id);
+  if v_reason is not null and not private.timesheet_reason_ok(v_reason) then
+    raise exception 'Give a reason in plain text, without web addresses or long numbers.'
+      using errcode = 'MLTA4';
+  end if;
+  v_line := private.timesheet_fresh_line(p_organisation_id, p_line_id);
+  if v_line.status not in ('pending', 'disputed') then
+    raise exception 'This day is already decided.' using errcode = 'MLTA2';
+  end if;
+  if private.timesheet_line_running(p_organisation_id, v_line.id) then
+    raise exception 'This shift hasn''t finished yet. Approve it once it ends.' using errcode = 'MLTA3';
+  end if;
+  if (v_line.worked_minutes, v_line.ot_minutes, v_line.exceptions, v_line.needs_review)
+    is distinct from
+     (v_before.worked_minutes, v_before.ot_minutes, v_before.exceptions, v_before.needs_review) then
+    raise exception 'This day changed since you opened it. Check it again.' using errcode = 'MLTA7';
+  end if;
+  v_result := private.timesheet_approve_one(v_line, v_reason, v_uid);
+  return v_result || jsonb_build_object(
+    'line_id', v_line.id, 'worked_minutes', v_line.worked_minutes, 'ot_minutes', v_line.ot_minutes
+  );
+end;
+$$;
+
+revoke all on function private.approve_timesheet_line(uuid, uuid, text) from public, anon;
+grant execute on function private.approve_timesheet_line(uuid, uuid, text) to authenticated;
+
+create or replace function private.reject_timesheet_line(
+  p_organisation_id uuid,
+  p_line_id uuid,
+  p_reason text
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_reason text := private.timesheet_clean_reason(p_reason);
+  v_line public.timesheet_lines;
+  v_decision uuid;
+begin
+  if v_uid is null or p_organisation_id is null then
+    raise exception 'Sign in to decide timesheets.' using errcode = '42501';
+  end if;
+  if not private.has_role(
+    p_organisation_id, array['owner', 'admin', 'ops_manager', 'line_manager', 'worker']
+  ) and not private.is_line_manager_in(p_organisation_id) then
+    raise exception 'Your role can''t decide timesheets.' using errcode = '42501';
+  end if;
+  perform private.assert_area_visible(p_organisation_id, 'timesheets');
+  select l.* into v_line
+  from public.timesheet_lines l
+  where l.organisation_id = p_organisation_id and l.id = p_line_id;
+  if not found then
+    raise exception 'That timesheet day wasn''t found.' using errcode = 'P0002';
+  end if;
+  perform private.timesheet_assert_decider(p_organisation_id, v_line.worker_id);
+  if v_reason is null or not private.timesheet_reason_ok(v_reason) then
+    raise exception 'Give a reason in plain text, without web addresses or long numbers.'
+      using errcode = 'MLTA4';
+  end if;
+  v_line := private.timesheet_fresh_line(p_organisation_id, p_line_id);
+  if v_line.status not in ('pending', 'disputed') then
+    raise exception 'This day is already decided.' using errcode = 'MLTA2';
+  end if;
+  if private.timesheet_line_running(p_organisation_id, v_line.id) then
+    raise exception 'This shift hasn''t finished yet. Decide it once it ends.' using errcode = 'MLTA3';
+  end if;
+  v_decision := private.timesheet_record_decision(v_line, 'rejected', v_reason, v_uid);
+  update public.timesheet_lines
+  set status = 'rejected', work_unit_id = null
+  where organisation_id = p_organisation_id and id = v_line.id;
+  return jsonb_build_object(
+    'line_id', v_line.id, 'decision_id', v_decision, 'worker_id', v_line.worker_id,
+    'work_date', v_line.work_date
+  );
+end;
+$$;
+
+revoke all on function private.reject_timesheet_line(uuid, uuid, text) from public, anon;
+grant execute on function private.reject_timesheet_line(uuid, uuid, text) to authenticated;

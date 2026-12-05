@@ -433,9 +433,34 @@ Claude defaults under the owner's delegation, 5 Dec 2026 (the owner may change a
 3. In times mode a day whose minutes were already set is skipped ("Its hours were set directly"), because a
    set-minutes correction overrides any times.
 4. Days still running (the shift hasn't ended) are skipped; disputed days can be adjusted, as on screen.
-5. The Timesheets area check (MLAR1) is on the two new functions only; the existing single correction is
-   unchanged in that respect.
+5. A day's hours are skipped as "Already has these hours" when its times (or its last set minutes) are
+   already the ones asked, so nothing is written twice.
 6. A clock-in is always on the day's own date (the plan's wording). A night shift whose clock-in came after
    midnight is set with hours worked instead; the preview shows the hours before Confirm.
-7. Bulk adjust doesn't warn about a payroll run in review for the period (the single correction doesn't
-   either); recalculating the run picks the change up.
+7. With "Also approve", the preview says how many approved days fall in a pay period whose regular payroll
+   run is in review, and to recalculate the run afterwards (money review L2). Without approval nothing
+   reaches payroll, so no line is shown.
+8. With "Also approve", a day still disputed by the worker or needing review after its correction (a
+   delayed or late-synced punch, an unverified phone clock) stays corrected and is not approved; it comes
+   back "Corrected, not approved" with why, for a person to open (money review M1). Other flags (late,
+   early, outside the site, overtime and so on) are approved as the single Approve on screen approves them,
+   and each day's flags after the change are listed in the preview before Confirm.
+
+What bulk adjust skips, each listed with why: days not on the person's list, their own days, days of
+people who don't report to them, decided days, days in a posted pay period (an approved regular run; an
+arrears day there is changed through the next run, not here), days still running (the shift hasn't
+ended), days whose minutes were set directly (times mode only), days already as asked ("Already has these
+hours", so a repeated Confirm adds no rows and no notices), and times too far from the shift or in the
+future. The days must lie within 62 days of each other.
+
+Review fixes (5 Dec 2026, same migration): money M1 (above), M2 (tests: one Work Unit as the single
+approval makes, a repeated Confirm decides nothing again, the same minutes as the single path on a
+late-within-grace overtime day and a night shift, running days, a run in review), L1 (`unchanged`), L2 (the
+recalculate line), L3 (the days are rebuilt once before and once after the corrections, not per day, and
+the approval no longer rebuilds the day a second time: 500 days with approval took about 5.5 seconds on a
+local stack, inside the 8-second request limit), L4 (62 days), L6 (the skip list above); security L1 (days
+the person can't see are listed last in id order, with no name or date), L2 (the worker's notice stays
+within the inbox's 1,000 characters: the reason is cut to 300 and the days listed while they fit), L3 (the
+single correction, approve and reject check the Timesheets area, MLAR1), L4 (the screen's form is its
+own capability, `timesheets.adjust_hours`, on its own spec; `timesheets.correct` stays Lira's card, with an
+action that refuses when called directly).

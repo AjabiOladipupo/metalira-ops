@@ -259,6 +259,7 @@ describe("bulk adjust results", () => {
           after: { worked_minutes: 720, ot_minutes: 0, exceptions: ["corrected"] },
           approved: false,
           approve_code: "running",
+          run_in_review: true,
         },
       ],
       skipped: [
@@ -275,6 +276,7 @@ describe("bulk adjust results", () => {
       after: { workedMinutes: 720, otMinutes: 0, exceptions: ["corrected"] },
       approved: false,
       approveCode: "running",
+      runInReview: true,
     });
     expect(JSON.stringify(run)).not.toContain(USER);
     expect(workers.get(A)).toBe(USER);
@@ -293,6 +295,39 @@ describe("bulk adjust results", () => {
     expect(notice.body).toContain("and 2 more days");
     expect(notice.body).toContain("Reason: Gate book shows 07:00 to 15:00");
     expect(inboxMessageSchema.safeParse(notice).success).toBe(true);
+  });
+
+  it("keeps a long notice within the inbox's 1,000 characters (security review L2)", () => {
+    const days = Array.from({ length: 14 }, (_, i) => ({
+      workDate: `2026-11-${String(21 + i).padStart(2, "0")}`,
+      workedMinutes: 725,
+      otMinutes: 185,
+    }));
+    const reason = "Gate book shows the guard stayed on to hand over. "
+      .repeat(10)
+      .slice(0, 499)
+      .concat(".");
+    expect(reason).toHaveLength(500);
+    const notice = bulkAdjustedNotice(days, reason);
+    expect(notice.body.length).toBeLessThanOrEqual(1000);
+    expect(inboxMessageSchema.safeParse(notice).success).toBe(true);
+    expect(notice.title).toBe("Your hours on 14 days were corrected");
+    // The reason is cut, the days listed while they fit and the rest counted.
+    expect(notice.body).toContain("Reason: Gate book shows");
+    expect(notice.body).toContain("\u2026");
+    const listed = notice.body.split("\n").filter((l) => l.endsWith("overtime"));
+    const more = /and (\d+) more days/.exec(notice.body);
+    expect(more).not.toBeNull();
+    expect(listed.length).toBeGreaterThan(0);
+    expect(Number(more![1]) + listed.length).toBe(14);
+  });
+
+  it("names disputed and needs-review days as corrected but not approved", () => {
+    expect(adjustApproveCode("disputed")).toBe("disputed");
+    expect(adjustApproveCode("needs_review")).toBe("needs_review");
+    expect(ADJUST_APPROVE_TEXT.disputed).toMatch(/^Corrected, not approved: the worker disputes/);
+    expect(ADJUST_APPROVE_TEXT.needs_review).toMatch(/^Corrected, not approved/);
+    expect(adjustSkipCode("unchanged")).toBe("unchanged");
   });
 });
 

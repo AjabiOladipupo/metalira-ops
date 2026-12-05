@@ -143,6 +143,7 @@ export type AdjustSkipCode =
   | "posted"
   | "running"
   | "minutes_set"
+  | "unchanged"
   | "out_of_range"
   | "out_before_in"
   | "too_long";
@@ -155,6 +156,7 @@ export const ADJUST_SKIP_TEXT: Record<AdjustSkipCode, string> = {
   posted: "In a posted pay period",
   running: "Shift hasn't finished",
   minutes_set: "Its hours were set as minutes: set hours worked instead",
+  unchanged: "Already has these hours",
   out_of_range: "Those times are too far from the shift, or in the future",
   out_before_in: "The clock-out would be before the clock-in",
   too_long: "Would make the day longer than 24 hours",
@@ -168,9 +170,19 @@ export function adjustSkipCode(value: unknown): AdjustSkipCode {
 
 /** Why a corrected day wasn't approved with "Also approve these days". */
 export type AdjustApproveCode =
-  "own" | "not_yours" | "decided" | "running" | "changed" | "not_found" | "refused";
+  | "disputed"
+  | "needs_review"
+  | "own"
+  | "not_yours"
+  | "decided"
+  | "running"
+  | "changed"
+  | "not_found"
+  | "refused";
 
 export const ADJUST_APPROVE_TEXT: Record<AdjustApproveCode, string> = {
+  disputed: "Corrected, not approved: the worker disputes this day, open it to decide",
+  needs_review: "Corrected, not approved: the day needs a look, open it to decide",
   own: "Corrected, not approved: your own day",
   not_yours: "Corrected, not approved: not yours to decide",
   decided: "Corrected, not approved: already decided",

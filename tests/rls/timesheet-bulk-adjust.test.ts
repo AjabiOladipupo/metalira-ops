@@ -116,14 +116,20 @@ async function rostered(workerId: string, day: string, starts?: Date, ends?: Dat
   return assignment;
 }
 
-async function punchAt(workerId: string, assignment: string, kind: "in" | "out", when: Date) {
+async function punchAt(
+  workerId: string,
+  assignment: string,
+  kind: "in" | "out",
+  when: Date,
+  flags: string[] = [],
+) {
   await db.query(
     `insert into public.punches (id, organisation_id, worker_id, kind, source, recorded_by_user, client_event_id,
        shift_assignment_id, site_id, device_time, received_at, recorded_at, time_source,
        clock_drift_seconds, geofence_result, flags, payload_hash, created_at)
      values (gen_random_uuid(), $1, $2, $3, 'self', $4, $5, $6, $7, $8, $8, $8, 'elapsed', 0,
-       'inside', '{}', md5(gen_random_uuid()::text), $8)`,
-    [owner.orgId, workerId, kind, randomUUID(), randomUUID(), assignment, siteId, when],
+       'inside', $9, md5(gen_random_uuid()::text), $8)`,
+    [owner.orgId, workerId, kind, randomUUID(), randomUUID(), assignment, siteId, when, flags],
   );
 }
 
@@ -136,7 +142,14 @@ interface Line {
 
 /** A pending day with a clock-in and no clock-out, refreshed as the owner. */
 async function dayMissingOut(
-  options: { workerId?: string; lm?: string | null; day?: string; starts?: Date; ends?: Date } = {},
+  options: {
+    workerId?: string;
+    lm?: string | null;
+    day?: string;
+    starts?: Date;
+    ends?: Date;
+    inFlags?: string[];
+  } = {},
 ): Promise<{ line: Line; workerId: string }> {
   const day = options.day ?? DAY;
   const workerId = options.workerId ?? (await addWorker(options.lm ?? null));
@@ -146,6 +159,7 @@ async function dayMissingOut(
     assignment,
     "in",
     new Date((options.starts ?? at(day, "07:00")).getTime() + 120_000),
+    options.inFlags ?? [],
   );
   const refreshed = await owner.client.rpc("refresh_timesheet_lines", {
     p_organisation_id: owner.orgId,
@@ -200,6 +214,7 @@ interface BulkResult {
     after: { worked_minutes: number; ot_minutes: number };
     approved: boolean;
     approve_code: string | null;
+    run_in_review: boolean;
   }[];
   skipped: { line_id: string; code: string; worker_name?: string | null }[];
 }
@@ -500,5 +515,340 @@ describe("MLTS5: a clock-out at or before the clock-in (one day)", () => {
       "set_clock_out",
     ]);
     expect((await lineNow(line.id)).worked_minutes).toBe(660);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Review fixes (5 Dec 2026)
+// ---------------------------------------------------------------------------------------------
+
+interface FullLine {
+  status: string;
+  scheduled_minutes: number;
+  worked_minutes: number;
+  late_minutes: number;
+  early_minutes: number;
+  ot_minutes: number;
+  exceptions: string[];
+  work_unit_id: string | null;
+}
+
+async function fullLine(lineId: string) {
+  const { rows } = await db.query<FullLine>(
+    `select status, scheduled_minutes, worked_minutes, late_minutes, early_minutes, ot_minutes,
+       exceptions, work_unit_id
+     from public.timesheet_lines where id = $1`,
+    [lineId],
+  );
+  return rows[0]!;
+}
+
+async function unitsOf(lineId: string) {
+  const { rows } = await db.query<{
+    billable: boolean;
+    quantity_minutes: number;
+    ot_minutes: number;
+    unit: string;
+  }>(
+    `select billable, quantity_minutes, ot_minutes, unit from public.work_units
+     where timesheet_line_id = $1 and status <> 'cancelled'`,
+    [lineId],
+  );
+  return rows;
+}
+
+async function decisionsOf(lineId: string) {
+  const { rows } = await db.query<{ n: number }>(
+    "select count(*)::int as n from public.timesheet_decisions where line_id = $1",
+    [lineId],
+  );
+  return rows[0]!.n;
+}
+
+const pick = (l: FullLine) => ({
+  status: l.status,
+  scheduled_minutes: l.scheduled_minutes,
+  worked_minutes: l.worked_minutes,
+  late_minutes: l.late_minutes,
+  early_minutes: l.early_minutes,
+  ot_minutes: l.ot_minutes,
+  exceptions: [...l.exceptions].sort(),
+});
+
+describe("review fixes: approval (money M1, M2)", () => {
+  it("corrects a disputed or needs-review day but never approves it", async () => {
+    const disputed = await dayMissingOut();
+    await seedRaw("update public.timesheet_lines set status = 'disputed' where id = $1", [
+      disputed.line.id,
+    ]);
+    const review = await dayMissingOut({ inFlags: ["delayed"] });
+    const { data, error } = await bulk(owner.client, [disputed.line.id, review.line.id], {
+      mode: "minutes",
+      minutes: 720,
+      approve: true,
+    });
+    expect(error).toBeNull();
+    const done = Object.fromEntries(
+      (data as unknown as BulkResult).done.map((d) => [d.line_id, d]),
+    );
+    expect(done[disputed.line.id]).toMatchObject({ approved: false, approve_code: "disputed" });
+    expect(done[review.line.id]).toMatchObject({ approved: false, approve_code: "needs_review" });
+    expect(await lineNow(disputed.line.id)).toMatchObject({
+      status: "disputed",
+      worked_minutes: 720,
+    });
+    expect(await lineNow(review.line.id)).toMatchObject({ status: "pending", worked_minutes: 720 });
+    expect(await decisionsOf(disputed.line.id)).toBe(0);
+    expect(await decisionsOf(review.line.id)).toBe(0);
+  });
+
+  it("approves into exactly one Work Unit, as the single approval does", async () => {
+    const single = await dayMissingOut();
+    const corrected = await owner.client.rpc("add_timesheet_correction", {
+      p_organisation_id: owner.orgId,
+      p_line_id: single.line.id,
+      p_kind: "set_minutes",
+      p_minutes: 700,
+      p_ot_minutes: 30,
+      p_reason: REASON,
+    });
+    expect(corrected.error).toBeNull();
+    const approved = await owner.client.rpc("approve_timesheet_line", {
+      p_organisation_id: owner.orgId,
+      p_line_id: single.line.id,
+    });
+    expect(approved.error).toBeNull();
+
+    const many = await dayMissingOut();
+    const { error } = await bulk(owner.client, [many.line.id], {
+      mode: "minutes",
+      minutes: 700,
+      otMinutes: 30,
+      approve: true,
+    });
+    expect(error).toBeNull();
+
+    const [a, b] = [await unitsOf(single.line.id), await unitsOf(many.line.id)];
+    expect(b).toHaveLength(a.length);
+    expect(b).toEqual(a);
+    expect(pick(await fullLine(many.line.id))).toEqual(pick(await fullLine(single.line.id)));
+    expect(await decisionsOf(many.line.id)).toBe(1);
+
+    // A repeat of the same confirm decides nothing again and makes no second Work Unit.
+    const again = await bulk(owner.client, [many.line.id], {
+      mode: "minutes",
+      minutes: 700,
+      otMinutes: 30,
+      approve: true,
+    });
+    expect(again.error).toBeNull();
+    const result = again.data as unknown as BulkResult;
+    expect(result.done).toEqual([]);
+    expect(codeOf(result, many.line.id)).toBe("decided");
+    expect(await decisionsOf(many.line.id)).toBe(1);
+    expect(await unitsOf(many.line.id)).toHaveLength(b.length);
+  });
+
+  it("skips a day already as asked, adding no rows (money L1)", async () => {
+    const { line } = await dayMissingOut();
+    expect((await bulk(owner.client, [line.id])).error).toBeNull();
+    const before = (await corrections(line.id)).length;
+    const again = await bulk(owner.client, [line.id]);
+    expect(again.error).toBeNull();
+    expect(codeOf(again.data as unknown as BulkResult, line.id)).toBe("unchanged");
+    expect(await corrections(line.id)).toHaveLength(before);
+
+    const minutes = await dayMissingOut();
+    const args = { mode: "minutes", minutes: 600, otMinutes: 15 } as const;
+    expect((await bulk(owner.client, [minutes.line.id], args)).error).toBeNull();
+    const repeat = await bulk(owner.client, [minutes.line.id], args);
+    expect(codeOf(repeat.data as unknown as BulkResult, minutes.line.id)).toBe("unchanged");
+    expect(await corrections(minutes.line.id)).toHaveLength(1);
+  });
+});
+
+describe("review fixes: the same minutes as one day at a time (money M2)", () => {
+  async function pair(starts?: Date, ends?: Date) {
+    const single = await dayMissingOut({ starts, ends });
+    const many = await dayMissingOut({ starts, ends });
+    return { single: single.line.id, many: many.line.id };
+  }
+
+  it("matches the single path on a late-within-grace day with overtime", async () => {
+    const { single, many } = await pair();
+    const one = await owner.client.rpc("add_timesheet_clock_times", {
+      p_organisation_id: owner.orgId,
+      p_line_id: single,
+      p_in_at: at(DAY, "07:04").toISOString(),
+      p_out_at: at(DAY, "20:10").toISOString(),
+      p_reason: REASON,
+    });
+    expect(one.error).toBeNull();
+    const all = await bulk(owner.client, [many], { clockIn: "07:04", clockOut: "20:10" });
+    expect(all.error).toBeNull();
+    const [a, b] = [await fullLine(single), await fullLine(many)];
+    expect(pick(b)).toEqual(pick(a));
+    expect(a.ot_minutes).toBeGreaterThan(0);
+  });
+
+  it("matches the single path on a night shift, with each side corrected on its own", async () => {
+    const next = addDays(DAY, 1);
+    const { single, many } = await pair(at(DAY, "19:00"), at(next, "07:00"));
+    for (const [kind, when] of [
+      ["set_clock_in", at(DAY, "19:10")],
+      ["set_clock_out", at(next, "07:30")],
+    ] as const) {
+      const res = await owner.client.rpc("add_timesheet_correction", {
+        p_organisation_id: owner.orgId,
+        p_line_id: single,
+        p_kind: kind,
+        p_corrected_at: when.toISOString(),
+        p_reason: REASON,
+      });
+      expect(res.error, kind).toBeNull();
+    }
+    const all = await bulk(owner.client, [many], { clockIn: "19:10", clockOut: "07:30" });
+    expect(all.error).toBeNull();
+    expect(pick(await fullLine(many))).toEqual(pick(await fullLine(single)));
+    expect((await fullLine(many)).worked_minutes).toBeGreaterThan(0);
+  });
+});
+
+describe("review fixes: running days, runs in review and the range (money M2, L2, L4)", () => {
+  it("skips a shift still running", async () => {
+    const now = Date.now();
+    const starts = new Date(now - 2 * 3_600_000);
+    const ends = new Date(now + 2 * 3_600_000);
+    const day = lagosToday();
+    const { line } = await dayMissingOut({ day, starts, ends });
+    const { data, error } = await bulk(owner.client, [line.id], { mode: "minutes", minutes: 240 });
+    expect(error).toBeNull();
+    expect(codeOf(data as unknown as BulkResult, line.id)).toBe("running");
+    expect(await corrections(line.id)).toEqual([]);
+  });
+
+  it("adjusts and approves a day whose period's regular run is in review, and says so", async () => {
+    // November (20 Oct to 19 Nov 2026) prepared and submitted, not approved: in review.
+    const created = await owner.client.rpc("create_payroll_run", {
+      p_organisation_id: owner.orgId,
+      p_period_start: "2026-10-20",
+    });
+    expect(created.error).toBeNull();
+    await seedRaw(
+      `update public.payroll_runs
+       set status = 'review', submitted_at = now(), submitted_by = $2
+       where id = $1`,
+      [created.data!, owner.id],
+    );
+    const { line } = await dayMissingOut({ day: "2026-11-05" });
+    const other = await dayMissingOut();
+    const { data, error } = await bulk(owner.client, [line.id, other.line.id], {
+      mode: "minutes",
+      minutes: 720,
+      approve: true,
+    });
+    expect(error).toBeNull();
+    const done = Object.fromEntries(
+      (data as unknown as BulkResult).done.map((d) => [d.line_id, d]),
+    );
+    expect(done[line.id]).toMatchObject({ approved: true, run_in_review: true });
+    expect(done[other.line.id]).toMatchObject({ approved: true, run_in_review: false });
+  });
+
+  it("refuses days more than 62 days apart", async () => {
+    const early = await dayMissingOut({ day: addDays(DAY, -70) });
+    const late = await dayMissingOut();
+    const { error } = await bulk(owner.client, [early.line.id, late.line.id], { dryRun: true });
+    expect(error?.code).toBe("22023");
+  });
+
+  it("lists days the caller can't read last, in id order, with no name or date", async () => {
+    const mine = await dayMissingOut({ lm: membership.line_manager });
+    const hidden = [];
+    for (let n = 0; n < 3; n += 1) hidden.push(await dayMissingOut());
+    const ids = [...hidden.map((h) => h.line.id), mine.line.id];
+    const { data, error } = await bulk(staff.line_manager.client, ids, { dryRun: true });
+    expect(error).toBeNull();
+    const result = data as unknown as BulkResult;
+    expect(result.done.map((d) => d.line_id)).toEqual([mine.line.id]);
+    expect(result.skipped).toEqual(
+      hidden
+        .map((h) => ({ line_id: h.line.id, code: "not_found" }))
+        .sort((a, b) => a.line_id.localeCompare(b.line_id)),
+    );
+  });
+});
+
+describe("review fixes: a custom role hiding Timesheets (security L3)", () => {
+  const AREAS = [
+    "roster",
+    "attendance",
+    "people",
+    "team",
+    "leave",
+    "payroll",
+    "clients",
+    "projects",
+    "unbilled",
+    "invoices",
+    "collections",
+    "revenue",
+    "settings",
+  ];
+  let member: TestUser;
+
+  beforeAll(async () => {
+    const role = await owner.client.rpc("create_custom_role", {
+      p_organisation_id: owner.orgId,
+      p_name: "Ops without timesheets",
+      p_packs: ["ops_manager"],
+      p_areas: AREAS,
+    });
+    expect(role.error).toBeNull();
+    member = await createTestUser("ts1-no-timesheets");
+    const { data: token, error } = await owner.client.rpc("create_membership_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: member.email,
+      p_role: "custom",
+      p_custom_role_id: role.data!,
+    });
+    expect(error).toBeNull();
+    const accepted = await member.client.rpc("accept_membership_invite", { p_token: token! });
+    expect(accepted.error).toBeNull();
+  });
+
+  it("refuses bulk, both times at once, the single correction, approve and reject (MLAR1)", async () => {
+    const { line } = await dayMissingOut();
+    expect((await bulk(member.client, [line.id], { dryRun: true })).error?.code).toBe("MLAR1");
+    const both = await member.client.rpc("add_timesheet_clock_times", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line.id,
+      p_in_at: at(DAY, "07:00").toISOString(),
+      p_out_at: at(DAY, "19:00").toISOString(),
+      p_reason: REASON,
+    });
+    expect(both.error?.code).toBe("MLAR1");
+    const single = await member.client.rpc("add_timesheet_correction", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line.id,
+      p_kind: "set_minutes",
+      p_minutes: 600,
+      p_ot_minutes: 0,
+      p_reason: REASON,
+    });
+    expect(single.error?.code).toBe("MLAR1");
+    const approved = await member.client.rpc("approve_timesheet_line", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line.id,
+    });
+    expect(approved.error?.code).toBe("MLAR1");
+    const rejected = await member.client.rpc("reject_timesheet_line", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line.id,
+      p_reason: REASON,
+    });
+    expect(rejected.error?.code).toBe("MLAR1");
+    expect(await corrections(line.id)).toEqual([]);
+    expect(await decisionsOf(line.id)).toBe(0);
   });
 });

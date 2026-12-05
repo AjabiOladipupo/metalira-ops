@@ -15,6 +15,7 @@ import {
 import { bulkSummary } from "@/lib/bulk-approve";
 import { formatShortDay } from "@/lib/roster";
 import { ADJUST_APPROVE_TEXT, ADJUST_SKIP_TEXT, timeOfDayMinutes } from "@/lib/timesheets/adjust";
+import { exceptionLabels } from "@/lib/timesheets/approval";
 import { formatMinutes } from "@/lib/timesheets/minutes";
 import type { BulkAdjustResult } from "@/server/workforce/timesheet-adjust";
 import {
@@ -65,6 +66,14 @@ interface Plan {
   summary: string;
   digest: string;
   act: string[];
+  /** Days in a period whose regular payroll run is in review, when approving. */
+  inReview: number;
+}
+
+/** The day's flags after the change, in words ("Late clock-in, Overtime"), or "". */
+function flagsAfter(exceptions: readonly string[]): string {
+  const words = exceptionLabels(exceptions.filter((e) => e !== "corrected"));
+  return words.length > 0 ? ` · ${words.join(", ")}` : "";
 }
 
 function plan(value: BulkAdjustResult, approve: boolean): Plan {
@@ -72,7 +81,7 @@ function plan(value: BulkAdjustResult, approve: boolean): Plan {
     passing: value.done.map((d) => ({
       id: d.lineId,
       title: d.workerName ?? "Unnamed",
-      detail: `${formatShortDay(d.workDate)} · now ${hours(d.before.workedMinutes, d.before.otMinutes)} · after ${hours(d.after.workedMinutes, d.after.otMinutes)}`,
+      detail: `${formatShortDay(d.workDate)} · now ${hours(d.before.workedMinutes, d.before.otMinutes)} · after ${hours(d.after.workedMinutes, d.after.otMinutes)}${flagsAfter(d.after.exceptions)}`,
       reason: approve
         ? d.approved
           ? "Will be approved"
@@ -94,6 +103,7 @@ function plan(value: BulkAdjustResult, approve: boolean): Plan {
     ),
     digest: value.selection.digest,
     act: value.selection.act,
+    inReview: approve ? value.done.filter((d) => d.approved && d.runInReview).length : 0,
   };
 }
 
@@ -326,6 +336,13 @@ export function BulkAdjustSheet({
                 <p className="m-0 text-sm font-medium" data-testid="bulk-summary" role="status">
                   {current.summary}
                 </p>
+                {current.inReview > 0 ? (
+                  <p className="m-0 text-sm" data-testid="bulk-adjust-recalculate">
+                    {current.inReview.toLocaleString("en-NG")}{" "}
+                    {current.inReview === 1 ? "day is" : "days are"} in a pay period whose payroll
+                    run is in review. Recalculate the run after this.
+                  </p>
+                ) : null}
                 {current.passing.length > 0 ? (
                   <ItemList label="Goes ahead" items={current.passing} />
                 ) : null}

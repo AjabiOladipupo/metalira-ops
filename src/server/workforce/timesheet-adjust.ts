@@ -201,6 +201,8 @@ export interface AdjustedDay {
   approved: boolean;
   /** Why "Also approve" didn't approve it; null when approved or not asked. */
   approveCode: AdjustApproveCode | null;
+  /** The day's period has a regular payroll run in review: the run needs recalculating. */
+  runInReview: boolean;
 }
 
 export interface SkippedDay {
@@ -258,6 +260,7 @@ export function parseBulkAdjust(value: unknown): {
       },
       approved: d.approved === true,
       approveCode: d.approved === true ? null : adjustApproveCode(d.approve_code),
+      runInReview: d.run_in_review === true,
     };
   });
   const skipped = list(r.skipped).map((s) => ({
@@ -305,6 +308,9 @@ function hoursText(worked: number, ot: number): string {
 
 /** At most this many days are listed in one worker's notice; the rest are counted. */
 const NOTICE_DAYS = 10;
+/** The inbox body's limit (src/lib/inbox.ts) and the share the reason may take of it. */
+const NOTICE_BODY_MAX = 1000;
+const NOTICE_REASON = 300;
 
 /** One worker's notice for several corrected days: each date with its new hours, and the reason. */
 export function bulkAdjustedNotice(
@@ -312,17 +318,32 @@ export function bulkAdjustedNotice(
   reason: string,
 ) {
   const sorted = [...days].sort((a, b) => a.workDate.localeCompare(b.workDate));
-  const lines = sorted
-    .slice(0, NOTICE_DAYS)
-    .map((d) => `${formatDate(d.workDate)}: ${hoursText(d.workedMinutes, d.otMinutes)}`);
-  const more = sorted.length - NOTICE_DAYS;
-  if (more > 0) lines.push(`and ${more} more ${more === 1 ? "day" : "days"}`);
+  // The inbox takes at most 1,000 characters (security review L2): the reason is cut to
+  // NOTICE_REASON characters and the days listed only while they fit, the rest counted.
+  const tail = `Reason: ${clip(reason, NOTICE_REASON)}\nOpen My hours to see the days. If one is wrong, tap "This is wrong" and say why.`;
+  const moreLine = (n: number) => `and ${n} more ${n === 1 ? "day" : "days"}`;
+  const reserve = moreLine(sorted.length).length + 1;
+  const lines: string[] = [];
+  let used = tail.length;
+  for (const d of sorted.slice(0, NOTICE_DAYS)) {
+    const line = `${formatDate(d.workDate)}: ${hoursText(d.workedMinutes, d.otMinutes)}`;
+    if (used + line.length + 1 + reserve > NOTICE_BODY_MAX) break;
+    lines.push(line);
+    used += line.length + 1;
+  }
+  const more = sorted.length - lines.length;
+  if (more > 0) lines.push(moreLine(more));
   return {
     kind: "timesheet_adjusted",
     title: `Your hours on ${sorted.length} days were corrected`,
-    body: `${lines.join("\n")}\nReason: ${reason}\nOpen My hours to see the days. If one is wrong, tap "This is wrong" and say why.`,
+    body: `${lines.join("\n")}\n${tail}`,
     link: "/m/hours",
   };
+}
+
+/** The text cut to `max` characters, ending with an ellipsis when cut. */
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
 }
 
 /** Tells each worker once, a few at a time; a failed notice never undoes the adjustment. */

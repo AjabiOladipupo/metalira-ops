@@ -514,7 +514,11 @@ import {
   loadRosterSummary,
   loadRosterWeek,
 } from "@/server/workforce/roster-data";
-import { TIMESHEET_READERS, addCorrectionSpec } from "@/server/workforce/timesheets";
+import {
+  TIMESHEET_READERS,
+  addCorrectionSpec,
+  adjustHoursSpec,
+} from "@/server/workforce/timesheets";
 import {
   approveCleanSpec,
   approveLineSchema,
@@ -839,6 +843,8 @@ const BULK_PEOPLE =
   "Changes many employees at once (owner decision, slice U.1): a person confirms the preview on the screen.";
 const BULK_LIST =
   "Approves, resends or cancels many rows at once (owner decision, slice U.2): a person confirms the preview on the screen.";
+const ADJUST_HOURS =
+  "The screen's Adjust hours form (slice TS.1): Lira corrects a day through its own card, timesheets.correct.";
 const BULK_ADJUST =
   "Corrects many timesheet days at once (slice TS.1, owner's plan of 5 Dec 2026): a person confirms the preview on the screen; no Lira card in this slice.";
 const ONBOARDING =
@@ -5572,10 +5578,23 @@ export const CAPABILITIES: readonly Capability[] = [
     audience: "manager",
     ...fromSpec(addCorrectionSpec),
     changes: "one",
-    action: at("workforce/timesheet-actions", "addTimesheetCorrectionAction"),
+    // Lira's card only (TS.1 security review L4): the screen's form is `timesheets.adjust_hours`.
+    action: at("lira/hr-actions", "liraCorrectTimesheetAction"),
     // Role parity RP.HR-2: a Lira card (src/server/lira/hr2-cards.ts): never one's own day, never a paid period.
     preview: previewCorrectionCard,
     agent: true,
+  },
+  {
+    name: "timesheets.adjust_hours",
+    description:
+      "Adjusts one timesheet day's hours with a reason, both clock times at once included; never your own day.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(adjustHoursSpec),
+    changes: "one",
+    action: at("workforce/timesheet-actions", "addTimesheetCorrectionAction"),
+    agent: false,
+    agentNote: ADJUST_HOURS,
   },
 
   // -------------------------------------------------------------------------
