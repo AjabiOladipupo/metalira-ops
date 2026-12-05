@@ -88,9 +88,10 @@ export interface Recording {
   /**
    * What a card's prepare step returned, by capability name, for cards whose prepare step finds
    * several rows by name (slice L2.5: people, departments, sites; an import's id). Used in place of
-   * running it; the card's field checks still run on the model's input.
+   * running it; the card's field checks still run on the model's input. A string is the refusal
+   * the prepare step returned (slice L2.13: a client with two contracts, asked which).
    */
-  prepared?: Record<string, Record<string, unknown>>;
+  prepared?: Record<string, Record<string, unknown> | string>;
   /**
    * The import id of an employee file the person attached in the panel (slice L2.5), as the
    * panel sends it: the instructions name it, as in the app (slice L2.9, so the live model can

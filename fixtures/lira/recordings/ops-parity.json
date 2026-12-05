@@ -348,9 +348,47 @@
     "role": "ops_manager",
     "question": "Activate CTR-0002 from 1 January.",
     "toolResults": {},
+    "prepared": {
+      "contracts.activate": {
+        "contractId": "00000000-0000-4000-8000-000000000081",
+        "goLiveDate": "2027-01-01",
+        "sendWelcome": ""
+      }
+    },
+    "previews": {
+      "contracts.activate": {
+        "summary": "Creates 1 post and 2 roster requirements from 1 Jan 2027.",
+        "changes": [
+          {
+            "label": "Status",
+            "before": "Draft",
+            "after": "Active from 1 Jan 2027"
+          },
+          {
+            "label": "Gate A at Apapa Warehouse 1",
+            "after": "Every day · 18:00–06:00 (next day) · 2 required"
+          },
+          {
+            "label": "Welcome email",
+            "after": "Not sent"
+          }
+        ]
+      }
+    },
     "steps": [
       {
-        "text": "I can't activate a contract. Open CTR-0002 and press Activate there: it checks the rate card and headcount before billing starts."
+        "toolCalls": [
+          {
+            "tool": "propose__contracts__activate",
+            "input": {
+              "contract": "CTR-0002",
+              "goLiveDate": "2027-01-01"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card makes CTR-0002 live from 1 Jan 2027 and opens its post. No welcome email is sent; send one from the contract's page if you want it."
       }
     ]
   },
@@ -361,7 +399,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't change rates. Add a new dated version on CTR-0001's Rate card tab; past versions stay as they are."
+        "text": "I can't set one rate to a figure. I can move every rate on CTR-0001 by a percent from a day that hasn't started, or you can add a new dated version with the night rate on its Rate card tab; past versions stay as they are."
       }
     ]
   },

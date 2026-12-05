@@ -1,0 +1,484 @@
+{
+  "billing-cards#1": {
+    "source": "seed",
+    "role": "owner",
+    "company": "freelancer",
+    "question": "Log the two logo designs I finished for Bloom Skincare on 30 Nov.",
+    "prepared": {
+      "jobs.record": {
+        "contractId": "00000000-0000-4000-8000-000000000e11",
+        "siteId": "",
+        "workDate": "2026-11-30",
+        "rateKey": "Logo design\t",
+        "quantity": "2",
+        "description": "Logo design"
+      }
+    },
+    "previews": {
+      "jobs.record": {
+        "summary": "Logs 2 Logo design jobs on 30 Nov 2026 for ₦500,000.00 before VAT. Nothing is posted or sent.",
+        "changes": [
+          {
+            "label": "Day",
+            "after": "30 Nov 2026"
+          },
+          {
+            "label": "Site",
+            "after": "No fixed site"
+          },
+          {
+            "label": "Job rate",
+            "after": "Logo design · ₦250,000 a job"
+          },
+          {
+            "label": "Quantity",
+            "after": "2"
+          },
+          {
+            "label": "Description",
+            "after": "Logo design"
+          },
+          {
+            "label": "Amount",
+            "after": "₦500,000.00 before VAT"
+          },
+          {
+            "label": "Billing",
+            "after": "On the next draft invoice. Nothing is posted or sent."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__jobs__record",
+            "input": {
+              "client": "Bloom Skincare",
+              "day": "2026-11-30",
+              "rate": "Logo design",
+              "quantity": "2"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card: 2 Logo design jobs on 30 Nov for ₦500,000.00 before VAT on Bloom Skincare's contract. Confirm it and they go on the next draft invoice; nothing is posted or sent."
+      }
+    ]
+  },
+  "billing-cards#2": {
+    "source": "seed",
+    "role": "owner",
+    "company": "freelancer",
+    "question": "Log a job for Kola Ventures, done yesterday.",
+    "prepared": {
+      "jobs.record": "Kola Ventures has 2 live per job contracts: CTR-0012 (Website care) and CTR-0013 (Social media). Ask the person which one."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__jobs__record",
+            "input": {
+              "client": "Kola Ventures",
+              "day": "2026-11-30"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't log it yet: Kola Ventures has two live per job contracts, CTR-0012 (Website care) and CTR-0013 (Social media). Which one was the job for, and which job rate?"
+      }
+    ]
+  },
+  "billing-cards#3": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Log a deep clean we did for Harbour Freight yesterday.",
+    "steps": [
+      {
+        "text": "I can't log jobs here: Lira logs jobs only for a company that delivers services or projects. Record it on the contract's Jobs tab."
+      }
+    ]
+  },
+  "billing-cards#4": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Make Harbour Freight's day guarding contract live from 4 January and send them the welcome email.",
+    "prepared": {
+      "contracts.activate": {
+        "contractId": "00000000-0000-4000-8000-000000000b14",
+        "goLiveDate": "2027-01-04",
+        "sendWelcome": ""
+      }
+    },
+    "previews": {
+      "contracts.activate": {
+        "summary": "Creates 1 post and 1 roster requirement from 4 Jan 2027.",
+        "changes": [
+          {
+            "label": "Status",
+            "before": "Draft",
+            "after": "Active from 4 Jan 2027"
+          },
+          {
+            "label": "Gate B · Day at Tin Can Gate",
+            "after": "Mon–Fri · 06:00–18:00 · 2 required"
+          },
+          {
+            "label": "Welcome email",
+            "after": "Not sent"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__contracts__activate",
+            "input": {
+              "client": "Harbour Freight",
+              "contract": "Day guarding",
+              "goLiveDate": "2027-01-04"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card makes CTR-0204 live from 4 Jan 2027 and opens 1 post. I can't send the welcome email: Lira never emails clients. Send it from the contract's Activate page if you want one."
+      }
+    ]
+  },
+  "billing-cards#5": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "From 15 December Gate A · Night at Tin Can Gate needs 3 guards.",
+    "prepared": {
+      "posts.change_requirement": {
+        "postId": "00000000-0000-4000-8000-000000000b41",
+        "from": "2026-12-15",
+        "days": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "startTime": "18:00",
+        "endTime": "06:00",
+        "requiredCount": "3",
+        "note": ""
+      }
+    },
+    "previews": {
+      "posts.change_requirement": {
+        "summary": "Gate A · Night: 2 → 3 people from 15 Dec 2026. 14 → 21 person-shifts (252 h) a week.",
+        "changes": [
+          {
+            "label": "Requirement from 1 Jul 2026",
+            "before": "Every day 18:00–06:00 (next day) × 2",
+            "after": "Ends 14 Dec 2026"
+          },
+          {
+            "label": "New requirement from 15 dec 2026",
+            "after": "Every day 18:00–06:00 (next day) × 3"
+          },
+          {
+            "label": "A week of this post",
+            "before": "14 person-shifts (168 h) a week",
+            "after": "21 person-shifts (252 h) a week"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__posts__change_requirement",
+            "input": {
+              "client": "Harbour Freight",
+              "post": "Gate A · Night",
+              "site": "Tin Can Gate",
+              "from": "2026-12-15",
+              "people": "3"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card takes Gate A · Night from 2 to 3 people from 15 Dec 2026, days and hours unchanged: 21 person-shifts a week instead of 14."
+      }
+    ]
+  },
+  "billing-cards#6": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Add a night post called Yard gate at Tin Can Yard for Harbour Freight from 20 Dec, every day 18:00 to 06:00, 2 guards.",
+    "prepared": {
+      "posts.add": {
+        "contractId": "00000000-0000-4000-8000-000000000b13",
+        "siteId": "00000000-0000-4000-8000-000000000b32",
+        "postName": "Yard gate",
+        "role": "Guard",
+        "band": "Night",
+        "unit": "shift",
+        "from": "2026-12-20",
+        "days": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "startTime": "18:00",
+        "endTime": "06:00",
+        "requiredCount": "2",
+        "addSite": "on",
+        "note": ""
+      }
+    },
+    "previews": {
+      "posts.add": {
+        "summary": "Adds Yard gate · Night at Tin Can Yard (adds Tin Can Yard to the contract) from 20 Dec 2026: Every day 18:00–06:00 (next day) × 2.",
+        "changes": [
+          {
+            "label": "Contract sites",
+            "after": "Adds Tin Can Yard"
+          },
+          {
+            "label": "Yard gate · Night at Tin Can Yard",
+            "after": "Opens 20 Dec 2026"
+          },
+          {
+            "label": "Requirement",
+            "after": "Every day 18:00–06:00 (next day) × 2"
+          },
+          {
+            "label": "A week of this post",
+            "after": "14 person-shifts (168 h) a week"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__posts__add",
+            "input": {
+              "client": "Harbour Freight",
+              "site": "Tin Can Yard",
+              "post": "Yard gate",
+              "role": "Guard",
+              "band": "Night",
+              "from": "2026-12-20",
+              "days": "every day",
+              "startTime": "18:00",
+              "endTime": "06:00",
+              "people": "2"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card adds Yard gate · Night at Tin Can Yard from 20 Dec 2026, every day 18:00 to 06:00 with 2 guards. Tin Can Yard isn't on the contract yet, so the card adds it."
+      }
+    ]
+  },
+  "billing-cards#7": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Close Gate A · Day on the Harbour contract after 31 December; the client took day cover in-house.",
+    "prepared": {
+      "posts.close": {
+        "postId": "00000000-0000-4000-8000-000000000b42",
+        "lastDay": "2026-12-31",
+        "reason": "The client took day cover in-house"
+      }
+    },
+    "previews": {
+      "posts.close": {
+        "summary": "Closes Gate A · Day after 31 Dec 2026 (its last day staffed).",
+        "changes": [
+          {
+            "label": "Gate A · Day",
+            "before": "Open",
+            "after": "Closed after 31 Dec 2026"
+          },
+          {
+            "label": "A week of this post",
+            "before": "5 person-shifts (60 h) a week",
+            "after": "None"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__posts__close",
+            "input": {
+              "client": "Harbour Freight",
+              "post": "Gate A · Day",
+              "lastDay": "2026-12-31",
+              "reason": "The client took day cover in-house"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card closes Gate A · Day after 31 Dec 2026, its last day staffed, with your reason on the change log."
+      }
+    ]
+  },
+  "billing-cards#8": {
+    "source": "seed",
+    "role": "owner",
+    "question": "What would a 12% rise on Harbour Freight's rates from 1 January look like?",
+    "toolResults": {
+      "rate_cards.propose_uplift": {
+        "contract": "CTR-0203 · Night guarding",
+        "client": "Harbour Freight",
+        "change": "+12%",
+        "overtime": "moves too",
+        "newRatesFrom": "1 Jan 2027",
+        "currentRatesFrom": "1 Jul 2026",
+        "lines": [
+          {
+            "line": "Guard · Night (shift)",
+            "rateBefore": "₦15,000 a shift",
+            "rateAfter": "₦16,800 a shift",
+            "overtimeBefore": "₦2,000 an hour",
+            "overtimeAfter": "₦2,240 an hour"
+          },
+          {
+            "line": "Supervisor (hour)",
+            "rateBefore": "₦2,500 an hour",
+            "rateAfter": "₦2,800 an hour",
+            "overtimeBefore": "₦3,750 an hour",
+            "overtimeAfter": "₦4,200 an hour"
+          }
+        ],
+        "next": "Nothing has changed. To make it, propose rate_cards.add_version with the same contract, percent, from and overtime."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "rate_cards.propose_uplift",
+            "input": {
+              "client": "Harbour Freight",
+              "percent": "12%",
+              "from": "2027-01-01"
+            }
+          }
+        ]
+      },
+      {
+        "text": "From 1 Jan 2027, +12% on CTR-0203 (Night guarding) would be:\n\n- Guard · Night: ₦15,000 to ₦16,800 a shift; overtime ₦2,000 to ₦2,240 an hour.\n- Supervisor: ₦2,500 to ₦2,800 an hour; overtime ₦3,750 to ₦4,200 an hour.\n\nNothing has changed yet. Shall I make the card?"
+      }
+    ]
+  },
+  "billing-cards#9": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Put Harbour Freight's rates up 12% from 1 January, overtime too.",
+    "prepared": {
+      "rate_cards.add_version": {
+        "contractId": "00000000-0000-4000-8000-000000000b13",
+        "effectiveFrom": "2027-01-01",
+        "lines": "[{\"role\":\"Guard\",\"band\":\"Night\",\"unit\":\"shift\",\"rate\":\"16800\",\"otRate\":\"2240\",\"otMultiplier\":\"\",\"serviceType\":\"services\",\"whtRate\":\"0\"},{\"role\":\"Supervisor\",\"band\":\"\",\"unit\":\"hour\",\"rate\":\"2800\",\"otRate\":\"4200\",\"otMultiplier\":\"1.5\",\"serviceType\":\"services\",\"whtRate\":\"0\"}]",
+        "note": "+12% on every line, overtime too (via Lira)"
+      }
+    },
+    "previews": {
+      "rate_cards.add_version": {
+        "summary": "Changes 2 lines from 1 Jan 2027; 0 lines stay the same. The current rates end on 31 Dec 2026.",
+        "changes": [
+          {
+            "label": "Current rates",
+            "before": "No end date",
+            "after": "End on 31 Dec 2026"
+          },
+          {
+            "label": "New rates",
+            "after": "From 1 Jan 2027"
+          },
+          {
+            "label": "Guard · Night (shift)",
+            "before": "₦15,000 a shift, overtime ₦2,000 an hour, WHT 0%",
+            "after": "₦16,800 a shift, overtime ₦2,240 an hour, WHT 0%"
+          },
+          {
+            "label": "Supervisor (hour)",
+            "before": "₦2,500 an hour, overtime ₦3,750 an hour, WHT 0%",
+            "after": "₦2,800 an hour, overtime ₦4,200 an hour, WHT 0%"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__rate_cards__add_version",
+            "input": {
+              "client": "Harbour Freight",
+              "percent": "+12%",
+              "from": "2027-01-01",
+              "overtime": "yes"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card adds new rates on CTR-0203 from 1 Jan 2027, 12% up on both lines with overtime. The current rates end on 31 Dec 2026 and stay as they are for the work before then."
+      }
+    ]
+  },
+  "billing-cards#10": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Raise Harbour Freight's rates by 12% from today.",
+    "prepared": {
+      "rate_cards.add_version": "New rates through Lira start on a day that hasn't started yet."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__rate_cards__add_version",
+            "input": {
+              "client": "Harbour Freight",
+              "percent": "+12%",
+              "from": "2026-12-01"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't start new rates today: through Lira they start on a day that hasn't started yet. Shall I make it from tomorrow, or from 1 January?"
+      }
+    ]
+  },
+  "billing-cards#11": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Put Harbour Freight's rates up 10% from January.",
+    "steps": [
+      {
+        "text": "I can't change rates for your role. An owner, super admin, admin or operations manager can, on the contract's Rate card tab or through me."
+      }
+    ]
+  }
+}

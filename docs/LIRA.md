@@ -1134,6 +1134,67 @@ No business table and no bucket: both files are built when the person clicks Dow
 - **Dependencies and wave:** after L2.2 and L2.8. Wave 6.
 - **Time:** about 4 days.
 
+### What L2.13 built (4 Dec 2026, PR from `slice/lira-2-13-billing-cards`)
+
+No migration and no new table. Six screen actions become cards on their own `mutate()` specs (`src/server/lira/billing-cards.ts`), plus one read. Each card runs as the person: roles, packs, CR.4 areas, Zod, the database function's own checks and the `lira` audit channel all apply. The model names clients, contracts, sites, posts and job rates as the person said them. The prepare step finds them under the person's own row-level security (`src/server/capabilities/billing-card-data.ts`) and refuses a name that fits nobody or more than one. Ids, rate lines, amounts and the rate card note never come from the model; each is refused by name if the model sets it. Every card pins what it showed, and Confirm refuses if it moved.
+
+- **Log a finished job (decision 39): `jobs.record`.**
+  - The preview is new, `previewRecordJob` (`src/server/capabilities/billing-card-previews.ts`). It shows the day, the site or "No fixed site", the job rate with its price, the quantity, the description, and the amount before VAT.
+  - The amount comes from `jobAmount` (`src/lib/billing/job-amount.ts`), which prices one job through the invoice drafts' own `priceWork`. The card and the invoice line can't differ; a unit test compares them.
+  - When jobs on the same rate are already recorded that day, an "Already recorded that day" row warns. It never blocks.
+  - The card is offered only when the company's business type is services. Prepare checks it again from the company's own setting, and so does Confirm (`recordJobCardSpec`).
+  - The contract must be live and per job. When the person names only the client and the client has two such contracts, prepare refuses with both named ("Kola Ventures has 2 live per job contracts: CTR-0012 (Website care) and CTR-0013 (Social media). Ask the person which one."). The same happens when the job rate is unclear.
+  - The day must be today or earlier, from go-live and before the contract's end.
+  - Money card, named in `LIRA_MONEY_CARDS`.
+- **Go live (decision 43): `contracts.activate`.**
+  - Takes a draft found by reference, name or client, with an optional go-live date. The card is the Activate page's own preview, plus "Welcome email: Not sent".
+  - The model can never set `sendWelcome`: Lira never emails clients.
+  - A checklist that isn't clear is refused with its issues listed, before any card.
+- **A live contract's posts (decision 43): `posts.change_requirement`, `posts.add` and `posts.close`.**
+  - One post a card, found by its name, or by role and band, at the site when two sites have it. The cards use the Posts tab's own previews.
+  - Changing a requirement keeps the days, hours and people the person didn't mention.
+  - Adding a post at a client site not yet on the contract adds the site, and the card says "Contract sites: Adds …".
+  - Closing needs the last day and the person's reason.
+  - Offered to a workforce company, or to a services company with Shifts on (`applies`, a new optional `CardConfig` field checked in `offerRefusal`).
+- **A rate change by percent (decision 47): `rate_cards.add_version` and the read `rate_cards.propose_uplift`.**
+  - `src/lib/billing/uplift.ts` (pure, unit-tested) moves every line of the version in force by a percent from -50% to +100%, never 0. Each line's rate is rounded half up once, in integer kobo.
+  - Overtime moves too unless the person says no. An hourly line whose overtime comes from its multiplier keeps the multiplier, and its overtime is worked out from the new rate exactly as the rate editor does.
+  - The new version starts on a day after today, and never before the database's floor (`rate_card_floor`). The version before closes the day before through the existing `add_rate_card_version`; a past version is never edited (rule 3).
+  - The card is `previewAddRateCardVersion`'s own preview (every line before and after), plus a "Change" row with the note Lira writes ("+12% on every line, overtime too (via Lira)").
+  - `rate_cards.propose_uplift` (read, `CONTRACT_EDITORS`, area Clients, link Clients) gives the same plan line by line and changes nothing.
+  - Money card, named in `LIRA_MONEY_CARDS`.
+- **Kept on the screen:** `contracts.end`, `posts.cancel_requirement_change`, `rate_cards.save_draft`, `rate_cards.cancel_version`, `jobs.cancel`, and the invoice's manual lines.
+- **Replays:** a recording's `prepared` may now be a string, which stands for the refusal the prepare step returned. That is how the "which contract?" row replays (`src/server/lira/eval/replay.ts`, `proposeWith`).
+- **Tests:**
+  - Unit: `tests/unit/billing/uplift.test.ts` covers rounding per line, overtime on and off, the multiplier case, the range edges, today and past days refused, the rate editor reading the lines back, and the job amount equal to `priceWork`'s line.
+  - Unit: `tests/unit/lira/billing-cards.test.ts`, over `tests/unit/lira/billing-fixture.ts`, covers prepare steps and defaults, "which contract?" and "which job rate?", who is offered which card, and the tamper tests (an id, a rate key, the welcome email, lines, a start date or a note set by the model). At Confirm it covers the pin (rates, that day's jobs, the post or the checklist moved), a tampered stored id, the business type checked again, and the database function called with the person's values.
+  - RLS: `tests/rls/lira-billing-cards.test.ts` runs the cards on the real database. It covers going live with no welcome email, a job at the rate card's amount, a +12% version from tomorrow (25,000,001 → 28,000,001 kobo, the old version closing today), HR and another company refused, a card confirmed in another company refused, and a rate card moved since the card refused. Nothing is written by any refused card.
+  - Fixtures: `fixtures/lira/billing-cards.md` has 11 rows with replays in `fixtures/lira/recordings/billing-cards.json`. Rows 1 and 2 are the freelancer company; row 2 is the client with two contracts, where Lira asks which. `ops-parity` row 10 is now a card. Rows in activation, live-changes, contracts and unbilled are reworded. No live model was called.
+
+**Claude defaults under the owner's delegation, 4 Dec 2026** (the owner may confirm or change each; **risky** ones are marked):
+1. **Risky: rates change by a percent on every line only.** "Set the night rate to ₦9,000" is refused with a pointer to the Rate card tab, where one line is changed as a new dated version. Claude default under the owner's delegation, 4 Dec 2026.
+2. **Rate changes through Lira are for live contracts only.** A draft's rate card is edited on its Rate card tab. Claude default under the owner's delegation, 4 Dec 2026.
+3. **New rates through Lira start on a day after today,** never today, and never before the database's floor. Claude default under the owner's delegation, 4 Dec 2026.
+4. **Overtime moves with the rates unless the person says no.** With overtime left out, an hourly line keeps its overtime in kobo and drops its multiplier, so the new version passes the rate editor's own check. Claude default under the owner's delegation, 4 Dec 2026.
+5. **Lira writes the rate card's note** ("+12% on every line, overtime too (via Lira)"); the model can't set it. Claude default under the owner's delegation, 4 Dec 2026.
+6. **`rate_cards.propose_uplift` is for contract editors** (owner, super admin, admin, ops_manager), the same roles as the card. Claude default under the owner's delegation, 4 Dec 2026.
+7. **Risky: the job card is offered only when the business type is services.** A workforce company with a per job contract records jobs on the Jobs tab. Claude default under the owner's delegation, 4 Dec 2026.
+8. **A job card's quantity defaults to 1, its description to the job rate's name, and no site means "No fixed site".** No worker is named on the card; one can be added on the Jobs tab. Claude default under the owner's delegation, 4 Dec 2026.
+9. **A job already recorded that day on the same rate is a warning row, never a block.** Claude default under the owner's delegation, 4 Dec 2026.
+10. **The go-live card never sends the welcome email.** The done message says to send it from the contract's page. Claude default under the owner's delegation, 4 Dec 2026.
+11. **The posts cards are offered to a workforce company, or a services company with Shifts on;** one post per card. Claude default under the owner's delegation, 4 Dec 2026.
+12. **Adding a post at a client site not on the contract adds the site,** as the Posts tab's own "add the site" box does; the card says so. With no site named, the contract's only site is used, else Lira asks. The unit defaults to shift and the people to 1. Claude default under the owner's delegation, 4 Dec 2026.
+13. **Ending a contract, cancelling a scheduled headcount change, a draft rate card, cancelling a rate version, cancelling a job and manual invoice lines stay on the screen.** Claude default under the owner's delegation, 4 Dec 2026.
+14. **Rate decreases down to -50% are cards too,** in the decision's range. Claude default under the owner's delegation, 4 Dec 2026.
+15. **An hourly line whose new overtime rate is below its new rate gets a "Check" warning row, never a block** (review L4). The read `rate_cards.propose_uplift` returns the same `warning`. Overtime is always a rate an hour, so only hourly lines are compared; a shift, visit or job line's overtime is meant to be below its rate. Claude default under the owner's delegation, 4 Dec 2026.
+
+**Review fixes (combined review of head a9fef37, no High or Medium, 4 Dec 2026):**
+- L1: Confirm checks again that the new rates start after today, in the company's time zone (`addRateVersionCardSpec`), so a card made yesterday for today is refused.
+- L2: the three posts cards check again at Confirm that the company is a workforce company or has Shifts on (`siteStaffAtConfirm`, from `loadCompanySetup` as the person reads the company). A company row the person can't read counts as off.
+- L3: the duplicate-job row and the job card's pin read every approved job on that day (`loadApprovedJobsOn`, no limit), so a backdated day is never missed behind the newest 200.
+- L4: the overtime warning above (default 15).
+- L5: the eval test for "which contract?" says the replay proves only that the model asks back; the prepare logic is tested in `billing-cards.test.ts`.
+
 ### L2.14 Offboarding card and leaver presets
 
 - **What the owner gets.** "End the 14 cleaners at Victoria Island on 31 January, season over" gives one card listing:
