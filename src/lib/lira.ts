@@ -146,8 +146,9 @@ const LIRA_DOWNLOAD_HREF =
   /^\/app\/reports\/(service\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\?month=\d{4}-\d{2}|accountant\?year=\d{4})&exp=\d{10}&sig=[A-Za-z0-9_-]{43}$/;
 
 /** A query draft's form link (slice L2.15): the employee's page, the signed draft, the HR file. */
+// Slice L2.20 (security review L3): the draft rides in the fragment, never the query string.
 const LIRA_FORM_HREF =
-  /^\/app\/people\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\?draft=[A-Za-z0-9_-]{1,4000}&exp=\d{10}&sig=[A-Za-z0-9_-]{43}#hr-file$/;
+  /^\/app\/people\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}#query-draft=[A-Za-z0-9_-]{1,4000}\.\d{10}\.[A-Za-z0-9_-]{43}$/;
 
 export function isLiraFormHref(href: string): boolean {
   return LIRA_FORM_HREF.test(href);

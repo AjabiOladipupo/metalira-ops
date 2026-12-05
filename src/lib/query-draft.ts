@@ -12,6 +12,13 @@ import { QUERY_LIMITS, queryTextProblem, type QueryKind } from "@/lib/queries";
  * form (`fillQueryDraft`). tests/unit/lira/query-draft.test.ts holds the cases.
  */
 
+/**
+ * The draft link's fragment name (slice L2.20, security review L3): `#query-draft=<draft>.<exp>.
+ * <sig>` on the employee's page. A fragment is never sent to the server, so the wording is in no
+ * request log; the page reads it in the browser and posts it to a Server Action.
+ */
+export const QUERY_DRAFT_FRAGMENT = "query-draft=";
+
 /** The kinds Lira drafts: the ones the attendance record gives facts for. */
 export const DRAFT_KINDS = [
   "lateness",

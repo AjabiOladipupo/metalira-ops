@@ -313,10 +313,12 @@ export function LiraPanel({
                             </span>
                           </div>
                           <Button asChild size="sm">
-                            <Link href={d.href} onClick={() => setOpen(false)}>
+                            {/* A plain link (L2.20): the draft is in the fragment, and on the
+                                same page a fragment change must reach the form (hashchange). */}
+                            <a href={d.href} onClick={() => setOpen(false)}>
                               <FilePen strokeWidth={1.75} aria-hidden />
                               Open the form
-                            </Link>
+                            </a>
                           </Button>
                         </div>
                       ))}
