@@ -21,6 +21,8 @@ export interface IncidentFormChoices {
   sites: IncidentFormChoice[];
   kinds: IncidentFormChoice[];
   photoConsent?: boolean;
+  /** The company's name, for the photo notice offline. */
+  companyName?: string;
 }
 
 export const incidentFormKey = (owner: QueueOwner) =>
@@ -28,8 +30,14 @@ export const incidentFormKey = (owner: QueueOwner) =>
 
 function isChoices(value: unknown): value is IncidentFormChoices {
   if (!value || typeof value !== "object") return false;
-  const v = value as { sites?: unknown; kinds?: unknown; photoConsent?: unknown };
+  const v = value as {
+    sites?: unknown;
+    kinds?: unknown;
+    photoConsent?: unknown;
+    companyName?: unknown;
+  };
   if (v.photoConsent !== undefined && typeof v.photoConsent !== "boolean") return false;
+  if (v.companyName !== undefined && typeof v.companyName !== "string") return false;
   const list = (x: unknown) =>
     Array.isArray(x) &&
     x.every(

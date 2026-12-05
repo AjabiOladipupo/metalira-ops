@@ -92,8 +92,14 @@ test("a worker agrees to location, withdraws it from Me, and reads an inbox mess
   const open = await admin
     .from("worker_consents")
     .select("kind, notice_version, withdrawn_at")
-    .eq("worker_id", s.workerId);
-  expect(open.data).toEqual([{ kind: "location", notice_version: "1.0", withdrawn_at: null }]);
+    .eq("worker_id", s.workerId)
+    .order("kind");
+  // The invite recorded the worker app notice's reading too (PE.1, security review M2): a notice
+  // read, kept apart from the clock-in consents.
+  expect(open.data).toEqual([
+    { kind: "app_notice", notice_version: "2.0", withdrawn_at: null },
+    { kind: "location", notice_version: "1.0", withdrawn_at: null },
+  ]);
 
   // Back on Me later, the worker withdraws.
   await w.goto("/m/me");
@@ -106,9 +112,17 @@ test("a worker agrees to location, withdraws it from Me, and reads an inbox mess
   const after = await admin
     .from("worker_consents")
     .select("withdrawn_at")
-    .eq("worker_id", s.workerId);
+    .eq("worker_id", s.workerId)
+    .eq("kind", "location");
   expect(after.data).toHaveLength(1);
   expect(after.data![0]!.withdrawn_at).not.toBeNull();
+  // Withdrawing location leaves the notice reading as it was.
+  const notice = await admin
+    .from("worker_consents")
+    .select("withdrawn_at")
+    .eq("worker_id", s.workerId)
+    .eq("kind", "app_notice");
+  expect(notice.data).toEqual([{ withdrawn_at: null }]);
 
   // The server sends a message; the header shows a dot.
   const item = await admin

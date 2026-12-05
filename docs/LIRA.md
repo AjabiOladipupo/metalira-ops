@@ -1421,6 +1421,16 @@ The owner's brief said the client sees the photos "plus the client if a summary 
 
 Change planned: the notice becomes version 2.0 in these words, with the company's name filled in (a change of meaning, so workers see it again), shown before the camera opens. Given the lawyer's view that an employee's consent isn't a valid lawful basis (stage W below), whether the worker's "I agree" stays as a record that they read the notice, or the notice is shown each time with no agreement step, is an owner decision.
 
+**Built in PE.1 (4 Dec 2026): version 2.0, wording from the employment lawyer (4 Dec 2026).** The final text the lawyer gave, with the company's name filled in (`incidentPhotoNotice(companyName)` in `src/lib/messages/consent.ts`; "your company" if the name can't be read):
+
+> **Photos in incident reports**
+>
+> This photo is captured and processed by <company name> solely for workplace incident documentation, safety compliance, and operational review under our legitimate interests and legal obligations. Avoid capturing bystanders or sensitive personal data unrelated to the incident.
+>
+> [I acknowledge]
+
+The button says "I acknowledge", never "I agree" or "I consent"; the `incident_photo` row records that the worker read it (version and time). A worker who read 1.0 sees 2.0 once, the next time they open the photo step. MLINA asks for a reading of 2.0, but still accepts 1.0 for an incident reported before 18 December 2026 (14 days; `private.incident_photo_notice_read`, patched into `attach_incident_photo`; security re-review L-2), so a photo already queued offline under 1.0 still sends; after that date a 1.0 reader acknowledges 2.0 first. The form asks for the current version (`hasCurrentIncidentPhotoNotice`). Version 1.0 is no longer accepted as a new reading (`consent_notice_known`). Not "confirm with an adviser": this is the lawyer's wording.
+
 **Security review fixes (4 Dec 2026)**
 
 - **M1, supervisors' reads.** Built as the owner's decision 2 above. The migration's `incidents_select` is now managers only (owner, admin, ops_manager, and line managers at their team's sites).
@@ -1818,6 +1828,97 @@ The owner asked that a worker can ask "based on my approved timesheets and overt
 - **How:** the payroll engine works the figure out (the same gross-to-net code as the run, on the worker's own approved days in the current cycle, under the worker's own RLS). The model never calculates pay. Money stays integer kobo, formatted with `formatNaira()` at the edge. A worker sees only their own estimate.
   - Reviews: security-reviewer throughout; money-reviewer on the payslip explanation.
 - **Wave:** after L2.20, and not before the stage W redesign that follows the lawyer's NDPA answers (4 Dec 2026).
+
+### What PE.1 built (4 Dec 2026, `slice/pe-1-pay-estimate`)
+
+The "Pay so far this cycle" card on the worker app's Pay page (`/m/payslips`), for every worker, and the `me.pay_estimate` read registered for stage W. Migration `20261206010000_pay_estimate.sql`.
+
+**Method.** The payroll engine works the figure out; the model never does.
+
+1. `public.my_pay_estimate_inputs(p_organisation_id)` (definer in `private`, invoker wrapper) finds the caller's own worker record from the session (`private.my_worker_ids()` in the company; the one employed today, else the latest) and the cycle holding today in the company's time zone (`private.org_today`, `private.payroll_period_for`: 20th to 19th by default). It takes no worker id, so a worker can only ever get their own.
+2. It calls the payroll run's own reads for that one worker: `private.payroll_run_inputs`, `private.payroll_rotation_days`, `private.payroll_leave_corrections` and `private.payroll_tax_context`. They start with `private.require_payroll_reader`; the migration lets that gate pass only while this read runs, through a transaction-local setting naming the signed-in user and the company, set just before the four calls and cleared straight after (a client can't set it through PostgREST). Reusing the reads means the estimate can't drift from the run. **For the security review.**
+3. Beside them: the days still waiting for approval (pending or disputed lines in the cycle, and earlier cycles' pending days inside the arrears window), the company's dated rule sets inside the window the estimate uses, the holiday multipliers, the pay year of each earlier cycle's posted pay (for arrears), the worker's own released payslips of the tax year as rows and approved-but-unreleased ones only as one total, and the deduction carried forward. The company's headcount never leaves the database as it is: it is capped at what the pension rule needs (at least 3, or the highest pension minimum in the rule sets). The ITF turnover and the go-live month come back null.
+4. `estimatePay` (`src/lib/payroll/pay-estimate.ts`, pure) runs the same per-worker code as `calculateRun` (`src/lib/payroll/worker-calculation.ts`: `runContext`, `workerEarnings`, `workerTax`, `workerCalculation`, extracted from `calculateRun` without changing its output) for one worker of a regular run not prepared yet: the rule set in force on the pay date, each day's policy and holiday multiplier, cumulative year-to-date PAYE (`yearToDateFor`, annualised as the engine does), verified reliefs and the rent proof rule, NHF, pension, leave, arrears, leave corrections and, only when the company confirmed the contract clause, a rotation's unapproved days off (L2.19).
+5. Days waiting: the engine runs again with the pending lines as if approved with the minutes they hold; the card shows their count and the difference in gross and take-home (never below ₦0).
+6. Monthly workers: the engine pays the cycle's salary in full (prorated only for joining or leaving, by rostered days), so the card shows that and says "Monthly pay counts the whole cycle, as your payslip does". Daily and hourly workers: approved days × rate, approved minutes × rate. Approved overtime is added for everyone.
+7. Money stays `bigint` kobo to the screen and is formatted with `formatNaira()` (`appNaira`) at the edge.
+
+**States.** No pay version in force in the cycle: "Your pay isn't set up in this app yet. Ask HR." The engine refuses the worker (a record HR must fix): "Your pay estimate isn't available right now." The cycle's regular payslip is released: "Your payslip for this cycle is ready". A final-pay or missed-worker run of the cycle holds the worker, not discarded or reversed, and isn't released: "Your final pay for this cycle is being prepared", as the payroll screen's "already paid" check (`paidOffCycle`) sees it. A regular run of the cycle that is saved but not released (draft, in review, approved) leaves the card estimating, and its id goes to the run's reads so its own days aren't counted as already paid (money re-review M1). Over 10 estimates in a minute or 60 in an hour for one person: "Too many refreshes. Try again in a minute." (MLPE1, security re-review L-6). A failed read never breaks the Pay page.
+
+**Offline.** Pay pages are never cached on the phone (`src/lib/offline/sw-routes.ts`), so nothing is stored. The card shows when it was worked out; offline it says "No network. This is the figure from 14:05.", and Refresh says "Needs a connection." Opening the page with no network shows the app's offline page, as every signed-in screen does.
+
+**`me.pay_estimate`.** Registered as a worker-audience read (`agent: false`, with the note that stage W turns it on), returning the card's figures as kobo strings beside formatted naira. No Lira toolbox offers it: the supervisor toolbox takes only names in `LIRA_SUPERVISOR_READS`, and the registry test pins worker-audience agent capabilities.
+
+**Privacy notice: wording from the employment lawyer (4 Dec 2026).** The worker app notice ("Before you start", at the invite and shown again below) and Settings > Company > Lira carry the lawyer's cross-border line, then the list of what is never sent:
+
+> To generate operational summaries and shift insights, your name and work activity details, and, when your employer's payroll team asks, your pay figures, are securely transmitted to our external AI processor (OpenRouter) hosted outside Nigeria under strict zero-retention data protection terms. Never your bank, NIN, BVN, pension numbers, phone, email, photos or location.
+
+- **Pay figures (security re-review M-2):** Lira shows pay to the roles that see it on screen (owner, HR, Finance; L2.R), so the line names them, in the lawyer's sentence. Part of version 2.0 (not in production yet, so changed in place).
+- **"Zero-retention" (security re-review M-1):** every model request asks OpenRouter to route only to upstream providers that keep nothing and don't train (`provider: { zdr: true, data_collection: "deny" }` in `hostRequestOptions`, `src/server/lira/model.ts`). That is the basis for the claim; `tests/unit/lira/model-request-options.test.ts` pins both values in the request body as it leaves the app, so the notice can't become untrue unnoticed. The account-level settings (item 10 below) are the owner's extra step.
+
+- The lawyer's text says "under Standard Contractual Clauses and strict zero-retention data protection terms". The phrase "Standard Contractual Clauses and" is left out until the owner confirms the agreement with OpenRouter is signed. **To add it back:** set `LIRA_TRANSFER_SCC_CONFIRMED = true` in `src/lib/messages/consent.ts` (one constant; the unit test `tests/unit/workforce/app-notice.test.ts` pins it false and changes with it), and raise `APP_NOTICE.version` to 3.0 with a migration adding 3.0 to `private.consent_notice_known` and `consent_notice_major`, so every worker sees the change once.
+- Claude added one sentence after the list in the worker notice, "This happens only when your company turns on Lira, its AI assistant.", because Lira is off by default and a worker at a company without it would otherwise read that their data is sent. Settings > Company > Lira says "Turning Lira on is your company's choice, and your company tells its staff". **For the owner to keep or drop.**
+- The earlier line that Metalira "requires a data processing agreement" was removed: it described an agreement not yet confirmed.
+
+**Worker app notice 2.0, shown again (security review M2; wording from the employment lawyer, 4 Dec 2026).** A versioned `worker_consents` row of kind `app_notice` (a notice, not consent: `accept_worker_consent` and `withdraw_worker_consent` refuse the kind, MLCN3).
+
+- At the invite, accepting records version 2.0 (`recordAppNoticeReading` after the session opens; a failure is logged by name and never blocks the invite).
+- A worker whose latest reading is older than the current major version (everyone who joined before 2.0) sees, on the next page they open in the worker app, the lawyer's text above the notice, and one button:
+
+> We have updated this notice to explain how workplace records, incident photos and shift data are processed, including secure cross-border AI processing outside Nigeria, under the Nigeria Data Protection Act 2023. Please read it before continuing.
+>
+> [I acknowledge]
+
+- The lawyer's text names a "Worker Privacy Notice" and asks the worker to review it. That full notice doesn't exist yet, so the banner points to this notice instead (security re-review L-4), and this notice now covers each thing the banner names, incident photos included ("Photos you add to an incident report are used only to record and review that incident. Your company's managers see them; a client is never sent them."). When the full Worker Privacy Notice is written (before stage W.2), the lawyer's own text goes back with a link to it, as a new major version.
+
+- "I acknowledge" calls `public.record_app_notice_reading(org, version)` with the worker's own session: a known version only; the worker's own membership (one who has left can still record it); one open reading per worker (an older one is closed with `withdrawn_at`, never deleted); the same version again returns the existing row. Time and version are recorded.
+- Shown once: the gate (`AppNoticeGate` in `src/app/m/(app)/layout.tsx`) reads the open row; with a current reading it shows the page. If the check itself fails, the page shows (fails open, so a database hiccup never locks workers out of clock-in); the next visit asks again, and each failure goes to Sentry with the error's name and code only, never the worker or the company (security re-review L-3). Claude defaults under the owner's delegation, 4 Dec 2026.
+- Tests: `tests/unit/workforce/app-notice.test.ts`, the RLS test "the worker app notice (security review M2)", and the e2e `tests/e2e/pay-estimate.spec.ts` at 390px (closes the reading, sees the notice, acknowledges, sees the Pay page, not again on the next visit).
+
+**Lawyer's other data-protection answers (4 Dec 2026), recorded for stage W (nothing built in PE.1).**
+
+- **Item 10, before stage W:** execute OpenRouter's data processing agreement with Standard Contractual Clauses; turn on zero data retention; opt out of logging and of training; route only to zero-retention sub-processors; record the transfer in a Record of Processing Activities. Routing only to zero-retention sub-processors with no data collection is already asked on every request (`zdr: true`, `data_collection: "deny"`, pinned by a test; the basis for "zero-retention" in the notice). The account-level settings (zero data retention, logging and training off in the OpenRouter account), the agreement and the record are the owner's extra steps; once the agreement is signed, turn on `LIRA_TRANSFER_SCC_CONFIRMED` as above.
+- **Item 12, the DPIA scope:**
+  - (a) the data: names, staff IDs, work details, attendance and pay figures that reach the model, and what never does;
+  - (b) the lawful basis: performance of the employment contract and legitimate interests (never consent);
+  - (c) necessity, including the option to **pseudonymise worker names to worker IDs before calling the model** and put the names back on screen. **An owner decision for the stage W plan; not built.**
+  - (d) safeguards: the agreement and clauses, zero data retention, no training, the result cleaner, caps and the audit marks.
+
+**Review fixes (4 Dec 2026).**
+
+- **Money M1:** the per-worker code is shared (`src/lib/payroll/worker-calculation.ts`); `calculateRun`'s output, its input hash included, was checked identical before and after. `tests/unit/payroll/pay-estimate-parity.test.ts` runs `calculateRun` and `estimatePay` on the golden fixture's 6 workers and the adviser companies (two rule-set versions, overtime, a joiner, daily, hourly, rent, earlier slips, arrears with posted pay years, a headcount of 2) and expects the same payslip for each worker.
+- **Money M2:** `arrears_pay_years` comes back (the pay year of each earlier cycle's posted pay), tested with a pay day before the cycle's start day.
+- **Money L1:** the year's slips are no longer filtered by period start; only the cycle's own regular run is left out, as `calculateRun` leaves out its own run.
+- **Money L2:** "already paid" matches `paidOffCycle`, with the "being prepared" state.
+- **Money L3:** the carried deduction is worked out in SQL as `workerHistory` does (runs of earlier cycles) and comes back as one figure.
+- **Money L4:** one pension rule, `pensionAppliesFor(headcount, rules)`, on the capped headcount.
+- **Money L5:** see default 1 below.
+- **Money L6:** earlier cycles' pending days count as days waiting (see re-review L1 and L3 below).
+- **Money L7:** pay rates are sorted by `effective_from` before one is picked.
+- **Security L1 and re-review L-1 (fails closed):** the setting is `user/company/worker`. In estimate mode the one-argument gate `private.require_payroll_reader(org)` refuses every call. The four reads call a two-argument gate, `private.require_payroll_reader(org, worker_ids)`: outside estimate mode it is the one-argument gate; in estimate mode it lets the read through only for exactly the worker the setting names, the caller's own (`private.assert_estimate_scope`). The four reads are patched in place by a `DO` block that swaps their gate line and raises if it isn't found exactly once, so their bodies aren't copied and LW.1's parallel changes don't conflict; a later body that goes back to the one-argument gate refuses the estimate rather than widening it (an RLS test restates the tax read that way and sees 42501). **Production check after merge:** instead of comparing `md5(prosrc)` with the file (the file holds no body for them), check each of `payroll_run_inputs`, `payroll_rotation_days`, `payroll_leave_corrections` and `payroll_tax_context` contains `perform private.require_payroll_reader(p_organisation_id, p_worker_ids);` exactly once and the one-argument gate not at all (the query in `tests/rls/pay-estimate.test.ts`), and compare the other functions' `md5` as usual.
+- **Security L2:** SQL tests (a) to (e) in `tests/rls/pay-estimate.test.ts`.
+- **Security L3:** no go-live month (the rule-set window was later dropped: money re-review L2).
+- **Security L4:** released payslips only as rows; approved ones only inside one total. Re-review L-5: the total and the carried deduction are the worker's own figures, which may come from an approved payslip not yet released; that is accepted.
+
+**Re-review fixes (4 Dec 2026).**
+
+- **Security M-1, M-2, L-3, L-4:** above (zero-retention basis and test, pay figures in the line, Sentry, the softened banner).
+- **Security L-1:** fails closed (above). **L-2:** incident photo notice 1.0 only for incidents reported before 18 Dec 2026 (L2.17 section). **L-5:** above. **L-6:** a per-person limit, 10 estimates a minute and 60 an hour in any company (`private.pay_estimate_attempts`, as the report downloads' limit; MLPE1, "Too many refreshes. Try again in a minute.").
+- **Money M1:** the cycle's standing regular run (regular, this cycle, not discarded or reversed) goes to `payroll_run_inputs`, `payroll_rotation_days` and `payroll_leave_corrections` as `p_run_id`, so a saved draft, in-review or approved run's own days and leave aren't counted as already paid. RLS test: a saved draft with an arrears day and paid leave gives the same payslip, line by line (it fails without the run id).
+- **Money M2:** `tests/rls/pay-estimate-sources.test.ts` (the carried deduction from the posted regular run before, the final-pay fallback, never a run in review; the unreleased total before and after an opening balance; "being prepared"; the cycle before until its pay day; earlier waiting days in posted and unposted cycles), and a parity case with a carried deduction from the run's history, an approved payslip not yet released, a public holiday at the company's multiplier and a rotation day off under a confirmed clause.
+- **Money L1 and L3:** earlier cycles' days still waiting (the last 400 days, posted cycle or not, so they never drop off) are counted and never priced; the card says they are "not included in the figure". **L2:** every rule-set version is sent (company rules, no personal data). **L4:** `calculateRun` works out each worker's tax once.
+- **Money M3, built after LW.1 (PR #168) merged:** `main` merged in. `RunContext` carries the run's kind (`regular` or the off-cycle reason; the estimate is always `regular`). `workerCalculation` takes `finalPayslip` and `carryWindow` as required fields (`carryWindow` is null when nothing is outside the window), so a caller or an unresolved merge can't drop them; both callers work them out with the shared `finalPayslipFor` (a leaver's last day in the period or a final-pay run; never a correction or one-off run) and `carryWindowFor` (LW.1's `outstandingCorrectionLots` and `windowWriteOff` against the run's pay date). `my_pay_estimate_inputs` returns `carry_slips` when the worker brings a carried balance in: their posted payslips of runs that carry (regular, final pay, missed worker; never the cycle's own run), in the run's carry order, each with what it settled, what it wrote off (`carry_window_passed`), what it carried forward, and each correction's carried part with the overpaid payslip's pay date. No ids or lines leave the database. Tests: parity cases for a leaver (the cap step marks the final payslip) and for a carried ₦3,000 overpayment from June written off on 25 October while the ₦2,000 loan part is taken, with a check that the case isn't empty; an SQL test that `carry_slips` equals what the run's `loadCarryLotSlips` reads for the worker (a one-off run and a run in review left out, an unreadable trace value ignored, nothing sent with nothing carried).
+- **LW.1's gross-to-net order checked against the estimate (4 Dec 2026):** the estimate goes through the same `workerPayslip`. So the same order applies to it: leave arrears of an earlier tax year first, the cap's base less the arrears, and the earlier-year arrears before the other deductions. The rotation's "Wage adjustment: unworked days" line also comes through, and the parity test now matches either label. `deduction_basis` and set-offs apply only to adjustments a person adds to a run, and the estimate carries none. Leave in lieu ÷ annual working days (260) is a final-pay item on a final-pay run. A worker in such a run sees "being prepared", never an estimate. So neither changes the estimate's figure.
+
+**Claude defaults under the owner's delegation, 4 Dec 2026** (to confirm or change):
+
+1. The cycle is the one holding today in the company's time zone, except that the previous cycle stays on the card until its regular payslip is released or its pay day has passed (money review L5; Claude default under the owner's delegation, 4 Dec 2026).
+2. Arrears of earlier cycles and leave corrections are included, because the run pays them on this cycle's payslip.
+3. The run's adjustments (bonuses, allowances, loan repayments HR adds when preparing the run) are not included; the card says so. ITF is left out (an employer levy, never on take-home).
+4. The carried deduction is worked out as the run's `workerHistory` does (money review L3).
+5. A "day waiting" is a date with a pending or disputed line in the cycle; a pending day with no minutes counts but adds nothing. Earlier cycles' waiting days are counted apart and never priced, "not included in the figure" (money re-review L1; Claude default under the owner's delegation, 4 Dec 2026).
+6. When a standing payslip already pays the cycle, the card stops estimating and points to the payslip.
+7. The estimate is worked out on each visit (no stored snapshot) and is not audited (a pure read).
 
 ## Open questions for the owner (extended plan, 3 Dec 2026)
 

@@ -12,6 +12,7 @@ import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
+import { lookupWorkerSession } from "@/server/identity/worker-session";
 import { ownContext, type OwnContext } from "@/server/people/own-requests";
 
 import { notifyHighIncident } from "./incident-notify";
@@ -22,6 +23,7 @@ import {
   incidentPhotoLinkSchema,
   INCIDENT_READERS,
   logIncident,
+  hasCurrentIncidentPhotoNotice,
   runAcceptIncidentPhotoConsent,
   runReportIncident,
   runUploadIncidentPhoto,
@@ -59,10 +61,7 @@ async function own(): Promise<OwnResult> {
       return { ok: false, code: "signed_out" };
     }
     if (error instanceof MutationError) return { ok: false, code: "not_worker" };
-    console.error(
-      "incidents.session_failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("incidents.session_failed:", error instanceof Error ? error.name : "unknown");
     return { ok: false, code: "signed_out" };
   }
 }
@@ -77,6 +76,8 @@ export type IncidentReportContext =
       shiftsEnabled: boolean;
       supervisor: boolean;
       photoConsent: boolean;
+      /** The company's name, for the photo notice. */
+      companyName: string;
       sites: { id: string; name: string }[];
       kinds: { id: string; name: string }[];
       recent: WorkerIncidentRow[];
@@ -89,9 +90,11 @@ export async function incidentReportContextAction(): Promise<IncidentReportConte
   if (!session.ok) return { ok: false, code: session.code };
   const { ctx } = session;
   try {
-    const [context, recent] = await Promise.all([
+    const [context, recent, currentNotice, lookup] = await Promise.all([
       loadWorkerIncidentContext(ctx.supabase, ctx.organisationId),
       loadWorkerIncidents(ctx.supabase, ctx.organisationId),
+      hasCurrentIncidentPhotoNotice(ctx.supabase, ctx.workerId),
+      lookupWorkerSession(),
     ]);
     const names = new Map(context.sites.map((s) => [s.id, s.name]));
     return {
@@ -102,7 +105,9 @@ export async function incidentReportContextAction(): Promise<IncidentReportConte
       left: context.left,
       shiftsEnabled: context.shiftsEnabled,
       supervisor: context.supervisor,
-      photoConsent: context.photoConsent,
+      // The current notice (version 2.0, 4 Dec 2026); the database accepts any version.
+      photoConsent: context.photoConsent && currentNotice,
+      companyName: lookup.type === "worker" ? lookup.session.organisationName : "",
       sites: context.sites,
       kinds: context.kinds,
       recent: recent.map((r) => ({ ...r, siteName: r.siteName ?? names.get(r.siteId) ?? null })),
@@ -114,8 +119,7 @@ export async function incidentReportContextAction(): Promise<IncidentReportConte
 }
 
 export type WorkerIncidentPhotoLinkResult =
-  | { ok: true; url: string }
-  | { ok: false; code: "signed_out" | "not_worker" | "not_found" };
+  { ok: true; url: string } | { ok: false; code: "signed_out" | "not_worker" | "not_found" };
 
 /**
  * A 60-second link to one photo of a worker's report, for the crew supervisor who reads it in the

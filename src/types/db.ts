@@ -4997,6 +4997,9 @@ isOneToOne: false
               "has_line_manager": boolean,"name": string
             }[]
                            },
+"my_pay_estimate_inputs":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "my_payslips":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
@@ -5206,6 +5209,9 @@ isOneToOne: false
                            },
 "rate_card_earliest_start":
 { Args: { "p_contract_id": string,"p_organisation_id": string }; Returns: string
+                           },
+"record_app_notice_reading":
+{ Args: { "p_notice_version": string,"p_organisation_id": string }; Returns: string
                            },
 "record_certificate_file":
 { Args: { "p_actor": string,"p_file_ext": string,"p_file_id": string,"p_file_name": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number,"p_worker_id": string }; Returns: string

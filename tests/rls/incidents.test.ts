@@ -1041,6 +1041,57 @@ describe("photos", () => {
     expect((await incidentRow(id)).photo_count).toBe(1);
   });
 
+  it("count a reading of notice 1.0 only for incidents reported before 18 Dec 2026 (PE.1 security re-review L-2)", async () => {
+    const w = await addWorker(siteA);
+    // A worker who read 1.0 before the lawyer's 2.0 (recorded as then, past today's version rule).
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        `insert into public.worker_consents (organisation_id, worker_id, kind, notice_version, channel)
+         values ($1, $2, 'incident_photo', '1.0', 'worker_app')`,
+        [owner.orgId, w.id],
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    const before = await reported(w);
+    const after = await reported(w);
+    // As if reported on 20 December, after the 14 days.
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        "update public.incidents set reported_at = timestamptz '2026-12-20 09:00:00+01' where id = $1",
+        [after],
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    const attach = async (id: string) => {
+      const up = await admin.storage
+        .from("incident-photos")
+        .upload(`${owner.orgId}/${id}/1.webp`, WEBP, { contentType: "image/webp" });
+      expect(up.error).toBeNull();
+      return w.client.rpc("attach_incident_photo", {
+        p_organisation_id: owner.orgId,
+        p_incident_id: id,
+        p_position: 1,
+        p_ext: "webp",
+      });
+    };
+    expect((await attach(before)).error).toBeNull();
+    expect((await attach(after)).error?.code).toBe("MLINA");
+    // The form asks for 2.0 all the same.
+    const context = (await w.client.rpc("my_incident_context", { p_organisation_id: owner.orgId }))
+      .data as { photo_consent: boolean };
+    expect(context.photo_consent).toBe(false);
+  });
+
   it("attach only after the upload, at most 4, and open only for a reader", async () => {
     const w = await addWorker(siteA);
     const consent = await w.client.rpc("accept_worker_consent", {
