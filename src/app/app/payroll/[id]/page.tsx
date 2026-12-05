@@ -57,6 +57,7 @@ import {
 } from "../_components/set-off-section";
 import { agreementLine, loadSeriesLeft, loadSetOffAgreements } from "@/server/payroll/set-off";
 import { loadFinalPayPrefill, staleExemptItems } from "@/server/payroll/final-pay";
+import { loadOffboardingNotices, type WorkerNotice } from "@/server/people/offboarding";
 import {
   AddCorrectionForm,
   ApproveReversalForm,
@@ -1255,6 +1256,14 @@ async function RunPage({
         };
       })()
     : null;
+  // Slice L2.14: the notice recorded at each leaver's ending pre-fills Pay in lieu of notice.
+  const notices = prefillMap
+    ? await loadOffboardingNotices(
+        ctx.supabase,
+        ctx.organisationId,
+        d.offCycleWorkers.map((w) => w.id),
+      )
+    : new Map<string, WorkerNotice>();
   const finalPayWorkers: FinalPayWorker[] | null = prefillMap
     ? ((m) =>
         d.offCycleWorkers.flatMap((w) => {
@@ -1275,6 +1284,9 @@ async function RunPage({
                   exemptCapKobo: p.exemptCapKobo.toString(),
                   exemptUsedKobo: p.exemptUsedKobo.toString(),
                   otherRunItemTypes: [...(p.otherRunItemTypes ?? [])],
+                  noticeInLieuDays: ((n) => (n?.outcome === "in_lieu" ? n.noticeDays : null))(
+                    notices.get(w.id),
+                  ),
                 },
               ]
             : [];

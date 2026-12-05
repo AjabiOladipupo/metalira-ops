@@ -175,7 +175,8 @@ function findLeaver(leavers: readonly Leaver[], value: string): Leaver | string 
   if (byStaffId.length === 1) return byStaffId[0]!;
   const byName = leavers.filter((p) => key(p.name) === k);
   if (byName.length === 1) return byName[0]!;
-  if (byName.length > 1) return `${byName.length} leavers are called ${value}. Name them by staff ID.`;
+  if (byName.length > 1)
+    return `${byName.length} leavers are called ${value}. Name them by staff ID.`;
   return `${value} has no last working day set. End their employment first.`;
 }
 
@@ -220,7 +221,10 @@ async function prepareFinalPay(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   }
   const period = [...periods.values()][0]!;
   const today = await organisationToday(ctx.supabase, ctx.organisationId);
-  const lastDay = chosen.map((c) => c.endDate).sort().at(-1)!;
+  const lastDay = chosen
+    .map((c) => c.endDate)
+    .sort()
+    .at(-1)!;
   const asked = text(raw, "payDate", 20);
   if (asked && !/^\d{4}-\d{2}-\d{2}$/.test(asked)) return "Say the pay date as a date.";
   const payDate = asked || (lastDay > today ? lastDay : today);
@@ -298,7 +302,8 @@ export const OFFBOARDING_CARDS: Readonly<Record<string, CardConfig>> = {
     },
     prepare: prepareEnd,
     pin: (ctx, data: EndEmploymentWithNoticeInput) => offboardPin(ctx, data),
-    pinMessage: "These people, their notice or the preset changed since the card was made. Ask Lira again.",
+    pinMessage:
+      "These people, their notice or the preset changed since the card was made. Ask Lira again.",
     // Up to 30 people, plus the reason, the preset, notice, s.20 points and the pay rows.
     maxRows: 40,
     toolDescription:
@@ -320,7 +325,8 @@ export const OFFBOARDING_CARDS: Readonly<Record<string, CardConfig>> = {
     fields: { people: null, payDate: null },
     refuse: {
       workerIds: "Name the leavers; Lira finds them.",
-      reason: "Lira prepares only a final-pay run. Other off-cycle runs are made on the payroll screen.",
+      reason:
+        "Lira prepares only a final-pay run. Other off-cycle runs are made on the payroll screen.",
       note: "Lira writes the run's note.",
       periodStart: "Lira works out the pay period from their last day.",
     },

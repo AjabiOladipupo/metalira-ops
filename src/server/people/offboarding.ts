@@ -204,7 +204,9 @@ function safeJson(text: string | null | undefined): unknown {
   }
 }
 
-export function fromOffboardDbError(error: Pick<PostgrestError, "code" | "message" | "details">): never {
+export function fromOffboardDbError(
+  error: Pick<PostgrestError, "code" | "message" | "details">,
+): never {
   switch (error.code) {
     case "42501":
       throw new MutationError("forbidden", "Your role can't make this change.");
@@ -422,7 +424,9 @@ export async function loadOffboardingNotices(
   for (const r of data ?? []) {
     if (out.has(r.worker_id)) continue;
     const outcome: NoticeOutcome =
-      r.notice_outcome === "worked" || r.notice_outcome === "in_lieu" ? r.notice_outcome : "not_owed";
+      r.notice_outcome === "worked" || r.notice_outcome === "in_lieu"
+        ? r.notice_outcome
+        : "not_owed";
     out.set(r.worker_id, { noticeDays: r.notice_days, outcome });
   }
   return out;
@@ -505,8 +509,7 @@ async function payrollOn(supabase: Client, organisationId: string): Promise<bool
   return data?.payroll_enabled === true;
 }
 
-const ESTIMATE_ID = (i: number) =>
-  `00000000-0000-4000-9000-${String(i + 1).padStart(12, "0")}`;
+const ESTIMATE_ID = (i: number) => `00000000-0000-4000-9000-${String(i + 1).padStart(12, "0")}`;
 
 /** The final pay the engine works out for each person, as if they left on the last day. */
 async function estimateFinalPay(
@@ -521,7 +524,10 @@ async function estimateFinalPay(
   const ids = people.map((p) => p.workerId);
   const [{ data: period, error: periodError }, { data: prefill, error: prefillError }] =
     await Promise.all([
-      ctx.supabase.rpc("payroll_period", { p_organisation_id: ctx.organisationId, p_date: endDate }),
+      ctx.supabase.rpc("payroll_period", {
+        p_organisation_id: ctx.organisationId,
+        p_date: endDate,
+      }),
       ctx.supabase.rpc("offboarding_pay_prefill", {
         p_organisation_id: ctx.organisationId,
         p_worker_ids: ids,
@@ -542,11 +548,7 @@ async function estimateFinalPay(
     const leaveDays = r.leave?.days ?? 0;
     const leaveKobo =
       basic !== null && leaveDays > 0
-        ? leaveInLieuAmount(
-            leaveDays,
-            basic,
-            r.annual_working_days ?? DEFAULT_ANNUAL_WORKING_DAYS,
-          )
+        ? leaveInLieuAmount(leaveDays, basic, r.annual_working_days ?? DEFAULT_ANNUAL_WORKING_DAYS)
         : 0n;
     const noticeKobo =
       basic !== null && person.outcome === "in_lieu" && person.noticeDays > 0
@@ -624,9 +626,7 @@ export async function planOffboard(
     p_end_date: data.endDate,
   });
   if (error) fromOffboardDbError(error);
-  const rows = z
-    .object({ end_date: z.string(), people: z.array(previewRow) })
-    .parse(raw).people;
+  const rows = z.object({ end_date: z.string(), people: z.array(previewRow) }).parse(raw).people;
   const noticeOn = await organisationToday(ctx.supabase, ctx.organisationId);
   const policy = await probationNoticeDaysOn(ctx.supabase, ctx.organisationId, noticeOn);
   const people: OffboardPerson[] = rows
@@ -694,7 +694,9 @@ export async function planOffboard(
 export const money = (k: Kobo) => formatNaira(k, { whole: k % 100n === 0n });
 
 /** "Notice 1 week (5 days), worked" for a person on the card or the screen. */
-export function noticeText(p: Pick<OffboardPerson, "noticeDays" | "presetDays" | "noticeLabel" | "outcome" | "noticeEndsOn">): string {
+export function noticeText(
+  p: Pick<OffboardPerson, "noticeDays" | "presetDays" | "noticeLabel" | "outcome" | "noticeEndsOn">,
+): string {
   if (p.outcome === "not_owed") return "no notice";
   const preset =
     p.noticeDays === p.presetDays

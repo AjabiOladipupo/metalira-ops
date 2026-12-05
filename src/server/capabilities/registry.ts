@@ -388,7 +388,7 @@ import {
   PEOPLE_EDITORS,
   updateWorkerSpec,
 } from "@/server/people/workers";
-import { endEmploymentWithNoticeSpec } from "@/server/people/offboarding";
+import { endEmploymentWithNoticeSpec, setOffboardingPolicySpec } from "@/server/people/offboarding";
 import { listOffices, listSitesWithoutGeofence, loadSitesSummary } from "@/server/sites/sites-data";
 import { saveAttendanceSpec, loadAttendanceSettings } from "@/server/identity/attendance-settings";
 import { consentKindSchema } from "@/server/workforce/consents";
@@ -3560,6 +3560,19 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "The preset waits for an employment lawyer and changes every new employee's probation, so it stays on Settings > Probation (Claude default under the owner's delegation, 4 Dec 2026).",
+  },
+  {
+    name: "offboarding.set_policy",
+    description:
+      "Sets the company's notice during probation (offboarding preset A) from a date, as a dated version.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setOffboardingPolicySpec),
+    changes: "many",
+    action: at("people/offboarding-actions", "setOffboardingPolicyAction"),
+    agent: false,
+    agentNote:
+      "The notice during probation changes every leaver's pre-filled notice, so it stays on Settings > Leavers (Claude default under the owner's delegation, 5 Dec 2026).",
   },
   // -------------------------------------------------------------------------
   // Certificates and licences (slice L2.16)

@@ -195,9 +195,7 @@ describe("End employment: prepare", () => {
     const out = await end.prepare!(ctx(), { ...base, noticeDays: "0", noticeReason: "Agreed" });
     expect(endEmploymentWithNoticeSchema.parse(out).noticeDays).toBe(0);
     expect(await end.prepare!(ctx(), { ...base, noticeDays: "10" })).toMatch(/Say why the notice/);
-    expect(await end.prepare!(ctx(), { ...base, noticeReason: "Agreed" })).toMatch(
-      /notice days/,
-    );
+    expect(await end.prepare!(ctx(), { ...base, noticeReason: "Agreed" })).toMatch(/notice days/);
   });
 
   it("refuses an unknown reason, a long reason, a bad date and one's own record", async () => {
