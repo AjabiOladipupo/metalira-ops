@@ -5,8 +5,8 @@
  * LIRA_EVAL_LIVE=1; nothing else does.
  *
  * Reads return the recorded results in fixtures/lira/recordings (no database): the question's
- * own, then any other recorded for the same fixture file. A read nothing recorded gets no data,
- * which still tests refusals and "can't make changes".
+ * own, then any other recorded for the same fixture file and company. A read nothing recorded
+ * gets no data, which still tests refusals and "can't make changes".
  *
  * Options (environment):
  * - LIRA_EVAL_FILE=clients        only that fixture file's questions
@@ -14,6 +14,8 @@
  * - LIRA_EVAL_RECORD=1            save the model's steps as `live <model> <date>` recordings
  * - LIRA_EVAL_OUT=<file.json>     also write each question's result there (a path outside the repo)
  * - LIRA_EVAL_FILES=a,b           only those fixture files' questions (comma list)
+ * - LIRA_EVAL_IDS=a#2,b#7         only those questions, by fixture id (comma list; slice L2.20b,
+ *                                 to re-run the failures of an earlier run alone)
  * - LIRA_EVAL_DRY=1               list the questions that would run and call nothing
  *
  * Spend cap (owner, 4 Dec 2026: no unapproved spend). A live run refuses to start without
@@ -53,6 +55,13 @@ const onlyFile = process.env.LIRA_EVAL_FILE;
 const onlyFiles = process.env.LIRA_EVAL_FILES
   ? new Set(process.env.LIRA_EVAL_FILES.split(",").map((f) => `${f.trim()}.md`))
   : null;
+const onlyIds = process.env.LIRA_EVAL_IDS
+  ? new Set(
+      process.env.LIRA_EVAL_IDS.split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    )
+  : null;
 const cases = loadFixtureCases()
   .filter(
     (c) =>
@@ -61,18 +70,23 @@ const cases = loadFixtureCases()
   )
   .filter((c) => !onlyFile || c.file === `${onlyFile}.md`)
   .filter((c) => !onlyFiles || onlyFiles.has(c.file))
+  .filter((c) => !onlyIds || onlyIds.has(c.id))
   .filter((c) => process.env.LIRA_EVAL_RECORDED_ONLY !== "1" || recordings.has(c.id));
 
 /**
  * Every read result recorded for a fixture file's questions (slice L2.9). A live model often
  * checks a read the seed recording didn't (the import review before a fix, the leave list before
  * a decision), which would otherwise fail as "that lookup didn't work". A question's own results
- * win; the file's others fill the gaps, as they describe the same fixture company.
+ * win; the file's others fill the gaps when they describe the same fixture company (slice
+ * L2.20b: a file can ask at two companies, and one's clients must not stand in for the other's,
+ * nor hide that company's own reads in ./companies.ts).
  */
+const resultsKey = (file: string, company: string | undefined) => `${file}|${company ?? ""}`;
 const fileResults = new Map<string, Record<string, unknown>>();
 for (const [id, rec] of recordings) {
   const file = id.split("#")[0]!;
-  fileResults.set(file, { ...rec.toolResults, ...fileResults.get(file) });
+  const key = resultsKey(file, rec.company ?? companyForFixtureFile(`${file}.md`)?.id);
+  fileResults.set(key, { ...rec.toolResults, ...fileResults.get(key) });
 }
 
 // Needs LIRA_EVAL_LIVE=1 as well, so a bare `vitest` never calls the paid model by accident.
@@ -182,15 +196,16 @@ describe.skipIf(!live)("Lira live eval", { concurrent: true }, () => {
         return;
       }
       const recorded = recordings.get(c.id);
+      const company = recorded?.company ?? companyForFixtureFile(c.file)?.id;
       const rec: Recording = {
         source: recorded?.source ?? "seed",
         role: c.role as Recording["role"],
         audience: recorded?.audience,
         question: c.request,
-        company: recorded?.company ?? companyForFixtureFile(c.file)?.id,
+        company,
         modules: recorded?.modules,
         toolResults: {
-          ...fileResults.get(c.file.replace(/\.md$/, "")),
+          ...fileResults.get(resultsKey(c.file.replace(/\.md$/, ""), company)),
           ...recorded?.toolResults,
         },
         previews: recorded?.previews,
