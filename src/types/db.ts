@@ -5114,9 +5114,6 @@ isOneToOne: false
 "offboarding_notice_ends_on":
 { Args: { "p_days": number,"p_notice_on": string }; Returns: string
                            },
-"offboarding_unworked_notice_days":
-{ Args: { "p_days": number,"p_end": string,"p_notice_on": string }; Returns: number
-                           },
 "offboarding_pay_prefill":
 { Args: { "p_end_date": string,"p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: Json
                            },
@@ -5129,6 +5126,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: {
               "category": string,"created_at": string,"end_date": string,"id": string,"notice_reason": string,"reason": string
             }[]
+                           },
+"offboarding_unworked_notice_days":
+{ Args: { "p_days": number,"p_end": string,"p_notice_on": string }; Returns: number
                            },
 "official_holidays_between":
 { Args: { "p_from": string,"p_to": string }; Returns: {
