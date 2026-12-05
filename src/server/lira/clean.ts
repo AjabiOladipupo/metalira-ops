@@ -118,7 +118,8 @@ const DIGIT_RUN = /(?<!\d)\+?\(?\d(?:[\s.\-()/]{0,2}\d)+\)?/g;
 const PROTECTED_IN_TEXT =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|₦\s?[\d,]+(?:\.\d{1,2})?/gi;
 /** A PostGIS value: well-known text, or hex well-known binary. */
-const POSTGIS_VALUE = /^\s*(?:SRID=\d+;\s*)?(?:POINT|LINESTRING|POLYGON|MULTI\w+|GEOMETRYCOLLECTION)\s*Z?M?\s*\(|^(?:00|01)[0-9A-Fa-f]{40,}$/i;
+const POSTGIS_VALUE =
+  /^\s*(?:SRID=\d+;\s*)?(?:POINT|LINESTRING|POLYGON|MULTI\w+|GEOMETRYCOLLECTION)\s*Z?M?\s*\(|^(?:00|01)[0-9A-Fa-f]{40,}$/i;
 
 const MASK_WORDS = new Set(["masked", "mask", "last4"]);
 const LOOKS_MASKED = /^[•*xX\s-]*\d{0,4}$/;
@@ -311,6 +312,17 @@ function cleanValue(value: unknown, key: string | null, depth: number): unknown 
   }
   if (typeof value === "function" || typeof value === "symbol") return undefined;
   return value;
+}
+
+/**
+ * One sentence as the model may see it (slice L2.20, security review L2): a card's summary, a
+ * card's or read's refusal, a mutation's message. The same in-text filter as a read's strings
+ * (`cleanResult`): emails, phone, account and ID numbers, RSA PINs and PostGIS values hidden;
+ * names, dates, staff IDs, ids and naira amounts kept.
+ */
+export function cleanModelText(text: string): string {
+  const cleaned = cleanValue(text, null, 0);
+  return typeof cleaned === "string" ? cleaned : HIDDEN;
 }
 
 /** The result as the model may see it: personal numbers hidden, money formatted, bounded. */

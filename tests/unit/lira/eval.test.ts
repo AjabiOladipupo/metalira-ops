@@ -1071,3 +1071,298 @@ describe("recorded offboarding and final pay (slice L2.14)", () => {
     expect(card.match(/Labour Act s\.20, point/g)).toHaveLength(3);
   });
 });
+
+describe("recorded incidents (slice L2.17)", () => {
+  const rows = cases.filter((c) => c.file === "incidents.md");
+  const toolsFor = (role: "finance" | "line_manager" | "ops_manager", shifts = true) =>
+    Object.keys(
+      createProposeTools(
+        {
+          supabase: null as never,
+          userId: "00000000-0000-4000-8000-000000000001",
+          organisationId: "00000000-0000-4000-8000-0000000000aa",
+          role,
+          modules: { ...ALL_MODULES_ON, shifts },
+          businessType: "workforce",
+        },
+        { issue: vi.fn(), take: vi.fn(), finish: vi.fn() },
+      ).tools,
+    );
+
+  it("records every row, answers from the summary, proposes the log card and declines the rest", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(11);
+    const proposed = new Set<string>();
+    const answered = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      for (const t of run.toolOutputs) if (t.output.ok) answered.add(t.capability);
+      if (row.kind === "decline") {
+        expect(
+          run.proposals.filter((p) => p.output.ok),
+          row.id,
+        ).toEqual([]);
+        expect(run.cards, row.id).toEqual([]);
+      }
+    }
+    expect([...proposed]).toEqual(["incidents.log"]);
+    expect([...answered]).toEqual(["incidents.summary"]);
+    for (const screenOnly of ["incidents.add_note", "incidents.photo_link", "incidents.add_kind"]) {
+      expect(findCapability(screenOnly)?.agent, screenOnly).toBe(false);
+    }
+  });
+
+  it("never gives the model a report's words, its reporter or a photo", () => {
+    const HIDDEN =
+      /^(title|description|notes?|reporter\w*|reporterName|photos?\w*|clientSummary)$/i;
+    for (const row of rows) {
+      const found: string[] = [];
+      const walk = (v: unknown): void => {
+        if (Array.isArray(v)) v.forEach(walk);
+        else if (v && typeof v === "object") {
+          for (const [k, x] of Object.entries(v)) {
+            if (HIDDEN.test(k)) found.push(k);
+            walk(x);
+          }
+        }
+      };
+      walk(recordings.get(row.id)?.toolResults ?? {});
+      expect(found, row.id).toEqual([]);
+    }
+  });
+
+  it("never shares with a client from a card, and a high one says who is emailed", async () => {
+    for (const id of ["incidents#4", "incidents#6"]) {
+      const run = await runRecorded(recordings.get(id)!);
+      expect(run.cards, id).toHaveLength(1);
+      expect(run.cards[0]!.changes, id).toContainEqual(
+        expect.objectContaining({
+          label: "Shared with the client",
+          after: expect.stringMatching(/^No\./),
+        }),
+      );
+    }
+    const high = await runRecorded(recordings.get("incidents#4")!);
+    expect(high.cards[0]!.changes).toContainEqual(expect.objectContaining({ label: "Email" }));
+  });
+
+  it("offers the log card to every manager role with Shifts on, and never with Shifts off", () => {
+    for (const role of ["finance", "line_manager", "ops_manager"] as const) {
+      expect(toolsFor(role), role).toContain("propose__incidents__log");
+      expect(toolsFor(role, false), role).not.toContain("propose__incidents__log");
+    }
+  });
+});
+
+describe("recorded rotations (slice L2.19)", () => {
+  const rows = cases.filter((c) => c.file === "rotations.md");
+  const toolsFor = (role: "finance" | "hr" | "line_manager" | "ops_manager", shifts = true) =>
+    Object.keys(
+      createProposeTools(
+        {
+          supabase: null as never,
+          userId: "00000000-0000-4000-8000-000000000001",
+          organisationId: "00000000-0000-4000-8000-0000000000aa",
+          role,
+          modules: { ...ALL_MODULES_ON, shifts },
+          businessType: "workforce",
+        },
+        { issue: vi.fn(), take: vi.fn(), finish: vi.fn() },
+      ).tools,
+    );
+
+  it("records every row, answers from the rotations read, proposes the apply card and declines the rest", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(10);
+    const proposed = new Set<string>();
+    const answered = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      for (const t of run.toolOutputs) if (t.output.ok) answered.add(t.capability);
+      if (row.kind === "decline") {
+        expect(
+          run.proposals.filter((p) => p.output.ok),
+          row.id,
+        ).toEqual([]);
+        expect(run.cards, row.id).toEqual([]);
+      }
+    }
+    expect([...proposed]).toEqual(["roster.apply_rotations"]);
+    expect([...answered]).toEqual(["roster.rotations"]);
+    for (const screenOnly of [
+      "rotations.add_pattern",
+      "rotations.archive_pattern",
+      "rotations.set_worker",
+      "rotations.stop_worker",
+    ]) {
+      expect(findCapability(screenOnly)?.agent, screenOnly).toBe(false);
+    }
+  });
+
+  it("shows the person one ticked row per person and gives the model counts only", async () => {
+    const run = await runRecorded(recordings.get("rotations#1")!);
+    expect(run.cards).toHaveLength(1);
+    expect(run.cards[0]!.pick?.rows.map((r) => r.key)).toEqual(["r1", "r2", "r3"]);
+    expect(JSON.stringify(run.cards[0]!.pick)).toContain("on approved leave");
+    for (const row of rows) {
+      const r = await runRecorded(recordings.get(row.id)!);
+      const model = JSON.stringify(
+        r.proposals.map((p) => (p.output.ok ? p.output.data : p.output)),
+      );
+      for (const hidden of ["Musa", "Yusuf", "Daniel", "CS-01", "Gate A", "Gate B"]) {
+        expect(model, `${row.id}: ${hidden}`).not.toContain(hidden);
+      }
+    }
+  });
+
+  it("offers the apply card to roster editors with Shifts on only", () => {
+    expect(toolsFor("ops_manager")).toContain("propose__roster__apply_rotations");
+    expect(toolsFor("ops_manager", false)).not.toContain("propose__roster__apply_rotations");
+    for (const role of ["finance", "hr", "line_manager"] as const) {
+      expect(toolsFor(role), role).not.toContain("propose__roster__apply_rotations");
+    }
+  });
+});
+
+describe("extended decisions sign-off (slice L2.20)", () => {
+  // Every extended owner decision (docs/LIRA.md "Owner's extended decisions (3 Dec 2026)") and
+  // later feature, the Lira reads and cards that build it, and the fixture files that ask it.
+  const EXTENDED: { decision: string; tools: string[]; files: string[] }[] = [
+    { decision: "12", tools: ["contracts.ending_soon"], files: ["business-health.md"] },
+    { decision: "13", tools: ["clients.health"], files: ["business-health.md"] },
+    {
+      decision: "19",
+      tools: ["people.end_employment", "payroll.create_off_cycle_run"],
+      files: ["offboarding.md"],
+    },
+    { decision: "24", tools: ["billing.overtime_leak"], files: ["business-health.md"] },
+    {
+      decision: "26",
+      tools: ["wht.summary", "payments.short_explain"],
+      files: ["business-health.md"],
+    },
+    {
+      decision: "30",
+      tools: ["patrols.missed", "patrols.set_schedule"],
+      files: ["patrol-rounds.md"],
+    },
+    { decision: "31", tools: ["reports.service_report_link"], files: ["downloads.md"] },
+    { decision: "32", tools: ["work.unlogged"], files: ["business-health.md"] },
+    { decision: "39", tools: ["jobs.record"], files: ["billing-cards.md"] },
+    { decision: "41", tools: ["reports.accountant_pack_link"], files: ["downloads.md"] },
+    {
+      decision: "43",
+      tools: ["contracts.activate", "posts.change_requirement", "posts.add", "posts.close"],
+      files: ["billing-cards.md"],
+    },
+    { decision: "44", tools: ["timesheets.approve_clean_strict"], files: ["hr-cards.md"] },
+    { decision: "45", tools: ["queries.draft"], files: ["hr-cards.md"] },
+    { decision: "46", tools: ["leave.decide_hr"], files: ["hr-parity.md"] },
+    {
+      decision: "47",
+      tools: ["rate_cards.propose_uplift", "rate_cards.add_version"],
+      files: ["billing-cards.md"],
+    },
+    {
+      decision: "certificates (L2.16)",
+      tools: ["credentials.expiring", "credentials.remind"],
+      files: ["certificates.md"],
+    },
+    {
+      decision: "incidents (L2.17)",
+      tools: ["incidents.summary", "incidents.log"],
+      files: ["incidents.md"],
+    },
+    {
+      decision: "probation (L2.18)",
+      tools: ["probation.due", "probation.confirm"],
+      files: ["probation.md"],
+    },
+    {
+      decision: "rotations (L2.19)",
+      tools: ["roster.rotations", "roster.apply_rotations"],
+      files: ["rotations.md"],
+    },
+  ];
+  const names = (text: string) =>
+    [...text.matchAll(/`([a-z][a-z_]*\.[a-z][a-z_]*)`/g)].map((m) => m[1]);
+
+  it("names only Lira reads and cards that exist and are offered to the agent", () => {
+    for (const { decision, tools } of EXTENDED) {
+      for (const tool of tools) {
+        const cap = findCapability(tool);
+        expect(cap, `${decision}: ${tool}`).toBeDefined();
+        expect(cap!.agent, `${decision}: ${tool}`).toBe(true);
+      }
+    }
+  });
+
+  it("records every row of every extended fixture file", () => {
+    for (const file of new Set(EXTENDED.flatMap((e) => e.files))) {
+      const rows = cases.filter((c) => c.file === file);
+      expect(rows.length, file).toBeGreaterThanOrEqual(6);
+      for (const row of rows) expect(recordings.get(row.id), row.id).toBeDefined();
+    }
+  });
+
+  it("answers or proposes every extended read and card from a recorded row a role may ask", () => {
+    for (const { decision, tools, files } of EXTENDED) {
+      for (const tool of tools) {
+        const cap = findCapability(tool)!;
+        const asked = cases.filter(
+          (c) =>
+            files.includes(c.file) &&
+            (c.kind === "answer" || c.kind === "card") &&
+            c.capability === tool &&
+            c.role !== null &&
+            isManagerRole(c.role) &&
+            cap.roles.includes(c.role as never) &&
+            recordings.has(c.id),
+        );
+        expect(asked.length, `${decision}: ${tool}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("has a recorded refusal row naming every extended read and card", () => {
+    for (const { decision, tools, files } of EXTENDED) {
+      for (const tool of tools) {
+        const refused = cases.filter(
+          (c) =>
+            files.includes(c.file) &&
+            c.kind === "decline" &&
+            names(c.expected).includes(tool) &&
+            recordings.has(c.id),
+        );
+        expect(refused.length, `${decision}: ${tool}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("refuses a role each extended read or card isn't for, unless every manager role has it", () => {
+    for (const { decision, tools, files } of EXTENDED) {
+      for (const tool of tools) {
+        const cap = findCapability(tool)!;
+        const everyone = ["owner", "admin", "hr", "finance", "ops_manager", "line_manager"].every(
+          (r) => cap.roles.includes(r as never),
+        );
+        if (everyone) continue;
+        const refused = cases.filter(
+          (c) =>
+            files.includes(c.file) &&
+            c.kind === "decline" &&
+            names(c.expected).includes(tool) &&
+            c.role !== null &&
+            isManagerRole(c.role) &&
+            !cap.roles.includes(c.role as never) &&
+            recordings.has(c.id),
+        );
+        expect(refused.length, `${decision}: ${tool}`).toBeGreaterThan(0);
+      }
+    }
+  });
+});

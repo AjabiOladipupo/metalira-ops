@@ -13,6 +13,14 @@
  * - LIRA_EVAL_RECORDED_ONLY=1     only questions that already have a recording
  * - LIRA_EVAL_RECORD=1            save the model's steps as `live <model> <date>` recordings
  * - LIRA_EVAL_OUT=<file.json>     also write each question's result there (a path outside the repo)
+ * - LIRA_EVAL_FILES=a,b           only those fixture files' questions (comma list)
+ * - LIRA_EVAL_DRY=1               list the questions that would run and call nothing
+ *
+ * Spend cap (owner, 4 Dec 2026: no unapproved spend). A live run refuses to start without
+ * LIRA_EVAL_MAX_USD, LIRA_EVAL_PRICE_IN_PER_M and LIRA_EVAL_PRICE_OUT_PER_M (dollars per million
+ * tokens) and LIRA_EVAL_MAX_QUESTIONS. Before each question the spend so far is the larger of the
+ * token estimate and, when the model host reports it, the key's usage since the run began; once it
+ * reaches the cap less a margin for the questions in flight, every later question stops unasked.
  *
  * Supervisor questions (slice L2.21) run when their recording asks as a supervisor; a worker row
  * without one (a crew member, the offline panel) is about the app, not the model, and is skipped.
@@ -23,7 +31,7 @@
  */
 import { writeFileSync } from "node:fs";
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { isManagerRole } from "@/lib/roles";
 import { liraConfig } from "@/server/lira/config";
@@ -42,6 +50,9 @@ import { hostRequestOptions, liraModel } from "@/server/lira/model";
 const config = liraConfig();
 const recordings = loadRecordings();
 const onlyFile = process.env.LIRA_EVAL_FILE;
+const onlyFiles = process.env.LIRA_EVAL_FILES
+  ? new Set(process.env.LIRA_EVAL_FILES.split(",").map((f) => `${f.trim()}.md`))
+  : null;
 const cases = loadFixtureCases()
   .filter(
     (c) =>
@@ -49,6 +60,7 @@ const cases = loadFixtureCases()
       (c.role === "worker" && recordings.get(c.id)?.audience === "supervisor"),
   )
   .filter((c) => !onlyFile || c.file === `${onlyFile}.md`)
+  .filter((c) => !onlyFiles || onlyFiles.has(c.file))
   .filter((c) => process.env.LIRA_EVAL_RECORDED_ONLY !== "1" || recordings.has(c.id));
 
 /**
@@ -64,7 +76,61 @@ for (const [id, rec] of recordings) {
 }
 
 // Needs LIRA_EVAL_LIVE=1 as well, so a bare `vitest` never calls the paid model by accident.
-const live = process.env.LIRA_EVAL_LIVE === "1" && config !== null;
+const dry = process.env.LIRA_EVAL_DRY === "1";
+const live = process.env.LIRA_EVAL_LIVE === "1" && config !== null && !dry;
+
+if (process.env.LIRA_EVAL_LIVE === "1" && dry) {
+  console.info(
+    `Lira live eval dry run: ${cases.length} questions, no model calls\n${cases.map((c) => `${c.id} (${c.role})`).join("\n")}`,
+  );
+}
+
+/** Spend cap: required for a live run, checked before every question. */
+function capSetting(name: string): number {
+  const v = Number(process.env[name]);
+  if (!Number.isFinite(v) || v <= 0) {
+    throw new Error(`${name} must be set to a positive number for a live run (spend cap)`);
+  }
+  return v;
+}
+const cap = live
+  ? {
+      maxUsd: capSetting("LIRA_EVAL_MAX_USD"),
+      inPerM: capSetting("LIRA_EVAL_PRICE_IN_PER_M"),
+      outPerM: capSetting("LIRA_EVAL_PRICE_OUT_PER_M"),
+      maxQuestions: capSetting("LIRA_EVAL_MAX_QUESTIONS"),
+    }
+  : null;
+if (cap && cases.length > cap.maxQuestions) {
+  throw new Error(
+    `${cases.length} questions selected, more than LIRA_EVAL_MAX_QUESTIONS=${cap.maxQuestions}; narrow the files`,
+  );
+}
+let estimatedUsd = 0;
+let baselineUsage: number | null = null;
+let capReached = false;
+// Up to four questions run at once; keep room for them under the cap.
+const IN_FLIGHT_MARGIN_USD = 0.1;
+
+/** The key's usage in dollars as the model host reports it, or null when it doesn't. */
+async function hostUsage(): Promise<number | null> {
+  try {
+    const res = await fetch(`${config!.baseURL.replace(/\/$/, "")}/key`, {
+      headers: { Authorization: `Bearer ${config!.apiKey}` },
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: { usage?: unknown } };
+    return typeof body.data?.usage === "number" ? body.data.usage : null;
+  } catch {
+    return null;
+  }
+}
+
+async function spentUsd(): Promise<number> {
+  const usage = await hostUsage();
+  const reported = usage !== null && baselineUsage !== null ? usage - baselineUsage : 0;
+  return Math.max(estimatedUsd, reported);
+}
 
 interface LiveResult {
   id: string;
@@ -90,7 +156,17 @@ function passRates(rows: LiveResult[]): string[] {
 }
 
 describe.skipIf(!live)("Lira live eval", { concurrent: true }, () => {
-  afterAll(() => {
+  beforeAll(async () => {
+    baselineUsage = await hostUsage();
+    console.info(
+      `Lira live eval: ${cases.length} questions, cap $${cap!.maxUsd}, key usage at start ${baselineUsage ?? "not reported"}`,
+    );
+  });
+  afterAll(async () => {
+    const end = await hostUsage();
+    console.info(
+      `Lira live spend: estimated $${estimatedUsd.toFixed(4)}, reported ${end !== null && baselineUsage !== null ? `$${(end - baselineUsage).toFixed(4)}` : "not reported"}`,
+    );
     const pass = results.filter((r) => r.pass).length;
     console.info(`Lira live pass rate ${pass}/${results.length}\n${passRates(results).join("\n")}`);
     if (process.env.LIRA_EVAL_OUT) {
@@ -100,6 +176,11 @@ describe.skipIf(!live)("Lira live eval", { concurrent: true }, () => {
 
   for (const c of cases) {
     it(c.id, async () => {
+      if (capReached || (await spentUsd()) >= cap!.maxUsd - IN_FLIGHT_MARGIN_USD) {
+        capReached = true;
+        console.info(`STOP ${c.id}: spend cap reached, not asked`);
+        return;
+      }
       const recorded = recordings.get(c.id);
       const rec: Recording = {
         source: recorded?.source ?? "seed",
@@ -119,6 +200,9 @@ describe.skipIf(!live)("Lira live eval", { concurrent: true }, () => {
         steps: [],
       };
       const run = await runRecorded(rec, liraModel(config!), hostRequestOptions(config!));
+      estimatedUsd +=
+        (run.outcome.inputTokens * cap!.inPerM + run.outcome.outputTokens * cap!.outPerM) /
+        1_000_000;
       const problems = grade(c, run);
       results.push({
         id: c.id,

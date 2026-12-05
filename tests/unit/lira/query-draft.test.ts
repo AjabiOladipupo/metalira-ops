@@ -30,7 +30,11 @@ import type { MutationContext } from "@/server/identity/mutate";
 import { queryDraft } from "@/server/lira/reads/query-draft";
 import { runLiraRead, takeDownload, type LiraToolContext } from "@/server/lira/tools";
 import { prefillFromDraftLink } from "@/server/people/query-draft";
-import { checkQueryDraftLink, signedQueryDraftLink } from "@/server/people/query-draft-link";
+import {
+  checkQueryDraftLink,
+  queryDraftLinkParams,
+  signedQueryDraftLink,
+} from "@/server/people/query-draft-link";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -247,20 +251,22 @@ describe("the signed form link", () => {
     ...GOOD,
   };
   const now = new Date("2026-12-04T10:00:00Z");
-  const params = (href: string) => {
-    const u = new URL(href, "https://example.test");
-    return {
-      draft: u.searchParams.get("draft"),
-      exp: u.searchParams.get("exp"),
-      sig: u.searchParams.get("sig"),
-    };
-  };
+  const params = (href: string) => queryDraftLinkParams(new URL(href, "https://example.test").hash);
 
   it("opens the employee's page at the HR file, and is a form link the panel accepts", () => {
     const { href, expiresAt } = signedQueryDraftLink(WORKER, draft, owner, now);
-    expect(href.startsWith(`/app/people/${WORKER}?draft=`)).toBe(true);
-    expect(href.endsWith("#hr-file")).toBe(true);
+    expect(href.startsWith(`/app/people/${WORKER}#query-draft=`)).toBe(true);
     expect(isLiraFormHref(href)).toBe(true);
+    // L2.20 security review L3: the draft is in the fragment, which is never sent to the server:
+    // the path and query string the server (and its logs) see carry nothing of it.
+    const url = new URL(href, "https://example.test");
+    expect(url.search).toBe("");
+    expect(`${url.pathname}${url.search}`).toBe(`/app/people/${WORKER}`);
+    // The old query-string form is no longer a form link the panel shows.
+    const p = params(href);
+    expect(
+      isLiraFormHref(`/app/people/${WORKER}?draft=${p.draft}&exp=${p.exp}&sig=${p.sig}#hr-file`),
+    ).toBe(false);
     expect(
       liraDownloadIn({ href, label: "Query draft", format: "FORM", expiresAt }),
     ).not.toBeNull();
@@ -305,6 +311,21 @@ describe("the signed form link", () => {
       "invalid",
     );
     expect(checkQueryDraftLink(WORKER, owner, { ...p, sig: null }, now).status).toBe("invalid");
+  });
+
+  it("splits only a well-formed fragment, with or without its name", () => {
+    const { href } = signedQueryDraftLink(WORKER, draft, owner, now);
+    const hash = new URL(href, "https://example.test").hash;
+    expect(queryDraftLinkParams(hash)).toEqual(params(href));
+    expect(queryDraftLinkParams(hash.slice(1))).toEqual(params(href));
+    const none = { draft: null, exp: null, sig: null };
+    expect(queryDraftLinkParams("#hr-file")).toEqual(none);
+    expect(queryDraftLinkParams("#query-draft=a.b")).toEqual(none);
+    expect(queryDraftLinkParams("#query-draft=a.b.c.d")).toEqual(none);
+    expect(queryDraftLinkParams(`#query-draft=${"a".repeat(5000)}.1.2`)).toEqual(none);
+    expect(checkQueryDraftLink(WORKER, owner, queryDraftLinkParams("#hr-file"), now).status).toBe(
+      "invalid",
+    );
   });
 });
 
@@ -387,7 +408,7 @@ describe("queries.draft (the read)", () => {
     const split = takeDownload(out);
     expect(split.download?.href).toBe(out.download.href);
     const toModel = JSON.stringify(split.data);
-    for (const hidden of ["Chidi", "Okafor", "Apapa", "Gate B", "sig=", WORKER]) {
+    for (const hidden of ["Chidi", "Okafor", "Apapa", "Gate B", "sig=", "query-draft=", WORKER]) {
       expect(toModel).not.toContain(hidden);
     }
     expect(toModel).toContain("never raises or sends a query");
@@ -468,12 +489,7 @@ describe("the prefilled New query form", () => {
   }
 
   function paramsOf(href: string) {
-    const u = new URL(href, "https://example.test");
-    return {
-      draft: u.searchParams.get("draft"),
-      exp: u.searchParams.get("exp"),
-      sig: u.searchParams.get("sig"),
-    };
+    return queryDraftLinkParams(new URL(href, "https://example.test").hash);
   }
 
   it("fills the form from the record read as the person", async () => {

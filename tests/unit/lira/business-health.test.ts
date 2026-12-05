@@ -934,6 +934,54 @@ describe("client health", () => {
     });
   });
 
+  // L2.20 money review L1: FP.5's ₦0 reversal notes credit nothing and are not counted.
+  it("leaves ₦0 credit notes out of the count, the total and the numbers", () => {
+    const r = clientCreditNotes(
+      [
+        { number: "CN-0003", issueDate: "2026-12-02", totalKobo: 0n },
+        { number: "CN-0001", issueDate: "2026-11-20", totalKobo: -kobo(295625) },
+        { number: "CN-0004", issueDate: "2026-12-03", totalKobo: -0n },
+      ],
+      "2026-11-04",
+    );
+    expect(r).toEqual({
+      since: "2026-11-04",
+      creditNotes: 1,
+      creditedKobo: kobo(295625).toString(),
+      numbers: ["CN-0001"],
+    });
+    expect(
+      clientCreditNotes(
+        [{ number: "CN-0005", issueDate: "2026-12-01", totalKobo: 0n }],
+        "2026-11-04",
+      ),
+    ).toEqual({
+      since: "2026-11-04",
+      creditNotes: 0,
+      creditedKobo: "0",
+      numbers: [],
+    });
+  });
+
+  // L2.20 re-review: a ₦0 note among six real ones never takes one of the 5 numbers shown.
+  it("shows 5 real note numbers when a ₦0 note is the newest", () => {
+    const real = Array.from({ length: 6 }, (_, i) => ({
+      number: `CN-010${i}`,
+      issueDate: `2026-11-2${i}`,
+      totalKobo: -kobo(1000 * (i + 1)),
+    }));
+    const r = clientCreditNotes(
+      [...real, { number: "CN-0199", issueDate: "2026-12-03", totalKobo: 0n }],
+      "2026-11-04",
+    );
+    expect(r).toEqual({
+      since: "2026-11-04",
+      creditNotes: 6,
+      creditedKobo: kobo(21000).toString(),
+      numbers: ["CN-0105", "CN-0104", "CN-0103", "CN-0102", "CN-0101"],
+    });
+  });
+
   const DEPS = {
     today: async () => "2026-12-04",
     clients: async () => [

@@ -43,6 +43,13 @@ export interface FinalPayWorker {
    * recorded.
    */
   noticeInLieuDays: number | null;
+  /**
+   * Slice L2.20 (money review L1 and re-review): "Notice in lieu not pre-filled. Check the notice
+   * days." (with "Ended during probation:" first when a probation decision ended it) when no
+   * notice was recorded for this ending and no pay in lieu of notice stands for the current
+   * employment; null otherwise. A warning, never a block.
+   */
+  noticeWarning: string | null;
 }
 
 function prefillOf(w: FinalPayWorker): FinalPayPrefill {
@@ -122,8 +129,22 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
   const needsChange = rule.byDays && (daysChanged || amountChanged);
   const rate = prefill ? basicDailyRateText(prefill, type) : null;
 
+  const warned = workers.filter((w) => w.noticeWarning !== null);
+
   return (
     <>
+      {warned.length > 0 ? (
+        <ul
+          className="m-0 flex list-none flex-col gap-1 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm"
+          data-testid="final-pay-notice-warning"
+        >
+          {warned.map((w) => (
+            <li key={w.id}>
+              <span className="font-medium">{w.name}</span>: {w.noticeWarning}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <div className={GRID}>
         <SelectField
           label="Worker"

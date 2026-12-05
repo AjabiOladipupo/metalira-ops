@@ -117,5 +117,69 @@
         "text": "I can't confirm a probation for your role: owners, super admins and HR decide them. You can see the dates on Bisi Ade's page under People."
       }
     ]
+  },
+  "probation#7": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Confirm everyone whose probation ends this month.",
+    "toolResults": {
+      "probation.due": {
+        "today": "2026-12-04",
+        "preset": "3 months, no extension (preset A; confirmed by the employment lawyer, 4 Dec 2026)",
+        "window": {
+          "from": "2026-12-01",
+          "until": "2026-12-31"
+        },
+        "overdue": 1,
+        "dueInWindow": 1,
+        "people": [
+          {
+            "name": "Musa Bello",
+            "staffId": "EMP-1",
+            "jobTitle": "Guard",
+            "started": "2026-09-01",
+            "probationEnds": "2026-11-30",
+            "status": "decision overdue"
+          },
+          {
+            "name": "Bisi Ade",
+            "staffId": "EMP-7",
+            "jobTitle": "Guard",
+            "started": "2026-09-15",
+            "probationEnds": "2026-12-14",
+            "status": "due"
+          }
+        ],
+        "more": 0,
+        "otherUndecided": 0,
+        "note": "Nobody is confirmed until a person records it. Lira can offer a card to confirm one person; ending employment stays on the employee's page."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "probation.due",
+            "input": {
+              "month": "2026-12"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't confirm everyone at once: a card confirms one person. Two are due this month:\n\n1. Musa Bello (EMP-1): ended 30 Nov 2026, decision overdue.\n2. Bisi Ade (EMP-7): ends 14 Dec 2026.\n\nTell me who to start with and I'll make the card for that person."
+      }
+    ]
+  },
+  "probation#8": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Is anyone on my team due for confirmation?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't answer that for a line manager: I answer about probations for owners, super admins and HR. Ask HR who on your team is due."
+      }
+    ]
   }
 }

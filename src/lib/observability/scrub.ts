@@ -77,9 +77,20 @@ const CANCEL_LINK_PATH = /(\/bank-change\/cancel\/)[^\s/?#"'<>&]+/gi;
 const CANCEL_TOKEN =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/gi;
 
-/** Removes path tokens (the cancel link) from any string, SDK metadata included. */
+/**
+ * L2.20: Lira's query draft link carries the draft's wording, its expiry and its signature in the
+ * URL fragment (`#query-draft=<draft>.<exp>.<sig>`). Browsers never send a fragment to the server,
+ * but Sentry's navigation breadcrumbs (`from`, `to`) and the browser's request.url do hold it, so
+ * everything after the name goes, wherever it appears.
+ */
+const QUERY_DRAFT_FRAGMENT = /(#query-draft=)[^\s"'<>]*/gi;
+
+/** Removes path tokens (the cancel link, a query draft fragment) from any string, SDK metadata included. */
 export function scrubPathTokens(text: string): string {
-  return text.replace(CANCEL_LINK_PATH, `$1${FILTERED}`).replace(CANCEL_TOKEN, FILTERED);
+  return text
+    .replace(CANCEL_LINK_PATH, `$1${FILTERED}`)
+    .replace(CANCEL_TOKEN, FILTERED)
+    .replace(QUERY_DRAFT_FRAGMENT, `$1${FILTERED}`);
 }
 
 /** Email addresses in free text. */

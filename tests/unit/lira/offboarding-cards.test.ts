@@ -569,3 +569,105 @@ describe("Final pay: prepare", () => {
     expect(out.note).toContain("1 leaver's final pay is due before 15 Dec 2026");
   });
 });
+
+// Slice L2.20, money review L1 and re-review: with no notice recorded for an ending the card
+// warns that notice in lieu was not pre-filled (the probation wording when a decision shows it),
+// unless pay in lieu of notice stands for the current employment. Warn, never block.
+describe("the final-pay card's notice warning (L2.20)", () => {
+  const tables = (t: Record<string, Row[] | "error">) =>
+    ({
+      supabase: {
+        from(table: string) {
+          const builder: Record<string, unknown> = {};
+          for (const m of ["select", "eq", "not", "in", "order", "limit"]) {
+            builder[m] = () => builder;
+          }
+          const rows = t[table];
+          builder.then = (resolve: (v: unknown) => unknown) =>
+            resolve(
+              rows === "error"
+                ? { data: null, error: { code: "42501" } }
+                : { data: rows ?? [], error: null },
+            );
+          return builder;
+        },
+      },
+      organisationId: ORG,
+    }) as never;
+  const workers = [
+    { ...leaver(BISI, "Bisi", "Ade", "CS-0001", "2026-12-01"), start_date: "2026-10-01" },
+    { ...leaver(TUNDE, "Tunde", "Bakare", "CS-0002", "2026-12-01"), start_date: "2026-10-01" },
+    { ...leaver(KOLA, "Kola", "Adebayo", "CS-0003", "2026-12-01"), start_date: "2026-10-01" },
+  ];
+  const PROBATION = "Ended during probation: notice in lieu not pre-filled. Check the notice days.";
+  const NEUTRAL = "Notice in lieu not pre-filled. Check the notice days.";
+  const BASE = "Last day 1 Dec 2026; final pay due 1 Dec 2026";
+  const offboarding = (workerId: string) => ({
+    worker_id: workerId,
+    end_date: "2026-12-01",
+    notice_days: 1,
+    unworked_notice_days: 1,
+    notice_outcome: "in_lieu",
+    created_at: "2026-11-28T09:00:00Z",
+  });
+  const run = (over: Record<string, unknown> = {}) => ({
+    status: "draft",
+    kind: "off_cycle",
+    discarded_at: null,
+    period_end: "2026-12-19",
+    ...over,
+  });
+  const rowsOf = async (t: Record<string, Row[] | "error">) => {
+    const out = await finalPay.context!(tables({ workers, ...t }), {
+      workerIds: [BISI, TUNDE, KOLA],
+      payDate: "2026-12-01",
+    });
+    return new Map(out.rows.map((r) => [r.label.split(" · ")[1]!, r.after]));
+  };
+
+  it("uses the probation wording only for a readable probation ending of this employment", async () => {
+    const after = await rowsOf({
+      probation_decisions: [
+        // Bisi: ended through the probation decision; nothing recorded.
+        { worker_id: BISI, decision: "ended", decided_on: "2026-11-28" },
+        // Tunde: an earlier employment's ending, before this start: the neutral warning.
+        { worker_id: TUNDE, decision: "ended", decided_on: "2026-03-02" },
+      ],
+      // Kola: ended with notice through End employment: nothing to warn about.
+      worker_offboardings: [offboarding(KOLA)],
+    });
+    expect(after.get("CS-0001")).toBe(`${BASE}. ${PROBATION}`);
+    expect(after.get("CS-0002")).toBe(`${BASE}. ${NEUTRAL}`);
+    expect(after.get("CS-0003")).toBe(BASE);
+  });
+
+  it("fails toward the neutral warning when decisions or notices can't be read", async () => {
+    const after = await rowsOf({
+      probation_decisions: "error",
+      worker_offboardings: "error",
+      payroll_final_pay_items: "error",
+    });
+    for (const id of ["CS-0001", "CS-0002", "CS-0003"]) {
+      expect(after.get(id)).toBe(`${BASE}. ${NEUTRAL}`);
+    }
+  });
+
+  it("stops once pay in lieu of notice stands for the current employment", async () => {
+    const after = await rowsOf({
+      probation_decisions: [{ worker_id: BISI, decision: "ended", decided_on: "2026-11-28" }],
+      payroll_final_pay_items: [
+        // Bisi: on a standing final-pay run of this employment.
+        { worker_id: BISI, payroll_runs: run() },
+        // Tunde: only on a reversed run, a reversal and a discarded run.
+        { worker_id: TUNDE, payroll_runs: run({ status: "reversed" }) },
+        { worker_id: TUNDE, payroll_runs: run({ kind: "reversal" }) },
+        { worker_id: TUNDE, payroll_runs: run({ discarded_at: "2026-11-30T10:00:00Z" }) },
+        // Kola: only on an earlier employment's run (period ended before this start).
+        { worker_id: KOLA, payroll_runs: run({ period_end: "2026-04-19" }) },
+      ],
+    });
+    expect(after.get("CS-0001")).toBe(BASE);
+    expect(after.get("CS-0002")).toBe(`${BASE}. ${NEUTRAL}`);
+    expect(after.get("CS-0003")).toBe(`${BASE}. ${NEUTRAL}`);
+  });
+});

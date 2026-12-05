@@ -14,7 +14,7 @@ import { MutationError } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
 import { QUERY_DRAFTERS } from "./queries";
-import { checkQueryDraftLink, type QueryDraft } from "./query-draft-link";
+import { checkQueryDraftLink, type DraftLinkParams, type QueryDraft } from "./query-draft-link";
 
 /**
  * The server side of Lira's query drafts (slice L2.15, decision 45): the attendance facts, read
@@ -107,7 +107,7 @@ export type PrefillResult =
 export async function prefillFromDraftLink(
   ctx: { supabase: Client; organisationId: string; userId: string; access: Access },
   workerId: string,
-  params: { draft: string | null; exp: string | null; sig: string | null },
+  params: DraftLinkParams,
   today: string,
 ): Promise<PrefillResult> {
   if (!hasAnyPack(ctx.access, QUERY_DRAFTERS)) return { status: "refused" };
