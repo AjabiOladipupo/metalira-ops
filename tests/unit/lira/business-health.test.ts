@@ -934,6 +934,35 @@ describe("client health", () => {
     });
   });
 
+  // L2.20 money review L1: FP.5's ₦0 reversal notes credit nothing and are not counted.
+  it("leaves ₦0 credit notes out of the count, the total and the numbers", () => {
+    const r = clientCreditNotes(
+      [
+        { number: "CN-0003", issueDate: "2026-12-02", totalKobo: 0n },
+        { number: "CN-0001", issueDate: "2026-11-20", totalKobo: -kobo(295625) },
+        { number: "CN-0004", issueDate: "2026-12-03", totalKobo: -0n },
+      ],
+      "2026-11-04",
+    );
+    expect(r).toEqual({
+      since: "2026-11-04",
+      creditNotes: 1,
+      creditedKobo: kobo(295625).toString(),
+      numbers: ["CN-0001"],
+    });
+    expect(
+      clientCreditNotes(
+        [{ number: "CN-0005", issueDate: "2026-12-01", totalKobo: 0n }],
+        "2026-11-04",
+      ),
+    ).toEqual({
+      since: "2026-11-04",
+      creditNotes: 0,
+      creditedKobo: "0",
+      numbers: [],
+    });
+  });
+
   const DEPS = {
     today: async () => "2026-12-04",
     clients: async () => [
