@@ -23,7 +23,13 @@ import {
 } from "@/server/identity/mutate";
 
 import { CLEAN_BATCH_MAX, TIMESHEET_DECIDERS, runApproveCleanStrict } from "./timesheet-approval";
-import { fillApproveSchema, loadCardDays, type FillApproveInput } from "./timesheet-fill";
+import {
+  fillApproveSchema,
+  loadCardDays,
+  postsOf,
+  reviewRunDaysOf,
+  type FillApproveInput,
+} from "./timesheet-fill";
 
 /**
  * Lira's strictly clean days card (slice L2.15; owner decision 44 and answer 1 of 3 Dec 2026,
@@ -54,6 +60,9 @@ import { fillApproveSchema, loadCardDays, type FillApproveInput } from "./timesh
 /** A card holds at most this many rows (src/server/lira/cards.ts MAX_ROWS). */
 export const STRICT_MAX_ROWS = 30;
 
+/** Days whose posts are read in one request (the ids go in the URL). */
+const POST_READ_CHUNK = 100;
+
 /** The model's input: a date range and names, never ids (as the fill-and-approve card). */
 export const strictCleanSchema = fillApproveSchema;
 export type StrictCleanInput = FillApproveInput;
@@ -65,6 +74,12 @@ export interface StrictPlan {
   range: { from: string; to: string };
   scope: { site: string | null; client: string | null; team: string | null };
   selection: StrictSelection;
+  /**
+   * Clean days in a period whose regular payroll run is in review (review L4, Claude default
+   * under the owner's delegation, 4 Dec 2026): still approved, as on the screen, with a row
+   * saying the run needs recalculating.
+   */
+  inReview: number;
 }
 
 function refuse(message: string): never {
@@ -80,7 +95,25 @@ const causeCode = (error: MutationError): string | null => {
 export async function planStrictClean(ctx: ReadCtx, data: StrictCleanInput): Promise<StrictPlan> {
   try {
     const { range, scope, days } = await loadCardDays(ctx, data);
-    return { range, scope, selection: selectStrictDays(days) };
+    const selection = selectStrictDays(days);
+    // Each clean day's post, for the pin (the review read doesn't return it; review L1), as the
+    // fill-and-approve card does. A selection too big for a card is refused by its preview.
+    if (selection.cleans.length <= CLEAN_BATCH_MAX) {
+      for (let i = 0; i < selection.cleans.length; i += POST_READ_CHUNK) {
+        const chunk = selection.cleans.slice(i, i + POST_READ_CHUNK);
+        const posts = await postsOf(
+          ctx,
+          chunk.map((d) => d.id),
+        );
+        for (const d of chunk) d.postId = posts.get(d.id) ?? null;
+      }
+    }
+    let inReview = 0;
+    if (selection.cleans.length > 0 && selection.cleans.length <= CLEAN_BATCH_MAX) {
+      const reviewDays = await reviewRunDaysOf(ctx, range);
+      inReview = selection.cleans.filter((d) => reviewDays.has(d.workDate)).length;
+    }
+    return { range, scope, selection, inReview };
   } catch (error) {
     if (error instanceof MutationError && error.code === "failed" && causeCode(error) === "42501") {
       refuse(
@@ -92,7 +125,12 @@ export async function planStrictClean(ctx: ReadCtx, data: StrictCleanInput): Pro
 }
 
 export function strictPlanPin(plan: StrictPlan): string {
-  return createHash("sha256").update(strictPinText(plan.selection), "utf8").digest("hex");
+  // A run going into review (or out of it) between the card and Confirm changes the pin.
+  const text =
+    plan.inReview > 0
+      ? `${strictPinText(plan.selection)}\nreview:${plan.inReview}`
+      : strictPinText(plan.selection);
+  return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
 function sites(n: number): string {
@@ -110,7 +148,11 @@ export function strictSummary(plan: StrictPlan): string {
   if (s.approved.days === 0) {
     return `No strictly clean timesheet days to approve from ${range}.${leftPart}`;
   }
-  return `Approves ${dayCount(s.approved.days)} with no flag at all at ${sites(s.bySite.length)} (${formatMinutes(s.approved.minutes)}), ${range}.${leftPart}`;
+  const reviewPart =
+    plan.inReview > 0
+      ? ` ${dayCount(plan.inReview)} in a period whose payroll run is in review: recalculate the run.`
+      : "";
+  return `Approves ${dayCount(s.approved.days)} with no flag at all at ${sites(s.bySite.length)} (${formatMinutes(s.approved.minutes)}), ${range}.${reviewPart}${leftPart}`;
 }
 
 function siteAfter(site: StrictSite): string {
@@ -164,6 +206,12 @@ export function strictPreviewOf(plan: StrictPlan): CapabilityPreview {
     label: "At Confirm",
     after: "Each day is checked again; a day that changed is skipped and stays on Timesheets",
   });
+  if (plan.inReview > 0) {
+    changes.push({
+      label: "Payroll run in review",
+      after: `${dayCount(plan.inReview)} in a period whose run is in review: recalculate the run`,
+    });
+  }
   if (s.leftTotal > 0) {
     changes.push({
       label: "Left for a person",

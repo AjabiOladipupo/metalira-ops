@@ -30,12 +30,16 @@ const fill = vi.hoisted(() => ({
   planFillApprove: vi.fn(),
   planAdjustDay: vi.fn(),
   loadCardDays: vi.fn(),
+  postsOf: vi.fn(async () => new Map<string, string | null>()),
+  reviewRunDaysOf: vi.fn(async () => new Set<string>()),
 }));
 vi.mock("@/server/workforce/timesheet-fill", async (original) => ({
   ...(await original<typeof import("@/server/workforce/timesheet-fill")>()),
   planFillApprove: fill.planFillApprove,
   planAdjustDay: fill.planAdjustDay,
   loadCardDays: fill.loadCardDays,
+  postsOf: fill.postsOf,
+  reviewRunDaysOf: fill.reviewRunDaysOf,
 }));
 
 // Decision 28's fill-gaps card loads the day through SQL functions; a fixed day stands in here
@@ -2521,7 +2525,11 @@ function strictDaysSample() {
         ...day,
         workedMinutes: 720,
         exceptions: [],
-        outPunch: { id: "00000000-0000-4000-8000-0000000000f7", geofence: "inside", source: "self" },
+        outPunch: {
+          id: "00000000-0000-4000-8000-0000000000f7",
+          geofence: "inside",
+          source: "self",
+        },
       },
     ],
     person: "Ada Obi",

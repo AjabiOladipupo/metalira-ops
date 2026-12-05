@@ -245,8 +245,12 @@ async function clientsOf(
   return out;
 }
 
-/** Each day's post, read as the person (the review read doesn't return it). For the pin. */
-async function postsOf(ctx: ReadCtx, lineIds: string[]): Promise<Map<string, string | null>> {
+/** Each day's post, read as the person (the review read doesn't return it). For the pins of the
+ * fill-and-approve and strictly clean cards. */
+export async function postsOf(
+  ctx: ReadCtx,
+  lineIds: string[],
+): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>();
   if (lineIds.length === 0) return out;
   const { data, error } = await ctx.supabase
@@ -259,6 +263,26 @@ async function postsOf(ctx: ReadCtx, lineIds: string[]): Promise<Map<string, str
   }
   for (const l of data ?? []) out.set(l.id, l.post_id);
   return out;
+}
+
+/**
+ * The dates from `from` to `to` in a period whose regular payroll run is in review, read as the
+ * person (`lira_timesheet_review_days`, dates only). The strictly clean card still approves those
+ * days, as the screen does, and says the run needs recalculating (L2.15 review L4).
+ */
+export async function reviewRunDaysOf(
+  ctx: ReadCtx,
+  range: { from: string; to: string },
+): Promise<Set<string>> {
+  const { data, error } = await ctx.supabase.rpc("lira_timesheet_review_days", {
+    p_organisation_id: ctx.organisationId,
+    p_from: range.from,
+    p_to: range.to,
+  });
+  if (error) {
+    throw new MutationError("failed", "Could not read the pay periods.", {}, { cause: error });
+  }
+  return new Set((data ?? []).map((d) => String(d)));
 }
 
 export function toFillDay(

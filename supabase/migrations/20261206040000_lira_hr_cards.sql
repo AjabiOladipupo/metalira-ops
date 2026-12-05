@@ -20,7 +20,9 @@
 --    period is skipped with `posted` (the pay-period lock would otherwise refuse the whole call).
 --    Started from the latest definition (20261201300000_line_manager_any_role.sql); the 3-argument
 --    function is replaced (dropped and made again with the new argument), so every existing call
---    keeps working through the default. The audit row records `strict`.
+--    keeps working through the default. The audit row gets `strict: true` only on a strict call.
+--    public.lira_timesheet_review_days gives the dates in a period whose regular run is in review,
+--    so the card can say the run needs recalculating (review L4; those days are still approved).
 --
 -- 3. public.lira_query_draft_facts: the attendance facts behind a query draft Lira prepares
 --    (decision 45, owner's answer 3: "Only HR and the owner may ask Lira to draft one. Line
@@ -108,7 +110,7 @@ drop function public.approve_clean_timesheet_lines(uuid, uuid[], boolean);
 drop function private.approve_clean_timesheet_lines(uuid, uuid[], boolean);
 
 -- Was 20261201300000_line_manager_any_role.sql. New: p_strict, and with it the `posted` and
--- `changed` skips and the audit row's `strict`.
+-- `changed` skips and the audit row's `strict` (strict calls only; the screen's row is unchanged).
 create function private.approve_clean_timesheet_lines(
   p_organisation_id uuid,
   p_line_ids uuid[],
@@ -227,8 +229,10 @@ begin
         p_organisation_id, 'timesheet.clean_approved', 'timesheet_lines', null, null,
         jsonb_build_object(
           'approved', jsonb_array_length(v_approved), 'refused', jsonb_array_length(v_refused),
-          'from', v_from, 'to', v_to, 'strict', v_strict
-        ),
+          'from', v_from, 'to', v_to
+        )
+        -- `strict` only on Lira's strictly clean card: the screen's row stays as it was.
+        || case when v_strict then jsonb_build_object('strict', true) else '{}'::jsonb end,
         null
       );
     end if;
@@ -273,6 +277,62 @@ comment on function public.approve_clean_timesheet_lines(uuid, uuid[], boolean, 
   'Approve N clean (slice 4.3). With p_strict (Lira''s card, slice L2.15) only strictly clean '
   'days, each checked again here; a day that changed is skipped (changed), as is a day in a '
   'posted pay period (posted).';
+
+-- The dates from p_from to p_to in a period whose regular run is in review (review L4). The
+-- strictly clean card still approves those days, as the screen does, and adds a row saying the
+-- run needs recalculating. Dates only; the same callers as lira_timesheet_posted_days.
+create function private.lira_timesheet_review_days(p_organisation_id uuid, p_from date, p_to date)
+returns setof date
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not (
+      private.has_role(p_organisation_id, array['owner', 'admin', 'hr', 'ops_manager'])
+      or private.is_line_manager_in(p_organisation_id)
+    ) then
+    raise exception 'Your role can''t see timesheets.' using errcode = '42501';
+  end if;
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 62 then
+    raise exception 'Choose a range of 62 days or fewer.' using errcode = '22023';
+  end if;
+  return query
+    select g.day::date
+    from generate_series(p_from::timestamp, p_to::timestamp, interval '1 day') as g (day)
+    where exists (
+      select 1
+      from public.payroll_runs r
+      where r.organisation_id = p_organisation_id
+        and r.kind = 'regular'
+        and r.status = 'review'
+        and g.day::date between r.period_start and r.period_end
+    )
+    order by 1;
+end;
+$$;
+
+comment on function private.lira_timesheet_review_days(uuid, date, date) is
+  'Slice L2.15 (review L4): the dates from p_from to p_to (62 days at most) in a period whose '
+  'regular payroll run is in review. Dates only. Owner, admin, hr, ops_manager and line managers.';
+
+revoke all on function private.lira_timesheet_review_days(uuid, date, date) from public, anon;
+grant execute on function private.lira_timesheet_review_days(uuid, date, date) to authenticated;
+
+create function public.lira_timesheet_review_days(p_organisation_id uuid, p_from date, p_to date)
+returns setof date
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.lira_timesheet_review_days(p_organisation_id, p_from, p_to)
+$$;
+
+revoke all on function public.lira_timesheet_review_days(uuid, date, date) from public, anon;
+grant execute on function public.lira_timesheet_review_days(uuid, date, date) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 3. The facts behind a query draft (owner and HR only)

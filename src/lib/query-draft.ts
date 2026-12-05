@@ -102,7 +102,45 @@ export const REFUSED_DRAFT_WORDS: readonly string[] = [
   "consequences",
   "police",
   "arrest",
+  // Everyday phrases of outcome (L2.15 review M1).
+  "may lead to",
+  "will lead to",
+  "without pay",
+  "loss of pay",
+  "salary",
 ];
+
+/**
+ * Word roots refused with any ending (L2.15 review M1): "dismissing", "terminates", "suspends",
+ * "penalising", "sanctions" and the like. Each is a regular expression for one whole word, in
+ * lower case. The list and REFUSED_DRAFT_WORDS are Claude's, to confirm with an adviser (the
+ * employment lawyer; docs/LIRA.md "What L2.15 built").
+ */
+export const REFUSED_DRAFT_ROOTS: readonly string[] = [
+  "dismiss\\p{L}*",
+  "terminat\\p{L}*",
+  "suspen[ds]\\p{L}*",
+  "deduct\\p{L}*",
+  "penal\\p{L}*",
+  "punish\\p{L}*",
+  "disciplin\\p{L}*",
+  "warning\\p{L}*",
+  "sanction\\p{L}*",
+  "sack(?:ed|ing|s)?",
+  "ste(?:al|als|aling|ole|olen)",
+  "fraud\\p{L}*",
+  "cheat\\p{L}*",
+  "negligen\\p{L}*",
+  "abscond\\p{L}*",
+  "insubordinat\\p{L}*",
+  "li(?:e|es|ed|ar|ars|ing)",
+];
+
+/** The first whole word in `text` that a root matches, or null. */
+function rootMatch(text: string, root: string): string | null {
+  const m = new RegExp(`(?:^|[^\\p{L}\\p{N}])(${root})(?=$|[^\\p{L}\\p{N}])`, "u").exec(text);
+  return m?.[1] ?? null;
+}
 
 export type DraftProblem =
   | { kind: "placeholder"; name: string }
@@ -160,6 +198,12 @@ export function checkQueryDraft(
   const text = normal(both);
   for (const word of REFUSED_DRAFT_WORDS) {
     if (hasWord(text, word)) problems.push({ kind: "word", word });
+  }
+  for (const root of REFUSED_DRAFT_ROOTS) {
+    const word = rootMatch(text, root);
+    if (word && !problems.some((p) => p.kind === "word" && p.word === word)) {
+      problems.push({ kind: "word", word });
+    }
   }
   const body = normal(draft.body);
   if (!body.includes("{dates}")) problems.push({ kind: "missing", part: "facts" });

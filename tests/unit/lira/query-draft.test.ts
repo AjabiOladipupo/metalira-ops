@@ -110,6 +110,63 @@ describe("the wording checks", () => {
     expect(checkQueryDraft({ ...GOOD, body }).filter((p) => p.kind === "word")).toEqual([]);
   });
 
+  it("refuses word roots with any ending (review M1)", () => {
+    const refused = [
+      "dismissing",
+      "terminates",
+      "suspends",
+      "suspension",
+      "deductions",
+      "penalising",
+      "punishable",
+      "disciplinary",
+      "warnings",
+      "sanctions",
+      "sacks",
+      "steals",
+      "stolen",
+      "fraudster",
+      "cheats",
+      "negligently",
+      "absconded",
+      "insubordination",
+      "lies",
+      "liars",
+      "lying",
+    ];
+    for (const word of refused) {
+      const body = `${GOOD.body} ${word[0]!.toUpperCase()}${word.slice(1)}.`;
+      expect(checkQueryDraft({ ...GOOD, body }), word).toContainEqual({ kind: "word", word });
+    }
+  });
+
+  it("refuses everyday phrases of outcome (review M1)", () => {
+    for (const phrase of ["may lead to", "will lead to", "without pay", "loss of pay", "salary"]) {
+      const body = `${GOOD.body} This ${phrase} matters.`;
+      expect(checkQueryDraft({ ...GOOD, body }), phrase).toContainEqual({
+        kind: "word",
+        word: phrase,
+      });
+    }
+  });
+
+  it("refuses the review's sample text", () => {
+    const body =
+      "Repeated lateness may lead to disciplinary proceedings and salary deductions. Explain why you were late on {dates} at {site}; you are expected on time. Reply by {reply_by}.";
+    const words = checkQueryDraft({ ...GOOD, body }).flatMap((p) =>
+      p.kind === "word" ? [p.word] : [],
+    );
+    expect(words).toEqual(
+      expect.arrayContaining(["may lead to", "salary", "disciplinary", "deductions"]),
+    );
+  });
+
+  it("lets the neutral template and everyday words through", () => {
+    const body = `${GOOD.body} Kindly reply in writing; your supervisor was told. The relief guard stood in. We rely on early arrival, and the policy applies to everyone.`;
+    expect(checkQueryDraft({ ...GOOD, body }).filter((p) => p.kind === "word")).toEqual([]);
+    expect(checkQueryDraft(GOOD)).toEqual([]);
+  });
+
   it("requires each part: the facts, the rule, a request to explain and the reply-by date", () => {
     const parts = (body: string) =>
       checkQueryDraft({ ...GOOD, body }).flatMap((p) => (p.kind === "missing" ? [p.part] : []));

@@ -12,10 +12,16 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const fill = vi.hoisted(() => ({ loadCardDays: vi.fn() }));
+const fill = vi.hoisted(() => ({
+  loadCardDays: vi.fn(),
+  postsOf: vi.fn(),
+  reviewRunDaysOf: vi.fn(),
+}));
 vi.mock("@/server/workforce/timesheet-fill", async (original) => ({
   ...(await original<typeof import("@/server/workforce/timesheet-fill")>()),
   loadCardDays: fill.loadCardDays,
+  postsOf: fill.postsOf,
+  reviewRunDaysOf: fill.reviewRunDaysOf,
 }));
 
 import { ALL_MODULES_ON } from "@/lib/modules";
@@ -116,6 +122,7 @@ function planOf(days: FillDay[], over: Partial<StrictPlan> = {}): StrictPlan {
     range: { from: "2026-11-20", to: "2026-11-21" },
     scope: { site: null, client: null, team: null },
     selection: selectStrictDays(days),
+    inReview: 0,
     ...over,
   };
 }
@@ -376,14 +383,32 @@ describe("who may have the card", () => {
 });
 
 describe("propose and confirm", () => {
-  beforeEach(() => fill.loadCardDays.mockReset());
-
-  const loaded = (days: FillDay[]) => ({
-    range: { from: "2026-11-20", to: "2026-11-21" },
-    scope: { site: null, client: null, team: null },
-    days,
-    person: "Ada Obi",
+  // What the database holds as each day's post (the review read doesn't return it).
+  const posts = new Map<string, string | null>();
+  beforeEach(() => {
+    fill.loadCardDays.mockReset();
+    fill.postsOf.mockReset();
+    // Each day keeps the post it was seeded with unless a test moves it.
+    fill.postsOf.mockImplementation(
+      async (_ctx: unknown, ids: string[]) => new Map(ids.map((id) => [id, posts.get(id) ?? null])),
+    );
+    posts.clear();
+    reviewDays.clear();
+    fill.reviewRunDaysOf.mockReset();
+    fill.reviewRunDaysOf.mockImplementation(async () => new Set(reviewDays));
   });
+  // Dates in a period whose regular run is in review.
+  const reviewDays = new Set<string>();
+
+  const loaded = (days: FillDay[]) => {
+    for (const d of days) if (!posts.has(d.id)) posts.set(d.id, d.postId);
+    return {
+      range: { from: "2026-11-20", to: "2026-11-21" },
+      scope: { site: null, client: null, team: null },
+      days,
+      person: "Ada Obi",
+    };
+  };
 
   it("shows the card, gives the model counts only, and pins the plan", async () => {
     const days = [day({ workerName: "Ngozi Eze" }), day({ exceptions: ["late"] })];
@@ -474,5 +499,53 @@ describe("propose and confirm", () => {
     });
     expect(rpc).not.toHaveBeenCalled();
     expect(calls.at(-1)).toEqual({ op: "finish", args: { cardId: CARD, outcome: "refused" } });
+  });
+
+  it("reads each clean day's post for the pin, and refuses when a day moved post (review L1)", async () => {
+    const d = day();
+    const days = [d, day({ exceptions: ["late"] })];
+    fill.loadCardDays.mockResolvedValue(loaded(days));
+    const { store } = fakeStore();
+    const out = await proposeCard(ctx("owner"), findCapability(CAP)!, {}, store);
+    expect(out.ok).toBe(true);
+    // Only the clean day's post is read.
+    expect(fill.postsOf).toHaveBeenCalledWith(expect.anything(), [d.id]);
+    const before = strictPlanPin(planOf([{ ...d }]));
+    // The day is moved to another post (same minutes, flags and shift) before Confirm.
+    posts.set(d.id, "00000000-0000-4000-8000-00000000ffff");
+    const { out: confirmed, rpc } = await confirmWith([{ ...d }], before);
+    expect(confirmed).toMatchObject({ ok: false });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("still approves a day whose period's run is in review, with a row to recalculate (review L4)", async () => {
+    const inReview = day({ workDate: "2026-11-20" });
+    const open = day({ workDate: "2026-11-21" });
+    reviewDays.add("2026-11-20");
+    fill.loadCardDays.mockResolvedValue(loaded([inReview, open]));
+    const { store, calls } = fakeStore();
+    const out = await proposeCard(ctx("hr"), findCapability(CAP)!, {}, store);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.card.changes).toContainEqual({
+      label: "Payroll run in review",
+      after: "1 day in a period whose run is in review: recalculate the run",
+    });
+    expect(out.summary).toContain("Approves 2 days");
+    expect(out.summary).toContain("1 day in a period whose payroll run is in review");
+    // The count is pinned: the run leaving review before Confirm refuses the card.
+    const issued = calls[0]!.args as { input: Record<string, unknown> };
+    const pin = issued.input[PIN_KEY] as string;
+    expect(pin).toBe(strictPlanPin(planOf([inReview, open], { inReview: 1 })));
+    expect(pin).not.toBe(strictPlanPin(planOf([inReview, open])));
+    reviewDays.clear();
+    const { out: confirmed, rpc } = await confirmWith([inReview, open], pin);
+    expect(confirmed).toMatchObject({ ok: false });
+    expect(rpc).not.toHaveBeenCalled();
+    // Still in review at Confirm: both days are sent.
+    reviewDays.add("2026-11-20");
+    const again = await confirmWith([inReview, open], pin);
+    expect(again.out).toMatchObject({ ok: true });
+    expect(again.rpc.mock.calls[0]![1].p_line_ids).toHaveLength(2);
   });
 });

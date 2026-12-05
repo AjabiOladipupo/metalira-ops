@@ -101,36 +101,44 @@ async function addWorker(extra: Record<string, unknown> = {}, orgId = owner.orgI
   return (data as { id: string }).id;
 }
 
-/** A manned-post contract, a post, a shift and an assignment, triggers off. */
-async function rostered(workerId: string, day: string, startsAt: number, endsAt: number) {
-  const [contract, post, shift, assignment] = [
-    randomUUID(),
-    randomUUID(),
-    randomUUID(),
-    randomUUID(),
-  ];
+/**
+ * A manned-post contract, a post, a shift and an assignment, triggers off. At an office
+ * (`siteId` an office) the post and shift have no contract (slice HO.2).
+ */
+async function rostered(
+  workerId: string,
+  day: string,
+  startsAt: number,
+  endsAt: number,
+  options: { siteId?: string; office?: boolean } = {},
+) {
+  const siteId = options.siteId ?? site;
+  const [post, shift, assignment] = [randomUUID(), randomUUID(), randomUUID()];
+  const contract = options.office ? null : randomUUID();
   await db.query("begin");
   try {
     await db.query("set local session_replication_role = replica");
-    await db.query(
-      `insert into public.contracts (id, organisation_id, client_id, reference, name, type, start_date, vat_applies, status)
-       values ($1, $2, $3, $4, 'Guarding', 'manned_post', '2025-01-01', false, 'active')`,
-      [contract, owner.orgId, randomUUID(), `HC-${contract.slice(0, 8)}`],
-    );
+    if (contract) {
+      await db.query(
+        `insert into public.contracts (id, organisation_id, client_id, reference, name, type, start_date, vat_applies, status)
+         values ($1, $2, $3, $4, 'Guarding', 'manned_post', '2025-01-01', false, 'active')`,
+        [contract, owner.orgId, randomUUID(), `HC-${contract.slice(0, 8)}`],
+      );
+    }
     await db.query(
       `insert into public.posts (id, organisation_id, contract_id, site_id, name, role, band, unit, opened_on)
        values ($1, $2, $3, $4, $5, 'Guard', 'Day', 'shift', $6)`,
-      [post, owner.orgId, contract, site, `Gate ${post.slice(0, 6)} · Day`, day],
+      [post, owner.orgId, contract, siteId, `Gate ${post.slice(0, 6)} · Day`, day],
     );
     await db.query(
       `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date, starts_at, ends_at, required_count)
        values ($1, $2, $3, $4, $5, $6, $7, $8, 1)`,
-      [shift, owner.orgId, post, contract, site, day, new Date(startsAt), new Date(endsAt)],
+      [shift, owner.orgId, post, contract, siteId, day, new Date(startsAt), new Date(endsAt)],
     );
     await db.query(
       `insert into public.shift_assignments (id, organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at, status)
        values ($1, $2, $3, $4, $5, $6, $7, $8, 'assigned')`,
-      [assignment, owner.orgId, shift, site, day, workerId, new Date(startsAt), new Date(endsAt)],
+      [assignment, owner.orgId, shift, siteId, day, workerId, new Date(startsAt), new Date(endsAt)],
     );
     await db.query("commit");
   } catch (error) {
@@ -145,7 +153,7 @@ async function punch(
   assignmentId: string,
   kind: "in" | "out",
   when: number,
-  options: { source?: "self" | "supervisor"; geofence?: string } = {},
+  options: { source?: "self" | "supervisor"; geofence?: string; siteId?: string } = {},
 ): Promise<string> {
   const id = randomUUID();
   const supervisor = options.source === "supervisor";
@@ -169,7 +177,7 @@ async function punch(
         randomUUID(),
         randomUUID(),
         assignmentId,
-        site,
+        options.siteId ?? site,
         new Date(when),
         options.geofence ?? "inside",
         supervisor ? randomUUID() : null,
@@ -203,15 +211,29 @@ async function lineFor(assignmentId: string) {
 
 /** A finished 07:00 to 19:00 day on `day`, clocked in at `inAt`, out at 19:00. */
 async function workedDay(
-  options: { worker?: string; day?: string; inAt?: string; source?: "self" | "supervisor" } = {},
+  options: {
+    worker?: string;
+    day?: string;
+    inAt?: string;
+    source?: "self" | "supervisor";
+    siteId?: string;
+    office?: boolean;
+  } = {},
 ) {
   const day = options.day ?? DAY;
   const worker = options.worker ?? (await addWorker());
-  const r = await rostered(worker, day, at(day, "07:00"), at(day, "19:00"));
+  const r = await rostered(worker, day, at(day, "07:00"), at(day, "19:00"), {
+    siteId: options.siteId,
+    office: options.office,
+  });
   const inId = await punch(worker, r.assignment, "in", at(day, options.inAt ?? "07:00"), {
     source: options.source,
+    siteId: options.siteId,
   });
-  await punch(worker, r.assignment, "out", at(day, "19:00"), { source: options.source });
+  await punch(worker, r.assignment, "out", at(day, "19:00"), {
+    source: options.source,
+    siteId: options.siteId,
+  });
   await refresh(day);
   return { worker, inId, line: await lineFor(r.assignment) };
 }
@@ -350,13 +372,15 @@ describe("approve_clean_timesheet_lines with p_strict", () => {
     // The screen's own call (no p_strict) is unchanged: the crew day is clean there.
     const screen = await approveClean(staff.ops.client, [crew.line.id], false);
     expect((screen.data as CleanOut).approved.map((a) => a.line_id)).toEqual([crew.line.id]);
-    const { rows } = await db.query<{ after: { strict: boolean } }>(
+    const { rows } = await db.query<{ after: Record<string, unknown> }>(
       `select after from public.audit_log
        where organisation_id = $1 and action = 'timesheet.clean_approved'
        order by at desc, id desc limit 2`,
       [owner.orgId],
     );
-    expect(rows.map((r) => r.after.strict)).toEqual([false, true]);
+    // The screen's row keeps exactly its keys; only the strict call adds `strict` (review L3).
+    expect(Object.keys(rows[0]!.after).sort()).toEqual(["approved", "from", "refused", "to"]);
+    expect(rows[1]!.after).toMatchObject({ strict: true });
   });
 
   it("skips a day that changed after the card (its clock-out moved outside the site)", async () => {
@@ -392,6 +416,104 @@ describe("approve_clean_timesheet_lines with p_strict", () => {
     const out = lm.data as CleanOut;
     expect(out.approved.map((a) => a.line_id)).toEqual([mine.line.id]);
     expect(out.refused).toEqual([{ line_id: theirs.line.id, code: "not_found" }]);
+  });
+
+  it("skips a day in a posted pay period with `posted`; the day stays pending (review L2)", async () => {
+    const postedDay = addDays(lagosToday(), -45);
+    const d = await workedDay({ day: postedDay });
+    // An approved regular run over that one day, committed (the card calls through the API), with
+    // the run guard off only while it is inserted.
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query("alter table public.payroll_runs disable trigger payroll_runs_guard");
+      await db.query(
+        `insert into public.payroll_runs (organisation_id, kind, status, period_start, period_end, pay_date,
+           rule_set_id, prepared_by, submitted_at, submitted_by, approved_at, approved_by, inputs_sha256)
+         values ($1, 'regular', 'approved', $2, $2, $2, gen_random_uuid(), gen_random_uuid(), now(),
+           gen_random_uuid(), now(), gen_random_uuid(), repeat('a', 64))`,
+        [owner.orgId, postedDay],
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    } finally {
+      await db.query("alter table public.payroll_runs enable always trigger payroll_runs_guard");
+    }
+    const res = await approveClean(staff.ops.client, [d.line.id], true);
+    expect(res.error).toBeNull();
+    const out = res.data as CleanOut;
+    expect(out.approved).toEqual([]);
+    expect(out.refused).toEqual([expect.objectContaining({ line_id: d.line.id, code: "posted" })]);
+    expect((await lineFor(await assignmentOf(d.line.id))).status).toBe("pending");
+  });
+
+  it("makes a Work Unit (no overtime) for a client-site day and none for an office day (review L2)", async () => {
+    const office = await admin
+      .from("sites")
+      .insert({
+        organisation_id: owner.orgId,
+        kind: "office",
+        name: "Ikeja branch HC",
+        centre: CENTRE,
+      } as never)
+      .select("id")
+      .single();
+    expect(office.error).toBeNull();
+    const officeId = (office.data as { id: string }).id;
+    const client = await workedDay();
+    const officeDay = await workedDay({ siteId: officeId, office: true });
+    const res = await approveClean(staff.ops.client, [client.line.id, officeDay.line.id], true);
+    expect(res.error).toBeNull();
+    const out = res.data as CleanOut;
+    expect(out.approved.map((a) => a.line_id).sort()).toEqual(
+      [client.line.id, officeDay.line.id].sort(),
+    );
+    const units = async (lineId: string) =>
+      (
+        await db.query<{ ot_minutes: number }>(
+          "select ot_minutes from public.work_units where timesheet_line_id = $1",
+          [lineId],
+        )
+      ).rows;
+    expect(await units(client.line.id)).toEqual([{ ot_minutes: 0 }]);
+    expect(await units(officeDay.line.id)).toEqual([]);
+  });
+
+  it("lira_timesheet_review_days gives the dates of a run in review to approvers only (review L4)", async () => {
+    const reviewDay = addDays(lagosToday(), -50);
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query("alter table public.payroll_runs disable trigger payroll_runs_guard");
+      await db.query(
+        `insert into public.payroll_runs (organisation_id, kind, status, period_start, period_end, pay_date,
+           rule_set_id, prepared_by, submitted_at, submitted_by, inputs_sha256)
+         values ($1, 'regular', 'review', $2, $2, $2, gen_random_uuid(), gen_random_uuid(), now(),
+           gen_random_uuid(), repeat('a', 64))`,
+        [owner.orgId, reviewDay],
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    } finally {
+      await db.query("alter table public.payroll_runs enable always trigger payroll_runs_guard");
+    }
+    const days = (client: Client) =>
+      client.rpc("lira_timesheet_review_days", {
+        p_organisation_id: owner.orgId,
+        p_from: addDays(reviewDay, -1),
+        p_to: addDays(reviewDay, 1),
+      });
+    for (const client of [owner.client, staff.ops.client, staff.lineManager.client]) {
+      const res = await days(client);
+      expect(res.error).toBeNull();
+      expect(res.data).toEqual([reviewDay]);
+    }
+    expect((await days(staff.finance.client)).error?.code).toBe("42501");
+    expect((await days(other.client)).error?.code).toBe("42501");
   });
 
   it("is refused for another company", async () => {
