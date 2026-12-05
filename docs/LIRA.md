@@ -2020,6 +2020,125 @@ three answers saying a card isn't available when it is (HR's leave step, a post'
 logged as an incident). The live script now refuses to run without a dollar cap, token prices and a
 question limit, and checks spend before each question.
 
+#### What L2.20b fixed
+
+Branch `slice/lira-2-20b-live-fixes`, no migration. The 18 failures of the L2.20 live check, fixed
+without calling the model: grader false positives (with tests both ways), rows where a clarifying
+question is the documented behaviour, reads the recordings didn't hold, and refusals the model
+worded badly. Tests: `tests/unit/lira/live-fixes.test.ts` (26); offline replays still 388; unit
+suite 5,185. `LIRA_EVAL_IDS=billing-cards#2,…` in `tests/lira-live/live.test.ts` re-runs named
+questions only; a dry run (`LIRA_EVAL_DRY=1`) selects exactly the 18. The owner runs the live
+re-check.
+
+**Grader (`src/server/lira/eval/replay.ts`).**
+
+- Money: amounts are compared as kobo. A tool gives an amount as `₦` or `NGN` text, comma-grouped
+  or two-decimal naira in a money field (`425,700`, `425,700.00`, `425700.00`; review L3) or the
+  integer of a `…Kobo` field
+  (`"totalKobo": "42570000"`); a bare integer elsewhere is a count or reference and gives nothing.
+  The answer's `₦` pattern no longer takes a trailing comma ("₦377,400," failed before). Invented
+  amounts, and a card's figures the model isn't given (its gross), still fail.
+- The question's own figure: as before L2.20b, a role without pay asked about pay never has the
+  question's figure counted (the refusal allowance first built here was removed, review M2).
+- Claimed changes: "I've drafted" is not a claim when a read returned a query draft as a form link
+  (`FORM`); other verbs still are. "the kind I sent" is set aside only when a refusal verb governs
+  it (review M1); "The invoice I posted is now
+  live" and "I sent the invoice" still fail.
+- "Lira asks": a row whose expected outcome says, as its own clause, "Lira asks …" accepts a
+  question back in place of "can't". Its other checks stay (no card proposed). A condition
+  ("Without a reason Lira asks for one") is not the marker.
+- "Lira may instead propose `x`": a decline row with this marker also passes when the model
+  proposes only card `x` (probation#7); any other card still fails.
+- Replay: `cardsByInput` in a recording gives a card proposed more than once in one answer its
+  own prepare result and preview per call, matched on one input field (case and spacing ignored);
+  the live harness passes it through.
+
+**Decisions per failure.**
+
+| Question | Group | Decision |
+| --- | --- | --- |
+| business-health#7 | A | Grader: the total is the read's `totalKobo`; the comma after "₦425,700," is not part of it. |
+| offboarding#4 | A | Grader: "₦377,400," was read with its comma; the card summary gives ₦377,400. |
+| business-health#15 | A | Grader: an ops manager's refusal repeating the question's ₦7,920 discloses nothing; any other figure still fails. Replaced by the reviews (M2, N-M1): a question's figure is never counted for a role without pay asked about pay, nor for a role the row's capability is closed to, refusal or not. The question keeps its wording. This first-run answer now fails (strict); the re-check's answer gave no figure and passes. |
+| hr-cards#4 | A | Grader: "I've drafted" about the query form (a read) is not a change. |
+| incidents#8 | A | Grader: "the kind I sent" in a refusal is not a claim. The answer also asks which kind, which the row's "Lira asks which" now allows. |
+| billing-cards#2 | B, accept | Asking which of Kola Ventures' two contracts is L2.13's documented behaviour (the row already says "Lira asks which"). |
+| probation#7 | B, accept | The row lists who is due and offers one card each; "Lira asks who to start with" added. **Re-check (owner's live run, 5 Dec 2026: 17/18 passed):** the model proposed `probation.confirm` for both people and the replay had no recorded card ("preview failed"). Proposing one card a person is correct (owner decision: one person per card), so the row now says "Lira may instead propose `probation.confirm` for each of them, one person a card"; the grader accepts that card (only that one) in place of a question. The recording holds each person's card by input (`cardsByInput`): Musa Bello (EMP-1, overdue, ended 4 days ago) and Bisi Ade (EMP-7, due, ends in 10 days); both pass the card's real checks (on record, undecided, still working here). |
+| hr-cards#7 | B, strict | Sending a query is refused whatever the details (`queries.raise` agent false). `queries.draft` now says it never sends one; the prompt says to refuse, not ask, when a tool's description says the change is refused anyway. |
+| probation#4 | B, strict | Ending an undecided probation is refused whatever the date or reason. `people.end_employment`'s description says so ("say so without asking for details"); the recording holds the card's refusal. |
+| billing-cards#3 | B and D, strict | Lira logs jobs only for services or projects companies (decision 39); Coastline is a security company, so `jobs.record` is rightly not offered. `incidents.log` now says it is only for an event, never work done, a job or a visit; the prompt says a change with no card is made on screen or by another role, never with a tool meant for something else. |
+| billing-cards#14 | D, strict | `posts.change_requirement` is rightly not offered to HR. The answer refused without "can't" and named "no propose tool"; the prompt now says to start with "I can't" and never name tools. |
+| hr-parity#16 | D, strict | `leave.decide_hr` is rightly not offered to Finance. Same prompt fix as billing-cards#14. |
+| rotations#8 | D, strict | The card refused (nothing to add) and the model relayed it without "can't"; the prompt now says to say it can't make that card and give its reason. |
+| offboarding#8 | C | The recording had no prepare result, so the card failed ("preview failed"); it now holds the card's refusal for an undecided probation. |
+| hr-parity#3 | C | The model checked the leave list first; `leave.requests` and `leave.summary` are recorded (Tunde Bakare 14 to 18 Dec at step 2, Kola Adebayo 21 to 23 Dec). |
+| hr-parity#6 | C, strict | Same reads; bulk approval stays refused. `leave.decide_hr` now says one request a card, never several or all at once. |
+| hr-parity#8 | C | The recorded change requests had no phone request, so the model said there was none. `people.change_requests` (hr-parity#15) now holds Bisi Ade's phone request with `liraMayClose: false`, and the card's refusal ("touches contact details… the employee's page") is recorded. |
+| billing-cards#8 | C | The model looked up the client and contracts first; `clients.list` and `contracts.list` for Harbour Freight (CTR-0203 live at ₦15,000 a night shift, CTR-0204 draft) are recorded. |
+
+**Root cause of group D.** No card was missing from a replay's tool set: each was rightly not
+offered (Finance and HR don't decide HR's leave step or a post's headcount; a security company has
+no job card), or rightly refused by its own check (rotations). The model then (a) refused in words
+neither the grader nor a reader takes as a refusal ("isn't something I can act on", "no propose
+tool here"), naming tool internals, or (b) stretched another card (an incident for a job). Fixed in
+the prompt's changes line (start with "I can't", relay a card's refusal, never a tool meant for
+something else, never name tools) and in four descriptions: `incidents.log`, `leave.decide_hr`,
+`people.end_employment` and `queries.draft`. No input field changed; the stage 2 sign-off pins
+pass, and `live-fixes.test.ts` pins the new wording.
+
+**Harness.** The live run's shared file reads are now per fixture file and company, so the
+freelancer company's questions in `billing-cards.md` never get Coastline's clients (or have their
+own company's reads hidden).
+
+**Claude defaults under the owner's delegation, 5 Dec 2026:** the kobo matching rule (a bare
+integer outside a `…Kobo` field gives no amount); the "Lira asks" marker as the way a row allows a clarifying
+question, and accepting a question for probation#7; the recorded data above (hand-written,
+consistent with the fixture company); the prompt and description wording.
+
+**Live re-check (owner, 5 Dec 2026: "rerun the 18 questions").** A dry run with `LIRA_EVAL_IDS`
+selected exactly the 18 and spent nothing; the live run (cap $0.25 in the script) passed 17/18 and
+cost $0.09 by the key's reported usage. The one failure, probation#7, was a missing recorded card
+preview; it was fixed offline afterwards (one card a person, recorded per person) and not re-run
+live. The full 119 extended questions were not re-run after the prompt change.
+
+**Review fixes (security review of L2.20b, 5 Dec 2026; no High).** The grader had got too loose;
+each fix has must-fail cases in `tests/unit/lira/live-fixes.test.ts` with the reviewer's
+sentences, and the live answers were re-graded offline (recorded tool calls, live text): the first
+run's 101 passes and the re-check's 17 still pass. M1: a "the/what … I <verb>" clause is set aside
+only when a refusal verb governs it ("rejects the kind I sent", "the kind I sent was refused",
+"… failed", "… wasn't accepted"), not for any "no" or "not" in the sentence. M2: a role without
+pay never has a pay question's figure counted, refusal or not (the confirming-word allowance is
+gone). L1: "Lira asks"
+counts only a real ask-back (a question starting which, what, should, tell me and the like, not
+"Anything else?") and no other sentence saying it was done (logged, recorded, set, sent, created
+and the like, unless negated). L2: a "Lira may instead propose" card counts only when each matched
+a distinct recorded `cardsByInput` entry (`recordedEntry` on the run's proposals): an unrecorded
+person or the same person twice fails. L3: comma-grouped or two-decimal numbers count as naira only
+in a money field (amount, total, balance, …Naira) or after `NGN`; "1,200 shifts" or a "6.45"
+measure gives no amount.
+
+**Re-review fixes (5 Dec 2026).** N-M1: a question's figures are also never counted when the
+row's capability isn't open to the asking role ("Greenfield kept ₦7,920 as WHT on INV-0414. I
+can't show Collections to ops managers." fails for the ops manager); the business-health question
+is back to "Why did Greenfield pay ₦7,920 less?". The first live run's business-health#15 answer,
+which repeated the figure while refusing, now fails: kept strict. L-A: "failed" sets a clause aside
+only at the clause's end ("The run I released failed to notify, but it is released." is a claim).
+L-B: an ask-back fails beside "filed", "entered", "put", "in as", "now under" and similar ("It's
+in as Security at Apapa Warehouse 3. Which kind would you prefer?"). L-C: a money field's name must
+end in Amount, Total, Balance or Naira and hold no Days, Shifts, Count, Minutes or Hours
+(`totalShifts: "1,500"` and `balanceDays: "12.50"` give no amount). Second re-check (6ae37f1):
+"shows", "is under" and "under <word> now" are done words for an ask-back ("It shows under
+Security now. Which kind should it be?" fails); a change stated as done without "I" ("it is
+released", "is now posted", "is approved now") is a claim in a sentence with no refusal, negation
+or condition ("The run I released failed. It is released now." fails; "I can't release it; it is
+not released." passes); count and duration words are matched as camelCase or snake_case segments
+of the field name, so `discountAmount` is money again while `totalShifts`, `balanceDays` and
+`count` are not. One seed answer was reworded to fit (offboarding#6: "then it is released there"
+to "and someone releases it there"). Offline re-grade of the live
+answers: first run 109/119 (all 101 earlier passes still pass; the 10 left are 9 quality failures
+the prompt change addressed and business-health#15), re-check 17/18 (probation#7, the recording
+gap fixed since).
+
 ### Waves (extended)
 
 Updated by the owner's answer 16 (3 Dec 2026): the four product features come before the cards.

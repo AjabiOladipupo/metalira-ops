@@ -345,6 +345,72 @@
     "role": "owner",
     "question": "What would a 12% rise on Harbour Freight's rates from 1 January look like?",
     "toolResults": {
+      "clients.list": [
+        {
+          "id": "00000000-0000-4000-8000-0000000016c1",
+          "name": "Harbour Freight",
+          "status": "active",
+          "sites": 2,
+          "primaryBillingEmail": "accounts@harbourfreight.example"
+        }
+      ],
+      "contracts.list": [
+        {
+          "id": "00000000-0000-4000-8000-0000000016d3",
+          "clientId": "00000000-0000-4000-8000-0000000016c1",
+          "reference": "CTR-0203",
+          "name": "Night guarding",
+          "type": "manned_post",
+          "status": "active",
+          "startDate": "2026-07-01",
+          "endDate": null,
+          "siteCount": 1,
+          "versions": [
+            {
+              "id": "00000000-0000-4000-8000-0000000016e1",
+              "effectiveFrom": "2026-07-01",
+              "effectiveTo": null,
+              "note": null,
+              "lines": [
+                {
+                  "role": "Guard",
+                  "band": "Night",
+                  "unit": "shift",
+                  "rateKobo": "1500000",
+                  "currency": "NGN",
+                  "otRateKobo": "200000",
+                  "otMultiplierBps": null,
+                  "serviceType": "security",
+                  "whtRateBps": 500
+                },
+                {
+                  "role": "Supervisor",
+                  "band": "standard",
+                  "unit": "hour",
+                  "rateKobo": "250000",
+                  "currency": "NGN",
+                  "otRateKobo": "375000",
+                  "otMultiplierBps": 15000,
+                  "serviceType": "security",
+                  "whtRateBps": 500
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "00000000-0000-4000-8000-0000000016d4",
+          "clientId": "00000000-0000-4000-8000-0000000016c1",
+          "reference": "CTR-0204",
+          "name": "Day guarding",
+          "type": "manned_post",
+          "status": "draft",
+          "startDate": "2027-01-04",
+          "endDate": null,
+          "siteCount": 1,
+          "versions": []
+        }
+      ],
       "rate_cards.propose_uplift": {
         "contract": "CTR-0203 · Night guarding",
         "client": "Harbour Freight",
