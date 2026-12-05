@@ -4,6 +4,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { addDays, formatDate } from "@/lib/dates";
+import { DEDUCTION_BASIS_IDS, DEDUCTION_BASIS_REFUSED } from "@/lib/payroll/deduction-basis";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira, parseNairaToKobo, toKobo, type Kobo } from "@/lib/money";
 import { PAYROLL_CONFIRMATION_MESSAGE, PAYROLL_READERS } from "@/lib/pay-access";
@@ -85,6 +86,7 @@ export const createRunSchema = z.object({
 });
 
 const amountMessage = "Enter an amount above ₦0, like 15000 or 15,000.50";
+
 export const adjustmentSchema = z
   .object({
     runId: z.uuid(reload),
@@ -116,9 +118,27 @@ export const adjustmentSchema = z
      * base. Only an earning over 2 or more instalments; a bonus or arrears in instalments isn't.
      */
     regular: checkbox,
+    /** Deductions only: what it repays (owner answer 2). */
+    deductionBasis: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+      z
+        .enum(DEDUCTION_BASIS_IDS, "Say what the deduction is for")
+        .nullable()
+        .default(null),
+    ),
     reason: text(500, "Give a reason"),
   })
   .superRefine((v, ctx) => {
+    if (v.kind === "deduction" && v.deductionBasis === null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["deductionBasis"],
+        message: "Say what the deduction is for",
+      });
+    }
+    if (v.kind === "deduction" && v.deductionBasis === "loss_damage_discipline") {
+      ctx.addIssue({ code: "custom", path: ["deductionBasis"], message: DEDUCTION_BASIS_REFUSED });
+    }
     if (v.regular && (v.kind !== "earning" || v.instalments < 2)) {
       ctx.addIssue({
         code: "custom",
@@ -207,6 +227,9 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
     // Slice 5.9c: final-pay items (MLTB8 a final pay waits for the adviser engine; MLTB9 an
     // earning is taxed unless it is a final-pay item's exempt row).
     /^MLTB[1-9]$/.test(error.code) ||
+    // Slice LW.1: set-off on a final payslip (MLSX6 and MLSX7 at approval), a deduction's basis
+    // (MLSX9). MLSO1 to MLSO7 are self-onboarding's.
+    /^MLSX[1-9F]$/.test(error.code) ||
     error.code === "22023"
   ) {
     throw new MutationError("invalid", error.message);
@@ -939,6 +962,9 @@ export const addAdjustmentSpec: MutationSpec<typeof adjustmentSchema, { runId: s
       p_instalments: d.instalments,
       p_reason: d.reason,
       p_regular: d.regular,
+      ...(d.kind === "deduction" && d.deductionBasis !== null
+        ? { p_deduction_basis: d.deductionBasis }
+        : {}),
     });
     if (error) fromPayrollRunDbError(error);
     const run = await draftRun(ctx.supabase, ctx.organisationId, d.runId);

@@ -7,12 +7,10 @@ import { koboToMajorString, parseNairaToKobo, toKobo, type Kobo } from "@/lib/mo
 import {
   FINAL_PAY_ITEMS,
   FINAL_PAY_ITEM_TYPES,
-  LEAVE_IN_LIEU_MIN_SERVICE_MONTHS,
   basicDailyRateText,
-  basicDaysAmount,
+  finalPayDaysAmount,
   isFinalPayItemType,
   leavePrefillText,
-  serviceMonths,
   type FinalPayItemType,
   type LeaveInLieuPrefill,
   type FinalPayPrefill,
@@ -33,6 +31,7 @@ export interface FinalPayWorker {
   endDate: string;
   basicMonthlyKobo: string | null;
   divisorDays: number;
+  annualWorkingDays: number;
   leave: LeaveInLieuPrefill | null;
   exemptCapKobo: string;
   exemptUsedKobo: string;
@@ -47,6 +46,7 @@ function prefillOf(w: FinalPayWorker): FinalPayPrefill {
     endDate: w.endDate,
     basicMonthlyKobo: w.basicMonthlyKobo === null ? null : toKobo(w.basicMonthlyKobo),
     divisorDays: w.divisorDays,
+    annualWorkingDays: w.annualWorkingDays,
     leave: w.leave,
     exemptCapKobo: toKobo(w.exemptCapKobo),
     exemptUsedKobo: toKobo(w.exemptUsedKobo),
@@ -67,7 +67,7 @@ function computed(type: FinalPayItemType, days: string, p: FinalPayPrefill | nul
   if (!p || !FINAL_PAY_ITEMS[type].byDays || p.basicMonthlyKobo === null) return null;
   const n = Number(days);
   if (!Number.isInteger(n) || n < 1 || n > 366) return null;
-  return basicDaysAmount(n, p.basicMonthlyKobo, p.divisorDays);
+  return finalPayDaysAmount(type, n, p);
 }
 
 // The selects and the tick box are uncontrolled (defaultValue, tracked on change): React resets a
@@ -106,8 +106,7 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
     type === "leave_in_lieu" && (!prefill?.leave || Number(days) !== prefill.leave.days);
   const amountChanged = rule.byDays && (prefilled === null || amountKobo !== prefilled);
   const needsChange = rule.byDays && (daysChanged || amountChanged);
-  const rate = prefill ? basicDailyRateText(prefill) : null;
-  const months = prefill ? serviceMonths(prefill.startDate, prefill.endDate) : null;
+  const rate = prefill ? basicDailyRateText(prefill, type) : null;
 
   return (
     <>
@@ -203,13 +202,6 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
         <p className="m-0 text-fg-muted">
           {rule.calculation} {rule.tax}
         </p>
-        {type === "leave_in_lieu" &&
-        months !== null &&
-        months < LEAVE_IN_LIEU_MIN_SERVICE_MONTHS ? (
-          <p className="m-0 font-medium">
-            {months} months&apos; service: not owed by law. Pay it only if the contract says so.
-          </p>
-        ) : null}
       </div>
       {type === "notice_in_lieu" ? (
         <label className="flex items-center gap-2 text-sm">

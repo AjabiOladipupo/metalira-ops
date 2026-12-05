@@ -24,6 +24,10 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   worker_certificates:
     "a worker's certificates and licences with their expiry (slice L2.16); nothing worked or paid",
   worker_probations: "an employee's probation dates (slice L2.18); nothing worked or paid",
+  set_off_agreement_files:
+    "scans of a worker's signed set-off agreements (slice LW.1); nothing worked or paid",
+  worker_set_off_agreements:
+    "a worker's signed agreement that a loan, advance or property may come off final pay (slice LW.1); each set-off is paid through a payslip, which is the work record",
   probation_decisions:
     "a person's decision on an employee's probation (slice L2.18); nothing worked or paid",
   worker_rotations:

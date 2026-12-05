@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
-import { formatDateTime } from "@/lib/dates";
+import { addDays, formatDate, formatDateTime } from "@/lib/dates";
 import { formatDayCount, formatShiftCover } from "@/lib/leave/days";
+import { MATERNITY_LEAVE_CODE, NURSING_BREAK_NOTE } from "@/lib/leave/maternity";
 import { formatLeaveRange, STATUS_LABELS, managerStatusTone } from "@/lib/leave/requests";
 import { describeHrDecision } from "@/server/capabilities/leave-previews";
 import {
@@ -59,7 +60,7 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
   if (!request) notFound();
 
   const live = ["pending_line_manager", "pending_hr", "approved"].includes(request.status);
-  const [count, balances, preview] = await Promise.all([
+  const [count, balances, preview, typeCode] = await Promise.all([
     live
       ? loadDayCount(
           ctx.supabase,
@@ -89,7 +90,18 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
             changes: [],
           }))
       : Promise.resolve(null),
+    // Slice LW.1: the leave type's code, for the maternity nursing-break note.
+    ctx.supabase
+      .from("leave_types")
+      .select("code")
+      .eq("organisation_id", ctx.organisationId)
+      .eq("id", request.leaveTypeId)
+      .maybeSingle()
+      .then(({ data }) => data?.code ?? null),
   ]);
+  const maternity =
+    typeCode === MATERNITY_LEAVE_CODE &&
+    ["pending_line_manager", "pending_hr", "approved"].includes(request.status);
   const balance = balances.find((b) => b.leaveTypeId === request.leaveTypeId);
   const yours = request.canDecideStep1 || request.canDecideStep2;
 
@@ -162,6 +174,16 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
                 <dd className="m-0 text-sm">
                   The worker&apos;s service is below what this leave&apos;s pay needs. The leave is
                   allowed; payroll treats it as unpaid.
+                </dd>
+              </div>
+            ) : null}
+            {maternity ? (
+              <div className="flex flex-col gap-0.5 sm:col-span-2">
+                <dt className="type-label text-fg-muted">
+                  Back on {formatDate(addDays(request.endDate, 1))}: nursing breaks
+                </dt>
+                <dd className="m-0 text-sm" data-testid="nursing-break-note">
+                  {NURSING_BREAK_NOTE}
                 </dd>
               </div>
             ) : null}

@@ -563,6 +563,12 @@ import {
 } from "@/server/payroll/remittances";
 import { PAYSLIP_PUBLISHERS } from "@/server/payroll/payslip-documents";
 import { addFinalPayItemSpec } from "@/server/payroll/final-pay";
+import {
+  addSetOffAgreementSpec,
+  finalSetOffSpec,
+  startSetOffUploadSpec,
+  voidSetOffAgreementSpec,
+} from "@/server/payroll/set-off";
 import { setHolidayPaySpec } from "@/server/payroll/holiday-pay";
 import {
   declareReliefSpec,
@@ -576,6 +582,7 @@ import {
   verifyReliefSpec,
 } from "@/server/payroll/tax-records";
 import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
+import { annualWorkingDaysSpec } from "@/server/payroll/annual-working-days";
 import {
   askHrSchema,
   downloadPayslipSpec,
@@ -648,7 +655,11 @@ import {
   previewSaveInvoices,
 } from "./owner-card-previews";
 import { companyProfile, teamAccess } from "./owner-reads";
-import { previewAddPayrollFinalPayItem, previewSetPayrollHolidayPay } from "./leavers-previews";
+import {
+  previewAddPayrollFinalPayItem,
+  previewAddPayrollFinalSetOff,
+  previewSetPayrollHolidayPay,
+} from "./leavers-previews";
 import {
   previewAddPost,
   previewCancelRequirementChange,
@@ -698,6 +709,7 @@ import {
   previewRecordOpeningBalance,
   previewSetItfTurnover,
   previewSetRotationClause,
+  previewSetAnnualWorkingDays,
   previewSetNhfNumber,
   previewVerifyPayrollRelief,
 } from "./payroll-previews";
@@ -741,6 +753,10 @@ import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability 
  * from its `mutate()` spec with `fromSpec`, and give a write that changes several rows or money
  * a `preview` (./previews.ts) before marking it `agent: true`.
  */
+
+/** Slice LW.1: the owner or HR attests the worker signed it, with the paper in hand. */
+const SET_OFF_AGREEMENT_NOTE =
+  "A worker's signed set-off agreement is recorded by the owner or HR on the screen, with the signed paper in hand (slice LW.1, employment lawyer 4 Dec 2026). Lira never involved.";
 
 const NO_PAYROLL =
   "Lira never changes, approves or releases payroll (docs/PHASE_5.md decision 8); it only prepares a regular run and submits a draft for approval, as cards (docs/LIRA.md decision 6).";
@@ -5812,6 +5828,66 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote: NO_PAYROLL,
   },
+  // Slice LW.1 (employment lawyer, 4 Dec 2026, answer 5): set-off on a leaver's final pay.
+  {
+    name: "payroll.add_final_set_off",
+    description:
+      "Sets off a loan's or advance's remainder, or unreturned property, against a leaver's final pay under a signed agreement.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(finalSetOffSpec),
+    changes: "many",
+    action: at("payroll/set-off-actions", "addFinalSetOffAction"),
+    preview: previewAddPayrollFinalSetOff,
+    agent: false,
+    agentNote: NO_PAYROLL,
+  },
+  {
+    name: "payroll.start_set_off_upload",
+    description: "Starts the upload of a worker's signed set-off agreement.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startSetOffUploadSpec),
+    changes: "none",
+    action: at("payroll/set-off-actions", "startSetOffUploadAction"),
+    agent: false,
+    agentNote: SET_OFF_AGREEMENT_NOTE,
+  },
+  {
+    name: "payroll.add_set_off_agreement",
+    description:
+      "Records a worker's signed agreement that a loan, advance or company property may be set off against their final pay.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(addSetOffAgreementSpec),
+    changes: "one",
+    action: at("payroll/set-off-actions", "addSetOffAgreementAction"),
+    agent: false,
+    agentNote: SET_OFF_AGREEMENT_NOTE,
+  },
+  {
+    name: "payroll.void_set_off_agreement",
+    description: "Voids a recorded set-off agreement, with the reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(voidSetOffAgreementSpec),
+    changes: "one",
+    action: at("payroll/set-off-actions", "voidSetOffAgreementAction"),
+    agent: false,
+    agentNote: SET_OFF_AGREEMENT_NOTE,
+  },
+  {
+    name: "payroll.open_set_off_scan",
+    description: "Opens a set-off agreement's scan for 60 seconds, and audits it.",
+    kind: "read",
+    audience: "manager",
+    roles: PAYROLL_READERS,
+    input: null,
+    changes: "none",
+    action: at("payroll/set-off-actions", "setOffScanLinkAction"),
+    agent: false,
+    agentNote: SET_OFF_AGREEMENT_NOTE,
+  },
   {
     name: "payroll.acknowledge_anomalies",
     description:
@@ -6210,6 +6286,20 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Whether the employment contracts or handbook state the deduction is the owner's or HR's statement, made on the screen with the documents in hand (slice L2.19, employment lawyer 4 Dec 2026).",
+  },
+  {
+    name: "payroll.set_annual_working_days",
+    description:
+      "Sets the company's annual working days from a date, which pay in lieu of untaken leave is worked out on.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(annualWorkingDaysSpec),
+    changes: "one",
+    action: at("payroll/tax-records-actions", "setAnnualWorkingDaysAction"),
+    preview: previewSetAnnualWorkingDays,
+    agent: false,
+    agentNote:
+      "A payroll setting that changes leavers' pay: the owner or HR sets it on the screen (slice LW.1, employment lawyer 4 Dec 2026).",
   },
   // -------------------------------------------------------------------------
   // Statutory remittances (payroll/remittance-actions.ts, slice 5.6)

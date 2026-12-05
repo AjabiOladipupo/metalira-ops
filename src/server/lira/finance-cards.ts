@@ -460,6 +460,12 @@ const ADJUST_INPUT = z.object({
     .boolean()
     .optional()
     .describe("Earnings over 2 or more instalments only: a recurring allowance."),
+  deductionBasis: z
+    .enum(["loan_or_advance", "worker_requested", "loss_damage_discipline"])
+    .optional()
+    .describe(
+      "Deductions only: what it repays, as the person said. A loss, damage or a fine is refused.",
+    ),
   reason: z.string().describe("Why, in the person's own words."),
   period: PERIOD,
 });
@@ -482,6 +488,7 @@ async function prepareAdjust(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     instalments: raw.instalments ?? "1",
     pensionable: raw.pensionable === "on" ? "on" : "",
     regular: raw.regular === "on" ? "on" : "",
+    deductionBasis: typeof raw.deductionBasis === "string" ? raw.deductionBasis : "",
     reason,
   };
 }
@@ -554,6 +561,7 @@ const ADJUST_CARD: CardConfig = {
     instalments: null,
     pensionable: null,
     regular: null,
+    deductionBasis: "What the deduction repays",
     reason: null,
     period: null,
   },

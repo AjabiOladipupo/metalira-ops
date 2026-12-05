@@ -10,6 +10,7 @@ const bankFiles = vi.hoisted(() => vi.fn(async () => ({ removed: 1 })));
 const proofs = vi.hoisted(() => vi.fn(async () => ({ deleted: 3 })));
 const statements = vi.hoisted(() => vi.fn(async () => ({ deleted: 4 })));
 const certificates = vi.hoisted(() => vi.fn(async () => ({ deleted: 5 })));
+const setOffs = vi.hoisted(() => vi.fn(async () => ({ deleted: 6 })));
 
 vi.mock("@/server/business/contract-document-sweep", () => ({
   runContractDocumentSweep: uploads,
@@ -23,6 +24,8 @@ vi.mock("@/server/business/collections/statement-sweep", () => ({
 vi.mock("@/server/people/certificate-sweep", () => ({
   runCertificateUploadSweep: certificates,
 }));
+
+vi.mock("@/server/payroll/set-off-sweep", () => ({ runSetOffUploadSweep: setOffs }));
 
 import { GET } from "@/app/api/cron/contract-documents/route";
 
@@ -52,6 +55,7 @@ describe("the daily sweep removes bank files too", () => {
       proofUploadsDeleted: 3,
       statementUploadsDeleted: 4,
       certificateUploadsDeleted: 5,
+      setOffUploadsDeleted: 6,
     });
     expect(bankFiles).toHaveBeenCalledTimes(1);
     // Slice 5.9a (security review M1): relief-proof uploads that never became a proof.
@@ -60,6 +64,8 @@ describe("the daily sweep removes bank files too", () => {
     expect(statements).toHaveBeenCalledTimes(1);
     // Slice L2.16 (security review M2): certificate uploads that never became a file.
     expect(certificates).toHaveBeenCalledTimes(1);
+    // Slice LW.1: set-off agreement uploads that never became a scan.
+    expect(setOffs).toHaveBeenCalledTimes(1);
     expect(uploads).toHaveBeenCalledTimes(1);
   });
 
