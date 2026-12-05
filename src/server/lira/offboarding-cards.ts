@@ -80,6 +80,38 @@ const END_INPUT = z.object({
     .describe("Why the notice differs from the preset, in the person's own words."),
 });
 
+/**
+ * Who among `ids` is on an undecided probation (slice L2.18), as the person reads them: ending
+ * their employment is the probation's own decision, made on the employee's page so the decision
+ * is recorded (end_probation_employment). Claude default under the owner's delegation, 5 Dec 2026.
+ */
+export async function loadUndecidedProbationIds(
+  ctx: ReadCtx,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (ids.length === 0) return out;
+  const { data: probations, error } = await ctx.supabase
+    .from("worker_probations")
+    .select("id, worker_id")
+    .eq("organisation_id", ctx.organisationId)
+    .in("worker_id", [...ids]);
+  if (error) throw new Error(`Could not read the probations (${error.code})`);
+  if (!probations || probations.length === 0) return out;
+  const { data: decided, error: decidedError } = await ctx.supabase
+    .from("probation_decisions")
+    .select("probation_id")
+    .eq("organisation_id", ctx.organisationId)
+    .in(
+      "probation_id",
+      probations.map((p) => p.id),
+    );
+  if (decidedError) throw new Error(`Could not read the probation decisions (${decidedError.code})`);
+  const done = new Set((decided ?? []).map((d) => d.probation_id));
+  for (const p of probations) if (!done.has(p.id)) out.add(p.worker_id);
+  return out;
+}
+
 async function prepareEnd(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const category = text(raw, "category", 40);
   if (!isLeaverCategory(category)) {
@@ -106,6 +138,11 @@ async function prepareEnd(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   if (typeof ids === "string") return ids;
   const own = await loadOwnWorkerIds(ctx);
   if (ids.some((id) => own.has(id))) return "Someone else ends your own employment.";
+  const onProbation = await loadUndecidedProbationIds(ctx, ids);
+  if (onProbation.size > 0) {
+    const n = onProbation.size;
+    return `${n} of these people ${n === 1 ? "is" : "are"} on probation with no decision yet. End their employment on their page, under Probation, so the decision is recorded; preset A gives the notice during probation there.`;
+  }
   return {
     workerIds: ids,
     endDate,

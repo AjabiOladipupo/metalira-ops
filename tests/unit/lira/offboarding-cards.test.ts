@@ -206,6 +206,34 @@ describe("End employment: prepare", () => {
     expect(await end.prepare!(ctx(), base)).toBe("Someone else ends your own employment.");
   });
 
+  it("leaves anyone on an undecided probation to their page, where the decision is recorded", async () => {
+    const tables: Record<string, Row[]> = {
+      worker_probations: [
+        { id: "p-bisi", worker_id: BISI },
+        { id: "p-tunde", worker_id: TUNDE },
+      ],
+      probation_decisions: [{ probation_id: "p-tunde" }],
+    };
+    const probationDb = {
+      from(table: string) {
+        let rows = tables[table] ?? [];
+        const builder: Record<string, unknown> = {};
+        for (const m of ["select", "eq"]) builder[m] = () => builder;
+        builder.in = (column: string, values: unknown[]) => {
+          rows = rows.filter((r) => values.includes(r[column]));
+          return builder;
+        };
+        builder.then = (resolve: (v: unknown) => unknown) => resolve({ data: rows, error: null });
+        return builder;
+      },
+    };
+    const c = { supabase: probationDb, organisationId: ORG, userId: "u1", role: "hr" } as never;
+    expect(await end.prepare!(c, base)).toMatch(/^1 of these people is on probation/);
+    expect(await end.prepare!(c, { ...base, people: "Tunde Bakare" })).toMatchObject({
+      workerIds: [TUNDE],
+    });
+  });
+
   it("refuses a name nobody has", async () => {
     expect(typeof (await end.prepare!(ctx(), { ...base, people: "Nobody Here" }))).toBe("string");
   });

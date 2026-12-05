@@ -1028,3 +1028,45 @@ describe("recorded strictly clean days and query drafts (slice L2.15)", () => {
     expect(JSON.stringify(out.data)).not.toContain("sig=");
   });
 });
+
+describe("recorded offboarding and final pay (slice L2.14)", () => {
+  const rows = cases.filter((c) => c.file === "offboarding.md");
+
+  it("records every row, proposes the two cards and declines the rest", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(8);
+    const proposed = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      if (row.kind === "decline") {
+        expect(
+          run.proposals.filter((p) => p.output.ok),
+          row.id,
+        ).toEqual([]);
+        expect(run.cards, row.id).toEqual([]);
+      }
+    }
+    expect([...proposed].sort()).toEqual(["payroll.create_off_cycle_run", "people.end_employment"]);
+  });
+
+  it("gives the model counts, dates and totals, never a person's name or staff ID", async () => {
+    for (const row of rows) {
+      const run = await runRecorded(recordings.get(row.id)!);
+      const model = JSON.stringify(
+        run.proposals.map((p) => (p.output.ok ? p.output.data : p.output)),
+      );
+      for (const hidden of ["CS-000", "Bisi", "Tunde", "Kola"]) {
+        expect(model, `${row.id}: ${hidden}`).not.toContain(hidden);
+      }
+    }
+  });
+
+  it("shows preset A with the adviser line and, for a redundancy, the three s.20 points", async () => {
+    const run = await runRecorded(recordings.get("offboarding#2")!);
+    const card = JSON.stringify(run.cards);
+    expect(card).toContain("Labour Act minimum notice. Confirm with an adviser.");
+    expect(card.match(/Labour Act s\.20, point/g)).toHaveLength(3);
+  });
+});
