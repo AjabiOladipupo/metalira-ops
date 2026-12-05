@@ -3,13 +3,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { PAYROLL_READERS } from "@/lib/pay-access";
-import {
-  computeEarnings,
-  POLICY_DEFAULTS,
-  type EarningsResult,
-  type PayPolicy,
-} from "@/lib/payroll/earnings";
+import { computeEarnings, type EarningsResult, type PayPolicy } from "@/lib/payroll/earnings";
 import { parsePayrollInputs, type PayrollInputs } from "@/lib/payroll/inputs";
+import { payPolicyFor } from "@/lib/payroll/worker-calculation";
 import type { Database } from "@/types/db";
 
 /**
@@ -65,23 +61,10 @@ export async function loadPayInputs(
 }
 
 /**
- * The policy for the earnings stage from the company's settings. The overtime multiplier and the
- * off-day minutes come from the rule set's policy once slice 5.0's rule sets land (5.2 passes
- * them); until then the owner's starting values.
+ * The policy for the earnings stage from the company's settings and the rule set's policy (the
+ * shared definition the run and the worker's pay estimate use, src/lib/payroll/worker-calculation.ts).
  */
-export function payPolicyFor(
-  inputs: PayrollInputs,
-  rulePolicy: Partial<Pick<PayPolicy, "overtimeMultiplierBps" | "offDayPaidMinutes">> = {},
-): PayPolicy {
-  return {
-    standardShiftMinutes: inputs.organisation.standardShiftMinutes,
-    hourlyRateDivisorDays: inputs.organisation.hourlyRateDivisorDays,
-    workDaysPerWeek: inputs.organisation.workDaysPerWeek,
-    overtimeMultiplierBps:
-      rulePolicy.overtimeMultiplierBps ?? POLICY_DEFAULTS.overtimeMultiplierBps,
-    offDayPaidMinutes: rulePolicy.offDayPaidMinutes ?? POLICY_DEFAULTS.offDayPaidMinutes,
-  };
-}
+export { payPolicyFor };
 
 /** The earnings stage for every worker in the inputs. */
 export function earningsFor(

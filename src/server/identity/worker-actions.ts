@@ -10,6 +10,7 @@ import { workerMessages } from "@/lib/messages/worker";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createAdminSupabase } from "@/server/supabase/admin";
+import { recordAppNoticeReading } from "@/server/workforce/app-notice";
 
 import type { FormState } from "./form-state";
 import { notifyCompanyThrottled } from "./sign-in-alerts";
@@ -144,6 +145,7 @@ export async function acceptWorkerInvite(_prev: FormState, formData: FormData): 
 
   const { token, pin } = parsed.data;
   let workerId: string;
+  let organisationId: string;
   let authUserId: string;
   let admin: ReturnType<typeof createAdminSupabase>;
   try {
@@ -157,6 +159,7 @@ export async function acceptWorkerInvite(_prev: FormState, formData: FormData): 
     }
 
     workerId = invite.worker_id;
+    organisationId = invite.organisation_id;
     authUserId = await ensureWorkerAuthUser(admin, {
       workerId,
       fullName: `${invite.first_name} ${invite.last_name}`,
@@ -184,6 +187,13 @@ export async function acceptWorkerInvite(_prev: FormState, formData: FormData): 
       return false;
     },
   );
+  // The worker ticked "I have read this" on the app notice: recorded with their own session
+  // (security review M2). If it fails, the app shows the notice once more.
+  if (opened) {
+    await recordAppNoticeReading(supabase, organisationId).catch((error: unknown) => {
+      logFailure("worker_auth.notice_reading_failed:", error);
+    });
+  }
   redirect(opened ? WORKER_HOME_PATH : `${WORKER_SIGN_IN_PATH}?pin=set`);
 }
 

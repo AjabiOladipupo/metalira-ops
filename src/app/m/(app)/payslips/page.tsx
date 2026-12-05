@@ -20,6 +20,7 @@ import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import { loadMyPayslips } from "@/server/payroll/payslip-reads";
 
 import { WorkerTopBar } from "../../_components/worker-top-bar";
+import { PayEstimateCard, PayEstimateSkeleton } from "./pay-estimate-card";
 import { AskHrButton, DownloadPdfButton, MonthSwitcher } from "./payslip-controls";
 
 export const metadata: Metadata = { title: "Payslips" };
@@ -134,6 +135,15 @@ function Payslip({ view }: { view: PayslipView }) {
   );
 }
 
+/** Slice PE.1: "Pay so far this cycle", above the payslips, streamed on its own. */
+function Estimate({ organisationId }: { organisationId: string }) {
+  return (
+    <Suspense fallback={<PayEstimateSkeleton />}>
+      <PayEstimateCard organisationId={organisationId} />
+    </Suspense>
+  );
+}
+
 function TopBar({ children }: { children?: React.ReactNode }) {
   return (
     <div className="px-4 pt-3 pb-1">
@@ -157,7 +167,8 @@ async function Payslips({
     return (
       <>
         <TopBar />
-        <div className="px-4 pt-2 pb-4">
+        <div className="flex flex-col gap-4 px-4 pt-2 pb-4">
+          <Estimate organisationId={session.organisationId} />
           <section
             data-testid="payslips-empty"
             className="flex items-center gap-3 rounded-xl border border-dashed border-line px-4 py-3"
@@ -189,7 +200,8 @@ async function Payslips({
           />
         ) : null}
       </TopBar>
-      <div className="flex-1 px-4 pt-2 pb-4">
+      <div className="flex flex-1 flex-col gap-4 px-4 pt-2 pb-4">
+        <Estimate organisationId={session.organisationId} />
         <Payslip view={view} />
       </div>
       <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] border-t border-line bg-background px-4 pt-3 pb-4">

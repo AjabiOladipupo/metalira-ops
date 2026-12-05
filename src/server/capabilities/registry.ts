@@ -530,6 +530,7 @@ import {
 import { loadPayslipTrace, loadRunSummary } from "@/server/payroll/run-data";
 import { bankFileIdSchema, downloadBankFileSpec, makeBankFileSpec } from "@/server/payroll/payouts";
 import { loadPayoutSummary } from "@/server/payroll/payouts-data";
+import { loadMyPayEstimate, payEstimateForRead } from "@/server/payroll/pay-estimate";
 import { releaseRunSpec } from "@/server/payroll/release";
 import {
   addCorrectionSpec as addPayrollCorrectionSpec,
@@ -3015,6 +3016,19 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote: "Consent is the worker's own choice, made in the worker app.",
   },
   {
+    name: "me.read_app_notice",
+    description:
+      "A worker acknowledges the worker app notice (the current version), recording when they read it.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: z.object({}),
+    changes: "one",
+    action: at("workforce/app-notice-actions", "readAppNoticeAction"),
+    agent: false,
+    agentNote: "The worker reads the notice themselves, in the worker app.",
+  },
+  {
     name: "me.mark_inbox_read",
     description: "A worker marks one inbox message, or all of them, as read.",
     kind: "write",
@@ -3278,6 +3292,25 @@ export const CAPABILITIES: readonly Capability[] = [
     // Slice L2.21 S.2: only as a crew supervisor's Lira card, which shows every day first; the
     // direct action refuses. The single-day crew_team.approve_day stays with the screen.
     agent: true,
+  },
+  // -------------------------------------------------------------------------
+  // Worker pay estimate (payroll/pay-estimate.ts, slice PE.1)
+  // -------------------------------------------------------------------------
+  {
+    name: "me.pay_estimate",
+    description:
+      "Shows a worker their own pay so far this cycle, worked out by the payroll engine from approved days.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: null,
+    read: async (ctx) =>
+      payEstimateForRead(await loadMyPayEstimate(ctx.supabase, ctx.organisationId)),
+    agent: false,
+    agentNote:
+      "For worker-facing Lira (stage W, W.2): offered once stage W is built. Until then the Pay page's card only.",
   },
   // -------------------------------------------------------------------------
   // Incidents (workforce/incident-actions.ts, slice L2.17)

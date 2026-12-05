@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { LIRA_TRANSFER_NEVER, LIRA_TRANSFER_NOTICE } from "@/lib/messages/consent";
 import { setCompanyLiraAction } from "@/server/lira/actions";
 
 /**
@@ -46,7 +47,10 @@ export function LiraForm({
           It never sees full NIN, BVN, bank or RSA numbers. It can prepare a change as a card, and
           nothing changes until the person presses Confirm.
         </li>
-        <li>Questions are sent to an AI model host that doesn&apos;t keep or train on them.</li>
+        <li>
+          {LIRA_TRANSFER_NOTICE} {LIRA_TRANSFER_NEVER} Turning Lira on is your company&apos;s
+          choice, and your company tells its staff (the worker app&apos;s notice says so).
+        </li>
       </ul>
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-4">

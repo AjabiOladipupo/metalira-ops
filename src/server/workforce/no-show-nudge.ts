@@ -105,7 +105,8 @@ export async function findNudgeTarget(
 ): Promise<NudgeTarget | string> {
   const board = await loadNudgeBoard(ctx);
   const row = board.rows.find((r) => r.assignmentId === assignmentId);
-  if (!row) return "That shift isn't on your team's live board now. Only the worker's line manager can nudge them.";
+  if (!row)
+    return "That shift isn't on your team's live board now. Only the worker's line manager can nudge them.";
   const refusal = nudgeRefusal(row, board.at);
   if (refusal) return refusal;
   return { row, timeZone: board.timeZone, boardAt: board.at };
@@ -118,8 +119,14 @@ export function describeNudge(target: NudgeTarget): CapabilityPreview {
   return {
     summary: `Sends ${row.workerName} one message in the worker app and by email: "${body}" At most one nudge a shift.`,
     changes: [
-      { label: "Worker", after: row.staffId ? `${row.workerName} · ${row.staffId}` : row.workerName },
-      { label: "Shift", after: `${row.siteName} · ${row.postName} · due ${nudgeTime(row.startsAt, timeZone)}` },
+      {
+        label: "Worker",
+        after: row.staffId ? `${row.workerName} · ${row.staffId}` : row.workerName,
+      },
+      {
+        label: "Shift",
+        after: `${row.siteName} · ${row.postName} · due ${nudgeTime(row.startsAt, timeZone)}`,
+      },
       { label: "Message", after: `${NO_SHOW_NUDGE_TITLE}. ${body}` },
       {
         label: "How they are told",
