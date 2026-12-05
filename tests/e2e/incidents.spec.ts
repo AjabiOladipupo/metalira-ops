@@ -156,14 +156,17 @@ test.describe("incident log", () => {
     const notice = page.getByTestId("incident-photo-notice");
     await expect(notice).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("incident-photo-input")).toHaveCount(0);
-    await notice.getByRole("button", { name: "I agree to add photos to incident reports" }).click();
+    await expect(notice).toContainText("solely for workplace incident documentation");
+    await notice.getByRole("button", { name: "I acknowledge" }).click();
     await expect(notice).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId("incident-photo-input")).toBeAttached();
     const consents = await adminClient()
       .from("worker_consents")
       .select("kind, notice_version")
       .eq("worker_id", setup.workerId);
-    expect(consents.data).toEqual([{ kind: "incident_photo", notice_version: "1.0" }]);
+    expect(consents.data).toEqual(
+      expect.arrayContaining([{ kind: "incident_photo", notice_version: "2.0" }]),
+    );
     await fillReport(page, "Side gate forced", "High");
     await expect(page.getByTestId("incident-status")).toHaveText("Sent to your company.", {
       timeout: 20_000,
@@ -221,9 +224,7 @@ test.describe("incident log", () => {
     await signInViaUi(page, setup.email, setup.password);
     await expect(page).toHaveURL(/\/app/, { timeout: 15_000 });
     await page.goto("/app/incidents");
-    await expect(page.getByTestId("incidents-high-banner")).toContainText(
-      "1 open high-severity",
-    );
+    await expect(page.getByTestId("incidents-high-banner")).toContainText("1 open high-severity");
     await page.getByTestId("incident-row").filter({ hasText: "Side gate forced" }).click();
     await expect(page).toHaveURL(new RegExp(`/app/incidents/${id}$`));
     await expect(page.getByTestId("incident-description")).toHaveText(

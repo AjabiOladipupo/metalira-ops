@@ -156,8 +156,13 @@ describe("decisions Lira may offer (L2.9)", () => {
   it("offers a capability that approves, rejects, resolves or decides only by name", () => {
     // The registry test pins every name with "decide". This catches the other verbs: each is a
     // named one-day or one-request decision (LIRA_DECISION_CARDS) or the owner's timesheet
-    // fill-and-approve card (owner, 3 Dec 2026, docs/LIRA.md "Timesheet fill-and-approve").
-    const OWNER_APPROVED_BULK = new Set(["timesheets.fill_and_approve"]);
+    // fill-and-approve card (owner, 3 Dec 2026, docs/LIRA.md "Timesheet fill-and-approve"), or
+    // the strictly clean days card (owner decision 44 and answer 1, 3 Dec 2026; slice L2.15:
+    // only days with no flag at all, checked again by the database at Confirm).
+    const OWNER_APPROVED_BULK = new Set([
+      "timesheets.fill_and_approve",
+      "timesheets.approve_clean_strict",
+    ]);
     const offenders = CAPABILITIES.filter(
       (c) => c.agent && /approve|reject|resolve|decide|release|reverse|return_/.test(c.name),
     )

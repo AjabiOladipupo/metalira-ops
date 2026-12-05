@@ -52,6 +52,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/workforce/checkpoint-scan-actions.ts recordCheckpointScanAction": "worker app",
   "src/server/workforce/consent-actions.ts acceptConsentAction": "worker app",
   "src/server/workforce/consent-actions.ts withdrawConsentAction": "worker app",
+  "src/server/workforce/app-notice-actions.ts readAppNoticeAction": "worker app",
   "src/server/workforce/crew-actions.ts uploadCrewPhotoAction": "worker app",
   "src/server/workforce/inbox-actions.ts markInboxReadAction": "worker app",
   "src/server/workforce/punch-actions.ts recordPunchAction": "worker app",

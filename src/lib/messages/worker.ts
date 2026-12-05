@@ -3,6 +3,8 @@
  * sentence lives here so other languages can be added later without touching the screens.
  * Sentence case, plain words a site worker reads easily, no emoji or exclamation marks.
  */
+import { APP_NOTICE } from "./consent";
+
 export const workerMessages = {
   /** Between two facts on one line: "Security guard · MO-0114". */
   separator: " · ",
@@ -51,9 +53,9 @@ export const workerMessages = {
     pinHint: "6 digits you will remember. Not 111111 or 123456.",
     pinConfirm: "Type the PIN again",
     pinMismatch: "The two PINs don't match.",
-    noticeTitle: "Before you start",
-    notice:
-      "Your company uses this app for your shifts, leave and payslips. Your location is used only while you are clocked in, and only after you agree on the clock-in screen. Your bank, NIN and pension details are stored encrypted and shown only to people your company allows.",
+    noticeTitle: APP_NOTICE.title,
+    /** The worker app notice (src/lib/messages/consent.ts APP_NOTICE), as one paragraph. */
+    notice: APP_NOTICE.body.join(" "),
     noticeAgree: "I have read this and I am the person named above.",
     noticeRequired: "Tick the box to continue.",
     submit: "Set PIN and sign in",
@@ -540,6 +542,8 @@ export const workerMessages = {
     photoFailed: "That photo couldn't be added. Try another one.",
     photosHint: "Photos of the scene only. No location is recorded.",
     photoNoticeAgreeing: "Saving…",
+    /** The photo notice's company before the server first answered (offline). */
+    photoNoticeCompany: "your company",
     photoNoticeOffline:
       "To add photos, first agree to the photo notice. Open this page with network to do it. You can send the report without photos now.",
     photoNoticeFailed: "That was not saved. Try again in a minute.",
@@ -636,6 +640,54 @@ export const workerMessages = {
     send: "Send to HR",
     sending: "Sending…",
     cancel: "Cancel",
+  },
+  /** The worker app notice shown once after it changes (security review M2, 4 Dec 2026). */
+  appNotice: {
+    pending: "Saving…",
+    failed: "That was not saved. Try again in a minute.",
+  },
+  /** "Pay so far this cycle" on the Pay page (slice PE.1, owner 4 Dec 2026). */
+  payEstimate: {
+    title: "Pay so far this cycle",
+    /** "20 Nov to 19 Dec 2026 · pay day 25 Dec 2026". */
+    period: (from: string, to: string, payDay: string) => `${from} to ${to} · pay day ${payDay}`,
+    takeHome: "Estimated take-home",
+    earned: "Earned so far",
+    grossPay: "Gross pay",
+    incomeTax: "Income tax (PAYE)",
+    pension: "Your pension",
+    nhf: "Housing fund (NHF)",
+    other: "Other deductions",
+    /** "From 12 approved days and 3 h 20 min of approved overtime." */
+    counted: (days: number, overtime: string | null) =>
+      `From ${days === 1 ? "1 approved day" : `${days} approved days`}${
+        overtime ? ` and ${overtime} of approved overtime` : ""
+      }.`,
+    monthly: "Monthly pay counts the whole cycle, as your payslip does.",
+    pendingNone: "No days waiting for approval.",
+    /** "4 days waiting for approval would add ₦32,000 before deductions (about ₦29,100 take-home)." */
+    pending: (days: number, gross: string, net: string) =>
+      `${days === 1 ? "1 day" : `${days} days`} waiting for approval would add ${gross} before deductions (about ${net} take-home).`,
+    pendingNothing: (days: number) =>
+      `${days === 1 ? "1 day is" : `${days} days are`} waiting for approval. ${days === 1 ? "It adds" : "They add"} nothing to your pay as they stand.`,
+    label: "Estimate. Your payslip is final.",
+    notIncluded:
+      "Bonuses, allowances and repayments HR adds when preparing payroll are not included.",
+    workedOut: (time: string) => `Worked out at ${time}.`,
+    offline: (time: string) => `No network. This is the figure from ${time}.`,
+    refresh: "Refresh",
+    refreshing: "Refreshing…",
+    needsConnection: "Needs a connection.",
+    noPayRate: "Your pay isn't set up in this app yet. Ask HR.",
+    notAvailable: "Your pay estimate isn't available right now. Ask HR if this goes on.",
+    /** Earlier cycles' days still waiting: counted, never priced (money re-review L1). */
+    pendingArrears: (days: number) =>
+      `${days === 1 ? "1 day" : `${days} days`} from earlier cycles ${days === 1 ? "is" : "are"} also waiting for approval, not included in the figure.`,
+    paidReleased: "Your payslip for this cycle is ready.",
+    preparing:
+      "Your final pay for this cycle is being prepared. Your payslip shows here once it is released.",
+    failed: "Your pay estimate couldn't load. Try again later.",
+    tooMany: "Too many refreshes. Try again in a minute.",
   },
   /** Lira for crew supervisors (slice L2.21). */
   lira: {

@@ -5,14 +5,8 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { toKobo } from "@/lib/money";
-import type { EmploymentType, PayslipResult } from "@/lib/payroll/contract";
-import {
-  computeEarnings,
-  holidayMultiplierOn,
-  type DayPolicy,
-  type EarningsResult,
-  type HolidayRateVersion,
-} from "@/lib/payroll/earnings";
+import type { PayslipResult } from "@/lib/payroll/contract";
+import type { EarningsResult, HolidayRateVersion } from "@/lib/payroll/earnings";
 import {
   parseLeaveCorrections,
   parseRotationDays,
@@ -22,7 +16,7 @@ import {
   type RotationDays,
 } from "@/lib/payroll/inputs";
 import type { YearToDate } from "@/lib/payroll/contract";
-import { parseTaxContext, yearToDateFor, type TaxContext, type YearSlip } from "@/lib/payroll/ytd";
+import { parseTaxContext, type TaxContext, type YearSlip } from "@/lib/payroll/ytd";
 import { adjustmentsOnlyEarnings, correctionEarnings, offCycleItf } from "@/lib/payroll/off-cycle";
 import { NTA_2025_V2, parseRuleSet, type RuleSet } from "@/lib/payroll/rule-set";
 import {
@@ -38,7 +32,6 @@ import {
   itfAppliesTo,
   itfLiable,
   offCycleCarriedKobo,
-  pensionAppliesFor,
   refundUncollectedAnomalies,
   refundUncollectedKobo,
   previousPeriodAnomalies,
@@ -49,7 +42,6 @@ import {
   runAnomalies,
   runTotals,
   workerAnomalies,
-  workerPayslip,
   type OpenDaysAtSite,
   type PostedSlip,
   type PreviousPeriodRun,
@@ -60,13 +52,20 @@ import {
   type RunTotals,
   type WorkerResult,
 } from "@/lib/payroll/run";
-import { outstandingCorrectionLots, windowWriteOff } from "@/lib/payroll/overpayment-window";
+import {
+  carryWindowFor,
+  finalPayslipFor,
+  runContext,
+  versionInForce,
+  workerCalculation,
+  workerEarnings,
+  workerTax,
+} from "@/lib/payroll/worker-calculation";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails } from "./bank-checks";
 import { loadCarryLotSlips } from "./overpayment-carry";
-import { payPolicyFor } from "./inputs";
 
 /**
  * The payroll run's calculation (slice 5.2, docs/PHASE_5.md 5.2 "Server"). The server runs the
@@ -148,10 +147,7 @@ interface Version {
   policy: Json;
 }
 
-const inForce = (versions: readonly Version[], date: string) =>
-  versions.find(
-    (v) => v.effectiveFrom <= date && (v.effectiveTo === null || v.effectiveTo >= date),
-  ) ?? null;
+const inForce = (versions: readonly Version[], date: string) => versionInForce(versions, date);
 
 async function ruleSetVersions(supabase: Client, organisationId: string): Promise<Version[]> {
   const { data, error } = await supabase
@@ -1028,27 +1024,6 @@ export async function calculateRun(
   if (target.ruleSetId && !runVersion) throw new Error("The run's rule set wasn't found");
   const rules = runVersion?.set ?? NTA_2025_V2;
   const ruleSetId = runVersion?.id ?? null;
-  // The pay-policy figures of the version in force on each day worked (arrears included).
-  // Slice 5.9c: and the company's holiday multiplier in force on the day worked.
-  const policyOn = (date: string): DayPolicy => {
-    const v = inForce(versions, date);
-    const holiday =
-      holidayRates.length > 0
-        ? { holidayMultiplierBps: holidayMultiplierOn(holidayRates, date) }
-        : {};
-    return v
-      ? {
-          overtimeMultiplierBps: v.set.policy.overtimeMultiplierBps,
-          offDayPaidMinutes: v.set.policy.offDayPaidMinutes,
-          ...holiday,
-        }
-      : holiday;
-  };
-  const policy = payPolicyFor(inputs, {
-    overtimeMultiplierBps: rules.policy.overtimeMultiplierBps,
-    offDayPaidMinutes: rules.policy.offDayPaidMinutes,
-  });
-
   const removed = new Set(options.withoutAdjustmentIds ?? []);
   const gathered = [
     ...(target.runId ? await runAdjustments(supabase, organisationId, target.runId) : []),
@@ -1125,55 +1100,7 @@ export async function calculateRun(
   // worker's standing payslips of the tax year, the opening balance in force and the verified
   // reliefs (src/lib/payroll/ytd.ts). It replaces 5.7b's month aggregate, which it subsumes.
   const tax = taxContext.parsed;
-  const startOf = new Map(runWorkers.map((w) => [w.workerId, w.startDate] as const));
-  const ytdOf = (workerId: string): YearToDate =>
-    yearToDateFor({
-      payDate: target.payDate,
-      startDate: startOf.get(workerId) ?? target.payDate,
-      firstPayMonth: tax.workers.get(workerId)?.firstPayMonth ?? null,
-      worker: tax.workers.get(workerId) ?? null,
-      slips: year.get(workerId) ?? [],
-    });
-  const pensionApplies = pensionAppliesFor(tax.headcount, rules);
-  // Rent relief needs verified proof under the adviser's rules (else the declared rent, as v1).
-  const rentFor = (workerId: string, declared: bigint): { rent: bigint; unverified: boolean } => {
-    if (!adviser?.reliefs.rentProofRequired) return { rent: declared, unverified: false };
-    const verified = (tax.workers.get(workerId)?.reliefs ?? []).filter((r) => r.kind === "rent");
-    const rent = verified.reduce((n, r) => n + r.annualKobo, 0n);
-    return { rent, unverified: verified.length === 0 && declared > 0n };
-  };
-  // Slice 5.9a (money review M3): the proof rule applies from the rule set's effective date. For
-  // the months of the year so far before it, the declared rent keeps its relief.
-  const rentBeforeProofFor = (workerId: string, declared: bigint) => {
-    if (!adviser?.reliefs.rentProofRequired || !runVersion) return undefined;
-    if (!rentFor(workerId, declared).unverified) return undefined;
-    const y = ytdOf(workerId);
-    const from = Number(y.fromMonth.slice(5, 7));
-    const effYear = Number(runVersion.effectiveFrom.slice(0, 4));
-    const effMonth = Number(runVersion.effectiveFrom.slice(5, 7));
-    const firstUnder = effYear < taxYear ? 1 : effYear > taxYear ? 13 : effMonth;
-    // Months fully before the version: those before its first month (a version from mid-month
-    // counts that month under the new rules).
-    const months = Math.max(0, Math.min(firstUnder - 1, from + y.monthsElapsed - 1) - from + 1);
-    return months > 0 ? { annualRentKobo: declared, months } : undefined;
-  };
-  // The worker's last payslip of the tax year: a December pay date, or a leaver's final pay.
-  const lastOfYearFor = (w: { endDate: string | null }) =>
-    target.payDate.slice(5, 7) === "12" ||
-    (w.endDate !== null && w.endDate >= period.start && w.endDate <= period.end);
-  // Slice LW.1 (the employment lawyer, 4 Dec 2026, answer 3): a leaver's final payslip, the
-  // regular run of the period they leave in or a final-pay run, has no one-third cap. A
-  // correction or one-off run is never the final payslip.
-  const finalPayslipFor = (w: { endDate: string | null }) =>
-    !adjustmentsOnly &&
-    (offCycle?.reason === "final_pay" ||
-      (w.endDate !== null && w.endDate >= period.start && w.endDate <= period.end));
-  const reliefsFor = (workerId: string) => {
-    const list = tax.workers.get(workerId)?.reliefs ?? [];
-    const sum = (kind: string) =>
-      list.filter((r) => r.kind === kind).reduce((n, r) => n + r.annualKobo, 0n);
-    return { nhisAnnualKobo: sum("nhis"), lifeAssuranceAnnualKobo: sum("life_assurance") };
-  };
+  const yearSlipsOf = (workerId: string) => year.get(workerId) ?? [];
   const historyOf = (workerId: string) => {
     const h = workerHistory(workerId, history.previous, history.latestPosted);
     const paidBefore = h.paidBefore || history.paidAny.has(workerId);
@@ -1189,10 +1116,9 @@ export async function calculateRun(
 
   // Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
   // overpayment is measured again against this run's pay date; one outside the window is written
-  // off, never taken.
-  const maxAgeMonths = adviser?.clawback.maxAgeMonths;
+  // off, never taken (`carryWindowFor`, shared with the worker's pay estimate).
   const carryWorkers =
-    maxAgeMonths === undefined
+    adviser?.clawback.maxAgeMonths === undefined
       ? []
       : runWorkers.filter((w) => historyOf(w.workerId).carriedKobo > 0n).map((w) => w.workerId);
   const lotSlips = await loadCarryLotSlips(
@@ -1202,16 +1128,6 @@ export async function calculateRun(
     period.start,
     target.runId,
   );
-  const carryWindowOf = (workerId: string) => {
-    if (maxAgeMonths === undefined) return undefined;
-    const brought = historyOf(workerId).carriedKobo;
-    if (brought <= 0n) return undefined;
-    const lots = outstandingCorrectionLots(lotSlips.get(workerId) ?? [], brought);
-    const w = windowWriteOff(lots, target.payDate, maxAgeMonths);
-    return w.expired.length > 0
-      ? { expired: w.expired, payDate: target.payDate, maxMonths: maxAgeMonths }
-      : undefined;
-  };
 
   // Slice 5.9a (money review L3): arrears decide their tax year by the posted run's pay date.
   const arrearsPayYears = await postedPayYears(supabase, organisationId, [
@@ -1222,27 +1138,37 @@ export async function calculateRun(
     ),
   ]);
 
+  // One worker's calculation, shared with the worker's pay estimate (PE.1 money review M1).
+  const ctx = runContext({
+    kind: offCycle ? offCycle.reason : "regular",
+    inputs,
+    payDate: target.payDate,
+    versions,
+    holidayRates,
+    runVersion,
+    tax,
+    arrearsPayYears,
+  });
+  const byId = new Map(runWorkers.map((w) => [w.workerId, w] as const));
+  // Worked out once per worker (money re-review L4): the year-to-date sums are read three times.
+  const taxCache = new Map<string, ReturnType<typeof workerTax>>();
+  const taxOf = (workerId: string) => {
+    let tax = taxCache.get(workerId);
+    if (!tax) {
+      tax = workerTax(ctx, byId.get(workerId)!, yearSlipsOf(workerId));
+      taxCache.set(workerId, tax);
+    }
+    return tax;
+  };
+  const ytdOf = (workerId: string): YearToDate => taxOf(workerId).yearToDate;
+
   // Earnings for everyone first; ITF depends on the run's levy base.
   const earnings = new Map<string, EarningsResult>();
   for (const w of runWorkers) {
-    const e = computeEarnings(
-      {
-        period,
-        holidays: inputs.holidays,
-        defaultWorkDays: inputs.organisation.defaultWorkDays,
-        worker: {
-          ...w,
-          ...corrections.parsed.byWorker.get(w.workerId),
-          ...(rotationDays.byWorker.has(w.workerId)
-            ? { rotation: rotationDays.byWorker.get(w.workerId) }
-            : {}),
-        },
-        policyOn,
-        preTaxArrearsYear: adviser?.clawback.preTaxSameTaxYear ? taxYear : null,
-        arrearsPayYears,
-      },
-      policy,
-    );
+    const e = workerEarnings(ctx, w, {
+      corrections: corrections.parsed.byWorker.get(w.workerId),
+      rotation: rotationDays.byWorker.get(w.workerId),
+    });
     earnings.set(
       w.workerId,
       correction ? correctionEarnings(e) : adjustmentsOnly ? adjustmentsOnlyEarnings(e) : e,
@@ -1255,35 +1181,20 @@ export async function calculateRun(
       try {
         out.set(
           w.workerId,
-          workerPayslip(
-            {
-              employmentType: w.employmentType as EmploymentType,
-              earnings: earnings.get(w.workerId)!,
-              adjustments: adjustments.filter((a) => a.workerId === w.workerId),
-              nhfOptIn: w.statutory.nhfOptIn,
-              annualRentKobo: rentFor(w.workerId, w.statutory.annualRentKobo).rent,
-              carriedDeductionKobo: historyOf(w.workerId).carriedKobo,
-              ...(() => {
-                const window = carryWindowOf(w.workerId);
-                return window ? { carryWindow: window } : {};
-              })(),
-              yearToDate: ytdOf(w.workerId),
-              nhfNumberOnFile: tax.workers.get(w.workerId)?.hasNhfNumber ?? false,
-              reliefs: reliefsFor(w.workerId),
-              ...(() => {
-                const before = rentBeforeProofFor(w.workerId, w.statutory.annualRentKobo);
-                return before ? { rentBeforeProof: before } : {};
-              })(),
-            },
-            rules,
-            {
-              itfApplies,
-              ruleSetId: ruleSetId ?? "starting values, not yet saved",
-              pensionApplies,
-              lastOfYear: lastOfYearFor(w),
-              finalPayslip: finalPayslipFor(w),
-            },
-          ),
+          workerCalculation(ctx, {
+            worker: w,
+            earnings: earnings.get(w.workerId)!,
+            adjustments: adjustments.filter((a) => a.workerId === w.workerId),
+            carriedKobo: historyOf(w.workerId).carriedKobo,
+            carryWindow: carryWindowFor(
+              ctx,
+              historyOf(w.workerId).carriedKobo,
+              lotSlips.get(w.workerId) ?? [],
+            ),
+            finalPayslip: finalPayslipFor(ctx, w),
+            tax: taxOf(w.workerId),
+            itfApplies,
+          }),
         );
       } catch (e) {
         if (!(e instanceof PayrollInputError)) throw e;
@@ -1351,7 +1262,7 @@ export async function calculateRun(
         previousNetKobo: historyOf(w.workerId).previousNetKobo,
         paidBefore: historyOf(w.workerId).paidBefore,
         rules,
-        rentUnverified: rentFor(w.workerId, w.statutory.annualRentKobo).unverified,
+        rentUnverified: taxOf(w.workerId).rentUnverified,
         ytdFromFirstPayslip: ytdOf(w.workerId).fromFirstPayslip === true,
       }),
     );

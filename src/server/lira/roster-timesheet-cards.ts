@@ -22,6 +22,17 @@ import {
   type FillPlan,
 } from "@/server/workforce/timesheet-fill";
 
+import {
+  planStrictClean,
+  strictCleanSpec,
+  strictPlanPin,
+  strictPreviewOf,
+  writeStrictClean,
+  type StrictCleanInput,
+  type StrictCleanResult,
+  type StrictPlan,
+} from "@/server/workforce/timesheet-strict";
+
 import type { CardConfig, CardPlan } from "./cards";
 import { FILL_GAPS_CARDS } from "./fill-gaps-card";
 import { ROTATION_CARDS } from "./rotation-card";
@@ -52,7 +63,41 @@ const ADJUST_PLAN: CardPlan<AdjustPlan> = {
   write: (ctx, plan) => writeAdjustDay(ctx, plan),
 };
 
+const STRICT_PLAN: CardPlan<StrictPlan> = {
+  make: (ctx, data: StrictCleanInput) => planStrictClean(ctx, data),
+  preview: async (_ctx, _data, plan) => strictPreviewOf(plan),
+  pin: strictPlanPin,
+  write: (ctx, plan) => writeStrictClean(ctx, plan),
+};
+
+/** "3 days skipped at Confirm because they changed", or "" when none were. */
+function skippedText(skipped: StrictCleanResult["skipped"] | undefined): string {
+  const n = Object.values(skipped ?? {}).reduce<number>((t, v) => t + (v ?? 0), 0);
+  if (n === 0) return "";
+  return ` ${dayCount(n)} changed or couldn't be approved at Confirm and stay on Timesheets.`;
+}
+
 export const ROSTER_TIMESHEET_CARDS: Readonly<Record<string, CardConfig>> = {
+  // Slice L2.15 (owner decision 44): the days with no flag at all, by site. The model gets the
+  // card's sentence, counts only; the sites are in the rows the person sees.
+  "timesheets.approve_clean_strict": {
+    spec: strictCleanSpec,
+    title: "Approve the clean timesheet days",
+    fields: { from: null, to: null, site: null, client: null, team: null },
+    plan: STRICT_PLAN,
+    pinMessage: "Those timesheet days changed since the card was made. Ask Lira again.",
+    forModel: (_data: unknown, shown) =>
+      `${shown.summary} The person sees the days by site on the card and decides there.`,
+    done: (result) => {
+      const r = result as Partial<StrictCleanResult> | null;
+      const approved = typeof r?.approved === "number" ? r.approved : 0;
+      return {
+        message: `${dayCount(approved)} approved.${skippedText(r?.skipped)} Flagged days are on Timesheets for a person.`,
+        link: { href: "/app/timesheets", label: "Open timesheets" },
+      };
+    },
+    revalidate: [{ path: "/app/timesheets" }, { path: "/app/unbilled" }],
+  },
   // Decision 28 (fill tomorrow's gaps): the pick card, in its own file.
   ...FILL_GAPS_CARDS,
   // Slice L2.19 (rotations): apply each worker's rotation to the next weeks, a pick card.

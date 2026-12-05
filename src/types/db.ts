@@ -4496,7 +4496,7 @@ isOneToOne: false
 { Args: { "p_dry_run"?: boolean,"p_from"?: string,"p_organisation_id": string,"p_preset": string }; Returns: Json
                            },
 "approve_clean_timesheet_lines":
-{ Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string }; Returns: Json
+{ Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string,"p_strict"?: boolean }; Returns: Json
                            },
 "approve_payroll_reversal":
 { Args: { "p_not_uploaded"?: boolean,"p_organisation_id": string,"p_run_id": string }; Returns: string
@@ -4913,6 +4913,9 @@ isOneToOne: false
 "lira_finish_question":
 { Args: { "p_finish_token": string,"p_input_tokens": number,"p_output_tokens": number,"p_status": string,"p_tool_calls": number,"p_usage_id": string }; Returns: undefined
                            },
+"lira_query_draft_facts":
+{ Args: { "p_from": string,"p_kind": string,"p_organisation_id": string,"p_to": string,"p_worker_id": string }; Returns: Json
+                           },
 "lira_run_never_signed_in":
 { Args: { "p_limit"?: number,"p_organisation_id": string,"p_run_id": string }; Returns: Json
                            },
@@ -4932,6 +4935,9 @@ isOneToOne: false
 { Args: { "p_arm_sha256": string,"p_card_id": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: Json
                            },
 "lira_timesheet_posted_days":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: string[]
+                           },
+"lira_timesheet_review_days":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: string[]
                            },
 "list_import_managers":
@@ -4996,6 +5002,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "has_line_manager": boolean,"name": string
             }[]
+                           },
+"my_pay_estimate_inputs":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "my_payslips":
 { Args: { "p_organisation_id": string }; Returns: Json
@@ -5206,6 +5215,9 @@ isOneToOne: false
                            },
 "rate_card_earliest_start":
 { Args: { "p_contract_id": string,"p_organisation_id": string }; Returns: string
+                           },
+"record_app_notice_reading":
+{ Args: { "p_notice_version": string,"p_organisation_id": string }; Returns: string
                            },
 "record_certificate_file":
 { Args: { "p_actor": string,"p_file_ext": string,"p_file_id": string,"p_file_name": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number,"p_worker_id": string }; Returns: string
