@@ -3118,7 +3118,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "people.start_clock_link",
     description:
-      "Asks to link a manager login to the employee record with the same email, so they clock in from the manager app; emails the manager to accept.",
+      "Asks to link the manager login with an employee's email to their record, and emails them to accept.",
     kind: "write",
     audience: "manager",
     ...fromSpec(startManagerClockLinkSpec),
