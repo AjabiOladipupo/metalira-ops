@@ -88,6 +88,15 @@ export function signedQueryDraftLink(
   };
 }
 
+/** What the HR file posts to open a draft link: the employee's page and the link's fragment. */
+export const openQueryDraftSchema = z.object({
+  workerId: z.uuid(),
+  fragment: z
+    .string()
+    .min(1)
+    .max(MAX_DRAFT_PARAM + 80),
+});
+
 export type DraftLinkParams = { draft: string | null; exp: string | null; sig: string | null };
 
 /**

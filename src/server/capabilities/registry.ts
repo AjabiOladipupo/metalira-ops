@@ -94,6 +94,7 @@ import {
   serviceReportLinkInput,
 } from "@/server/lira/reads/downloads";
 import { queryDraft, queryDraftInput } from "@/server/lira/reads/query-draft";
+import { openQueryDraftSchema } from "@/server/people/query-draft-link";
 import { ACCOUNTANT_PACK_MAKERS, SERVICE_REPORT_MAKERS } from "@/server/reports/access";
 import {
   contractsEndingRead,
@@ -3038,6 +3039,21 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: (ctx, input) => queryDraft(ctx, queryDraftInput.parse(input ?? {})),
     agent: true,
+  },
+  {
+    // Slice L2.20 (security review L3): the HR file posts the draft link's fragment, so the
+    // draft's wording is never in a URL the server logs. Checked and filled on the server.
+    name: "queries.open_draft",
+    description:
+      "Opens a query draft link from Lira on the employee's page and fills the New query form; nothing is saved.",
+    kind: "read",
+    audience: "manager",
+    roles: [...QUERY_DRAFTERS],
+    input: openQueryDraftSchema,
+    changes: "none",
+    action: at("people/query-draft-actions", "openQueryDraftAction"),
+    agent: false,
+    agentNote: "Opened by the person from Lira's Open the form button; Lira makes the link.",
   },
   {
     name: "me.reply_to_query",

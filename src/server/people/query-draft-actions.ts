@@ -1,13 +1,11 @@
 "use server";
 
-import { z } from "zod";
-
 import { canSeeArea } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getSession } from "@/server/identity/session";
 
-import { MAX_DRAFT_PARAM, queryDraftLinkParams } from "./query-draft-link";
+import { openQueryDraftSchema, queryDraftLinkParams } from "./query-draft-link";
 import { prefillFromDraftLink, type PrefillResult } from "./query-draft";
 
 /**
@@ -20,16 +18,8 @@ import { prefillFromDraftLink, type PrefillResult } from "./query-draft";
  * person edits the text and presses Send query.
  */
 
-const openSchema = z.object({
-  workerId: z.uuid(),
-  fragment: z
-    .string()
-    .min(1)
-    .max(MAX_DRAFT_PARAM + 80),
-});
-
 export async function openQueryDraftAction(input: unknown): Promise<PrefillResult> {
-  const parsed = openSchema.safeParse(input);
+  const parsed = openQueryDraftSchema.safeParse(input);
   if (!parsed.success) return { status: "invalid" };
   const session = await getSession();
   if (!session?.active) return { status: "refused" };
