@@ -847,6 +847,48 @@ describe("after an unlink, the record stays one's own for refusals (money review
   });
 });
 
+describe("after an unlink, TS.1's corrections still refuse one's own day", () => {
+  it("skips the day in bulk adjust as own and refuses the clock-times correction (MLTS1)", async () => {
+    const pair = await freshPair("unlinked-ops", "ops_manager");
+    await link(pair.user, pair.worker);
+    expect((await unlink(owner.client, pair.worker)).error).toBeNull();
+    expect(await workerIdOf(pair.user.id)).toBeNull();
+    const line = await pendingDay(pair.worker);
+
+    const bulk = await pair.user.client.rpc("bulk_adjust_timesheet_lines", {
+      p_organisation_id: owner.orgId,
+      p_line_ids: [line],
+      p_mode: "minutes",
+      p_reason: "Gate book shows the full day",
+      p_minutes: 480,
+      p_ot_minutes: 0,
+      p_approve: false,
+      p_dry_run: false,
+    });
+    expect(bulk.error).toBeNull();
+    const result = bulk.data as unknown as {
+      done: { line_id: string }[];
+      skipped: { line_id: string; code: string }[];
+    };
+    expect(result.done).toEqual([]);
+    expect(result.skipped.find((s) => s.line_id === line)?.code).toBe("own");
+
+    const both = await pair.user.client.rpc("add_timesheet_clock_times", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line,
+      p_in_at: "2026-11-22T06:00:00Z",
+      p_out_at: "2026-11-22T14:00:00Z",
+      p_reason: "Gate book shows the full day",
+    });
+    expect(both.error?.code).toBe("MLTS1");
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.timesheet_corrections where line_id = $1",
+      [line],
+    );
+    expect(rows[0]!.n).toBe(0);
+  });
+});
+
 describe("a link never widens a line manager's reach (security review M1)", () => {
   it("keeps line_manager_site_ids and the crew clock-in as before", async () => {
     const pair = await freshPair("lm-reach", "line_manager");

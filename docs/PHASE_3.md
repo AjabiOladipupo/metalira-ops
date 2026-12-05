@@ -298,7 +298,10 @@ Money and security reviews of PR #178, fixed in the same migration (not yet in p
   correction, leave decisions and cancel, leave balance, bank-detail approval, staff ID requests, probation,
   ending, sign-in unlock, set-off, rosters, bulk approvals, pay); each function is re-created from its live
   definition with only that call changed. Reads keep `private.my_worker_ids()` (the current link only), so an
-  unlinked manager no longer reads the record's payslips. **Production check:** each of those functions holds
+  unlinked manager no longer reads the record's payslips. TS.1's `private.timesheet_correction_apply`
+  (corrections and the clock-times pair) and `private.bulk_adjust_timesheet_lines` are restated exactly as
+  `20261206100000_timesheet_bulk_adjust.sql` defines them with only that call changed; TS.1's approve and
+  reject go through `private.timesheet_assert_decider`. **Production check:** each of those functions holds
   `private.my_identity_worker_ids()` and no `private.my_worker_ids()`.
 - **Security M1:** `line_manager_site_ids()` leaves a linked record out of its own-site branch, and
   `record_crew_punch` treats a linked supervisor as before (no own record there). **Production check:**
@@ -335,8 +338,6 @@ Money and security reviews of PR #178, fixed in the same migration (not yet in p
 - **Self-service still worker-only (money review L2):** a linked manager can't yet refresh their own
   timesheet, withdraw their own leave request, dispute their own day, see the pay estimate ("Pay so far this
   cycle") or withdraw a notice from My time; the worker app keeps these for workers.
-- **TS.1:** `bulk_adjust_timesheet_lines` (TS.1's branch) refuses one's own days with
-  `private.my_worker_ids()`; it should use `private.my_identity_worker_ids()` once both are merged.
 - **Line-manager reportees through a linked record:** `is_line_manager_for` and `my_line_manager_keys` treat
   people whose line manager is the linked record as the manager's reportees (as a worker login would). The
   security review asked only about the own-site branch; the owner may want this narrowed too.

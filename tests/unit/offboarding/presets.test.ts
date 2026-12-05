@@ -190,7 +190,8 @@ describe("the end of notice and how the last day meets it", () => {
         expect(unworkedNoticeDays(on, noticeEndsOn(on, days), days)).toBe(0);
       }
     }
-  });
+    // About 75,000 checks: a slow CI runner passed 5 s once (5 Dec 2026). Same checks, more time.
+  }, 30_000);
 
   it("works the notice with no working day left, else pays it in lieu or not as chosen", () => {
     expect(noticeOutcome(5, 0, true)).toBe("worked");

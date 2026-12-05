@@ -186,7 +186,7 @@ export function BulkPreviewSheet<T>({
   );
 }
 
-function ItemList({ label, items }: { label: string; items: readonly BulkItem[] }) {
+export function ItemList({ label, items }: { label: string; items: readonly BulkItem[] }) {
   return (
     <section aria-label={label} className="flex flex-col gap-1">
       <h3 className="m-0 type-label text-fg-muted">

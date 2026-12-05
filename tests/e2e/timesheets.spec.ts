@@ -166,7 +166,7 @@ test("approve clean days, adjust a missing clock-out, and see billable Work Unit
   const detail = page.getByTestId("timesheet-detail");
   await expect(detail).toContainText("No clock-out");
   await detail.getByRole("button", { name: "Adjust hours" }).click();
-  await detail.getByLabel("Time on the company's clock").fill(`${DAY}T19:00`);
+  await detail.getByLabel("Clock-out (24-hour)").fill("19:00");
   await detail.getByLabel("Reason").fill("Gate book shows 19:00");
   await detail.getByRole("button", { name: "Check the new hours" }).click();
   await expect(detail.getByTestId("correction-preview")).toHaveText(

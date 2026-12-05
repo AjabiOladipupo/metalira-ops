@@ -3,18 +3,22 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PAY_TYPE_LABELS } from "@/lib/people";
 import {
+  ANY_STATUS,
   APP_ROLES,
   APP_ROLE_LABELS,
+  DEFAULT_STATUS,
   NONE,
   PAY_TYPES,
   PEOPLE_STATUSES,
   PEOPLE_STATUS_LABELS,
   activeFilterCount,
+  type FilterOption,
+  type PeopleFilterOptions,
   type PeopleFilters,
+  type PeopleStatusFilter,
 } from "@/lib/people-filters";
-import type { FilterOption, PeopleFilterOptions } from "@/server/people/people-data";
 
-import { FilterDisclosure } from "./filter-disclosure";
+import { FilterDisclosure } from "@/components/filter-disclosure";
 
 const SELECT =
   "h-10 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal";
@@ -54,6 +58,10 @@ function FilterSelect({
  * The People list filters (slice U.1): a plain GET form, so a filtered list is a shareable URL.
  * It keeps the search and page size and leaves out the page, so new filters start on page 1.
  * Filters combine with AND; "Clear filters" keeps only the search and page size.
+ *
+ * Shared with /app/timesheets (slice TS.1): `action` is the list's path, `keep` the params it
+ * carries through (the pay period), `search` adds the name or staff ID box to the form (the
+ * People list has its own search box), and `defaultStatus` "any" offers Any status first.
  */
 export function PeopleFiltersForm({
   filters,
@@ -61,19 +69,33 @@ export function PeopleFiltersForm({
   departments,
   size,
   showDepartment = true,
+  action = "/app/people",
+  keep = {},
+  search = false,
+  defaultStatus = DEFAULT_STATUS,
+  label = "Filter employees",
 }: {
   filters: PeopleFilters;
   options: PeopleFilterOptions;
   departments: readonly FilterOption[];
   size?: number;
   showDepartment?: boolean;
+  action?: string;
+  keep?: Readonly<Record<string, string>>;
+  search?: boolean;
+  defaultStatus?: PeopleStatusFilter;
+  label?: string;
 }) {
-  const active = activeFilterCount(filters);
-  const clear = new URLSearchParams();
-  if (filters.q) clear.set("q", filters.q);
+  const active = activeFilterCount(filters, defaultStatus) + (search && filters.q ? 1 : 0);
+  const clear = new URLSearchParams(keep);
+  if (filters.q && !search) clear.set("q", filters.q);
   if (size) clear.set("size", String(size));
-  const clearHref = clear.size ? `/app/people?${clear.toString()}` : "/app/people";
+  const clearHref = clear.size ? `${action}?${clear.toString()}` : action;
   const statuses = PEOPLE_STATUSES.filter((s) => s !== "invited" || options.invited);
+  const statusOptions = [
+    ...(defaultStatus === ANY_STATUS ? [{ value: ANY_STATUS, label: "Any" }] : []),
+    ...statuses.map((s) => ({ value: s, label: PEOPLE_STATUS_LABELS[s] })),
+  ];
 
   return (
     <FilterDisclosure
@@ -81,13 +103,32 @@ export function PeopleFiltersForm({
       clear={active > 0 ? <Link href={clearHref}>Clear filters</Link> : null}
     >
       <form
-        action="/app/people"
+        action={action}
         method="get"
-        aria-label="Filter employees"
+        aria-label={label}
         className="flex flex-col gap-3 rounded-xl border border-line p-4"
       >
-        {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
+        {Object.entries(keep).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
+        {filters.q && !search ? <input type="hidden" name="q" value={filters.q} /> : null}
         {size ? <input type="hidden" name="size" value={size} /> : null}
+        {search ? (
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="people-filter-q" className="text-[13px] font-medium">
+              Name or staff ID
+            </label>
+            <input
+              id="people-filter-q"
+              name="q"
+              type="search"
+              defaultValue={filters.q}
+              maxLength={100}
+              autoComplete="off"
+              className={SELECT}
+            />
+          </div>
+        ) : null}
         <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           <FilterSelect
             name="site"
@@ -134,7 +175,7 @@ export function PeopleFiltersForm({
             label="Status"
             value={filters.status}
             any={null}
-            options={statuses.map((s) => ({ value: s, label: PEOPLE_STATUS_LABELS[s] }))}
+            options={statusOptions}
           />
         </div>
         <div className="flex flex-wrap items-center gap-3">

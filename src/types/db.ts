@@ -4561,6 +4561,9 @@ isOneToOne: false
 "add_tax_rule_set_version":
 { Args: { "p_dry_run"?: boolean,"p_effective_from": string,"p_name": string,"p_organisation_id": string,"p_policy": Json,"p_reason": string,"p_rules": Json,"p_source_label"?: string }; Returns: Json
                            },
+"add_timesheet_clock_times":
+{ Args: { "p_in_at": string,"p_line_id": string,"p_organisation_id": string,"p_out_at": string,"p_reason": string }; Returns: Json
+                           },
 "add_timesheet_correction":
 { Args: { "p_corrected_at"?: string,"p_kind": string,"p_line_id": string,"p_minutes"?: number,"p_organisation_id": string,"p_ot_minutes"?: number,"p_punch_id"?: string,"p_reason": string }; Returns: Json
                            },
@@ -4639,6 +4642,9 @@ isOneToOne: false
                            },
 "begin_punch_selfie_upload":
 { Args: { "p_actor": string,"p_punch_id": string }; Returns: undefined
+                           },
+"bulk_adjust_timesheet_lines":
+{ Args: { "p_approve"?: boolean,"p_clock_in"?: string,"p_clock_out"?: string,"p_dry_run"?: boolean,"p_line_ids": (string)[],"p_minutes"?: number,"p_mode": string,"p_organisation_id": string,"p_ot_minutes"?: number,"p_reason": string,"p_run_id"?: string }; Returns: Json
                            },
 "bulk_approve_leave":
 { Args: { "p_dry_run"?: boolean,"p_organisation_id": string,"p_request_ids": (string)[] }; Returns: Json
@@ -5330,6 +5336,9 @@ isOneToOne: false
                            },
 "preview_statement_import":
 { Args: { "p_account_id": string,"p_lines": Json,"p_organisation_id": string,"p_sha256": string }; Returns: Json
+                           },
+"preview_timesheet_clock_times":
+{ Args: { "p_in_at": string,"p_line_id": string,"p_organisation_id": string,"p_out_at": string,"p_reason": string }; Returns: Json
                            },
 "preview_timesheet_correction":
 { Args: { "p_corrected_at"?: string,"p_kind": string,"p_line_id": string,"p_minutes"?: number,"p_organisation_id": string,"p_ot_minutes"?: number,"p_punch_id"?: string,"p_reason": string }; Returns: Json
