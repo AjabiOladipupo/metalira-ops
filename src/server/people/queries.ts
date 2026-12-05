@@ -43,6 +43,18 @@ export const QUERY_RAISERS = [
 ] as const satisfies readonly ManagerRole[];
 
 /**
+ * Who may ask Lira to draft a query (slice L2.15; owner decision 45, answer 3 of 3 Dec 2026):
+ * "Only HR and the owner may ask Lira to draft one. Line managers ask HR." Narrower than
+ * QUERY_RAISERS on purpose; a super admin holds the HR pack. The database checks the same
+ * (public.lira_query_draft_facts).
+ */
+export const QUERY_DRAFTERS = [
+  "owner",
+  "super_admin",
+  "hr",
+] as const satisfies readonly ManagerRole[];
+
+/**
  * Who sees the HR file section on the person page (line managers: their reportees only). Not
  * widened with QUERY_RAISERS: finance and ops_manager read the person page for everyone.
  */

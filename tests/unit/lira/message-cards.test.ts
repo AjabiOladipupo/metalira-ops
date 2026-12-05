@@ -352,6 +352,8 @@ describe("the L2.8 cards", () => {
     expect([...LIRA_MONEY_CARDS].sort()).toEqual([
       "imports.commit",
       "invoices.post",
+      // Slice L2.13 (owner decisions 39 and 47).
+      "jobs.record",
       "payments.allocate",
       "payments.confirm",
       "payroll.add_adjustment",
@@ -360,6 +362,7 @@ describe("the L2.8 cards", () => {
       "payroll.recalculate_run",
       "payroll.remove_adjustment",
       "payroll.submit_run",
+      "rate_cards.add_version",
     ]);
   });
 

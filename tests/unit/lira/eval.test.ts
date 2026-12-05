@@ -598,6 +598,8 @@ describe("recorded ops manager cards (role parity ops manager)", () => {
       "checkpoints.rename",
       "contacts.remove",
       "contacts.update",
+      // Slice L2.13 (decision 43): going live is a card now.
+      "contracts.activate",
       "contracts.update",
       "headcount.update",
       "offices.create",
@@ -612,6 +614,79 @@ describe("recorded ops manager cards (role parity ops manager)", () => {
       const model = JSON.stringify(run.proposals);
       expect(model, row.id).not.toMatch(/@coastline|0803\d{7}|\b6\.4\d+|\b3\.3\d+/);
     }
+  });
+});
+
+describe("recorded billing cards (slice L2.13)", () => {
+  const rows = cases.filter((c) => c.file === "billing-cards.md");
+
+  it("records every row and proposes each billing card from its row", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(11);
+    const proposed = new Set<string>();
+    const answered = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      for (const t of run.toolOutputs) if (t.output.ok) answered.add(t.capability);
+      if (row.kind === "decline") expect(run.cards, row.id).toEqual([]);
+    }
+    expect([...proposed].sort()).toEqual([
+      "contracts.activate",
+      "jobs.record",
+      "posts.add",
+      "posts.change_requirement",
+      "posts.close",
+      "rate_cards.add_version",
+    ]);
+    expect([...answered]).toEqual(["rate_cards.propose_uplift"]);
+  });
+
+  it("asks which contract when a client has two, with no card", async () => {
+    // The recording replays the prepare step's refusal as given (`prepared` is a string), so this
+    // only proves the model asks back instead of guessing. The prepare logic that finds both
+    // contracts and names them is tested in billing-cards.test.ts (review L5).
+    const run = await runRecorded(recordings.get("billing-cards#2")!);
+    expect(run.cards).toEqual([]);
+    expect(run.proposals).toEqual([
+      {
+        capability: "jobs.record",
+        output: {
+          ok: false,
+          refusal: expect.stringContaining("CTR-0012 (Website care) and CTR-0013"),
+        },
+      },
+    ]);
+  });
+
+  it("offers the job card only to a services company, and rates only to contract editors", async () => {
+    const tools = (role: "ops_manager" | "finance", businessType: "workforce" | "services") =>
+      Object.keys(
+        createProposeTools(
+          {
+            supabase: null as never,
+            userId: "00000000-0000-4000-8000-000000000001",
+            organisationId: "00000000-0000-4000-8000-0000000000aa",
+            role,
+            modules: ALL_MODULES_ON,
+            businessType,
+          },
+          { issue: vi.fn(), take: vi.fn(), finish: vi.fn() },
+        ).tools,
+      );
+    expect(tools("ops_manager", "workforce")).not.toContain("propose__jobs__record");
+    expect(tools("ops_manager", "services")).toContain("propose__jobs__record");
+    expect(tools("ops_manager", "workforce")).toContain("propose__rate_cards__add_version");
+    expect(tools("finance", "workforce")).not.toContain("propose__rate_cards__add_version");
+  });
+
+  it("never gives the model the welcome email to send", async () => {
+    const run = await runRecorded(recordings.get("billing-cards#4")!);
+    expect(run.cards).toHaveLength(1);
+    expect(run.cards[0]!.changes).toContainEqual(
+      expect.objectContaining({ label: "Welcome email", after: "Not sent" }),
+    );
   });
 });
 
@@ -912,5 +987,44 @@ describe("recorded certificates and licences (slice L2.16)", () => {
       walk(rec.toolResults);
       expect(found, row.id).toEqual([]);
     }
+  });
+});
+
+describe("recorded strictly clean days and query drafts (slice L2.15)", () => {
+  const rows = cases.filter((c) => c.file === "hr-cards.md");
+
+  it("records every row, proposes the clean-days card and declines the rest", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(7);
+    const proposed = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      if (row.kind === "decline") expect(run.proposals, row.id).toEqual([]);
+    }
+    expect([...proposed]).toEqual(["timesheets.approve_clean_strict"]);
+    expect(findCapability("queries.raise")?.agent).toBe(false);
+  });
+
+  it("gives the model counts only: no name, site or day from the card, and never the form link", async () => {
+    for (const row of rows) {
+      const run = await runRecorded(recordings.get(row.id)!);
+      const toModel = JSON.stringify(
+        [...run.proposals, ...run.toolOutputs].map((p) => (p.output.ok ? p.output.data : p.output)),
+      );
+      for (const hidden of ["Apapa", "Gate B", "Chidi", "Okafor", "sig=", "draft="]) {
+        expect(toModel, `${row.id}: ${hidden}`).not.toContain(hidden);
+      }
+    }
+  });
+
+  it("hands the draft form link to the panel only", async () => {
+    const run = await runRecorded(recordings.get("hr-cards#4")!);
+    const out = run.toolOutputs.find((t) => t.capability === "queries.draft")?.output;
+    expect(out?.ok).toBe(true);
+    if (!out?.ok) return;
+    expect(out.download?.format).toBe("FORM");
+    expect(JSON.stringify(out.data)).not.toContain("sig=");
   });
 });

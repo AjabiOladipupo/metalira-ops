@@ -1134,6 +1134,67 @@ No business table and no bucket: both files are built when the person clicks Dow
 - **Dependencies and wave:** after L2.2 and L2.8. Wave 6.
 - **Time:** about 4 days.
 
+### What L2.13 built (4 Dec 2026, PR from `slice/lira-2-13-billing-cards`)
+
+No migration and no new table. Six screen actions become cards on their own `mutate()` specs (`src/server/lira/billing-cards.ts`), plus one read. Each card runs as the person: roles, packs, CR.4 areas, Zod, the database function's own checks and the `lira` audit channel all apply. The model names clients, contracts, sites, posts and job rates as the person said them. The prepare step finds them under the person's own row-level security (`src/server/capabilities/billing-card-data.ts`) and refuses a name that fits nobody or more than one. Ids, rate lines, amounts and the rate card note never come from the model; each is refused by name if the model sets it. Every card pins what it showed, and Confirm refuses if it moved.
+
+- **Log a finished job (decision 39): `jobs.record`.**
+  - The preview is new, `previewRecordJob` (`src/server/capabilities/billing-card-previews.ts`). It shows the day, the site or "No fixed site", the job rate with its price, the quantity, the description, and the amount before VAT.
+  - The amount comes from `jobAmount` (`src/lib/billing/job-amount.ts`), which prices one job through the invoice drafts' own `priceWork`. The card and the invoice line can't differ; a unit test compares them.
+  - When jobs on the same rate are already recorded that day, an "Already recorded that day" row warns. It never blocks.
+  - The card is offered only when the company's business type is services. Prepare checks it again from the company's own setting, and so does Confirm (`recordJobCardSpec`).
+  - The contract must be live and per job. When the person names only the client and the client has two such contracts, prepare refuses with both named ("Kola Ventures has 2 live per job contracts: CTR-0012 (Website care) and CTR-0013 (Social media). Ask the person which one."). The same happens when the job rate is unclear.
+  - The day must be today or earlier, from go-live and before the contract's end.
+  - Money card, named in `LIRA_MONEY_CARDS`.
+- **Go live (decision 43): `contracts.activate`.**
+  - Takes a draft found by reference, name or client, with an optional go-live date. The card is the Activate page's own preview, plus "Welcome email: Not sent".
+  - The model can never set `sendWelcome`: Lira never emails clients.
+  - A checklist that isn't clear is refused with its issues listed, before any card.
+- **A live contract's posts (decision 43): `posts.change_requirement`, `posts.add` and `posts.close`.**
+  - One post a card, found by its name, or by role and band, at the site when two sites have it. The cards use the Posts tab's own previews.
+  - Changing a requirement keeps the days, hours and people the person didn't mention.
+  - Adding a post at a client site not yet on the contract adds the site, and the card says "Contract sites: Adds …".
+  - Closing needs the last day and the person's reason.
+  - Offered to a workforce company, or to a services company with Shifts on (`applies`, a new optional `CardConfig` field checked in `offerRefusal`).
+- **A rate change by percent (decision 47): `rate_cards.add_version` and the read `rate_cards.propose_uplift`.**
+  - `src/lib/billing/uplift.ts` (pure, unit-tested) moves every line of the version in force by a percent from -50% to +100%, never 0. Each line's rate is rounded half up once, in integer kobo.
+  - Overtime moves too unless the person says no. An hourly line whose overtime comes from its multiplier keeps the multiplier, and its overtime is worked out from the new rate exactly as the rate editor does.
+  - The new version starts on a day after today, and never before the database's floor (`rate_card_floor`). The version before closes the day before through the existing `add_rate_card_version`; a past version is never edited (rule 3).
+  - The card is `previewAddRateCardVersion`'s own preview (every line before and after), plus a "Change" row with the note Lira writes ("+12% on every line, overtime too (via Lira)").
+  - `rate_cards.propose_uplift` (read, `CONTRACT_EDITORS`, area Clients, link Clients) gives the same plan line by line and changes nothing.
+  - Money card, named in `LIRA_MONEY_CARDS`.
+- **Kept on the screen:** `contracts.end`, `posts.cancel_requirement_change`, `rate_cards.save_draft`, `rate_cards.cancel_version`, `jobs.cancel`, and the invoice's manual lines.
+- **Replays:** a recording's `prepared` may now be a string, which stands for the refusal the prepare step returned. That is how the "which contract?" row replays (`src/server/lira/eval/replay.ts`, `proposeWith`).
+- **Tests:**
+  - Unit: `tests/unit/billing/uplift.test.ts` covers rounding per line, overtime on and off, the multiplier case, the range edges, today and past days refused, the rate editor reading the lines back, and the job amount equal to `priceWork`'s line.
+  - Unit: `tests/unit/lira/billing-cards.test.ts`, over `tests/unit/lira/billing-fixture.ts`, covers prepare steps and defaults, "which contract?" and "which job rate?", who is offered which card, and the tamper tests (an id, a rate key, the welcome email, lines, a start date or a note set by the model). At Confirm it covers the pin (rates, that day's jobs, the post or the checklist moved), a tampered stored id, the business type checked again, and the database function called with the person's values.
+  - RLS: `tests/rls/lira-billing-cards.test.ts` runs the cards on the real database. It covers going live with no welcome email, a job at the rate card's amount, a +12% version from tomorrow (25,000,001 → 28,000,001 kobo, the old version closing today), HR and another company refused, a card confirmed in another company refused, and a rate card moved since the card refused. Nothing is written by any refused card.
+  - Fixtures: `fixtures/lira/billing-cards.md` has 11 rows with replays in `fixtures/lira/recordings/billing-cards.json`. Rows 1 and 2 are the freelancer company; row 2 is the client with two contracts, where Lira asks which. `ops-parity` row 10 is now a card. Rows in activation, live-changes, contracts and unbilled are reworded. No live model was called.
+
+**Claude defaults under the owner's delegation, 4 Dec 2026** (the owner may confirm or change each; **risky** ones are marked):
+1. **Risky: rates change by a percent on every line only.** "Set the night rate to ₦9,000" is refused with a pointer to the Rate card tab, where one line is changed as a new dated version. Claude default under the owner's delegation, 4 Dec 2026.
+2. **Rate changes through Lira are for live contracts only.** A draft's rate card is edited on its Rate card tab. Claude default under the owner's delegation, 4 Dec 2026.
+3. **New rates through Lira start on a day after today,** never today, and never before the database's floor. Claude default under the owner's delegation, 4 Dec 2026.
+4. **Overtime moves with the rates unless the person says no.** With overtime left out, an hourly line keeps its overtime in kobo and drops its multiplier, so the new version passes the rate editor's own check. Claude default under the owner's delegation, 4 Dec 2026.
+5. **Lira writes the rate card's note** ("+12% on every line, overtime too (via Lira)"); the model can't set it. Claude default under the owner's delegation, 4 Dec 2026.
+6. **`rate_cards.propose_uplift` is for contract editors** (owner, super admin, admin, ops_manager), the same roles as the card. Claude default under the owner's delegation, 4 Dec 2026.
+7. **Risky: the job card is offered only when the business type is services.** A workforce company with a per job contract records jobs on the Jobs tab. Claude default under the owner's delegation, 4 Dec 2026.
+8. **A job card's quantity defaults to 1, its description to the job rate's name, and no site means "No fixed site".** No worker is named on the card; one can be added on the Jobs tab. Claude default under the owner's delegation, 4 Dec 2026.
+9. **A job already recorded that day on the same rate is a warning row, never a block.** Claude default under the owner's delegation, 4 Dec 2026.
+10. **The go-live card never sends the welcome email.** The done message says to send it from the contract's page. Claude default under the owner's delegation, 4 Dec 2026.
+11. **The posts cards are offered to a workforce company, or a services company with Shifts on;** one post per card. Claude default under the owner's delegation, 4 Dec 2026.
+12. **Adding a post at a client site not on the contract adds the site,** as the Posts tab's own "add the site" box does; the card says so. With no site named, the contract's only site is used, else Lira asks. The unit defaults to shift and the people to 1. Claude default under the owner's delegation, 4 Dec 2026.
+13. **Ending a contract, cancelling a scheduled headcount change, a draft rate card, cancelling a rate version, cancelling a job and manual invoice lines stay on the screen.** Claude default under the owner's delegation, 4 Dec 2026.
+14. **Rate decreases down to -50% are cards too,** in the decision's range. Claude default under the owner's delegation, 4 Dec 2026.
+15. **An hourly line whose new overtime rate is below its new rate gets a "Check" warning row, never a block** (review L4). The read `rate_cards.propose_uplift` returns the same `warning`. Overtime is always a rate an hour, so only hourly lines are compared; a shift, visit or job line's overtime is meant to be below its rate. Claude default under the owner's delegation, 4 Dec 2026.
+
+**Review fixes (combined review of head a9fef37, no High or Medium, 4 Dec 2026):**
+- L1: Confirm checks again that the new rates start after today, in the company's time zone (`addRateVersionCardSpec`), so a card made yesterday for today is refused.
+- L2: the three posts cards check again at Confirm that the company is a workforce company or has Shifts on (`siteStaffAtConfirm`, from `loadCompanySetup` as the person reads the company). A company row the person can't read counts as off.
+- L3: the duplicate-job row and the job card's pin read every approved job on that day (`loadApprovedJobsOn`, no limit), so a backdated day is never missed behind the newest 200.
+- L4: the overtime warning above (default 15).
+- L5: the eval test for "which contract?" says the replay proves only that the model asks back; the prepare logic is tested in `billing-cards.test.ts`.
+
 ### L2.14 Offboarding card and leaver presets
 
 - **What the owner gets.** "End the 14 cleaners at Victoria Island on 31 January, season over" gives one card listing:
@@ -1241,6 +1302,57 @@ No business table and no bucket: both files are built when the person clicks Dow
 - **Reviews:** security-reviewer (files, identifiers).
 - **Dependencies and wave:** independent. Wave 7.
 - **Time:** about 6 days.
+
+### What L2.15 built (4 Dec 2026, PR from `slice/lira-2-15-hr-cards`)
+
+Status: built; the security and money reviews are still to run. `leave.decide_hr` was already a card (role parity HR), so this slice has two parts: the strictly clean days card and query drafts.
+
+- **Migration `20261206040000_lira_hr_cards.sql`.**
+  - `private.timesheet_line_is_strictly_clean(...)`: the database twin of `isStrictlyCleanLine` (src/lib/timesheets/approval.ts). Decision 44: a day passes only when it is pending, not marked for a time check, on a rostered shift that has finished, has no overtime and an empty exceptions list, and both punches were made on the worker's own phone (never a crew clock-in, owner's answer 1) with the geofence result "inside". `private.timesheet_line_strictly_clean(org, line)` reads a line's own values.
+  - `approve_clean_timesheet_lines` (private and public) gains `p_strict boolean default false`, starting from its latest body (20261201300000). Without it nothing changes, so the screen's "Approve N clean" is as before. With it, each day is checked again as it is approved, under the worker's timesheet lock and after the refresh: a day in a posted pay period is skipped as `posted`, and a day that is no longer strictly clean as `changed`. The audit row records `strict`.
+  - `lira_query_draft_facts(org, worker, kind, from, to)` (definer behind an invoker wrapper): owner and HR only (a super admin holds the HR pack; 42501 for everyone else, line managers included), the People and Timesheets areas (MLAR1), lateness or absence only, at most 62 days, never one's own record (MLQY4), never someone who has left (MLQY3). It returns the employee's first name and the late (`late`) or no-show (`no_show`) days with their site names, from pending or approved days only.
+- **Card `timesheets.approve_clean_strict`** (write, many, `agent: true`; src/lib/timesheets/strict.ts, src/server/workforce/timesheet-strict.ts):
+  - The input is a date range and, optionally, a site, client or team by name, as for the fill-and-approve card. It reads days the same way (`loadCardDays`, the screen's refresh and read as the person).
+  - The card shows the range and scope, then one row per site, grouped by the site's id ("9 days pending" to "Approved: 9 days, 108 h, 9 billable Work Units"; an office day is "paid, never billed"), the totals, what "clean" means, that each day is checked again at Confirm, and the days left for a person counted by reason (own days, don't report to you, posted period, disputed, running, no shift, crew clock-in, phone time, corrected, place, no clock-in, no clock-out, overtime, late, left early, other flags). No worker names; the model gets the card's sentence (counts only).
+  - Roles follow the screen's approvers (`TIMESHEET_DECIDERS`): owner, super admin, admin, ops_manager, line managers for their reportees, and HR or Finance for the people they line-manage. Never one's own day. Area Timesheets, Shifts on.
+  - Confirm re-plans as the person: any change to the set of clean days, or to one of them (status, minutes, flags, punches, shift, post, contract type, client, site), refuses the whole card ("changed since the card was made"). Otherwise the days go to `approve_clean_timesheet_lines` in one call with `p_strict`, which skips any day that changed in between. The done message counts what was approved and skipped.
+  - The registry note on approvals now names decision 44's exception; `tests/unit/lira/stage-2-signoff.test.ts` lists the card in `OWNER_APPROVED_BULK` beside `timesheets.fill_and_approve`, citing decision 44 and answer 1 (no safety test was weakened).
+- **Query drafts, read `queries.draft`** (owner, super admin, HR; areas People and Timesheets; src/lib/query-draft.ts, src/server/lira/reads/query-draft.ts):
+  - The model gives the employee's name or staff ID, the kind (lateness or absence without leave), the dates, the reply-by date and the subject and text with the placeholders `{worker_first_name}`, `{dates}`, `{site}` and `{reply_by}` only.
+  - The server checks the wording before reading anything: no word of accusation or outcome from the tested lists (`REFUSED_DRAFT_WORDS`: theft, fraud, guilty, misconduct, final warning, police, "may lead to", "salary" and others, whole words; `REFUSED_DRAFT_ROOTS`: dismiss, terminat, suspend, deduct, disciplin, warning and others with any ending; after NFKC, invisible characters removed; confirm with an adviser, the employment lawyer); the four parts present (the facts through `{dates}`, a rule or expectation, a request to explain, `{reply_by}`); no other placeholder; never the employee's own name, an email address, a long number or a web address. A refusal tells the model what to change.
+  - It then reads the facts as the person (`lira_query_draft_facts`), refuses when there are no such days, and returns counts only (days, sites, the range and the reply-by date) and a link. Names, dates of the record and sites never reach the model.
+  - The link is the employee's page with the draft as written (placeholders only), signed with an HMAC for the person and company (a subkey of the personal data key, `query-draft-link`) for 15 minutes. The dispatcher takes it out of the result and the panel shows an "Open the form" button (the L2.12 download channel with a new `FORM` format, allowed only for `/app/people/<id>?draft=…#hr-file` links).
+  - The person page checks the link against the session, reads the facts again as the person, fills the placeholders on the server and opens the existing New query form on the HR file prefilled (type, subject, text, reply-by date). Nothing is saved or sent: the person edits the text and presses Send query, the screen's own `queries.raise`, which stays `agent: false`. An expired, changed or someone else's link shows a notice and an empty form.
+- **Tests:** unit `tests/unit/lira/strict-clean.test.ts` (every flag, crew days, the selection by site, the card, propose and Confirm with `p_strict`) and `tests/unit/lira/query-draft.test.ts` (every refused word, the parts, placeholders, names, filling on the server, the link, the read's roles and areas, the prefill); RLS `tests/rls/lira-hr-cards.test.ts` (the twin agrees with the TypeScript test; a crew day and a day whose clock-out moved outside are skipped as `changed`; own days, a line manager's non-reportees, another company; the facts for owner, HR and super admin, refused for line managers, ops managers, Finance, another company, one's own record and a leaver; disputed and rejected days left out); E2E `tests/e2e/lira-strict-clean.spec.ts` (confirm a clean-days card); fixtures `fixtures/lira/hr-cards.md` (7 rows, including "approve all days") with hand-written replays in `fixtures/lira/recordings/hr-cards.json` (no live model).
+
+**Claude defaults under the owner's delegation, 4 Dec 2026** (the owner may confirm or change each; **risky** ones are marked):
+1. **Risky: any change refuses the whole card at Confirm.** If one day gained a flag between the card and Confirm, the person asks again rather than approving the rest; the database's `p_strict` check covers the moment between Confirm's re-read and the write, skipping the day. Claude default under the owner's delegation, 4 Dec 2026.
+2. **The strict test doesn't compare worked minutes with the rostered shift.** A day with no `late` or `early_out` flag counts as clean; the flags come from the company's attendance minutes. Claude default under the owner's delegation, 4 Dec 2026.
+3. **Office days are approved like any clean day,** paid and never billed, and the card says so. Claude default under the owner's delegation, 4 Dec 2026.
+4. **Limits:** at most 500 days a card (the database's own limit) and 30 rows; more asks for one client, site or team. Claude default under the owner's delegation, 4 Dec 2026.
+5. **The card's roles are the screen's approvers** (`TIMESHEET_DECIDERS`), line managers included for their reportees, wider than the fill-and-approve card (owner, HR, ops_manager), because nothing is filled. Claude default under the owner's delegation, 4 Dec 2026.
+6. **Days in a posted pay period are skipped,** never an error for the whole card. Claude default under the owner's delegation, 4 Dec 2026.
+7. **Drafts for lateness and absence without leave only,** the kinds the attendance record gives facts for; other kinds are written on the form. Claude default under the owner's delegation, 4 Dec 2026.
+8. **Defaults:** the last 30 days up to today, at most 62 days; reply by 3 days from today (the form's own default), at most 60 days ahead. Claude default under the owner's delegation, 4 Dec 2026.
+9. **Facts from pending and approved days only;** disputed and rejected days are left out. Claude default under the owner's delegation, 4 Dec 2026.
+10. **Risky: the refused word list and the required parts** are Claude's (`REFUSED_DRAFT_WORDS`, and the rule and explain words in src/lib/query-draft.ts); the owner or the employment lawyer may add or remove words. The draft is a neutral starting point that HR edits. Claude default under the owner's delegation, 4 Dec 2026.
+11. **The link works for 15 minutes,** for the person and company it was made for, and carries the model's text with placeholders, never the employee's details. Claude default under the owner's delegation, 4 Dec 2026.
+12. **The "Open the form" button reuses the L2.12 download channel** with a `FORM` format, so the model never sees the link. Claude default under the owner's delegation, 4 Dec 2026.
+13. **No audit row for a draft:** it is a read that changes nothing, as with the L2.4 checks; raising the query on the form is audited as before. Claude default under the owner's delegation, 4 Dec 2026.
+14. **A day in a period whose regular payroll run is in review is still approved,** as the screen does, and the card adds the row "Payroll run in review: N days in a period whose run is in review: recalculate the run" (the model's sentence says the same, counts only). The count is pinned, so a run going into or out of review before Confirm refuses the card. Read through `lira_timesheet_review_days` (dates only, the same callers as `lira_timesheet_posted_days`). Claude default under the owner's delegation, 4 Dec 2026 (review L4).
+
+**Combined review of PR #171 (4 Dec 2026): no High, one Medium, four Lows, all fixed** (the migration is not in production, so `20261206040000` was edited in place):
+- **M1, the refused words were easy to get around.** `REFUSED_DRAFT_ROOTS` in src/lib/query-draft.ts now matches word roots with any ending (dismiss…, terminat…, suspend/suspens…, deduct…, penal…, punish…, disciplin…, warning…, sanction…, sack/sacked/sacking/sacks, steal/steals/stealing/stole/stolen, fraud…, cheat…, negligen…, abscond…, insubordinat…, lie/lies/lied/liar/liars/lying), and the phrases "may lead to", "will lead to", "without pay", "loss of pay" and "salary" are refused. Tests: every root with endings, the phrases, the review's sample ("Repeated lateness may lead to disciplinary proceedings and salary deductions…") refused, and the neutral template and everyday words (reply, relief, rely, policy, applies, supervisor) let through. **The word list is to confirm with an adviser (the employment lawyer).**
+- **L1.** The strictly clean card's pin now includes each day's post, read as the person with the same `postsOf` the fill-and-approve card uses; a day moved to another post refuses the card (unit test).
+- **L2.** RLS tests: a day in a posted pay period is skipped as `posted` and stays pending; a strictly approved client-site day makes one Work Unit with 0 overtime minutes, an office day none; `lira_timesheet_review_days` for approvers only.
+- **L3.** The audit row's `after` gets `strict: true` only on the strict call; the screen's row keeps exactly `approved`, `refused`, `from` and `to` (RLS test).
+- **L4.** Default 14 above.
+
+**The four owner questions, decided by default under the owner's delegation, 4 Dec 2026** (the owner may change each):
+1. **The card stays open to line managers, for their reportees only,** as on the screen (default 5). Claude default under the owner's delegation, 4 Dec 2026.
+2. **The employment lawyer reviews the refused word list and phrases** (default 10 and M1); until then the list stands as built. Claude default under the owner's delegation, 4 Dec 2026.
+3. **One changed day refuses the whole card** at Confirm (default 1, the safer choice). Claude default under the owner's delegation, 4 Dec 2026.
+4. **Drafts cover only the kinds built so far,** lateness and absence without leave (default 7). Claude default under the owner's delegation, 4 Dec 2026.
 
 ### What L2.16 built (4 Dec 2026, PR from `slice/lira-2-16-certificates`)
 

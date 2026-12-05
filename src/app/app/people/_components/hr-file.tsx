@@ -25,6 +25,14 @@ import type { QueryView } from "@/server/people/queries";
 
 type Action = (prev: CompanyFormState, formData: FormData) => Promise<CompanyFormState>;
 
+/** A query draft from Lira, filled in on the server (slice L2.15). */
+export interface QueryPrefill {
+  kind: (typeof QUERY_KINDS)[number];
+  subject: string;
+  body: string;
+  replyBy: string;
+}
+
 function tone(query: QueryView, today: string): StatusTone | null {
   if (isQueryOverdue(query, today)) return "action";
   if (query.status === "awaiting_reply") return "pending";
@@ -249,6 +257,8 @@ export function RaiseQueryForm({
   minDate,
   maxDate,
   defaultDate,
+  prefill,
+  draftNotice,
 }: {
   workerId: string;
   workerName: string;
@@ -257,10 +267,16 @@ export function RaiseQueryForm({
   minDate: string;
   maxDate: string;
   defaultDate: string;
+  /** Slice L2.15: a draft Lira prepared, filled in on the server; the person edits and sends. */
+  prefill?: QueryPrefill | null;
+  /** What to say about Lira's draft link (prefilled, expired, refused), or nothing. */
+  draftNotice?: string | null;
 }) {
   const [state, action] = useActionState(raiseQueryAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;
+  // Once sent, the form is empty again: the draft is never offered twice.
+  const draft = state?.ok ? null : (prefill ?? null);
   return (
     <section
       aria-labelledby="hr-new-query"
@@ -272,6 +288,13 @@ export function RaiseQueryForm({
       {state?.ok ? (
         <p role="status" className="m-0 rounded-lg bg-surface px-3 py-2.5 text-sm font-medium">
           {state.message}
+        </p>
+      ) : draftNotice ? (
+        <p
+          data-testid="hr-query-draft-notice"
+          className="m-0 rounded-lg bg-surface px-3 py-2.5 text-sm"
+        >
+          {draftNotice}
         </p>
       ) : null}
       <form
@@ -296,7 +319,7 @@ export function RaiseQueryForm({
           label="Type"
           name="kind"
           options={QUERY_KINDS.map((k) => ({ value: k, label: QUERY_KIND_LABELS[k] }))}
-          defaultValue={typed?.kind ?? "lateness"}
+          defaultValue={typed?.kind ?? draft?.kind ?? "lateness"}
           error={errors?.kind}
         />
         <Field
@@ -304,7 +327,7 @@ export function RaiseQueryForm({
           name="subject"
           placeholder="For example, Lateness on 23 October"
           maxLength={QUERY_LIMITS.subject.max}
-          defaultValue={typed?.subject ?? ""}
+          defaultValue={typed?.subject ?? draft?.subject ?? ""}
           error={errors?.subject}
         />
         <TextArea
@@ -312,7 +335,7 @@ export function RaiseQueryForm({
           name="body"
           hint="Dates, times and what you saw. Stick to facts."
           max={QUERY_LIMITS.body.max}
-          defaultValue={typed?.body ?? ""}
+          defaultValue={typed?.body ?? draft?.body ?? ""}
           error={errors?.body}
         />
         <Field
@@ -321,7 +344,7 @@ export function RaiseQueryForm({
           type="date"
           min={minDate}
           max={maxDate}
-          defaultValue={typed?.replyBy ?? defaultDate}
+          defaultValue={typed?.replyBy ?? draft?.replyBy ?? defaultDate}
           error={errors?.replyBy}
         />
         <p className="m-0 text-[13px] text-fg-muted">
@@ -348,6 +371,8 @@ export function HrFileQueries({
   workerId,
   workerName,
   replyBy,
+  prefill = null,
+  draftNotice = null,
 }: {
   queries: QueryView[];
   today: string;
@@ -359,6 +384,9 @@ export function HrFileQueries({
   workerId: string;
   workerName: string;
   replyBy: { min: string; max: string; default: string };
+  /** Slice L2.15: Lira's query draft, filled in on the server. */
+  prefill?: QueryPrefill | null;
+  draftNotice?: string | null;
 }) {
   return (
     <div className="flex flex-wrap items-start gap-5">
@@ -395,6 +423,8 @@ export function HrFileQueries({
           minDate={replyBy.min}
           maxDate={replyBy.max}
           defaultDate={replyBy.default}
+          prefill={prefill}
+          draftNotice={draftNotice}
         />
       ) : null}
     </div>

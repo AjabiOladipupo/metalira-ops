@@ -34,6 +34,7 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   // L2.10 reads (docs/LIRA.md "L2.10 More reads"). The client health card opens Clients, and each
   // of its sections checks its own read's areas (reads/context.ts `mayRead`).
   "contracts.ending_soon": ["clients"],
+  "rate_cards.propose_uplift": ["clients"],
   "clients.health": ["clients"],
   "reports.service_report_link": ["clients"],
   "reports.accountant_pack_link": ["invoices"],
@@ -65,6 +66,8 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   // Role parity HR: the employee page shows change requests.
   "people.change_requests": ["people"],
   "queries.summary": ["people"],
+  // L2.15: a query draft opens People's New query form with facts from Timesheets.
+  "queries.draft": ["people", "timesheets"],
   "consents.summary": ["people"],
 
   "team.members": ["team"],

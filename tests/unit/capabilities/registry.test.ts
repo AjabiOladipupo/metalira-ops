@@ -49,6 +49,8 @@ const registered = CAPABILITIES.flatMap((c) =>
 const NAMED_MONEY_CARDS = [
   "imports.commit",
   "invoices.post",
+  // Slice L2.13 (owner decision 39): log a finished job, services or project businesses only.
+  "jobs.record",
   "payments.allocate",
   "payments.confirm",
   "payroll.add_adjustment",
@@ -58,6 +60,8 @@ const NAMED_MONEY_CARDS = [
   "payroll.recalculate_run",
   "payroll.remove_adjustment",
   "payroll.submit_run",
+  // Slice L2.13 (owner decision 47): a rate change as a new dated version.
+  "rate_cards.add_version",
 ];
 
 describe("capability registry", () => {

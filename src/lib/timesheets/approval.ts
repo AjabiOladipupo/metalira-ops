@@ -54,6 +54,50 @@ export function isCleanLine(input: CleanInput): boolean {
   return input.status === "pending" && !input.needsReview && blockingExceptions(input).length === 0;
 }
 
+export interface StrictPunch {
+  source: PunchSource;
+  /** The punch's geofence result: inside, near, outside or unknown. */
+  geofence: string | null;
+}
+
+export interface StrictInput {
+  status: LineStatus;
+  exceptions: readonly string[];
+  needsReview: boolean;
+  /** On a rostered shift. */
+  hasShift: boolean;
+  /** The shift (or its clock-out window) hasn't finished. */
+  running: boolean;
+  otMinutes: number;
+  inPunch: StrictPunch | null;
+  outPunch: StrictPunch | null;
+}
+
+/**
+ * Lira's "clean" (owner decision 44, 3 Dec 2026; slice L2.15): no flags at all. Pending and not
+ * marked for a time check; on a rostered shift that has finished; a clock-in and a clock-out,
+ * both made on the worker's own phone (never a crew clock-in: owner's answer 1) and both inside
+ * the geofence; no overtime; and an empty exceptions list, so `supervisor`, `corrected`, `near`,
+ * `no_location`, `no_selfie` and the device-time flags all keep the day for a person. Stricter
+ * than `isCleanLine` (the screen's "Approve N clean"), which sets some flags aside. The database's
+ * twin is private.timesheet_line_is_strictly_clean (migration 20261206040000); tests/rls checks
+ * they agree.
+ */
+export function isStrictlyCleanLine(input: StrictInput): boolean {
+  const own = (p: StrictPunch | null) =>
+    p !== null && p.source === "self" && p.geofence === "inside";
+  return (
+    input.status === "pending" &&
+    !input.needsReview &&
+    input.hasShift &&
+    !input.running &&
+    input.otMinutes === 0 &&
+    input.exceptions.length === 0 &&
+    own(input.inPunch) &&
+    own(input.outPunch)
+  );
+}
+
 /**
  * Whether a Work Unit on a contract of this type is billable: manned_post and per_visit are
  * billed by the unit; fixed_monthly and per_job by month or job (Phase 6), so their units are
@@ -86,7 +130,11 @@ export type CleanRefusal =
   | "disputed"
   | "running"
   | "needs_review"
-  | "flagged";
+  | "flagged"
+  /** Lira's strictly clean card only (L2.15): a day in a posted pay period, skipped. */
+  | "posted"
+  /** Lira's strictly clean card only (L2.15): no longer strictly clean at Confirm, skipped. */
+  | "changed";
 
 export const CLEAN_REFUSAL_TEXT: Record<CleanRefusal, string> = {
   not_found: "Not found",
@@ -97,6 +145,8 @@ export const CLEAN_REFUSAL_TEXT: Record<CleanRefusal, string> = {
   running: "Shift hasn't finished",
   needs_review: "Time needs checking",
   flagged: "Flagged",
+  posted: "In a posted pay period",
+  changed: "Changed since the card: it has a flag now",
 };
 
 export interface CleanCandidate {
