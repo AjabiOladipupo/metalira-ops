@@ -4499,11 +4499,11 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "accept_membership_invite":
-{ Args: { "p_token": string }; Returns: string
-                           },
-"accept_manager_clock_link":
+            "accept_manager_clock_link":
 { Args: { "p_link_id": string }; Returns: Json
+                           },
+"accept_membership_invite":
+{ Args: { "p_token": string }; Returns: string
                            },
 "accept_worker_consent":
 { Args: { "p_kind": string,"p_notice_version": string,"p_organisation_id": string }; Returns: string
@@ -5077,6 +5077,15 @@ isOneToOne: false
 "make_payout_supplement":
 { Args: { "p_bank_format": string,"p_file_bytes": number,"p_file_sha256": string,"p_items": Json,"p_not_uploaded"?: boolean,"p_organisation_id": string,"p_run_id": string,"p_supplement_id": string,"p_void_reason"?: string }; Returns: Json
                            },
+"manager_clock_link_email":
+{ Args: { "p_link_id": string }; Returns: Json
+                           },
+"manager_clock_link_owner_notice":
+{ Args: { "p_link_id": string }; Returns: Json
+                           },
+"manager_clock_link_state":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
+                           },
 "mark_company_bank_approver_departure_notified":
 { Args: { "p_id": string }; Returns: undefined
                            },
@@ -5103,18 +5112,6 @@ isOneToOne: false
 "move_site_checkpoint":
 { Args: { "p_checkpoint_id": string,"p_direction": string,"p_organisation_id": string }; Returns: number
                            },
-"manager_clock_link_email":
-{ Args: { "p_link_id": string }; Returns: Json
-                           },
-"manager_clock_link_owner_notice":
-{ Args: { "p_link_id": string }; Returns: Json
-                           },
-"payroll_run_has_own_pay":
-{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: boolean
-                           },
-"manager_clock_link_state":
-{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
-                           },
 "my_clock_context":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
@@ -5136,7 +5133,7 @@ isOneToOne: false
             }[]
                            },
 "my_manager_clock_links":
-{ Args: never; Returns: Json
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "my_pay_estimate_inputs":
 { Args: { "p_organisation_id": string }; Returns: Json
@@ -5316,6 +5313,9 @@ isOneToOne: false
                            },
 "payroll_rotation_days":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string,"p_worker_ids"?: (string)[] }; Returns: Json
+                           },
+"payroll_run_has_own_pay":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: boolean
                            },
 "payroll_run_inputs":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id": string,"p_worker_ids"?: (string)[] }; Returns: Json
