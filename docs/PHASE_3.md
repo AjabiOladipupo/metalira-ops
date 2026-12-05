@@ -374,9 +374,10 @@ Claude default under the owner's delegation, 5 Dec 2026.
 
 ### Follow-ups (not built)
 
-- **Self-service still worker-only (money review L2):** a linked manager can't yet refresh their own
-  timesheet, withdraw their own leave request, dispute their own day, see the pay estimate ("Pay so far this
-  cycle") or withdraw a notice from My time; the worker app keeps these for workers.
+- **Self-service still worker-only (money review L2):** built in MC.2 (below): My hours (refresh and
+  dispute), My leave (ask and cancel while waiting), My pay (payslips and "Pay so far this cycle") and the
+  notices page with Withdraw. Certificates, change requests ("Ask HR"), bank-detail changes and the incident
+  photo notice stay in the worker app (MC.2 "Left out").
 
 ### What MC.1 built
 
@@ -404,8 +405,9 @@ Claude default under the owner's delegation, 5 Dec 2026.
 2. A start is refused while a worker invite for the record is open (it counts as a login).
 3. Unlink is also refused while a clock-in from the last 20 hours is still open.
 4. The punch's audit channel stays `worker_app`.
-5. No notice withdrawal on My time (the worker app keeps it).
+5. No notice withdrawal on My time (the worker app keeps it). *Reversed by MC.2 (owner, 5 Dec 2026).*
 6. No payslip screen for a linked manager yet: the database lets them read their own; the screen is later.
+   *Built in MC.2 (My pay).*
 7. My time needs both notices (location and selfie) read before the first clock-in; the button says "I have
    read this" and records the notice's current version.
 8. A linked line manager keeps the line-manager rules: they never decide their own day.
@@ -433,3 +435,108 @@ Claude default under the owner's delegation, 5 Dec 2026.
 3. Read both notices, then Clock in at the site (allow location and camera): the punch shows under Today.
 4. As the same Finance user, the day can't be approved by them; as an ops manager it can.
 5. As an owner, Unlink: refused today; tomorrow it works.
+
+## MC.2 Manager self-service (5 Dec 2026)
+
+Owner, 5 Dec 2026: "MC.1 follow-ups first: a Pay page under "Me" for linked managers, and ways for them to
+do some of this themselves. start and merge". A manager login linked to its own employee record (an accepted
+clock-in link, MC.1) gets the worker app's self-service for that one record, under the manager app's "Me"
+group. Every refusal the worker app has stays: nobody decides, approves or corrects their own day or leave
+(MLTA1, MLTS1, MLLQ6), approved leave is HR's to cancel (MLLQ4), and a login whose link waits or was unlinked
+gets nothing.
+
+### What MC.2 built
+
+- Migration `20261206121000_manager_self_service.sql`, functions restated in full:
+  - `private.my_worker_in(uuid)` (behind `request_leave` and `my_leave_calendar`): a linked manager login
+    counts as the record's own, through MC.1's `private.membership_may_clock`. New wording for MLCN1:
+    "Only the employee can do this, signed in to their own login."
+  - `private.withdraw_worker_consent(uuid, text)`: the same membership rule.
+  - `private.leave_balances(uuid, integer, uuid[])`: a linked manager reads their own record's balances only
+    when they ask for exactly that record; their role's other reads are unchanged.
+  - `private.refresh_timesheet_lines(uuid, date, date, uuid[])`: a linked login may refresh its own record.
+  - `private.cancel_leave_request(uuid, uuid, text)` is patched by a `DO` block against its exact pre-image
+    (the own-request branch takes a linked login; the pre-image and `my_identity_worker_ids()` checked once
+    each).
+  - New helper `private.my_self_worker_ids()`: the caller's records through a worker login or an
+    accepted link only. `my_payslips`, `open_payslip_document`, `my_pay_estimate_inputs` (its record
+    lookup), `assert_estimate_scope`, `my_timesheet_days` and `dispute_timesheet_line` are patched by a
+    `DO` block to read it instead of `private.my_worker_ids()` (each held it exactly once; nothing else
+    in them changes). `private.my_worker_ids()` itself is unchanged (review fixes, money L2).
+- Pages: `/app/my-hours` (the pay period's days, Refresh, "This is wrong"; Shifts on), `/app/my-leave`
+  (days left, waiting requests with Cancel request, Ask for leave, past requests), `/app/my-pay` (released
+  payslips with the month switcher and Download PDF, and PE.1's "Pay so far this cycle", "Estimate. Your
+  payslip is final.") and `/app/my-time/notices` (location and selfie notices with "I have read this"
+  and "Withdraw my reading", linked from My time). The worker app's views are shared with a `manager` variant; the worker app is
+  unchanged. A login that isn't linked sees how to get linked.
+- The "Me" group: My time and My hours with Shifts on, My leave and My pay always.
+- Server: `src/server/workforce/my-self-service.ts` (specs, each checking the link first) and
+  `my-self-service-actions.ts`. Registry, all `agent: false`: `me.dispute_day_manager`,
+  `me.request_leave_manager`, `me.cancel_leave_manager`, `me.withdraw_notice_manager`,
+  `me.agree_notice_manager`, `me.payslip_pdf_manager`.
+- Tests: `tests/rls/manager-self-service.test.ts` (linked ops manager, Finance and HR; a waiting link and a
+  never-linked login refused throughout; own payslip opens, someone else's doesn't),
+  `tests/unit/workforce/manager-self-service.test.ts` (menu, page rules, the link check, own-payslip check),
+  the CR.4 area-free list.
+
+### Left out
+
+- **Certificates:** an editor's own upload (owner, HR, ops manager) would count at once, which breaks
+  "nobody checks their own" (owner, 4 Dec 2026). Stays in the worker app.
+- **Change requests and "Ask HR":** HR could close their own request. Stays in the worker app.
+- **Bank-detail changes:** rule 10 and the paid account lookup; not for this slice.
+- **Incident photo notice:** managers log incidents on the Incidents page, not from the worker app form.
+
+### Claude defaults under the owner's delegation, 5 Dec 2026
+
+1. No CR.4 area on the pages or specs: a custom role that hides Payroll, Leave or Timesheets still shows its
+   member's own pay, leave and days (as the worker app is unaffected by areas).
+2. No module, except Shifts for My hours and the dispute; My leave and My pay show with Shifts off.
+3. The dispute and leave audit rows keep the channel the database sets (`worker_app`), as MC.1's punch.
+4. Download PDF opens only a payslip in the caller's own list, so a payroll reader never opens someone
+   else's payslip from My pay.
+5. Refresh on My hours rebuilds only the linked record's days; a Finance or line manager's other reads are
+   unchanged.
+6. Withdrawing a location or selfie notice reading is allowed (reverses MC.1 default 5); My time asks for
+   it again before the next clock-in.
+7. Known gaps: a custom role showing none of Settings, Leave, People or Team can't read leave types, so its
+   Ask for leave list is empty; the company's only owner with no line manager has nobody to decide step 1
+   of their own leave (an HR user or second owner can); the RLS leave tests skip in the last days of a year.
+
+### Review fixes (5 Dec 2026)
+
+Money and security reviews of PR #179: no High or Medium. Lows fixed in the same migration (not yet in
+production):
+
+- **Security L1, money L1 (tests):** `tests/rls/manager-self-service.test.ts` now covers a link accepted
+  then unlinked, a cancelled link and a declined link (every self-service call refused: MLCN1 or 42501
+  for the leave and notice calls, MLLQ6 when the old request is the person's own, not found for the
+  dispute, payslips and estimate refused, days empty); a linked manager calling with another company's
+  ids, and with their own record's id there; and, as a linked Finance user and a linked ops manager, a
+  refresh over a posted period leaving an approved day unchanged, the dispute of that day refused (MLTA5)
+  and the dispute of an invoiced day refused (MLINB).
+- **Security L2:** "This is wrong" and "Cancel request" read the day or request under the caller's own
+  RLS first, in the active company, and go on only when it belongs to the linked record; anything else is
+  "not found" before the database is asked (unit tests).
+- **Security L3:** `withdraw_worker_consent` lets a linked manager login withdraw the location and selfie
+  notices only; the incident photo notice is refused (MLCN1) and stays the worker app's.
+- **Security L4 (rule 9):** the manager notices page words them as notices read, not consent: "I have
+  read this", "Withdraw my reading", "You read this on …", no "your choice". The worker app's own screen
+  keeps its consent wording in this slice; the stage W redesign changes it (consent screens become
+  notices, owner 4 Dec 2026).
+- **Money L2:** the worker app's payslip, estimate and day reads and the dispute find the caller's
+  record only through a worker login or an accepted link (`private.my_self_worker_ids()`), never from
+  `memberships.worker_id` alone, so a manager membership given a record by the secret key without a link
+  gets nothing (RLS test). Production had no such membership (checked 5 Dec 2026), so no data changes.
+- **Note (informational):** the dispute, leave and notice audit rows from a linked manager keep the
+  `worker_app` channel the database sets; a `manager_self` channel is a later change.
+
+### How to check it on the preview
+
+1. Link a Finance login as in MC.1. The Finance user sees Me > My time, My hours, My leave and My pay.
+2. My hours: Refresh, then "This is wrong" on a day with a reason; an ops manager sees it disputed.
+3. My leave: ask for 2 days; the record's line manager gets the email; Cancel request works while waiting.
+4. My pay: after a released run with the record, the payslip shows and Download PDF opens it.
+5. My time > Location and selfie notices: "Withdraw my reading" on location; My time asks for the notice
+   again.
+6. A manager login that isn't linked sees "Your login isn't linked" on each page.

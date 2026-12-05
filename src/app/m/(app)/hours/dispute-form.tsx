@@ -5,12 +5,22 @@ import { useActionState, useId, useState } from "react";
 import { FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import type { WorkerActionState } from "@/server/workforce/action-state";
+import { disputeMyDayAction } from "@/server/workforce/my-self-service-actions";
 import { disputeTimesheetLineAction } from "@/server/workforce/timesheet-approval-actions";
 
-/** "This is wrong" under one day on /m/hours: the worker says why, and it goes to the approver. */
-export function DisputeForm({ lineId }: { lineId: string }) {
+/**
+ * "This is wrong" under one day on /m/hours: the worker says why, and it goes to the approver.
+ * Slice MC.2: the same form on a linked manager's My hours (`variant="manager"`).
+ */
+export function DisputeForm({
+  lineId,
+  variant = "worker",
+}: {
+  lineId: string;
+  variant?: "worker" | "manager";
+}) {
   const [state, action] = useActionState<WorkerActionState, FormData>(
-    disputeTimesheetLineAction,
+    variant === "manager" ? disputeMyDayAction : disputeTimesheetLineAction,
     null,
   );
   const [open, setOpen] = useState(false);

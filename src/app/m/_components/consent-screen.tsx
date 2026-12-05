@@ -8,8 +8,49 @@ import { Button } from "@/components/ui/button";
 import { CONSENT_NOTICES, type ConsentKind } from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
 import { acceptConsentAction, withdrawConsentAction } from "@/server/workforce/consent-actions";
+import {
+  agreeMyNoticeAction,
+  withdrawMyNoticeAction,
+} from "@/server/workforce/my-self-service-actions";
 
-const copy = workerMessages.consent;
+/** Slice MC.2: the worker app's actions, or a linked manager's (the notices page under My time). */
+type Variant = "worker" | "manager";
+
+const workerCopy = workerMessages.consent;
+
+interface ScreenCopy {
+  intro: string;
+  declineNote: string;
+  agree: string;
+  agreePending: string;
+  withdraw: string;
+  withdrawPending: string;
+  agreedOn: (date: string) => string;
+  notAgreed: string;
+  withdrawnOn: (date: string) => string;
+}
+
+/**
+ * Slice MC.2 (security review L4, CLAUDE.md rule 9): the manager notices page words these as
+ * notices read, never as consent given: location and selfie rest on a lawful basis, not on a
+ * choice. The worker app's screen keeps its words until the stage W redesign.
+ */
+const MANAGER_COPY: ScreenCopy = {
+  intro:
+    "Clocking in from My time records your location and takes a selfie. Read each notice before your first clock-in.",
+  declineNote:
+    "If you withdraw your reading, you can't clock in from My time until you read the notice again. Another manager can still correct your day.",
+  agree: "I have read this",
+  agreePending: "Saving…",
+  withdraw: "Withdraw my reading",
+  withdrawPending: "Withdrawing…",
+  agreedOn: (date: string) => `You read this on ${date}`,
+  notAgreed: "Not read yet",
+  withdrawnOn: (date: string) => `You withdrew your reading on ${date}`,
+};
+
+const copyFor = (variant: Variant): ScreenCopy =>
+  variant === "manager" ? MANAGER_COPY : workerCopy;
 
 /** One notice's state, as the page read it ("14 Nov 2026" dates already formatted). */
 export interface ConsentCardState {
@@ -43,14 +84,21 @@ function PendingButton({
   );
 }
 
-function ConsentCard({ state }: { state: ConsentCardState }) {
+function ConsentCard({ state, variant }: { state: ConsentCardState; variant: Variant }) {
   const notice = CONSENT_NOTICES[state.kind];
   const agreed = state.agreedOn !== null;
   const [result, action] = useActionState(
-    agreed ? withdrawConsentAction : acceptConsentAction,
+    variant === "manager"
+      ? agreed
+        ? withdrawMyNoticeAction
+        : agreeMyNoticeAction
+      : agreed
+        ? withdrawConsentAction
+        : acceptConsentAction,
     null,
   );
   const headingId = `consent-${state.kind}`;
+  const copy = copyFor(variant);
 
   return (
     <section
@@ -86,7 +134,9 @@ function ConsentCard({ state }: { state: ConsentCardState }) {
           </PendingButton>
         ) : (
           <>
-            <p className="m-0 text-sm text-fg-muted">{notice.agree}.</p>
+            {variant === "manager" ? null : (
+              <p className="m-0 text-sm text-fg-muted">{notice.agree}.</p>
+            )}
             <PendingButton variant="default" pending={copy.agreePending}>
               {copy.agree}
             </PendingButton>
@@ -105,13 +155,24 @@ function ConsentCard({ state }: { state: ConsentCardState }) {
  * Location and selfie, and by slice 3.5 before a worker's first clock-in. Declining is a real
  * choice: the supervisor clocks the worker in instead (owner decision, 20 Nov 2026).
  */
-export function ConsentScreen({ consents }: { consents: readonly ConsentCardState[] }) {
+export function ConsentScreen({
+  consents,
+  variant = "worker",
+}: {
+  consents: readonly ConsentCardState[];
+  variant?: Variant;
+}) {
+  const copy = copyFor(variant);
   return (
     <div className="flex flex-col gap-4">
       <p className="m-0 text-[15px]">{copy.intro}</p>
       {consents.map((state) => (
         // A new key when the state flips, so the form's last message resets.
-        <ConsentCard key={`${state.kind}-${state.agreedOn ?? "no"}`} state={state} />
+        <ConsentCard
+          key={`${state.kind}-${state.agreedOn ?? "no"}`}
+          state={state}
+          variant={variant}
+        />
       ))}
       <p className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]" data-testid="consent-decline">
         {copy.declineNote}

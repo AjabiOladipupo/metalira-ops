@@ -90,7 +90,7 @@ export function fromLeaveRequestError(error: PostgrestError): never {
     case "MLCN1":
       throw new MutationError(
         "forbidden",
-        "Only the worker can do this, signed in to the worker app.",
+        "Only the employee can do this, signed in to their own login.",
       );
     case "MLCN2":
       throw new MutationError("forbidden", "You have left this company.");
@@ -130,7 +130,7 @@ function parseOrThrow<S extends z.ZodType>(schema: S, input: unknown): z.output<
 
 /** The worker asks for leave, as themselves. */
 export async function runRequestLeave(
-  ctx: OwnContext,
+  ctx: Pick<OwnContext, "supabase" | "organisationId">,
   input: unknown,
 ): Promise<RequestLeaveResult> {
   const data = parseOrThrow(requestLeaveSchema, input);
@@ -152,7 +152,10 @@ export async function runRequestLeave(
 }
 
 /** The worker cancels their own request before the final decision. */
-export async function runCancelOwnLeave(ctx: OwnContext, input: unknown): Promise<void> {
+export async function runCancelOwnLeave(
+  ctx: Pick<OwnContext, "supabase" | "organisationId">,
+  input: unknown,
+): Promise<void> {
   const data = parseOrThrow(cancelOwnLeaveSchema, input);
   const { error } = await ctx.supabase.rpc("cancel_leave_request", {
     p_organisation_id: ctx.organisationId,

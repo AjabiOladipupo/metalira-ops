@@ -153,6 +153,9 @@ async function MyTimePage() {
           <p className="m-0 text-xs text-fg-muted">
             Online only. Your punches go to your timesheet, which another manager approves.
           </p>
+          <p className="m-0 text-sm">
+            <Link href={`${PATH}/notices`}>Location and selfie notices</Link>
+          </p>
         </Card>
       </div>
 

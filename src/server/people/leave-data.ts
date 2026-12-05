@@ -389,7 +389,8 @@ export async function loadMyLeave(
   }
   if (requests.error) throw new Error(`Could not load leave requests (${requests.error.code})`);
   if (decisions.error) throw new Error(`Could not load decisions (${decisions.error.code})`);
-  const balances = await loadBalances(supabase, organisationId, year);
+  // The worker's own record only (slice MC.2: a linked manager gets its own balance this way).
+  const balances = await loadBalances(supabase, organisationId, year, [workerId]);
 
   const active = setup.types.filter((t) => t.status === "active");
   const days = (t: LeaveTypeRow) => currentVersion(t, today)?.daysPerYear ?? 0;

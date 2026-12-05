@@ -88,7 +88,10 @@ export async function runAcceptConsent(
   if (error) fromDbError(error);
 }
 
-export async function runWithdrawConsent(ctx: OwnContext, input: unknown): Promise<void> {
+export async function runWithdrawConsent(
+  ctx: Pick<OwnContext, "supabase" | "organisationId">,
+  input: unknown,
+): Promise<void> {
   const parsed = consentKindSchema.safeParse(input);
   if (!parsed.success) throw new MutationError("invalid", copy.failed);
   const { error } = await ctx.supabase.rpc("withdraw_worker_consent", {

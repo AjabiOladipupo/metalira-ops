@@ -430,8 +430,11 @@ describe("My time in the sidebar and page rules (slice MC.1)", () => {
     expect(withMyTime(groups, false)).toBe(groups);
     const linked = withMyTime(groups, true);
     expect(linked[0]?.label).toBeNull();
-    expect(linked[1]).toEqual({ label: "Me", items: [MY_TIME_NAV_ITEM] });
-    expect(withMyTime(groups, true, { ...ALL_MODULES_ON, shifts: false })).toBe(groups);
+    expect(linked[1]?.label).toBe("Me");
+    expect(linked[1]?.items[0]).toBe(MY_TIME_NAV_ITEM);
+    // Slice MC.2: the Me group stays without Shifts (My leave and My pay), but My time goes.
+    const off = withMyTime(groups, true, { ...ALL_MODULES_ON, shifts: false });
+    expect(off[1]?.items).not.toContain(MY_TIME_NAV_ITEM);
   });
 
   it("opens My time and the link screen for every manager kind, whatever areas a role shows", () => {
