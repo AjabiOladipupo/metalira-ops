@@ -608,6 +608,9 @@ export const HR_CARDS: Readonly<Record<string, CardConfig>> = {
   "leave.decide_hr": {
     spec: decideHrSpec,
     title: "Decide leave, step 2",
+    // Slice L2.20b: one request a card, said where the model reads it.
+    toolDescription:
+      "Step 2: HR approves leave (days off the balance, the worker's shifts in the range opened) or declines it with a note. One request a card: never several or all at once (bulk approval stays on the Leave screen).",
     toolInput: z.object({
       ...LEAVE_INPUT,
       decision: DECISION,

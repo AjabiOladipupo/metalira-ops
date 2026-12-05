@@ -3030,7 +3030,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "queries.draft",
     description:
-      "Drafts a neutral lateness or absence query for HR or the owner to edit and send on the New query form.",
+      "Drafts a neutral lateness or absence query for HR or the owner to edit and send on the form; never sends one.",
     kind: "read",
     audience: "manager",
     roles: [...QUERY_DRAFTERS],

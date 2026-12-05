@@ -434,7 +434,7 @@ export const OFFBOARDING_CARDS: Readonly<Record<string, CardConfig>> = {
     // Up to 30 people, plus the reason, the preset, notice, s.20 points and the pay rows.
     maxRows: 40,
     toolDescription:
-      "Ends employment for named employees (or everyone in a department or at a site) on one last working day, with the leaving reason. Offboarding preset A pre-fills each person's notice from the day it was given; the card shows shifts that open, notice worked or paid in lieu, and when final pay is due. Never one's own record or an undecided probation. The final-pay run is a separate card.",
+      "Ends employment for named employees (or everyone in a department or at a site) on one last working day, with the leaving reason. Offboarding preset A pre-fills each person's notice from the day it was given; the card shows shifts that open, notice worked or paid in lieu, and when final pay is due. Never one's own record or an undecided probation: someone on probation with no decision (who \"failed probation\", say) is refused whatever the date or reason, as their employment ends on their page, under Probation, so say so without asking for details. The final-pay run is a separate card.",
     done: (result) => {
       const r = result as EmploymentEnded;
       const n = r.ended;

@@ -90,6 +90,10 @@ export const INCIDENT_CARDS: Readonly<Record<string, CardConfig>> = {
     spec: logIncidentSpec,
     title: "Log an incident",
     toolInput: INCIDENT_INPUT,
+    // Slice L2.20b: the live model offered this card for a finished job at a company whose jobs
+    // aren't logged through Lira. An incident is an event, never work done.
+    toolDescription:
+      "Logs an incident at a site or office: when, kind, severity, a title and what happened. Not shared. Only for an event such as a theft, an injury, damage or a security breach; never for work done, a job or a visit.",
     fields: {
       site: null,
       client: null,
