@@ -245,3 +245,71 @@ On ops.metaliratech.com: the manager on a laptop, a worker on a phone at `/m`.
 10. **3.7** As a line manager, open the board: only their reportees show.
 11. **3.8** Print a site's checkpoint QR codes and scan one on shift from the phone: it shows under Live attendance, Patrols. Scan another with flight mode on, then reconnect: it sends.
 12. **3.6** As a worker-supervisor on the phone, open Crew: mark one person present, then clock them out. Open `/m/clock` and `/m/crew` at laptop width too: the layout holds.
+
+## MC.1 Manager clock-in (5 Dec 2026)
+
+A manager login (owner, super admin, admin, HR, Finance, ops manager, line manager or a custom role) whose
+holder is also an employee of the company can clock in and out, and see their own shifts, without a second
+worker login.
+
+### Owner decisions (5 Dec 2026)
+
+1. **Linking.** An owner, super admin, HR or admin starts a link on the employee page. It needs a manager
+   login in the same company whose email equals the record's email. The manager accepts once from their own
+   session, and only then does `memberships.worker_id` get set (by a definer function). Refused when the
+   record already has a login, the manager is already linked, the record has ended, or the starter would
+   link their own record. Starting or accepting never changes roles or packs. The starters may cancel a
+   waiting link; unlinking is owner or super admin only, refused while there are punches today. The manager
+   is emailed; start, accept, cancel, decline and unlink are audited.
+2. **My time** (`/app/my-time`): today's shifts and clock-ins, Clock in or Clock out (location and selfie,
+   online only, the worker app's checks), and published shifts for the next 14 days. The location and selfie
+   notices show before the first clock-in and their reading is recorded as the worker app records it.
+3. **Database:** `record_punch`, `my_clock_context`, `attach_punch_selfie` and `accept_worker_consent` take
+   the record from any membership with `worker_id` set (`private.my_clock_worker_in`); every other check is
+   unchanged. A custom role hiding areas never hides a person's own clock-in (no area on the own-clock specs).
+4. **Own-day protections:** a linked manager can't approve or correct their own timesheet day (MLTA1, MLTS1)
+   or decide their own leave (MLLQ6); tests in `tests/rls/manager-clock-in.test.ts`.
+5. **Payslips:** a linked manager reads their own payslips; the tests show nothing else widens.
+
+### What MC.1 built
+
+- Migration `20261206110000_manager_clock_in.sql`: `manager_clock_links` (status pending, accepted,
+  cancelled, declined, unlinked; forward-only, no delete or truncate, audited; RLS lets the starters and the
+  named manager read, nobody writes through the Data API; CR.4 area People). Functions
+  `start_manager_clock_link`, `accept_manager_clock_link`, `cancel_manager_clock_link` (the named manager's
+  decline too), `unlink_manager_clock_link`, `manager_clock_link_state`, `my_manager_clock_links` and the
+  server-only `manager_clock_link_email`. Refusals MLMC1 to MLMC9. A memberships trigger lets a manager login
+  get an employee record only through an accepted link for exactly that login and record (owner and super
+  admin always; writes with no signed-in user, as test set-up makes, pass for other roles), and a removed
+  membership closes its link.
+- Employee page: a "Manager clock-in" section (start, cancel, unlink, state). Email `manager-clock-link`.
+  Accept screen `/app/my-time/link`. My time page and the "Me" menu group (linked logins with Shifts on).
+- Registry: `people.start_clock_link`, `people.cancel_clock_link`, `people.unlink_clock_link`,
+  `me.accept_clock_link`, `me.decline_clock_link`, `me.record_punch_manager`,
+  `me.upload_punch_selfie_manager`, `me.accept_notice_manager`, all `agent: false`.
+- Tests: `tests/unit/workforce/manager-clock-in.test.ts`, `tests/rls/manager-clock-in.test.ts`, isolation
+  registry `tests/rls/tables/people_clock_links.ts`. No e2e test: a clock-in needs camera and location, and
+  the e2e suite has no linked manager fixture yet.
+
+### Claude defaults under the owner's delegation, 5 Dec 2026
+
+1. A waiting link expires after 14 days.
+2. A start is refused while a worker invite for the record is open (it counts as a login).
+3. Unlink is also refused while a clock-in from the last 20 hours is still open.
+4. The punch's audit channel stays `worker_app`.
+5. No notice withdrawal on My time (the worker app keeps it).
+6. No payslip screen for a linked manager yet: the database lets them read their own; the screen is later.
+7. My time needs both notices (location and selfie) read before the first clock-in; the button says "I have
+   read this" and records the notice's current version.
+8. A linked line manager keeps the line-manager rules: they never decide their own day.
+9. An owner promotion of a linked login is allowed while its link is accepted.
+10. `accept_worker_consent` also takes the incident photo notice from a linked login.
+
+### How to check it on the preview
+
+1. As HR, give an employee the same email as a Finance login; open the employee page: "Manager clock-in"
+   offers Start. Start it: the Finance user gets an email.
+2. As that Finance user, open My time: "1 link is waiting for you". Accept it: Me > My time appears.
+3. Read both notices, then Clock in at the site (allow location and camera): the punch shows under Today.
+4. As the same Finance user, the day can't be approved by them; as an ops manager it can.
+5. As an owner, Unlink: refused today; tomorrow it works.
