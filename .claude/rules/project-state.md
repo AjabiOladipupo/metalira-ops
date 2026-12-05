@@ -32,7 +32,10 @@ Keep it up to date: when the owner decides something durable, add it here in the
   general delegation ("go with your recommendations", "approve every migration") or a plan line such as
   "fixtures pass with the live model" is not approval to spend. Tell every builder agent this rule. Tests
   use unit tests and recorded replays; CI never calls the model. (On 4 Dec 2026 an unapproved L2.9 live
-  eval made about 2,100 model calls and used about $8.40 of a $10 key.)
+  eval made about 2,100 model calls and used about $8.40 of a $10 key. On 4 Dec 2026 an owner-approved
+  check capped at $0.25 cost about $0.97: `pnpm lira:eval:live -- -t <name>` does not filter, so all 252
+  questions ran. Before any approved live run, prove the filter on a dry run and set a hard cap in the
+  script, not just in the request.)
 - **Legal and practice rules:** when a rule depends on Nigerian law or practice, research and build the
   three best-fit options as editable presets with sources in `docs/RULES_NIGERIA.md`, mark "confirm with an
   adviser", and let the owner drop two after testing.
