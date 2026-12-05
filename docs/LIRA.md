@@ -1247,14 +1247,14 @@ Owner decisions: preset A only ("Labour Act minimum notice", confirmed by the em
 - **Probation.** The probation panel's End employment shows "Notice during probation: N day(s) (preset A)" and defaults the last day to its end. The `people.end_employment` card refuses anyone on an undecided probation and points to their page, so the decision is recorded through L2.18's `end_probation_employment`.
 - **Settings > Leavers** (`/app/settings/leavers`, owner, super admin, admin and HR; module People; area Settings): preset A's bands, the adviser line, and the notice during probation as dated versions (owner, super admin and HR change it; `offboarding.set_policy` stays `agent: false`).
 - **Unchanged:** the bulk end on People (`people.bulk_end_employment`, `agent: false`), `public.end_employment`, LW.1's final-pay items and set-off agreements, `payroll.add_final_pay_item` (`agent: false`).
-- **Tests:** unit (`tests/unit/offboarding/presets.test.ts`, `tests/unit/lira/offboarding-cards.test.ts`, card samples in `cards.test.ts`, pinned card lists), RLS (`tests/rls/offboarding.test.ts`, isolation `tests/rls/tables/people_offboarding.ts`), e2e (`tests/e2e/offboarding.spec.ts`: Settings > Leavers, the page's End employment, a two-person card audited `lira`), fixtures `fixtures/lira/offboarding.md` with recorded replays (no live model).
+- **Tests:** unit (`tests/unit/offboarding/presets.test.ts`, `tests/unit/lira/offboarding-cards.test.ts`, `tests/unit/people/end-employment-action.test.ts`, card samples in `cards.test.ts`, pinned card lists), RLS (`tests/rls/offboarding.test.ts`, isolation `tests/rls/tables/people_offboarding.ts`), e2e (`tests/e2e/offboarding.spec.ts`: Settings > Leavers, the page's End employment, a two-person card audited `lira`), fixtures `fixtures/lira/offboarding.md` with recorded replays (no live model).
 - **Payroll-week safeguard:** this changes payroll code (the off-cycle preview's end dates, a money card). The plan said not to merge 14 to 17 Dec 2026; the owner's later standing note (3 Dec 2026) allows merges that week with CI green and reviews addressed.
 
 **Claude defaults under the owner's delegation, 5 Dec 2026** (for the owner to confirm or change; legal points marked):
 
-1. Notice is given on the company's today when the ending is confirmed; service is counted in complete calendar months to that day (a start of 1 Jan gives exactly 3 months on 1 Apr, the 1-week band).
-2. Notice end in calendar days: 5 working days are a week, 20 a calendar month (same date next month, clamped), other counts are whole weeks plus single days. **Confirm with an adviser.**
-3. A last day before the end of notice pays the full notice days in lieu, not only the days short. **Confirm with an adviser.**
+1. Notice is given on the company's today by default (the last day once it has passed), or on the day the person says (money review M1: never before the start, after the last day or after today, MLOB8); service is counted in complete calendar months to that day (a start of 1 Jan gives exactly 3 months on 1 Apr, the 1-week band).
+2. Notice end (money review L1, so a longer notice never ends earlier): each 20 working days are a calendar month from the notice day (clamped to the month's end), each further 5 a calendar week, the rest weekdays Monday to Friday (1 day given on a Friday ends on the Monday; 21 days is a month and a weekday). **Confirm with an adviser.**
+3. Only unworked notice days are paid in lieu (money review H1): the working days after the last day up to the end of notice, on the company's working week less live public holidays, stored as `unworked_notice_days` and pre-filled on the final-pay form and in the card's estimate. 20 days' notice from 5 Dec 2026 with a last day of 31 Dec 2026 pays 3 days (1, 4 and 5 Jan 2027), not 20. A last day with no working day of notice after it counts as worked. **Confirm with an adviser.**
 4. 0 notice days (HR, with a reason) records "not owed".
 5. One notice-days change per ending applies to everyone on it; different notice means separate endings.
 6. A redundancy's s.20 points are shown as statements; pressing Confirm (card) or ticking the box (page) records them as confirmed. The app never judges them. **Confirm with an adviser.**
@@ -1268,6 +1268,20 @@ Owner decisions: preset A only ("Labour Act minimum notice", confirmed by the em
 14. Endings during an undecided probation stay on the employee's page (the probation decision), so no offboarding row is written for them and the FU.1 rule hiding the probation reason is unchanged.
 15. The page's last working day defaults to the end of preset A's notice.
 16. `offboarding.set_policy` is screen only (`agent: false`).
+
+**Review fixes (5 Dec 2026, same migration; money review one High, security review no High).** Claude defaults under the owner's delegation, 5 Dec 2026:
+
+17. **Pay in lieu by leaving reason (money M1).** For a resignation, a fixed-term contract ending or a season ending, the unworked notice is "not owed" in lieu by default; for the other reasons it is paid in lieu. HR (or Lira's card, with "yes" or "no") changes it for everyone on the ending with a reason (MLOB4), stored with the notice reason. The question is on the adviser gap list in docs/RULES_NIGERIA.md. **Confirm with an adviser.**
+18. **Notice day (money M1).** The page and the card take an optional "Notice given on" date. A last day already past gives notice on that day by default, so notice counts from it.
+19. **Final-pay pre-fill (money M2).** The final-pay form uses an ending only when its last day is the worker's last day now; an ending later moved or undone on the page pre-fills nothing.
+20. **Final-pay card dates (money M3).** Leavers whose last days differ, with some still ahead, are refused: one card per last day. Otherwise the pay date defaults to the earliest due date not before today (today once every last day has passed).
+21. **The estimate (money L2)** runs LW.1's `planFinalPayItem` with the loss-of-office cap and the cap already used from `offboarding_pay_prefill`, and leaves out an item type the worker already has on another standing run.
+22. **The final-pay pin (money L3)** also covers the pay-rate versions in force on each last day and the leavers' payroll adjustments.
+23. **The policy is written only through `set_offboarding_policy` (money L4, security L3).** Members have no insert, update or delete grant; the function is a definer that checks the owner or HR pack and the Settings area, from tomorrow at the earliest, so a started version is never changed (MLOB6); the guard no longer checks roles and refuses removing or editing a started version even for the table's owner (MLOB1).
+24. **Month counts (money L5)** are tested at a 29 February start and the 24- and 60-month edges, in the app and the database.
+25. **Undecided probation (security M1).** The database refuses ending anyone with a probation that has no confirmed or ended decision (MLOB7), after locking them, for every role; the employee page hides End employment while the probation is undecided and points to the Probation panel; the card refuses them, and its pin covers the probation state.
+26. **Reasons hidden from Finance and admins (security L1).** Members read every column of `worker_offboardings` but `reason` and `notice_reason`; owner, super admin and HR read them through `offboarding_reasons` (definer, People area). The final-pay form reads only the notice days, the unworked days and the outcome.
+27. **No card when anyone is refused (security L2).** The card's prepare step works out the plan and, if anyone can't be ended, refuses with their names and reasons (up to 5) instead of making a card.
 
 ### L2.15 HR cards: clean days, query drafts, HR leave decision
 

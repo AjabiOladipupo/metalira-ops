@@ -182,28 +182,89 @@ export function noticePrefill(
   return { months, band, days };
 }
 
+/** ISO day of the week, 1 Monday to 7 Sunday. */
+function isoDow(iso: string): number {
+  const [y, m, d] = parse(iso);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+/** `iso` + `days` weekdays (Monday to Friday): Friday + 1 is Monday. */
+function addWeekdays(iso: string, days: number): string {
+  let out = iso;
+  let left = days;
+  while (left > 0) {
+    out = addDaysIso(out, 1);
+    if (isoDow(out) <= 5) left -= 1;
+  }
+  return out;
+}
+
 /**
- * The last day of notice given on `noticeOn` for `days` working days: 1 month (20) runs to the same
- * date next month; otherwise each 5 days are a calendar week and the rest single days (1 day ends
- * the next day, 5 a week later, 10 two weeks later). 0 days is no notice. The database works it
- * out the same way (private.offboarding_notice_ends_on). Claude default under the owner's
- * delegation, 5 Dec 2026 (confirm with an adviser).
+ * The last day of notice given on `noticeOn` for `days` working days (money review L1, so a longer
+ * notice never ends earlier): each 20 days are a calendar month from the notice day (the day
+ * clamped to the month's end), each further 5 a calendar week, and the rest weekdays, Monday to
+ * Friday (1 day given on a Friday ends on the Monday). 5 is a week, 10 two weeks, 20 a month, 21 a
+ * month and a weekday. 0 days is no notice (the notice day itself). The database works it out the
+ * same way (private.offboarding_notice_ends_on). Claude default under the owner's delegation,
+ * 5 Dec 2026 (confirm with an adviser).
  */
 export function noticeEndsOn(noticeOn: string, days: number): string {
   if (!Number.isInteger(days) || days < 0 || days > MAX_NOTICE_DAYS) {
     throw new RangeError(`Not notice days: ${days}`);
   }
-  if (days === 20) return addMonthsClamped(noticeOn, 1);
-  return addDaysIso(noticeOn, Math.floor(days / 5) * 7 + (days % 5));
+  const months = addMonthsClamped(noticeOn, Math.floor(days / 20));
+  const weeks = addDaysIso(months, Math.floor((days % 20) / 5) * 7);
+  return addWeekdays(weeks, days % 5);
 }
 
 /**
- * Whether the last working day leaves the notice worked or paid in lieu: a last day on or after
- * the end of notice works it; an earlier one pays the notice in lieu (Labour Act s.11(6) to (9)).
+ * The working days of notice after the last working day: the days after `lastDay` up to the end
+ * of notice that fall on the company's working week (ISO 1 Monday to 7 Sunday) and aren't a live
+ * public holiday (money review H1). Only these are paid in lieu. The database counts the same way
+ * (private.offboarding_unworked_days).
  */
-export function noticeOutcome(lastDay: string, noticeOn: string, days: number): NoticeOutcome {
+export function unworkedNoticeDays(
+  lastDay: string,
+  endsOn: string,
+  workDays: readonly number[],
+  holidays: ReadonlySet<string> = new Set(),
+): number {
+  let n = 0;
+  for (let d = addDaysIso(lastDay, 1); d <= endsOn; d = addDaysIso(d, 1)) {
+    if (workDays.includes(isoDow(d)) && !holidays.has(d)) n += 1;
+  }
+  return n;
+}
+
+/**
+ * Whether the unworked notice is paid in lieu by default (money review M1): not when the employee
+ * resigned or a fixed-term or seasonal contract ended (docs/RULES_NIGERIA.md adviser gap list,
+ * confirm with an adviser); yes otherwise. HR changes it with a reason. Claude default under the
+ * owner's delegation, 5 Dec 2026.
+ */
+export function inLieuByDefault(category: LeaverCategory): boolean {
+  return !(
+    category === "resigned" ||
+    category === "contract_ended" ||
+    category === "end_of_season"
+  );
+}
+
+/**
+ * How the notice is met: no notice days, not owed; no working day of notice left after the last
+ * day, worked; otherwise paid in lieu, or not owed when `inLieu` is false (the leaving reason's
+ * default, or HR's choice with a reason).
+ */
+export function noticeOutcome(days: number, unworkedDays: number, inLieu: boolean): NoticeOutcome {
   if (days === 0) return "not_owed";
-  return lastDay >= noticeEndsOn(noticeOn, days) ? "worked" : "in_lieu";
+  if (unworkedDays === 0) return "worked";
+  return inLieu ? "in_lieu" : "not_owed";
+}
+
+/** The notice day the form and the card start from: today, or the last day once it has passed. */
+export function defaultNoticeOn(today: string, lastDay: string): string {
+  return lastDay < today ? lastDay : today;
 }
 
 /** "1 year 4 months", "3 months", "Under a month". */

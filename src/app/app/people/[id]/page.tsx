@@ -557,7 +557,18 @@ function Profile({
         </>
       )}
 
-      {canEdit && active ? (
+      {canEdit && active && probation && !probation.decision ? (
+        // Security review M1: an undecided probation ends through its own decision (MLOB7).
+        <Section id="end" title="End employment">
+          <p className="m-0 text-sm">
+            They are on probation with no decision yet. End their employment under{" "}
+            <a href="#probation" className="underline">
+              Probation
+            </a>
+            , so the decision is recorded.
+          </p>
+        </Section>
+      ) : canEdit && active ? (
         <Section
           id="end"
           title="End employment"
@@ -582,8 +593,7 @@ function Profile({
   );
 }
 
-const one = (v: string | string[] | undefined): string | null =>
-  typeof v === "string" ? v : null;
+const one = (v: string | string[] | undefined): string | null => (typeof v === "string" ? v : null);
 
 async function WorkerPage({
   params,

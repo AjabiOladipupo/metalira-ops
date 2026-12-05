@@ -6,24 +6,30 @@ import { z } from "zod";
 import { canSeeArea } from "@/lib/access";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, toKobo, type Kobo } from "@/lib/money";
+import { DEFAULT_WORK_DAYS, normaliseWorkDays } from "@/lib/leave/entitlements";
 import {
   DEFAULT_PROBATION_NOTICE_DAYS,
   LEAVER_CATEGORIES,
   MAX_NOTICE_DAYS,
   MAX_PROBATION_NOTICE_DAYS,
+  defaultNoticeOn,
+  inLieuByDefault,
   noticeEndsOn,
   noticeOutcome,
   noticePrefill,
+  unworkedNoticeDays,
   type LeaverCategory,
   type NoticeOutcome,
 } from "@/lib/offboarding/presets";
 import { canReadPay } from "@/lib/pay-access";
 import {
   DEFAULT_ANNUAL_WORKING_DAYS,
-  FINAL_PAY_ITEMS,
-  basicDaysAmount,
+  FINAL_PAY_ITEM_TYPES,
+  finalPayDaysAmount,
   finalPayDue,
-  leaveInLieuAmount,
+  planFinalPayItem,
+  type FinalPayItemType,
+  type FinalPayPrefill,
 } from "@/lib/payroll/final-pay";
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
 import type { RunAdjustment } from "@/lib/payroll/run";
@@ -50,10 +56,15 @@ import { PEOPLE_EDITORS } from "./workers";
  *   People module and area, Zod, and the database's own checks (public.end_employment_with_notice,
  *   all or nothing, never one's own record).
  * - Each leaver gets a reason (category and text) and the notice preset A gives them on the day the
- *   notice is given (today): the Labour Act s.11 band of their service, 1 day (or the contracts'
- *   longer probation notice) in the first 3 months. HR may change the days with a reason. A last
- *   working day before the end of notice means pay in lieu of notice. Final pay is due on the last
- *   working day either way (LW.1's `finalPayDue`).
+ *   notice is given (today by default, or the day the person says, never before the start or after
+ *   the last day): the Labour Act s.11 band of their service, 1 day (or the contracts' longer
+ *   probation notice) in the first 3 months. HR may change the days with a reason. Only the
+ *   working days of notice after the last working day are paid in lieu (money review H1), and by
+ *   default not at all when the employee resigned or a fixed-term or seasonal contract ended
+ *   (money review M1; HR changes it with a reason; confirm with an adviser). Final pay is due on
+ *   the last working day either way (LW.1's `finalPayDue`).
+ * - Someone on a probation with no decision yet is refused (MLOB7): that ending is the probation's
+ *   own decision, on the employee's page (security review M1).
  * - The preview (`planOffboard`) shows, per person, the shifts and leave left, the notice and the
  *   final-pay due date; for the roles that see pay, an estimate from the payroll engine of the
  *   final pay: the prorated last pay plus pay in lieu of leave and, when notice isn't worked, of
@@ -128,6 +139,22 @@ export const endEmploymentWithNoticeSchema = z
       .union([plainReason("the reason the notice differs"), z.literal("")])
       .optional()
       .transform((v) => (v ? v : null)),
+    /** The day notice is given; blank is today (or the last day once it has passed). */
+    noticeOn: z
+      .union([isoDateSchema, z.literal("")])
+      .optional()
+      .transform((v) => (v ? v : null)),
+    /**
+     * Whether unworked notice is paid in lieu; blank follows the leaving reason (not for a
+     * resignation or a fixed-term or seasonal contract ending). A different choice needs the
+     * notice reason.
+     */
+    noticeInLieu: z
+      .union([z.enum(["yes", "no", ""]), z.boolean()])
+      .optional()
+      .transform((v): boolean | null =>
+        v === true || v === "yes" ? true : v === false || v === "no" ? false : null,
+      ),
     /** A redundancy's Labour Act s.20 points, confirmed by the person (never judged). */
     redundancyConfirmed: z
       .union([z.string(), z.boolean()])
@@ -135,18 +162,26 @@ export const endEmploymentWithNoticeSchema = z
       .transform((v) => v === true || v === "on" || v === "true"),
   })
   .superRefine((v, ctx) => {
-    if (v.noticeDays !== null && !v.noticeReason) {
+    const changed = noticeChanged(v);
+    if (changed && !v.noticeReason) {
       ctx.addIssue({
         code: "custom",
         message: "Say why the notice differs from the preset",
         path: ["noticeReason"],
       });
     }
-    if (v.noticeDays === null && v.noticeReason) {
+    if (!changed && v.noticeReason) {
       ctx.addIssue({
         code: "custom",
-        message: "Enter the notice days this reason is for",
+        message: "Enter the notice days or the pay in lieu this reason is for",
         path: ["noticeDays"],
+      });
+    }
+    if (v.noticeOn !== null && v.noticeOn > v.endDate) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Notice is given on or before the last working day",
+        path: ["noticeOn"],
       });
     }
     if (v.category === "redundancy" && !v.redundancyConfirmed) {
@@ -166,6 +201,16 @@ export const endEmploymentWithNoticeSchema = z
   });
 
 export type EndEmploymentWithNoticeInput = z.output<typeof endEmploymentWithNoticeSchema>;
+
+/** HR changed preset A's days, or pay in lieu from the leaving reason's default: a reason is due. */
+export function noticeChanged(
+  v: Pick<EndEmploymentWithNoticeInput, "noticeDays" | "noticeInLieu" | "category">,
+): boolean {
+  return (
+    v.noticeDays !== null ||
+    (v.noticeInLieu !== null && v.noticeInLieu !== inLieuByDefault(v.category))
+  );
+}
 
 export const offboardingPolicySchema = z.object({
   probationNoticeDays: z
@@ -224,7 +269,10 @@ export function fromOffboardDbError(
     }
     case "MLBU1":
     case "MLOB5":
+    case "MLOB7":
       throw new MutationError("invalid", error.message, { workerIds: error.message });
+    case "MLOB8":
+      throw new MutationError("invalid", error.message, { noticeOn: error.message });
     case "MLBU3":
       throw new MutationError("invalid", error.message, { reason: error.message });
     case "MLBU4":
@@ -234,10 +282,7 @@ export function fromOffboardDbError(
     case "MLOB3":
       throw new MutationError("invalid", error.message, { redundancyConfirmed: error.message });
     case "MLOB4":
-      throw new MutationError("invalid", error.message, {
-        noticeDays: error.message,
-        noticeReason: error.message,
-      });
+      throw new MutationError("invalid", error.message, { noticeReason: error.message });
     case "MLOB6":
       throw new MutationError("invalid", error.message, {
         probationNoticeDays: error.message,
@@ -259,6 +304,7 @@ export interface EndedPerson {
   noticeDays: number;
   presetNoticeDays: number;
   noticeEndsOn: string;
+  unworkedNoticeDays: number;
   noticeOutcome: NoticeOutcome;
   finalPayDueOn: string;
 }
@@ -280,6 +326,7 @@ const endedSchema = z.object({
       notice_days: z.number(),
       preset_notice_days: z.number(),
       notice_ends_on: z.string(),
+      unworked_notice_days: z.number(),
       notice_outcome: z.enum(["worked", "in_lieu", "not_owed"]),
       final_pay_due_on: z.string(),
     }),
@@ -305,6 +352,8 @@ export const endEmploymentWithNoticeSpec: MutationSpec<
       p_notice_days: data.noticeDays as number,
       p_notice_reason: data.noticeReason as string,
       p_redundancy_confirmed: data.redundancyConfirmed,
+      p_notice_on: data.noticeOn as string,
+      p_notice_in_lieu: data.noticeInLieu as boolean,
     });
     if (error) fromOffboardDbError(error);
     const r = endedSchema.parse(out);
@@ -317,6 +366,7 @@ export const endEmploymentWithNoticeSpec: MutationSpec<
         noticeDays: p.notice_days,
         presetNoticeDays: p.preset_notice_days,
         noticeEndsOn: p.notice_ends_on,
+        unworkedNoticeDays: p.unworked_notice_days,
         noticeOutcome: p.notice_outcome,
         finalPayDueOn: p.final_pay_due_on,
       })),
@@ -326,7 +376,10 @@ export const endEmploymentWithNoticeSpec: MutationSpec<
   // for the batch, with the reason, in the same transaction; the row triggers audit the rest.
 };
 
-/** Sets the probation notice of preset A from a date (owner and HR, Settings > Leavers). */
+/**
+ * Sets the probation notice of preset A from a date, tomorrow at the earliest (owner and HR packs,
+ * Settings > Leavers; the table is written only through set_offboarding_policy).
+ */
 export const setOffboardingPolicySpec: MutationSpec<
   typeof offboardingPolicySchema,
   { id: string }
@@ -401,35 +454,118 @@ export async function probationNoticeDaysOn(
 
 export interface WorkerNotice {
   noticeDays: number;
+  /** The working days of notice after the last day: what pay in lieu of notice covers. */
+  unworkedDays: number;
   outcome: NoticeOutcome;
 }
 
-/** The notice recorded when each worker's employment ended (the latest ending), for final pay. */
+/**
+ * The notice recorded when each worker's employment ended, for final pay: the latest ending whose
+ * last day is the worker's last day now (money review M2: an ending later moved or undone on the
+ * employee's page doesn't count). `endDates` is each worker's current last day.
+ */
 export async function loadOffboardingNotices(
   supabase: Client,
   organisationId: string,
-  workerIds: readonly string[],
+  endDates: ReadonlyMap<string, string | null>,
 ): Promise<Map<string, WorkerNotice>> {
   const out = new Map<string, WorkerNotice>();
-  if (workerIds.length === 0) return out;
+  const ids = [...endDates.entries()].filter(([, end]) => end !== null).map(([id]) => id);
+  if (ids.length === 0) return out;
+  // Only the columns members read (security review L1: never the reasons).
   const { data, error } = await supabase
     .from("worker_offboardings")
-    .select("worker_id, notice_days, notice_outcome, created_at")
+    .select("worker_id, end_date, notice_days, unworked_notice_days, notice_outcome, created_at")
     .eq("organisation_id", organisationId)
-    .in("worker_id", [...workerIds].slice(0, 500))
+    .in("worker_id", ids.slice(0, 500))
     .order("created_at", { ascending: false })
     .limit(1000);
   // The final-pay form works without it (the days are typed): never block payroll on this read.
   if (error) return out;
   for (const r of data ?? []) {
-    if (out.has(r.worker_id)) continue;
+    if (out.has(r.worker_id) || r.end_date !== endDates.get(r.worker_id)) continue;
     const outcome: NoticeOutcome =
       r.notice_outcome === "worked" || r.notice_outcome === "in_lieu"
         ? r.notice_outcome
         : "not_owed";
-    out.set(r.worker_id, { noticeDays: r.notice_days, outcome });
+    out.set(r.worker_id, {
+      noticeDays: r.notice_days,
+      unworkedDays: r.unworked_notice_days,
+      outcome,
+    });
   }
   return out;
+}
+
+/**
+ * Who among `ids` is on a probation with no decision yet (slice L2.18: no confirmed or ended
+ * decision), as the person reads them. Ending their employment is the probation's own decision,
+ * made on the employee's page (security review M1; the database refuses it with MLOB7).
+ */
+export async function loadUndecidedProbationIds(
+  ctx: Pick<MutationContext, "supabase" | "organisationId">,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (ids.length === 0) return out;
+  const { data: probations, error } = await ctx.supabase
+    .from("worker_probations")
+    .select("id, worker_id")
+    .eq("organisation_id", ctx.organisationId)
+    .in("worker_id", [...ids]);
+  if (error) throw new Error(`Could not read the probations (${error.code})`);
+  if (!probations || probations.length === 0) return out;
+  const { data: decided, error: decidedError } = await ctx.supabase
+    .from("probation_decisions")
+    .select("probation_id, decision")
+    .eq("organisation_id", ctx.organisationId)
+    .in(
+      "probation_id",
+      probations.map((p) => p.id),
+    );
+  if (decidedError) {
+    throw new Error(`Could not read the probation decisions (${decidedError.code})`);
+  }
+  const done = new Set(
+    (decided ?? [])
+      .filter((d) => d.decision === "confirmed" || d.decision === "ended")
+      .map((d) => d.probation_id),
+  );
+  for (const p of probations) if (!done.has(p.id)) out.add(p.worker_id);
+  return out;
+}
+
+/** The message for people on an undecided probation (the database's MLOB7 says the same). */
+export function probationRefusal(n: number): string {
+  return `${n} of these people ${n === 1 ? "is" : "are"} on probation with no decision yet. End their employment on their page, under Probation.`;
+}
+
+/** The company's working week and live public holidays from `from` to `to`, for unworked days. */
+async function workCalendar(
+  supabase: Client,
+  organisationId: string,
+  from: string,
+  to: string,
+): Promise<{ workDays: number[]; holidays: Set<string> }> {
+  const [{ data: org }, { data: holidays }] = await Promise.all([
+    supabase
+      .from("organisations")
+      .select("default_work_days")
+      .eq("id", organisationId)
+      .maybeSingle(),
+    supabase
+      .from("public_holidays")
+      .select("holiday_date")
+      .eq("organisation_id", organisationId)
+      .is("removed_at", null)
+      .gt("holiday_date", from)
+      .lte("holiday_date", to)
+      .limit(1000),
+  ]);
+  return {
+    workDays: normaliseWorkDays(org?.default_work_days ?? []) ?? [...DEFAULT_WORK_DAYS],
+    holidays: new Set((holidays ?? []).map((h) => h.holiday_date)),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -442,6 +578,7 @@ export interface OffboardPay {
   grossKobo: Kobo;
   leaveInLieuDays: number;
   leaveInLieuKobo: Kobo;
+  noticeInLieuDays: number;
   noticeInLieuKobo: Kobo;
 }
 
@@ -459,7 +596,11 @@ export interface OffboardPerson {
   noticeDays: number;
   noticeLabel: string;
   noticeEndsOn: string;
+  /** The working days of notice after the last day (paid in lieu when `outcome` is in_lieu). */
+  unworkedDays: number;
   outcome: NoticeOutcome;
+  /** On a probation with no decision yet: refused, ended on the employee's page instead. */
+  probationUndecided: boolean;
   finalPayDueOn: string;
   /** For the roles that see pay, when the estimate could be worked out. */
   pay: OffboardPay | null;
@@ -497,7 +638,20 @@ const payPrefillRow = z.object({
   basic_monthly_kobo: z.string().regex(/^\d+$/).nullable(),
   divisor_days: z.number().int().min(1),
   annual_working_days: z.number().int().min(200).max(366).optional(),
-  leave: z.object({ days: z.number().int() }).nullable(),
+  leave: z
+    .object({
+      entitlement_days: z.number().int(),
+      months_in_year: z.number().int(),
+      taken_days: z.number().int(),
+      service_months: z.number().int(),
+      paid_elsewhere_days: z.number().int().min(0).optional(),
+      days: z.number().int(),
+      year: z.number().int(),
+    })
+    .nullable(),
+  exempt_cap_kobo: z.string().regex(/^\d+$/),
+  exempt_used_kobo: z.string().regex(/^\d+$/),
+  other_run_item_types: z.array(z.enum(FINAL_PAY_ITEM_TYPES)).optional(),
 });
 
 async function payrollOn(supabase: Client, organisationId: string): Promise<boolean> {
@@ -538,42 +692,72 @@ async function estimateFinalPay(
   const p = period?.[0];
   if (!p) throw new Error("No pay period for that day");
   const rows = z.array(payPrefillRow).parse(prefill ?? []);
-  const outcomeOf = new Map(people.map((x) => [x.workerId, x]));
+  const personOf = new Map(people.map((x) => [x.workerId, x]));
   const items: RunAdjustment[] = [];
   const parts = new Map<string, Omit<OffboardPay, "netKobo" | "grossKobo">>();
   for (const r of rows) {
-    const person = outcomeOf.get(r.worker_id);
+    const person = personOf.get(r.worker_id);
     if (!person) continue;
-    const basic = r.basic_monthly_kobo === null ? null : toKobo(r.basic_monthly_kobo);
-    const leaveDays = r.leave?.days ?? 0;
-    const leaveKobo =
-      basic !== null && leaveDays > 0
-        ? leaveInLieuAmount(leaveDays, basic, r.annual_working_days ?? DEFAULT_ANNUAL_WORKING_DAYS)
-        : 0n;
-    const noticeKobo =
-      basic !== null && person.outcome === "in_lieu" && person.noticeDays > 0
-        ? basicDaysAmount(person.noticeDays, basic, r.divisor_days)
-        : 0n;
-    for (const [type, amount] of [
-      ["leave_in_lieu", leaveKobo],
-      ["notice_in_lieu", noticeKobo],
-    ] as const) {
-      if (amount <= 0n) continue;
-      items.push({
-        id: ESTIMATE_ID(items.length),
-        workerId: r.worker_id,
-        kind: "earning",
-        label: FINAL_PAY_ITEMS[type].label,
+    // The final-pay run's own pre-fill and item rules (money review L2): LW.1's planFinalPayItem
+    // with the cap and the cap already used, skipping an item type the worker already has on
+    // another standing run (that run pays it).
+    const pre: FinalPayPrefill = {
+      workerId: r.worker_id,
+      startDate: person.startDate ?? endDate,
+      endDate,
+      basicMonthlyKobo: r.basic_monthly_kobo === null ? null : toKobo(r.basic_monthly_kobo),
+      divisorDays: r.divisor_days,
+      annualWorkingDays: r.annual_working_days ?? DEFAULT_ANNUAL_WORKING_DAYS,
+      leave: r.leave
+        ? {
+            entitlementDays: r.leave.entitlement_days,
+            monthsInYear: r.leave.months_in_year,
+            takenDays: r.leave.taken_days,
+            serviceMonths: r.leave.service_months,
+            paidElsewhereDays: r.leave.paid_elsewhere_days ?? 0,
+            days: r.leave.days,
+            year: r.leave.year,
+          }
+        : null,
+      exemptCapKobo: toKobo(r.exempt_cap_kobo),
+      exemptUsedKobo: toKobo(r.exempt_used_kobo),
+      otherRunItemTypes: r.other_run_item_types ?? [],
+    };
+    const elsewhere = new Set<FinalPayItemType>(pre.otherRunItemTypes ?? []);
+    const plan = (type: FinalPayItemType, days: number): Kobo => {
+      if (pre.basicMonthlyKobo === null || days < 1 || elsewhere.has(type)) return 0n;
+      const amount = finalPayDaysAmount(type, days, pre);
+      if (amount === null || amount <= 0n) return 0n;
+      const planned = planFinalPayItem(pre, {
+        type,
+        days,
         amountKobo: amount,
-        pensionable: false,
-        taxable: true,
-        instalmentNumber: 1,
-        instalmentCount: 1,
+        partOfSettlement: false,
       });
-    }
+      planned.lines.forEach((line) =>
+        items.push({
+          id: ESTIMATE_ID(items.length),
+          workerId: r.worker_id,
+          kind: "earning",
+          label: line.label,
+          amountKobo: line.amountKobo,
+          pensionable: false,
+          taxable: line.taxable,
+          instalmentNumber: 1,
+          instalmentCount: 1,
+        }),
+      );
+      return amount;
+    };
+    const leaveDays = pre.leave?.days ?? 0;
+    const leaveKobo = plan("leave_in_lieu", leaveDays);
+    // Only the working days of notice after the last day (money review H1).
+    const noticeKobo =
+      person.outcome === "in_lieu" ? plan("notice_in_lieu", person.unworkedDays) : 0n;
     parts.set(r.worker_id, {
-      leaveInLieuDays: basic !== null ? leaveDays : 0,
+      leaveInLieuDays: leaveKobo > 0n ? leaveDays : 0,
       leaveInLieuKobo: leaveKobo,
+      noticeInLieuDays: noticeKobo > 0n ? person.unworkedDays : 0,
       noticeInLieuKobo: noticeKobo,
     });
   }
@@ -594,6 +778,7 @@ async function estimateFinalPay(
     const part = parts.get(w.workerId) ?? {
       leaveInLieuDays: 0,
       leaveInLieuKobo: 0n,
+      noticeInLieuDays: 0,
       noticeInLieuKobo: 0n,
     };
     byWorker.set(w.workerId, {
@@ -627,19 +812,49 @@ export async function planOffboard(
   });
   if (error) fromOffboardDbError(error);
   const rows = z.object({ end_date: z.string(), people: z.array(previewRow) }).parse(raw).people;
-  const noticeOn = await organisationToday(ctx.supabase, ctx.organisationId);
+  const today = await organisationToday(ctx.supabase, ctx.organisationId);
+  const noticeOn = data.noticeOn ?? defaultNoticeOn(today, data.endDate);
   const policy = await probationNoticeDaysOn(ctx.supabase, ctx.organisationId, noticeOn);
-  const people: OffboardPerson[] = rows
-    .map((r) => {
-      const prefill = noticePrefill(r.start_date ?? noticeOn, noticeOn, policy.days);
-      const days = data.noticeDays ?? prefill.days;
-      const due = finalPayDue(data.endDate, data.endDate);
+  const inLieu = data.noticeInLieu ?? inLieuByDefault(data.category);
+  const undecided = await loadUndecidedProbationIds(
+    ctx,
+    rows.map((r) => r.worker_id),
+  );
+  const planned = rows.map((r) => {
+    const prefill = noticePrefill(r.start_date ?? noticeOn, noticeOn, policy.days);
+    const days = data.noticeDays ?? prefill.days;
+    return { r, prefill, days, ends: noticeEndsOn(noticeOn, days) };
+  });
+  const lastEnd =
+    planned
+      .map((x) => x.ends)
+      .sort()
+      .at(-1) ?? data.endDate;
+  const calendar =
+    lastEnd > data.endDate
+      ? await workCalendar(ctx.supabase, ctx.organisationId, data.endDate, lastEnd)
+      : { workDays: [...DEFAULT_WORK_DAYS], holidays: new Set<string>() };
+  const due = finalPayDue(data.endDate, data.endDate);
+  const people: OffboardPerson[] = planned
+    .map(({ r, prefill, days, ends }) => {
+      const unworked =
+        days === 0
+          ? 0
+          : unworkedNoticeDays(data.endDate, ends, calendar.workDays, calendar.holidays);
+      const onProbation = undecided.has(r.worker_id);
+      const beforeStart = r.start_date !== null && r.start_date > noticeOn;
       return {
         workerId: r.worker_id,
         name: r.name,
         staffId: r.staff_id,
         startDate: r.start_date,
-        refusal: r.refusal,
+        refusal:
+          r.refusal ??
+          (onProbation
+            ? "On probation with no decision yet: end their employment on their page, under Probation"
+            : beforeStart
+              ? "Notice can't be given before their start date"
+              : null),
         futureShifts: r.future_shifts,
         leavePending: r.leave_pending,
         leaveApproved: r.leave_approved,
@@ -647,8 +862,10 @@ export async function planOffboard(
         presetDays: prefill.days,
         noticeDays: days,
         noticeLabel: prefill.band.fromMonths === 0 ? "probation notice" : prefill.band.notice,
-        noticeEndsOn: noticeEndsOn(noticeOn, days),
-        outcome: noticeOutcome(data.endDate, noticeOn, days),
+        noticeEndsOn: ends,
+        unworkedDays: unworked,
+        outcome: noticeOutcome(days, unworked, inLieu),
+        probationUndecided: onProbation,
         finalPayDueOn: due?.dueOn ?? data.endDate,
         pay: null,
       };
@@ -693,16 +910,22 @@ export async function planOffboard(
 
 export const money = (k: Kobo) => formatNaira(k, { whole: k % 100n === 0n });
 
-/** "Notice 1 week (5 days), worked" for a person on the card or the screen. */
+const dayCount = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+
+/** "notice 1 week (5 days), 3 days paid in lieu" for a person on the card or the screen. */
 export function noticeText(
-  p: Pick<OffboardPerson, "noticeDays" | "presetDays" | "noticeLabel" | "outcome" | "noticeEndsOn">,
+  p: Pick<
+    OffboardPerson,
+    "noticeDays" | "presetDays" | "noticeLabel" | "outcome" | "noticeEndsOn" | "unworkedDays"
+  >,
 ): string {
-  if (p.outcome === "not_owed") return "no notice";
+  if (p.noticeDays === 0) return "no notice";
   const preset =
     p.noticeDays === p.presetDays
-      ? `notice ${p.noticeLabel === "probation notice" ? "during probation" : p.noticeLabel} (${p.noticeDays} ${p.noticeDays === 1 ? "day" : "days"})`
+      ? `notice ${p.noticeLabel === "probation notice" ? "during probation" : p.noticeLabel} (${dayCount(p.noticeDays)})`
       : `notice ${p.noticeDays} days (preset ${p.presetDays})`;
-  return p.outcome === "worked"
-    ? `${preset}, worked to ${formatDate(p.noticeEndsOn)}`
-    : `${preset}, paid in lieu`;
+  if (p.outcome === "worked") return `${preset}, worked to ${formatDate(p.noticeEndsOn)}`;
+  return p.outcome === "in_lieu"
+    ? `${preset} to ${formatDate(p.noticeEndsOn)}, ${dayCount(p.unworkedDays)} after the last day paid in lieu`
+    : `${preset} to ${formatDate(p.noticeEndsOn)}, ${dayCount(p.unworkedDays)} after the last day not paid in lieu`;
 }

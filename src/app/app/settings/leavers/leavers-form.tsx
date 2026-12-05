@@ -3,18 +3,20 @@
 import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
+import { addDays } from "@/lib/dates";
 import { MAX_PROBATION_NOTICE_DAYS } from "@/lib/offboarding/presets";
 import { setOffboardingPolicyAction } from "@/server/people/offboarding-actions";
 
 /**
  * Settings > Leavers (slice L2.14): the notice during probation preset A pre-fills, for notice
- * given from a date (today at the earliest). Each save is a new dated version; a past version is
- * never edited.
+ * given from a date (tomorrow at the earliest). Each save is a new dated version; a started
+ * version is never edited.
  */
 export function OffboardingPolicyForm({ current, today }: { current: number; today: string }) {
   const [state, action] = useActionState(setOffboardingPolicyAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;
+  const tomorrow = addDays(today, 1);
   return (
     <form
       key={JSON.stringify(typed ?? null)}
@@ -40,9 +42,10 @@ export function OffboardingPolicyForm({ current, today }: { current: number; tod
           label="For notice given from"
           name="effectiveFrom"
           type="date"
-          min={today}
+          min={tomorrow}
           required
-          defaultValue={typed?.effectiveFrom ?? today}
+          hint="Tomorrow at the earliest."
+          defaultValue={typed?.effectiveFrom ?? tomorrow}
           error={errors?.effectiveFrom}
         />
       </div>

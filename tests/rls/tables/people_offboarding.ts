@@ -2,7 +2,9 @@
  * Isolation registry for slice L2.14: the offboarding policy (notice during probation, dated
  * versions) and the insert-only record of each ending. Named so it loads after people.ts, whose
  * workers the seeds point at. worker_offboardings is written only by end_employment_with_notice,
- * so its seed writes with the secret key; members have no write grant on it at all.
+ * so its seed writes with the secret key; members have no write grant on it at all, and read every
+ * column but the two reasons (security review L1). The policy is written only through
+ * set_offboarding_policy (money review L4), so members have no write grant on it either.
  */
 import { randomUUID } from "node:crypto";
 
@@ -67,12 +69,15 @@ export const tables: TableSpec[] = [
         preset_notice_days: 1,
         notice_days: 1,
         notice_ends_on: "2020-03-02",
+        unworked_notice_days: 0,
         notice_outcome: "worked",
         final_pay_due_on: "2020-03-31",
       });
       if (error) throw new Error(error.message);
     },
     rowOf: ({ admin, side }) => firstId(admin, "worker_offboardings", side.orgId),
+    // Members read every column but `reason` and `notice_reason` (security review L1).
+    selectColumns: "id, organisation_id, worker_id, end_date, notice_outcome",
     attackInsert: ({ victim }) => ({
       organisation_id: victim.orgId,
       worker_id: randomUUID(),
@@ -84,6 +89,7 @@ export const tables: TableSpec[] = [
       preset_notice_days: 1,
       notice_days: 1,
       notice_ends_on: "2099-01-02",
+      unworked_notice_days: 0,
       notice_outcome: "worked",
       final_pay_due_on: "2099-01-31",
     }),

@@ -209,10 +209,16 @@ vi.mock("@/server/people/offboarding", async (original) => ({
   ...(await original<typeof import("@/server/people/offboarding")>()),
   planOffboard: async (
     _ctx: unknown,
-    data: { workerIds: string[]; endDate: string; category: string; noticeDays: number | null },
+    data: {
+      workerIds: string[];
+      endDate: string;
+      category: string;
+      noticeDays: number | null;
+      noticeOn: string | null;
+    },
   ) => ({
     endDate: data.endDate,
-    noticeOn: "2026-12-04",
+    noticeOn: data.noticeOn ?? "2026-12-04",
     category: data.category,
     probationNoticeDays: 1,
     policyId: null,
@@ -230,7 +236,9 @@ vi.mock("@/server/people/offboarding", async (original) => ({
       noticeDays: data.noticeDays ?? 5,
       noticeLabel: "1 week",
       noticeEndsOn: "2026-12-11",
+      unworkedDays: 0,
       outcome: "worked",
+      probationUndecided: false,
       finalPayDueOn: data.endDate,
       pay: null,
     })),
@@ -2218,12 +2226,16 @@ const SHOWN: Record<
       reason: "Season over at the site",
       noticeDays: 5,
       noticeReason: "Contract notice",
+      noticeOn: "2026-12-01",
+      noticeInLieu: "yes",
     },
     texts: {
       people: "Bisi Ade",
       endDate: "31 Dec 2026",
       category: "End of season",
       noticeDays: "5 for everyone here",
+      noticeOn: "1 Dec 2026",
+      noticeInLieu: "Paid for the working days of notice after the last day",
     },
   },
   "payroll.create_off_cycle_run": {

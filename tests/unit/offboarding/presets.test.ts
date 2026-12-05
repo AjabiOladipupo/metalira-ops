@@ -14,6 +14,8 @@ import {
   OFFBOARDING_ADVISER_NOTE,
   OFFBOARDING_PRESET,
   daysText,
+  defaultNoticeOn,
+  inLieuByDefault,
   isLeaverCategory,
   noticeBand,
   noticeEndsOn,
@@ -21,7 +23,10 @@ import {
   noticePrefill,
   serviceMonthsOn,
   serviceText,
+  unworkedNoticeDays,
 } from "@/lib/offboarding/presets";
+
+const MON_FRI = [1, 2, 3, 4, 5];
 
 const rules = readFileSync(join(process.cwd(), "docs/RULES_NIGERIA.md"), "utf8");
 
@@ -68,6 +73,21 @@ describe("service months", () => {
     expect(serviceMonthsOn("2020-03-15", "2025-03-15")).toBe(60);
     expect(serviceMonthsOn("2020-03-15", "2025-03-14")).toBe(59);
   });
+
+  // Money review L5 (the database's twin is compared in tests/rls/offboarding.test.ts).
+  it("handles a 29 February start and the 24- and 60-month edges", () => {
+    expect(serviceMonthsOn("2024-02-29", "2024-05-28")).toBe(2);
+    expect(serviceMonthsOn("2024-02-29", "2024-05-29")).toBe(3);
+    expect(serviceMonthsOn("2024-02-29", "2025-02-28")).toBe(12);
+    expect(serviceMonthsOn("2024-02-29", "2026-02-27")).toBe(23);
+    expect(serviceMonthsOn("2024-02-29", "2026-02-28")).toBe(24);
+    expect(serviceMonthsOn("2024-02-29", "2029-02-27")).toBe(59);
+    expect(serviceMonthsOn("2024-02-29", "2029-02-28")).toBe(60);
+    expect(noticePrefill("2024-02-29", "2026-02-27").days).toBe(5);
+    expect(noticePrefill("2024-02-29", "2026-02-28").days).toBe(10);
+    expect(noticePrefill("2024-02-29", "2029-02-27").days).toBe(10);
+    expect(noticePrefill("2024-02-29", "2029-02-28").days).toBe(20);
+  });
 });
 
 describe("the notice preset A pre-fills", () => {
@@ -91,23 +111,64 @@ describe("the notice preset A pre-fills", () => {
 });
 
 describe("the end of notice and how the last day meets it", () => {
-  it("counts 5 days as a week and 20 as a calendar month", () => {
+  // 4 Dec 2026 is a Friday.
+  it("counts each 20 days as a month, each 5 as a week, the rest as weekdays", () => {
     expect(noticeEndsOn("2026-12-04", 0)).toBe("2026-12-04");
-    expect(noticeEndsOn("2026-12-04", 1)).toBe("2026-12-05");
+    expect(noticeEndsOn("2026-12-04", 1)).toBe("2026-12-07");
     expect(noticeEndsOn("2026-12-04", 5)).toBe("2026-12-11");
+    expect(noticeEndsOn("2026-12-04", 7)).toBe("2026-12-15");
     expect(noticeEndsOn("2026-12-04", 10)).toBe("2026-12-18");
     expect(noticeEndsOn("2026-12-04", 20)).toBe("2027-01-04");
+    expect(noticeEndsOn("2026-12-04", 21)).toBe("2027-01-05");
+    expect(noticeEndsOn("2026-12-04", 40)).toBe("2027-02-04");
     expect(noticeEndsOn("2027-01-31", 20)).toBe("2027-02-28");
-    expect(noticeEndsOn("2026-12-04", 7)).toBe("2026-12-13");
+    expect(noticeEndsOn("2027-01-31", 40)).toBe("2027-03-31");
     expect(() => noticeEndsOn("2026-12-04", -1)).toThrow(RangeError);
     expect(() => noticeEndsOn("2026-12-04", 261)).toThrow(RangeError);
   });
 
-  it("works the notice on or after its end, else pays it in lieu; 0 days is none owed", () => {
-    expect(noticeOutcome("2026-12-11", "2026-12-04", 5)).toBe("worked");
-    expect(noticeOutcome("2026-12-31", "2026-12-04", 5)).toBe("worked");
-    expect(noticeOutcome("2026-12-10", "2026-12-04", 5)).toBe("in_lieu");
-    expect(noticeOutcome("2026-12-04", "2026-12-04", 0)).toBe("not_owed");
+  // Money review L1: a longer notice never ends earlier, from any notice day.
+  it("never ends a longer notice before a shorter one (21 never before 20)", () => {
+    for (let d = 0; d < 400; d += 1) {
+      const on = new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10);
+      expect(noticeEndsOn(on, 21) > noticeEndsOn(on, 20), on).toBe(true);
+      for (let days = 1; days <= 60; days += 1) {
+        expect(noticeEndsOn(on, days) > noticeEndsOn(on, days - 1), `${on} ${days}`).toBe(true);
+      }
+    }
+  });
+
+  // Money review H1: only the working days of notice after the last day are paid in lieu.
+  it("pays about 3 days, not 20, for 20 days' notice from 5 Dec with a last day of 31 Dec", () => {
+    const ends = noticeEndsOn("2026-12-05", 20);
+    expect(ends).toBe("2027-01-05");
+    expect(unworkedNoticeDays("2026-12-31", ends, MON_FRI)).toBe(3);
+    expect(unworkedNoticeDays("2026-12-31", ends, MON_FRI, new Set(["2027-01-01"]))).toBe(2);
+    expect(unworkedNoticeDays("2026-12-31", ends, [1, 2, 3, 4, 5, 6])).toBe(4);
+    expect(unworkedNoticeDays(ends, ends, MON_FRI)).toBe(0);
+    expect(unworkedNoticeDays("2027-02-01", ends, MON_FRI)).toBe(0);
+  });
+
+  it("works the notice with no working day left, else pays it in lieu or not as chosen", () => {
+    expect(noticeOutcome(5, 0, true)).toBe("worked");
+    expect(noticeOutcome(5, 3, true)).toBe("in_lieu");
+    expect(noticeOutcome(5, 3, false)).toBe("not_owed");
+    expect(noticeOutcome(0, 0, true)).toBe("not_owed");
+  });
+
+  // Money review M1: not paid in lieu by default for a resignation or a contract or season end.
+  it("pays in lieu by default except for a resignation or a contract or season ending", () => {
+    expect(inLieuByDefault("resigned")).toBe(false);
+    expect(inLieuByDefault("contract_ended")).toBe(false);
+    expect(inLieuByDefault("end_of_season")).toBe(false);
+    expect(inLieuByDefault("dismissed")).toBe(true);
+    expect(inLieuByDefault("redundancy")).toBe(true);
+    expect(inLieuByDefault("other")).toBe(true);
+  });
+
+  it("gives notice today, or on the last day once it has passed", () => {
+    expect(defaultNoticeOn("2026-12-05", "2026-12-31")).toBe("2026-12-05");
+    expect(defaultNoticeOn("2026-12-05", "2026-12-01")).toBe("2026-12-01");
   });
 });
 

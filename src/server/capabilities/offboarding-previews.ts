@@ -68,12 +68,13 @@ function personAfter(p: OffboardPerson, plan: OffboardPlan): string {
 
 export function describeOffboard(
   plan: OffboardPlan,
-  data: Pick<EndEmploymentWithNoticeInput, "noticeDays">,
+  data: Pick<EndEmploymentWithNoticeInput, "noticeDays" | "noticeInLieu">,
 ): CapabilityPreview {
   const refused = plan.people.filter((p) => p.refusal);
   const leaving = plan.people.filter((p) => !p.refusal);
   const inLieu = leaving.filter((p) => p.outcome === "in_lieu").length;
   const worked = leaving.filter((p) => p.outcome === "worked").length;
+  const notOwed = leaving.filter((p) => p.outcome === "not_owed" && p.noticeDays > 0).length;
   const category = LEAVER_CATEGORY_LABELS[plan.category];
   let summary: string;
   if (refused.length > 0) {
@@ -85,7 +86,7 @@ export function describeOffboard(
         : plan.showPay && plan.payUnavailable
           ? " The final-pay estimate couldn't be worked out now; the final-pay run works it out."
           : "";
-    summary = `Ends employment for ${count(leaving.length, "person", "people")} on ${formatDate(plan.endDate)} (${category.toLowerCase()}). Notice from ${formatDate(plan.noticeOn)}: ${worked} worked, ${inLieu} paid in lieu. Final pay is due by ${formatDate(plan.endDate)}.${pay}`;
+    summary = `Ends employment for ${count(leaving.length, "person", "people")} on ${formatDate(plan.endDate)} (${category.toLowerCase()}). Notice from ${formatDate(plan.noticeOn)}: ${worked} worked, ${inLieu} paid in lieu${notOwed > 0 ? `, ${notOwed} not paid in lieu` : ""}. Final pay is due by ${formatDate(plan.endDate)}.${pay}`;
   }
   const changes: CapabilityPreview["changes"] = [
     { label: "Leaving because", after: category },
@@ -99,6 +100,15 @@ export function describeOffboard(
       after: personAfter(p, plan),
     })),
   ];
+  changes.splice(1, 0, { label: "Notice given on", after: formatDate(plan.noticeOn) });
+  if (data.noticeInLieu !== null) {
+    changes.push({
+      label: "Pay in lieu of notice",
+      after: data.noticeInLieu
+        ? "Paid for the working days of notice after the last day, for everyone here"
+        : "Not paid, for everyone here",
+    });
+  }
   if (data.noticeDays !== null) {
     changes.push({
       label: "Notice days",
@@ -136,9 +146,10 @@ export const previewOffboard: PreviewFn<typeof endEmploymentWithNoticeSchema> = 
   describeOffboard(await planOffboard(ctx, ctx.data), ctx.data);
 
 /**
- * What an ending depends on: each person's state, preset A's notice for them and the day the
- * notice is given (the probation notice in force). Confirm refuses when any of it moved. The pay
- * estimate is left out: it only informs, and the final-pay run works it out again.
+ * What an ending depends on: each person's state, preset A's notice for them, the day the notice
+ * is given (the probation notice in force), the working days of notice after the last day and
+ * whether a probation is still undecided (security review M1). Confirm refuses when any of it
+ * moved. The pay estimate is left out: it only informs, and the final-pay run works it out again.
  */
 export async function offboardPin(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
@@ -159,7 +170,10 @@ export async function offboardPin(
       p.leaveApproved,
       p.presetDays,
       p.noticeDays,
+      p.noticeEndsOn,
+      p.unworkedDays,
       p.outcome,
+      p.probationUndecided,
     ]),
   };
   return createHash("sha256").update(JSON.stringify(shape), "utf8").digest("hex");

@@ -11,27 +11,38 @@
 -- agreement (LW.1's set-off agreements; nothing here deducts anything). HR changes the notice
 -- days with a reason.
 --
--- 1. `private.offboarding_notice_days` and `private.offboarding_notice_ends_on`: preset A's
---    pre-fill and the last day of notice. src/lib/offboarding/presets.ts works them out the same
---    way; `public.offboarding_preset_rows`, `public.offboarding_notice_days` and
---    `public.offboarding_notice_ends_on` (pure) let the tests compare the two.
+-- 1. `private.offboarding_notice_days`, `private.offboarding_notice_ends_on` and
+--    `private.offboarding_count_work_days`: preset A's pre-fill, the last day of notice (whole
+--    months for each 20 days, weeks for each further 5, then weekdays, so a longer notice never
+--    ends earlier; money review L1) and the working days of notice left after the last day (the
+--    company's working week less live public holidays; money review H1).
+--    src/lib/offboarding/presets.ts works them out the same way; the public pure wrappers let the
+--    tests compare the two.
 -- 2. `offboarding_policies`: the company's preset as dated versions (rule 3): preset A, with the
 --    probation notice its contracts set (1 day by default, up to 30). No version means preset A
---    with 1 day. Owner and HR write through `public.set_offboarding_policy` (super admins hold the
---    hr pack), from today at the earliest; owner, admin, HR and Finance read.
+--    with 1 day. Written only through `public.set_offboarding_policy` (owner and HR packs; super
+--    admins hold the hr pack), from tomorrow at the earliest, never changing a started version
+--    (money review L4); owner, admin, HR and Finance read.
 -- 3. `worker_offboardings`: insert-only (rule 4), one row per ending made here: the leaving
---    reason (category and text), the service and notice preset A gave, the notice days used (a
---    change needs a reason), when notice ends, whether it is worked or paid in lieu, when final
---    pay is due (the last working day either way, as LW.1's final-pay run shows it) and, for a
---    redundancy, that the person confirmed the Labour Act s.20 points. Written only by
---    `end_employment_with_notice`; owner, admin, HR and Finance read.
+--    reason (category and text), the day notice was given, the service and notice preset A gave,
+--    the notice days used (a change needs a reason), when notice ends, the working days of notice
+--    after the last day, whether they are worked, paid in lieu or not owed (by default not owed
+--    when the employee resigned or a fixed-term or seasonal contract ended; HR changes it with a
+--    reason), when final pay is due (the last working day either way, as LW.1's final-pay run
+--    shows it) and, for a redundancy, that the person confirmed the Labour Act s.20 points.
+--    Written only by `end_employment_with_notice`; owner, admin, HR and Finance read every column
+--    but the two reasons, which owner, super admin and HR read through
+--    `public.offboarding_reasons` (security review L1).
 -- 4. `public.end_employment_with_notice`: the employee page's End employment and Lira's card
 --    (people.end_employment). Owner, admin and HR (private.people_bulk_assert_editor, the bulk
 --    end's own check), up to 200 people, all or nothing (MLBU2 names who can't be ended), never
---    one's own record (MLOB5). Each person is ended through public.end_employment, unchanged.
+--    one's own record (MLOB5), never someone on a probation with no decision yet (MLOB7: that
+--    ending is the probation's own decision, on the employee's page). Each person is ended
+--    through public.end_employment, unchanged.
 -- 5. `public.offboarding_pay_prefill`: the final-pay figures the card's estimate starts from, for
 --    a last day that isn't set yet (owner, HR and Finance, who read payroll; Payroll area shown).
---    The same figures as private.payroll_final_pay_prefill (LW.1), without a run.
+--    The same figures as private.payroll_final_pay_prefill (LW.1), without a run, with the
+--    loss-of-office cap, what earlier items used and the item types on other standing runs.
 -- 6. Audit: every row change by private.audit_row_change, plus `people.employment_ended` per
 --    person (with the category and the notice) and `people.bulk_employment_ended` per batch, in
 --    the same transaction; a Lira card's rows carry the `lira` channel from the request.
@@ -40,8 +51,9 @@
 --
 -- Error codes: MLOB1 an offboarding is never edited or removed, or a started policy version;
 -- MLOB2 no leaving reason category; MLOB3 the s.20 confirmation (needed for a redundancy, and only
--- then); MLOB4 notice days out of range, or changed without a plain reason; MLOB5 your own record;
--- MLOB6 a policy date or probation notice that doesn't fit.
+-- then); MLOB4 notice days or pay in lieu changed without a plain reason, or days out of range;
+-- MLOB5 your own record; MLOB6 a policy date or probation notice that doesn't fit; MLOB7 an
+-- undecided probation; MLOB8 a notice date before the start, after the last day or after today.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. Preset A
@@ -78,29 +90,97 @@ as $$
   end
 $$;
 
--- The last day of p_days working days' notice given on p_notice_on: 20 days (1 month) runs to the
--- same date next month (clamped to its end); otherwise each 5 days are a calendar week and the
--- rest single days. 0 is no notice (the notice day itself).
+-- The last day of p_days working days' notice given on p_notice_on (money review L1): each 20
+-- days are a calendar month from the notice day (date + interval clamps to the month's end), each
+-- further 5 a calendar week, and the rest weekdays, Monday to Friday. A longer notice never ends
+-- earlier. 0 is no notice (the notice day itself).
 create function private.offboarding_notice_ends_on(p_notice_on date, p_days integer)
 returns date
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_day date;
+  v_left integer;
+begin
+  if p_notice_on is null or p_days is null or p_days < 0 then
+    return null;
+  end if;
+  v_day := (p_notice_on + make_interval(months => p_days / 20))::date + ((p_days % 20) / 5) * 7;
+  v_left := p_days % 5;
+  while v_left > 0 loop
+    v_day := v_day + 1;
+    if extract(isodow from v_day) < 6 then
+      v_left := v_left - 1;
+    end if;
+  end loop;
+  return v_day;
+end;
+$$;
+
+-- The working days after p_after up to p_through: on p_work_days (ISO 1 Monday to 7 Sunday) and
+-- not in p_holidays. Pure, for the tests (unworkedNoticeDays).
+create function private.offboarding_count_work_days(
+  p_after date,
+  p_through date,
+  p_work_days smallint[],
+  p_holidays date[]
+)
+returns integer
 language sql
 immutable
 set search_path = ''
 as $$
   select case
-    when p_notice_on is null or p_days is null then null
-    when p_days = 20 then (p_notice_on + interval '1 month')::date
-    else p_notice_on + (p_days / 5) * 7 + (p_days % 5)
+    when p_after is null or p_through is null or p_through <= p_after then 0
+    else (
+      select count(*)::integer
+      from generate_series(p_after + 1, p_through, interval '1 day') g(d)
+      where extract(isodow from g.d)::smallint = any (coalesce(p_work_days, '{1,2,3,4,5}'))
+        and not (g.d::date = any (coalesce(p_holidays, '{}')))
+    )
   end
+$$;
+
+-- The working days of notice after the last day p_end_date up to p_ends_on, on the company's
+-- working week less its live public holidays (money review H1): only these are paid in lieu.
+create function private.offboarding_unworked_days(
+  p_organisation_id uuid,
+  p_end_date date,
+  p_ends_on date
+)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.offboarding_count_work_days(
+    p_end_date,
+    p_ends_on,
+    (select o.default_work_days from public.organisations o where o.id = p_organisation_id),
+    array(
+      select h.holiday_date from public.public_holidays h
+      where h.organisation_id = p_organisation_id and h.removed_at is null
+        and h.holiday_date > p_end_date and h.holiday_date <= p_ends_on
+    )
+  )
 $$;
 
 revoke all on function private.offboarding_preset_rows() from public, anon;
 revoke all on function private.offboarding_notice_days(integer, integer) from public, anon;
 revoke all on function private.offboarding_notice_ends_on(date, integer) from public, anon;
+revoke all on function private.offboarding_count_work_days(date, date, smallint[], date[])
+  from public, anon;
+revoke all on function private.offboarding_unworked_days(uuid, date, date)
+  from public, anon, authenticated;
 grant execute on function private.offboarding_preset_rows() to authenticated, service_role;
 grant execute on function private.offboarding_notice_days(integer, integer)
   to authenticated, service_role;
 grant execute on function private.offboarding_notice_ends_on(date, integer)
+  to authenticated, service_role;
+grant execute on function private.offboarding_count_work_days(date, date, smallint[], date[])
   to authenticated, service_role;
 
 -- Pure wrappers, so the tests compare the database with src/lib/offboarding/presets.ts. Each takes
@@ -139,12 +219,29 @@ security invoker
 set search_path = ''
 as $$ select private.offboarding_notice_ends_on(p_notice_on, p_days) $$;
 
+create function public.offboarding_count_work_days(
+  p_after date,
+  p_through date,
+  p_work_days smallint[],
+  p_holidays date[]
+)
+returns integer
+language sql
+immutable
+security invoker
+set search_path = ''
+as $$ select private.offboarding_count_work_days(p_after, p_through, p_work_days, p_holidays) $$;
+
 revoke all on function public.offboarding_preset_rows() from public, anon;
 revoke all on function public.offboarding_notice_days(date, date, integer) from public, anon;
 revoke all on function public.offboarding_notice_ends_on(date, integer) from public, anon;
+revoke all on function public.offboarding_count_work_days(date, date, smallint[], date[])
+  from public, anon;
 grant execute on function public.offboarding_preset_rows() to authenticated;
 grant execute on function public.offboarding_notice_days(date, date, integer) to authenticated;
 grant execute on function public.offboarding_notice_ends_on(date, integer) to authenticated;
+grant execute on function public.offboarding_count_work_days(date, date, smallint[], date[])
+  to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 2. offboarding_policies
@@ -179,8 +276,10 @@ create index offboarding_policies_org_from_idx
 comment on table public.offboarding_policies is
   'A company''s offboarding preset as dated versions (L2.14): preset A, Labour Act minimum notice, with its contracts'' probation notice. Never edited except to close effective_to; confirm with an adviser.';
 
--- BEFORE INSERT/UPDATE/DELETE: owner or HR; from today at the earliest; only the end changes, and
--- never on a version that has ended; a started version is never removed.
+-- BEFORE UPDATE/DELETE: only the end changes, from today at the earliest and never on a version
+-- that has ended; a started version (from today or earlier) is never removed. Members never write
+-- the table (security review L3, money review L4): only public.set_offboarding_policy, which
+-- checks the owner and HR packs, so this guard checks no role.
 create function private.offboarding_policies_guard()
 returns trigger
 language plpgsql
@@ -191,24 +290,12 @@ declare
   v_org uuid := coalesce(new.organisation_id, old.organisation_id);
   v_today date := private.org_today(v_org);
 begin
-  if auth.uid() is not null and not private.has_role(v_org, array['owner', 'hr']) then
-    raise exception 'Only an owner or HR can change the offboarding preset.'
-      using errcode = '42501';
-  end if;
-
   if tg_op = 'DELETE' then
-    if old.effective_from < v_today then
+    if old.effective_from <= v_today then
       raise exception 'This preset has started and can''t be removed. Set a new one instead.'
         using errcode = 'MLOB1';
     end if;
     return old;
-  end if;
-
-  if tg_op = 'INSERT' then
-    if auth.uid() is not null and new.effective_from < v_today then
-      raise exception 'A preset starts from today at the earliest.' using errcode = 'MLOB6';
-    end if;
-    return new;
   end if;
 
   if (
@@ -222,11 +309,11 @@ begin
       using errcode = 'MLOB1';
   end if;
   if new.effective_to is distinct from old.effective_to then
-    if old.effective_to is not null and old.effective_to < v_today - 1 then
+    if old.effective_to is not null and old.effective_to < v_today then
       raise exception 'This preset version has ended and can''t change.' using errcode = 'MLOB1';
     end if;
-    if new.effective_to is null or new.effective_to < v_today - 1 then
-      raise exception 'A preset closes from yesterday at the earliest.' using errcode = 'MLOB6';
+    if new.effective_to is null or new.effective_to < v_today then
+      raise exception 'A preset closes from today at the earliest.' using errcode = 'MLOB6';
     end if;
   end if;
   return new;
@@ -236,7 +323,7 @@ $$;
 revoke all on function private.offboarding_policies_guard() from public, anon, authenticated;
 
 create trigger offboarding_policies_guard
-  before insert or update or delete on public.offboarding_policies
+  before update or delete on public.offboarding_policies
   for each row execute function private.offboarding_policies_guard();
 create trigger offboarding_policies_set_updated_at before update on public.offboarding_policies
   for each row execute function private.set_updated_at();
@@ -251,22 +338,10 @@ create policy offboarding_policies_select on public.offboarding_policies for sel
   using (organisation_id in (
     select private.role_org_ids(array['owner', 'admin', 'hr', 'finance'])
   ));
-create policy offboarding_policies_insert on public.offboarding_policies for insert
-  to authenticated
-  with check (organisation_id in (select private.role_org_ids(array['owner', 'hr'])));
-create policy offboarding_policies_update on public.offboarding_policies for update
-  to authenticated
-  using (organisation_id in (select private.role_org_ids(array['owner', 'hr'])))
-  with check (organisation_id in (select private.role_org_ids(array['owner', 'hr'])));
-create policy offboarding_policies_delete on public.offboarding_policies for delete
-  to authenticated
-  using (organisation_id in (select private.role_org_ids(array['owner', 'hr'])));
-
+-- Members only read it (security review L3, money review L4): every write is
+-- public.set_offboarding_policy's.
 revoke all on table public.offboarding_policies from anon, authenticated;
-grant select, delete on table public.offboarding_policies to authenticated;
-grant insert (organisation_id, preset, probation_notice_days, effective_from, effective_to)
-  on table public.offboarding_policies to authenticated;
-grant update (effective_to) on table public.offboarding_policies to authenticated;
+grant select on table public.offboarding_policies to authenticated;
 
 -- The probation notice in force on p_day: the version's, or 1 day when none is set.
 create function private.offboarding_probation_days(p_organisation_id uuid, p_day date)
@@ -287,9 +362,11 @@ $$;
 
 revoke all on function private.offboarding_probation_days(uuid, date) from public, anon, authenticated;
 
--- The preset for leavers from p_effective_from (today at the earliest): versions that start then or
--- later are removed, the version in force closes the day before, and the new one is added with no
--- end. Returns its id.
+-- The preset for leavers from p_effective_from (tomorrow at the earliest, so a started version is
+-- never changed; money review L4): versions that start then or later (none has started) are
+-- removed, the version in force closes the day before, and the new one is added with no end.
+-- Owner and HR packs only (super admins hold the hr pack), in a company whose role shows Settings.
+-- Returns its id.
 create function public.set_offboarding_policy(
   p_organisation_id uuid,
   p_probation_notice_days integer,
@@ -298,14 +375,16 @@ create function public.set_offboarding_policy(
 returns uuid
 language plpgsql
 volatile
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
   v_today date;
   v_id uuid;
 begin
-  if p_organisation_id is null or not private.has_role(p_organisation_id, array['owner', 'hr']) then
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'hr'])
+    or p_organisation_id in (select private.hidden_area_org_ids(array['settings'])) then
     raise exception 'Only an owner or HR can change the offboarding preset.'
       using errcode = '42501';
   end if;
@@ -313,8 +392,8 @@ begin
     raise exception 'Notice during probation is 1 to 30 working days.' using errcode = 'MLOB6';
   end if;
   v_today := private.org_today(p_organisation_id);
-  if p_effective_from is null or p_effective_from < v_today then
-    raise exception 'A preset starts from today at the earliest.' using errcode = 'MLOB6';
+  if p_effective_from is null or p_effective_from <= v_today then
+    raise exception 'A preset starts from tomorrow at the earliest.' using errcode = 'MLOB6';
   end if;
   perform pg_advisory_xact_lock(
     hashtextextended('offboarding_policies:' || p_organisation_id::text, 0)
@@ -342,9 +421,12 @@ begin
     and (pp.effective_to is null or pp.effective_to >= p_effective_from);
 
   insert into public.offboarding_policies (
-    organisation_id, preset, probation_notice_days, effective_from
+    organisation_id, preset, probation_notice_days, effective_from, created_by
   )
-  values (p_organisation_id, 'labour_act', p_probation_notice_days, p_effective_from)
+  values (
+    p_organisation_id, 'labour_act', p_probation_notice_days, p_effective_from,
+    private.session_uid()
+  )
   returning id into v_id;
   return v_id;
 end;
@@ -363,7 +445,8 @@ create table public.worker_offboardings (
   worker_id uuid not null,
   -- The last working day (workers.end_date).
   end_date date not null,
-  -- The day the notice is given: the company's today when the ending is recorded.
+  -- The day the notice is given: today by default, or the day the person says (never before the
+  -- start, after the last day or after today; money review M1).
   notice_on date not null,
   category text not null
     constraint worker_offboardings_category_value check (category in (
@@ -386,6 +469,10 @@ create table public.worker_offboardings (
       or (char_length(notice_reason) between 3 and 500 and not private.has_personal_number(notice_reason))
     ),
   notice_ends_on date not null,
+  -- The working days of notice after the last day (the company's working week less live public
+  -- holidays): only these are paid in lieu (money review H1).
+  unworked_notice_days smallint not null
+    constraint worker_offboardings_unworked_days check (unworked_notice_days between 0 and 400),
   notice_outcome text not null
     constraint worker_offboardings_outcome_value check (
       notice_outcome in ('worked', 'in_lieu', 'not_owed')
@@ -402,14 +489,28 @@ create table public.worker_offboardings (
     references public.workers (organisation_id, id),
   constraint worker_offboardings_policy_fkey foreign key (organisation_id, policy_id)
     references public.offboarding_policies (organisation_id, id),
+  -- A notice that differs from preset A, or pay in lieu that differs from the leaving reason's
+  -- default, needs HR's reason.
   constraint worker_offboardings_notice_changed check (
-    notice_days = preset_notice_days or notice_reason is not null
+    notice_reason is not null
+    or (
+      notice_days = preset_notice_days
+      and (
+        unworked_notice_days = 0
+        or (notice_outcome = 'in_lieu')
+          = (category not in ('resigned', 'contract_ended', 'end_of_season'))
+      )
+    )
+  ),
+  constraint worker_offboardings_notice_on check (notice_on <= end_date),
+  constraint worker_offboardings_unworked_after_end check (
+    end_date < notice_ends_on or unworked_notice_days = 0
   ),
   constraint worker_offboardings_outcome_fits check (
     case
-      when notice_days = 0 then notice_outcome = 'not_owed'
-      when end_date >= notice_ends_on then notice_outcome = 'worked'
-      else notice_outcome = 'in_lieu'
+      when notice_days = 0 then notice_outcome = 'not_owed' and unworked_notice_days = 0
+      when unworked_notice_days = 0 then notice_outcome = 'worked'
+      else notice_outcome in ('in_lieu', 'not_owed')
     end
   ),
   constraint worker_offboardings_due check (final_pay_due_on = end_date),
@@ -422,7 +523,7 @@ create index worker_offboardings_worker_idx
   on public.worker_offboardings (organisation_id, worker_id, created_at desc);
 
 comment on table public.worker_offboardings is
-  'Insert-only record of each ending of employment made with offboarding preset A (L2.14): the leaving reason, the notice preset A gave and the days used, worked or paid in lieu, and when final pay is due.';
+  'Insert-only record of each ending of employment made with offboarding preset A (L2.14): the leaving reason, the notice preset A gave and the days used, the working days of notice after the last day, worked, paid in lieu or not owed, and when final pay is due.';
 
 create function private.worker_offboardings_guard()
 returns trigger
@@ -452,9 +553,49 @@ create policy worker_offboardings_select on public.worker_offboardings for selec
     select private.role_org_ids(array['owner', 'admin', 'hr', 'finance'])
   ));
 
--- Members never write it directly: only end_employment_with_notice (below).
+-- Members never write it directly: only end_employment_with_notice (below). They read every
+-- column but the two reasons (security review L1: Finance and admins never read why someone
+-- left); owner, super admin and HR read those through public.offboarding_reasons.
 revoke all on table public.worker_offboardings from anon, authenticated;
-grant select on table public.worker_offboardings to authenticated;
+grant select (
+  id, organisation_id, worker_id, end_date, notice_on, category, service_months, policy_id,
+  preset_notice_days, notice_days, notice_ends_on, unworked_notice_days, notice_outcome,
+  final_pay_due_on, redundancy_confirmed, created_by, created_at
+) on table public.worker_offboardings to authenticated;
+
+-- The leaving reason and the notice reason of a worker's endings, newest first: owner and HR packs
+-- (super admins hold the hr pack), in a company whose role shows People.
+create function public.offboarding_reasons(p_organisation_id uuid, p_worker_id uuid)
+returns table (
+  id uuid,
+  end_date date,
+  category text,
+  reason text,
+  notice_reason text,
+  created_at timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'hr'])
+    or p_organisation_id in (select private.hidden_area_org_ids(array['people'])) then
+    raise exception 'Only an owner or HR reads why someone left.' using errcode = '42501';
+  end if;
+  return query
+    select o.id, o.end_date, o.category, o.reason, o.notice_reason, o.created_at
+    from public.worker_offboardings o
+    where o.organisation_id = p_organisation_id and o.worker_id = p_worker_id
+    order by o.created_at desc, o.id
+    limit 50;
+end;
+$$;
+
+revoke all on function public.offboarding_reasons(uuid, uuid) from public, anon;
+grant execute on function public.offboarding_reasons(uuid, uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 4. Areas (CR.4)
@@ -530,6 +671,9 @@ $$;
 
 revoke all on function private.offboarding_notice_reason(text) from public, anon, authenticated;
 
+-- p_notice_on: the day notice is given, null for today (or the last day once it has passed);
+-- p_notice_in_lieu: whether unworked notice is paid in lieu, null for the leaving reason's default
+-- (not for a resignation or a fixed-term or seasonal contract ending; confirm with an adviser).
 create function private.end_employment_with_notice(
   p_organisation_id uuid,
   p_worker_ids uuid[],
@@ -538,7 +682,9 @@ create function private.end_employment_with_notice(
   p_reason text,
   p_notice_days integer,
   p_notice_reason text,
-  p_redundancy_confirmed boolean
+  p_redundancy_confirmed boolean,
+  p_notice_on date,
+  p_notice_in_lieu boolean
 )
 returns jsonb
 language plpgsql
@@ -552,6 +698,10 @@ declare
   v_notice_reason text;
   v_refusals jsonb;
   v_today date;
+  v_notice_on date;
+  v_default_in_lieu boolean;
+  v_in_lieu boolean;
+  v_undecided integer;
   v_policy uuid;
   v_probation_days integer;
   v_row record;
@@ -559,6 +709,7 @@ declare
   v_preset integer;
   v_days integer;
   v_ends date;
+  v_unworked integer;
   v_outcome text;
   v_people jsonb := '[]'::jsonb;
   v_count integer := 0;
@@ -580,13 +731,16 @@ begin
   if p_category <> 'redundancy' and coalesce(p_redundancy_confirmed, false) then
     raise exception 'The Labour Act s.20 points are only for a redundancy.' using errcode = 'MLOB3';
   end if;
-  if p_notice_days is not null then
-    if p_notice_days not between 0 and 260 then
-      raise exception 'Notice is 0 to 260 working days.' using errcode = 'MLOB4';
-    end if;
+  if p_notice_days is not null and p_notice_days not between 0 and 260 then
+    raise exception 'Notice is 0 to 260 working days.' using errcode = 'MLOB4';
+  end if;
+  v_default_in_lieu := p_category not in ('resigned', 'contract_ended', 'end_of_season');
+  v_in_lieu := coalesce(p_notice_in_lieu, v_default_in_lieu);
+  if p_notice_days is not null or v_in_lieu <> v_default_in_lieu then
     v_notice_reason := private.offboarding_notice_reason(p_notice_reason);
   elsif nullif(btrim(coalesce(p_notice_reason, '')), '') is not null then
-    raise exception 'A notice reason goes with changed notice days.' using errcode = 'MLOB4';
+    raise exception 'A notice reason goes with changed notice days or pay in lieu.'
+      using errcode = 'MLOB4';
   end if;
   v_ids := private.people_bulk_ids(p_worker_ids, 200);
   if v_ids && array(select private.my_worker_ids()) then
@@ -594,9 +748,14 @@ begin
   end if;
 
   v_today := private.org_today(p_organisation_id);
+  v_notice_on := coalesce(p_notice_on, least(v_today, p_end_date));
+  if v_notice_on > v_today or v_notice_on > p_end_date then
+    raise exception 'Notice is given on or before today and the last working day.'
+      using errcode = 'MLOB8';
+  end if;
   select d.policy_id, coalesce(d.probation_notice_days, 1)
   into v_policy, v_probation_days
-  from private.offboarding_probation_days(p_organisation_id, v_today) d;
+  from private.offboarding_probation_days(p_organisation_id, v_notice_on) d;
   v_probation_days := coalesce(v_probation_days, 1);
 
   -- Lock everyone selected, in one order, so two batches never interleave on the same people.
@@ -606,6 +765,31 @@ begin
     and w.id = any (v_ids)
   order by w.id
   for update;
+
+  -- An undecided probation ends through the probation's own decision, on the employee's page
+  -- (security review M1; slice L2.18's end_probation_employment).
+  select count(*) into v_undecided
+  from public.worker_probations p
+  where p.organisation_id = p_organisation_id
+    and p.worker_id = any (v_ids)
+    and not exists (
+      select 1 from public.probation_decisions d
+      where d.organisation_id = p.organisation_id and d.probation_id = p.id
+        and d.decision in ('confirmed', 'ended')
+    );
+  if v_undecided > 0 then
+    raise exception '% of these people % on probation with no decision yet. End their employment on their page, under Probation.',
+      v_undecided, case when v_undecided = 1 then 'is' else 'are' end
+      using errcode = 'MLOB7';
+  end if;
+
+  if exists (
+    select 1 from public.workers w
+    where w.organisation_id = p_organisation_id and w.id = any (v_ids)
+      and w.start_date > v_notice_on
+  ) then
+    raise exception 'Notice can''t be given before someone''s start date.' using errcode = 'MLOB8';
+  end if;
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'worker_id', c.worker_id,
@@ -630,25 +814,34 @@ begin
       and w.id = any (v_ids)
     order by w.id
   loop
-    v_months := private.payroll_complete_months(v_row.start_date, v_today - 1);
+    v_months := private.payroll_complete_months(v_row.start_date, v_notice_on - 1);
     v_preset := private.offboarding_notice_days(v_months, v_probation_days);
     v_days := coalesce(p_notice_days, v_preset);
-    v_ends := private.offboarding_notice_ends_on(v_today, v_days);
+    v_ends := private.offboarding_notice_ends_on(v_notice_on, v_days);
+    v_unworked := case
+      when v_days = 0 then 0
+      else private.offboarding_unworked_days(p_organisation_id, p_end_date, v_ends)
+    end;
     v_outcome := case
       when v_days = 0 then 'not_owed'
-      when p_end_date >= v_ends then 'worked'
-      else 'in_lieu'
+      when v_unworked = 0 then 'worked'
+      when v_in_lieu then 'in_lieu'
+      else 'not_owed'
     end;
 
     insert into public.worker_offboardings (
       organisation_id, worker_id, end_date, notice_on, category, reason, service_months,
-      policy_id, preset_notice_days, notice_days, notice_reason, notice_ends_on, notice_outcome,
-      final_pay_due_on, redundancy_confirmed
+      policy_id, preset_notice_days, notice_days, notice_reason, notice_ends_on,
+      unworked_notice_days, notice_outcome, final_pay_due_on, redundancy_confirmed
     )
     values (
-      p_organisation_id, v_row.id, p_end_date, v_today, p_category, v_reason, v_months,
-      v_policy, v_preset, v_days, case when v_days <> v_preset then v_notice_reason end, v_ends,
-      v_outcome, p_end_date, p_category = 'redundancy'
+      p_organisation_id, v_row.id, p_end_date, v_notice_on, p_category, v_reason, v_months,
+      v_policy, v_preset, v_days,
+      case
+        when v_days <> v_preset or (v_unworked > 0 and v_in_lieu <> v_default_in_lieu)
+          then v_notice_reason
+      end,
+      v_ends, v_unworked, v_outcome, p_end_date, p_category = 'redundancy'
     );
 
     -- The single rule, unchanged: the row triggers audit the worker and assignment changes.
@@ -661,7 +854,8 @@ begin
       jsonb_build_object('status', v_row.status, 'end_date', v_row.end_date),
       jsonb_build_object(
         'status', 'ended', 'end_date', p_end_date, 'category', p_category,
-        'notice_days', v_days, 'preset_notice_days', v_preset, 'notice_outcome', v_outcome,
+        'notice_on', v_notice_on, 'notice_days', v_days, 'preset_notice_days', v_preset,
+        'unworked_notice_days', v_unworked, 'notice_outcome', v_outcome,
         'final_pay_due_on', p_end_date
       ),
       v_reason
@@ -672,6 +866,7 @@ begin
       'preset_notice_days', v_preset,
       'notice_days', v_days,
       'notice_ends_on', v_ends,
+      'unworked_notice_days', v_unworked,
       'notice_outcome', v_outcome,
       'final_pay_due_on', p_end_date
     );
@@ -692,16 +887,16 @@ begin
   );
 
   return jsonb_build_object(
-    'ended', v_count, 'end_date', p_end_date, 'notice_on', v_today, 'people', v_people
+    'ended', v_count, 'end_date', p_end_date, 'notice_on', v_notice_on, 'people', v_people
   );
 end;
 $$;
 
 revoke all on function private.end_employment_with_notice(
-  uuid, uuid[], date, text, text, integer, text, boolean
+  uuid, uuid[], date, text, text, integer, text, boolean, date, boolean
 ) from public, anon;
 grant execute on function private.end_employment_with_notice(
-  uuid, uuid[], date, text, text, integer, text, boolean
+  uuid, uuid[], date, text, text, integer, text, boolean, date, boolean
 ) to authenticated;
 
 create function public.end_employment_with_notice(
@@ -712,7 +907,9 @@ create function public.end_employment_with_notice(
   p_reason text,
   p_notice_days integer,
   p_notice_reason text,
-  p_redundancy_confirmed boolean
+  p_redundancy_confirmed boolean,
+  p_notice_on date,
+  p_notice_in_lieu boolean
 )
 returns jsonb
 language sql
@@ -722,15 +919,15 @@ set search_path = ''
 as $$
   select private.end_employment_with_notice(
     p_organisation_id, p_worker_ids, p_end_date, p_category, p_reason, p_notice_days,
-    p_notice_reason, p_redundancy_confirmed
+    p_notice_reason, p_redundancy_confirmed, p_notice_on, p_notice_in_lieu
   )
 $$;
 
 revoke all on function public.end_employment_with_notice(
-  uuid, uuid[], date, text, text, integer, text, boolean
+  uuid, uuid[], date, text, text, integer, text, boolean, date, boolean
 ) from public, anon;
 grant execute on function public.end_employment_with_notice(
-  uuid, uuid[], date, text, text, integer, text, boolean
+  uuid, uuid[], date, text, text, integer, text, boolean, date, boolean
 ) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -782,7 +979,31 @@ begin
       'annual_working_days', private.annual_working_days_on(p_organisation_id, p_end_date),
       'leave', private.payroll_leave_in_lieu(
         p_organisation_id, w.id, w.start_date, p_end_date, null
-      )
+      ),
+      -- Money review L2: the loss-of-office cap in force on the last day (as
+      -- private.payroll_exempt_cap without a run), what the worker's earlier items used, and the
+      -- item types already on a standing run.
+      'exempt_cap_kobo', coalesce(
+        (select t.loss_of_office_exempt_kobo from public.tax_rule_sets t
+         where t.organisation_id = p_organisation_id and t.effective_from <= p_end_date
+           and (t.effective_to is null or t.effective_to >= p_end_date)
+         order by t.effective_from desc limit 1),
+        5000000000::bigint
+      )::text,
+      'exempt_used_kobo', (
+        select coalesce(sum(i.exempt_kobo), 0)::text
+        from public.payroll_final_pay_items i
+        join public.payroll_runs ir on ir.organisation_id = i.organisation_id and ir.id = i.run_id
+        where i.organisation_id = p_organisation_id and i.worker_id = w.id
+          and ir.status <> 'reversed' and ir.kind <> 'reversal' and ir.discarded_at is null
+      ),
+      'other_run_item_types', coalesce((
+        select jsonb_agg(distinct i.item_type)
+        from public.payroll_final_pay_items i
+        join public.payroll_runs ir on ir.organisation_id = i.organisation_id and ir.id = i.run_id
+        where i.organisation_id = p_organisation_id and i.worker_id = w.id
+          and ir.status <> 'reversed' and ir.kind <> 'reversal' and ir.discarded_at is null
+      ), '[]'::jsonb)
     ) as doc
     from public.workers w
     join public.organisations o on o.id = w.organisation_id

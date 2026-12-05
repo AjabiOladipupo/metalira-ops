@@ -8,6 +8,7 @@ import { addDays, formatDate } from "@/lib/dates";
 import {
   LEAVER_CATEGORIES,
   LEAVER_CATEGORY_LABELS,
+  inLieuByDefault,
   isLeaverCategory,
 } from "@/lib/offboarding/presets";
 import { offboardPin } from "@/server/capabilities/offboarding-previews";
@@ -15,7 +16,11 @@ import { loadOwnWorkerIds } from "@/server/capabilities/hr-card-data";
 import { organisationToday } from "@/server/business/contracts-data";
 import type { MutationContext } from "@/server/identity/mutate";
 import {
+  endEmploymentWithNoticeSchema,
   endEmploymentWithNoticeSpec,
+  loadUndecidedProbationIds,
+  planOffboard,
+  probationRefusal,
   type EmploymentEnded,
   type EndEmploymentWithNoticeInput,
 } from "@/server/people/offboarding";
@@ -77,41 +82,35 @@ const END_INPUT = z.object({
   noticeReason: z
     .string()
     .optional()
-    .describe("Why the notice differs from the preset, in the person's own words."),
+    .describe(
+      "Why the notice or the pay in lieu differs from the preset, in the person's own words.",
+    ),
+  noticeOn: z
+    .string()
+    .optional()
+    .describe(
+      "The day notice was given, YYYY-MM-DD, only when the person says it; never after today or the last day. Leave it out for today.",
+    ),
+  noticeInLieu: z
+    .enum(["yes", "no"])
+    .optional()
+    .describe(
+      "Only when the person asks: yes or no, whether the working days of notice after the last day are paid in lieu. Leave it out to follow the reason (not paid for a resignation or a contract or season ending, paid otherwise). Needs noticeReason.",
+    ),
 });
 
-/**
- * Who among `ids` is on an undecided probation (slice L2.18), as the person reads them: ending
- * their employment is the probation's own decision, made on the employee's page so the decision
- * is recorded (end_probation_employment). Claude default under the owner's delegation, 5 Dec 2026.
- */
-export async function loadUndecidedProbationIds(
-  ctx: ReadCtx,
-  ids: readonly string[],
-): Promise<Set<string>> {
-  const out = new Set<string>();
-  if (ids.length === 0) return out;
-  const { data: probations, error } = await ctx.supabase
-    .from("worker_probations")
-    .select("id, worker_id")
-    .eq("organisation_id", ctx.organisationId)
-    .in("worker_id", [...ids]);
-  if (error) throw new Error(`Could not read the probations (${error.code})`);
-  if (!probations || probations.length === 0) return out;
-  const { data: decided, error: decidedError } = await ctx.supabase
-    .from("probation_decisions")
-    .select("probation_id")
-    .eq("organisation_id", ctx.organisationId)
-    .in(
-      "probation_id",
-      probations.map((p) => p.id),
-    );
-  if (decidedError)
-    throw new Error(`Could not read the probation decisions (${decidedError.code})`);
-  const done = new Set((decided ?? []).map((d) => d.probation_id));
-  for (const p of probations) if (!done.has(p.id)) out.add(p.worker_id);
-  return out;
+/** For the tests: the probation read lives with the spec (src/server/people/offboarding.ts). */
+export { loadUndecidedProbationIds };
+
+/** A number or a numeric string from the model, as text ("" when absent). */
+function numberText(raw: Raw, field: string): string {
+  const value = Object.hasOwn(raw, field) ? raw[field] : undefined;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return typeof value === "string" ? value.trim().slice(0, 10) : "";
 }
+
+/** At most this many refusals are named in a card's refusal message. */
+const NAMED_REFUSALS = 5;
 
 async function prepareEnd(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const category = text(raw, "category", 40);
@@ -125,12 +124,24 @@ async function prepareEnd(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   }
   const endDate = text(raw, "endDate", 20);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return "Say the last working day as a date.";
-  const noticeDays = text(raw, "noticeDays", 10);
+  const noticeDays = numberText(raw, "noticeDays");
   const noticeReason = text(raw, "noticeReason", 600);
-  if (noticeDays && !noticeReason) {
-    return "Say why the notice differs from preset A, in the person's own words.";
+  const noticeOn = text(raw, "noticeOn", 20);
+  if (noticeOn && !/^\d{4}-\d{2}-\d{2}$/.test(noticeOn))
+    return "Say the day notice was given as a date.";
+  // "yes" or "no" (text, so that "no" survives the card's form-style values).
+  const inLieuText = text(raw, "noticeInLieu", 10).toLowerCase();
+  if (inLieuText && inLieuText !== "yes" && inLieuText !== "no") {
+    return "Say whether the notice after the last day is paid in lieu: yes or no.";
   }
-  if (noticeReason && !noticeDays) return "Say the notice days that reason is for.";
+  const inLieu = inLieuText ? inLieuText === "yes" : null;
+  // Only a choice that differs from the leaving reason's default is a change (needing a reason).
+  const noticeInLieu = inLieu !== null && inLieu !== inLieuByDefault(category) ? inLieu : null;
+  const changed = Boolean(noticeDays) || noticeInLieu !== null;
+  if (changed && !noticeReason) {
+    return "Say why the notice or the pay in lieu differs from preset A, in the person's own words.";
+  }
+  if (noticeReason && !changed) return "Say the notice days or the pay in lieu that reason is for.";
   if (noticeReason.length > CARD_REASON_MAX) {
     return `Keep the notice reason under ${CARD_REASON_MAX} characters on a card.`;
   }
@@ -141,18 +152,35 @@ async function prepareEnd(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   if (ids.some((id) => own.has(id))) return "Someone else ends your own employment.";
   const onProbation = await loadUndecidedProbationIds(ctx, ids);
   if (onProbation.size > 0) {
-    const n = onProbation.size;
-    return `${n} of these people ${n === 1 ? "is" : "are"} on probation with no decision yet. End their employment on their page, under Probation, so the decision is recorded; preset A gives the notice during probation there.`;
+    return `${probationRefusal(onProbation.size)} Preset A gives the notice during probation there.`;
   }
-  return {
+  const prepared: Raw = {
     workerIds: ids,
     endDate,
     category,
     reason,
-    ...(noticeDays ? { noticeDays, noticeReason } : {}),
+    ...(noticeDays ? { noticeDays } : {}),
+    ...(changed ? { noticeReason } : {}),
+    ...(noticeOn ? { noticeOn } : {}),
+    ...(noticeInLieu !== null ? { noticeInLieu: noticeInLieu ? "yes" : "no" } : {}),
     // A redundancy's Labour Act s.20 points are on the card; pressing Confirm confirms them.
     ...(category === "redundancy" ? { redundancyConfirmed: "on" } : {}),
   };
+  // Security review L2: when anyone can't be ended, no card (the ending is all or nothing).
+  const parsed = endEmploymentWithNoticeSchema.safeParse(prepared);
+  if (!parsed.success) return parsed.error.issues[0]?.message ?? "That ending isn't valid.";
+  const plan = await planOffboard(ctx, parsed.data, { pay: false });
+  const refused = plan.people.filter((p) => p.refusal);
+  if (refused.length > 0) {
+    const named = refused
+      .slice(0, NAMED_REFUSALS)
+      .map((p) => `${p.name ?? "Someone"}: ${p.refusal}`)
+      .join("; ");
+    const more =
+      refused.length > NAMED_REFUSALS ? `; and ${refused.length - NAMED_REFUSALS} more` : "";
+    return `Nobody can be ended on this card: ${refused.length} of ${plan.people.length} can't be (${named}${more}). Ask again without them, or end them on their page.`;
+  }
+  return prepared;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -172,7 +200,7 @@ const FINAL_PAY_INPUT = z.object({
     .string()
     .optional()
     .describe(
-      "The pay date, YYYY-MM-DD. Leave it out to pay on their last working day, when final pay is due (today once that has passed).",
+      "The pay date, YYYY-MM-DD. Leave it out to pay on their last working day, when final pay is due (today once that has passed). Leavers with different last days still ahead need one card each.",
     ),
 });
 
@@ -259,13 +287,16 @@ async function prepareFinalPay(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   }
   const period = [...periods.values()][0]!;
   const today = await organisationToday(ctx.supabase, ctx.organisationId);
-  const lastDay = chosen
-    .map((c) => c.endDate)
-    .sort()
-    .at(-1)!;
+  const lastDays = [...new Set(chosen.map((c) => c.endDate))].sort();
+  // Money review M3: final pay is due on each leaver's last day, so leavers whose last days differ
+  // while some are still ahead get one card per last day (one run would pay someone late).
+  if (lastDays.length > 1 && lastDays.some((d) => d > today)) {
+    return "Their last days differ and some are still ahead. Prepare one card per last day, so each is paid when final pay is due.";
+  }
   const asked = text(raw, "payDate", 20);
   if (asked && !/^\d{4}-\d{2}-\d{2}$/.test(asked)) return "Say the pay date as a date.";
-  const payDate = asked || (lastDay > today ? lastDay : today);
+  // The earliest due date not before today, else today.
+  const payDate = asked || (lastDays.find((d) => d >= today) ?? today);
   if (payDate < period.start) return "The pay date can't be before the pay period starts.";
   if (payDate > addDays(period.end, 45)) {
     return "That pay date is more than 45 days after the period. Prepare this final pay on the payroll screen.";
@@ -300,7 +331,10 @@ async function finalPayContext(
   };
 }
 
-/** The leavers' last days and statuses: Confirm refuses if any moved. */
+/**
+ * The leavers' last days and statuses, the pay-rate versions in force on each last day and their
+ * payroll adjustments (money review L3): Confirm refuses if any moved since the card's figures.
+ */
 async function finalPayPin(ctx: ReadCtx, data: { workerIds: string[] }): Promise<string> {
   const { data: rows, error } = await ctx.supabase
     .from("workers")
@@ -309,7 +343,33 @@ async function finalPayPin(ctx: ReadCtx, data: { workerIds: string[] }): Promise
     .in("id", data.workerIds)
     .order("id");
   if (error) throw new Error(`Could not read the leavers (${error.code})`);
-  return sha256Hex(JSON.stringify(rows ?? []));
+  const endOf = new Map((rows ?? []).map((w) => [w.id, w.end_date]));
+  const [{ data: rates, error: ratesError }, { data: adjustments, error: adjError }] =
+    await Promise.all([
+      ctx.supabase
+        .from("pay_rates")
+        .select("id, worker_id, pay_type, effective_from, effective_to, created_at")
+        .eq("organisation_id", ctx.organisationId)
+        .in("worker_id", data.workerIds)
+        .order("id")
+        .limit(2000),
+      ctx.supabase
+        .from("payroll_adjustments")
+        .select("id, run_id, worker_id, kind, amount_kobo::text, created_at")
+        .eq("organisation_id", ctx.organisationId)
+        .in("worker_id", data.workerIds)
+        .order("id")
+        .limit(2000),
+    ]);
+  if (ratesError) throw new Error(`Could not read the pay rates (${ratesError.code})`);
+  if (adjError) throw new Error(`Could not read the adjustments (${adjError.code})`);
+  const inForce = (rates ?? []).filter((r) => {
+    const end = endOf.get(r.worker_id);
+    return !!end && r.effective_from <= end && (r.effective_to === null || r.effective_to >= end);
+  });
+  return sha256Hex(
+    JSON.stringify({ workers: rows ?? [], rates: inForce, adjustments: adjustments ?? [] }),
+  );
 }
 
 const runLink = (result: unknown) => {
@@ -332,6 +392,8 @@ export const OFFBOARDING_CARDS: Readonly<Record<string, CardConfig>> = {
       reason: "Reason",
       noticeDays: null,
       noticeReason: "Why the notice differs",
+      noticeOn: null,
+      noticeInLieu: null,
     },
     refuse: {
       workerIds: "Name the employees; Lira finds them.",
@@ -345,7 +407,7 @@ export const OFFBOARDING_CARDS: Readonly<Record<string, CardConfig>> = {
     // Up to 30 people, plus the reason, the preset, notice, s.20 points and the pay rows.
     maxRows: 40,
     toolDescription:
-      "Ends employment for named employees (or everyone in a department or at a site) on one last working day, with the leaving reason. Offboarding preset A pre-fills each person's notice; the card shows shifts that open, notice worked or paid in lieu, and when final pay is due. Never one's own record. The final-pay run is a separate card.",
+      "Ends employment for named employees (or everyone in a department or at a site) on one last working day, with the leaving reason. Offboarding preset A pre-fills each person's notice from the day it was given; the card shows shifts that open, notice worked or paid in lieu, and when final pay is due. Never one's own record or an undecided probation. The final-pay run is a separate card.",
     done: (result) => {
       const r = result as EmploymentEnded;
       const n = r.ended;

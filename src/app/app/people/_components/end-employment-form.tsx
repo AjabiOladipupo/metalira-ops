@@ -10,6 +10,8 @@ import {
   OFFBOARDING_ADVISER_NOTE,
   REDUNDANCY_CHECKS,
   daysText,
+  inLieuByDefault,
+  isLeaverCategory,
   noticeEndsOn,
   noticePrefill,
   serviceText,
@@ -21,10 +23,16 @@ const CATEGORY_OPTIONS = LEAVER_CATEGORIES.map((c) => ({
   label: LEAVER_CATEGORY_LABELS[c],
 }));
 
+const IN_LIEU_OPTIONS = [
+  { value: "yes", label: "Pay in lieu" },
+  { value: "no", label: "Not paid in lieu" },
+];
+
 /**
- * Ends employment on the last working day (slice L2.14): why they leave, offboarding preset A's
- * notice from their length of service (HR can change the days with a reason), and when final pay
- * is due. Closes the employee's current site and project assignments on that day. The record
+ * Ends employment on the last working day (slice L2.14): why they leave, the day notice was given
+ * (today by default), offboarding preset A's notice from their length of service (HR can change
+ * the days, or whether the notice after the last day is paid in lieu, with a reason), and when
+ * final pay is due. Closes the employee's current site and project assignments on that day. The record
  * stays; nothing is deleted. Lira's `people.end_employment` card runs the same spec.
  */
 export function EndEmploymentForm({
@@ -47,6 +55,11 @@ export function EndEmploymentForm({
   const notice =
     prefill.band.fromMonths === 0 ? "notice during probation" : `notice of ${prefill.band.notice}`;
   const ends = noticeEndsOn(today, prefill.days);
+  const inLieuDefault = isLeaverCategory(category)
+    ? inLieuByDefault(category)
+      ? "paid in lieu"
+      : "not paid in lieu (they resigned, or the contract or season ended)"
+    : "paid in lieu, unless they resigned or a contract or season ended";
 
   return (
     <form
@@ -59,8 +72,8 @@ export function EndEmploymentForm({
       <input type="hidden" name="workerId" value={workerId} />
       <p className="m-0 text-sm">
         {serviceText(prefill.months)} of service: preset A gives {notice}, {daysText(prefill.days)}.
-        Given today, it runs to {formatDate(ends)}. A last day before that pays the notice in lieu.
-        Final pay is due by the last working day.
+        Given today, it runs to {formatDate(ends)}. The working days of notice after the last day
+        are {inLieuDefault}. Final pay is due by the last working day.
       </p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
         <Field
@@ -91,6 +104,16 @@ export function EndEmploymentForm({
           error={errors?.reason}
         />
         <Field
+          label="Notice given on"
+          name="noticeOn"
+          type="date"
+          min={startDate}
+          max={today}
+          hint="Leave as today unless notice was given earlier. Not after the last working day."
+          defaultValue={typed?.noticeOn ?? today}
+          error={errors?.noticeOn}
+        />
+        <Field
           label="Notice days"
           name="noticeDays"
           type="number"
@@ -104,10 +127,18 @@ export function EndEmploymentForm({
         <Field
           label="Why the notice differs"
           name="noticeReason"
-          hint="Needed when you change the notice days."
+          hint="Needed when you change the notice days or the pay in lieu."
           maxLength={500}
           defaultValue={typed?.noticeReason ?? ""}
           error={errors?.noticeReason}
+        />
+        <SelectField
+          label="Notice after the last day"
+          name="noticeInLieu"
+          placeholder="As the reason gives"
+          options={IN_LIEU_OPTIONS}
+          defaultValue={typed?.noticeInLieu ?? ""}
+          error={errors?.noticeInLieu}
         />
       </div>
       {category === "redundancy" ? (

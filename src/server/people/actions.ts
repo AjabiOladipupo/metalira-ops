@@ -182,10 +182,12 @@ export async function endEmploymentAction(
   const person = ended.people[0];
   const notice =
     person?.noticeOutcome === "in_lieu"
-      ? ` Notice of ${person.noticeDays} ${person.noticeDays === 1 ? "day" : "days"} is paid in lieu.`
+      ? ` Notice runs to ${formatDate(person.noticeEndsOn)}: the ${person.unworkedNoticeDays} working ${person.unworkedNoticeDays === 1 ? "day" : "days"} after the last day ${person.unworkedNoticeDays === 1 ? "is" : "are"} paid in lieu.`
       : person?.noticeOutcome === "worked"
         ? ` Notice runs to ${formatDate(person.noticeEndsOn)}.`
-        : "";
+        : person && person.noticeDays > 0
+          ? ` Notice runs to ${formatDate(person.noticeEndsOn)}; the days after the last day aren't paid in lieu.`
+          : "";
   return {
     ok: true,
     status: 200,

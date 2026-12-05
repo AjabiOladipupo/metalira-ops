@@ -19,7 +19,14 @@
       "people.end_employment": {
         "summary": "Ends employment for 2 people on 31 Dec 2026 (end of season). Notice from 5 Dec 2026: 2 worked, 0 paid in lieu. Final pay is due by 31 Dec 2026. Estimated final pay ₦412,500 net in all, from the payroll engine.",
         "changes": [
-          { "label": "Leaving because", "after": "End of season" },
+          {
+            "label": "Leaving because",
+            "after": "End of season"
+          },
+          {
+            "label": "Notice given on",
+            "after": "5 Dec 2026"
+          },
           {
             "label": "Preset",
             "after": "A, Labour Act minimum notice. Confirm with an adviser."
@@ -67,7 +74,9 @@
     "toolResults": {},
     "prepared": {
       "people.end_employment": {
-        "workerIds": ["00000000-0000-4000-8000-0000000014b3"],
+        "workerIds": [
+          "00000000-0000-4000-8000-0000000014b3"
+        ],
         "endDate": "2027-01-15",
         "category": "redundancy",
         "reason": "Post closed at the site",
@@ -78,7 +87,14 @@
       "people.end_employment": {
         "summary": "Ends employment for 1 person on 15 Jan 2027 (redundancy). Notice from 5 Dec 2026: 1 worked, 0 paid in lieu. Final pay is due by 15 Jan 2027.",
         "changes": [
-          { "label": "Leaving because", "after": "Redundancy" },
+          {
+            "label": "Leaving because",
+            "after": "Redundancy"
+          },
+          {
+            "label": "Notice given on",
+            "after": "5 Dec 2026"
+          },
           {
             "label": "Preset",
             "after": "A, Labour Act minimum notice. Confirm with an adviser."
@@ -125,12 +141,14 @@
   "offboarding#3": {
     "source": "seed",
     "role": "hr",
-    "question": "Tunde Bakare resigned, last day 18 Dec 2026. His contract gives 10 days' notice, not a week.",
+    "question": "Tunde Bakare resigned, last day 16 Dec 2026. His contract gives 10 days' notice, not a week.",
     "toolResults": {},
     "prepared": {
       "people.end_employment": {
-        "workerIds": ["00000000-0000-4000-8000-0000000014b2"],
-        "endDate": "2026-12-18",
+        "workerIds": [
+          "00000000-0000-4000-8000-0000000014b2"
+        ],
+        "endDate": "2026-12-16",
         "category": "resigned",
         "reason": "Resigned",
         "noticeDays": "10",
@@ -139,9 +157,16 @@
     },
     "previews": {
       "people.end_employment": {
-        "summary": "Ends employment for 1 person on 18 Dec 2026 (resigned). Notice from 5 Dec 2026: 0 worked, 1 paid in lieu. Final pay is due by 18 Dec 2026.",
+        "summary": "Ends employment for 1 person on 16 Dec 2026 (resigned). Notice from 5 Dec 2026: 0 worked, 0 paid in lieu, 1 not paid in lieu. Final pay is due by 16 Dec 2026.",
         "changes": [
-          { "label": "Leaving because", "after": "Resigned" },
+          {
+            "label": "Leaving because",
+            "after": "Resigned"
+          },
+          {
+            "label": "Notice given on",
+            "after": "5 Dec 2026"
+          },
           {
             "label": "Preset",
             "after": "A, Labour Act minimum notice. Confirm with an adviser."
@@ -149,9 +174,12 @@
           {
             "label": "Tunde Bakare · CS-0002",
             "before": "Active",
-            "after": "Leaves 18 Dec 2026; notice 10 days (preset 5), paid in lieu; 2 shifts open; final pay due 18 Dec 2026"
+            "after": "Leaves 16 Dec 2026; notice 10 days (preset 5) to 19 Dec 2026, 2 days after the last day not paid in lieu; 2 shifts open; final pay due 16 Dec 2026"
           },
-          { "label": "Notice days", "after": "10 for everyone here, in place of the preset" }
+          {
+            "label": "Notice days",
+            "after": "10 for everyone here, in place of the preset"
+          }
         ]
       }
     },
@@ -162,7 +190,7 @@
             "tool": "propose__people__end_employment",
             "input": {
               "people": "Tunde Bakare",
-              "endDate": "2026-12-18",
+              "endDate": "2026-12-16",
               "category": "resigned",
               "reason": "Resigned",
               "noticeDays": 10,
@@ -172,7 +200,7 @@
         ]
       },
       {
-        "text": "Here is the card for Tunde Bakare's resignation, last day 18 Dec 2026, with 10 days' notice in place of preset A's 5, for the reason you gave. The notice runs to 19 Dec 2026, so it is paid in lieu on his final pay, due by 18 Dec 2026. Nothing changes until you press Confirm."
+        "text": "Here is the card for Tunde Bakare's resignation, last day 16 Dec 2026, with 10 days' notice in place of preset A's 5, for the reason you gave. The notice runs to 19 Dec 2026; the 2 working days after his last day aren't paid in lieu, because he resigned (HR can change that with a reason). Final pay is due by 16 Dec 2026. Nothing changes until you press Confirm."
       }
     ]
   },
@@ -197,9 +225,18 @@
       "payroll.create_off_cycle_run": {
         "summary": "Prepares an off-cycle run (final pay) for 20 Dec 2026 to 19 Jan 2027, paid 31 Dec 2026, with Nigeria PAYE 2026: net pay ₦377,400 for 2 of 2 workers, 0 anomalies (0 blocking). It has its own payslips and bank file, and a different person in Finance must approve it.",
         "changes": [
-          { "label": "Workers", "after": "2" },
-          { "label": "Gross pay", "after": "₦410,000" },
-          { "label": "Net pay", "after": "₦377,400" }
+          {
+            "label": "Workers",
+            "after": "2"
+          },
+          {
+            "label": "Gross pay",
+            "after": "₦410,000"
+          },
+          {
+            "label": "Net pay",
+            "after": "₦377,400"
+          }
         ]
       }
     },
@@ -208,7 +245,9 @@
         "toolCalls": [
           {
             "tool": "propose__payroll__create_off_cycle_run",
-            "input": { "people": "Bisi Ade, Tunde Bakare" }
+            "input": {
+              "people": "Bisi Ade, Tunde Bakare"
+            }
           }
         ]
       },

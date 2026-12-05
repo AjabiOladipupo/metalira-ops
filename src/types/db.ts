@@ -4257,14 +4257,14 @@ isOneToOne: false
                   ]
                 },"worker_offboardings": {
                   Row: {
-                    "category": string,"created_at": string,"created_by": string | null,"end_date": string,"final_pay_due_on": string,"id": string,"notice_days": number,"notice_ends_on": string,"notice_on": string,"notice_outcome": string,"notice_reason": string | null,"organisation_id": string,"policy_id": string | null,"preset_notice_days": number,"reason": string,"redundancy_confirmed": boolean,"service_months": number,"worker_id": string
+                    "category": string,"created_at": string,"created_by": string | null,"end_date": string,"final_pay_due_on": string,"id": string,"notice_days": number,"notice_ends_on": string,"notice_on": string,"notice_outcome": string,"notice_reason": string | null,"organisation_id": string,"policy_id": string | null,"preset_notice_days": number,"reason": string,"redundancy_confirmed": boolean,"service_months": number,"unworked_notice_days": number,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "category": string,"created_at"?: string,"created_by"?: string | null,"end_date": string,"final_pay_due_on": string,"id"?: string,"notice_days": number,"notice_ends_on": string,"notice_on": string,"notice_outcome": string,"notice_reason"?: string | null,"organisation_id": string,"policy_id"?: string | null,"preset_notice_days": number,"reason": string,"redundancy_confirmed"?: boolean,"service_months": number,"worker_id": string
+                    "category": string,"created_at"?: string,"created_by"?: string | null,"end_date": string,"final_pay_due_on": string,"id"?: string,"notice_days": number,"notice_ends_on": string,"notice_on": string,"notice_outcome": string,"notice_reason"?: string | null,"organisation_id": string,"policy_id"?: string | null,"preset_notice_days": number,"reason": string,"redundancy_confirmed"?: boolean,"service_months": number,"unworked_notice_days": number,"worker_id": string
                   }
                   Update: {
-                    "category"?: string,"created_at"?: string,"created_by"?: string | null,"end_date"?: string,"final_pay_due_on"?: string,"id"?: string,"notice_days"?: number,"notice_ends_on"?: string,"notice_on"?: string,"notice_outcome"?: string,"notice_reason"?: string | null,"organisation_id"?: string,"policy_id"?: string | null,"preset_notice_days"?: number,"reason"?: string,"redundancy_confirmed"?: boolean,"service_months"?: number,"worker_id"?: string
+                    "category"?: string,"created_at"?: string,"created_by"?: string | null,"end_date"?: string,"final_pay_due_on"?: string,"id"?: string,"notice_days"?: number,"notice_ends_on"?: string,"notice_on"?: string,"notice_outcome"?: string,"notice_reason"?: string | null,"organisation_id"?: string,"policy_id"?: string | null,"preset_notice_days"?: number,"reason"?: string,"redundancy_confirmed"?: boolean,"service_months"?: number,"unworked_notice_days"?: number,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -4889,7 +4889,7 @@ isOneToOne: false
 { Args: { "p_end_date": string,"p_organisation_id": string,"p_worker_id": string }; Returns: undefined
                            },
 "end_employment_with_notice":
-{ Args: { "p_category": string,"p_end_date": string,"p_notice_days": number,"p_notice_reason": string,"p_organisation_id": string,"p_reason": string,"p_redundancy_confirmed": boolean,"p_worker_ids": (string)[] }; Returns: Json
+{ Args: { "p_category": string,"p_end_date": string,"p_notice_days": number,"p_notice_in_lieu": boolean,"p_notice_on": string,"p_notice_reason": string,"p_organisation_id": string,"p_reason": string,"p_redundancy_confirmed": boolean,"p_worker_ids": (string)[] }; Returns: Json
                            },
 "end_other_sessions":
 { Args: Record<PropertyKey, never>; Returns: number
@@ -5106,6 +5106,9 @@ isOneToOne: false
 "no_show_nudge":
 { Args: { "p_assignment_id": string,"p_organisation_id": string }; Returns: Json
                            },
+"offboarding_count_work_days":
+{ Args: { "p_after": string,"p_holidays": (string)[],"p_through": string,"p_work_days": (number)[] }; Returns: number
+                           },
 "offboarding_notice_days":
 { Args: { "p_notice_on": string,"p_probation_days": number,"p_start": string }; Returns: {
               "days": number,"months": number
@@ -5120,6 +5123,11 @@ isOneToOne: false
 "offboarding_preset_rows":
 { Args: Record<PropertyKey, never>; Returns: {
               "days": number,"from_months": number,"notice": string,"to_months": number
+            }[]
+                           },
+"offboarding_reasons":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: {
+              "category": string,"created_at": string,"end_date": string,"id": string,"notice_reason": string,"reason": string
             }[]
                            },
 "official_holidays_between":

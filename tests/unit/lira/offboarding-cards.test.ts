@@ -10,6 +10,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const loaders = vi.hoisted(() => ({
   loadIndex: vi.fn(),
   loadOwnWorkerIds: vi.fn(),
+  planOffboard: vi.fn(),
+}));
+vi.mock("@/server/people/offboarding", async (original) => ({
+  ...(await original<typeof import("@/server/people/offboarding")>()),
+  planOffboard: loaders.planOffboard,
 }));
 vi.mock("@/server/lira/onboarding-cards", async (original) => ({
   ...(await original<typeof import("@/server/lira/onboarding-cards")>()),
@@ -100,10 +105,22 @@ const ctx = (workers: Row[] = []) =>
 const end = OFFBOARDING_CARDS["people.end_employment"]!;
 const finalPay = OFFBOARDING_CARDS["payroll.create_off_cycle_run"]!;
 
+/** The plan prepare reads: nobody refused unless `refused` names them. */
+function planned(refused: Record<string, string> = {}) {
+  loaders.planOffboard.mockImplementation(async (_ctx: unknown, data: { workerIds: string[] }) => ({
+    people: data.workerIds.map((id) => ({
+      workerId: id,
+      name: INDEX.people.find((x) => x.id === id)?.name ?? null,
+      refusal: refused[id] ?? null,
+    })),
+  }));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   loaders.loadIndex.mockResolvedValue(INDEX);
   loaders.loadOwnWorkerIds.mockResolvedValue(new Set());
+  planned();
 });
 
 describe("the registry", () => {
@@ -149,6 +166,8 @@ describe("the registry", () => {
       "fromDepartment",
       "fromSite",
       "noticeDays",
+      "noticeInLieu",
+      "noticeOn",
       "noticeReason",
       "people",
       "reason",
@@ -194,8 +213,47 @@ describe("End employment: prepare", () => {
   it("carries HR's notice days with their reason, and refuses one without the other", async () => {
     const out = await end.prepare!(ctx(), { ...base, noticeDays: "0", noticeReason: "Agreed" });
     expect(endEmploymentWithNoticeSchema.parse(out).noticeDays).toBe(0);
+    // The model sends a number, as the tool's input says.
+    const num = await end.prepare!(ctx(), { ...base, noticeDays: 10, noticeReason: "Agreed" });
+    expect(endEmploymentWithNoticeSchema.parse(num).noticeDays).toBe(10);
     expect(await end.prepare!(ctx(), { ...base, noticeDays: "10" })).toMatch(/Say why the notice/);
     expect(await end.prepare!(ctx(), { ...base, noticeReason: "Agreed" })).toMatch(/notice days/);
+  });
+
+  it("takes the day notice was given, as a date", async () => {
+    const out = await end.prepare!(ctx(), { ...base, noticeOn: "2026-12-01" });
+    expect(endEmploymentWithNoticeSchema.parse(out).noticeOn).toBe("2026-12-01");
+    expect(await end.prepare!(ctx(), { ...base, noticeOn: "last week" })).toMatch(/as a date/);
+  });
+
+  // Money review M1: pay in lieu follows the reason unless HR says otherwise, with a reason.
+  it("changes pay in lieu from the reason's default only with a reason", async () => {
+    const resigned = { ...base, category: "resigned", reason: "Moving to Abuja" };
+    expect(await end.prepare!(ctx(), { ...resigned, noticeInLieu: "yes" })).toMatch(
+      /Say why the notice or the pay in lieu/,
+    );
+    const out = await end.prepare!(ctx(), {
+      ...resigned,
+      noticeInLieu: "yes",
+      noticeReason: "Released early at our request",
+    });
+    expect(endEmploymentWithNoticeSchema.parse(out)).toMatchObject({
+      noticeInLieu: true,
+      noticeReason: "Released early at our request",
+    });
+    // The same as the default is no change: dropped, and needs no reason.
+    expect(await end.prepare!(ctx(), { ...base, noticeInLieu: "no" })).not.toHaveProperty(
+      "noticeInLieu",
+    );
+    expect(await end.prepare!(ctx(), { ...base, noticeInLieu: "maybe" })).toMatch(/yes or no/);
+  });
+
+  // Security review L2: anyone refused means no card at all.
+  it("refuses the whole card when anyone on it can't be ended", async () => {
+    planned({ [TUNDE]: "Already has a last working day" });
+    const out = await end.prepare!(ctx(), base);
+    expect(out).toMatch(/^Nobody can be ended on this card: 1 of 2 can't be/);
+    expect(out).toContain("Tunde Bakare: Already has a last working day");
   });
 
   it("refuses an unknown reason, a long reason, a bad date and one's own record", async () => {
@@ -212,7 +270,11 @@ describe("End employment: prepare", () => {
         { id: "p-bisi", worker_id: BISI },
         { id: "p-tunde", worker_id: TUNDE },
       ],
-      probation_decisions: [{ probation_id: "p-tunde" }],
+      // Only a confirmed or ended decision settles a probation.
+      probation_decisions: [
+        { probation_id: "p-tunde", decision: "confirmed" },
+        { probation_id: "p-bisi", decision: "extended" },
+      ],
     };
     const probationDb = {
       from(table: string) {
@@ -253,7 +315,9 @@ const p = (over: Partial<OffboardPerson> = {}): OffboardPerson => ({
   noticeDays: 5,
   noticeLabel: "1 week",
   noticeEndsOn: "2026-12-11",
+  unworkedDays: 0,
   outcome: "worked",
+  probationUndecided: false,
   finalPayDueOn: "2026-12-31",
   pay: null,
   ...over,
@@ -274,7 +338,7 @@ const plan = (over: Partial<OffboardPlan> = {}): OffboardPlan => ({
 
 describe("End employment: the card's rows", () => {
   it("names preset A with the adviser line, and each person's notice and due date", () => {
-    const out = describeOffboard(plan(), { noticeDays: null });
+    const out = describeOffboard(plan(), { noticeDays: null, noticeInLieu: null });
     const text = JSON.stringify(out);
     expect(text).toContain("A, Labour Act minimum notice. Confirm with an adviser.");
     expect(text).toContain("Bisi Ade · CS-0001");
@@ -284,8 +348,33 @@ describe("End employment: the card's rows", () => {
     expect(OFFBOARDING_ADVISER_NOTE).toContain("Confirm with an adviser");
   });
 
+  // Money review H1: only the working days of notice after the last day are paid in lieu.
+  it("says how many notice days after the last day are paid in lieu, or not", () => {
+    const lieu = p({
+      noticeDays: 20,
+      presetDays: 20,
+      noticeLabel: "1 month",
+      noticeEndsOn: "2027-01-05",
+      unworkedDays: 3,
+      outcome: "in_lieu",
+    });
+    const text = JSON.stringify(
+      describeOffboard(plan({ people: [lieu] }), { noticeDays: null, noticeInLieu: null }),
+    );
+    expect(text).toContain(
+      "notice 1 month (20 days) to 5 Jan 2027, 3 days after the last day paid in lieu",
+    );
+    const resigned = describeOffboard(
+      plan({ category: "resigned", people: [{ ...lieu, outcome: "not_owed" }] }),
+      { noticeDays: null, noticeInLieu: null },
+    );
+    expect(JSON.stringify(resigned)).toContain("3 days after the last day not paid in lieu");
+    expect(resigned.summary).toContain("0 paid in lieu, 1 not paid in lieu");
+    expect(resigned.changes.find((c) => c.label === "Notice given on")?.after).toBe("4 Dec 2026");
+  });
+
   it("shows no pay figure for a role that doesn't see pay", () => {
-    const text = JSON.stringify(describeOffboard(plan(), { noticeDays: null }));
+    const text = JSON.stringify(describeOffboard(plan(), { noticeDays: null, noticeInLieu: null }));
     expect(text).not.toMatch(/₦/);
     expect(text).not.toContain("Final pay, all");
   });
@@ -300,7 +389,7 @@ describe("End employment: the card's rows", () => {
           p({ pay: { netKobo: 15_000_000n, grossKobo: 18_000_000n, leaveInLieuDays: 3 } as never }),
         ],
       }),
-      { noticeDays: null },
+      { noticeDays: null, noticeInLieu: null },
     );
     const text = JSON.stringify(out);
     expect(text).toContain("Final pay, all (estimate)");
@@ -309,18 +398,21 @@ describe("End employment: the card's rows", () => {
   });
 
   it("lists the s.20 points for a redundancy as statements the person confirms", () => {
-    const out = describeOffboard(plan({ category: "redundancy" }), { noticeDays: null });
+    const out = describeOffboard(plan({ category: "redundancy" }), {
+      noticeDays: null,
+      noticeInLieu: null,
+    });
     const s20 = out.changes.filter((c) => c.label.startsWith("Labour Act s.20"));
     expect(s20).toHaveLength(3);
     for (const c of s20) expect(c.after).toMatch(/^You confirm: /);
   });
 
   it("shows HR's notice days and refuses the whole card when anyone can't be ended", () => {
-    const changed = describeOffboard(plan(), { noticeDays: 0 });
+    const changed = describeOffboard(plan(), { noticeDays: 0, noticeInLieu: null });
     expect(changed.changes.find((c) => c.label === "Notice days")?.after).toContain("0 for");
     const refused = describeOffboard(
       plan({ people: [p(), p({ workerId: TUNDE, refusal: "Already left" })] }),
-      { noticeDays: null },
+      { noticeDays: null, noticeInLieu: null },
     );
     expect(refused.summary).toMatch(/^Nobody can be ended yet/);
   });
@@ -340,7 +432,7 @@ describe("End employment: the card's rows", () => {
           }),
         ],
       }),
-      { noticeDays: null },
+      { noticeDays: null, noticeInLieu: null },
     );
     for (const c of out.changes) expect(c.after.length, c.label).toBeLessThanOrEqual(200);
   });
@@ -353,8 +445,12 @@ describe("Final pay: prepare", () => {
     leaver(KOLA, "Kola", "Adebayo", "CS-0003", "2027-01-05"),
   ];
 
-  it("prepares a final-pay run in their period, paid on the last of their last days", async () => {
-    const out = await finalPay.prepare!(ctx(leavers), { people: "Bisi Ade, CS-0002" });
+  it("prepares a final-pay run in their period, paid on their shared last day", async () => {
+    const same = [
+      leaver(BISI, "Bisi", "Ade", "CS-0001", "2026-12-15"),
+      leaver(TUNDE, "Tunde", "Bakare", "CS-0002", "2026-12-15"),
+    ];
+    const out = await finalPay.prepare!(ctx(same), { people: "Bisi Ade, CS-0002" });
     expect(out).toEqual({
       periodStart: "2026-11-20",
       payDate: "2026-12-15",
@@ -363,6 +459,72 @@ describe("Final pay: prepare", () => {
       workerIds: [BISI, TUNDE].sort(),
     });
     expect(createOffCycleRunSchema.safeParse(out).success).toBe(true);
+  });
+
+  // Money review M3: different last days with some still ahead need one card per last day.
+  it("refuses different last days while some are ahead, else pays the earliest due date from today", async () => {
+    expect(await finalPay.prepare!(ctx(leavers), { people: "Bisi Ade, CS-0002" })).toMatch(
+      /one card per last day/,
+    );
+    const mixed = [
+      leaver(BISI, "Bisi", "Ade", "CS-0001", "2026-11-25"),
+      leaver(TUNDE, "Tunde", "Bakare", "CS-0002", "2026-12-10"),
+    ];
+    expect(await finalPay.prepare!(ctx(mixed), { people: "Bisi Ade, Tunde Bakare" })).toMatch(
+      /one card per last day/,
+    );
+    const past = [
+      leaver(BISI, "Bisi", "Ade", "CS-0001", "2026-11-25"),
+      leaver(TUNDE, "Tunde", "Bakare", "CS-0002", "2026-11-28"),
+    ];
+    expect(await finalPay.prepare!(ctx(past), { people: "Bisi Ade, Tunde Bakare" })).toMatchObject({
+      payDate: "2026-12-04",
+    });
+  });
+
+  // Money review L3: Confirm refuses when a pay rate in force on the last day or an adjustment moved.
+  it("pins the leavers, their pay rate on the last day and their adjustments", async () => {
+    const tables = (rate: string, adjustment: string): Record<string, Row[]> => ({
+      workers: [leaver(BISI, "Bisi", "Ade", "CS-0001", "2026-12-10")],
+      pay_rates: [
+        {
+          id: rate,
+          worker_id: BISI,
+          pay_type: "monthly",
+          effective_from: "2026-01-01",
+          effective_to: null,
+          created_at: "x",
+        },
+        // Not in force on the last day: never part of the pin.
+        {
+          id: `old-${adjustment}`,
+          worker_id: BISI,
+          pay_type: "monthly",
+          effective_from: "2025-01-01",
+          effective_to: "2025-12-31",
+          created_at: "x",
+        },
+      ],
+      payroll_adjustments: [{ id: adjustment, worker_id: BISI, amount_kobo: "100" }],
+    });
+    const tableDb = (t: Record<string, Row[]>) =>
+      ({
+        supabase: {
+          from(table: string) {
+            const builder: Record<string, unknown> = {};
+            for (const m of ["select", "eq", "in", "order", "limit"]) builder[m] = () => builder;
+            builder.then = (resolve: (v: unknown) => unknown) =>
+              resolve({ data: t[table] ?? [], error: null });
+            return builder;
+          },
+        },
+        organisationId: ORG,
+      }) as never;
+    const pin = (t: Record<string, Row[]>) => finalPay.pin!(tableDb(t), { workerIds: [BISI] });
+    const first = await pin(tables("r1", "a1"));
+    expect(await pin(tables("r1", "a1"))).toBe(first);
+    expect(await pin(tables("r2", "a1"))).not.toBe(first);
+    expect(await pin(tables("r1", "a2"))).not.toBe(first);
   });
 
   it("pays today once their last day has passed, or on the date asked", async () => {
@@ -397,6 +559,7 @@ describe("Final pay: prepare", () => {
   });
 
   it("lists each leaver's last day and due date before the run's totals", async () => {
+    // (One run for different last days is made on the payroll screen; the rows still say so.)
     const out = await finalPay.context!(ctx(leavers), {
       workerIds: [BISI, TUNDE],
       payDate: "2026-12-15",
