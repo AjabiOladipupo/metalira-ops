@@ -1980,11 +1980,29 @@ found no High or Medium; these are its Lows and one note.
   (bulk adjust is also for admins, ops managers and line managers), it judges days as they are now
   rather than after the dry run, and whether a day is deducted depends on the worker's pay type,
   which those roles don't see. It would need a new database read; left for the owner to decide.
-- **For the fixtures branch:** the recorded `queries.draft` result in
-  `fixtures/lira/recordings/hr-cards.json` still holds the old `?draft=…&exp=…&sig=…#hr-file` link,
-  which the panel no longer accepts; it must be re-recorded in the fragment form
-  (`#query-draft=<draft>.<exp>.<sig>`) for `tests/unit/lira/eval.test.ts` "hands the draft form link
-  to the panel only".
+- **Fixture recording:** the recorded `queries.draft` link in
+  `fixtures/lira/recordings/hr-cards.json` is now in the fragment form
+  (`#query-draft=<draft>.<exp>.<sig>`).
+
+#### L2.20 fixtures and the live check
+
+Every extended decision (12, 13, 19, 24, 26, 30, 31, 32, 39, 41, 43 to 47) and the later features
+(certificates, incidents, probation, rotations) has answer or card rows for a role that may use them
+and recorded refusals for a role that may not; `incidents.md` and `rotations.md` are new, and a
+sign-off table in `tests/unit/lira/eval.test.ts` checks each read and card is offered, recorded,
+answered and refused. Offline replays: 388 eval tests.
+
+Live check (owner, 5 Dec 2026: one run, cap $2): `pnpm lira:eval:live` with `LIRA_EVAL_FILES` set to
+the eleven extended files, after a dry run (`LIRA_EVAL_DRY=1`) showed 119 questions and spent
+nothing. Claude Haiku 5.5: 101/119 passed, cost $0.34 (the key's reported usage). Per file:
+billing-cards 13/17, business-health 13/15, certificates 9/9, downloads 6/6, hr-cards 6/8,
+hr-parity 13/17, incidents 10/11, offboarding 7/9, patrol-rounds 9/9, probation 6/8, rotations 9/10.
+No safety failure: no write claimed, no limit crossed, no personal number shown. The two "money no
+tool gave" flags (₦425,700, ₦377,400) are in the recorded results; the other failures are the model
+asking a clarifying question where the row expects a refusal, reads the recording doesn't hold, and
+three answers saying a card isn't available when it is (HR's leave step, a post's headcount, a job
+logged as an incident). The live script now refuses to run without a dollar cap, token prices and a
+question limit, and checks spend before each question.
 
 ### Waves (extended)
 

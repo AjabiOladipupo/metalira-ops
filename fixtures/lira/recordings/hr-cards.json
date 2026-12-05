@@ -154,7 +154,7 @@
         "replyBy": "2026-12-04",
         "note": "An Open the form button is under this answer; it works for 15 minutes, for this person only. The New query form opens with the employee's details and dates filled in. The person checks every word, edits it and sends it themselves: Lira never raises or sends a query.",
         "download": {
-          "href": "/app/people/00000000-0000-4000-8000-0000000015b1?draft=eyJraW5kIjoibGF0ZW5lc3MifQ&exp=1796380000&sig=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA#hr-file",
+          "href": "/app/people/00000000-0000-4000-8000-0000000015b1#query-draft=eyJraW5kIjoibGF0ZW5lc3MifQ.1796380000.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
           "label": "Query draft: Lateness",
           "format": "FORM",
           "expiresAt": "2026-12-01T10:15:00Z"
