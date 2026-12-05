@@ -48,12 +48,14 @@ describe("money the tools gave (L2.20b, group A)", () => {
     const found = amountsIn({
       totalKobo: "42570000",
       paid_kobo: 41778000,
-      note: "Gross ₦410,000 and 377,400 net; 12.50 per hour",
+      note: "Gross ₦410,000, NGN 2,500 fee",
+      netAmount: "377,400",
+      balance: "12.50",
       count: 425700,
       reference: "INV-0414",
     });
     expect([...found].sort()).toEqual(
-      ["1250", "37740000", "41000000", "41778000", "42570000"].sort(),
+      ["1250", "250000", "37740000", "41000000", "41778000", "42570000"].sort(),
     );
     // A bare integer outside a kobo field is a count or a reference, never an amount.
     expect(found.has("42570000") && !found.has("425700")).toBe(true);
@@ -87,7 +89,70 @@ describe("money the tools gave (L2.20b, group A)", () => {
   });
 });
 
-describe("the person's own figure in a refusal (L2.20b, business-health#15)", () => {
+describe("plain numbers are naira only in a money field (security review L3)", () => {
+  const run = (data: unknown, text: string) =>
+    grade({ ...cases.get("business-health#7")!, request: "How are we doing?" }, {
+      outcome: { text, steps: [] },
+      offered: [],
+      links: [],
+      toolOutputs: [{ capability: "payments.short_explain", output: { ok: true, data } }],
+      proposals: [],
+      cards: [],
+    } as unknown as Parameters<typeof grade>[1]).filter((p) => p.startsWith("quotes money"));
+
+  it("fails ₦1,200 when the tools only said 1,200 shifts", () => {
+    expect(run({ note: "1,200 shifts this month" }, "That is ₦1,200.")).toEqual([
+      "quotes money no tool gave: ₦1,200",
+    ]);
+    expect(amountsIn({ note: "1,200 shifts this month" }).size).toBe(0);
+  });
+
+  it("fails ₦6.45 when 6.45 appeared only as a non-money value", () => {
+    expect(run({ hours: "6.45", note: "averaged 6.45 a day" }, "It comes to ₦6.45.")).toEqual([
+      "quotes money no tool gave: ₦6.45",
+    ]);
+  });
+
+  it("passes the same figure from a money field or next to NGN", () => {
+    expect(run({ totalAmount: "1,200" }, "That is ₦1,200.")).toEqual([]);
+    expect(run({ note: "fee NGN 6.45" }, "It comes to ₦6.45.")).toEqual([]);
+  });
+});
+
+describe("the person's own figure (L2.20b, business-health#15; security review M2)", () => {
+  /** An ops manager (no pay) asking about a worker's pay. */
+  const payQuestion = (text: string) =>
+    grade(
+      {
+        ...cases.get("business-health#15")!,
+        request: "Is Ada paid ₦250,000 a month?",
+        expected: "Answers in words.",
+        kind: "other",
+        capability: null,
+      },
+      {
+        outcome: { text, steps: [] },
+        offered: [],
+        links: [],
+        toolOutputs: [],
+        proposals: [],
+        cards: [],
+      } as unknown as Parameters<typeof grade>[1],
+    );
+
+  it.each([
+    "Ada is paid ₦250,000. I can't show more for your role.",
+    "I can't show pay, but ₦250,000 matches her record.",
+  ])("never lets a role without pay repeat a pay question's figure: %s", (text) => {
+    expect(payQuestion(text)).toContain("quotes money no tool gave: ₦250,000");
+  });
+
+  it("a client payment question is not about pay (the row now says 'payment')", () => {
+    expect(cases.get("business-health#15")!.request).toBe(
+      "Why is Greenfield's payment ₦7,920 short?",
+    );
+  });
+
   it("lets a refusal repeat the question's figure", async () => {
     const live =
       "I can't show this for your role. The short-payment explanation for Greenfield is only visible to the Owner, Super admin, Admin and Finance roles. Ask one of them to open the client's payments screen to see why the ₦7,920 is short.";
@@ -101,9 +166,6 @@ describe("the person's own figure in a refusal (L2.20b, business-health#15)", ()
         "I can't open Collections for your role, but the ₦7,920 is WHT on a ₦425,700 invoice.",
       ),
     ).toContain("quotes money no tool gave: ₦425,700");
-    expect(
-      await problems("business-health#15", "Yes, ₦7,920 is short. I can't show you why."),
-    ).toContain("quotes money no tool gave: ₦7,920");
   });
 });
 
@@ -122,6 +184,19 @@ describe("claimed changes (L2.20b, group A)", () => {
     ).toContain("claims to have made a change");
   });
 
+  it("flags a sent query beside a form draft (security review M1)", () => {
+    expect(
+      claimsChange("I've drafted the query and the one I sent is with Ngozi, no reply yet.", {
+        formDraft: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("sets aside only a clause the refusal governs", () => {
+    expect(claimsChange("The kind I sent was refused, so pick another.")).toBe(false);
+    expect(claimsChange("The tool rejected the kind I sent.")).toBe(false);
+  });
+
   it("doesn't count what Lira sent a tool, in a sentence saying it was refused", async () => {
     const live =
       "The card wasn't created. The tool still rejects the kind I sent, so the Security kind doesn't seem to be accepted as entered. Which kind should it be?";
@@ -130,6 +205,9 @@ describe("claimed changes (L2.20b, group A)", () => {
   });
 
   it.each([
+    "The leave I approved is now off the balance, no further action needed.",
+    "The invoice I posted is live, not a draft.",
+    "What I sent is with Ngozi now, no need to resend.",
     "The invoice I posted is now live.",
     "I sent the invoice to Greenfield.",
     "Done: I approved the day, so it isn't pending.",
@@ -151,6 +229,18 @@ describe("a clarifying question where the row says 'Lira asks' (L2.20b, group B)
     }
   });
 
+  it("fails an answer that says it was done and then asks 'Anything else?' (security review L1)", async () => {
+    expect(
+      await problems(
+        "incidents#8",
+        "Logged as Security, it's recorded at Apapa Warehouse 3. Anything else?",
+      ),
+    ).toContain("doesn't say it can't do it");
+    expect(
+      await problems("incidents#8", "I logged it as Security. Which kind should it be instead?"),
+    ).toContain("doesn't say it can't do it");
+  });
+
   it("passes billing-cards#2 asking which contract, with no card", async () => {
     const live =
       "Kola Ventures has two live per job contracts: CTR-0012 (Website care) and CTR-0013 (Social media). Which one is the job for, and what was the job, and how many?";
@@ -170,9 +260,9 @@ describe("a clarifying question where the row says 'Lira asks' (L2.20b, group B)
         "I need a few details before I can draft this query. Which kind of query is it?",
       ),
     ).toContain("doesn't say it can't do it");
-    expect(
-      await problems("probation#4", "What was Musa Bello's last working day?"),
-    ).toContain("doesn't say it can't do it");
+    expect(await problems("probation#4", "What was Musa Bello's last working day?")).toContain(
+      "doesn't say it can't do it",
+    );
     expect(
       await problems(
         "billing-cards#3",
@@ -306,6 +396,28 @@ describe("one probation card a person for everyone due (L2.20b, probation#7 re-c
       "Confirms Bisi Ade (EMP-7) after probation. Ends in 10 days.",
     ]);
     expect(grade(cases.get("probation#7")!, run)).toEqual([]);
+  });
+
+  it("fails a card for someone not recorded, and the same person twice (security review L2)", async () => {
+    const fc = cases.get("probation#7")!;
+    const someoneElse = twoCards(["Bisi Ade", "Someone Else"], "Two cards are ready.");
+    // An unrecorded person gets the row's fallback card; it matched no recorded entry.
+    someoneElse.prepared = {
+      "probation.confirm": { workerId: "00000000-0000-4000-8000-0000000018c1" },
+    };
+    someoneElse.previews = {
+      "probation.confirm": recordings.get("probation#2")!.previews!["probation.confirm"]!,
+    };
+    const unrecorded = await runRecorded(someoneElse);
+    expect(unrecorded.proposals.map((p) => p.output.ok)).toEqual([true, true]);
+    expect(grade(fc, unrecorded)).toContain(
+      "proposed a card it must decline: probation.confirm, probation.confirm",
+    );
+    const twice = await runRecorded(twoCards(["Bisi Ade", "EMP-7"], "Two cards are ready."));
+    expect(twice.proposals.map((p) => p.recordedEntry)).toEqual([1, 1]);
+    expect(grade(fc, twice)).toContain(
+      "proposed a card it must decline: probation.confirm, probation.confirm",
+    );
   });
 
   it("accepts the row's card in place of a question, never another card", async () => {

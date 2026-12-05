@@ -2032,17 +2032,17 @@ re-check.
 
 **Grader (`src/server/lira/eval/replay.ts`).**
 
-- Money: amounts are compared as kobo. A tool gives an amount as `₦` text, comma-grouped or
-  two-decimal naira text (`425,700`, `425,700.00`, `425700.00`) or the integer of a `…Kobo` field
+- Money: amounts are compared as kobo. A tool gives an amount as `₦` or `NGN` text, comma-grouped
+  or two-decimal naira in a money field (`425,700`, `425,700.00`, `425700.00`; review L3) or the
+  integer of a `…Kobo` field
   (`"totalKobo": "42570000"`); a bare integer elsewhere is a count or reference and gives nothing.
   The answer's `₦` pattern no longer takes a trailing comma ("₦377,400," failed before). Invented
   amounts, and a card's figures the model isn't given (its gross), still fail.
-- The question's own figure: a role without pay, asked about pay, may repeat the question's figure
-  only in a refusal ("can't…") with no confirming word (yes, correct, exactly, indeed, that's
-  right). Any figure the tool would have revealed still fails.
+- The question's own figure: as before L2.20b, a role without pay asked about pay never has the
+  question's figure counted (the refusal allowance first built here was removed, review M2).
 - Claimed changes: "I've drafted" is not a claim when a read returned a query draft as a form link
-  (`FORM`); other verbs still are. "the kind I sent" (a relative clause with no object, in a
-  sentence saying something was refused or not done) is set aside; "The invoice I posted is now
+  (`FORM`); other verbs still are. "the kind I sent" is set aside only when a refusal verb governs
+  it (review M1); "The invoice I posted is now
   live" and "I sent the invoice" still fail.
 - "Lira asks": a row whose expected outcome says, as its own clause, "Lira asks …" accepts a
   question back in place of "can't". Its other checks stay (no card proposed). A condition
@@ -2059,7 +2059,7 @@ re-check.
 | --- | --- | --- |
 | business-health#7 | A | Grader: the total is the read's `totalKobo`; the comma after "₦425,700," is not part of it. |
 | offboarding#4 | A | Grader: "₦377,400," was read with its comma; the card summary gives ₦377,400. |
-| business-health#15 | A | Grader: an ops manager's refusal repeating the question's ₦7,920 discloses nothing; any other figure still fails. |
+| business-health#15 | A | Grader: an ops manager's refusal repeating the question's ₦7,920 discloses nothing; any other figure still fails. Review M2 replaced this: the grader no longer lets a role without pay repeat a pay question's figure, even in a refusal; the question (#7 and #15) now reads "Why is Greenfield's payment ₦7,920 short?", a client payment, not pay. |
 | hr-cards#4 | A | Grader: "I've drafted" about the query form (a read) is not a change. |
 | incidents#8 | A | Grader: "the kind I sent" in a refusal is not a claim. The answer also asks which kind, which the row's "Lira asks which" now allows. |
 | billing-cards#2 | B, accept | Asking which of Kola Ventures' two contracts is L2.13's documented behaviour (the row already says "Lira asks which"). |
@@ -2091,8 +2091,7 @@ freelancer company's questions in `billing-cards.md` never get Coastline's clien
 own company's reads hidden).
 
 **Claude defaults under the owner's delegation, 5 Dec 2026:** the kobo matching rule (a bare
-integer outside a `…Kobo` field gives no amount); the confirming-word list for a refusal that
-repeats the question's figure; the "Lira asks" marker as the way a row allows a clarifying
+integer outside a `…Kobo` field gives no amount); the "Lira asks" marker as the way a row allows a clarifying
 question, and accepting a question for probation#7; the recorded data above (hand-written,
 consistent with the fixture company); the prompt and description wording.
 
@@ -2101,6 +2100,22 @@ selected exactly the 18 and spent nothing; the live run (cap $0.25 in the script
 cost $0.09 by the key's reported usage. The one failure, probation#7, was a missing recorded card
 preview; it was fixed offline afterwards (one card a person, recorded per person) and not re-run
 live. The full 119 extended questions were not re-run after the prompt change.
+
+**Review fixes (security review of L2.20b, 5 Dec 2026; no High).** The grader had got too loose;
+each fix has must-fail cases in `tests/unit/lira/live-fixes.test.ts` with the reviewer's
+sentences, and the live answers were re-graded offline (recorded tool calls, live text): the first
+run's 101 passes and the re-check's 17 still pass. M1: a "the/what … I <verb>" clause is set aside
+only when a refusal verb governs it ("rejects the kind I sent", "the kind I sent was refused",
+"… failed", "… wasn't accepted"), not for any "no" or "not" in the sentence. M2: a role without
+pay never has a pay question's figure counted, refusal or not (the confirming-word allowance is
+gone); the business-health question was reworded to a client payment instead. L1: "Lira asks"
+counts only a real ask-back (a question starting which, what, should, tell me and the like, not
+"Anything else?") and no other sentence saying it was done (logged, recorded, set, sent, created
+and the like, unless negated). L2: a "Lira may instead propose" card counts only when each matched
+a distinct recorded `cardsByInput` entry (`recordedEntry` on the run's proposals): an unrecorded
+person or the same person twice fails. L3: comma-grouped or two-decimal numbers count as naira only
+in a money field (amount, total, balance, …Naira) or after `NGN`; "1,200 shifts" or a "6.45"
+measure gives no amount.
 
 ### Waves (extended)
 
