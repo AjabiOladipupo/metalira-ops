@@ -109,7 +109,8 @@ describe("H1: a clawback counts inside the one-third cap (owner decision, 25 Nov
     expect(s.netKobo).toBe(s.grossKobo - s.payeKobo - s.pensionEmployeeKobo - s.nhfKobo);
     const cap = s.trace.find((t) => t.step === "deduction_cap")!;
     expect(cap.valueKobo).toBe(naira(100_000));
-    expect(cap.inputs.gross_before_recoveries_kobo).toBe(naira(300_000).toString());
+    expect(cap.inputs.cap_base_kobo).toBe(naira(300_000).toString());
+    expect(cap.inputs.leave_arrears_kobo).toBe("0");
   });
 
   it("shares the cap with after-tax deductions: the clawback first, then a loan", () => {
@@ -142,12 +143,21 @@ describe("H1: a clawback counts inside the one-third cap (owner decision, 25 Nov
       recovery: true,
     };
     const s = slip(salary(REGULAR, [arrears]), { deductions: [naira(100_000)] });
-    // The whole ₦150,000 comes off before tax, and the loan still has the full ₦100,000 cap
-    // (a third of the ₦300,000 gross before recoveries).
+    // The whole ₦150,000 comes off before tax, outside the cap. Slice LW.1 (the employment
+    // lawyer, 4 Dec 2026, answer 3): the cap's base is the period's earned pay after same-year
+    // leave arrears, ₦300,000 − ₦150,000 = ₦150,000, so the loan gets ₦50,000 (was ₦100,000, a
+    // third of gross before recoveries) and ₦50,000 carries.
     expect(s.lines.find((l) => l.code === "leave_deduction")?.amountKobo).toBe(-naira(150_000));
-    expect(s.otherDeductionsKobo).toBe(naira(100_000));
-    expect(s.carriedForwardKobo).toBe(0n);
-    expect(s.flags).not.toContain("deduction_capped");
+    expect(s.otherDeductionsKobo).toBe(naira(50_000));
+    expect(s.carriedForwardKobo).toBe(naira(50_000));
+    expect(s.flags).toContain("deduction_capped");
+    const cap = s.trace.find((t) => t.step === "deduction_cap")!;
+    expect(cap.valueKobo).toBe(naira(50_000));
+    expect(cap.inputs).toMatchObject({
+      cap_base_kobo: naira(150_000).toString(),
+      earned_before_recoveries_kobo: naira(300_000).toString(),
+      leave_arrears_kobo: naira(150_000).toString(),
+    });
   });
 
   it("doesn't cap a clawback under NTA 2025 v1 (no adviser rules)", () => {

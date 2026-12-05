@@ -14,10 +14,12 @@ import { DEFAULT_WHT_BPS } from "@/lib/rate-cards";
 import {
   EXEMPT_WORDING,
   SMALL_BUSINESS_FOOTER,
+  SMALL_BUSINESS_FOOTER_V1,
   VAT_RATE_V1,
   ZERO_RATED_WORDING,
   formatVatRate,
   isVatRegisteredOn,
+  printedSmallBusinessFooter,
   resolveVatTreatment,
   showsVatLine,
   vatRateInForce,
@@ -54,11 +56,29 @@ describe("VAT_RATE_V1 equals docs/RULES_NIGERIA.md", () => {
     const accountant = section("## Accountant's answers on VAT, WHT and records");
     expect(accountant).toContain(`Print "${EXEMPT_WORDING}"`);
     expect(accountant).toContain(`Print "${ZERO_RATED_WORDING}"`);
-    expect(accountant).toContain(`"${SMALL_BUSINESS_FOOTER}"`);
+    // The 1 Dec 2026 footer, still printed by invoices posted before AC.2.
+    expect(accountant).toContain(`"${SMALL_BUSINESS_FOOTER_V1}"`);
     expect(vatWording("exempt")).toBe(EXEMPT_WORDING);
     expect(vatWording("zero_rated")).toBe(ZERO_RATED_WORDING);
-    expect(vatWording("not_registered")).toBe(SMALL_BUSINESS_FOOTER);
+    // AC.2: a not_registered invoice's footer depends on the declaration, kept on the invoice.
+    expect(vatWording("not_registered")).toBeNull();
     expect(vatWording("standard")).toBeNull();
+  });
+
+  it("prints the accountant's follow-up small-business wording (4 Dec 2026, AC.2)", () => {
+    const followUp = section("## Accountant's follow-up answers (4 Dec 2026)");
+    expect(SMALL_BUSINESS_FOOTER).toBe("VAT Exempt – Small Business (NTA 2025)");
+    expect(followUp).toContain(`"${SMALL_BUSINESS_FOOTER}"`);
+    expect(followUp).toContain("annual gross turnover is ₦100m or less");
+    expect(followUp).toContain("total fixed assets are ₦250m or less");
+    expect(followUp).toContain("professional service providers are never exempt");
+    expect(followUp).toContain("**Confirmed by the accountant (4 Dec 2026)**");
+  });
+
+  it("keeps what a posted invoice printed: null is the 1 Dec footer, empty prints nothing", () => {
+    expect(printedSmallBusinessFooter(null)).toBe(SMALL_BUSINESS_FOOTER_V1);
+    expect(printedSmallBusinessFooter("")).toBeNull();
+    expect(printedSmallBusinessFooter(SMALL_BUSINESS_FOOTER)).toBe(SMALL_BUSINESS_FOOTER);
   });
 
   it("starts recruitment fees at 5% WHT and reimbursed costs at 0%", () => {

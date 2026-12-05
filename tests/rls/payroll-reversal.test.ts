@@ -885,6 +885,7 @@ describe("adjustments survive a reversal and the series carries on", () => {
         p_taxable: kind === "earning",
         p_instalments: instalments,
         p_reason: "Agreed with the worker",
+        ...(kind === "deduction" ? { p_deduction_basis: "loan_or_advance" } : {}),
       });
     const allowance = await add(octRun, "earning", "Supervisor allowance", "1500000", 1);
     expect(allowance.error).toBeNull();

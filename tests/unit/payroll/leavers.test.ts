@@ -22,7 +22,10 @@ import {
   type PayPolicy,
 } from "@/lib/payroll/earnings";
 import {
+  basicDailyRateText,
   basicDaysAmount,
+  DEFAULT_ANNUAL_WORKING_DAYS,
+  leaveInLieuAmount,
   finalPayLabel,
   FINAL_PAY_ITEMS,
   LOSS_OF_OFFICE_EXEMPT_DEFAULT_KOBO,
@@ -46,6 +49,7 @@ const PREFILL: FinalPayPrefill = {
   endDate: "2026-10-05",
   basicMonthlyKobo: naira("60,000"),
   divisorDays: 20,
+  annualWorkingDays: 260,
   leave: {
     entitlementDays: 8,
     monthsInYear: 9,
@@ -59,29 +63,57 @@ const PREFILL: FinalPayPrefill = {
 };
 
 describe("pay in lieu of untaken leave", () => {
-  it("is untaken days × basic ÷ 20, on basic only", () => {
-    // Musa Ibrahim: ₦60,000 basic of ₦120,000 gross; 6 days × ₦3,000 = ₦18,000.
-    expect(basicDaysAmount(6, naira("60,000"), 20)).toBe(naira("18,000"));
+  it("is untaken days ÷ annual working days × annual basic, on basic only (slice LW.1)", () => {
+    // Musa Ibrahim: ₦60,000 basic of ₦120,000 gross. The employment lawyer (4 Dec 2026, answer 7):
+    // 6 days ÷ 260 × ₦720,000 = ₦16,615.384... → ₦16,615.38 (was 6 × ₦60,000 ÷ 20 = ₦18,000).
+    expect(DEFAULT_ANNUAL_WORKING_DAYS).toBe(260);
+    expect(leaveInLieuAmount(6, naira("60,000"), 260)).toBe(naira("16,615.38"));
     const plan = planFinalPayItem(PREFILL, {
       type: "leave_in_lieu",
+      days: 6,
+      amountKobo: naira("16,615.38"),
+      partOfSettlement: false,
+    });
+    expect(plan.computedKobo).toBe(naira("16,615.38"));
+    expect(plan.needsChangeReason).toBe(false);
+    expect(basicDailyRateText(PREFILL, "leave_in_lieu")).toBe(
+      "about ₦2,769.23 a day (basic ₦60,000.00 × 12 ÷ 260 working days)",
+    );
+    // The company's own days: 6 ÷ 240 × ₦720,000 = ₦18,000 exactly.
+    expect(
+      planFinalPayItem(
+        { ...PREFILL, annualWorkingDays: 240 },
+        { type: "leave_in_lieu", days: 6, amountKobo: naira("18,000"), partOfSettlement: false },
+      ).computedKobo,
+    ).toBe(naira("18,000"));
+    expect(() => leaveInLieuAmount(6, naira("60,000"), 199)).toThrow(RangeError);
+    expect(plan.lines).toEqual([
+      {
+        label: "Pay in lieu of untaken leave, 6 days",
+        amountKobo: naira("16,615.38"),
+        taxable: true,
+        pensionable: false,
+      },
+    ]);
+  });
+
+  it("keeps notice pay on days × basic ÷ 20 (slice LW.1)", () => {
+    const plan = planFinalPayItem(PREFILL, {
+      type: "notice_in_lieu",
       days: 6,
       amountKobo: naira("18,000"),
       partOfSettlement: false,
     });
     expect(plan.computedKobo).toBe(naira("18,000"));
-    expect(plan.needsChangeReason).toBe(false);
-    expect(plan.lines).toEqual([
-      {
-        label: "Pay in lieu of untaken leave, 6 days",
-        amountKobo: naira("18,000"),
-        taxable: true,
-        pensionable: false,
-      },
-    ]);
-    expect(plan.belowLeaveService).toBe(false);
+    expect(basicDailyRateText(PREFILL, "notice_in_lieu")).toBe(
+      "₦3,000.00 a day (basic ₦60,000.00 ÷ 20 days)",
+    );
   });
 
   it("rounds half up once", () => {
+    // Leave: 1 × 13 kobo × 12 ÷ 260 = 0.6 kobo → 1.
+    expect(leaveInLieuAmount(1, 13n, 260)).toBe(1n);
+    expect(leaveInLieuAmount(1, 10n, 240)).toBe(1n); // 0.5 kobo → 1
     // 7 × ₦60,000.10 ÷ 20 = ₦21,000.035 → ₦21,000.04.
     expect(basicDaysAmount(7, 6_000_010n, 20)).toBe(2_100_004n);
     expect(basicDaysAmount(1, 30n, 20)).toBe(2n); // 1.5 kobo → 2
@@ -91,10 +123,11 @@ describe("pay in lieu of untaken leave", () => {
     const fewer = planFinalPayItem(PREFILL, {
       type: "leave_in_lieu",
       days: 4,
-      amountKobo: naira("12,000"),
+      amountKobo: naira("11,076.92"),
       partOfSettlement: false,
     });
-    expect(fewer.computedKobo).toBe(naira("12,000"));
+    // 4 ÷ 260 × ₦720,000 = ₦11,076.923 → ₦11,076.92 (was ₦12,000).
+    expect(fewer.computedKobo).toBe(naira("11,076.92"));
     expect(fewer.needsChangeReason).toBe(true);
     const more = planFinalPayItem(PREFILL, {
       type: "leave_in_lieu",
@@ -105,7 +138,7 @@ describe("pay in lieu of untaken leave", () => {
     expect(more.needsChangeReason).toBe(true);
   });
 
-  it("isn't owed by law below 6 months' continuous service", () => {
+  it("counts complete months of service, and pays leave in lieu below 6 months too (slice LW.1)", () => {
     expect(serviceMonths("2026-05-06", "2026-11-05")).toBe(6);
     expect(serviceMonths("2026-05-06", "2026-11-04")).toBe(5);
     expect(serviceMonths("2025-01-06", "2026-10-05")).toBe(21);
@@ -121,9 +154,14 @@ describe("pay in lieu of untaken leave", () => {
     expect(serviceMonths("2026-10-05", "2026-10-04")).toBe(0);
     const plan = planFinalPayItem(
       { ...PREFILL, startDate: "2026-06-01", endDate: "2026-10-05" },
-      { type: "leave_in_lieu", days: 6, amountKobo: naira("18,000"), partOfSettlement: false },
+      { type: "leave_in_lieu", days: 6, amountKobo: naira("16,615.38"), partOfSettlement: false },
     );
-    expect(plan.belowLeaveService).toBe(true);
+    // The employment lawyer's follow-up answer 7 (4 Dec 2026): no 6-month bar; 4 months' service
+    // is paid pro rata like any other.
+    expect(plan.computedKobo).toBe(naira("16,615.38"));
+    expect(plan.lines).toHaveLength(1);
+    expect(FINAL_PAY_ITEMS.leave_in_lieu.owed).toContain("whatever the length of service");
+    expect(FINAL_PAY_ITEMS.leave_in_lieu.owed).toContain("the statutory part is still paid");
   });
 
   it("shows how the owner's pre-fill was worked out", () => {
@@ -143,10 +181,10 @@ describe("pay in lieu of untaken leave", () => {
         monthsInYear: 4,
         takenDays: 0,
         serviceMonths: 4,
-        days: 0,
+        days: 5,
         year: 2026,
       }),
-    ).toBe("4 months' service: not owed by law below 6 months, so 0 days.");
+    ).toBe("15 days a year × 4 of 12 months, rounded down, less 0 taken in 2026 = 5 days.");
     expect(leavePrefillText(null)).toBe("No annual leave type is set up: enter the days.");
   });
 

@@ -37,6 +37,11 @@ import {
   type StartedProof,
 } from "./tax-records";
 import { previewRotationClause, rotationClauseSchema, rotationClauseSpec } from "./rotation-clause";
+import {
+  annualWorkingDaysSchema,
+  annualWorkingDaysSpec,
+  previewAnnualWorkingDays,
+} from "./annual-working-days";
 
 /**
  * Server Actions for payroll tax records (slice 5.9a): opening balances, relief declarations and
@@ -214,6 +219,25 @@ export async function setRotationClauseAction(
     () => ({
       message:
         "Saved. Runs for pay cycles starting from that date use it at their next calculation.",
+      paths: [SETTINGS_PATH],
+    }),
+  );
+}
+
+/**
+ * Settings > Payroll rules: the annual working days leave in lieu is worked out on (slice LW.1,
+ * employment lawyer 4 Dec 2026). Owner or HR; dated and audited.
+ */
+export async function setAnnualWorkingDaysAction(
+  _prev: TaxFormState,
+  formData: FormData,
+): Promise<TaxFormState> {
+  return previewThenSave(
+    formData,
+    previewSpec(annualWorkingDaysSchema, previewAnnualWorkingDays),
+    annualWorkingDaysSpec,
+    () => ({
+      message: "Saved. Final-pay items for last days from that date use it.",
       paths: [SETTINGS_PATH],
     }),
   );

@@ -518,7 +518,74 @@ begin
       from private.pay_estimate_year_slips(p_organisation_id, v_worker.id, v_year, v_start) y
       where y.status = 'approved'
     ),
-    'carried_kobo', coalesce(v_carried, 0)::text
+    'carried_kobo', coalesce(v_carried, 0)::text,
+    -- Money re-review M3 (slice LW.1, Labour Act s.5(5)): the run measures a carried overpayment
+    -- again against its pay date and writes off the parts outside the window. The run's
+    -- loadCarryLotSlips reads, for a worker who brings a carried balance in, their posted payslips
+    -- of runs that carry (regular, final pay, missed worker; never this cycle's own run), in the
+    -- carry order. Here the same payslips in the same order, reduced to what the shared replay
+    -- (src/lib/payroll/overpayment-window.ts) needs: what each settled, what it wrote off (its
+    -- `carry_window_passed` trace step), what it carried forward, and the part of each correction
+    -- it couldn't take with the overpaid payslip's pay date. Nothing when nothing is carried.
+    'carry_slips', case when coalesce(v_carried, 0) > 0 then coalesce((
+      select jsonb_agg(
+        jsonb_build_object(
+          'settled_kobo', (
+            select coalesce(sum(l.amount_kobo), 0)
+            from public.payslip_lines l
+            where l.organisation_id = p_organisation_id and l.payslip_id = s.id
+              and l.code = 'carried_deduction'
+          )::text,
+          'written_off_kobo', (
+            select coalesce(sum((st ->> 'value_kobo')::bigint), 0)
+            from jsonb_array_elements(
+              case when jsonb_typeof(s.trace -> 'steps') = 'array' then s.trace -> 'steps'
+                else '[]'::jsonb end
+            ) st
+            where jsonb_typeof(st) = 'object' and st ->> 'step' = 'carry_window_passed'
+              and jsonb_typeof(st -> 'value_kobo') = 'string'
+              and st ->> 'value_kobo' ~ '^[0-9]{1,16}$'
+          )::text,
+          'carried_forward_kobo', s.carried_forward_kobo::text,
+          'corrections', coalesce((
+            select jsonb_agg(
+              jsonb_build_object('overpaid_on', c.overpaid_on, 'kobo', c.kobo::text)
+              order by c.source_row
+            )
+            from (
+              select ps.id as source_row, o_run.pay_date as overpaid_on,
+                a.amount_kobo - coalesce((
+                  select sum(abs(pl.amount_kobo))
+                  from unnest(coalesce(ps.line_positions, '{}'::integer[])) pos(n)
+                  join public.payslip_lines pl
+                    on pl.organisation_id = p_organisation_id and pl.payslip_id = s.id
+                    and pl.position = pos.n and pl.code in ('clawback', 'deduction')
+                ), 0) as kobo
+              from public.payslip_sources ps
+              join public.payroll_adjustments a
+                on a.organisation_id = ps.organisation_id and a.id = ps.source_id
+                and a.kind = 'deduction' and a.corrects_payslip_id is not null
+              join public.payslips o
+                on o.organisation_id = a.organisation_id and o.id = a.corrects_payslip_id
+              join public.payroll_runs o_run
+                on o_run.organisation_id = o.organisation_id and o_run.id = o.run_id
+              where ps.organisation_id = p_organisation_id and ps.payslip_id = s.id
+                and ps.source_kind = 'adjustment'
+            ) c
+            where c.kobo > 0
+          ), '[]'::jsonb)
+        )
+        order by r.period_start, r.approved_at nulls first, r.id::text collate "C"
+      )
+      from public.payslips s
+      join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+      where s.organisation_id = p_organisation_id and s.worker_id = v_worker.id
+        and r.status in ('approved', 'released')
+        and r.period_start <= v_start
+        and r.id is distinct from v_run
+        and (r.kind = 'regular'
+          or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')))
+    ), '[]'::jsonb) else '[]'::jsonb end
   );
 end;
 $$;

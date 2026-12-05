@@ -748,6 +748,21 @@ export interface RotationAbsenceResult {
 }
 
 /**
+ * The label of a rotation's unworked-days line (slice LW.1, the employment lawyer's follow-up
+ * answer 6 of 4 Dec 2026): shown as a wage adjustment that reduces gross earned pay, not as a
+ * deduction after gross. Lines posted before LW.1 carry `ROTATION_LABEL_BEFORE_LW1`.
+ */
+export const ROTATION_WAGE_ADJUSTMENT_LABEL = "Wage adjustment: unworked days";
+export const ROTATION_LABEL_BEFORE_LW1 = "Unapproved days off on the rotation";
+
+/** Whether an earning line is a rotation's unworked days (either label). */
+export function isRotationAdjustmentLabel(label: string): boolean {
+  return (
+    label.startsWith(ROTATION_WAGE_ADJUSTMENT_LABEL) || label.startsWith(ROTATION_LABEL_BEFORE_LW1)
+  );
+}
+
+/**
  * A rotation worker's unapproved days off (slice L2.19, owner decision 13 of 3 Dec 2026; confirm
  * with an adviser): monthly gross x those days ÷ rostered days in the cycle, rounded once, split
  * across the salary components with allocateKobo (so the pension and NHF bases fall with it, as
@@ -814,7 +829,10 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
     .map((x) => formatLeaveRange(x.from, x.to, false))
     .join(", ");
   const more = runs.length > 4 ? ` and ${runs.length - 4} more` : "";
-  const label = `Unapproved days off on the rotation, ${shown}${more} (${plural(dates.length, "day")})`;
+  // Slice LW.1 (the employment lawyer, follow-up answer 6): a wage adjustment for unworked days.
+  // It is a negative earning line, so it reduces gross earned before PAYE, pension and NHF, and the
+  // one-third cap's base, exactly as unpaid leave does; it is never inside the cap.
+  const label = `${ROTATION_WAGE_ADJUSTMENT_LABEL}, ${shown}${more} (${plural(dates.length, "day")})`;
   // Each day names its rotation version, so it is deducted once (the paid-once constraint) and
   // leave is never approved over it once posted (review H1).
   const sources: PaySourceRef[] = dates.map((date) => ({
@@ -857,7 +875,8 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
           capped_kobo: total.toString(),
         },
         valueKobo: -total,
-        ruleRef: "owner decision 13 (3 Dec 2026), confirm with an adviser",
+        ruleRef:
+          "owner decision 13 (3 Dec 2026); employment lawyer 4 Dec 2026: a wage adjustment for unworked days, outside the one-third cap",
       },
     },
   };

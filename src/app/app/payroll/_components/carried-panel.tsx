@@ -111,6 +111,9 @@ export function CarriedPanel({ data }: { data: CarriedDeductions | null }) {
                           {runMonth(e.periodEnd)}
                           <span className="block text-xs text-fg-muted">
                             paid {formatDate(e.payDate)}
+                            {e.writtenOffKobo > 0n
+                              ? ` · ${naira(e.writtenOffKobo)} written off: overpaid more than 3 months before`
+                              : ""}
                             {e.mismatch ? " · took more than this list carried" : ""}
                           </span>
                         </td>

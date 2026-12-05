@@ -6,7 +6,7 @@
     "toolResults": {
       "probation.due": {
         "today": "2026-12-04",
-        "preset": "3 months, no extension (preset A; confirm with an adviser)",
+        "preset": "3 months, no extension (preset A; confirmed by the employment lawyer, 4 Dec 2026)",
         "window": { "from": "2026-12-01", "until": "2026-12-31" },
         "overdue": 1,
         "dueInWindow": 1,

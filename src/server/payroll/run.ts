@@ -53,6 +53,8 @@ import {
   type WorkerResult,
 } from "@/lib/payroll/run";
 import {
+  carryWindowFor,
+  finalPayslipFor,
   runContext,
   versionInForce,
   workerCalculation,
@@ -63,6 +65,7 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails } from "./bank-checks";
+import { loadCarryLotSlips } from "./overpayment-carry";
 
 /**
  * The payroll run's calculation (slice 5.2, docs/PHASE_5.md 5.2 "Server"). The server runs the
@@ -193,7 +196,7 @@ async function runAdjustments(
   const { data, error } = await supabase
     .from("payroll_adjustments")
     .select(
-      "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, created_at, corrects_payslip_id, regular",
+      "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, created_at, corrects_payslip_id, regular, set_off_agreement_id",
     )
     .eq("organisation_id", organisationId)
     .eq("run_id", runId)
@@ -202,6 +205,7 @@ async function runAdjustments(
   if (error) throw new Error(`Could not read the run's adjustments (${error.code})`);
   return (data ?? []).map((a) => ({
     correctsPayslipId: a.corrects_payslip_id,
+    ...(a.set_off_agreement_id !== null ? { setOff: true } : {}),
     id: a.id,
     workerId: a.worker_id,
     kind: a.kind === "deduction" ? "deduction" : "earning",
@@ -1110,6 +1114,21 @@ export async function calculateRun(
     };
   };
 
+  // Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
+  // overpayment is measured again against this run's pay date; one outside the window is written
+  // off, never taken (`carryWindowFor`, shared with the worker's pay estimate).
+  const carryWorkers =
+    adviser?.clawback.maxAgeMonths === undefined
+      ? []
+      : runWorkers.filter((w) => historyOf(w.workerId).carriedKobo > 0n).map((w) => w.workerId);
+  const lotSlips = await loadCarryLotSlips(
+    supabase,
+    organisationId,
+    carryWorkers,
+    period.start,
+    target.runId,
+  );
+
   // Slice 5.9a (money review L3): arrears decide their tax year by the posted run's pay date.
   const arrearsPayYears = await postedPayYears(supabase, organisationId, [
     ...new Set(
@@ -1121,6 +1140,7 @@ export async function calculateRun(
 
   // One worker's calculation, shared with the worker's pay estimate (PE.1 money review M1).
   const ctx = runContext({
+    kind: offCycle ? offCycle.reason : "regular",
     inputs,
     payDate: target.payDate,
     versions,
@@ -1166,6 +1186,12 @@ export async function calculateRun(
             earnings: earnings.get(w.workerId)!,
             adjustments: adjustments.filter((a) => a.workerId === w.workerId),
             carriedKobo: historyOf(w.workerId).carriedKobo,
+            carryWindow: carryWindowFor(
+              ctx,
+              historyOf(w.workerId).carriedKobo,
+              lotSlips.get(w.workerId) ?? [],
+            ),
+            finalPayslip: finalPayslipFor(ctx, w),
             tax: taxOf(w.workerId),
             itfApplies,
           }),

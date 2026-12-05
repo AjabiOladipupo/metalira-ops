@@ -36,7 +36,10 @@ import {
   type TimesheetDayInput,
 } from "./inputs";
 import { parseRuleSet } from "./rule-set";
+import type { LotSlip } from "./overpayment-window";
 import {
+  carryWindowFor,
+  finalPayslipFor,
   runContext,
   versionInForce,
   workerCalculation,
@@ -142,6 +145,21 @@ const openSchema = z.object({
     latest_exempt_pay_date: isoDate.nullable(),
   }),
   carried_kobo: koboText,
+  /**
+   * Money re-review M3: the worker's posted carrying payslips in the carry order, as the run's
+   * loadCarryLotSlips reads them, for the 3-month window on a carried overpayment (empty when
+   * nothing is carried).
+   */
+  carry_slips: z
+    .array(
+      z.object({
+        settled_kobo: koboText,
+        written_off_kobo: koboText,
+        carried_forward_kobo: koboText,
+        corrections: z.array(z.object({ overpaid_on: isoDate, kobo: koboText })).max(200),
+      }),
+    )
+    .max(500),
 });
 
 /** `public.my_pay_estimate_inputs`'s jsonb (migration 20261206010000). */
@@ -276,6 +294,9 @@ export function estimatePay(raw: unknown): PayEstimate {
   }));
   // As calculateRun: one rule set, the version in force on the pay date (none: the starting one).
   const ctx = runContext({
+    // The estimate stands in for the cycle's regular run (a final-pay or missed-worker run of the
+    // cycle shows "being prepared" instead).
+    kind: "regular",
     inputs,
     payDate: inputs.period.payDate,
     versions,
@@ -292,12 +313,24 @@ export function estimatePay(raw: unknown): PayEstimate {
     rotation: parseRotationDays(bundle.rotation).get(worker.workerId),
   };
   const tax = workerTax(ctx, worker, yearSlipsOf(bundle));
+  // Slice LW.1, as calculateRun: the carried overpayment parts now outside the window are written
+  // off, never taken, and a leaver's final payslip has no one-third cap on what is outside it.
+  const lotSlips: LotSlip[] = bundle.carry_slips.map((x) => ({
+    settledKobo: x.settled_kobo,
+    writtenOffKobo: x.written_off_kobo,
+    carriedForwardKobo: x.carried_forward_kobo,
+    corrections: x.corrections.map((c) => ({ overpaidOn: c.overpaid_on, kobo: c.kobo })),
+  }));
+  const carryWindow = carryWindowFor(ctx, bundle.carried_kobo, lotSlips);
+  const finalPayslip = finalPayslipFor(ctx, worker);
   const slipFor = (w: typeof worker): PayslipResult =>
     workerCalculation(ctx, {
       worker: w,
       earnings: workerEarnings(ctx, w, extra),
       adjustments: [],
       carriedKobo: bundle.carried_kobo,
+      carryWindow,
+      finalPayslip,
       tax,
       // ITF is the employer's levy: it never changes take-home.
       itfApplies: false,

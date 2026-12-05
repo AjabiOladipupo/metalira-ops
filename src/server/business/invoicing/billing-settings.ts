@@ -307,6 +307,58 @@ export const setRemindersSpec: MutationSpec<typeof setRemindersSchema, void> = {
   },
 };
 
+/**
+ * The small-business declaration (AC.2): one tick box per NTA 2025 condition. A ticked box is a
+ * yes; an unticked one a no, recorded as such (the footer then doesn't print).
+ */
+const tick = z
+  .string()
+  .optional()
+  .transform((v) => v === "on");
+
+export const smallBusinessDeclarationSchema = z.object({
+  turnover: tick,
+  fixedAssets: tick,
+  noProfessional: tick,
+});
+
+export type SmallBusinessDeclarationInput = z.output<typeof smallBusinessDeclarationSchema>;
+
+export interface SmallBusinessDeclared {
+  id: string;
+  qualifies: boolean;
+}
+
+const declaredResult = z.object({ id: z.uuid(), qualifies: z.boolean() });
+
+/**
+ * Records the company's small-business declaration (AC.2): owner, super admin or Finance, from
+ * Settings > Billing, only while the company isn't VAT registered (MLSB1). Insert-only; the row
+ * trigger writes the audit row.
+ */
+export const declareSmallBusinessSpec: MutationSpec<
+  typeof smallBusinessDeclarationSchema,
+  SmallBusinessDeclared
+> = {
+  area: "settings",
+  schema: smallBusinessDeclarationSchema,
+  roles: BILLING_SETTINGS_WRITERS,
+  run: async ({ supabase, organisationId, data }) => {
+    const { data: result, error } = await supabase.rpc("record_small_business_declaration", {
+      p_organisation_id: organisationId,
+      p_turnover_within_limit: data.turnover,
+      p_fixed_assets_within_limit: data.fixedAssets,
+      p_no_professional_services: data.noProfessional,
+    });
+    if (error) {
+      if (error.code === "MLSB1") throw new MutationError("invalid", error.message);
+      fromBillingDbError(error);
+    }
+    const r = declaredResult.parse(result);
+    return { id: r.id, qualifies: r.qualifies };
+  },
+};
+
 /** Sets why a standard contract with VAT off charges none (AC.1). */
 export const setContractVatOffSpec: MutationSpec<typeof contractVatOffSchema, void> = {
   // Security review L1: the contract page (Clients) and the VAT settings (Settings), as the

@@ -211,6 +211,7 @@ function bundle(b: Build = {}): PayEstimateRaw {
       ...b.unreleased,
     },
     carried_kobo: "0",
+    carry_slips: [],
   };
 }
 

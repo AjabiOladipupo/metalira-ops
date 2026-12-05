@@ -12,7 +12,10 @@
  *   rotation days.
  * - `workerTax`: the tax-side inputs (cumulative year to date, rent relief and its proof rule,
  *   NHIS and life assurance reliefs, the last payslip of the year).
- * - `workerCalculation`: gross to net for one worker.
+ * - `finalPayslipFor` and `carryWindowFor`: slice LW.1's final payslip (no one-third cap on
+ *   set-offs and in-window corrections) and the 3-month window on a carried overpayment.
+ * - `workerCalculation`: gross to net for one worker. Its `finalPayslip` and `carryWindow` are
+ *   required (PE.1 money re-review M3), so neither caller can drop them by leaving them out.
  *
  * Money is `bigint` kobo throughout.
  */
@@ -30,8 +33,15 @@ import {
   type PayPolicy,
 } from "./earnings";
 import type { LeaveCorrections, PayPeriod, PayrollInputs, RotationDays } from "./inputs";
+import {
+  outstandingCorrectionLots,
+  windowWriteOff,
+  type CorrectionLot,
+  type LotSlip,
+} from "./overpayment-window";
 import { NTA_2025_V2, type RuleSet } from "./rule-set";
 import { pensionAppliesFor, workerPayslip, type RunAdjustment } from "./run";
+import { offCyclePaysFullPeriod, type OffCycleReason } from "./run-format";
 import { yearToDateFor, type TaxContext, type YearSlip } from "./ytd";
 
 /** A dated rule set version, as the run reads `tax_rule_sets`. */
@@ -72,8 +82,13 @@ export function payPolicyFor(
   };
 }
 
+/** The kind of run: a regular run, or an off-cycle run by its reason. */
+export type RunKind = "regular" | OffCycleReason;
+
 /** What every worker of one run shares. */
 export interface RunContext {
+  /** PE.1 money re-review M3: the run's kind (the estimate is always a regular run). */
+  kind: RunKind;
   period: PayPeriod;
   payDate: string;
   holidays: readonly string[];
@@ -93,6 +108,7 @@ export interface RunContext {
 }
 
 export function runContext(a: {
+  kind: RunKind;
   inputs: PayrollInputs;
   payDate: string;
   versions: readonly RuleVersion[];
@@ -119,6 +135,7 @@ export function runContext(a: {
       : holiday;
   };
   return {
+    kind: a.kind,
     period: a.inputs.period,
     payDate: a.payDate,
     holidays: a.inputs.holidays,
@@ -240,6 +257,49 @@ export function workerTax(
   };
 }
 
+/**
+ * Slice LW.1 (the employment lawyer, 4 Dec 2026, answer 3): a leaver's final payslip, the regular
+ * run of the period they leave in or a final-pay run, has no one-third cap on set-offs and
+ * in-window corrections. A correction or one-off run is never the final payslip.
+ */
+export function finalPayslipFor(
+  ctx: Pick<RunContext, "kind" | "period">,
+  worker: { endDate: string | null },
+): boolean {
+  if (ctx.kind !== "regular" && !offCyclePaysFullPeriod(ctx.kind)) return false;
+  return (
+    ctx.kind === "final_pay" ||
+    (worker.endDate !== null &&
+      worker.endDate >= ctx.period.start &&
+      worker.endDate <= ctx.period.end)
+  );
+}
+
+/** The carried overpayment parts now outside the window (src/lib/payroll/overpayment-window.ts). */
+export interface CarryWindow {
+  expired: readonly CorrectionLot[];
+  payDate: string;
+  maxMonths: number;
+}
+
+/**
+ * Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
+ * overpayment is measured again against this run's pay date; one outside the window is written
+ * off, never taken. `lotSlips` are the worker's posted carrying payslips in the carry order
+ * (`loadCarryLotSlips`, or the estimate's own read); null when nothing is outside the window.
+ */
+export function carryWindowFor(
+  ctx: Pick<RunContext, "rules" | "payDate">,
+  broughtKobo: Kobo,
+  lotSlips: readonly LotSlip[],
+): CarryWindow | null {
+  const maxMonths = ctx.rules.rules.adviser?.clawback.maxAgeMonths;
+  if (maxMonths === undefined || broughtKobo <= 0n) return null;
+  const lots = outstandingCorrectionLots(lotSlips, broughtKobo);
+  const w = windowWriteOff(lots, ctx.payDate, maxMonths);
+  return w.expired.length > 0 ? { expired: w.expired, payDate: ctx.payDate, maxMonths } : null;
+}
+
 /** Gross to net for one worker. Throws `PayrollInputError` for a record HR must fix. */
 export function workerCalculation(
   ctx: RunContext,
@@ -251,6 +311,10 @@ export function workerCalculation(
     earnings: EarningsResult;
     adjustments: readonly RunAdjustment[];
     carriedKobo: Kobo;
+    /** `carryWindowFor`'s answer (null: nothing outside the window). Required: never dropped. */
+    carryWindow: CarryWindow | null;
+    /** `finalPayslipFor`'s answer. Required: never dropped. */
+    finalPayslip: boolean;
     tax: WorkerTax;
     itfApplies: boolean;
   },
@@ -263,6 +327,7 @@ export function workerCalculation(
       nhfOptIn: a.worker.statutory.nhfOptIn,
       annualRentKobo: a.tax.annualRentKobo,
       carriedDeductionKobo: a.carriedKobo,
+      ...(a.carryWindow ? { carryWindow: a.carryWindow } : {}),
       yearToDate: a.tax.yearToDate,
       nhfNumberOnFile: a.tax.nhfNumberOnFile,
       reliefs: a.tax.reliefs,
@@ -274,6 +339,7 @@ export function workerCalculation(
       ruleSetId: ctx.ruleSetId,
       pensionApplies: ctx.pensionApplies,
       lastOfYear: a.tax.lastOfYear,
+      finalPayslip: a.finalPayslip,
     },
   );
 }

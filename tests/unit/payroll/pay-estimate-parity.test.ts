@@ -16,6 +16,10 @@
  *   stand-in returns rows), an approved payslip not yet released (one total in the estimate, a
  *   row in the run), a public holiday at a company multiplier, and a rotation worker under a
  *   confirmed contract clause with an unapproved day off.
+ * - Money re-review M3 (after LW.1): a leaver whose last day is in the cycle (the final payslip,
+ *   so the run kind and end date decide `finalPayslip` the same way), and a carried overpayment
+ *   outside the 3-month window (the run's loadCarryLotSlips reads and the estimate's
+ *   `carry_slips` replay to the same write-off).
  */
 import { randomUUID } from "node:crypto";
 
@@ -24,6 +28,7 @@ import { describe, expect, it, vi } from "vitest";
 import golden from "../../../fixtures/october-2026-golden.json";
 import { addDays } from "@/lib/dates";
 import { allocateKobo, parseNairaToKobo } from "@/lib/money";
+import { isRotationAdjustmentLabel } from "@/lib/payroll/earnings";
 import { estimatePay } from "@/lib/payroll/pay-estimate";
 import {
   NTA_2025_V1,
@@ -79,6 +84,18 @@ interface Company {
   history?: { runs: Row[]; slips: Row[] };
   /** What `my_pay_estimate_inputs` works out as each worker's carried deduction (kobo text). */
   carried?: Record<string, string>;
+  /**
+   * Money re-review M3: the posted payslips loadCarryLotSlips reads (runs, payslips with their
+   * traces, lines, adjustment sources, corrections and the overpaid payslips' pay dates).
+   */
+  lots?: {
+    runs: Row[];
+    slips: Row[];
+    lines: Row[];
+    sources: Row[];
+    adjustments: Row[];
+    overpaid: Row[];
+  };
 }
 
 function ruleSetRow(id: string, set: RuleSet, from: string, to: string | null): Row {
@@ -242,6 +259,23 @@ function client(c: Company) {
     if (table === "payslips" && columns.startsWith("id, run_id, worker_id, gross_kobo")) {
       return c.slips;
     }
+    // loadCarryLotSlips (slice LW.1).
+    if (table === "payroll_runs" && columns.startsWith("id, kind, off_cycle_reason")) {
+      return c.lots?.runs ?? [];
+    }
+    if (table === "payslips" && columns.startsWith("id, worker_id, run_id, carried_forward")) {
+      return c.lots?.slips ?? [];
+    }
+    if (table === "payslip_lines" && columns.startsWith("id, payslip_id, position, code")) {
+      return c.lots?.lines ?? [];
+    }
+    if (table === "payslip_sources") return c.lots?.sources ?? [];
+    if (table === "payroll_adjustments" && columns.startsWith("id, amount_kobo")) {
+      return c.lots?.adjustments ?? [];
+    }
+    if (table === "payslips" && columns.includes("payroll_runs!payslips_run_fkey")) {
+      return c.lots?.overpaid ?? [];
+    }
     if (table === "payslip_lines") return c.lines;
     return [];
   };
@@ -373,7 +407,65 @@ function bundleFor(c: Company, workerId: string): Row {
       latest_exempt_pay_date: latest(approved.filter((y) => y.exempt)),
     },
     carried_kobo: c.carried?.[workerId] ?? "0",
+    carry_slips: carrySlipsFor(c, workerId),
   };
+}
+
+/**
+ * What the migration's `carry_slips` gives the worker: their posted carrying payslips in the carry
+ * order, each with what it settled, wrote off and carried, and each correction's carried part
+ * (its amount less what its lines took) with the overpaid payslip's pay date. Nothing when
+ * nothing is carried. Worked out here from the same rows the run's loader reads.
+ */
+function carrySlipsFor(c: Company, workerId: string): Row[] {
+  if (BigInt(c.carried?.[workerId] ?? "0") <= 0n || !c.lots) return [];
+  const lots = c.lots;
+  const runs = new Map(lots.runs.map((r) => [r.id, r] as const));
+  return lots.slips
+    .filter((sl) => sl.worker_id === workerId && runs.has(sl.run_id))
+    .sort((a, b) => {
+      const ra = runs.get(a.run_id)!;
+      const rb = runs.get(b.run_id)!;
+      return (
+        (ra.period_start as string).localeCompare(rb.period_start as string) ||
+        String(ra.approved_at ?? "").localeCompare(String(rb.approved_at ?? ""))
+      );
+    })
+    .map((sl) => {
+      const lines = lots.lines.filter((l) => l.payslip_id === sl.id);
+      const settled = lines
+        .filter((l) => l.code === "carried_deduction")
+        .reduce((n, l) => n + BigInt(l.amount_kobo as string), 0n);
+      const steps = ((sl.trace as { steps?: Row[] }).steps ?? []).filter(
+        (st) => st.step === "carry_window_passed",
+      );
+      const writtenOff = steps.reduce((n, st) => n + BigInt(st.value_kobo as string), 0n);
+      const corrections = lots.sources
+        .filter((src) => src.payslip_id === sl.id)
+        .flatMap((src) => {
+          const a = lots.adjustments.find((x) => x.id === src.source_id);
+          const on = lots.overpaid.find((o) => o.id === a?.corrects_payslip_id) as
+            { payroll_runs: { pay_date: string } } | undefined;
+          if (!a || !on) return [];
+          const took = ((src.line_positions as number[] | null) ?? []).reduce((n, pos) => {
+            const l = lines.find(
+              (x) => x.position === pos && (x.code === "clawback" || x.code === "deduction"),
+            );
+            const k = l ? BigInt(l.amount_kobo as string) : 0n;
+            return n + (k < 0n ? -k : k);
+          }, 0n);
+          const kobo = BigInt(a.amount_kobo as string) - took;
+          return kobo > 0n
+            ? [{ overpaid_on: on.payroll_runs.pay_date, kobo: kobo.toString() }]
+            : [];
+        });
+      return {
+        settled_kobo: settled.toString(),
+        written_off_kobo: writtenOff.toString(),
+        carried_forward_kobo: sl.carried_forward_kobo,
+        corrections,
+      };
+    });
 }
 
 async function expectParity(c: Company) {
@@ -656,12 +748,134 @@ describe("the run's history, holidays and rotations (money re-review M2)", () =>
     // Each case did something, so the parity isn't empty.
     expect(slipOf(ids.carried).otherDeductionsKobo).toBeGreaterThan(0n);
     expect(slipOf(ids.dailyHoliday).grossKobo).toBeGreaterThan(naira(60_000));
-    expect(
-      slipOf(ids.rotation).lines.some((l) =>
-        l.label.startsWith("Unapproved days off on the rotation"),
-      ),
-    ).toBe(true);
+    expect(slipOf(ids.rotation).lines.some((l) => isRotationAdjustmentLabel(l.label))).toBe(true);
     expect(slipOf(ids.holiday).grossKobo).toBeGreaterThan(naira(120_000));
     expect(slipOf(ids.approved).payeKobo).not.toBe(slipOf(ids.holiday).payeKobo);
+  });
+});
+
+describe("a leaver and a carried overpayment outside the window (money re-review M3)", () => {
+  const V1_ID = randomUUID();
+  const V2_ID = randomUUID();
+  const PREV_RUN = randomUUID();
+  const ids = { leaver: randomUUID(), overdue: randomUUID(), plain: randomUUID() };
+  const workerIds = Object.values(ids);
+  const days = weekdays(OCT.start, OCT.end, 21);
+  const LAST_DAY = "2026-10-09";
+  // June's payslip overpaid Overdue; September's regular run deducted ₦3,000 of an ₦6,000
+  // correction and carried the other ₦3,000, plus ₦2,000 of a loan, into October.
+  const junePayslip = randomUUID();
+  const septSlip = randomUUID();
+  const correction = randomUUID();
+  const c: Company = {
+    period: OCT,
+    payDay: 25,
+    ruleSets: [
+      ruleSetRow(V1_ID, NTA_2025_V1, "2026-01-01", "2026-06-30"),
+      ruleSetRow(V2_ID, NTA_2025_V2, "2026-07-01", null),
+    ],
+    workers: [
+      workerRow(ids.leaver, {
+        end_date: LAST_DAY,
+        lines: days.filter((d) => d <= LAST_DAY).map((d) => line(d, 480)),
+      }),
+      workerRow(ids.overdue, { lines: days.map((d) => line(d, 480)) }),
+      workerRow(ids.plain, { lines: days.map((d) => line(d, 480)) }),
+    ],
+    tax: workerIds.map((id) => taxWorker(id)),
+    headcount: 3,
+    leaveArrears: {},
+    runs: [],
+    slips: [],
+    lines: [],
+    posted: [],
+    history: {
+      runs: [
+        {
+          id: PREV_RUN,
+          kind: "regular",
+          status: "released",
+          period_start: "2026-08-20",
+          period_end: "2026-09-19",
+          off_cycle_reason: null,
+          created_at: "2026-09-21T09:00:00Z",
+        },
+      ],
+      slips: workerIds.map((id) => ({
+        run_id: PREV_RUN,
+        worker_id: id,
+        net_kobo: naira(100_000).toString(),
+        carried_forward_kobo:
+          id === ids.overdue
+            ? naira(5_000).toString()
+            : id === ids.leaver
+              ? naira(20_000).toString()
+              : "0",
+      })),
+    },
+    carried: {
+      [ids.overdue]: naira(5_000).toString(),
+      [ids.leaver]: naira(20_000).toString(),
+    },
+    lots: {
+      runs: [
+        {
+          id: PREV_RUN,
+          kind: "regular",
+          off_cycle_reason: null,
+          period_start: "2026-08-20",
+          pay_date: "2026-09-25",
+          approved_at: "2026-09-22T09:00:00Z",
+        },
+      ],
+      slips: [
+        {
+          id: septSlip,
+          worker_id: ids.overdue,
+          run_id: PREV_RUN,
+          carried_forward_kobo: naira(5_000).toString(),
+          trace: { trace_version: 1, steps: [] },
+        },
+      ],
+      lines: [
+        {
+          id: randomUUID(),
+          payslip_id: septSlip,
+          position: 7,
+          code: "deduction",
+          amount_kobo: naira(3_000).toString(),
+        },
+      ],
+      sources: [
+        { id: randomUUID(), payslip_id: septSlip, source_id: correction, line_positions: [7] },
+      ],
+      adjustments: [
+        { id: correction, amount_kobo: naira(6_000).toString(), corrects_payslip_id: junePayslip },
+      ],
+      overpaid: [{ id: junePayslip, payroll_runs: { pay_date: "2026-06-25" } }],
+    },
+  };
+
+  it("gives identical payslips: the final payslip and the window's write-off", async () => {
+    const run = await expectParity(c);
+    const slipOf = (id: string) => run.workers.find((w) => w.workerId === id)!.payslip;
+    // The leaver's payslip is the final one (the run kind is regular, the last day in the cycle).
+    const cap = slipOf(ids.leaver).trace.find((t) => t.step === "deduction_cap");
+    expect(cap?.inputs.final_payslip).toBe("true");
+    expect(slipOf(ids.plain).trace.find((t) => t.step === "deduction_cap")).toBeUndefined();
+    // June's ₦3,000 is outside the window on 25 October: written off; the loan's ₦2,000 is taken.
+    const overdue = slipOf(ids.overdue);
+    const passed = overdue.trace.find((t) => t.step === "carry_window_passed");
+    expect(passed?.valueKobo).toBe(naira(3_000));
+    const carried = overdue.lines.find((l) => l.code === "carried_deduction");
+    expect(carried?.amountKobo).toBe(naira(2_000));
+  });
+
+  it("and without the lots the run would take the whole carry (the case is not empty)", async () => {
+    const run = await expectParity({ ...c, lots: undefined });
+    const carried = run.workers
+      .find((w) => w.workerId === ids.overdue)!
+      .payslip.lines.find((l) => l.code === "carried_deduction");
+    expect(carried?.amountKobo).toBe(naira(5_000));
   });
 });

@@ -56,7 +56,7 @@ export const PROBATION_REMINDER_DAYS = 14;
 
 /** The note on every probation screen: preset A waits for an employment lawyer. */
 export const PROBATION_ADVISER_NOTE =
-  "Confirm with an adviser: an employment lawyer checks preset A before you rely on it. Probation only applies if your employment contracts say so.";
+  "Preset A is confirmed by the employment lawyer (4 Dec 2026): probation is 3 months; notice during probation is 1 day, and after 3 months the Labour Act minimums apply. Probation only applies if your employment contracts say so.";
 
 function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();

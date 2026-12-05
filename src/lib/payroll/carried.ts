@@ -10,7 +10,8 @@
  * This file turns a worker's posted payslips into a running balance, run by run:
  *   brought forward  the balance after the payslip before (0 for the first)
  *   settled          the carried_deduction lines this payslip took
- *   added            deductions this payslip couldn't fit (carried − (brought − settled))
+ *   written off      overpayments outside the 3-month window this payslip didn't take (slice LW.1)
+ *   added            deductions this payslip couldn't fit (carried − (brought − settled − written off))
  *   carried forward  the balance after this payslip (its carried_forward_kobo)
  * `added` is negative only if a payslip settled from a balance this ledger doesn't hold (a carry
  * taken from a different payslip); the entry is marked so the screen can say so.
@@ -28,6 +29,11 @@ export interface CarriedSlip {
   approvedAt: string;
   /** Σ carried_deduction lines of this payslip (what it settled). */
   settledKobo: Kobo;
+  /**
+   * Slice LW.1: what this payslip wrote off as outside the 3-month window (its
+   * `carry_window_passed` trace step); 0 when none.
+   */
+  writtenOffKobo?: Kobo;
   /** carried_forward_kobo of this payslip (the balance after it). */
   carriedForwardKobo: Kobo;
 }
@@ -39,6 +45,8 @@ export interface CarriedEntry {
   payDate: string;
   broughtKobo: Kobo;
   settledKobo: Kobo;
+  /** Slice LW.1: written off as outside the 3-month window, never taken. */
+  writtenOffKobo: Kobo;
   addedKobo: Kobo;
   carriedKobo: Kobo;
   /** The payslip settled more than the balance this ledger holds. */
@@ -80,7 +88,8 @@ export function carriedLedgers(slips: readonly CarriedSlip[]): CarriedLedger[] {
     let brought: Kobo = 0n;
     for (const s of list) {
       if (brought === 0n && s.settledKobo === 0n && s.carriedForwardKobo === 0n) continue;
-      const added = s.carriedForwardKobo - (brought - s.settledKobo);
+      const writtenOff = s.writtenOffKobo ?? 0n;
+      const added = s.carriedForwardKobo - (brought - s.settledKobo - writtenOff);
       entries.push({
         runId: s.runId,
         periodStart: s.periodStart,
@@ -88,9 +97,10 @@ export function carriedLedgers(slips: readonly CarriedSlip[]): CarriedLedger[] {
         payDate: s.payDate,
         broughtKobo: brought,
         settledKobo: s.settledKobo,
+        writtenOffKobo: writtenOff,
         addedKobo: added,
         carriedKobo: s.carriedForwardKobo,
-        mismatch: added < 0n || s.settledKobo > brought,
+        mismatch: added < 0n || s.settledKobo + writtenOff > brought,
       });
       brought = s.carriedForwardKobo;
     }

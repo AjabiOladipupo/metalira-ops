@@ -15,6 +15,8 @@
  * - A draft final-pay run of the cycle holding the worker: "being prepared".
  * - Money review L5: the cycle before stays on the card until its pay day.
  * - Earlier cycles' days still waiting, in a posted and an unposted cycle, are counted.
+ * - Money re-review M3: `carry_slips` (the carried overpayment parts for the 3-month window) is
+ *   exactly what the run's loadCarryLotSlips reads for the worker, and empty with nothing carried.
  */
 import { randomUUID } from "node:crypto";
 
@@ -23,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { estimatePay } from "@/lib/payroll/pay-estimate";
 import { runMutation } from "@/server/identity/mutate";
+import { loadCarryLotSlips } from "@/server/payroll/overpayment-carry";
 import { approveRunSpec, createRunSpec } from "@/server/payroll/runs";
 import type { Database } from "@/types/db";
 
@@ -64,6 +67,9 @@ const GUARDED = [
   "public.payslips",
   "public.payroll_run_workers",
   "public.payroll_opening_balances",
+  "public.payslip_lines",
+  "public.payslip_sources",
+  "public.payroll_adjustments",
 ];
 
 const ENABLE: Record<string, string> = {
@@ -163,20 +169,32 @@ async function run(
 async function slip(
   c: Company,
   runId: string,
-  o: { gross?: number; paye?: number; carried?: number } = {},
-) {
+  o: { gross?: number; paye?: number; carried?: number; trace?: unknown } = {},
+): Promise<string> {
   const gross = o.gross ?? 0;
   const paye = o.paye ?? 0;
+  const id = randomUUID();
   await sql(
-    `insert into public.payslips (organisation_id, run_id, worker_id, gross_kobo, paye_kobo,
+    `insert into public.payslips (id, organisation_id, run_id, worker_id, gross_kobo, paye_kobo,
        pension_employee_kobo, pension_employer_kobo, nhf_kobo, other_deductions_kobo, net_kobo,
        carried_forward_kobo, nsitf_kobo, itf_kobo, employer_cost_kobo, rule_set_id,
        employment_type, cycle_days, rostered_days, employed_rostered_days, leave_deducted_days,
        trace, trace_version)
-     values ($1, $2, $3, $4::bigint, $5::bigint, 0, 0, 0, 0, $4::bigint - $5::bigint, $6, 0, 0,
-       $4::bigint, $7, 'permanent', 30, 21, 21, 0, '{"trace_version": 1, "steps": []}'::jsonb, 1)`,
-    [c.owner.orgId, runId, c.worker, gross, paye, o.carried ?? 0, c.ruleSetId],
+     values ($8, $1, $2, $3, $4::bigint, $5::bigint, 0, 0, 0, 0, $4::bigint - $5::bigint, $6,
+       0, 0, $4::bigint, $7, 'permanent', 30, 21, 21, 0, $9::jsonb, 1)`,
+    [
+      c.owner.orgId,
+      runId,
+      c.worker,
+      gross,
+      paye,
+      o.carried ?? 0,
+      c.ruleSetId,
+      id,
+      JSON.stringify(o.trace ?? { trace_version: 1, steps: [] }),
+    ],
   );
+  return id;
 }
 
 /** The worker's own read, as if today were `today` in the company. */
@@ -462,5 +480,98 @@ describe("the cycle's own saved run (money re-review M1)", () => {
     expect(e.payslip.lines.map((l) => ({ code: l.code, amount: l.amountKobo.toString() }))).toEqual(
       savedLines!.map((l) => ({ code: l.code, amount: l.amount_kobo })),
     );
+  });
+});
+
+describe("the carried overpayment parts (money re-review M3)", () => {
+  it("are exactly what the run's loadCarryLotSlips reads, and nothing with nothing carried", async () => {
+    const c = await company("lots");
+    const JUN = { start: "2026-05-20", end: "2026-06-19", pay: "2026-06-25" };
+    // June overpaid the worker.
+    const june = await run(c, { status: "released", period: JUN });
+    const juneSlip = await slip(c, june);
+    // No carry yet: nothing is sent.
+    expect((await estimateAt(c, "2026-11-05")).carry_slips).toEqual([]);
+
+    // September deducted ₦3,000 of a ₦6,000 correction of June (line 2), settled ₦200 of an
+    // earlier balance (line 1), wrote ₦500 off as outside the window, and carried ₦3,000.
+    const sept = await run(c, { status: "released", period: SEP });
+    const septSlip = await slip(c, sept, {
+      carried: 300_000,
+      trace: {
+        trace_version: 1,
+        steps: [
+          { step: "carry_window_passed", value_kobo: "50000" },
+          { step: "carry_window_passed", value_kobo: "not a number" },
+        ],
+      },
+    });
+    const adjustment = randomUUID();
+    await sql(
+      `insert into public.payroll_adjustments (id, organisation_id, run_id, worker_id, kind,
+         label, amount_kobo, series_id, reason, created_by, corrects_payslip_id, taxable)
+       values ($1, $2, $3, $4, 'deduction', 'Overpayment in June', 600000, gen_random_uuid(),
+         'Test', $5, $6, false)`,
+      [adjustment, c.owner.orgId, sept, c.worker, c.owner.id, juneSlip],
+    );
+    await sql(
+      `insert into public.payslip_lines (organisation_id, payslip_id, run_id, position, code, kind,
+         label, amount_kobo, pensionable, taxable)
+       values ($1, $2, $3, 1, 'carried_deduction', 'deduction', 'Outstanding', 20000, false, false),
+              ($1, $2, $3, 2, 'deduction', 'deduction', 'Overpayment in June', 300000, false, false)`,
+      [c.owner.orgId, septSlip, sept],
+    );
+    await sql(
+      `insert into public.payslip_sources (organisation_id, payslip_id, run_id, worker_id,
+         source_kind, source_id, from_date, to_date, line_positions)
+       values ($1, $2, $3, $4, 'adjustment', $5, '2026-08-20', '2026-09-19', '{2}')`,
+      [c.owner.orgId, septSlip, sept, c.worker, adjustment],
+    );
+    // Not sources: a one-off run and a run in review.
+    await slip(
+      c,
+      await run(c, {
+        kind: "off_cycle",
+        status: "released",
+        period: SEP,
+        reason: "one_off",
+        payDate: "2026-09-30",
+      }),
+      { carried: 999_900 },
+    );
+    await slip(c, await run(c, { status: "review", period: OCT }), { carried: 777_700 });
+
+    const raw = await estimateAt(c, "2026-11-05");
+    expect(raw.carried_kobo).toBe("300000");
+    expect(raw.carry_slips).toEqual([
+      { settled_kobo: "0", written_off_kobo: "0", carried_forward_kobo: "0", corrections: [] },
+      {
+        settled_kobo: "20000",
+        written_off_kobo: "50000",
+        carried_forward_kobo: "300000",
+        corrections: [{ overpaid_on: "2026-06-25", kobo: "300000" }],
+      },
+    ]);
+
+    // The run's own loader, as the owner, for the same worker and cycle.
+    const lots = await loadCarryLotSlips(
+      c.owner.client,
+      c.owner.orgId,
+      [c.worker],
+      NOV.start,
+      null,
+    );
+    const fromRun = (lots.get(c.worker) ?? []).map((l) => ({
+      settled_kobo: l.settledKobo.toString(),
+      written_off_kobo: l.writtenOffKobo.toString(),
+      carried_forward_kobo: l.carriedForwardKobo.toString(),
+      corrections: l.corrections.map((x) => ({
+        overpaid_on: x.overpaidOn,
+        kobo: x.kobo.toString(),
+      })),
+    }));
+    expect(raw.carry_slips).toEqual(fromRun);
+    // And the bundle parses.
+    expect(estimatePay(raw).kind).toBeDefined();
   });
 });

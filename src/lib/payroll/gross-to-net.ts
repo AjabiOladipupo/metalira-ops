@@ -43,11 +43,17 @@ import { traceLess, traceNaira, traceStep, type TraceStep } from "./trace";
  *    rounded once, half up, to the kobo, never below ₦0 (an over-withholding is carried on the
  *    trace and flagged). v2: a worker whose annualised total income (the year's gross × 12 ÷ m)
  *    is at or below the yearly minimum wage owes no tax.
- * 6. Net before other deductions = gross − PAYE − employee pension − NHF (always in full). The
- *    carried deduction, then other deductions in the order added, are each cut to what fits so
- *    net pay is at least ₦0 and, v2, so together with same-year clawbacks they are at most a third
- *    of gross before recoveries (Labour Act s.5(7); slice 5.10, owner decision 25 Nov 2026; leave
- *    arrears stay outside it); the rest is carried forward and flagged (open question 6).
+ * 6. Net before other deductions = gross − PAYE − employee pension − NHF (always in full).
+ *    Earlier-year unpaid leave arrears come first, outside the cap and limited only by net pay
+ *    (LW.1, Claude default under the owner's delegation, 4 Dec 2026: so they come off before the
+ *    carried deduction when net pay is short). Then the carried deduction, then other deductions
+ *    in the order added, are each cut to what fits so net pay is at least ₦0 and, v2, so together
+ *    with same-year clawbacks they are at most a third of the period's earned pay: earnings before
+ *    recoveries less the unpaid leave arrears taken, same-year and earlier-year (Labour Act s.5(7);
+ *    slice 5.10; slice LW.1, the employment lawyer's answer 3 and the owner's decision of 4 Dec
+ *    2026; leave arrears stay outside it; on a leaver's final payslip set-offs under a signed
+ *    agreement and in-window corrections are outside it); the rest is carried forward and flagged
+ *    (open question 6).
  * 7. NSITF = base × 1% (v2: regular pay only, the lines `isRegularEarning` names); ITF = gross ×
  *    1% when ITF applies; employer cost = gross + employer pension + NSITF + ITF.
  *
@@ -80,7 +86,9 @@ const REF = {
   pensionRules: "Tax adviser 24 Nov 2026: pension (PRA 2014)",
   nhfConditions: "Tax adviser 24 Nov 2026: NHF Act",
   nsitf: "Tax adviser 24 Nov 2026: NSITF on regular pay (ECA 2010)",
-  cap: "Labour Act s.5(7), owner decision pending a lawyer",
+  cap: "Labour Act s.5(7); employment lawyer 4 Dec 2026, answer 3",
+  finalPay:
+    "Labour Act s.5(1), s.5(7); employment lawyer 4 Dec 2026, answers 3 and 5: on a final payslip only set-offs under a signed agreement and overpayment corrections inside the window are outside the cap",
   recovery: "Coordinator decision 25 Nov 2026: recoveries never block the run",
 } as const;
 
@@ -190,29 +198,55 @@ export function grossToNet(
     return { ...e, pensionable, nhfBase };
   });
 
-  // The one-third cap (v2, Labour Act s.5(7)): a third of gross before recoveries, rounded down
-  // (slice 5.10, owner decision 25 Nov 2026). A same-year clawback counts inside it with the
-  // carried deduction and other deductions; late-approved leave arrears stay outside it (a
-  // reduction of earned wages, the adviser's reading). Both pending an employment lawyer.
-  const capBase = sumKobo(earnings.filter((e) => !e.recovery).map((e) => e.amountKobo));
-  const cap =
-    adviser && capBase > 0n
-      ? (capBase * BigInt(adviser.deductionCap.numerator)) /
-        BigInt(adviser.deductionCap.denominator)
-      : adviser
-        ? 0n
-        : null;
-  let capRoom = cap;
+  // The one-third cap (v2, Labour Act s.5(7)), rounded down (slice 5.10, owner decision 25 Nov
+  // 2026). Slice LW.1 (the employment lawyer, 4 Dec 2026, answer 3): its base is the period's
+  // actual earned gross, that is the earnings before recoveries net of same-year unpaid leave
+  // arrears (a reduction of unearned wages, not a deduction), as far as this payslip takes them.
+  // Clawbacks stay out of the base and count inside the cap with the carried deduction and other
+  // deductions; leave arrears stay outside it (earlier-year arrears, after tax, too). On a
+  // leaver's final payslip (`options.noDeductionCap`; answers 3 and 5, with s.5(1)) only the
+  // set-offs under a signed agreement and the overpayment corrections inside the 3-month window
+  // (clawbacks, and deductions marked `uncappedOnFinal`) are outside the cap; every other
+  // deduction stays under it (Claude default under the owner's delegation, 4 Dec 2026, money
+  // review H1). Net is still never below ₦0. Owner decision (4 Dec 2026): earlier-year unpaid leave arrears (recovered after
+  // tax, `leave_arrears` deductions) also come off the base, as far as the payslip takes them.
+  // Clawbacks before tax are held to the cap on the base less every earlier-year arrear asked
+  // for; once tax is worked out and the arrears are taken (before the other deductions), the cap
+  // is fixed on what they actually took, so it is never below what the clawbacks used.
+  const capApplies = adviser !== null;
+  const finalPayslip = options.noDeductionCap === true;
+  const earnedBeforeRecoveries = sumKobo(
+    earnings.filter((e) => !e.recovery).map((e) => e.amountKobo),
+  );
+  // Fixed once the same-year leave arrears are taken (below), before any clawback.
+  let leaveArrearsTaken = 0n;
+  // Owner decision (4 Dec 2026): earlier-year leave arrears asked for on this payslip.
+  const earlierArrearsWanted = sumKobo(
+    input.deductions.filter((d) => d.code === "leave_arrears").map((d) => d.amountKobo),
+  );
+  const lessEarlier = (base: Kobo): Kobo =>
+    base - earlierArrearsWanted > 0n ? base - earlierArrearsWanted : 0n;
+  let capBase = earnedBeforeRecoveries;
+  let cap: Kobo | null = null;
+  let capRoom: Kobo | null = null;
   let wasCapped = false;
   const hasClawback = earnings.some((e) => e.recovery && e.code === "clawback");
+  const capOf = (base: Kobo): Kobo | null =>
+    capApplies && adviser
+      ? base > 0n
+        ? (base * BigInt(adviser.deductionCap.numerator)) / BigInt(adviser.deductionCap.denominator)
+        : 0n
+      : null;
 
   // 0. Recoveries before tax (money review M2, M6): each is cut to what this month's pay can bear
   //    (gross and, for a pensionable one, the pension base stay at ₦0 or more), to its cap and,
   //    for a clawback, to the one-third cap; the rest is carried forward after tax and flagged. It
-  //    never blocks a regular run.
+  //    never blocks a regular run. Slice LW.1: same-year leave arrears first, then the cap is fixed
+  //    on what they left, then the clawbacks (each group in the order given; the earnings stage
+  //    already puts the arrears before the adjustments' clawbacks).
   let recoveryCarried = 0n;
   {
-    let roomGross = sumKobo(earnings.filter((e) => !e.recovery).map((e) => e.amountKobo));
+    let roomGross = earnedBeforeRecoveries;
     let roomPension = sumKobo(
       earnings.filter((e) => !e.recovery && e.pensionable).map((e) => e.amountKobo),
     );
@@ -227,9 +261,19 @@ export function grossToNet(
     // Slice 5.10 (money review round 2, L3 and L1): clawbacks of the same corrected payslip share
     // its cap, counting what each actually took, as save_payroll_results does.
     const usedInGroup = new Map<string, Kobo>();
-    for (let i = 0; i < earnings.length; i += 1) {
+    const order = [
+      ...earnings.flatMap((e, i) => (e.recovery && e.code !== "clawback" ? [i] : [])),
+      ...earnings.flatMap((e, i) => (e.recovery && e.code === "clawback" ? [i] : [])),
+    ];
+    let capFixed = false;
+    for (const i of order) {
       const e = earnings[i]!;
-      if (!e.recovery) continue;
+      if (e.code === "clawback" && !capFixed) {
+        capBase = lessEarlier(earnedBeforeRecoveries - leaveArrearsTaken);
+        cap = capOf(capBase);
+        capRoom = cap;
+        capFixed = true;
+      }
       const wanted = -e.amountKobo;
       let taken = wanted;
       let limit: "cap" | "pay" | "corrected_taxable" = "pay";
@@ -258,7 +302,7 @@ export function grossToNet(
       }
       // Slice 5.10 (money review round 2, H1): a clawback counts inside the one-third cap.
       let overCap = false;
-      if (e.code === "clawback" && capRoom !== null) {
+      if (e.code === "clawback" && capRoom !== null && !finalPayslip) {
         if (taken > capRoom) {
           taken = capRoom;
           overCap = true;
@@ -267,6 +311,7 @@ export function grossToNet(
         }
         capRoom -= taken;
       }
+      if (e.code !== "clawback") leaveArrearsTaken += taken;
       if (e.recoveryCapGroup) {
         usedInGroup.set(e.recoveryCapGroup, (usedInGroup.get(e.recoveryCapGroup) ?? 0n) + taken);
       }
@@ -292,11 +337,16 @@ export function grossToNet(
               taken_kobo: taken.toString(),
               label: e.label,
               limit,
-              cap_base_kobo: capBase.toString(),
+              cap_base_kobo: (capFixed ? capBase : earnedBeforeRecoveries).toString(),
             },
           ),
         );
       }
+    }
+    if (!capFixed) {
+      capBase = lessEarlier(earnedBeforeRecoveries - leaveArrearsTaken);
+      cap = capOf(capBase);
+      capRoom = cap;
     }
     if (recoveryCarried > 0n) flags.push("recovery_carried");
   }
@@ -811,42 +861,77 @@ export function grossToNet(
     ),
   );
 
-  // The cap rounds down, so the deductions never pass the fraction. What a clawback took before
-  // tax already used part of it (slice 5.10, H1).
-  if (
-    adviser &&
-    cap !== null &&
-    (input.carriedDeductionKobo > 0n || input.deductions.length > 0 || hasClawback)
-  ) {
-    trace.push(
-      traceStep(
-        "deduction_cap",
-        `Clawbacks and other deductions at most ${adviser.deductionCap.numerator}/${adviser.deductionCap.denominator} of gross`,
-        `${traceNaira(capBase)} gross before recoveries × ${adviser.deductionCap.numerator} ÷ ${adviser.deductionCap.denominator}, rounded down${hasClawback ? `; ${traceNaira(cap - (capRoom ?? 0n))} used by clawbacks before tax` : ""}`,
-        cap,
-        REF.cap,
-        { gross_before_recoveries_kobo: capBase.toString() },
-      ),
-    );
-  }
-
   let room = netBefore;
   let other = 0n;
   // Recoveries that didn't fit before tax are carried after tax (money review M2).
   let carriedForward = recoveryCarried;
   let wasCut = false;
+  // Owner decision (4 Dec 2026): the earlier-year leave arrears are taken first (outside the cap;
+  // only net pay limits them), so the cap's base can come after what they actually take. Their
+  // lines stay in the order given.
+  const arrearsTaken = new Map<number, Kobo>();
+  let earlierArrearsTaken = 0n;
+  input.deductions.forEach((d, i) => {
+    if (d.code !== "leave_arrears") return;
+    const taken = d.amountKobo < room ? d.amountKobo : room;
+    if (taken < d.amountKobo) wasCut = true;
+    room -= taken;
+    other += taken;
+    carriedForward += d.amountKobo - taken;
+    earlierArrearsTaken += taken;
+    arrearsTaken.set(i, taken);
+  });
+  if (cap !== null && earlierArrearsTaken < earlierArrearsWanted) {
+    // Less was taken than the clawbacks were held to: the base and the cap rise to match.
+    const used = cap - (capRoom ?? 0n);
+    const base = earnedBeforeRecoveries - leaveArrearsTaken - earlierArrearsTaken;
+    capBase = base > 0n ? base : 0n;
+    cap = capOf(capBase);
+    capRoom = cap !== null && cap - used > 0n ? cap - used : 0n;
+  }
+
+  // The cap rounds down, so the deductions never pass the fraction. What a clawback took before
+  // tax already used part of it (slice 5.10, H1).
+  if (adviser && (input.carriedDeductionKobo > 0n || input.deductions.length > 0 || hasClawback)) {
+    if (cap !== null) {
+      const capKobo: Kobo = cap;
+      trace.push(
+        traceStep(
+          "deduction_cap",
+          `Clawbacks and other deductions at most ${adviser.deductionCap.numerator}/${adviser.deductionCap.denominator} of earned pay`,
+          `${traceNaira(capBase)} earned this period${leaveArrearsTaken + earlierArrearsTaken > 0n ? ` (${traceNaira(earnedBeforeRecoveries)} less ${traceNaira(leaveArrearsTaken + earlierArrearsTaken)} unpaid leave arrears)` : ""} × ${adviser.deductionCap.numerator} ÷ ${adviser.deductionCap.denominator}, rounded down${hasClawback && !finalPayslip ? `; ${traceNaira(capKobo - (capRoom ?? 0n))} used by clawbacks before tax` : ""}${finalPayslip ? "; final payslip: set-offs under a signed agreement and overpayment corrections are outside it" : ""}`,
+          capKobo,
+          finalPayslip ? REF.finalPay : REF.cap,
+          {
+            cap_base_kobo: capBase.toString(),
+            earned_before_recoveries_kobo: earnedBeforeRecoveries.toString(),
+            leave_arrears_kobo: leaveArrearsTaken.toString(),
+            earlier_year_leave_arrears_kobo: earlierArrearsTaken.toString(),
+            ...(finalPayslip ? { final_payslip: true } : {}),
+          },
+        ),
+      );
+    }
+  }
+
   // Leave arrears (late-approved unpaid leave of an earlier tax year, recovered after tax) stay
   // outside the one-third cap whatever the year (owner decision, 25 Nov 2026): only net pay
-  // limits them.
+  // limits them (taken above). Everything else here counts inside the cap.
   const take = (wanted: Kobo, outsideCap = false): Kobo => {
     let taken = wanted < room ? wanted : room;
     if (taken < wanted) wasCut = true;
-    if (!outsideCap && capRoom !== null && taken > capRoom) {
+    if (outsideCap) {
+      room -= taken;
+      other += taken;
+      carriedForward += wanted - taken;
+      return taken;
+    }
+    if (capRoom !== null && taken > capRoom) {
       taken = capRoom;
       wasCapped = true;
     }
     room -= taken;
-    if (!outsideCap && capRoom !== null) capRoom -= taken;
+    if (capRoom !== null) capRoom -= taken;
     other += taken;
     carriedForward += wanted - taken;
     return taken;
@@ -876,8 +961,12 @@ export function grossToNet(
       ),
     );
   }
-  for (const d of input.deductions) {
-    const taken = take(d.amountKobo, d.code === "leave_arrears");
+  for (const [i, d] of input.deductions.entries()) {
+    const already = arrearsTaken.get(i);
+    const taken =
+      already !== undefined
+        ? already
+        : take(d.amountKobo, finalPayslip && d.uncappedOnFinal === true);
     lines.push({
       code: d.code ?? "deduction",
       kind: "deduction",
