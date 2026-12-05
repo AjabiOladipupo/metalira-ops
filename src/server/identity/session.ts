@@ -77,6 +77,23 @@ export async function loadMemberships(
       names.set(r.id, { name: r.name, areas: r.areas, liraEnabled: r.lira_enabled });
   }
 
+  // Slice MC.1 (security review L2): a manager login's worker record counts only with an accepted
+  // clock-in link for exactly that record (the database's private.membership_may_clock agrees).
+  const managerRecords = (data ?? []).flatMap((row) =>
+    row.role !== "worker" && row.worker_id ? [row.worker_id] : [],
+  );
+  const accepted = new Set<string>();
+  if (managerRecords.length > 0) {
+    const links = await supabase
+      .from("manager_clock_links")
+      .select("organisation_id, worker_id")
+      .eq("manager_user_id", userId)
+      .eq("status", "accepted")
+      .in("worker_id", managerRecords);
+    if (links.error) throw new Error(`Could not load clock-in links: ${links.error.message}`);
+    for (const l of links.data ?? []) accepted.add(`${l.organisation_id}:${l.worker_id}`);
+  }
+
   return (data ?? []).flatMap((row) => {
     if (!isRole(row.role) || !row.organisations) return [];
     const packs = (row.packs ?? []).filter(isRole);
@@ -106,7 +123,12 @@ export async function loadMemberships(
         role: row.role,
         access,
         // Slice MC.1: a manager login linked to their own employee record clocks in from My time.
-        linkedWorkerId: row.role !== "worker" ? (row.worker_id ?? null) : null,
+        linkedWorkerId:
+          row.role !== "worker" &&
+          row.worker_id &&
+          accepted.has(`${row.organisation_id}:${row.worker_id}`)
+            ? row.worker_id
+            : null,
       },
     ];
   });

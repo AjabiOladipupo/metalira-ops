@@ -13,19 +13,30 @@
  * - The linked record is the manager's own: they can't approve, reject or correct their own
  *   timesheet day, nor decide their own leave. They read their own payslips through my_payslips
  *   and nothing else widens.
+ * - Review fixes (5 Dec 2026): own pay is never changed by oneself (MLPOW) and a run holding it
+ *   is approved or released only with the tick (MLPOA); the refusals stay after an unlink; a
+ *   line manager's site reach is unchanged by a link; owner-only links for owners and super
+ *   admins (MLMCE); a recent email change (MLMCB), a demoted starter, 3 starts a day (MLMCA) and
+ *   Lira (MLMCD) are refused; a linked manager's punch makes the same timesheet line and Work
+ *   Unit as a worker's at a client site, and none at an office.
  */
 import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { addDays, lagosToday } from "@/lib/dates";
 import type { Database } from "@/types/db";
 
+import { makeLookup } from "./helpers/bank-lookup";
+import { download, enc, makeBatch, seedSubmittedRun } from "./helpers/payout";
+import { SHA } from "./helpers/payroll";
 import {
   adminClient,
   createTenantUser,
   createTestUser,
   insertMembership,
+  insertMembershipAsOwner,
   pgClient,
   type Client,
   type TenantUser,
@@ -539,5 +550,604 @@ describe("the linked record is the manager's own", () => {
       .neq("worker_id", W.mgr)
       .limit(5);
     expect(banks.data ?? []).toEqual([]);
+  });
+});
+
+/** Runs `sql` as `userId` signed in, in a transaction that is rolled back. */
+async function asMember(userId: string, sql: string, params: unknown[], lira = false) {
+  await db.query("begin");
+  try {
+    await db.query("select set_config('request.jwt.claims', $1, true)", [
+      JSON.stringify({ sub: userId, role: "authenticated", amr: [{ method: "otp" }] }),
+    ]);
+    if (lira) await db.query("select set_config('metalira.audit_channel', 'lira', true)");
+    return await db.query(sql, params);
+  } finally {
+    await db.query("rollback");
+  }
+}
+
+/** The annual leave type (preset B, applied once) and a one-day request for `workerId`. */
+async function leaveRequestFor(workerId: string): Promise<string | null> {
+  const found = await admin
+    .from("leave_types")
+    .select("id")
+    .eq("organisation_id", owner.orgId)
+    .eq("code", "annual")
+    .maybeSingle();
+  let typeId = found.data?.id;
+  if (!typeId) {
+    const preset = await owner.client.rpc("apply_leave_preset", {
+      p_organisation_id: owner.orgId,
+      p_preset: "B",
+    });
+    expect(preset.error).toBeNull();
+    const again = await admin
+      .from("leave_types")
+      .select("id")
+      .eq("organisation_id", owner.orgId)
+      .eq("code", "annual")
+      .single();
+    typeId = again.data!.id;
+  }
+  // The Monday after next: a working day in the default week.
+  const d = new Date(`${today}T00:00:00Z`);
+  const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
+  d.setUTCDate(d.getUTCDate() + 15 - dow);
+  const day = d.toISOString().slice(0, 10);
+  if (day.slice(0, 4) !== today.slice(0, 4)) return null;
+  const { rows } = await db.query<{ id: string }>(
+    `insert into public.leave_requests
+       (organisation_id, worker_id, leave_type_id, leave_year, start_date, end_date, days, reason)
+     values ($1, $2, $3, $4, $5, $5, 1, 'Family visit')
+     returning id`,
+    [owner.orgId, workerId, typeId, Number(day.slice(0, 4)), day],
+  );
+  return rows[0]!.id;
+}
+
+/** A pending timesheet day for `workerId` (triggers off). */
+async function pendingDay(workerId: string): Promise<string> {
+  const sheet = randomUUID();
+  const line = randomUUID();
+  await asTableOwner(
+    `insert into public.timesheets (id, organisation_id, worker_id, period_start, period_end)
+     values ($1, $2, $3, '2026-11-20', '2026-12-19')`,
+    [sheet, owner.orgId, workerId],
+  );
+  await asTableOwner(
+    `insert into public.timesheet_lines (id, organisation_id, timesheet_id, worker_id, work_date,
+       shift_assignment_id, shift_id, post_id, scheduled_minutes, worked_minutes, ot_minutes,
+       status, exceptions)
+     values ($1, $2, $3, $4, '2026-11-22', gen_random_uuid(), gen_random_uuid(),
+       gen_random_uuid(), 480, 470, 0, 'pending', '{}')`,
+    [line, owner.orgId, sheet, workerId],
+  );
+  return line;
+}
+
+const payRate = (client: Client, workerId: string) =>
+  client.rpc("add_pay_rate", {
+    p_organisation_id: owner.orgId,
+    p_worker_id: workerId,
+    p_rate: {
+      pay_type: "monthly",
+      basic_kobo: "6500000",
+      housing_kobo: "3600000",
+      transport_kobo: "2400000",
+      other_allowances_kobo: "0",
+      daily_rate_kobo: null,
+      hourly_rate_kobo: null,
+      effective_from: addDays(lagosToday(), 30),
+    },
+  });
+
+describe("own pay (owner decision, 5 Dec 2026)", () => {
+  it("refuses a linked manager's own pay rate, adjustment and off-cycle run (MLPOW)", async () => {
+    // mgrHr (HR) is linked to W.mgrHr above.
+    expect(await workerIdOf(staff.mgrHr.id)).toBe(W.mgrHr);
+    expect((await payRate(staff.mgrHr.client, W.mgrHr)).error?.code).toBe("MLPOW");
+    // Another HR may set it.
+    expect((await payRate(staff.hr.client, W.mgrHr)).error).toBeNull();
+    const direct = await staff.mgrHr.client.from("pay_rates").insert({
+      organisation_id: owner.orgId,
+      worker_id: W.mgrHr,
+      pay_type: "monthly",
+      basic_kobo: 1,
+      effective_from: addDays(lagosToday(), 40),
+    } as never);
+    expect(direct.error).not.toBeNull();
+    const adjustment = await staff.mgrHr.client.rpc("add_payroll_adjustment", {
+      p_organisation_id: owner.orgId,
+      p_run_id: randomUUID(),
+      p_worker_id: W.mgrHr,
+      p_kind: "earning",
+      p_label: "Bonus",
+      p_amount_kobo: "100000",
+      p_pensionable: false,
+      p_taxable: true,
+      p_instalments: 1,
+      p_reason: "Own bonus",
+    });
+    expect(adjustment.error?.code).toBe("MLPOW");
+    const offCycle = await staff.mgrHr.client.rpc("create_off_cycle_run", {
+      p_organisation_id: owner.orgId,
+      p_period_start: "2026-11-20",
+      p_pay_date: "2026-12-16",
+      p_reason: "missed",
+      p_note: "Own pay",
+      p_worker_ids: [W.mgrHr],
+    } as never);
+    expect(offCycle.error?.code).toBe("MLPOW");
+  });
+
+  it("approves and releases a run holding one's own pay only with the tick (MLPOA)", async () => {
+    const boss = await createTenantUser("mc-pay-owner", "Manager Clock Pay Org");
+    const hr = await createTestUser("mc-pay-hr");
+    const fin = await createTestUser("mc-pay-fin");
+    await addMember(hr, "hr", boss.orgId);
+    await addMember(fin, "finance", boss.orgId);
+    const run = await seedSubmittedRun(admin, boss, { count: 2 });
+    const mine = run.workers[0]!.workerId;
+    await asTableOwner("update public.workers set email = $1 where id = $2", [fin.email, mine]);
+    const started = await hr.client.rpc("start_manager_clock_link", {
+      p_organisation_id: boss.orgId,
+      p_worker_id: mine,
+    });
+    expect(started.error).toBeNull();
+    const linkId = (started.data as { link_id: string }).link_id;
+    expect((await accept(fin.client, linkId)).error).toBeNull();
+
+    const has = (client: Client) =>
+      client.rpc("payroll_run_has_own_pay", {
+        p_organisation_id: boss.orgId,
+        p_run_id: run.runId,
+      });
+    expect((await has(fin.client)).data).toBe(true);
+    expect((await has(boss.client)).data).toBe(false);
+
+    const clock = await admin.rpc("payroll_clock");
+    const check = await admin.rpc("record_payroll_approval_check", {
+      p_organisation_id: boss.orgId,
+      p_run_id: run.runId,
+      p_actor: fin.id,
+      p_inputs_sha256: SHA,
+      p_read_started_at: clock.data!,
+    });
+    expect(check.error).toBeNull();
+    const plain = await fin.client.rpc("approve_payroll_run", {
+      p_organisation_id: boss.orgId,
+      p_run_id: run.runId,
+    });
+    expect(plain.error?.code).toBe("MLPOA");
+    const ticked = await fin.client.rpc("approve_payroll_run_own_pay", {
+      p_organisation_id: boss.orgId,
+      p_run_id: run.runId,
+    });
+    expect(ticked.error).toBeNull();
+
+    const made = await makeBatch(admin, boss.client, boss.orgId, run.runId);
+    expect(made.error).toBeNull();
+    expect((await download(boss.client, boss.orgId, made.batchId)).error).toBeNull();
+    const releasePlain = await fin.client.rpc("release_payroll_run", {
+      p_organisation_id: boss.orgId,
+      p_run_id: run.runId,
+      p_batch_id: made.batchId,
+      p_file_sha256: made.sha,
+    });
+    expect(releasePlain.error?.code).toBe("MLPOA");
+    const releaseTicked = await fin.client.rpc("release_payroll_run_own_pay", {
+      p_organisation_id: boss.orgId,
+      p_run_id: run.runId,
+      p_batch_id: made.batchId,
+      p_file_sha256: made.sha,
+    });
+    expect(releaseTicked.error).toBeNull();
+
+    const { rows } = await db.query<{ decision: string; own_pay_acknowledged: boolean }>(
+      `select decision::text, own_pay_acknowledged from public.payroll_run_decisions
+       where run_id = $1 and decision in ('approved', 'released') order by created_at`,
+      [run.runId],
+    );
+    expect(rows).toEqual([
+      { decision: "approved", own_pay_acknowledged: true },
+      { decision: "released", own_pay_acknowledged: true },
+    ]);
+  });
+});
+
+describe("after an unlink, the record stays one's own for refusals (money review M2)", () => {
+  let pair: { user: TestUser; worker: string };
+
+  beforeAll(async () => {
+    pair = await freshPair("unlinked-hr", "hr");
+    await link(pair.user, pair.worker);
+    expect((await unlink(owner.client, pair.worker)).error).toBeNull();
+    expect(await workerIdOf(pair.user.id)).toBeNull();
+  });
+
+  it("still refuses their own pay rate, day, leave and bank change", async () => {
+    expect((await payRate(pair.user.client, pair.worker)).error?.code).toBe("MLPOW");
+
+    // HR decides only their reportees' days (the screen refuses with 42501 first); the
+    // decider check every timesheet decision runs refuses one's own day.
+    const line = await pendingDay(pair.worker);
+    const approve = await pair.user.client.rpc("approve_timesheet_line", {
+      p_organisation_id: owner.orgId,
+      p_line_id: line,
+    });
+    expect(approve.error).not.toBeNull();
+    await expect(
+      asMember(pair.user.id, "select private.timesheet_assert_decider($1, $2)", [
+        owner.orgId,
+        pair.worker,
+      ]),
+    ).rejects.toMatchObject({ code: "MLTA1" });
+
+    const leave = await leaveRequestFor(pair.worker);
+    if (leave) {
+      const step1 = await owner.client.rpc("decide_leave_line_manager", {
+        p_organisation_id: owner.orgId,
+        p_request_id: leave,
+        p_decision: "approved",
+      });
+      expect(step1.error).toBeNull();
+      const own = await pair.user.client.rpc("decide_leave_hr", {
+        p_organisation_id: owner.orgId,
+        p_request_id: leave,
+        p_decision: "approved",
+      });
+      expect(own.error?.code).toBe("MLLQ6");
+    }
+
+    const lookup = await makeLookup(admin, {
+      orgId: owner.orgId,
+      userId: owner.id,
+      purpose: "worker_bank",
+      workerId: pair.worker,
+      last4: "7712",
+      accountName: "ADA CLOCK",
+    });
+    const requested = await owner.client
+      .from("bank_detail_changes")
+      .insert({
+        organisation_id: owner.orgId,
+        worker_id: pair.worker,
+        bank_name: "GTBank",
+        account_name: "Ada Clock",
+        bank_account_enc: enc(),
+        bank_account_last4: "7712",
+        reason: "Moved banks",
+        bank_code: lookup.bankCode,
+        bank_lookup_id: lookup.id,
+        bank_account_digest: lookup.digest,
+        name_check: "match" as const,
+      })
+      .select("id")
+      .single();
+    expect(requested.error).toBeNull();
+    const decided = await pair.user.client
+      .from("bank_detail_changes")
+      .update({ status: "approved" })
+      .eq("id", requested.data!.id)
+      .select("id");
+    expect(decided.error?.code).toBe("MLBK2");
+  });
+
+  it("reads only the current link: my_payslips is refused after the unlink", async () => {
+    const mine = await pair.user.client.rpc("my_payslips", { p_organisation_id: owner.orgId });
+    expect(mine.error).not.toBeNull();
+    const { rows } = await asMember(
+      pair.user.id,
+      `select ($1::uuid in (select private.my_worker_ids())) as reads,
+              ($1::uuid in (select private.my_identity_worker_ids())) as refuses`,
+      [pair.worker],
+    );
+    expect(rows[0]).toEqual({ reads: false, refuses: true });
+  });
+});
+
+describe("a link never widens a line manager's reach (security review M1)", () => {
+  it("keeps line_manager_site_ids and the crew clock-in as before", async () => {
+    const pair = await freshPair("lm-reach", "line_manager");
+    const { rows: office } = await db.query<{ id: string }>(
+      "select id from public.sites where organisation_id = $1 and kind = 'office'",
+      [owner.orgId],
+    );
+    const officeId = office[0]!.id;
+    const mapped = await admin.from("worker_assignments").insert({
+      organisation_id: owner.orgId,
+      worker_id: pair.worker,
+      site_id: officeId,
+      effective_from: "2025-01-06",
+    });
+    expect(mapped.error).toBeNull();
+    const sites = async () =>
+      (
+        await asMember(
+          pair.user.id,
+          "select coalesce(array_agg(s::text order by s), '{}') as ids from private.line_manager_site_ids() s",
+          [],
+        )
+      ).rows[0]!.ids as string[];
+    const before = await sites();
+    await link(pair.user, pair.worker);
+    expect(await workerIdOf(pair.user.id)).toBe(pair.worker);
+    expect(await sites()).toEqual(before);
+    expect(before).not.toContain(officeId);
+    // The crew clock-in reads no supervisor record from a link.
+    const { rows } = await db.query<{ n: number }>(
+      `select (length(d) - length(replace(d, 'private.membership_clock_linked(m.id)', '')))
+         / length('private.membership_clock_linked(m.id)') as n
+       from (select pg_get_functiondef('private.record_crew_punch'::regproc) as d) f`,
+    );
+    expect(rows[0]!.n).toBe(1);
+  });
+});
+
+describe("who may link, and when (security review M2, M3, L6, L7)", () => {
+  it("links an owner's login only when an owner starts it, and tells the owners", async () => {
+    const second = await createTestUser("mc-second-owner", "Second Owner");
+    await insertMembershipAsOwner(owner.orgId, second.id, "owner");
+    const record = await addWorker({ email: second.email });
+    expect((await start(staff.hr.client, record)).error?.code).toBe("MLMCE");
+    expect((await start(staff.admin.client, record)).error?.code).toBe("MLMCE");
+    const started = await start(owner.client, record);
+    expect(started.error).toBeNull();
+    const linkId = (started.data as { link_id: string }).link_id;
+    expect((await accept(second.client, linkId)).error).toBeNull();
+    const notice = await admin.rpc("manager_clock_link_owner_notice", { p_link_id: linkId });
+    expect(notice.error).toBeNull();
+    const facts = notice.data as { manager_role: string; owner_user_ids: string[] };
+    expect(facts.manager_role).toBe("owner");
+    expect(facts.owner_user_ids).toEqual(expect.arrayContaining([owner.id, second.id]));
+    // Only an owner unlinks it.
+    expect((await unlink(staff.admin.client, record)).error).not.toBeNull();
+  });
+
+  it("refuses a record whose email changed in the last 7 days (MLMCB)", async () => {
+    const user = await createTestUser("mc-email-moved", "Email Moved");
+    await addMember(user, "ops_manager");
+    const record = await addWorker({ email: `before-${randomUUID()}@example.test` });
+    // An ordinary update, audited by the row trigger.
+    await db.query("update public.workers set email = $1 where id = $2", [user.email, record]);
+    expect((await start(owner.client, record)).error?.code).toBe("MLMCB");
+  });
+
+  it("cancels a waiting link when its starter loses the right to start one", async () => {
+    const starter = await createTestUser("mc-demoted", "Demoted Admin");
+    const starterMembership = await addMember(starter, "admin");
+    const pair = await freshPair("demoted", "finance");
+    const started = await start(starter.client, pair.worker);
+    expect(started.error).toBeNull();
+    const linkId = (started.data as { link_id: string }).link_id;
+    await db.query("update public.memberships set role = 'line_manager' where id = $1", [
+      starterMembership,
+    ]);
+    const { rows } = await db.query(
+      "select status, close_reason from public.manager_clock_links where id = $1",
+      [linkId],
+    );
+    expect(rows[0]).toEqual({ status: "cancelled", close_reason: "cancelled" });
+    expect((await accept(pair.user.client, linkId)).error?.code).toBe("MLMC7");
+  });
+
+  it("allows 3 starts for a record in a day (MLMCA)", async () => {
+    const pair = await freshPair("rate", "ops_manager");
+    for (let i = 0; i < 3; i += 1) {
+      const started = await start(owner.client, pair.worker);
+      expect(started.error).toBeNull();
+      const id = (started.data as { link_id: string }).link_id;
+      expect((await cancel(owner.client, id)).error).toBeNull();
+    }
+    expect((await start(owner.client, pair.worker)).error?.code).toBe("MLMCA");
+  });
+
+  it("refuses a link asked for through Lira (MLMCD)", async () => {
+    const pair = await freshPair("lira", "ops_manager");
+    await expect(
+      asMember(
+        owner.id,
+        "select public.start_manager_clock_link($1, $2)",
+        [owner.orgId, pair.worker],
+        true,
+      ),
+    ).rejects.toMatchObject({ code: "MLMCD" });
+  });
+});
+
+describe("a linked manager's punch makes the usual timesheet day (money review L4)", () => {
+  const CENTRE = { lat: 6.4474, lng: 3.3611 };
+  const HOUR = 3_600_000;
+
+  async function readyPair(label: string) {
+    const pair = await freshPair(label, "ops_manager");
+    await link(pair.user, pair.worker);
+    const read = await pair.user.client.rpc("accept_worker_consent", {
+      p_organisation_id: owner.orgId,
+      p_kind: "location",
+      p_notice_version: "1.0",
+    });
+    expect(read.error).toBeNull();
+    return pair;
+  }
+
+  function sitePunch(client: Client, workerId: string, site: string, kind: "in" | "out", ago = 0) {
+    const now = Date.now();
+    return client.rpc("record_punch", {
+      p_expected_organisation_id: owner.orgId,
+      p_expected_worker_id: workerId,
+      p_client_event_id: randomUUID(),
+      p_kind: kind,
+      p_device_time: new Date(now - ago).toISOString(),
+      p_sent_device_time: new Date(now).toISOString(),
+      p_elapsed_ms: ago,
+      p_site_id: site,
+      p_latitude: CENTRE.lat,
+      p_longitude: CENTRE.lng,
+      p_accuracy_m: 10,
+      p_outside_reason: null as unknown as string,
+      p_outside_note: null as unknown as string,
+      p_has_selfie: false,
+    });
+  }
+
+  async function refreshAndApprove(workerId: string, punchId: string) {
+    const { rows: day } = await db.query<{ d: string }>(
+      "select (recorded_at at time zone 'Africa/Lagos')::date::text as d from public.punches where id = $1",
+      [punchId],
+    );
+    const refreshed = await owner.client.rpc("refresh_timesheet_lines", {
+      p_organisation_id: owner.orgId,
+      p_from: day[0]!.d,
+      p_to: day[0]!.d,
+    });
+    expect(refreshed.error).toBeNull();
+    const { rows: lines } = await db.query<{
+      id: string;
+      worked_minutes: number;
+      shift_assignment_id: string | null;
+    }>(
+      `select id::text, worked_minutes, shift_assignment_id::text from public.timesheet_lines
+       where organisation_id = $1 and worker_id = $2`,
+      [owner.orgId, workerId],
+    );
+    expect(lines).toHaveLength(1);
+    const approved = await owner.client.rpc("approve_timesheet_line", {
+      p_organisation_id: owner.orgId,
+      p_line_id: lines[0]!.id,
+      p_reason: "Checked against the gate book",
+    });
+    expect(approved.error).toBeNull();
+    return lines[0]!;
+  }
+
+  it("makes the shift's line and a Work Unit at a client site", async () => {
+    const pair = await readyPair("client-day");
+    const { data: clientId, error } = await admin.rpc("create_client", {
+      p_organisation_id: owner.orgId,
+      p_name: `MC client ${randomUUID().slice(0, 6)}`,
+      p_contact_name: "Ngozi Eze",
+      p_contact_email: "accounts@client.example",
+    });
+    expect(error).toBeNull();
+    const site = await admin
+      .from("sites")
+      .insert({
+        organisation_id: owner.orgId,
+        client_id: clientId!,
+        name: `MC gate ${randomUUID().slice(0, 6)}`,
+        centre: `SRID=4326;POINT(${CENTRE.lng} ${CENTRE.lat})`,
+        radius_m: 100,
+      } as never)
+      .select("id")
+      .single();
+    expect(site.error).toBeNull();
+    const siteId = site.data!.id;
+    const startsAt = Date.now() - 3 * HOUR;
+    const endsAt = Date.now() - 60_000;
+    const { rows: dayRow } = await db.query<{ d: string }>(
+      "select (to_timestamp($1 / 1000.0) at time zone 'Africa/Lagos')::date::text as d",
+      [startsAt],
+    );
+    const day = dayRow[0]!.d;
+    const [contract, post, shift, assignment] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        `insert into public.contracts (id, organisation_id, client_id, reference, name, type,
+           start_date, vat_applies, status)
+         values ($1, $2, $3, $4, 'Guarding', 'manned_post', '2025-01-01', false, 'active')`,
+        [contract, owner.orgId, clientId, `MC-${contract.slice(0, 8)}`],
+      );
+      await db.query(
+        `insert into public.posts (id, organisation_id, contract_id, site_id, name, role, band,
+           unit, opened_on)
+         values ($1, $2, $3, $4, 'Gate · Day', 'Guard', 'Day', 'shift', $5)`,
+        [post, owner.orgId, contract, siteId, day],
+      );
+      await db.query(
+        `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id,
+           shift_date, starts_at, ends_at, required_count)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, 1)`,
+        [shift, owner.orgId, post, contract, siteId, day, new Date(startsAt), new Date(endsAt)],
+      );
+      await db.query(
+        `insert into public.shift_assignments (id, organisation_id, shift_id, site_id,
+           shift_date, worker_id, starts_at, ends_at, status)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, 'assigned')`,
+        [
+          assignment,
+          owner.orgId,
+          shift,
+          siteId,
+          day,
+          pair.worker,
+          new Date(startsAt),
+          new Date(endsAt),
+        ],
+      );
+      await db.query("commit");
+    } catch (e) {
+      await db.query("rollback");
+      throw e;
+    }
+
+    const clockIn = await sitePunch(pair.user.client, pair.worker, siteId, "in", 3 * HOUR);
+    expect(clockIn.error).toBeNull();
+    const clockOut = await sitePunch(pair.user.client, pair.worker, siteId, "out");
+    expect(clockOut.error).toBeNull();
+    const inId = (clockIn.data as { id: string }).id;
+    const { rows: punches } = await db.query(
+      `select source::text, shift_assignment_id::text, recorded_by_user::text
+       from public.punches where id = $1`,
+      [inId],
+    );
+    expect(punches[0]).toEqual({
+      source: "self",
+      shift_assignment_id: assignment,
+      recorded_by_user: pair.user.id,
+    });
+    const line = await refreshAndApprove(pair.worker, inId);
+    expect(line.shift_assignment_id).toBe(assignment);
+    expect(line.worked_minutes).toBeGreaterThan(150);
+    const { rows: units } = await db.query<{ quantity_minutes: number; billable: boolean }>(
+      "select quantity_minutes, billable from public.work_units where timesheet_line_id = $1",
+      [line.id],
+    );
+    expect(units).toHaveLength(1);
+    expect(units[0]!.billable).toBe(true);
+  });
+
+  it("makes a line and no Work Unit at an office", async () => {
+    const pair = await readyPair("office-day");
+    const { rows: office } = await db.query<{ id: string }>(
+      "select id from public.sites where organisation_id = $1 and kind = 'office'",
+      [owner.orgId],
+    );
+    const officeId = office[0]!.id;
+    const mapped = await admin.from("worker_assignments").insert({
+      organisation_id: owner.orgId,
+      worker_id: pair.worker,
+      site_id: officeId,
+      effective_from: "2025-01-06",
+    });
+    expect(mapped.error).toBeNull();
+    const clockIn = await sitePunch(pair.user.client, pair.worker, officeId, "in", 3 * HOUR);
+    expect(clockIn.error).toBeNull();
+    expect((await sitePunch(pair.user.client, pair.worker, officeId, "out")).error).toBeNull();
+    const line = await refreshAndApprove(pair.worker, (clockIn.data as { id: string }).id);
+    expect(line.worked_minutes).toBeGreaterThan(150);
+    const { rows: units } = await db.query(
+      "select 1 from public.work_units where organisation_id = $1 and worker_id = $2",
+      [owner.orgId, pair.worker],
+    );
+    expect(units).toEqual([]);
   });
 });

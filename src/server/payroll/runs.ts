@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { addDays, formatDate } from "@/lib/dates";
 import { DEDUCTION_BASIS_IDS, DEDUCTION_BASIS_REFUSED } from "@/lib/payroll/deduction-basis";
+import { OWN_PAY_MESSAGE } from "@/lib/payroll/own-pay";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira, parseNairaToKobo, toKobo, type Kobo } from "@/lib/money";
 import { PAYROLL_CONFIRMATION_MESSAGE, PAYROLL_READERS } from "@/lib/pay-access";
@@ -208,6 +209,11 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
   // CR.2 (owner, 3 Dec 2026): Finance a super admin gave waits for an owner's confirmation.
   if (error.code === "MLCR6") throw new MutationError("forbidden", PAYROLL_CONFIRMATION_MESSAGE);
   if (error.code === "MLAR1") throw new MutationError("forbidden", areaHiddenMessage("payroll"));
+  // Slice MC.1 (owner decision, 5 Dec 2026): never one's own pay items or off-cycle run.
+  if (error.code === "MLPOW") {
+    throw new MutationError("forbidden", "This is your own pay, so someone else must change it.");
+  }
+  if (error.code === "MLPOA") throw new MutationError("invalid", OWN_PAY_MESSAGE);
   // CR.4 (money review M2): roles that hide Payroll leave nobody else to approve the run. The
   // database names the owners who can fix it.
   if (error.code === "MLAR2") throw new MutationError("invalid", error.message);
@@ -1078,13 +1084,24 @@ export const returnRunSpec: MutationSpec<
  * only when that hash is the one the run was worked out with (decision 7). Posting: the payslips
  * never change after, and the period's timesheets lock.
  */
+/** A ticked box ("on"), or a boolean from the registry. */
+const tickBox = z
+  .union([z.boolean(), z.string().max(5)])
+  .optional()
+  .transform((v) => v === true || v === "on" || v === "true");
+
+export const approveRunSchema = runIdSchema.extend({
+  /** "This run includes my own pay", ticked (slice MC.1). */
+  ownPayAcknowledged: tickBox,
+});
+
 export const approveRunSpec: MutationSpec<
-  typeof runIdSchema,
+  typeof approveRunSchema,
   { runId: string; decisionId: string }
 > = {
   area: "payroll",
   module: "payroll",
-  schema: runIdSchema,
+  schema: approveRunSchema,
   roles: PAYROLL_APPROVERS,
   run: async (ctx) => {
     const run = await runInReview(ctx.supabase, ctx.organisationId, ctx.data.runId);
@@ -1103,11 +1120,14 @@ export const approveRunSpec: MutationSpec<
       }
       throw error;
     }
-    const { data: decisionId, error } = await ctx.supabase.rpc("approve_payroll_run", {
-      p_organisation_id: ctx.organisationId,
-      p_run_id: run.id,
-    });
+    const { data: decisionId, error } = await ctx.supabase.rpc(
+      ctx.data.ownPayAcknowledged ? "approve_payroll_run_own_pay" : "approve_payroll_run",
+      { p_organisation_id: ctx.organisationId, p_run_id: run.id },
+    );
     if (error) {
+      if (error.code === "MLPOA") {
+        throw new MutationError("invalid", OWN_PAY_MESSAGE, { ownPayAcknowledged: OWN_PAY_MESSAGE });
+      }
       // MLPRF says which: the inputs changed since HR worked the run out ("return it to HR"), or
       // something changed while this approval ran ("try again").
       if (error.code === "MLPRF") throw new MutationError("invalid", error.message);

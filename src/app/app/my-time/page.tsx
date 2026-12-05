@@ -11,7 +11,7 @@ import { MY_TIME_DAYS_AHEAD, loadMyTime } from "@/server/workforce/my-time";
 
 import { RouteGate } from "../_shell/slots";
 import { MyClock } from "./my-clock";
-import { NoticeCard } from "./notice-card";
+import { AppNoticeCard, NoticeCard } from "./notice-card";
 
 export const metadata: Metadata = { title: "My time" };
 
@@ -128,11 +128,12 @@ async function MyTimePage() {
             <p className="m-0 text-sm">You have left this company, so you can&apos;t clock in.</p>
           ) : !clock.shiftsEnabled ? (
             <p className="m-0 text-sm">Clock-in is switched off for your company.</p>
-          ) : unread.length > 0 ? (
+          ) : unread.length > 0 || !view.appNoticeCurrent ? (
             <div className="flex flex-col gap-3">
               <p className="m-0 text-sm">
-                Before your first clock-in, read how your location and selfie are used.
+                Before your first clock-in, read how your location, selfie and clock-ins are used.
               </p>
+              {view.appNoticeCurrent ? null : <AppNoticeCard />}
               {unread.map((kind) => (
                 <NoticeCard key={kind} kind={kind} />
               ))}

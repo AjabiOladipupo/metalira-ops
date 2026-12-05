@@ -292,6 +292,12 @@ export interface RunDetail {
    * reversal's original's): the reversal then needs the statement that it wasn't uploaded.
    */
   activeFileDownloaded: boolean;
+  /**
+   * Slice MC.1 (owner decision, 5 Dec 2026): the run pays the signed-in person's own record (one
+   * their login is or was linked to). Approving or releasing then needs "This run includes my own
+   * pay" ticked; the database refuses without it (MLPOA).
+   */
+  ownPay: boolean;
 }
 
 /** A released payslip of a worker in this run, which an adjustment here may correct. */
@@ -589,10 +595,28 @@ export async function loadRunDetail(
           ? run.id
           : null,
     ),
+    ownPay:
+      run.status === "review" || run.status === "approved"
+        ? await runHasOwnPay(supabase, organisationId, run.id)
+        : false,
   };
 }
 
 /** Whether the run's active bank file was downloaded (5.4's audited downloads). */
+/** Whether the run holds the signed-in person's own pay (public.payroll_run_has_own_pay). */
+export async function runHasOwnPay(
+  supabase: Client,
+  organisationId: string,
+  runId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc("payroll_run_has_own_pay", {
+    p_organisation_id: organisationId,
+    p_run_id: runId,
+  });
+  if (error) throw new Error(`Could not read the payroll run (${error.code})`);
+  return data === true;
+}
+
 async function activeFileDownloaded(
   supabase: Client,
   organisationId: string,

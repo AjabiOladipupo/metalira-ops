@@ -14,6 +14,7 @@ import {
   cancelManagerClockLinkSpec,
   declineManagerClockLinkSpec,
   emailManagerClockLink,
+  emailOwnersOfLinkedOwner,
   startManagerClockLinkSpec,
   unlinkManagerClockLinkSpec,
 } from "./manager-clock-links";
@@ -117,6 +118,9 @@ export async function acceptManagerClockLinkAction(
   } catch (error) {
     return refusal(error, fields);
   }
+  // Security review M2: every owner hears of an owner's or super admin's link (nothing otherwise).
+  const linkId = fields.linkId ?? "";
+  after(() => emailOwnersOfLinkedOwner(linkId));
   // The sidebar gains My time.
   revalidatePath("/app", "layout");
   return {

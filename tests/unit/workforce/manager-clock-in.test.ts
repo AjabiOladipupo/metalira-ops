@@ -8,8 +8,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 
 import { accessFromRole } from "@/lib/access";
+import { APP_NOTICE } from "@/lib/messages/consent";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import { MY_TIME_NAV_ITEM, canAccessHref, navForRole, withMyTime } from "@/lib/nav";
+import { OWN_PAY_MESSAGE } from "@/lib/payroll/own-pay";
 import { PUNCH_ERROR_CODES } from "@/lib/punches/codes";
 import type { Role } from "@/lib/roles";
 import { runMutation, type MutationContext } from "@/server/identity/mutate";
@@ -22,7 +24,12 @@ import {
   startManagerClockLinkSpec,
   unlinkManagerClockLinkSpec,
 } from "@/server/people/manager-clock-links";
-import { acceptMyNoticeSpec, recordMyPunchSpec } from "@/server/workforce/my-time";
+import { releaseRunSpec } from "@/server/payroll/release";
+import {
+  acceptMyNoticeSpec,
+  readMyAppNoticeSpec,
+  recordMyPunchSpec,
+} from "@/server/workforce/my-time";
 import type { Database } from "@/types/db";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn(), headers: vi.fn() }));
@@ -60,7 +67,14 @@ function client(fake: Fake): SupabaseClient<Database> {
   return {
     rpc: fake.rpc,
     from: (table: string) =>
-      query(table === "memberships" ? fake.membership : (fake.link ?? null)),
+      query(
+        table === "memberships"
+          ? fake.membership
+          : fake.link === undefined
+            ? // An accepted link for the membership's record, unless a test says otherwise.
+              { id: LINK, organisation_id: ORG }
+            : fake.link,
+      ),
   } as unknown as SupabaseClient<Database>;
 }
 
@@ -203,13 +217,28 @@ describe("manager clock-in links (slice MC.1)", () => {
           workerId: WORKER,
         }),
       ).rejects.toMatchObject({
-        code: code === "MLMC1" ? "forbidden" : "invalid",
+        code: code === "MLMC1" || code === "MLMCE" ? "forbidden" : "invalid",
         message: sentence,
       });
       expect(sentence).not.toMatch(/raw database/);
     }
     expect(Object.keys(MANAGER_CLOCK_LINK_REFUSALS).sort()).toEqual(
-      ["MLMC1", "MLMC2", "MLMC3", "MLMC4", "MLMC5", "MLMC6", "MLMC7", "MLMC8"],
+      [
+        "MLMC1",
+        "MLMC2",
+        "MLMC3",
+        "MLMC4",
+        "MLMC5",
+        "MLMC6",
+        "MLMC7",
+        "MLMC8",
+        // Review fixes (5 Dec 2026).
+        "MLMCA",
+        "MLMCB",
+        "MLMCC",
+        "MLMCD",
+        "MLMCE",
+      ],
     );
   });
 
@@ -272,6 +301,63 @@ describe("My time clock (slice MC.1)", () => {
       ).rejects.toMatchObject({ code: "forbidden" });
       expect(rpc).not.toHaveBeenCalled();
     }
+  });
+
+  it("refuses a manager's worker record that has no accepted link (security review L2)", async () => {
+    const rpc = vi.fn();
+    await expect(
+      runMutation(
+        context("admin", { rpc, membership: { worker_id: WORKER, role: "admin" }, link: null }),
+        recordMyPunchSpec,
+        punch(),
+      ),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      runMutation(
+        context("admin", { rpc, membership: { worker_id: WORKER, role: "admin" }, link: null }),
+        readMyAppNoticeSpec,
+        {},
+      ),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("records the worker app notice for the linked record, as the worker app does", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: "d0000000-0000-4000-8000-000000000004", error: null });
+    await runMutation(
+      context("finance", { rpc, membership: { worker_id: WORKER, role: "finance" } }),
+      readMyAppNoticeSpec,
+      {},
+    );
+    expect(rpc).toHaveBeenCalledWith("record_app_notice_reading", {
+      p_organisation_id: ORG,
+      p_notice_version: APP_NOTICE.version,
+    });
+  });
+
+  it("releases through the ticked call only when the box is ticked, and explains MLPOA", async () => {
+    const batch = "d0000000-0000-4000-8000-000000000007";
+    const input = {
+      runId: LINK,
+      batchId: batch,
+      fileSha256: "a".repeat(64),
+      uploadedOn: "2026-12-05",
+    };
+    const rpc = vi.fn().mockResolvedValue({ data: batch, error: null });
+    await runMutation(context("finance", { rpc, membership: null }), releaseRunSpec, input);
+    expect(rpc.mock.calls[0]?.[0]).toBe("release_payroll_run");
+    await runMutation(context("finance", { rpc, membership: null }), releaseRunSpec, {
+      ...input,
+      ownPayAcknowledged: "on",
+    });
+    expect(rpc.mock.calls[1]?.[0]).toBe("release_payroll_run_own_pay");
+    const refused = vi.fn().mockResolvedValue({
+      data: null,
+      error: { code: "MLPOA", message: "raw", details: null, hint: null },
+    });
+    await expect(
+      runMutation(context("finance", { rpc: refused, membership: null }), releaseRunSpec, input),
+    ).rejects.toMatchObject({ code: "invalid", message: OWN_PAY_MESSAGE });
   });
 
   it("lets a custom role that hides every area clock in and read its notices", async () => {

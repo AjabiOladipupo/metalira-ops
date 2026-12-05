@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { addDays } from "@/lib/dates";
 import type { RecordPunchResult, UploadSelfieResult } from "@/lib/punches/codes";
@@ -9,6 +9,7 @@ import { MANAGER_ROLES } from "@/lib/roles";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
+import { appNoticeReadingIsCurrent, recordAppNoticeReading } from "./app-notice";
 import { loadClockContext, type ClockContext } from "./clock-data";
 import { consentKindSchema, loadMyConsents, runAcceptConsent, type MyConsent } from "./consents";
 import { recordPunchSchema, runRecordPunch, runUploadSelfie, uploadSelfieSchema } from "./punches";
@@ -31,6 +32,9 @@ import { loadCompanyClock, loadMyPublishedShifts, type MyShift } from "./roster-
 
 type Client = SupabaseClient<Database>;
 
+/** No fields: the notice's version comes from the server. */
+const emptySchema = z.object({});
+
 /** How far ahead My time lists published shifts (owner decision 2). */
 export const MY_TIME_DAYS_AHEAD = 14;
 
@@ -48,8 +52,18 @@ export async function linkedWorkerId(
     .maybeSingle();
   if (error) throw new Error(`Could not read your login (${error.code})`);
   // A worker's own login clocks in from the worker app.
-  if (!data || data.role === "worker") return null;
-  return data.worker_id ?? null;
+  if (!data || data.role === "worker" || !data.worker_id) return null;
+  // Security review L2: only a record from an accepted clock-in link (as the database checks).
+  const link = await supabase
+    .from("manager_clock_links")
+    .select("id")
+    .eq("organisation_id", organisationId)
+    .eq("manager_user_id", userId)
+    .eq("worker_id", data.worker_id)
+    .eq("status", "accepted")
+    .maybeSingle();
+  if (link.error) throw new Error(`Could not read your clock-in link (${link.error.code})`);
+  return link.data ? data.worker_id : null;
 }
 
 async function requireLinked(ctx: {
@@ -76,6 +90,11 @@ export interface MyTimeView {
   nowMs: number;
   clock: ClockContext;
   consents: MyConsent[];
+  /**
+   * Security review L5: whether the worker app notice's current version is read (recorded as the
+   * worker app records it). Shown on My time before the first clock-in when not.
+   */
+  appNoticeCurrent: boolean;
   /** Published shifts from today to 14 days ahead, earliest first, in this company only. */
   upcoming: MyShift[];
   /** Today's clock-ins and clock-outs, earliest first. */
@@ -91,9 +110,10 @@ export async function loadMyTime(
   const workerId = await linkedWorkerId(supabase, organisationId, userId);
   if (!workerId) return null;
   const { timeZone, today, nowMs } = await loadCompanyClock(supabase, organisationId);
-  const [clock, consents, shifts, punches] = await Promise.all([
+  const [clock, consents, appNoticeCurrent, shifts, punches] = await Promise.all([
     loadClockContext(supabase, organisationId, new Date(nowMs)),
     loadMyConsents({ supabase, workerId }),
+    appNoticeReadingIsCurrent(supabase, workerId),
     loadMyPublishedShifts(supabase, today, addDays(today, MY_TIME_DAYS_AHEAD)),
     supabase
       .from("punches")
@@ -118,6 +138,7 @@ export async function loadMyTime(
     nowMs,
     clock,
     consents,
+    appNoticeCurrent,
     // my_published_shifts covers every company the person works in: this one only.
     upcoming: shifts.filter((s) => s.organisationId === organisationId),
     todayPunches: (punches.data ?? [])
@@ -173,6 +194,20 @@ export const acceptMyNoticeSpec: MutationSpec<typeof consentKindSchema, void> = 
   run: async ({ supabase, organisationId, userId, data }) => {
     await requireLinked({ supabase, organisationId, userId });
     await runAcceptConsent({ supabase, organisationId }, data);
+  },
+};
+
+/**
+ * "I acknowledge" on the worker app notice (security review L5), recorded exactly as the worker app
+ * records it (public.record_app_notice_reading with the current version), for the linked record.
+ */
+export const readMyAppNoticeSpec: MutationSpec<typeof emptySchema, void> = {
+  schema: emptySchema,
+  roles: MANAGER_ROLES,
+  area: null,
+  run: async ({ supabase, organisationId, userId }) => {
+    await requireLinked({ supabase, organisationId, userId });
+    await recordAppNoticeReading(supabase, organisationId);
   },
 };
 

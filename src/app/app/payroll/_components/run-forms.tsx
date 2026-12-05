@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { DEDUCTION_BASIS_OPTIONS } from "@/lib/payroll/deduction-basis";
+import { OWN_PAY_LABEL } from "@/lib/payroll/own-pay";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import {
   acknowledgeAnomaliesAction,
@@ -451,7 +452,31 @@ export function ReturnRunForm({ runId }: { runId: string }) {
   );
 }
 
-export function ApproveRunForm({ runId }: { runId: string }) {
+/**
+ * Slice MC.1 (owner decision, 5 Dec 2026): when the run holds the person's own pay, the approval
+ * or release needs this box ticked; the database records it with the decision.
+ */
+export function OwnPayTick({ state }: { state: RunFormState | null }) {
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        type="checkbox"
+        name="ownPayAcknowledged"
+        required
+        defaultChecked={valueOf(state, "ownPayAcknowledged") === "on"}
+        className="mt-0.5 size-4 shrink-0 accent-foreground"
+      />
+      <span>
+        {OWN_PAY_LABEL}. I am approving or releasing pay that includes my own.
+        {state && !state.ok && state.fieldErrors?.ownPayAcknowledged ? (
+          <span className="mt-1 block text-xs font-medium">{state.fieldErrors.ownPayAcknowledged}</span>
+        ) : null}
+      </span>
+    </label>
+  );
+}
+
+export function ApproveRunForm({ runId, ownPay = false }: { runId: string; ownPay?: boolean }) {
   return (
     <TwoStepForm
       action={approveRunAction}
@@ -460,7 +485,9 @@ export function ApproveRunForm({ runId }: { runId: string }) {
       previewLabel="Check and approve"
       confirmLabel="Confirm and approve"
       pendingLabel="Checking the inputs…"
-    />
+    >
+      {ownPay ? (state) => <OwnPayTick state={state} /> : undefined}
+    </TwoStepForm>
   );
 }
 

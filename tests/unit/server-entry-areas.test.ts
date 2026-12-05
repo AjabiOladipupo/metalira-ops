@@ -216,6 +216,7 @@ const AREA_NULL_SPECS: Record<
   "src/server/workforce/my-time.ts recordMyPunchSpec": "own clock-in",
   "src/server/workforce/my-time.ts uploadMySelfieSpec": "own clock-in",
   "src/server/workforce/my-time.ts acceptMyNoticeSpec": "own clock-in",
+  "src/server/workforce/my-time.ts readMyAppNoticeSpec": "own clock-in",
 };
 
 describe("specs that name no area (CR.4, security re-review L5)", () => {

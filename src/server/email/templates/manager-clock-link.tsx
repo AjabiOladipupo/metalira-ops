@@ -55,3 +55,56 @@ export function ManagerClockLinkEmail({
 }
 
 export default ManagerClockLinkEmail;
+
+export type ManagerClockLinkOwnerEmailProps = {
+  organisationName: string | null;
+  /** The owner or super admin whose login is now linked. */
+  managerName: string | null;
+  /** "an owner" or "a super admin". */
+  roleLabel: string;
+  /** The employee record's name and staff ID. */
+  workerName: string | null;
+  staffId: string | null;
+  /** Absolute URL of the employee page. */
+  workerUrl: string;
+  appUrl: string;
+};
+
+export const managerClockLinkOwnerSubject = (organisationName: string | null) =>
+  `A login with full access now clocks in${organisationName ? ` at ${organisationName}` : ""}`;
+
+/**
+ * Slice MC.1 (security review M2): tells every owner that an owner's or super admin's login was
+ * linked to an employee record, so they can check it. Names and staff ID only.
+ */
+export function ManagerClockLinkOwnerEmail({
+  organisationName,
+  managerName,
+  roleLabel,
+  workerName,
+  staffId,
+  workerUrl,
+  appUrl,
+}: ManagerClockLinkOwnerEmailProps) {
+  const company = organisationName ?? "your company";
+  const who = managerName ?? `Someone who is ${roleLabel}`;
+  const record = workerName ? `${workerName}${staffId ? ` (${staffId})` : ""}` : "an employee";
+  return (
+    <EmailLayout
+      appUrl={appUrl}
+      preview={`${who} linked their login to an employee record.`}
+      reason={`You received this email because you are an owner of ${company} in ${APP_NAME}.`}
+    >
+      <EmailHeading>A login with full access now clocks in</EmailHeading>
+      <EmailText>
+        {who}, {roleLabel} at {company}, accepted a link from their login to the employee record
+        of {record}. They now clock in and out from My time for that record.
+      </EmailText>
+      <EmailText>
+        If this isn&apos;t right, an owner can unlink it on the employee page. Their role stays the
+        same either way.
+      </EmailText>
+      <EmailButton href={workerUrl}>Open the employee page</EmailButton>
+    </EmailLayout>
+  );
+}

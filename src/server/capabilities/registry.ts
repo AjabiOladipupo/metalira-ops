@@ -61,7 +61,11 @@ import {
   startManagerClockLinkSpec,
   unlinkManagerClockLinkSpec,
 } from "@/server/people/manager-clock-links";
-import { acceptMyNoticeSpec, recordMyPunchSpec } from "@/server/workforce/my-time";
+import {
+  acceptMyNoticeSpec,
+  readMyAppNoticeSpec,
+  recordMyPunchSpec,
+} from "@/server/workforce/my-time";
 import {
   approveDaysSchema,
   liraClockInSchema,
@@ -3207,6 +3211,17 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(acceptMyNoticeSpec),
     changes: "one",
     action: at("workforce/my-time-actions", "acceptMyNoticeAction"),
+    agent: false,
+    agentNote: "Reading a notice is the person's own step, made before they clock in.",
+  },
+  {
+    name: "me.read_app_notice_manager",
+    description: "A linked manager records reading the worker app notice before their first clock-in.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(readMyAppNoticeSpec),
+    changes: "one",
+    action: at("workforce/my-time-actions", "readMyAppNoticeAction"),
     agent: false,
     agentNote: "Reading a notice is the person's own step, made before they clock in.",
   },

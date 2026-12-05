@@ -12,6 +12,8 @@ import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import {
   ManagerClockLinkEmail,
+  ManagerClockLinkOwnerEmail,
+  managerClockLinkOwnerSubject,
   managerClockLinkSubject,
 } from "@/server/email/templates/manager-clock-link";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
@@ -63,11 +65,16 @@ export const MANAGER_CLOCK_LINK_REFUSALS: Readonly<Record<string, string>> = {
   MLMC6: "You can't link or unlink your own login. Ask another owner, HR or admin.",
   MLMC7: "This link isn't waiting any more. Refresh the page.",
   MLMC8: "They clocked in or out today, or are still clocked in. Unlink tomorrow.",
+  MLMCA: "This record was asked to link 3 times today. Try again tomorrow.",
+  MLMCB: "This employee's email changed in the last 7 days. Link it after that.",
+  MLMCC: "The person who asked can't link logins any more. Ask HR to start it again.",
+  MLMCD: "Clock-in links are made on screen, not through Lira.",
+  MLMCE: "Only an owner can link or unlink an owner's or super admin's login.",
 };
 
 function fromDbError(error: PostgrestError): never {
   const message = error.code ? MANAGER_CLOCK_LINK_REFUSALS[error.code] : undefined;
-  if (error.code === "MLMC1" || error.code === "42501") {
+  if (error.code === "MLMC1" || error.code === "MLMCE" || error.code === "42501") {
     throw new MutationError("forbidden", message ?? MANAGER_CLOCK_LINK_REFUSALS.MLMC1!);
   }
   if (message) throw new MutationError("invalid", message);
@@ -369,5 +376,89 @@ export async function emailManagerClockLink(linkId: string): Promise<boolean> {
       error instanceof Error ? error.name : "unknown",
     );
     return false;
+  }
+}
+
+const ownerNoticeSchema = z.object({
+  link_id: z.uuid(),
+  organisation_id: z.uuid(),
+  organisation_name: z.string().nullable(),
+  manager_name: z.string().nullable(),
+  manager_role: z.enum(["owner", "super_admin"]),
+  worker_id: z.uuid(),
+  worker_name: z.string().nullable(),
+  staff_id: z.string().nullable(),
+  owner_user_ids: z.array(z.uuid()),
+});
+
+/** The owners one notice goes to at most (the shared caps take 1 to 10 recipients). */
+const OWNER_NOTICE_LIMIT = 10;
+
+/**
+ * Security review M2: once an owner's or super admin's login accepts a link, every owner is
+ * emailed (up to 10), once per link, inside the shared manager email caps. Runs from `after()`
+ * with the secret key (addresses live in Supabase Auth); every fact comes from the saved link.
+ * Any other link sends nothing. Returns how many emails went out; logs error names only.
+ */
+export async function emailOwnersOfLinkedOwner(linkId: string): Promise<number> {
+  try {
+    z.uuid().parse(linkId);
+    const admin = createAdminSupabase({ channel: "system" });
+    const { data, error } = await admin.rpc("manager_clock_link_owner_notice", {
+      p_link_id: linkId,
+    });
+    if (error) throw new Error(`Could not read the link (${error.code})`);
+    if (data === null) return 0;
+    const facts = ownerNoticeSchema.parse(data);
+
+    const recipients: string[] = [];
+    for (const userId of facts.owner_user_ids.slice(0, OWNER_NOTICE_LIMIT)) {
+      const { data: user } = await admin.auth.admin.getUserById(userId);
+      const to = user.user?.email;
+      if (to && user.user?.email_confirmed_at && z.email().safeParse(to).success) {
+        recipients.push(to);
+      }
+    }
+    if (recipients.length === 0) return 0;
+
+    const claim = await admin.rpc("claim_manager_email", {
+      p_organisation_id: facts.organisation_id,
+      p_kind: "manager_clock_link_owner",
+      p_ref_id: facts.link_id,
+      p_recipients: recipients.length,
+      p_org_cap: INBOX_EMAIL_CAPS.perCompany,
+      p_global_cap: INBOX_EMAIL_CAPS.overall,
+    });
+    if (claim.error) throw new Error(`Could not check the email caps (${claim.error.code})`);
+    if (!claim.data) return 0;
+
+    const appUrl = emailAppUrl();
+    const organisationName = emailDisplayName(facts.organisation_name);
+    let sent = 0;
+    for (const to of recipients) {
+      await sendEmail({
+        to,
+        subject: managerClockLinkOwnerSubject(organisationName),
+        react: createElement(ManagerClockLinkOwnerEmail, {
+          organisationName,
+          managerName: emailDisplayName(facts.manager_name),
+          roleLabel: facts.manager_role === "owner" ? "an owner" : "a super admin",
+          workerName: emailDisplayName(facts.worker_name),
+          staffId: facts.staff_id,
+          workerUrl: `${appUrl}/app/people/${facts.worker_id}`,
+          appUrl,
+        }),
+        tags: [{ name: "type", value: "manager_clock_link_owner" }],
+        idempotencyKey: `manager-clock-link-owner/${facts.link_id}/${sent}`,
+      });
+      sent += 1;
+    }
+    return sent;
+  } catch (error) {
+    console.error(
+      "people.manager_clock_link_owner_email_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
+    return 0;
   }
 }

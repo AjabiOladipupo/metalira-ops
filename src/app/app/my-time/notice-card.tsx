@@ -5,9 +5,9 @@ import { useFormStatus } from "react-dom";
 
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
-import { CONSENT_NOTICES, type ConsentKind } from "@/lib/messages/consent";
+import { APP_NOTICE, CONSENT_NOTICES, type ConsentKind } from "@/lib/messages/consent";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
-import { acceptMyNoticeAction } from "@/server/workforce/my-time-actions";
+import { acceptMyNoticeAction, readMyAppNoticeAction } from "@/server/workforce/my-time-actions";
 
 function ReadButton() {
   const { pending } = useFormStatus();
@@ -49,5 +49,45 @@ export function NoticeCard({ kind }: { kind: ConsentKind }) {
         {state && !state.ok ? <FormAlert message={state.formError} /> : null}
       </form>
     </section>
+  );
+}
+
+/**
+ * The worker app notice (security review L5) on My time, before the first clock-in: the same
+ * notice and version the worker app shows. "I acknowledge" records the reading as the worker app
+ * does (public.record_app_notice_reading).
+ */
+export function AppNoticeCard() {
+  const [state, action] = useActionState<CompanyFormState, FormData>(readMyAppNoticeAction, null);
+  return (
+    <section
+      aria-labelledby="my-notice-app"
+      data-testid="my-notice-app"
+      className="flex flex-col gap-3 rounded-xl border border-line p-4"
+    >
+      <h3 id="my-notice-app" className="m-0 text-base font-semibold">
+        {APP_NOTICE.title}
+      </h3>
+      {APP_NOTICE.body.map((line) => (
+        <p key={line} className="m-0 text-sm">
+          {line}
+        </p>
+      ))}
+      <form action={action} className="flex flex-col gap-2">
+        <div>
+          <AcknowledgeButton />
+        </div>
+        {state && !state.ok ? <FormAlert message={state.formError} /> : null}
+      </form>
+    </section>
+  );
+}
+
+function AcknowledgeButton() {
+  const { pending } = useFormStatus();
+  return (
+    <Button type="submit" size="sm" disabled={pending}>
+      {pending ? "Saving…" : APP_NOTICE.acknowledge}
+    </Button>
   );
 }

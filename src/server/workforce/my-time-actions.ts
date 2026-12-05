@@ -8,7 +8,12 @@ import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
-import { acceptMyNoticeSpec, recordMyPunchSpec, uploadMySelfieSpec } from "./my-time";
+import {
+  acceptMyNoticeSpec,
+  readMyAppNoticeSpec,
+  recordMyPunchSpec,
+  uploadMySelfieSpec,
+} from "./my-time";
 
 /**
  * Server Actions behind My time (slice MC.1): a linked manager clocks in or out, sends the
@@ -80,4 +85,24 @@ export async function acceptMyNoticeAction(
   }
   revalidatePath("/app/my-time");
   return { ok: true, status: 200, message: "Thanks. You can clock in now." };
+}
+
+/** "I acknowledge" on the worker app notice (security review L5). */
+export async function readMyAppNoticeAction(): Promise<CompanyFormState> {
+  try {
+    await mutate(readMyAppNoticeSpec, {});
+  } catch (error) {
+    if (error instanceof MutationError && error.code !== "failed") {
+      return {
+        ok: false,
+        status: error.code === "invalid" ? 400 : 403,
+        formError: error.message || workerMessages.appNotice.failed,
+      };
+    }
+    const cause = error instanceof MutationError ? error.cause : error;
+    console.error("workforce.my_app_notice_failed:", cause instanceof Error ? cause.name : "unknown");
+    return { ok: false, status: 500, formError: workerMessages.appNotice.failed };
+  }
+  revalidatePath("/app/my-time");
+  return { ok: true, status: 200, message: "Thanks." };
 }

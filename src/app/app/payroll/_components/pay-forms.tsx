@@ -12,7 +12,7 @@ import {
   releaseRunAction,
 } from "@/server/payroll/payout-actions";
 
-import { TwoStepForm, valueOf } from "./run-forms";
+import { OwnPayTick, TwoStepForm, valueOf } from "./run-forms";
 
 /**
  * "Make file" (owner or finance): format, and, when it replaces the current file, a reason and,
@@ -93,6 +93,7 @@ export function ReleaseRunForm({
   fileSha256,
   today,
   minDate,
+  ownPay = false,
 }: {
   runId: string;
   batchId: string;
@@ -101,6 +102,8 @@ export function ReleaseRunForm({
   today: string;
   /** The run's approval day: the earliest upload date. */
   minDate: string;
+  /** Slice MC.1: the run holds the person's own pay, so the tick box shows. */
+  ownPay?: boolean;
 }) {
   return (
     <TwoStepForm
@@ -124,6 +127,7 @@ export function ReleaseRunForm({
             hint="Pension is due 7 working days from this date."
             error={state && !state.ok ? state.fieldErrors?.uploadedOn : undefined}
           />
+          {ownPay ? <OwnPayTick state={state} /> : null}
         </div>
       )}
     </TwoStepForm>

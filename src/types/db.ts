@@ -2385,14 +2385,14 @@ isOneToOne: false
                   ]
                 },"payroll_run_decisions": {
                   Row: {
-                    "actor_id": string,"created_at": string,"decision": string,"gross_kobo": number,"id": string,"inputs_sha256": string | null,"net_kobo": number,"organisation_id": string,"reason": string | null,"run_id": string,"uploaded_on": string | null,"worker_count": number
+                    "actor_id": string,"created_at": string,"decision": string,"gross_kobo": number,"id": string,"inputs_sha256": string | null,"net_kobo": number,"organisation_id": string,"own_pay_acknowledged": boolean,"reason": string | null,"run_id": string,"uploaded_on": string | null,"worker_count": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id": string,"created_at"?: string,"decision": string,"gross_kobo": number,"id"?: string,"inputs_sha256"?: string | null,"net_kobo": number,"organisation_id": string,"reason"?: string | null,"run_id": string,"uploaded_on"?: string | null,"worker_count": number
+                    "actor_id": string,"created_at"?: string,"decision": string,"gross_kobo": number,"id"?: string,"inputs_sha256"?: string | null,"net_kobo": number,"organisation_id": string,"own_pay_acknowledged"?: boolean,"reason"?: string | null,"run_id": string,"uploaded_on"?: string | null,"worker_count": number
                   }
                   Update: {
-                    "actor_id"?: string,"created_at"?: string,"decision"?: string,"gross_kobo"?: number,"id"?: string,"inputs_sha256"?: string | null,"net_kobo"?: number,"organisation_id"?: string,"reason"?: string | null,"run_id"?: string,"uploaded_on"?: string | null,"worker_count"?: number
+                    "actor_id"?: string,"created_at"?: string,"decision"?: string,"gross_kobo"?: number,"id"?: string,"inputs_sha256"?: string | null,"net_kobo"?: number,"organisation_id"?: string,"own_pay_acknowledged"?: boolean,"reason"?: string | null,"run_id"?: string,"uploaded_on"?: string | null,"worker_count"?: number
                   }
                   Relationships: [
                     {
@@ -4597,6 +4597,9 @@ isOneToOne: false
 "approve_payroll_run":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: string
                            },
+"approve_payroll_run_own_pay":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: string
+                           },
 "approve_self_onboarding":
 { Args: { "p_bank_account_enc"?: string,"p_invite_id": string,"p_nhf_enc"?: string,"p_nhf_id"?: string,"p_organisation_id": string,"p_pay_rate"?: Json,"p_worker"?: Json }; Returns: {
               "membership_id": string,"worker_id": string
@@ -5094,6 +5097,12 @@ isOneToOne: false
 "manager_clock_link_email":
 { Args: { "p_link_id": string }; Returns: Json
                            },
+"manager_clock_link_owner_notice":
+{ Args: { "p_link_id": string }; Returns: Json
+                           },
+"payroll_run_has_own_pay":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: boolean
+                           },
 "manager_clock_link_state":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
                            },
@@ -5454,6 +5463,9 @@ isOneToOne: false
 { Args: { "p_certificate_id": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
                            },
 "release_payroll_run":
+{ Args: { "p_batch_id": string,"p_file_sha256": string,"p_organisation_id": string,"p_run_id": string,"p_uploaded_on"?: string }; Returns: string
+                           },
+"release_payroll_run_own_pay":
 { Args: { "p_batch_id": string,"p_file_sha256": string,"p_organisation_id": string,"p_run_id": string,"p_uploaded_on"?: string }; Returns: string
                            },
 "remind_certificate_renewals":
