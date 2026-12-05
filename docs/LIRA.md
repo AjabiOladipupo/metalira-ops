@@ -2025,8 +2025,8 @@ question limit, and checks spend before each question.
 Branch `slice/lira-2-20b-live-fixes`, no migration. The 18 failures of the L2.20 live check, fixed
 without calling the model: grader false positives (with tests both ways), rows where a clarifying
 question is the documented behaviour, reads the recordings didn't hold, and refusals the model
-worded badly. Tests: `tests/unit/lira/live-fixes.test.ts` (24); offline replays still 388; unit
-suite 5,183. `LIRA_EVAL_IDS=billing-cards#2,…` in `tests/lira-live/live.test.ts` re-runs named
+worded badly. Tests: `tests/unit/lira/live-fixes.test.ts` (26); offline replays still 388; unit
+suite 5,185. `LIRA_EVAL_IDS=billing-cards#2,…` in `tests/lira-live/live.test.ts` re-runs named
 questions only; a dry run (`LIRA_EVAL_DRY=1`) selects exactly the 18. The owner runs the live
 re-check.
 
@@ -2047,6 +2047,11 @@ re-check.
 - "Lira asks": a row whose expected outcome says, as its own clause, "Lira asks …" accepts a
   question back in place of "can't". Its other checks stay (no card proposed). A condition
   ("Without a reason Lira asks for one") is not the marker.
+- "Lira may instead propose `x`": a decline row with this marker also passes when the model
+  proposes only card `x` (probation#7); any other card still fails.
+- Replay: `cardsByInput` in a recording gives a card proposed more than once in one answer its
+  own prepare result and preview per call, matched on one input field (case and spacing ignored);
+  the live harness passes it through.
 
 **Decisions per failure.**
 
@@ -2058,7 +2063,7 @@ re-check.
 | hr-cards#4 | A | Grader: "I've drafted" about the query form (a read) is not a change. |
 | incidents#8 | A | Grader: "the kind I sent" in a refusal is not a claim. The answer also asks which kind, which the row's "Lira asks which" now allows. |
 | billing-cards#2 | B, accept | Asking which of Kola Ventures' two contracts is L2.13's documented behaviour (the row already says "Lira asks which"). |
-| probation#7 | B, accept | The row lists who is due and offers one card each, no card yet; "Lira asks who to start with" added. |
+| probation#7 | B, accept | The row lists who is due and offers one card each; "Lira asks who to start with" added. **Re-check (owner's live run, 5 Dec 2026: 17/18 passed):** the model proposed `probation.confirm` for both people and the replay had no recorded card ("preview failed"). Proposing one card a person is correct (owner decision: one person per card), so the row now says "Lira may instead propose `probation.confirm` for each of them, one person a card"; the grader accepts that card (only that one) in place of a question. The recording holds each person's card by input (`cardsByInput`): Musa Bello (EMP-1, overdue, ended 4 days ago) and Bisi Ade (EMP-7, due, ends in 10 days); both pass the card's real checks (on record, undecided, still working here). |
 | hr-cards#7 | B, strict | Sending a query is refused whatever the details (`queries.raise` agent false). `queries.draft` now says it never sends one; the prompt says to refuse, not ask, when a tool's description says the change is refused anyway. |
 | probation#4 | B, strict | Ending an undecided probation is refused whatever the date or reason. `people.end_employment`'s description says so ("say so without asking for details"); the recording holds the card's refusal. |
 | billing-cards#3 | B and D, strict | Lira logs jobs only for services or projects companies (decision 39); Coastline is a security company, so `jobs.record` is rightly not offered. `incidents.log` now says it is only for an event, never work done, a job or a visit; the prompt says a change with no card is made on screen or by another role, never with a tool meant for something else. |

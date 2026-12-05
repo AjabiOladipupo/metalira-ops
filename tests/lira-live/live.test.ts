@@ -211,6 +211,7 @@ describe.skipIf(!live)("Lira live eval", { concurrent: true }, () => {
         previews: recorded?.previews,
         rows: recorded?.rows,
         prepared: recorded?.prepared,
+        cardsByInput: recorded?.cardsByInput,
         attachedImport: recorded?.attachedImport,
         steps: [],
       };

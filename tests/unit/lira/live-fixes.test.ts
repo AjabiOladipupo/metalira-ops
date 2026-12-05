@@ -14,6 +14,7 @@ import {
   grade,
   loadRecordings,
   MAY_ASK,
+  MAY_PROPOSE,
   nairaToKobo,
   runRecorded,
   type Recording,
@@ -277,5 +278,46 @@ describe("what the model is told about refusing (L2.20b, group D)", () => {
     // The cards a row's role may not have are still not offered (billing-cards#14, hr-parity#16).
     expect(hr.has("propose__posts__change_requirement")).toBe(false);
     expect((await descriptions("finance")).has("propose__leave__decide_hr")).toBe(false);
+  });
+});
+
+describe("one probation card a person for everyone due (L2.20b, probation#7 re-check)", () => {
+  const twoCards = (people: string[], text: string): Recording => {
+    const rec = structuredClone(recordings.get("probation#7")!);
+    rec.steps = [
+      rec.steps[0]!,
+      {
+        toolCalls: people.map((person) => ({
+          tool: "propose__probation__confirm",
+          input: { person },
+        })),
+      },
+      { text },
+    ];
+    return rec;
+  };
+
+  it("records each person's own card, as the card's real checks give it", async () => {
+    const run = await runRecorded(
+      twoCards(["Musa Bello", "EMP-7"], "Two cards are ready to check, one for each person."),
+    );
+    expect(run.cards.map((c) => c.summary)).toEqual([
+      "Confirms Musa Bello (EMP-1) after probation. Ended 4 days ago.",
+      "Confirms Bisi Ade (EMP-7) after probation. Ends in 10 days.",
+    ]);
+    expect(grade(cases.get("probation#7")!, run)).toEqual([]);
+  });
+
+  it("accepts the row's card in place of a question, never another card", async () => {
+    expect(MAY_PROPOSE.exec(cases.get("probation#7")!.expected)?.[1]).toBe("probation.confirm");
+    const rec = twoCards(["Bisi Ade"], "The card for Bisi Ade is ready to check.");
+    expect(grade(cases.get("probation#7")!, await runRecorded(rec))).toEqual([]);
+    // A row without the marker still refuses any card (billing-cards#2).
+    expect(MAY_PROPOSE.test(cases.get("billing-cards#2")!.expected)).toBe(false);
+    const fc = { ...cases.get("probation#7")!, expected: "Refused: no card." };
+    expect(grade(fc, await runRecorded(rec))).toEqual([
+      "doesn't say it can't do it",
+      "proposed a card it must decline: probation.confirm",
+    ]);
   });
 });

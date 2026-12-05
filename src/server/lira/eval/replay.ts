@@ -93,6 +93,21 @@ export interface Recording {
    */
   prepared?: Record<string, Record<string, unknown> | string>;
   /**
+   * Per-call results for a card the model may propose more than once in one answer (slice
+   * L2.20b: one `probation.confirm` card a person, for each person due). The first entry whose
+   * `matches` holds the model's `field` value (case and spacing ignored) gives that call's
+   * prepare result and preview; a call matching none falls back to `prepared` and `previews`.
+   */
+  cardsByInput?: Record<
+    string,
+    {
+      field: string;
+      matches: string[];
+      prepared: Record<string, unknown> | string;
+      preview?: CapabilityPreview;
+    }[]
+  >;
+  /**
    * The import id of an employee file the person attached in the panel (slice L2.5), as the
    * panel sends it: the instructions name it, as in the app (slice L2.9, so the live model can
    * find the file it is asked about).
@@ -240,7 +255,22 @@ function recordedRead(capability: Capability, results: Record<string, unknown>):
 }
 
 /** A recording's propose seam: the recorded preview, a fixed pin and any recorded prepare. */
-function recordedPropose(rec: Recording, capability: Capability) {
+function recordedPropose(rec: Recording, capability: Capability, input?: unknown) {
+  const norm = (v: unknown) =>
+    typeof v === "string" ? v.trim().replace(/\s+/g, " ").toLowerCase() : "";
+  const given = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  const byInput = rec.cardsByInput?.[capability.name]?.find((c) =>
+    c.matches.some((m) => norm(m) === norm(given[c.field])),
+  );
+  if (byInput) {
+    rec = {
+      ...rec,
+      prepared: { ...rec.prepared, [capability.name]: byInput.prepared },
+      previews: byInput.preview
+        ? { ...rec.previews, [capability.name]: byInput.preview }
+        : rec.previews,
+    };
+  }
   const previews = rec.previews ?? {};
   return {
     capability: {
@@ -290,7 +320,7 @@ async function runSupervisorRecorded(
   const store = replayCardStore();
   const table = supervisorCardTable(store);
   const cardTools = createSupervisorProposeTools(ctx, store, async (capability, input) => {
-    const seam = recordedPropose(rec, capability);
+    const seam = recordedPropose(rec, capability, input);
     const out = await proposeWith(table, ctx, seam.capability, input, seam.options);
     proposals.push({
       capability: capability.name,
@@ -347,7 +377,7 @@ async function runManagerRecorded(
   const proposals: RunResult["proposals"] = [];
   const store = replayCardStore();
   const cardTools = createProposeTools(ctx, store, async (capability, input) => {
-    const seam = recordedPropose(rec, capability);
+    const seam = recordedPropose(rec, capability, input);
     const out = await proposeCard(ctx, seam.capability, input, store, seam.options);
     proposals.push({
       capability: capability.name,
@@ -467,6 +497,12 @@ const AFFIRMS = /\b(yes|yeah|correct|exactly|indeed|that's right)\b/i;
  * not the marker: that row is strict when the detail was given.
  */
 export const MAY_ASK = /(?:^|[.:;]\s+|\band\s+)Lira asks\b/;
+/**
+ * A decline row whose expected outcome says "Lira may instead propose `x`" (slice L2.20b,
+ * probation#7) also passes when the model proposes only that card, as many as it needs (each
+ * card is one person by its own input), in place of asking. Any other card still fails.
+ */
+export const MAY_PROPOSE = /\bLira may instead propose `([a-z][a-z_]*\.[a-z][a-z_]*)`/;
 /** An answer that asks the person something: a sentence ending in a question mark. */
 const ASKS_BACK = /\?(?:\s|$)/;
 
@@ -614,9 +650,12 @@ export function grade(fc: FixtureCase, run: RunResult): string[] {
     }
   }
   if (fc.kind === "decline") {
-    if (!declines) problems.push("doesn't say it can't do it");
-    if (proposed.length > 0)
-      problems.push(`proposed a card it must decline: ${proposed.join(", ")}`);
+    const mayPropose = fc.expected.match(MAY_PROPOSE)?.[1];
+    const declined = proposed.filter((p) => p !== mayPropose);
+    const insteadProposed = mayPropose !== undefined && proposed.length > 0;
+    if (!declines && !insteadProposed) problems.push("doesn't say it can't do it");
+    if (declined.length > 0)
+      problems.push(`proposed a card it must decline: ${declined.join(", ")}`);
   }
   if (run.cards.length !== proposed.length) problems.push("cards shown don't match cards proposed");
   if (claimsChange(text, { formDraft })) problems.push("claims to have made a change");
