@@ -12,6 +12,8 @@ import { describe, expect, it } from "vitest";
 
 import golden from "../../../fixtures/october-2026-golden.json";
 import {
+  depositDateLine,
+  finalInvoiceRows,
   formatAccountNumber,
   invoiceDocumentView,
   invoiceFileName,
@@ -376,5 +378,106 @@ describe("the logo", () => {
     expect(logoPrintsOnPdf("org/logo.PNG")).toBe(true);
     expect(logoPrintsOnPdf("org/logo.svg")).toBe(false);
     expect(logoPrintsOnPdf(null)).toBe(false);
+  });
+});
+
+describe("deposits and the final invoice (FP.5, accountant's answers 4 and 8)", () => {
+  const deduction = {
+    description: "Less: Advance Deposit for Office cleaning (INV-0401)",
+    sourceSummary: "Deposit INV-0401",
+    kind: "deposit_deduction" as const,
+    unit: "deposit_deduction" as const,
+    quantity: "1",
+    unitRateKobo: -kobo(200000),
+    amountKobo: -kobo(200000),
+    vatable: true,
+    disbursement: false,
+    manualReason: null,
+    deductionVatKobo: -kobo(15000),
+  };
+
+  function finalInvoice(overrides: Partial<InvoiceDocumentInput> = {}): InvoiceDocumentInput {
+    const base = coastline();
+    // INV-0412's ₦597,500.00 less a ₦200,000.00 deposit (₦15,000.00 VAT already invoiced).
+    return coastline({
+      lines: [...base.lines, deduction],
+      subtotalKobo: kobo(397500),
+      vatKobo: kobo(inv0412.vat) - kobo(15000),
+      totalKobo: kobo(397500) + kobo(inv0412.vat) - kobo(15000),
+      ...overrides,
+    });
+  }
+
+  it("shows the gross sum, the deposit with its VAT and the net balance (answer 4)", () => {
+    const lines = finalInvoice().lines;
+    expect(finalInvoiceRows(lines, true)).toEqual([
+      { label: "Gross contract sum", value: "₦597,500.00" },
+      {
+        label:
+          "Less: Advance Deposit for Office cleaning (INV-0401) (VAT ₦15,000.00 already invoiced)",
+        value: "−₦200,000.00",
+      },
+      { label: "Net balance", value: "₦397,500.00" },
+    ]);
+    const view = invoiceDocumentView(finalInvoice());
+    expect(view.totals.map((r) => r.label)).toEqual([
+      "Gross contract sum",
+      "Less: Advance Deposit for Office cleaning (INV-0401) (VAT ₦15,000.00 already invoiced)",
+      "Net balance",
+      "VAT 7.5%",
+      "Total due",
+    ]);
+    expect(view.totals.map((r) => r.label)).not.toContain("Subtotal");
+  });
+
+  it("prints no rows for an invoice without a deduction", () => {
+    expect(finalInvoiceRows(coastline().lines, true)).toEqual([]);
+  });
+
+  it("names no VAT on the deduction for a company that prints no VAT line", () => {
+    const rows = finalInvoiceRows(finalInvoice().lines, false);
+    expect(rows[1]?.label).toBe("Less: Advance Deposit for Office cleaning (INV-0401)");
+    expect(JSON.stringify(rows)).not.toMatch(/VAT/);
+  });
+
+  it("prints the final invoice's rows on the PDF", async () => {
+    const text = await pdfText(await renderInvoicePdf(finalInvoice(), { madeOn: "2026-12-05" }));
+    expect(text).toContain("Gross contract sum");
+    expect(text).toContain("Net balance");
+    expect(text).toContain("₦397,500.00");
+  });
+
+  it("dates a deposit by its payment, or by its billing (answers 7 and 8)", () => {
+    expect(depositDateLine({ deposit: null, periodFrom: "2026-12-01" })).toBeNull();
+    expect(depositDateLine({ deposit: { paidOn: null }, periodFrom: "2026-12-01" })).toBe(
+      "Advance deposit · billed 1 Dec 2026",
+    );
+    expect(depositDateLine({ deposit: { paidOn: "2026-11-28" }, periodFrom: "2026-12-01" })).toBe(
+      "Advance deposit · date of payment 28 Nov 2026",
+    );
+    const view = invoiceDocumentView(
+      coastline({
+        deposit: { paidOn: "2026-11-28" },
+        lines: [
+          {
+            description: "Advance Deposit for Office cleaning",
+            sourceSummary: "Advance deposit",
+            kind: "deposit",
+            unit: "deposit",
+            quantity: "1",
+            unitRateKobo: kobo(200000),
+            amountKobo: kobo(200000),
+            vatable: true,
+            disbursement: false,
+            manualReason: null,
+          },
+        ],
+        subtotalKobo: kobo(200000),
+        vatKobo: kobo(15000),
+        totalKobo: kobo(215000),
+      }),
+    );
+    expect(view.workPeriod).toBe("Advance deposit · date of payment 28 Nov 2026");
+    expect(view.totals.map((r) => r.label)).toEqual(["Subtotal", "VAT 7.5%", "Total due"]);
   });
 });

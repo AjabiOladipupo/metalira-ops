@@ -6,7 +6,14 @@ import { notFound, redirect } from "next/navigation";
 import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import type { DraftWarning } from "@/lib/billing/drafts";
-import { printedQuantity, printedRate } from "@/lib/billing/invoice-document";
+import {
+  depositDateLine,
+  finalInvoiceRows,
+  invoiceVatRowLabel,
+  printedQuantity,
+  printedRate,
+  type InvoiceDocumentLine,
+} from "@/lib/billing/invoice-document";
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { formatPeriod } from "@/lib/billing/pricing";
 import { whtVarianceText } from "@/lib/billing/settlement";
@@ -44,6 +51,7 @@ import {
   type InvoiceSending,
   type InvoiceSendView,
 } from "@/server/business/invoicing/invoices-data";
+import { loadContractDeposits } from "@/server/business/invoicing/invoice-drafts";
 import { getPageSession } from "@/server/identity/session";
 import {
   loadInvoiceReminders,
@@ -70,6 +78,7 @@ import {
   RemoveLineForm,
   SendInvoiceForm,
 } from "../_components/invoice-forms";
+import { DeductDepositForm, RemoveDeductionForm } from "../_components/deposit-forms";
 import { StatusChip } from "../_components/status-chip";
 import { CreditNotesSection } from "./credit-notes-section";
 
@@ -122,6 +131,8 @@ interface DocLine {
   amountKobo: Kobo;
   manualIndex: number | null;
   note: string | null;
+  /** FP.5: the deposit a deduction line takes from (its Remove button). */
+  depositInvoiceId: string | null;
 }
 
 /**
@@ -290,14 +301,49 @@ async function InvoicePage({
       source:
         l.kind === "manual"
           ? `${l.disbursement ? "Disbursement at cost" : "Added by hand"}${l.manualReason ? `: ${l.manualReason}` : ""}`
-          : `${l.sourceSummary}${l.sourceCount > 0 && l.kind !== "fixed" ? ` · ${l.sourceCount} Work ${l.sourceCount === 1 ? "Unit" : "Units"}` : ""}`,
+          : l.kind === "deposit"
+            ? "Advance deposit, VAT charged now"
+            : l.kind === "deposit_deduction"
+              ? `${l.sourceSummary}${l.deductionVatKobo ? `, with ${formatNaira(-l.deductionVatKobo)} VAT` : ""}`
+              : `${l.sourceSummary}${l.sourceCount > 0 && l.kind !== "fixed" ? ` · ${l.sourceCount} Work ${l.sourceCount === 1 ? "Unit" : "Units"}` : ""}`,
       quantity: printedQuantity(l),
       rate: printedRate(l),
       amountKobo: l.amountKobo,
       manualIndex,
       note: l.kind === "manual" && !l.vatable ? "No VAT, no WHT" : null,
+      depositInvoiceId: l.kind === "deposit_deduction" ? l.depositInvoiceId : null,
     };
   });
+  // FP.5 (answer 4): a final invoice shows the gross sum, each deposit with its VAT, the balance.
+  const finalRows = finalInvoiceRows(
+    invoice.lines.map((l) => ({
+      ...l,
+      ...(l.deductionVatKobo !== null ? { deductionVatKobo: l.deductionVatKobo } : {}),
+    })) as InvoiceDocumentLine[],
+    invoiceVatRowLabel(invoice.vatTreatment, invoice.vatRateBps) !== null,
+  );
+  const periodText =
+    depositDateLine({
+      deposit: invoice.deposit ? { paidOn: invoice.deposit.paidOn } : null,
+      periodFrom: invoice.periodFrom,
+    }) ?? formatPeriod({ from: invoice.periodFrom, to: invoice.periodTo });
+  // FP.5: deposits this regular draft can deduct (posted, of its contract, with something left).
+  let deductible: { value: string; label: string }[] = [];
+  if (isDraft && canDraft && !invoice.deposit) {
+    try {
+      const deducted = new Set(invoice.lines.map((l) => l.depositInvoiceId).filter(Boolean));
+      deductible = (
+        await loadContractDeposits(supabase, organisationId, invoice.contractId, invoice.id)
+      )
+        .filter((d) => d.availableKobo > 0n && !deducted.has(d.invoiceId))
+        .map((d) => ({
+          value: d.invoiceId,
+          label: `${d.number} · ${formatNaira(d.availableKobo)} left before VAT`,
+        }));
+    } catch {
+      deductible = [];
+    }
+  }
   const number = invoice.number ?? (check ? formatInvoiceNumber(check.nextNumber) : null);
   const vatLabel = vatRowLabel(invoice.vatTreatment, invoice.vatRateBps);
   const wording = vatWording(invoice.vatTreatment);
@@ -342,12 +388,12 @@ async function InvoicePage({
             Invoices
           </Link>
           <h1 className="m-0 type-h1 break-words" data-testid="invoice-title">
-            {invoice.number ?? "Draft invoice"} · {invoice.clientName}
+            {invoice.number ?? (invoice.deposit ? "Draft deposit invoice" : "Draft invoice")} ·{" "}
+            {invoice.clientName}
           </h1>
           <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 type-body-lg text-fg-muted">
             <span>
-              {invoice.contractReference} ·{" "}
-              {formatPeriod({ from: invoice.periodFrom, to: invoice.periodTo })}
+              {invoice.contractReference} · {periodText}
             </span>
             <StatusChip status={status} />
           </p>
@@ -455,9 +501,7 @@ async function InvoicePage({
             <div className="flex-[1_1_200px]">
               <div className="type-label text-fg-muted">Work</div>
               <div className="mt-1 break-words">{invoice.contractName}</div>
-              <div className="text-fg-muted">
-                {formatPeriod({ from: invoice.periodFrom, to: invoice.periodTo })}
-              </div>
+              <div className="text-fg-muted">{periodText}</div>
             </div>
           </div>
 
@@ -497,6 +541,16 @@ async function InvoicePage({
                             />
                           </span>
                         ) : null}
+                        {isDraft && canDraft && l.depositInvoiceId ? (
+                          <span className="mt-1">
+                            <RemoveDeductionForm
+                              invoiceId={invoice.id}
+                              expectedSha={invoice.inputsSha256}
+                              depositInvoiceId={l.depositInvoiceId}
+                              description={l.description}
+                            />
+                          </span>
+                        ) : null}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right align-top whitespace-nowrap">
@@ -515,10 +569,26 @@ async function InvoicePage({
           </div>
 
           <dl className="m-0 ml-auto grid w-full max-w-[320px] grid-cols-[1fr_auto] gap-x-8 gap-y-2 text-[15px]">
-            <dt>Subtotal</dt>
-            <dd className="m-0 text-right tabular-nums" data-testid="invoice-subtotal">
-              {formatNaira(invoice.subtotalKobo)}
-            </dd>
+            {finalRows.length > 0 ? (
+              finalRows.map((r, i) => (
+                <div key={r.label} className="contents">
+                  <dt className="break-words">{r.label}</dt>
+                  <dd
+                    className="m-0 text-right tabular-nums"
+                    data-testid={i === finalRows.length - 1 ? "invoice-subtotal" : "final-row"}
+                  >
+                    {r.value}
+                  </dd>
+                </div>
+              ))
+            ) : (
+              <>
+                <dt>Subtotal</dt>
+                <dd className="m-0 text-right tabular-nums" data-testid="invoice-subtotal">
+                  {formatNaira(invoice.subtotalKobo)}
+                </dd>
+              </>
+            )}
             {vatLabel ? (
               <>
                 <dt>{vatLabel}</dt>
@@ -639,21 +709,39 @@ async function InvoicePage({
                   </p>
                   <RefreshDraftForm invoiceId={invoice.id} expectedSha={invoice.inputsSha256} />
                 </section>
-                <section className="flex flex-col gap-2" aria-labelledby="add-heading">
-                  <h2 id="add-heading" className="m-0 type-h3">
-                    Add a line
-                  </h2>
-                  <AddLineForm
-                    invoiceId={invoice.id}
-                    expectedSha={invoice.inputsSha256}
-                    serviceTypes={serviceTypesFor(
-                      o?.business_type === "services" ? "services" : "workforce",
-                    ).map((t) => ({
-                      value: t,
-                      label: SERVICE_TYPE_LABELS[t],
-                    }))}
-                  />
-                </section>
+                {deductible.length > 0 ? (
+                  <section className="flex flex-col gap-2" aria-labelledby="deduct-heading">
+                    <h2 id="deduct-heading" className="m-0 type-h3">
+                      Deduct a deposit
+                    </h2>
+                    <p className="m-0 text-[13px] text-fg-muted">
+                      VAT and WHT here are then on the balance only. The invoice shows the gross
+                      sum, the deposit with its VAT and the balance.
+                    </p>
+                    <DeductDepositForm
+                      invoiceId={invoice.id}
+                      expectedSha={invoice.inputsSha256}
+                      deposits={deductible}
+                    />
+                  </section>
+                ) : null}
+                {invoice.deposit ? null : (
+                  <section className="flex flex-col gap-2" aria-labelledby="add-heading">
+                    <h2 id="add-heading" className="m-0 type-h3">
+                      Add a line
+                    </h2>
+                    <AddLineForm
+                      invoiceId={invoice.id}
+                      expectedSha={invoice.inputsSha256}
+                      serviceTypes={serviceTypesFor(
+                        o?.business_type === "services" ? "services" : "workforce",
+                      ).map((t) => ({
+                        value: t,
+                        label: SERVICE_TYPE_LABELS[t],
+                      }))}
+                    />
+                  </section>
+                )}
                 <section className="flex flex-col gap-2" aria-labelledby="discard-heading">
                   <h2 id="discard-heading" className="m-0 type-h3">
                     Discard

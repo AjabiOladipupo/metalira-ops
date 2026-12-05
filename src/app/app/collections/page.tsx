@@ -36,6 +36,12 @@ import {
 import { loadStatementAccounts } from "@/server/business/collections/statements-data";
 import { ageingFromBalances } from "@/server/business/collections/ageing-data";
 import { organisationToday } from "@/server/business/contracts-data";
+import { DEPOSIT_FROM_CREDIT_ROLES } from "@/server/business/invoicing/deposits";
+import {
+  isServicesCompany,
+  loadDepositContracts,
+  SERVICE_TYPE_OPTIONS,
+} from "@/server/business/invoicing/deposits-data";
 import { getPageSession } from "@/server/identity/session";
 
 import { RouteGate } from "../_shell/slots";
@@ -49,6 +55,7 @@ import {
   type PrefilledAllocation,
 } from "./_components/payment-forms";
 import { ReceiptList } from "./_components/receipt-list";
+import { DepositFromCreditForm } from "../invoices/_components/deposit-forms";
 import { IgnoreLineForm } from "./statements/_components/line-forms";
 import { AgeingTiles } from "./_components/ageing-tiles";
 
@@ -401,6 +408,14 @@ async function CollectionsPage({
   });
   const tabParam = first(query.tab);
   const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "suggested";
+  // FP.5 (answer 7): a services company can turn an unmatched credit into a deposit invoice.
+  const depositContracts =
+    tab === "unmatched" &&
+    unmatched.length > 0 &&
+    hasAnyPack(access, DEPOSIT_FROM_CREDIT_ROLES) &&
+    (await isServicesCompany(supabase, organisationId))
+      ? await loadDepositContracts(supabase, organisationId)
+      : [];
   const counts: Record<Tab, number> = {
     suggested: suggested.length,
     matched: payments.length,
@@ -535,6 +550,20 @@ async function CollectionsPage({
                         invoiceOptions={invoiceOptions}
                         clientOptions={clientOptions}
                       />
+                      {depositContracts.length > 0 ? (
+                        <details className="text-sm">
+                          <summary className="cursor-pointer font-medium text-signal">
+                            Make a deposit invoice
+                          </summary>
+                          <div className="mt-2">
+                            <DepositFromCreditForm
+                              statementLineId={line.id}
+                              contracts={depositContracts}
+                              serviceTypes={SERVICE_TYPE_OPTIONS}
+                            />
+                          </div>
+                        </details>
+                      ) : null}
                     </li>
                   );
                 })}
