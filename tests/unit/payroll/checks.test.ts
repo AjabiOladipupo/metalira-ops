@@ -6,12 +6,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MINIMUM_WAGE_DAYS_A_MONTH,
+  MINIMUM_WAGE_HOURS_A_WEEK,
+  belowMinimumWage,
+  floorPerDayKobo,
+  floorPerHourKobo,
   headcountChange,
   minimumWageCheck,
   payrollReadiness,
   rateForPeriod,
   sharedAccountCounts,
   totalsChange,
+  workersBelowFloor,
   zeroApprovedDays,
   type WorkerRecordFacts,
 } from "@/lib/payroll/checks";
@@ -79,6 +85,15 @@ function worker(over: Raw = {}, statutory: Raw = {}): Raw {
     leave: [],
     ...over,
   };
+}
+
+/** One parsed pay version of a pay type, for `belowMinimumWage` (slice LW.1). */
+function rateOf(payType: "daily" | "hourly", kobo: bigint) {
+  const raw =
+    payType === "daily"
+      ? rate({ pay_type: "daily", daily_rate_kobo: kobo.toString(), basic_kobo: null })
+      : rate({ pay_type: "hourly", hourly_rate_kobo: kobo.toString(), basic_kobo: null });
+  return inputs([worker({ pay_rates: [raw] })]).workers[0]!.payRates[0]!;
 }
 
 function inputs(workers: Raw[], shiftsEnabled = true) {
@@ -201,18 +216,26 @@ describe("minimumWageCheck (decision 15)", () => {
       worker({ pay_rates: [] }),
     ]);
     const r = minimumWageCheck(parsed, ruleSet, FLOOR);
+    // Slice LW.1 (the employment lawyer's answer 8): the daily worker is compared too, ₦3,000 a
+    // day × 22 = ₦66,000 < ₦70,000, so below.
     expect(r).toMatchObject({
       floorMonthlyKobo: FLOOR,
+      floorPerDayKobo: 318_182n,
+      floorPerHourKobo: 40_385n,
       workers: 5,
       monthlyCompared: 3,
       monthlyBelowFloor: 1,
       monthlyAtOrAboveFloor: 2,
-      dailyOrHourlyNotCompared: 1,
+      dailyCompared: 1,
+      dailyBelowFloor: 1,
+      hourlyCompared: 0,
+      hourlyBelowFloor: 0,
+      dailyOrHourlyNotCompared: 0,
       noPayRate: 1,
       ruleSet,
     });
-    expect(r.basis).toMatch(/Daily and hourly rates are not compared/);
-    expect(r.basisStatus).toMatch(/^Product reading, pending an employment lawyer/);
+    expect(r.basis).toMatch(/floor ÷ 22 working days/);
+    expect(r.basisStatus).toMatch(/^Confirmed by the employment lawyer/);
     expect(r).toMatchObject({ payDate: "2026-12-25", payDateFrom: "period_default" });
   });
 
@@ -228,6 +251,37 @@ describe("minimumWageCheck (decision 15)", () => {
     const parsed = inputs([worker()]);
     expect(minimumWageCheck(parsed, ruleSet, 7_000_001n).monthlyBelowFloor).toBe(1);
     expect(minimumWageCheck(parsed, ruleSet, 5_000_000n).monthlyBelowFloor).toBe(0);
+  });
+
+  it("prorates the floor for daily workers on 22 days a month, exactly (slice LW.1)", () => {
+    const daily = (kobo: string) =>
+      worker({ pay_rates: [rate({ pay_type: "daily", daily_rate_kobo: kobo, basic_kobo: null })] });
+    // ₦70,000 ÷ 22 = ₦3,181.8181...: ₦3,181.81 a day is below, ₦3,181.82 is not.
+    const r = minimumWageCheck(inputs([daily("318181"), daily("318182")]), ruleSet, FLOOR);
+    expect(r).toMatchObject({ dailyCompared: 2, dailyBelowFloor: 1 });
+    expect(belowMinimumWage(rateOf("daily", 318_181n), FLOOR)).toBe(true);
+    expect(belowMinimumWage(rateOf("daily", 318_182n), FLOOR)).toBe(false);
+  });
+
+  it("prorates the floor for hourly workers on 40 hours a week, exactly (slice LW.1)", () => {
+    // ₦70,000 × 12 ÷ 2,080 = ₦403.846...: ₦403.84 an hour is below, ₦403.85 is not.
+    expect(belowMinimumWage(rateOf("hourly", 40_384n), FLOOR)).toBe(true);
+    expect(belowMinimumWage(rateOf("hourly", 40_385n), FLOOR)).toBe(false);
+    const hourly = (kobo: string) =>
+      worker({
+        pay_rates: [rate({ pay_type: "hourly", hourly_rate_kobo: kobo, basic_kobo: null })],
+      });
+    const parsed = inputs([hourly("40384"), hourly("50000"), worker()]);
+    const r = minimumWageCheck(parsed, ruleSet, FLOOR);
+    expect(r).toMatchObject({ hourlyCompared: 2, hourlyBelowFloor: 1, monthlyCompared: 1 });
+    // Monthly first, then daily, then hourly; only the hourly worker below is listed.
+    expect(workersBelowFloor(parsed, FLOOR)).toEqual([
+      { workerId: parsed.workers[0]!.workerId, payType: "hourly", rateKobo: 40_384n },
+    ]);
+    expect(floorPerHourKobo(FLOOR)).toBe(40_385n);
+    expect(floorPerDayKobo(FLOOR)).toBe(318_182n);
+    expect(MINIMUM_WAGE_DAYS_A_MONTH).toBe(22);
+    expect(MINIMUM_WAGE_HOURS_A_WEEK).toBe(40);
   });
 
   it("compares nothing when the rule set has no floor", () => {

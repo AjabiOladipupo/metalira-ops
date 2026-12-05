@@ -10,17 +10,21 @@ import { formatNaira, roundHalfUp, type Kobo } from "@/lib/money";
  *
  * | Item                     | Calculation                          | Tax                         | Pension |
  * | ------------------------ | ------------------------------------ | --------------------------- | ------- |
- * | Pay in lieu of leave     | untaken days × basic daily rate      | taxable                     | no      |
+ * | Pay in lieu of leave     | untaken days × annual basic ÷ annual | taxable                     | no      |
+ * |                          | working days (260 by default)        |                             |         |
  * | Pay in lieu of notice    | notice days × basic daily rate       | taxable, unless part of a   | no      |
  * |                          |                                      | loss-of-office settlement   |         |
  * | Gratuity                 | entered by HR (contract)             | taxable                     | no      |
  * | Redundancy or loss of    | entered by HR (negotiated)           | exempt up to the cap (₦50m, | no      |
  * | employment               |                                      | per worker, cumulative)     |         |
  *
- * The basic daily rate is the basic monthly pay of the pay version in force on the worker's last
- * day ÷ the company's `hourly_rate_divisor_days` (20): the divisor the pay policy already uses
- * for the normal rate. The adviser says "basic daily rate" without defining it, so this is a
- * product reading (flagged in RULES_NIGERIA.md). Daily and hourly pay rates get no pre-fill.
+ * Notice pay's basic daily rate is the basic monthly pay of the pay version in force on the
+ * worker's last day ÷ the company's `hourly_rate_divisor_days` (20): the divisor the pay policy
+ * already uses for the normal rate (a product reading, flagged in RULES_NIGERIA.md). Leave in
+ * lieu (slice LW.1, the employment lawyer's answer 7 of 4 Dec 2026) is unused days ÷ the
+ * company's annual working days × annual basic (basic monthly × 12), on basic only: the annual
+ * working days are a dated payroll setting, 260 when none is set. Daily and hourly pay rates get
+ * no pre-fill.
  */
 
 export const FINAL_PAY_ITEM_TYPES = [
@@ -47,13 +51,14 @@ export interface FinalPayItemRule {
 export const FINAL_PAY_ITEMS: Record<FinalPayItemType, FinalPayItemRule> = {
   leave_in_lieu: {
     label: "Pay in lieu of untaken leave",
-    owed: "Owed by law after 6 months' continuous service (Labour Act s.18(4)).",
+    owed: "Owed by law on leaving, pro rata to the months worked, whatever the length of service (Labour Act s.18(1) and s.18(4)). Gross misconduct can forfeit only leave the contract gives above the statutory minimum, and only where the contract says so: the statutory part is still paid.",
     calculation:
-      "Untaken days × basic daily rate. Days: yearly entitlement × months worked this leave year ÷ 12, less days taken.",
+      "Untaken days ÷ annual working days × annual basic (basic only). Days: yearly entitlement × months worked this leave year ÷ 12, less days taken.",
     tax: "Taxable. Not pensionable.",
     pensionable: false,
     byDays: true,
-    source: "Labour Act s.18(4); tax adviser, answer 19",
+    source:
+      "Labour Act s.18(1) and s.18(4); employment lawyer, 4 Dec 2026 (answer 7 and follow-up answer 7)",
   },
   notice_in_lieu: {
     label: "Pay in lieu of notice",
@@ -123,11 +128,43 @@ function addDaysIso(iso: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-/** Leave in lieu is owed by law from 6 months' continuous service (Labour Act s.18(4)). */
-export const LEAVE_IN_LIEU_MIN_SERVICE_MONTHS = 6;
+/**
+ * When a leaver's final pay is due (slice LW.1, the employment lawyer's Lira work answer 1 of 4 Dec 2026):
+ * at the end of the notice period, or on the termination date when notice is paid in lieu. The
+ * app records both as the worker's last day (`end_date`), so the final pay is due on that day; a
+ * run paying later is late. Null without a last day.
+ */
+export function finalPayDue(
+  endDate: string | null | undefined,
+  payDate: string,
+): { dueOn: string; late: boolean } | null {
+  if (!endDate) return null;
+  return { dueOn: endDate, late: payDate > endDate };
+}
+
+/** The annual working days when the company hasn't set them (slice LW.1, owner default). */
+export const DEFAULT_ANNUAL_WORKING_DAYS = 260;
 
 /**
- * `days` × (basic monthly ÷ divisor days), rounded half up once: the database's
+ * Leave in lieu (slice LW.1, the employment lawyer's answer 7): `days` ÷ annual working days ×
+ * annual basic (basic monthly × 12), rounded half up once. The database's `add_final_pay_item`
+ * checks the same figure.
+ */
+export function leaveInLieuAmount(
+  days: number,
+  basicMonthlyKobo: Kobo,
+  annualWorkingDays: number,
+): Kobo {
+  if (!Number.isInteger(days) || days < 1) throw new RangeError("days must be a whole number");
+  if (!Number.isInteger(annualWorkingDays) || annualWorkingDays < 200 || annualWorkingDays > 366) {
+    throw new RangeError("bad annual working days");
+  }
+  if (basicMonthlyKobo < 0n) throw new RangeError("basic can't be negative");
+  return roundHalfUp(BigInt(days) * basicMonthlyKobo * 12n, BigInt(annualWorkingDays));
+}
+
+/**
+ * Notice pay: `days` × (basic monthly ÷ divisor days), rounded half up once: the database's
  * `add_final_pay_item` checks the same figure.
  */
 export function basicDaysAmount(days: number, basicMonthlyKobo: Kobo, divisorDays: number): Kobo {
@@ -166,6 +203,8 @@ export interface FinalPayPrefill {
   /** The pay version in force on the last day: monthly basic, or null for daily and hourly. */
   basicMonthlyKobo: Kobo | null;
   divisorDays: number;
+  /** Slice LW.1: the annual working days in force on the last day (260 when none is set). */
+  annualWorkingDays: number;
   /**
    * The leave-in-lieu pre-fill (owner decision, 25 Nov 2026), worked out by the database's
    * private.payroll_leave_in_lieu; null when the company has no active `annual` leave type.
@@ -184,7 +223,8 @@ export interface FinalPayPrefill {
 
 /**
  * Yearly annual entitlement × complete months worked in the leave year ÷ 12, less days taken that
- * year, rounded down to whole days; 0 below 6 months' continuous service (Labour Act s.18(4)).
+ * year, rounded down to whole days, whatever the length of service (slice LW.1, the employment
+ * lawyer's follow-up answer 7 of 4 Dec 2026: Labour Act s.18(1) and s.18(4), no 6-month bar).
  */
 export interface LeaveInLieuPrefill {
   entitlementDays: number;
@@ -203,9 +243,6 @@ export interface LeaveInLieuPrefill {
 /** The pre-fill's working, for the form: "15 days × 9 of 12 months, less 3 taken in 2026 = 8 days". */
 export function leavePrefillText(leave: LeaveInLieuPrefill | null): string {
   if (leave === null) return "No annual leave type is set up: enter the days.";
-  if (leave.serviceMonths < LEAVE_IN_LIEU_MIN_SERVICE_MONTHS) {
-    return `${leave.serviceMonths} months' service: not owed by law below 6 months, so 0 days.`;
-  }
   const elsewhere = leave.paidElsewhereDays ?? 0;
   return `${leave.entitlementDays} days a year × ${leave.monthsInYear} of 12 months, rounded down, less ${leave.takenDays} taken in ${leave.year}${elsewhere > 0 ? ` and ${elsewhere} already on another final-pay run` : ""} = ${leave.days} ${leave.days === 1 ? "day" : "days"}.`;
 }
@@ -233,8 +270,6 @@ export interface FinalPayPlan {
   /** HR changed the pre-filled days or amount, so a reason for the change is needed. */
   needsChangeReason: boolean;
   lines: FinalPayLine[];
-  /** Below 6 months' service, leave in lieu isn't owed by law. */
-  belowLeaveService: boolean;
 }
 
 /** The label the database writes on the item's adjustment row(s). */
@@ -258,10 +293,7 @@ export function planFinalPayItem(prefill: FinalPayPrefill, input: FinalPayItemIn
   if (rule.byDays && (input.days === null || input.days < 1)) {
     throw new RangeError("days are needed for this item");
   }
-  const computedKobo =
-    rule.byDays && prefill.basicMonthlyKobo !== null
-      ? basicDaysAmount(input.days!, prefill.basicMonthlyKobo, prefill.divisorDays)
-      : null;
+  const computedKobo = rule.byDays ? finalPayDaysAmount(input.type, input.days!, prefill) : null;
   const daysChanged =
     input.type === "leave_in_lieu" && (prefill.leave === null || input.days !== prefill.leave.days);
   const amountChanged = rule.byDays && (computedKobo === null || input.amountKobo !== computedKobo);
@@ -301,15 +333,40 @@ export function planFinalPayItem(prefill: FinalPayPrefill, input: FinalPayItemIn
     taxableKobo: split.taxableKobo,
     needsChangeReason: daysChanged || amountChanged,
     lines,
-    belowLeaveService:
-      input.type === "leave_in_lieu" &&
-      serviceMonths(prefill.startDate, prefill.endDate) < LEAVE_IN_LIEU_MIN_SERVICE_MONTHS,
   };
 }
 
-/** "₦3,000 a day (basic ₦60,000 ÷ 20 days)", or null without a monthly basic. */
-export function basicDailyRateText(prefill: FinalPayPrefill): string | null {
+/**
+ * The pre-filled amount of a leave or notice item: leave on the annual working days, notice on the
+ * divisor; null without a monthly basic.
+ */
+export function finalPayDaysAmount(
+  type: FinalPayItemType,
+  days: number,
+  prefill: Pick<FinalPayPrefill, "basicMonthlyKobo" | "divisorDays" | "annualWorkingDays">,
+): Kobo | null {
   if (prefill.basicMonthlyKobo === null) return null;
+  return type === "leave_in_lieu"
+    ? leaveInLieuAmount(days, prefill.basicMonthlyKobo, prefill.annualWorkingDays)
+    : basicDaysAmount(days, prefill.basicMonthlyKobo, prefill.divisorDays);
+}
+
+/**
+ * The daily figure an item's days are paid at, for the form: notice "₦3,000 a day (basic ₦60,000
+ * ÷ 20 days)"; leave "about ₦2,769.23 a day (basic ₦60,000 × 12 ÷ 260 working days)". Null
+ * without a monthly basic.
+ */
+export function basicDailyRateText(
+  prefill: FinalPayPrefill,
+  type: FinalPayItemType = "notice_in_lieu",
+): string | null {
+  if (prefill.basicMonthlyKobo === null) return null;
+  if (type === "leave_in_lieu") {
+    const yearly = prefill.basicMonthlyKobo * 12n;
+    const awd = BigInt(prefill.annualWorkingDays);
+    const exact = yearly % awd === 0n;
+    return `${exact ? "" : "about "}${formatNaira(roundHalfUp(yearly, awd))} a day (basic ${formatNaira(prefill.basicMonthlyKobo)} × 12 ÷ ${prefill.annualWorkingDays} working days)`;
+  }
   // Display only: the amount is days × basic ÷ divisor, rounded once, so the daily figure here
   // is shown as about when it isn't whole kobo.
   const exact = prefill.basicMonthlyKobo % BigInt(prefill.divisorDays) === 0n;

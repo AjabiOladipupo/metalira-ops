@@ -997,6 +997,7 @@ describe("the server engine under NTA 2025 v2 (coverage)", () => {
       p_taxable: false,
       p_instalments: 1,
       p_reason: "Advance in September",
+      p_deduction_basis: "loan_or_advance",
     });
     expect(loan.error).toBeNull();
     await runMutation(ctx, recalculateRunSpec, { runId: created.runId });

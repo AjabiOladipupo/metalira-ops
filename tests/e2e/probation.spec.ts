@@ -1,6 +1,6 @@
 /**
  * Slice L2.18: probation dates, at 390px and 1440px (docs/LIRA.md "What L2.18 built").
- * - The owner sets preset A on Settings > Probation; the adviser note shows.
+ * - The owner sets preset A on Settings > Probation; the note that the employment lawyer confirmed it shows.
  * - A probation ending within 14 days shows as a badge on People and under "To decide" on the
  *   Probation page; the owner confirms it on the employee's page.
  * - Lira: "propose probation.confirm" makes a card naming the employee and their dates; Confirm
@@ -78,7 +78,9 @@ test("settings, the badge, the Probation page and confirming on the employee's p
 
   await page.goto("/app/settings/probation");
   await expect(page.getByRole("heading", { name: "Probation", level: 1 })).toBeVisible();
-  await expect(page.getByTestId("probation-adviser-note")).toContainText("adviser");
+  await expect(page.getByTestId("probation-adviser-note")).toContainText(
+    "confirmed by the employment lawyer",
+  );
   await expect(page.getByRole("table", { name: "Preset versions" })).toContainText("In force");
   await noSideScroll(page);
 
@@ -127,12 +129,8 @@ test("Lira's probation.confirm card confirms one employee, audited lira", async 
 
   // Nothing is recorded before Confirm.
   const decisions = async () =>
-    (
-      await admin
-        .from("probation_decisions")
-        .select("id, decision")
-        .eq("probation_id", probationId)
-    ).data ?? [];
+    (await admin.from("probation_decisions").select("id, decision").eq("probation_id", probationId))
+      .data ?? [];
   expect(await decisions()).toEqual([]);
 
   await card.getByRole("button", { name: "Confirm" }).click();
