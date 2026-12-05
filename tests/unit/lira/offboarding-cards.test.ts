@@ -569,3 +569,82 @@ describe("Final pay: prepare", () => {
     expect(out.note).toContain("1 leaver's final pay is due before 15 Dec 2026");
   });
 });
+
+// Slice L2.20, money review L1: an ending through the probation decision records no notice, so
+// the card warns that notice in lieu was not pre-filled (warn, never block).
+describe("the final-pay card after a probation ending (L2.20)", () => {
+  const tables = (t: Record<string, Row[]>) =>
+    ({
+      supabase: {
+        from(table: string) {
+          const builder: Record<string, unknown> = {};
+          for (const m of ["select", "eq", "not", "in", "order", "limit"]) {
+            builder[m] = () => builder;
+          }
+          builder.then = (resolve: (v: unknown) => unknown) =>
+            resolve({ data: t[table] ?? [], error: null });
+          return builder;
+        },
+      },
+      organisationId: ORG,
+    }) as never;
+  const workers = [
+    { ...leaver(BISI, "Bisi", "Ade", "CS-0001", "2026-12-01"), start_date: "2026-10-01" },
+    { ...leaver(TUNDE, "Tunde", "Bakare", "CS-0002", "2026-12-01"), start_date: "2026-10-01" },
+    { ...leaver(KOLA, "Kola", "Adebayo", "CS-0003", "2026-12-01"), start_date: "2026-10-01" },
+  ];
+  const WARNING = "Ended during probation: notice in lieu not pre-filled. Check the notice days.";
+
+  it("warns only for a probation ending with no notice recorded", async () => {
+    const out = await finalPay.context!(
+      tables({
+        workers,
+        probation_decisions: [
+          // Bisi: ended through the probation decision; nothing recorded.
+          { worker_id: BISI, decision: "ended", decided_on: "2026-11-28" },
+          // Tunde: an earlier employment's ending, before this start.
+          { worker_id: TUNDE, decision: "ended", decided_on: "2026-03-02" },
+        ],
+        // Kola: ended with notice through End employment (an offboarding row), no probation.
+        worker_offboardings: [
+          {
+            worker_id: KOLA,
+            end_date: "2026-12-01",
+            notice_days: 1,
+            unworked_notice_days: 1,
+            notice_outcome: "in_lieu",
+            created_at: "2026-11-28T09:00:00Z",
+          },
+        ],
+      }),
+      { workerIds: [BISI, TUNDE, KOLA], payDate: "2026-12-01" },
+    );
+    const after = new Map(out.rows.map((r) => [r.label, r.after]));
+    expect(after.get("Bisi Ade · CS-0001")).toBe(
+      `Last day 1 Dec 2026; final pay due 1 Dec 2026. ${WARNING}`,
+    );
+    expect(after.get("Tunde Bakare · CS-0002")).not.toContain("probation");
+    expect(after.get("Kola Adebayo · CS-0003")).not.toContain("probation");
+  });
+
+  it("says nothing when the probation ending's notice was recorded", async () => {
+    const out = await finalPay.context!(
+      tables({
+        workers: [workers[0]!],
+        probation_decisions: [{ worker_id: BISI, decision: "ended", decided_on: "2026-11-28" }],
+        worker_offboardings: [
+          {
+            worker_id: BISI,
+            end_date: "2026-12-01",
+            notice_days: 1,
+            unworked_notice_days: 0,
+            notice_outcome: "worked",
+            created_at: "2026-11-28T09:00:00Z",
+          },
+        ],
+      }),
+      { workerIds: [BISI], payDate: "2026-12-01" },
+    );
+    expect(out.rows[0]!.after).not.toContain("probation");
+  });
+});

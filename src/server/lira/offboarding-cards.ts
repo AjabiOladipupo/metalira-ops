@@ -11,6 +11,7 @@ import {
   inLieuByDefault,
   isLeaverCategory,
 } from "@/lib/offboarding/presets";
+import { probationNoticeWarning } from "@/lib/offboarding/probation-ending";
 import { offboardPin } from "@/server/capabilities/offboarding-previews";
 import { loadOwnWorkerIds } from "@/server/capabilities/hr-card-data";
 import { organisationToday } from "@/server/business/contracts-data";
@@ -18,6 +19,8 @@ import type { MutationContext } from "@/server/identity/mutate";
 import {
   endEmploymentWithNoticeSchema,
   endEmploymentWithNoticeSpec,
+  loadOffboardingNotices,
+  loadProbationEndedIds,
   loadUndecidedProbationIds,
   planOffboard,
   probationRefusal,
@@ -209,13 +212,15 @@ export interface Leaver {
   name: string;
   staffId: string;
   endDate: string;
+  /** The current employment's start (L2.20: a probation ending of this employment only). */
+  startDate: string | null;
 }
 
 /** Employees with a last working day set, as the person reads them (RLS). */
 export async function loadLeavers(ctx: ReadCtx): Promise<Leaver[]> {
   const { data, error } = await ctx.supabase
     .from("workers")
-    .select("id, first_name, last_name, staff_id, end_date")
+    .select("id, first_name, last_name, staff_id, start_date, end_date")
     .eq("organisation_id", ctx.organisationId)
     .not("end_date", "is", null)
     .order("end_date", { ascending: false })
@@ -229,6 +234,7 @@ export async function loadLeavers(ctx: ReadCtx): Promise<Leaver[]> {
             name: `${w.first_name} ${w.last_name}`.trim(),
             staffId: w.staff_id,
             endDate: w.end_date,
+            startDate: w.start_date ?? null,
           },
         ]
       : [],
@@ -317,13 +323,34 @@ async function finalPayContext(
 ): Promise<CardContext> {
   const leavers = (await loadLeavers(ctx)).filter((l) => data.workerIds.includes(l.id));
   const late = leavers.filter((l) => data.payDate > l.endDate).length;
+  // Slice L2.20 (money review L1): an ending through the probation decision records no notice,
+  // so the run's Earnings step can't pre-fill notice in lieu; the card says so (warn only).
+  const [notices, probationEnded] = await Promise.all([
+    loadOffboardingNotices(
+      ctx.supabase,
+      ctx.organisationId,
+      new Map(leavers.map((l) => [l.id, l.endDate])),
+    ),
+    loadProbationEndedIds(
+      ctx.supabase,
+      ctx.organisationId,
+      new Map(leavers.map((l) => [l.id, l.startDate])),
+    ),
+  ]);
   return {
     rows: leavers
       .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }))
-      .map((l) => ({
-        label: `${l.name} · ${l.staffId}`,
-        after: `Last day ${formatDate(l.endDate)}; final pay due ${formatDate(l.endDate)}${data.payDate > l.endDate ? "; this run pays later" : ""}`,
-      })),
+      .map((l) => {
+        const warning = probationNoticeWarning({
+          endedInProbation: probationEnded.has(l.id),
+          noticeRecorded: notices.has(l.id),
+          hasNoticeItem: false,
+        });
+        return {
+          label: `${l.name} · ${l.staffId}`,
+          after: `Last day ${formatDate(l.endDate)}; final pay due ${formatDate(l.endDate)}${data.payDate > l.endDate ? "; this run pays later" : ""}${warning ? `. ${warning}` : ""}`,
+        };
+      }),
     note:
       late > 0
         ? `${late} ${late === 1 ? "leaver's" : "leavers'"} final pay is due before ${formatDate(data.payDate)}.`

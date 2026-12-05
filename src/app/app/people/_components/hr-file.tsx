@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useEffect, useId, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Status, type StatusTone } from "@/components/status";
@@ -13,6 +13,7 @@ import {
   isQueryOverdue,
   queryStatusLabel,
 } from "@/lib/queries";
+import { QUERY_DRAFT_FRAGMENT } from "@/lib/query-draft";
 import { cn } from "@/lib/utils";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import {
@@ -22,8 +23,56 @@ import {
   withdrawQueryAction,
 } from "@/server/people/query-actions";
 import type { QueryView } from "@/server/people/queries";
+import type { PrefillResult } from "@/server/people/query-draft";
+import { openQueryDraftAction } from "@/server/people/query-draft-actions";
 
 type Action = (prev: CompanyFormState, formData: FormData) => Promise<CompanyFormState>;
+
+/** What the HR file says about a query draft link from Lira (slice L2.15). */
+const DRAFT_NOTICE: Record<PrefillResult["status"], string> = {
+  ok: "Lira drafted this from the attendance record. Check every word and edit it before you send it. Nothing is sent until you press Send query.",
+  expired: "That draft link has expired. Ask Lira again, or write the query here.",
+  invalid: "That draft couldn't be used. Ask Lira again, or write the query here.",
+  refused: "Only HR or an owner can use a query draft from Lira. Write the query here.",
+  empty: "No late or no-show days are on the record for that draft any more. Nothing is prefilled.",
+};
+
+/**
+ * Lira's query draft from the page's link (slice L2.15). The draft rides in the URL fragment
+ * (`#query-draft=…`, slice L2.20 security review L3), which the browser never sends to the
+ * server: it is taken out of the address bar at once (the history entry becomes `#hr-file`) and
+ * posted to openQueryDraftAction, which checks the signature, person, company, employee and
+ * expiry and fills the placeholders on the server. Also on a same-page link (hashchange).
+ */
+function useQueryDraftFromLink(workerId: string): PrefillResult | null {
+  const [result, setResult] = useState<PrefillResult | null>(null);
+  useEffect(() => {
+    let live = true;
+    const take = () => {
+      const hash = window.location.hash;
+      if (!hash.startsWith(`#${QUERY_DRAFT_FRAGMENT}`)) return;
+      const { pathname, search } = window.location;
+      window.history.replaceState(window.history.state, "", `${pathname}${search}#hr-file`);
+      openQueryDraftAction({ workerId, fragment: hash.slice(1) }).then(
+        (r) => {
+          if (!live) return;
+          setResult(r);
+          document.getElementById("hr-file")?.scrollIntoView({ block: "start" });
+        },
+        () => {
+          if (live) setResult({ status: "invalid" });
+        },
+      );
+    };
+    take();
+    window.addEventListener("hashchange", take);
+    return () => {
+      live = false;
+      window.removeEventListener("hashchange", take);
+    };
+  }, [workerId]);
+  return result;
+}
 
 /** A query draft from Lira, filled in on the server (slice L2.15). */
 export interface QueryPrefill {
@@ -298,7 +347,7 @@ export function RaiseQueryForm({
         </p>
       ) : null}
       <form
-        key={state?.ok ? "sent" : JSON.stringify(typed ?? null)}
+        key={state?.ok ? "sent" : JSON.stringify(typed ?? draft ?? null)}
         action={action}
         noValidate
         aria-label={workers ? "New query" : `New query for ${workerName}`}
@@ -371,8 +420,6 @@ export function HrFileQueries({
   workerId,
   workerName,
   replyBy,
-  prefill = null,
-  draftNotice = null,
 }: {
   queries: QueryView[];
   today: string;
@@ -384,10 +431,9 @@ export function HrFileQueries({
   workerId: string;
   workerName: string;
   replyBy: { min: string; max: string; default: string };
-  /** Slice L2.15: Lira's query draft, filled in on the server. */
-  prefill?: QueryPrefill | null;
-  draftNotice?: string | null;
 }) {
+  // Slice L2.15: Lira's query draft, from the page's link, filled in on the server.
+  const draft = useQueryDraftFromLink(workerId);
   return (
     <div className="flex flex-wrap items-start gap-5">
       <section
@@ -423,8 +469,8 @@ export function HrFileQueries({
           minDate={replyBy.min}
           maxDate={replyBy.max}
           defaultDate={replyBy.default}
-          prefill={prefill}
-          draftNotice={draftNotice}
+          prefill={draft?.status === "ok" ? draft.prefill : null}
+          draftNotice={draft ? DRAFT_NOTICE[draft.status] : null}
         />
       ) : null}
     </div>

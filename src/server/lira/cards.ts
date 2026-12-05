@@ -50,6 +50,7 @@ import type { CardRefusal, CardStore } from "@/server/supabase/lira-cards";
 
 import { hiddenCardConfigArea, modelRoleSubject } from "./areas";
 import { BILLING_CARDS } from "./billing-cards";
+import { cleanModelText } from "./clean";
 import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
 import { OFFBOARDING_CARDS } from "./offboarding-cards";
@@ -1314,13 +1315,15 @@ export function createProposeToolsWith<R extends Role>(
           };
         }
         const out = await propose(capability, input);
-        if (!out.ok) return out;
+        // L2.20 security review L2: every sentence from a card reaches the model through the
+        // reads' in-text filter (the card the person sees keeps its own words).
+        if (!out.ok) return { ok: false, refusal: cleanModelText(out.refusal) };
         cards.push(out.card);
         return {
           ok: true,
           data: {
             card: "shown to the person",
-            summary: out.summary,
+            summary: cleanModelText(out.summary),
             note: "Nothing has changed. The person reviews the card and presses Confirm themselves.",
           },
         };

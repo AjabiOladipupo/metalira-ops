@@ -14,7 +14,7 @@ import { accessOf, MutationError, type MutationContext } from "@/server/identity
 
 import { hiddenReadArea, liraAreaRefusal, modelRoleSubject } from "./areas";
 
-import { cleanResult } from "./clean";
+import { cleanModelText, cleanResult } from "./clean";
 import { LIRA_LINKS } from "./links";
 import { COMPOSITE_READS, DOWNLOAD_READS, toldWhoIsAsking } from "./reads/names";
 
@@ -68,8 +68,7 @@ export interface LiraToolbox {
  * carries its signed link in `download`, which the toolbox takes out before the model sees it.
  */
 export type ToolOutput =
-  | { ok: true; data: unknown; download?: LiraDownload }
-  | { ok: false; refusal: string };
+  { ok: true; data: unknown; download?: LiraDownload } | { ok: false; refusal: string };
 
 /**
  * Splits a download read's result (L2.12): the checked link, and the rest for the model. A link
@@ -242,7 +241,8 @@ export async function runLiraRead(
     return { ok: true, data: cleanResult(data) };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {
-      return { ok: false, refusal: error.message };
+      // L2.20 security review L2: a refusal's words go through the same filter as the data.
+      return { ok: false, refusal: cleanModelText(error.message) };
     }
     // Never log the error: it may carry the read's data.
     return { ok: false, refusal: "That lookup didn't work just now." };

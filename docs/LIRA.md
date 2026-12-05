@@ -1373,7 +1373,7 @@ Status: built; the security and money reviews are still to run. `leave.decide_hr
   - The model gives the employee's name or staff ID, the kind (lateness or absence without leave), the dates, the reply-by date and the subject and text with the placeholders `{worker_first_name}`, `{dates}`, `{site}` and `{reply_by}` only.
   - The server checks the wording before reading anything: no word of accusation or outcome from the tested lists (`REFUSED_DRAFT_WORDS`: theft, fraud, guilty, misconduct, final warning, police, "may lead to", "salary" and others, whole words; `REFUSED_DRAFT_ROOTS`: dismiss, terminat, suspend, deduct, disciplin, warning and others with any ending; after NFKC, invisible characters removed; confirm with an adviser, the employment lawyer); the four parts present (the facts through `{dates}`, a rule or expectation, a request to explain, `{reply_by}`); no other placeholder; never the employee's own name, an email address, a long number or a web address. A refusal tells the model what to change.
   - It then reads the facts as the person (`lira_query_draft_facts`), refuses when there are no such days, and returns counts only (days, sites, the range and the reply-by date) and a link. Names, dates of the record and sites never reach the model.
-  - The link is the employee's page with the draft as written (placeholders only), signed with an HMAC for the person and company (a subkey of the personal data key, `query-draft-link`) for 15 minutes. The dispatcher takes it out of the result and the panel shows an "Open the form" button (the L2.12 download channel with a new `FORM` format, allowed only for `/app/people/<id>?draft=…#hr-file` links).
+  - The link is the employee's page with the draft as written (placeholders only), signed with an HMAC for the person and company (a subkey of the personal data key, `query-draft-link`) for 15 minutes. The dispatcher takes it out of the result and the panel shows an "Open the form" button (the L2.12 download channel with a new `FORM` format, allowed only for `/app/people/<id>#query-draft=…` links; the draft moved from the query string to the fragment in L2.20).
   - The person page checks the link against the session, reads the facts again as the person, fills the placeholders on the server and opens the existing New query form on the HR file prefilled (type, subject, text, reply-by date). Nothing is saved or sent: the person edits the text and presses Send query, the screen's own `queries.raise`, which stays `agent: false`. An expired, changed or someone else's link shows a notice and an empty form.
 - **Tests:** unit `tests/unit/lira/strict-clean.test.ts` (every flag, crew days, the selection by site, the card, propose and Confirm with `p_strict`) and `tests/unit/lira/query-draft.test.ts` (every refused word, the parts, placeholders, names, filling on the server, the link, the read's roles and areas, the prefill); RLS `tests/rls/lira-hr-cards.test.ts` (the twin agrees with the TypeScript test; a crew day and a day whose clock-out moved outside are skipped as `changed`; own days, a line manager's non-reportees, another company; the facts for owner, HR and super admin, refused for line managers, ops managers, Finance, another company, one's own record and a leaver; disputed and rejected days left out); E2E `tests/e2e/lira-strict-clean.spec.ts` (confirm a clean-days card); fixtures `fixtures/lira/hr-cards.md` (7 rows, including "approve all days") with hand-written replays in `fixtures/lira/recordings/hr-cards.json` (no live model).
 
@@ -1932,6 +1932,59 @@ and the RLS suite cover the card, Confirm and the database).
 - Every extended decision has fixture rows passing with recorded replays and once with the live model.
 - docs and project-state updated.
 - **Time:** about 2 days.
+
+#### What L2.20 fixed
+
+Branch `slice/lira-2-20-fixes`, migration `20261206140000_lira_signoff_fixes.sql`. The review
+found no High or Medium; these are its Lows and one note.
+
+- **Security L1, a query about oneself after an unlink.** `private.staff_query_is_self` compared
+  only the live `memberships.worker_id`, so after MC.1's unlink an owner or HR login could raise,
+  close or have Lira draft (`lira_query_draft_facts`) a query about the record they had been linked
+  to. It now also matches `private.my_identity_worker_ids()`, MC.1's identity (records ever
+  linked), so all three refuse (MLQY4). The reply's "as the employee" branch is a grant, not a
+  refusal, so it keeps today's link through a new `private.staff_query_is_worker` (MC.1's rule:
+  reads and grants follow the current link, refusals the identity); `reply_to_staff_query` is
+  patched in place (exact-count check) and also refuses a follow-up on one's own former record
+  (MLQY4), a case that couldn't arise before MC.1. RLS tests in `tests/rls/manager-clock-in.test.ts`.
+- **Security L2, card text to the model.** A card's summary, a card's refusal and a mutation's
+  message reached the model without the reads' in-text filter. `cleanModelText` (`clean.ts`, the
+  same filter `cleanResult` applies to strings) now runs on every propose tool's summary and
+  refusal and on the manager and supervisor read refusals; the card the person sees keeps its
+  words. Sign-off test: a planted phone number, email and 10-digit account number are hidden;
+  names, dates, staff IDs and naira amounts stay.
+- **Security L3, query draft wording in the URL.** The draft link put the draft in the query
+  string (`?draft=…`), which reaches request logs. It now rides in the fragment
+  (`/app/people/<id>#query-draft=<draft>.<exp>.<sig>`), which browsers never send to a server. The
+  HR file reads it in the browser, replaces the history entry with `#hr-file` and posts it to
+  `openQueryDraftAction` in the request body; the server keeps every earlier check (signature for
+  the person, company and employee, 15 minutes, owner or HR, People and Timesheets shown) and fills
+  the placeholders as before. **Claude default under the owner's delegation, 5 Dec 2026:** the
+  fragment over a stored nonce, because it keeps the signed link and its checks unchanged and adds
+  no table, policy, area row, cleanup job or audit row for what is a read. The panel opens form
+  links with a plain link, so a link to the page already open still fills the form (hashchange).
+- **Money L1, final pay after a probation ending.** `end_probation_employment` writes no
+  `worker_offboardings` row, so final pay's notice-in-lieu pre-fill had nothing to fill from. The
+  run's Earnings step and Lira's final-pay card now warn "Ended during probation: notice in lieu
+  not pre-filled. Check the notice days." while the current employment ended through a probation
+  decision, no notice was recorded for that ending and no pay in lieu of notice is on a run. Warn,
+  never block; no new rule (`src/lib/offboarding/probation-ending.ts`). **Claude default under the
+  owner's delegation, 5 Dec 2026:** a decision counts for the current employment when it was
+  recorded on or after the start date; the warning reads decisions as the person (owner, admin, HR,
+  People shown), so a preparer whose role hides People sees none.
+- **Money L2, ₦0 credit notes in client health.** FP.5's ₦0 reversal notes are left out of the
+  credit-note count, total and numbers.
+- **Money note, TS.1 bulk adjust preview (not built).** A line saying that 0-minute approved days
+  of a rotation worker will be deducted under the rotation clause does not fit the existing
+  preview: the rotation days come from `payroll_rotation_days`, which only payroll readers may call
+  (bulk adjust is also for admins, ops managers and line managers), it judges days as they are now
+  rather than after the dry run, and whether a day is deducted depends on the worker's pay type,
+  which those roles don't see. It would need a new database read; left for the owner to decide.
+- **For the fixtures branch:** the recorded `queries.draft` result in
+  `fixtures/lira/recordings/hr-cards.json` still holds the old `?draft=…&exp=…&sig=…#hr-file` link,
+  which the panel no longer accepts; it must be re-recorded in the fragment form
+  (`#query-draft=<draft>.<exp>.<sig>`) for `tests/unit/lira/eval.test.ts` "hands the draft form link
+  to the panel only".
 
 ### Waves (extended)
 

@@ -8,6 +8,7 @@ import { Status } from "@/components/status";
 import { formatDate, formatDateTime, lagosToday } from "@/lib/dates";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira, sumKobo, toKobo, type Kobo } from "@/lib/money";
+import { probationNoticeWarning } from "@/lib/offboarding/probation-ending";
 import { describeAnomaly } from "@/lib/payroll/anomaly-text";
 import { TAX_ADVISER_LINE } from "@/lib/payroll/rule-set";
 import { negatedTotals } from "@/lib/payroll/reversal";
@@ -56,8 +57,16 @@ import {
   type SetOffSeriesItem,
 } from "../_components/set-off-section";
 import { agreementLine, loadSeriesLeft, loadSetOffAgreements } from "@/server/payroll/set-off";
-import { loadFinalPayPrefill, staleExemptItems } from "@/server/payroll/final-pay";
-import { loadOffboardingNotices, type WorkerNotice } from "@/server/people/offboarding";
+import {
+  loadFinalPayPrefill,
+  loadNoticeItemWorkerIds,
+  staleExemptItems,
+} from "@/server/payroll/final-pay";
+import {
+  loadOffboardingNotices,
+  loadProbationEndedIds,
+  type WorkerNotice,
+} from "@/server/people/offboarding";
 import {
   AddCorrectionForm,
   ApproveReversalForm,
@@ -1270,6 +1279,18 @@ async function RunPage({
         new Map(d.offCycleWorkers.map((w) => [w.id, w.endDate ?? null])),
       )
     : new Map<string, WorkerNotice>();
+  // Slice L2.20 (money review L1): an ending through the probation decision records no notice,
+  // so the pre-fill above has nothing; warn (never block) until pay in lieu of notice is added.
+  const [probationEnded, noticeItems] = prefillMap
+    ? await Promise.all([
+        loadProbationEndedIds(
+          ctx.supabase,
+          ctx.organisationId,
+          new Map([...prefillMap.values()].map((p) => [p.workerId, p.startDate])),
+        ),
+        loadNoticeItemWorkerIds(ctx.supabase, ctx.organisationId, d.run.id),
+      ])
+    : [new Set<string>(), new Set<string>()];
   const finalPayWorkers: FinalPayWorker[] | null = prefillMap
     ? ((m) =>
         d.offCycleWorkers.flatMap((w) => {
@@ -1293,6 +1314,13 @@ async function RunPage({
                   noticeInLieuDays: ((n) => (n?.outcome === "in_lieu" ? n.unworkedDays : null))(
                     notices.get(w.id),
                   ),
+                  probationWarning: probationNoticeWarning({
+                    endedInProbation: probationEnded.has(w.id),
+                    noticeRecorded: notices.has(w.id),
+                    hasNoticeItem:
+                      noticeItems.has(w.id) ||
+                      (p.otherRunItemTypes ?? []).includes("notice_in_lieu"),
+                  }),
                 },
               ]
             : [];

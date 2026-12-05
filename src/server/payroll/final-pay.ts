@@ -359,6 +359,26 @@ export const addFinalPayItemSpec: MutationSpec<typeof finalPayItemSchema, { runI
 };
 
 /**
+ * The workers who have pay in lieu of notice on this run (slice L2.20, money review L1: the
+ * probation-ending warning stops once one is added). A removed item is deleted with its earning
+ * rows, so every row here is live.
+ */
+export async function loadNoticeItemWorkerIds(
+  supabase: Client,
+  organisationId: string,
+  runId: string,
+): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from("payroll_final_pay_items")
+    .select("worker_id")
+    .eq("organisation_id", organisationId)
+    .eq("run_id", runId)
+    .eq("item_type", "notice_in_lieu");
+  if (error) throw new Error(`Could not read the final-pay items (${error.code})`);
+  return new Set((data ?? []).map((i) => i.worker_id));
+}
+
+/**
  * Exempt splits that went stale (money review L1): an item's exempt part is fixed when it is
  * added, so when a run whose items used the worker's cap is later discarded or reversed, an item
  * here could now be exempt on more. Returns those items' ids; the screen asks HR to remove and add

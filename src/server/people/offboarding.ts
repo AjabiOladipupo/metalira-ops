@@ -20,6 +20,7 @@ import {
   type LeaverCategory,
   type NoticeOutcome,
 } from "@/lib/offboarding/presets";
+import { endedInProbation, type ProbationDecisionFact } from "@/lib/offboarding/probation-ending";
 import { canReadPay } from "@/lib/pay-access";
 import {
   DEFAULT_ANNUAL_WORKING_DAYS,
@@ -492,6 +493,41 @@ export async function loadOffboardingNotices(
       unworkedDays: r.unworked_notice_days,
       outcome,
     });
+  }
+  return out;
+}
+
+/**
+ * Who among the leavers ended their current employment through the probation decision (slice
+ * L2.18's end_probation_employment, which records no offboarding row), as the person reads them
+ * (owner, admin and HR read decisions; People shown). Slice L2.20, money review L1: final pay
+ * warns that notice in lieu was not pre-filled. Like the notices, it never blocks payroll: a read
+ * that fails gives no one.
+ */
+export async function loadProbationEndedIds(
+  supabase: Client,
+  organisationId: string,
+  startDates: ReadonlyMap<string, string | null>,
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  const ids = [...startDates.keys()].slice(0, 500);
+  if (ids.length === 0) return out;
+  const { data, error } = await supabase
+    .from("probation_decisions")
+    .select("worker_id, decision, decided_on")
+    .eq("organisation_id", organisationId)
+    .eq("decision", "ended")
+    .in("worker_id", ids)
+    .limit(1000);
+  if (error) return out;
+  const byWorker = new Map<string, ProbationDecisionFact[]>();
+  for (const d of data ?? []) {
+    const list = byWorker.get(d.worker_id) ?? [];
+    list.push({ decision: d.decision, decidedOn: d.decided_on });
+    byWorker.set(d.worker_id, list);
+  }
+  for (const [workerId, decisions] of byWorker) {
+    if (endedInProbation(startDates.get(workerId) ?? null, decisions)) out.add(workerId);
   }
   return out;
 }
