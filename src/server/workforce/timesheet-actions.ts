@@ -9,7 +9,7 @@ import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
-import { addCorrectionSpec, previewCorrectionSpec } from "./timesheets";
+import { adjustHoursSpec, previewAdjustHoursSpec } from "./timesheets";
 
 /**
  * Server Actions for timesheets (slice 4.2). A correction goes through `mutate()` (role, then
@@ -61,7 +61,7 @@ export async function addTimesheetCorrectionAction(
   const fields = formFields(formData);
   if (fields.confirm !== "1") {
     try {
-      const preview = await mutate(previewCorrectionSpec, fields);
+      const preview = await mutate(previewAdjustHoursSpec, fields);
       return {
         ok: true,
         status: 200,
@@ -74,7 +74,7 @@ export async function addTimesheetCorrectionAction(
   }
   let result;
   try {
-    result = await mutate(addCorrectionSpec, fields);
+    result = await mutate(adjustHoursSpec, fields);
   } catch (error) {
     return refusal(error, fields);
   }

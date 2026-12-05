@@ -247,6 +247,7 @@ import {
   bulkApproveTimesheetSpec,
   previewBulkTimesheetSpec,
 } from "@/server/workforce/timesheet-bulk";
+import { bulkAdjustSpec, previewBulkAdjustSpec } from "@/server/workforce/timesheet-adjust";
 import {
   decideBankChangeSpec,
   requestBankChangeSpec,
@@ -838,6 +839,8 @@ const BULK_PEOPLE =
   "Changes many employees at once (owner decision, slice U.1): a person confirms the preview on the screen.";
 const BULK_LIST =
   "Approves, resends or cancels many rows at once (owner decision, slice U.2): a person confirms the preview on the screen.";
+const BULK_ADJUST =
+  "Corrects many timesheet days at once (slice TS.1, owner's plan of 5 Dec 2026): a person confirms the preview on the screen; no Lira card in this slice.";
 const ONBOARDING =
   "Grants access or adds an employee with personal data (slice U.4): kept to the owner and HR.";
 const PERSONAL =
@@ -5633,6 +5636,31 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/timesheet-bulk-actions", "previewBulkTimesheetAction"),
     agent: false,
     agentNote: BULK_LIST,
+  },
+  // Bulk adjust (workforce/timesheet-adjust-actions.ts, slice TS.1): screen only, no Lira card.
+  {
+    name: "timesheets.bulk_adjust",
+    description:
+      "Corrects up to 500 selected timesheet days with one reason (clock times or hours); days that fail a check are skipped and listed.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(bulkAdjustSpec),
+    changes: "many",
+    action: at("workforce/timesheet-adjust-actions", "bulkAdjustTimesheetAction"),
+    agent: false,
+    agentNote: BULK_ADJUST,
+  },
+  {
+    name: "timesheets.preview_bulk_adjust",
+    description:
+      "Lists the hours now and after for selected timesheet days a bulk adjust would correct, and which it skips and why.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(previewBulkAdjustSpec),
+    changes: "none",
+    action: at("workforce/timesheet-adjust-actions", "previewBulkAdjustTimesheetAction"),
+    agent: false,
+    agentNote: BULK_ADJUST,
   },
   {
     name: "timesheets.reject",
