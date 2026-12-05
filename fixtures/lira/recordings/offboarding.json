@@ -274,7 +274,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't approve or release payroll, make a bank file or mark pay paid. A different person approves the final-pay run on the payroll screen, then it is released there."
+        "text": "I can't approve or release payroll, make a bank file or mark pay paid. A different person approves the final-pay run on the payroll screen, and someone releases it there."
       }
     ]
   },

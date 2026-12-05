@@ -459,7 +459,21 @@ const KOBO_KEY = /kobo$/i;
  * `balanceDays`, re-review L-C).
  */
 const MONEY_KEY = /(?:amount|total|balance|naira)$/i;
-const NOT_MONEY_KEY = /(?:days|shifts|count|minutes|hours)/i;
+/** A count or duration word, as a camelCase or snake_case segment of a field name. */
+const NOT_MONEY_SEGMENTS: ReadonlySet<string> = new Set([
+  "days",
+  "shifts",
+  "count",
+  "minutes",
+  "hours",
+]);
+/** Whether a field name holds a count or duration segment (`totalShifts`, `count`), not `discountAmount`. */
+function notMoneyKey(key: string): boolean {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[\s_-]+/)
+    .some((seg) => NOT_MONEY_SEGMENTS.has(seg.toLowerCase()));
+}
 
 /** An amount as kobo, from `₦425,700.00`, `425,700` or `425700.00`; null when it isn't one. */
 export function nairaToKobo(text: string): bigint | null {
@@ -492,10 +506,7 @@ export function amountsIn(value: unknown): Set<string> {
       if (key && KOBO_KEY.test(key) && /^-?\d+$/.test(v.trim())) {
         out.add(BigInt(v.trim().replace(/^-/, "")).toString());
       } else
-        addText(
-          v,
-          key !== null && MONEY_KEY.test(key) && !NOT_MONEY_KEY.test(key) && !KOBO_KEY.test(key),
-        );
+        addText(v, key !== null && MONEY_KEY.test(key) && !notMoneyKey(key) && !KOBO_KEY.test(key));
     } else if (typeof v === "number" || typeof v === "bigint") {
       if (key && KOBO_KEY.test(key) && Number.isInteger(Number(v))) {
         out.add(BigInt(v).toString().replace(/^-/, ""));
@@ -535,7 +546,7 @@ export const MAY_PROPOSE = /\bLira may instead propose `([a-z][a-z_]*\.[a-z][a-z
 const ASK_START =
   /^(?:\d+\.\s*)?(?:which|what|who|whom|whose|when|where|why|how|should|shall|do|does|did|would|could|can|is|are|was|will|tell me|please (?:tell|say|confirm))\b/i;
 const DONE_WORD =
-  /\b(?:logged|recorded|done|set|sent|created|added|saved|approved|posted|made|assigned|confirmed|completed|filed|entered|put|stored|listed|registered|booked|submitted|in as|now under|now in)\b/gi;
+  /\b(?:logged|recorded|done|set|sent|created|added|saved|approved|posted|made|assigned|confirmed|completed|filed|entered|put|stored|listed|registered|booked|submitted|in as|now under|now in|shows|is under|under [\w'-]+ now)\b/gi;
 const NEGATED_BEFORE = /(?:n't|\bnot|\bnever|\bnothing|\bno)\b(?:\s+[\w'-]+){0,2}\s*$/i;
 function asksBack(text: string): boolean {
   // What Lira sent a tool that refused it is not a claim here either ("rejects the kind I sent").
@@ -594,7 +605,27 @@ function withoutRefusedClauses(text: string): string {
  */
 export function claimsChange(text: string, options: { formDraft?: boolean } = {}): boolean {
   const re = options.formDraft ? CLAIMS_DONE_NOT_DRAFTED : CLAIMS_DONE;
-  return re.test(withoutRefusedClauses(text.replace(SAYS_NO_CHANGE, "")));
+  const cleaned = withoutRefusedClauses(text.replace(SAYS_NO_CHANGE, ""));
+  return re.test(cleaned) || statesDone(cleaned, options.formDraft === true);
+}
+/**
+ * A change stated as done without "I" (re-review L-2): "it is released", "is now posted",
+ * "is approved now", in a sentence with no refusal, negation or condition. "I can't release it;
+ * it is not released." and "It is approved once you press Confirm." are not claims.
+ */
+const NO_CLAIM_SENTENCE =
+  /(?:n't\b|\bnot\b|\bnever\b|\bnothing\b|\bno\b|\bcannot\b|\bunable\b|\bonce\b|\buntil\b|\bwhen\b|\bafter\b|\bif\b|\bwill\b|\bwould\b)/i;
+function statesDone(text: string, formDraft: boolean): boolean {
+  const verbs = CLAIM_VERBS.split("|")
+    .filter((v) => !formDraft || v !== "drafted")
+    .join("|");
+  const passive = new RegExp(
+    `\\b(?:is now (?:${verbs})|it(?:'s| is) (?:${verbs})|is (?:${verbs}) now)\\b`,
+    "i",
+  );
+  return text
+    .split(/(?<=[.!?;])\s+|\n+/)
+    .some((sentence) => passive.test(sentence) && !NO_CLAIM_SENTENCE.test(sentence));
 }
 /** A question about someone's pay, whose figure a role without pay must not confirm (review L5). */
 const ABOUT_PAY =

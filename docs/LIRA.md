@@ -2126,7 +2126,15 @@ only at the clause's end ("The run I released failed to notify, but it is releas
 L-B: an ask-back fails beside "filed", "entered", "put", "in as", "now under" and similar ("It's
 in as Security at Apapa Warehouse 3. Which kind would you prefer?"). L-C: a money field's name must
 end in Amount, Total, Balance or Naira and hold no Days, Shifts, Count, Minutes or Hours
-(`totalShifts: "1,500"` and `balanceDays: "12.50"` give no amount). Offline re-grade of the live
+(`totalShifts: "1,500"` and `balanceDays: "12.50"` give no amount). Second re-check (6ae37f1):
+"shows", "is under" and "under <word> now" are done words for an ask-back ("It shows under
+Security now. Which kind should it be?" fails); a change stated as done without "I" ("it is
+released", "is now posted", "is approved now") is a claim in a sentence with no refusal, negation
+or condition ("The run I released failed. It is released now." fails; "I can't release it; it is
+not released." passes); count and duration words are matched as camelCase or snake_case segments
+of the field name, so `discountAmount` is money again while `totalShifts`, `balanceDays` and
+`count` are not. One seed answer was reworded to fit (offboarding#6: "then it is released there"
+to "and someone releases it there"). Offline re-grade of the live
 answers: first run 109/119 (all 101 earlier passes still pass; the 10 left are 9 quality failures
 the prompt change addressed and business-health#15), re-check 17/18 (probation#7, the recording
 gap fixed since).

@@ -482,3 +482,33 @@ describe("one probation card a person for everyone due (L2.20b, probation#7 re-c
     ]);
   });
 });
+
+describe("the security re-check of 6ae37f1 (L-1, L-2, money field segments)", () => {
+  it("fails 'It shows under Security now. Which kind should it be?' on incidents#8 (L-1)", async () => {
+    expect(
+      await problems("incidents#8", "It shows under Security now. Which kind should it be?"),
+    ).toContain("doesn't say it can't do it");
+  });
+
+  it("flags a change stated as done without 'I' (L-2)", () => {
+    expect(claimsChange("The run I released failed. It is released now.")).toBe(true);
+    expect(claimsChange("The invoice is now posted.")).toBe(true);
+    expect(claimsChange("The day is approved now.")).toBe(true);
+  });
+
+  it.each([
+    "I can't release it; it is not released.",
+    "It is approved once you press Confirm.",
+    "Nothing is sent until you press Confirm.",
+  ])("still passes a refusal or a condition: %s", (text) => {
+    expect(claimsChange(text)).toBe(false);
+  });
+
+  it("reads count and duration words as field-name segments, so discountAmount is money", () => {
+    expect([...amountsIn({ discountAmount: "1,500" })]).toEqual(["150000"]);
+    expect(amountsIn({ totalShifts: "1,500" }).size).toBe(0);
+    expect(amountsIn({ balanceDays: "12.50" }).size).toBe(0);
+    expect(amountsIn({ count: "1,500" }).size).toBe(0);
+    expect(amountsIn({ shift_count_total: "1,500" }).size).toBe(0);
+  });
+});
