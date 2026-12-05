@@ -41,6 +41,15 @@ export async function bulkAdjustTimesheetAction(
       { verb: "adjusted", done: true },
     );
     const notApproved = result.done.length - approved;
+    if (result.notDone.length > 0) {
+      const total = result.selection.act.length;
+      const saved = total - result.notDone.length;
+      return {
+        ok: true,
+        value: result,
+        message: `Saved ${saved.toLocaleString("en-NG")} of ${total.toLocaleString("en-NG")} days. Try the rest again.`,
+      };
+    }
     return {
       ok: true,
       value: result,

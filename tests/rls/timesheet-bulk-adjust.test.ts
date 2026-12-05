@@ -852,3 +852,29 @@ describe("review fixes: a custom role hiding Timesheets (security L3)", () => {
     expect(await decisionsOf(line.id)).toBe(0);
   });
 });
+
+describe("chunks of one run (Claude default under the owner's delegation, 5 Dec 2026)", () => {
+  it("stores the run id on each chunk's audit row", async () => {
+    const runId = randomUUID();
+    for (let n = 0; n < 2; n += 1) {
+      const { line } = await dayMissingOut();
+      const { error } = await owner.client.rpc("bulk_adjust_timesheet_lines", {
+        p_organisation_id: owner.orgId,
+        p_line_ids: [line.id],
+        p_mode: "minutes",
+        p_reason: REASON,
+        p_minutes: 480,
+        p_ot_minutes: 0,
+        p_run_id: runId,
+      });
+      expect(error).toBeNull();
+    }
+    const { rows } = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.audit_log
+       where organisation_id = $1 and action = 'timesheet.bulk_adjusted'
+         and after ->> 'run_id' = $2`,
+      [owner.orgId, runId],
+    );
+    expect(rows[0]!.n).toBe(2);
+  });
+});

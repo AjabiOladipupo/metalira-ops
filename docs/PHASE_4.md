@@ -446,6 +446,15 @@ Claude defaults under the owner's delegation, 5 Dec 2026 (the owner may change a
    early, outside the site, overtime and so on) are approved as the single Approve on screen approves them,
    and each day's flags after the change are listed in the preview before Confirm.
 
+9. The server sends a run's previewed days to the database in chunks of at most 100 days a call, in
+   order, each chunk its own transaction (500 days in one call came close to the 8-second request limit).
+   Every chunk's `timesheet.bulk_adjusted` audit row carries the same run id, so the chunks of one run join
+   up. The preview is chunked the same way. Each worker still gets one notice for the whole run, sent after
+   the last chunk. If a chunk fails, the run stops: the earlier chunks stay saved and the person sees
+   "Saved N of M days. Try the rest again." Trying again is safe, because a saved day comes back as
+   "Already has these hours" or, once approved, as decided. A direct database call still takes up to 500
+   days.
+
 What bulk adjust skips, each listed with why: days not on the person's list, their own days, days of
 people who don't report to them, decided days, days in a posted pay period (an approved regular run; an
 arrears day there is changed through the next run, not here), days still running (the shift hasn't

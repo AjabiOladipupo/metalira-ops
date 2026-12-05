@@ -1,5 +1,7 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -223,6 +225,11 @@ export interface BulkAdjustResult extends BulkAdjustRun {
   selection: PreviewedSet;
   /** On a confirm: ticked days the preview skipped, left alone. */
   notInPreview: string[];
+  /**
+   * On a confirm that stopped part way (a chunk failed): the previewed days not sent or not
+   * saved. Empty when every chunk was saved.
+   */
+  notDone: string[];
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -272,13 +279,68 @@ export function parseBulkAdjust(value: unknown): {
   return { run: { dryRun: r.dry_run === true, done, skipped }, workers };
 }
 
+/**
+ * The server sends a run's days in chunks of at most this many, each its own call and so its own
+ * transaction, inside the database's 8-second limit (Claude default under the owner's
+ * delegation, 5 Dec 2026). The database still takes up to 500 days in one direct call.
+ */
+export const ADJUST_CHUNK = 100;
+
+/** One chunk's answer: its run and the worker of each adjusted day (for the notices only). */
+export interface ChunkAnswer {
+  run: BulkAdjustRun;
+  workers: Map<string, string>;
+}
+
+/** What the chunks came to together; `failure` is the error that stopped them, if any. */
+export interface ChunkedAnswer extends ChunkAnswer {
+  /** The days of chunks that were not saved (the failed chunk and every one after it). */
+  notDone: string[];
+  failure: unknown;
+}
+
+/**
+ * Sends `ids` in order in chunks of `size`, one after another, and joins the answers. A chunk
+ * that fails stops the run: the days of earlier chunks stay saved and are returned, and the
+ * failed chunk's days and all later ones come back as `notDone` with the error. Retrying them is
+ * safe: a day already saved comes back `unchanged`, or `decided` once approved.
+ */
+export async function adjustInChunks(
+  ids: readonly string[],
+  dryRun: boolean,
+  send: (chunk: string[]) => Promise<ChunkAnswer>,
+  size = ADJUST_CHUNK,
+): Promise<ChunkedAnswer> {
+  const joined: ChunkedAnswer = {
+    run: { dryRun, done: [], skipped: [] },
+    workers: new Map(),
+    notDone: [],
+    failure: null,
+  };
+  for (let start = 0; start < ids.length; start += size) {
+    const chunk = ids.slice(start, start + size);
+    try {
+      const { run, workers } = await send(chunk);
+      joined.run.done.push(...run.done);
+      joined.run.skipped.push(...run.skipped);
+      for (const [lineId, workerId] of workers) joined.workers.set(lineId, workerId);
+    } catch (error) {
+      joined.notDone = ids.slice(start);
+      joined.failure = error;
+      break;
+    }
+  }
+  return joined;
+}
+
 async function runBulkAdjust(
   supabase: Client,
   organisationId: string,
   a: BulkAdjustment,
   lineIds: string[],
   dryRun: boolean,
-) {
+  runId: string | null = null,
+): Promise<ChunkAnswer> {
   // Nothing left to adjust (none of the days is on the screen now, or the preview adjusted none):
   // nothing to ask the database, which refuses an empty list.
   if (lineIds.length === 0) {
@@ -294,6 +356,7 @@ async function runBulkAdjust(
       : { p_minutes: a.minutes ?? 0, p_ot_minutes: a.otMinutes ?? 0 }),
     p_approve: a.approve,
     p_dry_run: dryRun,
+    ...(runId ? { p_run_id: runId } : {}),
   });
   if (error) fromApprovalDbError(error);
   return parseBulkAdjust(data);
@@ -395,7 +458,11 @@ export const previewBulkAdjustSpec: MutationSpec<typeof previewBulkAdjustSchema,
     run: async ({ supabase, organisationId, userId, data }) => {
       const { days } = await loadPeriodDays(supabase, organisationId, data.period);
       const ids = resolveSelection(data.lineIds, idSet(days.map((d) => d.id)));
-      const { run } = await runBulkAdjust(supabase, organisationId, data, ids, true);
+      // The preview in the same chunks as the confirm; any failure fails the preview.
+      const { run, failure } = await adjustInChunks(ids, true, (chunk) =>
+        runBulkAdjust(supabase, organisationId, data, chunk, true),
+      );
+      if (failure) throw failure;
       return {
         ...run,
         selection: previewedSet(
@@ -404,6 +471,7 @@ export const previewBulkAdjustSpec: MutationSpec<typeof previewBulkAdjustSchema,
           run.done.map((d) => d.lineId),
         ),
         notInPreview: [],
+        notDone: [],
       };
     },
   };
@@ -423,15 +491,23 @@ export const bulkAdjustSpec: MutationSpec<typeof bulkAdjustSchema, BulkAdjustRes
       data.actIds,
       data.expectedDigest,
     );
-    // Only the days the preview said it would adjust reach the database.
-    const { run, workers } = await runBulkAdjust(supabase, organisationId, data, plan.act, false);
+    // Only the days the preview said it would adjust reach the database, in chunks that share
+    // one run id (each chunk's audit row carries it).
+    const runId = randomUUID();
+    const { run, workers, notDone, failure } = await adjustInChunks(plan.act, false, (chunk) =>
+      runBulkAdjust(supabase, organisationId, data, chunk, false, runId),
+    );
+    // Nothing saved: the plain refusal, as before.
+    if (failure && run.done.length === 0 && run.skipped.length === 0) throw failure;
+    // One notice a worker for the whole run, after the last chunk.
     await tellWorkers(organisationId, run, workers, data.reason);
     return {
       ...run,
       selection: previewedSet(scope, plan.ids, plan.act),
       notInPreview: plan.rest,
+      notDone,
     };
   },
-  // The function writes the corrections, any decisions and Work Units and the run's audit row in
-  // its transaction; each row is audited by its trigger.
+  // Each chunk's call writes its corrections, any decisions and Work Units and its audit row
+  // (with the run id) in its own transaction; each row is audited by its trigger.
 };

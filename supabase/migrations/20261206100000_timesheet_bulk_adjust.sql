@@ -443,7 +443,8 @@ create function private.bulk_adjust_timesheet_lines(
   p_ot_minutes integer,
   p_reason text,
   p_approve boolean,
-  p_dry_run boolean
+  p_dry_run boolean,
+  p_run_id uuid
 )
 returns jsonb
 language plpgsql
@@ -769,7 +770,10 @@ begin
           'ot_minutes', case when p_mode = 'minutes' then coalesce(p_ot_minutes, 0) end,
           'adjusted', jsonb_array_length(v_done), 'skipped', jsonb_array_length(v_skipped),
           'approve', coalesce(p_approve, false), 'approved', v_approved_count,
-          'from', v_from, 'to', v_to
+          'from', v_from, 'to', v_to,
+          -- The server sends a run in chunks of at most 100 days, each its own call and
+          -- transaction; every chunk's row carries the run's id so they join up.
+          'run_id', p_run_id
         ),
         v_reason
       );
@@ -789,15 +793,15 @@ end;
 $$;
 
 comment on function private.bulk_adjust_timesheet_lines(
-  uuid, uuid[], text, time, time, integer, integer, text, boolean, boolean
+  uuid, uuid[], text, time, time, integer, integer, text, boolean, boolean, uuid
 ) is
   'Slice TS.1: adjusts up to 500 timesheet days with one reason (times of day on each day''s own date in the company''s zone, or worked and overtime minutes), each through the single correction''s checks; failing days are skipped with a code. Optional approval through approve_timesheet_line. p_dry_run rolls everything back.';
 
 revoke all on function private.bulk_adjust_timesheet_lines(
-  uuid, uuid[], text, time, time, integer, integer, text, boolean, boolean
+  uuid, uuid[], text, time, time, integer, integer, text, boolean, boolean, uuid
 ) from public, anon;
 grant execute on function private.bulk_adjust_timesheet_lines(
-  uuid, uuid[], text, time, time, integer, integer, text, boolean, boolean
+  uuid, uuid[], text, time, time, integer, integer, text, boolean, boolean, uuid
 ) to authenticated;
 
 create function public.bulk_adjust_timesheet_lines(
@@ -810,7 +814,8 @@ create function public.bulk_adjust_timesheet_lines(
   p_minutes integer default null,
   p_ot_minutes integer default null,
   p_approve boolean default false,
-  p_dry_run boolean default false
+  p_dry_run boolean default false,
+  p_run_id uuid default null
 )
 returns jsonb
 language sql
@@ -820,15 +825,15 @@ set search_path = ''
 as $$
   select private.bulk_adjust_timesheet_lines(
     p_organisation_id, p_line_ids, p_mode, p_clock_in, p_clock_out, p_minutes, p_ot_minutes,
-    p_reason, p_approve, p_dry_run
+    p_reason, p_approve, p_dry_run, p_run_id
   )
 $$;
 
 revoke all on function public.bulk_adjust_timesheet_lines(
-  uuid, uuid[], text, text, time, time, integer, integer, boolean, boolean
+  uuid, uuid[], text, text, time, time, integer, integer, boolean, boolean, uuid
 ) from public, anon;
 grant execute on function public.bulk_adjust_timesheet_lines(
-  uuid, uuid[], text, text, time, time, integer, integer, boolean, boolean
+  uuid, uuid[], text, text, time, time, integer, integer, boolean, boolean, uuid
 ) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------

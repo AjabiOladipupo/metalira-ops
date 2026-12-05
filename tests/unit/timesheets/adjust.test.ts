@@ -30,6 +30,8 @@ import {
 import { ListChanged, confirmPlan, idSet, previewedSet } from "@/server/identity/bulk-selection";
 import type { ScopedPerson } from "@/server/people/people-scope";
 import {
+  ADJUST_CHUNK,
+  adjustInChunks,
   adjustScope,
   bulkAdjustSchema,
   bulkAdjustedNotice,
@@ -414,5 +416,86 @@ describe("timesheet filters", () => {
     expect(filterDaysByPeople(days, people, filters({ status: "ended" }))).toEqual([
       { workerId: B },
     ]);
+  });
+});
+
+describe("bulk adjust in chunks (Claude default under the owner's delegation, 5 Dec 2026)", () => {
+  const ids = Array.from(
+    { length: 250 },
+    (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+  );
+  /** A fake database: adjusts even-numbered days, skips odd ones as unchanged. */
+  const answer = (chunk: string[]) => ({
+    run: {
+      dryRun: false,
+      done: chunk
+        .filter((_, i) => i % 2 === 0)
+        .map((lineId) => ({
+          lineId,
+          workerName: "Ada Obi",
+          workDate: "2026-11-21",
+          before: { workedMinutes: 0, otMinutes: 0 },
+          after: { workedMinutes: 720, otMinutes: 0, exceptions: [] },
+          approved: false,
+          approveCode: null,
+          runInReview: false,
+        })),
+      skipped: chunk
+        .filter((_, i) => i % 2 === 1)
+        .map((lineId) => ({
+          lineId,
+          code: "unchanged" as const,
+          workerName: "Ada Obi",
+          workDate: "2026-11-21",
+        })),
+    },
+    workers: new Map(chunk.map((lineId) => [lineId, `worker-of-${lineId}`])),
+  });
+
+  it("sends at most 100 days a call, in order, and joins the answers", async () => {
+    const calls: string[][] = [];
+    const joined = await adjustInChunks(ids, false, async (chunk) => {
+      calls.push(chunk);
+      return answer(chunk);
+    });
+    expect(ADJUST_CHUNK).toBe(100);
+    expect(calls.map((c) => c.length)).toEqual([100, 100, 50]);
+    expect(calls.flat()).toEqual(ids);
+    expect(joined.failure).toBeNull();
+    expect(joined.notDone).toEqual([]);
+    expect(joined.run.done).toHaveLength(125);
+    expect(joined.run.skipped).toHaveLength(125);
+    expect([...joined.run.done, ...joined.run.skipped].map((d) => d.lineId).sort()).toEqual(
+      [...ids].sort(),
+    );
+    expect(joined.workers.size).toBe(250);
+    expect(joined.run.done.map((d) => d.lineId)).toEqual(ids.filter((_, i) => i % 2 === 0));
+  });
+
+  it("stops at a failed chunk: earlier days kept, the rest not done", async () => {
+    const boom = new Error("statement timeout");
+    let call = 0;
+    const joined = await adjustInChunks(ids, false, async (chunk) => {
+      call += 1;
+      if (call === 2) throw boom;
+      return answer(chunk);
+    });
+    expect(call).toBe(2);
+    expect(joined.failure).toBe(boom);
+    expect(joined.notDone).toEqual(ids.slice(100));
+    expect(joined.run.done.map((d) => d.lineId)).toEqual(
+      ids.slice(0, 100).filter((_, i) => i % 2 === 0),
+    );
+    expect(joined.workers.size).toBe(100);
+  });
+
+  it("asks nothing for no days", async () => {
+    let called = false;
+    const joined = await adjustInChunks([], true, async (chunk) => {
+      called = true;
+      return answer(chunk);
+    });
+    expect(called).toBe(false);
+    expect(joined.run).toEqual({ dryRun: true, done: [], skipped: [] });
   });
 });
