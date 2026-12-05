@@ -4,6 +4,8 @@
  *   spec names both areas, and only owner, super admin and Finance make one.
  * - The other deposit changes live in Invoices, for the invoice drafters.
  * - The credit note line that gives a deduction back reads "Deposit deduction reversed" (L6).
+ * - Lira's "Refresh a draft invoice" card refuses deposit drafts and drafts with deductions
+ *   (security review L4); they stay on the screen.
  */
 import { describe, expect, it } from "vitest";
 
@@ -17,6 +19,7 @@ import {
 } from "@/server/business/invoicing/deposits";
 import { INVOICE_DRAFTERS } from "@/server/business/invoicing/invoices";
 import { specAreas } from "@/server/identity/mutate";
+import { liraRefreshRefusal } from "@/server/lira/cards";
 
 describe("deposit specs", () => {
   it("needs Collections and Invoices for a deposit from a statement credit (security M1)", () => {
@@ -45,5 +48,15 @@ describe("credit note line text (review L6)", () => {
       "Guard day shifts",
     );
     expect(creditNoteLineDescription(null)).toBe("Invoice line");
+  });
+});
+
+describe("Lira's refresh card (security review L4)", () => {
+  it("refuses a deposit draft and a draft that deducts a deposit; a plain draft goes through", () => {
+    expect(liraRefreshRefusal({ deposit: { amountKobo: 1n }, deductions: [] })).toMatch(
+      /deposit invoice's draft/,
+    );
+    expect(liraRefreshRefusal({ deposit: null, deductions: [{}] })).toMatch(/deducts a deposit/);
+    expect(liraRefreshRefusal({ deposit: null, deductions: [] })).toBeNull();
   });
 });

@@ -3,9 +3,11 @@
  * of 50% of Coastline's ₦597,500.00 (₦298,750.00, VAT ₦22,406.25) and posts it as INV-0412;
  * Finance drafts the October invoices from the unbilled queue, deducts the deposit on Coastline's
  * final invoice, and the totals show the gross contract sum, the deposit with its VAT and the net
- * balance, with VAT on the balance only: the pair charges exactly ₦44,812.50 of VAT. No
- * horizontal scroll. (The money splits are in tests/unit/billing/deposits.test.ts and the
- * database side in tests/rls/deposits.test.ts.)
+ * balance, with VAT on the balance only: the pair charges exactly ₦44,812.50 of VAT. Only what
+ * the client has paid of a deposit is deducted (money review M2): before the client pays, the
+ * draft names INV-0412 as not paid yet and offers no deduction. No horizontal scroll. (The money
+ * splits are in tests/unit/billing/deposits.test.ts and the database side in
+ * tests/rls/deposits.test.ts.)
  */
 import { expect, test, type Page } from "@playwright/test";
 
@@ -41,6 +43,36 @@ async function setServices(orgId: string) {
       orgId,
     ]);
     await db.query("commit");
+  } finally {
+    await db.end();
+  }
+}
+
+/**
+ * The client settles the deposit (₦321,156.25: ₦315,181.25 received and the 2% WHT they deduct),
+ * written as Collections writes a confirmed allocation, inside the functions' flag. (Confirming
+ * payments from a statement on screen is covered by the collections specs.)
+ */
+async function payDeposit(orgId: string, ownerId: string, invoiceNumber: string) {
+  const db = await pgClient();
+  try {
+    const { rows: inv } = await db.query<{ id: string; client_id: string }>(
+      `select id::text, client_id::text from public.invoices
+       where organisation_id = $1 and number = $2`,
+      [orgId, invoiceNumber],
+    );
+    await db.query("begin");
+    await db.query("select set_config('metalira.payment_write', 'on', true)");
+    await db.query(
+      `insert into public.payment_allocations (organisation_id, source, payment_id, client_id,
+         invoice_id, entry, amount_kobo, wht_kobo, confirmation, actor_id)
+       values ($1, 'credit', null, $2, $3, 'allocation', 31518125, 597500, 'person', $4)`,
+      [orgId, inv[0]!.client_id, inv[0]!.id, ownerId],
+    );
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback").catch(() => undefined);
+    throw error;
   } finally {
     await db.end();
   }
@@ -105,7 +137,13 @@ test("a deposit is billed, posted and deducted on the final invoice at 390px", a
     .getByRole("link", { name: "Draft" })
     .click();
   await expect(page.getByTestId("invoice-total")).toHaveText("₦642,312.50", NAV);
+  // Not paid yet: named, and nothing to deduct (money review M2).
+  await expect(page.getByTestId("deposit-unpaid")).toContainText("Not paid yet: INV-0412");
+  await expect(page.getByRole("form", { name: "Deduct a deposit" })).toHaveCount(0);
 
+  // The client pays the deposit; the draft then offers all of it.
+  await payDeposit(owner.orgId, owner.userId, "INV-0412");
+  await page.reload();
   const deduct = page.getByRole("form", { name: "Deduct a deposit" });
   await expect(deduct.getByLabel("Deposit", { exact: true })).toContainText("INV-0412");
   await deduct.getByRole("button", { name: "Preview the deduction" }).click();

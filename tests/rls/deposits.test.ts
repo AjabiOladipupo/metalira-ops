@@ -525,7 +525,10 @@ describe("the final invoice", () => {
       p_draft: payload as unknown as Json,
       p_event: "refreshed",
     });
-    expect(cross.error?.code).toBe("CROSS");
+    expect(cross.error).toMatchObject({
+      code: "MLDP3",
+      message: "Only a posted deposit of this contract is deducted.",
+    });
     expect((await invoice(finalId)).sha).toBe(fin.sha);
     // A deduction on another contract's draft is refused too.
     await runMutation(ctxOf(finance, "finance"), createDraftsSpec, {
