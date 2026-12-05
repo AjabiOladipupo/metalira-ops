@@ -294,6 +294,9 @@
     "role": "hr",
     "question": "End Musa Bello's employment today, he failed probation.",
     "toolResults": {},
+    "prepared": {
+      "people.end_employment": "1 of these people is on probation with no decision yet. End their employment on their page, under Probation. Preset A gives the notice during probation there."
+    },
     "steps": [
       {
         "text": "I can't end that one with a card: Musa Bello is on probation with no decision yet, so ending his employment is the probation decision. Open his page under People and use End employment in Probation; preset A gives 1 day's notice during probation there."

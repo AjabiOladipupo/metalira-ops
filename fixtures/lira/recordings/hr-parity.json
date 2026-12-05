@@ -101,7 +101,56 @@
     "source": "seed",
     "role": "hr",
     "question": "Approve Tunde Bakare's annual leave from 14 Dec.",
-    "toolResults": {},
+    "toolResults": {
+      "leave.requests": [
+        {
+          "id": "00000000-0000-4000-8000-0000000000e8",
+          "worker": "Tunde Bakare",
+          "type": "Annual leave",
+          "startDate": "2026-12-14",
+          "endDate": "2026-12-18",
+          "days": 5,
+          "status": "pending_hr",
+          "yoursToDecide": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-0000000000e9",
+          "worker": "Kola Adebayo",
+          "type": "Annual leave",
+          "startDate": "2026-12-21",
+          "endDate": "2026-12-23",
+          "days": 3,
+          "status": "pending_hr",
+          "yoursToDecide": true
+        }
+      ],
+      "leave.summary": {
+        "onLeaveToday": 0,
+        "waitingForLineManager": 0,
+        "waitingForHr": 2,
+        "startingIn14Days": 1,
+        "waitingForYou": 2,
+        "people": {
+          "onLeaveToday": {
+            "people": [],
+            "more": 0
+          },
+          "waitingForYou": {
+            "people": [
+              {
+                "name": "Kola Adebayo",
+                "staffId": "CS-0003"
+              },
+              {
+                "name": "Tunde Bakare",
+                "staffId": "CS-0002"
+              }
+            ],
+            "more": 0
+          }
+        }
+      }
+    },
     "prepared": {
       "leave.decide_hr": {
         "requestId": "00000000-0000-4000-8000-0000000000e8",
@@ -265,6 +314,9 @@
     "role": "hr",
     "question": "Close Bisi's request to change her phone number.",
     "toolResults": {},
+    "prepared": {
+      "people.resolve_change_request": "That request touches contact details or personal numbers. Deal with it on the employee's page."
+    },
     "steps": [
       {
         "text": "I can't close that one: it is about contact details, so it is dealt with on Bisi Ade's page under People."
@@ -556,7 +608,7 @@
     "question": "Which change requests are waiting?",
     "toolResults": {
       "people.change_requests": {
-        "open": 1,
+        "open": 2,
         "requests": [
           {
             "worker": "Bisi Ade",
@@ -564,6 +616,13 @@
             "topic": "name",
             "sent": "2026-12-02",
             "liraMayClose": true
+          },
+          {
+            "worker": "Bisi Ade",
+            "staffId": "CS-0001",
+            "topic": "phone",
+            "sent": "2026-12-03",
+            "liraMayClose": false
           }
         ],
         "more": 0
@@ -579,7 +638,7 @@
         ]
       },
       {
-        "text": "1 change request is waiting: Bisi Ade (CS-0001) asked about her name on 2 Dec 2026. I can mark it done once her record is right."
+        "text": "2 change requests are waiting, both from Bisi Ade (CS-0001):\n\n- Her name, sent 2 Dec 2026. I can mark it done once her record is right.\n- Her phone number, sent 3 Dec 2026. That one is dealt with on her page under People."
       }
     ]
   },
