@@ -2094,8 +2094,13 @@ own company's reads hidden).
 integer outside a `…Kobo` field gives no amount); the confirming-word list for a refusal that
 repeats the question's figure; the "Lira asks" marker as the way a row allows a clarifying
 question, and accepting a question for probation#7; the recorded data above (hand-written,
-consistent with the fixture company); the prompt and description wording. To be confirmed by the
-live re-check (`LIRA_EVAL_IDS`, the owner's run).
+consistent with the fixture company); the prompt and description wording.
+
+**Live re-check (owner, 5 Dec 2026: "rerun the 18 questions").** A dry run with `LIRA_EVAL_IDS`
+selected exactly the 18 and spent nothing; the live run (cap $0.25 in the script) passed 17/18 and
+cost $0.09 by the key's reported usage. The one failure, probation#7, was a missing recorded card
+preview; it was fixed offline afterwards (one card a person, recorded per person) and not re-run
+live. The full 119 extended questions were not re-run after the prompt change.
 
 ### Waves (extended)
 
