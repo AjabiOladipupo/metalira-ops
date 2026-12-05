@@ -404,3 +404,38 @@ On ops.metaliratech.com: managers and HR on a laptop, a worker on a phone at `/m
 13. **4.7** As a line manager, open My team: the headline ("1 person reports to you") counts only their reportees. Use Assign a shift to put one on an open shift at their site; it shows on the roster. As HR or ops, My team isn't in the menu.
 14. **4.7** In My team's Leave tab, approve step 1 of a request: it shows the balance and the shifts HR's approval would open; "Approve, send to HR" turns it to "With HR". In the Queries tab, raise a query with a reply-by date. Repeat on a phone-width window.
 15. **4.7b** As a worker-supervisor on the phone, the Home Approvals row opens My team: approve a crew member's day, then approve step 1 of their leave. There are no queries on this screen.
+
+## TS.1 Timesheet filters and bulk adjust (owner's plan, 5 Dec 2026)
+
+Built on `slice/ts-1-timesheet-bulk-adjust`, migration `20261206100000_timesheet_bulk_adjust.sql`.
+
+- **Filters on Timesheets.** The People filters (name or staff ID, department, site, line manager, job title,
+  app access, employment type for roles that see pay, status) sit above the days, kept in the URL next to
+  `?period=`. One form for both pages (`src/components/people-filters-form.tsx`, rules in
+  `src/lib/people-filters.ts`). They only narrow the days the person can already read.
+- **Adjust hours on many days.** Tick days or "Select all filtered" (at most 500), then Adjust hours: either a
+  clock-in and clock-out (24-hour HH:MM on each day's own date in the company's time zone; a clock-out earlier
+  than the clock-in is the next day) or hours worked and overtime (together at most 24 hours), one reason for
+  all, and "Also approve these days" (off by default). "Check the new hours" shows each day now and after and
+  the days skipped with why; Confirm acts only on the days the preview showed (signed digest, 15 minutes).
+  Each day gets its own insert-only correction rows through the single correction's checks; the run writes a
+  `timesheet.bulk_adjusted` audit row. A day that can't be approved stays corrected and is listed with why.
+  Roles are those that correct on screen: owner, super admin, admin and ops_manager anyone's day; HR, Finance
+  and line managers their reportees' only, checked again in the database. Never a Lira card.
+- **The single Adjust hours form** has "Set clock-in and clock-out", 24-hour times on the day's own date and
+  "Next day" for a clock-out. A clock-out at or before the clock-in is refused in the database (MLTS5), for
+  one day and in bulk.
+
+Claude defaults under the owner's delegation, 5 Dec 2026 (the owner may change any):
+
+1. Status filter is Any on Timesheets (a leaver's last days still need deciding); People keeps Active.
+2. Each worker gets one notice per bulk adjustment, listing up to 10 days, so the email caps hold.
+3. In times mode a day whose minutes were already set is skipped ("Its hours were set directly"), because a
+   set-minutes correction overrides any times.
+4. Days still running (the shift hasn't ended) are skipped; disputed days can be adjusted, as on screen.
+5. The Timesheets area check (MLAR1) is on the two new functions only; the existing single correction is
+   unchanged in that respect.
+6. A clock-in is always on the day's own date (the plan's wording). A night shift whose clock-in came after
+   midnight is set with hours worked instead; the preview shows the hours before Confirm.
+7. Bulk adjust doesn't warn about a payroll run in review for the period (the single correction doesn't
+   either); recalculating the run picks the change up.

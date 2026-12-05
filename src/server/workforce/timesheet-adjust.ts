@@ -276,6 +276,11 @@ async function runBulkAdjust(
   lineIds: string[],
   dryRun: boolean,
 ) {
+  // Nothing left to adjust (none of the days is on the screen now, or the preview adjusted none):
+  // nothing to ask the database, which refuses an empty list.
+  if (lineIds.length === 0) {
+    return { run: { dryRun, done: [], skipped: [] }, workers: new Map<string, string>() };
+  }
   const { data, error } = await supabase.rpc("bulk_adjust_timesheet_lines", {
     p_organisation_id: organisationId,
     p_line_ids: lineIds,

@@ -460,8 +460,10 @@ begin
   perform private.assert_area_visible(p_organisation_id, 'timesheets');
 
   if p_mode = 'times' then
+    -- time accepts '24:00'; a time of day here is 00:00 to 23:59 as on the form.
     if p_clock_in is null or p_clock_out is null or p_minutes is not null
-      or p_ot_minutes is not null then
+      or p_ot_minutes is not null
+      or p_clock_in >= time '24:00' or p_clock_out >= time '24:00' then
       raise exception 'Give the clock-in and the clock-out.' using errcode = 'MLTS3';
     end if;
     if p_clock_out = p_clock_in then
