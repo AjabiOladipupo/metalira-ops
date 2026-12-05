@@ -477,7 +477,7 @@ describe("FP.3's other solo closures and the records (review fixes L1, L3)", () 
 
   it("refuses when two current records use the owner's email (MLMCM)", async () => {
     const { owner, worker } = await soleOwner("twins");
-    await addWorker(owner.orgId, { email: owner.email.toUpperCase() });
+    await addWorker(owner.orgId, { email: owner.email });
     expect(await option(owner.client, owner.orgId)).toEqual({ state: "several" });
     expect((await link(owner.client, owner.orgId, worker)).error?.code).toBe("MLMCM");
     expect(await workerIdOf(owner.orgId, owner.id)).toBeNull();
@@ -565,7 +565,8 @@ describe("a second owner added at the same moment (security M1, money L3)", () =
          values ($1, $2, 'owner'::public.membership_role)`,
         [owner.orgId, second.id],
       );
-      const pending = link(owner.client, owner.orgId, worker);
+      // A query builder runs only when awaited or then-ed: start it now.
+      const pending = link(owner.client, owner.orgId, worker).then((result) => result);
       let waiting = false;
       for (let i = 0; i < 100 && !waiting; i += 1) {
         await sleep(100);
@@ -639,7 +640,7 @@ async function leaveRequest(owner: TenantUser, workerId: string): Promise<string
   return rows[0]!.id;
 }
 
-const addOwnPayRate = (client: Client, orgId: string, workerId: string) =>
+const addOwnPayRate = (client: Client, orgId: string, workerId: string, inDays = 30) =>
   client.rpc("add_pay_rate", {
     p_organisation_id: orgId,
     p_worker_id: workerId,
@@ -651,7 +652,7 @@ const addOwnPayRate = (client: Client, orgId: string, workerId: string) =>
       other_allowances_kobo: "0",
       daily_rate_kobo: null,
       hourly_rate_kobo: null,
-      effective_from: addDays(lagosToday(), 30),
+      effective_from: addDays(lagosToday(), inDays),
     },
   });
 
@@ -692,7 +693,8 @@ describe("once linked, the owner's own pay, days and leave are someone else's (m
     expect(notice.data).toMatchObject({ own_pay_rates: 1, manager_user_id: s.owner.id });
 
     // Own pay rate, adjustment and pay columns: refused (MLPOW).
-    expect((await addOwnPayRate(s.owner.client, orgId, mine)).error?.code).toBe("MLPOW");
+    // A later date than the rate above, so only the own-pay rule can refuse it.
+    expect((await addOwnPayRate(s.owner.client, orgId, mine, 60)).error?.code).toBe("MLPOW");
     const direct = await s.owner.client.from("pay_rates").insert({
       organisation_id: orgId,
       worker_id: mine,

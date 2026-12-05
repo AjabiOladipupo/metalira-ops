@@ -638,6 +638,14 @@ their own employee record. MLMCE and MLMC6 stay for every other case.
     naming the manager (security L2). Both copies count the pay items the manager added to the record
     themselves (money L1).
 
+### Owner decisions (5 Dec 2026)
+
+The owner answered "yes to both":
+
+1. Merging MC.3 is approved once CI is green and the review fixes are checked.
+2. Nobody can unlink a sole owner's self-link while they are the only owner (default 9). This is
+   accepted: an owner's login is unlinked by another owner only (MLMCE), never by oneself (MLMC6).
+
 ### Review fixes (5 Dec 2026)
 
 Money and security reviews of PR #180 found no High. Fixed in the same migration:
