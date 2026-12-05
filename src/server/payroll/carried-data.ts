@@ -11,6 +11,8 @@ import {
 } from "@/lib/payroll/carried";
 import type { Database } from "@/types/db";
 
+import { writtenOffIn } from "./overpayment-carry";
+
 /**
  * Outstanding carried deductions (slice 5.7c, open question 6), read under RLS as the signed-in
  * member: owner, hr and finance read posted runs, payslips and lines; everyone else gets no rows,
@@ -149,12 +151,17 @@ export async function loadCarriedDeductions(
   for (let i = 0; i < ids.length; i += CHUNK) {
     const chunk = ids.slice(i, i + CHUNK);
     // Their payslips of every run, paged; only posted runs' count (filtered by runById below).
-    const rows: { id: string; worker_id: string; run_id: string; carried_forward_kobo: string }[] =
-      [];
+    const rows: {
+      id: string;
+      worker_id: string;
+      run_id: string;
+      carried_forward_kobo: string;
+      trace: unknown;
+    }[] = [];
     for (let from = 0; ; from += PAGE) {
       const { data, error: e } = await supabase
         .from("payslips")
-        .select("id, worker_id, run_id, carried_forward_kobo::text")
+        .select("id, worker_id, run_id, carried_forward_kobo::text, trace")
         .eq("organisation_id", organisationId)
         .in("worker_id", chunk)
         .order("id")
@@ -189,6 +196,7 @@ export async function loadCarriedDeductions(
         payDate: run.pay_date,
         approvedAt: run.approved_at ?? "",
         settledKobo: settled.get(r.id) ?? 0n,
+        writtenOffKobo: writtenOffIn(r.trace),
         carriedForwardKobo: toKobo(r.carried_forward_kobo),
       });
     }

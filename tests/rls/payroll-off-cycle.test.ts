@@ -996,6 +996,7 @@ describe("review fixes", () => {
       p_taxable: false,
       p_instalments: 3,
       p_reason: "New advance",
+      p_deduction_basis: "loan_or_advance",
     });
     expect(recurring.error?.code).toBe("MLOC5");
   });

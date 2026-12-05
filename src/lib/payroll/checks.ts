@@ -292,18 +292,64 @@ function readinessPeople(
 // ---------------------------------------------------------------------------
 
 /**
- * What a monthly worker's pay is compared on: the full contracted monthly amount of the pay
- * version in force at the end of the period (basic plus allowances, before deductions,
- * `payHeadline`). Unlike the engine's NHF test (docs/RULES_NIGERIA.md product reading 6), which
- * uses the regular lines of the month's payslip, this reads the pay version itself, so a joiner
- * or leaver isn't flagged for a part month. Product reading 16, pending an employment lawyer.
+ * What a worker's pay is compared on (product reading 16; the employment lawyer's answer 8 of 4 Dec
+ * 2026, slice LW.1): wages are total emoluments, basic plus fixed cash allowances, before
+ * deductions. A monthly worker's full contracted monthly amount of the pay version in force at
+ * the end of the period (`payHeadline`) is compared with the monthly floor. Daily and hourly
+ * workers are compared on their rate against the floor prorated to a standard full-time schedule
+ * (the owner's chosen defaults, 4 Dec 2026): a daily rate against the floor ÷ 22 working days a
+ * month, an hourly rate against the floor × 12 ÷ (40 hours × 52 weeks). The comparisons are exact
+ * (cross-multiplied, nothing rounded); the per-day and per-hour floors are shown rounded half up.
+ * A part-time worker on an hourly rate is prorated by the hours they work; the app holds no
+ * part-time hours for monthly workers, so they are compared at the full monthly floor. The check
+ * only counts and links to the screens; it changes no pay.
  */
 export const MINIMUM_WAGE_BASIS =
-  "Full contracted monthly amount (basic plus allowances, before deductions) on each monthly worker's pay version in force at the end of the period. Daily and hourly rates are not compared: the app has no rule for turning them into a monthly figure.";
+  "Wages are basic plus fixed cash allowances, before deductions, on each worker's pay version in force at the end of the period. Monthly workers: the full contracted monthly amount against the monthly floor. Daily workers: the daily rate against the floor ÷ 22 working days a month. Hourly workers: the hourly rate against the floor × 12 ÷ (40 hours × 52 weeks).";
 
 /** Say this with any answer from the check (money review M2). */
 export const MINIMUM_WAGE_BASIS_STATUS =
-  "Product reading, pending an employment lawyer: whether allowances count, and how the floor applies to daily, hourly and part-time workers.";
+  "Confirmed by the employment lawyer (4 Dec 2026): allowances count, and the floor is prorated for daily, hourly and part-time workers. The 22 days a month and 40 hours a week are the owner's chosen standard schedule.";
+
+/** The standard full-time schedule the floor is prorated on (owner's defaults, 4 Dec 2026). */
+export const MINIMUM_WAGE_DAYS_A_MONTH = 22;
+export const MINIMUM_WAGE_HOURS_A_WEEK = 40;
+const WEEKS_A_YEAR = 52;
+
+export type FloorPayType = "monthly" | "daily" | "hourly";
+
+/**
+ * Whether a pay version's own rate is below the floor for its pay type, exactly: monthly amount
+ * < floor; daily rate × 22 < floor; hourly rate × 40 × 52 < floor × 12. Null without a rate amount.
+ */
+export function belowMinimumWage(rate: PayRateInput, floorMonthlyKobo: Kobo): boolean | null {
+  switch (rate.payType) {
+    case "monthly":
+      return payHeadline(rate) < floorMonthlyKobo;
+    case "daily":
+      if (rate.dailyRate === null || rate.dailyRate === undefined) return null;
+      return rate.dailyRate * BigInt(MINIMUM_WAGE_DAYS_A_MONTH) < floorMonthlyKobo;
+    case "hourly":
+      if (rate.hourlyRate === null || rate.hourlyRate === undefined) return null;
+      return (
+        rate.hourlyRate * BigInt(MINIMUM_WAGE_HOURS_A_WEEK * WEEKS_A_YEAR) < floorMonthlyKobo * 12n
+      );
+    default:
+      return null;
+  }
+}
+
+/** The floor per day worked, rounded half up to the kobo (shown only; the comparison is exact). */
+export function floorPerDayKobo(floorMonthlyKobo: Kobo): Kobo {
+  const d = BigInt(MINIMUM_WAGE_DAYS_A_MONTH);
+  return (floorMonthlyKobo * 2n + d) / (2n * d);
+}
+
+/** The floor per hour worked, rounded half up to the kobo (shown only). */
+export function floorPerHourKobo(floorMonthlyKobo: Kobo): Kobo {
+  const h = BigInt(MINIMUM_WAGE_HOURS_A_WEEK * WEEKS_A_YEAR);
+  return (floorMonthlyKobo * 12n * 2n + h) / (2n * h);
+}
 
 /** Where a check's pay date came from: the period's run, else the period's default pay date. */
 export type PayDateFrom = "run" | "period_default";
@@ -333,17 +379,27 @@ export interface MinimumWageCheck {
   };
   /** The floor from the rule set; null when the rule set has none (before the adviser engine). */
   floorMonthlyKobo: Kobo | null;
+  /** Slice LW.1: the floor per day worked (÷ 22) and per hour (× 12 ÷ 2,080), rounded, shown. */
+  floorPerDayKobo: Kobo | null;
+  floorPerHourKobo: Kobo | null;
   basis: string;
   basisStatus: string;
   workers: number;
   monthlyCompared: number;
   monthlyBelowFloor: number;
   monthlyAtOrAboveFloor: number;
+  /** Slice LW.1 (the employment lawyer's answer 8): daily and hourly workers are compared too. */
+  dailyCompared: number;
+  dailyBelowFloor: number;
+  hourlyCompared: number;
+  hourlyBelowFloor: number;
+  /** Daily or hourly workers not compared: only when the rule set has no floor, or no rate amount. */
   dailyOrHourlyNotCompared: number;
   noPayRate: number;
   /**
-   * The monthly workers below the floor, lowest pay first (slice L2.R). `monthlyPayKobo` (the
-   * full monthly amount compared) is there only when the reader may see pay on screen.
+   * The workers below the floor (slice L2.R; slice LW.1 adds daily and hourly workers): monthly
+   * first, then daily, then hourly, each lowest pay first. The pay figure compared is there only
+   * when the reader may see pay on screen.
    */
   belowFloor?: NamedList<BelowFloorPerson>;
   /** Whether pay figures are shown next to names for this reader. */
@@ -351,42 +407,67 @@ export interface MinimumWageCheck {
 }
 
 export interface BelowFloorPerson extends PersonRef {
+  /** Slice LW.1: which rate was compared. */
+  payType?: FloorPayType;
   monthlyPayKobo?: Kobo;
+  dailyRateKobo?: Kobo;
+  hourlyRateKobo?: Kobo;
+}
+
+export interface BelowFloorWorker {
+  workerId: string;
+  payType: FloorPayType;
+  /** The rate compared: the monthly amount, the daily rate or the hourly rate. */
+  rateKobo: Kobo;
 }
 
 /**
- * The monthly workers whose full contracted monthly amount is below the floor, by worker id,
- * lowest first. Server-side only: the ids never leave the server.
+ * The workers whose pay is below the floor for their pay type, by worker id: monthly first, then
+ * daily, then hourly, each lowest first. Server-side only: the ids never leave the server.
  */
 export function workersBelowFloor(
   inputs: Pick<PayrollInputs, "period" | "workers">,
   floorMonthlyKobo: Kobo | null,
-): { workerId: string; monthlyKobo: Kobo }[] {
+): BelowFloorWorker[] {
   if (floorMonthlyKobo === null) return [];
-  const out: { workerId: string; monthlyKobo: Kobo }[] = [];
+  const out: BelowFloorWorker[] = [];
   for (const w of inputs.workers) {
     const rate = rateForPeriod(w.payRates, inputs.period);
-    if (!rate || rate.payType !== "monthly") continue;
-    const monthly = payHeadline(rate);
-    if (monthly < floorMonthlyKobo) out.push({ workerId: w.workerId, monthlyKobo: monthly });
+    if (!rate || belowMinimumWage(rate, floorMonthlyKobo) !== true) continue;
+    out.push({
+      workerId: w.workerId,
+      payType: rate.payType as FloorPayType,
+      rateKobo: payHeadline(rate),
+    });
   }
-  return out.sort((a, b) =>
-    a.monthlyKobo < b.monthlyKobo ? -1 : a.monthlyKobo > b.monthlyKobo ? 1 : 0,
+  const typeOrder: Record<FloorPayType, number> = { monthly: 0, daily: 1, hourly: 2 };
+  return out.sort(
+    (a, b) =>
+      typeOrder[a.payType] - typeOrder[b.payType] ||
+      (a.rateKobo < b.rateKobo ? -1 : a.rateKobo > b.rateKobo ? 1 : 0),
   );
 }
 
 /** The named list for the check: names always, pay only when `seePay`. */
 export function belowFloorList(
-  below: readonly { workerId: string; monthlyKobo: Kobo }[],
+  below: readonly BelowFloorWorker[],
   names: ReadonlyMap<string, PersonRef>,
   seePay: boolean,
 ): NamedList<BelowFloorPerson> {
-  const pay = new Map(below.map((b) => [b.workerId, b.monthlyKobo]));
+  const byId = new Map(below.map((b) => [b.workerId, b]));
   return namedList<BelowFloorPerson>(
     below.map((b) => b.workerId),
     names,
     NAME_LIST_CAP,
-    (id) => (seePay ? { monthlyPayKobo: pay.get(id)! } : {}),
+    (id) => {
+      const b = byId.get(id)!;
+      if (!seePay) return {};
+      return b.payType === "monthly"
+        ? { payType: b.payType, monthlyPayKobo: b.rateKobo }
+        : b.payType === "daily"
+          ? { payType: b.payType, dailyRateKobo: b.rateKobo }
+          : { payType: b.payType, hourlyRateKobo: b.rateKobo };
+    },
     // Lowest pay first when pay is shown; by name when it isn't, so the order gives no pay away.
     seePay,
   );
@@ -404,6 +485,10 @@ export function minimumWageCheck(
 ): MinimumWageCheck {
   let compared = 0;
   let below = 0;
+  let dailyCompared = 0;
+  let dailyBelow = 0;
+  let hourlyCompared = 0;
+  let hourlyBelow = 0;
   let notCompared = 0;
   let noRate = 0;
   for (const w of inputs.workers) {
@@ -412,14 +497,26 @@ export function minimumWageCheck(
       noRate += 1;
       continue;
     }
-    if (rate.payType !== "monthly") {
+    // No floor in the rule set: nothing is compared (the read says so).
+    if (floorMonthlyKobo === null) {
+      if (rate.payType !== "monthly") notCompared += 1;
+      continue;
+    }
+    const isBelow = belowMinimumWage(rate, floorMonthlyKobo);
+    if (isBelow === null) {
       notCompared += 1;
       continue;
     }
-    // No floor in the rule set: nothing is compared (the read says so).
-    if (floorMonthlyKobo === null) continue;
-    compared += 1;
-    if (payHeadline(rate) < floorMonthlyKobo) below += 1;
+    if (rate.payType === "daily") {
+      dailyCompared += 1;
+      if (isBelow) dailyBelow += 1;
+    } else if (rate.payType === "hourly") {
+      hourlyCompared += 1;
+      if (isBelow) hourlyBelow += 1;
+    } else {
+      compared += 1;
+      if (isBelow) below += 1;
+    }
   }
   return {
     periodStart: inputs.period.start,
@@ -428,12 +525,18 @@ export function minimumWageCheck(
     payDateFrom: payDate.from,
     ruleSet,
     floorMonthlyKobo,
+    floorPerDayKobo: floorMonthlyKobo === null ? null : floorPerDayKobo(floorMonthlyKobo),
+    floorPerHourKobo: floorMonthlyKobo === null ? null : floorPerHourKobo(floorMonthlyKobo),
     basis: MINIMUM_WAGE_BASIS,
     basisStatus: MINIMUM_WAGE_BASIS_STATUS,
     workers: inputs.workers.length,
     monthlyCompared: compared,
     monthlyBelowFloor: below,
     monthlyAtOrAboveFloor: compared - below,
+    dailyCompared,
+    dailyBelowFloor: dailyBelow,
+    hourlyCompared,
+    hourlyBelowFloor: hourlyBelow,
     dailyOrHourlyNotCompared: notCompared,
     noPayRate: noRate,
     ...(named ?? {}),

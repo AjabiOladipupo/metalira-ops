@@ -522,7 +522,7 @@ describe("loadMinimumWageCheck", () => {
       noPayRate: 0,
     });
     expect(r.basisStatus).toBe(
-      "Product reading, pending an employment lawyer: whether allowances count, and how the floor applies to daily, hourly and part-time workers.",
+      "Confirmed by the employment lawyer (4 Dec 2026): allowances count, and the floor is prorated for daily, hourly and part-time workers. The 22 days a month and 40 hours a week are the owner's chosen standard schedule.",
     );
     const cleaned = cleanResult(r) as { floorMonthly: string };
     expect(cleaned.floorMonthly).toBe("₦70,000.00");
@@ -536,13 +536,13 @@ describe("loadMinimumWageCheck", () => {
     const { client } = company();
     const r = await loadMinimumWageCheck(client, ORG, "2026-12-01", { seePay: true });
     expect(r.belowFloor).toEqual({
-      people: [{ ...BISI, monthlyPayKobo: 6_000_000n }],
+      people: [{ ...BISI, payType: "monthly", monthlyPayKobo: 6_000_000n }],
       more: 0,
     });
     expect(r.payShown).toBe(true);
     const cleaned = cleanResult(r) as { belowFloor: { people: unknown[] } };
     expect(cleaned.belowFloor.people).toEqual([
-      { name: "Bisi Okoro", staffId: "MLT-0002", monthlyPay: "₦60,000.00" },
+      { name: "Bisi Okoro", staffId: "MLT-0002", payType: "monthly", monthlyPay: "₦60,000.00" },
     ]);
     expectNothingPersonal(r);
   });

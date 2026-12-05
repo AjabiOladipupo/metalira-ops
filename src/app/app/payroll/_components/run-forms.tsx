@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
+import { DEDUCTION_BASIS_OPTIONS } from "@/lib/payroll/deduction-basis";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import {
   acknowledgeAnomaliesAction,
@@ -241,6 +242,15 @@ export function AddAdjustmentForm({
                 />
               )}
             </div>
+            <SelectField
+              label="Deductions: what it repays"
+              name="deductionBasis"
+              placeholder="Choose for a deduction"
+              defaultValue={valueOf(state, "deductionBasis")}
+              options={DEDUCTION_BASIS_OPTIONS}
+              hint="Loss, damage or a fine never comes off wages this way."
+              error={errors?.deductionBasis}
+            />
             <Field
               label="Reason"
               name="reason"

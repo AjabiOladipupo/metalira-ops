@@ -72,7 +72,7 @@ export function describeAnomaly(
           detail.taxable_limit === true
             ? "The clawback is more than the corrected payslip's taxable pay (less earlier clawbacks of it), so part of it would carry forward"
             : detail.capped === true
-              ? "Clawbacks and deductions together are over a third of gross pay (Labour Act s.5(7)), so part of them would carry forward"
+              ? "Clawbacks and deductions together are over a third of earned pay (Labour Act s.5(7)), so part of them would carry forward"
               : "The clawback is more than this run's pay can bear before tax, so part of it would carry forward";
         return {
           title: `Deduction can't carry from this run · ${name}`,
@@ -273,8 +273,8 @@ export function describeAnomaly(
     // Slice 5.9a: the tax adviser's answers of 24 Nov 2026.
     case "deduction_capped":
       return {
-        title: `Other deductions capped at a third of gross · ${name}`,
-        body: "Other deductions capped at a third of gross; the rest carries forward (Labour Act s.5(7)). PAYE, pension and NHF came off in full.",
+        title: `Other deductions capped at a third of earned pay · ${name}`,
+        body: "Other deductions capped at a third of the period's earned pay (gross before recoveries, less unpaid leave arrears of this tax year); the rest carries forward (Labour Act s.5(7)). PAYE, pension and NHF came off in full.",
       };
     case "paye_overwithheld":
       return {
@@ -311,6 +311,18 @@ export function describeAnomaly(
         title: `No opening balance: year to date starts at this worker's first payslip in Metalira · ${name}`,
         body: "PAYE counts the tax year from their first payslip here, not from 1 January or their start date. If they were paid earlier this year outside Metalira, record an opening balance on their page, then recalculate.",
       };
+    case "overpayment_window_passed": {
+      const naira = str(detail, "naira")?.replace(/,/g, "") ?? null;
+      const amount =
+        naira !== null && /^\d{1,15}$/.test(naira)
+          ? BigInt(naira) * 100n + BigInt(Math.trunc(num(detail, "kobo")))
+          : null;
+      const months = Math.trunc(num(detail, "months")) || 3;
+      return {
+        title: `${amount === null ? "Part of an earlier overpayment" : `${formatNaira(amount)} of an earlier overpayment`} not deducted: over ${months} months old · ${name}`,
+        body: `This was carried from an earlier run, and the overpayment was paid more than ${months} months before this run's pay date, so it can't be deducted from wages without the worker's agreement (Labour Act s.5(5)). It is no longer carried. Recover it another way, outside payroll.`,
+      };
+    }
     case "leaver_carry_unrecoverable": {
       const naira = str(detail, "naira")?.replace(/,/g, "") ?? null;
       const amount =
@@ -319,14 +331,14 @@ export function describeAnomaly(
           : null;
       return {
         title: `${amount === null ? "An amount" : formatNaira(amount)} can't be recovered through payroll: the worker is leaving · ${name}`,
-        body: "The one-third cap or what this payslip can pay leaves part of a deduction or clawback for a later run, and this is their last payslip. Recover the rest another way, outside payroll, or lower it here.",
+        body: "This is their last payslip and net pay can't go below ₦0, so part of a deduction or clawback is left over (the one-third cap doesn't apply to a final payslip). Recover the rest another way, outside payroll, or lower it here.",
       };
     }
     case "recovery_carried":
       if (detail.capped === true) {
         return {
           title: `Clawback over the one-third cap · ${name}`,
-          body: "Clawbacks and other deductions are at most a third of gross pay before recoveries (Labour Act s.5(7)). What fits came off before tax; the rest is carried forward and comes off after tax in later runs.",
+          body: "Clawbacks and other deductions are at most a third of the period's earned pay: gross before recoveries, less unpaid leave arrears of this tax year (Labour Act s.5(7)). What fits came off before tax; the rest is carried forward and comes off after tax in later runs.",
         };
       }
       return {

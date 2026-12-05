@@ -43,6 +43,10 @@ import {
 } from "@/server/payroll/tax-records";
 import { previewRotationClause, type rotationClauseSchema } from "@/server/payroll/rotation-clause";
 import {
+  previewAnnualWorkingDays,
+  type annualWorkingDaysSchema,
+} from "@/server/payroll/annual-working-days";
+import {
   previewConfirmSupplement,
   previewMakeSupplement,
   type confirmSupplementSchema,
@@ -205,6 +209,9 @@ export const previewSetItfTurnover: PreviewFn<typeof itfFlagSchema> = (ctx) =>
 /** Slice L2.19 (employment lawyer, 4 Dec 2026): the rotation deduction clause. */
 export const previewSetRotationClause: PreviewFn<typeof rotationClauseSchema> = (ctx) =>
   previewRotationClause(ctx, ctx.data);
+/** Slice LW.1 (employment lawyer, 4 Dec 2026): the annual working days for leave in lieu. */
+export const previewSetAnnualWorkingDays: PreviewFn<typeof annualWorkingDaysSchema> = (ctx) =>
+  previewAnnualWorkingDays(ctx, ctx.data);
 /** Slice 5.10 (security review round 2, L4): the NHF number is a money write with a preview. */
 export const previewSetNhfNumber: PreviewFn<typeof nhfNumberSchema> = (ctx) =>
   previewNhfNumber(ctx, ctx.data);
