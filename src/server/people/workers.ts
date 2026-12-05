@@ -120,7 +120,8 @@ function fromDbError(error: PostgrestError, fields: { effectiveFrom?: string } =
     case "P0002":
       throw new MutationError("invalid", error.message);
     case "MLPOW":
-      // Slice MC.1 (owner decision, 5 Dec 2026): never one's own pay rate.
+      // Slice MC.1 (owner decision, 5 Dec 2026): never one's own pay rate. Slice MC.3 (money
+      // review M1): nor the pay columns of one's own employee record (trigger workers_not_own_pay).
       throw new MutationError("forbidden", "This is your own pay, so someone else must change it.");
     case "MLFZ2":
       // Slice 5.10: the declared rent is the owner's or HR's to change (workers_rent_declared_guard).

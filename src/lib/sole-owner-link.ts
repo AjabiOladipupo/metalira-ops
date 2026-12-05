@@ -17,6 +17,10 @@ export const SOLE_OWNER_LINK_STATES = [
   "record_new",
   "email_changed",
   "recent_recovery",
+  // Review fix L3 (5 Dec 2026): FP.3's other solo closures.
+  "approver_left",
+  "cancelled_by_link",
+  "owner_too_new",
 ] as const;
 
 export type SoleOwnerLinkState = (typeof SOLE_OWNER_LINK_STATES)[number];
@@ -27,6 +31,11 @@ export interface SoleOwnerLinkOption {
   workerId: string | null;
   workerName: string | null;
   staffId: string | null;
+  /**
+   * Review fix, money L2: how many other members hold the HR or super admin pack, who could set
+   * the owner's pay and decide their leave once linked. Null when the answer names no record.
+   */
+  otherDeciders: number | null;
 }
 
 /**
@@ -69,5 +78,29 @@ export function soleOwnerLinkBlocker(option: SoleOwnerLinkOption): string | null
       return "Your sign-in email changed in the last 7 days. Link your record after that.";
     case "recent_recovery":
       return "Your password was reset or changed, or you signed in with an emailed link, in the last 14 days. Link your record after that.";
+    case "approver_left":
+      return "An owner, super admin or finance user was removed or given another role in the last 30 days. Link your record after that.";
+    case "cancelled_by_link":
+      return "A bank account change was cancelled from an emailed link in the last 30 days. Link your record after that.";
+    case "owner_too_new":
+      return "You became an owner of this company less than 7 days ago. Link your record after that.";
   }
+}
+
+/**
+ * Review fix, money L2 (Claude default under the owner's delegation, 5 Dec 2026: a warning, never
+ * a refusal): what changes for the owner's own pay, days and leave once linked, shown before the
+ * password field. The second sentence is null when someone else can do it.
+ */
+export function soleOwnerSecondPersonWarning(option: SoleOwnerLinkOption): {
+  rule: string;
+  nobody: string | null;
+} {
+  return {
+    rule: "Once linked, you can't change your own pay, approve your own days or decide your own leave. An HR user or a super admin sets your pay and decides your leave, and another manager approves your days.",
+    nobody:
+      option.otherDeciders === 0
+        ? "Nobody else in your company is HR or a super admin yet, so your own pay, days and leave will wait until you add one in Settings, Team."
+        : null,
+  };
 }

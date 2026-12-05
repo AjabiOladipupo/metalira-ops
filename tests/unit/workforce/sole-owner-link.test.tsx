@@ -15,6 +15,7 @@ import {
   isSoleOwnerOption,
   soleOwnerLinkBlocker,
   soleOwnerRecordLabel,
+  soleOwnerSecondPersonWarning,
   type SoleOwnerLinkOption,
 } from "@/lib/sole-owner-link";
 import { findCapability } from "@/server/capabilities/registry";
@@ -22,6 +23,7 @@ import { renderEmail } from "@/server/email/render";
 import {
   ManagerClockLinkOwnerEmail,
   managerClockLinkOwnerSubject,
+  ownPayItemsSentence,
   soleOwnerSelfLinkSubject,
 } from "@/server/email/templates/manager-clock-link";
 import { runMutation, type MutationContext } from "@/server/identity/mutate";
@@ -29,6 +31,7 @@ import {
   MANAGER_CLOCK_LINK_REFUSALS,
   linkOwnRecordSoleOwnerSpec,
   parseSoleOwnerLinkOption,
+  selfLinkWordingFor,
 } from "@/server/people/manager-clock-links";
 import type { Database } from "@/types/db";
 
@@ -62,11 +65,33 @@ describe("the sole owner's one-step link (slice MC.3)", () => {
     const result = await runMutation(context("owner", rpc), linkOwnRecordSoleOwnerSpec, {
       workerId: WORKER,
     });
-    expect(result).toEqual({ linkId: LINK, workerId: WORKER });
+    expect(result).toEqual({
+      linkId: LINK,
+      workerId: WORKER,
+      ownPayRates: 0,
+      ownOpenAdjustments: 0,
+    });
     expect(rpc).toHaveBeenCalledWith("link_own_clock_record_sole_owner", {
       p_organisation_id: ORG,
       p_worker_id: WORKER,
     });
+  });
+
+  it("returns the pay items the owner set on the record themselves (money review L1)", async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: {
+        link_id: LINK,
+        organisation_id: ORG,
+        worker_id: WORKER,
+        own_pay_rates: 2,
+        own_open_adjustments: 1,
+      },
+      error: null,
+    });
+    const result = await runMutation(context("owner", rpc), linkOwnRecordSoleOwnerSpec, {
+      workerId: WORKER,
+    });
+    expect(result).toMatchObject({ ownPayRates: 2, ownOpenAdjustments: 1 });
   });
 
   it("refuses every other role before the database is asked", async () => {
@@ -104,7 +129,21 @@ describe("the sole owner's one-step link (slice MC.3)", () => {
       message: MANAGER_CLOCK_LINK_REFUSALS.MLMCH,
       fieldErrors: { password: MANAGER_CLOCK_LINK_REFUSALS.MLMCH },
     });
-    for (const code of ["MLMCG", "MLMCI", "MLMCD", "MLMC2", "MLMC3", "MLMC4", "MLMC5", "MLMCB"]) {
+    for (const code of [
+      "MLMCG",
+      "MLMCI",
+      "MLMCJ",
+      "MLMCK",
+      "MLMCL",
+      "MLMCM",
+      "MLMCD",
+      "MLMC2",
+      "MLMC3",
+      "MLMC4",
+      "MLMC5",
+      "MLMC7",
+      "MLMCB",
+    ]) {
       await expect(attempt(code)).rejects.toMatchObject({
         code: "invalid",
         message: MANAGER_CLOCK_LINK_REFUSALS[code],
@@ -112,7 +151,7 @@ describe("the sole owner's one-step link (slice MC.3)", () => {
     }
     await expect(attempt("MLMC1")).rejects.toMatchObject({ code: "forbidden" });
     // Never the database's own words.
-    for (const code of ["MLMCG", "MLMCH", "MLMCI"]) {
+    for (const code of ["MLMCG", "MLMCH", "MLMCI", "MLMCJ", "MLMCK", "MLMCL", "MLMCM"]) {
       const sentence = MANAGER_CLOCK_LINK_REFUSALS[code]!;
       expect(sentence).not.toMatch(EMOJI);
       expect(sentence).not.toContain("!");
@@ -134,6 +173,7 @@ describe("the page's answers", () => {
     workerId: WORKER,
     workerName: "Ada Obi",
     staffId: "MC-0001",
+    otherDeciders: 1,
   });
 
   it("reads the database's answer and refuses anything else", () => {
@@ -143,6 +183,7 @@ describe("the page's answers", () => {
         worker_id: WORKER,
         worker_name: "Ada Obi",
         staff_id: "MC-0001",
+        other_deciders: 1,
       }),
     ).toEqual(option("available"));
     expect(parseSoleOwnerLinkOption({ state: "linked" })).toEqual({
@@ -150,7 +191,12 @@ describe("the page's answers", () => {
       workerId: null,
       workerName: null,
       staffId: null,
+      otherDeciders: null,
     });
+    for (const state of ["approver_left", "cancelled_by_link", "owner_too_new", "several"]) {
+      expect(parseSoleOwnerLinkOption({ state })?.state).toBe(state);
+    }
+    expect(parseSoleOwnerLinkOption({ state: "available", other_deciders: -1 })).toBeNull();
     expect(parseSoleOwnerLinkOption({ state: "open sesame" })).toBeNull();
     expect(parseSoleOwnerLinkOption({ state: "available", worker_id: "x" })).toBeNull();
   });
@@ -175,6 +221,26 @@ describe("the page's answers", () => {
     }
     expect(soleOwnerLinkBlocker(option("recent_recovery"))).toContain("14 days");
     expect(soleOwnerLinkBlocker(option("record_new"))).toContain("7 days");
+    expect(soleOwnerLinkBlocker(option("approver_left"))).toContain("30 days");
+    expect(soleOwnerLinkBlocker(option("cancelled_by_link"))).toContain("30 days");
+    expect(soleOwnerLinkBlocker(option("owner_too_new"))).toContain("7 days");
+  });
+
+  it("warns, before the password, who decides the owner's pay, days and leave (money review L2)", () => {
+    const some = soleOwnerSecondPersonWarning(option("available"));
+    expect(some.rule).toContain("can't change your own pay");
+    expect(some.rule).toContain("HR user or a super admin");
+    expect(some.nobody).toBeNull();
+    const none = soleOwnerSecondPersonWarning({ ...option("available"), otherDeciders: 0 });
+    expect(none.nobody).toContain("Nobody else in your company is HR or a super admin");
+    // Unknown is not "nobody".
+    expect(
+      soleOwnerSecondPersonWarning({ ...option("available"), otherDeciders: null }).nobody,
+    ).toBeNull();
+    for (const sentence of [some.rule, none.nobody!]) {
+      expect(sentence).not.toMatch(EMOJI);
+      expect(sentence).not.toContain("!");
+    }
   });
 
   it("names the record by name and staff ID", () => {
@@ -209,6 +275,26 @@ describe("the owners' email", () => {
     expect(soleOwnerSelfLinkSubject("Coastline Facility Services")).toBe(
       "Your login was linked to your employee record at Coastline Facility Services",
     );
+  });
+
+  it("counts the pay items the linked manager set on their own record (money review L1)", async () => {
+    const { text } = await renderEmail(
+      <ManagerClockLinkOwnerEmail {...props} selfLinked ownPayRates={1} ownOpenAdjustments={2} />,
+    );
+    expect(text).toContain("You added 1 pay rate and 2 payroll adjustments");
+    const other = await renderEmail(<ManagerClockLinkOwnerEmail {...props} ownPayRates={2} />);
+    expect(other.text).toContain("They added 2 pay rates to this record themselves");
+    expect(ownPayItemsSentence(0, 0, true)).toBeNull();
+    const none = await renderEmail(<ManagerClockLinkOwnerEmail {...props} selfLinked />);
+    expect(none.text).not.toContain("You added");
+  });
+
+  it("uses the self-link wording only for the owner who linked (security review L2)", () => {
+    const facts = { self_linked: true, manager_user_id: USER };
+    expect(selfLinkWordingFor(facts, USER)).toBe(true);
+    expect(selfLinkWordingFor(facts, LINK)).toBe(false);
+    expect(selfLinkWordingFor({ self_linked: true }, USER)).toBe(false);
+    expect(selfLinkWordingFor({ self_linked: false, manager_user_id: USER }, USER)).toBe(false);
   });
 
   it("keeps MC.1's wording for a link another owner started", async () => {

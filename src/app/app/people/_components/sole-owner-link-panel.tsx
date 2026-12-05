@@ -1,6 +1,7 @@
 import {
   soleOwnerLinkBlocker,
   soleOwnerRecordLabel,
+  soleOwnerSecondPersonWarning,
   type SoleOwnerLinkOption,
 } from "@/lib/sole-owner-link";
 
@@ -14,7 +15,11 @@ import { SoleOwnerLinkForm } from "./clock-link-forms";
 export function SoleOwnerLinkPanel({ option }: { option: SoleOwnerLinkOption }) {
   if (option.state === "available" && option.workerId) {
     return (
-      <SoleOwnerLinkForm workerId={option.workerId} recordLabel={soleOwnerRecordLabel(option)} />
+      <SoleOwnerLinkForm
+        workerId={option.workerId}
+        recordLabel={soleOwnerRecordLabel(option)}
+        warning={soleOwnerSecondPersonWarning(option)}
+      />
     );
   }
   const blocker = soleOwnerLinkBlocker(option);

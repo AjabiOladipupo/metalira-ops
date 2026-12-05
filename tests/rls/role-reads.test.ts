@@ -53,6 +53,11 @@ const ALLOWED: Record<string, string> = {
   "private.unlink_manager_clock_link": "an owner's or super admin's login needs an owner",
   "private.memberships_manager_worker_link": "owner and super admin kinds are never test set-up",
   "private.manager_clock_link_owner_notice": "the linked kind, and the strict owners emailed",
+  // Slice MC.3: the one-step link is for the company's only strict owner, counted by kind as
+  // FP.3's solo path does (a super admin or custom role never counts as the owner).
+  "private.link_own_clock_record_sole_owner": "the caller is the only strict owner",
+  "private.sole_owner_clock_link_option": "the caller is the only strict owner",
+  "private.sole_owner_link_closure": "the strict owner's own start date, as FP.3's solo path",
 };
 
 const MEMBERSHIP_ALIAS = /\bpublic\.memberships\s+(?:as\s+)?([a-z_][a-z0-9_]*)/g;

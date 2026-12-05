@@ -141,10 +141,16 @@ export function AcceptClockLinkForms({ linkId }: { linkId: string }) {
 export function SoleOwnerLinkForm({
   workerId,
   recordLabel,
+  warning,
 }: {
   workerId: string;
   /** "Ada Obi (MC-0001)". */
   recordLabel: string;
+  /**
+   * Money review L2: who sets the owner's pay, approves their days and decides their leave once
+   * linked; `nobody` when no other member could (shown prominently, never a refusal).
+   */
+  warning: { rule: string; nobody: string | null };
 }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(
     linkOwnRecordSoleOwnerAction,
@@ -171,10 +177,22 @@ export function SoleOwnerLinkForm({
         <p className="m-0 text-sm text-fg-muted">
           You are the company&apos;s only owner, so nobody else can link your login. Enter your
           password to link it to {recordLabel}. You then clock in from My time and see your own
-          hours, leave and pay under Me. Another manager still approves your days and leave, and
-          only another owner can unlink it. We email you when it&apos;s done.
+          hours, leave and pay under Me. Only another owner can unlink it. We email you when
+          it&apos;s done.
         </p>
       </div>
+      <p className="m-0 text-sm" data-testid="sole-owner-link-rule">
+        {warning.rule}
+      </p>
+      {warning.nobody ? (
+        <div
+          role="alert"
+          data-testid="sole-owner-link-nobody"
+          className="rounded-xl border border-foreground bg-surface p-3 text-sm font-medium sm:p-4"
+        >
+          {warning.nobody}
+        </div>
+      ) : null}
       <Field
         label="Your password"
         name="password"

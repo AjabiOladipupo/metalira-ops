@@ -570,11 +570,12 @@ their own employee record. MLMCE and MLMC6 stay for every other case.
   - `private.sole_owner_clock_link_option(uuid)` with its wrapper: for an owner only (null otherwise),
     whether the one-step link is open, for which record (name and staff ID), and if not, why
     (`available`, `linked`, `other_owners`, `no_record`, `several`, `ended`, `pending`, `has_login`,
-    `record_new`, `email_changed`, `recent_recovery`).
+    `record_new`, `email_changed`, `recent_recovery`; after the review fixes also `approver_left`,
+    `cancelled_by_link`, `owner_too_new`, and `other_deciders` with a record).
   - `private.manager_clock_link_owner_notice(uuid)` restated in full from
-    `20261206110000_manager_clock_in.sql` with one new key, `self_linked` (the link's requester is the
-    manager; only this path makes such a link). **Production check:** the body holds `'self_linked'`
-    once and is otherwise MC.1's.
+    `20261206110000_manager_clock_in.sql` with new keys `self_linked` (the link's requester is the
+    manager; only this path makes such a link), `manager_user_id`, `own_pay_rates` and
+    `own_open_adjustments` (review fixes below).
 - Server: `linkOwnRecordSoleOwnerSpec` (owner only, no area, as accepting a link) and
   `linkOwnRecordSoleOwnerAction`, which works as FP.3's `confirmSoloCompanyBankAction`: the password
   re-entry is counted first (`soloReauthAllowed`, 5 in 15 minutes, the same counter as the bank path),
@@ -589,6 +590,8 @@ their own employee record. MLMCE and MLMC6 stay for every other case.
   The owner's own employee page, "Manager clock-in" section, shows the same form in place of "Another
   owner, HR or admin links it for you". The other "Me" pages tell an owner that the only owner links it
   on My time. 390px and 1440px: the form is one column, the field and button at most `max-w-sm`.
+- Review fixes (5 Dec 2026) are listed below; they changed the migration in place (it had not reached
+  production).
 - Tests: `tests/rls/sole-owner-clock-link.test.ts` (succeeds with a fresh password, audit row and
   notice; refused without a fresh sign-in, after a recovery link, with two owners, for an admin and a
   super admin, for a record with another email, an ended record, a new record, through Lira, twice and
@@ -599,11 +602,16 @@ their own employee record. MLMCE and MLMC6 stay for every other case.
 ### Claude defaults under the owner's delegation, 5 Dec 2026
 
 1. Codes: MLMCG (more than one owner), MLMCH (no password sign-in in 5 minutes), MLMCI (a password reset
-   or change, or an emailed link, in 14 days). A caller who isn't an owner gets MLMC1.
+   or change, or an emailed link, in 14 days), MLMCJ (an owner, super admin or finance user removed or
+   demoted in 30 days), MLMCK (a change cancelled from an emailed link in 30 days), MLMCL (an owner for
+   less than 7 days), MLMCM (more than one current record uses the owner's email). A caller who isn't an
+   owner gets MLMC1.
 2. FP.3's 14-day closure is reused whole (`private.solo_recent_recovery`: a recovery or sign-in link
    sent, a session from a recovery link, a password chosen from an emailed link or changed on any path).
-   FP.3's other closures (owner for less than 7 days, an approver removed in 30 days, a cancel by link)
-   are about the bank account and are not applied; the record's own 7-day wait (MLMCB) still is.
+   **Changed by the review (security L3):** FP.3's other solo closures apply too, read from the same
+   rows as `private.solo_bank_change_blocker` (`private.company_bank_approver_departures`,
+   `private.solo_bank_cancel_tokens.used_at`, `memberships.approver_since`), through
+   `private.sole_owner_link_closure`. The record's own 7-day wait (MLMCB) still applies.
 3. The password re-entry shares FP.3's counter (5 tries in 15 minutes per person, across both paths).
 4. "Exactly one owner" counts owner memberships only; a super admin doesn't count and can't use the
    path (MLMC1). Two or more owners keep MC.1's path: another owner starts the link (MLMCE).
@@ -619,7 +627,56 @@ their own employee record. MLMCE and MLMC6 stay for every other case.
    (MLMC6), and an owner's login is unlinked by an owner only (MLMCE): with one owner, nobody can unlink
    it until a second owner is added. The own-pay rules (MLPOA, MLPOW) and "never your own day or leave"
    apply as in MC.1 and MC.2 (known MC.2 gap: with no HR user or line manager, nobody decides the sole
-   owner's own leave).
+   owner's own leave). The form now says so before the password field (money L2, a warning, never a
+   refusal).
+10. The pay-affecting columns of one's own record (money M1) are employment type, start and end date,
+    usual working days, NHF opt-in, tax state, PFA, the declared rent and its stamp, TIN and currency.
+    `status` is left out (ending employment has its own "never your own" check), and bank details keep
+    their own two-person flow. The refusal reads the identity as MC.1's own-pay checks do, so it also
+    holds after an unlink and for any linked manager, and it applies to a worker-app login's own record.
+11. Only the owner who linked gets the "your login" email; every other owner gets MC.1's wording
+    naming the manager (security L2). Both copies count the pay items the manager added to the record
+    themselves (money L1).
+
+### Review fixes (5 Dec 2026)
+
+Money and security reviews of PR #180 found no High. Fixed in the same migration:
+
+- **Security M1, money L3:** the link function locks the organisation row before counting owners, in
+  the same order as FP.3's solo path and `memberships_solo_bank_revert` (which locks it when an owner,
+  super admin or finance member is added). A second owner added at the same moment either waits for the
+  link to commit (and joining later undoes nothing) or is counted (MLMCG). Tested with two connections:
+  the link waits on the row while an uncommitted owner insert holds it, then refuses.
+- **Security L1:** refused (MLMCM) when more than one current record uses the owner's sign-in email
+  (`private.records_with_login_email`, compared as `private.manager_clock_candidate`).
+- **Security L2:** `private.manager_clock_link_owner_notice` also returns `manager_user_id`; the server
+  sends the self-link wording only to that owner (`selfLinkWordingFor`), MC.1's wording to every other.
+- **Security L3:** FP.3's other solo closures (MLMCJ, MLMCK, MLMCL; default 2 above), shown on the page
+  as `approver_left`, `cancelled_by_link`, `owner_too_new`.
+- **Security L4:** more RLS tests: a record with a PIN login, an open invite or another login (MLMC3),
+  another company's record (MLMC7), the secret key (42501), a stale password and a deleted session
+  (MLMCH).
+- **Money M1:** new trigger `workers_not_own_pay` (BEFORE UPDATE on `public.workers`, ENABLE ALWAYS,
+  function `private.workers_not_own_pay`): a signed-in person can't change the pay-affecting columns of
+  a record that is or was their own (`private.my_identity_worker_ids`, MLPOW; default 10). Anyone
+  else's change, the secret key and writes with no signed-in user pass. The People edit form shows
+  "This is your own pay, so someone else must change it."
+- **Money M2:** RLS tests after a self-link: own pay rate and adjustment refused (MLPOW), own pay
+  columns refused while a name change saves and HR's change passes, the run holding their payslip
+  approved only with the own-pay tick (MLPOA, approved with `approve_payroll_run_own_pay` when HR
+  prepared it), `payroll_run_has_own_pay` true, own timesheet day refused (MLTA1), own leave refused at
+  step 1 and step 2 (MLLQ6). A linked HR manager's own pay columns are refused too.
+- **Money L1:** `private.own_pay_items_on_record` counts the record's pay rates, and its adjustments in
+  runs not released, reversed or discarded, that the manager made themselves (`created_by`). The counts
+  are in the audit row, the function's result, the owners' notice and both emails.
+- **Money L2:** before the password field the form says who sets the owner's pay, approves their days
+  and decides their leave once linked; when no other member holds HR or super admin
+  (`other_deciders = 0`) it says so in a highlighted box.
+- CI: `tests/rls/role-reads.test.ts` names the three new functions that read the strict owner kind.
+
+**Production checks after merge:** the version `20261206130000` is in `schema_migrations`; the notice
+body holds `'manager_user_id'` and `'self_linked'` once each and is otherwise MC.1's; trigger
+`workers_not_own_pay` exists with `tgenabled = 'A'`.
 
 ### How to check it on the preview
 
@@ -630,3 +687,7 @@ their own employee record. MLMCE and MLMC6 stay for every other case.
 3. Open your own employee page: Manager clock-in says you clock in from My time; there is no Unlink.
 4. Add a second owner in Settings > Team, then in another company with two owners open My time: the
    card says to ask another owner.
+5. In a company with no HR user or super admin, the form shows "Nobody else in your company is HR or a
+   super admin yet" above the password field.
+6. Once linked, open your own employee page and change your tax state: "This is your own pay, so
+   someone else must change it."

@@ -79,6 +79,16 @@ export const MANAGER_CLOCK_LINK_REFUSALS: Readonly<Record<string, string>> = {
   MLMCH: "Enter your password again to link your own record.",
   MLMCI:
     "Your password was reset or changed, or you signed in with an emailed link, in the last 14 days. Link your record after that.",
+  // Review fix L3 (5 Dec 2026): FP.3's other solo closures.
+  MLMCJ:
+    "An owner, super admin or finance user was removed or given another role in the last 30 days. Link your record after that.",
+  MLMCK:
+    "A bank account change was cancelled from an emailed link in the last 30 days. Link your record after that.",
+  MLMCL:
+    "You became an owner of this company less than 7 days ago. Link your record after that.",
+  // Review fix L1: more than one record uses the owner's sign-in email.
+  MLMCM:
+    "More than one employee record uses the email you sign in with. Change the email on the one that isn't yours.",
 };
 
 function fromDbError(error: PostgrestError): never {
@@ -218,7 +228,7 @@ export const declineManagerClockLinkSpec: MutationSpec<typeof linkIdSchema, void
  */
 export const linkOwnRecordSoleOwnerSpec: MutationSpec<
   typeof workerLinkSchema,
-  { linkId: string; workerId: string }
+  { linkId: string; workerId: string; ownPayRates: number; ownOpenAdjustments: number }
 > = {
   schema: workerLinkSchema,
   roles: ["owner"],
@@ -229,8 +239,20 @@ export const linkOwnRecordSoleOwnerSpec: MutationSpec<
       p_worker_id: data.workerId,
     });
     if (error) fromDbError(error);
-    const parsed = z.object({ link_id: z.uuid(), worker_id: z.uuid() }).parse(row);
-    return { linkId: parsed.link_id, workerId: parsed.worker_id };
+    const parsed = z
+      .object({
+        link_id: z.uuid(),
+        worker_id: z.uuid(),
+        own_pay_rates: z.number().int().nonnegative().optional(),
+        own_open_adjustments: z.number().int().nonnegative().optional(),
+      })
+      .parse(row);
+    return {
+      linkId: parsed.link_id,
+      workerId: parsed.worker_id,
+      ownPayRates: parsed.own_pay_rates ?? 0,
+      ownOpenAdjustments: parsed.own_open_adjustments ?? 0,
+    };
   },
 };
 
@@ -243,6 +265,7 @@ const soleOwnerOptionSchema = z.object({
   worker_id: z.uuid().optional(),
   worker_name: z.string().nullable().optional(),
   staff_id: z.string().nullable().optional(),
+  other_deciders: z.number().int().nonnegative().optional(),
 });
 
 /** Reads the database's answer; null when it isn't one. */
@@ -254,6 +277,7 @@ export function parseSoleOwnerLinkOption(data: unknown): SoleOwnerLinkOption | n
     workerId: parsed.data.worker_id ?? null,
     workerName: parsed.data.worker_name ?? null,
     staffId: parsed.data.staff_id ?? null,
+    otherDeciders: parsed.data.other_deciders ?? null,
   };
 }
 
@@ -464,8 +488,28 @@ const ownerNoticeSchema = z.object({
   staff_id: z.string().nullable(),
   // Slice MC.3: the sole owner linked their own login in one step.
   self_linked: z.boolean().optional(),
+  // Review fix L2: only this user gets the self-link wording.
+  manager_user_id: z.uuid().optional(),
+  // Money review L1: pay items on the record that the linked manager made themselves.
+  own_pay_rates: z.number().int().nonnegative().optional(),
+  own_open_adjustments: z.number().int().nonnegative().optional(),
   owner_user_ids: z.array(z.uuid()),
 });
+
+/**
+ * Review fix L2: true only when the link was the manager's own one-step link and this recipient is
+ * that manager. Any other owner, or a notice without the manager's user id, gets MC.1's wording.
+ */
+export function selfLinkWordingFor(
+  facts: { self_linked?: boolean; manager_user_id?: string },
+  recipientUserId: string,
+): boolean {
+  return (
+    facts.self_linked === true &&
+    facts.manager_user_id !== undefined &&
+    facts.manager_user_id === recipientUserId
+  );
+}
 
 /** The owners one notice goes to at most (the shared caps take 1 to 10 recipients). */
 const OWNER_NOTICE_LIMIT = 10;
@@ -487,12 +531,12 @@ export async function emailOwnersOfLinkedOwner(linkId: string): Promise<number> 
     if (data === null) return 0;
     const facts = ownerNoticeSchema.parse(data);
 
-    const recipients: string[] = [];
+    const recipients: { to: string; userId: string }[] = [];
     for (const userId of facts.owner_user_ids.slice(0, OWNER_NOTICE_LIMIT)) {
       const { data: user } = await admin.auth.admin.getUserById(userId);
       const to = user.user?.email;
       if (to && user.user?.email_confirmed_at && z.email().safeParse(to).success) {
-        recipients.push(to);
+        recipients.push({ to, userId });
       }
     }
     if (recipients.length === 0) return 0;
@@ -511,10 +555,13 @@ export async function emailOwnersOfLinkedOwner(linkId: string): Promise<number> 
     const appUrl = emailAppUrl();
     const organisationName = emailDisplayName(facts.organisation_name);
     let sent = 0;
-    for (const to of recipients) {
+    for (const { to, userId } of recipients) {
+      // Review fix L2: the self-link wording ("your login") only for the owner who linked; every
+      // other owner gets MC.1's wording, which names the manager.
+      const selfLinked = selfLinkWordingFor(facts, userId);
       await sendEmail({
         to,
-        subject: facts.self_linked
+        subject: selfLinked
           ? soleOwnerSelfLinkSubject(organisationName)
           : managerClockLinkOwnerSubject(organisationName),
         react: createElement(ManagerClockLinkOwnerEmail, {
@@ -523,7 +570,9 @@ export async function emailOwnersOfLinkedOwner(linkId: string): Promise<number> 
           roleLabel: facts.manager_role === "owner" ? "an owner" : "a super admin",
           workerName: emailDisplayName(facts.worker_name),
           staffId: facts.staff_id,
-          selfLinked: facts.self_linked ?? false,
+          selfLinked,
+          ownPayRates: facts.own_pay_rates ?? 0,
+          ownOpenAdjustments: facts.own_open_adjustments ?? 0,
           workerUrl: `${appUrl}/app/people/${facts.worker_id}`,
           appUrl,
         }),

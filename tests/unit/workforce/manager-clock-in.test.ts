@@ -256,6 +256,10 @@ describe("manager clock-in links (slice MC.1)", () => {
         "MLMCG",
         "MLMCH",
         "MLMCI",
+        "MLMCJ",
+        "MLMCK",
+        "MLMCL",
+        "MLMCM",
       ],
     );
   });

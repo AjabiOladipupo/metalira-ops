@@ -70,10 +70,39 @@ export type ManagerClockLinkOwnerEmailProps = {
    * themselves). Defaults to false: a link another owner started.
    */
   selfLinked?: boolean;
+  /**
+   * Money review L1 (slice MC.3): pay rates, and adjustments on runs not yet released, that the
+   * linked manager added to this record themselves before the link. Shown when above 0.
+   */
+  ownPayRates?: number;
+  ownOpenAdjustments?: number;
   /** Absolute URL of the employee page. */
   workerUrl: string;
   appUrl: string;
 };
+
+/**
+ * Money review L1: one sentence about pay items the linked manager set on their own record, or
+ * null when there are none.
+ */
+export function ownPayItemsSentence(
+  ownPayRates: number,
+  ownOpenAdjustments: number,
+  selfLinked: boolean,
+): string | null {
+  const parts: string[] = [];
+  if (ownPayRates > 0) parts.push(`${ownPayRates} pay ${ownPayRates === 1 ? "rate" : "rates"}`);
+  if (ownOpenAdjustments > 0) {
+    parts.push(
+      `${ownOpenAdjustments} payroll ${ownOpenAdjustments === 1 ? "adjustment" : "adjustments"} on runs not yet released`,
+    );
+  }
+  if (parts.length === 0) return null;
+  const items = parts.join(" and ");
+  return selfLinked
+    ? `You added ${items} to this record yourself. Ask HR or a super admin to check them.`
+    : `They added ${items} to this record themselves. Check them on the employee page.`;
+}
 
 export const managerClockLinkOwnerSubject = (organisationName: string | null) =>
   `A login with full access now clocks in${organisationName ? ` at ${organisationName}` : ""}`;
@@ -93,12 +122,15 @@ export function ManagerClockLinkOwnerEmail({
   workerName,
   staffId,
   selfLinked = false,
+  ownPayRates = 0,
+  ownOpenAdjustments = 0,
   workerUrl,
   appUrl,
 }: ManagerClockLinkOwnerEmailProps) {
   const company = organisationName ?? "your company";
   const who = managerName ?? `Someone who is ${roleLabel}`;
   const record = workerName ? `${workerName}${staffId ? ` (${staffId})` : ""}` : "an employee";
+  const payItems = ownPayItemsSentence(ownPayRates, ownOpenAdjustments, selfLinked);
   if (selfLinked) {
     return (
       <EmailLayout
@@ -116,6 +148,7 @@ export function ManagerClockLinkOwnerEmail({
           If you didn&apos;t do this, change your password now. Only another owner can unlink it, on
           the employee page.
         </EmailText>
+        {payItems ? <EmailText>{payItems}</EmailText> : null}
         <EmailButton href={workerUrl}>Open the employee page</EmailButton>
       </EmailLayout>
     );
@@ -135,6 +168,7 @@ export function ManagerClockLinkOwnerEmail({
         If this isn&apos;t right, an owner can unlink it on the employee page. Their role stays the
         same either way.
       </EmailText>
+      {payItems ? <EmailText>{payItems}</EmailText> : null}
       <EmailButton href={workerUrl}>Open the employee page</EmailButton>
     </EmailLayout>
   );
