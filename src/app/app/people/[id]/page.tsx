@@ -50,6 +50,7 @@ import {
   loadWorkerProbation,
 } from "@/server/people/probation";
 import { canSeePii } from "@/server/people/pii-access";
+import { prefillFromDraftLink, type PrefillResult } from "@/server/people/query-draft";
 import {
   NEW_PIN_ROLES,
   SIGN_IN_UNLOCKERS,
@@ -192,6 +193,7 @@ function Profile({
   queries,
   payFloor,
   probation,
+  draft,
 }: {
   worker: WorkerProfile;
   ctx: Awaited<ReturnType<typeof peoplePageContext>>;
@@ -211,6 +213,8 @@ function Profile({
   payFloor: string | null;
   /** Slice L2.18: their probation, for owner, admin and HR; null when none. */
   probation: Awaited<ReturnType<typeof loadWorkerProbation>>;
+  /** Slice L2.15: a query draft Lira prepared, from its signed link; null without one. */
+  draft: PrefillResult | null;
 }) {
   const { today, canEdit, canSeePay, canEditPay, access } = ctx;
   const active = worker.status === "active";
@@ -366,6 +370,7 @@ function Profile({
           self={staffIdViewer.ownWorkerIds.includes(worker.id)}
           supabase={ctx.supabase}
           organisationId={ctx.organisationId}
+          draft={draft}
         />
       ) : null}
 
@@ -566,8 +571,18 @@ function Profile({
   );
 }
 
-async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["params"] }) {
+const one = (v: string | string[] | undefined): string | null =>
+  typeof v === "string" ? v : null;
+
+async function WorkerPage({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/app/people/[id]">["params"];
+  searchParams: PageProps<"/app/people/[id]">["searchParams"];
+}) {
   const { id } = await params;
+  const query = await searchParams;
   if (!UUID.test(id)) notFound();
   const ctx = await peoplePageContext();
   // A change whose 72-hour hold has ended takes effect before the bank details are shown.
@@ -620,6 +635,23 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
         )
       : Promise.resolve(null),
   ]);
+  // Slice L2.15: a query draft from Lira (owner and HR only), its link checked against this
+  // session and its placeholders filled here from the attendance record. Nothing is saved.
+  const draftParam = one(query.draft);
+  const draft =
+    draftParam && queries
+      ? await prefillFromDraftLink(
+          {
+            supabase: ctx.supabase,
+            organisationId: ctx.organisationId,
+            userId: ctx.userId,
+            access: ctx.access,
+          },
+          id,
+          { draft: draftParam, exp: one(query.exp), sig: one(query.sig) },
+          ctx.today,
+        )
+      : null;
   return (
     <Profile
       worker={worker}
@@ -637,6 +669,7 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
       queries={queries}
       payFloor={payFloor}
       probation={probation}
+      draft={draft}
     />
   );
 }
@@ -647,6 +680,15 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
  * placeholders below. A section of the person page, not a sub-route, so line managers keep
  * exactly the two People routes they may open (tests/unit/nav.test.ts).
  */
+/** What the HR file says about a query draft link from Lira (slice L2.15). */
+const DRAFT_NOTICE: Record<PrefillResult["status"], string> = {
+  ok: "Lira drafted this from the attendance record. Check every word and edit it before you send it. Nothing is sent until you press Send query.",
+  expired: "That draft link has expired. Ask Lira again, or write the query here.",
+  invalid: "That draft couldn't be used. Ask Lira again, or write the query here.",
+  refused: "Only HR or an owner can use a query draft from Lira. Write the query here.",
+  empty: "No late or no-show days are on the record for that draft any more. Nothing is prefilled.",
+};
+
 function HrFileSection({
   worker,
   queries,
@@ -655,6 +697,7 @@ function HrFileSection({
   self,
   supabase,
   organisationId,
+  draft,
 }: {
   supabase: PeoplePageContext["supabase"];
   organisationId: string;
@@ -664,6 +707,8 @@ function HrFileSection({
   viewerUserId: string;
   /** The viewer's own worker record: no raising or closing queries about yourself. */
   self: boolean;
+  /** Slice L2.15: Lira's query draft, from its signed link. */
+  draft: PrefillResult | null;
 }) {
   const counts = summariseQueries(queries, today);
   const range = replyByRange(today);
@@ -685,6 +730,8 @@ function HrFileSection({
         workerId={worker.id}
         workerName={worker.name}
         replyBy={{ ...range, default: addDays(today, DEFAULT_REPLY_DAYS) }}
+        prefill={draft?.status === "ok" ? draft.prefill : null}
+        draftNotice={draft ? DRAFT_NOTICE[draft.status] : null}
       />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-3">
         <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
@@ -732,10 +779,10 @@ function BankCheckSummary({ worker }: { worker: WorkerProfile }) {
   );
 }
 
-export default function Page({ params }: PageProps<"/app/people/[id]">) {
+export default function Page({ params, searchParams }: PageProps<"/app/people/[id]">) {
   return (
     <RouteGate href="/app/people/[id]">
-      <WorkerPage params={params} />
+      <WorkerPage params={params} searchParams={searchParams} />
     </RouteGate>
   );
 }

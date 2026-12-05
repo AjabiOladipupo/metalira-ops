@@ -42,6 +42,9 @@ export const PAY_AWARE_READS: ReadonlySet<string> = new Set([
 export const DOWNLOAD_READS: ReadonlySet<string> = new Set([
   "reports.service_report_link",
   "reports.accountant_pack_link",
+  // Slice L2.15 (decision 45): a query draft's signed link to the New query form, shown as an
+  // "Open the form" button; nothing is downloaded, saved or sent.
+  "queries.draft",
 ]);
 
 /** Whether a read is told who is asking: composite, pay-aware and download reads only. */

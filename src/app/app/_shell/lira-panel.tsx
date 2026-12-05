@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Ellipsis, Paperclip, SendHorizontal, X } from "lucide-react";
+import { Download, Ellipsis, FilePen, Paperclip, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/sheet";
 import {
   isLiraDownloadHref,
+  isLiraFormHref,
   isSafeLiraHref,
   LIRA_COPY,
   LIRA_MAX_CHARS,
@@ -295,7 +296,32 @@ export function LiraPanel({
                       </ul>
                     ) : null}
                     {m.downloads
-                      ?.filter((d) => isLiraDownloadHref(d.href))
+                      ?.filter((d) => d.format === "FORM" && isLiraFormHref(d.href))
+                      .map((d) => (
+                        // Slice L2.15: a query draft opens the New query form prefilled; the
+                        // person edits it and sends it themselves. Lira never raises a query.
+                        <div
+                          key={d.href}
+                          className="flex flex-col gap-2 rounded-xl border border-line p-3 sm:flex-row sm:items-center sm:justify-between"
+                          data-testid="lira-form-link"
+                        >
+                          <div className="flex min-w-0 flex-col">
+                            <span className="text-sm font-semibold">{d.label}</span>
+                            <span className="text-[13px] text-fg-muted">
+                              Works for 15 minutes. Nothing is sent: you check it, edit it and send
+                              it yourself.
+                            </span>
+                          </div>
+                          <Button asChild size="sm">
+                            <Link href={d.href} onClick={() => setOpen(false)}>
+                              <FilePen strokeWidth={1.75} aria-hidden />
+                              Open the form
+                            </Link>
+                          </Button>
+                        </div>
+                      ))}
+                    {m.downloads
+                      ?.filter((d) => d.format !== "FORM" && isLiraDownloadHref(d.href))
                       .map((d) => (
                         // Slice L2.12: a file made for the person; Lira never emails it.
                         <div

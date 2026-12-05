@@ -73,6 +73,7 @@ import {
   serviceReportLink,
   serviceReportLinkInput,
 } from "@/server/lira/reads/downloads";
+import { queryDraft, queryDraftInput } from "@/server/lira/reads/query-draft";
 import { ACCOUNTANT_PACK_MAKERS, SERVICE_REPORT_MAKERS } from "@/server/reports/access";
 import {
   contractsEndingRead,
@@ -369,6 +370,7 @@ import { MutationError } from "@/server/identity/mutate";
 import { teamAssignShiftSpec, teamRemoveAssignmentSpec } from "@/server/people/team-roster";
 import {
   HR_FILE_READERS,
+  QUERY_DRAFTERS,
   closeQuerySpec,
   followUpQuerySpec,
   loadQueriesSummary,
@@ -517,6 +519,7 @@ import {
   previewAdjustDay,
   previewFillApprove,
 } from "@/server/workforce/timesheet-fill";
+import { previewStrictClean, strictCleanSpec } from "@/server/workforce/timesheet-strict";
 import { PAYROLL_READERS, loadPayInputsSummary } from "@/server/payroll/inputs";
 import {
   loadIntegrityChecks,
@@ -811,8 +814,12 @@ const OFFICE_POSTS =
   "Sets up an office's posts and hours, which its rosters follow: screen only, owner decision 9 (slice HO.2).";
 const QUERY_DECISION =
   "A query is a disciplinary record about a person: raising, following up and closing one are a manager's decision.";
+// Owner decision 44 (3 Dec 2026) reversed the Phase 4 rule for Lira's own cards only: the
+// fill-and-approve card (L2.7), the one-day decision cards (role parity HR) and the strictly clean
+// days card (L2.15, timesheets.approve_clean_strict). The screen's bulk approvals and reopening
+// stay with people.
 const APPROVE_TIMESHEET =
-  "Approving, rejecting or reopening a day decides what a person is paid and a client is billed: a person's decision (owner, Phase 4), with the preview on the screen.";
+  "Approving, rejecting or reopening a day decides what a person is paid and a client is billed: a person's decision (owner, Phase 4), with the preview on the screen. Lira's own cards (fill-and-approve, one day, strictly clean days) are the owner's named exceptions (decision 44).";
 const BULK_PEOPLE =
   "Changes many employees at once (owner decision, slice U.1): a person confirms the preview on the screen.";
 const BULK_LIST =
@@ -2949,6 +2956,22 @@ export const CAPABILITIES: readonly Capability[] = [
     action: null,
     read: ({ supabase, organisationId }) =>
       loadQueriesSummary(supabase, organisationId, lagosToday()),
+    agent: true,
+  },
+  // Slice L2.15 (owner decision 45, answer 3 of 3 Dec 2026): neutral wording for HR or the owner
+  // to edit and raise themselves; line managers ask HR. The model writes placeholders; the server
+  // fills them when the person opens the New query form. Nothing is saved or sent.
+  {
+    name: "queries.draft",
+    description:
+      "Drafts a neutral lateness or absence query for HR or the owner to edit and send on the New query form.",
+    kind: "read",
+    audience: "manager",
+    roles: [...QUERY_DRAFTERS],
+    input: queryDraftInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => queryDraft(ctx, queryDraftInput.parse(input ?? {})),
     agent: true,
   },
   {
@@ -5569,6 +5592,22 @@ export const CAPABILITIES: readonly Capability[] = [
     // The owner's request of 3 Dec 2026 reverses APPROVE_TIMESHEET's Phase 4 rule for this one
     // card (docs/PHASE_4.md, docs/LIRA.md "Timesheet fill-and-approve"): a person still checks
     // every day on the card and confirms; the screen's single-day writes stay agent false.
+    agent: true,
+  },
+  // Lira's strictly clean days card (slice L2.15, owner decision 44 of 3 Dec 2026): reverses
+  // APPROVE_TIMESHEET's Phase 4 rule for this one card (docs/PHASE_4.md). Only days with no flag
+  // at all, shown by site with the days left by reason; the database checks each day again at
+  // Confirm and skips one that changed. The screen's "Approve N clean" stays agent false.
+  {
+    name: "timesheets.approve_clean_strict",
+    description:
+      "Approves only the timesheet days with no flag at all in a range, by site; flagged days stay for a person.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(strictCleanSpec),
+    changes: "many",
+    action: at("workforce/timesheet-approval-actions", "approveStrictCleanAction"),
+    preview: previewStrictClean,
     agent: true,
   },
   // Lira's adjust-day card (owner's decision of 3 Dec 2026): a no-show (no clock-in) or other
