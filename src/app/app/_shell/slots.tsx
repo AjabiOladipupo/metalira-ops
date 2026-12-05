@@ -10,7 +10,7 @@ import { UserMenu, UserMenuFallback } from "@/components/shell/user-menu";
 import { planName } from "@/lib/company";
 import { liraButtonStatus } from "@/lib/lira";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
-import { moduleForHref, navForRole } from "@/lib/nav";
+import { moduleForHref, navForRole, withMyTime } from "@/lib/nav";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
@@ -29,7 +29,13 @@ async function RoleNavInner() {
   const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
   if (!session?.active) return null;
   // The company's module switches (slice 3.0) hide the parts it has turned off.
-  return <NavLinks groups={navForRole(session.active.access, company?.modules)} />;
+  // Slice MC.1: "My time" for a manager login linked to their own employee record.
+  const groups = withMyTime(
+    navForRole(session.active.access, company?.modules),
+    Boolean(session.active.linkedWorkerId),
+    company?.modules,
+  );
+  return <NavLinks groups={groups} />;
 }
 
 export function RoleNav() {

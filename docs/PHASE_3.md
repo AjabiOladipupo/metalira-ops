@@ -245,3 +245,191 @@ On ops.metaliratech.com: the manager on a laptop, a worker on a phone at `/m`.
 10. **3.7** As a line manager, open the board: only their reportees show.
 11. **3.8** Print a site's checkpoint QR codes and scan one on shift from the phone: it shows under Live attendance, Patrols. Scan another with flight mode on, then reconnect: it sends.
 12. **3.6** As a worker-supervisor on the phone, open Crew: mark one person present, then clock them out. Open `/m/clock` and `/m/crew` at laptop width too: the layout holds.
+
+## MC.1 Manager clock-in (5 Dec 2026)
+
+A manager login (owner, super admin, admin, HR, Finance, ops manager, line manager or a custom role) whose
+holder is also an employee of the company can clock in and out, and see their own shifts, without a second
+worker login.
+
+### Owner decisions (5 Dec 2026)
+
+1. **Linking.** An owner, super admin, HR or admin starts a link on the employee page. It needs a manager
+   login in the same company whose email equals the record's email. The manager accepts once from their own
+   session, and only then does `memberships.worker_id` get set (by a definer function). Refused when the
+   record already has a login, the manager is already linked, the record has ended, or the starter would
+   link their own record. Starting or accepting never changes roles or packs. The starters may cancel a
+   waiting link; unlinking is owner or super admin only, refused while there are punches today. The manager
+   is emailed; start, accept, cancel, decline and unlink are audited.
+2. **My time** (`/app/my-time`): today's shifts and clock-ins, Clock in or Clock out (location and selfie,
+   online only, the worker app's checks), and published shifts for the next 14 days. The location and selfie
+   notices show before the first clock-in and their reading is recorded as the worker app records it.
+3. **Database:** `record_punch`, `my_clock_context`, `attach_punch_selfie` and `accept_worker_consent` take
+   the record from any membership with `worker_id` set (`private.my_clock_worker_in`); every other check is
+   unchanged. A custom role hiding areas never hides a person's own clock-in (no area on the own-clock specs).
+4. **Own-day protections:** a linked manager can't approve or correct their own timesheet day (MLTA1, MLTS1)
+   or decide their own leave (MLLQ6); tests in `tests/rls/manager-clock-in.test.ts`.
+5. **Payslips:** a linked manager reads their own payslips; the tests show nothing else widens.
+6. **Own pay (owner, 5 Dec 2026, answer to the money review):** a linked manager MAY approve or release a
+   payroll run that holds their own payslip, but only after ticking "This run includes my own pay". The tick
+   is required whenever the run holds their pay (a payslip, a run worker or an adjustment for their record),
+   is recorded on the decision row (`payroll_run_decisions.own_pay_acknowledged`) and is enforced in the
+   database (MLPOA). Changing one's own pay is refused (MLPOW): `pay_rates` insert, update and delete (so
+   `add_pay_rate`), `add_payroll_adjustment`, `add_final_pay_item`, `add_payroll_correction`,
+   `remove_payroll_adjustment`, and off-cycle and final-pay runs naming oneself; `add_final_set_off` keeps
+   its own-record refusal (MLSX). The two-person rule is unchanged: the approver and releaser are still never
+   the person who prepared the run or made the bank file.
+
+### Review fixes (5 Dec 2026)
+
+Money and security reviews of PR #178, fixed in the same migration (not yet in production):
+
+- **H1:** the migration's restated `attach_punch_selfie` and `accept_worker_consent` were cut short; both are
+  restored in full. Every restated body was diffed against its latest definition on `main`: the only
+  changes are the MC.1 lines.
+- **Own pay (decision 6 above):** `public.approve_payroll_run_own_pay` and
+  `public.release_payroll_run_own_pay` set a transaction-local flag and make the usual decision; a
+  `payroll_run_decisions` trigger refuses an approval or release holding the actor's own pay without it
+  (MLPOA) and records the tick. The payroll screens show the tick box only when the run holds the viewer's
+  pay (`payroll_run_has_own_pay`). A `pay_rates` trigger and the five public payroll wrappers refuse one's
+  own pay (MLPOW).
+- **Money M2, refusals after an unlink:** `private.my_identity_worker_ids()` is the current record plus every
+  record the login was ever linked to (accepted or unlinked). The "never your own" refusals use it (own day,
+  correction, leave decisions and cancel, leave balance, bank-detail approval, staff ID requests, probation,
+  ending, sign-in unlock, set-off, rosters, bulk approvals, pay); each function is re-created from its live
+  definition with only that call changed. Reads keep `private.my_worker_ids()` (the current link only), so an
+  unlinked manager no longer reads the record's payslips. TS.1's `private.timesheet_correction_apply`
+  (corrections and the clock-times pair) and `private.bulk_adjust_timesheet_lines` are restated exactly as
+  `20261206100000_timesheet_bulk_adjust.sql` defines them with only that call changed; TS.1's approve and
+  reject go through `private.timesheet_assert_decider`. **Production check:** each of those functions holds
+  `private.my_identity_worker_ids()` and no `private.my_worker_ids()`.
+- **Security M1:** `line_manager_site_ids()` leaves a linked record out of its own-site branch, and
+  `record_crew_punch` treats a linked supervisor as before (no own record there). **Production check:**
+  `record_crew_punch` holds `private.membership_clock_linked(m.id)` once.
+- **Security M2:** only an owner links or unlinks an owner's or super admin's login (MLMCE), and every owner
+  is emailed when such a link is accepted (`manager_clock_link_owner_notice`, up to 10 owners, within the
+  shared manager email caps).
+- **Security M3:** start and accept are refused while the record's email changed in the last 7 days
+  (MLMCB); accept is refused when the starter no longer holds a starter pack (an owner's, for an owner's or
+  super admin's login; MLMCC), and a starter's removal or demotion cancels their waiting links; candidate
+  emails must be ASCII.
+- **Security L1:** the memberships trigger's no-session pass is only for the secret key or the migration
+  owner (the JWT role claim), never for a signed-in user's request.
+- **Security L2 / money L3:** the clock-in paths (`record_punch`, `my_clock_context`, `attach_punch_selfie`,
+  `record_app_notice_reading`) and the session's `linkedWorkerId` accept a manager login only with an
+  accepted link row for exactly that membership, record and user (`private.membership_may_clock`); a worker
+  login is unchanged.
+- **Security L4:** unlink checks the People area. **L6:** at most 3 starts for a record in a day (MLMCA).
+  **L7:** start, accept and unlink are refused through Lira (MLMCD).
+- **Security L5, notices:** My time shows the worker app notice (`app_notice`, "I acknowledge") before the
+  first clock-in and records its reading as the worker app does. Which notice covers what: the worker app
+  notice says what the clock-in records and why (location at each punch, selfies, punches, the lawful basis);
+  the location notice (`location`) and the selfie notice (`selfie`) are read before the first location or
+  selfie is taken, as in the worker app; the incident photo notice covers incident photos only.
+- **Money L1:** the "never signed in" checks (`lira_run_sign_in_counts`, `lira_run_never_signed_in`) count a
+  linked manager as signed in when their manager login was used or they have a punch they recorded.
+- **Money L4 and tests:** `tests/rls/manager-clock-in.test.ts` covers own pay rate, adjustment and off-cycle
+  refused, the tick on approve and release, the refusals after an unlink, line-manager reach unchanged,
+  MLMCE, MLMCB, a demoted starter, MLMCA, MLMCD, and a linked manager's punch making the shift's timesheet
+  line and a billable Work Unit at a client site and a line with no Work Unit at an office.
+
+### Re-review fixes (5 Dec 2026)
+
+The money and security re-reviews (no High) were fixed in the same migration. Each choice below is a
+Claude default under the owner's delegation, 5 Dec 2026.
+
+- **Money M1, reversals:** `public.approve_payroll_reversal_own_pay` sets the own-pay flag and approves the
+  reversal. A reversal holding the approver's own pay needs "This run includes my own pay" (MLPOA), as
+  for approve and release. The reversal form shows the box only when `payroll_run_has_own_pay` is true for
+  the reversal run.
+- **Money M2:** `public.carry_payroll_instalment` refuses carrying one's own series (MLPOW).
+- **Money M3, own tax inputs count as one's own pay (MLPOW):** `record_payroll_opening_balance`,
+  `import_payroll_opening_balances` (any row), `verify_payroll_relief` (the declaration's worker) and
+  `set_payroll_nhf_number`.
+- **Security M-A, reportees:** a manager login's linked record never makes the people it line-manages
+  that manager's reportees. `my_line_manager_keys` gives no record for a membership with a clock-in link,
+  and `is_line_manager_for` leaves out the worker branch for one. The functions built on them
+  (`my_reportee_ids`, `my_reportees`, `leave_is_my_reportee`, the manager branch of `my_crew_ids`,
+  `line_manager_site_ids`) follow, so the link gives no new day, leave, roster or crew clock-in reach.
+  `incident_crew_supervisor_org_ids` is left as it is: it only hides reports about supervisors.
+- **Security M-B:** the rewrites fail loudly. Each patched function must hold exactly the expected number of
+  `private.my_worker_ids()` calls, and the crew block its one pattern, or the migration stops. A test reads
+  every refusal function and wrapper and fails if one still holds `private.my_worker_ids()` or lacks its
+  assert.
+- **Money L1 / Security L-B:** the set-off agreement check (MLSX8), the certificate check (MLCFA), the
+  roster notice targets and `incidents_about_me`'s record branch refuse by identity: the current record and
+  every record the login was ever linked to. Each is a refusal, not a read.
+- **Money L2, fail closed:** the own-pay refusals take the identity from `auth.uid()` when
+  `session_uid()` is null, so an untrusted session can't skip them.
+- **Money L3:** tests cover MLPOW on corrections, adjustment removal and final-pay items, MLSX8 on a set-off,
+  MLPOA after an unlink, and a plain approval without own pay recording the tick as off.
+- **Security L-A:** `payroll_run_has_own_pay` answers only payroll readers of the company, through the
+  private definer `private.payroll_run_has_own_pay_for_reader`.
+- **Security L-C:** an employee record added in the last 7 days counts as an email change (MLMCB).
+- **Security L-D:** start and accept are refused while the manager login's own email changed, or a change
+  was asked for, in the last 7 days (MLMCF).
+- **Security L-E:** My time checks that the current version of the worker app notice was read before a
+  clock-in. The database also refuses a linked login's punch with no reading of that notice; it reuses
+  MLPU6, the notice-first code.
+
+### Follow-ups (not built)
+
+- **Self-service still worker-only (money review L2):** a linked manager can't yet refresh their own
+  timesheet, withdraw their own leave request, dispute their own day, see the pay estimate ("Pay so far this
+  cycle") or withdraw a notice from My time; the worker app keeps these for workers.
+
+### What MC.1 built
+
+- Migration `20261206110000_manager_clock_in.sql`: `manager_clock_links` (status pending, accepted,
+  cancelled, declined, unlinked; forward-only, no delete or truncate, audited; RLS lets the starters and the
+  named manager read, nobody writes through the Data API; CR.4 area People). Functions
+  `start_manager_clock_link`, `accept_manager_clock_link`, `cancel_manager_clock_link` (the named manager's
+  decline too), `unlink_manager_clock_link`, `manager_clock_link_state`, `my_manager_clock_links` and the
+  server-only `manager_clock_link_email`. Refusals MLMC1 to MLMC9. A memberships trigger lets a manager login
+  get an employee record only through an accepted link for exactly that login and record (owner and super
+  admin always; writes with no signed-in user, as test set-up makes, pass for other roles), and a removed
+  membership closes its link.
+- Employee page: a "Manager clock-in" section (start, cancel, unlink, state). Email `manager-clock-link`.
+  Accept screen `/app/my-time/link`. My time page and the "Me" menu group (linked logins with Shifts on).
+- Registry: `people.start_clock_link`, `people.cancel_clock_link`, `people.unlink_clock_link`,
+  `me.accept_clock_link`, `me.decline_clock_link`, `me.record_punch_manager`,
+  `me.upload_punch_selfie_manager`, `me.accept_notice_manager`, all `agent: false`.
+- Tests: `tests/unit/workforce/manager-clock-in.test.ts`, `tests/rls/manager-clock-in.test.ts`, isolation
+  registry `tests/rls/tables/people_clock_links.ts`. No e2e test: a clock-in needs camera and location, and
+  the e2e suite has no linked manager fixture yet.
+
+### Claude defaults under the owner's delegation, 5 Dec 2026
+
+1. A waiting link expires after 14 days.
+2. A start is refused while a worker invite for the record is open (it counts as a login).
+3. Unlink is also refused while a clock-in from the last 20 hours is still open.
+4. The punch's audit channel stays `worker_app`.
+5. No notice withdrawal on My time (the worker app keeps it).
+6. No payslip screen for a linked manager yet: the database lets them read their own; the screen is later.
+7. My time needs both notices (location and selfie) read before the first clock-in; the button says "I have
+   read this" and records the notice's current version.
+8. A linked line manager keeps the line-manager rules: they never decide their own day.
+9. An owner promotion of a linked login is allowed while its link is accepted.
+10. `accept_worker_consent` also takes the incident photo notice from a linked login.
+11. (Security review M1, 5 Dec 2026) Linking never widens a line manager's reach: the linked record is left
+    out of `line_manager_site_ids()`'s own-site branch, so shifts, incidents and office rosters a line
+    manager reaches are unchanged; `record_crew_punch` keeps its earlier behaviour for a linked supervisor.
+12. (5 Dec 2026) After an unlink the record stays the person's own for every refusal (never reads).
+13. (5 Dec 2026) The owners' email for an owner's or super admin's link names the person, the record and
+    its staff ID, and links to the employee page.
+14. (Re-review, 5 Dec 2026) A linked record's reportees stay out of reach. The crew-supervisor incident
+    filter is unchanged.
+15. (Re-review, 5 Dec 2026) A new employee record waits 7 days before a link (MLMCB). A manager login whose
+    email changed waits 7 days too (MLMCF).
+16. (Re-review, 5 Dec 2026) The server checks the worker app notice's current version. The database checks
+    that some reading exists and reuses MLPU6.
+17. (Re-review, 5 Dec 2026) Reversals, carried instalments and own tax inputs follow the own-pay rule.
+
+### How to check it on the preview
+
+1. As HR, give an employee the same email as a Finance login; open the employee page: "Manager clock-in"
+   offers Start. Start it: the Finance user gets an email.
+2. As that Finance user, open My time: "1 link is waiting for you". Accept it: Me > My time appears.
+3. Read both notices, then Clock in at the site (allow location and camera): the punch shows under Today.
+4. As the same Finance user, the day can't be approved by them; as an ops manager it can.
+5. As an owner, Unlink: refused today; tomorrow it works.

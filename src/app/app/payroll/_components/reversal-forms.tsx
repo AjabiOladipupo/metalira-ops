@@ -8,7 +8,7 @@ import {
   reverseRunAction,
 } from "@/server/payroll/reversal-actions";
 
-import { TwoStepForm, valueOf } from "./run-forms";
+import { OwnPayTick, TwoStepForm, valueOf } from "./run-forms";
 
 const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] items-start gap-4";
 
@@ -68,7 +68,16 @@ export function ReverseRunForm({ runId, downloaded }: { runId: string; downloade
 }
 
 /** "Approve the reversal" (Finance or the owner, never whoever asked for it). */
-export function ApproveReversalForm({ runId, downloaded }: { runId: string; downloaded: boolean }) {
+export function ApproveReversalForm({
+  runId,
+  downloaded,
+  ownPay = false,
+}: {
+  runId: string;
+  downloaded: boolean;
+  /** The reversal holds the viewer's own pay (slice MC.1): the tick is required. */
+  ownPay?: boolean;
+}) {
   return (
     <TwoStepForm
       action={approveReversalAction}
@@ -78,7 +87,12 @@ export function ApproveReversalForm({ runId, downloaded }: { runId: string; down
       confirmLabel="Confirm and reverse the run"
       pendingLabel="Reversing…"
     >
-      {(state) => <NotUploaded state={state} downloaded={downloaded} />}
+      {(state) => (
+        <>
+          <NotUploaded state={state} downloaded={downloaded} />
+          {ownPay ? <OwnPayTick state={state} /> : null}
+        </>
+      )}
     </TwoStepForm>
   );
 }

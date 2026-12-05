@@ -29,6 +29,11 @@ export interface Membership {
    * it is the access the kind gives.
    */
   access?: Access;
+  /**
+   * Slice MC.1: the employee record a manager login was linked to (accepted on My time), so they
+   * clock in from the manager app. Null or left out when none. Never for a worker's own login.
+   */
+  linkedWorkerId?: string | null;
 }
 
 export interface ManagerMembership extends Membership {

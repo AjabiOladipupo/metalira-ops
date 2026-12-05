@@ -189,7 +189,10 @@ describe("server entry points check areas (CR.4)", () => {
  * Specs that name no area (security re-review L5), with why. A spec with `area: null` that
  * isn't listed fails the test. "per site" specs must check the site's area in `run()`.
  */
-const AREA_NULL_SPECS: Record<string, "worker app" | "lira ask" | "per site"> = {
+const AREA_NULL_SPECS: Record<
+  string,
+  "worker app" | "lira ask" | "per site" | "own clock-in"
+> = {
   "src/server/capabilities/crew-card-previews.ts liraClockInSpec": "worker app",
   "src/server/capabilities/crew-card-previews.ts approveDaysSpec": "worker app",
   "src/server/lira/supervisor/specs.ts makeAskSupervisorLiraSpec": "worker app",
@@ -207,6 +210,15 @@ const AREA_NULL_SPECS: Record<string, "worker app" | "lira ask" | "per site"> = 
   // Slice L2.11: a site's patrol rounds are its site's area, as checkpoints are.
   "src/server/workforce/patrol-schedules.ts setPatrolScheduleSpec": "per site",
   "src/server/workforce/patrol-schedules.ts stopPatrolScheduleSpec": "per site",
+  // Slice MC.1 (owner decision 3): a person's own clock-in and its link belong to no area, so a
+  // custom role that hides parts of the app never breaks its member's own clock-in. The database
+  // decides whose record it is (the caller's own membership).
+  "src/server/people/manager-clock-links.ts acceptManagerClockLinkSpec": "own clock-in",
+  "src/server/people/manager-clock-links.ts declineManagerClockLinkSpec": "own clock-in",
+  "src/server/workforce/my-time.ts recordMyPunchSpec": "own clock-in",
+  "src/server/workforce/my-time.ts uploadMySelfieSpec": "own clock-in",
+  "src/server/workforce/my-time.ts acceptMyNoticeSpec": "own clock-in",
+  "src/server/workforce/my-time.ts readMyAppNoticeSpec": "own clock-in",
 };
 
 describe("specs that name no area (CR.4, security re-review L5)", () => {

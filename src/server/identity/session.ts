@@ -58,7 +58,7 @@ export async function loadMemberships(
 ): Promise<Membership[]> {
   const { data, error } = await supabase
     .from("memberships")
-    .select("organisation_id, role, packs, custom_role_id, organisations ( name )")
+    .select("organisation_id, role, packs, custom_role_id, worker_id, organisations ( name )")
     .eq("user_id", userId);
   if (error) throw new Error(`Could not load memberships: ${error.message}`);
 
@@ -75,6 +75,23 @@ export async function loadMemberships(
     if (roles.error) throw new Error(`Could not load roles: ${roles.error.message}`);
     for (const r of roles.data ?? [])
       names.set(r.id, { name: r.name, areas: r.areas, liraEnabled: r.lira_enabled });
+  }
+
+  // Slice MC.1 (security review L2): a manager login's worker record counts only with an accepted
+  // clock-in link for exactly that record (the database's private.membership_may_clock agrees).
+  const managerRecords = (data ?? []).flatMap((row) =>
+    row.role !== "worker" && row.worker_id ? [row.worker_id] : [],
+  );
+  const accepted = new Set<string>();
+  if (managerRecords.length > 0) {
+    const links = await supabase
+      .from("manager_clock_links")
+      .select("organisation_id, worker_id")
+      .eq("manager_user_id", userId)
+      .eq("status", "accepted")
+      .in("worker_id", managerRecords);
+    if (links.error) throw new Error(`Could not load clock-in links: ${links.error.message}`);
+    for (const l of links.data ?? []) accepted.add(`${l.organisation_id}:${l.worker_id}`);
   }
 
   return (data ?? []).flatMap((row) => {
@@ -99,12 +116,21 @@ export async function loadMemberships(
           )
         : // A built-in kind's packs are fixed (the database's memberships_packs gives the same).
           accessFromRole(row.role);
+    // Slice MC.1: a manager login linked to their own employee record (an accepted link row)
+    // clocks in from My time. Left out otherwise.
+    const linked =
+      row.role !== "worker" &&
+      row.worker_id !== null &&
+      accepted.has(`${row.organisation_id}:${row.worker_id}`)
+        ? row.worker_id
+        : null;
     return [
       {
         organisationId: row.organisation_id,
         organisationName: row.organisations.name,
         role: row.role,
         access,
+        ...(linked ? { linkedWorkerId: linked } : {}),
       },
     ];
   });

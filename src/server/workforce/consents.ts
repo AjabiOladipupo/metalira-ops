@@ -73,7 +73,10 @@ export async function loadMyConsents(ctx: Pick<OwnContext, "supabase" | "workerI
   });
 }
 
-export async function runAcceptConsent(ctx: OwnContext, input: unknown): Promise<void> {
+export async function runAcceptConsent(
+  ctx: Pick<OwnContext, "supabase" | "organisationId">,
+  input: unknown,
+): Promise<void> {
   const parsed = consentKindSchema.safeParse(input);
   if (!parsed.success) throw new MutationError("invalid", copy.failed);
   const { kind } = parsed.data;

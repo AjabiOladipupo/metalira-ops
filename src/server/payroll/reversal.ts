@@ -13,6 +13,7 @@ import type { RunTotals } from "@/lib/payroll/run";
 import { runMonth } from "@/lib/payroll/run-format";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { PAYROLL_CONFIRMATION_MESSAGE } from "@/lib/pay-access";
+import { OWN_PAY_MESSAGE } from "@/lib/payroll/own-pay";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 
 import { calculateRun } from "./run";
@@ -69,6 +70,8 @@ export const reverseRunSchema = z.object({
 export const approveReversalSchema = z.object({
   runId: z.uuid(reload),
   notUploaded: checkbox,
+  /** Slice MC.1 (re-review M1): "This run includes my own pay", when the reversal holds it. */
+  ownPayAcknowledged: checkbox,
 });
 
 const amountMessage = "Enter an amount above ₦0, like 15000 or 15,000.50";
@@ -106,6 +109,10 @@ export const DOWNLOADED_MESSAGE =
 /** Database refusals in plain English. */
 export function fromReversalDbError(error: Pick<PostgrestError, "code" | "message">): never {
   if (error.code === "MLRV4") throw new MutationError("invalid", REVERSAL_TWO_PERSON_MESSAGE);
+  // Slice MC.1 (owner, 5 Dec 2026): a reversal holding the approver's own pay needs the tick.
+  if (error.code === "MLPOA") {
+    throw new MutationError("invalid", OWN_PAY_MESSAGE, { ownPayAcknowledged: OWN_PAY_MESSAGE });
+  }
   // CR.2 (owner, 3 Dec 2026): Finance a super admin gave waits for an owner's confirmation.
   if (error.code === "MLCR6") throw new MutationError("forbidden", PAYROLL_CONFIRMATION_MESSAGE);
   if (error.code === "MLAR1") throw new MutationError("forbidden", areaHiddenMessage("payroll"));
@@ -495,11 +502,14 @@ export const approveReversalSpec: MutationSpec<
   roles: PAYROLL_REVERSERS,
   run: async (ctx) => {
     const { reversal, original } = await reversalInReview(ctx, ctx.data.runId);
-    const { data: decisionId, error } = await ctx.supabase.rpc("approve_payroll_reversal", {
-      p_organisation_id: ctx.organisationId,
-      p_run_id: reversal.id,
-      p_not_uploaded: ctx.data.notUploaded,
-    });
+    const { data: decisionId, error } = await ctx.supabase.rpc(
+      ctx.data.ownPayAcknowledged ? "approve_payroll_reversal_own_pay" : "approve_payroll_reversal",
+      {
+        p_organisation_id: ctx.organisationId,
+        p_run_id: reversal.id,
+        p_not_uploaded: ctx.data.notUploaded,
+      },
+    );
     if (error) fromReversalDbError(error);
     return { runId: reversal.id, originalRunId: original.id, decisionId: decisionId! };
   },

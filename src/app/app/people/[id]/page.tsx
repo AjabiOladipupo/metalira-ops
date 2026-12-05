@@ -74,6 +74,7 @@ import { DEFAULT_PROBATION_NOTICE_DAYS } from "@/lib/offboarding/presets";
 import { probationNoticeDaysOn } from "@/server/people/offboarding";
 import { HrFileQueries } from "../_components/hr-file";
 import { CertificatesSection } from "../_components/certificates-section";
+import { ClockLinkSection } from "../_components/clock-link-section";
 import { RotationSection } from "../_components/rotation-section";
 import { HrFileLeave } from "../_components/hr-file-leave";
 import { PayChangeForm } from "../_components/pay-change-form";
@@ -354,6 +355,10 @@ function Profile({
           />
         </Section>
       ) : null}
+
+      <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
+        <ClockLinkSection ctx={ctx} workerId={worker.id} firstName={worker.firstName} />
+      </Suspense>
 
       <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
         <CertificatesSection

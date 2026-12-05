@@ -45,6 +45,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   leave_requests:
     "time off a worker asks for (slice 4.4); approved leave days get no timesheet line, so nothing worked is recorded",
   memberships: "the worker's login",
+  manager_clock_links:
+    "a manager login's link to its own employee record (slice MC.1); punches made after it are the work records",
   pay_rates: "rates of pay, not payments",
   payroll_adjustments:
     "earnings and deductions on a payroll run (slice 5.2); each is paid through a payslip, which is the work record",

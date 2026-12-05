@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { formatDate, LAGOS_TIME_ZONE, lagosToday, todayIn } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
+import { OWN_PAY_MESSAGE } from "@/lib/payroll/own-pay";
 import { runMonth } from "@/lib/payroll/run-format";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
@@ -46,6 +47,11 @@ export const releaseRunSchema = z.object({
    * refuses with MLDD5).
    */
   uploadedOn: z.iso.date("Choose the date you uploaded the file to the bank"),
+  /** Slice MC.1: "This run includes my own pay", ticked. */
+  ownPayAcknowledged: z
+    .union([z.boolean(), z.string().max(5)])
+    .optional()
+    .transform((v) => v === true || v === "on" || v === "true"),
 });
 
 export const UPLOAD_DATE_MESSAGE =
@@ -134,14 +140,20 @@ export const releaseRunSpec: MutationSpec<
   schema: releaseRunSchema,
   roles: PAYOUT_MAKERS,
   run: async ({ supabase, organisationId, data }) => {
-    const { data: decisionId, error } = await supabase.rpc("release_payroll_run", {
-      p_organisation_id: organisationId,
-      p_run_id: data.runId,
-      p_batch_id: data.batchId,
-      p_file_sha256: data.fileSha256,
-      p_uploaded_on: data.uploadedOn,
-    });
+    const { data: decisionId, error } = await supabase.rpc(
+      data.ownPayAcknowledged ? "release_payroll_run_own_pay" : "release_payroll_run",
+      {
+        p_organisation_id: organisationId,
+        p_run_id: data.runId,
+        p_batch_id: data.batchId,
+        p_file_sha256: data.fileSha256,
+        p_uploaded_on: data.uploadedOn,
+      },
+    );
     if (error) {
+      if (error.code === "MLPOA") {
+        throw new MutationError("invalid", OWN_PAY_MESSAGE, { ownPayAcknowledged: OWN_PAY_MESSAGE });
+      }
       if (error.code === "MLBFA") throw new MutationError("invalid", RELEASE_MAKER_MESSAGE);
       if (error.code === "MLDD5") {
         throw new MutationError("invalid", UPLOAD_DATE_MESSAGE, {

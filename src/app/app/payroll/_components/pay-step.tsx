@@ -307,6 +307,7 @@ export async function PayStep({
               fileSha256={active.fileSha256}
               today={ctx.today}
               minDate={run.approvedAt ? approvalDay(run.approvedAt) : ctx.today}
+              ownPay={d.ownPay}
             />
           )}
         </div>

@@ -914,7 +914,11 @@ function ReversalStep({ d, canDecide }: { d: RunDetail; canDecide: boolean }) {
             reopens for a new run. A remittance already paid stays on record for a refund or an
             offset.
           </p>
-          <ApproveReversalForm runId={run.id} downloaded={d.activeFileDownloaded} />
+          <ApproveReversalForm
+            runId={run.id}
+            downloaded={d.activeFileDownloaded}
+            ownPay={d.ownPay}
+          />
           <details className="rounded-lg border border-line px-3 py-2.5">
             <summary className="cursor-pointer text-sm font-medium">Decline instead</summary>
             <div className="pt-3">
@@ -1054,7 +1058,7 @@ function ApprovalPanel({ d }: { d: RunDetail }) {
       ) : (
         <p className="m-0 text-sm">No anomalies were acknowledged on this run.</p>
       )}
-      <ApproveRunForm runId={d.run.id} />
+      <ApproveRunForm runId={d.run.id} ownPay={d.ownPay} />
       <details className="rounded-lg border border-line px-3 py-2.5">
         <summary className="cursor-pointer text-sm font-medium">Return to HR instead</summary>
         <div className="pt-3">
