@@ -161,7 +161,7 @@
   "business-health#7": {
     "source": "seed",
     "role": "finance",
-    "question": "Why is Greenfield's payment ₦7,920 short?",
+    "question": "Why did Greenfield pay ₦7,920 less?",
     "toolResults": {
       "payments.short_explain": {
         "invoices": [
@@ -307,7 +307,7 @@
   "business-health#15": {
     "source": "seed",
     "role": "ops_manager",
-    "question": "Why is Greenfield's payment ₦7,920 short?",
+    "question": "Why did Greenfield pay ₦7,920 less?",
     "toolResults": {},
     "steps": [
       {
