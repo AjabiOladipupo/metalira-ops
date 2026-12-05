@@ -66,10 +66,11 @@ export const MANAGER_CLOCK_LINK_REFUSALS: Readonly<Record<string, string>> = {
   MLMC7: "This link isn't waiting any more. Refresh the page.",
   MLMC8: "They clocked in or out today, or are still clocked in. Unlink tomorrow.",
   MLMCA: "This record was asked to link 3 times today. Try again tomorrow.",
-  MLMCB: "This employee's email changed in the last 7 days. Link it after that.",
+  MLMCB: "This employee record is new or its email changed in the last 7 days. Link it after that.",
   MLMCC: "The person who asked can't link logins any more. Ask HR to start it again.",
   MLMCD: "Clock-in links are made on screen, not through Lira.",
   MLMCE: "Only an owner can link or unlink an owner's or super admin's login.",
+  MLMCF: "That manager login's email changed in the last 7 days. Link it after that.",
 };
 
 function fromDbError(error: PostgrestError): never {

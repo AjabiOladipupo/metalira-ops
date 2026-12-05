@@ -42,7 +42,8 @@
 -- link no longer may; MLMCD asked through Lira; MLMCE only an owner links or unlinks an owner's
 -- or super admin's login. Own pay (owner decision, 5 Dec 2026): MLPOA a payroll run with your own
 -- pay approved or released without ticking "This run includes my own pay"; MLPOW your own pay
--- rate or pay items.
+-- rate, pay items or tax inputs. Re-review fixes (5 Dec 2026): MLMCF the manager login's own
+-- email changed in the last 7 days.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. The table
@@ -303,7 +304,7 @@ revoke all on function private.membership_may_clock(uuid, boolean) from public, 
 -- their logins hold now, and every record they were ever linked to by a clock-in link (accepted
 -- or since unlinked). Only refusals use it; reads keep private.my_worker_ids(), the records held
 -- now, so an unlinked manager reads nothing of the old record.
-create function private.my_identity_worker_ids()
+create function private.identity_worker_ids_for(p_user_id uuid)
 returns setof uuid
 language sql
 stable
@@ -312,13 +313,27 @@ set search_path = ''
 as $$
   select m.worker_id
   from public.memberships m
-  where m.user_id = (select private.session_uid())
+  where m.user_id = p_user_id
     and m.worker_id is not null
   union
   select l.worker_id
   from public.manager_clock_links l
-  where l.manager_user_id = (select private.session_uid())
+  where l.manager_user_id = p_user_id
     and l.status in ('accepted', 'unlinked')
+$$;
+
+revoke all on function private.identity_worker_ids_for(uuid) from public, anon, authenticated;
+
+-- Re-review money L2: refusals fail closed, so the identity is the request's user even when the
+-- session isn't trusted (private.session_uid() is null then).
+create function private.my_identity_worker_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.identity_worker_ids_for(coalesce((select private.session_uid()), auth.uid()))
 $$;
 
 revoke all on function private.my_identity_worker_ids() from public, anon;
@@ -341,7 +356,7 @@ $$;
 revoke all on function private.assert_clock_link_not_lira() from public, anon, authenticated;
 
 -- True when the employee record's email changed in the last 7 days (security M3), from the audit
--- log of the workers table.
+-- log of the workers table. Re-review L-C: a record added in the last 7 days counts too.
 create function private.worker_email_changed_recently(p_organisation_id uuid, p_worker_id uuid)
 returns boolean
 language sql
@@ -354,14 +369,39 @@ as $$
     where a.organisation_id = p_organisation_id
       and a.entity = 'workers'
       and a.entity_id = p_worker_id
-      and a.action = 'workers.update'
       and a.at > now() - interval '7 days'
-      and lower(btrim(coalesce(a.before ->> 'email', '')))
-        is distinct from lower(btrim(coalesce(a.after ->> 'email', '')))
+      and (
+        a.action = 'workers.insert'
+        or (
+          a.action = 'workers.update'
+          and lower(btrim(coalesce(a.before ->> 'email', '')))
+            is distinct from lower(btrim(coalesce(a.after ->> 'email', '')))
+        )
+      )
   )
 $$;
 
 revoke all on function private.worker_email_changed_recently(uuid, uuid)
+  from public, anon, authenticated;
+
+-- Re-review L-D: true when the login's own email changed (or a change was asked for) in the last
+-- 7 days.
+create function private.login_email_changed_recently(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from auth.users u
+    where u.id = p_user_id
+      and u.email_change_sent_at is not null
+      and u.email_change_sent_at > now() - interval '7 days'
+  )
+$$;
+
+revoke all on function private.login_email_changed_recently(uuid)
   from public, anon, authenticated;
 
 -- The caller's own worker record in the company for clock-in and its notices: a worker's own
@@ -629,8 +669,13 @@ begin
   end if;
   -- Review fix (security M3): never while the record's email changed in the last 7 days.
   if private.worker_email_changed_recently(p_organisation_id, p_worker_id) then
-    raise exception 'This employee''s email changed in the last 7 days. Link it after that.'
+    raise exception 'This employee record is new or its email changed in the last 7 days. Link it after that.'
       using errcode = 'MLMCB';
+  end if;
+  -- Re-review L-D: nor while the manager login's own email changed in the last 7 days.
+  if private.login_email_changed_recently(v_membership.user_id) then
+    raise exception 'That manager login''s email changed in the last 7 days. Link it after that.'
+      using errcode = 'MLMCF';
   end if;
 
   insert into public.manager_clock_links (
@@ -712,8 +757,12 @@ begin
   -- started it still is an owner, super admin, admin or HR here (an owner, for an owner's or
   -- super admin's login).
   if private.worker_email_changed_recently(v_link.organisation_id, v_link.worker_id) then
-    raise exception 'This employee''s email changed in the last 7 days. Ask HR to start it again after that.'
+    raise exception 'This employee record is new or its email changed in the last 7 days. Ask HR to start it again after that.'
       using errcode = 'MLMCB';
+  end if;
+  if private.login_email_changed_recently(v_uid) then
+    raise exception 'Your login''s email changed in the last 7 days. Ask HR to start it again after that.'
+      using errcode = 'MLMCF';
   end if;
   if not exists (
     select 1 from public.memberships s
@@ -1257,6 +1306,19 @@ begin
     raise exception 'Agree to share your location first, or ask your supervisor to clock you in.'
       using errcode = 'MLPU6';
   end if;
+  -- Slice MC.1 (re-review L-E): a linked manager login has read the worker app notice (My time
+  -- records it); a worker's own login is unchanged.
+  if not exists (
+    select 1 from public.memberships m
+    where m.user_id = v_uid and m.organisation_id = v_org and m.worker_id = v_worker
+      and m.role = 'worker'
+  ) and not exists (
+    select 1 from public.worker_consents c
+    where c.organisation_id = v_org and c.worker_id = v_worker and c.kind = 'app_notice'
+      and c.withdrawn_at is null
+  ) then
+    raise exception 'Read the notice on My time first.' using errcode = 'MLPU6';
+  end if;
 
   -- At most 20 punches an hour per worker.
   if (
@@ -1663,37 +1725,45 @@ $$;
 -- restates one of these from an older text must keep the change.
 do $mc1_identity$
 declare
+  v_entry text;
   v_name text;
+  v_count integer;
   v_oid oid;
   v_def text;
 begin
-  foreach v_name in array array[
-    'private.add_final_set_off',
-    'private.adjust_leave_balance',
-    'private.approve_clean_timesheet_lines',
-    'private.bank_detail_changes_before_update',
-    'private.bulk_approve_leave',
-    'private.cancel_leave_request',
-    'private.copy_last_week',
-    'private.decide_leave_hr',
-    'private.decide_leave_line_manager',
-    'private.end_employment_with_notice',
-    'private.leave_can_decide_step1',
-    'private.leave_can_decide_step2',
-    'private.lira_fill_approve_day',
-    'private.probation_decisions_guard',
-    'private.publish_roster',
-    'private.remove_assignment',
-    'private.roster_assert_may_assign',
-    'private.roster_may_assign',
-    'private.staff_id_corrections_before_insert',
-    'private.staff_id_corrections_before_update',
-    'private.timesheet_assert_decider',
-    'private.timesheet_can_decide',
-    'private.unlock_worker_sign_in_impl',
-    'private.void_set_off_agreement',
-    'public.end_probation_employment'
+  -- Each entry is name:count, the exact number of private.my_worker_ids() calls its live body
+  -- holds (re-review M-B): any other pre-image stops the migration.
+  foreach v_entry in array array[
+    'private.add_final_set_off:1',
+    'private.adjust_leave_balance:1',
+    'private.approve_clean_timesheet_lines:2',
+    'private.bank_detail_changes_before_update:1',
+    'private.bulk_approve_leave:2',
+    'private.cancel_leave_request:1',
+    'private.copy_last_week:1',
+    'private.decide_leave_hr:1',
+    'private.decide_leave_line_manager:1',
+    'private.end_employment_with_notice:1',
+    'private.incidents_about_me:1',
+    'private.leave_can_decide_step1:1',
+    'private.leave_can_decide_step2:1',
+    'private.lira_fill_approve_day:1',
+    'private.probation_decisions_guard:1',
+    'private.publish_roster:1',
+    'private.remove_assignment:1',
+    'private.roster_assert_may_assign:1',
+    'private.roster_may_assign:2',
+    'private.roster_notice_targets:1',
+    'private.staff_id_corrections_before_insert:1',
+    'private.staff_id_corrections_before_update:1',
+    'private.timesheet_assert_decider:1',
+    'private.timesheet_can_decide:1',
+    'private.unlock_worker_sign_in_impl:1',
+    'private.void_set_off_agreement:1',
+    'public.end_probation_employment:1'
   ] loop
+    v_name := split_part(v_entry, ':', 1);
+    v_count := split_part(v_entry, ':', 2)::integer;
     if (
       select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname || '.' || p.proname = v_name
@@ -1704,8 +1774,8 @@ begin
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname || '.' || p.proname = v_name;
     v_def := pg_get_functiondef(v_oid);
-    if position('private.my_worker_ids()' in v_def) = 0 then
-      raise exception 'MC.1: % no longer reads private.my_worker_ids()', v_name;
+    if array_length(string_to_array(v_def, 'private.my_worker_ids()'), 1) - 1 <> v_count then
+      raise exception 'MC.1: % does not read private.my_worker_ids() exactly % times', v_name, v_count;
     end if;
     execute replace(v_def, 'private.my_worker_ids()', 'private.my_identity_worker_ids()');
   end loop;
@@ -2492,7 +2562,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select private.session_uid() is not null and (
+  select coalesce(private.session_uid(), auth.uid()) is not null and (
     exists (
       select 1 from public.payslips p
       where p.organisation_id = p_organisation_id and p.run_id = p_run_id
@@ -2515,13 +2585,37 @@ revoke all on function private.payroll_run_has_own_pay(uuid, uuid) from public, 
 grant execute on function private.payroll_run_has_own_pay(uuid, uuid) to authenticated;
 
 -- For the approve and release screens: whether to show the tick box.
+-- Re-review L-A: a payroll reader of the company only. The reader check is a definer that
+-- authenticated can't call, so a private definer runs it and answers for the caller's own session.
+create function private.payroll_run_has_own_pay_for_reader(p_organisation_id uuid, p_run_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_organisation_id is null
+    or p_organisation_id not in (select private.user_org_ids()) then
+    raise exception 'That run wasn''t found.' using errcode = '42501';
+  end if;
+  perform private.require_payroll_reader(p_organisation_id);
+  return private.payroll_run_has_own_pay(p_organisation_id, p_run_id);
+end;
+$$;
+
+revoke all on function private.payroll_run_has_own_pay_for_reader(uuid, uuid) from public, anon;
+grant execute on function private.payroll_run_has_own_pay_for_reader(uuid, uuid) to authenticated;
+
 create function public.payroll_run_has_own_pay(p_organisation_id uuid, p_run_id uuid)
 returns boolean
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select private.payroll_run_has_own_pay(p_organisation_id, p_run_id) $$;
+as $$
+  select private.payroll_run_has_own_pay_for_reader(p_organisation_id, p_run_id)
+$$;
 
 revoke all on function public.payroll_run_has_own_pay(uuid, uuid) from public, anon;
 grant execute on function public.payroll_run_has_own_pay(uuid, uuid) to authenticated;
@@ -2611,7 +2705,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if private.session_uid() is not null
+  if coalesce(private.session_uid(), auth.uid()) is not null
     and p_worker_ids && array(select private.my_identity_worker_ids()) then
     raise exception 'This is your own pay, so someone else must change it.' using errcode = 'MLPOW';
   end if;
@@ -2840,3 +2934,258 @@ as $$ select private.manager_clock_link_owner_notice(p_link_id) $$;
 
 revoke all on function public.manager_clock_link_owner_notice(uuid) from public, anon, authenticated;
 grant execute on function public.manager_clock_link_owner_notice(uuid) to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- 7h. Re-review fixes (5 Dec 2026)
+-- ---------------------------------------------------------------------------------------------
+
+-- Money L1 / security L-B: two own-record refusals that name the actor also refuse a record the
+-- actor was ever linked to. Each is re-created from its live definition with one line changed;
+-- the exact pre-image must be there once. Production check: set_off_agreement_checked holds
+-- `private.identity_worker_ids_for(p_actor)` and certificate_for_check
+-- `private.identity_worker_ids_for(v_uid)`, once each.
+do $mc1_actor$
+declare
+  v_def text;
+  v_old text;
+  v_new text;
+begin
+  v_def := pg_get_functiondef(
+    'private.set_off_agreement_checked(uuid, uuid, uuid, text, date, text, text, uuid, text)'::regprocedure
+  );
+  v_old := E'      and m.worker_id = p_worker_id\n  ) then';
+  v_new := E'      and m.worker_id = p_worker_id\n  ) or p_worker_id in (select private.identity_worker_ids_for(p_actor)) then';
+  if array_length(string_to_array(v_def, v_old), 1) <> 2 then
+    raise exception 'MC.1: set_off_agreement_checked no longer reads the actor''s record as expected';
+  end if;
+  execute replace(v_def, v_old, v_new);
+
+  v_def := pg_get_functiondef('private.certificate_for_check(uuid, uuid)'::regprocedure);
+  v_old := E'      and m.worker_id = v_row.worker_id\n  ) then';
+  v_new := E'      and m.worker_id = v_row.worker_id\n  ) or v_row.worker_id in (select private.identity_worker_ids_for(v_uid)) then';
+  if array_length(string_to_array(v_def, v_old), 1) <> 2 then
+    raise exception 'MC.1: certificate_for_check no longer reads the checker''s record as expected';
+  end if;
+  execute replace(v_def, v_old, v_new);
+end;
+$mc1_actor$;
+
+-- Security M-A: a clock-in link never makes the linked record's reportees (people whose
+-- line_manager_worker_id is that record) the manager's. Both restated exactly as
+-- 20261204180100_membership_packs.sql defines them, with only the linked record left out.
+-- private.my_reportee_ids, private.my_reportees, private.leave_is_my_reportee, private.my_crew_ids
+-- (its manager branch) and private.line_manager_site_ids read private.my_line_manager_keys, so
+-- they follow. The crew-supervisor paths (private.my_supervised_crew_ids, my_supervisor_site_ids,
+-- lira_is_supervisor) are for worker logins only and are unchanged;
+-- private.incident_crew_supervisor_org_ids only hides reports (security L3), so it stays.
+create or replace function private.my_line_manager_keys()
+ returns table(organisation_id uuid, membership_id uuid, worker_id uuid)
+ language sql
+ stable security definer
+ set search_path to ''
+as $function$
+  select m.organisation_id, m.id,
+    -- Slice MC.1 (re-review M-A): not a record from a clock-in link.
+    case when private.membership_clock_linked(m.id) then null else m.worker_id end
+  from public.memberships m
+  where m.user_id = (select private.session_uid())
+    and m.packs && private.manager_packs()
+$function$;
+
+create or replace function private.is_line_manager_for(org uuid, lm_worker uuid, lm_membership uuid)
+ returns boolean
+ language sql
+ stable security definer
+ set search_path to ''
+as $function$
+  select (lm_worker is not null or lm_membership is not null) and exists (
+    select 1
+    from public.memberships m
+    where m.organisation_id = org
+      and m.user_id = (select private.session_uid())
+      and m.packs && private.manager_packs()
+      and (
+        m.id = lm_membership
+        or (
+          m.worker_id is not null and m.worker_id = lm_worker
+          -- Slice MC.1 (re-review M-A): not a record from a clock-in link.
+          and not private.membership_clock_linked(m.id)
+        )
+      )
+  )
+$function$;
+
+-- Money M1: a payroll reversal holding the approver's own pay needs the same tick (the reversal's
+-- approval is an 'approved' decision, which the trigger in 7e checks).
+create function public.approve_payroll_reversal_own_pay(
+  p_organisation_id uuid,
+  p_run_id uuid,
+  p_not_uploaded boolean default false
+)
+returns uuid
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+begin
+  perform set_config('metalira.own_pay_acknowledged', 'on', true);
+  return private.approve_payroll_reversal(p_organisation_id, p_run_id, p_not_uploaded);
+end;
+$$;
+
+revoke all on function public.approve_payroll_reversal_own_pay(uuid, uuid, boolean) from public, anon;
+grant execute on function public.approve_payroll_reversal_own_pay(uuid, uuid, boolean) to authenticated;
+
+-- Money M2: carrying a recurring item's next instalment onto a run is changing that worker's pay.
+create function private.assert_not_own_series(p_organisation_id uuid, p_series_id uuid)
+returns void
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.assert_not_own_pay(array(
+    select distinct a.worker_id from public.payroll_adjustments a
+    where a.organisation_id = p_organisation_id and a.series_id = p_series_id
+  ))
+$$;
+
+revoke all on function private.assert_not_own_series(uuid, uuid) from public, anon;
+grant execute on function private.assert_not_own_series(uuid, uuid) to authenticated;
+
+-- Was 20261122120000_payroll_runs.sql: the own-pay check first.
+create or replace function public.carry_payroll_instalment(
+  p_organisation_id uuid,
+  p_run_id uuid,
+  p_series_id uuid
+)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.assert_not_own_series(p_organisation_id, p_series_id);
+  select private.carry_payroll_instalment(p_organisation_id, p_run_id, p_series_id)
+$$;
+
+-- Money M3: one's own tax inputs are one's own pay (MLPOW): opening balances (one, or each row of
+-- an import), verifying a relief declaration, and the NHF number.
+create function private.assert_not_own_pay_rows(p_rows jsonb)
+returns void
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.assert_not_own_pay(array(
+    select (e ->> 'worker_id')::uuid
+    from jsonb_array_elements(case when jsonb_typeof(p_rows) = 'array' then p_rows else '[]'::jsonb end) e
+    where e ->> 'worker_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  ))
+$$;
+
+revoke all on function private.assert_not_own_pay_rows(jsonb) from public, anon;
+grant execute on function private.assert_not_own_pay_rows(jsonb) to authenticated;
+
+create function private.assert_not_own_relief(p_organisation_id uuid, p_declaration_id uuid)
+returns void
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.assert_not_own_pay(array(
+    select d.worker_id from public.payroll_relief_declarations d
+    where d.organisation_id = p_organisation_id and d.id = p_declaration_id
+  ))
+$$;
+
+revoke all on function private.assert_not_own_relief(uuid, uuid) from public, anon;
+grant execute on function private.assert_not_own_relief(uuid, uuid) to authenticated;
+
+-- Was 20261122230000_payroll_adviser_engine.sql: the own-pay check first.
+create or replace function public.record_payroll_opening_balance(
+  p_organisation_id uuid,
+  p_worker_id uuid,
+  p_tax_year integer,
+  p_as_of_month date,
+  p_gross_kobo text,
+  p_chargeable_kobo text,
+  p_paye_kobo text,
+  p_pension_kobo text,
+  p_reason text,
+  p_supersedes_id uuid default null
+)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.assert_not_own_pay(array[p_worker_id]);
+  select private.record_payroll_opening_balance(
+    p_organisation_id, p_worker_id, p_tax_year, p_as_of_month, p_gross_kobo, p_chargeable_kobo,
+    p_paye_kobo, p_pension_kobo, p_reason, p_supersedes_id
+  )
+$$;
+
+-- Was 20261122230000_payroll_adviser_engine.sql: the own-pay check first, on every row.
+create or replace function public.import_payroll_opening_balances(
+  p_organisation_id uuid,
+  p_tax_year integer,
+  p_as_of_month date,
+  p_rows jsonb,
+  p_reason text
+)
+returns integer
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.assert_not_own_pay_rows(p_rows);
+  select private.import_payroll_opening_balances(
+    p_organisation_id, p_tax_year, p_as_of_month, p_rows, p_reason
+  )
+$$;
+
+-- Was 20261122230000_payroll_adviser_engine.sql: the own-pay check first, on the declaration's
+-- worker.
+create or replace function public.verify_payroll_relief(
+  p_organisation_id uuid,
+  p_declaration_id uuid,
+  p_decision text,
+  p_note text default null
+)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.assert_not_own_relief(p_organisation_id, p_declaration_id);
+  select private.verify_payroll_relief(p_organisation_id, p_declaration_id, p_decision, p_note)
+$$;
+
+-- Was 20261122230000_payroll_adviser_engine.sql: the own-pay check first.
+create or replace function public.set_payroll_nhf_number(
+  p_organisation_id uuid,
+  p_worker_id uuid,
+  p_id uuid,
+  p_nhf_number_enc bytea,
+  p_last4 text,
+  p_reason text
+)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.assert_not_own_pay(array[p_worker_id]);
+  select private.set_payroll_nhf_number(
+    p_organisation_id, p_worker_id, p_id, p_nhf_number_enc, p_last4, p_reason
+  )
+$$;

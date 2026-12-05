@@ -4597,6 +4597,9 @@ isOneToOne: false
 "approve_payroll_reversal":
 { Args: { "p_not_uploaded"?: boolean,"p_organisation_id": string,"p_run_id": string }; Returns: string
                            },
+"approve_payroll_reversal_own_pay":
+{ Args: { "p_not_uploaded"?: boolean,"p_organisation_id": string,"p_run_id": string }; Returns: string
+                           },
 "approve_payroll_run":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: string
                            },

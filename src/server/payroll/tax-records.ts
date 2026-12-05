@@ -308,6 +308,8 @@ export function fromTaxRecordsDbError(error: Pick<PostgrestError, "code" | "mess
   }
   if (error.code === "P0002")
     throw new MutationError("invalid", `${error.message} Reload the page.`);
+  // Slice MC.1 (re-review M3): one's own tax inputs are one's own pay.
+  if (error.code === "MLPOW") throw new MutationError("forbidden", error.message);
   if (/^MLYA[1-5]$/.test(error.code) || error.code === "22023") {
     throw new MutationError("invalid", error.message);
   }

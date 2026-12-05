@@ -333,14 +333,50 @@ Money and security reviews of PR #178, fixed in the same migration (not yet in p
   MLMCE, MLMCB, a demoted starter, MLMCA, MLMCD, and a linked manager's punch making the shift's timesheet
   line and a billable Work Unit at a client site and a line with no Work Unit at an office.
 
+### Re-review fixes (5 Dec 2026)
+
+The money and security re-reviews (no High) were fixed in the same migration. Each choice below is a
+Claude default under the owner's delegation, 5 Dec 2026.
+
+- **Money M1, reversals:** `public.approve_payroll_reversal_own_pay` sets the own-pay flag and approves the
+  reversal. A reversal holding the approver's own pay needs "This run includes my own pay" (MLPOA), as
+  for approve and release. The reversal form shows the box only when `payroll_run_has_own_pay` is true for
+  the reversal run.
+- **Money M2:** `public.carry_payroll_instalment` refuses carrying one's own series (MLPOW).
+- **Money M3, own tax inputs count as one's own pay (MLPOW):** `record_payroll_opening_balance`,
+  `import_payroll_opening_balances` (any row), `verify_payroll_relief` (the declaration's worker) and
+  `set_payroll_nhf_number`.
+- **Security M-A, reportees:** a manager login's linked record never makes the people it line-manages
+  that manager's reportees. `my_line_manager_keys` gives no record for a membership with a clock-in link,
+  and `is_line_manager_for` leaves out the worker branch for one. The functions built on them
+  (`my_reportee_ids`, `my_reportees`, `leave_is_my_reportee`, the manager branch of `my_crew_ids`,
+  `line_manager_site_ids`) follow, so the link gives no new day, leave, roster or crew clock-in reach.
+  `incident_crew_supervisor_org_ids` is left as it is: it only hides reports about supervisors.
+- **Security M-B:** the rewrites fail loudly. Each patched function must hold exactly the expected number of
+  `private.my_worker_ids()` calls, and the crew block its one pattern, or the migration stops. A test reads
+  every refusal function and wrapper and fails if one still holds `private.my_worker_ids()` or lacks its
+  assert.
+- **Money L1 / Security L-B:** the set-off agreement check (MLSX8), the certificate check (MLCFA), the
+  roster notice targets and `incidents_about_me`'s record branch refuse by identity: the current record and
+  every record the login was ever linked to. Each is a refusal, not a read.
+- **Money L2, fail closed:** the own-pay refusals take the identity from `auth.uid()` when
+  `session_uid()` is null, so an untrusted session can't skip them.
+- **Money L3:** tests cover MLPOW on corrections, adjustment removal and final-pay items, MLSX8 on a set-off,
+  MLPOA after an unlink, and a plain approval without own pay recording the tick as off.
+- **Security L-A:** `payroll_run_has_own_pay` answers only payroll readers of the company, through the
+  private definer `private.payroll_run_has_own_pay_for_reader`.
+- **Security L-C:** an employee record added in the last 7 days counts as an email change (MLMCB).
+- **Security L-D:** start and accept are refused while the manager login's own email changed, or a change
+  was asked for, in the last 7 days (MLMCF).
+- **Security L-E:** My time checks that the current version of the worker app notice was read before a
+  clock-in. The database also refuses a linked login's punch with no reading of that notice; it reuses
+  MLPU6, the notice-first code.
+
 ### Follow-ups (not built)
 
 - **Self-service still worker-only (money review L2):** a linked manager can't yet refresh their own
   timesheet, withdraw their own leave request, dispute their own day, see the pay estimate ("Pay so far this
   cycle") or withdraw a notice from My time; the worker app keeps these for workers.
-- **Line-manager reportees through a linked record:** `is_line_manager_for` and `my_line_manager_keys` treat
-  people whose line manager is the linked record as the manager's reportees (as a worker login would). The
-  security review asked only about the own-site branch; the owner may want this narrowed too.
 
 ### What MC.1 built
 
@@ -381,6 +417,13 @@ Money and security reviews of PR #178, fixed in the same migration (not yet in p
 12. (5 Dec 2026) After an unlink the record stays the person's own for every refusal (never reads).
 13. (5 Dec 2026) The owners' email for an owner's or super admin's link names the person, the record and
     its staff ID, and links to the employee page.
+14. (Re-review, 5 Dec 2026) A linked record's reportees stay out of reach. The crew-supervisor incident
+    filter is unchanged.
+15. (Re-review, 5 Dec 2026) A new employee record waits 7 days before a link (MLMCB). A manager login whose
+    email changed waits 7 days too (MLMCF).
+16. (Re-review, 5 Dec 2026) The server checks the worker app notice's current version. The database checks
+    that some reading exists and reuses MLPU6.
+17. (Re-review, 5 Dec 2026) Reversals, carried instalments and own tax inputs follow the own-pay rule.
 
 ### How to check it on the preview
 

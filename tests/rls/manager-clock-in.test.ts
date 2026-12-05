@@ -19,6 +19,10 @@
  *   admins (MLMCE); a recent email change (MLMCB), a demoted starter, 3 starts a day (MLMCA) and
  *   Lira (MLMCD) are refused; a linked manager's punch makes the same timesheet line and Work
  *   Unit as a worker's at a client site, and none at an office.
+ * - Re-review fixes (5 Dec 2026): reversals, carried instalments and tax inputs follow the own-pay
+ *   rule; a linked record's reportees never become the manager's; the patched functions hold no
+ *   my_worker_ids() refusal; own-pay refusals fail closed; a new record (MLMCB) or a login whose
+ *   own email changed (MLMCF) waits 7 days; a linked punch needs the worker app notice.
  */
 import { randomUUID } from "node:crypto";
 
@@ -29,8 +33,10 @@ import { addDays, lagosToday } from "@/lib/dates";
 import type { Database } from "@/types/db";
 
 import { makeLookup } from "./helpers/bank-lookup";
-import { download, enc, makeBatch, seedSubmittedRun } from "./helpers/payout";
-import { SHA } from "./helpers/payroll";
+import { APP_NOTICE } from "@/lib/messages/consent";
+
+import { approveRun, download, enc, makeBatch, seedSubmittedRun } from "./helpers/payout";
+import { addPayrollWorker, SHA, seedPayrollRun } from "./helpers/payroll";
 import {
   adminClient,
   createTenantUser,
@@ -78,6 +84,7 @@ async function addMember(user: TestUser, role: Role, orgId = owner.orgId): Promi
 async function addWorker(
   extra: Partial<Database["public"]["Tables"]["workers"]["Insert"]> = {},
   orgId = owner.orgId,
+  fresh = false,
 ): Promise<string> {
   counter += 1;
   const { data, error } = await admin
@@ -94,7 +101,26 @@ async function addWorker(
     .select("id")
     .single();
   expect(error).toBeNull();
+  if (!fresh) await settle(data!.id);
   return data!.id;
+}
+
+/** Re-review L-C: a record added in the last 7 days can't be linked; age its insert row. */
+async function settle(workerId: string): Promise<void> {
+  await asTableOwner(
+    `update public.audit_log set at = now() - interval '8 days'
+     where entity = 'workers' and entity_id = $1 and action = 'workers.insert'`,
+    [workerId],
+  );
+}
+
+/** Reads the worker app notice for a linked login (re-review L-E). */
+async function readAppNotice(client: Client, orgId = owner.orgId): Promise<void> {
+  const read = await client.rpc("record_app_notice_reading", {
+    p_organisation_id: orgId,
+    p_notice_version: APP_NOTICE.version,
+  });
+  expect(read.error).toBeNull();
 }
 
 /** Runs one statement as the table owner, with only the `always` triggers firing. */
@@ -125,7 +151,10 @@ const accept = (client: Client, linkId: string) =>
 const cancel = (client: Client, linkId: string, orgId = owner.orgId) =>
   client.rpc("cancel_manager_clock_link", { p_organisation_id: orgId, p_link_id: linkId });
 const unlink = (client: Client, workerId: string) =>
-  client.rpc("unlink_manager_clock_link", { p_organisation_id: owner.orgId, p_worker_id: workerId });
+  client.rpc("unlink_manager_clock_link", {
+    p_organisation_id: owner.orgId,
+    p_worker_id: workerId,
+  });
 const state = async (client: Client, workerId: string) => {
   const { data, error } = await client.rpc("manager_clock_link_state", {
     p_organisation_id: owner.orgId,
@@ -322,7 +351,8 @@ describe("accepting, reading and clocking in", () => {
   it("lets only the named manager accept, once, and changes no role or pack", async () => {
     expect((await accept(staff.ops.client, linkId)).error?.code).toBe("MLMC7");
     expect((await accept(owner.client, linkId)).error?.code).toBe("MLMC7");
-    const read = "select role::text, packs::text[], approver_since from public.memberships where id = $1";
+    const read =
+      "select role::text, packs::text[], approver_since from public.memberships where id = $1";
     const before = await db.query(read, [membership.mgr]);
     const accepted = await accept(staff.mgr.client, linkId);
     expect(accepted.error).toBeNull();
@@ -349,6 +379,9 @@ describe("accepting, reading and clocking in", () => {
       p_notice_version: "1.0",
     });
     expect(read.error).toBeNull();
+    // Re-review L-E: a linked login also reads the worker app notice first.
+    expect((await punch(staff.mgr.client, W.mgr)).error?.code).toBe("MLPU6");
+    await readAppNotice(staff.mgr.client);
     // Someone else's record is still refused.
     expect((await punch(staff.mgr.client, W.mgrHr)).error?.code).toBe("MLPU9");
     const recorded = await punch(staff.mgr.client, W.mgr);
@@ -554,11 +587,29 @@ describe("the linked record is the manager's own", () => {
 });
 
 /** Runs `sql` as `userId` signed in, in a transaction that is rolled back. */
-async function asMember(userId: string, sql: string, params: unknown[], lira = false) {
+async function asMember(
+  userId: string,
+  sql: string,
+  params: unknown[],
+  lira = false,
+  method = "otp",
+) {
   await db.query("begin");
   try {
+    // "untrusted": a password session whose password isn't trusted (session_uid() is null).
+    const untrusted = method === "untrusted";
+    if (untrusted) {
+      await db.query(
+        "update auth.users set raw_app_meta_data = raw_app_meta_data - 'password_set_at' where id = $1",
+        [userId],
+      );
+    }
     await db.query("select set_config('request.jwt.claims', $1, true)", [
-      JSON.stringify({ sub: userId, role: "authenticated", amr: [{ method: "otp" }] }),
+      JSON.stringify({
+        sub: userId,
+        role: "authenticated",
+        amr: [{ method: untrusted ? "password" : method }],
+      }),
     ]);
     if (lira) await db.query("select set_config('metalira.audit_channel', 'lira', true)");
     return await db.query(sql, params);
@@ -690,6 +741,7 @@ describe("own pay (owner decision, 5 Dec 2026)", () => {
     const run = await seedSubmittedRun(admin, boss, { count: 2 });
     const mine = run.workers[0]!.workerId;
     await asTableOwner("update public.workers set email = $1 where id = $2", [fin.email, mine]);
+    await settle(mine);
     const started = await hr.client.rpc("start_manager_clock_link", {
       p_organisation_id: boss.orgId,
       p_worker_id: mine,
@@ -956,6 +1008,37 @@ describe("who may link, and when (security review M2, M3, L6, L7)", () => {
     expect((await start(owner.client, record)).error?.code).toBe("MLMCB");
   });
 
+  it("refuses a record added in the last 7 days (re-review L-C, MLMCB)", async () => {
+    const user = await createTestUser("mc-new-record", "New Record");
+    await addMember(user, "ops_manager");
+    const record = await addWorker({ email: user.email }, owner.orgId, true);
+    expect((await start(owner.client, record)).error?.code).toBe("MLMCB");
+    await settle(record);
+    const started = await start(owner.client, record);
+    expect(started.error).toBeNull();
+    expect(
+      (await cancel(owner.client, (started.data as { link_id: string }).link_id)).error,
+    ).toBeNull();
+  });
+
+  it("refuses a manager login whose own email changed in the last 7 days (re-review L-D, MLMCF)", async () => {
+    const pair = await freshPair("login-email", "ops_manager");
+    const started = await start(owner.client, pair.worker);
+    expect(started.error).toBeNull();
+    const linkId = (started.data as { link_id: string }).link_id;
+    await db.query("update auth.users set email_change_sent_at = now() where id = $1", [
+      pair.user.id,
+    ]);
+    expect((await accept(pair.user.client, linkId)).error?.code).toBe("MLMCF");
+    expect((await cancel(owner.client, linkId)).error).toBeNull();
+    expect((await start(owner.client, pair.worker)).error?.code).toBe("MLMCF");
+    await db.query(
+      "update auth.users set email_change_sent_at = now() - interval '8 days' where id = $1",
+      [pair.user.id],
+    );
+    expect((await start(owner.client, pair.worker)).error).toBeNull();
+  });
+
   it("cancels a waiting link when its starter loses the right to start one", async () => {
     const starter = await createTestUser("mc-demoted", "Demoted Admin");
     const starterMembership = await addMember(starter, "admin");
@@ -1011,6 +1094,7 @@ describe("a linked manager's punch makes the usual timesheet day (money review L
       p_notice_version: "1.0",
     });
     expect(read.error).toBeNull();
+    await readAppNotice(pair.user.client);
     return pair;
   }
 
@@ -1191,5 +1275,403 @@ describe("a linked manager's punch makes the usual timesheet day (money review L
       [owner.orgId, pair.worker],
     );
     expect(units).toEqual([]);
+  });
+});
+
+/** Links `manager` to `workerId` in `orgId`: the owner `starter` starts, the manager accepts. */
+async function linkIn(starter: TenantUser, manager: TestUser, workerId: string): Promise<void> {
+  await asTableOwner("update public.workers set email = $1 where id = $2", [
+    manager.email,
+    workerId,
+  ]);
+  await settle(workerId);
+  const started = await start(starter.client, workerId, starter.orgId);
+  expect(started.error).toBeNull();
+  expect(
+    (await accept(manager.client, (started.data as { link_id: string }).link_id)).error,
+  ).toBeNull();
+}
+
+describe("own pay everywhere (re-review M1, M2, M3, Money L2, L3, Security L-A)", () => {
+  let boss: TenantUser;
+  let hr: TestUser;
+  let hrB: TestUser;
+  let ops: TestUser;
+  let seeded: Awaited<ReturnType<typeof seedPayrollRun>>;
+  let seriesId: string;
+
+  beforeAll(async () => {
+    boss = await createTenantUser("mc-own-boss", "Manager Clock Own Pay Org");
+    hr = await createTestUser("mc-own-hr");
+    hrB = await createTestUser("mc-own-hrb");
+    ops = await createTestUser("mc-own-ops");
+    await addMember(hr, "hr", boss.orgId);
+    await addMember(hrB, "hr", boss.orgId);
+    await addMember(ops, "ops_manager", boss.orgId);
+    seeded = await seedPayrollRun(admin, boss);
+    const loan = await boss.client.rpc("add_payroll_adjustment", {
+      p_organisation_id: boss.orgId,
+      p_run_id: seeded.runId,
+      p_worker_id: seeded.workerId,
+      p_kind: "deduction",
+      p_label: "Staff loan",
+      p_amount_kobo: "100000",
+      p_pensionable: false,
+      p_taxable: false,
+      p_instalments: 3,
+      p_reason: "Loan of 1 Aug",
+      p_deduction_basis: "loan_or_advance",
+    } as never);
+    expect(loan.error).toBeNull();
+    const { rows } = await db.query<{ series_id: string }>(
+      "select series_id::text from public.payroll_adjustments where id = $1",
+      [loan.data],
+    );
+    seriesId = rows[0]!.series_id;
+    await linkIn(boss, hr, seeded.workerId);
+    expect(await workerIdOf(hr.id, boss.orgId)).toBe(seeded.workerId);
+  });
+
+  it("refuses carrying an instalment of one's own series (M2, MLPOW)", async () => {
+    const carried = await hr.client.rpc("carry_payroll_instalment", {
+      p_organisation_id: boss.orgId,
+      p_run_id: seeded.runId,
+      p_series_id: seriesId,
+    });
+    expect(carried.error?.code).toBe("MLPOW");
+  });
+
+  it("refuses one's own tax inputs: opening balance, import, relief and NHF number (M3, MLPOW)", async () => {
+    const opening = await hr.client.rpc("record_payroll_opening_balance", {
+      p_organisation_id: boss.orgId,
+      p_worker_id: seeded.workerId,
+      p_tax_year: 2026,
+      p_as_of_month: "2026-06-01",
+      p_gross_kobo: "0",
+      p_chargeable_kobo: "0",
+      p_paye_kobo: "0",
+      p_pension_kobo: "0",
+      p_reason: "Joined mid-year",
+    });
+    expect(opening.error?.code).toBe("MLPOW");
+    const imported = await hr.client.rpc("import_payroll_opening_balances", {
+      p_organisation_id: boss.orgId,
+      p_tax_year: 2026,
+      p_as_of_month: "2026-06-01",
+      p_rows: [{ worker_id: randomUUID() }, { worker_id: seeded.workerId }],
+      p_reason: "Joined mid-year",
+    });
+    expect(imported.error?.code).toBe("MLPOW");
+    const declaration = randomUUID();
+    await asTableOwner(
+      `insert into public.payroll_relief_declarations
+         (id, organisation_id, worker_id, tax_year, kind, annual_amount_kobo, currency, reason,
+          created_by)
+       values ($1, $2, $3, 2026, 'rent', 120000000, 'NGN', 'Rent receipt', $4)`,
+      [declaration, boss.orgId, seeded.workerId, boss.id],
+    );
+    const verified = await hr.client.rpc("verify_payroll_relief", {
+      p_organisation_id: boss.orgId,
+      p_declaration_id: declaration,
+      p_decision: "verified",
+    });
+    expect(verified.error?.code).toBe("MLPOW");
+    const nhf = await hr.client.rpc("set_payroll_nhf_number", {
+      p_organisation_id: boss.orgId,
+      p_worker_id: seeded.workerId,
+      p_id: randomUUID(),
+      p_nhf_number_enc: "\\x00",
+      p_last4: "1234",
+      p_reason: "From the NHF card",
+    } as never);
+    expect(nhf.error?.code).toBe("MLPOW");
+    // Another HR passes the own-pay check (whatever the function then says).
+    const other = await hrB.client.rpc("verify_payroll_relief", {
+      p_organisation_id: boss.orgId,
+      p_declaration_id: declaration,
+      p_decision: "verified",
+    });
+    expect(other.error?.code).not.toBe("MLPOW");
+  });
+
+  it("refuses one's own correction, adjustment removal and final-pay item (L3, MLPOW)", async () => {
+    const { rows } = await db.query<{ id: string }>(
+      "select id::text from public.payslips where run_id = $1 and worker_id = $2",
+      [seeded.runId, seeded.workerId],
+    );
+    const correction = await hr.client.rpc("add_payroll_correction", {
+      p_organisation_id: boss.orgId,
+      p_run_id: seeded.runId,
+      p_payslip_id: rows[0]!.id,
+      p_kind: "earning",
+      p_label: "Back pay",
+      p_amount_kobo: "100000",
+      p_pensionable: false,
+      p_reason: "Missed day",
+    });
+    expect(correction.error?.code).toBe("MLPOW");
+    const removed = await hr.client.rpc("remove_payroll_adjustment", {
+      p_organisation_id: boss.orgId,
+      p_adjustment_id: seeded.adjustmentId!,
+      p_reason: "Entered twice",
+    });
+    expect(removed.error?.code).toBe("MLPOW");
+    const item = await hr.client.rpc("add_final_pay_item", {
+      p_organisation_id: boss.orgId,
+      p_run_id: seeded.runId,
+      p_worker_id: seeded.workerId,
+      p_item_type: "notice_in_lieu",
+      p_amount_kobo: "100000",
+      p_reason: "Notice not worked",
+    });
+    expect(item.error?.code).toBe("MLPOW");
+  });
+
+  it("refuses a set-off against one's own final pay (L3, MLSX8)", async () => {
+    const leaver = await addPayrollWorker(admin, boss.orgId, { end_date: "2026-11-05" });
+    await linkIn(boss, hrB, leaver.workerId);
+    const run = await boss.client.rpc("create_off_cycle_run", {
+      p_organisation_id: boss.orgId,
+      p_period_start: "2026-10-20",
+      p_pay_date: "2026-11-05",
+      p_reason: "final_pay",
+      p_note: "Resigned, last day 5 November",
+      p_worker_ids: [leaver.workerId],
+    } as never);
+    expect(run.error).toBeNull();
+    const setOff = await hrB.client.rpc("add_final_set_off", {
+      p_organisation_id: boss.orgId,
+      p_run_id: run.data as unknown as string,
+      p_worker_id: leaver.workerId,
+      p_agreement_id: randomUUID(),
+      p_series_id: null as unknown as string,
+      p_amount_kobo: "100000",
+      p_label: "Staff loan",
+      p_reason: "Signed agreement",
+    });
+    expect(setOff.error?.code).toBe("MLSX8");
+  });
+
+  it("refuses own pay with an untrusted session too (Money L2)", async () => {
+    const { rows } = await asMember(
+      hr.id,
+      "select private.session_uid() is null as untrusted",
+      [],
+      false,
+      "untrusted",
+    );
+    expect(rows[0]).toEqual({ untrusted: true });
+    await expect(
+      asMember(
+        hr.id,
+        "select private.assert_not_own_pay(array[$1::uuid])",
+        [seeded.workerId],
+        false,
+        "untrusted",
+      ),
+    ).rejects.toMatchObject({ code: "MLPOW" });
+    const { rows: has } = await asMember(
+      hr.id,
+      "select private.payroll_run_has_own_pay($1, $2) as mine",
+      [boss.orgId, seeded.runId],
+      false,
+      "untrusted",
+    );
+    expect(has[0]).toEqual({ mine: true });
+  });
+
+  it("answers payroll_run_has_own_pay only to the company's payroll readers (Security L-A)", async () => {
+    const asks = (client: Client, orgId = boss.orgId) =>
+      client.rpc("payroll_run_has_own_pay", { p_organisation_id: orgId, p_run_id: seeded.runId });
+    expect((await asks(hr.client)).data).toBe(true);
+    expect((await asks(ops.client)).error).not.toBeNull();
+    expect((await asks(owner.client)).error?.code).toBe("42501");
+    expect((await asks(owner.client, owner.orgId)).data ?? false).toBe(false);
+  });
+});
+
+describe("a reversal holding one's own pay (re-review M1, Money L3)", () => {
+  it("needs the tick, also after an unlink; a plain approval leaves the flag off", async () => {
+    const boss = await createTenantUser("mc-rev-owner", "Manager Clock Reversal Org");
+    const fin1 = await createTestUser("mc-rev-fin1");
+    const fin2 = await createTestUser("mc-rev-fin2");
+    await addMember(fin1, "finance", boss.orgId);
+    await addMember(fin2, "finance", boss.orgId);
+    const run = await seedSubmittedRun(admin, boss, { count: 2 });
+    const mine = run.workers[0]!.workerId;
+    await linkIn(boss, fin2, mine);
+    await approveRun(admin, boss.orgId, run.runId, fin1);
+    const { rows: plainRows } = await db.query(
+      `select own_pay_acknowledged from public.payroll_run_decisions
+       where run_id = $1 and decision = 'approved'`,
+      [run.runId],
+    );
+    expect(plainRows).toEqual([{ own_pay_acknowledged: false }]);
+
+    const reversed = await boss.client.rpc("reverse_payroll_run", {
+      p_organisation_id: boss.orgId,
+      p_run_id: run.runId,
+      p_reason: "Wrong period",
+    });
+    expect(reversed.error).toBeNull();
+    const reversalId = reversed.data as unknown as string;
+    const has = await fin2.client.rpc("payroll_run_has_own_pay", {
+      p_organisation_id: boss.orgId,
+      p_run_id: reversalId,
+    });
+    expect(has.data).toBe(true);
+    const approve = (fn: "approve_payroll_reversal" | "approve_payroll_reversal_own_pay") =>
+      fin2.client.rpc(fn, { p_organisation_id: boss.orgId, p_run_id: reversalId });
+    expect((await approve("approve_payroll_reversal")).error?.code).toBe("MLPOA");
+    // After an unlink the record stays fin2's own for this rule.
+    const unlinked = await boss.client.rpc("unlink_manager_clock_link", {
+      p_organisation_id: boss.orgId,
+      p_worker_id: mine,
+    });
+    expect(unlinked.error).toBeNull();
+    expect(await workerIdOf(fin2.id, boss.orgId)).toBeNull();
+    expect((await approve("approve_payroll_reversal")).error?.code).toBe("MLPOA");
+    expect((await approve("approve_payroll_reversal_own_pay")).error).toBeNull();
+    const { rows } = await db.query(
+      `select own_pay_acknowledged from public.payroll_run_decisions
+       where run_id = $1 and decision = 'approved'`,
+      [reversalId],
+    );
+    expect(rows).toEqual([{ own_pay_acknowledged: true }]);
+  });
+});
+
+describe("a linked record's reportees never become the manager's (re-review Security M-A)", () => {
+  it("leaves reportees, leave, timesheets, roster and crew as before the link", async () => {
+    const pair = await freshPair("reportees", "line_manager");
+    const { rows: m } = await db.query<{ id: string }>(
+      "select id::text from public.memberships where organisation_id = $1 and user_id = $2",
+      [owner.orgId, pair.user.id],
+    );
+    const guard = await addWorker({ line_manager_worker_id: pair.worker });
+    const direct = await addWorker({ line_manager_membership_id: m[0]!.id });
+    const { rows: office } = await db.query<{ id: string }>(
+      "select id::text from public.sites where organisation_id = $1 and kind = 'office'",
+      [owner.orgId],
+    );
+    const mapped = await admin.from("worker_assignments").insert({
+      organisation_id: owner.orgId,
+      worker_id: guard,
+      site_id: office[0]!.id,
+      effective_from: "2025-01-06",
+    });
+    expect(mapped.error).toBeNull();
+    await link(pair.user, pair.worker);
+    expect(await workerIdOf(pair.user.id)).toBe(pair.worker);
+    const { rows } = await asMember(
+      pair.user.id,
+      `select $2::uuid in (select private.my_reportee_ids()) as guard_reportee,
+              $3::uuid in (select private.my_reportee_ids()) as direct_reportee,
+              $2::uuid in (select private.my_crew_ids()) as guard_crew,
+              private.timesheet_can_decide($1, $2) as decide_day,
+              private.leave_can_decide_step1($1, $2) as decide_leave,
+              private.leave_is_my_reportee($1, $2) as leave_reportee,
+              private.is_line_manager_for($1, $4, null) as lm_for_record,
+              private.roster_may_assign($1, $2, $5) as assign,
+              (select count(*)::int from private.my_line_manager_keys() k
+                where k.worker_id is not null) as worker_keys`,
+      [owner.orgId, guard, direct, pair.worker, office[0]!.id],
+    );
+    expect(rows[0]).toEqual({
+      guard_reportee: false,
+      direct_reportee: true,
+      guard_crew: false,
+      decide_day: false,
+      decide_leave: false,
+      leave_reportee: false,
+      lm_for_record: false,
+      assign: false,
+      worker_keys: 0,
+    });
+  });
+});
+
+describe("the patched functions refuse by identity, not by today's link (re-review Security M-B)", () => {
+  const REFUSALS = [
+    "private.add_final_set_off",
+    "private.adjust_leave_balance",
+    "private.approve_clean_timesheet_lines",
+    "private.bank_detail_changes_before_update",
+    "private.bulk_approve_leave",
+    "private.cancel_leave_request",
+    "private.copy_last_week",
+    "private.decide_leave_hr",
+    "private.decide_leave_line_manager",
+    "private.end_employment_with_notice",
+    "private.incidents_about_me",
+    "private.leave_can_decide_step1",
+    "private.leave_can_decide_step2",
+    "private.lira_fill_approve_day",
+    "private.probation_decisions_guard",
+    "private.publish_roster",
+    "private.remove_assignment",
+    "private.roster_assert_may_assign",
+    "private.roster_may_assign",
+    "private.roster_notice_targets",
+    "private.staff_id_corrections_before_insert",
+    "private.staff_id_corrections_before_update",
+    "private.timesheet_assert_decider",
+    "private.timesheet_can_decide",
+    "private.unlock_worker_sign_in_impl",
+    "private.void_set_off_agreement",
+    "public.end_probation_employment",
+    "private.timesheet_correction_apply",
+    "private.bulk_adjust_timesheet_lines",
+  ];
+  const WRAPPERS = [
+    "add_payroll_adjustment",
+    "add_final_pay_item",
+    "add_payroll_correction",
+    "remove_payroll_adjustment",
+    "create_off_cycle_run",
+    "carry_payroll_instalment",
+    "record_payroll_opening_balance",
+    "import_payroll_opening_balances",
+    "verify_payroll_relief",
+    "set_payroll_nhf_number",
+  ];
+
+  async function defs(qualified: string): Promise<string[]> {
+    const [schema, name] = qualified.split(".");
+    const { rows } = await db.query<{ d: string }>(
+      `select pg_get_functiondef(p.oid) as d from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = $1 and p.proname = $2`,
+      [schema, name],
+    );
+    return rows.map((r) => r.d);
+  }
+
+  it("holds no my_worker_ids() in a refusal function", async () => {
+    for (const fn of REFUSALS) {
+      const found = await defs(fn);
+      expect(found.length, fn).toBeGreaterThan(0);
+      for (const d of found) {
+        expect(d.includes("private.my_worker_ids()"), fn).toBe(false);
+        expect(d.includes("private.my_identity_worker_ids()"), fn).toBe(true);
+      }
+    }
+    for (const fn of ["private.set_off_agreement_checked", "private.certificate_for_check"]) {
+      const found = await defs(fn);
+      expect(found.length, fn).toBeGreaterThan(0);
+      for (const d of found) expect(d.includes("private.identity_worker_ids_for("), fn).toBe(true);
+    }
+    const crew = await defs("private.record_crew_punch");
+    for (const d of crew) {
+      expect(d.split("private.membership_clock_linked(m.id)").length - 1).toBe(1);
+    }
+  });
+
+  it("keeps the own-pay assert in every payroll wrapper", async () => {
+    for (const name of WRAPPERS) {
+      const found = await defs(`public.${name}`);
+      expect(found.length, name).toBeGreaterThan(0);
+      for (const d of found) expect(d.includes("private.assert_not_own"), name).toBe(true);
+    }
   });
 });

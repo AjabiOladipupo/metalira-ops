@@ -35,6 +35,9 @@ type Client = SupabaseClient<Database>;
 /** No fields: the notice's version comes from the server. */
 const emptySchema = z.object({});
 
+/** Re-review L-E: the clock-in waits for the worker app notice's current version. */
+export const APP_NOTICE_FIRST_MESSAGE = "Read the notice on My time first, then clock in.";
+
 /** How far ahead My time lists published shifts (owner decision 2). */
 export const MY_TIME_DAYS_AHEAD = 14;
 
@@ -163,6 +166,10 @@ export const recordMyPunchSpec: MutationSpec<typeof recordPunchSchema, RecordPun
   area: null,
   run: async ({ supabase, organisationId, userId, data }) => {
     const workerId = await requireLinked({ supabase, organisationId, userId });
+    // Re-review L-E: the current worker app notice is read first (the database checks a reading).
+    if (!(await appNoticeReadingIsCurrent(supabase, workerId))) {
+      throw new MutationError("invalid", APP_NOTICE_FIRST_MESSAGE);
+    }
     return runRecordPunch({ supabase, organisationId, workerId, userId }, data);
   },
 };

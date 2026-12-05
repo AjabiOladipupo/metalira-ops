@@ -26,6 +26,7 @@ import {
 } from "@/server/people/manager-clock-links";
 import { releaseRunSpec } from "@/server/payroll/release";
 import {
+  APP_NOTICE_FIRST_MESSAGE,
   acceptMyNoticeSpec,
   readMyAppNoticeSpec,
   recordMyPunchSpec,
@@ -52,6 +53,8 @@ interface Fake {
   rpc: ReturnType<typeof vi.fn>;
   membership: { worker_id: string | null; role: string } | null;
   link?: { organisation_id: string } | null;
+  /** The worker app notice's latest reading (default: the current version; null: none). */
+  appNotice?: string | null;
 }
 
 /** A fake client: `rpc` is spied; `from()` answers memberships and manager_clock_links reads. */
@@ -60,7 +63,10 @@ function client(fake: Fake): SupabaseClient<Database> {
     const q = {
       select: () => q,
       eq: () => q,
+      is: () => q,
+      order: () => q,
       maybeSingle: async () => ({ data: row, error: null }),
+      limit: async () => ({ data: row === null ? [] : [row], error: null }),
     };
     return q;
   };
@@ -70,10 +76,16 @@ function client(fake: Fake): SupabaseClient<Database> {
       query(
         table === "memberships"
           ? fake.membership
-          : fake.link === undefined
-            ? // An accepted link for the membership's record, unless a test says otherwise.
-              { id: LINK, organisation_id: ORG }
-            : fake.link,
+          : table === "worker_consents"
+            ? fake.appNotice === undefined
+              ? { notice_version: APP_NOTICE.version }
+              : fake.appNotice === null
+                ? null
+                : { notice_version: fake.appNotice }
+            : fake.link === undefined
+              ? // An accepted link for the membership's record, unless a test says otherwise.
+                { id: LINK, organisation_id: ORG }
+              : fake.link,
       ),
   } as unknown as SupabaseClient<Database>;
 }
@@ -238,6 +250,8 @@ describe("manager clock-in links (slice MC.1)", () => {
         "MLMCC",
         "MLMCD",
         "MLMCE",
+        // Re-review fixes (5 Dec 2026).
+        "MLMCF",
       ],
     );
   });
@@ -280,6 +294,20 @@ describe("My time clock (slice MC.1)", () => {
       "record_punch",
       expect.objectContaining({ p_expected_organisation_id: ORG, p_expected_worker_id: WORKER }),
     );
+  });
+
+  it("waits for the current worker app notice before a clock-in (re-review L-E)", async () => {
+    for (const appNotice of [null, "0.9"]) {
+      const rpc = vi.fn();
+      await expect(
+        runMutation(
+          context("hr", { rpc, membership: { worker_id: WORKER, role: "hr" }, appNotice }),
+          recordMyPunchSpec,
+          punch(),
+        ),
+      ).rejects.toMatchObject({ code: "invalid", message: APP_NOTICE_FIRST_MESSAGE });
+      expect(rpc).not.toHaveBeenCalled();
+    }
   });
 
   it("never records under a record the page names but the login isn't linked to", async () => {
