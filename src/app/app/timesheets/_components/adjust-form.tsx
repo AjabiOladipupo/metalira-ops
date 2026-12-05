@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 
 import { FormAlert, SelectField } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -78,7 +78,14 @@ export function AdjustForm({ day, zone }: { day: ReviewDay; zone: string }) {
 
   return (
     <form
-      action={action}
+      // Submitted by hand, not through `action`: React resets a form after its action, and a reset
+      // puts the controlled selects back to their first option on screen while their state keeps
+      // the choice, so the next submit would send the wrong kind (e2e, TS.1).
+      onSubmit={(event) => {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        startTransition(() => action(formData));
+      }}
       onChange={() => setStaleFor(state)}
       className="flex flex-col gap-3 rounded-xl border border-line p-3"
       aria-label="Adjust hours"
