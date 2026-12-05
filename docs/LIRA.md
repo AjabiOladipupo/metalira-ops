@@ -617,7 +617,7 @@ The person who presses Confirm is the approver, as on the screen. The database s
   - `leave.create_type`, `save_type`, `add_entitlement_version` and `apply_preset`;
   - `timesheets.correct` (any times; `timesheets.adjust_day` already sets a day to its rostered hours).
 
-  Also screen only for now: `people.end_employment` (L2.14 brings the offboarding card), `onboarding.cancel`, `imports.start`, `imports.check` and `imports.cancel` (the file stays on the screen), `people.email_invites` and `print_invites`, and `roster.resend_notices` (sends messages; Lira sends none).
+  Also screen only for now (`people.end_employment` became a card in L2.14): `onboarding.cancel`, `imports.start`, `imports.check` and `imports.cancel` (the file stays on the screen), `people.email_invites` and `print_invites`, and `roster.resend_notices` (sends messages; Lira sends none).
 
 **Defaults taken (Claude default under the owner's delegation, 3 Dec 2026).** The owner was away and delegated these questions. Each can be changed:
 1. **One request a card** for leave decisions, at both steps. The bulk approval stays on the Leave screen. The same goes for timesheet days: one day a card.
@@ -1231,6 +1231,44 @@ No migration and no new table. Six screen actions become cards on their own `mut
 - **Dependencies and wave:** after L2.2 and L2.6. Wave 6. Its presets also feed L2.18.
 - **Time:** about 4 days.
 
+### What L2.14 built (5 Dec 2026, PR from `slice/lira-2-14-offboarding`)
+
+Owner decisions: preset A only ("Labour Act minimum notice", confirmed by the employment lawyer 4 Dec 2026; B and C dropped), HR changes the notice days with a reason, final pay due by the end of notice or at once with pay in lieu (LW.1's due date), no property or loss deduction without a recorded written agreement (LW.1's set-off agreements; no new deduction path), notice during probation from the preset, and the final-pay run as a second card (owner, 3 Dec 2026, answer 9).
+
+- **Preset A, one source.** `src/lib/offboarding/presets.ts` holds the s.11(2) bands (1 day under 3 months; 1 week = 5 days from 3 months to under 2 years; 2 weeks = 10 days from 2 to under 5 years; 1 month = 20 days from 5 years), the leaving reasons, the s.20 redundancy statements and the notice maths. The database's twins (`private.offboarding_preset_rows`, `offboarding_notice_days`, `offboarding_notice_ends_on`, with pure public wrappers) are tested equal to it in `tests/rls/offboarding.test.ts`, and the bands are tested against docs/RULES_NIGERIA.md's table in `tests/unit/offboarding/presets.test.ts`.
+- **Migration `20261206090000_offboarding.sql`.**
+  - `offboarding_policies`: the notice during probation (1 to 30 working days, default 1) as dated versions, preset fixed to `labour_act`. Owner and HR write through `set_offboarding_policy` (from today; future versions replaced, the current one closed); owner, admin, HR and Finance read; never edited (MLOB1, MLOB6); audited; CR.4 areas Settings, People, Payroll (write Settings).
+  - `worker_offboardings`: one insert-only row per ending: last day, the day notice was given, leaving reason category and text, complete months of service, preset A's days, the days used (with HR's reason when they differ), the end of notice, worked / paid in lieu / not owed, the final-pay due date (the last day, LW.1) and the s.20 confirmation. Members never write it; owner, admin, HR and Finance read; audited; CR.4 areas People and Payroll (write People).
+  - `end_employment_with_notice`: owner, admin and HR (the bulk end's own check), 1 to 200 people, all or nothing (MLBU2 names who can't be ended), never one's own record (MLOB5), reason category (MLOB2), the s.20 confirmation for a redundancy and only then (MLOB3), notice days 0 to 260 changed only with a plain reason (MLOB4). Each person is ended through `public.end_employment`, unchanged, with a `people.employment_ended` audit row carrying the category and notice, and one `people.bulk_employment_ended` row.
+  - `offboarding_pay_prefill`: LW.1's final-pay pre-fill figures (basic, divisor, annual working days, leave in lieu) for a last day not yet set, for owner, HR and Finance with Payroll shown, at most 200 people.
+- **One spec, two doors.** `endEmploymentWithNoticeSpec` (`src/server/people/offboarding.ts`, `mutate()`, People area) is the employee page's End employment and Lira's `people.end_employment` card (now `agent: true`). The page's form gains the leaving reason (required), the pre-filled notice in words from the length of service, optional notice days with their reason, the s.20 statements and a tick box for a redundancy, and the adviser line. The last working day defaults to the end of notice.
+- **The card's preview** (`src/server/capabilities/offboarding-previews.ts`): the leaving reason, "Preset: A, Labour Act minimum notice. Confirm with an adviser.", one row per person (name and staff ID, last day, notice worked to a date or paid in lieu, shifts that open, leave after the last day, final-pay due date), HR's notice days, the s.20 points as "You confirm: …" rows for a redundancy, and for roles that see pay (`canReadPay` with Payroll shown and on) each person's estimated net and leave-in-lieu days plus the total from the payroll engine (`calculateRun` on an off-cycle final-pay preview with LW.1's leave in lieu and, when paid in lieu, notice in lieu as items), with a warning when the regular run pays after final pay is due. The model gets the card's sentence: counts, dates and the reason, the total only for roles that see pay; never names. The pin covers each person's state, preset A's days and the probation notice, never the estimate.
+- **Final-pay card.** `payroll.create_off_cycle_run` is now a card (`agent: true`, named in `LIRA_MONEY_CARDS`), final pay only: the leavers by name or staff ID (up to 20, each with a last day set, all in one pay period, never one's own), the reason and note set by the card, the pay date by default their last day (today once that has passed). It runs the payroll screen's own spec (owner, super admin, HR). The card lists each leaver's last day and due date before the engine's totals. Lira never approves, returns, releases it, makes its bank file or marks it paid; a different person approves it (rule 10). Final-pay items (pay in lieu of leave and notice, set-off deductions) stay on the run's Earnings step; its notice-in-lieu days are pre-filled from the ending's recorded notice.
+- **Probation.** The probation panel's End employment shows "Notice during probation: N day(s) (preset A)" and defaults the last day to its end. The `people.end_employment` card refuses anyone on an undecided probation and points to their page, so the decision is recorded through L2.18's `end_probation_employment`.
+- **Settings > Leavers** (`/app/settings/leavers`, owner, super admin, admin and HR; module People; area Settings): preset A's bands, the adviser line, and the notice during probation as dated versions (owner, super admin and HR change it; `offboarding.set_policy` stays `agent: false`).
+- **Unchanged:** the bulk end on People (`people.bulk_end_employment`, `agent: false`), `public.end_employment`, LW.1's final-pay items and set-off agreements, `payroll.add_final_pay_item` (`agent: false`).
+- **Tests:** unit (`tests/unit/offboarding/presets.test.ts`, `tests/unit/lira/offboarding-cards.test.ts`, card samples in `cards.test.ts`, pinned card lists), RLS (`tests/rls/offboarding.test.ts`, isolation `tests/rls/tables/people_offboarding.ts`), e2e (`tests/e2e/offboarding.spec.ts`: Settings > Leavers, the page's End employment, a two-person card audited `lira`), fixtures `fixtures/lira/offboarding.md` with recorded replays (no live model).
+- **Payroll-week safeguard:** this changes payroll code (the off-cycle preview's end dates, a money card). The plan said not to merge 14 to 17 Dec 2026; the owner's later standing note (3 Dec 2026) allows merges that week with CI green and reviews addressed.
+
+**Claude defaults under the owner's delegation, 5 Dec 2026** (for the owner to confirm or change; legal points marked):
+
+1. Notice is given on the company's today when the ending is confirmed; service is counted in complete calendar months to that day (a start of 1 Jan gives exactly 3 months on 1 Apr, the 1-week band).
+2. Notice end in calendar days: 5 working days are a week, 20 a calendar month (same date next month, clamped), other counts are whole weeks plus single days. **Confirm with an adviser.**
+3. A last day before the end of notice pays the full notice days in lieu, not only the days short. **Confirm with an adviser.**
+4. 0 notice days (HR, with a reason) records "not owed".
+5. One notice-days change per ending applies to everyone on it; different notice means separate endings.
+6. A redundancy's s.20 points are shown as statements; pressing Confirm (card) or ticking the box (page) records them as confirmed. The app never judges them. **Confirm with an adviser.**
+7. With no policy saved, preset A with 1 day's notice during probation applies.
+8. The policy is read by owner, admin, HR and Finance and set by owner and HR (super admin through packs), on Settings > Leavers, not Settings > Payroll as planned, because it applies with Payroll off too.
+9. One's own record is refused (MLOB5), on the card, the page and in the database.
+10. The single-spec design replaces the planned `previewBulkOffboard` on the bulk end: the bulk screen stays as it was and `agent: false`; the card ends everyone named or none (no ticked rows).
+11. The card's reason is at most 200 characters (a card value's limit); the page takes 500.
+12. The pay estimate uses the period's regular pay date and the engine's PAYE with leave in lieu and notice in lieu as items; it is an estimate, worked out again by the final-pay run.
+13. The final-pay card: up to 20 leavers in one pay period, pay date by default the latest last day (today once passed), note "Final pay for leavers, prepared with Lira".
+14. Endings during an undecided probation stay on the employee's page (the probation decision), so no offboarding row is written for them and the FU.1 rule hiding the probation reason is unchanged.
+15. The page's last working day defaults to the end of preset A's notice.
+16. `offboarding.set_policy` is screen only (`agent: false`).
+
 ### L2.15 HR cards: clean days, query drafts, HR leave decision
 
 - **What the owner gets.**
@@ -1616,7 +1654,7 @@ Status: built; waiting for the security review. No money review is needed: nothi
 9. **Admins see probation dates and decisions but not the note or reason** (security review L3); owners, super admins and HR decide and read the notes, and only they get Lira's `probation.due` (L4). The audit log, which admins read (CR.4 default), held the note as written until FU.1 (owner, 4 Dec 2026: now hidden there, see "What FU.1 built"). Claude default under the owner's delegation, 4 Dec 2026.
 10. **Risky: ending employment and the preset stay on screen** (`agent: false`); Lira only confirms. Claude default under the owner's delegation, 4 Dec 2026.
 11. **`probation.confirm` is a named manager decision card** (`LIRA_MANAGER_DECISION_CARDS`): the person who clicks Confirm decides. Claude default under the owner's delegation, 4 Dec 2026.
-12. **Notice during probation is not built here:** it waits for L2.14's offboarding presets. End employment uses the last working day the person enters.
+12. **Notice during probation is not built here:** it waits for L2.14's offboarding presets. End employment uses the last working day the person enters. **Built in L2.14 (5 Dec 2026):** the probation panel's End employment shows preset A's notice during probation and defaults the last day to its end.
 
 **For the owner:** an employment lawyer confirms preset A before it ships to customers (done: confirmed 4 Dec 2026, docs/RULES_NIGERIA.md "Employment lawyer's follow-up answers", answer 8); L2.14 picks up notice during probation. **Confirmed by the employment lawyer (4 Dec 2026)**: under s.11(2)(a) either party may end employment of less than 3 months with 1 day's notice (or 1 day's pay in lieu), unless the contract sets a longer probation notice (for example 1 or 2 weeks), which then applies. Preset A (3 months, no extension) stands; L2.14 pre-fills 1 day during probation.
 

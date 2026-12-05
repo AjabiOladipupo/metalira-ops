@@ -106,7 +106,8 @@ export async function loadUndecidedProbationIds(
       "probation_id",
       probations.map((p) => p.id),
     );
-  if (decidedError) throw new Error(`Could not read the probation decisions (${decidedError.code})`);
+  if (decidedError)
+    throw new Error(`Could not read the probation decisions (${decidedError.code})`);
   const done = new Set((decided ?? []).map((d) => d.probation_id));
   for (const p of probations) if (!done.has(p.id)) out.add(p.worker_id);
   return out;

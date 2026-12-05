@@ -971,7 +971,8 @@ describe("recorded certificates and licences (slice L2.16)", () => {
   });
 
   it("never gives the model a certificate's number, its last four or a file", async () => {
-    const SECRET = /(^|_)(number|number_?enc|number_?last4|last4|file|file_?id|storage_?path|url)$/i;
+    const SECRET =
+      /(^|_)(number|number_?enc|number_?last4|last4|file|file_?id|storage_?path|url)$/i;
     for (const row of rows) {
       const rec = recordings.get(row.id)!;
       const found: string[] = [];
