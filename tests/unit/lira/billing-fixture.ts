@@ -439,7 +439,12 @@ export function billingDataLoaders(businessType: "services" | "workforce" = "ser
     loadBusinessType: async () => businessType,
     loadToday: async () => BILL_TODAY,
     loadRateFloor: async () => BILL_FLOOR,
-    loadJobsFor: async (_c: unknown, contractId: string) => billingJobs(contractId),
+    loadCompanySetup: async () => ({
+      businessType,
+      modules: { shifts: true, people: true, payroll: true },
+    }),
+    loadApprovedJobsOn: async (_c: unknown, contractId: string, workDate: string) =>
+      billingJobs(contractId).filter((j) => j.status === "approved" && j.workDate === workDate),
     loadActivationFor: async (_c: unknown, contractId: string, goLiveDate: string | null) =>
       billingActivation(contractId, goLiveDate),
     loadPostsFor: async (_c: unknown, contractId: string) => billingPosts(contractId),

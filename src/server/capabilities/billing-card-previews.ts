@@ -14,7 +14,7 @@ import {
 } from "@/lib/rate-cards";
 import type { recordJobSchema } from "@/server/business/invoicing/jobs";
 
-import { loadContractDetail, loadJobsFor } from "./billing-card-data";
+import { loadApprovedJobsOn, loadContractDetail } from "./billing-card-data";
 import type { CapabilityPreview, PreviewFn } from "./types";
 
 /**
@@ -78,11 +78,9 @@ export const previewRecordJob: PreviewFn<typeof recordJobSchema> = async (ctx) =
         : `${formatDate(data.workDate)} is after the contract's last day.`,
     );
   }
-  const jobs = await loadJobsFor(ctx, contract.id);
+  const jobs = await loadApprovedJobsOn(ctx, contract.id, data.workDate);
   const already = jobs.filter(
     (j) =>
-      j.status === "approved" &&
-      j.workDate === data.workDate &&
       normaliseKeyPart(j.role) === normaliseKeyPart(role) &&
       (normaliseKeyPart(j.band) || STANDARD_BAND) === (normaliseKeyPart(band) || STANDARD_BAND),
   );

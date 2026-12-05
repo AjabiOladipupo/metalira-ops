@@ -16,9 +16,10 @@ import {
   findContractFor,
   loadActivationFor,
   loadAddPostFor,
+  loadApprovedJobsOn,
   loadBusinessType,
+  loadCompanySetup,
   loadContractDetail,
-  loadJobsFor,
   loadPostDetailFor,
   loadPostsFor,
   loadRateFloor,
@@ -29,7 +30,12 @@ import {
 } from "@/server/capabilities/billing-card-data";
 import { jobRateLabel } from "@/server/capabilities/billing-card-previews";
 import { nameKey } from "@/server/capabilities/ops-card-data";
-import { upliftedLinesInput } from "@/lib/billing/uplift";
+import {
+  overtimeBelowRate,
+  overtimeBelowRateWarning,
+  upliftDateRefusal,
+  upliftedLinesInput,
+} from "@/lib/billing/uplift";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
 
 import type { CardConfig, CardContext } from "./cards";
@@ -133,6 +139,26 @@ function siteStaffOnly(company: { businessType?: BusinessType; modules: Modules 
     ? null
     : "That company doesn't run staff at sites, so it has no posts. Turn on Shifts first.";
 }
+
+/**
+ * A posts spec with `siteStaffOnly` checked again at Confirm, from the company's current
+ * business type and modules as the person reads them (L2.13 review L2): Shifts may have been
+ * switched off between the card and the click. The screen's own spec runs unchanged after.
+ */
+function siteStaffAtConfirm<T extends { run: (mctx: never) => unknown }>(spec: T): T {
+  return {
+    ...spec,
+    run: (async (mctx: MutationContext) => {
+      const refusal = siteStaffOnly(await loadCompanySetup(mctx));
+      if (refusal) throw new MutationError("invalid", refusal);
+      return (spec.run as (m: MutationContext) => unknown)(mctx);
+    }) as T["run"],
+  };
+}
+
+const changeRequirementCardSpec = siteStaffAtConfirm(changeRequirementSpec);
+const addPostCardSpec = siteStaffAtConfirm(addPostSpec);
+const closePostCardSpec = siteStaffAtConfirm(closePostSpec);
 
 // ---------------------------------------------------------------------------------------------
 // Decision 39: log a finished job
@@ -249,7 +275,7 @@ async function jobPin(
 ): Promise<string> {
   const [contract, jobs] = await Promise.all([
     loadContractDetail(ctx, data.contractId),
-    loadJobsFor(ctx, data.contractId),
+    loadApprovedJobsOn(ctx, data.contractId, data.workDate),
   ]);
   return sha(
     contract && {
@@ -259,10 +285,7 @@ async function jobPin(
       end: contract.endDate,
       sites: contract.sites.map((s) => [s.id, s.name]),
       versions: versionsPin(contract),
-      sameDay: jobs
-        .filter((j) => j.workDate === data.workDate && j.status === "approved")
-        .map((j) => [j.id, j.role, j.band, j.quantity])
-        .sort(),
+      sameDay: jobs.map((j) => [j.id, j.role, j.band, j.quantity]).sort(),
     },
   );
 }
@@ -554,6 +577,20 @@ async function ratePin(ctx: ReadCtx, data: { contractId: string }): Promise<stri
   );
 }
 
+/**
+ * The screen's own spec, with "the new rates start after today" checked again at Confirm in the
+ * company's time zone (L2.13 review L1): a card made yesterday for today is refused, never saved
+ * from a day that has started.
+ */
+const addRateVersionCardSpec: typeof addRateCardVersionSpec = {
+  ...addRateCardVersionSpec,
+  run: async (mctx) => {
+    const refusal = upliftDateRefusal(mctx.data.effectiveFrom, await loadToday(mctx));
+    if (refusal) throw new MutationError("invalid", `${refusal} Ask Lira again with a later day.`);
+    return addRateCardVersionSpec.run(mctx);
+  },
+};
+
 // ---------------------------------------------------------------------------------------------
 // The cards
 // ---------------------------------------------------------------------------------------------
@@ -625,7 +662,7 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: [...CLIENTS_PAGES, { path: "/app/roster", type: "layout" }],
   },
   "posts.change_requirement": {
-    spec: changeRequirementSpec,
+    spec: changeRequirementCardSpec,
     title: "Change a post's headcount",
     applies: siteStaffOnly,
     toolInput: z.object({ ...POST_INPUT, ...REQUIREMENT_INPUT }),
@@ -653,7 +690,7 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: [...CLIENTS_PAGES, { path: "/app/roster", type: "layout" }],
   },
   "posts.add": {
-    spec: addPostSpec,
+    spec: addPostCardSpec,
     title: "Add a post to a live contract",
     applies: siteStaffOnly,
     toolInput: z.object({
@@ -704,7 +741,7 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: [...CLIENTS_PAGES, { path: "/app/roster", type: "layout" }],
   },
   "posts.close": {
-    spec: closePostSpec,
+    spec: closePostCardSpec,
     title: "Close a post",
     applies: siteStaffOnly,
     toolInput: z.object({
@@ -734,7 +771,7 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: [...CLIENTS_PAGES, { path: "/app/roster", type: "layout" }],
   },
   "rate_cards.add_version": {
-    spec: addRateCardVersionSpec,
+    spec: addRateVersionCardSpec,
     title: "Change a contract's rates",
     toolInput: RATE_INPUT,
     toolDescription:
@@ -748,12 +785,27 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
       note: "Lira writes the note itself.",
     },
     prepare: prepareUplift,
-    context: async (ctx, data: { contractId: string; note: string | null }) => {
+    context: async (
+      ctx,
+      data: {
+        contractId: string;
+        note: string | null;
+        lines: Parameters<typeof overtimeBelowRate>[0];
+      },
+    ) => {
       const contract = await contractContext(ctx, data.contractId);
+      // A warning, never a block (L2.13 review L4, Claude default under the owner's delegation).
+      const warning = overtimeBelowRateWarning(overtimeBelowRate(data.lines));
+      const said = [contract.note ?? "", data.note ? `Change: ${data.note}.` : "", warning ?? ""];
       return {
-        rows: [...contract.rows, { label: "Change", after: data.note ?? "" }],
-        // The model hears the change too, so it can say it back ("+12% on every line ...").
-        note: data.note ? `${contract.note ?? ""} Change: ${data.note}.`.trim() : contract.note,
+        rows: [
+          ...contract.rows,
+          { label: "Change", after: data.note ?? "" },
+          ...(warning ? [{ label: "Check", after: warning }] : []),
+        ],
+        // The model hears the change too, so it can say it back ("+12% on every line ..."),
+        // and the warning, so it can point to it.
+        note: said.filter(Boolean).join(" ") || contract.note,
       };
     },
     pin: ratePin,

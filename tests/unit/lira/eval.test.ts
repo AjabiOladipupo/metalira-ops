@@ -644,12 +644,18 @@ describe("recorded billing cards (slice L2.13)", () => {
   });
 
   it("asks which contract when a client has two, with no card", async () => {
+    // The recording replays the prepare step's refusal as given (`prepared` is a string), so this
+    // only proves the model asks back instead of guessing. The prepare logic that finds both
+    // contracts and names them is tested in billing-cards.test.ts (review L5).
     const run = await runRecorded(recordings.get("billing-cards#2")!);
     expect(run.cards).toEqual([]);
     expect(run.proposals).toEqual([
       {
         capability: "jobs.record",
-        output: { ok: false, refusal: expect.stringContaining("CTR-0012 (Website care) and CTR-0013") },
+        output: {
+          ok: false,
+          refusal: expect.stringContaining("CTR-0012 (Website care) and CTR-0013"),
+        },
       },
     ]);
   });

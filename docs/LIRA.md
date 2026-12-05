@@ -1186,6 +1186,14 @@ No migration and no new table. Six screen actions become cards on their own `mut
 12. **Adding a post at a client site not on the contract adds the site,** as the Posts tab's own "add the site" box does; the card says so. With no site named, the contract's only site is used, else Lira asks. The unit defaults to shift and the people to 1. Claude default under the owner's delegation, 4 Dec 2026.
 13. **Ending a contract, cancelling a scheduled headcount change, a draft rate card, cancelling a rate version, cancelling a job and manual invoice lines stay on the screen.** Claude default under the owner's delegation, 4 Dec 2026.
 14. **Rate decreases down to -50% are cards too,** in the decision's range. Claude default under the owner's delegation, 4 Dec 2026.
+15. **An hourly line whose new overtime rate is below its new rate gets a "Check" warning row, never a block** (review L4). The read `rate_cards.propose_uplift` returns the same `warning`. Overtime is always a rate an hour, so only hourly lines are compared; a shift, visit or job line's overtime is meant to be below its rate. Claude default under the owner's delegation, 4 Dec 2026.
+
+**Review fixes (combined review of head a9fef37, no High or Medium, 4 Dec 2026):**
+- L1: Confirm checks again that the new rates start after today, in the company's time zone (`addRateVersionCardSpec`), so a card made yesterday for today is refused.
+- L2: the three posts cards check again at Confirm that the company is a workforce company or has Shifts on (`siteStaffAtConfirm`, from `loadCompanySetup` as the person reads the company). A company row the person can't read counts as off.
+- L3: the duplicate-job row and the job card's pin read every approved job on that day (`loadApprovedJobsOn`, no limit), so a backdated day is never missed behind the newest 200.
+- L4: the overtime warning above (default 15).
+- L5: the eval test for "which contract?" says the replay proves only that the model asks back; the prepare logic is tested in `billing-cards.test.ts`.
 
 ### L2.14 Offboarding card and leaver presets
 

@@ -35,7 +35,8 @@ vi.mock("@/server/capabilities/billing-card-data", async (original) =>
       "loadBusinessType",
       "loadToday",
       "loadRateFloor",
-      "loadJobsFor",
+      "loadCompanySetup",
+      "loadApprovedJobsOn",
       "loadActivationFor",
       "loadPostsFor",
       "loadPostDetailFor",
@@ -300,6 +301,69 @@ describe("decision 39: log a finished job", () => {
     expect(cardText(other)).not.toContain("Already recorded that day");
   });
 
+  it("finds a backdated job on that day however many newer jobs there are (review L3)", async () => {
+    const asked: [string, string][] = [];
+    loaders.current = loadersFor({
+      loadApprovedJobsOn: async (_c: unknown, contractId: string, workDate: string) => {
+        asked.push([contractId, workDate]);
+        // Only the day's own query finds it: a newest-200 list would have missed it.
+        return workDate === "2026-09-15"
+          ? [{ ...fixture.billingJobs(BILL.brand)[0]!, workDate: "2026-09-15" }]
+          : [];
+      },
+    });
+    const { out } = await propose("jobs.record", { ...JOB, day: "2026-09-15" });
+    expect(cardText(out)).toContain("Already recorded that day");
+    expect(asked).toContainEqual([BILL.brand, "2026-09-15"]);
+  });
+
+  it("reads that day's approved jobs with no limit (review L3)", async () => {
+    const real = await vi.importActual<typeof import("@/server/capabilities/billing-card-data")>(
+      "@/server/capabilities/billing-card-data",
+    );
+    const calls: [string, unknown[]][] = [];
+    const rows = [
+      {
+        id: BILL.job1,
+        work_date: "2026-09-15",
+        site_id: BILL.kestrelStudio,
+        rate_role: "Logo design",
+        rate_band: null,
+        quantity: 2,
+        description: "Old job",
+        status: "approved",
+      },
+    ];
+    const builder: Record<string, unknown> = {};
+    for (const m of ["from", "select", "eq", "order", "limit", "range"]) {
+      builder[m] = (...args: unknown[]) => {
+        calls.push([m, args]);
+        return builder;
+      };
+    }
+    builder.then = (resolve: (v: unknown) => unknown) => resolve({ data: rows, error: null });
+    const jobs = await real.loadApprovedJobsOn(
+      { supabase: builder as never, organisationId: ORG },
+      BILL.brand,
+      "2026-09-15",
+    );
+    expect(jobs).toEqual([
+      expect.objectContaining({ id: BILL.job1, band: "standard", quantity: 2, status: "approved" }),
+    ]);
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        ["from", ["work_units"]],
+        ["eq", ["organisation_id", ORG]],
+        ["eq", ["contract_id", BILL.brand]],
+        ["eq", ["kind", "job"]],
+        ["eq", ["status", "approved"]],
+        ["eq", ["work_date", "2026-09-15"]],
+      ]),
+    );
+    expect(calls.map(([m]) => m)).not.toContain("limit");
+    expect(calls.map(([m]) => m)).not.toContain("range");
+  });
+
   it("asks which contract when the client has two live per job contracts", async () => {
     const { out } = await propose("jobs.record", { client: "Kestrel Media", day: "2026-12-03" });
     expect(out).toMatchObject({
@@ -422,7 +486,7 @@ describe("decision 39: log a finished job", () => {
   it("Confirm refuses when the rates or that day's jobs moved since the card", async () => {
     const { stored } = await propose("jobs.record", JOB);
     loaders.current = loadersFor({
-      loadJobsFor: async () => [
+      loadApprovedJobsOn: async () => [
         { ...fixture.billingJobs(BILL.brand)[0]!, id: BILL.job1, workDate: "2026-12-03" },
       ],
     });
@@ -661,6 +725,87 @@ describe("decision 43: a live contract's posts", () => {
     expect(on.out).toMatchObject({ ok: true });
   });
 
+  it("Confirm checks Shifts and the business type again, for all three cards (review L2)", async () => {
+    const cards = [
+      [
+        "posts.change_requirement",
+        { client: "Harbour Freight", post: "Gate A · Night", from: "2026-12-15", people: "3" },
+      ],
+      [
+        "posts.add",
+        {
+          client: "Harbour Freight",
+          site: "Tin Can Yard",
+          role: "Guard",
+          band: "Night",
+          from: "2026-12-20",
+          days: "every day",
+          startTime: "18:00",
+          endTime: "06:00",
+          people: "2",
+        },
+      ],
+      [
+        "posts.close",
+        { client: "Harbour Freight", post: "Gate A · Day", lastDay: "2026-12-31", reason: "Ends" },
+      ],
+    ] as const;
+    for (const [name, input] of cards) {
+      loaders.current = loadersFor();
+      const { out, stored } = await propose(name, input, "owner", { businessType: "services" });
+      expect(out, name).toMatchObject({ ok: true });
+      // Shifts switched off between the card and the click: refused before any write.
+      loaders.current = loadersFor({
+        loadCompanySetup: async () => ({
+          businessType: "services",
+          modules: { ...ALL_MODULES_ON, shifts: false },
+        }),
+      });
+      const db = fakeDb();
+      const refused = await confirmCard(session("owner"), TOKEN, {
+        store: takes(name, stored!).store,
+        run: runAs("owner", db),
+      });
+      expect(refused, name).toMatchObject({
+        ok: false,
+        message: expect.stringContaining("Turn on Shifts"),
+      });
+      expect(db.calls, name).toEqual([]);
+
+      // A company row the person can't read counts as off too.
+      loaders.current = loadersFor({
+        loadCompanySetup: async () => ({
+          businessType: undefined,
+          modules: { shifts: false, people: false, payroll: false },
+        }),
+      });
+      const unread = fakeDb();
+      const refusedToo = await confirmCard(session("owner"), TOKEN, {
+        store: takes(name, stored!).store,
+        run: runAs("owner", unread),
+      });
+      expect(refusedToo, name).toMatchObject({ ok: false });
+      expect(unread.calls, name).toEqual([]);
+    }
+
+    // A workforce company runs staff at sites whatever the switch says: it passes the check.
+    loaders.current = loadersFor({
+      loadCompanySetup: async () => ({
+        businessType: "workforce",
+        modules: { ...ALL_MODULES_ON, shifts: false },
+      }),
+    });
+    const [name, input] = cards[2];
+    const { stored } = await propose(name, input, "owner", { businessType: "workforce" });
+    const db = fakeDb({ close_post: null });
+    const out = await confirmCard(session("owner"), TOKEN, {
+      store: takes(name, stored!).store,
+      run: runAs("owner", db),
+    });
+    expect(out).not.toMatchObject({ message: expect.stringContaining("Turn on Shifts") });
+    expect(db.calls.length).toBeGreaterThan(0);
+  });
+
   it("Confirm refuses when the post changed since the card", async () => {
     const { stored } = await propose(
       "posts.close",
@@ -720,6 +865,64 @@ describe("decision 47: a rate change by percent", () => {
       expect.objectContaining({ rate: "2800", otRate: "3750", otMultiplier: "" }),
     ]);
     expect(stored!.note).toBe("+12% on every line, overtime unchanged (via Lira)");
+    // At +12% every hourly overtime is still above its rate: no warning row.
+    expect(
+      cardText((await propose("rate_cards.add_version", { ...RISE, overtime: "no" })).out),
+    ).not.toContain("overtime below the normal rate");
+  });
+
+  it("warns, never blocks, when an hourly line's overtime would fall below its rate (review L4)", async () => {
+    const { out, stored } = await propose("rate_cards.add_version", {
+      ...RISE,
+      percent: "+100%",
+      overtime: "no",
+    });
+    expect(out).toMatchObject({ ok: true });
+    expect(stored).toMatchObject({ contractId: BILL.guarding, effectiveFrom: "2027-01-01" });
+    const text = cardText(out);
+    expect(text).toContain("Check");
+    expect(text).toContain("1 line would pay overtime below the normal rate: Supervisor (hour).");
+    // The Guard line is a shift line: its overtime an hour is meant to be below its shift rate.
+    expect(text).not.toMatch(/normal rate: [^.]*Guard/);
+
+    const read = await upliftSummary(
+      { supabase: fakeDb() as never, organisationId: ORG },
+      {
+        contract: "",
+        client: "Harbour Freight",
+        percent: "100",
+        from: "2027-01-01",
+        overtime: "no",
+      },
+    );
+    expect(read.warning).toContain("Supervisor (hour)");
+  });
+
+  it("Confirm refuses once the start day has come, in the company's time zone (review L1)", async () => {
+    const { stored } = await propose("rate_cards.add_version", RISE);
+    expect(stored).toMatchObject({ effectiveFrom: "2027-01-01" });
+    for (const today of ["2027-01-01", "2027-01-02"]) {
+      loaders.current = loadersFor({ loadToday: async () => today });
+      const db = fakeDb({ add_rate_card_version: BILL.vDraft });
+      const refused = await confirmCard(session("owner"), TOKEN, {
+        store: takes("rate_cards.add_version", stored!).store,
+        run: runAs("owner", db),
+      });
+      expect(refused, today).toMatchObject({
+        ok: false,
+        message: expect.stringContaining("hasn't started"),
+      });
+      expect(db.calls, today).toEqual([]);
+    }
+    // The day before the start still saves.
+    loaders.current = loadersFor({ loadToday: async () => "2026-12-31" });
+    const db = fakeDb({ add_rate_card_version: BILL.vDraft });
+    const done = await confirmCard(session("owner"), TOKEN, {
+      store: takes("rate_cards.add_version", stored!).store,
+      run: runAs("owner", db),
+    });
+    expect(done).toMatchObject({ ok: true });
+    expect(db.calls.map((c) => c.fn)).toContain("add_rate_card_version");
   });
 
   it("refuses today, the past, a percent out of range and a draft contract", async () => {

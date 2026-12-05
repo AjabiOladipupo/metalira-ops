@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatUpliftPercent,
+  overtimeBelowRate,
+  overtimeBelowRateWarning,
   parseUpliftPercent,
   upliftDateRefusal,
   upliftedLinesInput,
@@ -177,6 +179,52 @@ describe("upliftDateRefusal", () => {
     expect(upliftDateRefusal("2026-12-04", "2026-12-04")).toMatch(/hasn't started/);
     expect(upliftDateRefusal("2026-11-30", "2026-12-04")).toMatch(/hasn't started/);
     expect(upliftDateRefusal("next month", "2026-12-04")).toMatch(/like 2027-01-01/);
+  });
+});
+
+describe("overtimeBelowRate (review L4: a warning, never a block)", () => {
+  const hourly = line({
+    role: "Supervisor",
+    unit: "hour",
+    rateKobo: 250_000n,
+    otRateKobo: 375_000n,
+    otMultiplierBps: 15_000,
+  });
+  const shift = line({
+    role: "Guard",
+    band: "Night",
+    unit: "shift",
+    rateKobo: 1_500_000n,
+    otRateKobo: 200_000n,
+  });
+
+  it("names an hourly line whose new overtime is below its new rate", () => {
+    const moved = upliftRateLines([hourly, shift], { bps: 10_000, overtime: false });
+    if (!moved.ok) throw new Error(moved.reason);
+    // +100% with overtime left as it is: ₦5,000 an hour against ₦3,750 overtime an hour.
+    expect(moved.lines[0]!.after).toMatchObject({ rateKobo: 500_000n, otRateKobo: 375_000n });
+    const names = overtimeBelowRate(moved.lines.map((l) => l.after));
+    expect(names).toEqual(["Supervisor (hour)"]);
+    expect(overtimeBelowRateWarning(names)).toBe(
+      "1 line would pay overtime below the normal rate: Supervisor (hour). Check before you confirm, or change overtime on the Rate card tab.",
+    );
+  });
+
+  it("stays quiet when overtime moves too, at equal rates, and on shift lines", () => {
+    const moved = upliftRateLines([hourly, shift], { bps: 10_000, overtime: true });
+    if (!moved.ok) throw new Error(moved.reason);
+    expect(overtimeBelowRate(moved.lines.map((l) => l.after))).toEqual([]);
+    expect(overtimeBelowRate([{ ...hourly, otRateKobo: hourly.rateKobo }])).toEqual([]);
+    expect(overtimeBelowRate([{ ...hourly, otRateKobo: null }])).toEqual([]);
+    // Overtime is a rate an hour: a shift line's is meant to be below its rate a shift.
+    expect(overtimeBelowRate([shift])).toEqual([]);
+    expect(overtimeBelowRateWarning([])).toBeNull();
+  });
+
+  it("counts more than one line", () => {
+    const other = { ...hourly, role: "Cleaner", otRateKobo: 100_000n };
+    const names = overtimeBelowRate([{ ...hourly, otRateKobo: 1n }, other]);
+    expect(overtimeBelowRateWarning(names)).toMatch(/^2 lines would pay overtime below/);
   });
 });
 

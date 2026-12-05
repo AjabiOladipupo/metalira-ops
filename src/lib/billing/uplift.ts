@@ -21,6 +21,7 @@
 
 import { roundHalfUp, type Kobo } from "@/lib/money";
 import {
+  formatRateKey,
   MAX_RATE_KOBO,
   overtimeFromMultiplier,
   toRateLineInput,
@@ -114,6 +115,28 @@ export function upliftRateLines(lines: readonly RateLine[], options: UpliftOptio
 export function upliftDateRefusal(from: string, today: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return "Say the day the new rates start, like 2027-01-01.";
   return from > today ? null : "New rates through Lira start on a day that hasn't started yet.";
+}
+
+/**
+ * The hourly lines whose overtime rate is below the line's own rate, by name (a warning on the
+ * card, never a block: L2.13 review L4, Claude default under the owner's delegation, 4 Dec 2026).
+ * It happens when overtime stays as it is and the rate goes up past it. Overtime is always a rate
+ * an hour, so only hourly lines compare like with like; a shift, visit or job line's overtime is
+ * meant to be below its rate.
+ */
+export function overtimeBelowRate(
+  lines: readonly Pick<RateLine, "role" | "band" | "unit" | "rateKobo" | "otRateKobo">[],
+): string[] {
+  return lines
+    .filter((l) => l.unit === "hour" && l.otRateKobo !== null && l.otRateKobo < l.rateKobo)
+    .map((l) => formatRateKey(l));
+}
+
+/** The card's warning for `overtimeBelowRate`, or null when no overtime rate is below its rate. */
+export function overtimeBelowRateWarning(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  const which = names.length === 1 ? "1 line" : `${names.length} lines`;
+  return `${which} would pay overtime below the normal rate: ${names.join(", ")}. Check before you confirm, or change overtime on the Rate card tab.`;
 }
 
 /** The lines as the rate editor sends them (`rate_cards.add_version`'s `lines` field). */

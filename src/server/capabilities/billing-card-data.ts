@@ -1,16 +1,19 @@
 import "server-only";
 
-import { isBusinessType, type BusinessType } from "@/lib/modules";
+import { isBusinessType, type BusinessType, type Modules } from "@/lib/modules";
 import { formatDate } from "@/lib/dates";
 import {
   formatLineRate,
   formatOvertime,
   formatRateKey,
   planNewVersion,
+  STANDARD_BAND,
   type RateCardVersion,
 } from "@/lib/rate-cards";
 import {
   formatUpliftPercent,
+  overtimeBelowRate,
+  overtimeBelowRateWarning,
   parseUpliftPercent,
   upliftDateRefusal,
   upliftRateLines,
@@ -23,7 +26,7 @@ import {
   type ContractDetail,
   type ContractRow,
 } from "@/server/business/contracts-data";
-import { loadContractJobs, type RecordedJob } from "@/server/business/invoicing/jobs-data";
+import type { RecordedJob } from "@/server/business/invoicing/jobs-data";
 import {
   loadAddPostContext,
   loadPostDetail,
@@ -80,13 +83,61 @@ export async function loadRateFloor(
   return rateCardFloor(ctx.supabase, ctx.organisationId, contractId, today);
 }
 
-/** A contract's recorded jobs, newest first (up to 200), for the duplicate check. */
-export async function loadJobsFor(ctx: ReadCtx, contractId: string): Promise<RecordedJob[]> {
-  try {
-    return await loadContractJobs(ctx.supabase, ctx.organisationId, contractId);
-  } catch (cause) {
-    failed("the contract's jobs", cause);
-  }
+/**
+ * What decides whether a company has posts at Confirm (the card's `applies` at propose): its
+ * business type and its modules, as the person reads them. A row the person can't read gives no
+ * type and every module off, so the card refuses.
+ */
+export async function loadCompanySetup(
+  ctx: ReadCtx,
+): Promise<{ businessType: BusinessType | undefined; modules: Modules }> {
+  const { data, error } = await ctx.supabase
+    .from("organisations")
+    .select("business_type, shifts_enabled, people_enabled, payroll_enabled")
+    .eq("id", ctx.organisationId)
+    .maybeSingle();
+  if (error) failed("the company", error);
+  return {
+    businessType: isBusinessType(data?.business_type) ? data.business_type : undefined,
+    modules: {
+      shifts: data?.shifts_enabled === true,
+      people: data?.people_enabled === true,
+      payroll: data?.payroll_enabled === true,
+    },
+  };
+}
+
+/**
+ * The contract's approved jobs on one day, every one (no limit, so a backdated day is never
+ * missed: L2.13 review L3), for the duplicate row and the card's pin.
+ */
+export async function loadApprovedJobsOn(
+  ctx: ReadCtx,
+  contractId: string,
+  workDate: string,
+): Promise<RecordedJob[]> {
+  const { data, error } = await ctx.supabase
+    .from("work_units")
+    .select("id, work_date, site_id, rate_role, rate_band, quantity, description, status")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("contract_id", contractId)
+    .eq("kind", "job")
+    .eq("status", "approved")
+    .eq("work_date", workDate)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) failed("the contract's jobs", error);
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    workDate: row.work_date,
+    siteId: row.site_id,
+    role: row.rate_role ?? "",
+    band: row.rate_band ?? STANDARD_BAND,
+    quantity: row.quantity ?? 0,
+    description: row.description ?? "",
+    status: "approved",
+    cancelReason: null,
+  }));
 }
 
 /** The activation checklist and the posts it would open, as the Activate page shows them. */
@@ -297,6 +348,7 @@ export async function upliftSummary(ctx: ReadCtx, req: UpliftRequest) {
       overtimeBefore: formatOvertime(l.before),
       overtimeAfter: formatOvertime(l.after),
     })),
+    warning: overtimeBelowRateWarning(overtimeBelowRate(plan.lines.map((l) => l.after))),
     next: "Nothing has changed. To make it, propose rate_cards.add_version with the same contract, percent, from and overtime.",
   };
 }
