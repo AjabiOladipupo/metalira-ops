@@ -70,6 +70,8 @@ import { ChangeRequestCard } from "../_components/change-request-card";
 import { DetailList, NotSet, Section } from "../_components/display";
 import { TaxReliefsSection } from "../_components/tax-reliefs";
 import { EndEmploymentForm } from "../_components/end-employment-form";
+import { DEFAULT_PROBATION_NOTICE_DAYS } from "@/lib/offboarding/presets";
+import { probationNoticeDaysOn } from "@/server/people/offboarding";
 import { HrFileQueries } from "../_components/hr-file";
 import { CertificatesSection } from "../_components/certificates-section";
 import { RotationSection } from "../_components/rotation-section";
@@ -193,6 +195,7 @@ function Profile({
   queries,
   payFloor,
   probation,
+  probationNoticeDays,
   draft,
 }: {
   worker: WorkerProfile;
@@ -213,6 +216,8 @@ function Profile({
   payFloor: string | null;
   /** Slice L2.18: their probation, for owner, admin and HR; null when none. */
   probation: Awaited<ReturnType<typeof loadWorkerProbation>>;
+  /** Slice L2.14: the company's notice during probation (offboarding preset A's first band). */
+  probationNoticeDays: number;
   /** Slice L2.15: a query draft Lira prepared, from its signed link; null without one. */
   draft: PrefillResult | null;
 }) {
@@ -328,6 +333,7 @@ function Profile({
         <ProbationPanel
           probation={probation}
           today={today}
+          probationNoticeDays={probationNoticeDays}
           canDecide={has(PROBATION_DECIDERS, access)}
           self={staffIdViewer.ownWorkerIds.includes(worker.id)}
         />
@@ -551,13 +557,29 @@ function Profile({
         </>
       )}
 
-      {canEdit && active ? (
+      {canEdit && active && probation && !probation.decision ? (
+        // Security review M1: an undecided probation ends through its own decision (MLOB7).
+        <Section id="end" title="End employment">
+          <p className="m-0 text-sm">
+            They are on probation with no decision yet. End their employment under{" "}
+            <a href="#probation" className="underline">
+              Probation
+            </a>
+            , so the decision is recorded.
+          </p>
+        </Section>
+      ) : canEdit && active ? (
         <Section
           id="end"
           title="End employment"
           description="Closes their site and project assignments on the last working day. The record and pay history stay."
         >
-          <EndEmploymentForm workerId={worker.id} today={today} />
+          <EndEmploymentForm
+            workerId={worker.id}
+            today={today}
+            startDate={worker.startDate}
+            probationNoticeDays={probationNoticeDays}
+          />
         </Section>
       ) : null}
 
@@ -571,8 +593,7 @@ function Profile({
   );
 }
 
-const one = (v: string | string[] | undefined): string | null =>
-  typeof v === "string" ? v : null;
+const one = (v: string | string[] | undefined): string | null => (typeof v === "string" ? v : null);
 
 async function WorkerPage({
   params,
@@ -616,7 +637,7 @@ async function WorkerPage({
   ]);
   // The HR file (slice 4.6): RLS gives a line manager only their current reportees' queries
   // and the ones they raised.
-  const [queries, payFloor, probation] = await Promise.all([
+  const [queries, payFloor, probation, offboarding] = await Promise.all([
     has(HR_FILE_READERS, ctx.access)
       ? loadWorkerQueries(ctx.supabase, ctx.organisationId, id)
       : Promise.resolve(null),
@@ -634,6 +655,10 @@ async function WorkerPage({
           has(PROBATION_NOTE_READERS, ctx.access),
         )
       : Promise.resolve(null),
+    // Slice L2.14: preset A's notice during probation, for those who end employment.
+    ctx.canEdit
+      ? probationNoticeDaysOn(ctx.supabase, ctx.organisationId, ctx.today)
+      : Promise.resolve({ policyId: null, days: DEFAULT_PROBATION_NOTICE_DAYS }),
   ]);
   // Slice L2.15: a query draft from Lira (owner and HR only), its link checked against this
   // session and its placeholders filled here from the attendance record. Nothing is saved.
@@ -669,6 +694,7 @@ async function WorkerPage({
       queries={queries}
       payFloor={payFloor}
       probation={probation}
+      probationNoticeDays={offboarding.days}
       draft={draft}
     />
   );

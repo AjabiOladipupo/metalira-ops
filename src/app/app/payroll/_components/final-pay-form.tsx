@@ -37,6 +37,12 @@ export interface FinalPayWorker {
   exemptUsedKobo: string;
   /** Slice 5.10 (M1): item types already on another standing run for this worker. */
   otherRunItemTypes: FinalPayItemType[];
+  /**
+   * Slice L2.14: the notice days not worked by the last day recorded when their employment
+   * ended, when they are paid in lieu (money review H1); null when worked, not owed or not
+   * recorded.
+   */
+  noticeInLieuDays: number | null;
 }
 
 function prefillOf(w: FinalPayWorker): FinalPayPrefill {
@@ -84,8 +90,16 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
   );
   const worker = workers.find((w) => w.id === workerId) ?? null;
   const prefill = worker ? prefillOf(worker) : null;
+  const noticeDaysOf = (id: string) => {
+    const n = workers.find((w) => w.id === id)?.noticeInLieuDays ?? null;
+    return n !== null && n > 0 ? String(n) : "";
+  };
   const defaultDays = (t: FinalPayItemType, p: FinalPayPrefill | null) =>
-    t === "leave_in_lieu" && p?.leave && p.leave.days > 0 ? String(p.leave.days) : "";
+    t === "leave_in_lieu" && p?.leave && p.leave.days > 0
+      ? String(p.leave.days)
+      : t === "notice_in_lieu" && p
+        ? noticeDaysOf(p.workerId)
+        : "";
   const [days, setDays] = useState(valueOf(state, "days", defaultDays(type, prefill)));
   const firstAmount = computed(type, days, prefill);
   const [amount, setAmount] = useState(

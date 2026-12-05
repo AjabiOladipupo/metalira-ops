@@ -1509,6 +1509,26 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"offboarding_policies": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"effective_from": string,"effective_to": string | null,"id": string,"organisation_id": string,"preset": string,"probation_notice_days": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"effective_from": string,"effective_to"?: string | null,"id"?: string,"organisation_id": string,"preset"?: string,"probation_notice_days"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"organisation_id"?: string,"preset"?: string,"probation_notice_days"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "offboarding_policies_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"official_holidays": {
                   Row: {
                     "created_at": string,"entry": string,"holiday_date": string | null,"id": string,"name": string | null,"reason": string | null,"recorded_by": string,"scope": string | null,"source": string | null,"state_key": string | null,"withdraws_id": string | null
@@ -4235,6 +4255,38 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"worker_offboardings": {
+                  Row: {
+                    "category": string,"created_at": string,"created_by": string | null,"end_date": string,"final_pay_due_on": string,"id": string,"notice_days": number,"notice_ends_on": string,"notice_on": string,"notice_outcome": string,"notice_reason": string | null,"organisation_id": string,"policy_id": string | null,"preset_notice_days": number,"reason": string,"redundancy_confirmed": boolean,"service_months": number,"unworked_notice_days": number,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category": string,"created_at"?: string,"created_by"?: string | null,"end_date": string,"final_pay_due_on": string,"id"?: string,"notice_days": number,"notice_ends_on": string,"notice_on": string,"notice_outcome": string,"notice_reason"?: string | null,"organisation_id": string,"policy_id"?: string | null,"preset_notice_days": number,"reason": string,"redundancy_confirmed"?: boolean,"service_months": number,"unworked_notice_days": number,"worker_id": string
+                  }
+                  Update: {
+                    "category"?: string,"created_at"?: string,"created_by"?: string | null,"end_date"?: string,"final_pay_due_on"?: string,"id"?: string,"notice_days"?: number,"notice_ends_on"?: string,"notice_on"?: string,"notice_outcome"?: string,"notice_reason"?: string | null,"organisation_id"?: string,"policy_id"?: string | null,"preset_notice_days"?: number,"reason"?: string,"redundancy_confirmed"?: boolean,"service_months"?: number,"unworked_notice_days"?: number,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_offboardings_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_offboardings_policy_fkey"
+      columns: ["organisation_id","policy_id"]
+isOneToOne: false
+      referencedRelation: "offboarding_policies"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_offboardings_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"worker_probations": {
                   Row: {
                     "created_at": string,"ends_on": string,"id": string,"months": number,"organisation_id": string,"policy_id": string,"starts_on": string,"updated_at": string,"worker_id": string
@@ -4836,6 +4888,9 @@ isOneToOne: false
 "end_employment":
 { Args: { "p_end_date": string,"p_organisation_id": string,"p_worker_id": string }; Returns: undefined
                            },
+"end_employment_with_notice":
+{ Args: { "p_category": string,"p_end_date": string,"p_notice_days": number,"p_notice_in_lieu": boolean,"p_notice_on": string,"p_notice_reason": string,"p_organisation_id": string,"p_reason": string,"p_redundancy_confirmed": boolean,"p_worker_ids": (string)[] }; Returns: Json
+                           },
 "end_other_sessions":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -5050,6 +5105,30 @@ isOneToOne: false
                            },
 "no_show_nudge":
 { Args: { "p_assignment_id": string,"p_organisation_id": string }; Returns: Json
+                           },
+"offboarding_notice_days":
+{ Args: { "p_notice_on": string,"p_probation_days": number,"p_start": string }; Returns: {
+              "days": number,"months": number
+            }[]
+                           },
+"offboarding_notice_ends_on":
+{ Args: { "p_days": number,"p_notice_on": string }; Returns: string
+                           },
+"offboarding_pay_prefill":
+{ Args: { "p_end_date": string,"p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: Json
+                           },
+"offboarding_preset_rows":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "days": number,"from_months": number,"notice": string,"to_months": number
+            }[]
+                           },
+"offboarding_reasons":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: {
+              "category": string,"created_at": string,"end_date": string,"id": string,"notice_reason": string,"reason": string
+            }[]
+                           },
+"offboarding_unworked_notice_days":
+{ Args: { "p_days": number,"p_end": string,"p_notice_on": string }; Returns: number
                            },
 "official_holidays_between":
 { Args: { "p_from": string,"p_to": string }; Returns: {
@@ -5513,6 +5592,9 @@ isOneToOne: false
                            },
 "set_itf_turnover_flag":
 { Args: { "p_effective_from": string,"p_organisation_id": string,"p_reason": string,"p_value": boolean }; Returns: string
+                           },
+"set_offboarding_policy":
+{ Args: { "p_effective_from": string,"p_organisation_id": string,"p_probation_notice_days": number }; Returns: string
                            },
 "set_patrol_schedule":
 { Args: { "p_checkpoint_ids": (string)[],"p_days_of_week": (number)[],"p_effective_from": string,"p_end_time": string,"p_every_minutes": number,"p_grace_minutes": number,"p_organisation_id": string,"p_site_id": string,"p_start_time": string }; Returns: string

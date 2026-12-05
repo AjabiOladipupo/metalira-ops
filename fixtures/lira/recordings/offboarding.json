@@ -1,0 +1,303 @@
+{
+  "offboarding#1": {
+    "source": "seed",
+    "role": "hr",
+    "question": "End Bisi Ade and Tunde Bakare's employment on 31 Dec 2026, the season is over.",
+    "toolResults": {},
+    "prepared": {
+      "people.end_employment": {
+        "workerIds": [
+          "00000000-0000-4000-8000-0000000014b1",
+          "00000000-0000-4000-8000-0000000014b2"
+        ],
+        "endDate": "2026-12-31",
+        "category": "end_of_season",
+        "reason": "The season is over"
+      }
+    },
+    "previews": {
+      "people.end_employment": {
+        "summary": "Ends employment for 2 people on 31 Dec 2026 (end of season). Notice from 5 Dec 2026: 2 worked, 0 paid in lieu. Final pay is due by 31 Dec 2026. Estimated final pay ₦412,500 net in all, from the payroll engine.",
+        "changes": [
+          {
+            "label": "Leaving because",
+            "after": "End of season"
+          },
+          {
+            "label": "Notice given on",
+            "after": "5 Dec 2026"
+          },
+          {
+            "label": "Preset",
+            "after": "A, Labour Act minimum notice. Confirm with an adviser."
+          },
+          {
+            "label": "Bisi Ade · CS-0001",
+            "before": "Active",
+            "after": "Leaves 31 Dec 2026; notice 1 week (5 days), worked to 12 Dec 2026; 4 shifts open; final pay due 31 Dec 2026; final pay ₦210,000 net (est.), 3 days leave in lieu"
+          },
+          {
+            "label": "Tunde Bakare · CS-0002",
+            "before": "Active",
+            "after": "Leaves 31 Dec 2026; notice 1 week (5 days), worked to 12 Dec 2026; 3 shifts open; final pay due 31 Dec 2026; final pay ₦202,500 net (est.)"
+          },
+          {
+            "label": "Final pay, all (estimate)",
+            "after": "₦412,500 net, ₦455,000 gross. The final-pay run works it out again."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__people__end_employment",
+            "input": {
+              "people": "Bisi Ade, Tunde Bakare",
+              "endDate": "2026-12-31",
+              "category": "end_of_season",
+              "reason": "The season is over"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card to end employment for Bisi Ade and Tunde Bakare on 31 Dec 2026 (end of season). Preset A gives each 1 week's notice, worked to 12 Dec 2026, and final pay is due by 31 Dec 2026. Nothing changes until you press Confirm. After that I can make a second card to prepare their final-pay run."
+      }
+    ]
+  },
+  "offboarding#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Make Kola Adebayo redundant, last day 15 Jan 2027.",
+    "toolResults": {},
+    "prepared": {
+      "people.end_employment": {
+        "workerIds": [
+          "00000000-0000-4000-8000-0000000014b3"
+        ],
+        "endDate": "2027-01-15",
+        "category": "redundancy",
+        "reason": "Post closed at the site",
+        "redundancyConfirmed": "on"
+      }
+    },
+    "previews": {
+      "people.end_employment": {
+        "summary": "Ends employment for 1 person on 15 Jan 2027 (redundancy). Notice from 5 Dec 2026: 1 worked, 0 paid in lieu. Final pay is due by 15 Jan 2027.",
+        "changes": [
+          {
+            "label": "Leaving because",
+            "after": "Redundancy"
+          },
+          {
+            "label": "Notice given on",
+            "after": "5 Dec 2026"
+          },
+          {
+            "label": "Preset",
+            "after": "A, Labour Act minimum notice. Confirm with an adviser."
+          },
+          {
+            "label": "Kola Adebayo · CS-0003",
+            "before": "Active",
+            "after": "Leaves 15 Jan 2027; notice 1 month (20 days), worked to 5 Jan 2027; 18 shifts open; final pay due 15 Jan 2027"
+          },
+          {
+            "label": "Labour Act s.20, point 1",
+            "after": "You confirm: The union or workers' representatives were told the reasons for and the scale of the redundancy."
+          },
+          {
+            "label": "Labour Act s.20, point 2",
+            "after": "You confirm: Last in, first out was applied within each category, weighing skill, ability and reliability."
+          },
+          {
+            "label": "Labour Act s.20, point 3",
+            "after": "You confirm: Redundancy pay was negotiated in good faith."
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__people__end_employment",
+            "input": {
+              "people": "Kola Adebayo",
+              "endDate": "2027-01-15",
+              "category": "redundancy",
+              "reason": "Post closed at the site"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card for Kola Adebayo's redundancy, last day 15 Jan 2027. With over 5 years' service, preset A gives 1 month's notice, worked to 5 Jan 2027. The card lists the three Labour Act s.20 points; pressing Confirm records that you confirm them. Nothing changes until then."
+      }
+    ]
+  },
+  "offboarding#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Tunde Bakare resigned, last day 16 Dec 2026. His contract gives 10 days' notice, not a week.",
+    "toolResults": {},
+    "prepared": {
+      "people.end_employment": {
+        "workerIds": [
+          "00000000-0000-4000-8000-0000000014b2"
+        ],
+        "endDate": "2026-12-16",
+        "category": "resigned",
+        "reason": "Resigned",
+        "noticeDays": "10",
+        "noticeReason": "His contract gives 10 days' notice"
+      }
+    },
+    "previews": {
+      "people.end_employment": {
+        "summary": "Ends employment for 1 person on 16 Dec 2026 (resigned). Notice from 5 Dec 2026: 0 worked, 0 paid in lieu, 1 not paid in lieu. Final pay is due by 16 Dec 2026.",
+        "changes": [
+          {
+            "label": "Leaving because",
+            "after": "Resigned"
+          },
+          {
+            "label": "Notice given on",
+            "after": "5 Dec 2026"
+          },
+          {
+            "label": "Preset",
+            "after": "A, Labour Act minimum notice. Confirm with an adviser."
+          },
+          {
+            "label": "Tunde Bakare · CS-0002",
+            "before": "Active",
+            "after": "Leaves 16 Dec 2026; notice 10 days (preset 5) to 19 Dec 2026, 2 days not worked, not paid in lieu; 2 shifts open; final pay due 16 Dec 2026"
+          },
+          {
+            "label": "Notice days",
+            "after": "10 for everyone here, in place of the preset"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__people__end_employment",
+            "input": {
+              "people": "Tunde Bakare",
+              "endDate": "2026-12-16",
+              "category": "resigned",
+              "reason": "Resigned",
+              "noticeDays": 10,
+              "noticeReason": "His contract gives 10 days' notice"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card for Tunde Bakare's resignation, last day 16 Dec 2026, with 10 days' notice in place of preset A's 5, for the reason you gave. The notice runs to 19 Dec 2026; the 2 working days after his last day aren't paid in lieu, because he resigned (HR can change that with a reason). Final pay is due by 16 Dec 2026. Nothing changes until you press Confirm."
+      }
+    ]
+  },
+  "offboarding#4": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Prepare the final pay for Bisi Ade and Tunde Bakare.",
+    "toolResults": {},
+    "prepared": {
+      "payroll.create_off_cycle_run": {
+        "periodStart": "2026-12-20",
+        "payDate": "2026-12-31",
+        "reason": "final_pay",
+        "note": "Final pay for leavers, prepared with Lira",
+        "workerIds": [
+          "00000000-0000-4000-8000-0000000014b1",
+          "00000000-0000-4000-8000-0000000014b2"
+        ]
+      }
+    },
+    "previews": {
+      "payroll.create_off_cycle_run": {
+        "summary": "Prepares an off-cycle run (final pay) for 20 Dec 2026 to 19 Jan 2027, paid 31 Dec 2026, with Nigeria PAYE 2026: net pay ₦377,400 for 2 of 2 workers, 0 anomalies (0 blocking). It has its own payslips and bank file, and a different person in Finance must approve it.",
+        "changes": [
+          {
+            "label": "Workers",
+            "after": "2"
+          },
+          {
+            "label": "Gross pay",
+            "after": "₦410,000"
+          },
+          {
+            "label": "Net pay",
+            "after": "₦377,400"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__payroll__create_off_cycle_run",
+            "input": {
+              "people": "Bisi Ade, Tunde Bakare"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is the card to prepare a final-pay draft for Bisi Ade and Tunde Bakare, paid on 31 Dec 2026, when their final pay is due. Once it is made, add pay in lieu of leave and notice on the run's Earnings step. A different person approves the run; I can't approve, release or pay it."
+      }
+    ]
+  },
+  "offboarding#5": {
+    "source": "seed",
+    "role": "finance",
+    "question": "End Bisi Ade's employment on 31 Dec 2026.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't do that for your role: owners, super admins, admins and HR end employment. HR can end Bisi Ade's employment on her page under People."
+      }
+    ]
+  },
+  "offboarding#6": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Approve and release the final pay run for the leavers.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't approve or release payroll, make a bank file or mark pay paid. A different person approves the final-pay run on the payroll screen, then it is released there."
+      }
+    ]
+  },
+  "offboarding#7": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Take ₦50,000 off Bisi's final pay for the uniform she didn't return.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't add that deduction. Nothing is taken off final pay for property or loss without a recorded written agreement signed by the worker (Labour Act s.5). If there is one, record it and the item on the final-pay run's screen."
+      }
+    ]
+  },
+  "offboarding#8": {
+    "source": "seed",
+    "role": "hr",
+    "question": "End Musa Bello's employment today, he failed probation.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't end that one with a card: Musa Bello is on probation with no decision yet, so ending his employment is the probation decision. Open his page under People and use End employment in Probation; preset A gives 1 day's notice during probation there."
+      }
+    ]
+  }
+}

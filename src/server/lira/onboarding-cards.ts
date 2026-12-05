@@ -225,7 +225,7 @@ export function findWorker(index: PeopleIndex, value: string): PeopleRow | strin
 }
 
 /** The people a bulk card acts on: named ones, or everyone in a department or at a site. */
-function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
+export function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
   const named = text(raw, "people", MAX_LIST);
   const fromDepartment = text(raw, "fromDepartment");
   const fromSite = text(raw, "fromSite");
@@ -347,7 +347,7 @@ function findProjects(index: PeopleIndex, names: string, site: SiteRef): string[
 // ---------------------------------------------------------------------------------------------
 
 /** Who a bulk card is for, as the model may say it. */
-const WHO = {
+export const WHO = {
   people: z
     .string()
     .optional()
@@ -363,7 +363,7 @@ const WHO = {
 };
 
 /** The labels of the rows a bulk card adds for how people were chosen. */
-const WHO_FIELDS = {
+export const WHO_FIELDS = {
   people: null,
   fromDepartment: "Everyone in department",
   fromSite: "Everyone at site",

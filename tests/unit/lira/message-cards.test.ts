@@ -357,6 +357,7 @@ describe("the L2.8 cards", () => {
       "payments.allocate",
       "payments.confirm",
       "payroll.add_adjustment",
+      "payroll.create_off_cycle_run",
       "payroll.create_run",
       "payroll.recalculate_run",
       "payroll.remove_adjustment",

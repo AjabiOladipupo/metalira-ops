@@ -122,6 +122,12 @@ export interface CalculateOptions {
   withoutAdjustmentIds?: readonly string[];
   /** Use this ITF choice instead of working it out (a single worker's preview). */
   itfApplies?: boolean;
+  /**
+   * Slice L2.14: last working days not recorded yet, by worker (the offboarding card's final-pay
+   * estimate). Each named worker is worked out as if their employment ended that day; nothing is
+   * saved. Never set for a run that is saved.
+   */
+  endDates?: ReadonlyMap<string, string>;
 }
 
 export interface RunCalculation {
@@ -946,7 +952,18 @@ export async function calculateRun(
   const excluded = [...new Set(onOffCycle.map((x) => x.workerId))].sort();
   // The code only: the message can name the period or the company.
   if (error) throw new Error(`Could not read pay inputs (${error.code})`);
-  const parsedRaw: PayrollInputs = parsePayrollInputs(raw);
+  const parsedInputs: PayrollInputs = parsePayrollInputs(raw);
+  // Slice L2.14: a preview's last days, for workers whose ending isn't recorded yet.
+  const endDates = target.runId ? undefined : options.endDates;
+  const parsedRaw: PayrollInputs = endDates
+    ? {
+        ...parsedInputs,
+        workers: parsedInputs.workers.map((w) => {
+          const end = endDates.get(w.workerId);
+          return end ? { ...w, endDate: end } : w;
+        }),
+      }
+    : parsedInputs;
   // A correction leaves out timesheet days another standing payslip pays (the inputs' cycle days
   // aren't filtered in SQL; arrears and leave already are).
   const leaversPaid = new Set(

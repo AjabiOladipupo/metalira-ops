@@ -54,6 +54,11 @@ const SECTIONS = [
     body: "3 months from the start date, or none, for new employees.",
   },
   {
+    href: "/app/settings/leavers",
+    title: "Leavers",
+    body: "Notice by length of service (preset A) and the notice during probation.",
+  },
+  {
     href: "/app/settings/leave",
     title: "Leave",
     body: "Leave types, days a year and pay, from a preset or your own.",

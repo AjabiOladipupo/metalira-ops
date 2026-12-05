@@ -52,6 +52,7 @@ import { hiddenCardConfigArea, modelRoleSubject } from "./areas";
 import { BILLING_CARDS } from "./billing-cards";
 import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
+import { OFFBOARDING_CARDS } from "./offboarding-cards";
 import { HR2_CARDS } from "./hr2-cards";
 import { OPS_CARDS } from "./ops-cards";
 import { OWNER_CARDS } from "./owner-cards";
@@ -769,6 +770,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...INCIDENT_CARDS,
   // Role parity RP.HR-2: staff ID requests, the calendar, leave setup and timesheet corrections.
   ...HR2_CARDS,
+  // Slice L2.14: end employment with preset A's notice, and prepare the leavers' final pay.
+  ...OFFBOARDING_CARDS,
   // Slice L2.13 (decisions 39, 43 and 47): log a job, go live, a live contract's posts, rates.
   ...BILLING_CARDS,
 };
@@ -799,6 +802,11 @@ export const LIRA_MONEY_CARDS: ReadonlySet<string> = new Set([
   "payroll.add_adjustment",
   "payroll.remove_adjustment",
   "payroll.recalculate_run",
+  // Slice L2.14 (owner, 3 Dec 2026, answer 9: "Lira prepares the final-pay run as a second
+  // card"): a final-pay off-cycle draft for named leavers only, prepared as the person (owner,
+  // super admin, HR). Lira never approves, returns, releases it, makes its bank file or marks it
+  // paid; a different person approves it (rule 10).
+  "payroll.create_off_cycle_run",
   // Slice L2.13 (owner decisions 39 and 47, 3 Dec 2026): "log a finished job, a card, only for
   // services or project businesses" and "a rate increase draft: a card that adds a new dated
   // rate-card version". The job is priced by the invoice drafts' own pricing and goes on the

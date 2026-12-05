@@ -54,6 +54,8 @@ const NAMED_MONEY_CARDS = [
   "payments.allocate",
   "payments.confirm",
   "payroll.add_adjustment",
+  // Slice L2.14 (owner, 3 Dec 2026, answer 9): the final-pay run, a second card.
+  "payroll.create_off_cycle_run",
   "payroll.create_run",
   "payroll.recalculate_run",
   "payroll.remove_adjustment",

@@ -35,11 +35,14 @@ const DECISION_LABELS: Record<DecisionView["decision"], string> = {
 export function ProbationPanel({
   probation,
   today,
+  probationNoticeDays,
   canDecide,
   self,
 }: {
   probation: ProbationView & { decisions: DecisionView[] };
   today: string;
+  /** Slice L2.14: offboarding preset A's notice during probation (1 day unless the company set more). */
+  probationNoticeDays: number;
   canDecide: boolean;
   /** The viewer's own record: someone else decides. */
   self: boolean;
@@ -99,7 +102,11 @@ export function ProbationPanel({
               Closes their assignments on the last working day. Notice: follow their contract;
               notice presets come in a later update.
             </p>
-            <EndProbationForm workerId={probation.workerId} today={today} />
+            <EndProbationForm
+              workerId={probation.workerId}
+              today={today}
+              noticeDays={probationNoticeDays}
+            />
           </div>
         </div>
       ) : null}

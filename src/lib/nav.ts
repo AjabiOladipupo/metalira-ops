@@ -363,6 +363,14 @@ export const EXTRA_PAGES: readonly {
     module: "people",
     areas: ["settings"],
   },
+  // Slice L2.14: offboarding preset A and the notice during probation (owner and HR change it;
+  // admins read).
+  {
+    href: "/app/settings/leavers",
+    roles: ["owner", "super_admin", "admin", "hr"],
+    module: "people",
+    areas: ["settings"],
+  },
   // Slice 4.1: leave types, presets, holidays and the working week.
   { href: "/app/settings/leave", roles: ["owner", "super_admin", "admin", "hr"] },
   { href: "/app/settings/holidays", roles: ["owner", "super_admin", "admin", "hr"] },
@@ -500,7 +508,11 @@ export const EXTRA_PAGES: readonly {
     areas: ["people"],
   },
   // Slice L2.18: probations to decide and their history (owner, super admin, admin, HR).
-  { href: "/app/people/probation", roles: ["owner", "super_admin", "admin", "hr"], areas: ["people"] },
+  {
+    href: "/app/people/probation",
+    roles: ["owner", "super_admin", "admin", "hr"],
+    areas: ["people"],
+  },
   // Worker invites and PIN resets (slice 1.9): the roles that may create invites.
   { href: "/app/people/invites", roles: ["owner", "super_admin", "admin", "hr"] },
   // Self-onboarding invites and their review (slice U.4): the owner or HR.
