@@ -8,8 +8,19 @@ import { Button } from "@/components/ui/button";
 import { CONSENT_NOTICES, type ConsentKind } from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
 import { acceptConsentAction, withdrawConsentAction } from "@/server/workforce/consent-actions";
+import {
+  agreeMyNoticeAction,
+  withdrawMyNoticeAction,
+} from "@/server/workforce/my-self-service-actions";
+
+/** Slice MC.2: the worker app's actions, or a linked manager's (the notices page under My time). */
+type Variant = "worker" | "manager";
 
 const copy = workerMessages.consent;
+
+/** Slice MC.2: what withdrawing means for a linked manager, who has no supervisor clocking them in. */
+const MANAGER_DECLINE_NOTE =
+  "If you withdraw, you can't clock in from My time until you read the notice again. Another manager can still correct your day.";
 
 /** One notice's state, as the page read it ("14 Nov 2026" dates already formatted). */
 export interface ConsentCardState {
@@ -43,11 +54,17 @@ function PendingButton({
   );
 }
 
-function ConsentCard({ state }: { state: ConsentCardState }) {
+function ConsentCard({ state, variant }: { state: ConsentCardState; variant: Variant }) {
   const notice = CONSENT_NOTICES[state.kind];
   const agreed = state.agreedOn !== null;
   const [result, action] = useActionState(
-    agreed ? withdrawConsentAction : acceptConsentAction,
+    variant === "manager"
+      ? agreed
+        ? withdrawMyNoticeAction
+        : agreeMyNoticeAction
+      : agreed
+        ? withdrawConsentAction
+        : acceptConsentAction,
     null,
   );
   const headingId = `consent-${state.kind}`;
@@ -105,16 +122,26 @@ function ConsentCard({ state }: { state: ConsentCardState }) {
  * Location and selfie, and by slice 3.5 before a worker's first clock-in. Declining is a real
  * choice: the supervisor clocks the worker in instead (owner decision, 20 Nov 2026).
  */
-export function ConsentScreen({ consents }: { consents: readonly ConsentCardState[] }) {
+export function ConsentScreen({
+  consents,
+  variant = "worker",
+}: {
+  consents: readonly ConsentCardState[];
+  variant?: Variant;
+}) {
   return (
     <div className="flex flex-col gap-4">
       <p className="m-0 text-[15px]">{copy.intro}</p>
       {consents.map((state) => (
         // A new key when the state flips, so the form's last message resets.
-        <ConsentCard key={`${state.kind}-${state.agreedOn ?? "no"}`} state={state} />
+        <ConsentCard
+          key={`${state.kind}-${state.agreedOn ?? "no"}`}
+          state={state}
+          variant={variant}
+        />
       ))}
       <p className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]" data-testid="consent-decline">
-        {copy.declineNote}
+        {variant === "manager" ? MANAGER_DECLINE_NOTE : copy.declineNote}
       </p>
     </div>
   );

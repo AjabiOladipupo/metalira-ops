@@ -14,18 +14,24 @@ import {
 } from "@/components/ui/sheet";
 import { workerMessages } from "@/lib/messages/worker";
 import { askHrAboutPayslipAction, downloadMyPayslipAction } from "@/server/payroll/payslip-actions";
+import { downloadMyOwnPayslipAction } from "@/server/workforce/my-self-service-actions";
 
 const copy = workerMessages.payslips;
 const BUTTON =
   "inline-flex h-[52px] w-full items-center justify-center rounded-xl text-base font-semibold disabled:opacity-60";
 
-/** The month switcher in the top bar: one payslip per month, newest first. */
+/**
+ * The month switcher in the top bar: one payslip per month, newest first. `basePath` is the page
+ * it opens (slice MC.2: a linked manager's My pay too).
+ */
 export function MonthSwitcher({
+  basePath = "/m/payslips",
   current,
   options,
 }: {
   current: string;
   options: { id: string; month: string }[];
+  basePath?: string;
 }) {
   const router = useRouter();
   const id = useId();
@@ -37,7 +43,7 @@ export function MonthSwitcher({
       <select
         id={id}
         value={current}
-        onChange={(e) => router.push(`/m/payslips?p=${encodeURIComponent(e.target.value)}`)}
+        onChange={(e) => router.push(`${basePath}?p=${encodeURIComponent(e.target.value)}`)}
         className="h-10 max-w-40 rounded-lg border border-line bg-background px-2.5 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
         data-testid="payslip-month"
       >
@@ -55,7 +61,16 @@ export function MonthSwitcher({
  * "Download PDF": asks the server for a 60-second link to the worker's own PDF (audited), then
  * opens it as a download. The link is never kept or shown.
  */
-export function DownloadPdfButton({ payslipId, ready }: { payslipId: string; ready: boolean }) {
+export function DownloadPdfButton({
+  payslipId,
+  ready,
+  variant = "worker",
+}: {
+  payslipId: string;
+  ready: boolean;
+  /** Slice MC.2: "manager" on a linked manager's My pay, which checks the payslip is their own. */
+  variant?: "worker" | "manager";
+}) {
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   return (
@@ -69,7 +84,9 @@ export function DownloadPdfButton({ payslipId, ready }: { payslipId: string; rea
         onClick={() =>
           start(async () => {
             setMessage(null);
-            const link = await downloadMyPayslipAction({ payslipId });
+            const download =
+              variant === "manager" ? downloadMyOwnPayslipAction : downloadMyPayslipAction;
+            const link = await download({ payslipId });
             if (link.ok) window.location.assign(link.url);
             else setMessage(link.message);
           })

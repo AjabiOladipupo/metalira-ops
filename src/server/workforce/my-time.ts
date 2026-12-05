@@ -69,7 +69,7 @@ export async function linkedWorkerId(
   return link.data ? data.worker_id : null;
 }
 
-async function requireLinked(ctx: {
+export async function requireLinked(ctx: {
   supabase: Client;
   organisationId: string;
   userId: string;

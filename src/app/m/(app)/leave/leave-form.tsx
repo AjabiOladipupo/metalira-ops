@@ -8,6 +8,13 @@ import type { LeaveCounting } from "@/lib/leave/presets";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { cn } from "@/lib/utils";
 import { cancelOwnLeaveAction, requestLeaveAction } from "@/server/people/own-leave-actions";
+import {
+  cancelMyLeaveAction,
+  requestMyLeaveAction,
+} from "@/server/workforce/my-self-service-actions";
+
+/** Slice MC.2: the worker app's forms, or the same forms on a linked manager's My leave. */
+export type LeaveFormVariant = "worker" | "manager";
 
 export interface FormType {
   id: string;
@@ -42,12 +49,17 @@ export function LeaveRequestForm({
   types,
   calendar,
   lineManagerName,
+  variant = "worker",
 }: {
   types: FormType[];
   calendar: FormCalendar;
   lineManagerName: string | null;
+  variant?: LeaveFormVariant;
 }) {
-  const [state, action] = useActionState(requestLeaveAction, null);
+  const [state, action] = useActionState(
+    variant === "manager" ? requestMyLeaveAction : requestLeaveAction,
+    null,
+  );
   const [typeId, setTypeId] = useState(types[0]?.id ?? "");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -214,8 +226,17 @@ export function LeaveRequestForm({
 }
 
 /** "Cancel request" on a request still waiting for a decision. */
-export function CancelOwnLeave({ requestId }: { requestId: string }) {
-  const [state, action] = useActionState(cancelOwnLeaveAction, null);
+export function CancelOwnLeave({
+  requestId,
+  variant = "worker",
+}: {
+  requestId: string;
+  variant?: LeaveFormVariant;
+}) {
+  const [state, action] = useActionState(
+    variant === "manager" ? cancelMyLeaveAction : cancelOwnLeaveAction,
+    null,
+  );
   if (state?.ok) {
     return (
       <span role="status" className="text-sm text-fg-muted">

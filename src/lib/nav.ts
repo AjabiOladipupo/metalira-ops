@@ -260,15 +260,59 @@ export const MY_TIME_NAV_ITEM: NavItem = {
   module: "shifts",
 };
 
-/** The sidebar with "My time" first after Home, when the login is linked and Shifts is on. */
+/**
+ * Slice MC.2: the rest of a linked login's own self-service, as in the worker app: its own days
+ * ("My hours", with Shifts on), its leave ("My leave") and its pay ("My pay": payslips and "Pay so
+ * far this cycle"). Like My time, not in NAV: their pages are EXTRA_PAGES rows with no area.
+ */
+export const MY_HOURS_NAV_ITEM: NavItem = {
+  label: "My hours",
+  href: "/app/my-hours",
+  icon: "timesheets",
+  roles: MANAGERS,
+  description: "Your own days this pay period, and what to do if one is wrong.",
+  empty: "No days yet this period.",
+  module: "shifts",
+};
+
+export const MY_LEAVE_NAV_ITEM: NavItem = {
+  label: "My leave",
+  href: "/app/my-leave",
+  icon: "leave",
+  roles: MANAGERS,
+  description: "Your days left, your requests, and asking for leave.",
+  empty: "No leave requests yet.",
+};
+
+export const MY_PAY_NAV_ITEM: NavItem = {
+  label: "My pay",
+  href: "/app/my-pay",
+  icon: "payroll",
+  roles: MANAGERS,
+  description: "Your payslips, and your pay so far this cycle.",
+  empty: "No payslips yet.",
+};
+
+/** The "Me" group's items for a linked login in a company with `modules` on, in order. */
+export function myNavItems(modules: Modules = ALL_MODULES_ON): NavItem[] {
+  return [MY_TIME_NAV_ITEM, MY_HOURS_NAV_ITEM, MY_LEAVE_NAV_ITEM, MY_PAY_NAV_ITEM].filter(
+    (item) => item.module === undefined || modules[item.module],
+  );
+}
+
+/**
+ * The sidebar with the "Me" group first after Home, when the login is linked to its own employee
+ * record: My time and My hours with Shifts on, My leave and My pay always (the worker app shows
+ * leave and payslips whatever the switches say).
+ */
 export function withMyTime(
   groups: NavGroup[],
   linked: boolean,
   modules: Modules = ALL_MODULES_ON,
 ): NavGroup[] {
-  if (!linked || !modules.shifts) return groups;
+  if (!linked) return groups;
   const [first, ...rest] = groups;
-  const mine: NavGroup = { label: "Me", items: [MY_TIME_NAV_ITEM] };
+  const mine: NavGroup = { label: "Me", items: myNavItems(modules) };
   if (first && first.label === null) return [first, mine, ...rest];
   return [mine, ...groups];
 }
@@ -577,6 +621,13 @@ export const EXTRA_PAGES: readonly {
   // custom role that hides parts of the app never hides a person's own clock-in.
   { href: "/app/my-time", roles: MANAGERS, module: "shifts", areas: [] },
   { href: "/app/my-time/link", roles: MANAGERS, areas: [] },
+  // Slice MC.2: the linked login's own days, leave, pay and notices, as the worker app has them.
+  // No area (the worker app is unaffected by areas, CR.4 default 5); each page shows nothing to a
+  // login that isn't linked, and the database checks the record is the caller's own.
+  { href: "/app/my-time/notices", roles: MANAGERS, areas: [] },
+  { href: "/app/my-hours", roles: MANAGERS, module: "shifts", areas: [] },
+  { href: "/app/my-leave", roles: MANAGERS, areas: [] },
+  { href: "/app/my-pay", roles: MANAGERS, areas: [] },
   // A worker's page (slice 1.11): line managers open their own reportees to unlock phone
   // sign-in; RLS shows them no one else. Last, so the named People pages above win the tie.
   {
