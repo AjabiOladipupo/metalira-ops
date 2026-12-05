@@ -105,45 +105,40 @@ export interface BulkAdjustment {
 }
 
 function checked<T extends z.ZodRawShape>(shape: T) {
-  return z
-    .object(shape)
-    .superRefine((v, ctx) => {
-      const value = v as unknown as Record<string, unknown>;
-      if (value.mode === "times") {
-        if (value.clockIn === undefined) {
-          ctx.addIssue({ code: "custom", path: ["clockIn"], message: "Give the clock-in" });
-        }
-        if (value.clockOut === undefined) {
-          ctx.addIssue({ code: "custom", path: ["clockOut"], message: "Give the clock-out" });
-        }
-        if (value.clockIn !== undefined && value.clockIn === value.clockOut) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["clockOut"],
-            message: "The clock-out must be after the clock-in",
-          });
-        }
-        return;
+  return z.object(shape).superRefine((v, ctx) => {
+    const value = v as unknown as Record<string, unknown>;
+    if (value.mode === "times") {
+      if (value.clockIn === undefined) {
+        ctx.addIssue({ code: "custom", path: ["clockIn"], message: "Give the clock-in" });
       }
-      if (value.workedHours === undefined && value.workedMins === undefined) {
-        ctx.addIssue({ code: "custom", path: ["workedHours"], message: "Give the hours worked" });
-        return;
+      if (value.clockOut === undefined) {
+        ctx.addIssue({ code: "custom", path: ["clockOut"], message: "Give the clock-out" });
       }
-      const worked = hoursAndMinutes(
-        Number(value.workedHours ?? 0),
-        Number(value.workedMins ?? 0),
-      );
-      const ot = hoursAndMinutes(Number(value.otHours ?? 0), Number(value.otMins ?? 0));
-      if (worked === null) {
-        ctx.addIssue({ code: "custom", path: ["workedHours"], message: "24 hours at most" });
-      } else if (ot === null || worked + ot > 1440) {
+      if (value.clockIn !== undefined && value.clockIn === value.clockOut) {
         ctx.addIssue({
           code: "custom",
-          path: ["otHours"],
-          message: "Hours worked and overtime together can't pass 24 hours",
+          path: ["clockOut"],
+          message: "The clock-out must be after the clock-in",
         });
       }
-    });
+      return;
+    }
+    if (value.workedHours === undefined && value.workedMins === undefined) {
+      ctx.addIssue({ code: "custom", path: ["workedHours"], message: "Give the hours worked" });
+      return;
+    }
+    const worked = hoursAndMinutes(Number(value.workedHours ?? 0), Number(value.workedMins ?? 0));
+    const ot = hoursAndMinutes(Number(value.otHours ?? 0), Number(value.otMins ?? 0));
+    if (worked === null) {
+      ctx.addIssue({ code: "custom", path: ["workedHours"], message: "24 hours at most" });
+    } else if (ot === null || worked + ot > 1440) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["otHours"],
+        message: "Hours worked and overtime together can't pass 24 hours",
+      });
+    }
+  });
 }
 
 function toAdjustment(v: Record<string, unknown>): BulkAdjustment {

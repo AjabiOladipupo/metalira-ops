@@ -20,6 +20,22 @@ export function timeOfDayMinutes(value: string): number | null {
   return h! * 60 + m!;
 }
 
+/**
+ * What a person typed, tidied into HH:MM where it is clear: "7" and "07" are 07:00, "730" is
+ * 07:30, "1900" and "19.00" are 19:00. Anything else is returned as typed (trimmed), for the
+ * form to refuse. Never reads AM or PM: a 24-hour clock only.
+ */
+export function normaliseTimeInput(value: string): string {
+  const v = value.trim();
+  let match = /^(\d{1,2})$/.exec(v);
+  if (match) return `${match[1]!.padStart(2, "0")}:00`;
+  match = /^(\d{1,2})[:.](\d{2})$/.exec(v);
+  if (match) return `${match[1]!.padStart(2, "0")}:${match[2]}`;
+  match = /^(\d{1,2})(\d{2})$/.exec(v);
+  if (match) return `${match[1]!.padStart(2, "0")}:${match[2]}`;
+  return v;
+}
+
 /** The zone's UTC offset in minutes at an instant ("Africa/Lagos" is +60). */
 export function zoneOffsetMinutes(timeZone: string, at: Date): number {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -152,13 +168,7 @@ export function adjustSkipCode(value: unknown): AdjustSkipCode {
 
 /** Why a corrected day wasn't approved with "Also approve these days". */
 export type AdjustApproveCode =
-  | "own"
-  | "not_yours"
-  | "decided"
-  | "running"
-  | "changed"
-  | "not_found"
-  | "refused";
+  "own" | "not_yours" | "decided" | "running" | "changed" | "not_found" | "refused";
 
 export const ADJUST_APPROVE_TEXT: Record<AdjustApproveCode, string> = {
   own: "Corrected, not approved: your own day",

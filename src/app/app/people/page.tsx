@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
 import { PageSizeSelect } from "@/components/page-size-select";
+import { PeopleFiltersForm } from "@/components/people-filters-form";
 import { Pagination } from "@/components/pagination";
 import { RowCheckbox, RowSelection, SelectAllCheckbox } from "@/components/row-selection";
 import { Status } from "@/components/status";
@@ -50,7 +51,6 @@ import { NotSet, plural } from "./_components/display";
 import { MappingPanel, type MappingWorker } from "./_components/mapping-panel";
 import { PeopleActions } from "./_components/people-actions";
 import { PeopleBulkActions } from "./_components/people-bulk-actions";
-import { PeopleFiltersForm } from "./_components/people-filters";
 import { PeopleSearch } from "./_components/people-search";
 import { TeamPeopleList } from "./_components/team-people-list";
 

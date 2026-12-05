@@ -5641,7 +5641,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "timesheets.bulk_adjust",
     description:
-      "Corrects up to 500 selected timesheet days with one reason (clock times or hours); days that fail a check are skipped and listed.",
+      "Corrects up to 500 selected timesheet days with one reason; days that fail a check are skipped and listed.",
     kind: "write",
     audience: "manager",
     ...fromSpec(bulkAdjustSpec),

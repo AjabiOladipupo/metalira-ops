@@ -44,10 +44,9 @@ export async function bulkAdjustTimesheetAction(
     return {
       ok: true,
       value: result,
-      message:
-        result.done.some((d) => d.approved || d.approveCode)
-          ? `${summary} ${approved.toLocaleString("en-NG")} approved${notApproved > 0 ? `, ${notApproved.toLocaleString("en-NG")} left to decide` : ""}.`
-          : summary,
+      message: result.done.some((d) => d.approved || d.approveCode)
+        ? `${summary} ${approved.toLocaleString("en-NG")} approved${notApproved > 0 ? `, ${notApproved.toLocaleString("en-NG")} left to decide` : ""}.`
+        : summary,
     };
   } catch (error) {
     return listBulkRefusal(error, "timesheets.bulk_adjust_failed");

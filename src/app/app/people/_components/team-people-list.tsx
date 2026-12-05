@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
+import { PeopleFiltersForm } from "@/components/people-filters-form";
 import { RowCheckbox, RowSelection, SelectAllCheckbox } from "@/components/row-selection";
 import { Status } from "@/components/status";
 import { WorkerAvatar } from "@/components/worker-avatar";
@@ -21,7 +22,6 @@ import type { TeamMember } from "@/server/people/team";
 
 import { NotSet, plural } from "./display";
 import { PeopleBulkActions } from "./people-bulk-actions";
-import { PeopleFiltersForm } from "./people-filters";
 import { PeopleSearch } from "./people-search";
 
 /** The line manager's empty state (owner decision, 21 Nov 2026). */
