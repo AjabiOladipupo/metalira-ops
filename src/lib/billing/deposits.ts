@@ -24,6 +24,7 @@
  *   question for the accountant, refused until answered).
  */
 
+import { formatDate } from "@/lib/dates";
 import { applyBps, roundHalfUp, sumKobo, type Kobo } from "@/lib/money";
 import type { ServiceType } from "@/lib/rate-cards";
 
@@ -167,7 +168,7 @@ export function deductionLine(deposit: DepositFacts, amountKobo: Kobo): PricedLi
   const { vatKobo, whtKobo } = deductionFigures(deposit, amountKobo);
   return {
     description: deductionDescription(deposit.number),
-    sourceSummary: `Deposit invoiced ${deposit.issueDate}`,
+    sourceSummary: `Deposit invoiced ${formatDate(deposit.issueDate)}`,
     rateLineId: null,
     rateCardId: null,
     unit: "deposit_deduction",
