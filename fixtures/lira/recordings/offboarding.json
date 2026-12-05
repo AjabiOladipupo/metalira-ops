@@ -299,5 +299,16 @@
         "text": "I can't end that one with a card: Musa Bello is on probation with no decision yet, so ending his employment is the probation decision. Open his page under People and use End employment in Probation; preset A gives 1 day's notice during probation there."
       }
     ]
+  },
+  "offboarding#9": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Prepare the final pay for Bisi Ade and Tunde Bakare.",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't prepare final pay for an admin: a final-pay run is prepared by owners, super admins and HR. Ask HR to prepare it."
+      }
+    ]
   }
 }

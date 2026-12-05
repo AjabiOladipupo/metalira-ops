@@ -281,5 +281,38 @@
         "text": "I can't record jobs yet: I can only show what wasn't logged. Record the job on the Kemi Foods contract's Jobs page."
       }
     ]
+  },
+  "business-health#13": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Which contracts end in the next 60 days?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't show that to the HR role: contracts ending soon are for the owner, admins, Finance and ops managers."
+      }
+    ]
+  },
+  "business-health#14": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "How is Marina Towers doing?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't show a client's health to a line manager: it's for the owner, admins, Finance and ops managers. Your own team's shifts are on Roster."
+      }
+    ]
+  },
+  "business-health#15": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Why did Greenfield pay ₦7,920 less?",
+    "toolResults": {},
+    "steps": [
+      {
+        "text": "I can't look into payments for an ops manager: explaining a short payment is for the owner, admins and Finance, who read Collections. Ask Finance to check Greenfield's payment."
+      }
+    ]
   }
 }

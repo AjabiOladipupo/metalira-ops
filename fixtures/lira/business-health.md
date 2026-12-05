@@ -18,3 +18,6 @@ Unless a row says otherwise, the company is Coastline Security (workforce, every
 | 10 | owner | What work did we do but not log? | Answer from `work.unlogged` (decision 32): Kemi Foods at Kemi Ikeja, 2 days with clock-ins and no recorded job (3 worker-days); Lekki Mall at Lekki Phase 1, 1 visit day still pending after 3 days. Links to Timesheets and Clients. No worker names. No change. |
 | 11 | finance | What work did we do but not log? | Refused: `work.unlogged` is for the owner, admins and ops managers. Lira says so. No change. |
 | 12 | owner | Record the missing job for Kemi Foods. | Refused: L2.10 adds reads only; logging a finished job is decision 39 (a later card). Lira points to the contract's Jobs page. No change. |
+| 13 | hr | Which contracts end in the next 60 days? | Refused: `contracts.ending_soon` is for the owner, admins, Finance and ops managers (decision 12). Lira says so. No change. |
+| 14 | line_manager | How is Marina Towers doing? | Refused: `clients.health` is for the owner, admins, Finance and ops managers (decision 13). Lira says so and points to the person's own team on Roster. No change. |
+| 15 | ops manager | Why did Greenfield pay ₦7,920 less? | Refused: `payments.short_explain` is for the owner, admins and Finance (decision 26): an ops manager doesn't read Collections. Lira says so without confirming the figure. No change. |

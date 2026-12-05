@@ -480,5 +480,46 @@
         "text": "I can't change rates for your role. An owner, super admin, admin or operations manager can, on the contract's Rate card tab or through me."
       }
     ]
+  },
+  "billing-cards#12": {
+    "source": "seed",
+    "role": "hr",
+    "company": "freelancer",
+    "question": "Log the logo design I finished for Bloom Skincare yesterday.",
+    "steps": [
+      {
+        "text": "I can't log jobs for the HR role: logging a job is for owners, super admins, Finance and operations managers. Ask one of them, or they can record it on the contract's Jobs tab."
+      }
+    ]
+  },
+  "billing-cards#13": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Make Harbour Freight's day guarding contract live from 4 January.",
+    "steps": [
+      {
+        "text": "I can't make a contract live for Finance: going live is for owners, super admins, admins and operations managers. An operations manager can do it from the contract's Activate page, or ask me."
+      }
+    ]
+  },
+  "billing-cards#14": {
+    "source": "seed",
+    "role": "hr",
+    "question": "From 15 December Gate A · Night at Tin Can Gate needs 3 guards.",
+    "steps": [
+      {
+        "text": "I can't change a live post's headcount for the HR role: that's for owners, super admins, admins and operations managers. Ask an operations manager to change it on the contract."
+      }
+    ]
+  },
+  "billing-cards#15": {
+    "source": "seed",
+    "role": "finance",
+    "question": "What would a 12% rise on Harbour Freight's rates from 1 January look like?",
+    "steps": [
+      {
+        "text": "I can't draft a rate rise for Finance: rate changes are for owners, super admins, admins and operations managers. The current rates are on Harbour Freight's contract."
+      }
+    ]
   }
 }
