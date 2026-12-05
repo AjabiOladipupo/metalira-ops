@@ -38,7 +38,7 @@ export interface FinalPayWorker {
   /** Slice 5.10 (M1): item types already on another standing run for this worker. */
   otherRunItemTypes: FinalPayItemType[];
   /**
-   * Slice L2.14: the working days of notice after the last day recorded when their employment
+   * Slice L2.14: the notice days not worked by the last day recorded when their employment
    * ended, when they are paid in lieu (money review H1); null when worked, not owed or not
    * recorded.
    */

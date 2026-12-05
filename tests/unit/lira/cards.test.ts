@@ -2235,7 +2235,7 @@ const SHOWN: Record<
       category: "End of season",
       noticeDays: "5 for everyone here",
       noticeOn: "1 Dec 2026",
-      noticeInLieu: "Paid for the working days of notice after the last day",
+      noticeInLieu: "Paid for the notice days not worked by the last day",
     },
   },
   "payroll.create_off_cycle_run": {

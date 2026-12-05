@@ -219,22 +219,31 @@ export function noticeEndsOn(noticeOn: string, days: number): string {
 }
 
 /**
- * The working days of notice after the last working day: the days after `lastDay` up to the end
- * of notice that fall on the company's working week (ISO 1 Monday to 7 Sunday) and aren't a live
- * public holiday (money review H1). Only these are paid in lieu. The database counts the same way
- * (private.offboarding_unworked_days).
+ * The days of `days` notice given on `noticeOn` that are worked by `lastDay`, in the notice's own
+ * unit (money re-review N-H1): the most k from 0 to `days` whose notice end
+ * (`noticeEndsOn(noticeOn, k)`: 20 a month, 5 a week, then weekdays) is on or before the last day.
+ * Notice given on the last day works 0; a last day on or after the notice end works all of it.
+ * Measured on a Monday-to-Friday week whatever the roster, holidays not removed, because the
+ * ÷ 20 basis takes 20 working days a month. Claude default under the owner's delegation,
+ * 5 Dec 2026 (confirm with an adviser). The database counts the same way
+ * (private.offboarding_notice_days_worked).
  */
-export function unworkedNoticeDays(
-  lastDay: string,
-  endsOn: string,
-  workDays: readonly number[],
-  holidays: ReadonlySet<string> = new Set(),
-): number {
-  let n = 0;
-  for (let d = addDaysIso(lastDay, 1); d <= endsOn; d = addDaysIso(d, 1)) {
-    if (workDays.includes(isoDow(d)) && !holidays.has(d)) n += 1;
+export function noticeDaysWorked(noticeOn: string, lastDay: string, days: number): number {
+  if (!Number.isInteger(days) || days < 0 || days > MAX_NOTICE_DAYS) {
+    throw new RangeError(`Not notice days: ${days}`);
   }
-  return n;
+  let k = 0;
+  while (k < days && noticeEndsOn(noticeOn, k + 1) <= lastDay) k += 1;
+  return k;
+}
+
+/**
+ * The days of notice not worked by the last day, paid in lieu when owed: `days` less the days
+ * worked, between 0 and `days` (money re-review N-H1). Notice given on the last day leaves exactly
+ * `days`; a last day on or after the notice end leaves 0.
+ */
+export function unworkedNoticeDays(noticeOn: string, lastDay: string, days: number): number {
+  return Math.min(days, Math.max(0, days - noticeDaysWorked(noticeOn, lastDay, days)));
 }
 
 /**

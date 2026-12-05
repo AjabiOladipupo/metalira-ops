@@ -95,7 +95,7 @@ const END_INPUT = z.object({
     .enum(["yes", "no"])
     .optional()
     .describe(
-      "Only when the person asks: yes or no, whether the working days of notice after the last day are paid in lieu. Leave it out to follow the reason (not paid for a resignation or a contract or season ending, paid otherwise). Needs noticeReason.",
+      "Only when the person asks: yes or no, whether the notice days not worked by the last day are paid in lieu. Leave it out to follow the reason (not paid for a resignation or a contract or season ending, paid otherwise). Needs noticeReason.",
     ),
 });
 

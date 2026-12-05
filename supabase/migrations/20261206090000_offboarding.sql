@@ -12,10 +12,11 @@
 -- days with a reason.
 --
 -- 1. `private.offboarding_notice_days`, `private.offboarding_notice_ends_on` and
---    `private.offboarding_count_work_days`: preset A's pre-fill, the last day of notice (whole
+--    `private.offboarding_notice_days_worked`: preset A's pre-fill, the last day of notice (whole
 --    months for each 20 days, weeks for each further 5, then weekdays, so a longer notice never
---    ends earlier; money review L1) and the working days of notice left after the last day (the
---    company's working week less live public holidays; money review H1).
+--    ends earlier; money review L1) and the notice days worked by the last day in the same unit
+--    (money re-review N-H1): the days left, notice days less those worked, between 0 and the
+--    notice days, are the ones paid in lieu.
 --    src/lib/offboarding/presets.ts works them out the same way; the public pure wrappers let the
 --    tests compare the two.
 -- 2. `offboarding_policies`: the company's preset as dated versions (rule 3): preset A, with the
@@ -104,7 +105,7 @@ declare
   v_day date;
   v_left integer;
 begin
-  if p_notice_on is null or p_days is null or p_days < 0 then
+  if p_notice_on is null or p_days is null or p_days < 0 or p_days > 260 then
     return null;
   end if;
   v_day := (p_notice_on + make_interval(months => p_days / 20))::date + ((p_days % 20) / 5) * 7;
@@ -119,68 +120,63 @@ begin
 end;
 $$;
 
--- The working days after p_after up to p_through: on p_work_days (ISO 1 Monday to 7 Sunday) and
--- not in p_holidays. Pure, for the tests (unworkedNoticeDays).
-create function private.offboarding_count_work_days(
-  p_after date,
-  p_through date,
-  p_work_days smallint[],
-  p_holidays date[]
+-- The days of p_days notice given on p_notice_on worked by the last day p_end (money re-review
+-- N-H1): the most k from 0 to p_days whose notice end is on or before p_end, so in the notice's
+-- own unit (20 a month, 5 a week, then Monday-to-Friday weekdays, holidays not removed, whatever
+-- the roster). Notice given on the last day works 0; a last day on or after the notice end works
+-- all of it. As noticeDaysWorked in src/lib/offboarding/presets.ts.
+create function private.offboarding_notice_days_worked(
+  p_notice_on date,
+  p_end date,
+  p_days integer
+)
+returns integer
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_k integer := 0;
+begin
+  if p_notice_on is null or p_end is null or p_days is null or p_days < 0 or p_days > 260 then
+    return null;
+  end if;
+  while v_k < p_days and private.offboarding_notice_ends_on(p_notice_on, v_k + 1) <= p_end loop
+    v_k := v_k + 1;
+  end loop;
+  return v_k;
+end;
+$$;
+
+-- The notice days left after the last day, paid in lieu when owed: p_days less those worked,
+-- between 0 and p_days. As unworkedNoticeDays.
+create function private.offboarding_unworked_notice_days(
+  p_notice_on date,
+  p_end date,
+  p_days integer
 )
 returns integer
 language sql
 immutable
 set search_path = ''
 as $$
-  select case
-    when p_after is null or p_through is null or p_through <= p_after then 0
-    else (
-      select count(*)::integer
-      from generate_series(p_after + 1, p_through, interval '1 day') g(d)
-      where extract(isodow from g.d)::smallint = any (coalesce(p_work_days, '{1,2,3,4,5}'))
-        and not (g.d::date = any (coalesce(p_holidays, '{}')))
-    )
-  end
-$$;
-
--- The working days of notice after the last day p_end_date up to p_ends_on, on the company's
--- working week less its live public holidays (money review H1): only these are paid in lieu.
-create function private.offboarding_unworked_days(
-  p_organisation_id uuid,
-  p_end_date date,
-  p_ends_on date
-)
-returns integer
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select private.offboarding_count_work_days(
-    p_end_date,
-    p_ends_on,
-    (select o.default_work_days from public.organisations o where o.id = p_organisation_id),
-    array(
-      select h.holiday_date from public.public_holidays h
-      where h.organisation_id = p_organisation_id and h.removed_at is null
-        and h.holiday_date > p_end_date and h.holiday_date <= p_ends_on
-    )
-  )
+  select least(p_days, greatest(0, p_days - private.offboarding_notice_days_worked(p_notice_on, p_end, p_days)))
 $$;
 
 revoke all on function private.offboarding_preset_rows() from public, anon;
 revoke all on function private.offboarding_notice_days(integer, integer) from public, anon;
 revoke all on function private.offboarding_notice_ends_on(date, integer) from public, anon;
-revoke all on function private.offboarding_count_work_days(date, date, smallint[], date[])
+revoke all on function private.offboarding_notice_days_worked(date, date, integer) from public, anon;
+revoke all on function private.offboarding_unworked_notice_days(date, date, integer)
   from public, anon;
-revoke all on function private.offboarding_unworked_days(uuid, date, date)
-  from public, anon, authenticated;
 grant execute on function private.offboarding_preset_rows() to authenticated, service_role;
 grant execute on function private.offboarding_notice_days(integer, integer)
   to authenticated, service_role;
 grant execute on function private.offboarding_notice_ends_on(date, integer)
   to authenticated, service_role;
-grant execute on function private.offboarding_count_work_days(date, date, smallint[], date[])
+grant execute on function private.offboarding_notice_days_worked(date, date, integer)
+  to authenticated, service_role;
+grant execute on function private.offboarding_unworked_notice_days(date, date, integer)
   to authenticated, service_role;
 
 -- Pure wrappers, so the tests compare the database with src/lib/offboarding/presets.ts. Each takes
@@ -236,28 +232,27 @@ security invoker
 set search_path = ''
 as $$ select private.offboarding_notice_ends_on(p_notice_on, p_days) $$;
 
-create function public.offboarding_count_work_days(
-  p_after date,
-  p_through date,
-  p_work_days smallint[],
-  p_holidays date[]
+create function public.offboarding_unworked_notice_days(
+  p_notice_on date,
+  p_end date,
+  p_days integer
 )
 returns integer
 language sql
 immutable
 security invoker
 set search_path = ''
-as $$ select private.offboarding_count_work_days(p_after, p_through, p_work_days, p_holidays) $$;
+as $$ select private.offboarding_unworked_notice_days(p_notice_on, p_end, p_days) $$;
 
 revoke all on function public.offboarding_preset_rows() from public, anon;
 revoke all on function public.offboarding_notice_days(date, date, integer) from public, anon;
 revoke all on function public.offboarding_notice_ends_on(date, integer) from public, anon;
-revoke all on function public.offboarding_count_work_days(date, date, smallint[], date[])
+revoke all on function public.offboarding_unworked_notice_days(date, date, integer)
   from public, anon;
 grant execute on function public.offboarding_preset_rows() to authenticated;
 grant execute on function public.offboarding_notice_days(date, date, integer) to authenticated;
 grant execute on function public.offboarding_notice_ends_on(date, integer) to authenticated;
-grant execute on function public.offboarding_count_work_days(date, date, smallint[], date[])
+grant execute on function public.offboarding_unworked_notice_days(date, date, integer)
   to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -503,10 +498,10 @@ create table public.worker_offboardings (
       or (char_length(notice_reason) between 3 and 500 and not private.has_personal_number(notice_reason))
     ),
   notice_ends_on date not null,
-  -- The working days of notice after the last day (the company's working week less live public
-  -- holidays): only these are paid in lieu (money review H1).
+  -- The notice days not worked by the last day, in notice days (money re-review N-H1; never more
+  -- than the notice): only these are paid in lieu (money review H1).
   unworked_notice_days smallint not null
-    constraint worker_offboardings_unworked_days check (unworked_notice_days between 0 and 400),
+    constraint worker_offboardings_unworked_days check (unworked_notice_days between 0 and 260),
   notice_outcome text not null
     constraint worker_offboardings_outcome_value check (
       notice_outcome in ('worked', 'in_lieu', 'not_owed')
@@ -537,6 +532,8 @@ create table public.worker_offboardings (
     )
   ),
   constraint worker_offboardings_notice_on check (notice_on <= end_date),
+  -- Days in lieu are counted in notice days (money re-review N-H1): never more than the notice.
+  constraint worker_offboardings_unworked_within check (unworked_notice_days <= notice_days),
   constraint worker_offboardings_unworked_after_end check (
     end_date < notice_ends_on or unworked_notice_days = 0
   ),
@@ -557,7 +554,7 @@ create index worker_offboardings_worker_idx
   on public.worker_offboardings (organisation_id, worker_id, created_at desc);
 
 comment on table public.worker_offboardings is
-  'Insert-only record of each ending of employment made with offboarding preset A (L2.14): the leaving reason, the notice preset A gave and the days used, the working days of notice after the last day, worked, paid in lieu or not owed, and when final pay is due.';
+  'Insert-only record of each ending of employment made with offboarding preset A (L2.14): the leaving reason, the notice preset A gave and the days used, the notice days left after the last day, worked, paid in lieu or not owed, and when final pay is due.';
 
 create function private.worker_offboardings_guard()
 returns trigger
@@ -871,10 +868,7 @@ begin
     v_preset := private.offboarding_notice_days(v_months, v_probation_days);
     v_days := coalesce(p_notice_days, v_preset);
     v_ends := private.offboarding_notice_ends_on(v_notice_on, v_days);
-    v_unworked := case
-      when v_days = 0 then 0
-      else private.offboarding_unworked_days(p_organisation_id, p_end_date, v_ends)
-    end;
+    v_unworked := private.offboarding_unworked_notice_days(v_notice_on, p_end_date, v_days);
     v_outcome := case
       when v_days = 0 then 'not_owed'
       when v_unworked = 0 then 'worked'

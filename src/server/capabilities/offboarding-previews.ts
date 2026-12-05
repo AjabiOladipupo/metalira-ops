@@ -105,7 +105,7 @@ export function describeOffboard(
     changes.push({
       label: "Pay in lieu of notice",
       after: data.noticeInLieu
-        ? "Paid for the working days of notice after the last day, for everyone here"
+        ? "Paid for the notice days not worked by the last day, for everyone here"
         : "Not paid, for everyone here",
     });
   }
@@ -147,7 +147,7 @@ export const previewOffboard: PreviewFn<typeof endEmploymentWithNoticeSchema> = 
 
 /**
  * What an ending depends on: each person's state, preset A's notice for them, the day the notice
- * is given (the probation notice in force), the working days of notice after the last day and
+ * is given (the probation notice in force), the notice days not worked by the last day and
  * whether a probation is still undecided (security review M1). Confirm refuses when any of it
  * moved. The pay estimate is left out: it only informs, and the final-pay run works it out again.
  */

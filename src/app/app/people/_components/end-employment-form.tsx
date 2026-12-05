@@ -72,7 +72,7 @@ export function EndEmploymentForm({
       <input type="hidden" name="workerId" value={workerId} />
       <p className="m-0 text-sm">
         {serviceText(prefill.months)} of service: preset A gives {notice}, {daysText(prefill.days)}.
-        Given today, it runs to {formatDate(ends)}. The working days of notice after the last day
+        Given today, it runs to {formatDate(ends)}. The notice days not worked by the last day
         are {inLieuDefault}. Final pay is due by the last working day.
       </p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">

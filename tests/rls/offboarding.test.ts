@@ -6,7 +6,7 @@
  *   A's notice; each ending writes one insert-only worker_offboardings row and audit rows. Finance
  *   and line managers are refused; one's own record is refused (MLOB5); a redundancy needs the s.20
  *   confirmation and nothing else takes it (MLOB3); changed notice days need a reason (MLOB4).
- * - Review fixes (5 Dec 2026): only the working days of notice after the last day are paid in
+ * - Review fixes (5 Dec 2026): only the notice days not worked by the last day are paid in
  *   lieu (money H1), not by default for a resignation or a contract or season ending, and notice
  *   counts from the day it was given (money M1, MLOB8); an undecided probation is refused, also to
  *   an admin (security M1, MLOB7); Finance and admins never read the reasons (security L1).
@@ -45,17 +45,6 @@ const staff = {} as Record<"hr" | "admin" | "finance" | "lineManager" | "selfHr"
 const today = lagosToday();
 let counter = 0;
 let selfWorker = "";
-const MON_FRI = [1, 2, 3, 4, 5];
-
-/** The company's live public holidays, as the database counts unworked notice days. */
-async function holidaysOf(orgId: string): Promise<Set<string>> {
-  const { data } = await admin
-    .from("public_holidays")
-    .select("holiday_date")
-    .eq("organisation_id", orgId)
-    .is("removed_at", null);
-  return new Set((data ?? []).map((h) => h.holiday_date));
-}
 
 async function addWorker(orgId: string, fields: Record<string, unknown> = {}): Promise<string> {
   counter += 1;
@@ -184,33 +173,45 @@ describe("preset A in the database", () => {
     }
   });
 
-  // Money review H1: 20 days' notice from 5 Dec with a last day of 31 Dec pays about 3 days.
-  it("counts the working days of notice after the last day as the app does", async () => {
+  // Money re-review N-H1: the days in lieu are the notice days not worked by the last day, in
+  // notice days, the same in the database as in the app.
+  it("counts the notice days left after the last day as the app does", async () => {
     const ends = await owner.client.rpc("offboarding_notice_ends_on", {
       p_notice_on: "2026-12-05",
-      p_days: 20,
+      p_days: 261,
     });
-    expect(ends.data).toBe("2027-01-05");
-    const cases: [string, string, number[], string[]][] = [
-      ["2026-12-31", "2027-01-05", MON_FRI, []],
-      ["2026-12-31", "2027-01-05", MON_FRI, ["2027-01-01"]],
-      ["2026-12-31", "2027-01-05", [1, 2, 3, 4, 5, 6], []],
-      ["2027-01-05", "2027-01-05", MON_FRI, []],
-      ["2027-02-01", "2027-01-05", MON_FRI, []],
+    expect(ends.data).toBeNull();
+    const cases: [string, string, number, number][] = [
+      // Notice given on the last day leaves exactly the notice, whatever the roster's week
+      // (the count takes no working week: 5-, 6- and 7-day weeks give the same).
+      ["2026-12-04", "2026-12-04", 1, 1], // probation notice on a Friday
+      ["2026-12-04", "2026-12-04", 5, 5],
+      ["2026-12-05", "2026-12-05", 20, 20], // a Saturday
+      ["2026-12-06", "2026-12-06", 20, 20], // a Sunday
+      ["2026-12-31", "2026-12-31", 20, 20],
+      ["2026-12-31", "2026-12-31", 260, 260],
+      // 1 day given on a Friday ends on the Monday: worked by a Monday last day.
+      ["2026-12-04", "2026-12-05", 1, 1],
+      ["2026-12-04", "2026-12-07", 1, 0],
+      // 5 Dec (a Saturday) to 31 Dec with 20 days: 19 weekdays worked (7 Dec to 31 Dec), 1 left.
+      ["2026-12-05", "2026-12-31", 20, 1],
+      // A holiday inside the window is still a notice day (29, 30, 31 Dec and 1 Jan worked).
+      ["2026-12-29", "2027-01-02", 20, 17],
+      // A last day on or after the notice end leaves nothing.
+      ["2026-12-05", "2027-01-05", 20, 0],
+      ["2026-12-05", "2027-02-01", 20, 0],
+      ["2026-12-05", "2026-12-05", 0, 0],
     ];
-    for (const [after, through, week, holidays] of cases) {
-      const { data, error } = await owner.client.rpc("offboarding_count_work_days", {
-        p_after: after,
-        p_through: through,
-        p_work_days: week,
-        p_holidays: holidays,
+    for (const [on, last, days, want] of cases) {
+      const { data, error } = await owner.client.rpc("offboarding_unworked_notice_days", {
+        p_notice_on: on,
+        p_end: last,
+        p_days: days,
       });
       expect(error).toBeNull();
-      expect(data, `${after} ${through} ${week.join()} ${holidays.join()}`).toBe(
-        unworkedNoticeDays(after, through, week, new Set(holidays)),
-      );
+      expect(data, `${on} ${last} ${days}`).toBe(want);
+      expect(unworkedNoticeDays(on, last, days)).toBe(want);
     }
-    expect(unworkedNoticeDays("2026-12-31", "2027-01-05", MON_FRI)).toBe(3);
   });
 });
 
@@ -224,7 +225,6 @@ describe("ending employment with notice", () => {
     expect(error).toBeNull();
     expect(data).toMatchObject({ ended: 2, end_date: endDate, notice_on: today });
 
-    const holidays = await holidaysOf(owner.orgId);
     const { data: rows } = await admin
       .from("worker_offboardings")
       .select(
@@ -236,7 +236,7 @@ describe("ending employment with notice", () => {
       const start = r.worker_id === a ? addDays(today, -400) : addDays(today, -20);
       const want = noticePrefill(start, today, 1);
       const ends = noticeEndsOn(today, want.days);
-      const unworked = unworkedNoticeDays(endDate, ends, MON_FRI, holidays);
+      const unworked = unworkedNoticeDays(today, endDate, want.days);
       expect(r).toMatchObject({
         category: "dismissed",
         notice_on: today,
@@ -309,9 +309,9 @@ describe("ending employment with notice", () => {
     });
   });
 
-  // Money review H1 and M1: only the unworked working days are paid in lieu, and not by default
+  // Money review H1 and M1: only the notice days not worked are paid in lieu, and not by default
   // when the employee resigned; notice counts from the day it was given.
-  it("pays in lieu only the working days after the last day, from the notice day", async () => {
+  it("pays in lieu only the notice days not worked by the last day, from the notice day", async () => {
     const w = await addWorker(owner.orgId);
     const noticeOn = addDays(today, -10);
     const ok = await end(staff.hr.client, [w], {
@@ -323,7 +323,7 @@ describe("ending employment with notice", () => {
     });
     expect(ok.error).toBeNull();
     const ends = noticeEndsOn(noticeOn, 20);
-    const unworked = unworkedNoticeDays(today, ends, MON_FRI, await holidaysOf(owner.orgId));
+    const unworked = unworkedNoticeDays(noticeOn, today, 20);
     const { data } = await admin
       .from("worker_offboardings")
       .select("notice_on, notice_ends_on, unworked_notice_days, notice_outcome")

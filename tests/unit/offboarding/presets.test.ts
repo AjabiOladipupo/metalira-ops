@@ -23,10 +23,37 @@ import {
   noticePrefill,
   serviceMonthsOn,
   serviceText,
+  noticeDaysWorked,
   unworkedNoticeDays,
 } from "@/lib/offboarding/presets";
 
-const MON_FRI = [1, 2, 3, 4, 5];
+const UNWORKED_CASES: [string, string, number, number][] = [
+  // Notice given on the last day leaves exactly the notice, whatever the roster's week
+  // (the count takes no working week: 5-, 6- and 7-day weeks give the same).
+  ["2026-12-04", "2026-12-04", 1, 1], // probation notice on a Friday
+  ["2026-12-04", "2026-12-04", 5, 5],
+  ["2026-12-05", "2026-12-05", 20, 20], // a Saturday
+  ["2026-12-06", "2026-12-06", 20, 20], // a Sunday
+  ["2026-12-31", "2026-12-31", 20, 20],
+  ["2026-12-31", "2026-12-31", 260, 260],
+  // 1 day given on a Friday ends on the Monday: worked by a Monday last day.
+  ["2026-12-04", "2026-12-05", 1, 1],
+  ["2026-12-04", "2026-12-07", 1, 0],
+  // 5 Dec (a Saturday) to 31 Dec with 20 days: 19 weekdays worked (7 Dec to 31 Dec), 1 left.
+  ["2026-12-05", "2026-12-31", 20, 1],
+  // A holiday inside the window is still a notice day (29, 30, 31 Dec and 1 Jan worked).
+  ["2026-12-29", "2027-01-02", 20, 17],
+  // A last day on or after the notice end leaves nothing.
+  ["2026-12-05", "2027-01-05", 20, 0],
+  ["2026-12-05", "2027-02-01", 20, 0],
+  ["2026-12-05", "2026-12-05", 0, 0],
+];
+
+function addDaysIso(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
 
 const rules = readFileSync(join(process.cwd(), "docs/RULES_NIGERIA.md"), "utf8");
 
@@ -138,15 +165,31 @@ describe("the end of notice and how the last day meets it", () => {
     }
   });
 
-  // Money review H1: only the working days of notice after the last day are paid in lieu.
-  it("pays about 3 days, not 20, for 20 days' notice from 5 Dec with a last day of 31 Dec", () => {
-    const ends = noticeEndsOn("2026-12-05", 20);
-    expect(ends).toBe("2027-01-05");
-    expect(unworkedNoticeDays("2026-12-31", ends, MON_FRI)).toBe(3);
-    expect(unworkedNoticeDays("2026-12-31", ends, MON_FRI, new Set(["2027-01-01"]))).toBe(2);
-    expect(unworkedNoticeDays("2026-12-31", ends, [1, 2, 3, 4, 5, 6])).toBe(4);
-    expect(unworkedNoticeDays(ends, ends, MON_FRI)).toBe(0);
-    expect(unworkedNoticeDays("2027-02-01", ends, MON_FRI)).toBe(0);
+  // Money review H1 and re-review N-H1: the days in lieu are the notice days not worked by the
+  // last day, in the notice's own unit, between 0 and the notice.
+  it("counts the notice days left after the last day in notice days", () => {
+    expect(noticeEndsOn("2026-12-05", 20)).toBe("2027-01-05");
+    for (const [on, last, days, want] of UNWORKED_CASES) {
+      expect(unworkedNoticeDays(on, last, days), `${on} ${last} ${days}`).toBe(want);
+      expect(noticeDaysWorked(on, last, days)).toBe(days - want);
+    }
+  });
+
+  it("never leaves more than the notice nor less than 0, and notice on the last day leaves all", () => {
+    for (let d = 0; d < 120; d += 1) {
+      const on = new Date(Date.UTC(2026, 10, 1 + d)).toISOString().slice(0, 10);
+      for (const days of [0, 1, 3, 5, 7, 10, 20, 21, 40]) {
+        expect(unworkedNoticeDays(on, on, days)).toBe(days);
+        let prev = days;
+        for (let k = 1; k <= 70; k += 1) {
+          const left = unworkedNoticeDays(on, addDaysIso(on, k), days);
+          expect(left).toBeGreaterThanOrEqual(0);
+          expect(left).toBeLessThanOrEqual(prev);
+          prev = left;
+        }
+        expect(unworkedNoticeDays(on, noticeEndsOn(on, days), days)).toBe(0);
+      }
+    }
   });
 
   it("works the notice with no working day left, else pays it in lieu or not as chosen", () => {

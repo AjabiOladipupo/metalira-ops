@@ -1257,7 +1257,7 @@ async function RunPage({
       })()
     : null;
   // Slice L2.14: the notice recorded at each leaver's ending pre-fills Pay in lieu of notice with
-  // the working days of notice after the last day, only from an ending whose last day is the
+  // the notice days not worked by the last day, only from an ending whose last day is the
   // worker's last day now (money review H1 and M2).
   const notices = prefillMap
     ? await loadOffboardingNotices(

@@ -6,7 +6,6 @@ import { z } from "zod";
 import { canSeeArea } from "@/lib/access";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, toKobo, type Kobo } from "@/lib/money";
-import { DEFAULT_WORK_DAYS, normaliseWorkDays } from "@/lib/leave/entitlements";
 import {
   DEFAULT_PROBATION_NOTICE_DAYS,
   LEAVER_CATEGORIES,
@@ -59,7 +58,7 @@ import { PEOPLE_EDITORS } from "./workers";
  *   notice is given (today by default, or the day the person says, never before the start or after
  *   the last day): the Labour Act s.11 band of their service, 1 day (or the contracts' longer
  *   probation notice) in the first 3 months. HR may change the days with a reason. Only the
- *   working days of notice after the last working day are paid in lieu (money review H1), and by
+ *   notice days not worked by the last working day are paid in lieu (money review H1), and by
  *   default not at all when the employee resigned or a fixed-term or seasonal contract ended
  *   (money review M1; HR changes it with a reason; confirm with an adviser). Final pay is due on
  *   the last working day either way (LW.1's `finalPayDue`).
@@ -454,7 +453,7 @@ export async function probationNoticeDaysOn(
 
 export interface WorkerNotice {
   noticeDays: number;
-  /** The working days of notice after the last day: what pay in lieu of notice covers. */
+  /** The notice days not worked by the last day: what pay in lieu of notice covers. */
   unworkedDays: number;
   outcome: NoticeOutcome;
 }
@@ -540,34 +539,6 @@ export function probationRefusal(n: number): string {
   return `${n} of these people ${n === 1 ? "is" : "are"} on probation with no decision yet. End their employment on their page, under Probation.`;
 }
 
-/** The company's working week and live public holidays from `from` to `to`, for unworked days. */
-async function workCalendar(
-  supabase: Client,
-  organisationId: string,
-  from: string,
-  to: string,
-): Promise<{ workDays: number[]; holidays: Set<string> }> {
-  const [{ data: org }, { data: holidays }] = await Promise.all([
-    supabase
-      .from("organisations")
-      .select("default_work_days")
-      .eq("id", organisationId)
-      .maybeSingle(),
-    supabase
-      .from("public_holidays")
-      .select("holiday_date")
-      .eq("organisation_id", organisationId)
-      .is("removed_at", null)
-      .gt("holiday_date", from)
-      .lte("holiday_date", to)
-      .limit(1000),
-  ]);
-  return {
-    workDays: normaliseWorkDays(org?.default_work_days ?? []) ?? [...DEFAULT_WORK_DAYS],
-    holidays: new Set((holidays ?? []).map((h) => h.holiday_date)),
-  };
-}
-
 // ---------------------------------------------------------------------------------------------
 // The preview: notice, due dates and the final-pay estimate
 // ---------------------------------------------------------------------------------------------
@@ -596,7 +567,7 @@ export interface OffboardPerson {
   noticeDays: number;
   noticeLabel: string;
   noticeEndsOn: string;
-  /** The working days of notice after the last day (paid in lieu when `outcome` is in_lieu). */
+  /** The notice days not worked by the last day (paid in lieu when `outcome` is in_lieu). */
   unworkedDays: number;
   outcome: NoticeOutcome;
   /** On a probation with no decision yet: refused, ended on the employee's page instead. */
@@ -751,7 +722,7 @@ async function estimateFinalPay(
     };
     const leaveDays = pre.leave?.days ?? 0;
     const leaveKobo = plan("leave_in_lieu", leaveDays);
-    // Only the working days of notice after the last day (money review H1).
+    // Only the notice days not worked by the last day (money review H1).
     const noticeKobo =
       person.outcome === "in_lieu" ? plan("notice_in_lieu", person.unworkedDays) : 0n;
     parts.set(r.worker_id, {
@@ -825,22 +796,10 @@ export async function planOffboard(
     const days = data.noticeDays ?? prefill.days;
     return { r, prefill, days, ends: noticeEndsOn(noticeOn, days) };
   });
-  const lastEnd =
-    planned
-      .map((x) => x.ends)
-      .sort()
-      .at(-1) ?? data.endDate;
-  const calendar =
-    lastEnd > data.endDate
-      ? await workCalendar(ctx.supabase, ctx.organisationId, data.endDate, lastEnd)
-      : { workDays: [...DEFAULT_WORK_DAYS], holidays: new Set<string>() };
   const due = finalPayDue(data.endDate, data.endDate);
   const people: OffboardPerson[] = planned
     .map(({ r, prefill, days, ends }) => {
-      const unworked =
-        days === 0
-          ? 0
-          : unworkedNoticeDays(data.endDate, ends, calendar.workDays, calendar.holidays);
+      const unworked = unworkedNoticeDays(noticeOn, data.endDate, days);
       const onProbation = undecided.has(r.worker_id);
       const beforeStart = r.start_date !== null && r.start_date > noticeOn;
       return {
@@ -926,6 +885,6 @@ export function noticeText(
       : `notice ${p.noticeDays} days (preset ${p.presetDays})`;
   if (p.outcome === "worked") return `${preset}, worked to ${formatDate(p.noticeEndsOn)}`;
   return p.outcome === "in_lieu"
-    ? `${preset} to ${formatDate(p.noticeEndsOn)}, ${dayCount(p.unworkedDays)} after the last day paid in lieu`
-    : `${preset} to ${formatDate(p.noticeEndsOn)}, ${dayCount(p.unworkedDays)} after the last day not paid in lieu`;
+    ? `${preset} to ${formatDate(p.noticeEndsOn)}, ${dayCount(p.unworkedDays)} not worked, paid in lieu`
+    : `${preset} to ${formatDate(p.noticeEndsOn)}, ${dayCount(p.unworkedDays)} not worked, not paid in lieu`;
 }

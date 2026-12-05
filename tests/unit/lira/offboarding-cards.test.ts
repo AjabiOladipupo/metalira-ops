@@ -348,7 +348,7 @@ describe("End employment: the card's rows", () => {
     expect(OFFBOARDING_ADVISER_NOTE).toContain("Confirm with an adviser");
   });
 
-  // Money review H1: only the working days of notice after the last day are paid in lieu.
+  // Money review H1: only the notice days not worked by the last day are paid in lieu.
   it("says how many notice days after the last day are paid in lieu, or not", () => {
     const lieu = p({
       noticeDays: 20,
@@ -362,13 +362,13 @@ describe("End employment: the card's rows", () => {
       describeOffboard(plan({ people: [lieu] }), { noticeDays: null, noticeInLieu: null }),
     );
     expect(text).toContain(
-      "notice 1 month (20 days) to 5 Jan 2027, 3 days after the last day paid in lieu",
+      "notice 1 month (20 days) to 5 Jan 2027, 3 days not worked, paid in lieu",
     );
     const resigned = describeOffboard(
       plan({ category: "resigned", people: [{ ...lieu, outcome: "not_owed" }] }),
       { noticeDays: null, noticeInLieu: null },
     );
-    expect(JSON.stringify(resigned)).toContain("3 days after the last day not paid in lieu");
+    expect(JSON.stringify(resigned)).toContain("3 days not worked, not paid in lieu");
     expect(resigned.summary).toContain("0 paid in lieu, 1 not paid in lieu");
     expect(resigned.changes.find((c) => c.label === "Notice given on")?.after).toBe("4 Dec 2026");
   });
