@@ -342,6 +342,14 @@ describe("credit notes keep the database's sign (money review H1)", () => {
     ).toThrow(RangeError);
   });
 
+  it("keeps a note of nothing that reverses a final invoice a 100% deposit paid (FP.5 M3)", () => {
+    expect(creditNote("CN-0010", "2026-11-05", "inv-0413", "c-marina", "0", "0")).toMatchObject({
+      subtotalKobo: 0n,
+      vatKobo: 0n,
+      totalKobo: 0n,
+    });
+  });
+
   it("nets a fully credited invoice to 0.00 in sales and VAT", () => {
     const invoice: PackInvoice = {
       ...goldenInvoices()[0]!,
@@ -364,6 +372,22 @@ describe("credit notes keep the database's sign (money review H1)", () => {
       "-750.00",
       "-10750.00",
     ]);
+  });
+
+  it("reports a deposit paid before its invoice in the month of payment (FP.5, review L1)", () => {
+    const deposit: PackInvoice = {
+      ...goldenInvoices()[0]!,
+      number: "INV-0501",
+      issueDate: "2026-12-02",
+      subtotalKobo: 1000000n,
+      vatKobo: 75000n,
+      totalKobo: 1075000n,
+      vatPointDate: "2026-11-28",
+    };
+    const vat = table(vatByMonthFile("2026", [deposit], [], []).content);
+    expect(vat.find((r) => r[0] === "2026-11")![1]).toBe("750.00");
+    expect(vat.find((r) => r[0] === "2026-12")![1]).toBe("0.00");
+    expect(lastRow(vatByMonthFile("2026", [deposit], [], []).content)[1]).toBe("750.00");
   });
 });
 

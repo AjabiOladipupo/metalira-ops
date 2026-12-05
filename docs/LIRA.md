@@ -2093,6 +2093,7 @@ The owner answered the open questions above on 3 Dec 2026. Where an answer diffe
 - **Audited as `lira`.** Every change Lira confirms writes its audit rows with `channel = 'lira'` (set by the database from the confirmed card's arm token, which a browser never holds; see "Card token and arm token").
 - **No messages of its own.** Lira never emails clients; payslip-ready notices to workers go out as on the screen (owner, 4 Dec 2026). The no-show nudge is a fixed message the database writes to the worker's inbox (emailed like any inbox item); the payment reminder is text the person copies and sends themselves. Finishing a released run's payslips tells workers as the screen's Finish publishing does (in the app, and by email with no amounts). A posted invoice may later get the company's automatic payment reminders, as one posted on the screen does; the post card says so.
 - **No sign-in, password or access changes.** Inviting, removing or re-roling managers stays with people.
+- **Deposits stay on the screen (FP.5, security review L4, 5 Dec 2026).** The `invoices.refresh_draft` card refuses a deposit invoice's draft and a draft that deducts a deposit, when the card is made and again at Confirm (`liraRefreshRefusal` in `src/server/lira/cards.ts`, pinned in `tests/unit/lira/cards.test.ts`). The person refreshes those on Invoices, where the deposit's figures and what has been paid of it are shown. Lira has no deposit cards; L2.13's billing cards don't touch invoice drafts.
 
 ## Audit channel
 

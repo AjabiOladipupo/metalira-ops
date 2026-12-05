@@ -14,7 +14,8 @@ import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { listCreditNotes } from "@/server/business/collections/credit-notes-data";
 import { organisationToday } from "@/server/business/contracts-data";
-import { INVOICE_READERS } from "@/server/business/invoicing/invoices";
+import { isServicesCompany } from "@/server/business/invoicing/deposits-data";
+import { INVOICE_DRAFTERS, INVOICE_READERS } from "@/server/business/invoicing/invoices";
 import {
   INVOICE_FILTERS,
   invoiceStatus,
@@ -69,6 +70,9 @@ async function InvoicesPage({
     ? await listCreditNotes(supabase, organisationId, { limit: 20 })
     : [];
   const drafted = Number(one(query.drafted));
+  // FP.5: deposit invoices are for services companies, drafted by invoice drafters.
+  const canDeposit =
+    hasAnyPack(access, INVOICE_DRAFTERS) && (await isServicesCompany(supabase, organisationId));
 
   return (
     <div className="flex flex-col gap-5">
@@ -80,12 +84,22 @@ async function InvoicesPage({
             changes.
           </p>
         </div>
-        <Link
-          href="/app/unbilled"
-          className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium"
-        >
-          Draft from unbilled work
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {canDeposit ? (
+            <Link
+              href="/app/invoices/new-deposit"
+              className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium"
+            >
+              New deposit invoice
+            </Link>
+          ) : null}
+          <Link
+            href="/app/unbilled"
+            className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium"
+          >
+            Draft from unbilled work
+          </Link>
+        </div>
       </header>
 
       <SoloBankChangeBanner organisationId={organisationId} />

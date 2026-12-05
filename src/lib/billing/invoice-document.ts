@@ -40,15 +40,26 @@ import { formatNaira, type Kobo } from "@/lib/money";
 export interface InvoiceDocumentLine {
   description: string;
   sourceSummary: string;
-  kind: "work" | "overtime" | "fixed" | "job" | "manual";
+  kind: "work" | "overtime" | "fixed" | "job" | "manual" | "deposit" | "deposit_deduction";
   /** The rate's unit (invoice_lines.unit): the rate prints per this unit. */
-  unit: "shift" | "hour" | "visit" | "month" | "job" | "overtime_hour" | "manual";
+  unit:
+    | "shift"
+    | "hour"
+    | "visit"
+    | "month"
+    | "job"
+    | "overtime_hour"
+    | "manual"
+    | "deposit"
+    | "deposit_deduction";
   quantity: string;
   unitRateKobo: Kobo;
   amountKobo: Kobo;
   vatable: boolean;
   disbursement: boolean;
   manualReason: string | null;
+  /** FP.5: a deposit deduction's VAT share (zero or negative); left out on other lines. */
+  deductionVatKobo?: Kobo;
 }
 
 /** The company's own collection account, decrypted on the server for this document only. */
@@ -95,6 +106,11 @@ export interface InvoiceDocumentInput {
   clientDeductsWht: "expected" | "not_deducted";
   clientWithholdsVat: boolean;
   bank: InvoiceBankDetails;
+  /**
+   * FP.5: a deposit invoice (answers 7 and 8): the date of payment when the deposit was received
+   * by transfer before the invoice (the bank's value date), else null. Left out on others.
+   */
+  deposit?: { paidOn: string | null } | null;
 }
 
 export interface InvoiceDocumentRow {
@@ -191,6 +207,11 @@ export function printedRate(l: Pick<InvoiceDocumentLine, "unit" | "unitRateKobo"
 
 /** A line's source note, as the invoice screen shows it. */
 function lineSource(l: InvoiceDocumentLine): string {
+  if (l.kind === "deposit") return "Advance deposit, VAT charged now";
+  if (l.kind === "deposit_deduction") {
+    const vat = -(l.deductionVatKobo ?? 0n);
+    return vat > 0n ? `${l.sourceSummary}, with ${money(vat)} VAT` : l.sourceSummary;
+  }
   if (l.kind === "manual") {
     const base = l.disbursement ? "Disbursement at cost, no VAT" : "Added by hand";
     return l.manualReason ? `${base}: ${l.manualReason}` : base;
@@ -205,9 +226,53 @@ export function formatAccountNumber(accountNumber: string): string {
   return `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}`;
 }
 
+/**
+ * FP.5 (answer 4): a final invoice that deducts deposits shows the gross contract sum, each
+ * deposit already invoiced with its VAT, and the net balance subject to new VAT. Empty when the
+ * invoice deducts none.
+ */
+export function finalInvoiceRows(
+  lines: readonly InvoiceDocumentLine[],
+  vatShown: boolean,
+): InvoiceDocumentRow[] {
+  const deductions = lines.filter((l) => l.kind === "deposit_deduction");
+  if (deductions.length === 0) return [];
+  let gross = 0n;
+  let net = 0n;
+  for (const l of lines) {
+    net += l.amountKobo;
+    if (l.kind !== "deposit_deduction") gross += l.amountKobo;
+  }
+  const rows: InvoiceDocumentRow[] = [{ label: "Gross contract sum", value: money(gross) }];
+  for (const d of deductions) {
+    const vat = -(d.deductionVatKobo ?? 0n);
+    rows.push({
+      // Review L6: no "(VAT ₦0.00 already invoiced)" when the share is nothing.
+      label:
+        vatShown && vat !== 0n
+          ? `${d.description} (VAT ${money(vat)} already invoiced)`
+          : d.description,
+      value: `−${money(-d.amountKobo)}`,
+    });
+  }
+  rows.push({ label: "Net balance", value: money(net) });
+  return rows;
+}
+
+/** FP.5 (answers 7 and 8): a deposit invoice's date line. */
+export function depositDateLine(doc: Pick<InvoiceDocumentInput, "deposit" | "periodFrom">) {
+  if (!doc.deposit) return null;
+  return doc.deposit.paidOn
+    ? `Advance deposit · date of payment ${formatDate(doc.deposit.paidOn)}`
+    : `Advance deposit · billed ${formatDate(doc.periodFrom)}`;
+}
+
 export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentView {
   const vatLabel = invoiceVatRowLabel(doc.vatTreatment, doc.vatRateBps);
-  const totals: InvoiceDocumentRow[] = [{ label: "Subtotal", value: money(doc.subtotalKobo) }];
+  const finalRows = finalInvoiceRows(doc.lines, vatLabel !== null);
+  // A final invoice's own subtotal is the balance (its row above); otherwise "Subtotal".
+  const totals: InvoiceDocumentRow[] =
+    finalRows.length > 0 ? finalRows : [{ label: "Subtotal", value: money(doc.subtotalKobo) }];
   if (vatLabel) totals.push({ label: vatLabel, value: money(doc.vatKobo) });
   totals.push({ label: "Total due", value: money(doc.totalKobo), strong: true });
 
@@ -272,7 +337,7 @@ export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentV
     billToAddress: doc.billTo.address,
     billToTin: doc.billTo.tin,
     workName: [doc.contract.name, doc.contract.reference].filter(Boolean).join(" · "),
-    workPeriod: formatPeriod({ from: doc.periodFrom, to: doc.periodTo }),
+    workPeriod: depositDateLine(doc) ?? formatPeriod({ from: doc.periodFrom, to: doc.periodTo }),
     lines: doc.lines.map((l) => ({
       description: l.description,
       source: lineSource(l),

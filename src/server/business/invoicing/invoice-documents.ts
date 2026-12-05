@@ -99,20 +99,40 @@ const postedRow = z.object({
   client_tin: z.string().nullable(),
   contract_reference: z.string().nullable(),
   contract_name: z.string().nullable(),
+  // FP.5: a deposit invoice and its date of payment.
+  kind: z.enum(["regular", "deposit"]),
+  deposit_paid_on: z.string().nullable(),
 });
+
+/** A line's kobo: only a deposit deduction is negative (FP.5). */
+const signedKobo = z
+  .string()
+  .regex(/^-?\d{1,15}$/)
+  .transform((v) => toKobo(v));
 
 const lineRow = z.object({
   position: z.number().int(),
-  kind: z.enum(["work", "overtime", "fixed", "job", "manual"]),
-  unit: z.enum(["shift", "hour", "visit", "month", "job", "overtime_hour", "manual"]),
+  kind: z.enum(["work", "overtime", "fixed", "job", "manual", "deposit", "deposit_deduction"]),
+  unit: z.enum([
+    "shift",
+    "hour",
+    "visit",
+    "month",
+    "job",
+    "overtime_hour",
+    "manual",
+    "deposit",
+    "deposit_deduction",
+  ]),
   description: z.string(),
   source_summary: z.string(),
   quantity: z.string(),
-  unit_rate_kobo: kobo,
-  amount_kobo: kobo,
+  unit_rate_kobo: signedKobo,
+  amount_kobo: signedKobo,
   vatable: z.boolean(),
   disbursement: z.boolean(),
   manual_reason: z.string().nullable(),
+  deduction_vat_kobo: signedKobo.nullable(),
 });
 
 /** A posted invoice as the document prints it, without the bank details. */
@@ -137,7 +157,7 @@ export async function loadPostedInvoice(
     admin
       .from("invoices")
       .select(
-        "id, lifecycle, number, client_id, period_from, period_to, issue_date, due_date, terms_days, organisation_bank_account_id, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, small_business_footer, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name",
+        "id, lifecycle, number, client_id, period_from, period_to, issue_date, due_date, terms_days, organisation_bank_account_id, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, small_business_footer, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, kind, deposit_paid_on",
       )
       .eq("organisation_id", organisationId)
       .eq("id", invoiceId)
@@ -145,7 +165,7 @@ export async function loadPostedInvoice(
     admin
       .from("invoice_lines")
       .select(
-        "position, kind, unit, description, source_summary, quantity, unit_rate_kobo::text, amount_kobo::text, vatable, disbursement, manual_reason",
+        "position, kind, unit, description, source_summary, quantity, unit_rate_kobo::text, amount_kobo::text, vatable, disbursement, manual_reason, deduction_vat_kobo::text",
       )
       .eq("organisation_id", organisationId)
       .eq("invoice_id", invoiceId)
@@ -211,8 +231,10 @@ export async function loadPostedInvoice(
           vatable: l.vatable,
           disbursement: l.disbursement,
           manualReason: l.manual_reason,
+          ...(l.deduction_vat_kobo !== null ? { deductionVatKobo: l.deduction_vat_kobo } : {}),
         };
       }),
+      deposit: r.kind === "deposit" ? { paidOn: r.deposit_paid_on } : null,
       vatTreatment: r.vat_treatment,
       vatRateBps: r.vat_rate_bps,
       vatReference: r.vat_reference,

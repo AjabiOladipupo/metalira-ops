@@ -18,6 +18,14 @@ import { canonicalJson } from "@/lib/payroll/run";
 import { applyBps, type Kobo } from "@/lib/money";
 import { DEFAULT_WHT_BPS, type ServiceType } from "@/lib/rate-cards";
 
+import {
+  deductionLine,
+  deductionRefusal,
+  DepositError,
+  depositLine,
+  type DeductionRecord,
+  type DepositFacts,
+} from "./deposits";
 import type { BillingPeriod } from "./periods";
 import { formatPeriod, manualLine, type PricedLine, type PricedLineUnit } from "./pricing";
 import { dueDate, invoiceTotals, type InvoiceTotals } from "./totals";
@@ -44,7 +52,8 @@ import {
 } from "./vat";
 
 /** The kind of an invoice line, from its unit (the database's `invoice_lines.kind`). */
-export type InvoiceLineKind = "work" | "overtime" | "fixed" | "job" | "manual";
+export type InvoiceLineKind =
+  "work" | "overtime" | "fixed" | "job" | "manual" | "deposit" | "deposit_deduction";
 
 export function lineKind(unit: PricedLineUnit): InvoiceLineKind {
   switch (unit) {
@@ -56,9 +65,32 @@ export function lineKind(unit: PricedLineUnit): InvoiceLineKind {
       return "job";
     case "manual":
       return "manual";
+    case "deposit":
+      return "deposit";
+    case "deposit_deduction":
+      return "deposit_deduction";
     default:
       return "work";
   }
+}
+
+/**
+ * FP.5: a deposit invoice's deposit, as stored on its draft (the invoice's deposit columns and its
+ * one line).
+ */
+export interface DepositRecord {
+  /** What "Advance Deposit for <service>" names. */
+  service: string;
+  /** The deposit's amount before VAT. */
+  amountKobo: Kobo;
+  serviceType: ServiceType;
+  whtRateBps: number;
+  /** How the amount was worked out, kept on the invoice: the sum and percentage, if any. */
+  baseKobo: Kobo | null;
+  percentBps: number | null;
+  /** A deposit received by transfer before any invoice (answer 7): the bank's value date. */
+  paidOn: string | null;
+  statementLineId: string | null;
 }
 
 /** A manual line as stored on a draft (`invoice_lines` of kind manual). */
@@ -126,6 +158,11 @@ export interface DraftInputs extends UnbilledInputs {
     invoicedLast12MonthsKobo: Kobo | null;
   };
   posting: PostingFacts;
+  /**
+   * FP.5: the contract's posted deposit invoices, with what is left of each for this draft
+   * (private.deposit_facts). Read only for a draft that deducts a deposit.
+   */
+  deposits?: DepositFacts[];
 }
 
 export type DraftWarningCode =
@@ -180,6 +217,10 @@ export interface ComputedDraft {
   dueDate: string;
   /** What the server hashes (`canonicalJson`) into the draft's inputs_sha256. */
   canonical: unknown;
+  /** FP.5: a deposit invoice's deposit; null for a regular invoice. */
+  deposit: DepositRecord | null;
+  /** FP.5: the deposits a final invoice deducts, in line order. */
+  deductions: DeductionRecord[];
 }
 
 export class DraftError extends Error {
@@ -229,10 +270,15 @@ export function draftCanonicalInputs(
   period: BillingPeriod,
   vat: { treatment: InvoiceVatTreatment; rateBps: number },
   manual: readonly ManualLineRecord[],
+  extra: { deposit?: DepositRecord | null; deductions?: readonly DeductionRecord[] } = {},
 ): unknown {
   const contract = inputs.contracts.find((c) => c.id === contractId);
   if (!contract) throw new DraftError("The contract isn't in the inputs");
-  const units = inputs.units
+  const deposit = extra.deposit ?? null;
+  const deductions = extra.deductions ?? [];
+  // FP.5: a deposit invoice bills no work, so the day's Work Units and rate cards never make it
+  // stale.
+  const units = (deposit ? [] : inputs.units)
     .filter(
       (u) => u.contractId === contractId && u.workDate >= period.from && u.workDate <= period.to,
     )
@@ -249,7 +295,7 @@ export function draftCanonicalInputs(
       quantity: u.quantity,
     }))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const cards = inputs.rateCards
+  const cards = (deposit ? [] : inputs.rateCards)
     .filter((c) => c.contractId === contractId && overlaps(c.effectiveFrom, c.effectiveTo, period))
     .map((c) => ({
       id: c.id,
@@ -282,7 +328,7 @@ export function draftCanonicalInputs(
       vatApplies: contract.vatApplies,
       vatTreatment: contract.vatTreatment,
       vatReference: inputs.vatReference,
-      billedRanges: contract.billedRanges
+      billedRanges: (deposit ? [] : contract.billedRanges)
         .filter((r) => r.from <= period.to && r.to >= period.from)
         .map((r) => ({ from: r.from, to: r.to }))
         .sort((a, b) => (a.from < b.from ? -1 : 1)),
@@ -322,6 +368,42 @@ export function draftCanonicalInputs(
     ...(inputs.posting.bankAccountId !== undefined
       ? { bank: { accountId: inputs.posting.bankAccountId } }
       : {}),
+    // FP.5: a deposit invoice's deposit, and the deposits a final invoice deducts with what was
+    // left of each when it was priced. Only when there are any, so every other draft keeps its
+    // hash.
+    ...(deposit
+      ? {
+          deposit: {
+            service: deposit.service,
+            amountKobo: deposit.amountKobo.toString(),
+            serviceType: deposit.serviceType,
+            whtRateBps: deposit.whtRateBps,
+            baseKobo: deposit.baseKobo === null ? null : deposit.baseKobo.toString(),
+            percentBps: deposit.percentBps,
+            paidOn: deposit.paidOn,
+            statementLineId: deposit.statementLineId,
+          },
+        }
+      : {}),
+    ...(deductions.length > 0
+      ? {
+          deductions: deductions.map((d) => {
+            const facts = inputs.deposits?.find((f) => f.invoiceId === d.depositInvoiceId);
+            return {
+              depositInvoiceId: d.depositInvoiceId,
+              amountKobo: d.amountKobo.toString(),
+              availableKobo: facts ? facts.availableKobo.toString() : null,
+              vatLeftKobo: facts ? facts.vatLeftKobo.toString() : null,
+              whtLeftKobo: facts ? facts.whtLeftKobo.toString() : null,
+              // Review M2: what of it is paid and left, so a payment recorded or reversed
+              // since makes the draft stale.
+              deductibleKobo: facts ? facts.deductibleKobo.toString() : null,
+              vatRateBps: facts ? facts.vatRateBps : null,
+              whtRateBps: facts ? facts.whtRateBps : null,
+            };
+          }),
+        }
+      : {}),
   };
 }
 
@@ -342,12 +424,21 @@ export function computeDraft(
     period: BillingPeriod;
     issueDate: string;
     manualLines?: readonly ManualLineRecord[];
+    /** FP.5: a deposit invoice (no work, no manual lines: its one deposit line). */
+    deposit?: DepositRecord | null;
+    /** FP.5: deposits a final invoice deducts (needs `inputs.deposits`). */
+    deductions?: readonly DeductionRecord[];
   },
 ): ComputedDraft {
   const { contractId, period, issueDate } = args;
   const manual = args.manualLines ?? [];
+  const deposit = args.deposit ?? null;
+  const deductions = [...(args.deductions ?? [])];
   const contract = inputs.contracts.find((c) => c.id === contractId);
   if (!contract) throw new DraftError("The contract isn't in the inputs");
+  if (deposit && (manual.length > 0 || deductions.length > 0)) {
+    throw new DraftError("A deposit invoice has its deposit line only.");
+  }
   const cards = inputs.rateCards.filter((c) => c.contractId === contractId);
   const siteNames = new Map(contract.sites.map((s) => [s.id, s.name]));
   const all = inputs.units.filter((u) => u.contractId === contractId);
@@ -357,7 +448,7 @@ export function computeDraft(
     reason: Parameters<typeof groupHeldOut>[0][number]["reason"];
   }[] = [];
   const priceable: UnbilledUnit[] = [];
-  for (const unit of all) {
+  for (const unit of deposit ? [] : all) {
     if (unit.workDate < period.from || unit.workDate > period.to) continue;
     if (unit.kind !== "job" && unit.quantityMinutes + unit.otMinutes > 1440) {
       held.push({ workUnitId: unit.id, reason: "minutes_over_a_day" });
@@ -368,24 +459,59 @@ export function computeDraft(
       held.push({ workUnitId: unit.id, reason: "after_contract_end" });
     }
   }
-  const priced = priceContractPeriod(
-    contract,
-    cards,
-    priceable,
-    period,
-    (id) => siteNames.get(id) ?? "Site",
-  );
+  const priced = deposit
+    ? { lines: [] as PricedLine[], held: [], rateGaps: [] as BillingPeriod[] }
+    : priceContractPeriod(contract, cards, priceable, period, (id) => siteNames.get(id) ?? "Site");
   held.push(...priced.held);
 
+  // FP.5 (money review L2): a deposit received by transfer is taxed on its date of payment (its
+  // tax point; the caller reads the rate in force that day). Confirm with the accountant.
   const treatment = resolveVatTreatment({
     registration: inputs.vat,
-    issueDate,
+    issueDate: deposit?.paidOn ?? issueDate,
     contractTreatment: contract.vatTreatment,
     contractVatApplies: contract.vatApplies,
   });
   const vat = { treatment, rateBps: inputs.vat.rateBps };
-  const lines: PricedLine[] = [...priced.lines, ...manual.map(manualPricedLine)];
-  const totals = invoiceTotals(lines, vat, contract.clientTax);
+  const vatRateBps = treatment === "standard" ? vat.rateBps : 0;
+  const deductionLines = deductions.map((d) => {
+    const facts = inputs.deposits?.find((f) => f.invoiceId === d.depositInvoiceId);
+    if (!facts) throw new DepositError("That deposit isn't on this contract any more.");
+    // The stored rate (the version in force, whatever the treatment), as the database compares.
+    const refusal = deductionRefusal(facts, {
+      contractId,
+      vatTreatment: treatment,
+      vatRateBps: vat.rateBps,
+      clientDeductsWht: contract.clientTax.deductsWht,
+      clientWithholdsVat: contract.clientTax.withholdsVat,
+    });
+    if (refusal) throw new DepositError(refusal);
+    return deductionLine(facts, d.amountKobo);
+  });
+  if (new Set(deductions.map((d) => d.depositInvoiceId)).size !== deductions.length) {
+    throw new DepositError("Deduct each deposit once on an invoice.");
+  }
+  const lines: PricedLine[] = deposit
+    ? [
+        depositLine({
+          service: deposit.service,
+          amountKobo: deposit.amountKobo,
+          serviceType: deposit.serviceType,
+          whtRateBps: deposit.whtRateBps,
+        }),
+      ]
+    : [...priced.lines, ...manual.map(manualPricedLine), ...deductionLines];
+  let totals: InvoiceTotals;
+  try {
+    totals = invoiceTotals(lines, vat, contract.clientTax);
+  } catch (error) {
+    if (deductionLines.length > 0 && error instanceof RangeError) {
+      throw new DepositError(
+        "The deposits deducted are more than this invoice: deduct less of the deposit.",
+      );
+    }
+    throw error;
+  }
   const heldOut = groupHeldOut(held, unitsById, [
     "no_rate_line",
     "after_contract_end",
@@ -485,7 +611,7 @@ export function computeDraft(
     periodLabel: formatPeriod(period),
     issueDate,
     vatTreatment: treatment,
-    vatRateBps: treatment === "standard" ? vat.rateBps : 0,
+    vatRateBps,
     smallBusinessFooter: smallBusinessFooterFor(
       treatment,
       inputs.smallBusiness?.declaration ?? null,
@@ -503,7 +629,12 @@ export function computeDraft(
     warnings,
     termsDays: p.termsDays,
     dueDate: dueDate(issueDate, p.termsDays),
-    canonical: draftCanonicalInputs(inputs, contractId, period, vat, manual),
+    canonical: draftCanonicalInputs(inputs, contractId, period, vat, manual, {
+      deposit,
+      deductions,
+    }),
+    deposit,
+    deductions,
   };
 }
 
@@ -535,8 +666,22 @@ export function draftPayload(
     client_deducts_wht: contract.clientTax.deductsWht,
     client_withholds_vat: String(contract.clientTax.withholdsVat),
     inputs_sha256: inputsSha256,
+    // FP.5: a deposit invoice's header (the database checks it against its line).
+    kind: draft.deposit ? "deposit" : "regular",
+    ...(draft.deposit
+      ? {
+          deposit_service: draft.deposit.service,
+          deposit_base_kobo:
+            draft.deposit.baseKobo === null ? null : draft.deposit.baseKobo.toString(),
+          deposit_percent_bps:
+            draft.deposit.percentBps === null ? null : String(draft.deposit.percentBps),
+          deposit_paid_on: draft.deposit.paidOn,
+          deposit_statement_line_id: draft.deposit.statementLineId,
+        }
+      : {}),
     lines: draft.lines.map((l) => {
       const manual = l.sources.find((s) => s.kind === "manual");
+      const deduction = l.sources.find((s) => s.kind === "deposit_deduction");
       return {
         position: l.position,
         kind: l.kind,
@@ -555,6 +700,13 @@ export function draftPayload(
         expected_wht_kobo: l.expectedWhtKobo.toString(),
         manual_reason: manual && manual.kind === "manual" ? manual.reason : null,
         disbursement: manual && manual.kind === "manual" ? manual.disbursement === true : false,
+        // FP.5: the deposit a deduction line takes from, and its VAT share (zero or negative).
+        ...(deduction && deduction.kind === "deposit_deduction"
+          ? {
+              deposit_invoice_id: deduction.depositInvoiceId,
+              deduction_vat_kobo: deduction.vatKobo.toString(),
+            }
+          : {}),
         sources: l.sources.flatMap((s): Record<string, string>[] => {
           if (s.kind === "work_unit") {
             return [

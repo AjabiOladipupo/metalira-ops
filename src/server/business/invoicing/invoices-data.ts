@@ -13,7 +13,7 @@ import {
 } from "@/server/business/collections/payments-data";
 import type { Database } from "@/types/db";
 
-import { DraftReadError, loadManualLines, priceDraft } from "./invoice-drafts";
+import { DraftReadError, loadDraftExtras, priceDraft } from "./invoice-drafts";
 
 /**
  * Invoice reads (slice 6.2), with the signed-in user's own client: RLS lets owner, admin, finance
@@ -141,21 +141,39 @@ export async function listInvoices(
   return filter === "overdue" ? list.filter((r) => r.settlement?.overdue ?? true) : list;
 }
 
+/** A line's kobo: only a deposit deduction is negative (FP.5). */
+const signedKobo = z
+  .string()
+  .regex(/^-?\d{1,15}$/)
+  .transform((v) => toKobo(v));
+
 const lineRow = z.object({
   id: z.uuid(),
   position: z.number().int(),
-  kind: z.enum(["work", "overtime", "fixed", "job", "manual"]),
+  kind: z.enum(["work", "overtime", "fixed", "job", "manual", "deposit", "deposit_deduction"]),
   description: z.string(),
   source_summary: z.string(),
-  unit: z.enum(["shift", "hour", "visit", "month", "job", "overtime_hour", "manual"]),
+  unit: z.enum([
+    "shift",
+    "hour",
+    "visit",
+    "month",
+    "job",
+    "overtime_hour",
+    "manual",
+    "deposit",
+    "deposit_deduction",
+  ]),
   quantity: z.string(),
-  unit_rate_kobo: kobo,
-  amount_kobo: kobo,
+  unit_rate_kobo: signedKobo,
+  amount_kobo: signedKobo,
   vatable: z.boolean(),
   wht_rate_bps: z.number().int(),
-  expected_wht_kobo: kobo,
+  expected_wht_kobo: signedKobo,
   manual_reason: z.string().nullable(),
   disbursement: z.boolean(),
+  deposit_invoice_id: z.uuid().nullable(),
+  deduction_vat_kobo: signedKobo.nullable(),
   invoice_line_sources: z.array(z.object({ count: z.number() })),
 });
 
@@ -203,13 +221,19 @@ const detailRow = z.object({
   discard_reason: z.string().nullable(),
   clients: z.object({ name: z.string() }).nullable(),
   contracts: z.object({ reference: z.string(), name: z.string() }).nullable(),
+  kind: z.enum(["regular", "deposit"]),
+  deposit_service: z.string().nullable(),
+  deposit_paid_on: z.string().nullable(),
 });
 
 export interface InvoiceLineView {
   id: string;
   position: number;
-  kind: "work" | "overtime" | "fixed" | "job" | "manual";
-  unit: "shift" | "hour" | "visit" | "month" | "job" | "overtime_hour" | "manual";
+  kind: z.output<typeof lineRow>["kind"];
+  unit: z.output<typeof lineRow>["unit"];
+  /** FP.5: the deposit a deduction line takes from, and its VAT share; null on other lines. */
+  depositInvoiceId: string | null;
+  deductionVatKobo: Kobo | null;
   description: string;
   sourceSummary: string;
   quantity: string;
@@ -267,6 +291,8 @@ export interface InvoiceDetail {
   discardedAt: string | null;
   discardReason: string | null;
   lines: InvoiceLineView[];
+  /** FP.5: a deposit invoice (its service and, for a transfer, the date of payment), or null. */
+  deposit: { service: string; paidOn: string | null } | null;
   /** A posted invoice's payments, WHT recorded, VAT withheld and balance (slice 6.5). */
   balance: InvoiceBalance | null;
   settlement: Settlement | null;
@@ -282,7 +308,7 @@ export async function loadInvoice(
     supabase
       .from("invoices")
       .select(
-        "id, lifecycle, number, client_id, contract_id, period_from, period_to, billed_early_reason, priced_on, issue_date, due_date, terms_days, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, small_business_footer, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vatable_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, inputs_sha256, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, created_at, posted_at, discarded_at, discard_reason, clients(name), contracts(reference, name)",
+        "id, lifecycle, number, client_id, contract_id, period_from, period_to, billed_early_reason, priced_on, issue_date, due_date, terms_days, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, small_business_footer, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vatable_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, inputs_sha256, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, created_at, posted_at, discarded_at, discard_reason, clients(name), contracts(reference, name), kind, deposit_service, deposit_paid_on",
       )
       .eq("organisation_id", organisationId)
       .eq("id", invoiceId)
@@ -290,7 +316,7 @@ export async function loadInvoice(
     supabase
       .from("invoice_lines")
       .select(
-        "id, position, kind, description, source_summary, unit, quantity, unit_rate_kobo::text, amount_kobo::text, vatable, wht_rate_bps, expected_wht_kobo::text, manual_reason, disbursement, invoice_line_sources(count)",
+        "id, position, kind, description, source_summary, unit, quantity, unit_rate_kobo::text, amount_kobo::text, vatable, wht_rate_bps, expected_wht_kobo::text, manual_reason, disbursement, deposit_invoice_id, deduction_vat_kobo::text, invoice_line_sources(count)",
       )
       .eq("organisation_id", organisationId)
       .eq("invoice_id", invoiceId)
@@ -351,6 +377,8 @@ export async function loadInvoice(
     postedAt: r.posted_at,
     discardedAt: r.discarded_at,
     discardReason: r.discard_reason,
+    deposit:
+      r.kind === "deposit" ? { service: r.deposit_service ?? "", paidOn: r.deposit_paid_on } : null,
     lines: (lines.data ?? []).map((raw) => {
       const l = lineRow.parse(raw);
       return {
@@ -368,6 +396,8 @@ export async function loadInvoice(
         expectedWhtKobo: l.expected_wht_kobo,
         manualReason: l.manual_reason,
         disbursement: l.disbursement,
+        depositInvoiceId: l.deposit_invoice_id,
+        deductionVatKobo: l.deduction_vat_kobo,
         sourceCount: l.invoice_line_sources[0]?.count ?? 0,
       };
     }),
@@ -395,13 +425,15 @@ export async function checkDraft(
   invoice: Pick<InvoiceDetail, "id" | "contractId" | "periodFrom" | "periodTo" | "inputsSha256">,
   issueDate: string,
 ): Promise<DraftCheck> {
-  const manual = await loadManualLines(supabase, organisationId, invoice.id);
+  const extras = await loadDraftExtras(supabase, organisationId, invoice.id);
   const priced = await priceDraft(supabase, organisationId, {
     contractId: invoice.contractId,
     period: { from: invoice.periodFrom, to: invoice.periodTo },
     issueDate,
     invoiceId: invoice.id,
-    manualLines: manual,
+    manualLines: extras.manual,
+    deposit: extras.deposit,
+    deductions: extras.deductions,
   });
   const p = priced.inputs.posting;
   return {
