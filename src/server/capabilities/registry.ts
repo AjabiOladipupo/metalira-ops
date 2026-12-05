@@ -67,6 +67,13 @@ import {
   recordMyPunchSpec,
 } from "@/server/workforce/my-time";
 import {
+  cancelMyLeaveSpec,
+  disputeMyDaySpec,
+  downloadMyOwnPayslipSpec,
+  requestMyLeaveSpec,
+  withdrawMyNoticeSpec,
+} from "@/server/workforce/my-self-service";
+import {
   approveDaysSchema,
   liraClockInSchema,
   previewApproveDays,
@@ -3225,7 +3232,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "me.read_app_notice_manager",
-    description: "A linked manager records reading the worker app notice before their first clock-in.",
+    description:
+      "A linked manager records reading the worker app notice before their first clock-in.",
     kind: "write",
     audience: "manager",
     ...fromSpec(readMyAppNoticeSpec),
@@ -3233,6 +3241,80 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/my-time-actions", "readMyAppNoticeAction"),
     agent: false,
     agentNote: "Reading a notice is the person's own step, made before they clock in.",
+  },
+  // A linked manager's own self-service under "Me" (slice MC.2, owner 5 Dec 2026): the worker
+  // app's own-record actions for the record the login is linked to. Never Lira: each is the
+  // person's own step about their own record.
+  {
+    name: "me.dispute_day_manager",
+    description:
+      "A linked manager says one of their own days on My hours is wrong, with a reason; another manager decides.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(disputeMyDaySpec),
+    changes: "many",
+    action: at("workforce/my-self-service-actions", "disputeMyDayAction"),
+    agent: false,
+    agentNote: "A person's own statement about their own day, made on My hours.",
+  },
+  {
+    name: "me.request_leave_manager",
+    description:
+      "A linked manager asks for their own leave from My leave; their record's line manager decides step 1.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(requestMyLeaveSpec),
+    changes: "one",
+    action: at("workforce/my-self-service-actions", "requestMyLeaveAction"),
+    agent: false,
+    agentNote: "Asking for leave is the person's own request, made on My leave.",
+  },
+  {
+    name: "me.cancel_leave_manager",
+    description: "A linked manager cancels their own leave request while it waits for a decision.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(cancelMyLeaveSpec),
+    changes: "one",
+    action: at("workforce/my-self-service-actions", "cancelMyLeaveAction"),
+    agent: false,
+    agentNote: "Cancelling is the person's own choice, made on My leave.",
+  },
+  {
+    name: "me.withdraw_notice_manager",
+    description:
+      "A linked manager withdraws their location or selfie notice reading; My time clock-in stops until they read it again.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(withdrawMyNoticeSpec),
+    changes: "one",
+    action: at("workforce/my-self-service-actions", "withdrawMyNoticeAction"),
+    agent: false,
+    agentNote: "The person's own choice about their own location and selfie.",
+  },
+  {
+    name: "me.agree_notice_manager",
+    description:
+      "A linked manager reads a location or selfie notice again from My time's notices page.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(acceptMyNoticeSpec),
+    changes: "one",
+    action: at("workforce/my-self-service-actions", "agreeMyNoticeAction"),
+    agent: false,
+    agentNote: "Reading a notice is the person's own step.",
+  },
+  {
+    name: "me.payslip_pdf_manager",
+    description:
+      "A linked manager downloads one of their own released payslips from My pay through a 60-second link.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(downloadMyOwnPayslipSpec),
+    changes: "none",
+    action: at("workforce/my-self-service-actions", "downloadMyOwnPayslipAction"),
+    agent: false,
+    agentNote: "A person's own payslip, opened on My pay.",
   },
   {
     name: "punches.selfie_link",

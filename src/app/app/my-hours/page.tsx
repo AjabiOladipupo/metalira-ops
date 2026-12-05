@@ -21,7 +21,11 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * /m/hours shows them, with "This is wrong" on a day that can still be sent back. Their days are
  * approved by another manager (MLTA1 refuses their own).
  */
-async function MyHoursPage({ searchParams }: { searchParams: PageProps<"/app/my-hours">["searchParams"] }) {
+async function MyHoursPage({
+  searchParams,
+}: {
+  searchParams: PageProps<"/app/my-hours">["searchParams"];
+}) {
   const [session, query] = await Promise.all([getPageSession(), searchParams]);
   const active = session?.active;
   if (!active) return null;

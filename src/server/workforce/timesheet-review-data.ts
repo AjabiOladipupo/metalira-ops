@@ -351,15 +351,11 @@ export async function loadMyHours(
   const period = periodFor(date ?? today, settings.payCycleStartDay);
   if (period.start <= today) {
     const to = period.end < today ? period.end : today;
-    await refreshTimesheetRange(
-      supabase,
-      organisationId,
-      period.start,
-      to,
-      refreshWorkerIds,
-    ).catch((error) => {
-      console.error("timesheets.my_refresh_failed:", errorCode(error));
-    });
+    await refreshTimesheetRange(supabase, organisationId, period.start, to, refreshWorkerIds).catch(
+      (error) => {
+        console.error("timesheets.my_refresh_failed:", errorCode(error));
+      },
+    );
   }
   const { data, error } = await supabase.rpc("my_timesheet_days", {
     p_organisation_id: organisationId,

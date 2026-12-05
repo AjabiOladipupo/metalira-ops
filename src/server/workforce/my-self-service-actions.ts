@@ -13,13 +13,13 @@ import { notifyLeaveDeciders } from "@/server/people/leave-notices";
 
 import type { WorkerActionState } from "./action-state";
 import {
-  agreeMyNoticeSpec,
   cancelMyLeaveSpec,
   disputeMyDaySpec,
   downloadMyOwnPayslipSpec,
   requestMyLeaveSpec,
   withdrawMyNoticeSpec,
 } from "./my-self-service";
+import { acceptMyNoticeSpec } from "./my-time";
 
 /**
  * Server Actions behind a linked manager's own self-service (slice MC.2): My hours ("This is
@@ -40,7 +40,10 @@ function refusal(error: unknown, where: string, failed = FAILED): WorkerActionSt
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(`workforce.${where}_failed:`, cause instanceof Error ? cause.name : "unknown error");
+  console.error(
+    `workforce.${where}_failed:`,
+    cause instanceof Error ? cause.name : "unknown error",
+  );
   return { ok: false, message: failed };
 }
 
@@ -115,13 +118,13 @@ export async function withdrawMyNoticeAction(
   };
 }
 
-/** "I agree" on a notice from the notices page. */
+/** "I agree" on a notice from the notices page (MC.1's spec, as on My time). */
 export async function agreeMyNoticeAction(
   _prev: WorkerActionState,
   formData: FormData,
 ): Promise<WorkerActionState> {
   try {
-    await mutate(agreeMyNoticeSpec, formFields(formData));
+    await mutate(acceptMyNoticeSpec, formFields(formData));
   } catch (error) {
     return refusal(error, "my_notice_agree", workerMessages.consent.failed);
   }

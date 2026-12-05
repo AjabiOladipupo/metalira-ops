@@ -125,4 +125,3 @@ export function PayslipDetail({ view }: { view: PayslipView }) {
     </div>
   );
 }
-

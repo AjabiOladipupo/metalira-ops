@@ -191,7 +191,7 @@ describe("server entry points check areas (CR.4)", () => {
  */
 const AREA_NULL_SPECS: Record<
   string,
-  "worker app" | "lira ask" | "per site" | "own clock-in"
+  "worker app" | "lira ask" | "per site" | "own clock-in" | "own record"
 > = {
   "src/server/capabilities/crew-card-previews.ts liraClockInSpec": "worker app",
   "src/server/capabilities/crew-card-previews.ts approveDaysSpec": "worker app",
@@ -219,6 +219,13 @@ const AREA_NULL_SPECS: Record<
   "src/server/workforce/my-time.ts uploadMySelfieSpec": "own clock-in",
   "src/server/workforce/my-time.ts acceptMyNoticeSpec": "own clock-in",
   "src/server/workforce/my-time.ts readMyAppNoticeSpec": "own clock-in",
+  // Slice MC.2: a linked manager's own days, leave, notices and payslips, as the worker app has
+  // them (the worker app is unaffected by areas); the database decides whose record it is.
+  "src/server/workforce/my-self-service.ts disputeMyDaySpec": "own record",
+  "src/server/workforce/my-self-service.ts requestMyLeaveSpec": "own record",
+  "src/server/workforce/my-self-service.ts cancelMyLeaveSpec": "own record",
+  "src/server/workforce/my-self-service.ts withdrawMyNoticeSpec": "own record",
+  "src/server/workforce/my-self-service.ts downloadMyOwnPayslipSpec": "own record",
 };
 
 describe("specs that name no area (CR.4, security re-review L5)", () => {

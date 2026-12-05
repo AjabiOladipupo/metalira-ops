@@ -39,7 +39,11 @@ function Card({ children, testId }: { children: React.ReactNode; testId?: string
  * session, never from input, so nobody else's pay can show here, whatever the manager's role reads
  * on the payroll screens. No area: a custom role that hides Payroll still sees its own pay.
  */
-async function MyPayPage({ searchParams }: { searchParams: PageProps<"/app/my-pay">["searchParams"] }) {
+async function MyPayPage({
+  searchParams,
+}: {
+  searchParams: PageProps<"/app/my-pay">["searchParams"];
+}) {
   const [session, query] = await Promise.all([getPageSession(), searchParams]);
   const active = session?.active;
   if (!active) return null;

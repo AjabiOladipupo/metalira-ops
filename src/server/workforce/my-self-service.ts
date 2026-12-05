@@ -4,10 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { MANAGER_ROLES } from "@/lib/roles";
 import type { MutationSpec } from "@/server/identity/mutate";
-import {
-  cancelOwnLeaveSchema,
-  requestLeaveSchema,
-} from "@/server/people/leave-request-schemas";
+import { cancelOwnLeaveSchema, requestLeaveSchema } from "@/server/people/leave-request-schemas";
 import {
   runCancelOwnLeave,
   runRequestLeave,
@@ -18,7 +15,7 @@ import { loadMyPayslips } from "@/server/payroll/payslip-reads";
 import { payslipIdSchema } from "@/server/payroll/payslips";
 import type { Database } from "@/types/db";
 
-import { consentKindSchema, runAcceptConsent, runWithdrawConsent } from "./consents";
+import { consentKindSchema, runWithdrawConsent } from "./consents";
 import { requireLinked } from "./my-time";
 import { disputeLineSchema, runDisputeLine } from "./timesheet-approval";
 import { loadMyHours, type MyHours } from "./timesheet-review-data";
@@ -91,17 +88,6 @@ export const withdrawMyNoticeSpec: MutationSpec<typeof consentKindSchema, void> 
   },
 };
 
-/** "I agree" again on a notice withdrawn from the notices page (as accept on My time). */
-export const agreeMyNoticeSpec: MutationSpec<typeof consentKindSchema, void> = {
-  schema: consentKindSchema,
-  roles: MANAGER_ROLES,
-  area: null,
-  run: async ({ supabase, organisationId, userId, data }) => {
-    await requireLinked({ supabase, organisationId, userId });
-    await runAcceptConsent({ supabase, organisationId }, data);
-  },
-};
-
 /**
  * "Download PDF" on My pay: a 60-second link to one of the linked record's own released payslips.
  * The payslip must be in the caller's own list (my_payslips) first, so a payroll reader (owner, HR,
@@ -114,7 +100,8 @@ export const downloadMyOwnPayslipSpec: MutationSpec<typeof payslipIdSchema, Pays
   run: async ({ supabase, organisationId, userId, data }) => {
     await requireLinked({ supabase, organisationId, userId });
     const mine = await loadMyPayslips(supabase, organisationId);
-    if (!mine.some((p) => p.payslipId === data.payslipId)) return { ok: false, reason: "not_found" };
+    if (!mine.some((p) => p.payslipId === data.payslipId))
+      return { ok: false, reason: "not_found" };
     return payslipDownloadLink(supabase, organisationId, data.payslipId);
   },
 };

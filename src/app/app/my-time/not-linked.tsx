@@ -12,8 +12,8 @@ export function NotLinked({ organisationName }: { organisationName: string }) {
     >
       <h2 className="m-0 type-h3">Your login isn&apos;t linked</h2>
       <p className="m-0 text-sm">
-        If you are also an employee of {organisationName}, ask HR to link your manager login to
-        your employee record. Then your own days, leave and pay show here.
+        If you are also an employee of {organisationName}, ask HR to link your manager login to your
+        employee record. Then your own days, leave and pay show here.
       </p>
       <p className="m-0 text-sm">
         <Link href="/app/my-time">Go to My time</Link>
