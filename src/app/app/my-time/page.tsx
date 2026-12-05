@@ -79,8 +79,7 @@ async function MyTimePage() {
           {waiting.length > 0 ? (
             <p className="m-0 text-sm">
               <Link href={`${PATH}/link`}>
-                {waiting.length === 1 ? "1 link is" : `${waiting.length} links are`} waiting for
-                you
+                {waiting.length === 1 ? "1 link is" : `${waiting.length} links are`} waiting for you
               </Link>
             </p>
           ) : null}
@@ -113,7 +112,10 @@ async function MyTimePage() {
           ) : (
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
               {todayShifts.map((s) => (
-                <li key={s.assignmentId} className="flex flex-col gap-0.5 rounded-lg bg-surface p-3">
+                <li
+                  key={s.assignmentId}
+                  className="flex flex-col gap-0.5 rounded-lg bg-surface p-3"
+                >
                   <span className="text-sm font-semibold">
                     {formatShiftHours(s.startsAt, s.endsAt, timeZone)}
                   </span>
@@ -128,7 +130,8 @@ async function MyTimePage() {
             <ul className="m-0 flex list-none flex-col gap-1 p-0" data-testid="my-time-punches">
               {view.todayPunches.map((p) => (
                 <li key={p.recordedAt} className="text-sm">
-                  {p.kind === "in" ? "Clocked in" : "Clocked out"} at {timeIn(p.recordedAt, timeZone)}
+                  {p.kind === "in" ? "Clocked in" : "Clocked out"} at{" "}
+                  {timeIn(p.recordedAt, timeZone)}
                   {p.geofence === "outside" || p.geofence === "near"
                     ? " · outside the site, sent for review"
                     : ""}
@@ -188,7 +191,9 @@ async function MyTimePage() {
                 className="flex flex-col gap-0.5 rounded-lg bg-surface p-3 sm:flex-row sm:items-center sm:gap-4"
               >
                 <span className="text-sm font-semibold sm:w-28">{formatShortDay(s.date)}</span>
-                <span className="text-sm sm:w-32">{formatShiftHours(s.startsAt, s.endsAt, timeZone)}</span>
+                <span className="text-sm sm:w-32">
+                  {formatShiftHours(s.startsAt, s.endsAt, timeZone)}
+                </span>
                 <span className="min-w-0 text-sm text-fg-muted">
                   {s.postName} at {s.siteName}
                 </span>

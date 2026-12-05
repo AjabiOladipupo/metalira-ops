@@ -540,3 +540,93 @@ production):
 5. My time > Location and selfie notices: "Withdraw my reading" on location; My time asks for the notice
    again.
 6. A manager login that isn't linked sees "Your login isn't linked" on each page.
+
+## MC.3 Sole owner links their own record (5 Dec 2026)
+
+Owner, 5 Dec 2026 ("yes please" to the proposal): a company's only owner couldn't get the "Me" pages,
+because MC.1 lets only another owner link an owner's login (MLMCE) and nobody starts a link to their own
+login (MLMC6). MC.3 adds an owner-only, one-step way for the sole owner to link their own manager login to
+their own employee record. MLMCE and MLMC6 stay for every other case.
+
+### What MC.3 built
+
+- Migration `20261206130000_sole_owner_clock_link.sql`:
+  - `private.link_own_clock_record_sole_owner(uuid, uuid)` with the invoker wrapper
+    `public.link_own_clock_record_sole_owner`. Owner only (MLMC1), refused through Lira (MLMCD), only
+    while the company has exactly one owner membership (MLMCG). It reuses FP.3's checks as they are: a
+    password typed in the last 5 minutes in a session that still exists
+    (`private.fresh_password_sign_in(interval '5 minutes')`, MLMCH) and none of a password reset or
+    change, a recovery link or an emailed sign-in link in the last 14 days
+    (`private.solo_recent_recovery`, MLMCI). The record is the one whose email is the owner's sign-in
+    email, compared exactly as `start_manager_clock_link` does (`private.manager_clock_candidate`:
+    trimmed, any case, confirmed, plain ASCII; MLMC2). Every MC.1 refusal on the record and the login
+    still applies: an ended record (MLMC5), a record with a login, an open worker invite or a link of
+    its own (MLMC3), a login already linked or with a link waiting (MLMC4), 3 links a day (MLMCA), a new
+    record or an email changed in 7 days (MLMCB), a login whose email changed in 7 days (MLMCF). The
+    link row is inserted pending (the table's guard), accepted and set on `memberships.worker_id` in the
+    same transaction, exactly as `accept_manager_clock_link` does, so the memberships triggers see an
+    accepted link. The row triggers audit the link and the membership; a
+    `manager_clock_link.sole_owner_self_link` audit row marks it (`solo_self_link: true`).
+  - `private.sole_owner_clock_link_option(uuid)` with its wrapper: for an owner only (null otherwise),
+    whether the one-step link is open, for which record (name and staff ID), and if not, why
+    (`available`, `linked`, `other_owners`, `no_record`, `several`, `ended`, `pending`, `has_login`,
+    `record_new`, `email_changed`, `recent_recovery`).
+  - `private.manager_clock_link_owner_notice(uuid)` restated in full from
+    `20261206110000_manager_clock_in.sql` with one new key, `self_linked` (the link's requester is the
+    manager; only this path makes such a link). **Production check:** the body holds `'self_linked'`
+    once and is otherwise MC.1's.
+- Server: `linkOwnRecordSoleOwnerSpec` (owner only, no area, as accepting a link) and
+  `linkOwnRecordSoleOwnerAction`, which works as FP.3's `confirmSoloCompanyBankAction`: the password
+  re-entry is counted first (`soloReauthAllowed`, 5 in 15 minutes, the same counter as the bank path),
+  then signs the owner in again on the server, and the link runs with that client, so the database sees
+  the fresh password sign-in. The password is never logged or echoed. After the response the owner is
+  emailed (`emailOwnersOfLinkedOwner`, every owner, within the shared manager email caps) with the
+  self-link wording: "Your login was linked to your employee record", and "If you didn't do this, change
+  your password now. Only another owner can unlink it". Registry `me.link_own_record_sole_owner`,
+  `agent: false`.
+- Screens: My time's "Your login isn't linked" card shows the sole owner "Link my own employee record"
+  with the record's name and staff ID, a short explanation and the password field, or why it isn't open.
+  The owner's own employee page, "Manager clock-in" section, shows the same form in place of "Another
+  owner, HR or admin links it for you". The other "Me" pages tell an owner that the only owner links it
+  on My time. 390px and 1440px: the form is one column, the field and button at most `max-w-sm`.
+- Tests: `tests/rls/sole-owner-clock-link.test.ts` (succeeds with a fresh password, audit row and
+  notice; refused without a fresh sign-in, after a recovery link, with two owners, for an admin and a
+  super admin, for a record with another email, an ended record, a new record, through Lira, twice and
+  for another company; MLMC6 on unlink and start unchanged), `tests/unit/workforce/sole-owner-link.test.tsx`
+  (roles, refusal wording, the page's answers, registry, the email), the MC.1 refusal list and the CR.4
+  area-free list.
+
+### Claude defaults under the owner's delegation, 5 Dec 2026
+
+1. Codes: MLMCG (more than one owner), MLMCH (no password sign-in in 5 minutes), MLMCI (a password reset
+   or change, or an emailed link, in 14 days). A caller who isn't an owner gets MLMC1.
+2. FP.3's 14-day closure is reused whole (`private.solo_recent_recovery`: a recovery or sign-in link
+   sent, a session from a recovery link, a password chosen from an emailed link or changed on any path).
+   FP.3's other closures (owner for less than 7 days, an approver removed in 30 days, a cancel by link)
+   are about the bank account and are not applied; the record's own 7-day wait (MLMCB) still is.
+3. The password re-entry shares FP.3's counter (5 tries in 15 minutes per person, across both paths).
+4. "Exactly one owner" counts owner memberships only; a super admin doesn't count and can't use the
+   path (MLMC1). Two or more owners keep MC.1's path: another owner starts the link (MLMCE).
+5. Two current records with the owner's email: the page says so and offers nothing (`several`); the
+   database refuses any record whose email isn't the owner's.
+6. No area on the spec or the functions (owners hide no area; the owner's own record, as accepting a
+   link). No module switch: My time itself needs Shifts, as in MC.1.
+7. The waiting-link expiry column is filled (14 days) though the link is accepted at once, as the table
+   requires.
+8. The owner's email uses MC.1's owner notice with the self-link wording; it goes even with one owner, so
+   a link they didn't make reaches their mailbox.
+9. Nothing changes when a second owner joins later. Unlinking stays owner or super admin, never one's own
+   (MLMC6), and an owner's login is unlinked by an owner only (MLMCE): with one owner, nobody can unlink
+   it until a second owner is added. The own-pay rules (MLPOA, MLPOW) and "never your own day or leave"
+   apply as in MC.1 and MC.2 (known MC.2 gap: with no HR user or line manager, nobody decides the sole
+   owner's own leave).
+
+### How to check it on the preview
+
+1. As the only owner of a company, add yourself in People with your sign-in email; wait 7 days (or use a
+   record that has been there 7 days).
+2. Open My time: "Link my own employee record" names the record. Enter a wrong password: "That password
+   isn't right." Enter yours: "Linked." The Me pages appear in the menu and an email arrives.
+3. Open your own employee page: Manager clock-in says you clock in from My time; there is no Unlink.
+4. Add a second owner in Settings > Team, then in another company with two owners open My time: the
+   card says to ask another owner.

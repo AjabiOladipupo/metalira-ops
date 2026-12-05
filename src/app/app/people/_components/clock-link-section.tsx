@@ -63,9 +63,7 @@ export async function ClockLinkSection({
       ? await loadSoleOwnerLinkOption(ctx.supabase, ctx.organisationId)
       : null;
   const ownPanel =
-    soleOwner && isSoleOwnerOption(soleOwner) && soleOwner.workerId === workerId
-      ? soleOwner
-      : null;
+    soleOwner && isSoleOwnerOption(soleOwner) && soleOwner.workerId === workerId ? soleOwner : null;
 
   return (
     <Section
@@ -92,8 +90,8 @@ export async function ClockLinkSection({
         {state.state === "linked" && canUnlink ? (
           <>
             <p className="m-0 text-xs text-fg-muted">
-              Unlink only on a day they haven&apos;t clocked in or out. Their punches and
-              timesheets stay on the record.
+              Unlink only on a day they haven&apos;t clocked in or out. Their punches and timesheets
+              stay on the record.
             </p>
             <UnlinkClockLinkForm workerId={workerId} />
           </>

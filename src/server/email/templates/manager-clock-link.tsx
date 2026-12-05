@@ -113,8 +113,8 @@ export function ManagerClockLinkOwnerEmail({
           under Me. Your role stays the same.
         </EmailText>
         <EmailText>
-          If you didn&apos;t do this, change your password now. Only another owner can unlink it,
-          on the employee page.
+          If you didn&apos;t do this, change your password now. Only another owner can unlink it, on
+          the employee page.
         </EmailText>
         <EmailButton href={workerUrl}>Open the employee page</EmailButton>
       </EmailLayout>
@@ -128,8 +128,8 @@ export function ManagerClockLinkOwnerEmail({
     >
       <EmailHeading>A login with full access now clocks in</EmailHeading>
       <EmailText>
-        {who}, {roleLabel} at {company}, accepted a link from their login to the employee record
-        of {record}. They now clock in and out from My time for that record.
+        {who}, {roleLabel} at {company}, accepted a link from their login to the employee record of{" "}
+        {record}. They now clock in and out from My time for that record.
       </EmailText>
       <EmailText>
         If this isn&apos;t right, an owner can unlink it on the employee page. Their role stays the
