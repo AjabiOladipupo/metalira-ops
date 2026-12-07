@@ -13,6 +13,7 @@ import {
   selectableRowClass,
 } from "@/components/row-selection";
 import { Status, type StatusTone } from "@/components/status";
+import { periodQuery } from "@/lib/timesheet-day-filters";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import { formatHoursTotal, formatShortDay, timeIn } from "@/lib/roster";
@@ -188,9 +189,7 @@ export function TimesheetBoard({
           <select
             value={review.period.start}
             onChange={(e) =>
-              router.push(
-                `/app/timesheets?period=${e.target.value}${filterQuery ? `&${filterQuery}` : ""}`,
-              )
+              router.push(`/app/timesheets?${periodQuery(e.target.value, filterQuery)}`)
             }
             className="h-10 max-w-full min-w-0 rounded-lg border border-line bg-background px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
           >

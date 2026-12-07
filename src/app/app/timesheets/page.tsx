@@ -5,6 +5,12 @@ import { PeopleFiltersForm } from "@/components/people-filters-form";
 import { hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { isFiltered, parsePeopleFilters, peopleFilterParams } from "@/lib/people-filters";
+import {
+  dayFilterCount,
+  dayFilterParams,
+  filterDaysByDay,
+  parseDayFilters,
+} from "@/lib/timesheet-day-filters";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
 import { loadTeamMembers } from "@/server/people/team";
@@ -20,6 +26,7 @@ import { TIMESHEET_CORRECTORS, TIMESHEET_READERS } from "@/server/workforce/time
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
 
 import { RouteGate } from "../_shell/slots";
+import { DayFilterFields } from "./_components/day-filter-fields";
 import { TimesheetBoard } from "./_components/timesheet-board";
 
 export const metadata: Metadata = { title: "Timesheets" };
@@ -58,12 +65,19 @@ async function TimesheetsPage({
   // Slice TS.1: the People filters narrow the days the caller already reads, never widen them.
   const filters = parsePeopleFilters(query, TIMESHEET_DEFAULT_STATUS);
   const choices = await loadTimesheetFilterChoices(supabase, organisationId, access, review.today);
-  const days = filterDaysByPeople(review.days, choices.people, filters);
-  const filterQuery = peopleFilterParams(filters, TIMESHEET_DEFAULT_STATUS).toString();
+  // Slice TS.2: dates inside the period and the day's status narrow them further.
+  const dayFilters = parseDayFilters(query, review.period);
+  const days = filterDaysByDay(
+    filterDaysByPeople(review.days, choices.people, filters),
+    dayFilters,
+  );
+  const params = peopleFilterParams(filters, TIMESHEET_DEFAULT_STATUS);
+  for (const [k, v] of dayFilterParams(dayFilters)) params.set(k, v);
+  const filterQuery = params.toString();
   return (
     <TimesheetBoard
       review={{ ...review, days }}
-      filtered={isFiltered(filters, TIMESHEET_DEFAULT_STATUS)}
+      filtered={isFiltered(filters, TIMESHEET_DEFAULT_STATUS) || dayFilterCount(dayFilters) > 0}
       filterQuery={filterQuery}
       filtersForm={
         <PeopleFiltersForm
@@ -75,6 +89,8 @@ async function TimesheetsPage({
           search
           defaultStatus={TIMESHEET_DEFAULT_STATUS}
           label="Filter timesheet days"
+          extra={<DayFilterFields filters={dayFilters} period={review.period} />}
+          extraActive={dayFilterCount(dayFilters)}
         />
       }
       periods={recentPeriods(review.today, settings.payCycleStartDay)}

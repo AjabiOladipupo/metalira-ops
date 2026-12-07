@@ -20,10 +20,10 @@ import {
 
 import { FilterDisclosure } from "@/components/filter-disclosure";
 
-const SELECT =
+export const FILTER_FIELD =
   "h-10 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal";
 
-function FilterSelect({
+export function FilterSelect({
   name,
   label,
   value,
@@ -42,7 +42,7 @@ function FilterSelect({
       <label htmlFor={id} className="text-[13px] font-medium">
         {label}
       </label>
-      <select id={id} name={name} defaultValue={value} className={SELECT}>
+      <select id={id} name={name} defaultValue={value} className={FILTER_FIELD}>
         {any !== null ? <option value="">{any}</option> : null}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -74,6 +74,8 @@ export function PeopleFiltersForm({
   search = false,
   defaultStatus = DEFAULT_STATUS,
   label = "Filter employees",
+  extra = null,
+  extraActive = 0,
 }: {
   filters: PeopleFilters;
   options: PeopleFilterOptions;
@@ -85,8 +87,13 @@ export function PeopleFiltersForm({
   search?: boolean;
   defaultStatus?: PeopleStatusFilter;
   label?: string;
+  /** Slice TS.2: more fields before the people filters (Timesheets' dates and day status). */
+  extra?: React.ReactNode;
+  /** How many of the `extra` fields are on. */
+  extraActive?: number;
 }) {
-  const active = activeFilterCount(filters, defaultStatus) + (search && filters.q ? 1 : 0);
+  const active =
+    activeFilterCount(filters, defaultStatus) + (search && filters.q ? 1 : 0) + extraActive;
   const clear = new URLSearchParams(keep);
   if (filters.q && !search) clear.set("q", filters.q);
   if (size) clear.set("size", String(size));
@@ -125,10 +132,11 @@ export function PeopleFiltersForm({
               defaultValue={filters.q}
               maxLength={100}
               autoComplete="off"
-              className={SELECT}
+              className={FILTER_FIELD}
             />
           </div>
         ) : null}
+        {extra}
         <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           <FilterSelect
             name="site"

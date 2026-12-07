@@ -161,6 +161,16 @@ test("approve clean days, adjust a missing clock-out, and see billable Work Unit
   await expect(page.getByTestId("clean-result")).toHaveText("2 days approved");
   await expect(page.getByTestId("timesheets-headline")).toHaveText("1 timesheet to decide");
 
+  // Slice TS.2: the day status and date filters narrow the days.
+  await page.goto(`/app/timesheets?period=${DAY}&day=approved`);
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(2);
+  await page.goto(`/app/timesheets?period=${DAY}&day=pending&from=${DAY}&to=${DAY}`);
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(1);
+  await expect(page.getByLabel("Day status", { exact: true })).toHaveValue("pending");
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue(DAY);
+  await expectNoHorizontalScroll(page);
+  await page.goto(`/app/timesheets?period=${DAY}`);
+
   // Adjust Ngozi's missing clock-out: preview first, then save.
   await page.getByTestId("timesheet-row").filter({ hasText: "Ngozi Eze" }).click();
   const detail = page.getByTestId("timesheet-detail");

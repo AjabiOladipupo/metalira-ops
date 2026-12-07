@@ -473,3 +473,13 @@ within the inbox's 1,000 characters: the reason is cut to 300 and the days liste
 single correction, approve and reject check the Timesheets area, MLAR1), L4 (the screen's form is its
 own capability, `timesheets.adjust_hours`, on its own spec; `timesheets.correct` stays Lira's card, with an
 action that refuses when called directly).
+
+## TS.2 Timesheet date and day status filters (owner, 7 Dec 2026)
+
+Built on `slice/ts-2-day-filters`, no migration. Two more fields at the top of the Timesheets filters,
+kept in the URL next to the People filters: **From** and **To** (dates inside the chosen pay period, both
+included; a date outside it is moved to the period's edge and a reversed range is swapped) and **Day status**
+(Any, Pending, which includes days the worker disputed, or Approved; rejected days show under Any). Rules in
+`src/lib/timesheet-day-filters.ts`. Like the People filters they only narrow the days the person can already
+read; "Select all filtered" and bulk Adjust hours act only on the days shown. Changing the period keeps the
+other filters and drops the dates.
