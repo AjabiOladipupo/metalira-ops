@@ -107,9 +107,14 @@ async function addDays(
         `insert into public.timesheet_lines (
            id, organisation_id, timesheet_id, worker_id, work_date, no_shift_punch_id, site_id,
            worked_minutes, status
-         ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'approved')`,
+         ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')`,
         [lineId, orgId, timesheetId, workerId, d.date, randomUUID(), d.siteId, d.minutes],
       );
+      // The posted-period freeze fires even with triggers off and refuses inserting a decided
+      // day, so the day goes in pending and is approved after, as a day approved before posting.
+      await db.query("update public.timesheet_lines set status = 'approved' where id = $1", [
+        lineId,
+      ]);
       if (d.contractId) {
         await db.query(
           `insert into public.work_units (
