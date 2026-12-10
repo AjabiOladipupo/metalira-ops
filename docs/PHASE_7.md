@@ -124,10 +124,13 @@ Migration `20261210110000_costs.sql` (branch `slice/7-1-costs`):
   entry's month to an optional last month, or `spread` over 1 to 60 months; exactly one tag: site, contract,
   client, worker or overhead; rebillable; description; optional evidence file; a reversal is a new row with the
   amount negated, `reverses_id` and a reason) and `cost_evidence_files` (private bucket `cost-evidence`, PDF,
-  PNG or JPEG up to 10 MB, bytes checked on the server, sha256 kept). RLS, audit triggers, guards (MLCS1),
-  isolation registry rows.
-- **Writes only through definers:** `log_cost_entry`, `record_cost_entry_with_evidence` (secret key only, the
-  server after its byte check; file and entry in one transaction), `reverse_cost_entry`, `save_cost_category`,
+  PNG or JPEG up to 10 MB, bytes checked on the server, sha256 kept) and `cost_evidence_uploads` (every
+  upload started, as the person, before the server signs its link; review M1). RLS, audit triggers (the
+  secret-key path names the person through `metalira.audit_actor`, review L2), guards (MLCS1), isolation
+  registry rows.
+- **Writes only through definers:** `start_cost_evidence_upload`, `log_cost_entry`, `record_cost_entry_with_evidence` (secret key only, the
+  server after its byte check; only an upload the same person started in the last 90 minutes, review L1;
+  file and entry in one transaction), `reverse_cost_entry`, `save_cost_category`,
   `seed_cost_categories`. All through `mutate()` with Zod and an audit row; all registry entries `agent: false`
   (Lira's `costs.log` card is 7.6).
 - **Who:** owner, super admin, Finance and ops manager log, reverse and keep categories; admin reads; no
@@ -140,11 +143,15 @@ Migration `20261210110000_costs.sql` (branch `slice/7-1-costs`):
 - **Page `/app/costs`:** month view (total, direct, overhead, rebillable; totals by category and by what it is
   for), filters (month, category, for, rebillable), Log a cost with an optional receipt, Reverse with a reason,
   View file (a 60-second signed link, audited `cost.evidence_opened`), categories (suggested set, add, archive).
+- **Sweep:** the daily `/api/cron/contract-documents` job deletes uploads a day old that no file names and
+  forgets started uploads over a day old (`src/server/revenue/cost-sweep.ts`, as L2.16's).
 
 Refusal codes: MLCS1 entries and files are never changed or deleted; MLCS2 category (name taken, archived, kind
 changed once used, never deleted); MLCS3 tag not in the company or missing; MLCS4 date or schedule; MLCS5 already
 reversed; MLCS6 a reversal is never reversed; MLCS7 evidence (not the person's, used, too old, missing or not
-matching); MLCS8 rebillable overhead; MLCS9 20 files a person a day.
+matching, or not started by the person); MLCS8 rebillable overhead; MLCS9 20 uploads started a person a
+day; MLCSA the category's kind doesn't fit the tag (an overhead category only on overhead, a direct category
+never on overhead).
 
 **Claude defaults under the owner's delegation, 10 Dec 2026:**
 
@@ -153,10 +160,14 @@ matching); MLCS8 rebillable overhead; MLCS9 20 files a person a day.
 3. Overhead is never rebillable.
 4. At most ₦10bn an entry; dates from 2000 to a year ahead.
 5. A category's kind can't change once an entry uses it; archive and add another.
-6. Up to 20 receipts a person a day; an upload not used within 90 minutes is refused.
+6. Up to 20 receipt uploads started a person a day; an upload not used within 90 minutes is refused.
 7. A custom role showing only Costs sees costs but not the site, client or worker names it lacks the areas for
    ("Not found").
-8. No sweep yet for receipt uploads never used (follow-up, as L2.16's orphan sweep).
+8. Uploads never used are deleted by the daily sweep after a day.
+
+**Known gap (review L4, for later):** a monthly cost with no last month can only be stopped by reversing
+the whole entry, which also takes out the months already counted. A later slice adds an "ends from" row
+(a new insert-only row giving the last month), so a running cost can stop without rewriting the past.
 
 ## Owner questions (defaults used unless the owner changes them)
 

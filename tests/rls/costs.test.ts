@@ -9,8 +9,10 @@
  * - Reversals: a new row with the amount negated and the reason; at most once (MLCS5), never of
  *   a reversal (MLCS6); every month of the cost_lines read nets to zero.
  * - The schedule, tag, rebillable and category rules (MLCS2 to MLCS4, MLCS8).
- * - Evidence: the server checks the bytes and records the file and the entry together; a file
- *   that isn't what it says is refused and deleted; the link opens for a reader.
+ * - Evidence: an upload is started as the person (20 a day, MLCS9) and only they record it; the
+ *   server checks the bytes and records the file and the entry together, the audit rows naming
+ *   the person; a file that isn't what it says is refused and deleted; the link opens for a reader.
+ * - A category's kind fits the tag (MLCSA).
  */
 import { randomUUID } from "node:crypto";
 
@@ -22,6 +24,7 @@ import { COST_EVIDENCE_BUCKET, totalsBy } from "@/lib/revenue/costs";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import {
   costEvidenceLinkSpec,
+  startCostEvidenceSpec,
   loadCostLines,
   logCostSpec,
   reverseCostSpec,
@@ -58,6 +61,7 @@ let companyAdmin: TestUser;
 let lineManager: TestUser;
 let clientId = "";
 let categoryId = "";
+let directId = "";
 
 async function addMember(user: TestUser, role: Role, orgId = owner.orgId) {
   const { error } = await insertMembership(admin, {
@@ -164,6 +168,7 @@ describe("categories", () => {
     expect(data?.map((c) => c.name)).toContain("Cleaning materials");
     expect(data?.find((c) => c.name === "Office rent")?.kind).toBe("overhead");
     categoryId = data!.find((c) => c.name === "Utilities")!.id;
+    directId = data!.find((c) => c.name === "Cleaning materials")!.id;
   });
 
   it("adds, renames and archives the company's own, and never deletes one", async () => {
@@ -259,11 +264,18 @@ describe("logging and reading", () => {
       ).error?.code,
     ).toBe("MLCS4");
     expect(
-      (await logRpc(finance, { p_tag_kind: "client", p_tag_id: randomUUID() })).error?.code,
+      (
+        await logRpc(finance, {
+          p_category_id: directId,
+          p_tag_kind: "client",
+          p_tag_id: randomUUID(),
+        })
+      ).error?.code,
     ).toBe("MLCS3");
     expect((await logRpc(finance, { p_tag_kind: "client" })).error?.code).toBe("MLCS3");
     expect((await logRpc(finance, { p_rebillable: true })).error?.code).toBe("MLCS8");
     const ok = await logRpc(finance, {
+      p_category_id: directId,
       p_tag_kind: "client",
       p_tag_id: clientId,
       p_rebillable: true,
@@ -271,9 +283,30 @@ describe("logging and reading", () => {
     expect(ok.error).toBeNull();
   });
 
+  it("fits the category's kind to the tag (MLCSA)", async () => {
+    // An overhead category only on overhead.
+    const overheadOnClient = await logRpc(finance, { p_tag_kind: "client", p_tag_id: clientId });
+    expect(overheadOnClient.error?.code).toBe("MLCSA");
+    // A direct category never on overhead.
+    const directOnOverhead = await logRpc(finance, { p_category_id: directId });
+    expect(directOnOverhead.error?.code).toBe("MLCSA");
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(ops, "ops_manager"), logCostSpec, {
+          categoryId: directId,
+          amount: "100",
+          entryDate: "2026-10-15",
+          schedule: "one_off",
+          tagKind: "overhead",
+          description: "Mops on overhead",
+        }),
+      ),
+    ).toBe("invalid");
+  });
+
   it("works out spreads and recurring costs by month, to the kobo", async () => {
     const spread = await runMutation(ctxOf(finance, "finance"), logCostSpec, {
-      categoryId,
+      categoryId: directId,
       amount: "10000.01",
       entryDate: "2026-11-03",
       schedule: "spread",
@@ -374,16 +407,21 @@ describe("reversals", () => {
 });
 
 describe("evidence", () => {
-  async function upload(fileId: string, bytes: Buffer, ext = "pdf", type = "application/pdf") {
+  /** Starts the upload as the person (recorded, capped), then puts the bytes at its path. */
+  async function upload(user: TestUser, role: Role, bytes: Buffer, fileName = "receipt.pdf") {
+    const started = await runMutation(ctxOf(user, role), startCostEvidenceSpec, {
+      fileName,
+      size: bytes.length,
+    });
     const up = await admin.storage
       .from(COST_EVIDENCE_BUCKET)
-      .upload(`${owner.orgId}/${fileId}.${ext}`, bytes, { contentType: type });
+      .upload(started.path, bytes, { contentType: started.contentType });
     expect(up.error).toBeNull();
+    return started.fileId;
   }
 
   it("records a checked file with its entry and opens it for a reader", async () => {
-    const fileId = randomUUID();
-    await upload(fileId, PDF);
+    const fileId = await upload(finance, "finance", PDF);
     const saved = await runMutation(ctxOf(finance, "finance"), logCostSpec, {
       categoryId,
       amount: "40000",
@@ -402,6 +440,16 @@ describe("evidence", () => {
       [saved.id],
     );
     expect(rows[0]).toEqual({ file: fileId, by: finance.id });
+    // The secret-key path names the person in the audit rows (review L2).
+    const audit = await db.query<{ entity: string; actor: string | null }>(
+      `select entity, actor_id::text as actor from public.audit_log
+       where entity_id in ($1, $2) and action like '%.insert' order by entity`,
+      [saved.id, fileId],
+    );
+    expect(audit.rows).toEqual([
+      { entity: "cost_entries", actor: finance.id },
+      { entity: "cost_evidence_files", actor: finance.id },
+    ]);
     const link = await runMutation(ctxOf(companyAdmin, "admin"), costEvidenceLinkSpec, {
       entryId: saved.id,
     });
@@ -430,9 +478,75 @@ describe("evidence", () => {
     expect(direct.error?.code).toBe(DENIED);
   });
 
+  it("never lets a colleague claim or delete someone else's upload (review L1)", async () => {
+    const fileId = await upload(finance, "finance", PDF);
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(ops, "ops_manager"), logCostSpec, {
+          categoryId,
+          amount: "100",
+          entryDate: "2026-10-02",
+          schedule: "one_off",
+          tagKind: "overhead",
+          description: "Claimed receipt",
+          fileId,
+          fileExt: "pdf",
+          fileName: "claimed.pdf",
+        }),
+      ),
+    ).toBe("invalid");
+    const left = await admin.storage
+      .from(COST_EVIDENCE_BUCKET)
+      .list(owner.orgId, { search: fileId });
+    expect(left.data?.length).toBe(1);
+    // A person reads only the uploads they started.
+    const theirs = await ops.client.from("cost_evidence_uploads").select("id").eq("id", fileId);
+    expect(theirs.data ?? []).toEqual([]);
+    const mine = await finance.client.from("cost_evidence_uploads").select("id").eq("id", fileId);
+    expect(mine.data?.length).toBe(1);
+  });
+
+  it("caps started uploads at 20 a person a day (MLCS9) and keeps them as written", async () => {
+    const busy = await createTestUser("costs-busy");
+    await addMember(busy, "finance");
+    for (let i = 0; i < 20; i += 1) {
+      const { error } = await busy.client.rpc("start_cost_evidence_upload", {
+        p_organisation_id: owner.orgId,
+        p_file_ext: "pdf",
+      });
+      expect(error).toBeNull();
+    }
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(busy, "finance"), startCostEvidenceSpec, {
+          fileName: "one-more.pdf",
+          size: 100,
+        }),
+      ),
+    ).toBe("invalid");
+    expect(
+      (
+        await busy.client.rpc("start_cost_evidence_upload", {
+          p_organisation_id: owner.orgId,
+          p_file_ext: "pdf",
+        })
+      ).error?.code,
+    ).toBe("MLCS9");
+    expect(
+      (
+        await hr.client.rpc("start_cost_evidence_upload", {
+          p_organisation_id: owner.orgId,
+          p_file_ext: "pdf",
+        })
+      ).error?.code,
+    ).toBe(DENIED);
+    expect(
+      await dbCode(`delete from public.cost_evidence_uploads where uploaded_by = $1`, [busy.id]),
+    ).toBe("MLCS1");
+  });
+
   it("refuses a file that isn't what its name says, and deletes it", async () => {
-    const fileId = randomUUID();
-    await upload(fileId, Buffer.from("not a pdf at all, just text"), "pdf", "application/pdf");
+    const fileId = await upload(finance, "finance", Buffer.from("not a pdf at all, just text"));
     expect(
       await refusedCode(() =>
         runMutation(ctxOf(finance, "finance"), logCostSpec, {

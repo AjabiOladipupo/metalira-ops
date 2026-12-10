@@ -643,6 +643,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"cost_evidence_uploads": {
+                  Row: {
+                    "created_at": string,"file_ext": string,"id": string,"organisation_id": string,"storage_path": string,"uploaded_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"file_ext": string,"id"?: string,"organisation_id": string,"storage_path": string,"uploaded_by": string
+                  }
+                  Update: {
+                    "created_at"?: string,"file_ext"?: string,"id"?: string,"organisation_id"?: string,"storage_path"?: string,"uploaded_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cost_evidence_uploads_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"credit_note_documents": {
                   Row: {
                     "credit_note_id": string,"id": string,"made_at": string,"made_by": string | null,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string
@@ -5348,6 +5368,9 @@ isOneToOne: false
 "orphan_certificate_objects":
 { Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
                            },
+"orphan_cost_evidence_objects":
+{ Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
+                           },
 "orphan_relief_proof_objects":
 { Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
                            },
@@ -5468,6 +5491,9 @@ isOneToOne: false
 { Args: { "p_limit": number }; Returns: {
               "ends_on": string,"first_name": string,"last_name": string,"organisation_id": string,"probation_id": string,"staff_id": string,"starts_on": string,"worker_id": string
             }[]
+                           },
+"prune_cost_evidence_uploads":
+{ Args: { "p_older_than_minutes"?: number }; Returns: number
                            },
 "publish_roster":
 { Args: { "p_dry_run"?: boolean,"p_organisation_id": string,"p_site_id": string,"p_week_start": string }; Returns: Json
@@ -5863,6 +5889,9 @@ isOneToOne: false
                            },
 "spread_wht_credit_note":
 { Args: { "p_id": string,"p_organisation_id": string }; Returns: number
+                           },
+"start_cost_evidence_upload":
+{ Args: { "p_file_ext": string,"p_organisation_id": string }; Returns: Json
                            },
 "start_manager_clock_link":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json

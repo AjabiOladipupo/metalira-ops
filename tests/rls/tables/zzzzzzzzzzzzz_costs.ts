@@ -14,6 +14,7 @@ import { pgClient } from "../helpers/supabase";
 const categories = new Map<string, string>();
 const files = new Map<string, string>();
 const entries = new Map<string, string>();
+const uploads = new Map<string, string>();
 
 async function asOwner<T extends Record<string, unknown>>(
   sql: string,
@@ -32,7 +33,7 @@ async function seedCategory(orgId: string, actor: string): Promise<string> {
   if (existing) return existing;
   const rows = await asOwner<{ id: string }>(
     `insert into public.cost_categories (organisation_id, name, kind, created_by)
-     values ($1, 'Isolation supplies', 'direct', $2) returning id::text`,
+     values ($1, 'Isolation supplies', 'overhead', $2) returning id::text`,
     [orgId, actor],
   );
   categories.set(orgId, rows[0]!.id);
@@ -51,6 +52,19 @@ async function seedFile(orgId: string, actor: string): Promise<string> {
     [id, orgId, `${orgId}/${id}.pdf`, "a".repeat(64), actor],
   );
   files.set(orgId, id);
+  return id;
+}
+
+async function seedUpload(orgId: string, actor: string): Promise<string> {
+  const existing = uploads.get(orgId);
+  if (existing) return existing;
+  const id = randomUUID();
+  await asOwner(
+    `insert into public.cost_evidence_uploads (id, organisation_id, uploaded_by, file_ext, storage_path)
+     values ($1, $2, $3, 'pdf', $4)`,
+    [id, orgId, actor, `${orgId}/${id}.pdf`],
+  );
+  uploads.set(orgId, id);
   return id;
 }
 
@@ -114,6 +128,25 @@ export const tables: TableSpec[] = [
       };
     },
     patch: { file_name: "renamed.pdf" },
+  },
+  {
+    table: "cost_evidence_uploads",
+    ...byOrg,
+    seed: async ({ side }) => {
+      await seedUpload(side.orgId, side.id);
+    },
+    rowOf: ({ side }) => seedUpload(side.orgId, side.id),
+    attackInsert: ({ victim, attacker }) => {
+      const id = randomUUID();
+      return {
+        id,
+        organisation_id: victim.orgId,
+        uploaded_by: attacker.id,
+        file_ext: "pdf",
+        storage_path: `${victim.orgId}/${id}.pdf`,
+      };
+    },
+    patch: { file_ext: "png" },
   },
   {
     table: "cost_entries",

@@ -33,7 +33,8 @@
 --   MLCS1 an entry or evidence file is kept as written   MLCS2 the category (missing, archived,
 --   name taken, kind of a used one)   MLCS3 the tag   MLCS4 the date or schedule
 --   MLCS5 already reversed   MLCS6 a reversal is never reversed   MLCS7 the evidence file
---   MLCS8 rebillable overhead   MLCS9 20 evidence files a person a day
+--   MLCS8 rebillable overhead   MLCS9 20 evidence uploads started a person a day
+--   MLCSA the category's kind doesn't fit the tag (overhead only on overhead, direct never)
 --   42501 the wrong role; MLAR1 Costs hidden; 22023 an invalid amount or text
 
 -- ---------------------------------------------------------------------------------------------
@@ -304,6 +305,31 @@ create index cost_entries_category_idx on public.cost_entries (organisation_id, 
 comment on table public.cost_entries is
   'Costs (slice 7.1): insert-only, integer kobo. One-off, recurring monthly (start to optional end) or spread over 1 to 60 months; monthly amounts are worked out on read (largest remainder for spreads). Exactly one tag: site, contract, client, worker or overhead. A reversal is a new row with the amount negated and a reason; at most one per entry, never reversed itself.';
 
+-- Audit rows for inserts into the cost tables: the signed-in caller, or, on the server's
+-- secret-key evidence path, the person it verified (metalira.audit_actor, as punches do).
+create function private.cost_audit_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after)
+  values (
+    new.organisation_id,
+    coalesce(auth.uid(), nullif(current_setting('metalira.audit_actor', true), '')::uuid),
+    tg_table_name || '.insert',
+    tg_table_name,
+    new.id,
+    null,
+    private.audit_redact(to_jsonb(new))
+  );
+  return null;
+end;
+$$;
+
+revoke all on function private.cost_audit_insert() from public, anon, authenticated;
+
 -- Entries and evidence files are never edited or deleted, by anyone (rule 4).
 create function private.cost_entries_guard()
 returns trigger
@@ -325,7 +351,7 @@ create trigger cost_entries_no_truncate before truncate on public.cost_entries
 alter table public.cost_entries enable always trigger cost_entries_guard;
 alter table public.cost_entries enable always trigger cost_entries_no_truncate;
 create trigger cost_entries_audit after insert on public.cost_entries
-  for each row execute function private.audit_row_change();
+  for each row execute function private.cost_audit_insert();
 
 create trigger cost_evidence_files_guard before update or delete on public.cost_evidence_files
   for each row execute function private.cost_entries_guard();
@@ -334,7 +360,72 @@ create trigger cost_evidence_files_no_truncate before truncate on public.cost_ev
 alter table public.cost_evidence_files enable always trigger cost_evidence_files_guard;
 alter table public.cost_evidence_files enable always trigger cost_evidence_files_no_truncate;
 create trigger cost_evidence_files_audit after insert on public.cost_evidence_files
-  for each row execute function private.audit_row_change();
+  for each row execute function private.cost_audit_insert();
+
+-- Started uploads (security review M1, as L2.16's): every signed upload link the server hands out
+-- is a row here first, so the daily cap counts what was started, not only what was recorded, and
+-- only the person who started an upload can record (or have refused and deleted) it (L1).
+-- Insert-only, except the secret-key sweep removing rows more than a day old.
+create table public.cost_evidence_uploads (
+  id uuid primary key default gen_random_uuid(),
+  organisation_id uuid not null references public.organisations (id),
+  uploaded_by uuid not null,
+  file_ext text not null
+    constraint cost_evidence_uploads_file_ext_value check (file_ext in ('pdf', 'png', 'jpg')),
+  storage_path text not null
+    constraint cost_evidence_uploads_storage_path_key unique,
+  created_at timestamptz not null default now(),
+  constraint cost_evidence_uploads_storage_path_shape check (
+    storage_path = organisation_id::text || '/' || id::text || '.' || file_ext
+  )
+);
+
+create index cost_evidence_uploads_uploader_idx
+  on public.cost_evidence_uploads (uploaded_by, created_at);
+
+comment on table public.cost_evidence_uploads is
+  'Cost evidence uploads started (slice 7.1, security review M1): one row per signed upload link, counted for the 20-a-day cap and checked so only the person who started an upload records it. Insert-only; the secret-key sweep removes rows over a day old.';
+
+create function private.cost_evidence_uploads_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' and coalesce(auth.role(), '') = 'service_role' and auth.uid() is null
+    and old.created_at < now() - interval '1 day' then
+    return old;
+  end if;
+  raise exception 'A started upload is kept as written.' using errcode = 'MLCS1';
+end;
+$$;
+
+revoke all on function private.cost_evidence_uploads_guard() from public, anon, authenticated;
+
+create trigger cost_evidence_uploads_guard before update or delete on public.cost_evidence_uploads
+  for each row execute function private.cost_evidence_uploads_guard();
+create trigger cost_evidence_uploads_no_truncate before truncate on public.cost_evidence_uploads
+  for each statement execute function private.cost_entries_guard();
+alter table public.cost_evidence_uploads enable always trigger cost_evidence_uploads_guard;
+alter table public.cost_evidence_uploads enable always trigger cost_evidence_uploads_no_truncate;
+create trigger cost_evidence_uploads_audit after insert on public.cost_evidence_uploads
+  for each row execute function private.cost_audit_insert();
+
+alter table public.cost_evidence_uploads enable row level security;
+
+-- A person reads only the uploads they started.
+create policy cost_evidence_uploads_select on public.cost_evidence_uploads for select
+  to authenticated
+  using (
+    uploaded_by = (select auth.uid())
+    and organisation_id in (
+      select private.role_org_ids(array['owner', 'finance', 'ops_manager'])
+    )
+  );
+
+revoke all on table public.cost_evidence_uploads from anon, authenticated, service_role;
+grant select on table public.cost_evidence_uploads to authenticated, service_role;
 
 alter table public.cost_entries enable row level security;
 alter table public.cost_evidence_files enable row level security;
@@ -362,7 +453,8 @@ insert into private.area_tables (table_name, read_areas, write_areas, own_column
 values
   ('cost_categories', '{costs}', null, null, false, null),
   ('cost_entries', '{costs}', null, null, false, null),
-  ('cost_evidence_files', '{costs}', null, null, false, null);
+  ('cost_evidence_files', '{costs}', null, null, false, null),
+  ('cost_evidence_uploads', '{costs}', null, null, false, null);
 
 create policy cost_categories_area on public.cost_categories as restrictive for select
   to authenticated
@@ -371,6 +463,9 @@ create policy cost_entries_area on public.cost_entries as restrictive for select
   to authenticated
   using (organisation_id not in (select private.hidden_all_area_org_ids(array['costs'])));
 create policy cost_evidence_files_area on public.cost_evidence_files as restrictive for select
+  to authenticated
+  using (organisation_id not in (select private.hidden_all_area_org_ids(array['costs'])));
+create policy cost_evidence_uploads_area on public.cost_evidence_uploads as restrictive for select
   to authenticated
   using (organisation_id not in (select private.hidden_all_area_org_ids(array['costs'])));
 
@@ -533,6 +628,13 @@ begin
     raise exception 'That % wasn''t found in your company.', replace(p_tag_kind, 'worker', 'person')
       using errcode = 'MLCS3';
   end if;
+  if (v_category.kind = 'overhead') <> (p_tag_kind = 'overhead') then
+    raise exception '%', case when v_category.kind = 'overhead'
+      then 'An overhead category goes on overhead only. Choose a direct category to tag a site, contract, client or person.'
+      else 'A direct category is tagged to a site, contract, client or person. Choose an overhead category for overhead.'
+      end
+      using errcode = 'MLCSA';
+  end if;
   if coalesce(p_rebillable, false) and p_tag_kind = 'overhead' then
     raise exception 'An overhead cost can''t be rebilled. Tag it to a site, contract, client or person.'
       using errcode = 'MLCS8';
@@ -642,7 +744,7 @@ grant execute on function public.log_cost_entry(uuid, uuid, text, date, text, te
 -- The server read the object back from the bucket, checked its type from its magic bytes and its
 -- size and worked out its sha256; here the file and its entry are recorded together for the
 -- person it verified (all or nothing). The object must be at the file's own path, fresh, with that
--- size and type. At most 20 files a person in 24 hours.
+-- size and type, and the upload one this person started (cost_evidence_uploads).
 create function private.record_cost_entry_with_evidence(
   p_actor uuid,
   p_organisation_id uuid,
@@ -683,12 +785,16 @@ begin
     raise exception 'Choose the file again.' using errcode = 'MLCS7';
   end if;
 
-  perform pg_advisory_xact_lock(hashtextextended('cost_evidence:' || p_actor::text, 0));
-  if (
-    select count(*) from public.cost_evidence_files f
-    where f.uploaded_by = p_actor and f.created_at > now() - interval '24 hours'
-  ) >= 20 then
-    raise exception 'That''s 20 cost files today. Try again tomorrow.' using errcode = 'MLCS9';
+  -- Only an upload this person started here, in the last 90 minutes (L1; the cap is on starts).
+  if not exists (
+    select 1 from public.cost_evidence_uploads u
+    where u.id = p_file_id
+      and u.organisation_id = p_organisation_id
+      and u.uploaded_by = p_actor
+      and u.file_ext = p_file_ext
+      and u.created_at > now() - interval '90 minutes'
+  ) then
+    raise exception 'Choose the file again.' using errcode = 'MLCS7';
   end if;
 
   v_mime := case p_file_ext
@@ -717,6 +823,8 @@ begin
   end if;
 
   perform set_config('metalira.audit_channel', 'web', true);
+  -- The audit rows name the person the server verified (L2).
+  perform set_config('metalira.audit_actor', p_actor::text, true);
   insert into public.cost_evidence_files (
     id, organisation_id, file_name, file_ext, mime_type, storage_path, size_bytes, sha256,
     uploaded_by
@@ -770,6 +878,153 @@ revoke all on function public.record_cost_entry_with_evidence(uuid, uuid, uuid, 
   from public, anon, authenticated;
 grant execute on function public.record_cost_entry_with_evidence(uuid, uuid, uuid, text, date, text, text, text, uuid, text, text, bigint, text, date, integer, uuid, boolean)
   to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- 6b. Starting an evidence upload (as the person) and the sweep (the secret key)
+-- ---------------------------------------------------------------------------------------------
+
+-- Records an upload the person is about to make and returns its id and path; the server then
+-- signs an upload link for that path only. At most 20 started a person in 24 hours (MLCS9).
+create function private.start_cost_evidence_upload(p_organisation_id uuid, p_file_ext text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := private.session_uid();
+  v_id uuid := gen_random_uuid();
+  v_path text;
+begin
+  perform private.assert_cost_writer(p_organisation_id, v_actor);
+  if p_file_ext is null or p_file_ext not in ('pdf', 'png', 'jpg') then
+    raise exception 'Upload a PDF, PNG or JPEG.' using errcode = 'MLCS7';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('cost_evidence:' || v_actor::text, 0));
+  if (
+    select count(*) from public.cost_evidence_uploads u
+    where u.uploaded_by = v_actor and u.created_at > now() - interval '24 hours'
+  ) >= 20 then
+    raise exception 'That''s 20 cost files today. Try again tomorrow.' using errcode = 'MLCS9';
+  end if;
+  v_path := p_organisation_id::text || '/' || v_id::text || '.' || p_file_ext;
+  insert into public.cost_evidence_uploads (id, organisation_id, uploaded_by, file_ext, storage_path)
+  values (v_id, p_organisation_id, v_actor, p_file_ext, v_path);
+  return jsonb_build_object('id', v_id, 'path', v_path);
+end;
+$$;
+
+revoke all on function private.start_cost_evidence_upload(uuid, text) from public, anon, authenticated;
+grant execute on function private.start_cost_evidence_upload(uuid, text) to authenticated;
+
+create function public.start_cost_evidence_upload(p_organisation_id uuid, p_file_ext text)
+returns jsonb
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.start_cost_evidence_upload(p_organisation_id, p_file_ext)
+$$;
+
+revoke all on function public.start_cost_evidence_upload(uuid, text) from public, anon;
+grant execute on function public.start_cost_evidence_upload(uuid, text) to authenticated;
+
+-- Uploads that never became a file (security review M1): objects in `cost-evidence` at least
+-- p_older_than_minutes old (a day by default) that no cost_evidence_files row names. The secret
+-- key only; src/server/revenue/cost-sweep.ts deletes them through the Storage API from the daily
+-- /api/cron/contract-documents job, as L2.16's certificate sweep does.
+create function private.orphan_cost_evidence_objects(
+  p_older_than_minutes integer default 1440,
+  p_limit integer default 500
+)
+returns setof text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
+    raise exception 'Only the server sweeps cost uploads.' using errcode = '42501';
+  end if;
+  if p_older_than_minutes is null or p_older_than_minutes < 120
+    or p_limit is null or p_limit not between 1 and 1000 then
+    raise exception 'Sweep uploads at least 2 hours old, up to 1000 at a time.' using errcode = '22023';
+  end if;
+  return query
+    select o.name
+    from storage.objects o
+    where o.bucket_id = 'cost-evidence'
+      and o.created_at < now() - make_interval(mins => p_older_than_minutes)
+      and not exists (
+        select 1 from public.cost_evidence_files f where f.storage_path = o.name
+      )
+    order by o.created_at
+    limit p_limit;
+end;
+$$;
+
+revoke all on function private.orphan_cost_evidence_objects(integer, integer) from public, anon, authenticated;
+grant execute on function private.orphan_cost_evidence_objects(integer, integer) to service_role;
+
+create function public.orphan_cost_evidence_objects(
+  p_older_than_minutes integer default 1440,
+  p_limit integer default 500
+)
+returns setof text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.orphan_cost_evidence_objects(p_older_than_minutes, p_limit)
+$$;
+
+revoke all on function public.orphan_cost_evidence_objects(integer, integer) from public, anon, authenticated;
+grant execute on function public.orphan_cost_evidence_objects(integer, integer) to service_role;
+
+-- Forgets started uploads more than a day old (they no longer count for the cap and can no longer
+-- be recorded). The secret key only; returns how many went.
+create function private.prune_cost_evidence_uploads(p_older_than_minutes integer default 1500)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
+    raise exception 'Only the server sweeps cost uploads.' using errcode = '42501';
+  end if;
+  if p_older_than_minutes is null or p_older_than_minutes < 1441 then
+    raise exception 'Forget uploads more than a day old only.' using errcode = '22023';
+  end if;
+  delete from public.cost_evidence_uploads u
+  where u.created_at < now() - make_interval(mins => p_older_than_minutes);
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+revoke all on function private.prune_cost_evidence_uploads(integer) from public, anon, authenticated;
+grant execute on function private.prune_cost_evidence_uploads(integer) to service_role;
+
+create function public.prune_cost_evidence_uploads(p_older_than_minutes integer default 1500)
+returns integer
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.prune_cost_evidence_uploads(p_older_than_minutes)
+$$;
+
+revoke all on function public.prune_cost_evidence_uploads(integer) from public, anon, authenticated;
+grant execute on function public.prune_cost_evidence_uploads(integer) to service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- 7. reverse_cost_entry

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -61,8 +61,6 @@ import type { Database } from "@/types/db";
 
 type Client = SupabaseClient<Database>;
 
-export const MAX_COST_FILES_A_DAY = 20;
-
 const NO_CONTROL = /^[^\p{Cc}<>]*$/u;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -112,7 +110,7 @@ const checkbox = z.preprocess(
 
 /** Database refusals in plain English. */
 export function fromCostDbError(error: { code: string; message: string }): never {
-  if (/^MLCS[1-9]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
+  if (/^MLCS[1-9A]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
     throw new MutationError("invalid", error.message);
   }
   if (error.code === "MLAR1") throw new MutationError("forbidden", error.message);
@@ -226,29 +224,25 @@ interface Ctx {
   userId: string;
 }
 
-/** Step 1: where the browser uploads the evidence. Changes no row. */
+/**
+ * Step 1: where the browser uploads the evidence. The start is recorded as the person first
+ * (`start_cost_evidence_upload`: role, area, 20 a person a day, MLCS9; security review M1), and
+ * the upload link is signed for that path only.
+ */
 export async function startCostEvidence(
   ctx: Ctx,
   data: z.output<typeof startCostEvidenceSchema>,
 ): Promise<StartedCostEvidence> {
   const fileExt = extensionOf(data.fileName);
   if (!fileExt) throw new MutationError("invalid", "Upload a PDF, PNG or JPEG file.");
+  const { data: started, error: startError } = await ctx.supabase.rpc(
+    "start_cost_evidence_upload",
+    { p_organisation_id: ctx.organisationId, p_file_ext: fileExt },
+  );
+  if (startError) fromCostDbError(startError);
+  const { id: fileId, path } = (started ?? {}) as { id?: string; path?: string };
+  if (!fileId || !path) throw new Error("Could not start the cost file upload");
   const admin = createAdminSupabase();
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { count, error: countError } = await admin
-    .from("cost_evidence_files")
-    .select("id", { count: "exact", head: true })
-    .eq("uploaded_by", ctx.userId)
-    .gt("created_at", since);
-  if (countError) throw new Error(`Could not count cost files (${countError.code})`);
-  if ((count ?? 0) >= MAX_COST_FILES_A_DAY) {
-    throw new MutationError(
-      "invalid",
-      `That's ${MAX_COST_FILES_A_DAY} cost files today. Try again tomorrow.`,
-    );
-  }
-  const fileId = randomUUID();
-  const path = `${ctx.organisationId}/${fileId}.${fileExt}`;
   const { data: signed, error } = await admin.storage
     .from(COST_EVIDENCE_BUCKET)
     .createSignedUploadUrl(path);
@@ -292,8 +286,21 @@ export async function logCost(ctx: Ctx, data: LogCostInput): Promise<{ id: strin
   };
   if (data.fileId) {
     if (!data.fileExt) throw new MutationError("invalid", "Choose the file again.");
-    const path = `${ctx.organisationId}/${data.fileId}.${data.fileExt}`;
     const admin = createAdminSupabase();
+    // Only an upload this person started in this company (security review L1): never read, record
+    // or delete someone else's pending upload. The database checks it again on record.
+    const { data: upload, error: uploadError } = await admin
+      .from("cost_evidence_uploads")
+      .select("storage_path, file_ext")
+      .eq("id", data.fileId)
+      .eq("organisation_id", ctx.organisationId)
+      .eq("uploaded_by", ctx.userId)
+      .maybeSingle();
+    if (uploadError) throw new Error(`Could not read the cost upload (${uploadError.code})`);
+    if (!upload || upload.file_ext !== data.fileExt) {
+      throw new MutationError("invalid", "Choose the file again.");
+    }
+    const path = upload.storage_path;
     const download = await admin.storage.from(COST_EVIDENCE_BUCKET).download(path);
     if (download.error || !download.data) {
       throw new MutationError("invalid", "The file didn't arrive. Choose it again.");
