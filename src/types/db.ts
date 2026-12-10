@@ -541,6 +541,108 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"cost_categories": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"kind": string,"name": string,"organisation_id": string,"sector": string | null,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": string,"name": string,"organisation_id": string,"sector"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"organisation_id"?: string,"sector"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cost_categories_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"cost_entries": {
+                  Row: {
+                    "amount_kobo": number,"category_id": string,"client_id": string | null,"contract_id": string | null,"created_at": string,"created_by": string,"currency": string,"description": string,"end_month": string | null,"entry_date": string,"evidence_file_id": string | null,"id": string,"organisation_id": string,"reason": string | null,"rebillable": boolean,"reverses_id": string | null,"schedule": string,"site_id": string | null,"spread_months": number | null,"start_month": string,"tag_kind": string,"worker_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"category_id": string,"client_id"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by": string,"currency"?: string,"description": string,"end_month"?: string | null,"entry_date": string,"evidence_file_id"?: string | null,"id"?: string,"organisation_id": string,"reason"?: string | null,"rebillable"?: boolean,"reverses_id"?: string | null,"schedule": string,"site_id"?: string | null,"spread_months"?: number | null,"start_month": string,"tag_kind": string,"worker_id"?: string | null
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"category_id"?: string,"client_id"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"description"?: string,"end_month"?: string | null,"entry_date"?: string,"evidence_file_id"?: string | null,"id"?: string,"organisation_id"?: string,"reason"?: string | null,"rebillable"?: boolean,"reverses_id"?: string | null,"schedule"?: string,"site_id"?: string | null,"spread_months"?: number | null,"start_month"?: string,"tag_kind"?: string,"worker_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cost_entries_category_fkey"
+      columns: ["organisation_id","category_id"]
+isOneToOne: false
+      referencedRelation: "cost_categories"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "cost_entries_client_fkey"
+      columns: ["organisation_id","client_id"]
+isOneToOne: false
+      referencedRelation: "clients"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "cost_entries_contract_fkey"
+      columns: ["organisation_id","contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "cost_entries_evidence_fkey"
+      columns: ["organisation_id","evidence_file_id"]
+isOneToOne: false
+      referencedRelation: "cost_evidence_files"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "cost_entries_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "cost_entries_reverses_fkey"
+      columns: ["organisation_id","reverses_id"]
+isOneToOne: false
+      referencedRelation: "cost_entries"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "cost_entries_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "cost_entries_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"cost_evidence_files": {
+                  Row: {
+                    "created_at": string,"file_ext": string,"file_name": string,"id": string,"mime_type": string,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string,"uploaded_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"file_ext": string,"file_name": string,"id": string,"mime_type": string,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string,"uploaded_by": string
+                  }
+                  Update: {
+                    "created_at"?: string,"file_ext"?: string,"file_name"?: string,"id"?: string,"mime_type"?: string,"organisation_id"?: string,"sha256"?: string,"size_bytes"?: number,"storage_path"?: string,"uploaded_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cost_evidence_files_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"credit_note_documents": {
                   Row: {
                     "credit_note_id": string,"id": string,"made_at": string,"made_by": string | null,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string
@@ -5076,6 +5178,9 @@ isOneToOne: false
 "log_audit":
 { Args: { "p_action": string,"p_after"?: Json,"p_before"?: Json,"p_entity": string,"p_entity_id"?: string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
                            },
+"log_cost_entry":
+{ Args: { "p_amount_kobo": string,"p_category_id": string,"p_description": string,"p_end_month"?: string,"p_entry_date": string,"p_organisation_id": string,"p_rebillable"?: boolean,"p_schedule": string,"p_spread_months"?: number,"p_tag_id"?: string,"p_tag_kind": string }; Returns: Json
+                           },
 "log_incident":
 { Args: { "p_description": string,"p_kind_id": string,"p_occurred_at": string,"p_organisation_id": string,"p_severity": string,"p_site_id": string,"p_title": string }; Returns: string
                            },
@@ -5395,6 +5500,9 @@ isOneToOne: false
 "record_checkpoint_scan":
 { Args: { "p_accuracy_m": number,"p_client_event_id": string,"p_device_time": string,"p_elapsed_ms": number,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_latitude": number,"p_longitude": number,"p_queued_offline"?: boolean,"p_sent_device_time": string,"p_token": string }; Returns: Json
                            },
+"record_cost_entry_with_evidence":
+{ Args: { "p_actor": string,"p_amount_kobo": string,"p_category_id": string,"p_description": string,"p_end_month"?: string,"p_entry_date": string,"p_file_ext": string,"p_file_id": string,"p_file_name": string,"p_organisation_id": string,"p_rebillable"?: boolean,"p_schedule": string,"p_sha256": string,"p_size_bytes": number,"p_spread_months"?: number,"p_tag_id"?: string,"p_tag_kind": string }; Returns: Json
+                           },
 "record_credit_note_document":
 { Args: { "p_actor": string,"p_credit_note_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
                            },
@@ -5565,6 +5673,9 @@ isOneToOne: false
 "reverse_allocation":
 { Args: { "p_allocation_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
+"reverse_cost_entry":
+{ Args: { "p_entry_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
+                           },
 "reverse_payout_match":
 { Args: { "p_group_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
@@ -5611,6 +5722,9 @@ isOneToOne: false
 "rotation_plan_context":
 { Args: { "p_from": string,"p_organisation_id": string,"p_site_id"?: string,"p_to": string }; Returns: Json
                            },
+"save_cost_category":
+{ Args: { "p_archived"?: boolean,"p_category_id"?: string,"p_kind"?: string,"p_name"?: string,"p_organisation_id": string }; Returns: Json
+                           },
 "save_draft_rate_card":
 { Args: { "p_contract_id": string,"p_effective_from": string,"p_lines": Json,"p_note"?: string,"p_organisation_id": string }; Returns: string
                            },
@@ -5625,6 +5739,9 @@ isOneToOne: false
                            },
 "save_worker_mapping":
 { Args: { "p_department_id"?: string,"p_line_manager_membership_id"?: string,"p_line_manager_worker_id"?: string,"p_organisation_id": string,"p_project_ids"?: (string)[],"p_site_id"?: string,"p_worker_id": string }; Returns: Json
+                           },
+"seed_cost_categories":
+{ Args: { "p_organisation_id": string }; Returns: number
                            },
 "self_onboarding_emails_sent":
 { Args: { "p_organisation_id": string }; Returns: {

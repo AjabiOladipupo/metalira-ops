@@ -67,6 +67,7 @@ export const APP_AREAS = [
   "invoices",
   "collections",
   "revenue",
+  "costs",
   "settings",
 ] as const;
 
@@ -91,6 +92,7 @@ export const AREA_LABELS: Record<AppArea, string> = {
   invoices: "Invoices",
   collections: "Collections",
   revenue: "Revenue",
+  costs: "Costs",
   settings: "Settings",
 };
 

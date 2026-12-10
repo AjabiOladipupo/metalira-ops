@@ -21,12 +21,17 @@ const MIGRATION = readFileSync(
   path.join(process.cwd(), "supabase/migrations/20261204180100_membership_packs.sql"),
   "utf8",
 );
+// Slice 7.1 restated private.app_areas() with the `costs` area.
+const COSTS_MIGRATION = readFileSync(
+  path.join(process.cwd(), "supabase/migrations/20261210110000_costs.sql"),
+  "utf8",
+);
 
 /** The quoted words of the array a SQL function in the migration returns. */
-function sqlList(fn: string): string[] {
-  const start = MIGRATION.indexOf(`create function private.${fn}()`);
+function sqlList(fn: string, migration = MIGRATION, verb = "create"): string[] {
+  const start = migration.indexOf(`${verb} function private.${fn}()`);
   expect(start).toBeGreaterThan(-1);
-  const body = MIGRATION.slice(start, MIGRATION.indexOf("$$;", start));
+  const body = migration.slice(start, migration.indexOf("$$;", start));
   const array = body.slice(body.indexOf("array["), body.indexOf("]", body.indexOf("array[")));
   return [...array.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
 }
@@ -86,7 +91,7 @@ describe("access (CR.1)", () => {
   });
 
   it("matches the database's lists", () => {
-    expect(sqlList("app_areas")).toEqual([...APP_AREAS]);
+    expect(sqlList("app_areas", COSTS_MIGRATION, "create or replace")).toEqual([...APP_AREAS]);
     expect(sqlList("super_admin_packs")).toEqual([...SUPER_ADMIN_PACKS]);
     // "custom" is a kind, not a pack: its holders get their packs from the role (CR.3).
     expect(sqlList("manager_packs").sort()).toEqual(

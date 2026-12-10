@@ -19,17 +19,59 @@
 --    field copied), so every month nets to zero; an entry is reversed at most once and a reversal
 --    is never reversed.
 --
--- Writers: owner, super admin, Finance and the operations manager, with Revenue shown (owner
+-- Writers: owner, super admin, Finance and the operations manager, with Costs shown (owner
 -- question 1, default: no approval step; every entry audited and reversible). Readers: the same
 -- plus admin. Written only by the definer functions below (each checks the role and the area), so
--- no CR.4 write guard; reads are hidden from a role that hides Revenue.
+-- no CR.4 write guard; reads are hidden from a role that hides Costs.
+--
+-- A new CR.4 area `costs` (the Costs page; each sidebar item is its own area): private.app_areas()
+-- gains it after `revenue`, and custom roles that show Revenue are backfilled to show Costs too
+-- (one audit row per company, as CR.4's backfill); other custom roles keep it hidden until an
+-- owner ticks it.
 --
 -- Refusals (SQLSTATE), mapped in src/server/revenue/costs.ts:
 --   MLCS1 an entry or evidence file is kept as written   MLCS2 the category (missing, archived,
 --   name taken, kind of a used one)   MLCS3 the tag   MLCS4 the date or schedule
 --   MLCS5 already reversed   MLCS6 a reversal is never reversed   MLCS7 the evidence file
 --   MLCS8 rebillable overhead   MLCS9 20 evidence files a person a day
---   42501 the wrong role; MLAR1 Revenue hidden; 22023 an invalid amount or text
+--   42501 the wrong role; MLAR1 Costs hidden; 22023 an invalid amount or text
+
+-- ---------------------------------------------------------------------------------------------
+-- 0. The `costs` area
+-- ---------------------------------------------------------------------------------------------
+
+create or replace function private.app_areas()
+returns text[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select array[
+    'roster', 'attendance', 'timesheets', 'people', 'team', 'leave', 'payroll', 'clients',
+    'projects', 'unbilled', 'invoices', 'collections', 'revenue', 'costs', 'settings'
+  ]
+$$;
+
+alter table public.custom_roles disable trigger custom_roles_audit;
+with changed as (
+  update public.custom_roles r
+  set areas = (
+    select array_agg(a.area order by a.ord)
+    from unnest(private.app_areas()) with ordinality as a(area, ord)
+    where a.area = any (r.areas) or a.area = 'costs'
+  )
+  where 'revenue' = any (r.areas) and not ('costs' = any (r.areas))
+  returning r.organisation_id, r.id
+)
+insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after,
+  reason)
+select c.organisation_id, null, 'custom_roles.areas_backfilled', 'custom_roles', null,
+  null,
+  jsonb_build_object('role_ids', jsonb_agg(c.id order by c.id), 'added', '["costs"]'::jsonb),
+  'Roles that show Revenue show the new Costs page too (slice 7.1)'
+from changed c
+group by c.organisation_id;
+alter table public.custom_roles enable trigger custom_roles_audit;
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. cost_categories
@@ -312,25 +354,25 @@ grant select on table public.cost_entries to authenticated, service_role;
 grant select on table public.cost_evidence_files to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------
--- 4. Areas (CR.4): Revenue. Written only by the definers below (each checks the area), so no
---    write guard; a role hiding Revenue reads none of it.
+-- 4. Areas (CR.4): Costs. Written only by the definers below (each checks the area), so no
+--    write guard; a role hiding Costs reads none of it.
 -- ---------------------------------------------------------------------------------------------
 
 insert into private.area_tables (table_name, read_areas, write_areas, own_column, own_write, split)
 values
-  ('cost_categories', '{revenue}', null, null, false, null),
-  ('cost_entries', '{revenue}', null, null, false, null),
-  ('cost_evidence_files', '{revenue}', null, null, false, null);
+  ('cost_categories', '{costs}', null, null, false, null),
+  ('cost_entries', '{costs}', null, null, false, null),
+  ('cost_evidence_files', '{costs}', null, null, false, null);
 
 create policy cost_categories_area on public.cost_categories as restrictive for select
   to authenticated
-  using (organisation_id not in (select private.hidden_all_area_org_ids(array['revenue'])));
+  using (organisation_id not in (select private.hidden_all_area_org_ids(array['costs'])));
 create policy cost_entries_area on public.cost_entries as restrictive for select
   to authenticated
-  using (organisation_id not in (select private.hidden_all_area_org_ids(array['revenue'])));
+  using (organisation_id not in (select private.hidden_all_area_org_ids(array['costs'])));
 create policy cost_evidence_files_area on public.cost_evidence_files as restrictive for select
   to authenticated
-  using (organisation_id not in (select private.hidden_all_area_org_ids(array['revenue'])));
+  using (organisation_id not in (select private.hidden_all_area_org_ids(array['costs'])));
 
 -- ---------------------------------------------------------------------------------------------
 -- 5. Helpers
@@ -350,7 +392,7 @@ revoke all on function private.cost_writer_packs() from public, anon;
 grant execute on function private.cost_writer_packs() to authenticated, service_role;
 
 -- Refuses an actor who isn't a cost writer of the company (42501) or whose role hides Revenue
--- (MLAR1). Takes the actor, so the secret-key path checks the person the server verified.
+-- (MLAR1, Costs). Takes the actor, so the secret-key path checks the person the server verified.
 create function private.assert_cost_writer(p_organisation_id uuid, p_actor uuid)
 returns void
 language plpgsql
@@ -367,8 +409,8 @@ begin
   ) then
     raise exception 'Your role can''t log or change costs.' using errcode = '42501';
   end if;
-  if private.member_area_hidden(p_organisation_id, p_actor, 'revenue') then
-    raise exception 'This part of the app is hidden for your role (revenue). Ask an owner to show it in Settings, Team.'
+  if private.member_area_hidden(p_organisation_id, p_actor, 'costs') then
+    raise exception 'This part of the app is hidden for your role (costs). Ask an owner to show it in Settings, Team.'
       using errcode = 'MLAR1';
   end if;
 end;

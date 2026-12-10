@@ -25,6 +25,7 @@ export type NavIcon =
   | "invoices"
   | "collections"
   | "revenue"
+  | "costs"
   | "settings"
   | "my_time";
 
@@ -224,6 +225,15 @@ export const NAV: NavGroup[] = [
         area: "revenue",
         description: "Labour, contribution and true margin by site and client.",
         empty: "No revenue yet. Margins appear once invoices are posted.",
+      },
+      {
+        label: "Costs",
+        href: "/app/costs",
+        roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
+        icon: "costs",
+        area: "costs",
+        description: "Costs by month, category and site, one-off, monthly or spread.",
+        empty: "No costs logged yet.",
       },
     ],
   },
