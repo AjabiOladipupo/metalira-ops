@@ -381,6 +381,9 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                 value: c.id,
                 label: `${c.name} (${c.kind})`,
               }))}
+              overheadCategoryIds={activeCategories
+                .filter((c) => c.kind === "overhead")
+                .map((c) => c.id)}
               tags={tags}
               today={today}
             />

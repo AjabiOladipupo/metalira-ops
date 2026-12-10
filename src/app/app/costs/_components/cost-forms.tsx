@@ -39,10 +39,13 @@ export interface Option {
  */
 export function LogCostForm({
   categories,
+  overheadCategoryIds,
   tags,
   today,
 }: {
   categories: readonly Option[];
+  /** Overhead categories take only the overhead tag; direct ones never take it (MLCSA). */
+  overheadCategoryIds: readonly string[];
   tags: Record<Exclude<CostTagKind, "overhead">, readonly Option[]>;
   today: string;
 }) {
@@ -50,6 +53,7 @@ export function LogCostForm({
   const [, startTransition] = useTransition();
   const [schedule, setSchedule] = useState<CostSchedule>("one_off");
   const [tagKind, setTagKind] = useState<CostTagKind>("site");
+  const [categoryKind, setCategoryKind] = useState<"direct" | "overhead" | null>(null);
   const [phase, setPhase] = useState<"idle" | "uploading" | "checking">("idle");
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -141,6 +145,12 @@ export function LogCostForm({
           required
           placeholder="Choose a category"
           options={categories}
+          onChange={(e) => {
+            const kind = overheadCategoryIds.includes(e.target.value) ? "overhead" : "direct";
+            setCategoryKind(e.target.value ? kind : null);
+            if (kind === "overhead") setTagKind("overhead");
+            else if (tagKind === "overhead") setTagKind("site");
+          }}
           error={fieldError("categoryId")}
         />
         <Field
@@ -199,7 +209,9 @@ export function LogCostForm({
           name="tagKind"
           value={tagKind}
           onChange={(e) => setTagKind(e.target.value as CostTagKind)}
-          options={COST_TAG_KINDS.map((k) => ({ value: k, label: COST_TAG_LABELS[k] }))}
+          options={COST_TAG_KINDS.filter((k) =>
+            categoryKind === null ? true : (k === "overhead") === (categoryKind === "overhead"),
+          ).map((k) => ({ value: k, label: COST_TAG_LABELS[k] }))}
           error={fieldError("tagKind")}
         />
         {tagKind === "overhead" ? null : (
