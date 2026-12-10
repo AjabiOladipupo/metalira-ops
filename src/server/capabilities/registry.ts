@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { hasAnyPack } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
+import { STOCK_MOVERS } from "@/lib/materials/stock";
 import { COST_READERS } from "@/lib/revenue/costs";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
@@ -71,6 +72,15 @@ import {
   seedCostCategoriesSpec,
   startCostEvidenceSpec,
 } from "@/server/revenue/costs";
+import {
+  loadOnHand,
+  onHandForRead,
+  postCountSpec,
+  recordMovementSpec,
+  saveItemSpec,
+  saveStoreSpec,
+  seedItemsSpec,
+} from "@/server/materials/stock";
 import {
   acceptManagerClockLinkSpec,
   cancelManagerClockLinkSpec,
@@ -851,10 +861,11 @@ const REVEAL = "Shows personal data in full: the agent sees masked values only."
 /** Slice L2.16: certificate types are set up on screen (Claude default under the owner's delegation, 4 Dec 2026). */
 const CERTIFICATE_SETUP =
   "Certificate types and the roles that need them are set up in Settings > Certificates, where the person sees the whole list.";
-/** Slice L2.16: certificate numbers and files never reach the model. */
 const COSTS_LATER =
   "Lira logs costs in slice 7.6 (costs.log, one row, pinned) and reads margins there. Until then the Costs page only.";
-
+const STOCK_LATER =
+  "Lira reads low stock and issues stock in slice 7.6 (stock.low, stock.issue, one row, pinned). Until then the Stores page only.";
+/** Slice L2.16: certificate numbers and files never reach the model. */
 const CERTIFICATE_FILE =
   "Certificate numbers and files never reach the agent: they are added and opened on screen only.";
 const CERTIFICATE_CHECK =
@@ -3719,6 +3730,83 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("revenue/cost-actions", "costEvidenceLinkAction"),
     agent: false,
     agentNote: COSTS_LATER,
+  },
+  // -------------------------------------------------------------------------
+  // Materials store (materials/stock-actions.ts, slice 7.2; docs/PHASE_7.md "What 7.2 built")
+  // -------------------------------------------------------------------------
+  {
+    name: "stores.on_hand",
+    description:
+      "What each store holds of each item and its value at weighted-average cost, from the stock ledger.",
+    kind: "read",
+    audience: "manager",
+    roles: STOCK_MOVERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: async (ctx) => onHandForRead(await loadOnHand(ctx.supabase, ctx.organisationId)),
+    agent: false,
+    agentNote: STOCK_LATER,
+  },
+  {
+    name: "stores.save",
+    description:
+      "Adds a store at a site or office, or renames, moves, archives or gives it a keeper.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveStoreSpec),
+    changes: "one",
+    action: at("materials/stock-actions", "saveStoreAction"),
+    agent: false,
+    agentNote: "Stores and their keepers are set up on the Stores page.",
+  },
+  {
+    name: "stores.save_item",
+    description:
+      "Adds a stock item, or changes its unit, reorder level, equipment flag or cost category, or archives it.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveItemSpec),
+    changes: "one",
+    action: at("materials/stock-actions", "saveItemAction"),
+    agent: false,
+    agentNote: "Stock items are set up on the Stores page.",
+  },
+  {
+    name: "stores.seed_items",
+    description:
+      "Adds the suggested stock items for the company's industry that it doesn't have yet.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(seedItemsSpec),
+    changes: "many",
+    action: at("materials/stock-actions", "seedItemsAction"),
+    agent: false,
+    agentNote: "Stock items are set up on the Stores page.",
+  },
+  {
+    name: "stores.record_movement",
+    description:
+      "Records a purchase, issue, return, transfer, adjustment or write-off, at weighted-average cost.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(recordMovementSpec),
+    changes: "one",
+    action: at("materials/stock-actions", "recordMovementAction"),
+    agent: false,
+    agentNote: STOCK_LATER,
+  },
+  {
+    name: "stores.post_count",
+    description:
+      "Posts a stock count of a store; each difference becomes an adjustment at weighted-average cost.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(postCountSpec),
+    changes: "many",
+    action: at("materials/stock-actions", "postCountAction"),
+    agent: false,
+    agentNote: "Stock counts are posted on the Stores page.",
   },
   // -------------------------------------------------------------------------
   // Incidents (workforce/incident-actions.ts, slice L2.17)

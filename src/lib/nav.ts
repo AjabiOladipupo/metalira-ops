@@ -26,6 +26,7 @@ export type NavIcon =
   | "collections"
   | "revenue"
   | "costs"
+  | "stores"
   | "settings"
   | "my_time";
 
@@ -234,6 +235,17 @@ export const NAV: NavGroup[] = [
         area: "costs",
         description: "Costs by month, category and site, one-off, monthly or spread.",
         empty: "No costs logged yet.",
+      },
+      {
+        label: "Stores",
+        href: "/app/stores",
+        // Slice 7.2: a store's keeper may be a line manager, Finance or an admin (owner
+        // question 5, default); keepers see only the stores they keep.
+        roles: ["owner", "super_admin", "admin", "finance", "ops_manager", "line_manager"],
+        icon: "stores",
+        area: "stores",
+        description: "Materials on hand by store, issues to sites at average cost, counts.",
+        empty: "No stores yet.",
       },
     ],
   },

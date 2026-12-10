@@ -82,7 +82,7 @@ describe("nav by role", () => {
     // Admins see no payroll (docs/PHASE_5.md decision 8 and "Roles and access", owner decision
     // 23 Nov 2026; slice 5.2).
     expect(labels("admin")).toEqual(all.filter((l) => l !== "Payroll run"));
-    expect(all).toHaveLength(16);
+    expect(all).toHaveLength(17);
   });
 
   it("matches the decision for hr, finance, ops_manager and line_manager", () => {
@@ -114,6 +114,8 @@ describe("nav by role", () => {
       "Revenue",
       // Slice 7.1: Finance logs costs.
       "Costs",
+      // Slice 7.2: Finance reads the stores (and moves stock in one it keeps).
+      "Stores",
       "Settings",
     ]);
     expect(labels("ops_manager")).toEqual([
@@ -130,6 +132,8 @@ describe("nav by role", () => {
       "Invoices",
       // Slice 7.1: the operations manager logs costs (owner question 1, default).
       "Costs",
+      // Slice 7.2: the operations manager runs the stores (owner question 5, default).
+      "Stores",
     ]);
     expect(labels("line_manager")).toEqual([
       "Home",
@@ -140,6 +144,8 @@ describe("nav by role", () => {
       "People",
       "My team",
       "Leave",
+      // Slice 7.2: a line manager may keep a store; they see only the stores they keep.
+      "Stores",
     ]);
   });
 
@@ -149,7 +155,7 @@ describe("nav by role", () => {
   });
 
   it("drops groups with no items for the role", () => {
-    expect(navForRole("line_manager").map((g) => g.label)).toEqual([null, "Workforce"]);
+    expect(navForRole("line_manager").map((g) => g.label)).toEqual([null, "Workforce", "Revenue"]);
     expect(navForRole("hr").map((g) => g.label)).toEqual([
       null,
       "Workforce",
@@ -405,8 +411,8 @@ describe("module switches (slice 3.0)", () => {
       "Revenue",
       "Settings",
     ]);
-    // A line manager sees Home only.
-    expect(navForRole("line_manager", OFF).map((g) => g.label)).toEqual([null]);
+    // A line manager sees Home, and Stores (slice 7.2: a keeper's stores have no module).
+    expect(navForRole("line_manager", OFF).map((g) => g.label)).toEqual([null, "Revenue"]);
   });
 
   it("keeps People pages and drops Payroll when only People is on", () => {

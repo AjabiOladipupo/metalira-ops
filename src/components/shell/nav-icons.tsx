@@ -16,6 +16,7 @@ import {
   UserCheck,
   Users,
   Wallet,
+  Warehouse,
   type LucideIcon,
 } from "lucide-react";
 
@@ -37,6 +38,7 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   collections: Banknote,
   revenue: TrendingUp,
   costs: Coins,
+  stores: Warehouse,
   settings: Settings,
   my_time: Clock,
 };

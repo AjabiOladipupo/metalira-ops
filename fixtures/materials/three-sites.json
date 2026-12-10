@@ -1,0 +1,11 @@
+{
+  "_note": "Slice 7.2 materials store, Phase 7 done-when item 2 (docs/PHASE_7.md). One bulk purchase into the head-office store, then issued across three sites. Quantities are thousandths of a unit (qtyMilli), money is kobo, both as digit strings. Each issue takes the store's moving weighted average: value x quantity / on hand, half up once per movement; the last issue takes what is left, so the three shares add up to the purchase exactly. Checked by tests/unit/materials/stock.test.ts (src/lib/materials/stock.ts) and tests/rls/materials.test.ts (the database's private.stock_average_value).",
+  "store": "Head office store",
+  "item": { "name": "Bleach", "unit": "litre" },
+  "movements": [
+    { "kind": "purchase", "qtyMilli": "30000", "totalKobo": "4500001", "label": "30 L bought for N45,000.01" },
+    { "kind": "issue", "site": "Apapa Warehouse 1", "qtyMilli": "7000" },
+    { "kind": "issue", "site": "Ikeja Mall", "qtyMilli": "11500" },
+    { "kind": "issue", "site": "Lekki Towers", "qtyMilli": "11500" }
+  ]
+}

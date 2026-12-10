@@ -1315,6 +1315,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"items": {
+                  Row: {
+                    "category_id": string | null,"created_at": string,"created_by": string | null,"id": string,"is_equipment": boolean,"name": string,"organisation_id": string,"reorder_level_milli": number,"sector": string | null,"status": string,"unit": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_equipment"?: boolean,"name": string,"organisation_id": string,"reorder_level_milli"?: number,"sector"?: string | null,"status"?: string,"unit": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_equipment"?: boolean,"name"?: string,"organisation_id"?: string,"reorder_level_milli"?: number,"sector"?: string | null,"status"?: string,"unit"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "items_category_fkey"
+      columns: ["organisation_id","category_id"]
+isOneToOne: false
+      referencedRelation: "cost_categories"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "items_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"leave_decisions": {
                   Row: {
                     "actor": string,"certificate_seen": boolean,"created_at": string,"days": number,"decision": string,"id": string,"note": string | null,"organisation_id": string,"request_id": string,"step": string,"worker_id": string
@@ -3747,6 +3773,140 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"stock_count_lines": {
+                  Row: {
+                    "count_id": string,"counted_qty_milli": number,"created_at": string,"expected_qty_milli": number,"id": string,"item_id": string,"organisation_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "count_id": string,"counted_qty_milli": number,"created_at"?: string,"expected_qty_milli": number,"id"?: string,"item_id": string,"organisation_id": string
+                  }
+                  Update: {
+                    "count_id"?: string,"counted_qty_milli"?: number,"created_at"?: string,"expected_qty_milli"?: number,"id"?: string,"item_id"?: string,"organisation_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_count_lines_count_fkey"
+      columns: ["organisation_id","count_id"]
+isOneToOne: false
+      referencedRelation: "stock_counts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "stock_count_lines_item_fkey"
+      columns: ["organisation_id","item_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "stock_count_lines_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"stock_counts": {
+                  Row: {
+                    "counted_on": string,"created_at": string,"created_by": string,"id": string,"note": string | null,"organisation_id": string,"store_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "counted_on": string,"created_at"?: string,"created_by": string,"id"?: string,"note"?: string | null,"organisation_id": string,"store_id": string
+                  }
+                  Update: {
+                    "counted_on"?: string,"created_at"?: string,"created_by"?: string,"id"?: string,"note"?: string | null,"organisation_id"?: string,"store_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_counts_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_counts_store_fkey"
+      columns: ["organisation_id","store_id"]
+isOneToOne: false
+      referencedRelation: "stores"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"stock_movements": {
+                  Row: {
+                    "below_zero_override": boolean,"cost_entry_id": string | null,"count_id": string | null,"created_at": string,"created_by": string,"currency": string,"id": string,"item_id": string,"kind": string,"movement_date": string,"organisation_id": string,"qty_milli": number,"reason": string | null,"site_id": string | null,"store_id": string,"supplier": string | null,"transfer_id": string | null,"unit_cost_kobo": number,"value_kobo": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "below_zero_override"?: boolean,"cost_entry_id"?: string | null,"count_id"?: string | null,"created_at"?: string,"created_by": string,"currency"?: string,"id"?: string,"item_id": string,"kind": string,"movement_date": string,"organisation_id": string,"qty_milli": number,"reason"?: string | null,"site_id"?: string | null,"store_id": string,"supplier"?: string | null,"transfer_id"?: string | null,"unit_cost_kobo": number,"value_kobo": number
+                  }
+                  Update: {
+                    "below_zero_override"?: boolean,"cost_entry_id"?: string | null,"count_id"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"id"?: string,"item_id"?: string,"kind"?: string,"movement_date"?: string,"organisation_id"?: string,"qty_milli"?: number,"reason"?: string | null,"site_id"?: string | null,"store_id"?: string,"supplier"?: string | null,"transfer_id"?: string | null,"unit_cost_kobo"?: number,"value_kobo"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_movements_cost_entry_fkey"
+      columns: ["organisation_id","cost_entry_id"]
+isOneToOne: false
+      referencedRelation: "cost_entries"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "stock_movements_count_fkey"
+      columns: ["organisation_id","count_id"]
+isOneToOne: false
+      referencedRelation: "stock_counts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "stock_movements_item_fkey"
+      columns: ["organisation_id","item_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "stock_movements_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_movements_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "stock_movements_store_fkey"
+      columns: ["organisation_id","store_id"]
+isOneToOne: false
+      referencedRelation: "stores"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"stores": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"keeper_membership_id": string | null,"name": string,"organisation_id": string,"site_id": string,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"keeper_membership_id"?: string | null,"name": string,"organisation_id": string,"site_id": string,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"keeper_membership_id"?: string | null,"name"?: string,"organisation_id"?: string,"site_id"?: string,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stores_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stores_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"tax_rule_sets": {
                   Row: {
                     "adviser_confirmed_at": string | null,"adviser_confirmed_by": string | null,"adviser_note": string | null,"created_at": string,"created_by": string | null,"currency": string,"effective_from": string,"effective_to": string | null,"id": string,"loss_of_office_exempt_kobo": number,"name": string,"organisation_id": string,"policy": NonNullable<Json>,"reason": string,"rules": NonNullable<Json>,"source_label": string | null
@@ -5204,6 +5364,11 @@ isOneToOne: false
 "log_incident":
 { Args: { "p_description": string,"p_kind_id": string,"p_occurred_at": string,"p_organisation_id": string,"p_severity": string,"p_site_id": string,"p_title": string }; Returns: string
                            },
+"low_stock_digest_rows":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "item_name": string,"keeper_user_id": string,"organisation_id": string,"store_id": string,"store_name": string,"today": string
+            }[]
+                           },
 "make_payout_batch":
 { Args: { "p_bank_format": string,"p_batch_id": string,"p_file_bytes": number,"p_file_sha256": string,"p_items": Json,"p_not_uploaded"?: boolean,"p_organisation_id": string,"p_run_id": string,"p_void_reason"?: string }; Returns: Json
                            },
@@ -5473,6 +5638,9 @@ isOneToOne: false
 "post_invoice":
 { Args: { "p_actor": string,"p_inputs_sha256": string,"p_invoice_id": string,"p_issue_date": string,"p_organisation_id": string,"p_terms_days": number }; Returns: Json
                            },
+"post_stock_count":
+{ Args: { "p_counted_on": string,"p_lines": Json,"p_note"?: string,"p_organisation_id": string,"p_store_id": string }; Returns: Json
+                           },
 "preview_statement_import":
 { Args: { "p_account_id": string,"p_lines": Json,"p_organisation_id": string,"p_sha256": string }; Returns: Json
                            },
@@ -5591,6 +5759,9 @@ isOneToOne: false
                            },
 "record_statutory_receipt":
 { Args: { "p_actor": string,"p_file_ext": string,"p_organisation_id": string,"p_receipt_id": string,"p_remittance_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
+                           },
+"record_stock_movement":
+{ Args: { "p_item_id": string,"p_kind": string,"p_movement_date": string,"p_organisation_id": string,"p_override"?: boolean,"p_qty_milli": string,"p_reason"?: string,"p_site_id"?: string,"p_store_id": string,"p_supplier"?: string,"p_to_store_id"?: string,"p_total_kobo"?: string }; Returns: Json
                            },
 "record_vat_withholding_proof":
 { Args: { "p_allocation_ids": (string)[],"p_amount_kobo": string,"p_client_id": string,"p_id": string,"p_issued_on": string,"p_kind": string,"p_organisation_id": string,"p_reference": string,"p_scan_sha256"?: string,"p_scan_size_bytes"?: number,"p_scan_type"?: string }; Returns: string
@@ -5763,10 +5934,19 @@ isOneToOne: false
 "save_payroll_results":
 { Args: { "p_actor": string,"p_inputs_sha256": string,"p_organisation_id": string,"p_results": Json,"p_run_id": string }; Returns: Json
                            },
+"save_stock_item":
+{ Args: { "p_archived"?: boolean,"p_category_id"?: string,"p_clear_category"?: boolean,"p_is_equipment"?: boolean,"p_item_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_reorder_level_milli"?: string,"p_unit"?: string }; Returns: Json
+                           },
+"save_store":
+{ Args: { "p_archived"?: boolean,"p_clear_keeper"?: boolean,"p_keeper_membership_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_site_id"?: string,"p_store_id"?: string }; Returns: Json
+                           },
 "save_worker_mapping":
 { Args: { "p_department_id"?: string,"p_line_manager_membership_id"?: string,"p_line_manager_worker_id"?: string,"p_organisation_id": string,"p_project_ids"?: (string)[],"p_site_id"?: string,"p_worker_id": string }; Returns: Json
                            },
 "seed_cost_categories":
+{ Args: { "p_organisation_id": string }; Returns: number
+                           },
+"seed_stock_items":
 { Args: { "p_organisation_id": string }; Returns: number
                            },
 "self_onboarding_emails_sent":
@@ -5898,6 +6078,11 @@ isOneToOne: false
                            },
 "statutory_schedule_check":
 { Args: { "p_organisation_id": string,"p_remittance_id": string }; Returns: boolean
+                           },
+"stock_on_hand":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "item_id": string,"last_moved_on": string,"qty_milli": number,"store_id": string,"value_kobo": number
+            }[]
                            },
 "stop_patrol_schedule":
 { Args: { "p_last_day": string,"p_organisation_id": string,"p_site_id": string }; Returns: number

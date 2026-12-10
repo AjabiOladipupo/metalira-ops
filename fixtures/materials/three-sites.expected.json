@@ -1,0 +1,15 @@
+{
+  "_note": "Expected values for fixtures/materials/three-sites.json. Issue values are positive kobo (the ledger stores them negated). Shares add up to the purchase; nothing is left on hand.",
+  "issues": [
+    { "site": "Apapa Warehouse 1", "qtyMilli": "7000", "valueKobo": "1050000" },
+    { "site": "Ikeja Mall", "qtyMilli": "11500", "valueKobo": "1725001" },
+    { "site": "Lekki Towers", "qtyMilli": "11500", "valueKobo": "1725000" }
+  ],
+  "issuedTotalKobo": "4500001",
+  "afterEachIssue": [
+    { "qtyMilli": "23000", "valueKobo": "3450001" },
+    { "qtyMilli": "11500", "valueKobo": "1725000" },
+    { "qtyMilli": "0", "valueKobo": "0" }
+  ],
+  "onHand": { "qtyMilli": "0", "valueKobo": "0" }
+}

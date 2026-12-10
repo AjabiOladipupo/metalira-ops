@@ -42,6 +42,7 @@ const ALL = [
   "collections",
   "revenue",
   "costs",
+  "stores",
   "settings",
 ];
 const allBut = (...hidden: string[]) => ALL.filter((a) => !hidden.includes(a));
@@ -153,11 +154,13 @@ describe("writing a role's areas", () => {
   });
 
   it("writes the areas given in a fixed order without repeats, and audits a change", async () => {
-    const id = await made(o, o.orgId, "Desk some", ["ops_manager"], [
-      "settings",
-      "roster",
-      "roster",
-    ]);
+    const id = await made(
+      o,
+      o.orgId,
+      "Desk some",
+      ["ops_manager"],
+      ["settings", "roster", "roster"],
+    );
     expect(await areasOf(id)).toEqual(["roster", "settings"]);
     expect(
       (await update(o, o.orgId, id, "Desk some", ["ops_manager"], ["clients", "roster"])).error,
@@ -178,9 +181,7 @@ describe("writing a role's areas", () => {
   });
 
   it("refuses no areas and unknown ones", async () => {
-    expect((await create(o, o.orgId, "Desk none", ["ops_manager"], [])).error?.code).toBe(
-      "MLCU8",
-    );
+    expect((await create(o, o.orgId, "Desk none", ["ops_manager"], [])).error?.code).toBe("MLCU8");
     expect(
       (await create(o, o.orgId, "Desk odd", ["ops_manager"], ["roster", "lira"])).error?.code,
     ).toBe("MLCU8");
@@ -197,14 +198,15 @@ describe("writing a role's areas", () => {
       (await update(superAdmin, o.orgId, id, "Pay team", ["finance"], allBut("revenue"))).error,
     ).toBeNull();
     expect(await areasOf(id)).toEqual(allBut("revenue"));
-    expect(
-      (await update(superAdmin, o.orgId, id, "Pay team", ["finance"], ALL)).error,
-    ).toBeNull();
+    expect((await update(superAdmin, o.orgId, id, "Pay team", ["finance"], ALL)).error).toBeNull();
   });
 
   it("has no direct write path to areas, not even the secret key", async () => {
     const id = await made(o, o.orgId, "Desk direct", ["ops_manager"]);
-    const { error } = await admin.from("custom_roles").update({ areas: ["roster"] }).eq("id", id);
+    const { error } = await admin
+      .from("custom_roles")
+      .update({ areas: ["roster"] })
+      .eq("id", id);
     expect(error).not.toBeNull();
     expect(await areasOf(id)).toEqual(ALL);
   });
@@ -235,7 +237,10 @@ describe("a Finance pack with the payroll area hidden (owner decision, 3 Dec 202
     const slips = await fin.client.from("payslips").select("id").eq("organisation_id", o.orgId);
     expect(slips.data).toEqual([]);
     // The built-in Finance member reads them (the policy narrows custom roles only).
-    const seen = await other.client.from("payroll_runs").select("id").eq("organisation_id", o.orgId);
+    const seen = await other.client
+      .from("payroll_runs")
+      .select("id")
+      .eq("organisation_id", o.orgId);
     expect(seen.data).toEqual([{ id: run.runId }]);
 
     // The write guard fires whatever the path: here a write as the table owner while the request
