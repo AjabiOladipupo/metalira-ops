@@ -43,6 +43,62 @@ rows, audit, unit tests and an e2e flow, and money and security reviews before m
 | 7.6 Lira business analysis | 3 | Reads `revenue.margins` (by site, client, contract, month), `revenue.trend`, `revenue.losers` (sites and clients losing money and why: labour, costs, materials, overhead) and `stock.low`; cards `costs.log` and `stock.issue` (one row each, pinned); never edits a posted cost or movement. Same pay rules as the screens. Fixtures `fixtures/lira/revenue.md` with replays. |
 | 7.7 Sign-off | 4 | Whole-phase money and security review, done-when fixtures, phase check. |
 
+## What 7.0 built
+
+Branch `slice/7-0-labour-cost`. No new table, no UI, no write, no audit row (a read only).
+
+- **Migration `20261210100000_labour_cost_lines.sql`:**
+  - `private.labour_bucket(site, kind)`: a day at a client site is `site`, at an office
+    (`sites.kind = 'office'`) is `office` (overhead: no site, no contract), with no site `unallocated`.
+  - `private.labour_cost_split(cost, fallback month, lines)`: one payslip's cost shared by approved
+    minutes (worked + overtime) by calendar month, bucket, site and contract, with the existing
+    `private.allocate_kobo` (largest remainder; ties to the earlier bucket in "C" order of
+    `month|bucket|site|contract`). No minutes: the whole cost in one `unallocated` bucket in the month
+    the pay period ends.
+  - `labour_cost_lines(organisation, from, to)`: public invoker wrapper over a private definer, as
+    `payroll_inputs`; gate `private.require_payroll_reader` (owner, super admin, HR, Finance, with the
+    Payroll area shown; everyone else 42501). Rows: worker, month, bucket, site, contract, pay period,
+    approved minutes, `cost_kobo`, basis, run id, currency. The range is widened to whole months, at
+    most a year (22023).
+- **Actual cost** is the payslip's `employer_cost_kobo` of a released run. The column already holds
+  gross + employer pension + NSITF + ITF (database check `payslips_employer_cost`, engine
+  `gross-to-net.ts` step 8), so nothing is added to it. It is shared by the worker's approved minutes
+  in that run's own pay period; only months in the range come back.
+- **Estimate**: approved days that no released regular, final-pay or missed-worker payslip covers come
+  back bucketed with `cost_kobo` null and their whole pay period. `src/server/revenue/labour-cost.ts`
+  prices each worker's period with the payroll engine's own preview (`calculateRun`: the pay rate in
+  force, monthly, daily or hourly as the engine treats it, the dated rule set's employer pension, NSITF
+  and ITF) and shares the engine's `employerCostKobo` with the same split, then drops months outside the
+  range. No pay maths in SQL (Phase 5 decision 5). Workers the engine refuses are listed as `unpriced`.
+- **Pure** `src/lib/revenue/labour.ts` (`labourBuckets`, `allocateLabourCost`, `splitPayslipCost`, on
+  `allocateKobo`). Fixture `fixtures/revenue/labour-split.json` (the six October golden workers' employer
+  cost over one, two and three sites, office days, a day with no site, no minutes, rounding ties): the
+  TS (`tests/unit/revenue/labour.test.ts`) and the SQL (`tests/rls/labour-cost.test.ts`, also checked on a
+  local Postgres while building) both give its expected kobo.
+- **Read** `revenue.labour_cost` in the capability registry, `agent: false` until 7.6; roles
+  `PAY_READERS`.
+- **Tests:** unit tests above; RLS test (owner and Finance read; admin, ops_manager, line_manager,
+  anonymous and another company refused; the released run's actual rows add up to its employer cost).
+
+**Claude defaults under the owner's delegation, 10 Dec 2026** (confirm or change):
+
+1. Estimates are priced by the payroll engine's preview of the whole pay period (salary for the cycle,
+   leave, overtime and arrears as the run would pay them), not minutes × rate in SQL, so no engine rule
+   is copied. A monthly worker with no approved days in an open period has no estimate row; their cost
+   shows once the run is released.
+2. Actual cost counts every released run: regular and off-cycle of any reason (final pay, missed worker,
+   correction, one-off), each shared by the approved minutes of its own period. A reversed run (status
+   `reversed`) and its reversal run drop out. Arrears inside a regular payslip are shared by that
+   period's minutes, not the earlier period's.
+3. Approved minutes are worked + overtime minutes of approved days; the contract is the day's approved
+   Work Unit's (none for office days or days without one).
+4. Shares are split by the calendar month of each day, so a 20th-to-19th cycle shows in two months. A
+   payslip with no approved minutes goes to `unallocated` in the month its period ends.
+5. Office days are overhead with no site id (as the plan says); a day with no site is `unallocated`,
+   kept apart from office overhead.
+6. A worker's open days are put in pay periods by today's pay-cycle start day; a period that changed
+   cycle is not re-split.
+
 ## Owner questions (defaults used unless the owner changes them)
 
 1. **Who logs costs?** Default: owner, super admin, Finance and ops manager; no approval step, every entry

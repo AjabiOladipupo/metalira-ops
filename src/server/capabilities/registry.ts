@@ -55,6 +55,12 @@ import {
 } from "./hr-card-previews";
 import { liraAddWorkerSpec } from "@/server/people/lira-add-worker";
 import {
+  LABOUR_COST_READERS,
+  labourCostForRead,
+  labourCostInput,
+  loadLabourCost,
+} from "@/server/revenue/labour-cost";
+import {
   acceptManagerClockLinkSpec,
   cancelManagerClockLinkSpec,
   declineManagerClockLinkSpec,
@@ -3589,6 +3595,27 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "For worker-facing Lira (stage W, W.2): offered once stage W is built. Until then the Pay page's card only.",
+  },
+  // -------------------------------------------------------------------------
+  // Revenue Layer (revenue/labour-cost.ts, slice 7.0; docs/PHASE_7.md "What 7.0 built")
+  // -------------------------------------------------------------------------
+  {
+    name: "revenue.labour_cost",
+    description:
+      "Loaded labour cost per worker, site, contract and month: actual from released payslips, else the engine's estimate.",
+    kind: "read",
+    audience: "manager",
+    roles: LABOUR_COST_READERS,
+    input: labourCostInput,
+    changes: "none",
+    action: null,
+    read: async (ctx, input) =>
+      labourCostForRead(
+        await loadLabourCost(ctx.supabase, ctx.organisationId, labourCostInput.parse(input)),
+      ),
+    agent: false,
+    agentNote:
+      "Lira reads margins in slice 7.6 (revenue.margins), with the screens' pay rules. Until then no tool.",
   },
   // -------------------------------------------------------------------------
   // Incidents (workforce/incident-actions.ts, slice L2.17)

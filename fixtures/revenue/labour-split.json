@@ -1,0 +1,604 @@
+{
+  "_note": "Slice 7.0 labour cost split (docs/PHASE_7.md 'What 7.0 built'). One payslip's loaded cost (employer_cost_kobo: gross + employer pension + NSITF + ITF) shared by approved minutes, by month, bucket, site and contract, largest remainder, ties to the earlier bucket in code-unit order of month|bucket|site|contract. The golden cases take each worker's employer_cost from fixtures/october-2026-golden.json (naira x 100) for the October run (period 2026-09-20 to 2026-10-19, fallback month 2026-10). src/lib/revenue/labour.ts and private.labour_cost_split must both give 'expected' exactly. Sites a...0a, 0b, 0c are client sites, a...0f is an office.",
+  "period": {
+    "start": "2026-09-20",
+    "end": "2026-10-19"
+  },
+  "cases": [
+    {
+      "name": "golden Musa Ibrahim, three sites across two months",
+      "worker": "Musa Ibrahim",
+      "costKobo": "13440000",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-09-21",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-09-24",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-09-28",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-02",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-05",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-06",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-07",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 500
+        },
+        {
+          "workDate": "2026-10-08",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 500
+        },
+        {
+          "workDate": "2026-10-09",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 500
+        },
+        {
+          "workDate": "2026-10-12",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 500
+        },
+        {
+          "workDate": "2026-10-13",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 500
+        },
+        {
+          "workDate": "2026-10-14",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 500
+        },
+        {
+          "workDate": "2026-10-15",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 500
+        },
+        {
+          "workDate": "2026-10-16",
+          "siteId": "a0000000-0000-4000-8000-00000000000c",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 491
+        },
+        {
+          "workDate": "2026-10-19",
+          "siteId": "a0000000-0000-4000-8000-00000000000c",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 491
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-09-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 1440,
+          "costKobo": "2467942"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 1920,
+          "costKobo": "3290589"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 3500,
+          "costKobo": "5998470"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000c",
+          "contractId": null,
+          "minutes": 982,
+          "costKobo": "1682999"
+        }
+      ]
+    },
+    {
+      "name": "golden Grace Edet, one site",
+      "worker": "Grace Edet",
+      "costKobo": "7840000",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 720
+        },
+        {
+          "workDate": "2026-10-02",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 720
+        },
+        {
+          "workDate": "2026-10-03",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 720
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 2160,
+          "costKobo": "7840000"
+        }
+      ]
+    },
+    {
+      "name": "golden Funmi Adeyemi, office days go to overhead",
+      "worker": "Funmi Adeyemi",
+      "costKobo": "28000000",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-09-22",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 540
+        },
+        {
+          "workDate": "2026-09-23",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 540
+        },
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 540
+        },
+        {
+          "workDate": "2026-10-02",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 540
+        },
+        {
+          "workDate": "2026-10-05",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 540
+        },
+        {
+          "workDate": "2026-10-06",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 605
+        },
+        {
+          "workDate": "2026-10-07",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 605
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-09-01",
+          "bucket": "office",
+          "siteId": null,
+          "contractId": null,
+          "minutes": 1080,
+          "costKobo": "7734015"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "office",
+          "siteId": null,
+          "contractId": null,
+          "minutes": 1620,
+          "costKobo": "11601023"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 1210,
+          "costKobo": "8664962"
+        }
+      ]
+    },
+    {
+      "name": "golden Tunde Bakare, no approved minutes",
+      "worker": "Tunde Bakare",
+      "costKobo": "23520000",
+      "fallbackMonth": "2026-10-01",
+      "lines": [],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "bucket": "unallocated",
+          "siteId": null,
+          "contractId": null,
+          "minutes": 0,
+          "costKobo": "23520000"
+        }
+      ]
+    },
+    {
+      "name": "golden Chiamaka Obi, a day with no site and a zero-minute day",
+      "worker": "Chiamaka Obi",
+      "costKobo": "9520000",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-10-01",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 301
+        },
+        {
+          "workDate": "2026-10-02",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 0
+        },
+        {
+          "workDate": "2026-10-03",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-04",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 960,
+          "costKobo": "7247581"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "unallocated",
+          "siteId": null,
+          "contractId": null,
+          "minutes": 301,
+          "costKobo": "2272419"
+        }
+      ]
+    },
+    {
+      "name": "golden Ibrahim Sani, same site two contracts",
+      "worker": "Ibrahim Sani",
+      "costKobo": "15120000",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-02",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-03",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 481
+        },
+        {
+          "workDate": "2026-10-04",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 479
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": null,
+          "minutes": 479,
+          "costKobo": "3772125"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 960,
+          "costKobo": "7560000"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": "c0000000-0000-4000-8000-000000000002",
+          "minutes": 481,
+          "costKobo": "3787875"
+        }
+      ]
+    },
+    {
+      "name": "rounding: 100 kobo over three equal buckets, the first by key gets the extra",
+      "costKobo": "100",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000c",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 60
+        },
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 60
+        },
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 60
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": null,
+          "minutes": 60,
+          "costKobo": "34"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "contractId": null,
+          "minutes": 60,
+          "costKobo": "33"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000c",
+          "contractId": null,
+          "minutes": 60,
+          "costKobo": "33"
+        }
+      ]
+    },
+    {
+      "name": "rounding: 1 kobo over three buckets",
+      "costKobo": "1",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 1
+        },
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 1
+        },
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000c",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 1
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": null,
+          "minutes": 1,
+          "costKobo": "1"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "contractId": null,
+          "minutes": 1,
+          "costKobo": "0"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000c",
+          "contractId": null,
+          "minutes": 1,
+          "costKobo": "0"
+        }
+      ]
+    },
+    {
+      "name": "rounding: 2 kobo, larger remainder wins over key order",
+      "costKobo": "2",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 1
+        },
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 2
+        },
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000c",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 2
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": null,
+          "minutes": 1,
+          "costKobo": "0"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000b",
+          "contractId": null,
+          "minutes": 2,
+          "costKobo": "1"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000c",
+          "contractId": null,
+          "minutes": 2,
+          "costKobo": "1"
+        }
+      ]
+    },
+    {
+      "name": "zero cost",
+      "costKobo": "0",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480,
+          "costKobo": "0"
+        }
+      ]
+    }
+  ]
+}
