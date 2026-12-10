@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { hasAnyPack } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
+import { COST_READERS } from "@/lib/revenue/costs";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
 import { MANAGER_ROLES } from "@/lib/roles";
@@ -60,6 +61,16 @@ import {
   labourCostInput,
   loadLabourCost,
 } from "@/server/revenue/labour-cost";
+import {
+  costLinesForRead,
+  costLinesInput,
+  loadCostLines,
+  logCostSpec,
+  reverseCostSpec,
+  saveCostCategorySpec,
+  seedCostCategoriesSpec,
+  startCostEvidenceSpec,
+} from "@/server/revenue/costs";
 import {
   acceptManagerClockLinkSpec,
   cancelManagerClockLinkSpec,
@@ -841,6 +852,9 @@ const REVEAL = "Shows personal data in full: the agent sees masked values only."
 const CERTIFICATE_SETUP =
   "Certificate types and the roles that need them are set up in Settings > Certificates, where the person sees the whole list.";
 /** Slice L2.16: certificate numbers and files never reach the model. */
+const COSTS_LATER =
+  "Lira logs costs in slice 7.6 (costs.log, one row, pinned) and reads margins there. Until then the Costs page only.";
+
 const CERTIFICATE_FILE =
   "Certificate numbers and files never reach the agent: they are added and opened on screen only.";
 const CERTIFICATE_CHECK =
@@ -3616,6 +3630,95 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Lira reads margins in slice 7.6 (revenue.margins), with the screens' pay rules. Until then no tool.",
+  },
+  // Costs (revenue/cost-actions.ts, slice 7.1; docs/PHASE_7.md "What 7.1 built")
+  {
+    name: "costs.lines",
+    description:
+      "What each logged cost comes to in each month of a range of up to 12 months, reversals netted.",
+    kind: "read",
+    audience: "manager",
+    roles: COST_READERS,
+    input: costLinesInput,
+    changes: "none",
+    action: null,
+    read: async (ctx, input) =>
+      costLinesForRead(
+        await loadCostLines(ctx.supabase, ctx.organisationId, costLinesInput.parse(input)),
+      ),
+    agent: false,
+    agentNote: COSTS_LATER,
+  },
+  {
+    name: "costs.start_evidence_upload",
+    description: "Starts the upload of a receipt or invoice for a cost being logged.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startCostEvidenceSpec),
+    changes: "none",
+    action: at("revenue/cost-actions", "startCostEvidenceAction"),
+    agent: false,
+    agentNote: COSTS_LATER,
+  },
+  {
+    name: "costs.log",
+    description:
+      "Logs a cost: one-off, every month or spread over months, tagged to a site, contract, client, person or overhead.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(logCostSpec),
+    changes: "one",
+    action: at("revenue/cost-actions", "logCostAction"),
+    agent: false,
+    agentNote: COSTS_LATER,
+  },
+  {
+    name: "costs.reverse",
+    description:
+      "Reverses a logged cost with a reason, as a new row that nets every month to zero.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(reverseCostSpec),
+    changes: "one",
+    action: at("revenue/cost-actions", "reverseCostAction"),
+    agent: false,
+    agentNote:
+      "Reversing a cost stays on the screen; Lira's costs.log card (slice 7.6) never edits a cost.",
+  },
+  {
+    name: "costs.save_category",
+    description: "Adds a cost category, or renames, archives or restores one.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveCostCategorySpec),
+    changes: "one",
+    action: at("revenue/cost-actions", "saveCostCategoryAction"),
+    agent: false,
+    agentNote: "Cost categories are set up on the Costs page.",
+  },
+  {
+    name: "costs.seed_categories",
+    description:
+      "Adds the suggested cost categories for the company's industry that it doesn't have yet.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(seedCostCategoriesSpec),
+    changes: "many",
+    action: at("revenue/cost-actions", "seedCostCategoriesAction"),
+    agent: false,
+    agentNote: "Cost categories are set up on the Costs page.",
+  },
+  {
+    name: "costs.evidence_link",
+    description: "Opens a cost's receipt or invoice for 60 seconds, and audits it.",
+    kind: "read",
+    audience: "manager",
+    roles: COST_READERS,
+    input: null,
+    changes: "none",
+    action: at("revenue/cost-actions", "costEvidenceLinkAction"),
+    agent: false,
+    agentNote: COSTS_LATER,
   },
   // -------------------------------------------------------------------------
   // Incidents (workforce/incident-actions.ts, slice L2.17)

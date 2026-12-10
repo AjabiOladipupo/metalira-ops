@@ -82,7 +82,7 @@ describe("nav by role", () => {
     // Admins see no payroll (docs/PHASE_5.md decision 8 and "Roles and access", owner decision
     // 23 Nov 2026; slice 5.2).
     expect(labels("admin")).toEqual(all.filter((l) => l !== "Payroll run"));
-    expect(all).toHaveLength(15);
+    expect(all).toHaveLength(16);
   });
 
   it("matches the decision for hr, finance, ops_manager and line_manager", () => {
@@ -112,6 +112,8 @@ describe("nav by role", () => {
       "Invoices",
       "Collections",
       "Revenue",
+      // Slice 7.1: Finance logs costs.
+      "Costs",
       "Settings",
     ]);
     expect(labels("ops_manager")).toEqual([
@@ -126,6 +128,8 @@ describe("nav by role", () => {
       "Projects",
       "Unbilled work",
       "Invoices",
+      // Slice 7.1: the operations manager logs costs (owner question 1, default).
+      "Costs",
     ]);
     expect(labels("line_manager")).toEqual([
       "Home",

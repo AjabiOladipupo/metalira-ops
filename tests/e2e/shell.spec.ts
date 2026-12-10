@@ -31,6 +31,9 @@ const BUILT_EMPTY: Record<string, string> = {
   "/app/unbilled": "Approved shifts and recorded jobs appear here once they are approved.",
   // Slice 6.5: Collections (money in); a new company has nothing outstanding.
   "/app/collections": "Nothing is outstanding. Import a bank statement to match new payments.",
+  // Slice 7.1: Costs; a new company has no cost categories yet.
+  "/app/costs":
+    "No cost categories yet. Add the suggested ones for your industry, or your own below.",
 };
 
 /** Built pages whose heading is a number, as on their prototype. */

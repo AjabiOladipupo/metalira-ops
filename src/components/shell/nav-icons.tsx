@@ -6,6 +6,7 @@ import {
   CalendarMinus,
   ClipboardCheck,
   Clock,
+  Coins,
   FileText,
   FolderKanban,
   Receipt,
@@ -35,6 +36,7 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   invoices: Receipt,
   collections: Banknote,
   revenue: TrendingUp,
+  costs: Coins,
   settings: Settings,
   my_time: Clock,
 };

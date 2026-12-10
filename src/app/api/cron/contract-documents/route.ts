@@ -4,6 +4,7 @@ import { runPayrollFileSweep } from "@/server/payroll/payout-sweep";
 import { runReceiptSweep } from "@/server/payroll/receipt-sweep";
 import { runReliefProofSweep } from "@/server/payroll/relief-proof-sweep";
 import { runSetOffUploadSweep } from "@/server/payroll/set-off-sweep";
+import { runCostEvidenceSweep } from "@/server/revenue/cost-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
 import { isCronRequest } from "@/server/people/imports/sweep";
 
@@ -74,6 +75,16 @@ export async function GET(request: Request) {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Slice 7.1 (security review M1): cost evidence uploads that never became a file.
+  let costUploadsDeleted: number | null = null;
+  try {
+    costUploadsDeleted = (await runCostEvidenceSweep()).deleted;
+  } catch (error) {
+    console.error(
+      "costs.evidence_sweep_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   // Client receipts are retried by /api/cron/billing (slice 6.8 moved 6.6's step there).
   return Response.json({
     ...result,
@@ -83,5 +94,6 @@ export async function GET(request: Request) {
     statementUploadsDeleted,
     certificateUploadsDeleted,
     setOffUploadsDeleted,
+    costUploadsDeleted,
   });
 }
