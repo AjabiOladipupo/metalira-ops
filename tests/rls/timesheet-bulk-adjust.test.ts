@@ -363,8 +363,8 @@ describe("bulk_adjust_timesheet_lines: times of day", () => {
     expect(result.done).toEqual([]);
     expect(codeOf(result, minutesSet.line.id)).toBe("minutes_set");
     expect(codeOf(result, decided.line.id)).toBe("decided");
-    // The posted day is in October, so on its own call: with today's days it can be more than
-    // 62 days away (MLTS 22023) once the calendar moves past mid-December.
+    // The posted day is in October, so it goes on its own call: it can be more than 62 days
+    // from the days made today, which the bulk call refuses (22023).
     const posted = await dayMissingOut({ day: POSTED_DAY });
     const second = await bulk(owner.client, [posted.line.id]);
     expect(second.error).toBeNull();
