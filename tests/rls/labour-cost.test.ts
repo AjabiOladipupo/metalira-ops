@@ -345,7 +345,8 @@ describe("labour_cost_lines", () => {
     ).toBeNull();
     const refused = await read(user.client, owner.orgId);
     expect(refused.data).toBeNull();
-    expect(refused.error?.code).toBe(DENIED);
+    // A role hiding an area is refused with the area code, as every area check does.
+    expect(refused.error?.code).toBe("MLAR1");
   });
 
   it("never lets another company read it", async () => {
