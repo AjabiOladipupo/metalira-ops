@@ -2,6 +2,7 @@ import { isCronRequest } from "@/server/people/imports/sweep";
 import { runCertificateDigest } from "@/server/people/certificate-digest";
 import { runProbationReminders } from "@/server/people/probation-reminders";
 import { runQueryReminders } from "@/server/people/query-reminders";
+import { runLowStockDigest } from "@/server/materials/low-stock-digest";
 
 // Daily Vercel Cron job (vercel.json, 06:00): reminds each worker the day before a query's
 // reply-by date while it still awaits their reply (slice 4.6), by inbox and by email within the
@@ -38,5 +39,14 @@ export async function GET(request: Request) {
     );
     return null;
   });
-  return Response.json({ ...result, certificates, probation });
+  // Slice 7.2: the daily low-stock email to keepers and operations managers (counts and item
+  // names only); a failure never fails the rest.
+  const lowStock = await runLowStockDigest().catch((error: unknown) => {
+    console.error(
+      "stores.low_stock_digest_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
+    return null;
+  });
+  return Response.json({ ...result, certificates, probation, lowStock });
 }

@@ -21,9 +21,9 @@ const MIGRATION = readFileSync(
   path.join(process.cwd(), "supabase/migrations/20261204180100_membership_packs.sql"),
   "utf8",
 );
-// Slice 7.1 restated private.app_areas() with the `costs` area.
+// Slice 7.2 restated private.app_areas() with the `stores` area (7.1 added `costs`).
 const COSTS_MIGRATION = readFileSync(
-  path.join(process.cwd(), "supabase/migrations/20261210110000_costs.sql"),
+  path.join(process.cwd(), "supabase/migrations/20261210120000_materials_store.sql"),
   "utf8",
 );
 
