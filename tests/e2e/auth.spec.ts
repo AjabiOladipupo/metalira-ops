@@ -145,7 +145,7 @@ test("asking for a link for an unknown email looks the same as a known one", asy
   await expect(page).toHaveURL(/\/check-email\?sent=link$/);
 });
 
-test("a line manager sees seven nav items and cannot open payroll by URL", async ({
+test("a line manager sees eight nav items and cannot open payroll by URL", async ({
   page,
   isMobile,
 }, testInfo) => {
@@ -165,6 +165,8 @@ test("a line manager sees seven nav items and cannot open payroll by URL", async
     "People",
     "My team",
     "Leave",
+    // Slice 7.2: a store's keeper may be a line manager; keepers see only the stores they keep.
+    "Stores",
   ]);
 
   await page.goto("/app/payroll");

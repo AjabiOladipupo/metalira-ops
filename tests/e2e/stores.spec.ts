@@ -54,7 +54,10 @@ test("an owner buys stock, issues it to a site and sees on hand and value", asyn
   await expect(page.getByText("No stores yet. Add one at a site or office below.")).toBeVisible();
 
   await page.getByRole("button", { name: "Add the suggested items" }).click();
-  await expect(page.getByText(/items added/)).toBeVisible({ timeout: 15_000 });
+  // The page re-renders with the items, so the empty state (and its button) goes away.
+  await expect(
+    page.getByText("No items yet. Add the suggested ones for your industry, or your own below."),
+  ).toBeHidden({ timeout: 15_000 });
 
   const addStore = page.getByRole("form", { name: "Add a store" });
   await addStore.getByLabel("Store name").fill("Main store");
