@@ -277,6 +277,14 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
     replication role, covers `probation.*` actions, and a later re-employment's ending keeps its reason (L4).
   - Certificate presets: the owner decides after testing; no change.
 
+## Phase 8 Projects (owner, 10 Dec 2026)
+
+Plan in `docs/PHASE_8.md`, agreed with four decisions: a new Projects role pack plus owner, super admin, admin and ops
+manager (Finance reads budgets); workers see their own project tasks in the worker app from slice 8.1; the project
+manager approves a phase review, with an optional signed-out client accept link, and the milestone goes to unbilled;
+Phase 8 starts after Phase 7. Lira drafts scope, phases, tasks, KPIs, metrics and risks as a pick card and never sets
+costs, budgets or milestone amounts (a person enters them). Merge approval for Phase 8 not yet given.
+
 ## Freelancer pack (services companies)
 
 Plan in `docs/FREELANCER_PACK.md`. Owner answers (2 Dec 2026):
