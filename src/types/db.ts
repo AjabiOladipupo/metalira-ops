@@ -4990,7 +4990,7 @@ isOneToOne: false
                            },
 "labour_cost_lines":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
-              "approved_minutes": number,"basis": string,"bucket": string,"contract_id": string | null,"cost_kobo": number | null,"currency": string,"month": string,"period_end": string,"period_start": string,"run_id": string | null,"site_id": string | null,"worker_id": string
+              "approved_minutes": number,"basis": string,"bucket": string,"contract_id": string,"cost_kobo": number,"currency": string,"month": string,"period_end": string,"period_start": string,"run_id": string,"site_id": string,"worker_id": string
             }[]
                            },
 "leave_balances":
