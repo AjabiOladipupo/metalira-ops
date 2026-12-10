@@ -117,11 +117,16 @@ export async function postCountAction(
   formData: FormData,
 ): Promise<CompanyFormState> {
   const values = formFields(formData);
-  const lines: { itemId: string; counted: string }[] = [];
+  const lines: { itemId: string; expected: string; counted: string }[] = [];
   for (const [key, value] of formData.entries()) {
     const match = /^counted:([0-9a-f-]{36})$/.exec(key);
     if (match && typeof value === "string" && value.trim() !== "") {
-      lines.push({ itemId: match[1]!, counted: value });
+      const expected = formData.get(`expected:${match[1]!}`);
+      lines.push({
+        itemId: match[1]!,
+        expected: typeof expected === "string" ? expected : "",
+        counted: value,
+      });
     }
   }
   let adjusted: number;

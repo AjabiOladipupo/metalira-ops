@@ -55,12 +55,15 @@ interface Row {
   item_name: string;
 }
 
-/** Who gets which stores: every operations manager all of them, a keeper their own. */
+/**
+ * Who gets which stores: every operations manager all of them, a keeper their own. Keepers always
+ * get theirs (review L4); the recipient and per-company caps apply to the operations managers only.
+ */
 async function recipients(
   admin: Admin,
   organisationId: string,
   rows: readonly Row[],
-): Promise<{ userId: string; to: string; storeIds: Set<string> | null }[]> {
+): Promise<{ userId: string; to: string; storeIds: Set<string> | null; keeper: boolean }[]> {
   const { data, error } = await admin
     .from("memberships")
     .select("user_id")
@@ -79,14 +82,26 @@ async function recipients(
     ...managers,
     ...keepers.keys(),
   ]);
-  const out: { userId: string; to: string; storeIds: Set<string> | null }[] = [];
-  for (const userId of visible) {
-    if (out.length >= MAX_RECIPIENTS) break;
+  const out: { userId: string; to: string; storeIds: Set<string> | null; keeper: boolean }[] = [];
+  let managersAdded = 0;
+  // Keepers first, uncapped; then operations managers up to the cap.
+  const ordered = [...visible].sort(
+    (a, b) => Number(managers.has(a)) - Number(managers.has(b)) || a.localeCompare(b),
+  );
+  for (const userId of ordered) {
+    const isManager = managers.has(userId);
+    if (isManager && managersAdded >= MAX_RECIPIENTS) continue;
     const { data: user } = await admin.auth.admin.getUserById(userId);
     const to = user.user?.email;
     if (!to || !user.user?.email_confirmed_at || !z.email().safeParse(to).success) continue;
     if (out.some((o) => o.to.toLowerCase() === to.toLowerCase())) continue;
-    out.push({ userId, to, storeIds: managers.has(userId) ? null : (keepers.get(userId) ?? null) });
+    out.push({
+      userId,
+      to,
+      storeIds: isManager ? null : (keepers.get(userId) ?? null),
+      keeper: !isManager,
+    });
+    if (isManager) managersAdded += 1;
   }
   return out;
 }
@@ -124,16 +139,24 @@ export async function runLowStockDigest(): Promise<LowStockDigestResult> {
         continue;
       }
       const ref = lowStockRef(organisationId, rows[0]!.today);
-      const claim = await admin.rpc("claim_manager_email", {
-        p_organisation_id: organisationId,
-        p_kind: "low_stock_digest",
-        p_ref_id: ref,
-        p_recipients: people.length,
-        p_org_cap: INBOX_EMAIL_CAPS.perCompany,
-        p_global_cap: INBOX_EMAIL_CAPS.overall,
-      });
-      if (claim.error) throw new Error(`Could not check the email caps (${claim.error.code})`);
-      if (!claim.data) {
+      // The caps and the once-a-day claim cover the operations managers only; keepers always get
+      // theirs, kept to once a day by the email's own idempotency key (review L4).
+      const managerCount = people.filter((p) => !p.keeper).length;
+      let managersClaimed = false;
+      if (managerCount > 0) {
+        const claim = await admin.rpc("claim_manager_email", {
+          p_organisation_id: organisationId,
+          p_kind: "low_stock_digest",
+          p_ref_id: ref,
+          p_recipients: managerCount,
+          p_org_cap: INBOX_EMAIL_CAPS.perCompany,
+          p_global_cap: INBOX_EMAIL_CAPS.overall,
+        });
+        if (claim.error) throw new Error(`Could not check the email caps (${claim.error.code})`);
+        managersClaimed = claim.data === true;
+      }
+      const sendTo = people.filter((p) => p.keeper || managersClaimed);
+      if (sendTo.length === 0) {
         result.skipped += 1;
         continue;
       }
@@ -142,7 +165,7 @@ export async function runLowStockDigest(): Promise<LowStockDigestResult> {
         .select("name")
         .eq("id", organisationId)
         .maybeSingle();
-      for (const [i, person] of people.entries()) {
+      for (const person of sendTo) {
         const stores = storesFor(rows, person.storeIds);
         if (stores.length === 0) continue;
         try {
@@ -156,7 +179,7 @@ export async function runLowStockDigest(): Promise<LowStockDigestResult> {
               appUrl,
             }),
             tags: [{ name: "type", value: "low_stock_digest" }],
-            idempotencyKey: `low-stock/${ref}/${i}`,
+            idempotencyKey: `low-stock/${ref}/${person.userId}`,
           });
           result.emailed += 1;
         } catch (sendError) {

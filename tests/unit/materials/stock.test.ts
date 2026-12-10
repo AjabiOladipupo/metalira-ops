@@ -16,6 +16,7 @@ import {
   isLowStock,
   parseQuantityToMilli,
   replay,
+  settleValue,
   unitCost,
   valueAt,
   type LedgerStep,
@@ -87,6 +88,23 @@ describe("moving average", () => {
     expect(rows[1]!.valueKobo).toBe(-333n);
     const other = replay([{ kind: "transfer_in", qtyMilli: 1000n, valueKobo: 333n }]);
     expect(other[0]!.after).toEqual({ qtyMilli: 1000n, valueKobo: 333n });
+  });
+
+  it("brings the value to ₦0 when an in brings an overridden store back to 0 (review L3)", () => {
+    // ₦10.00 a unit bought, all issued, then 5 more issued below zero at that unit (an override),
+    // then 5 bought at ₦12.00: nothing on hand is worth ₦0, not ₦10.00.
+    const rows = replay([
+      { kind: "purchase", qtyMilli: 2000n, totalKobo: 2000n },
+      { kind: "issue", qtyMilli: -2000n },
+      { kind: "issue", qtyMilli: -5000n },
+      { kind: "purchase", qtyMilli: 5000n, totalKobo: 6000n },
+    ]);
+    expect(rows[2]!.after).toEqual({ qtyMilli: -5000n, valueKobo: -5000n });
+    expect(rows[3]!.valueKobo).toBe(5000n);
+    expect(rows[3]!.after).toEqual({ qtyMilli: 0n, valueKobo: 0n });
+    // A return to exactly 0 too; an in that doesn't reach 0 keeps its own value.
+    expect(settleValue({ qtyMilli: -1000n, valueKobo: -700n }, 1000n, 900n)).toBe(700n);
+    expect(settleValue({ qtyMilli: -1000n, valueKobo: -700n }, 2000n, 900n)).toBe(900n);
   });
 });
 

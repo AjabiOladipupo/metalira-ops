@@ -104,7 +104,7 @@ const naira = z
 /** Database refusals in plain English. */
 export function fromStockDbError(error: { code: string; message: string }): never {
   if (
-    /^MLSK[1-9A]$/.test(error.code) ||
+    /^MLSK[1-9AB]$/.test(error.code) ||
     /^MLCS[1-9A]$/.test(error.code) ||
     error.code === "22023" ||
     error.code === "P0002"
@@ -309,7 +309,14 @@ export const postCountSchema = z.object({
   countedOn: realDate,
   note: z.preprocess(blankToNull, plainText(3, 500, "a note").nullable().default(null)),
   lines: z
-    .array(z.object({ itemId: z.uuid(), counted: quantity(true) }))
+    .array(
+      z.object({
+        itemId: z.uuid(),
+        // What the counter saw on hand, in thousandths (review M2: refused if the ledger moved).
+        expected: z.string().regex(/^-?[0-9]{1,13}$/, "Open the count again."),
+        counted: quantity(true),
+      }),
+    )
     .min(1, "Count at least one item.")
     .max(200, "Count up to 200 items at a time."),
 });
@@ -326,6 +333,7 @@ export const postCountSpec: MutationSpec<typeof postCountSchema, { id: string; a
         p_counted_on: data.countedOn,
         p_lines: data.lines.map((l) => ({
           item_id: l.itemId,
+          expected_qty_milli: l.expected,
           counted_qty_milli: l.counted.toString(),
         })),
         p_note: data.note ?? undefined,

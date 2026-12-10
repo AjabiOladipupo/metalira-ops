@@ -10,7 +10,8 @@
  *   refused with MLAR1 and reads nothing.
  * - Below zero refused (MLSK3); only a manager overrides, with a reason (MLSK4).
  * - Transfers are a pair with one value; a count posts adjustments; equipment above N100,000 a
- *   unit goes to costs as a 12-month spread (MLSK5, MLSK6).
+ *   unit goes to costs as a 12-month spread (MLSK5, MLSK6) and never comes back as stock while
+ *   its cost stands (MLSKB); a count is refused when the ledger moved since it was opened (MLSKA).
  * - Insert-only: the guards refuse changes to movements, counts and lines (MLSK1) and deletes of
  *   stores and items (MLSK2), even for the table owner; members hold no write grants.
  */
@@ -407,11 +408,20 @@ describe("transfers and counts", () => {
     // The head office store holds 2 L now (-1 L overridden, +3 L transferred in).
     const before = await position(storeId, bleachId);
     expect(before.qty).toBe("2000");
+    // Review M2: a count opened before a movement is refused, never adjusted against it.
+    await expect(
+      runMutation(ctxOf(keeper, "line_manager"), postCountSpec, {
+        storeId,
+        countedOn: today,
+        lines: [{ itemId: bleachId, expected: "-1000", counted: "0" }],
+      }),
+    ).rejects.toThrow(/Stock moved since this count was opened/);
+    expect(await position(storeId, bleachId)).toEqual(before);
     const counted = await runMutation(ctxOf(keeper, "line_manager"), postCountSpec, {
       storeId,
       countedOn: today,
       note: "Month-end count",
-      lines: [{ itemId: bleachId, counted: "0" }],
+      lines: [{ itemId: bleachId, expected: "2000", counted: "0" }],
     });
     expect(counted.adjusted).toBe(1);
     expect(await position(storeId, bleachId)).toEqual({ qty: "0", value: "0" });
@@ -433,9 +443,19 @@ describe("transfers and counts", () => {
           p_store_id: storeId,
           p_counted_on: today,
           p_lines: [
-            { item_id: bleachId, counted_qty_milli: "1" },
-            { item_id: bleachId, counted_qty_milli: "2" },
+            { item_id: bleachId, expected_qty_milli: "0", counted_qty_milli: "1" },
+            { item_id: bleachId, expected_qty_milli: "0", counted_qty_milli: "2" },
           ],
+        })
+      ).error?.code,
+    ).toBe("MLSKA");
+    expect(
+      (
+        await keeper.client.rpc("post_stock_count", {
+          p_organisation_id: owner.orgId,
+          p_store_id: storeId,
+          p_counted_on: today,
+          p_lines: [{ item_id: bleachId, expected_qty_milli: "5000", counted_qty_milli: "1" }],
         })
       ).error?.code,
     ).toBe("MLSKA");
@@ -499,6 +519,22 @@ describe("equipment", () => {
       site: siteIds.get("Apapa Warehouse 1"),
     });
     expect(await position(storeId, scrubberId)).toEqual({ qty: "1000", value: "25000000" });
+
+    // Review M1: while its cost stands, the scrubber never comes back as stock (counted twice).
+    const back = () =>
+      moveRpc(ops, { p_item_id: scrubberId, p_kind: "return", p_qty_milli: "1000" });
+    const refused = await back();
+    expect(refused.error?.code).toBe("MLSKB");
+    expect(refused.error?.message).toMatch(/Reverse its cost entry on Costs/);
+    expect(await position(storeId, scrubberId)).toEqual({ qty: "1000", value: "25000000" });
+    const reversed = await ops.client.rpc("reverse_cost_entry", {
+      p_organisation_id: owner.orgId,
+      p_entry_id: costEntryId!,
+      p_reason: "Scrubber came back to the store",
+    });
+    expect(reversed.error).toBeNull();
+    expect((await back()).error).toBeNull();
+    expect(await position(storeId, scrubberId)).toEqual({ qty: "2000", value: "50000000" });
   });
 });
 

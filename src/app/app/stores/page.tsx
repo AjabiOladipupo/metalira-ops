@@ -150,6 +150,7 @@ async function Stores({
             itemId: r.itemId,
             label: `${i.name} (${STOCK_UNIT_LABELS[i.unit]})`,
             expected: qty(r.qtyMilli, i.unit),
+            expectedMilli: r.qtyMilli.toString(),
           };
         })
         .sort((a, b) => a.label.localeCompare(b.label))

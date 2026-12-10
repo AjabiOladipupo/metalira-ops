@@ -187,7 +187,7 @@ export function CountForm({
   today,
 }: {
   storeId: string;
-  lines: readonly { itemId: string; label: string; expected: string }[];
+  lines: readonly { itemId: string; label: string; expected: string; expectedMilli: string }[];
   today: string;
 }) {
   const [state, formAction] = useActionState<CompanyFormState, FormData>(postCountAction, null);
@@ -197,14 +197,17 @@ export function CountForm({
       <input type="hidden" name="storeId" value={storeId} />
       <div className={GRID}>
         {lines.map((l) => (
-          <Field
-            key={l.itemId}
-            label={l.label}
-            name={`counted:${l.itemId}`}
-            inputMode="decimal"
-            maxLength={16}
-            hint={`Recorded: ${l.expected}`}
-          />
+          <div key={l.itemId} className="contents">
+            {/* What the counter saw: the database refuses the count if stock moved since. */}
+            <input type="hidden" name={`expected:${l.itemId}`} value={l.expectedMilli} />
+            <Field
+              label={l.label}
+              name={`counted:${l.itemId}`}
+              inputMode="decimal"
+              maxLength={16}
+              hint={`Recorded: ${l.expected}`}
+            />
+          </div>
         ))}
       </div>
       <div className={GRID}>

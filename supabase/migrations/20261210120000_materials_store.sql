@@ -41,6 +41,7 @@
 --   owner, super admin or operations manager and a reason   MLSK5 equipment going to costs needs
 --   an owner, super admin or operations manager   MLSK6 equipment needs a direct cost category
 --   MLSK7 the site or the other store   MLSK8 the keeper   MLSK9 the date   MLSKA the count's lines
+--   (and the ledger moved since the counter saw it)   MLSKB a return of equipment that went to costs
 --   42501 the wrong role; MLAR1 Stores hidden; 22023 an invalid quantity, amount or text
 
 -- ---------------------------------------------------------------------------------------------
@@ -639,6 +640,25 @@ $$;
 
 revoke all on function private.stock_average_value(bigint, bigint, bigint, bigint) from public, anon, authenticated;
 
+-- Review L3 (twin: settleValue in src/lib/materials/stock.ts): an in that brings a store's quantity
+-- to exactly 0 (after an override took it below zero) takes the value left, so nothing on hand is
+-- always worth N0. Otherwise the in keeps p_value.
+create function private.stock_settle_value(
+  p_on_hand_qty bigint,
+  p_on_hand_value bigint,
+  p_qty bigint,
+  p_value bigint
+)
+returns bigint
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when p_on_hand_qty + p_qty = 0 then -p_on_hand_value else p_value end
+$$;
+
+revoke all on function private.stock_settle_value(bigint, bigint, bigint, bigint) from public, anon, authenticated;
+
 -- What a store holds of an item now: the sums of the ledger.
 create function private.stock_position(p_store_id uuid, p_item_id uuid)
 returns table (qty_milli bigint, value_kobo bigint)
@@ -1179,6 +1199,9 @@ declare
   v_cost jsonb;
   v_cost_id uuid;
   v_category public.cost_categories%rowtype;
+  v_to_qty bigint;
+  v_to_value bigint;
+  v_in_value bigint;
 begin
   v_manager := private.assert_stock_mover(p_organisation_id, p_store_id, v_uid);
   if p_kind is null
@@ -1262,10 +1285,13 @@ begin
       raise exception 'Enter what was paid, ₦0 or more.' using errcode = '22023';
     end if;
     v_total := p_total_kobo::bigint;
+    -- The unit cost keeps what was paid (the next fallback); the value settles a store brought
+    -- back to exactly 0 (review L3).
     v_unit := round(v_total::numeric * 1000 / v_qty)::bigint;
+    v_value := private.stock_settle_value(v_on_hand, v_on_hand_value, v_qty, v_total);
     v_id := private.stock_insert(p_organisation_id, v_store.id, v_item.id, 'purchase', v_qty,
-      v_total, v_unit, p_movement_date, v_uid, p_supplier => v_supplier, p_reason => v_reason);
-    return jsonb_build_object('id', v_id, 'value_kobo', v_total::text);
+      v_value, v_unit, p_movement_date, v_uid, p_supplier => v_supplier, p_reason => v_reason);
+    return jsonb_build_object('id', v_id, 'value_kobo', v_value::text);
   elsif p_total_kobo is not null then
     raise exception 'Only a purchase takes what was paid; the rest move at the average cost.'
       using errcode = '22023';
@@ -1275,17 +1301,16 @@ begin
   if v_out then
     v_value := private.stock_out_value(v_store.id, v_item.id, abs(v_qty));
   else
-    -- In at the average (a return or an upward adjustment), the one function again.
-    v_value := private.stock_average_value(v_on_hand, v_on_hand_value, v_qty, v_unit);
+    -- In at the average (a return or an upward adjustment), the one function again; an in that
+    -- brings the store to exactly 0 takes the value left (review L3).
+    v_value := private.stock_settle_value(v_on_hand, v_on_hand_value, v_qty,
+      private.stock_average_value(v_on_hand, v_on_hand_value, v_qty, v_unit));
   end if;
 
   if p_kind = 'issue' then
     if v_item.is_equipment and v_value::numeric * 1000 > 10000000::numeric * v_qty then
-      if not exists (
-        select 1 from public.memberships m
-        where m.organisation_id = p_organisation_id and m.user_id = v_uid
-          and m.packs::text[] && private.cost_writer_packs()
-      ) then
+      -- Review L1: only an owner, a super admin or an operations manager (not every cost writer).
+      if not v_manager then
         raise exception 'Equipment above ₦100,000 a unit goes to costs. Ask an owner or an operations manager to issue it.'
           using errcode = 'MLSK5';
       end if;
@@ -1306,15 +1331,32 @@ begin
       -v_value, v_unit, p_movement_date, v_uid, p_site_id => p_site_id,
       p_cost_entry_id => v_cost_id, p_reason => v_reason, p_override => v_override);
   elsif p_kind = 'return' then
+    -- Review M1: equipment issued to this site as a cost (and not reversed on Costs) never comes
+    -- back into a store as stock, or it would be counted twice.
+    if exists (
+      select 1 from public.stock_movements m
+      join public.cost_entries c
+        on c.organisation_id = m.organisation_id and c.id = m.cost_entry_id
+      where m.organisation_id = p_organisation_id and m.item_id = v_item.id
+        and m.site_id = p_site_id and m.kind = 'issue' and m.cost_entry_id is not null
+        and not exists (select 1 from public.cost_entries r where r.reverses_id = c.id)
+    ) then
+      raise exception 'This equipment went to costs when it was issued to the site. Reverse its cost entry on Costs instead of returning it.'
+        using errcode = 'MLSKB';
+    end if;
     v_id := private.stock_insert(p_organisation_id, v_store.id, v_item.id, 'return', v_qty,
       v_value, v_unit, p_movement_date, v_uid, p_site_id => p_site_id, p_reason => v_reason);
   elsif p_kind = 'transfer' then
     v_transfer := gen_random_uuid();
+    -- The in carries the out's value, unless it brings the other store to exactly 0 (review L3).
+    select p.qty_milli, p.value_kobo into v_to_qty, v_to_value
+    from private.stock_position(v_to.id, v_item.id) p;
+    v_in_value := private.stock_settle_value(v_to_qty, v_to_value, v_qty, v_value);
     v_id := private.stock_insert(p_organisation_id, v_store.id, v_item.id, 'transfer_out', -v_qty,
       -v_value, v_unit, p_movement_date, v_uid, p_transfer_id => v_transfer,
       p_reason => v_reason, p_override => v_override);
     v_in_id := private.stock_insert(p_organisation_id, v_to.id, v_item.id, 'transfer_in', v_qty,
-      v_value, v_unit, p_movement_date, v_uid, p_transfer_id => v_transfer, p_reason => v_reason);
+      v_in_value, v_unit, p_movement_date, v_uid, p_transfer_id => v_transfer, p_reason => v_reason);
   elsif p_kind = 'adjustment' then
     v_id := private.stock_insert(p_organisation_id, v_store.id, v_item.id, 'adjustment', v_qty,
       case when v_qty < 0 then -v_value else v_value end, v_unit, p_movement_date, v_uid,
@@ -1368,9 +1410,11 @@ grant execute on function public.record_stock_movement(uuid, uuid, uuid, text, t
 -- ---------------------------------------------------------------------------------------------
 
 -- Records a count of a store (1 to 200 items, each once; p_lines is
--- [{"item_id": uuid, "counted_qty_milli": "digits"}]) and posts each difference from the ledger as
--- an adjustment at the average cost, with the count's reason. A count of 0 takes the whole value
--- off. The store's managers and its keeper count.
+-- [{"item_id": uuid, "expected_qty_milli": "signed digits", "counted_qty_milli": "digits"}]) and
+-- posts each difference from the ledger as an adjustment at the average cost, with the count's
+-- reason. expected_qty_milli is what the counter saw on hand; a ledger that moved since is refused
+-- (MLSKA, review M2), so a count never adjusts against movements its counter didn't see. A count
+-- of 0 takes the whole value off. The store's managers and its keeper count.
 create function private.post_stock_count(
   p_organisation_id uuid,
   p_store_id uuid,
@@ -1393,6 +1437,7 @@ declare
   v_line jsonb;
   v_item uuid;
   v_counted bigint;
+  v_expected bigint;
   v_qty bigint;
   v_value bigint;
   v_diff bigint;
@@ -1446,9 +1491,17 @@ begin
       raise exception 'Enter what was counted, 0 or more.' using errcode = 'MLSKA';
     end if;
     v_counted := (v_line ->> 'counted_qty_milli')::bigint;
+    if coalesce(v_line ->> 'expected_qty_milli', '') !~ '^-?[0-9]{1,13}$' then
+      raise exception 'Open the count again.' using errcode = 'MLSKA';
+    end if;
+    v_expected := (v_line ->> 'expected_qty_milli')::bigint;
     perform private.stock_lock(v_store.id, v_item);
     select p.qty_milli, p.value_kobo into v_qty, v_value
     from private.stock_position(v_store.id, v_item) p;
+    if v_qty <> v_expected then
+      raise exception 'Stock moved since this count was opened. Open the count again and recount the changed items.'
+        using errcode = 'MLSKA';
+    end if;
     insert into public.stock_count_lines (organisation_id, count_id, item_id, expected_qty_milli,
       counted_qty_milli)
     values (p_organisation_id, v_count_id, v_item, v_qty, v_counted);

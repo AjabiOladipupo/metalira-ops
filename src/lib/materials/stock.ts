@@ -168,6 +168,14 @@ export function averageValue(
   return valueAt(qtyMilli, fallbackUnitKobo);
 }
 
+/**
+ * An in that brings the store to exactly 0 (after an override took it below zero) takes the value
+ * left, so nothing on hand is worth ₦0: the twin of `private.stock_settle_value` (review L3).
+ */
+export function settleValue(onHand: StockPosition, qtyMilli: bigint, valueKobo: Kobo): Kobo {
+  return onHand.qtyMilli + qtyMilli === 0n ? -onHand.valueKobo : valueKobo;
+}
+
 /** One movement of a replay: in with its own value (purchase), or in or out at average. */
 export type LedgerStep =
   | { kind: "purchase"; qtyMilli: bigint; totalKobo: Kobo; label?: string }
@@ -207,14 +215,14 @@ export function replay(steps: readonly LedgerStep[]): LedgerRow[] {
     if (step.kind === "purchase") {
       if (step.qtyMilli <= 0n || step.totalKobo < 0n) throw new RangeError("purchase");
       qty = step.qtyMilli;
-      value = step.totalKobo;
-      lastPurchaseUnit = unitCost(qty, value);
+      lastPurchaseUnit = unitCost(qty, step.totalKobo);
+      value = settleValue(position, qty, step.totalKobo);
     } else if (step.qtyMilli < 0n) {
       qty = step.qtyMilli;
       value = -averageValue(position, -qty, fallback);
     } else if (step.qtyMilli > 0n) {
       qty = step.qtyMilli;
-      value = step.valueKobo ?? averageValue(position, qty, fallback);
+      value = settleValue(position, qty, step.valueKobo ?? averageValue(position, qty, fallback));
     } else {
       throw new RangeError("A movement moves something");
     }

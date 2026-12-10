@@ -188,33 +188,46 @@ Branch `slice/7-2-materials`. Migration `20261210120000_materials_store.sql`.
   `record_stock_movement`, `post_stock_count`; each writes an audit row. `low_stock_digest_rows` is
   secret-key only.
 - **Equipment** over ₦100,000 a unit issued to a site goes to costs as a 12-month spread on that site through
-  7.1's `cost_entry_write`; the movement keeps `cost_entry_id` so 7.5 counts it once.
+  7.1's `cost_entry_write`; the movement keeps `cost_entry_id` so 7.5 counts it once. Only an owner, a
+  super admin or an operations manager issues it (MLSK5, not every cost writer). It never comes back
+  into a store as a return while its cost stands (MLSKB): reverse the cost entry on Costs first.
+- **Counts** carry what the counter saw on hand for each item; posting is refused (MLSKA) when the
+  ledger moved since, so a count never adjusts against movements nobody counted.
+- **Nothing on hand is worth ₦0**: an in (purchase, return, transfer in, count or adjustment) that
+  brings a store back to exactly 0 after an override takes the value left (`private.stock_settle_value`,
+  twin `settleValue`). A purchase keeps what was paid as its unit cost.
 - **Area**: a new CR.4 area `stores` (the sidebar test needs one area a nav item). Custom roles that showed
   Costs were backfilled to show Stores, with an audit row a company.
 - **Page** `/app/stores`: stores, on hand and value, low stock, record a movement, count a store, recent
   movements, and (managers) stores and items setup with the suggested items for the company's industry.
 - **Daily low-stock email** from the 06:00 cron (`query-reminders` route): item names and counts only, to the
-  store's keeper and the ops managers who see Stores, one email a company a day (`low_stock_digest` cap).
+  store's keeper and the ops managers who see Stores. Keepers always get theirs (once a day by the email's
+  idempotency key); the recipient and per-company caps (`low_stock_digest`) apply to ops managers only.
 - **Lira**: none; registry entries `stores.*` are all `agent: false`.
 - **Refusals**: MLSK1 ledger kept as written; MLSK2 store or item missing, archived, name taken, never
   deleted, unit fixed once moved; MLSK3 not enough on hand; MLSK4 below zero needs an owner, super admin or
   ops manager and a reason; MLSK5 equipment to costs needs a cost writer; MLSK6 equipment needs a direct cost
   category; MLSK7 site or other store needed; MLSK8 keeper must be a manager member; MLSK9 date from 2000 to
-  today; MLSKA count lines (1 to 200, once each, not below 0). Hidden area: MLAR1.
+  today; MLSKA count lines (1 to 200, once each, not below 0, and the ledger unmoved since the count was
+  opened); MLSKB a return of equipment that went to costs. Hidden area: MLAR1.
 
 **Claude defaults under the owner's delegation, 10 Dec 2026** (the owner may change any):
 
 1. A keeper is any manager member (owner, super admin, admin, Finance, ops manager, line manager); a member's
    removal never fails because they keep a store.
 2. Owner, super admin and ops manager set up stores and items, move stock in any store and override below zero.
-3. A keeper moves and counts only in their own store; a transfer checks the source store only.
+3. A keeper moves and counts only in their own store; a transfer checks the source store only, so a
+   keeper may transfer into a store they don't keep (review L2, kept as built).
 4. Finance and admins read every store; a keeper reads their own stores and the company's items.
 5. A purchase records the whole amount paid; the unit cost is derived.
 6. Returns and upward adjustments come in at the store's average; with nothing on hand, at the store's last
    purchase price for the item, else ₦0.
 7. A count of 0 takes the whole value off.
-8. The ₦100,000 equipment test is per unit, on the issue's value; a keeper who isn't a cost writer can't
-   issue costed equipment (MLSK5).
+8. The ₦100,000 equipment test is per unit, on the issue's value; only an owner, a super admin or an
+   operations manager issues costed equipment (MLSK5). A return of equipment whose issue to that site
+   went to costs is refused until that cost entry is reversed (MLSKB); it then comes back at the average.
+13. A purchase that brings an overridden store back to exactly 0 is valued at the value left (so the
+    store is ₦0), not at what was paid; the difference stays with the issues made below zero.
 9. Movement dates are from 2000 to today, never ahead.
 10. Stores sits in the Revenue group after Costs; line managers see it (empty unless they keep a store); no
     module turns it off.
