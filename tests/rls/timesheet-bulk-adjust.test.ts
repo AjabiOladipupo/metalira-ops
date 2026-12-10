@@ -357,18 +357,20 @@ describe("bulk_adjust_timesheet_lines: times of day", () => {
     await seedRaw("update public.timesheet_lines set status = 'approved' where id = $1", [
       decided.line.id,
     ]);
-    const posted = await dayMissingOut({ day: POSTED_DAY });
-    const { data, error } = await bulk(owner.client, [
-      minutesSet.line.id,
-      decided.line.id,
-      posted.line.id,
-    ]);
+    const { data, error } = await bulk(owner.client, [minutesSet.line.id, decided.line.id]);
     expect(error).toBeNull();
     const result = data as unknown as BulkResult;
     expect(result.done).toEqual([]);
     expect(codeOf(result, minutesSet.line.id)).toBe("minutes_set");
     expect(codeOf(result, decided.line.id)).toBe("decided");
-    expect(codeOf(result, posted.line.id)).toBe("posted");
+    // The posted day is in October, so on its own call: with today's days it can be more than
+    // 62 days away (MLTS 22023) once the calendar moves past mid-December.
+    const posted = await dayMissingOut({ day: POSTED_DAY });
+    const second = await bulk(owner.client, [posted.line.id]);
+    expect(second.error).toBeNull();
+    const postedResult = second.data as unknown as BulkResult;
+    expect(postedResult.done).toEqual([]);
+    expect(codeOf(postedResult, posted.line.id)).toBe("posted");
     expect(await corrections(posted.line.id)).toEqual([]);
   });
 

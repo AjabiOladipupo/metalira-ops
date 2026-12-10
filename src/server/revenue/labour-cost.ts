@@ -14,6 +14,7 @@ import {
 } from "@/lib/revenue/labour";
 import { loadPayPeriod } from "@/server/payroll/inputs";
 import { calculateRun } from "@/server/payroll/run";
+import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 /**
@@ -22,7 +23,8 @@ import type { Database } from "@/types/db";
  * already; estimate rows carry minutes only and are priced here with the payroll engine's own
  * preview of the period (`calculateRun`: the pay rate in force, the dated rule set's employer
  * pension, NSITF and ITF), then shared with the same largest-remainder split as the SQL
- * (`allocateLabourCost`). Readers: owner, super admin, HR and Finance with Payroll shown (the
+ * (`allocateLabourCost`). Every row is read, page by page past the API's 1,000-row cap, or the
+ * read refuses (`TooManyRowsError`), never a partial total (review H1). Readers: owner, super admin, HR and Finance with Payroll shown (the
  * database refuses everyone else).
  */
 
@@ -35,24 +37,31 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const day = z
   .string()
   .regex(DATE, "Use a date like 2026-10-01.")
-  .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), "Use a real date.");
+  .refine((v) => {
+    const t = Date.parse(`${v}T00:00:00Z`);
+    return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+  }, "Use a real date.");
 
-const DAY_MS = 86_400_000;
+/** Whole months from the start's month to the end's, both included. */
+export function monthsSpanned(from: string, to: string): number {
+  const y = (d: string) => Number(d.slice(0, 4));
+  const m = (d: string) => Number(d.slice(5, 7));
+  return (y(to) - y(from)) * 12 + (m(to) - m(from)) + 1;
+}
 
 export const labourCostInput = z
   .object({ from: day, to: day })
   .strict()
   .refine((v) => v.from <= v.to, "The start must be on or before the end.")
-  .refine(
-    (v) => Date.parse(`${v.to}T00:00:00Z`) - Date.parse(`${v.from}T00:00:00Z`) <= 366 * DAY_MS,
-    "Choose a year or less.",
-  );
+  // The range is widened to whole months, at most 12 (review L5; the database checks it too).
+  .refine((v) => monthsSpanned(v.from, v.to) <= 12, "Choose 12 months or less.");
 
 export type LabourCostInput = z.output<typeof labourCostInput>;
 
 const kobo = z.union([z.number(), z.string()]).transform((v) => toKobo(v));
 
 const rowSchema = z.object({
+  line_key: z.string().min(1),
   worker_id: z.string().uuid(),
   month: z.string().regex(DATE),
   bucket: z.enum(["site", "office", "unallocated"]),
@@ -90,8 +99,12 @@ export interface LabourCostResult {
   fromMonth: string;
   toMonth: string;
   lines: LabourCostLine[];
-  /** Workers with approved days the engine didn't price for that period (a blocking anomaly). */
-  unpriced: { workerId: string; periodStart: string }[];
+  /**
+   * Workers with approved days but no estimate for that period: the engine refused them or raised
+   * a blocking anomaly (`engine`, review L3), or the company's pay cycle changed since the days
+   * were recorded (`cycle_changed`, review L2). Never a ₦0 estimate.
+   */
+  unpriced: { workerId: string; periodStart: string; reason: "engine" | "cycle_changed" }[];
 }
 
 interface OpenPeriod {
@@ -104,14 +117,20 @@ export async function loadLabourCost(
   organisationId: string,
   input: LabourCostInput,
 ): Promise<LabourCostResult> {
-  const { data, error } = await supabase.rpc("labour_cost_lines", {
-    p_organisation_id: organisationId,
-    p_from: input.from,
-    p_to: input.to,
-  });
+  const { data, error } = await readAllPages(
+    (after, limit) =>
+      supabase.rpc("labour_cost_lines", {
+        p_organisation_id: organisationId,
+        p_from: input.from,
+        p_to: input.to,
+        p_limit: limit,
+        ...(after === null ? {} : { p_after: after }),
+      }),
+    (row) => row.line_key,
+  );
   // The code only: the message can name the company.
   if (error) throw new Error(`Could not read labour cost (${error.code})`);
-  const rows = z.array(rowSchema).parse(data ?? []);
+  const rows = z.array(rowSchema).parse(data);
   const fromMonth = monthOf(input.from);
   const toMonth = monthOf(input.to);
 
@@ -153,17 +172,27 @@ export async function loadLabourCost(
   for (const [periodStart, period] of [...open.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const workerIds = [...period.workers.keys()].sort();
     const range = await loadPayPeriod(supabase, organisationId, periodStart);
+    if (range.start !== periodStart || range.end !== period.periodEnd) {
+      for (const workerId of workerIds)
+        unpriced.push({ workerId, periodStart, reason: "cycle_changed" });
+      continue;
+    }
     const calc = await calculateRun(
       supabase,
       organisationId,
       { runId: null, periodStart: range.start, payDate: range.payDate, ruleSetId: null },
       { workerIds },
     );
+    const blocked = new Set(
+      calc.anomalies
+        .filter((a) => a.severity === "blocking" && a.workerId !== null)
+        .map((a) => a.workerId),
+    );
     const costs = new Map(calc.workers.map((w) => [w.workerId, w.payslip.employerCostKobo]));
     for (const workerId of workerIds) {
       const cost = costs.get(workerId);
-      if (cost === undefined) {
-        unpriced.push({ workerId, periodStart });
+      if (cost === undefined || blocked.has(workerId) || calc.failed.includes(workerId)) {
+        unpriced.push({ workerId, periodStart, reason: "engine" });
         continue;
       }
       const shares = allocateLabourCost(

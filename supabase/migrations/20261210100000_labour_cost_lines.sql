@@ -19,13 +19,19 @@
 --      nothing is added here. Shared by approved minutes in the run's own period; only months in
 --      the range are returned. Released runs never change, and a reversed run's status is
 --      'reversed', so a reversal drops out of actual cost.
---    * Estimate: approved days in pay periods overlapping the range that no released regular,
---      final-pay or missed-worker payslip covers, bucketed and summed with `cost_kobo` null and the
---      whole period returned (months outside the range too). The server prices each worker's
---      period with the payroll engine (`calculateRun` preview: the pay rate in force, the dated
---      rule set's employer rates) and shares it with labour.ts, then drops months outside the range
+--    * Estimate: approved days not paid by a released run, bucketed and summed with `cost_kobo`
+--      null and the whole pay period returned (months outside the range too). A day is paid when a
+--      standing source (payslip_sources, stands) of a released payslip names it, or when it falls
+--      in the period of a worker's released regular, final-pay or missed-worker payslip (those pay
+--      the whole period, office days included). A day's pay period is its timesheet's (the period
+--      it was recorded in), never today's cycle setting. The server prices each worker's period
+--      with the payroll engine (`calculateRun` preview: the pay rate in force, the dated rule set's
+--      employer rates) and shares it with labour.ts, then drops months outside the range
 --      (src/server/revenue/labour-cost.ts). No pay maths in SQL (decision 5).
---    The range is widened to whole months and is at most a year.
+--    The range is widened to whole months: at most 12 of them (22023).
+--    Paging (review H1): rows come ordered by `line_key` (unique, "C" order); `p_after` returns
+--    the rows after a key and `p_limit` caps a page, so the server reads every row past the API's
+--    1,000-row cap (src/server/supabase/read-all.ts).
 --
 -- Readers: owner, super admin, HR and Finance, with the Payroll area shown
 -- (`private.require_payroll_reader`: the people who see pay on screen). Everyone else, and other
@@ -142,8 +148,15 @@ revoke all on function private.labour_cost_split(bigint, date, jsonb) from publi
 -- 3. The read
 -- ---------------------------------------------------------------------------
 
-create function private.labour_cost_lines(p_organisation_id uuid, p_from date, p_to date)
+create function private.labour_cost_lines(
+  p_organisation_id uuid,
+  p_from date,
+  p_to date,
+  p_after text default null,
+  p_limit integer default null
+)
 returns table (
+  line_key text,
   worker_id uuid,
   month date,
   bucket text,
@@ -168,34 +181,39 @@ declare
   v_to date;
   v_lo date;
   v_hi date;
-  v_cycle integer;
 begin
   perform private.require_payroll_reader(p_organisation_id);
-  if p_from is null or p_to is null or p_to < p_from or p_to > p_from + 366 then
-    raise exception 'Choose a date range of a year or less.' using errcode = '22023';
+  if p_from is null or p_to is null or p_to < p_from then
+    raise exception 'Choose a start on or before the end.' using errcode = '22023';
   end if;
   v_from := date_trunc('month', p_from)::date;
   v_to := (date_trunc('month', p_to) + interval '1 month')::date - 1;
+  -- At most 12 whole months (review L5).
+  if v_to >= (v_from + interval '12 months')::date then
+    raise exception 'Choose 12 months or less.' using errcode = '22023';
+  end if;
+  if p_limit is not null and (p_limit < 1 or p_limit > 1000) then
+    raise exception 'A page is 1 to 1,000 rows.' using errcode = '22023';
+  end if;
   -- Pay periods are at most a month long: days this far out cover every period that overlaps.
   v_lo := v_from - 62;
   v_hi := v_to + 62;
-  select o.pay_cycle_start_day into v_cycle
-  from public.organisations o
-  where o.id = p_organisation_id;
-  if v_cycle is null then
-    raise exception 'That company was not found.' using errcode = 'P0002';
-  end if;
 
   return query
   with lines as (
     select
+      l.id as lid,
       l.worker_id as w,
       l.work_date as d,
       l.site_id as s,
       st.kind as k,
       wu.contract_id as c,
+      t.period_start as tps,
+      t.period_end as tpe,
       (l.worked_minutes + l.ot_minutes)::bigint as m
     from public.timesheet_lines l
+    join public.timesheets t
+      on t.organisation_id = l.organisation_id and t.id = l.timesheet_id
     left join public.sites st
       on st.organisation_id = l.organisation_id and st.id = l.site_id
     left join public.work_units wu
@@ -220,8 +238,8 @@ begin
     where r.organisation_id = p_organisation_id
       and r.status = 'released'
       and r.kind in ('regular', 'off_cycle')
-      and r.period_start <= v_to
-      and r.period_end >= v_from
+      and r.period_start <= v_hi
+      and r.period_end >= v_lo
   ),
   actual as (
     select sl.w, sl.ps, sl.pe, sl.rid, x.month as mo, x.bucket as b, x.site_id as s,
@@ -241,44 +259,80 @@ begin
         '[]'::jsonb
       )
     ) as x
+    where sl.ps <= v_to and sl.pe >= v_from
   ),
   open_days as (
-    select li.*, private.timesheet_period_start(li.d, v_cycle) as ps
+    select li.*
     from lines li
-    where not exists (
-      select 1 from slips sl
-      where sl.full_pay and sl.w = li.w and li.d between sl.ps and sl.pe
-    )
+    where li.tps <= v_to
+      and li.tpe >= v_from
+      -- Paid by name: a standing source of a released payslip (review L1).
+      and not exists (
+        select 1
+        from public.payslip_sources ps
+        join public.payroll_runs r on r.organisation_id = ps.organisation_id and r.id = ps.run_id
+        where ps.organisation_id = p_organisation_id
+          and ps.source_kind = 'timesheet_line'
+          and ps.source_id = li.lid
+          and ps.stands
+          and r.status = 'released'
+      )
+      -- Paid with the whole period (salary, office days).
+      and not exists (
+        select 1 from slips sl
+        where sl.full_pay and sl.w = li.w and li.d between sl.ps and sl.pe
+      )
   ),
   estimate as (
     select
       o.w,
-      o.ps,
-      private.timesheet_period_end(o.ps) as pe,
+      o.tps as ps,
+      o.tpe as pe,
       date_trunc('month', o.d)::date as mo,
       private.labour_bucket(o.s, o.k) as b,
       case when private.labour_bucket(o.s, o.k) = 'site' then o.s end as s,
       case when private.labour_bucket(o.s, o.k) = 'site' then o.c end as c,
       sum(o.m)::bigint as m
     from open_days o
-    where o.ps <= v_to and private.timesheet_period_end(o.ps) >= v_from
     group by 1, 2, 3, 4, 5, 6, 7
+  ),
+  rows_out as (
+    select a.w, a.mo, a.b, a.s, a.c, a.ps, a.pe, a.m, a.kobo, 'actual'::text as basis, a.rid
+    from actual a
+    where a.mo between v_from and v_to
+    union all
+    select e.w, e.mo, e.b, e.s, e.c, e.ps, e.pe, e.m, null::bigint, 'estimate'::text, null::uuid
+    from estimate e
+  ),
+  keyed as (
+    select o.*,
+      o.basis || '|' || to_char(o.ps, 'YYYY-MM-DD') || '|' || o.w::text || '|'
+        || coalesce(o.rid::text, '') || '|' || to_char(o.mo, 'YYYY-MM-DD') || '|' || o.b || '|'
+        || coalesce(o.s::text, '') || '|' || coalesce(o.c::text, '') as k
+    from rows_out o
   )
-  select a.w, a.mo, a.b, a.s, a.c, a.ps, a.pe, a.m, a.kobo, 'actual'::text, a.rid, 'NGN'::text
-  from actual a
-  where a.mo between v_from and v_to
-  union all
-  select e.w, e.mo, e.b, e.s, e.c, e.ps, e.pe, e.m, null::bigint, 'estimate'::text, null::uuid,
+  select kk.k, kk.w, kk.mo, kk.b, kk.s, kk.c, kk.ps, kk.pe, kk.m, kk.kobo, kk.basis, kk.rid,
     'NGN'::text
-  from estimate e;
+  from keyed kk
+  where p_after is null or kk.k collate "C" > p_after collate "C"
+  order by kk.k collate "C"
+  limit p_limit;
 end;
 $$;
 
-revoke all on function private.labour_cost_lines(uuid, date, date) from public, anon;
-grant execute on function private.labour_cost_lines(uuid, date, date) to authenticated, service_role;
+revoke all on function private.labour_cost_lines(uuid, date, date, text, integer) from public, anon;
+grant execute on function private.labour_cost_lines(uuid, date, date, text, integer)
+  to authenticated, service_role;
 
-create function public.labour_cost_lines(p_organisation_id uuid, p_from date, p_to date)
+create function public.labour_cost_lines(
+  p_organisation_id uuid,
+  p_from date,
+  p_to date,
+  p_after text default null,
+  p_limit integer default null
+)
 returns table (
+  line_key text,
   worker_id uuid,
   month date,
   bucket text,
@@ -297,11 +351,12 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select * from private.labour_cost_lines(p_organisation_id, p_from, p_to)
+  select * from private.labour_cost_lines(p_organisation_id, p_from, p_to, p_after, p_limit)
 $$;
 
-revoke all on function public.labour_cost_lines(uuid, date, date) from public, anon;
-grant execute on function public.labour_cost_lines(uuid, date, date) to authenticated, service_role;
+revoke all on function public.labour_cost_lines(uuid, date, date, text, integer) from public, anon;
+grant execute on function public.labour_cost_lines(uuid, date, date, text, integer)
+  to authenticated, service_role;
 
-comment on function public.labour_cost_lines(uuid, date, date) is
-  'Slice 7.0: loaded labour cost (gross + employer pension + NSITF + ITF) per worker, month, site and contract. Actual rows share a released payslip''s employer_cost_kobo by approved minutes (largest remainder); estimate rows carry minutes only and are priced by the server with the payroll engine. Owner, super admin, HR and Finance with Payroll shown.';
+comment on function public.labour_cost_lines(uuid, date, date, text, integer) is
+  'Slice 7.0: loaded labour cost (gross + employer pension + NSITF + ITF) per worker, month, site and contract. Actual rows share a released payslip''s employer_cost_kobo by approved minutes (largest remainder); estimate rows carry minutes only and are priced by the server with the payroll engine. Paged by line_key. Owner, super admin, HR and Finance with Payroll shown.';

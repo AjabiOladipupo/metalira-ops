@@ -58,18 +58,25 @@ Branch `slice/7-0-labour-cost`. No new table, no UI, no write, no audit row (a r
   - `labour_cost_lines(organisation, from, to)`: public invoker wrapper over a private definer, as
     `payroll_inputs`; gate `private.require_payroll_reader` (owner, super admin, HR, Finance, with the
     Payroll area shown; everyone else 42501). Rows: worker, month, bucket, site, contract, pay period,
-    approved minutes, `cost_kobo`, basis, run id, currency. The range is widened to whole months, at
-    most a year (22023).
+    approved minutes, `cost_kobo`, basis, run id, currency, and a unique `line_key`. The range is
+    widened to whole months, at most 12 (22023). Paged: `p_after` (a `line_key`) and `p_limit` (1 to
+    1,000), ordered by `line_key` in "C" order.
 - **Actual cost** is the payslip's `employer_cost_kobo` of a released run. The column already holds
   gross + employer pension + NSITF + ITF (database check `payslips_employer_cost`, engine
   `gross-to-net.ts` step 8), so nothing is added to it. It is shared by the worker's approved minutes
   in that run's own pay period; only months in the range come back.
-- **Estimate**: approved days that no released regular, final-pay or missed-worker payslip covers come
-  back bucketed with `cost_kobo` null and their whole pay period. `src/server/revenue/labour-cost.ts`
+- **Estimate**: approved days not paid by a released run come back bucketed with `cost_kobo` null and
+  their whole pay period. A day is paid when a standing source (`payslip_sources.stands`) of a released
+  payslip names it, so a correction run paying days is never counted twice, or when it falls in a
+  worker's released regular, final-pay or missed-worker payslip's period (those pay the whole period,
+  office days included). A day's period is its timesheet's, as recorded. `src/server/revenue/labour-cost.ts`
   prices each worker's period with the payroll engine's own preview (`calculateRun`: the pay rate in
   force, monthly, daily or hourly as the engine treats it, the dated rule set's employer pension, NSITF
   and ITF) and shares the engine's `employerCostKobo` with the same split, then drops months outside the
-  range. No pay maths in SQL (Phase 5 decision 5). Workers the engine refuses are listed as `unpriced`.
+  range. No pay maths in SQL (Phase 5 decision 5). The server reads every page
+  (`readAllPages`; `TooManyRowsError` past 50,000 rows, never a partial total). A worker the engine
+  refuses or flags with a blocking anomaly, or whose period no longer matches the company's pay cycle,
+  is listed as `unpriced` with its reason, never a ₦0 estimate.
 - **Pure** `src/lib/revenue/labour.ts` (`labourBuckets`, `allocateLabourCost`, `splitPayslipCost`, on
   `allocateKobo`). Fixture `fixtures/revenue/labour-split.json` (the six October golden workers' employer
   cost over one, two and three sites, office days, a day with no site, no minutes, rounding ties): the
@@ -77,8 +84,17 @@ Branch `slice/7-0-labour-cost`. No new table, no UI, no write, no audit row (a r
   local Postgres while building) both give its expected kobo.
 - **Read** `revenue.labour_cost` in the capability registry, `agent: false` until 7.6; roles
   `PAY_READERS`.
-- **Tests:** unit tests above; RLS test (owner and Finance read; admin, ops_manager, line_manager,
-  anonymous and another company refused; the released run's actual rows add up to its employer cost).
+- **Tests:** unit tests above and `tests/unit/revenue/labour-cost.test.ts` (paging over 2,501 rows,
+  the engine's cost split with months outside the range dropped, unpriced workers, the 12-month
+  limit); RLS test (a payslip over two sites, an office day and two months with the Work Unit's
+  contract, to the kobo; paid days never estimates; a submitted then approved run stays estimate;
+  paging; owner, HR and Finance read; admin, ops_manager, line_manager, a custom role with Payroll
+  hidden, anonymous and another company refused).
+- **Review fixes (10 Dec 2026, PR #184):** H1 paging, L1 coverage by standing sources, L2 the
+  timesheet's own period (a period the cycle no longer has is unpriced), L3 blocking anomalies
+  unpriced, L5 12 whole months; M1 the tests above.
+- **Who sees what (review L4, for the owner):** Finance sees approved minutes per worker and site
+  here, which its own screens don't show, and HR sees contract ids, which it can't read on screen.
 
 **Claude defaults under the owner's delegation, 10 Dec 2026** (confirm or change):
 
@@ -96,8 +112,8 @@ Branch `slice/7-0-labour-cost`. No new table, no UI, no write, no audit row (a r
    payslip with no approved minutes goes to `unallocated` in the month its period ends.
 5. Office days are overhead with no site id (as the plan says); a day with no site is `unallocated`,
    kept apart from office overhead.
-6. A worker's open days are put in pay periods by today's pay-cycle start day; a period that changed
-   cycle is not re-split.
+6. A worker's open days keep the pay period they were recorded in; if the pay cycle has changed since,
+   that period is listed as unpriced rather than re-split.
 
 ## Owner questions (defaults used unless the owner changes them)
 

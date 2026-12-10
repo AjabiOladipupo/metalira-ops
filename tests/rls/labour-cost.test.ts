@@ -2,17 +2,24 @@
  * Slice 7.0: labour cost by site (docs/PHASE_7.md "What 7.0 built") against the real database.
  * - `private.labour_cost_split` gives exactly what src/lib/revenue/labour.ts gives on the shared
  *   fixture fixtures/revenue/labour-split.json (tests/unit/revenue/labour.test.ts runs the TS).
- * - `labour_cost_lines`: a released run's payslips come back as actual cost that adds up to the
- *   run's employer cost to the kobo (no approved days: one unallocated bucket in the month the
- *   period ends); owner and Finance read it; admin, ops_manager and line_manager are refused, and
- *   another company's owner never reads it; a range over a year is refused.
+ * - `labour_cost_lines` on a released October run (period 20 Sep to 19 Oct):
+ *   - a worker's payslip is shared over two client sites and an office day, across two months, with
+ *     the Work Unit's contract, to the kobo; a worker with no days is one unallocated bucket;
+ *   - a day the released payslip covers is never an estimate; a day in the next (open) period is;
+ *   - a submitted run, then an approved one, stays estimate (another company);
+ *   - paging by line_key; owner, HR and Finance read it; admin, ops_manager, line_manager, a custom
+ *     role with Payroll hidden, anonymous callers and another company are refused; 13 months refused.
+ * Days are inserted as the database owner with ordinary triggers off (as helpers/unbilled.ts does).
  */
+import { randomUUID } from "node:crypto";
+
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import fixture from "../../fixtures/revenue/labour-split.json";
 import type { Database } from "@/types/db";
 
+import { approveRun, seedSubmittedRun } from "./helpers/payout";
 import { releasedRun } from "./helpers/payout-matches";
 import {
   adminClient,
@@ -71,11 +78,106 @@ describe("labour_cost_split agrees with labour.ts", () => {
   });
 });
 
+interface Day {
+  date: string;
+  siteId: string;
+  minutes: number;
+  contractId?: string;
+}
+
+/** Approved days for one worker in one timesheet period, with Work Units where a contract is named. */
+async function addDays(
+  orgId: string,
+  workerId: string,
+  period: { start: string; end: string },
+  days: Day[],
+) {
+  await db.query("begin");
+  try {
+    await db.query("set local session_replication_role = replica");
+    const timesheetId = randomUUID();
+    await db.query(
+      `insert into public.timesheets (id, organisation_id, worker_id, period_start, period_end)
+       values ($1, $2, $3, $4, $5)`,
+      [timesheetId, orgId, workerId, period.start, period.end],
+    );
+    for (const d of days) {
+      const lineId = randomUUID();
+      await db.query(
+        `insert into public.timesheet_lines (
+           id, organisation_id, timesheet_id, worker_id, work_date, no_shift_punch_id, site_id,
+           worked_minutes, status
+         ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'approved')`,
+        [lineId, orgId, timesheetId, workerId, d.date, randomUUID(), d.siteId, d.minutes],
+      );
+      if (d.contractId) {
+        await db.query(
+          `insert into public.work_units (
+             organisation_id, contract_id, site_id, post_id, shift_id, timesheet_line_id,
+             worker_id, kind, work_date, unit, quantity_minutes, ot_minutes, contract_type,
+             billable, approved_decision_id
+           ) values ($1, $2, $3, $4, $5, $6, $7, 'shift_post', $8, 'shift', $9, 0, 'manned_post',
+             true, $10)`,
+          [
+            orgId,
+            d.contractId,
+            d.siteId,
+            randomUUID(),
+            randomUUID(),
+            lineId,
+            workerId,
+            d.date,
+            d.minutes,
+            randomUUID(),
+          ],
+        );
+      }
+    }
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
+}
+
+async function addSite(orgId: string, kind: "client" | "office", name: string): Promise<string> {
+  const id = randomUUID();
+  await db.query("begin");
+  try {
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      `insert into public.sites (id, organisation_id, client_id, kind, name)
+       values ($1, $2, $3, $4, $5)`,
+      [id, orgId, kind === "client" ? randomUUID() : null, kind, name],
+    );
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
+  return id;
+}
+
+const OCT = { start: "2026-09-20", end: "2026-10-19" };
+const NOV = { start: "2026-10-20", end: "2026-11-19" };
+
+type Line = Database["public"]["Functions"]["labour_cost_lines"]["Returns"][number];
+
+const read = (client: Client, orgId: string, from = "2026-09-01", to = "2026-10-31") =>
+  client.rpc("labour_cost_lines", { p_organisation_id: orgId, p_from: from, p_to: to });
+
 describe("labour_cost_lines", () => {
   let owner: TenantUser;
   let finance: TestUser;
   let runId: string;
   let employerCost: bigint;
+  let workerA: string;
+  let workerB: string;
+  let costA: bigint;
+  let siteOne: string;
+  let siteTwo: string;
+  let office: string;
+  const contract = randomUUID();
 
   beforeAll(async () => {
     owner = await createTenantUser("labour-owner", "Labour Cost Org");
@@ -83,6 +185,8 @@ describe("labour_cost_lines", () => {
     await addMember(finance, "finance", owner.orgId);
     const run = await releasedRun(admin, owner, finance, { count: 2 });
     runId = run.runId;
+    workerA = run.workers[0]!.workerId;
+    workerB = run.workers[1]!.workerId;
     const { data, error } = await admin
       .from("payroll_runs")
       .select("employer_cost_kobo::text, status")
@@ -92,40 +196,104 @@ describe("labour_cost_lines", () => {
     expect(data?.status).toBe("released");
     employerCost = BigInt(data?.employer_cost_kobo ?? "0");
     expect(employerCost > 0n).toBe(true);
+    const slip = await db.query<{ cost: string }>(
+      "select employer_cost_kobo::text as cost from public.payslips where run_id = $1 and worker_id = $2",
+      [runId, workerA],
+    );
+    costA = BigInt(slip.rows[0]!.cost);
+    siteOne = await addSite(owner.orgId, "client", "Labour Site One");
+    siteTwo = await addSite(owner.orgId, "client", "Labour Site Two");
+    office = await addSite(owner.orgId, "office", "Labour Head Office");
+    await addDays(owner.orgId, workerA, OCT, [
+      { date: "2026-09-25", siteId: siteOne, minutes: 480, contractId: contract },
+      { date: "2026-10-05", siteId: siteTwo, minutes: 601 },
+      { date: "2026-10-06", siteId: office, minutes: 299 },
+    ]);
+    await addDays(owner.orgId, workerA, NOV, [
+      { date: "2026-10-25", siteId: siteOne, minutes: 480 },
+    ]);
   });
 
-  const read = (client: Client, orgId: string, from = "2026-09-01", to = "2026-10-31") =>
-    client.rpc("labour_cost_lines", { p_organisation_id: orgId, p_from: from, p_to: to });
-
-  it("gives the owner the released run as actual cost, to the kobo", async () => {
+  it("shares a released payslip over two sites, an office day and two months, to the kobo", async () => {
     const { data, error } = await read(owner.client, owner.orgId);
     expect(error).toBeNull();
-    const actual = (data ?? []).filter((r) => r.basis === "actual" && r.run_id === runId);
-    expect(actual.length).toBe(2);
-    for (const r of actual) {
-      expect(r).toMatchObject({
+    const rows = (data ?? []) as Line[];
+    const a = rows.filter((r) => r.basis === "actual" && r.worker_id === workerA);
+    expect(
+      a.map((r) => [r.month, r.bucket, r.site_id, r.contract_id, r.approved_minutes, r.run_id]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["2026-09-01", "site", siteOne, contract, 480, runId],
+        ["2026-10-01", "site", siteTwo, null, 601, runId],
+        ["2026-10-01", "office", null, null, 299, runId],
+      ]),
+    );
+    expect(a).toHaveLength(3);
+    expect(a.reduce((s, r) => s + BigInt(r.cost_kobo), 0n)).toBe(costA);
+    const b = rows.filter((r) => r.basis === "actual" && r.worker_id === workerB);
+    expect(b).toEqual([
+      expect.objectContaining({
         bucket: "unallocated",
         site_id: null,
-        contract_id: null,
         month: "2026-10-01",
         approved_minutes: 0,
-        currency: "NGN",
+      }),
+    ]);
+    const actual = rows.filter((r) => r.basis === "actual" && r.run_id === runId);
+    expect(actual.reduce((s, r) => s + BigInt(r.cost_kobo), 0n)).toBe(employerCost);
+    // Paid days are never estimates; the next period's day is, with no cost and no run.
+    const estimates = rows.filter((r) => r.basis === "estimate");
+    expect(estimates.filter((r) => r.period_start === OCT.start)).toEqual([]);
+    expect(estimates).toEqual([
+      expect.objectContaining({
+        worker_id: workerA,
+        period_start: NOV.start,
+        period_end: NOV.end,
+        month: "2026-10-01",
+        site_id: siteOne,
+        approved_minutes: 480,
+        cost_kobo: null,
+        run_id: null,
+      }),
+    ]);
+  });
+
+  it("pages by line_key without losing or repeating a row", async () => {
+    const whole = ((await read(owner.client, owner.orgId)).data ?? []) as Line[];
+    const paged: Line[] = [];
+    let after: string | undefined;
+    for (;;) {
+      const { data, error } = await owner.client.rpc("labour_cost_lines", {
+        p_organisation_id: owner.orgId,
+        p_from: "2026-09-01",
+        p_to: "2026-10-31",
+        p_limit: 2,
+        ...(after ? { p_after: after } : {}),
       });
+      expect(error).toBeNull();
+      const page = (data ?? []) as Line[];
+      if (page.length === 0) break;
+      paged.push(...page);
+      after = page[page.length - 1]!.line_key;
     }
-    const total = actual.reduce((sum, r) => sum + BigInt(r.cost_kobo ?? 0), 0n);
-    expect(total).toBe(employerCost);
+    expect(paged.map((r) => r.line_key)).toEqual(whole.map((r) => r.line_key));
+    expect(new Set(paged.map((r) => r.line_key)).size).toBe(paged.length);
   });
 
   it("leaves months outside the range out", async () => {
-    const { data, error } = await read(owner.client, owner.orgId, "2026-11-01", "2026-11-30");
+    const { data, error } = await read(owner.client, owner.orgId, "2026-12-01", "2026-12-31");
     expect(error).toBeNull();
-    expect((data ?? []).filter((r) => r.run_id === runId)).toEqual([]);
+    expect(data ?? []).toEqual([]);
   });
 
-  it("lets Finance read it", async () => {
-    const { data, error } = await read(finance.client, owner.orgId);
-    expect(error).toBeNull();
-    expect((data ?? []).filter((r) => r.basis === "actual").length).toBe(2);
+  it("lets Finance and HR read it", async () => {
+    const hr = await createTestUser("labour-hr");
+    await addMember(hr, "hr", owner.orgId);
+    for (const user of [finance, hr]) {
+      const { data, error } = await read(user.client, owner.orgId);
+      expect(error).toBeNull();
+      expect(((data ?? []) as Line[]).filter((r) => r.basis === "actual").length).toBe(4);
+    }
   });
 
   it.each(["admin", "ops_manager", "line_manager"] as const)("refuses %s", async (role) => {
@@ -134,6 +302,45 @@ describe("labour_cost_lines", () => {
     const { data, error } = await read(user.client, owner.orgId);
     expect(data).toBeNull();
     expect(error?.code).toBe(DENIED);
+  });
+
+  it("refuses a custom role with Payroll hidden", async () => {
+    const areas = [
+      "roster",
+      "attendance",
+      "timesheets",
+      "people",
+      "team",
+      "leave",
+      "clients",
+      "projects",
+      "unbilled",
+      "invoices",
+      "collections",
+      "revenue",
+      "settings",
+    ];
+    const made = await owner.client.rpc("create_custom_role", {
+      p_organisation_id: owner.orgId,
+      p_name: "Labour books",
+      p_packs: ["finance", "hr"],
+      p_areas: areas,
+    });
+    expect(made.error).toBeNull();
+    const user = await createTestUser("labour-custom");
+    const { data: token, error } = await owner.client.rpc("create_membership_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: user.email,
+      p_role: "custom",
+      p_custom_role_id: made.data!,
+    });
+    expect(error).toBeNull();
+    expect(
+      (await user.client.rpc("accept_membership_invite", { p_token: token! })).error,
+    ).toBeNull();
+    const refused = await read(user.client, owner.orgId);
+    expect(refused.data).toBeNull();
+    expect(refused.error?.code).toBe(DENIED);
   });
 
   it("never lets another company read it", async () => {
@@ -146,11 +353,42 @@ describe("labour_cost_lines", () => {
     expect(own.data ?? []).toEqual([]);
   });
 
-  it("refuses anonymous callers and a range over a year", async () => {
+  it("refuses anonymous callers and more than 12 months", async () => {
     const anon = await read(anonClient(), owner.orgId);
     expect(anon.data).toBeNull();
     expect(anon.error).not.toBeNull();
-    const long = await read(owner.client, owner.orgId, "2025-01-01", "2026-10-31");
+    const long = await read(owner.client, owner.orgId, "2026-01-31", "2027-01-01");
     expect(long.error?.code).toBe("22023");
+    const year = await read(owner.client, owner.orgId, "2026-01-15", "2026-12-31");
+    expect(year.error).toBeNull();
+  });
+});
+
+describe("labour_cost_lines before release", () => {
+  it("keeps a submitted, then approved, run's days as estimates", async () => {
+    const owner = await createTenantUser("labour-open", "Labour Open Org");
+    const finance = await createTestUser("labour-open-fin");
+    await addMember(finance, "finance", owner.orgId);
+    const run = await seedSubmittedRun(admin, owner, { count: 1 });
+    const worker = run.workers[0]!.workerId;
+    const site = await addSite(owner.orgId, "client", "Labour Open Site");
+    await addDays(owner.orgId, worker, OCT, [{ date: "2026-10-02", siteId: site, minutes: 480 }]);
+    const check = async () => {
+      const { data, error } = await read(owner.client, owner.orgId);
+      expect(error).toBeNull();
+      const rows = (data ?? []) as Line[];
+      expect(rows.filter((r) => r.basis === "actual")).toEqual([]);
+      expect(rows).toEqual([
+        expect.objectContaining({
+          worker_id: worker,
+          basis: "estimate",
+          site_id: site,
+          approved_minutes: 480,
+        }),
+      ]);
+    };
+    await check();
+    await approveRun(admin, owner.orgId, run.runId, finance);
+    await check();
   });
 });
