@@ -169,6 +169,60 @@ never on overhead).
 the whole entry, which also takes out the months already counted. A later slice adds an "ends from" row
 (a new insert-only row giving the last month), so a running cost can stop without rewriting the past.
 
+## What 7.2 built
+
+Branch `slice/7-2-materials`. Migration `20261210120000_materials_store.sql`.
+
+- **Tables** (RLS on each, isolation registry rows): `stores` (a site or office, an optional keeper
+  membership, archived not deleted), `items` (unit, reorder level, equipment flag and its direct cost
+  category), insert-only `stock_movements` (purchase, issue to a site, return, transfer out and in as a
+  pair, adjustment, write-off; quantity in thousandths of a unit `qty_milli`, unit cost and value in kobo,
+  reason where needed), `stock_counts` and `stock_count_lines` (a count posts one adjustment a changed line).
+- **Weighted average in one function**, `private.stock_average_value`: a moving average per store and item;
+  each movement out is valued at quantity × value ÷ on hand, kobo half up, and what is left keeps the
+  remainder, so the value on hand always equals the sum of the movement values and an emptied store is ₦0.
+  On hand and value are a function (`stock_on_hand`), not columns. The same maths is in
+  `src/lib/materials/stock.ts` with unit tests and `fixtures/materials/three-sites.json` (done-when 2:
+  ₦45,000.01 of stock issued to three sites adds back to ₦45,000.01).
+- **Writes** only through definers: `save_store`, `save_stock_item`, `seed_stock_items`,
+  `record_stock_movement`, `post_stock_count`; each writes an audit row. `low_stock_digest_rows` is
+  secret-key only.
+- **Equipment** over ₦100,000 a unit issued to a site goes to costs as a 12-month spread on that site through
+  7.1's `cost_entry_write`; the movement keeps `cost_entry_id` so 7.5 counts it once.
+- **Area**: a new CR.4 area `stores` (the sidebar test needs one area a nav item). Custom roles that showed
+  Costs were backfilled to show Stores, with an audit row a company.
+- **Page** `/app/stores`: stores, on hand and value, low stock, record a movement, count a store, recent
+  movements, and (managers) stores and items setup with the suggested items for the company's industry.
+- **Daily low-stock email** from the 06:00 cron (`query-reminders` route): item names and counts only, to the
+  store's keeper and the ops managers who see Stores, one email a company a day (`low_stock_digest` cap).
+- **Lira**: none; registry entries `stores.*` are all `agent: false`.
+- **Refusals**: MLSK1 ledger kept as written; MLSK2 store or item missing, archived, name taken, never
+  deleted, unit fixed once moved; MLSK3 not enough on hand; MLSK4 below zero needs an owner, super admin or
+  ops manager and a reason; MLSK5 equipment to costs needs a cost writer; MLSK6 equipment needs a direct cost
+  category; MLSK7 site or other store needed; MLSK8 keeper must be a manager member; MLSK9 date from 2000 to
+  today; MLSKA count lines (1 to 200, once each, not below 0). Hidden area: MLAR1.
+
+**Claude defaults under the owner's delegation, 10 Dec 2026** (the owner may change any):
+
+1. A keeper is any manager member (owner, super admin, admin, Finance, ops manager, line manager); a member's
+   removal never fails because they keep a store.
+2. Owner, super admin and ops manager set up stores and items, move stock in any store and override below zero.
+3. A keeper moves and counts only in their own store; a transfer checks the source store only.
+4. Finance and admins read every store; a keeper reads their own stores and the company's items.
+5. A purchase records the whole amount paid; the unit cost is derived.
+6. Returns and upward adjustments come in at the store's average; with nothing on hand, at the store's last
+   purchase price for the item, else ₦0.
+7. A count of 0 takes the whole value off.
+8. The ₦100,000 equipment test is per unit, on the issue's value; a keeper who isn't a cost writer can't
+   issue costed equipment (MLSK5).
+9. Movement dates are from 2000 to today, never ahead.
+10. Stores sits in the Revenue group after Costs; line managers see it (empty unless they keep a store); no
+    module turns it off.
+11. Low stock: an active item with a reorder level above 0 and on hand at or below it, for store and item
+    pairs that have moved; the email goes to at most 10 people with 30 items a store.
+12. Suggested items: 5 common ones plus a set for the company's industry (cleaning: floor scrubbers and
+    pressure washers are equipment).
+
 ## Owner questions (defaults used unless the owner changes them)
 
 1. **Who logs costs?** Default: owner, super admin, Finance and ops manager; no approval step, every entry

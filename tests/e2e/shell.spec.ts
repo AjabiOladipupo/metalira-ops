@@ -34,6 +34,8 @@ const BUILT_EMPTY: Record<string, string> = {
   // Slice 7.1: Costs; a new company has no cost categories yet.
   "/app/costs":
     "No cost categories yet. Add the suggested ones for your industry, or your own below.",
+  // Slice 7.2: Stores; a new company has no stores yet.
+  "/app/stores": "No stores yet. Add one at a site or office below.",
 };
 
 /** Built pages whose heading is a number, as on their prototype. */
