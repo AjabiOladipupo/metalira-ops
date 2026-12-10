@@ -2,10 +2,11 @@ import "server-only";
 
 import { z } from "zod";
 
-import { hasAnyPack } from "@/lib/access";
+import { canSeeArea, hasAnyPack } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
 import { STOCK_MOVERS } from "@/lib/materials/stock";
 import { COST_READERS } from "@/lib/revenue/costs";
+import { OVERHEAD_READERS } from "@/lib/revenue/overhead";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
 import { MANAGER_ROLES } from "@/lib/roles";
@@ -72,6 +73,12 @@ import {
   seedCostCategoriesSpec,
   startCostEvidenceSpec,
 } from "@/server/revenue/costs";
+import {
+  loadOverhead,
+  overheadForRead,
+  overheadInput,
+  setOverheadRuleSpec,
+} from "@/server/revenue/overhead";
 import {
   loadOnHand,
   onHandForRead,
@@ -3718,6 +3725,45 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("revenue/cost-actions", "seedCostCategoriesAction"),
     agent: false,
     agentNote: "Cost categories are set up on the Costs page.",
+  },
+  // Overhead (revenue/overhead-actions.ts, slice 7.3; docs/PHASE_7.md "What 7.3 built")
+  {
+    name: "overhead.shares",
+    description:
+      "Each month's overhead (costs, and office pay for roles that see pay) shared across client sites.",
+    kind: "read",
+    audience: "manager",
+    roles: OVERHEAD_READERS,
+    input: overheadInput,
+    changes: "none",
+    action: null,
+    read: async (ctx, input) => {
+      const access = ctx.viewer ? viewerAccess(ctx.viewer) : null;
+      return overheadForRead(
+        await loadOverhead(ctx.supabase, ctx.organisationId, overheadInput.parse(input), {
+          costs:
+            access !== null &&
+            hasAnyPack(access, COST_READERS) &&
+            canSeeArea(access, "costs"),
+          pay: viewerSeesPay(ctx.viewer),
+        }),
+      );
+    },
+    agent: false,
+    agentNote:
+      "Lira reads margins with the overhead share in slice 7.6 (revenue.margins). Until then no tool.",
+  },
+  {
+    name: "overhead.set_rule",
+    description:
+      "Sets how overhead is shared (hours, headcount or revenue) from a month, for the company or a category.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setOverheadRuleSpec),
+    changes: "one",
+    action: at("revenue/overhead-actions", "setOverheadRuleAction"),
+    agent: false,
+    agentNote: "Overhead rules are set on Settings, Overhead.",
   },
   {
     name: "costs.evidence_link",

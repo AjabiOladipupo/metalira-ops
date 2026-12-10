@@ -1,0 +1,89 @@
+{
+  "description": "Slice 7.3: overhead shared across client sites by the rule in force (docs/PHASE_7.md \"What 7.3 built\"). Kobo as digit strings. Each month's site shares plus unallocated add up to the pool exactly (largest remainder, ties to the earlier site id).",
+  "cases": [
+    {
+      "name": "no rule: approved hours, one kobo left over goes to the larger remainder",
+      "months": ["2026-10-01"],
+      "rules": [],
+      "parts": [
+        { "month": "2026-10-01", "source": "cost", "categoryId": "cat-rent", "amountKobo": "100001" }
+      ],
+      "bases": [
+        { "month": "2026-10-01", "siteId": "site-a", "approvedMinutes": 600, "headcount": 2, "revenueKobo": "0" },
+        { "month": "2026-10-01", "siteId": "site-b", "approvedMinutes": 300, "headcount": 1, "revenueKobo": "0" }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "poolKobo": "100001",
+          "unallocatedKobo": "0",
+          "shares": { "site-a": "66667", "site-b": "33334" }
+        }
+      ]
+    },
+    {
+      "name": "a category on revenue, the default on headcount, office labour on the default, negative revenue counts as none",
+      "months": ["2026-10-01"],
+      "rules": [
+        { "id": "r1", "categoryId": null, "basis": "headcount", "effectiveFrom": "2026-10-01", "effectiveTo": null },
+        { "id": "r2", "categoryId": "cat-rent", "basis": "revenue", "effectiveFrom": "2026-10-01", "effectiveTo": null }
+      ],
+      "parts": [
+        { "month": "2026-10-01", "source": "cost", "categoryId": "cat-rent", "amountKobo": "40000" },
+        { "month": "2026-10-01", "source": "cost", "categoryId": "cat-phone", "amountKobo": "10001" },
+        { "month": "2026-10-01", "source": "office_labour", "categoryId": null, "amountKobo": "25000" }
+      ],
+      "bases": [
+        { "month": "2026-10-01", "siteId": "site-a", "approvedMinutes": 960, "headcount": 2, "revenueKobo": "300000" },
+        { "month": "2026-10-01", "siteId": "site-b", "approvedMinutes": 480, "headcount": 1, "revenueKobo": "100000" },
+        { "month": "2026-10-01", "siteId": "site-c", "approvedMinutes": 240, "headcount": 1, "revenueKobo": "-5000" }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "poolKobo": "75001",
+          "unallocatedKobo": "0",
+          "shares": { "site-a": "47501", "site-b": "18750", "site-c": "8750" }
+        }
+      ]
+    },
+    {
+      "name": "versions: hours in October, headcount from November",
+      "months": ["2026-10-01", "2026-11-01"],
+      "rules": [
+        { "id": "r1", "categoryId": null, "basis": "approved_hours", "effectiveFrom": "2026-10-01", "effectiveTo": "2026-10-31" },
+        { "id": "r2", "categoryId": null, "basis": "headcount", "effectiveFrom": "2026-11-01", "effectiveTo": null }
+      ],
+      "parts": [
+        { "month": "2026-10-01", "source": "cost", "categoryId": "cat-rent", "amountKobo": "1000" },
+        { "month": "2026-11-01", "source": "cost", "categoryId": "cat-rent", "amountKobo": "1000" }
+      ],
+      "bases": [
+        { "month": "2026-10-01", "siteId": "site-a", "approvedMinutes": 100, "headcount": 3, "revenueKobo": "0" },
+        { "month": "2026-10-01", "siteId": "site-b", "approvedMinutes": 300, "headcount": 1, "revenueKobo": "0" },
+        { "month": "2026-11-01", "siteId": "site-a", "approvedMinutes": 100, "headcount": 3, "revenueKobo": "0" },
+        { "month": "2026-11-01", "siteId": "site-b", "approvedMinutes": 300, "headcount": 1, "revenueKobo": "0" }
+      ],
+      "expected": [
+        { "month": "2026-10-01", "poolKobo": "1000", "unallocatedKobo": "0", "shares": { "site-a": "250", "site-b": "750" } },
+        { "month": "2026-11-01", "poolKobo": "1000", "unallocatedKobo": "0", "shares": { "site-a": "750", "site-b": "250" } }
+      ]
+    },
+    {
+      "name": "no site has the basis: the pool stays unallocated",
+      "months": ["2026-10-01"],
+      "rules": [
+        { "id": "r1", "categoryId": null, "basis": "revenue", "effectiveFrom": "2026-10-01", "effectiveTo": null }
+      ],
+      "parts": [
+        { "month": "2026-10-01", "source": "cost", "categoryId": "cat-rent", "amountKobo": "5000" }
+      ],
+      "bases": [
+        { "month": "2026-10-01", "siteId": "site-a", "approvedMinutes": 480, "headcount": 1, "revenueKobo": "0" }
+      ],
+      "expected": [
+        { "month": "2026-10-01", "poolKobo": "5000", "unallocatedKobo": "5000", "shares": { "site-a": "0" } }
+      ]
+    }
+  ]
+}

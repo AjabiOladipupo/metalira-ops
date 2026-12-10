@@ -228,3 +228,23 @@ export function parseMonthParam(value: string | null | undefined): Month | null 
   const year = Number(value.slice(0, 4));
   return year >= 2000 && year <= 2100 ? month : null;
 }
+
+const MONTH_LABELS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/** "October 2026" for `2026-10-01`. */
+export function monthLabel(month: Month): string {
+  return `${MONTH_LABELS[Number(month.slice(5, 7)) - 1] ?? ""} ${month.slice(0, 4)}`;
+}
