@@ -4988,6 +4988,11 @@ isOneToOne: false
 "keep_as_credit":
 { Args: { "p_client_id": string,"p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
+"labour_cost_lines":
+{ Args: { "p_after"?: string,"p_from": string,"p_limit"?: number,"p_organisation_id": string,"p_to": string }; Returns: {
+              "approved_minutes": number,"basis": string,"bucket": string,"contract_id": string,"cost_kobo": number,"currency": string,"line_key": string,"month": string,"period_end": string,"period_start": string,"run_id": string,"site_id": string,"worker_id": string
+            }[]
+                           },
 "leave_balances":
 { Args: { "p_organisation_id": string,"p_worker_ids"?: (string)[],"p_year": number }; Returns: {
               "adjusted": number,"available": number,"balance": number,"carried": number,"granted": number,"leave_type_id": string,"pending": number,"taken": number,"worker_id": string
