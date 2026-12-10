@@ -1,0 +1,37 @@
+{
+  "_note": "Slice 7.1 costs (docs/PHASE_7.md 'What 7.1 built'). Entries as stored (amount in kobo as a digit string; start month is the entry date's month) and what src/lib/revenue/costs.ts must give for the window from..to: each month's kobo per entry, and the totals by category and tag kind. Spreads share by largest remainder, the earlier months taking the extra kobo. Reversals (reversesId set, amount negated) net every month to zero.",
+  "from": "2026-10-01",
+  "to": "2027-01-01",
+  "entries": [
+    { "id": "e1", "categoryId": "cleaning", "amountKobo": "1000001", "schedule": "spread", "startMonth": "2026-09-01", "endMonth": null, "spreadMonths": 3, "tagKind": "site", "tagId": "site-a", "rebillable": true, "reversesId": null },
+    { "id": "e2", "categoryId": "rent", "amountKobo": "50000000", "schedule": "recurring_monthly", "startMonth": "2026-08-01", "endMonth": "2026-12-01", "spreadMonths": null, "tagKind": "overhead", "tagId": null, "rebillable": false, "reversesId": null },
+    { "id": "e3", "categoryId": "kit", "amountKobo": "2500000", "schedule": "one_off", "startMonth": "2026-11-01", "endMonth": null, "spreadMonths": null, "tagKind": "worker", "tagId": "worker-1", "rebillable": false, "reversesId": null },
+    { "id": "e4", "categoryId": "kit", "amountKobo": "999", "schedule": "one_off", "startMonth": "2026-09-01", "endMonth": null, "spreadMonths": null, "tagKind": "site", "tagId": "site-a", "rebillable": false, "reversesId": null },
+    { "id": "e5", "categoryId": "software", "amountKobo": "1200000", "schedule": "recurring_monthly", "startMonth": "2026-12-01", "endMonth": null, "spreadMonths": null, "tagKind": "overhead", "tagId": null, "rebillable": false, "reversesId": null },
+    { "id": "e6", "categoryId": "cleaning", "amountKobo": "100", "schedule": "spread", "startMonth": "2026-10-01", "endMonth": null, "spreadMonths": 7, "tagKind": "contract", "tagId": "contract-x", "rebillable": true, "reversesId": null },
+    { "id": "r6", "categoryId": "cleaning", "amountKobo": "-100", "schedule": "spread", "startMonth": "2026-10-01", "endMonth": null, "spreadMonths": 7, "tagKind": "contract", "tagId": "contract-x", "rebillable": true, "reversesId": "e6" }
+  ],
+  "expected": {
+    "lines": [
+      { "entryId": "e1", "month": "2026-10-01", "amountKobo": "333334" },
+      { "entryId": "e1", "month": "2026-11-01", "amountKobo": "333333" },
+      { "entryId": "e2", "month": "2026-10-01", "amountKobo": "50000000" },
+      { "entryId": "e2", "month": "2026-11-01", "amountKobo": "50000000" },
+      { "entryId": "e2", "month": "2026-12-01", "amountKobo": "50000000" },
+      { "entryId": "e3", "month": "2026-11-01", "amountKobo": "2500000" },
+      { "entryId": "e5", "month": "2026-12-01", "amountKobo": "1200000" },
+      { "entryId": "e5", "month": "2027-01-01", "amountKobo": "1200000" },
+      { "entryId": "e6", "month": "2026-10-01", "amountKobo": "15" },
+      { "entryId": "e6", "month": "2026-11-01", "amountKobo": "15" },
+      { "entryId": "e6", "month": "2026-12-01", "amountKobo": "14" },
+      { "entryId": "e6", "month": "2027-01-01", "amountKobo": "14" },
+      { "entryId": "r6", "month": "2026-10-01", "amountKobo": "-15" },
+      { "entryId": "r6", "month": "2026-11-01", "amountKobo": "-15" },
+      { "entryId": "r6", "month": "2026-12-01", "amountKobo": "-14" },
+      { "entryId": "r6", "month": "2027-01-01", "amountKobo": "-14" }
+    ],
+    "byCategory": { "cleaning": "666667", "rent": "150000000", "kit": "2500000", "software": "2400000" },
+    "byTagKind": { "site": "666667", "overhead": "152400000", "worker": "2500000", "contract": "0" },
+    "total": "155566667"
+  }
+}
