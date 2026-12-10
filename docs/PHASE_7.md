@@ -115,6 +115,49 @@ Branch `slice/7-0-labour-cost`. No new table, no UI, no write, no audit row (a r
 6. A worker's open days keep the pay period they were recorded in; if the pay cycle has changed since,
    that period is listed as unpriced rather than re-split.
 
+## What 7.1 built
+
+Migration `20261210110000_costs.sql` (branch `slice/7-1-costs`):
+
+- **Tables.** `cost_categories` (company's own and sector presets, kind direct or overhead, archived not
+  deleted), `cost_entries` (insert-only, kobo plus currency; schedule `one_off`, `recurring_monthly` from the
+  entry's month to an optional last month, or `spread` over 1 to 60 months; exactly one tag: site, contract,
+  client, worker or overhead; rebillable; description; optional evidence file; a reversal is a new row with the
+  amount negated, `reverses_id` and a reason) and `cost_evidence_files` (private bucket `cost-evidence`, PDF,
+  PNG or JPEG up to 10 MB, bytes checked on the server, sha256 kept). RLS, audit triggers, guards (MLCS1),
+  isolation registry rows.
+- **Writes only through definers:** `log_cost_entry`, `record_cost_entry_with_evidence` (secret key only, the
+  server after its byte check; file and entry in one transaction), `reverse_cost_entry`, `save_cost_category`,
+  `seed_cost_categories`. All through `mutate()` with Zod and an audit row; all registry entries `agent: false`
+  (Lira's `costs.log` card is 7.6).
+- **Who:** owner, super admin, Finance and ops manager log, reverse and keep categories; admin reads; no
+  approval step (owner question 1 default).
+- **A new CR.4 area `costs`** ("Costs" in the sidebar's Revenue group). Custom roles that showed Revenue are
+  backfilled with Costs (one audit row per company); a role hiding Costs is refused with MLAR1 and reads nothing.
+- **Reads:** pure `src/lib/revenue/costs.ts` (month expansion, spreads by largest remainder through
+  `allocateKobo`, reversals net to zero each month, fixture `fixtures/revenue/costs.json`) and the server
+  `cost_lines` read (`loadCostLines`, 1 to 12 months).
+- **Page `/app/costs`:** month view (total, direct, overhead, rebillable; totals by category and by what it is
+  for), filters (month, category, for, rebillable), Log a cost with an optional receipt, Reverse with a reason,
+  View file (a 60-second signed link, audited `cost.evidence_opened`), categories (suggested set, add, archive).
+
+Refusal codes: MLCS1 entries and files are never changed or deleted; MLCS2 category (name taken, archived, kind
+changed once used, never deleted); MLCS3 tag not in the company or missing; MLCS4 date or schedule; MLCS5 already
+reversed; MLCS6 a reversal is never reversed; MLCS7 evidence (not the person's, used, too old, missing or not
+matching); MLCS8 rebillable overhead; MLCS9 20 files a person a day.
+
+**Claude defaults under the owner's delegation, 10 Dec 2026:**
+
+1. A cost counts from its entry date's month (recurring and spread costs start there).
+2. A reversal cancels the whole entry, every month; a part correction is a reversal plus a new entry.
+3. Overhead is never rebillable.
+4. At most ₦10bn an entry; dates from 2000 to a year ahead.
+5. A category's kind can't change once an entry uses it; archive and add another.
+6. Up to 20 receipts a person a day; an upload not used within 90 minutes is refused.
+7. A custom role showing only Costs sees costs but not the site, client or worker names it lacks the areas for
+   ("Not found").
+8. No sweep yet for receipt uploads never used (follow-up, as L2.16's orphan sweep).
+
 ## Owner questions (defaults used unless the owner changes them)
 
 1. **Who logs costs?** Default: owner, super admin, Finance and ops manager; no approval step, every entry
