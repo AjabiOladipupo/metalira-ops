@@ -449,6 +449,7 @@ describe("evidence", () => {
     expect(audit.rows).toEqual([
       { entity: "cost_entries", actor: finance.id },
       { entity: "cost_evidence_files", actor: finance.id },
+      { entity: "cost_evidence_uploads", actor: finance.id },
     ]);
     const link = await runMutation(ctxOf(companyAdmin, "admin"), costEvidenceLinkSpec, {
       entryId: saved.id,

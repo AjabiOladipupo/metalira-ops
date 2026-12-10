@@ -41,6 +41,7 @@ const ALL = [
   "invoices",
   "collections",
   "revenue",
+  "costs",
   "settings",
 ];
 const allBut = (...hidden: string[]) => ALL.filter((a) => !hidden.includes(a));
