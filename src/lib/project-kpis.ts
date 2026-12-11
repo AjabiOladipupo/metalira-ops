@@ -96,16 +96,19 @@ export function amberProblem(rule: KpiRule): string | null {
   return null;
 }
 
-const KPI_NUMBER = /^-?[0-9]{1,12}(\.[0-9]{1,3})?$/;
+const KPI_NUMBER = /^-?([0-9]{1,3}(,[0-9]{3})+|[0-9]{1,12})(\.[0-9]{1,3})?$/;
 
 /**
  * A number typed on a form as whole thousandths, as the database's private.project_kpi_milli
- * reads it: NFKC, commas between groups dropped, up to 12 digits before the point and 3 after,
- * an optional minus sign. Null when it isn't one. Pure; no float maths.
+ * reads it: NFKC, up to 12 digits before the point and 3 after, an optional minus sign. Commas
+ * only between groups of three (1,250.5); a decimal comma (97,5) is refused, never read as 975
+ * (review L1). Null when it isn't one. Pure; no float maths.
  */
 export function parseKpiNumber(raw: string): bigint | null {
-  const text = raw.normalize("NFKC").trim().replace(/,/g, "");
-  if (!KPI_NUMBER.test(text)) return null;
+  const typed = raw.normalize("NFKC").trim();
+  if (!KPI_NUMBER.test(typed)) return null;
+  const text = typed.replace(/,/g, "");
+  if ((text.replace(/^-/, "").split(".")[0] ?? "").length > 12) return null;
   const negative = text.startsWith("-");
   const [whole = "0", frac = ""] = (negative ? text.slice(1) : text).split(".");
   const milli = BigInt(whole) * 1000n + BigInt(frac.padEnd(3, "0"));

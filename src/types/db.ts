@@ -6187,6 +6187,9 @@ isOneToOne: false
 "project_risk_log":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },
+"project_risk_owner_ids":
+{ Args: { "p_organisation_id": string,"p_project_id": string }; Returns: string[]
+                           },
 "project_scope_history":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },

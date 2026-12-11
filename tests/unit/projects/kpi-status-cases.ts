@@ -139,3 +139,31 @@ export const KPI_STATUS_CASES: readonly KpiStatusCase[] = [
     status: "amber",
   },
 ];
+
+/**
+ * Typed KPI numbers and the whole thousandths they read as (null: refused), shared by
+ * parseKpiNumber and the database's private.project_kpi_milli. A decimal comma is refused, never
+ * read as a bigger number (review L1).
+ */
+export const KPI_NUMBER_CASES: readonly { text: string; milli: bigint | null }[] = [
+  { text: "95", milli: 95000n },
+  { text: " 97.5 ", milli: 97500n },
+  { text: "0.001", milli: 1n },
+  { text: "-2.25", milli: -2250n },
+  { text: "1,250", milli: 1250000n },
+  { text: "1,250.5", milli: 1250500n },
+  { text: "999,999,999,999.999", milli: 999999999999999n },
+  { text: "999999999999.999", milli: 999999999999999n },
+  { text: "97,5", milli: null },
+  { text: "1,25", milli: null },
+  { text: "12,50,000", milli: null },
+  { text: ",250", milli: null },
+  { text: "1000,000,000,000", milli: null },
+  { text: "1,000,000,000,000", milli: null },
+  { text: "1000000000000", milli: null },
+  { text: "1.2345", milli: null },
+  { text: "abc", milli: null },
+  { text: "1e3", milli: null },
+  { text: "12%", milli: null },
+  { text: "", milli: null },
+];

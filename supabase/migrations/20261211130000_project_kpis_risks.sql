@@ -30,7 +30,9 @@
 --   impact, an issue severity   MLKP8 the owner isn't on the project   MLKP9 too many
 --   MLKPA a correction names another KPI's reading, or one corrected already   MLKPB nothing
 --   changes   MLKPC an amount in a KPI's name or unit   MLKPD a reading dated after today
---   MLKPE a KPI of that name is on the project already   42501 the wrong role; MLAR1 Projects
+--   MLKPE a KPI of that name is on the project already   MLKPF a correction keeps the date and
+--   rule of the reading it corrects   MLKPG a risk owner who isn't a member of the company
+--   42501 the wrong role; MLAR1 Projects
 --   hidden; 22023 invalid text or number; P0002 not found
 
 -- ---------------------------------------------------------------------------------------------
@@ -73,8 +75,9 @@ revoke all on function private.project_kpi_status(text, bigint, bigint, bigint) 
 grant execute on function private.project_kpi_status(text, bigint, bigint, bigint)
   to authenticated, service_role;
 
--- A number typed on the form as whole thousandths: up to 12 digits before the point (commas
--- between groups allowed) and 3 after, an optional minus sign. Refused (22023) otherwise.
+-- A number typed on the form as whole thousandths: up to 12 digits before the point and 3 after,
+-- an optional minus sign. Commas only between groups of three (1,250.5); a decimal comma (97,5)
+-- is refused, never read as 975 (review L1). Refused (22023) otherwise.
 create function private.project_kpi_milli(p_value text, p_message text)
 returns bigint
 language plpgsql
@@ -82,12 +85,13 @@ immutable
 set search_path = ''
 as $$
 declare
-  v_text text := replace(btrim(normalize(coalesce(p_value, ''), NFKC)), ',', '');
+  v_text text := btrim(normalize(coalesce(p_value, ''), NFKC));
 begin
-  if v_text !~ '^-?[0-9]{1,12}(\.[0-9]{1,3})?$' then
+  if v_text !~ '^-?([0-9]{1,3}(,[0-9]{3})+|[0-9]{1,12})(\.[0-9]{1,3})?$'
+    or char_length(split_part(replace(ltrim(v_text, '-'), ',', ''), '.', 1)) > 12 then
     raise exception '%', p_message using errcode = '22023';
   end if;
-  return round(v_text::numeric * 1000)::bigint;
+  return round(replace(v_text, ',', '')::numeric * 1000)::bigint;
 end;
 $$;
 
@@ -368,6 +372,78 @@ create trigger project_kpi_measurements_guard before update or delete on public.
   for each row execute function private.project_log_guard();
 create trigger project_kpi_measurements_no_truncate before truncate on public.project_kpi_measurements
   for each statement execute function private.project_log_guard();
+-- Every reading, whoever writes (review L3, M1): never on a retired KPI (MLKP5), and a correction
+-- keeps the date, direction, target and threshold of the reading it corrects (MLKPF), so it
+-- stands in that reading's place and never becomes a newer reading in force.
+create function private.project_kpi_measurements_before_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_original public.project_kpi_measurements%rowtype;
+begin
+  if exists (
+    select 1 from public.project_kpis k where k.id = new.kpi_id and k.retired_at is not null
+  ) then
+    raise exception 'This KPI is retired. It takes no more readings.' using errcode = 'MLKP5';
+  end if;
+  if new.corrects_id is not null then
+    select m.* into v_original
+    from public.project_kpi_measurements m
+    where m.organisation_id = new.organisation_id and m.id = new.corrects_id;
+    if v_original.id is not null and (
+      v_original.measured_on is distinct from new.measured_on
+      or v_original.direction is distinct from new.direction
+      or v_original.target_milli is distinct from new.target_milli
+      or v_original.amber_milli is distinct from new.amber_milli
+    ) then
+      raise exception 'A correction keeps the date and target of the reading it corrects.'
+        using errcode = 'MLKPF';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.project_kpi_measurements_before_insert() from public, anon, authenticated;
+
+create trigger project_kpi_measurements_before_insert before insert on public.project_kpi_measurements
+  for each row execute function private.project_kpi_measurements_before_insert();
+alter table public.project_kpi_measurements enable always trigger project_kpi_measurements_before_insert;
+
+-- A risk's owner is a membership of the same company when it is set or changed (review L4). Not a
+-- foreign key: memberships are deleted when someone leaves the company, and these rows are
+-- insert-only, so a key would block the removal; an owner already named stays named.
+create function private.project_risk_updates_before_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.owner_membership_id is not null
+    and new.owner_membership_id is distinct from (
+      select u.owner_membership_id from public.project_risk_updates u
+      where u.risk_id = new.risk_id and u.seq = new.seq - 1
+    )
+    and not exists (
+      select 1 from public.memberships m
+      where m.organisation_id = new.organisation_id and m.id = new.owner_membership_id
+    ) then
+    raise exception 'The owner is a member of this company.' using errcode = 'MLKPG';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.project_risk_updates_before_insert() from public, anon, authenticated;
+
+create trigger project_risk_updates_before_insert before insert on public.project_risk_updates
+  for each row execute function private.project_risk_updates_before_insert();
+alter table public.project_risk_updates enable always trigger project_risk_updates_before_insert;
+
 create trigger project_risks_guard before update or delete on public.project_risks
   for each row execute function private.project_log_guard();
 create trigger project_risks_no_truncate before truncate on public.project_risks
@@ -696,6 +772,11 @@ declare
   v_note text;
   v_status text;
   v_id uuid;
+  v_original public.project_kpi_measurements%rowtype;
+  v_on date := p_measured_on;
+  v_direction text;
+  v_target bigint;
+  v_amber bigint;
 begin
   perform private.assert_project_runner(p_organisation_id, v_uid);
   select k.* into v_kpi
@@ -712,10 +793,32 @@ begin
   if v_kpi.retired_at is not null then
     raise exception 'This KPI is retired. It takes no more readings.' using errcode = 'MLKP5';
   end if;
-  if p_measured_on is null or p_measured_on < date '2000-01-01' then
+  -- Review M1: a correction stands in the corrected reading's place: its date, direction, target
+  -- and threshold are copied from it (a different date is refused, MLKPF), so it is judged as the
+  -- reading it corrects was and never becomes a newer reading in force.
+  if p_corrects_id is not null then
+    select m.* into v_original
+    from public.project_kpi_measurements m
+    where m.organisation_id = p_organisation_id and m.id = p_corrects_id and m.kpi_id = p_kpi_id;
+    if v_original.id is null then
+      raise exception 'Choose one of this KPI''s readings to correct.' using errcode = 'MLKPA';
+    end if;
+    if p_measured_on is not null and p_measured_on is distinct from v_original.measured_on then
+      raise exception 'A correction keeps the date of the reading it corrects.' using errcode = 'MLKPF';
+    end if;
+    v_on := v_original.measured_on;
+    v_direction := v_original.direction;
+    v_target := v_original.target_milli;
+    v_amber := v_original.amber_milli;
+  else
+    v_direction := v_kpi.direction;
+    v_target := v_kpi.target_milli;
+    v_amber := v_kpi.amber_milli;
+  end if;
+  if v_on is null or v_on < date '2000-01-01' then
     raise exception 'Give the date of the reading.' using errcode = '22023';
   end if;
-  if p_measured_on > private.org_today(p_organisation_id) then
+  if v_on > private.org_today(p_organisation_id) then
     raise exception 'A reading is dated today or earlier.' using errcode = 'MLKPD';
   end if;
   v_value := private.project_kpi_milli(p_value,
@@ -724,12 +827,6 @@ begin
     'Keep the note to 3 to 500 characters of plain text, without web addresses or personal numbers.',
     p_corrects_id is not null, false);
   if p_corrects_id is not null then
-    if not exists (
-      select 1 from public.project_kpi_measurements m
-      where m.organisation_id = p_organisation_id and m.id = p_corrects_id and m.kpi_id = p_kpi_id
-    ) then
-      raise exception 'Choose one of this KPI''s readings to correct.' using errcode = 'MLKPA';
-    end if;
     if exists (select 1 from public.project_kpi_measurements m where m.corrects_id = p_corrects_id) then
       raise exception 'That reading was corrected already.' using errcode = 'MLKPA';
     end if;
@@ -737,13 +834,13 @@ begin
   if (select count(*) from public.project_kpi_measurements m where m.kpi_id = p_kpi_id) >= 2000 then
     raise exception 'A KPI has at most 2,000 readings.' using errcode = 'MLKP9';
   end if;
-  v_status := private.project_kpi_status(v_kpi.direction, v_kpi.target_milli, v_kpi.amber_milli, v_value);
+  v_status := private.project_kpi_status(v_direction, v_target, v_amber, v_value);
   insert into public.project_kpi_measurements (
     organisation_id, project_id, kpi_id, measured_on, value_milli, direction, target_milli,
     amber_milli, status, note, corrects_id, recorded_by, recorded_by_membership_id
   ) values (
-    p_organisation_id, v_kpi.project_id, v_kpi.id, p_measured_on, v_value, v_kpi.direction,
-    v_kpi.target_milli, v_kpi.amber_milli, v_status, v_note, p_corrects_id, v_uid,
+    p_organisation_id, v_kpi.project_id, v_kpi.id, v_on, v_value, v_direction,
+    v_target, v_amber, v_status, v_note, p_corrects_id, v_uid,
     private.project_scope_membership(p_organisation_id, v_uid)
   )
   returning id into v_id;
@@ -1208,3 +1305,40 @@ $$;
 
 revoke all on function public.project_risk_log(uuid, uuid) from public, anon;
 grant execute on function public.project_risk_log(uuid, uuid) to authenticated;
+
+-- Review L5: the members a risk may name as owner, by the rule log_project_risk and
+-- update_project_risk check (private.project_task_manager_ok: a manager on the project or its
+-- manager, with a manager pack or Projects, Projects shown). For project readers (42501, MLAR1).
+create function private.project_risk_owner_ids(p_organisation_id uuid, p_project_id uuid)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.assert_project_reader(p_organisation_id, private.session_uid());
+  return query
+    select m.id
+    from public.memberships m
+    join public.projects p on p.organisation_id = m.organisation_id and p.id = p_project_id
+    where m.organisation_id = p_organisation_id
+      and private.project_task_manager_ok(p_project_id, m.id);
+end;
+$$;
+
+revoke all on function private.project_risk_owner_ids(uuid, uuid) from public, anon;
+grant execute on function private.project_risk_owner_ids(uuid, uuid) to authenticated;
+
+create function public.project_risk_owner_ids(p_organisation_id uuid, p_project_id uuid)
+returns setof uuid
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.project_risk_owner_ids(p_organisation_id, p_project_id)
+$$;
+
+revoke all on function public.project_risk_owner_ids(uuid, uuid) from public, anon;
+grant execute on function public.project_risk_owner_ids(uuid, uuid) to authenticated;

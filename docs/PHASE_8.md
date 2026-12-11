@@ -383,6 +383,17 @@ Branch `slice/8-3-kpis`. Migration `20261211130000_project_kpis_risks.sql`. No a
     page shows the latest 24 readings a KPI and the latest 50 updates a risk.
 13. No notices or emails when a KPI goes off track or a risk is logged; 8.6's reads cover off-track KPIs.
 
+### Review fixes (11 Dec 2026)
+
+Combined money and security review of PR #196: no High. All fixed in the same migration (not yet in production).
+
+- M1: a correction keeps the corrected reading's date, direction, target and amber threshold, so a later target change never re-colours an old month. The definer copies them from the original, a `BEFORE INSERT` trigger (`ENABLE ALWAYS`) refuses any other row (MLKPF), and the correct form shows the date read-only. RLS test included.
+- L1: a decimal comma ("97,5") is refused; commas are accepted only as thousands groups, in `parseKpiNumber` and `private.project_kpi_milli` alike, with shared cases.
+- L2: `z.iso.date()` and `z.iso.datetime({ offset: true })` at the server boundary; Postgres 22007 and 22008 map to "invalid".
+- L3: a `BEFORE INSERT` trigger (`ENABLE ALWAYS`) refuses a reading on a retired KPI even from the table owner (MLKP5).
+- L4: a risk owner must be a membership of the same company (MLKPG). A check trigger, not a foreign key, because memberships are deleted when someone leaves and the update rows are insert-only (the first owner stays readable).
+- L5: owner options come from `project_risk_owner_ids` (the same `project_task_manager_ok` rule the database applies), and the forms get the company's today (`org_today`).
+
 ## Not in Phase 8
 
 The special-project overtime multiplier in `docs/DATA_MODEL.md` (`pay_ot_multiplier_bps`) changes worker pay and waits

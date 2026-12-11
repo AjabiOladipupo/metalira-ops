@@ -47,7 +47,6 @@ import type { Database } from "@/types/db";
 
 type Client = SupabaseClient<Database>;
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
 
 const line = (min: number, max: number, what: string, problem = logTextProblem) =>
@@ -112,11 +111,20 @@ const FIELD_OF: Readonly<Record<string, string>> = {
   MLKPC: "name",
   MLKPD: "measuredOn",
   MLKPE: "name",
+  MLKPF: "measuredOn",
+  MLKPG: "ownerMembershipId",
 };
 
 /** Database refusals in plain English. */
 export function fromKpiDbError(error: { code: string; message: string }): never {
-  if (/^MLKP[1-9A-E]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
+  if (
+    /^MLKP[1-9A-G]$/.test(error.code) ||
+    // Review L2: a date or time the database can't read is the caller's input, not a fault.
+    error.code === "22007" ||
+    error.code === "22008" ||
+    error.code === "22023" ||
+    error.code === "P0002"
+  ) {
     const field = FIELD_OF[error.code];
     throw new MutationError("invalid", error.message, field ? { [field]: error.message } : {});
   }
@@ -153,7 +161,13 @@ export const saveKpiSchema = z
     ),
     target: kpiNumber("the target"),
     amber: z.preprocess(blankToNull, kpiNumber("the amber threshold").nullable().default(null)),
-    expectedUpdatedAt: z.preprocess(blankToNull, z.string().nullable().default(null)),
+    expectedUpdatedAt: z.preprocess(
+      blankToNull,
+      z.iso
+        .datetime({ offset: true, error: "Refresh the page and try again." })
+        .nullable()
+        .default(null),
+    ),
   })
   .superRefine((v, ctx) => {
     if (v.kpiId === null) {
@@ -230,7 +244,7 @@ export const recordReadingSchema = z
   .object({
     projectId: z.uuid("Choose the project."),
     kpiId: z.uuid("Choose the KPI."),
-    measuredOn: z.string().trim().regex(DATE, "Use a date like 2026-12-01."),
+    measuredOn: z.iso.date("Use a real date like 2026-12-01."),
     value: kpiNumber("the reading"),
     note: z.preprocess(
       blankToNull,
@@ -554,4 +568,28 @@ export async function loadProjectRisks(
     throw new Error(`Could not read the project's risks and issues (${error.code})`);
   }
   return toRiskViews(data);
+}
+
+/**
+ * The members a risk may name as owner (review L5), by the database's own rule
+ * (`project_risk_owner_ids`: a manager on the project or its manager, with Projects shown), or an
+ * empty list when refused.
+ */
+export async function loadRiskOwnerIds(
+  supabase: Client,
+  organisationId: string,
+  projectId: string,
+): Promise<Set<string>> {
+  const { data, error } = await supabase.rpc("project_risk_owner_ids", {
+    p_organisation_id: organisationId,
+    p_project_id: projectId,
+  });
+  if (error) {
+    if (error.code === "42501" || error.code === "MLAR1" || error.code === "P0002")
+      return new Set();
+    throw new Error(`Could not read who may own a risk (${error.code})`);
+  }
+  return new Set(
+    (Array.isArray(data) ? data : []).filter((v): v is string => typeof v === "string"),
+  );
 }

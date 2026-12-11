@@ -239,6 +239,7 @@ export function ReadingForm({
   unit,
   today,
   correctsId,
+  correctsOn,
 }: {
   projectId: string;
   kpiId: string;
@@ -246,6 +247,8 @@ export function ReadingForm({
   unit: string;
   today: string;
   correctsId?: string;
+  /** The corrected reading's date: a correction keeps it (review M1). */
+  correctsOn?: string;
 }) {
   const [state, formAction] = useActionState<CompanyFormState, FormData>(recordReadingAction, null);
   const values = state && !state.ok ? state.values : undefined;
@@ -270,15 +273,29 @@ export function ReadingForm({
           defaultValue={values?.value ?? ""}
           error={errors?.value}
         />
-        <Field
-          label="Measured on"
-          name="measuredOn"
-          type="date"
-          required
-          max={today}
-          defaultValue={values?.measuredOn ?? today}
-          error={errors?.measuredOn}
-        />
+        {correctsId && correctsOn ? (
+          <>
+            <input type="hidden" name="measuredOn" value={correctsOn} />
+            <Field
+              label="Measured on"
+              type="date"
+              readOnly
+              value={correctsOn}
+              hint="A correction keeps the date and target of the reading it corrects."
+              error={errors?.measuredOn}
+            />
+          </>
+        ) : (
+          <Field
+            label="Measured on"
+            name="measuredOn"
+            type="date"
+            required
+            max={today}
+            defaultValue={values?.measuredOn ?? today}
+            error={errors?.measuredOn}
+          />
+        )}
         <Field
           label={correctsId ? "Why it is corrected" : "Note (optional)"}
           name="note"

@@ -33,7 +33,8 @@ import {
   loadProjectPeople,
   loadProjectWorkSummary,
 } from "@/server/projects/projects";
-import { loadProjectKpis, loadProjectRisks } from "@/server/projects/kpis";
+import { organisationToday } from "@/server/business/contracts-data";
+import { loadProjectKpis, loadProjectRisks, loadRiskOwnerIds } from "@/server/projects/kpis";
 import { loadProjectScope } from "@/server/projects/scope";
 import { loadProjectPlan, loadTaskWorkers, type TaskView } from "@/server/projects/tasks";
 import { loadCostCategories } from "@/server/revenue/costs";
@@ -109,10 +110,14 @@ async function ProjectPage({
   ]);
   // Slice 8.2: the scope statement and its change requests.
   // Slice 8.3: KPIs with their readings, and the risks and issues log.
-  const [scope, kpis, risks] = await Promise.all([
+  // Review L5: owners by the database's own rule, and readings dated by the company's own today
+  // (as private.org_today), not Lagos's.
+  const [scope, kpis, risks, ownerIds, companyToday] = await Promise.all([
     loadProjectScope(supabase, organisationId, project.id),
     loadProjectKpis(supabase, organisationId, project.id),
     loadProjectRisks(supabase, organisationId, project.id),
+    loadRiskOwnerIds(supabase, organisationId, project.id),
+    organisationToday(supabase, organisationId),
   ]);
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
   const nameOf = (membershipId: string | null) =>
@@ -130,9 +135,9 @@ async function ProjectPage({
   const managerOptions = people
     .filter((p) => onProject.has(p.membershipId))
     .map((p) => ({ value: `m:${p.membershipId}`, label: p.name }));
-  // A risk's owner: a manager on the project or its manager.
+  // A risk's owner: a manager on the project or its manager, with Projects shown.
   const ownerOptions = people
-    .filter((p) => onProject.has(p.membershipId))
+    .filter((p) => ownerIds.has(p.membershipId))
     .map((p) => ({ value: p.membershipId, label: p.name }));
   const workerOptions = workers
     .filter((w) => w.working)
@@ -281,7 +286,7 @@ async function ProjectPage({
         kpis={kpis}
         canRun={canRun}
         cancelled={project.status === "cancelled"}
-        today={today}
+        today={companyToday}
       />
 
       <ProjectRiskSection

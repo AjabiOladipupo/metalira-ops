@@ -25,7 +25,7 @@ import {
   updateRiskSchema,
 } from "@/server/projects/kpis";
 
-import { KPI_STATUS_CASES } from "./kpi-status-cases";
+import { KPI_NUMBER_CASES, KPI_STATUS_CASES } from "./kpi-status-cases";
 
 /** Slice 8.3: the KPI status rule, numbers, risk ordering, the specs' schemas and the parsers. */
 
@@ -71,6 +71,10 @@ describe("KPI numbers", () => {
     for (const bad of ["", "abc", "1.2345", "1e3", "1000000000000", "12%", "--1", "."]) {
       expect(parseKpiNumber(bad), bad).toBeNull();
     }
+  });
+
+  it("reads the shared cases as the database does (review L1: no decimal comma)", () => {
+    for (const c of KPI_NUMBER_CASES) expect(parseKpiNumber(c.text), c.text).toBe(c.milli);
   });
 
   it("formats with grouping, up to 3 decimals and the unit", () => {
@@ -219,10 +223,22 @@ describe("schemas", () => {
     expect(
       saveKpiSchema.safeParse({ ...edit, expectedUpdatedAt: "2026-12-11T10:00:00Z" }).success,
     ).toBe(true);
+    expect(saveKpiSchema.safeParse({ ...edit, expectedUpdatedAt: "yesterday" }).success).toBe(
+      false,
+    );
+    // As the read gives it (Postgres timestamptz in JSON).
+    expect(
+      saveKpiSchema.safeParse({ ...edit, expectedUpdatedAt: "2026-12-11T10:00:00.123456+00:00" })
+        .success,
+    ).toBe(true);
   });
 
   it("a correction needs a reason", () => {
     const reading = { projectId: PROJECT, kpiId: KPI, measuredOn: "2026-12-10", value: "97" };
+    // Review L2: an impossible date is refused here, not by the database.
+    expect(recordReadingSchema.safeParse({ ...reading, measuredOn: "2026-02-30" }).success).toBe(
+      false,
+    );
     expect(recordReadingSchema.safeParse(reading).success).toBe(true);
     expect(recordReadingSchema.safeParse({ ...reading, correctsId: KPI }).success).toBe(false);
     expect(

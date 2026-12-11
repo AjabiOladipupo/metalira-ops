@@ -25,6 +25,7 @@ import {
   latestReading,
   loadProjectKpis,
   loadProjectRisks,
+  loadRiskOwnerIds,
   logRiskSpec,
   recordReadingSpec,
   retireKpiSpec,
@@ -45,7 +46,7 @@ import {
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
-import { KPI_STATUS_CASES } from "../unit/projects/kpi-status-cases";
+import { KPI_NUMBER_CASES, KPI_STATUS_CASES } from "../unit/projects/kpi-status-cases";
 
 type Role = Database["public"]["Enums"]["membership_role"];
 
@@ -264,16 +265,20 @@ describe("the status rule", () => {
     }
   });
 
-  it("reads typed numbers as whole thousandths", async () => {
-    const { rows } = await db.query<{ v: string }>(
-      `select private.project_kpi_milli($1, 'Refused')::text as v`,
-      ["1,250.5"],
-    );
-    expect(rows[0]!.v).toBe("1250500");
-    for (const bad of ["1.2345", "abc", "1000000000000", ""]) {
-      expect(await dbCode(`select private.project_kpi_milli($1, 'Refused')`, [bad]), bad).toBe(
-        "22023",
-      );
+  it("reads typed numbers as src/lib/project-kpis.ts does, case by case (review L1)", async () => {
+    for (const c of KPI_NUMBER_CASES) {
+      if (c.milli === null) {
+        expect(
+          await dbCode(`select private.project_kpi_milli($1, 'Refused')`, [c.text]),
+          c.text,
+        ).toBe("22023");
+      } else {
+        const { rows } = await db.query<{ v: string }>(
+          `select private.project_kpi_milli($1, 'Refused')::text as v`,
+          [c.text],
+        );
+        expect(rows[0]!.v, c.text).toBe(c.milli.toString());
+      }
     }
   });
 });
@@ -490,6 +495,84 @@ describe("readings", () => {
   });
 });
 
+describe("corrections (review M1)", () => {
+  it("keep the corrected reading's date and target, so they never become a newer reading in force", async () => {
+    const { id: rooms } = await runMutation(ctxOf(ops, "ops_manager"), saveKpiSpec, {
+      projectId: project,
+      name: "Rooms cleaned",
+      unit: "%",
+      direction: "higher",
+      target: "90",
+      amber: "80",
+    });
+    const nov = await runMutation(ctxOf(ops, "ops_manager"), recordReadingSpec, {
+      projectId: project,
+      kpiId: rooms,
+      measuredOn: "2026-11-15",
+      value: "70",
+    });
+    expect(nov.status).toBe("red");
+    // The target goes up after November's reading.
+    await runMutation(ctxOf(ops, "ops_manager"), saveKpiSpec, {
+      projectId: project,
+      kpiId: rooms,
+      name: "Rooms cleaned",
+      direction: "higher",
+      target: "95",
+      amber: "80",
+      expectedUpdatedAt: await kpiUpdatedAt(rooms),
+    });
+    const dec = await runMutation(ctxOf(ops, "ops_manager"), recordReadingSpec, {
+      projectId: project,
+      kpiId: rooms,
+      measuredOn: "2026-12-05",
+      value: "96",
+    });
+    expect(dec.status).toBe("green");
+    expect(
+      (
+        await record(ops, {
+          p_kpi_id: rooms,
+          p_corrects_id: nov.id,
+          p_measured_on: "2026-12-10",
+          p_value: "85",
+          p_note: "Recount",
+        })
+      ).error?.code,
+    ).toBe("MLKPF");
+    const fixed = await runMutation(ctxOf(ops, "ops_manager"), recordReadingSpec, {
+      projectId: project,
+      kpiId: rooms,
+      measuredOn: "2026-11-15",
+      value: "85",
+      note: "Two floors were missed in the count",
+      correctsId: nov.id,
+    });
+    // Judged against November's target (90, amber 80), not today's (95).
+    expect(fixed.status).toBe("amber");
+    const { rows } = await db.query(
+      `select to_char(measured_on, 'YYYY-MM-DD') as on, target_milli::text as t, status
+       from public.project_kpi_measurements where id = $1`,
+      [fixed.id],
+    );
+    expect(rows).toEqual([{ on: "2026-11-15", t: "90000", status: "amber" }]);
+    const read = await loadProjectKpis(ops.client, owner.orgId, project);
+    const found = read?.find((k) => k.id === rooms);
+    expect(latestReading(found!)?.id).toBe(dec.id);
+    // Whoever writes: a correction with another date or target is refused by the table.
+    expect(
+      await dbCode(
+        `insert into public.project_kpi_measurements
+           (organisation_id, project_id, kpi_id, measured_on, value_milli, direction,
+            target_milli, amber_milli, status, note, corrects_id, recorded_by)
+         values ($1, $2, $3, date '2026-12-10', 96000, 'higher', 95000, 80000, 'green',
+            'Moved', $4, $5)`,
+        [owner.orgId, project, rooms, dec.id, owner.id],
+      ),
+    ).toBe("MLKPF");
+  });
+});
+
 describe("retiring", () => {
   it("closes the KPI for good: no readings, no changes, not twice", async () => {
     expect(
@@ -558,6 +641,12 @@ describe("risks and issues", () => {
       expect((await logRisk(user)).error?.code).toBe(DENIED);
     }
     expect((await logRisk(hidden)).error?.code).toBe("MLAR1");
+  });
+
+  it("offer as owners exactly the members the database accepts (review L5)", async () => {
+    const ids = await loadRiskOwnerIds(finance.client, owner.orgId, project);
+    expect(ids).toEqual(new Set([membershipOf.get(ops.id), membershipOf.get(runner.id)]));
+    expect((await loadRiskOwnerIds(hr.client, owner.orgId, project)).size).toBe(0);
   });
 
   it("take ratings by kind and an owner on the project", async () => {
@@ -739,6 +828,47 @@ describe("insert-only and audited", () => {
     ).toBe("MLKP5");
   });
 
+  it("refuses a reading on a retired KPI and an owner from no membership, whoever writes (review L3, L4)", async () => {
+    expect(
+      await dbCode(
+        `insert into public.project_kpi_measurements
+           (organisation_id, project_id, kpi_id, measured_on, value_milli, direction,
+            target_milli, status, recorded_by)
+         values ($1, $2, $3, date '2026-12-01', 1000, 'lower', 2000, 'green', $4)`,
+        [owner.orgId, project, lowerKpi, owner.id],
+      ),
+    ).toBe("MLKP5");
+    const { rows } = await db.query<{ id: string; seq: number }>(
+      `select r.id::text, max(u.seq) as seq from public.project_risks r
+       join public.project_risk_updates u on u.risk_id = r.id
+       where r.project_id = $1 and r.kind = 'issue' group by r.id limit 1`,
+      [project],
+    );
+    expect(
+      await dbCode(
+        `insert into public.project_risk_updates
+           (organisation_id, project_id, risk_id, kind, seq, status, severity, owner_membership_id,
+            reason, created_by)
+         values ($1, $2, $3, 'issue', $4, 'open', 'high', $5, 'Sneaked in', $6)`,
+        [owner.orgId, project, rows[0]!.id, rows[0]!.seq + 1, randomUUID(), owner.id],
+      ),
+    ).toBe("MLKPG");
+    // Another company's membership is no owner here either.
+    const { rows: others } = await db.query<{ id: string }>(
+      `select id::text from public.memberships where organisation_id = $1 limit 1`,
+      [other.orgId],
+    );
+    expect(
+      await dbCode(
+        `insert into public.project_risk_updates
+           (organisation_id, project_id, risk_id, kind, seq, status, severity, owner_membership_id,
+            reason, created_by)
+         values ($1, $2, $3, 'issue', $4, 'open', 'high', $5, 'Sneaked in', $6)`,
+        [owner.orgId, project, rows[0]!.id, rows[0]!.seq + 1, others[0]!.id, owner.id],
+      ),
+    ).toBe("MLKPG");
+  });
+
   it("checks every reading's status and every update's ratings, whoever writes", async () => {
     expect(
       await dbCode(
@@ -795,10 +925,10 @@ describe("insert-only and audited", () => {
       [owner.orgId],
     );
     expect(rows).toEqual([
-      { action: "project_kpi_measurements.insert", n: "4" },
-      { action: "project_kpis.insert", n: "3" },
-      // The target change and the retirement.
-      { action: "project_kpis.update", n: "2" },
+      { action: "project_kpi_measurements.insert", n: "7" },
+      { action: "project_kpis.insert", n: "4" },
+      // Two target changes and the retirement.
+      { action: "project_kpis.update", n: "3" },
       { action: "project_risk_updates.insert", n: "4" },
       { action: "project_risks.insert", n: "2" },
     ]);

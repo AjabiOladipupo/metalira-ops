@@ -137,6 +137,7 @@ function KpiDetails({
                         unit={kpi.unit}
                         today={today}
                         correctsId={r.id}
+                        correctsOn={r.measuredOn}
                       />
                     </div>
                   </details>
