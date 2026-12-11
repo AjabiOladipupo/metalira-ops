@@ -86,6 +86,7 @@ const lineRow = z.object({
     "deposit",
     "deposit_deduction",
     "cost",
+    "milestone",
   ]),
   description: z.string(),
   amount_kobo: kobo,

@@ -29,6 +29,8 @@ export interface CreditLineOption {
   canBillAgain: boolean;
   /** Slice 7.4: a rebilled cost goes back to the unbilled queue when credited in full. */
   rebilledCost?: boolean;
+  /** Slice 8.5: a project milestone line goes back to the unbilled queue when credited in full. */
+  milestone?: boolean;
 }
 
 const valueOf = (state: CreditFormState, name: string) => state?.values?.[name];
@@ -95,6 +97,11 @@ export function CreditInvoiceForm({
                   {l.rebilledCost ? (
                     <span className="block text-[13px] text-fg-muted">
                       Credited in full, the cost goes back to the unbilled queue
+                    </span>
+                  ) : null}
+                  {l.milestone ? (
+                    <span className="block text-[13px] text-fg-muted">
+                      Credited in full, the milestone goes back to the unbilled queue
                     </span>
                   ) : null}
                 </span>

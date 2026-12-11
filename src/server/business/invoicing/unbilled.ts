@@ -13,6 +13,7 @@ import {
 } from "@/lib/billing/unbilled";
 import type { Database } from "@/types/db";
 
+import { loadMilestoneInputs, MilestoneReadError } from "./milestones";
 import { loadRebillInputs, RebillReadError } from "./rebill";
 
 /**
@@ -219,7 +220,7 @@ export async function loadUnbilledInputsAndQueue(
   organisationId: string,
   options: { upTo: string; billToToday: boolean; clientIds?: string[] },
 ): Promise<{ inputs: UnbilledInputs; queue: UnbilledQueue }> {
-  const [{ data, error }, rebill] = await Promise.all([
+  const [{ data, error }, rebill, milestones] = await Promise.all([
     supabase.rpc("unbilled_inputs", {
       p_organisation_id: organisationId,
       p_up_to: options.upTo,
@@ -230,9 +231,17 @@ export async function loadUnbilledInputsAndQueue(
       if (e instanceof RebillReadError) return e;
       throw e;
     }),
+    // Slice 8.5: approved phase reviews' milestones not billed yet.
+    loadMilestoneInputs(supabase, organisationId, { upTo: options.upTo }).catch((e: unknown) => {
+      if (e instanceof MilestoneReadError) return e;
+      throw e;
+    }),
   ]);
   if (error) throw new UnbilledReadError(error.code, error.message);
   if (rebill instanceof RebillReadError) throw new UnbilledReadError(rebill.code, rebill.message);
+  if (milestones instanceof MilestoneReadError) {
+    throw new UnbilledReadError(milestones.code, milestones.message);
+  }
   const parsed = parseUnbilledInputs(data);
   const inputs: UnbilledInputs = {
     ...parsed,
@@ -243,6 +252,10 @@ export async function loadUnbilledInputsAndQueue(
         : rebill.costs,
       terms: rebill.terms,
     },
+    // A client filter leaves out the milestones waiting for their contract.
+    milestones: options.clientIds
+      ? milestones.milestones.filter((m) => m.waitingReason === null)
+      : milestones.milestones,
   };
   return {
     inputs,

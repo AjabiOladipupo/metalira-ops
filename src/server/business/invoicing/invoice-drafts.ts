@@ -25,6 +25,7 @@ import {
   loadInvoicedLast12Months,
   loadLatestDeclaration,
 } from "./small-business-data";
+import { loadMilestoneInputs, MilestoneReadError } from "./milestones";
 import { loadRebillInputs, RebillReadError } from "./rebill";
 import { parseUnbilledInputs } from "./unbilled";
 
@@ -166,6 +167,19 @@ export async function loadDraftInputs(
     inputs.rebill = { costs: rebill.costs, terms: rebill.terms };
   } catch (error) {
     if (error instanceof RebillReadError) throw new DraftReadError(error.code, error.message);
+    throw error;
+  }
+  // Slice 8.5: the contract's approved milestones up to the period's end (those on this draft
+  // count as waiting for it).
+  try {
+    const milestones = await loadMilestoneInputs(supabase, organisationId, {
+      upTo: args.period.to,
+      contractId: args.contractId,
+      ...(args.invoiceId ? { invoiceId: args.invoiceId } : {}),
+    });
+    inputs.milestones = milestones.milestones;
+  } catch (error) {
+    if (error instanceof MilestoneReadError) throw new DraftReadError(error.code, error.message);
     throw error;
   }
   return inputs;
