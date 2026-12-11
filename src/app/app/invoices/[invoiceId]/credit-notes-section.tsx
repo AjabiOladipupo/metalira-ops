@@ -108,7 +108,11 @@ export async function CreditNotesSection({
               position: l.position,
               description: l.description,
               left: formatNaira(lineLeft(l)),
-              canBillAgain: l.kind !== "manual" && (creditable.standingSources.get(l.id) ?? 0) > 0,
+              canBillAgain:
+                l.kind !== "manual" &&
+                l.kind !== "cost" &&
+                (creditable.standingSources.get(l.id) ?? 0) > 0,
+              rebilledCost: l.kind === "cost",
             }))}
           />
         </details>

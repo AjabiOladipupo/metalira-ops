@@ -27,6 +27,7 @@ import {
   type DepositFacts,
 } from "./deposits";
 import type { BillingPeriod } from "./periods";
+import { costLinesFor, rebillKey } from "./rebill";
 import { formatPeriod, manualLine, type PricedLine, type PricedLineUnit } from "./pricing";
 import { dueDate, invoiceTotals, type InvoiceTotals } from "./totals";
 import {
@@ -53,7 +54,7 @@ import {
 
 /** The kind of an invoice line, from its unit (the database's `invoice_lines.kind`). */
 export type InvoiceLineKind =
-  "work" | "overtime" | "fixed" | "job" | "manual" | "deposit" | "deposit_deduction";
+  "work" | "overtime" | "fixed" | "job" | "manual" | "deposit" | "deposit_deduction" | "cost";
 
 export function lineKind(unit: PricedLineUnit): InvoiceLineKind {
   switch (unit) {
@@ -69,6 +70,8 @@ export function lineKind(unit: PricedLineUnit): InvoiceLineKind {
       return "deposit";
     case "deposit_deduction":
       return "deposit_deduction";
+    case "cost":
+      return "cost";
     default:
       return "work";
   }
@@ -270,12 +273,18 @@ export function draftCanonicalInputs(
   period: BillingPeriod,
   vat: { treatment: InvoiceVatTreatment; rateBps: number },
   manual: readonly ManualLineRecord[],
-  extra: { deposit?: DepositRecord | null; deductions?: readonly DeductionRecord[] } = {},
+  extra: {
+    deposit?: DepositRecord | null;
+    deductions?: readonly DeductionRecord[];
+    /** Slice 7.4: the draft's rebilled cost lines. */
+    costLines?: readonly PricedLine[];
+  } = {},
 ): unknown {
   const contract = inputs.contracts.find((c) => c.id === contractId);
   if (!contract) throw new DraftError("The contract isn't in the inputs");
   const deposit = extra.deposit ?? null;
   const deductions = extra.deductions ?? [];
+  const costs = (extra.costLines ?? []).flatMap((l) => l.sources.filter((s) => s.kind === "cost"));
   // FP.5: a deposit invoice bills no work, so the day's Work Units and rate cards never make it
   // stale.
   const units = (deposit ? [] : inputs.units)
@@ -385,6 +394,20 @@ export function draftCanonicalInputs(
           },
         }
       : {}),
+    // Slice 7.4: the rebilled costs and the markup they were priced at. Only when there are any,
+    // so every other draft keeps its hash.
+    ...(costs.length > 0
+      ? {
+          costs: costs.map((c) => ({
+            key: rebillKey(c),
+            costKobo: c.costKobo.toString(),
+            markupBps: c.markupBps,
+            siteId: c.siteId,
+            itemDate: c.itemDate,
+            line: (extra.costLines ?? []).find((l) => l.sources.includes(c))?.description ?? null,
+          })),
+        }
+      : {}),
     ...(deductions.length > 0
       ? {
           deductions: deductions.map((d) => {
@@ -463,6 +486,17 @@ export function computeDraft(
     ? { lines: [] as PricedLine[], held: [], rateGaps: [] as BillingPeriod[] }
     : priceContractPeriod(contract, cards, priceable, period, (id) => siteNames.get(id) ?? "Site");
   held.push(...priced.held);
+  // Slice 7.4: rebillable costs and materials issued waiting on this contract in the period, at
+  // the markup in force on the issue date. A deposit invoice bills none.
+  const costLines = deposit
+    ? []
+    : costLinesFor(
+        inputs.rebill?.costs ?? [],
+        inputs.rebill?.terms ?? [],
+        contractId,
+        period,
+        issueDate,
+      );
 
   // FP.5 (money review L2): a deposit received by transfer is taxed on its date of payment (its
   // tax point; the caller reads the rate in force that day). Confirm with the accountant.
@@ -500,7 +534,7 @@ export function computeDraft(
           whtRateBps: deposit.whtRateBps,
         }),
       ]
-    : [...priced.lines, ...manual.map(manualPricedLine), ...deductionLines];
+    : [...priced.lines, ...costLines, ...manual.map(manualPricedLine), ...deductionLines];
   let totals: InvoiceTotals;
   try {
     totals = invoiceTotals(lines, vat, contract.clientTax);
@@ -632,6 +666,7 @@ export function computeDraft(
     canonical: draftCanonicalInputs(inputs, contractId, period, vat, manual, {
       deposit,
       deductions,
+      costLines,
     }),
     deposit,
     deductions,
@@ -719,6 +754,19 @@ export function draftPayload(
             ];
           }
           if (s.kind === "fixed_period") return [{ kind: "fixed_period", from: s.from, to: s.to }];
+          // Slice 7.4: the cost and the markup it was priced at (the database checks both).
+          if (s.kind === "cost") {
+            return [
+              {
+                kind: s.sourceKind,
+                ...(s.costEntryId ? { cost_entry_id: s.costEntryId } : {}),
+                ...(s.stockMovementId ? { stock_movement_id: s.stockMovementId } : {}),
+                ...(s.costMonth ? { cost_month: s.costMonth } : {}),
+                cost_kobo: s.costKobo.toString(),
+                markup_bps: String(s.markupBps),
+              },
+            ];
+          }
           return [];
         }),
       };

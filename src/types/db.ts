@@ -483,6 +483,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"contract_rebill_terms": {
+                  Row: {
+                    "contract_id": string,"created_at": string,"created_by": string,"effective_from": string,"id": string,"markup_bps": number,"organisation_id": string,"reason": string,"rebill_materials": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "contract_id": string,"created_at"?: string,"created_by": string,"effective_from": string,"id"?: string,"markup_bps": number,"organisation_id": string,"reason": string,"rebill_materials"?: boolean
+                  }
+                  Update: {
+                    "contract_id"?: string,"created_at"?: string,"created_by"?: string,"effective_from"?: string,"id"?: string,"markup_bps"?: number,"organisation_id"?: string,"reason"?: string,"rebill_materials"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "contract_rebill_terms_contract_fkey"
+      columns: ["organisation_id","contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "contract_rebill_terms_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"contract_sites": {
                   Row: {
                     "contract_id": string,"created_at": string,"created_by": string | null,"id": string,"is_placeholder": boolean,"organisation_id": string,"site_id": string
@@ -1141,14 +1167,14 @@ isOneToOne: false
                   ]
                 },"invoice_line_sources": {
                   Row: {
-                    "contract_id": string,"created_at": string,"id": string,"invoice_id": string,"kind": string,"line_id": string,"minutes": number,"organisation_id": string,"ot_minutes": number,"part": string | null,"period_from": string | null,"period_to": string | null,"stands": boolean,"work_unit_id": string | null
+                    "contract_id": string,"cost_entry_id": string | null,"cost_kobo": number | null,"cost_month": string | null,"created_at": string,"id": string,"invoice_id": string,"kind": string,"line_id": string,"markup_bps": number | null,"minutes": number,"organisation_id": string,"ot_minutes": number,"part": string | null,"period_from": string | null,"period_to": string | null,"stands": boolean,"stock_movement_id": string | null,"work_unit_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "contract_id": string,"created_at"?: string,"id"?: string,"invoice_id": string,"kind": string,"line_id": string,"minutes"?: number,"organisation_id": string,"ot_minutes"?: number,"part"?: string | null,"period_from"?: string | null,"period_to"?: string | null,"stands"?: boolean,"work_unit_id"?: string | null
+                    "contract_id": string,"cost_entry_id"?: string | null,"cost_kobo"?: number | null,"cost_month"?: string | null,"created_at"?: string,"id"?: string,"invoice_id": string,"kind": string,"line_id": string,"markup_bps"?: number | null,"minutes"?: number,"organisation_id": string,"ot_minutes"?: number,"part"?: string | null,"period_from"?: string | null,"period_to"?: string | null,"stands"?: boolean,"stock_movement_id"?: string | null,"work_unit_id"?: string | null
                   }
                   Update: {
-                    "contract_id"?: string,"created_at"?: string,"id"?: string,"invoice_id"?: string,"kind"?: string,"line_id"?: string,"minutes"?: number,"organisation_id"?: string,"ot_minutes"?: number,"part"?: string | null,"period_from"?: string | null,"period_to"?: string | null,"stands"?: boolean,"work_unit_id"?: string | null
+                    "contract_id"?: string,"cost_entry_id"?: string | null,"cost_kobo"?: number | null,"cost_month"?: string | null,"created_at"?: string,"id"?: string,"invoice_id"?: string,"kind"?: string,"line_id"?: string,"markup_bps"?: number | null,"minutes"?: number,"organisation_id"?: string,"ot_minutes"?: number,"part"?: string | null,"period_from"?: string | null,"period_to"?: string | null,"stands"?: boolean,"stock_movement_id"?: string | null,"work_unit_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1156,6 +1182,12 @@ isOneToOne: false
       columns: ["organisation_id","contract_id"]
 isOneToOne: false
       referencedRelation: "contracts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "invoice_line_sources_cost_entry_fkey"
+      columns: ["organisation_id","cost_entry_id"]
+isOneToOne: false
+      referencedRelation: "cost_entries"
       referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "invoice_line_sources_invoice_fkey"
@@ -1175,6 +1207,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoice_line_sources_stock_movement_fkey"
+      columns: ["organisation_id","stock_movement_id"]
+isOneToOne: false
+      referencedRelation: "stock_movements"
+      referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "invoice_line_sources_work_unit_fkey"
       columns: ["organisation_id","work_unit_id"]
@@ -5685,6 +5723,9 @@ isOneToOne: false
 "rate_card_earliest_start":
 { Args: { "p_contract_id": string,"p_organisation_id": string }; Returns: string
                            },
+"rebillable_cost_inputs":
+{ Args: { "p_contract_id"?: string,"p_invoice_id"?: string,"p_organisation_id": string,"p_up_to"?: string }; Returns: Json
+                           },
 "record_app_notice_reading":
 { Args: { "p_notice_version": string,"p_organisation_id": string }; Returns: string
                            },
@@ -5976,6 +6017,9 @@ isOneToOne: false
                            },
 "set_company_modules":
 { Args: { "p_organisation_id": string,"p_payroll_enabled": boolean,"p_people_enabled": boolean,"p_shifts_enabled": boolean }; Returns: Json
+                           },
+"set_contract_rebill_terms":
+{ Args: { "p_contract_id": string,"p_effective_from": string,"p_markup_bps": number,"p_organisation_id": string,"p_reason": string,"p_rebill_materials": boolean }; Returns: Json
                            },
 "set_contract_vat_off_reason":
 { Args: { "p_basis": string,"p_contract_id": string,"p_note": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined

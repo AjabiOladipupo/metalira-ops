@@ -305,7 +305,7 @@ async function InvoicePage({
             ? "Advance deposit, VAT charged now"
             : l.kind === "deposit_deduction"
               ? `${l.sourceSummary}${l.deductionVatKobo ? `, with ${formatNaira(-l.deductionVatKobo)} VAT` : ""}`
-              : `${l.sourceSummary}${l.sourceCount > 0 && l.kind !== "fixed" ? ` · ${l.sourceCount} Work ${l.sourceCount === 1 ? "Unit" : "Units"}` : ""}`,
+              : `${l.sourceSummary}${l.sourceCount > 0 && l.kind !== "fixed" && l.kind !== "cost" ? ` · ${l.sourceCount} Work ${l.sourceCount === 1 ? "Unit" : "Units"}` : ""}`,
       quantity: printedQuantity(l),
       rate: printedRate(l),
       amountKobo: l.amountKobo,

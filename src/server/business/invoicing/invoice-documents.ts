@@ -112,7 +112,7 @@ const signedKobo = z
 
 const lineRow = z.object({
   position: z.number().int(),
-  kind: z.enum(["work", "overtime", "fixed", "job", "manual", "deposit", "deposit_deduction"]),
+  kind: z.enum(["work", "overtime", "fixed", "job", "manual", "deposit", "deposit_deduction", "cost"]),
   unit: z.enum([
     "shift",
     "hour",
@@ -123,6 +123,7 @@ const lineRow = z.object({
     "manual",
     "deposit",
     "deposit_deduction",
+    "cost",
   ]),
   description: z.string(),
   source_summary: z.string(),

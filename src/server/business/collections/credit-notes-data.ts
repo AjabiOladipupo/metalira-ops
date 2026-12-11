@@ -77,7 +77,16 @@ const invoiceRow = z.object({
 const lineRow = z.object({
   id: z.uuid(),
   position: z.number().int(),
-  kind: z.enum(["work", "overtime", "fixed", "job", "manual", "deposit", "deposit_deduction"]),
+  kind: z.enum([
+    "work",
+    "overtime",
+    "fixed",
+    "job",
+    "manual",
+    "deposit",
+    "deposit_deduction",
+    "cost",
+  ]),
   description: z.string(),
   amount_kobo: kobo,
   expected_wht_kobo: kobo,

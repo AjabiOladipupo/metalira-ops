@@ -201,9 +201,12 @@ export function UnbilledBoard({
   pending,
   canDraft = false,
   openDrafts = 0,
+  waitingCosts = [],
 }: {
   canDraft?: boolean;
   openDrafts?: number;
+  /** Slice 7.4: rebillable costs that can't be billed yet, each with why. */
+  waitingCosts?: { key: string; text: string; amountKobo: string; reason: string }[];
   upTo: string;
   upToLabel: string;
   billToToday: boolean;
@@ -244,6 +247,30 @@ export function UnbilledBoard({
       </p>
     ) : null;
 
+  const waitingNote =
+    waitingCosts.length > 0 ? (
+      <section
+        aria-labelledby="unbilled-waiting-costs"
+        className="flex flex-col gap-2 rounded-xl border border-line p-4 text-[13px]"
+        data-testid="unbilled-waiting-costs"
+      >
+        <h2 id="unbilled-waiting-costs" className="m-0 text-sm font-semibold">
+          {waitingCosts.length} rebillable {waitingCosts.length === 1 ? "cost" : "costs"} not billed
+          yet
+        </h2>
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+          {waitingCosts.map((c) => (
+            <li key={c.key} className="min-w-0 break-words">
+              <span className="font-medium">{c.text}</span>, {naira(c.amountKobo)}: {c.reason}
+            </li>
+          ))}
+        </ul>
+        <p className="m-0 text-fg-muted">
+          <Link href="/app/costs">Open costs</Link> to tag them to a site or contract.
+        </p>
+      </section>
+    ) : null;
+
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -262,8 +289,8 @@ export function UnbilledBoard({
           {naira(subtotalKobo)} of work not yet billed
         </h1>
         <p className="m-0 max-w-3xl type-body-lg text-fg-muted">
-          Approved hours and finished jobs up to {upToLabel}, priced at each contract&apos;s rate
-          card, before VAT. Pick clients to draft one invoice each.
+          Approved hours, finished jobs and rebillable costs up to {upToLabel}, priced at each
+          contract&apos;s rate card, before VAT. Pick clients to draft one invoice each.
         </p>
       </div>
 
@@ -274,6 +301,7 @@ export function UnbilledBoard({
         />
       ) : null}
       {clients.length === 0 ? pendingNote : null}
+      {clients.length === 0 ? waitingNote : null}
 
       <div className="flex flex-wrap items-start gap-5">
         {clients.length > 0 ? (
@@ -384,6 +412,7 @@ export function UnbilledBoard({
               );
             })}
             {pendingNote}
+            {waitingNote}
           </section>
         ) : null}
 

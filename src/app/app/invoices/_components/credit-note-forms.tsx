@@ -27,6 +27,8 @@ export interface CreditLineOption {
   left: string;
   /** Lines with Work Units or day ranges can be billed again. */
   canBillAgain: boolean;
+  /** Slice 7.4: a rebilled cost goes back to the unbilled queue when credited in full. */
+  rebilledCost?: boolean;
 }
 
 const valueOf = (state: CreditFormState, name: string) => state?.values?.[name];
@@ -90,6 +92,11 @@ export function CreditInvoiceForm({
                     {l.position}. {l.description}
                   </span>
                   <span className="block text-[13px] text-fg-muted">{l.left} left to credit</span>
+                  {l.rebilledCost ? (
+                    <span className="block text-[13px] text-fg-muted">
+                      Credited in full, the cost goes back to the unbilled queue
+                    </span>
+                  ) : null}
                 </span>
               </label>
               <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-3 pl-6">

@@ -30,6 +30,7 @@ import {
   type PricingRateCard,
   type PricingWorkUnit,
 } from "./pricing";
+import { costLinesFor, type RebillableCost, type RebillTermsVersion } from "./rebill";
 import { invoiceTotals, type ClientTax, type InvoiceTotals } from "./totals";
 import { resolveVatTreatment, type ContractVatTreatment, type VatRegistration } from "./vat";
 
@@ -103,6 +104,11 @@ export interface UnbilledInputs {
   pending: PendingGroup[];
   /** Slice 6.2: draft invoices waiting to be posted. */
   openDrafts?: number;
+  /**
+   * Slice 7.4: rebillable costs and materials issued (private.rebillable_cost_inputs) and the
+   * contracts' rebill terms. Left out by callers that don't read them (fixtures keep their hashes).
+   */
+  rebill?: { costs: RebillableCost[]; terms: RebillTermsVersion[] };
 }
 
 export interface QueueOptions {
@@ -200,6 +206,8 @@ export interface UnbilledQueue {
   pending: PendingEstimate;
   /** Slice 6.2: draft invoices waiting to be posted. */
   openDrafts: number;
+  /** Slice 7.4: rebillable costs that can't be billed yet, each with why. */
+  waitingCosts: RebillableCost[];
 }
 
 /** A card waiting longer than this many days gets the filled age dot. */
@@ -451,7 +459,18 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
 
     for (const period of periods) {
       const priced = priceContractPeriod(contract, cards, priceable, period, siteName);
-      const lines = priced.lines;
+      // Slice 7.4: rebillable costs and materials waiting on the contract in the period, at the
+      // markup in force today (the draft takes its issue date).
+      const lines = [
+        ...priced.lines,
+        ...costLinesFor(
+          inputs.rebill?.costs ?? [],
+          inputs.rebill?.terms ?? [],
+          contract.id,
+          period,
+          inputs.today,
+        ),
+      ];
       rateGaps.push(...priced.rateGaps);
       held.push(...priced.held);
       if (priced.oldestWork !== null && (oldestWork === null || priced.oldestWork < oldestWork)) {
@@ -532,6 +551,7 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
     vatRateBps: inputs.vat.rateBps,
     pending: estimatePending(inputs),
     openDrafts: inputs.openDrafts ?? 0,
+    waitingCosts: (inputs.rebill?.costs ?? []).filter((c) => c.waitingReason !== null),
   };
 }
 

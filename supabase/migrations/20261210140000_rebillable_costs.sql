@@ -574,10 +574,8 @@ begin
   end if;
   perform private.assert_any_area_visible(p_organisation_id, array['unbilled', 'invoices']);
   v_today := private.org_today(p_organisation_id);
-  v_up_to := coalesce(p_up_to, v_today);
-  if v_up_to > v_today then
-    raise exception 'Choose a day up to today.' using errcode = '22023';
-  end if;
+  -- Nothing waits after today: a later day reads as today.
+  v_up_to := least(coalesce(p_up_to, v_today), v_today);
   return jsonb_build_object(
     'up_to', v_up_to,
     'items', coalesce((

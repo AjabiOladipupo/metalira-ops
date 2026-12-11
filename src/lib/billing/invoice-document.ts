@@ -40,7 +40,7 @@ import { formatNaira, type Kobo } from "@/lib/money";
 export interface InvoiceDocumentLine {
   description: string;
   sourceSummary: string;
-  kind: "work" | "overtime" | "fixed" | "job" | "manual" | "deposit" | "deposit_deduction";
+  kind: "work" | "overtime" | "fixed" | "job" | "manual" | "deposit" | "deposit_deduction" | "cost";
   /** The rate's unit (invoice_lines.unit): the rate prints per this unit. */
   unit:
     | "shift"
@@ -51,7 +51,8 @@ export interface InvoiceDocumentLine {
     | "overtime_hour"
     | "manual"
     | "deposit"
-    | "deposit_deduction";
+    | "deposit_deduction"
+    | "cost";
   quantity: string;
   unitRateKobo: Kobo;
   amountKobo: Kobo;

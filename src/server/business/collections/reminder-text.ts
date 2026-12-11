@@ -101,7 +101,9 @@ export async function loadReminderFacts(ctx: ReadCtx, invoiceId: string): Promis
   const supabase = ctx.supabase as Client;
   const { data, error } = await supabase
     .from("invoices")
-    .select("id, lifecycle, number, client_id, currency, organisation_bank_account_id, clients(name)")
+    .select(
+      "id, lifecycle, number, client_id, currency, organisation_bank_account_id, clients(name)",
+    )
     .eq("organisation_id", ctx.organisationId)
     .eq("id", invoiceId)
     .maybeSingle();
@@ -133,7 +135,12 @@ export async function loadReminderFacts(ctx: ReadCtx, invoiceId: string): Promis
     p_organisation_id: ctx.organisationId,
   });
   if (masked.error) {
-    throw new MutationError("failed", "Could not read the bank account.", {}, { cause: masked.error });
+    throw new MutationError(
+      "failed",
+      "Could not read the bank account.",
+      {},
+      { cause: masked.error },
+    );
   }
   const bank = bankRow.safeParse((masked.data as unknown[] | null)?.[0]);
   if (!bank.success || !row.data.organisation_bank_account_id) {
@@ -180,7 +187,11 @@ export function describeReminder(facts: ReminderFacts, wording: string): Capabil
       {
         label: "Pay line",
         after: maskedPayLine(
-          { bankName: facts.bank.bankName, accountName: facts.bank.accountName, last4: facts.bank.last4 },
+          {
+            bankName: facts.bank.bankName,
+            accountName: facts.bank.accountName,
+            last4: facts.bank.last4,
+          },
           facts.number,
         ),
       },
@@ -246,7 +257,11 @@ export const reminderTextSpec: MutationSpec<typeof reminderTextSchema, CopiedRem
       if (error instanceof PiiRecordNotFoundError) throw new MutationError("invalid", NO_BANK);
       throw error;
     }
-    if (!accountNumber || !/^\d{10}$/.test(accountNumber) || !last4Matches(accountNumber, facts.bank.last4)) {
+    if (
+      !accountNumber ||
+      !/^\d{10}$/.test(accountNumber) ||
+      !last4Matches(accountNumber, facts.bank.last4)
+    ) {
       throw new MutationError("invalid", NO_BANK);
     }
     return {
