@@ -5719,7 +5719,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "contracts.set_rebill_terms",
     description:
-      "Adds a dated version of a contract's rebill terms: the markup on rebillable costs and whether materials issued to its sites are billed.",
+      "Sets a contract's markup on rebillable costs, and whether its materials are billed, from a date.",
     kind: "money",
     audience: "manager",
     ...fromSpec(setContractRebillTermsSpec),
