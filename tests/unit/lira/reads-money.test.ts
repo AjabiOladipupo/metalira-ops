@@ -52,7 +52,12 @@ describe("payments.summary month", () => {
   it("clamps a future month to this month in the company's calendar", async () => {
     loadPaymentsSummary.mockClear();
     await read({ month: "2027-03" });
-    expect(loadPaymentsSummary).toHaveBeenCalledWith(expect.anything(), ORG, "2026-12-03", "2026-12");
+    expect(loadPaymentsSummary).toHaveBeenCalledWith(
+      expect.anything(),
+      ORG,
+      "2026-12-03",
+      "2026-12",
+    );
   });
 
   it("reads this month when none is asked, and a past month as asked", async () => {
@@ -99,7 +104,11 @@ describe("loadUnbilledQueue", () => {
       pending: [],
     };
     const supabase = {
-      rpc: async () => ({ data: raw, error: null }),
+      // Slice 7.4: the queue also reads the rebillable costs (none here).
+      rpc: async (name: string) =>
+        name === "rebillable_cost_inputs"
+          ? { data: { up_to: "2026-11-30", items: [], terms: [] }, error: null }
+          : { data: raw, error: null },
     } as unknown as SupabaseClient<Database>;
     const options = { upTo: "2026-11-30", billToToday: false };
     expect(await loadUnbilledQueue(supabase, ORG, options)).toEqual(

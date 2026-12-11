@@ -59,7 +59,22 @@ export type LineSource =
    * FP.5: a final invoice's "Less: deposit, INV-0123" line. `vatKobo` (zero or negative) is the
    * deposit's VAT this deduction takes back off the invoice's VAT.
    */
-  | { kind: "deposit_deduction"; depositInvoiceId: string; depositNumber: string; vatKobo: Kobo };
+  | { kind: "deposit_deduction"; depositInvoiceId: string; depositNumber: string; vatKobo: Kobo }
+  /**
+   * Slice 7.4: a rebilled cost (a cost entry's month or a materials issue), priced at `costKobo`
+   * plus `markupBps` (src/lib/billing/rebill.ts).
+   */
+  | {
+      kind: "cost";
+      sourceKind: "cost_entry" | "stock_movement";
+      costEntryId: string | null;
+      stockMovementId: string | null;
+      costMonth: string | null;
+      siteId: string | null;
+      itemDate: string;
+      costKobo: Kobo;
+      markupBps: number;
+    };
 
 export type PricedLineUnit =
   | "shift"
@@ -71,7 +86,9 @@ export type PricedLineUnit =
   | "manual"
   // FP.5: a deposit invoice's line, and a final invoice's deposit deduction (negative).
   | "deposit"
-  | "deposit_deduction";
+  | "deposit_deduction"
+  // Slice 7.4: a rebilled cost or materials issued.
+  | "cost";
 
 export interface PricedLine {
   /** "Guard · Day shifts, 1–31 Oct 2026 · Apapa Warehouse 3". */

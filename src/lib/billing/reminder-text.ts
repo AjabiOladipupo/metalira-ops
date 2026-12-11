@@ -1,7 +1,12 @@
 import { NIGERIAN_BANKS } from "@/lib/banks";
 import { PAYMENT_PROVIDER_WORDS } from "@/lib/payments/provider-words";
 
-import { reminderLine, reminderPayLine, type ReminderBank, type ReminderLineInput } from "./reminders";
+import {
+  reminderLine,
+  reminderPayLine,
+  type ReminderBank,
+  type ReminderLineInput,
+} from "./reminders";
 
 /**
  * A payment reminder the person sends themselves (slice L2.8, docs/LIRA.md stage 2 decision 38).
@@ -36,13 +41,46 @@ const ROUTING =
 
 /** Common bank and payment-app names, beyond the bank list's own names and aliases. */
 const EXTRA_BANK_WORDS = [
-  "gtbank", "gtb", "gt bank", "guaranty", "zenith", "uba", "access", "firstbank", "first bank",
-  "fbn", "fcmb", "fidelity", "union", "ecobank", "sterling", "stanbic", "wema", "polaris",
-  "keystone", "providus", "opay", "palmpay", "palm pay", "moniepoint", "kuda", "paga", "carbon",
-  "fairmoney", "vfd", "momo", "chipper", "jaiz", "globus", "titan", "unity", "lotus",
+  "gtbank",
+  "gtb",
+  "gt bank",
+  "guaranty",
+  "zenith",
+  "uba",
+  "access",
+  "firstbank",
+  "first bank",
+  "fbn",
+  "fcmb",
+  "fidelity",
+  "union",
+  "ecobank",
+  "sterling",
+  "stanbic",
+  "wema",
+  "polaris",
+  "keystone",
+  "providus",
+  "opay",
+  "palmpay",
+  "palm pay",
+  "moniepoint",
+  "kuda",
+  "paga",
+  "carbon",
+  "fairmoney",
+  "vfd",
+  "momo",
+  "chipper",
+  "jaiz",
+  "globus",
+  "titan",
+  "unity",
+  "lotus",
 ];
 
-const escape = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
+const escape = (word: string) =>
+  word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
 
 /** Every bank in the list by name and alias (the part before any bracket), and the extra words. */
 const BANK_NAMES = new RegExp(
@@ -60,7 +98,11 @@ const BANK_NAMES = new RegExp(
 
 /** The opening as checked and stored: NFKC (full-width letters and digits become plain), curly quotes straight. */
 export function normaliseReminderWording(text: string): string {
-  return text.normalize("NFKC").replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim();
+  return text
+    .normalize("NFKC")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Why the opening can't go on a reminder, or null when it can. */
