@@ -108,5 +108,11 @@ test("an owner plans a project from a template and works a task", async ({ page 
   const status = mine.getByTestId("task-status-form");
   await status.getByLabel("Status").selectOption("done");
   await status.getByRole("button").click();
-  await expect(status.getByTestId("task-status-saved")).toBeVisible({ timeout: 15_000 });
+  // Saving revalidates My tasks and re-renders the row, so wait for the row's new status.
+  await expect(async () => {
+    await page.reload();
+    await expect(
+      page.getByTestId("my-task").filter({ hasText: "Book the removal van" }),
+    ).toContainText("Done", { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 });
