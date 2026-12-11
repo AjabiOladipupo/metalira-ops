@@ -39,6 +39,8 @@ const itemSchema = z
     wht_rate_bps: z.number().int().min(0).max(2000),
     waiting_reason: z.enum(["contract_not_live"]).nullable(),
     link_made_by: z.string().min(1).max(200).nullable(),
+    // Slice 8.7 (review L1): billed, then credited in full; back in the queue.
+    returned: z.boolean().default(false),
   })
   .refine(
     (i) => (i.waiting_reason === null) === (i.bill_date !== null),
@@ -72,6 +74,7 @@ export function parseMilestoneInputs(raw: unknown): MilestoneInputs {
       whtRateBps: i.wht_rate_bps,
       waitingReason: i.waiting_reason,
       linkMadeByName: i.link_made_by,
+      returned: i.returned,
     })),
   };
 }

@@ -16,7 +16,12 @@
 import { formatDate, lagosToday } from "@/lib/dates";
 import { canonicalJson } from "@/lib/payroll/run";
 import { applyBps, type Kobo } from "@/lib/money";
-import { DEFAULT_WHT_BPS, type ServiceType } from "@/lib/rate-cards";
+import {
+  DEFAULT_WHT_BPS,
+  formatPercentBps,
+  SERVICE_TYPE_LABELS,
+  type ServiceType,
+} from "@/lib/rate-cards";
 
 import {
   deductionLine,
@@ -189,7 +194,8 @@ export type DraftWarningCode =
   | "ops_contact_only"
   | "no_bank_account"
   | "bank_account_replaced"
-  | "held_out";
+  | "held_out"
+  | "milestone_wht_unusual";
 
 export interface DraftWarning {
   code: DraftWarningCode;
@@ -668,6 +674,18 @@ export function computeDraft(
       code: "bank_account_replaced",
       blocksPosting: true,
       message: `Your company bank account changed on ${on}, after this issue date. Use today's date, or ${on} or later, so the invoice shows the account in use.`,
+    });
+  }
+  // Slice 8.7 (review L2): a milestone line whose WHT rate isn't its service type's usual one is
+  // a check, never a blocker (an owner, a super admin or Finance chose it on the project page).
+  for (const [i, l] of lines.entries()) {
+    if (l.unit !== "milestone") continue;
+    const usual = DEFAULT_WHT_BPS[l.serviceType];
+    if (l.whtRateBps === usual) continue;
+    warnings.push({
+      code: "milestone_wht_unusual",
+      blocksPosting: false,
+      message: `Line ${i + 1} is a milestone with WHT at ${formatPercentBps(l.whtRateBps)}, not the usual ${formatPercentBps(usual)} for ${SERVICE_TYPE_LABELS[l.serviceType].toLowerCase()}. Check the tax with your accountant before posting.`,
     });
   }
   const heldCount = heldOut.reduce((s, g) => s + g.workUnitIds.length, 0);

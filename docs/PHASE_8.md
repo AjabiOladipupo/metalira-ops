@@ -466,6 +466,8 @@ project's; MLBG5 the line changed since, was removed or wasn't found; MLBG6 the 
    future-dated cost count when their month comes; an open-ended monthly cost counts each month so far.
 6. Labour actual is released pay only (7.0's actual), never an estimate: approved project days not yet in a released
    run show as hours waiting, with no naira, so the figure never changes once shown except when a run is released.
+   Since 8.7 (review L4) a day's project tag can't change once its pay is in a released run (MLPJB), and a day approved
+   again keeps its tag (review M1).
 7. Who sees labour: pay readers with Payroll shown (owner, super admin, Finance). Ops managers, admins and the
    Projects pack see "Not shown" (7.5's ops manager site total is not used: a project's labour can be one or two
    people's pay). Hours tagged are shown to every reader.
@@ -687,9 +689,8 @@ statement exists.
 
 ## 8.7 sign-off
 
-Branch `slice/8-7-signoff` (from `main` after PR #198). No migration so far; any fix from the whole-phase review that
-needs one goes in `20261211160000_phase_8_signoff_fixes.sql` (the merged Phase 8 migrations are in production and are
-never edited).
+Branch `slice/8-7-signoff` (from `main` after PR #198). Migration `20261211160000_phase_8_signoff_fixes.sql` holds the
+whole-phase review's fixes (the merged Phase 8 migrations are in production and are never edited).
 
 **What each slice delivered** (all merged into `main`; migrations `20261211090000` to `20261211150000`):
 
@@ -738,7 +739,55 @@ never edited).
    available in the build session). The screens at 390px and 1440px are covered by the e2e specs; a look on the
    Vercel preview is a manual check.
 
-**Whole-phase review:** running; its findings and fixes are recorded here under "Review fixes".
+**Whole-phase review** (money and security, 11 Dec 2026): no High, one Medium, six Lows.
+
+**Review fixes** (11 Dec 2026, migration `20261211160000_phase_8_signoff_fixes.sql`; restated functions keep every
+earlier line):
+
+- **M1, a work tag lost on a day approved again.** Reopening or disputing an approved day cancels its Work Unit, and
+  approving it again made a new unit with no project, so the project's labour went missing once the run was released.
+  A BEFORE INSERT trigger on `work_units` (`private.work_units_keep_project`, enabled always) copies the project from
+  the same day's most recent cancelled unit, only while that project exists, isn't cancelled, and its site (or, with no
+  site, its contract) still matches the new unit. Test: `tests/rls/phase-8-signoff-fixes.test.ts` tags a real day,
+  disputes it, approves it, reopens it, approves it again, releases the run, and finds the payslip's whole employer
+  cost and 720 minutes on the project in `project_budget`; a cancelled project or one at another site isn't copied.
+- **L1, a fully credited milestone stuck on Unbilled.** New insert-only, audited table
+  `project_milestone_billing_stops` (one a review, a reason of 3 to 500 characters; RLS for project and invoice
+  readers; CR.4 areas Projects, Unbilled, Invoices; isolation registry entry) written only through
+  `stop_project_milestone_billing` by an owner, a super admin or Finance (42501 otherwise), and only for an approved
+  review whose milestone line was credited in full and not billed again (MLMSH; blank reason MLMSC).
+  `private.billable_milestone_items` leaves stopped ones out; `billable_milestone_inputs` marks returned ones. Unbilled
+  work lists "credited milestones back in the queue" with a "Don't bill again" form for those roles
+  (`projects.stop_milestone_billing`, `agent: false`). Tests in `tests/rls/project-milestones-fixes.test.ts` and
+  `tests/unit/billing/milestones.test.ts`.
+- **L2, any project runner could set any WHT rate.** A BEFORE INSERT trigger on `project_milestones`
+  (`private.project_milestones_wht_rate`) refuses a rate other than the service type's usual one (MLMSI, at the rate
+  field) unless an owner, a super admin or Finance sets it; a new version that keeps the rate and service type of the
+  version before is allowed. The milestone form says who sets another rate, and a draft or post preview with a
+  milestone at an unusual rate warns "Check the tax with your accountant before posting" (never blocks).
+- **L3, the accept page said the company was told.** Managers have no in-app inbox (inbox items are workers' only), so
+  rather than a notice the page now says "Accepted. Thank you."
+- **L4, released labour could move between projects.** A BEFORE UPDATE OF `project_id` trigger on `work_units`
+  (`private.work_units_tag_unpaid`) refuses a tag change on an approved unit whose day's pay is in a released run
+  (a released run's standing source for the day, or a released regular or off-cycle payslip covering the date), with
+  MLPJB, whoever writes. M1's copy on insert is unaffected.
+- **L5, a return could name any project.** A BEFORE INSERT trigger on `stock_movements`
+  (`private.stock_movements_project_return`) refuses a return naming a project unless that project's issues of the
+  item to that site, less its returns from there, cover the quantity (MLPJC); returns on one project wait on the
+  project row's lock.
+- **L6, personal-number checks.** Checked in production by the coordinator: 0 failing rows across all 16 check
+  constraints that call `private.has_personal_number`. No change.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
+
+1. L1: "Don't bill again" is for an owner, a super admin or Finance (the roles that post credit notes), with a reason,
+   once a review, never undone; it is shown on Unbilled work, not on the project page.
+2. L2: keeping the previous version's unusual rate (a change of amount only) is allowed for any project runner; only a
+   new unusual rate needs an owner, a super admin or Finance. Finance reaches the milestone form only when its role also
+   runs projects.
+3. L3: the copy is changed rather than adding a manager notice, since managers have no inbox.
+4. L4: a tag or untag call that touches any released day is refused as a whole (the person narrows the dates).
+5. M1: the tag follows the day only to a project that still takes work at the same site (or contract).
 
 **Open owner questions** (the Claude defaults under each slice above stand until the owner changes them):
 

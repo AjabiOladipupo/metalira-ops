@@ -53,6 +53,11 @@ export interface BillableMilestone {
   waitingReason: MilestoneWaitingReason | null;
   /** For a client's acceptance, who made the link it used (review L2); else null. */
   linkMadeByName?: string | null;
+  /**
+   * Slice 8.7 (review L1): it was billed and its line credited in full, so it waits again. An
+   * owner, a super admin or Finance may keep it off invoices instead ("Don't bill again").
+   */
+  returned?: boolean;
 }
 
 /** A stable key for one milestone (its approved review). */

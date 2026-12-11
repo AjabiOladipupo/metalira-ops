@@ -154,6 +154,7 @@ export function ProjectReviewSection({
   projectId,
   overview,
   canRun,
+  canSetWht = false,
   closed,
   linkUrls,
   nowMs,
@@ -161,6 +162,8 @@ export function ProjectReviewSection({
   projectId: string;
   overview: PhaseReviewOverview | null;
   canRun: boolean;
+  /** Slice 8.7 (review L2): owner, super admin or Finance set a WHT rate other than the usual. */
+  canSetWht?: boolean;
   closed: boolean;
   /** The accept link of each review the reader decides, by link id (made on the server). */
   linkUrls: Record<string, string>;
@@ -223,6 +226,7 @@ export function ProjectReviewSection({
                       phaseId={phase.phaseId}
                       serviceTypes={serviceTypes}
                       defaultServiceType={defaultMilestoneServiceType(overview.servicesCompany)}
+                      canSetWht={canSetWht}
                       current={
                         m
                           ? {

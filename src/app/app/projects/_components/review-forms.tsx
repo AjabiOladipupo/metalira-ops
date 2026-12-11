@@ -92,11 +92,14 @@ export function MilestoneForm({
   serviceTypes,
   defaultServiceType,
   current,
+  canSetWht = false,
 }: {
   projectId: string;
   phaseId: string;
   serviceTypes: Option[];
   defaultServiceType: string;
+  /** Slice 8.7 (review L2): only owner, super admin or Finance set a rate other than the usual. */
+  canSetWht?: boolean;
   current?: { version: number; amount: string; serviceType: string; whtRate: string };
 }) {
   const [state, formAction] = useActionState<CompanyFormState, FormData>(setMilestoneAction, null);
@@ -139,7 +142,11 @@ export function MilestoneForm({
           placeholder="Its usual rate"
           defaultValue={values?.whtRate ?? current?.whtRate ?? ""}
           error={errors?.whtRate}
-          hint="Leave empty for the usual rate of what it pays for."
+          hint={
+            canSetWht
+              ? "Leave empty for the usual rate of what it pays for."
+              : "Leave empty for the usual rate of what it pays for. Only an owner, a super admin or Finance sets another rate."
+          }
         />
       </div>
       {current ? (

@@ -15,6 +15,7 @@ import {
   removeMilestoneSpec,
   requestReviewSpec,
   setMilestoneSpec,
+  stopMilestoneBillingSpec,
 } from "./reviews";
 
 /**
@@ -135,4 +136,18 @@ export async function issueReviewLinkAction(
     return refusal(error, values);
   }
   return done(values, "Client link ready to copy");
+}
+
+/** Unbilled's "Don't bill again" on a returned milestone, with a reason (slice 8.7, review L1). */
+export async function stopMilestoneBillingAction(
+  _prev: CompanyFormState,
+  formData: FormData,
+): Promise<CompanyFormState> {
+  const values = formFields(formData);
+  try {
+    await mutate(stopMilestoneBillingSpec, values);
+  } catch (error) {
+    return refusal(error, values);
+  }
+  return done(values, "Kept off invoices");
 }

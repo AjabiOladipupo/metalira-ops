@@ -46,6 +46,7 @@ import { DetailList, Section, plural } from "../../people/_components/display";
 import { ProjectBudgetSection } from "../_components/budget-section";
 import { ProjectPlanSection, isPlanView } from "../_components/plan";
 import { ProjectReviewSection } from "../_components/review-section";
+import { MILESTONE_WHT_SETTERS } from "@/server/projects/reviews";
 import {
   AddMemberForm,
   ProjectForm,
@@ -338,6 +339,7 @@ async function ProjectPage({
           projectId={project.id}
           overview={reviews}
           canRun={canRun}
+          canSetWht={hasAnyPack(access, MILESTONE_WHT_SETTERS)}
           closed={project.status === "cancelled"}
           linkUrls={reviewLinkUrls}
           nowMs={nowMs}

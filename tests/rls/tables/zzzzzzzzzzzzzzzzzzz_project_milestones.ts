@@ -5,6 +5,8 @@
  * (and the rows are insert-only, MLMS1, whoever writes). A link's hash is never granted to
  * members, so its row is read without it.
  *
+ * Slice 8.7 adds project_milestone_billing_stops (review L1), written the same way.
+ *
  * Named to sort after the project budget registry.
  */
 import { randomUUID } from "node:crypto";
@@ -20,6 +22,7 @@ interface Seeded {
   review: string;
   decision: string;
   link: string;
+  stop: string;
 }
 
 const seeded = new Map<string, Promise<Seeded>>();
@@ -85,7 +88,16 @@ function seedMilestone(orgId: string, actor: string): Promise<Seeded> {
          values ($1, $2, $3, $4, 'returned', 'manager', 'Isolation reason', $5, current_date)`,
         [decision, orgId, projectId, review, actor],
       );
+      // Slice 8.7 (review L1): a "don't bill again" decision on the review.
+      const stop = randomUUID();
+      await db.query(
+        `insert into public.project_milestone_billing_stops (id, organisation_id, project_id,
+           review_id, reason, decided_by)
+         values ($1, $2, $3, $4, 'Isolation stop', $5)`,
+        [stop, orgId, projectId, review, actor],
+      );
       return {
+        stop,
         project: projectId,
         phase: phaseId,
         contract,
@@ -187,5 +199,24 @@ export const tables: TableSpec[] = [
       created_by: attacker.id,
     }),
     patch: { expires_at: "2030-01-01T00:00:00Z" },
+  },
+  {
+    table: "project_milestone_billing_stops",
+    key: "id",
+    tenantColumn: "organisation_id",
+    tenantValue: (side) => side.orgId,
+    seed: async ({ side }) => {
+      await seedMilestone(side.orgId, side.id);
+    },
+    rowOf: async ({ side }) => (await seedMilestone(side.orgId, side.id)).stop,
+    attackInsert: ({ victim, attacker }) => ({
+      id: randomUUID(),
+      organisation_id: victim.orgId,
+      project_id: randomUUID(),
+      review_id: randomUUID(),
+      reason: "Attack",
+      decided_by: attacker.id,
+    }),
+    patch: { reason: "Changed" },
   },
 ];

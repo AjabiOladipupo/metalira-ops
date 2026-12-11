@@ -390,4 +390,135 @@ describe("a milestone approved after its contract ended (M1)", () => {
     expect((await sourceOf(review)).filter((s) => s.stands)).toHaveLength(0);
     expect((await waiting(lastMonthEnd)).some((m) => m.reviewId === review)).toBe(true);
   });
+
+  // Slice 8.7 (whole-phase review L1): a returned milestone can be kept off invoices for good.
+  it("8.7 L1: a returned milestone is kept off invoices by an owner, super admin or Finance", async () => {
+    const item = (await waiting(lastMonthEnd)).find((m) => m.reviewId === review);
+    expect(item?.returned).toBe(true);
+    const stop = (user: TestUser, reviewId: string, reason = "Settled with the client by phone") =>
+      user.client.rpc("stop_project_milestone_billing", {
+        p_organisation_id: owner.orgId,
+        p_review_id: reviewId,
+        p_reason: reason,
+      });
+    // A project runner who isn't an owner, a super admin or Finance is refused.
+    expect((await stop(ops, review)).error?.code).toBe("42501");
+    expect((await stop(projectsOnly, review)).error?.code).toBe("42501");
+    // A reason is needed.
+    expect((await stop(finance, review, "  ")).error?.code).toBe("MLMSC");
+    // An approved milestone still billed isn't returned (the client-accepted one, L2 above).
+    const { rows: other } = await db.query<{ id: string }>(
+      `select r.id::text from public.project_phase_reviews r
+       join public.project_phase_review_decisions d on d.review_id = r.id and d.decision = 'approved'
+       where r.project_id = $1 and r.id <> $2
+         and not exists (
+           select 1 from public.invoice_line_sources s where s.phase_review_id = r.id and not s.stands
+         )
+       limit 1`,
+      [project, review],
+    );
+    expect(other).toHaveLength(1);
+    expect((await stop(finance, other[0]!.id)).error?.code).toBe("MLMSH");
+
+    expect((await stop(finance, review)).error).toBeNull();
+    expect((await waiting(lastMonthEnd)).some((m) => m.reviewId === review)).toBe(false);
+    // A draft made now leaves it out.
+    await runMutation(ctxOf(finance, "finance"), createDraftsSpec, {
+      upTo: lastMonthEnd,
+      clientIds: seed.coastline.clientId,
+    }).catch(() => undefined);
+    expect((await sourceOf(review)).filter((s) => s.stands)).toHaveLength(0);
+    // Once only, insert-only, audited.
+    expect((await stop(owner, review)).error?.code).toBe("MLMSH");
+    const { rows: audit } = await db.query<{ n: string }>(
+      `select count(*)::text as n from public.audit_log
+       where organisation_id = $1 and entity = 'project_milestone_billing_stops'`,
+      [owner.orgId],
+    );
+    expect(Number(audit[0]!.n)).toBe(1);
+    let code: string | undefined;
+    try {
+      await db.query(
+        "update public.project_milestone_billing_stops set reason = 'Changed' where review_id = $1",
+        [review],
+      );
+    } catch (error) {
+      code = (error as { code?: string }).code;
+    }
+    expect(code).toBe("MLMS1");
+    // Project readers read it.
+    const { data } = await ops.client
+      .from("project_milestone_billing_stops")
+      .select("review_id, reason")
+      .eq("review_id", review);
+    expect(data).toEqual([{ review_id: review, reason: "Settled with the client by phone" }]);
+  });
+});
+
+// Slice 8.7 (whole-phase review L2): only an owner, a super admin or Finance sets a WHT rate other
+// than the service type's usual one; a change that keeps the rate the version before had is fine.
+describe("a milestone's WHT rate (8.7 L2, MLMSI)", () => {
+  it("is the usual one unless an owner, a super admin or Finance sets another", async () => {
+    await phase("Rates", 5);
+    const set = (user: TestUser, role: Role, args: Record<string, unknown>) =>
+      runMutation(ctxOf(user, role), setMilestoneSpec, {
+        projectId: project,
+        phaseId: phases.Rates!,
+        serviceType: "services",
+        ...args,
+      }).then(
+        (r) => ({ ok: true as const, version: r.version }),
+        (e: unknown) => ({
+          ok: false as const,
+          field: (e as { fieldErrors?: object }).fieldErrors,
+        }),
+      );
+    // An operations manager: 10% on services (usual 2%) is refused, at the rate field.
+    const refused = await set(ops, "ops_manager", { amount: "500000", whtRate: "10" });
+    expect(refused).toMatchObject({ ok: false, field: { whtRate: expect.any(String) } });
+    const { rows: none } = await db.query<{ n: string }>(
+      "select count(*)::text as n from public.project_milestones where phase_id = $1",
+      [phases.Rates],
+    );
+    expect(none[0]!.n).toBe("0");
+    // The usual rate (empty or 2%) is fine.
+    expect(await set(ops, "ops_manager", { amount: "500000" })).toEqual({ ok: true, version: 1 });
+    // The owner sets 10%.
+    expect(
+      await set(owner, "owner", {
+        amount: "500000",
+        whtRate: "10",
+        baseVersion: 1,
+        reason: "The client deducts 10%",
+      }),
+    ).toEqual({ ok: true, version: 2 });
+    // The operations manager changes the amount and keeps the owner's 10%.
+    expect(
+      await set(ops, "ops_manager", {
+        amount: "600000",
+        whtRate: "10",
+        baseVersion: 2,
+        reason: "Scope grew",
+      }),
+    ).toEqual({ ok: true, version: 3 });
+    // But not to another unusual rate.
+    expect(
+      await set(ops, "ops_manager", {
+        amount: "600000",
+        whtRate: "5",
+        baseVersion: 3,
+        reason: "Try 5%",
+      }),
+    ).toMatchObject({ ok: false });
+    const { rows } = await db.query<{ version: number; wht: number }>(
+      `select version, wht_rate_bps as wht from public.project_milestones
+       where phase_id = $1 order by version`,
+      [phases.Rates],
+    );
+    expect(rows).toEqual([
+      { version: 1, wht: 200 },
+      { version: 2, wht: 1000 },
+      { version: 3, wht: 1000 },
+    ]);
+  });
 });

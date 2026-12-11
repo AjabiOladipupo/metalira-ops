@@ -862,6 +862,7 @@ import {
   removeMilestoneSpec,
   requestReviewSpec,
   setMilestoneSpec,
+  stopMilestoneBillingSpec,
 } from "@/server/projects/reviews";
 import {
   decideScopeChangeSpec,
@@ -4050,6 +4051,18 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(decideReviewSpec),
     changes: "one",
     action: at("projects/review-actions", "decideReviewAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.stop_milestone_billing",
+    description:
+      "Keeps a signed-off milestone whose invoice line was credited in full off every later invoice, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(stopMilestoneBillingSpec),
+    changes: "one",
+    action: at("projects/review-actions", "stopMilestoneBillingAction"),
     agent: false,
     agentNote: PROJECT_MILESTONE_PERSON,
   },

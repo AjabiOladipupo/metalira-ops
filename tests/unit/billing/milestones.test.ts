@@ -195,6 +195,39 @@ describe("drafts with milestones", () => {
   });
 });
 
+describe("8.7 review: unusual WHT and returned milestones", () => {
+  const args = { contractId: IDS.cContract, period: OCTOBER, issueDate: ISSUE };
+
+  it("warns (never blocks) on a milestone whose WHT isn't its service type's usual rate", () => {
+    const warned = computeDraft(
+      draftInputs({ milestones: [milestone({ whtRateBps: 1000 })] }),
+      args,
+    );
+    const unusual = warned.warnings.filter((w) => w.code === "milestone_wht_unusual");
+    expect(unusual).toEqual([
+      {
+        code: "milestone_wht_unusual",
+        blocksPosting: false,
+        message:
+          "Line 4 is a milestone with WHT at 10%, not the usual 2% for services. Check the tax with your accountant before posting.",
+      },
+    ]);
+    const usual = computeDraft(draftInputs({ milestones: [milestone({ whtRateBps: 200 })] }), args);
+    expect(usual.warnings.some((w) => w.code === "milestone_wht_unusual")).toBe(false);
+  });
+
+  it("lists returned milestones apart on Unbilled, still billable", () => {
+    const queue = buildUnbilledQueue(
+      {
+        ...goldenInputs(),
+        milestones: [milestone({ returned: true }), milestone({ reviewId: R2 })],
+      },
+      { upTo: "2026-10-31", billToToday: false },
+    );
+    expect(queue.returnedMilestones.map((m) => m.reviewId)).toEqual([R1]);
+  });
+});
+
 describe("credit notes on a milestone line", () => {
   const invoice: CreditableInvoice = {
     vatTreatment: "standard",

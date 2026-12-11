@@ -81,7 +81,7 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 
 /** Database refusals in plain English. */
 export function fromProjectDbError(error: { code: string; message: string }): never {
-  if (/^MLPJ[1-9A]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
+  if (/^MLPJ[1-9A-C]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
     const field = FIELD_OF[error.code];
     throw new MutationError(
       "invalid",

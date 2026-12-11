@@ -13,6 +13,7 @@ import {
   type ReviewDecision,
 } from "@/lib/project-milestones";
 import { PROJECT_RUNNERS } from "@/lib/projects";
+import type { Role } from "@/lib/roles";
 import { parsePercentBps, type ServiceType } from "@/lib/rate-cards";
 import { derivePiiSubkey } from "@/server/crypto/pii";
 import { emailAppUrl } from "@/server/email/config";
@@ -127,11 +128,12 @@ const FIELD_OF: Readonly<Record<string, string>> = {
   MLMS4: "amount",
   MLMSC: "reason",
   MLMSG: "serviceType",
+  MLMSI: "whtRate",
 };
 
 /** Database refusals in plain English. */
 export function fromReviewDbError(error: { code: string; message: string }): never {
-  if (/^MLMS[1-8BCDFG]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
+  if (/^MLMS[1-8BCDFGHI]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
     const field = FIELD_OF[error.code];
     throw new MutationError("invalid", error.message, field ? { [field]: error.message } : {});
   }
@@ -290,6 +292,62 @@ export const decideReviewSpec: MutationSpec<
     });
     if (error) fromReviewDbError(error);
     return { decision: data.decision };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Don't bill a returned milestone again (slice 8.7, review L1)
+// ---------------------------------------------------------------------------
+
+/**
+ * Who keeps a returned milestone off invoices: an owner, a super admin or Finance (the
+ * database's stop_project_milestone_billing checks the same, and Unbilled or Invoices shown).
+ */
+export const MILESTONE_BILLING_STOPPERS = [
+  "owner",
+  "super_admin",
+  "finance",
+] as const satisfies readonly Role[];
+
+/**
+ * Who may give a milestone a WHT rate other than its service type's usual one (review L2; the
+ * database's project_milestones_wht_rate, MLMSI).
+ */
+export const MILESTONE_WHT_SETTERS = MILESTONE_BILLING_STOPPERS;
+
+export const stopMilestoneBillingSchema = z.object({
+  reviewId: z.uuid("Choose the milestone."),
+  reason: plainText(3, 500, "why it isn't billed again"),
+});
+
+/**
+ * "Don't bill again": a signed-off milestone whose invoice line was credited in full stays off
+ * every later invoice, with a reason (insert-only, audited). MLMSH when it isn't returned or was
+ * already stopped.
+ */
+export const stopMilestoneBillingSpec: MutationSpec<
+  typeof stopMilestoneBillingSchema,
+  { id: string }
+> = {
+  area: "unbilled",
+  schema: stopMilestoneBillingSchema,
+  roles: MILESTONE_BILLING_STOPPERS,
+  run: async ({ supabase, organisationId, data }) => {
+    const { data: saved, error } = await supabase.rpc("stop_project_milestone_billing", {
+      p_organisation_id: organisationId,
+      p_review_id: data.reviewId,
+      p_reason: data.reason,
+    });
+    if (error) {
+      if (error.code === "42501") {
+        throw new MutationError(
+          "forbidden",
+          "Only an owner, a super admin or Finance keeps a milestone off invoices.",
+        );
+      }
+      fromReviewDbError(error);
+    }
+    return { id: String((saved as { id?: string } | null)?.id ?? "") };
   },
 };
 
@@ -479,10 +537,7 @@ export async function acceptReviewByLink(
   const token = parseReviewLinkToken(raw);
   if (!token) return { ok: false, message: REVIEW_LINK_REFUSAL };
   const address = limitAddress(ip);
-  if (
-    !address ||
-    !(await attemptAllowed([limitKey("token", token.id), limitKey("ip", address)]))
-  ) {
+  if (!address || !(await attemptAllowed([limitKey("token", token.id), limitKey("ip", address)]))) {
     return { ok: false, message: TRY_LATER };
   }
   const found = await lookupReviewLink(raw, ip, { count: false });

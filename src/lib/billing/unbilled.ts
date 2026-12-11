@@ -216,6 +216,11 @@ export interface UnbilledQueue {
   waitingCosts: RebillableCost[];
   /** Slice 8.5: approved milestones that can't be billed yet, each with why. */
   waitingMilestones: BillableMilestone[];
+  /**
+   * Slice 8.7 (review L1): milestones back in the queue after their line was credited in full,
+   * which an owner, a super admin or Finance may keep off invoices.
+   */
+  returnedMilestones: BillableMilestone[];
 }
 
 /** A card waiting longer than this many days gets the filled age dot. */
@@ -563,6 +568,7 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
     openDrafts: inputs.openDrafts ?? 0,
     waitingCosts: (inputs.rebill?.costs ?? []).filter((c) => c.waitingReason !== null),
     waitingMilestones: (inputs.milestones ?? []).filter((m) => m.waitingReason !== null),
+    returnedMilestones: (inputs.milestones ?? []).filter((m) => m.returned === true),
   };
 }
 

@@ -106,7 +106,7 @@ export function fromStockDbError(error: { code: string; message: string }): neve
   if (
     /^MLSK[1-9AB]$/.test(error.code) ||
     /^MLCS[1-9A]$/.test(error.code) ||
-    /^MLPJ[1-9A]$/.test(error.code) ||
+    /^MLPJ[1-9A-C]$/.test(error.code) ||
     error.code === "22023" ||
     error.code === "P0002"
   ) {
