@@ -33,6 +33,7 @@ import {
   loadProjectPeople,
   loadProjectWorkSummary,
 } from "@/server/projects/projects";
+import { loadProjectScope } from "@/server/projects/scope";
 import { loadCostCategories } from "@/server/revenue/costs";
 
 import { RouteGate } from "../../_shell/slots";
@@ -43,6 +44,7 @@ import {
   RemoveMemberButton,
   TagWorkForm,
 } from "../_components/project-forms";
+import { ProjectScopeSection } from "../_components/scope-section";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -78,6 +80,8 @@ async function ProjectPage({ params }: { params: PageProps<"/app/projects/[id]">
       canReadStores ? loadItems(supabase, organisationId) : Promise.resolve([]),
       canReadStores ? loadStores(supabase, organisationId) : Promise.resolve([]),
     ]);
+  // Slice 8.2: the scope statement and its change requests.
+  const scope = await loadProjectScope(supabase, organisationId, project.id);
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
   const nameOf = (membershipId: string | null) =>
     membershipId ? (personName.get(membershipId) ?? "A team member") : null;
@@ -212,6 +216,13 @@ async function ProjectPage({ params }: { params: PageProps<"/app/projects/[id]">
           <AddMemberForm projectId={project.id} people={addable} />
         ) : null}
       </Section>
+
+      <ProjectScopeSection
+        projectId={project.id}
+        scope={scope}
+        canRun={canRun}
+        cancelled={project.status === "cancelled"}
+      />
 
       <Section
         id="work"
