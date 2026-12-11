@@ -13,6 +13,7 @@ import {
   MARGIN_VIEWS,
   assignDimensions,
   costParts,
+  costPoolParts,
   labourParts,
   labourTotalParts,
   materialParts,
@@ -23,7 +24,6 @@ import {
   type LabourTotalInput,
   type MarginPart,
   type MarginRow,
-  type MaterialMovementInput,
   type Measure,
   type RevenueLineInput,
 } from "@/lib/revenue/margins";
@@ -34,6 +34,7 @@ import type { Database } from "@/types/db";
 
 import { costLinesInput, loadCostCategories, loadCostLines } from "./costs";
 import { loadLabourCost } from "./labour-cost";
+import { loadMaterialMovements } from "./material-movements";
 import { loadOverheadBasis, loadOverheadRules, monthList } from "./overhead";
 
 /**
@@ -68,6 +69,7 @@ export interface MarginsSeen {
 
 /** Which sources the reader sees, by their packs and the areas their role shows. */
 export function marginsSeen(access: Access): MarginsSeen {
+  const costs = hasAnyPack(access, COST_READERS) && canSeeArea(access, "costs");
   return {
     revenue: hasAnyPack(access, MARGIN_READERS) && canSeeArea(access, "invoices"),
     labour:
@@ -76,8 +78,11 @@ export function marginsSeen(access: Access): MarginsSeen {
         : hasAnyPack(access, ["ops_manager"])
           ? "totals"
           : "none",
-    costs: hasAnyPack(access, COST_READERS) && canSeeArea(access, "costs"),
+    costs,
+    // 7.7 review L4: materials are valued at cost, so a role that hides Costs doesn't see them
+    // either, even when it shows Stores (Claude default under the owner's delegation, 11 Dec 2026).
     materials:
+      costs &&
       hasAnyPack(access, ["owner", "super_admin", "admin", "finance", "ops_manager"]) &&
       canSeeArea(access, "stores"),
   };
@@ -90,12 +95,15 @@ export function hiddenMeasures(seen: MarginsSeen): Set<Measure> {
   if (seen.labour === "none") hidden.add("labour");
   if (!seen.costs) hidden.add("costs");
   if (!seen.materials) hidden.add("materials");
-  // The pool holds overhead costs and office pay: without either, no share is shown.
-  if (!seen.costs || seen.labour === "none") hidden.add("overhead");
+  // The pool holds overhead costs, costs and materials at offices (7.7 review M1) and office
+  // pay: without any of them, no share is shown.
+  if (!seen.costs || !seen.materials || seen.labour === "none") hidden.add("overhead");
   return hidden;
 }
 
 export const marginsInput = costLinesInput;
+
+export { loadMaterialMovements } from "./material-movements";
 
 function lastDay(month: Month): string {
   const next = new Date(`${addMonths(month, 1)}T00:00:00Z`);
@@ -209,60 +217,6 @@ export async function loadSiteLabourTotals(
   }));
 }
 
-type MovementRow = Pick<
-  Database["public"]["Tables"]["stock_movements"]["Row"],
-  | "id"
-  | "kind"
-  | "store_id"
-  | "item_id"
-  | "site_id"
-  | "movement_date"
-  | "qty_milli"
-  | "value_kobo"
-  | "cost_entry_id"
->;
-
-/** Issues to sites and returns from them in the range, read page by page under RLS. */
-export async function loadMaterialMovements(
-  supabase: Client,
-  organisationId: string,
-  from: Month,
-  to: Month,
-): Promise<MaterialMovementInput[]> {
-  const { data, error } = await readAllPages<MovementRow>(
-    async (after, limit) => {
-      let q = supabase
-        .from("stock_movements")
-        .select(
-          "id, kind, store_id, item_id, site_id, movement_date, qty_milli, value_kobo, cost_entry_id",
-        )
-        .eq("organisation_id", organisationId)
-        .in("kind", ["issue", "return"])
-        .gte("movement_date", from)
-        .lte("movement_date", lastDay(to))
-        .order("id")
-        .limit(limit);
-      if (after) q = q.gt("id", after);
-      return q;
-    },
-    (row) => row.id,
-  );
-  if (error) throw new Error(`Could not read stock movements (${error.code})`);
-  return data
-    .filter((m) => m.site_id !== null)
-    .map((m) => ({
-      id: m.id,
-      kind: m.kind === "return" ? "return" : "issue",
-      storeId: m.store_id,
-      itemId: m.item_id,
-      siteId: m.site_id ?? "",
-      date: m.movement_date,
-      qtyMilli: BigInt(m.qty_milli),
-      valueKobo: toKobo(m.value_kobo),
-      costEntryId: m.cost_entry_id,
-    }));
-}
-
 export interface MarginNames {
   sites: Map<string, { name: string; clientId: string | null; office: boolean }>;
   clients: Map<string, string>;
@@ -362,19 +316,25 @@ export async function loadMargins(
     }),
   ]);
 
-  // The overhead pool: overhead costs and office pay, each only as the reader sees it.
-  const pool: PoolPart[] = [];
+  // Offices (from the names read): their costs and materials are overhead (7.7 review M1).
+  const officeSiteIds = new Set(
+    [...names.sites].flatMap(([id, site]) => (site.office ? [id] : [])),
+  );
+  const reversed = new Set(
+    (costs?.entries ?? []).flatMap((e) => (e.reversesId ? [e.reversesId] : [])),
+  );
+
+  // The overhead pool: overhead costs, costs and materials at offices, and office pay, each only
+  // as the reader sees it.
+  const pool: PoolPart[] = costPoolParts(
+    costs?.lines ?? [],
+    movements ?? [],
+    reversed,
+    officeSiteIds,
+  );
   const estimateMonths = new Set<Month>();
   const officeHiddenMonths = new Set<Month>();
-  for (const line of costs?.lines ?? []) {
-    if (line.tagKind !== "overhead") continue;
-    pool.push({
-      month: line.month,
-      source: "cost",
-      categoryId: line.categoryId,
-      amountKobo: line.amountKobo,
-    });
-  }
+  const officePartialMonths = new Set<Month>();
   for (const line of labour?.lines ?? []) {
     if (line.bucket !== "office") continue;
     pool.push({
@@ -388,19 +348,20 @@ export async function loadMargins(
   for (const row of totals ?? []) {
     if (row.bucket !== "office") continue;
     if (row.costKobo === null) officeHiddenMonths.add(row.month);
-    else
+    else {
       pool.push({
         month: row.month,
         source: "office_labour",
         categoryId: null,
         amountKobo: row.costKobo,
       });
+      // 7.7 review L2: office pay that leaves correction pay out makes the shares partial.
+      if (row.partial) officePartialMonths.add(row.month);
+    }
   }
   const overhead = allocateOverhead(months, pool, basis.rows, rules, basis.shown);
+  const hidden = hiddenMeasures(seen);
 
-  const reversed = new Set(
-    (costs?.entries ?? []).flatMap((e) => (e.reversesId ? [e.reversesId] : [])),
-  );
   const parts: MarginPart[] = [
     ...revenueParts(revenue ?? []),
     ...labourParts(
@@ -418,11 +379,11 @@ export async function loadMargins(
       })),
     ),
     ...labourTotalParts(totals ?? []),
-    ...costParts(costs?.lines ?? []),
-    ...materialParts(movements ?? [], reversed),
-    ...(seen.costs && seen.labour !== "none"
-      ? overheadParts(overhead, estimateMonths, officeHiddenMonths)
-      : []),
+    ...costParts(costs?.lines ?? [], officeSiteIds),
+    ...materialParts(movements ?? [], reversed, officeSiteIds),
+    ...(hidden.has("overhead")
+      ? []
+      : overheadParts(overhead, estimateMonths, officeHiddenMonths, officePartialMonths)),
   ];
   const assigned = assignDimensions(parts, {
     siteClient: new Map([...names.sites].map(([id, s]) => [id, s.clientId])),
@@ -433,7 +394,7 @@ export async function loadMargins(
     toMonth: to,
     months,
     seen,
-    hidden: hiddenMeasures(seen),
+    hidden,
     parts: assigned,
     names: {
       ...names,
@@ -464,6 +425,9 @@ const rowForRead = (r: MarginRow) => ({
   trueMargin: figureForRead(r.trueMargin),
 });
 
+/** 7.7 review L2: the note when the overhead share holds partial office pay. */
+export const OVERHEAD_PARTIAL_TEXT = `Overhead shares hold office staff pay with some correction pay left out so one person's pay can't be worked out.`;
+
 /**
  * The notes under the margins (the Revenue page and Lira's revenue reads say the same): why a
  * figure is "Not shown" to this role, and when labour may be short.
@@ -493,17 +457,20 @@ export function marginNotes(result: Pick<MarginsResult, "seen" | "parts" | "unpr
     if (result.parts.some((p) => p.ref.kind === "labour_total" && p.ref.partial)) {
       notes.push({ id: "partial", text: `${LABOUR_TOTAL_PARTIAL_TEXT}.` });
     }
+    // 7.7 review L2: office pay in the overhead pool is a total like a site's, and may be partial.
+    if (result.parts.some((p) => p.ref.kind === "overhead" && p.ref.partial)) {
+      notes.push({ id: "overhead_partial", text: OVERHEAD_PARTIAL_TEXT });
+    }
   }
   if (!seen.costs) {
     notes.push({
       id: "costs",
-      text: "Costs are hidden for your role, so direct costs, overhead and the margins after them are not shown.",
+      text: "Costs are hidden for your role, so direct costs, materials (valued at cost), overhead and the margins after them are not shown.",
     });
-  }
-  if (!seen.materials) {
+  } else if (!seen.materials) {
     notes.push({
       id: "materials",
-      text: "Stores are hidden for your role, so materials and the margins after them are not shown.",
+      text: "Stores are hidden for your role, so materials, overhead (it holds stock issued to offices) and the margins after them are not shown.",
     });
   }
   if (result.unpricedWorkers > 0) {

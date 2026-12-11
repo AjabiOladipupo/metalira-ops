@@ -398,3 +398,148 @@ describe("labour_cost_lines before release", () => {
     await check();
   });
 });
+
+/**
+ * 7.7 review L-c (7.0 low): a day a released payslip names as a standing source is paid, so it
+ * drops out of the estimate: a correction run naming a day of the next (open) period, and a
+ * regular run paying an earlier period's day as arrears. Released runs and their sources are
+ * written with the user triggers off and put back exactly as they were, in one transaction (as
+ * tests/rls/pay-estimate-sources.test.ts and tests/rls/margins.test.ts do).
+ */
+describe("labour_cost_lines and days a released payslip names (review L-c)", () => {
+  const SEP = { start: "2026-08-20", end: "2026-09-19" };
+  const guarded = ["public.payroll_runs", "public.payslips", "public.payslip_sources"];
+  const triggers = `select tgrelid::regclass::text as t, tgname, tgenabled
+    from pg_trigger where not tgisinternal and tgrelid = any($1::regclass[]) order by 1, 2`;
+  const enable: Record<string, string> = {
+    A: "enable always",
+    O: "enable",
+    R: "enable replica",
+    D: "disable",
+  };
+
+  async function triggersOff(work: () => Promise<void>) {
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      const before = (
+        await db.query<{ t: string; tgname: string; tgenabled: string }>(triggers, [guarded])
+      ).rows;
+      for (const t of guarded) await db.query(`alter table ${t} disable trigger user`);
+      await work();
+      for (const r of before) {
+        await db.query(`alter table ${r.t} ${enable[r.tgenabled]} trigger "${r.tgname}"`);
+      }
+      expect((await db.query(triggers, [guarded])).rows).toEqual(before);
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+  }
+
+  async function lineOf(orgId: string, workerId: string, date: string): Promise<string> {
+    const { rows } = await db.query<{ id: string }>(
+      `select id::text from public.timesheet_lines
+       where organisation_id = $1 and worker_id = $2 and work_date = $3`,
+      [orgId, workerId, date],
+    );
+    expect(rows).toHaveLength(1);
+    return rows[0]!.id;
+  }
+
+  async function nameDay(
+    orgId: string,
+    payslip: { id: string; runId: string; workerId: string },
+    lineId: string,
+    date: string,
+  ) {
+    await db.query(
+      `insert into public.payslip_sources (organisation_id, payslip_id, run_id, worker_id,
+         source_kind, source_id, from_date, to_date, line_positions, stands)
+       values ($1, $2, $3, $4, 'timesheet_line', $5, $6, $6, '{1}', true)`,
+      [orgId, payslip.id, payslip.runId, payslip.workerId, lineId, date],
+    );
+  }
+
+  it("drops a day named by a released correction run or paid as arrears by a regular run", async () => {
+    const owner = await createTenantUser("labour-named", "Labour Named Org");
+    const finance = await createTestUser("labour-named-fin");
+    await addMember(finance, "finance", owner.orgId);
+    const run = await releasedRun(admin, owner, finance, { count: 2 });
+    const [a, b] = run.workers as [(typeof run.workers)[number], (typeof run.workers)[number]];
+    const site = await addSite(owner.orgId, "client", "Labour Named Site");
+    // Worker A: a day in the next (open) period. Worker B: a day in the period before October's
+    // run, which no released run covers.
+    await addDays(owner.orgId, a.workerId, NOV, [
+      { date: "2026-10-22", siteId: site, minutes: 480 },
+    ]);
+    await addDays(owner.orgId, b.workerId, SEP, [
+      { date: "2026-09-10", siteId: site, minutes: 300 },
+    ]);
+    const estimates = async () => {
+      const { data, error } = await read(owner.client, owner.orgId);
+      expect(error).toBeNull();
+      return ((data ?? []) as Line[]).filter((r) => r.basis === "estimate");
+    };
+    expect(
+      (await estimates()).map((r) => [r.worker_id, r.period_start, r.approved_minutes]).sort(),
+    ).toEqual(
+      [
+        [a.workerId, NOV.start, 480],
+        [b.workerId, SEP.start, 300],
+      ].sort(),
+    );
+
+    // A released correction run for worker A that names the open day.
+    const aLine = await lineOf(owner.orgId, a.workerId, "2026-10-22");
+    const correction = randomUUID();
+    await triggersOff(async () => {
+      await db.query(
+        `insert into public.payroll_runs
+         select (jsonb_populate_record(null::public.payroll_runs, to_jsonb(r) || jsonb_build_object(
+           'id', $2::uuid, 'kind', 'off_cycle', 'off_cycle_reason', 'correction',
+           'off_cycle_note', 'Labour cost test correction'))).*
+         from public.payroll_runs r where r.id = $1`,
+        [run.runId, correction],
+      );
+      const { rows } = await db.query<{ id: string }>(
+        `insert into public.payslips
+         select (jsonb_populate_record(null::public.payslips, to_jsonb(p) || jsonb_build_object(
+           'id', gen_random_uuid(), 'run_id', $2::uuid))).*
+         from public.payslips p where p.run_id = $1 and p.worker_id = $3
+         returning id::text`,
+        [run.runId, correction, a.workerId],
+      );
+      expect(rows).toHaveLength(1);
+      await nameDay(
+        owner.orgId,
+        { id: rows[0]!.id, runId: correction, workerId: a.workerId },
+        aLine,
+        "2026-10-22",
+      );
+    });
+    expect((await estimates()).map((r) => r.worker_id)).toEqual([b.workerId]);
+
+    // October's released regular run pays worker B's September day as arrears.
+    const bLine = await lineOf(owner.orgId, b.workerId, "2026-09-10");
+    await triggersOff(async () => {
+      await nameDay(
+        owner.orgId,
+        { id: b.payslipId, runId: run.runId, workerId: b.workerId },
+        bLine,
+        "2026-09-10",
+      );
+    });
+    expect(await estimates()).toEqual([]);
+
+    // The correction's pay is actual cost (worker A has no October days: unallocated), never an
+    // estimate as well.
+    const { data } = await read(owner.client, owner.orgId);
+    const fromCorrection = ((data ?? []) as Line[]).filter((r) => r.run_id === correction);
+    expect(fromCorrection.length).toBeGreaterThan(0);
+    expect(fromCorrection.every((r) => r.basis === "actual" && r.worker_id === a.workerId)).toBe(
+      true,
+    );
+  });
+});

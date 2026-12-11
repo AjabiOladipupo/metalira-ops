@@ -3,7 +3,7 @@ import type { Role } from "@/lib/roles";
 
 import { addMonths, type CostLine, type CostTagKind, type Month } from "./costs";
 import type { LabourBasis, LabourBucketKind } from "./labour";
-import type { OverheadMonth } from "./overhead";
+import type { OverheadMonth, PoolPart } from "./overhead";
 
 /**
  * Slice 7.5: margin dashboards (docs/PHASE_7.md "Definitions" and "What 7.5 built"). Pure maths in
@@ -15,13 +15,15 @@ import type { OverheadMonth } from "./overhead";
  * - **Labour**: 7.0's loaded labour cost lines (Actual or Estimate), or for the operations manager
  *   only a site's total of 3 or more workers' released pay, none above half of it
  *   (`site_labour_totals`, `siteTotalRule`).
- * - **Costs**: 7.1's logged cost lines tagged to a site, contract, client or worker (overhead
- *   costs are in the overhead pool, never here).
- * - **Materials**: 7.2's issues to a site less returns from it, at the movement's value. An
+ * - **Costs**: 7.1's logged cost lines tagged to a client site, contract, client or worker
+ *   (overhead costs, and costs tagged to an office, are in the overhead pool, never here).
+ * - **Materials**: 7.2's issues to a client site less returns from it, at the movement's value. An
  *   equipment issue that went to costs (`cost_entry_id`) counts once, as that cost; only when the
- *   cost entry is reversed does the issue count as materials (so a later return nets it).
+ *   cost entry is reversed does the issue count as materials (so a later return nets it). Issues
+ *   to an office (and returns from one) are in the overhead pool, never here.
  * - **Overhead**: 7.3's share of the month's pool per client site; the part no site took is "not
- *   by site".
+ *   by site". The pool is overhead costs, costs and materials at offices (`costPoolParts`, 7.7
+ *   review M1) and office pay.
  *
  * A part whose amount is null is "Not shown" to the reader: every total and margin it feeds is
  * then not shown either, never a guess. Labour margin = revenue − labour; contribution margin =
@@ -162,6 +164,11 @@ export type PartRef =
       /** False for the part of the pool no site took that month. */
       shared: boolean;
       reason: "basis_hidden" | "office_pay_hidden" | null;
+      /**
+       * The ops manager's office pay in the pool leaves some correction pay out (7.7 review L2),
+       * as a partial site total does.
+       */
+      partial: boolean;
     };
 
 export interface MarginPart {
@@ -307,10 +314,26 @@ export function hiddenLabourParts(months: readonly Month[]): MarginPart[] {
   }));
 }
 
-/** Logged costs that aren't overhead, by what they are tagged to. */
-export function costParts(lines: readonly CostLine[]): MarginPart[] {
+const NO_OFFICES: ReadonlySet<string> = new Set();
+
+/** A cost tagged to a site that is an office (7.7 review M1): overhead, not a site's cost. */
+export function isOfficeCost(
+  line: Pick<CostLine, "tagKind" | "tagId">,
+  officeSiteIds: ReadonlySet<string>,
+): boolean {
+  return line.tagKind === "site" && line.tagId !== null && officeSiteIds.has(line.tagId);
+}
+
+/**
+ * Logged costs that aren't overhead, by what they are tagged to. Costs tagged to an office are
+ * overhead (7.7 review M1), so they are left out here and go to the pool (`costPoolParts`).
+ */
+export function costParts(
+  lines: readonly CostLine[],
+  officeSiteIds: ReadonlySet<string> = NO_OFFICES,
+): MarginPart[] {
   return lines
-    .filter((l) => l.tagKind !== "overhead")
+    .filter((l) => l.tagKind !== "overhead" && !isOfficeCost(l, officeSiteIds))
     .map((l) => ({
       month: l.month,
       measure: "costs" as const,
@@ -347,17 +370,27 @@ export interface MaterialMovementInput {
   costEntryId: string | null;
 }
 
+/** A movement that counts as materials: not one that went to costs, unless that cost is reversed. */
+function countsAsMaterials(
+  m: MaterialMovementInput,
+  reversedCostEntryIds: ReadonlySet<string>,
+): boolean {
+  return m.costEntryId === null || reversedCostEntryIds.has(m.costEntryId);
+}
+
 /**
  * Materials issued to a site less returned from it: the ledger's value with its sign turned (an
  * issue of ₦500 is ₦500 of materials; a return of ₦100 takes ₦100 off). An issue that went to
- * costs counts there, once; it counts here only when its cost entry is reversed.
+ * costs counts there, once; it counts here only when its cost entry is reversed. Issues to an
+ * office and returns from one are overhead (7.7 review M1): left out here, in `costPoolParts`.
  */
 export function materialParts(
   movements: readonly MaterialMovementInput[],
   reversedCostEntryIds: ReadonlySet<string>,
+  officeSiteIds: ReadonlySet<string> = NO_OFFICES,
 ): MarginPart[] {
   return movements
-    .filter((m) => m.costEntryId === null || reversedCostEntryIds.has(m.costEntryId))
+    .filter((m) => countsAsMaterials(m, reversedCostEntryIds) && !officeSiteIds.has(m.siteId))
     .map((m) => ({
       month: `${m.date.slice(0, 7)}-01`,
       measure: "materials" as const,
@@ -380,19 +413,58 @@ export function materialParts(
 }
 
 /**
+ * The overhead pool's cost parts (7.7 review M1; office pay is added by the server from the labour
+ * it read): costs tagged overhead and costs tagged to an office, each by its category's rule (else
+ * the default), and materials issued to an office less returned from it, by the default rule. So
+ * a company's costs and materials at its offices reach the client sites as overhead, and the
+ * company's totals still add up (each counts once: here or as a site's costs or materials).
+ */
+export function costPoolParts(
+  costLines: readonly CostLine[],
+  movements: readonly MaterialMovementInput[],
+  reversedCostEntryIds: ReadonlySet<string>,
+  officeSiteIds: ReadonlySet<string>,
+): PoolPart[] {
+  const pool: PoolPart[] = [];
+  for (const line of costLines) {
+    if (line.tagKind !== "overhead" && !isOfficeCost(line, officeSiteIds)) continue;
+    pool.push({
+      month: line.month,
+      source: "cost",
+      categoryId: line.categoryId,
+      amountKobo: line.amountKobo,
+    });
+  }
+  for (const m of movements) {
+    if (!officeSiteIds.has(m.siteId) || !countsAsMaterials(m, reversedCostEntryIds)) continue;
+    pool.push({
+      month: `${m.date.slice(0, 7)}-01`,
+      source: "cost",
+      categoryId: null,
+      amountKobo: -m.valueKobo,
+    });
+  }
+  return pool;
+}
+
+/**
  * Overhead shares per client site, and the part no site took ("not by site"). `estimateMonths`:
  * months whose pool holds estimated office pay. `officeHiddenMonths`: months whose office pay the
  * reader can't see, so every share that month is not shown (never a share of part of the pool).
+ * `officePartialMonths` (7.7 review L2): months whose office pay, as the ops manager sees it,
+ * leaves some correction pay out; their shares are shown with the partial note.
  */
 export function overheadParts(
   months: readonly OverheadMonth[],
   estimateMonths: ReadonlySet<Month>,
   officeHiddenMonths: ReadonlySet<Month>,
+  officePartialMonths: ReadonlySet<Month> = new Set(),
 ): MarginPart[] {
   const parts: MarginPart[] = [];
   for (const m of months) {
     const officeHidden = officeHiddenMonths.has(m.month);
     const estimate = estimateMonths.has(m.month);
+    const partial = !officeHidden && officePartialMonths.has(m.month);
     for (const s of m.sites) {
       const hidden = officeHidden || s.amountKobo === null;
       parts.push({
@@ -408,6 +480,7 @@ export function overheadParts(
           key: `o|${m.month}|${s.siteId}`,
           shared: true,
           reason: officeHidden ? "office_pay_hidden" : hidden ? "basis_hidden" : null,
+          partial,
         },
       });
     }
@@ -429,6 +502,7 @@ export function overheadParts(
           key: `o|${m.month}|`,
           shared: false,
           reason: officeHidden ? "office_pay_hidden" : notByHidden ? "basis_hidden" : null,
+          partial,
         },
       });
     }

@@ -17,6 +17,7 @@ import { OVERHEAD_BASIS_LABELS, basisOn, type OverheadSiteShare } from "@/lib/re
 import { formatMinutes } from "@/lib/timesheets/minutes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
+import { marginsSeen } from "@/server/revenue/margins";
 import { loadOverhead } from "@/server/revenue/overhead";
 
 import { RouteGate } from "../../_shell/slots";
@@ -53,6 +54,7 @@ async function Overhead({
     {
       costs: hasAnyPack(access, COST_READERS) && canSeeArea(access, "costs"),
       pay: canReadPay(access) && canSeeArea(access, "payroll"),
+      materials: marginsSeen(access).materials,
     },
   );
   const m = result.months[0];
@@ -140,9 +142,18 @@ async function Overhead({
       ) : null}
       {!result.costsShown ? (
         <p className="m-0 text-sm text-fg-muted">
-          Costs are hidden for your role, so overhead costs are left out of these shares.
+          Costs are hidden for your role, so overhead costs, costs at offices and stock issued to
+          offices are left out of these shares.
         </p>
-      ) : null}
+      ) : !result.materialsShown ? (
+        <p className="m-0 text-sm text-fg-muted" data-testid="overhead-materials-not-shown">
+          Stores are hidden for your role, so stock issued to offices is left out of these shares.
+        </p>
+      ) : (
+        <p className="m-0 text-sm text-fg-muted" data-testid="overhead-office-costs">
+          Overhead costs include costs logged to an office and stock issued to one, less returns.
+        </p>
+      )}
       {m.sharesHidden ? (
         <p className="m-0 text-sm text-fg-muted" data-testid="overhead-shares-not-shown">
           {formatNaira(m.notShownKobo)} is shared by{" "}

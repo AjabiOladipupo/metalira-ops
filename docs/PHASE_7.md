@@ -24,6 +24,8 @@ analysis (margins, trends, which clients and sites make or lose money).
   Each line is marked Actual or Estimate on screen.
 - A worker's cost is shared across sites in proportion to their approved minutes there in the period (office days
   go to overhead). Shares use largest-remainder rounding, so the parts always add up to the payslip.
+- Costs tagged to an office and stock issued to one are overhead too, never an office's own costs or materials
+  (7.7 review M1, Claude default under the owner's delegation, 11 Dec 2026).
 - **Labour margin** = revenue − loaded labour. **Contribution margin** = labour margin − logged direct costs −
   materials issued. **True margin** = contribution margin − overhead share.
 
@@ -595,7 +597,7 @@ samples in `tests/unit/lira/cards.test.ts`, `fixtures/lira/revenue.md` (13 rows)
 
 ## 7.7 sign-off
 
-Branch `slice/7-7-signoff` (from `main` after PR #190). No migration, no code change to the app.
+Branch `slice/7-7-signoff` (from `main` after PR #190). No migration. The whole-phase review's fixes (below) change the app's margins and overhead reads.
 
 **What each slice delivered** (all merged into `main`):
 
@@ -628,11 +630,70 @@ Branch `slice/7-7-signoff` (from `main` after PR #190). No migration, no code ch
    `tests/e2e/margins.spec.ts`) run in CI. The screens at 390px and 1440px are covered by the e2e flow;
    a look on the Vercel preview is a manual check.
 
-**7.0 review lows L-a, L-b, L-c:** not found. They are not in PR #184's description, comments or review
-threads, in the git history or in this file (7.0's recorded fixes are H1, M1 and L1 to L5 above). Left
-open until their text is supplied; nothing was invented for them.
+**7.0 review lows L-a, L-b, L-c** (from the 7.0 review of
+`supabase/migrations/20261210100000_labour_cost_lines.sql`):
 
-Whole-phase review: pending
+- **L-a, accepted.** Each page of `labour_cost_lines` works out the whole read again and returns the
+  rows after `p_after`. A run released between two pages can briefly leave that run's rows out of
+  the read (its days were estimates on the earlier page and are actual on the later one, keyed
+  apart), never count them twice. The next read is whole again. Claude default under the owner's
+  delegation, 11 Dec 2026.
+- **L-b, accepted.** A missed worker's days in a period whose regular run is released have no
+  payslip of their own, so they stay an estimate in their own period, and the next regular run's
+  preview (the engine's arrears) can price the same days again inside that period's estimate. So
+  an estimate can count those days twice until a missed-worker run is released (it pays the whole
+  period, so the days leave the estimate) or the next run is released (it names them as arrears
+  sources, so they leave it). Estimates only, shown as "Estimate"; actual cost never counts a day
+  twice. Claude default under the owner's delegation, 11 Dec 2026.
+- **L-c, fixed.** `tests/rls/labour-cost.test.ts` "labour_cost_lines and days a released payslip
+  names (review L-c)": a day in the next (open) period named by a released correction run's
+  payslip source, and an earlier period's day paid as arrears by October's released regular run,
+  both drop out of the estimate; the correction's pay stays actual.
+
+**Whole-phase review (11 Dec 2026): no High.** M1 and L1 to L5 fixed or accepted as below, no
+migration.
+
+- **M1, fixed: costs and stock at an office are overhead.** Costs tagged to an office site
+  (including office equipment that went to costs) and stock issued to an office less returns from
+  it now go into the overhead pool as source `cost` (`costPoolParts` in
+  `src/lib/revenue/margins.ts`), on `/app/revenue`, its drill-downs, `/app/revenue/overhead` and
+  Lira's reads (all through `loadMargins` or `loadOverhead`). They leave the site's own costs and
+  materials, so client sites carry their share and the company's totals still add up (each counts
+  once). Claude defaults under the owner's delegation, 11 Dec 2026: an office cost follows its
+  category's overhead rule when it has one, else the company default (as a cost tagged overhead
+  does); stock at an office follows the company default; a role that hides Stores sees no
+  overhead share or true margin (the pool would miss office stock), with the note saying so;
+  `/app/revenue/overhead` leaves office stock out for such a role and says so. Unit case in
+  `tests/unit/revenue/office-overhead.test.ts` (an office cost, an office issue and return, and
+  office equipment that went to costs). The October fixture has no office costs, so
+  `fixtures/revenue/site-pnl-2026-10*.json` are unchanged.
+- **L1, fixed.** `tests/rls/margins.test.ts` "the October fixture against the database (7.7 review
+  L1)": a posted invoice and a credit note, a released run with days at a client site and the
+  office, a site cost and its reversal, bleach issued and returned, a scrubber to a second site (a
+  12-month spread) and, for M1, bleach and a scrubber issued to the office, and an overhead cost,
+  all written through the database's functions; `loadMargins` as the owner and `sitePnl` give each
+  site's P&L to the kobo, worked out in the test from what was written (overhead shared by approved
+  minutes from `overhead_basis`), and the company's month adds up.
+- **L2, fixed.** An operations manager's office pay total marked `partial` now marks the overhead
+  shares it feeds (`partial` on the overhead part): the drill-down shows the partial note on those
+  lines, the page's notes add "Overhead shares hold office staff pay with some correction pay left
+  out so one person's pay can't be worked out", and Lira's `labourNotShownBecause` carries the same
+  words. The shares stay shown, as a partial site total does. Claude default under the owner's
+  delegation, 11 Dec 2026.
+- **L3, accepted.** Equipment that comes back to a store (the MLSKB path) is returned only after
+  its spread cost entry is reversed, and a reversal takes the whole spread off, past months
+  included, so past months' margins change when it comes back. Kept as built (Claude default
+  under the owner's delegation, 11 Dec 2026). Follow-up: a reversal that "ends from" a month (the
+  spread stops from the return month and past months keep their share).
+- **L4, fixed.** A role that shows Stores but hides Costs no longer sees materials (they are
+  valued at cost): `marginsSeen` gives materials only with Costs, materials (and overhead) are "Not
+  shown", and the costs note says "Costs are hidden for your role, so direct costs, materials
+  (valued at cost), overhead and the margins after them are not shown." Claude default under the
+  owner's delegation, 11 Dec 2026. Unit test in `tests/unit/revenue/office-overhead.test.ts`.
+- **L5, fixed.** The Log a cost form says "Stock issued from Stores is already counted as
+  materials, so don't log the same materials here. A cost tagged to an office counts as overhead."
+  The category presets have no description field, so the note is on the form only. Claude default
+  under the owner's delegation, 11 Dec 2026.
 
 **Accepted risks and open owner questions:**
 
@@ -665,7 +726,7 @@ Whole-phase review: pending
    change at a site (they join, leave or move). Hiding such month-to-month changes is not built; say if
    you want it (for example, totals shown only for months where the same workers were there before and
    after), or that the ops manager sees no labour at all.
-7. **Office staff cost.** Default: overhead.
+7. **Office staff cost.** Default: overhead. Costs tagged to an office and stock issued to one are overhead too (7.7 review M1, Claude default under the owner's delegation, 11 Dec 2026).
 
 ## Not in Phase 7
 

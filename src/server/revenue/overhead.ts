@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { toKobo, type Kobo } from "@/lib/money";
 import { addMonths, monthsBetween, parseMonthParam, type Month } from "@/lib/revenue/costs";
+import { costPoolParts } from "@/lib/revenue/margins";
 import {
   OVERHEAD_BASES,
   OVERHEAD_WRITERS,
@@ -21,6 +22,7 @@ import type { Database } from "@/types/db";
 
 import { costLinesInput, loadCostLines } from "./costs";
 import { loadLabourCost } from "./labour-cost";
+import { loadMaterialMovements, loadOfficeSiteIds } from "./material-movements";
 
 /**
  * Slice 7.3: overhead allocation (docs/PHASE_7.md "What 7.3 built"; migration
@@ -31,7 +33,9 @@ import { loadLabourCost } from "./labour-cost";
  * - Shares, worked out on read for 1 to 12 months: the pool is 7.1's cost lines tagged overhead
  *   (when the reader's role shows Costs) plus office labour from 7.0's `labour_cost_lines`
  *   (bucket `office`, owner question 7) when the reader sees pay with Payroll shown; otherwise
- *   that part is left out and the result says so (`costsShown`, `labourShown`). The basis per
+ *   that part is left out and the result says so (`costsShown`, `labourShown`). Costs tagged to
+ *   an office and stock issued to one are overhead too (7.7 review M1), the stock only when the
+ *   role shows Stores (`materialsShown`). The basis per
  *   site and month comes from `overhead_basis`; the sharing is src/lib/revenue/overhead.ts.
  */
 
@@ -175,6 +179,8 @@ export interface OverheadResult {
   costsShown: boolean;
   /** False when the reader doesn't see pay: office labour is left out ("not shown"). */
   labourShown: boolean;
+  /** False when the reader's role hides Stores (or Costs): stock issued to offices is left out. */
+  materialsShown: boolean;
   /** Which bases the reader may see (review M1): a hidden basis's shares are "not shown". */
   basisShown: BasisShown;
   /** Office or other workers whose open period the engine couldn't price (labour may be short). */
@@ -196,25 +202,29 @@ export async function loadOverhead(
   supabase: Client,
   organisationId: string,
   input: z.output<typeof overheadInput>,
-  seen: { costs: boolean; pay: boolean },
+  seen: { costs: boolean; pay: boolean; materials: boolean },
 ): Promise<OverheadResult> {
   const { from, to } = input;
-  const [rules, basis, costs, labour] = await Promise.all([
+  // 7.7 review L4: stock is valued at cost, so it is left out for a role that hides Costs.
+  const materialsSeen = seen.costs && seen.materials;
+  const [rules, basis, costs, labour, movements, officeSiteIds] = await Promise.all([
     loadOverheadRules(supabase, organisationId),
     loadOverheadBasis(supabase, organisationId, from, to),
     seen.costs ? loadCostLines(supabase, organisationId, { from, to }) : null,
     seen.pay ? loadLabourCost(supabase, organisationId, { from, to: lastDay(to) }) : null,
+    materialsSeen ? loadMaterialMovements(supabase, organisationId, from, to) : null,
+    seen.costs ? loadOfficeSiteIds(supabase, organisationId) : new Set<string>(),
   ]);
-  const parts: PoolPart[] = [];
-  for (const line of costs?.lines ?? []) {
-    if (line.tagKind !== "overhead") continue;
-    parts.push({
-      month: line.month,
-      source: "cost",
-      categoryId: line.categoryId,
-      amountKobo: line.amountKobo,
-    });
-  }
+  const reversed = new Set(
+    (costs?.entries ?? []).flatMap((e) => (e.reversesId ? [e.reversesId] : [])),
+  );
+  // Overhead costs, costs and stock at offices (7.7 review M1), then office pay.
+  const parts: PoolPart[] = costPoolParts(
+    costs?.lines ?? [],
+    movements ?? [],
+    reversed,
+    officeSiteIds,
+  );
   for (const line of labour?.lines ?? []) {
     if (line.bucket !== "office") continue;
     parts.push({
@@ -231,6 +241,7 @@ export async function loadOverhead(
     rules,
     costsShown: costs !== null,
     labourShown: labour !== null,
+    materialsShown: movements !== null,
     basisShown: basis.shown,
     unpricedWorkers: new Set((labour?.unpriced ?? []).map((u) => u.workerId)).size,
   };
