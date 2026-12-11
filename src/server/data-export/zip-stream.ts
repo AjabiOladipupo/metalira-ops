@@ -32,7 +32,9 @@ const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$/;
 /** True for a name made of safe segments: `data/people/workers.csv`. */
 export function isSafeZipPath(name: string): boolean {
   if (name.length === 0 || name.length > 400) return false;
-  return name.split("/").every((s) => SEGMENT.test(s) && s !== "." && s !== ".." && !s.endsWith(" "));
+  return name
+    .split("/")
+    .every((s) => SEGMENT.test(s) && s !== "." && s !== ".." && !s.endsWith(" "));
 }
 
 /**

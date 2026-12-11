@@ -75,6 +75,7 @@ import { HrFileQueries } from "../_components/hr-file";
 import { CertificatesSection } from "../_components/certificates-section";
 import { ClockLinkSection } from "../_components/clock-link-section";
 import { RotationSection } from "../_components/rotation-section";
+import { DataRequestSection } from "../_components/data-request-section";
 import { HrFileLeave } from "../_components/hr-file-leave";
 import { PayChangeForm } from "../_components/pay-change-form";
 import { ProbationPanel } from "../_components/probation-panel";
@@ -366,6 +367,10 @@ function Profile({
 
       <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
         <RotationSection ctx={ctx} workerId={worker.id} workerActive={worker.status !== "ended"} />
+      </Suspense>
+
+      <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
+        <DataRequestSection ctx={ctx} workerId={worker.id} />
       </Suspense>
 
       {queries ? (

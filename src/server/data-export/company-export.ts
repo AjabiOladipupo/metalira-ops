@@ -103,9 +103,16 @@ export function tableFolder(area: string): string {
 /** Maps a refusal from `begin_data_export` to what the person reads. */
 export function beginRefusal(code: string | undefined, message: string | undefined): MutationError {
   if (code === "MLDX4") return new ExportLimitError(COMPANY_LIMIT_MESSAGE);
-  if (code === "MLDX5") return new ExportLimitError(message ?? "Too many exports. Try again later.");
+  if (code === "MLDX5")
+    return new ExportLimitError(message ?? "Too many exports. Try again later.");
   if (code === "MLDX2") return new MutationError("invalid", "That employee wasn't found.");
-  if (code === "42501" || code === "MLAR1" || code === "MLDX0" || code === "MLDX1" || code === "MLDX3") {
+  if (
+    code === "42501" ||
+    code === "MLAR1" ||
+    code === "MLDX0" ||
+    code === "MLDX1" ||
+    code === "MLDX3"
+  ) {
     return new MutationError("forbidden", message ?? "Your role can't make this export.");
   }
   return new MutationError("failed", "The export couldn't start.");
@@ -168,13 +175,18 @@ export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyE
       .select("name, created_at")
       .eq("id", organisationId)
       .maybeSingle();
-    if (orgError || !org) throw new Error(`Could not read the company (${orgError?.code ?? "none"})`);
+    if (orgError || !org)
+      throw new Error(`Could not read the company (${orgError?.code ?? "none"})`);
 
     const objects: StorageObject[] = [];
     if (data.withFiles) {
       let after: { bucket: string; name: string } | null = null;
       for (;;) {
-        const page: Awaited<ReturnType<typeof listPage>> = await listPage(supabase, exportId, after);
+        const page: Awaited<ReturnType<typeof listPage>> = await listPage(
+          supabase,
+          exportId,
+          after,
+        );
         objects.push(...page);
         if (page.length < 1000 || objects.length > EXPORT_FILE_COUNT_CAP) break;
         const last = page[page.length - 1]!;
@@ -264,16 +276,28 @@ export async function writeCompanyExport(
   };
   const taken = new Set<string>();
   const encrypted = (row: Record<string, unknown>, column: string): unknown =>
-    column.endsWith("_enc") ? (row[column] === null || row[column] === undefined ? "" : "Encrypted") : row[column];
+    column.endsWith("_enc")
+      ? row[column] === null || row[column] === undefined
+        ? ""
+        : "Encrypted"
+      : row[column];
 
   const catalog = (await loadCatalog(ctx.supabase)).sort(
-    (a, b) => tableFolder(a.area).localeCompare(tableFolder(b.area)) || a.name.localeCompare(b.name),
+    (a, b) =>
+      tableFolder(a.area).localeCompare(tableFolder(b.area)) || a.name.localeCompare(b.name),
   );
   const checked: string[] = [];
   for (const table of catalog) {
     const path = uniquePath(taken, `data/${tableFolder(table.area)}/${table.name}.csv`);
     if (shouldStop()) {
-      files.push({ path, about: aboutTable(table), rows: null, first: null, last: null, note: "Not reached" });
+      files.push({
+        path,
+        about: aboutTable(table),
+        rows: null,
+        first: null,
+        last: null,
+        note: "Not reached",
+      });
       continue;
     }
     const file = await writeTableEntry({
@@ -300,12 +324,26 @@ export async function writeCompanyExport(
       const rest = object.name.slice(ctx.organisationId.length + 1);
       const path = uniquePath(taken, `files/${safeZipPath(object.bucket)}/${safeZipPath(rest)}`);
       if (shouldStop()) {
-        files.push({ path, about: "A stored file", rows: null, first: null, last: null, note: "Not reached" });
+        files.push({
+          path,
+          about: "A stored file",
+          rows: null,
+          first: null,
+          last: null,
+          note: "Not reached",
+        });
         continue;
       }
       const bytes = await readObject(ctx.admin, object.bucket, object.name);
       if (!bytes) {
-        files.push({ path, about: "A stored file", rows: null, first: null, last: null, note: "Couldn't be read" });
+        files.push({
+          path,
+          about: "A stored file",
+          rows: null,
+          first: null,
+          last: null,
+          note: "Couldn't be read",
+        });
         continue;
       }
       await zip.addEntry(path, [bytes], { compress: false });
@@ -370,7 +408,14 @@ async function writeCompanyRow(
     .eq("id", ctx.organisationId)
     .maybeSingle();
   if (error || !data) {
-    return { path, about: "The company's details", rows: null, first: null, last: null, note: "Couldn't be read" };
+    return {
+      path,
+      about: "The company's details",
+      rows: null,
+      first: null,
+      last: null,
+      note: "Couldn't be read",
+    };
   }
   const row = data as unknown as Record<string, unknown>;
   const columns = Object.keys(row);
@@ -389,7 +434,8 @@ async function writeTeamMembers(
 ): Promise<ReadmeFile> {
   const path = uniquePath(taken, "data/company/team-members.csv");
   const about = "Managers with a login: name, role packs and status (no email or phone)";
-  if (shouldStop()) return { path, about, rows: null, first: null, last: null, note: "Not reached" };
+  if (shouldStop())
+    return { path, about, rows: null, first: null, last: null, note: "Not reached" };
   const { data, error } = await ctx.supabase
     .from("memberships")
     .select("user_id, role, packs, created_at")
@@ -397,7 +443,15 @@ async function writeTeamMembers(
     .neq("role", "worker")
     .order("created_at", { ascending: true })
     .limit(1000);
-  if (error) return { path, about, rows: null, first: null, last: null, note: `Couldn't be read (${error.code})` };
+  if (error)
+    return {
+      path,
+      about,
+      rows: null,
+      first: null,
+      last: null,
+      note: `Couldn't be read (${error.code})`,
+    };
   const members = data ?? [];
   const names = new Map<string, string>();
   for (let i = 0; i < members.length; i += 100) {

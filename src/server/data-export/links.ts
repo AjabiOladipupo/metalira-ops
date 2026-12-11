@@ -20,8 +20,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SIG = /^[A-Za-z0-9_-]{43}$/;
 
 export type ExportFile =
-  | { kind: "company"; withFiles: boolean }
-  | { kind: "worker"; workerId: string };
+  { kind: "company"; withFiles: boolean } | { kind: "worker"; workerId: string };
 
 export interface LinkOwner {
   organisationId: string;

@@ -98,11 +98,7 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "  answer a person's data request from their page, which gives them their own in full.",
     );
     if (info.withFiles && info.skippedBuckets.length > 0) {
-      lines.push(
-        "",
-        "Files left out",
-        ...info.skippedBuckets.map((b) => `- ${b}`),
-      );
+      lines.push("", "Files left out", ...info.skippedBuckets.map((b) => `- ${b}`));
     }
   } else {
     lines.push(

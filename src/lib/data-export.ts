@@ -53,7 +53,7 @@ export function formatBytes(bytes: number): string {
 /** The date `months` calendar months after an ISO date (as Postgres's date + interval). */
 export function addMonthsIso(iso: string, months: number): string {
   const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
-  const total = (m - 1) + months;
+  const total = m - 1 + months;
   const year = y + Math.floor(total / 12);
   const month = (total % 12) + 1;
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();

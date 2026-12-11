@@ -19,6 +19,11 @@ const SECTIONS = [
     body: "Business details, logo, pay cycle, invoices, modules and plan.",
   },
   {
+    href: "/app/settings/data",
+    title: "Data and export",
+    body: "Download all the company's data, answer people's data requests, or close the account.",
+  },
+  {
     href: "/app/settings/bank-account",
     title: "Where clients pay",
     body: "Your business bank account on invoices, with approvals and history.",

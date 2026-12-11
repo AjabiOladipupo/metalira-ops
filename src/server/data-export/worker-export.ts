@@ -73,7 +73,9 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
     });
     if (begun.error || !begun.data) {
       const refusal = beginRefusal(begun.error?.code, begun.error?.message);
-      throw refusal instanceof ExportLimitError ? new ExportLimitError(WORKER_LIMIT_MESSAGE) : refusal;
+      throw refusal instanceof ExportLimitError
+        ? new ExportLimitError(WORKER_LIMIT_MESSAGE)
+        : refusal;
     }
     const exportId = begun.data;
     const [worker, org, request, withheld, files] = await Promise.all([
@@ -238,9 +240,12 @@ export async function writeWorkerExport(
 
   for (const { table, column } of entries) {
     const name =
-      column === "worker_id" || column === "id" ? table.name : `${table.name}-${column.replace(/_/g, "-")}`;
+      column === "worker_id" || column === "id"
+        ? table.name
+        : `${table.name}-${column.replace(/_/g, "-")}`;
     const path = uniquePath(taken, `data/${name}.csv`);
-    const about = column === "id" ? "Their employee record" : `${table.name.replace(/_/g, " ")} by ${column}`;
+    const about =
+      column === "id" ? "Their employee record" : `${table.name.replace(/_/g, " ")} by ${column}`;
     if (shouldStop()) {
       files.push({ path, about, rows: null, first: null, last: null, note: "Not reached" });
       continue;
@@ -277,12 +282,26 @@ export async function writeWorkerExport(
     const base = object.name.split("/").pop() ?? "file";
     const path = uniquePath(taken, `files/${folder}/${safeZipPath(base)}`);
     if (shouldStop()) {
-      files.push({ path, about: "A stored file", rows: null, first: null, last: null, note: "Not reached" });
+      files.push({
+        path,
+        about: "A stored file",
+        rows: null,
+        first: null,
+        last: null,
+        note: "Not reached",
+      });
       continue;
     }
     const bytes = await readObject(ctx.admin, object.bucket, object.name);
     if (!bytes) {
-      files.push({ path, about: "A stored file", rows: null, first: null, last: null, note: "Couldn't be read" });
+      files.push({
+        path,
+        about: "A stored file",
+        rows: null,
+        first: null,
+        last: null,
+        note: "Couldn't be read",
+      });
       continue;
     }
     await zip.addEntry(path, [bytes], { compress: false });
@@ -308,7 +327,8 @@ export async function writeWorkerExport(
     withheldIncidents: plan.withheld.length,
     answersRequest: plan.answersRequest,
     files,
-    attachments: attachments > 0 ? { count: attachments, size: formatBytes(attachmentBytes) } : null,
+    attachments:
+      attachments > 0 ? { count: attachments, size: formatBytes(attachmentBytes) } : null,
     incomplete,
   });
   await zip.addEntry(uniquePath(taken, "README.txt"), [readme], { compress: true });
@@ -337,11 +357,20 @@ async function writeLocations(
 ): Promise<ReadmeFile> {
   const path = uniquePath(taken, "data/punch-locations.csv");
   const about = "Where each clock-in and clock-out was made (latitude, longitude)";
-  if (shouldStop()) return { path, about, rows: null, first: null, last: null, note: "Not reached" };
+  if (shouldStop())
+    return { path, about, rows: null, first: null, last: null, note: "Not reached" };
   const { data, error } = await ctx.supabase.rpc("data_export_worker_locations", {
     p_export_id: ctx.plan.exportId,
   });
-  if (error) return { path, about, rows: null, first: null, last: null, note: `Couldn't be read (${error.code})` };
+  if (error)
+    return {
+      path,
+      about,
+      rows: null,
+      first: null,
+      last: null,
+      note: `Couldn't be read (${error.code})`,
+    };
   const rows = (data ?? []) as unknown as Record<string, unknown>[];
   async function* one() {
     yield rows;
@@ -376,7 +405,8 @@ async function writeAudit(
 ): Promise<ReadmeFile> {
   const path = uniquePath(taken, "data/audit-log.csv");
   const about = "Changes to their records: when, what, by whom (a user id), before and after";
-  if (shouldStop()) return { path, about, rows: null, first: null, last: null, note: "Not reached" };
+  if (shouldStop())
+    return { path, about, rows: null, first: null, last: null, note: "Not reached" };
   let count = 0;
   let first: string | null = null;
   let last: string | null = null;
@@ -390,12 +420,15 @@ async function writeAudit(
         note = "Cut short by the export's time limit";
         return;
       }
-      const page: { data: AuditRow[] | null; error: { code: string } | null } = await supabase.rpc("data_export_worker_audit", {
-        p_export_id: exportId,
-        p_after_at: after?.at ?? undefined,
-        p_after_id: after?.id ?? undefined,
-        p_limit: 1000,
-      });
+      const page: { data: AuditRow[] | null; error: { code: string } | null } = await supabase.rpc(
+        "data_export_worker_audit",
+        {
+          p_export_id: exportId,
+          p_after_at: after?.at ?? undefined,
+          p_after_id: after?.id ?? undefined,
+          p_limit: 1000,
+        },
+      );
       if (page.error) {
         note = `Cut short: a read failed (${page.error.code})`;
         return;
@@ -418,7 +451,18 @@ async function writeAudit(
   await zip.addEntry(
     path,
     csvPieces(
-      ["at", "action", "entity", "entity_id", "actor_id", "channel", "reason", "before", "after", "id"],
+      [
+        "at",
+        "action",
+        "entity",
+        "entity_id",
+        "actor_id",
+        "channel",
+        "reason",
+        "before",
+        "after",
+        "id",
+      ],
       pages(),
     ),
     { compress: true },

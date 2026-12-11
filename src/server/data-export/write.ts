@@ -9,7 +9,13 @@ import type { Database } from "@/types/db";
 
 import { csvPieces } from "./csv";
 import type { ReadmeFile } from "./readme";
-import { TableReadError, tablePages, type ExportTable, type PageFilter, type RowStats } from "./tables";
+import {
+  TableReadError,
+  tablePages,
+  type ExportTable,
+  type PageFilter,
+  type RowStats,
+} from "./tables";
 import type { ZipStreamWriter, ZipSink } from "./zip-stream";
 
 /**
@@ -157,8 +163,7 @@ export function uniquePath(taken: Set<string>, path: string): string {
   while (taken.has(candidate)) {
     const dot = path.lastIndexOf(".");
     const slash = path.lastIndexOf("/");
-    candidate =
-      dot > slash + 1 ? `${path.slice(0, dot)}-${n}${path.slice(dot)}` : `${path}-${n}`;
+    candidate = dot > slash + 1 ? `${path.slice(0, dot)}-${n}${path.slice(dot)}` : `${path}-${n}`;
     n += 1;
   }
   taken.add(candidate);
