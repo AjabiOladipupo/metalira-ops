@@ -1173,14 +1173,14 @@ isOneToOne: false
                   ]
                 },"invoice_line_sources": {
                   Row: {
-                    "contract_id": string,"cost_entry_id": string | null,"cost_kobo": number | null,"cost_month": string | null,"created_at": string,"id": string,"invoice_id": string,"kind": string,"line_id": string,"markup_bps": number | null,"minutes": number,"organisation_id": string,"ot_minutes": number,"part": string | null,"period_from": string | null,"period_to": string | null,"stands": boolean,"stock_movement_id": string | null,"work_unit_id": string | null
+                    "contract_id": string,"cost_entry_id": string | null,"cost_kobo": number | null,"cost_month": string | null,"created_at": string,"id": string,"invoice_id": string,"kind": string,"line_id": string,"markup_bps": number | null,"minutes": number,"organisation_id": string,"ot_minutes": number,"part": string | null,"period_from": string | null,"period_to": string | null,"phase_review_id": string | null,"stands": boolean,"stock_movement_id": string | null,"work_unit_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "contract_id": string,"cost_entry_id"?: string | null,"cost_kobo"?: number | null,"cost_month"?: string | null,"created_at"?: string,"id"?: string,"invoice_id": string,"kind": string,"line_id": string,"markup_bps"?: number | null,"minutes"?: number,"organisation_id": string,"ot_minutes"?: number,"part"?: string | null,"period_from"?: string | null,"period_to"?: string | null,"stands"?: boolean,"stock_movement_id"?: string | null,"work_unit_id"?: string | null
+                    "contract_id": string,"cost_entry_id"?: string | null,"cost_kobo"?: number | null,"cost_month"?: string | null,"created_at"?: string,"id"?: string,"invoice_id": string,"kind": string,"line_id": string,"markup_bps"?: number | null,"minutes"?: number,"organisation_id": string,"ot_minutes"?: number,"part"?: string | null,"period_from"?: string | null,"period_to"?: string | null,"phase_review_id"?: string | null,"stands"?: boolean,"stock_movement_id"?: string | null,"work_unit_id"?: string | null
                   }
                   Update: {
-                    "contract_id"?: string,"cost_entry_id"?: string | null,"cost_kobo"?: number | null,"cost_month"?: string | null,"created_at"?: string,"id"?: string,"invoice_id"?: string,"kind"?: string,"line_id"?: string,"markup_bps"?: number | null,"minutes"?: number,"organisation_id"?: string,"ot_minutes"?: number,"part"?: string | null,"period_from"?: string | null,"period_to"?: string | null,"stands"?: boolean,"stock_movement_id"?: string | null,"work_unit_id"?: string | null
+                    "contract_id"?: string,"cost_entry_id"?: string | null,"cost_kobo"?: number | null,"cost_month"?: string | null,"created_at"?: string,"id"?: string,"invoice_id"?: string,"kind"?: string,"line_id"?: string,"markup_bps"?: number | null,"minutes"?: number,"organisation_id"?: string,"ot_minutes"?: number,"part"?: string | null,"period_from"?: string | null,"period_to"?: string | null,"phase_review_id"?: string | null,"stands"?: boolean,"stock_movement_id"?: string | null,"work_unit_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1213,6 +1213,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoice_line_sources_phase_review_fkey"
+      columns: ["organisation_id","phase_review_id"]
+isOneToOne: false
+      referencedRelation: "project_phase_reviews"
+      referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "invoice_line_sources_stock_movement_fkey"
       columns: ["organisation_id","stock_movement_id"]
@@ -3083,6 +3089,120 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"project_milestones": {
+                  Row: {
+                    "amount_kobo": number,"contract_id": string,"created_at": string,"created_by": string,"created_by_membership_id": string | null,"currency": string,"id": string,"organisation_id": string,"phase_id": string,"project_id": string,"reason": string | null,"removed": boolean,"service_type": string,"version": number,"wht_rate_bps": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"contract_id": string,"created_at"?: string,"created_by": string,"created_by_membership_id"?: string | null,"currency"?: string,"id"?: string,"organisation_id": string,"phase_id": string,"project_id": string,"reason"?: string | null,"removed"?: boolean,"service_type": string,"version": number,"wht_rate_bps": number
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"contract_id"?: string,"created_at"?: string,"created_by"?: string,"created_by_membership_id"?: string | null,"currency"?: string,"id"?: string,"organisation_id"?: string,"phase_id"?: string,"project_id"?: string,"reason"?: string | null,"removed"?: boolean,"service_type"?: string,"version"?: number,"wht_rate_bps"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_milestones_contract_fkey"
+      columns: ["organisation_id","contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "project_milestones_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_milestones_phase_fkey"
+      columns: ["project_id","phase_id"]
+isOneToOne: false
+      referencedRelation: "project_phases"
+      referencedColumns: ["project_id","id"]
+    },{
+      foreignKeyName: "project_milestones_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"project_phase_review_decisions": {
+                  Row: {
+                    "decided_at": string,"decided_by": string | null,"decided_by_membership_id": string | null,"decided_on": string,"decision": string,"id": string,"link_id": string | null,"organisation_id": string,"project_id": string,"reason": string | null,"review_id": string,"route": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "decided_at"?: string,"decided_by"?: string | null,"decided_by_membership_id"?: string | null,"decided_on": string,"decision": string,"id"?: string,"link_id"?: string | null,"organisation_id": string,"project_id": string,"reason"?: string | null,"review_id": string,"route": string
+                  }
+                  Update: {
+                    "decided_at"?: string,"decided_by"?: string | null,"decided_by_membership_id"?: string | null,"decided_on"?: string,"decision"?: string,"id"?: string,"link_id"?: string | null,"organisation_id"?: string,"project_id"?: string,"reason"?: string | null,"review_id"?: string,"route"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_phase_review_decisions_link_fkey"
+      columns: ["organisation_id","link_id"]
+isOneToOne: false
+      referencedRelation: "project_review_links"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "project_phase_review_decisions_link_review_fkey"
+      columns: ["organisation_id","link_id","review_id"]
+isOneToOne: false
+      referencedRelation: "project_review_links"
+      referencedColumns: ["organisation_id","id","review_id"]
+    },{
+      foreignKeyName: "project_phase_review_decisions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_phase_review_decisions_review_fkey"
+      columns: ["organisation_id","review_id","project_id"]
+isOneToOne: false
+      referencedRelation: "project_phase_reviews"
+      referencedColumns: ["organisation_id","id","project_id"]
+    }
+                  ]
+                },"project_phase_reviews": {
+                  Row: {
+                    "id": string,"manager_at_request": string | null,"milestone_id": string | null,"note": string,"organisation_id": string,"phase_id": string,"project_id": string,"requested_at": string,"requested_by": string,"requested_by_membership_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"manager_at_request"?: string | null,"milestone_id"?: string | null,"note": string,"organisation_id": string,"phase_id": string,"project_id": string,"requested_at"?: string,"requested_by": string,"requested_by_membership_id"?: string | null
+                  }
+                  Update: {
+                    "id"?: string,"manager_at_request"?: string | null,"milestone_id"?: string | null,"note"?: string,"organisation_id"?: string,"phase_id"?: string,"project_id"?: string,"requested_at"?: string,"requested_by"?: string,"requested_by_membership_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_phase_reviews_milestone_fkey"
+      columns: ["organisation_id","phase_id","milestone_id"]
+isOneToOne: false
+      referencedRelation: "project_milestones"
+      referencedColumns: ["organisation_id","phase_id","id"]
+    },{
+      foreignKeyName: "project_phase_reviews_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_phase_reviews_phase_fkey"
+      columns: ["project_id","phase_id"]
+isOneToOne: false
+      referencedRelation: "project_phases"
+      referencedColumns: ["project_id","id"]
+    },{
+      foreignKeyName: "project_phase_reviews_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"project_phases": {
                   Row: {
                     "created_at": string,"created_by": string | null,"end_date": string | null,"id": string,"name": string,"organisation_id": string,"position": number,"project_id": string,"start_date": string | null,"status": string,"updated_at": string
@@ -3107,6 +3227,32 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"project_review_links": {
+                  Row: {
+                    "created_at": string,"created_by": string,"created_by_membership_id": string | null,"expires_at": string,"id": string,"organisation_id": string,"project_id": string,"review_id": string,"token_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"created_by_membership_id"?: string | null,"expires_at": string,"id": string,"organisation_id": string,"project_id": string,"review_id": string,"token_hash": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"created_by_membership_id"?: string | null,"expires_at"?: string,"id"?: string,"organisation_id"?: string,"project_id"?: string,"review_id"?: string,"token_hash"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_review_links_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_review_links_review_fkey"
+      columns: ["organisation_id","review_id","project_id"]
+isOneToOne: false
+      referencedRelation: "project_phase_reviews"
+      referencedColumns: ["organisation_id","id","project_id"]
     }
                   ]
                 },"project_risk_updates": {
@@ -5317,6 +5463,9 @@ isOneToOne: false
 "accept_membership_invite":
 { Args: { "p_token": string }; Returns: string
                            },
+"accept_project_review_by_link":
+{ Args: { "p_token_hash": string,"p_token_id": string }; Returns: Json
+                           },
 "accept_worker_consent":
 { Args: { "p_kind": string,"p_notice_version": string,"p_organisation_id": string }; Returns: string
                            },
@@ -5460,6 +5609,9 @@ isOneToOne: false
                            },
 "begin_punch_selfie_upload":
 { Args: { "p_actor": string,"p_punch_id": string }; Returns: undefined
+                           },
+"billable_milestone_inputs":
+{ Args: { "p_contract_id"?: string,"p_invoice_id"?: string,"p_organisation_id": string,"p_up_to"?: string }; Returns: Json
                            },
 "bulk_adjust_timesheet_lines":
 { Args: { "p_approve"?: boolean,"p_clock_in"?: string,"p_clock_out"?: string,"p_dry_run"?: boolean,"p_line_ids": (string)[],"p_minutes"?: number,"p_mode": string,"p_organisation_id": string,"p_ot_minutes"?: number,"p_reason": string,"p_run_id"?: string }; Returns: Json
@@ -5731,6 +5883,9 @@ isOneToOne: false
               "change_id": string,"change_status": Database["public"]['Enums']["owner_change_status"],"invite_token": string
             }[]
                            },
+"decide_project_phase_review":
+{ Args: { "p_decision": string,"p_organisation_id": string,"p_reason"?: string,"p_review_id": string }; Returns: Json
+                           },
 "decide_project_scope_change":
 { Args: { "p_change_id": string,"p_decision": string,"p_organisation_id": string,"p_reason"?: string }; Returns: Json
                            },
@@ -5804,6 +5959,9 @@ isOneToOne: false
                            },
 "invoice_vat_rate_on":
 { Args: { "p_on": string,"p_organisation_id": string }; Returns: number
+                           },
+"issue_project_review_link":
+{ Args: { "p_link_id": string,"p_organisation_id": string,"p_review_id": string,"p_token_hash": string }; Returns: Json
                            },
 "issue_solo_bank_cancel_token":
 { Args: { "p_account_id": string,"p_token_hash": string,"p_token_id": string,"p_user_id": string }; Returns: string
@@ -6231,6 +6389,17 @@ isOneToOne: false
               "full_name": string,"membership_id": string,"runs_projects": boolean
             }[]
                            },
+"project_phase_review_overview":
+{ Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
+                           },
+"project_review_link_attempt_allowed":
+{ Args: { "p_keys": (string)[] }; Returns: boolean
+                           },
+"project_review_link_lookup":
+{ Args: { "p_token_id": string }; Returns: {
+              "amount_kobo": string,"currency": string,"note": string,"organisation_name": string,"phase_name": string,"project_name": string,"state": string,"token_hash": string
+            }[]
+                           },
 "project_risk_log":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },
@@ -6415,6 +6584,9 @@ isOneToOne: false
 "remove_project_budget_line":
 { Args: { "p_base_version": number,"p_line_id": string,"p_organisation_id": string,"p_project_id": string,"p_reason": string }; Returns: Json
                            },
+"remove_project_milestone":
+{ Args: { "p_base_version": number,"p_organisation_id": string,"p_phase_id": string,"p_project_id": string,"p_reason": string }; Returns: Json
+                           },
 "remove_project_phase":
 { Args: { "p_organisation_id": string,"p_phase_id": string }; Returns: Json
                            },
@@ -6448,6 +6620,9 @@ isOneToOne: false
 { Args: { "p_email"?: string,"p_kind": Database["public"]['Enums']["owner_change_kind"],"p_membership_id"?: string,"p_new_role"?: Database["public"]['Enums']["membership_role"],"p_organisation_id": string,"p_reason"?: string }; Returns: {
               "change_id": string,"change_status": Database["public"]['Enums']["owner_change_status"],"invite_token": string
             }[]
+                           },
+"request_project_phase_review":
+{ Args: { "p_note": string,"p_organisation_id": string,"p_phase_id": string,"p_project_id": string }; Returns: Json
                            },
 "required_shifts":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
@@ -6638,6 +6813,9 @@ isOneToOne: false
                            },
 "set_project_member":
 { Args: { "p_membership_id": string,"p_organisation_id": string,"p_project_id": string,"p_remove"?: boolean }; Returns: Json
+                           },
+"set_project_milestone":
+{ Args: { "p_amount_kobo": string,"p_base_version"?: number,"p_organisation_id": string,"p_phase_id": string,"p_project_id": string,"p_reason"?: string,"p_service_type": string,"p_wht_rate_bps"?: number }; Returns: Json
                            },
 "set_project_scope":
 { Args: { "p_acceptance_criteria"?: string,"p_deliverables": string,"p_in_scope"?: string,"p_organisation_id": string,"p_out_of_scope"?: string,"p_project_id": string }; Returns: Json
