@@ -3756,7 +3756,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "revenue.margins",
     description:
-      "Revenue, loaded labour, direct costs, materials, overhead share and the three margins by site, client, contract and month, each part only as the role sees it.",
+      "Revenue, labour, costs, materials, overhead and the three margins by site, client, contract and month.",
     kind: "read",
     audience: "manager",
     roles: MARGIN_READERS,

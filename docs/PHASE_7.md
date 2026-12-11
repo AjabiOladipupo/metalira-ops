@@ -302,6 +302,96 @@ Branch `slice/7-3-overhead`. Migration `20261210130000_overhead_rules.sql`.
 7. No way to drop a category's rule back to the default yet: set the category to the same basis as
    the default instead.
 
+## What 7.5 built
+
+Branch `slice/7-5-margins` (from `slice/7-3-overhead`). Migration `20261210150000_margins.sql`: no new
+table, no write, no audit row (reads only).
+
+- **`revenue_lines(organisation, from, to)`** (definer behind an invoker wrapper, paged by `line_key` as
+  `labour_cost_lines`, 1 to 12 whole months): one row a posted regular invoice line or a credit note line
+  on one (stored negative, so added), VAT-exclusive, in the month the invoice period ends, with the
+  line's site and the invoice's contract and client. A final invoice's deposit deduction line is left out
+  and deposit invoices aren't regular, so a deposit counts once, in the final invoice's gross (as 7.3's
+  `overhead_basis`). 7.4's rebilled cost lines are ordinary lines and count with no special case. Readers:
+  owner, super admin, Finance, admin and ops manager with Revenue and Invoices shown (42501, MLAR1). The
+  credit note's id and number come back only to credit note readers (owner, admin, Finance; super admin
+  through admin); the ops manager gets the amount only.
+- **`site_labour_totals(organisation, from, to)`** (ops manager with Revenue shown): loaded labour per
+  month and client site, plus one office and one "no site" total a month, only when 3 or more workers'
+  released payslips make it up and no day there is still an estimate; otherwise null with the reason
+  (`few_workers`, `estimate`). No worker ids, no minutes. Its rows come from
+  `private.labour_cost_rows_all`, a copy of 7.0's `private.labour_cost_lines` made in the migration from
+  its own definition with the payroll-reader gate taken out (the migration checks the gate and header
+  occur once); no signed-in role may execute the copy. **A later migration that redefines
+  `private.labour_cost_lines` must remake the copy.**
+- **Pure** `src/lib/revenue/margins.ts`: each source's rows become parts (month, measure, site, contract,
+  client, kobo or null for "Not shown", Actual or Estimate, and a reference for the lines view);
+  `assignDimensions` gives a site-level part (site costs, materials, overhead share, labour with no Work
+  Unit, an ops manager's site total) the site's contract when the site served exactly one contract that
+  month, and every part its client (its own, its contract's, else its site's); `summarise` and
+  `marginRow` add parts by site, client, contract or month in kobo (bigint) with the three margins;
+  `sitePnl` is the done-when's view. A hidden part makes every total and margin it feeds "Not shown".
+- **Server** `src/server/revenue/margins.ts` (`loadMargins`): every source read as the signed-in person
+  only when the role reads it and shows its area: revenue (`revenue_lines`), labour (7.0's
+  `loadLabourCost` for pay readers with Payroll shown, `site_labour_totals` for the ops manager, nothing
+  for admins), costs (7.1's cost lines), materials (7.2's issues and returns under RLS) and overhead
+  (7.3's rules and basis with the pool built here from the costs and office pay already read, so labour
+  is priced once). Read `revenue.margins` in the registry, `agent: false` until 7.6.
+- **Materials** are issues to a site less returns from it, at the ledger's value, in the movement
+  date's month. An equipment issue that went to costs (`cost_entry_id`) counts once, as that spread cost;
+  once the cost entry is reversed (so the equipment can come back), the issue counts as materials, so the
+  return nets it.
+- **Screens:** `/app/revenue` (month picker; revenue, labour margin, contribution margin and true margin
+  tiles with Actual or Estimate; the month by site, client or contract with every figure; the 6 months to
+  the month; notes saying what is not shown and why) and `/app/revenue/[view]/[id]?month=` (a site's P&L,
+  and a client's, a contract's or a month's: the statement, then the lines behind every figure: invoice
+  and credit note lines, labour by worker or the site total, costs, materials movements, overhead share).
+  Ops manager added to the Revenue nav item. Tables scroll inside their own frame; tiles wrap their values,
+  one column below 480px.
+- **Done-when 1:** `fixtures/revenue/site-pnl-2026-10.json` and `.expected.json` (two sites and the
+  "no site" row: invoice lines, a credit note, actual and estimated labour, office pay in the overhead
+  pool, a cost and its reversal, a contract's cost, materials issued and returned, an equipment issue
+  that went to costs, overhead shared by hours with the odd kobo); `tests/unit/revenue/margins.test.ts`
+  checks each site's P&L equals posted invoices − payroll cost − logged costs − materials − overhead share
+  to the kobo, and that sites, contracts and clients add up to the month.
+- **Tests:** unit (above), RLS `tests/rls/margins.test.ts` (revenue lines with a credit note equal to
+  `overhead_basis`; the credit note's number hidden from the ops manager; paging; HR, another company, a
+  role hiding Invoices and 13 months refused; the ops manager's site total equal to the labour lines with
+  3 workers, null with 2 and in a month with an open day; owner and Finance refused it; the ungated copy
+  not executable; `loadMargins` for the owner and the ops manager), e2e `tests/e2e/margins.spec.ts` at
+  1440px and 390px.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (the owner may change any):
+
+1. Readers: owner, super admin, Finance, admin and ops manager (the Revenue nav item; ops manager added).
+   Admins see no pay (PHASE_5 decision 8), so for them labour, overhead and every margin are "Not shown";
+   they see revenue, costs and materials.
+2. Ops manager (owner question 6): labour only as a site's total of 3 or more workers' released pay, never
+   an estimate (the engine prices estimates as the signed-in person, which an ops manager can't); office
+   pay only as a total on the same rule (for the overhead pool); the "no site" total the same. A total
+   across contracts is shown on a contract only when the site served one contract that month.
+3. A margin is shown only when every part of it is: a hidden part never becomes ₦0 or a guess. With
+   overhead costs or office pay hidden, no overhead share is shown (7.3 shares a pool only when the
+   reader sees all of it).
+4. Finance and the 7.3 review M1: Finance doesn't see approved hours or headcount, so with overhead shared
+   by hours or headcount (hours is the default) Finance sees overhead and true margin as "Not shown";
+   labour and contribution margin are shown. **For the owner:** set the overhead rule to revenue, or
+   decide Finance may see shares on hours.
+5. Office pay is overhead (owner question 7): never a site's labour; it reaches sites only through the
+   overhead share. Labour with no site (a payslip with no approved minutes) and costs tagged to a person
+   stay "Not by site".
+6. Site costs, materials and overhead go to a contract only when the site served exactly one contract that
+   month (by the revenue and labour lines the reader sees); otherwise "Not by contract". The client is the
+   part's own, else its contract's, else its site's.
+7. Revenue lines with no site (fixed fees) count for their contract and client and "Not by site".
+8. Materials are counted in the movement date's month; returns take value off; transfers, purchases,
+   adjustments and write-offs are store movements, not a site's materials.
+9. A figure is marked Estimate when any part of it is (labour not yet paid by a released run, or overhead
+   whose pool holds estimated office pay); otherwise Actual. Workers the engine couldn't price are counted
+   in a note ("labour may be short"), not guessed.
+10. The trend is the 6 months to the chosen month, company totals per month; rows open the month's P&L.
+11. Lira: none yet; `revenue.margins` is registered `agent: false` for 7.6.
+
 ## Owner questions (defaults used unless the owner changes them)
 
 1. **Who logs costs?** Default: owner, super admin, Finance and ops manager; no approval step, every entry

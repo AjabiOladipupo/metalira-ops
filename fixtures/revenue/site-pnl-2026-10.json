@@ -1,0 +1,45 @@
+{
+  "description": "Slice 7.5, Phase 7 done-when 1: each site's P&L for October 2026 equals posted invoices (less credit notes, before VAT) − loaded labour − logged costs − materials issued − overhead share, to the kobo. Kobo as digit strings. Expected figures in site-pnl-2026-10.expected.json. Inputs are the rows each source read returns (revenue_lines, labour_cost_lines priced, cost lines, stock movements, overhead basis and rules).",
+  "month": "2026-10-01",
+  "revenue": [
+    { "lineKey": "i|line-1", "month": "2026-10-01", "source": "invoice", "invoiceId": "inv-1", "invoiceNumber": "INV-0001", "creditNoteNumber": null, "clientId": "client-k1", "contractId": "contract-c1", "siteId": "site-a", "description": "Guarding, day posts", "amountKobo": "150000000" },
+    { "lineKey": "i|line-2", "month": "2026-10-01", "source": "invoice", "invoiceId": "inv-1", "invoiceNumber": "INV-0001", "creditNoteNumber": null, "clientId": "client-k1", "contractId": "contract-c1", "siteId": "site-a", "description": "Overtime", "amountKobo": "1234567" },
+    { "lineKey": "c|line-3", "month": "2026-10-01", "source": "credit_note", "invoiceId": "inv-1", "invoiceNumber": "INV-0001", "creditNoteNumber": "CN-0001", "clientId": "client-k1", "contractId": "contract-c1", "siteId": "site-a", "description": "Guarding, day posts", "amountKobo": "-25000000" },
+    { "lineKey": "i|line-4", "month": "2026-10-01", "source": "invoice", "invoiceId": "inv-2", "invoiceNumber": "INV-0002", "creditNoteNumber": null, "clientId": "client-k2", "contractId": "contract-c2", "siteId": "site-b", "description": "Cleaning, monthly", "amountKobo": "80000001" },
+    { "lineKey": "i|line-5", "month": "2026-10-01", "source": "invoice", "invoiceId": "inv-2", "invoiceNumber": "INV-0002", "creditNoteNumber": null, "clientId": "client-k2", "contractId": "contract-c2", "siteId": null, "description": "Supervision fee", "amountKobo": "5000000" }
+  ],
+  "labour": [
+    { "workerId": "w1", "month": "2026-10-01", "bucket": "site", "siteId": "site-a", "contractId": "contract-c1", "periodStart": "2026-10-01", "approvedMinutes": 9600, "costKobo": "30000000", "basis": "actual", "runId": "run-oct" },
+    { "workerId": "w2", "month": "2026-10-01", "bucket": "site", "siteId": "site-a", "contractId": "contract-c1", "periodStart": "2026-10-01", "approvedMinutes": 9120, "costKobo": "25432111", "basis": "actual", "runId": "run-oct" },
+    { "workerId": "w3", "month": "2026-10-01", "bucket": "site", "siteId": "site-a", "contractId": null, "periodStart": "2026-10-01", "approvedMinutes": 2880, "costKobo": "9876543", "basis": "estimate", "runId": null },
+    { "workerId": "w4", "month": "2026-10-01", "bucket": "site", "siteId": "site-b", "contractId": "contract-c2", "periodStart": "2026-10-01", "approvedMinutes": 9600, "costKobo": "21000000", "basis": "actual", "runId": "run-oct" },
+    { "workerId": "w5", "month": "2026-10-01", "bucket": "office", "siteId": null, "contractId": null, "periodStart": "2026-10-01", "approvedMinutes": 9600, "costKobo": "18000000", "basis": "actual", "runId": "run-oct" },
+    { "workerId": "w6", "month": "2026-10-01", "bucket": "unallocated", "siteId": null, "contractId": null, "periodStart": "2026-10-01", "approvedMinutes": 0, "costKobo": "500000", "basis": "actual", "runId": "run-oct" }
+  ],
+  "costs": [
+    { "entryId": "e1", "originalId": "e1", "month": "2026-10-01", "categoryId": "cat-supplies", "tagKind": "site", "tagId": "site-a", "rebillable": false, "amountKobo": "4500000" },
+    { "entryId": "e2", "originalId": "e2", "month": "2026-10-01", "categoryId": "cat-supplies", "tagKind": "site", "tagId": "site-a", "rebillable": false, "amountKobo": "1000000" },
+    { "entryId": "e3", "originalId": "e2", "month": "2026-10-01", "categoryId": "cat-supplies", "tagKind": "site", "tagId": "site-a", "rebillable": false, "amountKobo": "-1000000" },
+    { "entryId": "e4", "originalId": "e4", "month": "2026-10-01", "categoryId": "cat-transport", "tagKind": "contract", "tagId": "contract-c2", "rebillable": true, "amountKobo": "1200000" },
+    { "entryId": "e5", "originalId": "e5", "month": "2026-10-01", "categoryId": "cat-rent", "tagKind": "overhead", "tagId": null, "rebillable": false, "amountKobo": "6000001" },
+    { "entryId": "e6", "originalId": "e6", "month": "2026-10-01", "categoryId": "cat-equipment", "tagKind": "site", "tagId": "site-b", "rebillable": false, "amountKobo": "1250000" }
+  ],
+  "reversedCostEntryIds": [],
+  "materials": [
+    { "id": "m1", "kind": "issue", "storeId": "store-1", "itemId": "item-bleach", "siteId": "site-a", "date": "2026-10-03", "qtyMilli": "-10000", "valueKobo": "-1500000", "costEntryId": null },
+    { "id": "m2", "kind": "return", "storeId": "store-1", "itemId": "item-bleach", "siteId": "site-a", "date": "2026-10-20", "qtyMilli": "1667", "valueKobo": "250001", "costEntryId": null },
+    { "id": "m3", "kind": "issue", "storeId": "store-1", "itemId": "item-scrubber", "siteId": "site-b", "date": "2026-10-07", "qtyMilli": "-1000", "valueKobo": "-15000000", "costEntryId": "e6" },
+    { "id": "m4", "kind": "issue", "storeId": "store-1", "itemId": "item-gloves", "siteId": "site-b", "date": "2026-10-09", "qtyMilli": "-3000", "valueKobo": "-333334", "costEntryId": null }
+  ],
+  "overhead": {
+    "rules": [],
+    "bases": [
+      { "month": "2026-10-01", "siteId": "site-a", "approvedMinutes": 6000, "headcount": 3, "revenueKobo": "126234567" },
+      { "month": "2026-10-01", "siteId": "site-b", "approvedMinutes": 3000, "headcount": 1, "revenueKobo": "80000001" }
+    ]
+  },
+  "maps": {
+    "siteClient": { "site-a": "client-k1", "site-b": "client-k2" },
+    "contractClient": { "contract-c1": "client-k1", "contract-c2": "client-k2" }
+  }
+}
