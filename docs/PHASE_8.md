@@ -334,13 +334,13 @@ materials and labour tagged to the project (`tests/unit/projects/budget.test.ts`
     the ledger's value with its sign turned; an equipment issue that went to costs counts there, once, unless that
     cost is reversed;
   - **labour** (pay readers with Payroll shown, `private.require_payroll_reader`: owner, super admin, Finance): each
-    released regular or off-cycle payslip's `employer_cost_kobo` (7.0's actual) shared by approved minutes in the
-    run's own period between the worker's days tagged to this project (an approved Work Unit with this `project_id`)
-    and their other approved days, largest remainder with ties to the project's share
-    (`private.allocate_kobo`, twin `labourShare`). Every reader also gets the approved minutes tagged to the project
+    released regular or off-cycle payslip's `employer_cost_kobo` (7.0's actual) split once by approved minutes in the
+    run's own period over every project the worker has days on (an approved Work Unit's `project_id`) and the
+    untagged days, project id in "C" order and untagged last, largest remainder with ties to the earlier part
+    (`private.allocate_kobo`, twin `labourSplit`); this project takes its part. Every reader also gets the approved minutes tagged to the project
     and the minutes no released run has paid yet (hours, never pay).
 - **Pure** `src/lib/project-budget.ts`: `linesInForce`, `costToDate`, `costsByCategory`, `materialsActual`,
-  `labourShare`, `budgetVersusActual` (rows by category with budget, actual and variance; phases with their budget;
+  `labourSplit`, `labourShare`, `budgetVersusActual` (rows by category with budget, actual and variance; phases with their budget;
   totals) and `projectBudgetFromSources`.
 - **Page**: a Budget section on `/app/projects/[id]` (`_components/budget-section.tsx`, `budget-forms.tsx`): Budget,
   Actual and Left (or Over budget) tiles; rows by category, each with its lines and "Change or remove" for runners;
@@ -385,6 +385,23 @@ project's; MLBG5 the line changed since, was removed or wasn't found; MLBG6 the 
     characters, reason 3 to 500; amounts in descriptions are allowed (unlike scope text).
 11. A cancelled project's budget is read-only; done projects still take changes (late costs).
 12. A phase that has (or had) budget lines can't be removed: its history keeps naming it.
+
+**Review fixes (11 Dec 2026, same migration; combined money and security review, no High):**
+
+- M1: labour was split [this project, the rest] for each project apart, so a tied kobo could count for two projects.
+  Each payslip is now split once over every project the worker has days on in its period and the untagged days
+  (project id in "C" order, untagged last), so the parts add up to the payslip exactly; `labourSplit` is the twin.
+  7.0's `private.labour_cost_split` was not changed (it splits by month, site and contract, and is in production);
+  both use `private.allocate_kobo`. The fixture has three two-project slips and the RLS test checks that both
+  projects' shares plus the untagged share equal the payslips.
+- L1: every part stops at the end of the month read: costs by month, materials by movement date (an equipment
+  issue counts as reversed only once the reversal's month has come), minutes by work date, payslips by period start.
+  A payslip's share uses its whole period's minutes, so it doesn't move with the month read (Claude default under
+  the owner's delegation, 11 Dec 2026). RLS test reads October, September and August.
+- L2: `tests/rls/cost-entry-to-month.test.ts` compares `private.cost_entry_to_month` with `costMonthAmounts` to the
+  kobo over about 10,000 generated cases (every schedule, negative amounts, spreads of 1 to 60 months, open and closed
+  monthly entries, months before the start and after the end).
+- L3: the history returns `history_total`; the page says "Showing the latest 300." when there are more.
 
 **Open for the owner:** a phase tag on costs, stock and work (so phases get their own actual and variance); whether
 ops managers or the Projects pack should see project labour; whether a budget should be approved (two people) before

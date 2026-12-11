@@ -242,6 +242,8 @@ export interface ProjectBudgetView {
   lines: BudgetLineView[];
   /** Earlier versions and removals, newest first. */
   history: BudgetHistoryView[];
+  /** How many earlier versions and removals there are in all (the read returns the latest 300). */
+  historyTotal: number;
   seen: { costs: boolean; materials: boolean; labour: boolean };
   actual: {
     /** By cost category id, with its name; null when costs are hidden. */
@@ -309,6 +311,7 @@ export function toProjectBudget(data: unknown): ProjectBudgetView {
       createdAt: str(r.created_at),
       createdByName: str(r.created_by_name) || "A team member",
     })),
+    historyTotal: typeof root.history_total === "number" ? root.history_total : 0,
     seen: {
       costs: seen.costs === true,
       materials: seen.materials === true,

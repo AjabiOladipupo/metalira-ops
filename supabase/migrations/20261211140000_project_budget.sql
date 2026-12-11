@@ -27,13 +27,18 @@
 --      issue that went to costs counts once, as that cost, unless the cost is reversed (7.5);
 --    * labour (pay readers with Payroll shown: private.require_payroll_reader): each released
 --      regular or off-cycle payslip's employer cost (7.0's actual: gross plus employer pension,
---      NSITF and ITF) shared by approved minutes (worked plus overtime) in the run's own period
---      between the days tagged to this project (an approved Work Unit with this project_id, 8.0)
---      and the worker's other approved days, largest remainder with ties to the project's share.
+--      NSITF and ITF) split once by approved minutes (worked plus overtime) in the run's own
+--      period over every project the worker has days on (an approved Work Unit's project_id,
+--      8.0) and the untagged days, in a fixed order (project id in "C" order, untagged last),
+--      largest remainder with ties to the earlier part, so the parts add up to the payslip
+--      exactly and no kobo is counted for two projects (review M1); this project's part counts.
 --      Approved project minutes not yet paid by a released run are counted apart in minutes
 --      (no naira estimate).
+--    Every part stops at the end of the month read: costs by month, materials by movement date,
+--    minutes by work date, payslips by period start (review L1).
 --    Totals: the budget is the lines in force; the actual is costs plus materials plus labour,
---    null when any part is hidden from the reader.
+--    null when any part is hidden from the reader. History is the latest 300 rows, with the
+--    total count (review L3).
 --
 -- Refusals (SQLSTATE), mapped in src/server/projects/budget.ts:
 --   MLBG1 budget lines are never edited or deleted   MLBG2 a cancelled project takes no budget
@@ -547,11 +552,13 @@ declare
   v_uid uuid := private.session_uid();
   v_today date;
   v_as_of date;
+  v_end date;
   v_costs_seen boolean;
   v_materials_seen boolean;
   v_labour_seen boolean := false;
   v_lines jsonb;
   v_history jsonb;
+  v_history_total integer;
   v_costs jsonb;
   v_cost_total bigint;
   v_materials bigint;
@@ -572,6 +579,8 @@ begin
   if v_as_of > date_trunc('month', v_today)::date or v_as_of < date '2000-01-01' then
     raise exception 'Choose a month from 2000 to this month.' using errcode = '22023';
   end if;
+  -- Every part stops at the end of the month read (review L1).
+  v_end := (v_as_of + interval '1 month')::date - 1;
 
   -- Who sees which part, as the screens show them (7.5's marginsSeen).
   v_costs_seen := exists (
@@ -661,6 +670,17 @@ begin
     order by h.created_at desc, h.id
     limit 300
   ) x;
+  -- How many there are in all, so the screen can say it shows the latest 300 (review L3).
+  select count(*)::integer into v_history_total
+  from public.project_budget_lines h
+  where h.organisation_id = p_organisation_id and h.project_id = p_project_id
+    and (
+      h.removed
+      or exists (
+        select 1 from public.project_budget_lines n
+        where n.line_id = h.line_id and n.version > h.version
+      )
+    );
 
   -- Costs: each entry's months to the month read, reversals netted, by category.
   if v_costs_seen then
@@ -690,22 +710,26 @@ begin
     from public.stock_movements s
     where s.organisation_id = p_organisation_id and s.project_id = p_project_id
       and s.kind in ('issue', 'return')
+      and s.movement_date <= v_end
       and (
         s.cost_entry_id is null
         or exists (
           select 1 from public.cost_entries r
           where r.organisation_id = s.organisation_id and r.reverses_id = s.cost_entry_id
+            and r.start_month <= v_as_of
         )
       );
   end if;
 
-  -- Labour: minutes for every reader; naira only for pay readers.
+  -- Labour: minutes for every reader; naira only for pay readers. Minutes on days to the end of
+  -- the month read; payslips whose period starts by then (review L1).
   with pl as (
     select l.id, l.worker_id, l.work_date, (l.worked_minutes + l.ot_minutes)::bigint as m
     from public.timesheet_lines l
     where l.organisation_id = p_organisation_id
       and l.status = 'approved'
       and l.worked_minutes + l.ot_minutes > 0
+      and l.work_date <= v_end
       and exists (
         select 1 from public.work_units wu
         where wu.organisation_id = l.organisation_id and wu.timesheet_line_id = l.id
@@ -741,18 +765,23 @@ begin
   into v_minutes, v_waiting
   from pl;
 
+  -- Each payslip is split ONCE over all the worker's approved minutes in its period, by project
+  -- (project id in "C" order, untagged days last), largest remainder with ties to the earlier
+  -- part, so every project's share and the untagged share add up to the payslip exactly
+  -- (review M1). This project's part is counted. The split uses the whole period's minutes, so a
+  -- payslip's share doesn't move with the month read; only payslips whose period starts by the
+  -- end of that month count.
   if v_labour_seen then
-    with pl as (
-      select l.worker_id, l.work_date, (l.worked_minutes + l.ot_minutes)::bigint as m
+    with tl as (
+      select l.worker_id, l.work_date, (l.worked_minutes + l.ot_minutes)::bigint as m,
+        wu.project_id as pid
       from public.timesheet_lines l
+      left join public.work_units wu
+        on wu.organisation_id = l.organisation_id and wu.timesheet_line_id = l.id
+          and wu.status = 'approved'
       where l.organisation_id = p_organisation_id
         and l.status = 'approved'
         and l.worked_minutes + l.ot_minutes > 0
-        and exists (
-          select 1 from public.work_units wu
-          where wu.organisation_id = l.organisation_id and wu.timesheet_line_id = l.id
-            and wu.status = 'approved' and wu.project_id = p_project_id
-        )
     ),
     slips as (
       select p.employer_cost_kobo as cost, p.worker_id as w, r.period_start as ps,
@@ -761,29 +790,31 @@ begin
       join public.payslips p on p.organisation_id = r.organisation_id and p.run_id = r.id
       where r.organisation_id = p_organisation_id and r.status = 'released'
         and r.kind in ('regular', 'off_cycle')
+        and r.period_start <= v_end
         and exists (
-          select 1 from pl
-          where pl.worker_id = p.worker_id and pl.work_date between r.period_start and r.period_end
+          select 1 from tl
+          where tl.worker_id = p.worker_id and tl.pid = p_project_id
+            and tl.work_date between r.period_start and r.period_end
         )
-    ),
-    shares as (
-      select s.cost,
-        (select sum(pl.m) from pl where pl.worker_id = s.w and pl.work_date between s.ps and s.pe)::bigint
-          as project_minutes,
-        (
-          select coalesce(sum(l.worked_minutes + l.ot_minutes), 0)
-          from public.timesheet_lines l
-          where l.organisation_id = p_organisation_id and l.worker_id = s.w
-            and l.status = 'approved' and l.worked_minutes + l.ot_minutes > 0
-            and l.work_date between s.ps and s.pe
-        )::bigint as all_minutes
-      from slips s
     )
-    select coalesce(sum(
-      (private.allocate_kobo(sh.cost, array[sh.project_minutes, greatest(sh.all_minutes - sh.project_minutes, 0)]))[1]
-    ), 0)::bigint
+    select coalesce(sum(x.part), 0)::bigint
     into v_labour
-    from shares sh;
+    from slips s
+    cross join lateral (
+      select u.part
+      from (
+        select array_agg(k.pid order by k.pid is null, k.pid::text collate "C") as pids,
+          array_agg(k.m order by k.pid is null, k.pid::text collate "C") as ms
+        from (
+          select tl.pid, sum(tl.m)::bigint as m
+          from tl
+          where tl.worker_id = s.w and tl.work_date between s.ps and s.pe
+          group by tl.pid
+        ) k
+      ) a
+      cross join lateral unnest(a.pids, private.allocate_kobo(s.cost, a.ms)) as u(pid, part)
+      where u.pid = p_project_id
+    ) x;
   end if;
 
   return jsonb_build_object(
@@ -791,6 +822,7 @@ begin
     'as_of', v_as_of,
     'lines', v_lines,
     'history', v_history,
+    'history_total', v_history_total,
     'seen', jsonb_build_object('costs', v_costs_seen, 'materials', v_materials_seen,
       'labour', v_labour_seen),
     'actual', jsonb_build_object(

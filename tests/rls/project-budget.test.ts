@@ -19,7 +19,13 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import fixture from "../../fixtures/projects/budget.json";
-import { labourShare, projectBudgetFromSources, type BudgetCategory } from "@/lib/project-budget";
+import {
+  labourActual,
+  labourSplit,
+  projectBudgetFromSources,
+  type BudgetCategory,
+  type LabourSlip,
+} from "@/lib/project-budget";
 import type { CostSchedule } from "@/lib/revenue/costs";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import {
@@ -74,7 +80,8 @@ const lineIds = new Map<string, string>();
 let expectedLabour = 0n;
 let labourMinutes = 0;
 let waitingMinutes = 0;
-let labourSlips: { costKobo: bigint; projectMinutes: bigint; otherMinutes: bigint }[] = [];
+let labourSlips: LabourSlip[] = [];
+let slipCostTotal = 0n;
 
 async function addMember(user: TestUser, role: Role, orgId = owner.orgId) {
   const { error } = await insertMembership(admin, {
@@ -185,7 +192,8 @@ async function customRoleUser(
 interface Day {
   date: string;
   minutes: number;
-  project: boolean;
+  /** True for this project, a project id for another, false for an untagged day. */
+  project: boolean | string;
 }
 
 /** Approved days for one worker in one timesheet period, each with an approved Work Unit. */
@@ -228,7 +236,7 @@ async function addDays(workerId: string, period: { start: string; end: string },
           d.date,
           d.minutes,
           randomUUID(),
-          d.project ? project : null,
+          d.project === true ? project : d.project === false ? null : d.project,
         ],
       );
     }
@@ -403,20 +411,39 @@ beforeAll(async () => {
     );
   });
 
-  // Labour: worker A works 780 project minutes and 601 others in the released October period;
-  // worker B only 240 project minutes; worker A's November day is not paid yet.
+  // Labour: worker A works 780 project minutes, 333 on another project and 601 untagged in the
+  // released October period; worker B 240 project minutes and 240 on the other project (a tie);
+  // worker A's November day is not paid yet.
   await addDays(workerA, OCT, [
     { date: "2026-09-25", minutes: 480, project: true },
     { date: "2026-10-05", minutes: 601, project: false },
     { date: "2026-10-06", minutes: 300, project: true },
+    { date: "2026-10-07", minutes: 333, project: otherProject },
   ]);
-  await addDays(workerB, OCT, [{ date: "2026-10-01", minutes: 240, project: true }]);
+  await addDays(workerB, OCT, [
+    { date: "2026-10-01", minutes: 240, project: true },
+    { date: "2026-10-02", minutes: 240, project: otherProject },
+  ]);
   await addDays(workerA, NOV, [{ date: "2026-10-25", minutes: 480, project: true }]);
   labourSlips = [
-    { costKobo: costOf.get(workerA)!, projectMinutes: 780n, otherMinutes: 601n },
-    { costKobo: costOf.get(workerB)!, projectMinutes: 240n, otherMinutes: 0n },
+    {
+      costKobo: costOf.get(workerA)!,
+      minutes: [
+        { projectId: project, minutes: 780n },
+        { projectId: otherProject, minutes: 333n },
+        { projectId: null, minutes: 601n },
+      ],
+    },
+    {
+      costKobo: costOf.get(workerB)!,
+      minutes: [
+        { projectId: project, minutes: 240n },
+        { projectId: otherProject, minutes: 240n },
+      ],
+    },
   ];
-  expectedLabour = labourSlips.reduce((s, x) => s + labourShare(x), 0n);
+  slipCostTotal = costOf.get(workerA)! + costOf.get(workerB)!;
+  expectedLabour = labourActual(labourSlips, project);
   expect(expectedLabour > 0n).toBe(true);
   labourMinutes = 480 + 300 + 240 + 480;
   waitingMinutes = 480;
@@ -474,6 +501,7 @@ function expectedFromSources(seen: { costs: boolean; materials: boolean; labour:
         valueKobo: BigInt(m.valueKobo),
         costEntryId: m.costEntryId,
       })),
+      projectId: project,
       labourSlips,
       seen,
     },
@@ -538,9 +566,76 @@ describe("done-when 3: the database read adds up to the kobo", () => {
     expect(view.totals).toEqual(lib.totals);
   });
 
+  it("splits each payslip once: the projects' and untagged shares add up exactly (M1)", async () => {
+    const mine = toProjectBudget((await read(owner)).data);
+    const theirs = toProjectBudget((await read(owner, otherProject)).data);
+    expect(mine.actual.labourKobo).toBe(expectedLabour);
+    expect(theirs.actual.labourKobo).toBe(labourActual(labourSlips, otherProject));
+    const untagged = labourSlips
+      .flatMap((x) => labourSplit(x))
+      .filter((p) => p.projectId === null)
+      .reduce((sum, p) => sum + p.shareKobo, 0n);
+    expect(mine.actual.labourKobo! + theirs.actual.labourKobo! + untagged).toBe(slipCostTotal);
+  });
+
+  it("stops every part at the end of an earlier month read (L1)", async () => {
+    const asOf = "2026-10-01";
+    const lib = projectBudgetFromSources(
+      {
+        asOf,
+        versions: [],
+        costEntries: fixture.costEntries.map((e) => ({
+          ...e,
+          categoryId: categoryIds.get(e.categoryId)!,
+          schedule: e.schedule as CostSchedule,
+          amountKobo: BigInt(e.amountKobo),
+        })),
+        // Movements to 31 October; c8's reversal starts in November, so not reversed yet.
+        movements: fixture.movements
+          .filter((m) => m.date <= "2026-10-31")
+          .map((m) => ({
+            kind: m.kind === "return" ? "return" : "issue",
+            valueKobo: BigInt(m.valueKobo),
+            costEntryId: m.costEntryId,
+          })),
+        projectId: project,
+        labourSlips,
+        seen: { costs: true, materials: true, labour: true },
+      },
+      [],
+    );
+    const october = toProjectBudget((await read(owner, project, asOf)).data);
+    expect(october.asOf).toBe(asOf);
+    const libCosts = lib.rows
+      .filter((r) => r.category === "cost")
+      .reduce((sum, r) => sum + (r.actualKobo ?? 0n), 0n);
+    expect(october.actual.costsKobo).toBe(libCosts);
+    expect(october.actual.costsKobo! < BigInt(fixture.expected.costsKobo)).toBe(true);
+    expect(october.actual.materialsKobo).toBe(
+      lib.rows.find((r) => r.key === "materials")?.actualKobo,
+    );
+    expect(october.actual.materialsKobo).toBe(5000033n - 1000010n);
+    // The released run's period starts on 20 September, so its labour counts in October.
+    expect(october.actual.labourKobo).toBe(expectedLabour);
+    expect(october.actual.labourMinutes).toBe(labourMinutes);
+
+    // September: only the 25 September day; the October days and the later costs don't count.
+    const september = toProjectBudget((await read(owner, project, "2026-09-01")).data);
+    expect(september.actual.labourMinutes).toBe(480);
+    expect(september.actual.labourMinutesWaiting).toBe(0);
+    expect(september.actual.materialsKobo).toBe(0n);
+    expect(september.actual.labourKobo).toBe(expectedLabour);
+
+    // August: no payslip period has started, so no labour yet.
+    const august = toProjectBudget((await read(owner, project, "2026-08-01")).data);
+    expect(august.actual.labourKobo).toBe(0n);
+    expect(august.actual.labourMinutes).toBe(0);
+  });
+
   it("keeps earlier versions and removals in the history", async () => {
     const view = toProjectBudget((await read(owner)).data);
     expect(view.history).toHaveLength(5);
+    expect(view.historyTotal).toBe(5);
     expect(view.history.filter((h) => h.removed).map((h) => h.description)).toEqual(["Bus hire"]);
   });
 

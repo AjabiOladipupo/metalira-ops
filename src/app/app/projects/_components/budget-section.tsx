@@ -270,8 +270,14 @@ export function ProjectBudgetSection({
       {budget.history.length > 0 ? (
         <details>
           <summary className="cursor-pointer text-sm font-semibold">
-            Earlier versions and removals ({budget.history.length.toLocaleString("en-NG")})
+            Earlier versions and removals (
+            {Math.max(budget.historyTotal, budget.history.length).toLocaleString("en-NG")})
           </summary>
+          {budget.historyTotal > budget.history.length ? (
+            <p className="m-0 pt-3 text-xs text-fg-muted" data-testid="budget-history-capped">
+              Showing the latest {budget.history.length.toLocaleString("en-NG")}.
+            </p>
+          ) : null}
           <ul className="m-0 flex list-none flex-col gap-2 p-0 pt-3" data-testid="budget-history">
             {budget.history.map((h) => (
               <li

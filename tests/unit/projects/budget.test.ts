@@ -15,6 +15,7 @@ import {
   isBudgetCategory,
   labourActual,
   labourShare,
+  labourSplit,
   linesInForce,
   materialsActual,
   projectBudgetFromSources,
@@ -40,10 +41,10 @@ function sources(): ProjectBudgetSources {
       valueKobo: BigInt(m.valueKobo),
       costEntryId: m.costEntryId,
     })),
+    projectId: fixture.projectId,
     labourSlips: fixture.labourSlips.map((s) => ({
       costKobo: BigInt(s.costKobo),
-      projectMinutes: BigInt(s.projectMinutes),
-      otherMinutes: BigInt(s.otherMinutes),
+      minutes: s.minutes.map((m) => ({ projectId: m.projectId, minutes: BigInt(m.minutes) })),
     })),
     seen: { costs: true, materials: true, labour: true },
   };
@@ -76,17 +77,39 @@ describe("done-when 3: fixtures/projects/budget.json", () => {
     expect(materialsActual(s.movements, reversed)).toBe(big(fixture.expected.materialsKobo));
   });
 
-  it("shares each payslip by minutes, ties to the project's share", () => {
-    expect(s.labourSlips.map((x) => labourShare(x).toString())).toEqual(
+  it("splits each payslip once over every project and the untagged days", () => {
+    expect(s.labourSlips.map((x) => labourShare(x, s.projectId).toString())).toEqual(
       fixture.expected.labourShares,
     );
-    expect(labourActual(s.labourSlips)).toBe(big(fixture.expected.labourKobo));
-    // Each share is what allocate_kobo gives over [project, other].
+    expect(labourActual(s.labourSlips, s.projectId)).toBe(big(fixture.expected.labourKobo));
+    expect(
+      s.labourSlips.map((x) => labourSplit(x).map((p) => [p.projectId, p.shareKobo.toString()])),
+    ).toEqual(fixture.expected.labourSplits);
     for (const slip of s.labourSlips) {
-      expect(labourShare(slip)).toBe(
-        allocateKobo(slip.costKobo, [slip.projectMinutes, slip.otherMinutes])[0],
+      const parts = labourSplit(slip);
+      // The parts add up to the payslip exactly: no kobo counted for two projects (review M1).
+      expect(sumKobo(parts.map((p) => p.shareKobo))).toBe(slip.costKobo);
+      // In project id "C" order, untagged last, as allocate_kobo over those minutes.
+      expect(parts.map((p) => p.shareKobo)).toEqual(
+        allocateKobo(
+          slip.costKobo,
+          parts.map((p) => p.minutes),
+        ),
       );
     }
+  });
+
+  it("never gives a tied kobo to two projects", () => {
+    const slip = {
+      costKobo: 1n,
+      minutes: [
+        { projectId: "b", minutes: 1n },
+        { projectId: "a", minutes: 1n },
+      ],
+    };
+    expect(labourShare(slip, "a") + labourShare(slip, "b")).toBe(1n);
+    expect(labourShare(slip, "a")).toBe(1n);
+    expect(labourShare(slip, "z")).toBe(0n);
   });
 
   it("gives the expected rows, phases and totals to the kobo", () => {

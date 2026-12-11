@@ -122,28 +122,64 @@ export function materialsActual(
   );
 }
 
+/** A worker's approved minutes (worked + overtime) in a payslip's period on one project's days. */
+export interface LabourMinutes {
+  /** The project the days are tagged to (an approved Work Unit's project), or null if untagged. */
+  projectId: string | null;
+  minutes: bigint;
+}
+
 /** One released payslip of a worker with days on the project. */
 export interface LabourSlip {
   /** The payslip's employer cost (gross + employer pension + NSITF + ITF, 7.0). */
   costKobo: Kobo;
-  /** Approved minutes (worked + overtime) in the run's period on days tagged to the project. */
-  projectMinutes: bigint;
-  /** The worker's other approved minutes in the same period. */
-  otherMinutes: bigint;
+  /** All the worker's approved minutes in the run's period, by project (any order, repeats summed). */
+  minutes: readonly LabourMinutes[];
+}
+
+export interface LabourPart {
+  projectId: string | null;
+  minutes: bigint;
+  shareKobo: Kobo;
+}
+
+/** "C" order of ids (byte order; ids are ASCII, so UTF-16 code units compare the same). */
+function compareC(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**
- * The project's share of each payslip, by minutes, largest remainder with ties to the project's
- * share (the database's `private.allocate_kobo` over [project, other]).
+ * A payslip split ONCE over every project the worker has days on in its period and the untagged
+ * days: project id in "C" order, untagged last, by minutes, largest remainder with ties to the
+ * earlier part (the database's `private.allocate_kobo`). The parts add up to the payslip exactly,
+ * so no kobo counts for two projects (review M1). Projects with no minutes are left out.
  */
-export function labourShare(slip: LabourSlip): Kobo {
-  if (slip.projectMinutes <= 0n) return 0n;
-  const other = slip.otherMinutes > 0n ? slip.otherMinutes : 0n;
-  return allocateKobo(slip.costKobo, [slip.projectMinutes, other])[0] ?? 0n;
+export function labourSplit(slip: LabourSlip): LabourPart[] {
+  const byProject = new Map<string | null, bigint>();
+  for (const m of slip.minutes) {
+    if (m.minutes <= 0n) continue;
+    byProject.set(m.projectId, (byProject.get(m.projectId) ?? 0n) + m.minutes);
+  }
+  const keys = [...byProject.keys()].sort((a, b) =>
+    a === b ? 0 : a === null ? 1 : b === null ? -1 : compareC(a, b),
+  );
+  if (keys.length === 0) return [];
+  const weights = keys.map((k) => byProject.get(k) ?? 0n);
+  const shares = allocateKobo(slip.costKobo, weights);
+  return keys.map((projectId, i) => ({
+    projectId,
+    minutes: weights[i] ?? 0n,
+    shareKobo: shares[i] ?? 0n,
+  }));
 }
 
-export function labourActual(slips: readonly LabourSlip[]): Kobo {
-  return sumKobo(slips.map(labourShare));
+/** The project's part of one payslip; 0 when it has no minutes on the project. */
+export function labourShare(slip: LabourSlip, projectId: string): Kobo {
+  return labourSplit(slip).find((p) => p.projectId === projectId)?.shareKobo ?? 0n;
+}
+
+export function labourActual(slips: readonly LabourSlip[], projectId: string): Kobo {
+  return sumKobo(slips.map((s) => labourShare(s, projectId)));
 }
 
 // ---------------------------------------------------------------------------
@@ -295,6 +331,8 @@ export interface ProjectBudgetSources<T extends BudgetLineVersion = BudgetLineVe
   versions: readonly T[];
   costEntries: readonly (ProjectCostEntry & { id: string; reversesId: string | null })[];
   movements: readonly ProjectMovement[];
+  /** The project read. */
+  projectId: string;
   labourSlips: readonly LabourSlip[];
   asOf: Month;
   seen: { costs: boolean; materials: boolean; labour: boolean };
@@ -314,7 +352,7 @@ export function projectBudgetFromSources<T extends BudgetLineVersion>(
     {
       costs: sources.seen.costs ? costsByCategory(sources.costEntries, sources.asOf) : null,
       materialsKobo: seenMaterials ? materialsActual(sources.movements, reversed) : null,
-      labourKobo: sources.seen.labour ? labourActual(sources.labourSlips) : null,
+      labourKobo: sources.seen.labour ? labourActual(sources.labourSlips, sources.projectId) : null,
     },
     phaseOrder,
   );
