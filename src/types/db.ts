@@ -2981,6 +2981,108 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"project_scope_changes": {
+                  Row: {
+                    "acceptance_criteria": string | null,"base_version_id": string,"deliverables": string,"id": string,"impact": string,"in_scope": string | null,"organisation_id": string,"out_of_scope": string | null,"project_id": string,"raised_at": string,"raised_by": string,"raised_by_membership_id": string | null,"reason": string,"summary": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acceptance_criteria"?: string | null,"base_version_id": string,"deliverables": string,"id"?: string,"impact": string,"in_scope"?: string | null,"organisation_id": string,"out_of_scope"?: string | null,"project_id": string,"raised_at"?: string,"raised_by": string,"raised_by_membership_id"?: string | null,"reason": string,"summary": string
+                  }
+                  Update: {
+                    "acceptance_criteria"?: string | null,"base_version_id"?: string,"deliverables"?: string,"id"?: string,"impact"?: string,"in_scope"?: string | null,"organisation_id"?: string,"out_of_scope"?: string | null,"project_id"?: string,"raised_at"?: string,"raised_by"?: string,"raised_by_membership_id"?: string | null,"reason"?: string,"summary"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_scope_changes_base_fkey"
+      columns: ["organisation_id","base_version_id"]
+isOneToOne: false
+      referencedRelation: "project_scope_versions"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "project_scope_changes_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_scope_changes_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"project_scope_decisions": {
+                  Row: {
+                    "change_id": string,"decided_at": string,"decided_by": string,"decided_by_membership_id": string | null,"decision": string,"id": string,"organisation_id": string,"project_id": string,"reason": string | null,"version_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "change_id": string,"decided_at"?: string,"decided_by": string,"decided_by_membership_id"?: string | null,"decision": string,"id"?: string,"organisation_id": string,"project_id": string,"reason"?: string | null,"version_id"?: string | null
+                  }
+                  Update: {
+                    "change_id"?: string,"decided_at"?: string,"decided_by"?: string,"decided_by_membership_id"?: string | null,"decision"?: string,"id"?: string,"organisation_id"?: string,"project_id"?: string,"reason"?: string | null,"version_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_scope_decisions_change_fkey"
+      columns: ["organisation_id","change_id"]
+isOneToOne: false
+      referencedRelation: "project_scope_changes"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "project_scope_decisions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_scope_decisions_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "project_scope_decisions_version_fkey"
+      columns: ["organisation_id","version_id"]
+isOneToOne: false
+      referencedRelation: "project_scope_versions"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"project_scope_versions": {
+                  Row: {
+                    "acceptance_criteria": string | null,"change_id": string | null,"created_at": string,"created_by": string,"created_by_membership_id": string | null,"deliverables": string,"id": string,"in_scope": string | null,"organisation_id": string,"out_of_scope": string | null,"project_id": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acceptance_criteria"?: string | null,"change_id"?: string | null,"created_at"?: string,"created_by": string,"created_by_membership_id"?: string | null,"deliverables": string,"id"?: string,"in_scope"?: string | null,"organisation_id": string,"out_of_scope"?: string | null,"project_id": string,"version": number
+                  }
+                  Update: {
+                    "acceptance_criteria"?: string | null,"change_id"?: string | null,"created_at"?: string,"created_by"?: string,"created_by_membership_id"?: string | null,"deliverables"?: string,"id"?: string,"in_scope"?: string | null,"organisation_id"?: string,"out_of_scope"?: string | null,"project_id"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_scope_versions_change_fkey"
+      columns: ["organisation_id","change_id"]
+isOneToOne: false
+      referencedRelation: "project_scope_changes"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "project_scope_versions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_scope_versions_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"projects": {
                   Row: {
                     "client_id": string | null,"contract_id": string | null,"created_at": string,"created_by": string | null,"description": string | null,"id": string,"kind": string,"manager_membership_id": string | null,"name": string,"organisation_id": string,"project_type": string,"site_id": string | null,"start_date": string | null,"status": string,"target_date": string | null,"updated_at": string
@@ -5307,6 +5409,9 @@ isOneToOne: false
               "change_id": string,"change_status": Database["public"]['Enums']["owner_change_status"],"invite_token": string
             }[]
                            },
+"decide_project_scope_change":
+{ Args: { "p_change_id": string,"p_decision": string,"p_organisation_id": string,"p_reason"?: string }; Returns: Json
+                           },
 "declare_payroll_relief":
 { Args: { "p_annual_kobo": string,"p_kind": string,"p_organisation_id": string,"p_reason": string,"p_supersedes_id"?: string,"p_tax_year": number,"p_worker_id": string }; Returns: string
                            },
@@ -5787,6 +5892,9 @@ isOneToOne: false
               "full_name": string,"membership_id": string,"runs_projects": boolean
             }[]
                            },
+"project_scope_history":
+{ Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
+                           },
 "project_work_summary":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },
@@ -5808,6 +5916,9 @@ isOneToOne: false
 { Args: { "p_limit"?: number }; Returns: {
               "punch_id": string,"selfie_path": string
             }[]
+                           },
+"raise_project_scope_change":
+{ Args: { "p_acceptance_criteria"?: string,"p_base_version_id": string,"p_deliverables": string,"p_impact": string,"p_in_scope"?: string,"p_organisation_id": string,"p_out_of_scope"?: string,"p_project_id": string,"p_reason": string,"p_summary": string }; Returns: Json
                            },
 "raise_staff_query":
 { Args: { "p_body": string,"p_kind": string,"p_organisation_id": string,"p_reply_by": string,"p_subject": string,"p_worker_id": string }; Returns: string
@@ -6150,6 +6261,9 @@ isOneToOne: false
                            },
 "set_project_member":
 { Args: { "p_membership_id": string,"p_organisation_id": string,"p_project_id": string,"p_remove"?: boolean }; Returns: Json
+                           },
+"set_project_scope":
+{ Args: { "p_acceptance_criteria"?: string,"p_deliverables": string,"p_in_scope"?: string,"p_organisation_id": string,"p_out_of_scope"?: string,"p_project_id": string }; Returns: Json
                            },
 "set_project_work":
 { Args: { "p_from": string,"p_organisation_id": string,"p_project_id": string,"p_to": string,"p_untag"?: boolean }; Returns: Json
