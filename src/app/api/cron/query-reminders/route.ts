@@ -21,6 +21,7 @@ export async function GET(request: Request) {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return notFound();
   }
+  const startedAt = Date.now();
   const result = await runQueryReminders();
   // Slice L2.16: the same daily run sends the managers' certificate digest (counts only), after
   // the reminders; a failed digest never fails the reminders.
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
   });
   // Slice 8.1: overdue project-task reminders (the day after a deadline, then weekly while the
   // task stays open; once per task per day at most); a failure never fails the rest.
-  const tasks = await runTaskReminders().catch((error: unknown) => {
+  const tasks = await runTaskReminders({ startedAt }).catch((error: unknown) => {
     console.error(
       "projects.task_reminders_failed:",
       error instanceof Error ? error.name : "unknown",

@@ -22,6 +22,21 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/**
+ * Opens a plan section. On an empty plan "Add a task" and "Start from a template" start open, so
+ * clicking their summary would close them: click only when the section is closed.
+ */
+async function openSection(page: Page, name: string) {
+  const details = page
+    .locator("details")
+    .filter({ has: page.locator("summary", { hasText: name }) })
+    .first();
+  if ((await details.getAttribute("open")) === null) {
+    await details.locator("summary").first().click();
+  }
+  await expect(details).toHaveAttribute("open", "");
+}
+
 test("an owner plans a project from a template and works a task", async ({ page }) => {
   test.setTimeout(120_000);
   const owner = await createOwner("tasks-owner", `Bright Desks ${uniqueSuffix()}`);
@@ -40,7 +55,7 @@ test("an owner plans a project from a template and works a task", async ({ page 
   const projectUrl = page.url();
 
   // A sector template gives the starting phases and tasks.
-  await page.locator("summary", { hasText: "Start from a template" }).click();
+  await openSection(page, "Start from a template");
   const template = page.getByRole("form", { name: "Start from a template" });
   await template.getByLabel("Template").selectOption("office_move");
   await template.getByRole("button", { name: "Add the template" }).click();
@@ -51,12 +66,13 @@ test("an owner plans a project from a template and works a task", async ({ page 
   await expect(page.getByTestId("plan-phase").first()).toBeVisible();
 
   // A task for the owner (the project manager), overdue, with a checklist item.
-  await page.locator("summary", { hasText: "Add a task" }).click();
+  await openSection(page, "Add a task");
   const add = page.getByRole("form", { name: "Add a task" });
   await add.getByLabel("Task", { exact: true }).fill("Book the removal van");
   await add.getByLabel("For", { exact: true }).selectOption({ index: 1 });
   await add.getByLabel("Deadline (optional)").fill("2026-11-05");
   await add.getByRole("button", { name: "Add task" }).click();
+  await expect(add.getByTestId("task-added")).toHaveText("Task added", { timeout: 15_000 });
   await page.reload();
   const row = page.getByTestId("task-row").filter({ hasText: "Book the removal van" });
   await expect(row).toBeVisible({ timeout: 15_000 });

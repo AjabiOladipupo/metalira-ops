@@ -216,6 +216,8 @@ export interface TaskFormValues {
   dueDate: string | null;
   priority: TaskPriority;
   status: TaskStatus;
+  /** The task's version as shown: saving an older page is refused (MLPTC). */
+  updatedAt: string;
 }
 
 /**
@@ -253,6 +255,7 @@ export function TaskForm({
     >
       <input type="hidden" name="projectId" value={projectId} />
       {task ? <input type="hidden" name="taskId" value={task.id} /> : null}
+      {task ? <input type="hidden" name="expectedUpdatedAt" value={task.updatedAt} /> : null}
       <div className={GRID}>
         <Field
           label="Task"

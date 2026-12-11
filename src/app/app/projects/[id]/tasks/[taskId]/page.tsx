@@ -151,6 +151,7 @@ async function TaskPage({
                     dueDate: task.dueDate,
                     priority: task.priority,
                     status: task.status,
+                    updatedAt: task.updatedAt,
                   }}
                   phases={plan.phases.map((p) => ({ value: p.id, label: p.name }))}
                   managers={managerOptions}

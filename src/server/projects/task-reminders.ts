@@ -25,13 +25,17 @@ import { notifyWorker } from "@/server/workforce/notify";
  *   `project_task_overdue`, referenced by their first reminder row). Managers have no inbox yet
  *   (docs/PHASE_4.md), so in the app they see the overdue count on My tasks and Home.
  *
+ * Claims go in batches of TASK_REMINDER_BATCH people, taken in turns across companies, each with
+ * all their due tasks (review L4). A batch is sent in full before the next is claimed, and no
+ * batch is claimed after TASK_REMINDER_BUDGET_MS from the start of the cron run, well inside the
+ * route's 60 seconds; whoever isn't claimed is reminded on the next run.
+ *
  * Titles, project names and deadlines only. A notice that fails is counted and not retried that
  * day (the task and its deadline still show in the app). Logs counts and error names only.
  */
 
 type Admin = ReturnType<typeof createAdminSupabase>;
 
-const PASS = 200;
 const MAX_LISTED = 10;
 
 export interface TaskReminderRow {
@@ -106,6 +110,8 @@ export interface TaskReminderResult {
   managersEmailed: number;
   skipped: number;
   failed: number;
+  /** True when the run stopped claiming for time; the rest wait for the next run. */
+  outOfTime: boolean;
 }
 
 async function emailManager(admin: Admin, group: TaskReminderGroup, appUrl: string) {
@@ -152,7 +158,46 @@ async function emailManager(admin: Admin, group: TaskReminderGroup, appUrl: stri
   return "sent" as const;
 }
 
-export async function runTaskReminders(): Promise<TaskReminderResult> {
+/** People claimed at a time: each batch is sent in full before the next is claimed. */
+export const TASK_REMINDER_BATCH = 20;
+/** No batch is claimed this long after the cron run started (the route's limit is 60 s). */
+export const TASK_REMINDER_BUDGET_MS = 35_000;
+
+export interface BudgetRun<T> {
+  /** Claims the next batch (recorded as reminded once claimed). */
+  claim: () => Promise<T[]>;
+  /** Sends one claimed item; never throws (failures are counted by the caller). */
+  send: (item: T) => Promise<void>;
+  now: () => number;
+  /** Claiming stops at this time; a batch already claimed is always sent in full. */
+  deadline: number;
+  batch: number;
+}
+
+/**
+ * Claims and sends in batches until nothing is left, a batch comes back short, or the deadline
+ * passes (review L4). Every claimed item is attempted, so nothing is recorded as reminded without
+ * a send; what isn't claimed waits for the next run. Returns how many batches were claimed and
+ * whether it stopped for time.
+ */
+export async function runWithinBudget<T>(
+  run: BudgetRun<T>,
+): Promise<{ batches: number; outOfTime: boolean }> {
+  let batches = 0;
+  for (;;) {
+    if (run.now() >= run.deadline) return { batches, outOfTime: true };
+    const items = await run.claim();
+    if (items.length > 0) batches += 1;
+    for (const item of items) await run.send(item);
+    if (items.length < run.batch) return { batches, outOfTime: false };
+  }
+}
+
+export async function runTaskReminders(
+  options: { startedAt?: number; now?: () => number } = {},
+): Promise<TaskReminderResult> {
+  const now = options.now ?? Date.now;
+  const startedAt = options.startedAt ?? now();
   const admin = createAdminSupabase({ channel: "system" });
   const result: TaskReminderResult = {
     reminded: 0,
@@ -160,30 +205,42 @@ export async function runTaskReminders(): Promise<TaskReminderResult> {
     managersEmailed: 0,
     skipped: 0,
     failed: 0,
+    outOfTime: false,
   };
-  const { data, error } = await admin.rpc("claim_project_task_reminders", { p_limit: PASS });
-  if (error) throw new Error(`Could not claim task reminders (${error.code})`);
-  const rows = (data ?? []) as TaskReminderRow[];
-  result.reminded = rows.length;
   const appUrl = emailAppUrl();
 
-  for (const group of groupReminders(rows)) {
-    try {
-      if (group.workerId) {
-        await notifyWorker(group.organisationId, group.workerId, workerTasksNotice(group.rows));
-        result.workersTold += 1;
-      } else if ((await emailManager(admin, group, appUrl)) === "sent") {
-        result.managersEmailed += 1;
-      } else {
-        result.skipped += 1;
+  const { outOfTime } = await runWithinBudget<TaskReminderGroup>({
+    now,
+    deadline: startedAt + TASK_REMINDER_BUDGET_MS,
+    batch: TASK_REMINDER_BATCH,
+    claim: async () => {
+      const { data, error } = await admin.rpc("claim_project_task_reminders", {
+        p_assignees: TASK_REMINDER_BATCH,
+      });
+      if (error) throw new Error(`Could not claim task reminders (${error.code})`);
+      const rows = (data ?? []) as TaskReminderRow[];
+      result.reminded += rows.length;
+      return groupReminders(rows);
+    },
+    send: async (group) => {
+      try {
+        if (group.workerId) {
+          await notifyWorker(group.organisationId, group.workerId, workerTasksNotice(group.rows));
+          result.workersTold += 1;
+        } else if ((await emailManager(admin, group, appUrl)) === "sent") {
+          result.managersEmailed += 1;
+        } else {
+          result.skipped += 1;
+        }
+      } catch (groupError) {
+        result.failed += 1;
+        console.error(
+          "projects.task_reminder_failed:",
+          groupError instanceof Error ? groupError.name : "unknown",
+        );
       }
-    } catch (groupError) {
-      result.failed += 1;
-      console.error(
-        "projects.task_reminder_failed:",
-        groupError instanceof Error ? groupError.name : "unknown",
-      );
-    }
-  }
+    },
+  });
+  result.outOfTime = outOfTime;
   return result;
 }

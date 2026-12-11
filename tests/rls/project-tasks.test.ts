@@ -192,6 +192,20 @@ const waitsFor = (client: Client, taskId: string, on: string, remove = false) =>
 
 const idOf = (data: unknown) => (data as { id: string }).id;
 
+type Claimed = Database["public"]["Functions"]["claim_project_task_reminders"]["Returns"];
+
+/** Claims every reminder due in the database now (other test companies' too), in batches. */
+async function claimAll(): Promise<Claimed> {
+  const all: Claimed = [];
+  for (let i = 0; i < 50; i += 1) {
+    const { data, error } = await admin.rpc("claim_project_task_reminders", { p_assignees: 100 });
+    expect(error).toBeNull();
+    all.push(...(data ?? []));
+    if ((data ?? []).length === 0) break;
+  }
+  return all;
+}
+
 beforeAll(async () => {
   const env = loadLocalEnv();
   process.env.NEXT_PUBLIC_SUPABASE_URL = env.apiUrl;
@@ -595,19 +609,16 @@ describe("overdue reminders", () => {
       ).data,
     );
     expect(
-      (await owner.client.rpc("claim_project_task_reminders", { p_limit: 10 })).error?.code,
+      (await owner.client.rpc("claim_project_task_reminders", { p_assignees: 10 })).error?.code,
     ).toBe("42501");
-    const first = await admin.rpc("claim_project_task_reminders", { p_limit: 500 });
-    expect(first.error).toBeNull();
-    const mine = (first.data ?? []).filter((r) => r.organisation_id === owner.orgId);
+    const mine = (await claimAll()).filter((r) => r.organisation_id === owner.orgId);
     expect(mine.map((r) => r.task_id)).toContain(overdue);
     expect(mine.find((r) => r.task_id === overdue)).toMatchObject({
       title: "Renew the domain",
       project_name: "Website rebuild",
       assignee_worker_id: me,
     });
-    const again = await admin.rpc("claim_project_task_reminders", { p_limit: 500 });
-    expect((again.data ?? []).map((r) => r.task_id)).not.toContain(overdue);
+    expect((await claimAll()).map((r) => r.task_id)).not.toContain(overdue);
     expect(
       await dbCode(`delete from public.project_task_reminders where task_id = $1`, [overdue]),
     ).toBe("MLPTA");
@@ -621,5 +632,222 @@ describe("overdue reminders", () => {
       .select("id")
       .eq("task_id", overdue);
     expect(ownerRead.data).toHaveLength(1);
+  });
+});
+
+describe("review fixes (11 Dec 2026)", () => {
+  it("L1: an ended worker reads no task and can't change one or tick it", async () => {
+    const leaver = await addWorker();
+    const leaverClient = await workerSession(leaver);
+    const t = idOf(
+      (await task(owner, { p_title: "Return the laptop", p_assignee_worker_id: leaver })).data,
+    );
+    const item = await owner.client.rpc("save_project_checklist_item", {
+      p_organisation_id: owner.orgId,
+      p_task_id: t,
+      p_label: "Charger",
+    });
+    expect(item.error).toBeNull();
+    const before = await leaverClient.rpc("my_project_tasks", { p_organisation_id: owner.orgId });
+    expect(before.data?.map((r) => r.title)).toEqual(["Return the laptop"]);
+
+    await db.query(
+      "update public.workers set status = 'ended', end_date = current_date - 1 where id = $1",
+      [leaver],
+    );
+    const after = await leaverClient.rpc("my_project_tasks", { p_organisation_id: owner.orgId });
+    expect(after.data ?? []).toEqual([]);
+    expect(["MLPT6", "42501"]).toContain((await status(leaverClient, t, "done")).error?.code);
+    const tick = await leaverClient.rpc("tick_project_checklist_item", {
+      p_organisation_id: owner.orgId,
+      p_item_id: idOf(item.data),
+      p_done: true,
+    });
+    expect(["MLPT6", "42501"]).toContain(tick.error?.code);
+  });
+
+  it("L3: a manager taken off the project keeps no task of it until added back", async () => {
+    const helper = await createTestUser("tasks-helper");
+    await addMember(helper, "line_manager");
+    const membership = await db.query<{ id: string }>(
+      "select id::text from public.memberships where organisation_id = $1 and user_id = $2",
+      [owner.orgId, helper.id],
+    );
+    const helperMembership = membership.rows[0]!.id;
+    await runMutation(ctxOf(owner, "owner"), setProjectMemberSpec, {
+      projectId: project,
+      membershipId: helperMembership,
+    });
+    const t = idOf(
+      (
+        await task(owner, {
+          p_title: "Order the signage",
+          p_assignee_membership_id: helperMembership,
+          p_due_date: "2026-01-02",
+        })
+      ).data,
+    );
+    const item = await owner.client.rpc("save_project_checklist_item", {
+      p_organisation_id: owner.orgId,
+      p_task_id: t,
+      p_label: "Proof approved",
+    });
+    expect(item.error).toBeNull();
+    const seen = await helper.client.rpc("my_project_tasks", { p_organisation_id: owner.orgId });
+    expect(seen.data?.map((r) => r.title)).toEqual(["Order the signage"]);
+
+    await runMutation(ctxOf(owner, "owner"), setProjectMemberSpec, {
+      projectId: project,
+      membershipId: helperMembership,
+      remove: true,
+    });
+    const gone = await helper.client.rpc("my_project_tasks", { p_organisation_id: owner.orgId });
+    expect(gone.data ?? []).toEqual([]);
+    expect((await status(helper.client, t, "in_progress")).error?.code).toBe("MLPT6");
+    const tick = await helper.client.rpc("tick_project_checklist_item", {
+      p_organisation_id: owner.orgId,
+      p_item_id: idOf(item.data),
+      p_done: true,
+    });
+    expect(tick.error?.code).toBe("MLPT6");
+    expect((await claimAll()).map((r) => r.task_id)).not.toContain(t);
+  });
+
+  it("L4: claims people in turns across companies, each with all their tasks, once a day", async () => {
+    const otherProject = await db.query<{ id: string }>(
+      `insert into public.projects (organisation_id, name, project_type, client_id, status)
+       values ($1, 'Fair turns', 'internal', null, 'active') returning id::text`,
+      [other.orgId],
+    );
+    const fair = await db.query<{ id: string }>(
+      `insert into public.projects (organisation_id, name, project_type, client_id, status)
+       values ($1, 'Fair turns here', 'internal', null, 'active') returning id::text`,
+      [owner.orgId],
+    );
+    const worker = async (orgId: string) => {
+      const { data, error } = await admin
+        .from("workers")
+        .insert({
+          organisation_id: orgId,
+          staff_id: `PTF-${randomBytes(3).toString("hex")}`,
+          first_name: "Turn",
+          last_name: "Taker",
+          employment_type: "permanent",
+          start_date: "2025-01-06",
+        })
+        .select("id")
+        .single();
+      expect(error).toBeNull();
+      return data!.id;
+    };
+    const addDue = async (orgId: string, projectId: string, workerId: string, due: string) =>
+      (
+        await db.query<{ id: string }>(
+          `insert into public.project_tasks (organisation_id, project_id, title, assignee_worker_id, due_date)
+           values ($1, $2, 'Old task', $3, $4) returning id::text`,
+          [orgId, projectId, workerId, due],
+        )
+      ).rows[0]!.id;
+    const a1 = await worker(owner.orgId);
+    const a2 = await worker(owner.orgId);
+    const b1 = await worker(other.orgId);
+    // The oldest deadlines in the database, so these people come first in their turns.
+    const a1First = await addDue(owner.orgId, fair.rows[0]!.id, a1, "2000-01-01");
+    const a1Second = await addDue(owner.orgId, fair.rows[0]!.id, a1, "2000-01-05");
+    const a2Task = await addDue(owner.orgId, fair.rows[0]!.id, a2, "2000-01-02");
+    const b1Task = await addDue(other.orgId, otherProject.rows[0]!.id, b1, "2000-01-03");
+
+    const first = await admin.rpc("claim_project_task_reminders", { p_assignees: 2 });
+    expect(first.error).toBeNull();
+    // Each company's first person, not this company's first two; all of a person's tasks.
+    expect(new Set(first.data!.map((r) => r.task_id))).toEqual(
+      new Set([a1First, a1Second, b1Task]),
+    );
+    const second = await admin.rpc("claim_project_task_reminders", { p_assignees: 1 });
+    expect(second.data!.map((r) => r.task_id)).toEqual([a2Task]);
+
+    // A person already reminded today isn't claimed again today, even for a new overdue task.
+    const late = await addDue(owner.orgId, fair.rows[0]!.id, a1, "2000-01-04");
+    expect((await claimAll()).map((r) => r.task_id)).not.toContain(late);
+    expect(
+      (await admin.rpc("claim_project_task_reminders", { p_assignees: 101 })).error?.code,
+    ).toBe("22023");
+  });
+
+  it("L5: the SQL and TypeScript personal-number rules agree on other digit forms", async () => {
+    const { hasPersonalNumber } = await import("@/lib/personal-number");
+    for (const text of [
+      "０８０３１２３４５６",
+      "\u{1d7ce}\u{1d7cf}\u{1d7d0}\u{1d7d1}\u{1d7d2}\u{1d7d3}\u{1d7d4}\u{1d7d5}\u{1d7d6}\u{1d7d7}",
+      "٠٨٠٣١٢٣٤٥٦",
+      "۰۸۰۳۱۲۳۴۵۶",
+      "PEN１２３４５６７８９０１２",
+      "1234567890",
+      "12 34 56 78 90",
+      "Room １２, floor ３",
+      "ops@example.test",
+      "",
+    ]) {
+      const { rows } = await db.query<{ has: boolean }>(
+        "select private.has_personal_number($1) as has",
+        [text],
+      );
+      expect(rows[0]!.has, text).toBe(hasPersonalNumber(text));
+    }
+    expect((await task(owner, { p_title: "Call ０８０３１２３４５６" })).error?.code).toBe("22023");
+  });
+
+  it("L6a: a done task can't start waiting for an open one", async () => {
+    const finished = idOf((await task(owner, { p_title: "Draft the brief" })).data);
+    const open = idOf((await task(owner, { p_title: "Collect the logos" })).data);
+    expect((await status(owner.client, finished, "done")).error).toBeNull();
+    expect((await waitsFor(owner.client, finished, open)).error?.code).toBe("MLPTB");
+    expect(
+      await dbCode(
+        `insert into public.project_task_dependencies (organisation_id, project_id, task_id, depends_on_task_id)
+         values ($1, $2, $3, $4)`,
+        [owner.orgId, project, finished, open],
+      ),
+    ).toBe("MLPTB");
+    expect((await waitsFor(owner.client, open, finished)).error).toBeNull();
+  });
+
+  it("L6b: an edit saves only the task as the form showed it", async () => {
+    const t = idOf(
+      (
+        await task(owner, {
+          p_title: "Check the backups",
+          p_assignee_membership_id: membershipOf.get(lineManager.id),
+        })
+      ).data,
+    );
+    const shown = await db.query<{ updated_at: string }>(
+      "select updated_at::text from public.project_tasks where id = $1",
+      [t],
+    );
+    // The assignee moves it on after the runner opened the edit form.
+    expect((await status(lineManager.client, t, "in_progress")).error).toBeNull();
+    const stale = await task(owner, {
+      p_task_id: t,
+      p_title: "Check the backups",
+      p_status: "todo",
+      p_expected_updated_at: shown.rows[0]!.updated_at,
+    });
+    expect(stale.error?.code).toBe("MLPTC");
+    expect((await task(owner, { p_task_id: t, p_title: "Check the backups" })).error?.code).toBe(
+      "MLPTC",
+    );
+    const plan = await loadProjectPlan(owner.client, owner.orgId, project);
+    const current = plan.tasks.find((x) => x.id === t)!;
+    expect(current.status).toBe("in_progress");
+    const { id } = await runMutation(ctxOf(owner, "owner"), saveTaskSpec, {
+      projectId: project,
+      taskId: t,
+      title: "Check the nightly backups",
+      assignee: `m:${membershipOf.get(lineManager.id)}`,
+      status: current.status,
+      expectedUpdatedAt: current.updatedAt,
+    });
+    expect(id).toBe(t);
   });
 });

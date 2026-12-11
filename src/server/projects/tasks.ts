@@ -77,12 +77,13 @@ const FIELD_OF: Readonly<Record<string, string>> = {
   MLPT3: "assignee",
   MLPT4: "dependsOnTaskId",
   MLPT8: "label",
+  MLPTB: "dependsOnTaskId",
 };
 
 /** Database refusals in plain English. */
 export function fromTaskDbError(error: { code: string; message: string }): never {
   if (
-    /^MLPT[1-9A]$/.test(error.code) ||
+    /^MLPT[1-9A-C]$/.test(error.code) ||
     error.code === "22023" ||
     error.code === "P0002" ||
     error.code === "MLPJ8"
@@ -224,8 +225,20 @@ export const saveTaskSchema = z
     dueDate: optionalDate,
     priority: z.enum(TASK_PRIORITIES, "Choose the priority.").default("normal"),
     status: z.enum(TASK_STATUSES, "Choose the status.").default("todo"),
+    /** The task's updated_at as the edit form showed it (review L6b, MLPTC). */
+    expectedUpdatedAt: z.preprocess(
+      blankToNull,
+      z.string().trim().max(64).nullable().default(null),
+    ),
   })
   .superRefine((v, ctx) => {
+    if (v.taskId !== null && v.expectedUpdatedAt === null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["expectedUpdatedAt"],
+        message: "Refresh the page and try again.",
+      });
+    }
     if (v.startDate !== null && v.dueDate !== null && v.dueDate < v.startDate) {
       ctx.addIssue({
         code: "custom",
@@ -254,6 +267,7 @@ export const saveTaskSpec: MutationSpec<typeof saveTaskSchema, { id: string }> =
       p_due_date: data.dueDate ?? undefined,
       p_priority: data.priority,
       p_status: data.status,
+      p_expected_updated_at: data.expectedUpdatedAt ?? undefined,
     });
     if (error) fromTaskDbError(error);
     return { id: String((saved as { id?: string } | null)?.id ?? "") };
@@ -460,6 +474,8 @@ export interface TaskView {
   status: TaskStatus;
   doneAt: string | null;
   createdAt: string;
+  /** The row's version: an edit saves only while it is unchanged (MLPTC). */
+  updatedAt: string;
   checklist: ChecklistItemView[];
   /** Ids of the tasks this one waits for. */
   waitsFor: string[];
@@ -486,7 +502,7 @@ export async function loadProjectPlan(
     supabase
       .from("project_tasks")
       .select(
-        "id, phase_id, title, notes, assignee_membership_id, assignee_worker_id, start_date, due_date, priority, status, done_at, created_at",
+        "id, phase_id, title, notes, assignee_membership_id, assignee_worker_id, start_date, due_date, priority, status, done_at, created_at, updated_at",
       )
       .eq("organisation_id", organisationId)
       .eq("project_id", projectId)
@@ -545,6 +561,7 @@ export async function loadProjectPlan(
       status: isTaskStatus(t.status) ? t.status : "todo",
       doneAt: t.done_at,
       createdAt: t.created_at,
+      updatedAt: t.updated_at,
       checklist: checklistOf.get(t.id) ?? [],
       waitsFor: waitsOf.get(t.id) ?? [],
     })),

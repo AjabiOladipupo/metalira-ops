@@ -28,6 +28,8 @@
 --   MLPT5 waiting on an open task   MLPT6 not your task, or a status you can't set
 --   MLPT7 the project is cancelled   MLPT8 the checklist   MLPT9 too many
 --   MLPTA a record kept as written (dependencies, reminders)
+--   MLPTB a done task can't start waiting for an open one   MLPTC the task changed since the
+--   form was opened
 --   42501 the wrong role; MLAR1 Projects hidden; 22023 invalid text; P0002 not found
 
 -- ---------------------------------------------------------------------------------------------
@@ -333,6 +335,16 @@ begin
   ) then
     raise exception 'That would make the tasks wait for each other in a loop.' using errcode = 'MLPT4';
   end if;
+  -- A done task can't start waiting for one still open (review L6a).
+  if exists (
+    select 1
+    from public.project_tasks t
+    join public.project_tasks o on o.id = new.depends_on_task_id
+    where t.id = new.task_id and t.status = 'done' and o.status not in ('done', 'cancelled')
+  ) then
+    raise exception 'This task is done, so it can''t wait for a task that is still open. Reopen it first.'
+      using errcode = 'MLPTB';
+  end if;
   return new;
 end;
 $$;
@@ -539,6 +551,33 @@ alter table public.project_task_checklist_items enable always trigger project_ta
 -- 4. Helpers
 -- ---------------------------------------------------------------------------------------------
 
+-- Personal numbers in free text (review L5), restated whole: every earlier rule kept (every
+-- character but letters and digits ignored, then 10 or more digits in a row, or PEN followed by
+-- 12 digits; migrations 20261122190000 and 20261122250000), now after NFKC normalisation and the
+-- Arabic-Indic digits mapped to 0 to 9, so full-width, circled, mathematical and Arabic-Indic
+-- digits count as digits. src/lib/personal-number.ts is the same rule. Email addresses are left
+-- as they are (Claude default under the owner's delegation, 11 Dec 2026).
+create or replace function private.has_personal_number(p_text text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(
+    regexp_replace(
+      translate(normalize(p_text, NFKC), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'),
+      '[^[:alnum:]]', '', 'g') ~ '[0-9]{10}'
+    or regexp_replace(
+      translate(normalize(p_text, NFKC), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'),
+      '[^[:alnum:]]', '', 'g') ~* 'PEN[0-9]{12}',
+    false
+  )
+$$;
+
+revoke all on function private.has_personal_number(text) from public, anon;
+-- The column checks call it as whoever inserts.
+grant execute on function private.has_personal_number(text) to authenticated, service_role;
+
 -- The project, locked, refused when missing (P0002) or cancelled (MLPT7).
 create function private.project_for_tasks(p_organisation_id uuid, p_project_id uuid)
 returns public.projects
@@ -566,9 +605,57 @@ $$;
 
 revoke all on function private.project_for_tasks(uuid, uuid) from public, anon, authenticated;
 
+-- The signed-in person's own worker records (a worker login, or an accepted clock-in link,
+-- private.my_self_worker_ids) that are still working: an ended worker acts on no task and reads
+-- none (review L1).
+create function private.my_working_worker_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select w.id
+  from public.workers w
+  where w.id in (select private.my_self_worker_ids())
+    and w.status <> 'ended'
+$$;
+
+revoke all on function private.my_working_worker_ids() from public, anon, authenticated;
+
+-- Whether a membership can hold a task on a project now: a manager of the company (any manager
+-- pack or Projects) whose role shows Projects, and who is the project's manager or a current
+-- member (review L3: a manager taken off the project keeps no task of it until re-added; a
+-- runner gives the task to someone else).
+create function private.project_task_manager_ok(p_project_id uuid, p_membership_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_membership_id is not null and exists (
+    select 1
+    from public.projects p
+    join public.memberships m on m.organisation_id = p.organisation_id and m.id = p_membership_id
+    where p.id = p_project_id
+      and m.packs::text[] && (private.manager_packs()::text[] || array['projects'])
+      and not private.member_area_hidden(p.organisation_id, m.user_id, 'projects')
+      and (
+        m.id = p.manager_membership_id
+        or exists (
+          select 1 from public.project_members pm
+          where pm.project_id = p.id and pm.membership_id = m.id and pm.removed_at is null
+        )
+      )
+  )
+$$;
+
+revoke all on function private.project_task_manager_ok(uuid, uuid) from public, anon, authenticated;
+
 -- Whether the signed-in person is the task's assignee: the manager it names (their own
--- membership, with Projects shown) or the worker it names (their own record through a worker
--- login or an accepted clock-in link, private.my_self_worker_ids).
+-- membership, still on the project with Projects shown, private.project_task_manager_ok) or the
+-- worker it names (their own record, still working, private.my_working_worker_ids).
 create function private.is_project_task_assignee(p_task public.project_tasks, p_actor uuid)
 returns boolean
 language sql
@@ -582,9 +669,9 @@ as $$
       where m.id = p_task.assignee_membership_id
         and m.organisation_id = p_task.organisation_id
         and m.user_id = p_actor
-    ) and not private.member_area_hidden(p_task.organisation_id, p_actor, 'projects'))
+    ) and private.project_task_manager_ok(p_task.project_id, p_task.assignee_membership_id))
     or (p_task.assignee_worker_id is not null
-      and p_task.assignee_worker_id in (select private.my_self_worker_ids()))
+      and p_task.assignee_worker_id in (select private.my_working_worker_ids()))
   )
 $$;
 
@@ -868,7 +955,8 @@ create function private.save_project_task(
   p_start_date date default null,
   p_due_date date default null,
   p_priority text default null,
-  p_status text default null
+  p_status text default null,
+  p_expected_updated_at timestamptz default null
 )
 returns jsonb
 language plpgsql
@@ -895,6 +983,12 @@ begin
     for update;
     if v_task.id is null then
       raise exception 'That task wasn''t found on this project.' using errcode = 'P0002';
+    end if;
+    -- An edit saves only the task as the form showed it (review L6b): a page opened before the
+    -- assignee or someone else changed it refuses instead of overwriting the newer status.
+    if p_expected_updated_at is null or v_task.updated_at is distinct from p_expected_updated_at then
+      raise exception 'This task changed since you opened it. Refresh the page and try again.'
+        using errcode = 'MLPTC';
     end if;
   elsif p_title is null then
     raise exception 'Say what the task is.' using errcode = 'MLPT2';
@@ -933,8 +1027,10 @@ begin
   ) then
     raise exception 'Choose one of this project''s phases.' using errcode = 'MLPT1';
   end if;
-  -- A changed (or new) assignee is checked; one already on the task stays even if they later
-  -- left the project, until someone changes it.
+  -- A changed (or new) assignee is checked. One already on the task stays named on it when they
+  -- leave the project, so the other fields can still be edited, but while off the project they
+  -- don't see it, act on it or get its reminders (private.project_task_manager_ok, review L3)
+  -- until they are added back or a runner gives the task to someone else.
   if p_task_id is null
     or p_assignee_membership_id is distinct from v_task.assignee_membership_id
     or p_assignee_worker_id is distinct from v_task.assignee_worker_id then
@@ -971,9 +1067,9 @@ begin
 end;
 $$;
 
-revoke all on function private.save_project_task(uuid, uuid, uuid, uuid, text, text, uuid, uuid, date, date, text, text)
+revoke all on function private.save_project_task(uuid, uuid, uuid, uuid, text, text, uuid, uuid, date, date, text, text, timestamptz)
   from public, anon;
-grant execute on function private.save_project_task(uuid, uuid, uuid, uuid, text, text, uuid, uuid, date, date, text, text)
+grant execute on function private.save_project_task(uuid, uuid, uuid, uuid, text, text, uuid, uuid, date, date, text, text, timestamptz)
   to authenticated;
 
 create function public.save_project_task(
@@ -988,7 +1084,8 @@ create function public.save_project_task(
   p_start_date date default null,
   p_due_date date default null,
   p_priority text default null,
-  p_status text default null
+  p_status text default null,
+  p_expected_updated_at timestamptz default null
 )
 returns jsonb
 language sql
@@ -998,12 +1095,12 @@ set search_path = ''
 as $$
   select private.save_project_task(p_organisation_id, p_project_id, p_task_id, p_phase_id, p_title,
     p_notes, p_assignee_membership_id, p_assignee_worker_id, p_start_date, p_due_date, p_priority,
-    p_status)
+    p_status, p_expected_updated_at)
 $$;
 
-revoke all on function public.save_project_task(uuid, uuid, uuid, uuid, text, text, uuid, uuid, date, date, text, text)
+revoke all on function public.save_project_task(uuid, uuid, uuid, uuid, text, text, uuid, uuid, date, date, text, text, timestamptz)
   from public, anon;
-grant execute on function public.save_project_task(uuid, uuid, uuid, uuid, text, text, uuid, uuid, date, date, text, text)
+grant execute on function public.save_project_task(uuid, uuid, uuid, uuid, text, text, uuid, uuid, date, date, text, text, timestamptz)
   to authenticated;
 
 -- A task's status, by a project runner (any status) or its assignee: a manager assignee moves it
@@ -1023,18 +1120,26 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := private.session_uid();
+  v_project_id uuid;
   v_task public.project_tasks%rowtype;
   v_runner boolean;
 begin
-  if v_uid is null then
-    raise exception 'Sign in first.' using errcode = '42501';
+  if v_uid is null or not exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = v_uid
+  ) then
+    raise exception 'Sign in to this company first.' using errcode = '42501';
   end if;
-  select t.* into v_task
+  select t.project_id into v_project_id
   from public.project_tasks t
   where t.organisation_id = p_organisation_id and t.id = p_task_id;
-  if v_task.id is null then
+  if v_project_id is null then
     raise exception 'That task wasn''t found.' using errcode = 'P0002';
   end if;
+  -- The project's lock first, then the task's (review L2), as every plan write takes them; who
+  -- may act is decided on the locked row.
+  perform private.project_for_tasks(p_organisation_id, v_project_id);
+  select t.* into v_task from public.project_tasks t where t.id = p_task_id for update;
   v_runner := exists (
     select 1 from public.memberships m
     where m.organisation_id = p_organisation_id and m.user_id = v_uid
@@ -1044,8 +1149,6 @@ begin
     raise exception 'Only the person the task is for, or someone who runs projects, changes it.'
       using errcode = 'MLPT6';
   end if;
-  perform private.project_for_tasks(p_organisation_id, v_task.project_id);
-  select t.* into v_task from public.project_tasks t where t.id = p_task_id for update;
   if p_status is null or p_status not in ('todo', 'in_progress', 'blocked', 'done', 'cancelled') then
     raise exception 'Choose to do, in progress, blocked, done or cancelled.' using errcode = 'MLPT2';
   end if;
@@ -1054,7 +1157,7 @@ begin
       raise exception 'This task was cancelled.' using errcode = 'MLPT6';
     end if;
     if v_task.assignee_worker_id is not null
-      and v_task.assignee_worker_id in (select private.my_self_worker_ids()) then
+      and v_task.assignee_worker_id in (select private.my_working_worker_ids()) then
       if p_status not in ('todo', 'done') then
         raise exception 'Mark the task done, or not done yet.' using errcode = 'MLPT6';
       end if;
@@ -1277,8 +1380,11 @@ declare
   v_task public.project_tasks%rowtype;
   v_runner boolean;
 begin
-  if v_uid is null then
-    raise exception 'Sign in first.' using errcode = '42501';
+  if v_uid is null or not exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = v_uid
+  ) then
+    raise exception 'Sign in to this company first.' using errcode = '42501';
   end if;
   select i.* into v_item
   from public.project_task_checklist_items i
@@ -1286,7 +1392,14 @@ begin
   if v_item.id is null then
     raise exception 'That checklist item wasn''t found.' using errcode = 'P0002';
   end if;
-  select t.* into v_task from public.project_tasks t where t.id = v_item.task_id;
+  -- The project's lock first, then the task's (review L2); who may act is decided on the locked
+  -- task.
+  perform private.project_for_tasks(p_organisation_id, v_item.project_id);
+  select t.* into v_task from public.project_tasks t where t.id = v_item.task_id for update;
+  select i.* into v_item from public.project_task_checklist_items i where i.id = p_item_id;
+  if v_item.id is null then
+    raise exception 'That checklist item wasn''t found.' using errcode = 'P0002';
+  end if;
   v_runner := exists (
     select 1 from public.memberships m
     where m.organisation_id = p_organisation_id and m.user_id = v_uid
@@ -1296,7 +1409,6 @@ begin
     raise exception 'Only the person the task is for, or someone who runs projects, ticks its checklist.'
       using errcode = 'MLPT6';
   end if;
-  perform private.project_for_tasks(p_organisation_id, v_task.project_id);
   if v_task.status = 'cancelled' then
     raise exception 'This task was cancelled.' using errcode = 'MLPT6';
   end if;
@@ -1487,8 +1599,8 @@ revoke all on function public.project_task_workers(uuid) from public, anon;
 grant execute on function public.project_task_workers(uuid) to authenticated;
 
 -- The signed-in person's own tasks in the company: those naming their membership (a manager,
--- with Projects shown) or their own worker record (a worker login, or a manager's accepted
--- clock-in link). Not cancelled ones, nor those of a cancelled project; done ones from the last
+-- with Projects shown, still on the project) or their own worker record while still working (a
+-- worker login, or a manager's accepted clock-in link; review L1 and L3). Not cancelled ones, nor those of a cancelled project; done ones from the last
 -- 30 days. Names only: the task, its notes and checklist, its phase and project names, and how
 -- many tasks it still waits for. Never a project description, another person or an amount.
 create function private.my_project_tasks(p_organisation_id uuid)
@@ -1548,9 +1660,10 @@ begin
       and t.status <> 'cancelled'
       and (t.status <> 'done' or t.done_at > now() - interval '30 days')
       and (
-        (v_membership is not null and t.assignee_membership_id = v_membership)
+        (v_membership is not null and t.assignee_membership_id = v_membership
+          and private.project_task_manager_ok(t.project_id, v_membership))
         or t.assignee_worker_id in (
-          select w from private.my_self_worker_ids() w
+          select w from private.my_working_worker_ids() w
         )
       )
     order by (t.status = 'done'), t.due_date nulls last, t.created_at, t.id
@@ -1593,12 +1706,18 @@ grant execute on function public.my_project_tasks(uuid) to authenticated;
 -- 10. Overdue reminders (the daily job, secret key only)
 -- ---------------------------------------------------------------------------------------------
 
--- Claims today's reminders: open tasks (to do, in progress, blocked) of planning or active
--- projects, past their deadline in the company's own time zone, with an assignee still able to
--- act on it, that had no reminder in the last 7 days. One row per task per day at most (unique);
--- the first on the day after the deadline, then every 7 days while it stays open. Returns what
--- the server needs to tell each assignee: names and dates only.
-create function private.claim_project_task_reminders(p_limit integer)
+-- Claims today's reminders for up to p_assignees people: open tasks (to do, in progress,
+-- blocked) of planning or active projects, past their deadline in the company's own time zone,
+-- with an assignee still able to act on it (a manager still on the project with Projects shown,
+-- or a worker still working; review L3), that had no reminder in the last 7 days. One row per
+-- task per day at most (unique); the first on the day after the deadline, then every 7 days while
+-- it stays open.
+--
+-- Fair and whole (review L4): people are taken in turns across companies (each company's first
+-- person, then each company's second, ...), each person with all their due tasks up to 20, and
+-- never a person already reminded today, so the server sends one notice a person a day and a
+-- run that stops early leaves the rest, unclaimed, for the next run. Returns names and dates only.
+create function private.claim_project_task_reminders(p_assignees integer)
 returns table (
   reminder_id uuid,
   organisation_id uuid,
@@ -1617,13 +1736,14 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  if p_limit is null or p_limit not between 1 and 500 then
-    raise exception 'Claim 1 to 500 reminders.' using errcode = '22023';
+  if p_assignees is null or p_assignees not between 1 and 100 then
+    raise exception 'Claim reminders for 1 to 100 people.' using errcode = '22023';
   end if;
   return query
     with due as (
       select t.id, t.organisation_id, t.title, p.name as project_name, t.due_date,
         t.assignee_membership_id, m.user_id, t.assignee_worker_id,
+        coalesce('m:' || t.assignee_membership_id::text, 'w:' || t.assignee_worker_id::text) as who,
         private.org_today(t.organisation_id) as today
       from public.project_tasks t
       join public.projects p on p.id = t.project_id
@@ -1636,12 +1756,11 @@ begin
         and p.status in ('planning', 'active')
         and (
           (t.assignee_membership_id is not null and m.id is not null
-            and not private.member_area_hidden(t.organisation_id, m.user_id, 'projects'))
+            and private.project_task_manager_ok(t.project_id, t.assignee_membership_id))
           or (t.assignee_worker_id is not null and w.status <> 'ended')
         )
-      order by t.due_date, t.id
     ),
-    picked as (
+    eligible as (
       select d.*
       from due d
       where d.due_date < d.today
@@ -1649,8 +1768,35 @@ begin
           select 1 from public.project_task_reminders r
           where r.task_id = d.id and r.reminded_on > d.today - 7
         )
-      order by d.due_date, d.id
-      limit p_limit
+        and not exists (
+          select 1 from public.project_task_reminders r
+          where r.organisation_id = d.organisation_id and r.reminded_on = d.today
+            and (r.assignee_membership_id = d.assignee_membership_id
+              or r.assignee_worker_id = d.assignee_worker_id)
+        )
+    ),
+    ranked as (
+      select e.*,
+        row_number() over (partition by e.organisation_id, e.who order by e.due_date, e.id) as task_turn,
+        min(e.due_date) over (partition by e.organisation_id, e.who) as first_due
+      from eligible e
+    ),
+    people as (
+      select x.organisation_id, x.who, x.first_due,
+        row_number() over (partition by x.organisation_id order by x.first_due, x.who) as turn
+      from (select distinct r.organisation_id, r.who, r.first_due from ranked r) x
+    ),
+    chosen as (
+      select pe.organisation_id, pe.who
+      from people pe
+      order by pe.turn, pe.first_due, pe.organisation_id, pe.who
+      limit p_assignees
+    ),
+    picked as (
+      select r.*
+      from ranked r
+      join chosen c on c.organisation_id = r.organisation_id and c.who = r.who
+      where r.task_turn <= 20
     ),
     inserted as (
       insert into public.project_task_reminders (
@@ -1665,14 +1811,14 @@ begin
       pk.assignee_membership_id, pk.user_id, pk.assignee_worker_id
     from inserted i
     join picked pk on pk.id = i.task_id
-    order by pk.organisation_id, pk.due_date, pk.id;
+    order by pk.organisation_id, pk.who, pk.due_date, pk.id;
 end;
 $$;
 
 revoke all on function private.claim_project_task_reminders(integer) from public, anon, authenticated;
 grant execute on function private.claim_project_task_reminders(integer) to service_role;
 
-create function public.claim_project_task_reminders(p_limit integer)
+create function public.claim_project_task_reminders(p_assignees integer)
 returns table (
   reminder_id uuid,
   organisation_id uuid,
@@ -1689,7 +1835,7 @@ volatile
 security invoker
 set search_path = ''
 as $$
-  select * from private.claim_project_task_reminders(p_limit)
+  select * from private.claim_project_task_reminders(p_assignees)
 $$;
 
 revoke all on function public.claim_project_task_reminders(integer) from public, anon, authenticated;

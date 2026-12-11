@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 
 import { isWorkerAppPath, inboxMessageSchema } from "@/lib/inbox";
-import { hasPersonalNumber } from "@/lib/personal-number";
+import { hasPersonalNumber, normaliseDigits } from "@/lib/personal-number";
 import {
   ASSIGNEE_TASK_STATUSES,
   BOARD_COLUMNS,
@@ -32,7 +32,10 @@ import {
   saveTaskSchema,
 } from "@/server/projects/tasks";
 import {
+  TASK_REMINDER_BATCH,
+  TASK_REMINDER_BUDGET_MS,
   groupReminders,
+  runWithinBudget,
   workerTasksNotice,
   type TaskReminderRow,
 } from "@/server/projects/task-reminders";
@@ -323,5 +326,120 @@ describe("overdue reminders", () => {
     expect(notice.title).toBe("12 tasks are past their deadline");
     expect(notice.body).toContain("and 2 more");
     expect(workerTasksNotice([row({})]).title).toBe("A task is past its deadline");
+  });
+});
+
+describe("reminders within the time budget (review L4)", () => {
+  function fakeRun(batches: number[][], stepMs: number, deadline: number) {
+    let clock = 0;
+    const claimed: number[][] = [];
+    const sent: number[] = [];
+    const queue = [...batches];
+    return {
+      claimed,
+      sent,
+      run: {
+        now: () => clock,
+        deadline,
+        batch: 3,
+        claim: async () => {
+          const next = queue.shift() ?? [];
+          claimed.push(next);
+          return next;
+        },
+        send: async (item: number) => {
+          clock += stepMs;
+          sent.push(item);
+        },
+      },
+    };
+  }
+
+  it("sends every claimed item and stops when a batch comes back short", async () => {
+    const f = fakeRun([[1, 2, 3], [4, 5, 6], [7]], 10, 10_000);
+    expect(await runWithinBudget(f.run)).toEqual({ batches: 3, outOfTime: false });
+    expect(f.sent).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("claims nothing more after the deadline, but finishes the batch it holds", async () => {
+    const f = fakeRun(
+      [
+        [1, 2, 3],
+        [4, 5, 6],
+        [7, 8, 9],
+      ],
+      1_000,
+      2_500,
+    );
+    expect(await runWithinBudget(f.run)).toEqual({ batches: 1, outOfTime: true });
+    expect(f.claimed).toEqual([[1, 2, 3]]);
+    expect(f.sent).toEqual([1, 2, 3]);
+  });
+
+  it("stops at once when nothing is due", async () => {
+    const f = fakeRun([], 10, 10_000);
+    expect(await runWithinBudget(f.run)).toEqual({ batches: 0, outOfTime: false });
+    expect(f.claimed).toEqual([[]]);
+  });
+
+  it("leaves well over half the route's 60 seconds for the last batch", () => {
+    expect(TASK_REMINDER_BUDGET_MS).toBeLessThanOrEqual(35_000);
+    expect(TASK_REMINDER_BATCH).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("personal numbers in other digit forms (review L5)", () => {
+  it("counts full-width, mathematical and Arabic-Indic digits", () => {
+    expect(normaliseDigits("\uff10\uff11\uff12")).toBe("012");
+    expect(
+      hasPersonalNumber("Call \uff10\uff18\uff10\uff13\uff11\uff12\uff13\uff14\uff15\uff16\uff17"),
+    ).toBe(true);
+    expect(
+      hasPersonalNumber(
+        "\u{1d7ce}\u{1d7cf}\u{1d7d0}\u{1d7d1}\u{1d7d2}\u{1d7d3}\u{1d7d4}\u{1d7d5}\u{1d7d6}\u{1d7d7}",
+      ),
+    ).toBe(true);
+    expect(hasPersonalNumber("\u0660\u0668\u0660\u0663\u0661\u0662\u0663\u0664\u0665\u0666")).toBe(
+      true,
+    );
+    expect(hasPersonalNumber("\u06f0\u06f8\u06f0\u06f3\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6")).toBe(
+      true,
+    );
+    expect(
+      hasPersonalNumber(
+        "PEN\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19\uff10\uff11\uff12",
+      ),
+    ).toBe(true);
+    expect(hasPersonalNumber("Room \uff11\uff12, floor \uff13")).toBe(false);
+    // Email addresses are left as they are (Claude default under the owner's delegation).
+    expect(hasPersonalNumber("ops@example.test")).toBe(false);
+  });
+
+  it("refuses them in a task title", () => {
+    expect(
+      saveTaskSchema.safeParse({
+        projectId: P,
+        title: "Call \uff10\uff18\uff10\uff13\uff11\uff12\uff13\uff14\uff15\uff16\uff17",
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("editing a task pins its version (review L6b)", () => {
+  it("needs the version the form showed on an edit, not on a new task", () => {
+    expect(
+      saveTaskSchema.safeParse({ projectId: P, taskId: A, title: "Walk the site" }).success,
+    ).toBe(false);
+    expect(
+      saveTaskSchema.parse({
+        projectId: P,
+        taskId: A,
+        title: "Walk the site",
+        expectedUpdatedAt: "2026-12-11T10:00:00.123456+00:00",
+      }).expectedUpdatedAt,
+    ).toBe("2026-12-11T10:00:00.123456+00:00");
+    expect(
+      saveTaskSchema.parse({ projectId: P, title: "Walk the site" }).expectedUpdatedAt,
+    ).toBeNull();
   });
 });

@@ -176,6 +176,29 @@ Branch `slice/8-1-phases-tasks`. Migration `20261211110000_project_tasks.sql`.
   templates within the database's limits, schemas, notices), `tests/rls/project-tasks.test.ts`, the isolation
   registry (`tests/rls/tables/zzzzzzzzzzzzzzzzz_project_tasks.ts`), `tests/e2e/project-tasks.spec.ts`.
 
+**Review fixes (11 Dec 2026)** (same migration, not yet in production):
+
+- L1: an ended worker reads no task and can't change one or tick its checklist
+  (`private.my_working_worker_ids`, used by the assignee check, the status function and `my_project_tasks`).
+- L2: `set_project_task_status` and `tick_project_checklist_item` take the project's lock first, then the task
+  `FOR UPDATE`, and only then decide runner or assignee; a caller with no membership in the company is refused
+  (42501) before any lock.
+- L3: a manager taken off the project (and not its manager) keeps no task of it: they don't see it on My tasks,
+  can't change it or tick it, and get no reminder (`private.project_task_manager_ok`, also requiring a manager
+  pack and Projects shown). The task keeps naming them until a runner gives it to someone else or they are added
+  back.
+- L4: `claim_project_task_reminders(p_assignees)` claims whole people (all their due tasks, up to 20) in turns
+  across companies (each company's first person, then each company's second), never a person already reminded
+  that day, 1 to 100 a call. The job claims 20 people at a time, sends each batch in full before claiming the
+  next, and claims nothing 35 seconds after the cron run started; whoever isn't claimed is reminded on the next
+  run (`runWithinBudget`, unit tested).
+- L5: `private.has_personal_number` (restated whole) and `src/lib/personal-number.ts` normalise the text (NFKC,
+  Arabic-Indic digits mapped to 0 to 9) before the earlier rules, so full-width, mathematical and Arabic-Indic
+  digits count; SQL and TypeScript compared in the RLS test.
+- L6a: a done task can't start waiting for an open one (MLPTB, in the dependency trigger for every writer).
+- L6b: the task edit form sends the task's `updated_at`; `save_project_task` refuses an edit when the task changed
+  since (MLPTC), so an old page never overwrites the assignee's newer status.
+
 **Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
 
 1. Tasks are never deleted; a runner cancels one instead. A phase is removed only when it holds no task.
@@ -195,6 +218,10 @@ Branch `slice/8-1-phases-tasks`. Migration `20261211110000_project_tasks.sql`.
     12 phases and 60 tasks.
 11. A cancelled project's plan is read-only.
 12. Done tasks stay on My tasks and the worker app for 30 days.
+13. A manager taken off a project keeps no task of it (review L3; this reverses the first build, where a
+    manager kept their tasks after leaving the project).
+14. Email addresses in task, phase and checklist text are left as they are; only personal numbers are refused
+    (review L5).
 
 ## Not in Phase 8
 
