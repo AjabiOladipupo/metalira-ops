@@ -479,7 +479,7 @@ table, no write, no audit row (reads only).
    whose pool holds estimated office pay); otherwise Actual. Workers the engine couldn't price are counted
    in a note ("labour may be short"), not guessed.
 10. The trend is the 6 months to the chosen month, company totals per month; rows open the month's P&L.
-11. Lira: none yet; `revenue.margins` is registered `agent: false` for 7.6.
+11. Lira: none in 7.5; `revenue.margins` was registered `agent: false` and slice 7.6 turned it on ("What 7.6 built").
 
 **Review fixes, Claude defaults under the owner's delegation, 11 Dec 2026** (same migration, not yet in
 production; the owner may change any):
@@ -504,6 +504,87 @@ production; the owner may change any):
 17. **Tests** (L1 to L3): the done-when unit test sums each measure from the fixture's raw rows; a
     deposit's revenue is checked through a deposit, a final invoice deducting it and a credit note giving
     the deduction back; the ungated copy is pinned to 7.0's body by `md5(prosrc)`.
+
+## What 7.6 built
+
+Lira's business analysis: four reads and two cards over 7.1, 7.2 and 7.5, as the signed-in person
+(RLS, Zod, CR.4 areas, `mutate()`, audit channel `lira`), never the secret key. No migration.
+
+**Reads** (`src/server/lira/reads/revenue.ts`, `src/server/lira/reads/stock.ts`; registered agent true):
+
+- `revenue.margins`: one month (`YYYY-MM`, default this month; a month not started is refused) by site,
+  client or contract (default site), with the month's total. Rows sorted by revenue, at most 20 with a
+  `more` count; sites named with their client ("Tin Can Gate (Harbour Freight)") or "(office)", contracts
+  with their client.
+- `revenue.trend`: the 6 months ending with a month, for the company, one site or one client found by
+  name (several matches are asked back), with the change from the first month to the last worked out by
+  the read ("up ₦1,000,000.00").
+- `revenue.losers`: sites and clients losing money in a month (default last month, the last whole one),
+  deepest first, at most 10 each; each judged on the deepest margin the role sees (true, else
+  contribution, else labour margin) and why: labour above revenue, direct costs and materials, or the
+  overhead share. Rows that can't be judged are counted by reason ("Labour not shown: Fewer than 3
+  people: not shown").
+- `stock.low`: items at or below their reorder level in active stores (the Stores page's rule), out of
+  stock first, quantities only, at most 40.
+
+The three revenue reads go through 7.5's `loadMargins` with `marginsSeen` from the person's packs and
+areas (told who is asking, `PAY_AWARE_READS`); without a viewer nothing is seen. A figure the role
+can't see is the text "Not shown", never ₦0, with the Revenue page's own notes (`marginNotes`, now
+shared with the page) and, for an operations manager, each site total's reason. Money leaves as
+naira text formatted by the read; the prompt has one line: "Not shown" is never ₦0, never worked out
+and never called a profit or a loss. Areas: Revenue (revenue reads), Stores (`stock.low`).
+
+**Cards** (`src/server/lira/revenue-cards.ts`, previews in `src/server/capabilities/revenue-card-previews.ts`;
+both named money cards in `LIRA_MONEY_CARDS`):
+
+- `costs.log`: the Costs page's `logCostSpec`, one cost: category by name, amount in naira, the day,
+  one-off, every month (optional last month) or spread (1 to 60 months), for one site, contract,
+  client or overhead, rebillable yes or no, a description. The card shows the category and its kind,
+  amount, date, schedule (with the months and the monthly amount of a spread), what it is for, rebillable,
+  description, "Receipt: None" and an "Already logged" row when the same cost stands that day. Pinned to
+  the category, what it is for and the same-day costs.
+- `stock.issue`: `recordMovementSpec` with kind `issue` only: store, item, quantity, site (its client
+  when two share a name) and the day. The card shows on hand before and after, the value at weighted
+  average cost, and whether it counts as the site's materials or, for equipment over the threshold, goes
+  to costs spread over 12 months. Pinned to the store, item, site and what the store holds. The registry
+  entry `stock.issue` points to `liraIssueStockAction`, which always refuses (the screen's form stays
+  `stores.record_movement`, agent false).
+
+Both re-check at Confirm whatever the stored input says (no receipt, no person, no future day; issue
+only, a site, no override), and the database's own checks (MLCS*, MLSK3) run as the person.
+`costs.reverse`, `stores.record_movement`, `stores.post_count` and the setup capabilities stay on screen.
+
+**Tests:** `tests/unit/lira/revenue.test.ts` (registration, each read for owner, Finance, ops manager,
+admin and no viewer, losers and trend, `stock.low`, name finding, prepare and Confirm refusals, and the
+recorded read results equal the reads' output for `tests/unit/lira/revenue-fixture.ts`), the SHOWN
+samples in `tests/unit/lira/cards.test.ts`, `fixtures/lira/revenue.md` (13 rows) with replays in
+`fixtures/lira/recordings/revenue.json` and a block in `tests/unit/lira/eval.test.ts`. No live model run.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (the owner may change any):
+
+1. `revenue.margins` and `revenue.trend` read this month by default, `revenue.losers` last month (the
+   last whole month); a month not yet started is refused. The reads say when the month isn't over.
+2. Losers are judged on the deepest margin the role sees; a row whose labour margin isn't shown (admin,
+   or an ops manager's hidden site total) is not judged and is counted with the reason. A loss is a
+   margin below ₦0; exactly ₦0 is not a loss.
+3. Offices are never judged as losers (their pay is overhead, shared to sites); "Not by site/client"
+   rows are left out of losers but kept in `revenue.margins`.
+4. Row caps: 20 margin rows, 10 losers each for sites and clients, 40 low-stock rows, each with `more`.
+5. Readers are the Revenue page's (owner, super admin, admin, Finance, ops manager), as 7.5; other roles
+   get the dispatcher's refusal naming them.
+6. `costs.log`: dated today or earlier only (the screen allows up to a year ahead for planned costs);
+   no receipt through Lira; never tagged to a person (a person's cost stays on screen); the description
+   defaults to the category's name; rebillable defaults to no; schedule defaults to one-off. A category's
+   kind must fit: overhead categories only on overhead, direct ones on a site, contract or client.
+7. `stock.issue`: issues only (no purchase, return, transfer, adjustment, count or write-off); never an
+   override, so an issue above what is on hand is refused with the screen's override named; equipment
+   over the threshold may be issued and the card says it goes to costs; dated today or earlier (default
+   today). Roles are the screen's movers; RLS limits a keeper or line manager to the stores they read.
+8. A site name matching two clients' sites is asked back with both labels; the word "office" picks an
+   office. Archived sites, stores, items and categories and "No fixed site" placeholders are never found.
+9. A cost the same as one already standing that day (category, amount, tag) is warned about on the card,
+   never refused.
+10. `stock.low` returns quantities only, never values, to every stock mover.
 
 ## Owner questions (defaults used unless the owner changes them)
 
