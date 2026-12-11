@@ -221,7 +221,9 @@ export const NAV: NavGroup[] = [
       {
         label: "Revenue",
         href: "/app/revenue",
-        roles: ["owner", "super_admin", "admin", "finance"],
+        // Slice 7.5: the operations manager reads margins, with labour only as a site's total of
+        // 3 or more workers (owner question 6, default).
+        roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
         icon: "revenue",
         area: "revenue",
         description: "Labour, contribution and true margin by site and client.",
@@ -433,6 +435,13 @@ export const EXTRA_PAGES: readonly {
   },
   {
     href: "/app/revenue/overhead",
+    roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
+    areas: ["revenue"],
+  },
+  // Slice 7.5: one row's P&L (a site's, a client's, a contract's or a month's) and the lines
+  // behind every figure. The Revenue page's readers.
+  {
+    href: "/app/revenue/[view]/[id]",
     roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
     areas: ["revenue"],
   },

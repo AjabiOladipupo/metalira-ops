@@ -11,6 +11,8 @@
  *   before a payment, the paid part after a part payment, all of it once paid.
  * - Credit notes: the deposit is credited only up to what no final invoice deducts (MLDP5); a
  *   whole credit of the final invoice gives the deduction back and frees the deposit (answer 6).
+ * - Slice 7.5 review L2: `revenue_lines` counts a deposit once, inside the final invoice's gross,
+ *   never as the deposit invoice or the deduction, also after a credit note gives the deduction back.
  * - A deposit for an unmatched statement credit (answer 7): owner or Finance only, dated the
  *   bank's value date, its amount worked out from the money received, once per credit (MLDP6);
  *   the payment is then confirmed against it in Collections. Another company's credit is refused,
@@ -196,6 +198,24 @@ async function statementCredit(
     [made.importId],
   );
   return rows[0]!;
+}
+
+/**
+ * Slice 7.5 review L2: the contract's rows of `revenue_lines` for 2026 (the margins' revenue), as
+ * Finance reads them.
+ */
+async function marginRevenue() {
+  const { data, error } = await finance.client.rpc("revenue_lines", {
+    p_organisation_id: owner.orgId,
+    p_from: "2026-01-01",
+    p_to: "2026-12-31",
+  });
+  expect(error).toBeNull();
+  const rows = (data ?? []).filter((r) => r.contract_id === seed.coastline.contractId);
+  return {
+    rows,
+    totalKobo: rows.reduce((sum, r) => sum + BigInt(r.amount_kobo), 0n),
+  };
 }
 
 /** The database's own deduction check, as a final invoice's draft and posting run it. */
@@ -602,6 +622,16 @@ describe("the final invoice", () => {
     expect(error?.code).toBe("MLDP5");
   });
 
+  it("counts the deposit once in the margins' revenue, inside the final invoice's gross (7.5 review L2)", async () => {
+    const { rows, totalKobo } = await marginRevenue();
+    // The final invoice's gross lines (₦597,500) only: never the deposit invoice beside them, and
+    // never the deduction line taking it off again.
+    expect(totalKobo).toBe(59_750_000n);
+    expect(rows.some((r) => r.invoice_id === depositId)).toBe(false);
+    expect(rows.some((r) => r.line_kind === "deposit_deduction")).toBe(false);
+    expect(rows.every((r) => r.invoice_id === finalId && r.source === "invoice")).toBe(true);
+  });
+
   it("a whole credit of the final invoice gives the deduction back and frees the deposit", async () => {
     const note = { invoiceId: finalId, reason: "Billed on the wrong contract", whole: "on" };
     const preview = await previewPostCreditNote(
@@ -626,6 +656,21 @@ describe("the final invoice", () => {
         wht_left_kobo: "597500",
       }),
     ]);
+    // Slice 7.5 review L2: the credit note's line giving the deduction back (positive) isn't
+    // revenue, so the deposit isn't counted a second time: the gross lines' credit takes the
+    // final invoice's revenue to ₦0, and the freed deposit waits for its next final invoice.
+    const { rows: back } = await db.query<{ amount: string }>(
+      `select cl.amount_kobo::text as amount from public.credit_note_lines cl
+       join public.invoice_lines il on il.id = cl.invoice_line_id
+       where cl.invoice_id = $1 and il.kind = 'deposit_deduction'`,
+      [finalId],
+    );
+    expect(back).toEqual([{ amount: "29875000" }]);
+    const { rows, totalKobo } = await marginRevenue();
+    expect(totalKobo).toBe(0n);
+    expect(rows.some((r) => r.invoice_id === depositId)).toBe(false);
+    expect(rows.some((r) => r.line_kind === "deposit_deduction")).toBe(false);
+    expect(rows.filter((r) => r.source === "credit_note")).not.toHaveLength(0);
   });
 });
 

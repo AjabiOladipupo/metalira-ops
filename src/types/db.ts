@@ -5937,6 +5937,11 @@ isOneToOne: false
 "return_payroll_run":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: string
                            },
+"revenue_lines":
+{ Args: { "p_after"?: string,"p_from": string,"p_limit"?: number,"p_organisation_id": string,"p_to": string }; Returns: {
+              "amount_kobo": number,"client_id": string,"contract_id": string,"credit_note_id": string,"credit_note_number": string,"currency": string,"description": string,"invoice_id": string,"invoice_number": string,"line_key": string,"line_kind": string,"month": string,"site_id": string,"source": string
+            }[]
+                           },
 "reverse_allocation":
 { Args: { "p_allocation_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
@@ -6101,6 +6106,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_site_id"?: string }; Returns: {
               "area_m2": number,"boundary": Json,"centre_lat": number,"centre_lng": number,"radius_m": number,"site_id": string
             }[]
+                           },
+"site_labour_totals":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: Json
                            },
 "small_business_declaration_on":
 { Args: { "p_on": string,"p_organisation_id": string }; Returns: {

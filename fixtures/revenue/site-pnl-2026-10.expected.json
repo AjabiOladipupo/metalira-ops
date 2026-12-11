@@ -1,0 +1,55 @@
+{
+  "description": "Expected P&L for fixtures/revenue/site-pnl-2026-10.json, October 2026. Site A: revenue ₦1,500,000.00 + ₦12,345.67 − ₦250,000.00 credited; labour two actual payslip shares and one estimate; ₦45,000.00 of site costs (a ₦10,000.00 cost and its reversal net to ₦0); ₦15,000.00 issued less ₦2,500.01 returned; overhead ₦240,000.01 (rent ₦60,000.01 + office pay ₦180,000.00) shared 2:1 by approved hours, the odd kobo to site A. Site B: the scrubber issue went to costs as e6 and counts once, there. 'none' is what has no site: a fee line, a payslip with no approved days and a contract's cost.",
+  "month": "2026-10-01",
+  "sites": {
+    "site-a": {
+      "revenueKobo": "126234567",
+      "labourKobo": "65308654",
+      "costsKobo": "4500000",
+      "materialsKobo": "1249999",
+      "overheadKobo": "16000001",
+      "labourMarginKobo": "60925913",
+      "contributionMarginKobo": "55175914",
+      "trueMarginKobo": "39175913",
+      "estimate": true
+    },
+    "site-b": {
+      "revenueKobo": "80000001",
+      "labourKobo": "21000000",
+      "costsKobo": "1250000",
+      "materialsKobo": "333334",
+      "overheadKobo": "8000000",
+      "labourMarginKobo": "59000001",
+      "contributionMarginKobo": "57416667",
+      "trueMarginKobo": "49416667",
+      "estimate": false
+    },
+    "none": {
+      "revenueKobo": "5000000",
+      "labourKobo": "500000",
+      "costsKobo": "1200000",
+      "materialsKobo": "0",
+      "overheadKobo": "0",
+      "labourMarginKobo": "4500000",
+      "contributionMarginKobo": "3300000",
+      "trueMarginKobo": "3300000",
+      "estimate": false
+    }
+  },
+  "company": {
+    "revenueKobo": "211234568",
+    "labourKobo": "86808654",
+    "costsKobo": "6950000",
+    "materialsKobo": "1583333",
+    "overheadKobo": "24000001",
+    "labourMarginKobo": "124425914",
+    "contributionMarginKobo": "115892581",
+    "trueMarginKobo": "91892580",
+    "estimate": true
+  },
+  "contracts": {
+    "contract-c1": { "trueMarginKobo": "39175913" },
+    "contract-c2": { "trueMarginKobo": "53216667" },
+    "none": { "trueMarginKobo": "-500000" }
+  }
+}
