@@ -20,6 +20,20 @@ async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
+  if (overflow > 0) {
+    // Name the elements that stick out, so a failure says what to fix.
+    const wide = await page.evaluate(() => {
+      const limit = document.documentElement.clientWidth;
+      return Array.from(document.querySelectorAll("body *"))
+        .filter((el) => el.getBoundingClientRect().right > limit + 0.5)
+        .slice(0, 8)
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").slice(0, 80)} right=${Math.round(r.right)} width=${Math.round(r.width)}`;
+        });
+    });
+    console.log(`Overflow ${overflow}px:\n${wide.join("\n")}`);
+  }
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
