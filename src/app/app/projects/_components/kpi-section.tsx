@@ -337,7 +337,11 @@ export function ProjectRiskSection({
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <span className="min-w-0 font-medium break-words">{r.title}</span>
-                  <Status tone={RISK_STATUS_TONES[r.status]}>{RISK_STATUS_LABELS[r.status]}</Status>
+                  <span data-testid="risk-status">
+                    <Status tone={RISK_STATUS_TONES[r.status]}>
+                      {RISK_STATUS_LABELS[r.status]}
+                    </Status>
+                  </span>
                 </div>
                 <p className="m-0 text-sm text-fg-muted">
                   {RISK_KIND_LABELS[r.kind]} · {describeRating(r)} · owner{" "}
