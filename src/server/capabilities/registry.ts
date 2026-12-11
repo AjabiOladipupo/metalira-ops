@@ -839,6 +839,11 @@ import {
   setProjectWorkSpec,
 } from "@/server/projects/projects";
 import {
+  decideScopeChangeSpec,
+  raiseScopeChangeSpec,
+  setProjectScopeSpec,
+} from "@/server/projects/scope";
+import {
   applyTemplateSpec,
   movePhaseSpec,
   myChecklistTickSchema,
@@ -3959,6 +3964,45 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("materials/stock-actions", "postCountAction"),
     agent: false,
     agentNote: "Stock counts are posted on the Stores page.",
+  },
+  // -------------------------------------------------------------------------
+  // Project scope (projects/scope-actions.ts, slice 8.2; docs/PHASE_8.md "What 8.2 built")
+  // -------------------------------------------------------------------------
+  {
+    name: "projects.set_scope",
+    description:
+      "Saves a project's first scope statement (deliverables, in and out of scope, acceptance criteria) as version 1.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setProjectScopeSpec),
+    changes: "one",
+    action: at("projects/scope-actions", "setProjectScopeAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
+  },
+  {
+    name: "projects.raise_scope_change",
+    description:
+      "Raises a scope change request on a project: what changes, why, the impact and the new statement.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(raiseScopeChangeSpec),
+    changes: "one",
+    action: at("projects/scope-actions", "raiseScopeChangeAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
+  },
+  {
+    name: "projects.decide_scope_change",
+    description:
+      "Approves or rejects someone else's scope change request on a project, or withdraws one's own.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decideScopeChangeSpec),
+    changes: "one",
+    action: at("projects/scope-actions", "decideScopeChangeAction"),
+    agent: false,
+    agentNote: SECOND_APPROVER,
   },
   // -------------------------------------------------------------------------
   // Projects (projects/actions.ts, slice 8.0; docs/PHASE_8.md "What 8.0 built")

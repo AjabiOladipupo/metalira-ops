@@ -125,6 +125,84 @@ only: a new enum value can't be used in the transaction that adds it, as CR.1's)
     mapped.
 13. The manager defaults to the person who adds the project.
 
+## What 8.2 built
+
+Branch `slice/8-2-scope`. Migration `20261211120000_project_scope.sql`. No amounts anywhere.
+
+- **`project_scope_versions`**: a project's scope statement (deliverables, in scope, out of scope, acceptance
+  criteria) as numbered, dated versions. Version 1 is the first statement, written directly by someone who runs
+  projects (`set_project_scope`, once: MLSC2); every later version comes from an approved change request, and only
+  from one (the table checks `(version = 1) = (change_id is null)`).
+- **`project_scope_changes`**: a change request raised by a runner (`raise_project_scope_change`) against the
+  version in force (MLSC7): what changes, the reason, an impact note and the whole proposed statement, which must
+  differ from the base (MLSC8).
+- **`project_scope_decisions`**: one decision per request (`decide_project_scope_change`, MLSC6): approved or
+  rejected by the project's manager, an owner or a super admin (MLSC5), never by the person who raised it (MLSC4);
+  or withdrawn by the person who raised it (MLSCA). Approval inserts the next version from the request in the same
+  transaction, only while the request's base is still the version in force (MLSC7).
+- All three tables are insert-only for every writer, the table owner included (`project_scope_guard`, ENABLE
+  ALWAYS, MLSC1), audited by the row trigger, read under RLS by the project readers (owner, super admin, admin, ops
+  manager, Projects, Finance) with the CR.4 restrictive Projects policy and `area_tables` rows. Members hold no
+  write grants; the definers check the runner role and the Projects area (42501, MLAR1). Scope text keeps line
+  breaks and refuses markup, web addresses and personal numbers (22023) and amounts (MLSC9).
+- **Read**: `project_scope_history` (project readers): versions and requests newest first, with names only (no
+  contact details), whether the reader raised each request, and whether the reader decides this project's
+  requests.
+- **Page**: a Scope section on `/app/projects/[id]` (`src/app/app/projects/_components/scope-section.tsx`): the
+  statement in force, the first-statement form, "Raise a change request" (pre-filled with the statement in force),
+  change requests (waiting first) with Approve, Reject (reason needed) or Withdraw, and earlier versions.
+- **Server**: `src/server/projects/scope.ts` (specs through `mutate()`, Zod, the read) and `scope-actions.ts`;
+  pure helpers in `src/lib/project-scope.ts`. Registry entries `projects.set_scope`,
+  `projects.raise_scope_change` and `projects.decide_scope_change` are `agent: false` (Lira's assistant is 8.6;
+  Lira is never the second approver).
+- **Tests**: `tests/rls/project-scope.test.ts`, the isolation registry
+  (`tests/rls/tables/zzzzzzzzzzzzzzzzz_project_scope.ts`), `tests/unit/projects/scope.test.ts`,
+  `tests/e2e/project-scope.spec.ts` (set, raise, withdraw at 1440px and 390px).
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
+
+1. Any runner writes the first statement directly as version 1; after that the scope changes only through an
+   approved request, also while the project is still in planning.
+2. Deciders are the project's manager (as recorded when the request was raised, review M1), an owner or a super admin (super admins as elsewhere in CR.2). Admins, ops
+   managers and Projects holders who aren't the project's manager raise but don't decide. A project with no
+   manager is decided by an owner or a super admin.
+3. Nobody decides their own request: the manager's own request goes to an owner or a super admin. A manager who
+   loses the runner packs or whose role hides Projects no longer decides.
+4. Only the person who raised a request withdraws it, while it waits.
+5. A rejection needs a reason; an approval or a withdrawal may give one.
+6. A request carries the whole proposed statement, copied as is into the next version on approval. Several
+   requests may wait at once (up to 20 a project), but only one raised against the version in force can be
+   approved; the others are rejected or withdrawn and raised again.
+7. The impact note is required. No amounts in any scope text: a naira, dollar, pound or euro sign, NGN, naira or
+   kobo is refused (costing is the budget's, 8.4); other numbers (quantities, dates) are fine.
+8. Finance and the runners read scope; HR and line managers, who read the projects list for mapping, don't.
+9. A cancelled project takes no first statement, request or approval; waiting requests can still be rejected or
+   withdrawn. A done project still takes changes.
+10. Each part of the statement is up to 4,000 characters, deliverables required and the rest optional, with line
+    breaks kept; what changes up to 500 characters; reason and impact 3 to 1,000.
+11. No email or inbox notice when a request is raised or decided yet (the page shows what waits); a notice could
+    follow with 8.1's reminders.
+
+**Review fixes (11 Dec 2026)** (same migration, not yet in production):
+
+- M1: a request records the project's manager when it is raised (`project_scope_changes.manager_at_raise`). A
+  manager-based decision is accepted only from that member, so a runner who makes themselves the manager afterwards
+  can't decide it (MLSC5, RLS test). Owners and super admins decide either way; a recorded manager who has since lost
+  the runner packs or the Projects area no longer decides. The read gives each request its own `you_decide`.
+- L1: scope text is read after NFKC. Amounts (MLSC9), the same three rules in `private.project_scope_text` and
+  `src/lib/project-scope.ts`: a currency sign or word (₦, $, £, €, NGN, USD, naira, kobo, dollar, dollars); a capital
+  N right before digits (N2,500,000, N 2.5m); money shorthand on a number (k written on it, as 50k; million, billion
+  or bn on it or after a space). A bare m is a length (3 m of cable), never money; quantities and dates are fine.
+  Claude default under the owner's delegation, 11 Dec 2026: "5 million people" is refused too.
+- L2: personal numbers also count 10 or more digits joined by spaces, line breaks, dots, slashes, brackets, commas,
+  low lines or dashes, after NFKC (incident text's `private.incident_long_number_pattern` and `hasLongNumber`).
+  `private.has_personal_number` is not restated here.
+- L3: composite keys: a change's base version, a version's change and a decision's change are of the same project,
+  and an approval's version is the one made from its change.
+- L4: MLSC4, MLSC5 and MLSCA are permission refusals (`forbidden`) in `src/server/projects/scope.ts`.
+- L5: two-connection race tests: two approvals of one request (one wins, the other MLSC6) and two requests on one
+  base approved at once (one wins, the other MLSC7).
+- The app and the database are checked on the same cases (`tests/unit/projects/scope-text-cases.ts`).
 ## What 8.1 built
 
 Branch `slice/8-1-phases-tasks`. Migration `20261211110000_project_tasks.sql`.
