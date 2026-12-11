@@ -50,7 +50,7 @@ test("a rebillable cost shows on Unbilled work at cost plus the contract's marku
     .from("cost_categories")
     .select("id, name")
     .eq("organisation_id", owner.orgId);
-  const categoryId = categories!.find((c) => c.name === "Cleaning materials")!.id;
+  const categoryId = categories!.find((c) => c.name === "Transport to site")!.id;
   const logged = await client.rpc("log_cost_entry", {
     p_organisation_id: owner.orgId,
     p_category_id: categoryId,
