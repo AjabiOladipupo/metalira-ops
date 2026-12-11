@@ -78,11 +78,16 @@ async function Projects({
         title="Projects"
         description={`${count(counts.open)} open of ${count(counts.total)} ${counts.total === 1 ? "project" : "projects"}`}
         actions={
-          canRun && projects.length > 0 ? (
-            <Button asChild size="sm">
-              <a href="#add-project">Add project</a>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm" variant="outline">
+              <Link href="/app/my-tasks">My tasks</Link>
             </Button>
-          ) : null
+            {canRun && projects.length > 0 ? (
+              <Button asChild size="sm">
+                <a href="#add-project">Add project</a>
+              </Button>
+            ) : null}
+          </div>
         }
       />
 

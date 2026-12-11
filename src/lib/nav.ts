@@ -672,6 +672,9 @@ export const EXTRA_PAGES: readonly {
   { href: "/app/my-hours", roles: MANAGERS, module: "shifts", areas: [] },
   { href: "/app/my-leave", roles: MANAGERS, areas: [] },
   { href: "/app/my-pay", roles: MANAGERS, areas: [] },
+  // Slice 8.1: My tasks, a manager's own project tasks (any manager role: a line manager on a
+  // project gets tasks too). Projects area: a role that hides Projects has no project tasks.
+  { href: "/app/my-tasks", roles: MANAGERS, areas: ["projects"] },
   // A worker's page (slice 1.11): line managers open their own reportees to unlock phone
   // sign-in; RLS shows them no one else. Last, so the named People pages above win the tie.
   {

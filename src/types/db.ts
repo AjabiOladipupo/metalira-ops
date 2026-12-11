@@ -2981,6 +2981,166 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"project_phases": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"end_date": string | null,"id": string,"name": string,"organisation_id": string,"position": number,"project_id": string,"start_date": string | null,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"end_date"?: string | null,"id"?: string,"name": string,"organisation_id": string,"position": number,"project_id": string,"start_date"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"end_date"?: string | null,"id"?: string,"name"?: string,"organisation_id"?: string,"position"?: number,"project_id"?: string,"start_date"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_phases_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_phases_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"project_task_checklist_items": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"done_at": string | null,"done_by": string | null,"id": string,"label": string,"organisation_id": string,"position": number,"project_id": string,"task_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"id"?: string,"label": string,"organisation_id": string,"position": number,"project_id": string,"task_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"id"?: string,"label"?: string,"organisation_id"?: string,"position"?: number,"project_id"?: string,"task_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_task_checklist_items_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_task_checklist_items_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "project_task_checklist_items_task_fkey"
+      columns: ["project_id","task_id"]
+isOneToOne: false
+      referencedRelation: "project_tasks"
+      referencedColumns: ["project_id","id"]
+    }
+                  ]
+                },"project_task_dependencies": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"depends_on_task_id": string,"id": string,"organisation_id": string,"project_id": string,"task_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"depends_on_task_id": string,"id"?: string,"organisation_id": string,"project_id": string,"task_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"depends_on_task_id"?: string,"id"?: string,"organisation_id"?: string,"project_id"?: string,"task_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_task_dependencies_on_fkey"
+      columns: ["project_id","depends_on_task_id"]
+isOneToOne: false
+      referencedRelation: "project_tasks"
+      referencedColumns: ["project_id","id"]
+    },{
+      foreignKeyName: "project_task_dependencies_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_task_dependencies_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "project_task_dependencies_task_fkey"
+      columns: ["project_id","task_id"]
+isOneToOne: false
+      referencedRelation: "project_tasks"
+      referencedColumns: ["project_id","id"]
+    }
+                  ]
+                },"project_task_reminders": {
+                  Row: {
+                    "assignee_membership_id": string | null,"assignee_worker_id": string | null,"created_at": string,"id": string,"organisation_id": string,"reminded_on": string,"task_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "assignee_membership_id"?: string | null,"assignee_worker_id"?: string | null,"created_at"?: string,"id"?: string,"organisation_id": string,"reminded_on": string,"task_id": string
+                  }
+                  Update: {
+                    "assignee_membership_id"?: string | null,"assignee_worker_id"?: string | null,"created_at"?: string,"id"?: string,"organisation_id"?: string,"reminded_on"?: string,"task_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_task_reminders_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_task_reminders_task_fkey"
+      columns: ["organisation_id","task_id"]
+isOneToOne: false
+      referencedRelation: "project_tasks"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"project_tasks": {
+                  Row: {
+                    "assignee_membership_id": string | null,"assignee_worker_id": string | null,"created_at": string,"created_by": string | null,"done_at": string | null,"done_by": string | null,"due_date": string | null,"id": string,"notes": string | null,"organisation_id": string,"phase_id": string | null,"priority": string,"project_id": string,"start_date": string | null,"status": string,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "assignee_membership_id"?: string | null,"assignee_worker_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"due_date"?: string | null,"id"?: string,"notes"?: string | null,"organisation_id": string,"phase_id"?: string | null,"priority"?: string,"project_id": string,"start_date"?: string | null,"status"?: string,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "assignee_membership_id"?: string | null,"assignee_worker_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"due_date"?: string | null,"id"?: string,"notes"?: string | null,"organisation_id"?: string,"phase_id"?: string | null,"priority"?: string,"project_id"?: string,"start_date"?: string | null,"status"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_tasks_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_tasks_phase_fkey"
+      columns: ["project_id","phase_id"]
+isOneToOne: false
+      referencedRelation: "project_phases"
+      referencedColumns: ["project_id","id"]
+    },{
+      foreignKeyName: "project_tasks_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "project_tasks_worker_fkey"
+      columns: ["organisation_id","assignee_worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"projects": {
                   Row: {
                     "client_id": string | null,"contract_id": string | null,"created_at": string,"created_by": string | null,"description": string | null,"id": string,"kind": string,"manager_membership_id": string | null,"name": string,"organisation_id": string,"project_type": string,"site_id": string | null,"start_date": string | null,"status": string,"target_date": string | null,"updated_at": string
@@ -4987,6 +5147,9 @@ isOneToOne: false
 "apply_leave_preset":
 { Args: { "p_dry_run"?: boolean,"p_from"?: string,"p_organisation_id": string,"p_preset": string }; Returns: Json
                            },
+"apply_project_template":
+{ Args: { "p_organisation_id": string,"p_plan": Json,"p_project_id": string }; Returns: Json
+                           },
 "approve_clean_timesheet_lines":
 { Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string,"p_strict"?: boolean }; Returns: Json
                            },
@@ -5135,6 +5298,11 @@ isOneToOne: false
                            },
 "claim_manager_email":
 { Args: { "p_global_cap": number,"p_kind": string,"p_org_cap": number,"p_organisation_id": string,"p_recipients": number,"p_ref_id": string }; Returns: boolean
+                           },
+"claim_project_task_reminders":
+{ Args: { "p_limit": number }; Returns: {
+              "assignee_membership_id": string,"assignee_user_id": string,"assignee_worker_id": string,"due_date": string,"organisation_id": string,"project_name": string,"reminder_id": string,"task_id": string,"title": string
+            }[]
                            },
 "claim_receipt_email":
 { Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_organisation_id": string,"p_platform_cap": number,"p_receipt_id": string }; Returns: Json
@@ -5521,6 +5689,9 @@ isOneToOne: false
               "custom_role_name": string,"email": string,"expires_at": string,"invite_id": string,"invited_at": string,"inviter_name": string,"organisation_id": string,"organisation_name": string,"role": Database["public"]['Enums']["membership_role"],"state": string
             }[]
                            },
+"move_project_phase":
+{ Args: { "p_organisation_id": string,"p_phase_id": string,"p_up": boolean }; Returns: Json
+                           },
 "move_site_checkpoint":
 { Args: { "p_checkpoint_id": string,"p_direction": string,"p_organisation_id": string }; Returns: number
                            },
@@ -5556,6 +5727,11 @@ isOneToOne: false
 "my_project_names":
 { Args: { "p_organisation_id": string }; Returns: {
               "client_id": string,"id": string,"name": string
+            }[]
+                           },
+"my_project_tasks":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "as_worker": boolean,"checklist": Json,"done_at": string,"due_date": string,"notes": string,"phase_name": string,"priority": string,"project_id": string,"project_name": string,"start_date": string,"status": string,"task_id": string,"title": string,"waiting_on": number
             }[]
                            },
 "my_published_shifts":
@@ -5787,6 +5963,11 @@ isOneToOne: false
               "full_name": string,"membership_id": string,"runs_projects": boolean
             }[]
                            },
+"project_task_workers":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "full_name": string,"staff_id": string,"worker_id": string,"working": boolean
+            }[]
+                           },
 "project_work_summary":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },
@@ -5948,6 +6129,9 @@ isOneToOne: false
 "remove_payroll_adjustment":
 { Args: { "p_adjustment_id": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
                            },
+"remove_project_phase":
+{ Args: { "p_organisation_id": string,"p_phase_id": string }; Returns: Json
+                           },
 "remove_public_holiday":
 { Args: { "p_holiday_id": string,"p_organisation_id": string }; Returns: undefined
                            },
@@ -6075,6 +6259,15 @@ isOneToOne: false
 "save_project":
 { Args: { "p_client_id"?: string,"p_contract_id"?: string,"p_description"?: string,"p_kind"?: string,"p_manager_membership_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_project_id"?: string,"p_project_type"?: string,"p_site_id"?: string,"p_start_date"?: string,"p_status"?: string,"p_target_date"?: string }; Returns: Json
                            },
+"save_project_checklist_item":
+{ Args: { "p_item_id"?: string,"p_label"?: string,"p_organisation_id": string,"p_remove"?: boolean,"p_task_id": string }; Returns: Json
+                           },
+"save_project_phase":
+{ Args: { "p_end_date"?: string,"p_name"?: string,"p_organisation_id": string,"p_phase_id"?: string,"p_project_id": string,"p_start_date"?: string,"p_status"?: string }; Returns: Json
+                           },
+"save_project_task":
+{ Args: { "p_assignee_membership_id"?: string,"p_assignee_worker_id"?: string,"p_due_date"?: string,"p_notes"?: string,"p_organisation_id": string,"p_phase_id"?: string,"p_priority"?: string,"p_project_id": string,"p_start_date"?: string,"p_status"?: string,"p_task_id"?: string,"p_title"?: string }; Returns: Json
+                           },
 "save_stock_item":
 { Args: { "p_archived"?: boolean,"p_category_id"?: string,"p_clear_category"?: boolean,"p_is_equipment"?: boolean,"p_item_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_reorder_level_milli"?: string,"p_unit"?: string }; Returns: Json
                            },
@@ -6150,6 +6343,12 @@ isOneToOne: false
                            },
 "set_project_member":
 { Args: { "p_membership_id": string,"p_organisation_id": string,"p_project_id": string,"p_remove"?: boolean }; Returns: Json
+                           },
+"set_project_task_dependency":
+{ Args: { "p_depends_on_task_id": string,"p_organisation_id": string,"p_remove"?: boolean,"p_task_id": string }; Returns: Json
+                           },
+"set_project_task_status":
+{ Args: { "p_organisation_id": string,"p_status": string,"p_task_id": string }; Returns: Json
                            },
 "set_project_work":
 { Args: { "p_from": string,"p_organisation_id": string,"p_project_id": string,"p_to": string,"p_untag"?: boolean }; Returns: Json
@@ -6276,6 +6475,9 @@ isOneToOne: false
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
               "assignment_id": string,"can_remove": boolean,"ends_at": string,"post_id": string,"post_name": string,"shift_date": string,"site_id": string,"site_name": string,"starts_at": string,"worker_id": string
             }[]
+                           },
+"tick_project_checklist_item":
+{ Args: { "p_done": boolean,"p_item_id": string,"p_organisation_id": string }; Returns: Json
                            },
 "timesheet_cron_organisations":
 { Args: { "p_after"?: string,"p_limit"?: number }; Returns: string[]

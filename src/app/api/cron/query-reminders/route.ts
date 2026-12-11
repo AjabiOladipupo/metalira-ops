@@ -3,6 +3,7 @@ import { runCertificateDigest } from "@/server/people/certificate-digest";
 import { runProbationReminders } from "@/server/people/probation-reminders";
 import { runQueryReminders } from "@/server/people/query-reminders";
 import { runLowStockDigest } from "@/server/materials/low-stock-digest";
+import { runTaskReminders } from "@/server/projects/task-reminders";
 
 // Daily Vercel Cron job (vercel.json, 06:00): reminds each worker the day before a query's
 // reply-by date while it still awaits their reply (slice 4.6), by inbox and by email within the
@@ -48,5 +49,14 @@ export async function GET(request: Request) {
     );
     return null;
   });
-  return Response.json({ ...result, certificates, probation, lowStock });
+  // Slice 8.1: overdue project-task reminders (the day after a deadline, then weekly while the
+  // task stays open; once per task per day at most); a failure never fails the rest.
+  const tasks = await runTaskReminders().catch((error: unknown) => {
+    console.error(
+      "projects.task_reminders_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
+    return null;
+  });
+  return Response.json({ ...result, certificates, probation, lowStock, tasks });
 }
