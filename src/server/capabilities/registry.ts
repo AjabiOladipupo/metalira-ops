@@ -4017,7 +4017,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "projects.save_kpi",
     description:
-      "Adds a KPI to a project (name, unit, whether higher or lower is better, target and optional amber threshold), or changes one's name, target and threshold.",
+      "Adds a KPI to a project (name, unit, direction, target, amber threshold) or changes its name, target and threshold.",
     kind: "write",
     audience: "manager",
     ...fromSpec(saveKpiSpec),
@@ -4040,7 +4040,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "projects.record_kpi_reading",
     description:
-      "Records a reading of a project's KPI (or corrects an earlier one with a reason); its status comes from the target.",
+      "Records a reading of a project's KPI, or corrects an earlier one with a reason; its status comes from the target.",
     kind: "write",
     audience: "manager",
     ...fromSpec(recordReadingSpec),
@@ -4064,7 +4064,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "projects.update_risk",
     description:
-      "Records a change to a project's risk or issue (status, ratings, owner, mitigation) with the reason, as a new entry in its history.",
+      "Records a change to a project's risk or issue (status, ratings, owner, mitigation) with the reason, as a new entry.",
     kind: "write",
     audience: "manager",
     ...fromSpec(updateRiskSpec),

@@ -671,6 +671,9 @@ describe("races (review L5)", () => {
       JSON.stringify({ sub: user.id, role: "authenticated" }),
     ]);
     const result = conn.query(sql, params);
+    // Marked handled now: the losing side rejects while the test is still waiting on the lock,
+    // and is awaited (and its code read) afterwards.
+    result.catch(() => undefined);
     return { conn, result };
   }
 
