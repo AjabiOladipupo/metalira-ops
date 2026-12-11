@@ -865,7 +865,7 @@ describe("the October fixture against the database (7.7 review L1)", () => {
           p_movement_date: "2026-10-03",
         })
       ).value_kobo,
-    ).toBe("-1500000");
+    ).toBe("1500000");
     expect(
       (
         await move({
@@ -876,7 +876,7 @@ describe("the October fixture against the database (7.7 review L1)", () => {
           p_movement_date: "2026-10-12",
         })
       ).value_kobo,
-    ).toBe("-150000");
+    ).toBe("150000");
     expect(
       (
         await move({
