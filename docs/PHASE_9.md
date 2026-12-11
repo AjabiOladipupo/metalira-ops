@@ -249,6 +249,14 @@ SHA-256, and the key check said yes for the right key and no for a wrong one. No
 | L8 Pro variant order | The runbook checks SMTP and sign-ups first, then at once runs `marker.sql` and `disable-side-effects.sql` in the new project's SQL editor (a physical backup brings the cron jobs active). |
 | L9 Replica triggers, indirect HTTP, per-table control | `always-triggers-off.sql` pauses ENABLE REPLICA triggers as well and restores each in its own mode; HTTP-reaching functions are followed through up to 5 levels of calls by name, triggers on any of them disabled and each named in `restore_drill.side_effects`, which step 2 prints; the isolation probe prints a per-table positive control line (own rows, seen, other companies seen). |
 
+Rehearsed again after the fixes (11 Dec 2026), between two throwaway local stacks under the shared lock: the drill ran
+end to end (228 counts agreed, isolation probe passed with per-table controls, 61 files copied with equal SHA-256, the
+marker present, six auth token columns blanked, the key check yes and no). Refused as they should be: swapped Storage
+URLs and keys (the source carried the marker), 4-check without `PROD_DB_URL`, 4-check and the key check with the
+database strings swapped (no marker on the "copy"), step 1 pointed at the copy, a second restore into the copy,
+`verify-full` with no CA file (scripts and `verify-key.ts`), and a connection string still holding a password. A trigger
+reaching `net.http_post` through two other functions was disabled and all three functions named.
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").
