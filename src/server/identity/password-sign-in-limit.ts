@@ -14,11 +14,13 @@ import { clientIp } from "./worker-sign-in";
 
 /**
  * Slice 9.0 (security review M2): the app's own limit on manager password sign-in. Supabase Auth
- * counts requests from the server's address, not the visitor's, so the app counts failures in
- * private.password_sign_in_failures: 10 for one email address in 15 minutes lock that address for
- * 15 minutes, and 30 from one visitor address (x-real-ip only, never x-forwarded-for) in 15
- * minutes refuse that visitor. Only failures count; a success clears the email's count. Keys are
- * hashes. Every check fails closed. Owners of the login's companies are emailed once per lock.
+ * counts requests from the server's address, not the visitor's, so the app counts attempts in
+ * private.password_sign_in_attempts: 10 failures for one email address in 15 minutes lock that
+ * address for 15 minutes, and 30 from one visitor address (x-real-ip only, never
+ * x-forwarded-for) in 15 minutes refuse that visitor. Each attempt is reserved before the password
+ * is checked (re-review M-1); only failures stay counted, and a success clears the email's count.
+ * Keys are hashes. Every check fails closed. Each lock is audited in every company of the login;
+ * owners are emailed at most once a login in 24 hours and 5 times a company a day (re-review L-1).
  */
 
 export const PASSWORD_EMAIL_FAILURES = 10;
@@ -55,41 +57,44 @@ export interface PasswordLimitDeps {
   admin: Admin;
 }
 
-/** Whether this sign-in may go to Supabase Auth. Counts nothing; false on any error. */
-export async function passwordSignInAllowed(
+/**
+ * Starts one password sign-in (re-review M-1): the database, with both keys locked, refuses when
+ * the email is locked or either key already has its cap of attempts (pending ones included, so
+ * attempts sent in parallel can't all get through while the password is checked), else reserves
+ * one attempt under each key. Returns the attempt's id, or null to refuse (any error refuses).
+ */
+export async function beginPasswordSignIn(
   email: string,
   address: string | null,
   deps?: Partial<PasswordLimitDeps>,
-): Promise<boolean> {
-  if (!address) return false;
+): Promise<string | null> {
+  if (!address) return null;
   try {
     const admin = deps?.admin ?? createAdminSupabase();
-    const { data, error } = await admin.rpc("password_sign_in_allowed", {
+    const { data, error } = await admin.rpc("password_sign_in_begin", {
       p_email_key: passwordEmailKey(email),
       p_ip_key: passwordIpKey(address),
     });
     if (error) throw new Error(error.code);
-    return data === true;
+    return typeof data === "string" && data.length > 0 ? data : null;
   } catch (error) {
     console.error("identity.password_limit_failed:", errorSummary(error));
-    return false;
+    return null;
   }
 }
 
 /**
- * Counts one failed sign-in. Returns the new lock's id when this failure started a lock (once per
- * lock), else null.
+ * The attempt failed: it stays counted. Returns the new lock's id when this failure started a lock
+ * (once per lock), else null.
  */
 export async function recordPasswordFailure(
-  email: string,
-  address: string,
+  attemptId: string,
   deps?: Partial<PasswordLimitDeps>,
 ): Promise<string | null> {
   try {
     const admin = deps?.admin ?? createAdminSupabase();
     const { data, error } = await admin.rpc("password_sign_in_failed", {
-      p_email_key: passwordEmailKey(email),
-      p_ip_key: passwordIpKey(address),
+      p_attempt_id: attemptId,
     });
     if (error) throw new Error(error.code);
     return typeof data === "string" && data.length > 0 ? data : null;
@@ -99,16 +104,17 @@ export async function recordPasswordFailure(
   }
 }
 
-/** A success clears the email's failures. Best effort: a stale count only shortens a guesser's run. */
+/**
+ * The attempt succeeded: the email's count is cleared, and this attempt's own address row goes.
+ * Best effort: a stale count only shortens a guesser's run.
+ */
 export async function clearPasswordFailures(
-  email: string,
+  attemptId: string,
   deps?: Partial<PasswordLimitDeps>,
 ): Promise<void> {
   try {
     const admin = deps?.admin ?? createAdminSupabase();
-    const { error } = await admin.rpc("password_sign_in_succeeded", {
-      p_email_key: passwordEmailKey(email),
-    });
+    const { error } = await admin.rpc("password_sign_in_succeeded", { p_attempt_id: attemptId });
     if (error) throw new Error(error.code);
   } catch (error) {
     console.error("identity.password_failure_clear_failed:", errorSummary(error));

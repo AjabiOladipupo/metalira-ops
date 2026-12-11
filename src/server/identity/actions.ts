@@ -23,10 +23,10 @@ import { emailLinkAllowed } from "./email-link-limit";
 import type { FormState } from "./form-state";
 import { sendSetPasswordLink } from "./invite-password";
 import {
+  beginPasswordSignIn,
   clearPasswordFailures,
   notifyPasswordLock,
   passwordLimitAddress,
-  passwordSignInAllowed,
   recordPasswordFailure,
 } from "./password-sign-in-limit";
 import { appOrigin } from "./origin";
@@ -97,15 +97,17 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
   if (!parsed.success) return invalid(parsed.error, values);
   if (!configured()) return { ok: false, formError: NOT_CONFIGURED, values };
 
-  // Slice 9.0 (security review M2): the app's own failure count, per typed address and per
-  // visitor address, checked before Supabase Auth sees the password. A locked address, a busy
-  // visitor address and a count that can't be read all get the same message, whether or not the
-  // address has an account.
+  // Slice 9.0 (security review M2, re-review M-1): the app's own attempt count, per typed address
+  // and per visitor address. The attempt is reserved in one atomic step before Supabase Auth sees
+  // the password, so attempts sent in parallel count too. A locked address, a busy visitor address
+  // and a count that can't be read all get the same message, whether or not the address has an
+  // account. Supabase's own 429 leaves the reservation to lapse after 15 minutes.
   const requestHeaders = await headers();
-  const address = passwordLimitAddress(requestHeaders);
-  if (!address || !(await passwordSignInAllowed(parsed.data.email, address))) {
-    return { ok: false, formError: TOO_MANY, values };
-  }
+  const attemptId = await beginPasswordSignIn(
+    parsed.data.email,
+    passwordLimitAddress(requestHeaders),
+  );
+  if (!attemptId) return { ok: false, formError: TOO_MANY, values };
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -116,13 +118,14 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
     if (error && isRateLimited(error)) return { ok: false, formError: TOO_MANY, values };
     // Only reachable with the right password, so it reveals nothing to a guesser.
     if (error?.code === "email_not_confirmed") {
+      await clearPasswordFailures(attemptId);
       return {
         ok: false,
         formError: "Confirm your email address first. Use the link we sent when you signed up.",
         values,
       };
     }
-    const lockId = await recordPasswordFailure(parsed.data.email, address);
+    const lockId = await recordPasswordFailure(attemptId);
     if (lockId) {
       const email = parsed.data.email;
       after(() => notifyPasswordLock(lockId, email));
@@ -130,7 +133,7 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
     // Never say which of the two was wrong.
     return { ok: false, formError: "That email and password don't match an account.", values };
   }
-  await clearPasswordFailures(parsed.data.email);
+  await clearPasswordFailures(attemptId);
 
   // Slice 1.13: a password counts only once it was chosen after the address was confirmed. A
   // password set before that may be someone else's (they signed the address up first), so it

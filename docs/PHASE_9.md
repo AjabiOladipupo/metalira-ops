@@ -81,7 +81,7 @@ review across Phases 0 to 8 and Lira found no High, 3 Medium and 8 Low findings.
 | Finding | What was wrong | Fix |
 |---|---|---|
 | M3 Revoked session still works | An access token whose session was revoked (for example by FP.3's cancel by link, which signs the owner out everywhere) kept reading and writing through the Data API and RPCs until the JWT expired. Only the company bank account checked the live session. | `private.session_trusted()` is restated with one new branch straight after the no-user branch: `when not private.session_live() then false`. Every policy and helper goes through `session_uid()`, so a revoked token now reads nothing and every write is refused at once. Worker, crew and PIN logins sign in through Supabase Auth (`verifyOtp`), so their tokens carry a live `session_id` like any other. `getSession()` already asks the Auth server (`getUser`), which refuses a revoked session. The FP.3 "Later, not now" line (security re-review L-3) is done. |
-| M2 No app limit on manager password sign-in | `signInWithPassword` relied on Supabase's own limit, which counts the server's address, not the visitor's. | `private.password_sign_in_failures` and `private.password_sign_in_locks` (no member access; keys are hashes). 10 failures for one email in 15 minutes lock that email for 15 minutes; 30 failures from one address (`x-real-ip` only, never `x-forwarded-for`; a `local` bucket off Vercel, none on Vercel without it) in 15 minutes refuse that address. Only failures count (not Supabase's own 429, not "email not confirmed"); a success clears the email's count. Fails closed. Locked, busy and unreadable all get the same "Too many attempts" message, whether or not the address has an account. On each new lock, every owner of the login's companies gets one email (React Email `sign-in-locked`, no address, IP or password) and each company gets an `identity.password_sign_in_locked` audit row (actor none). |
+| M2 No app limit on manager password sign-in | `signInWithPassword` relied on Supabase's own limit, which counts the server's address, not the visitor's. | `private.password_sign_in_attempts` (was `password_sign_in_failures` before the re-review) and `private.password_sign_in_locks` (no member access; keys are hashes). 10 failures for one email in 15 minutes lock that email for 15 minutes; 30 failures from one address (`x-real-ip` only, never `x-forwarded-for`; a `local` bucket off Vercel, none on Vercel without it) in 15 minutes refuse that address. Only failures count (not Supabase's own 429, not "email not confirmed"); a success clears the email's count. Fails closed. Locked, busy and unreadable all get the same "Too many attempts" message, whether or not the address has an account. On each new lock, every owner of the login's companies gets one email (React Email `sign-in-locked`, no address, IP or password) and each company gets an `identity.password_sign_in_locked` audit row (actor none). See the re-review fixes below for the atomic reservation and the email caps. |
 | M1 No security headers | No framing, sniffing, referrer, HSTS or permissions headers; no CSP. | `src/lib/security-headers.ts`, applied to `/:path*` in `next.config.ts` (the signed-out token pages included; they keep their own no-referrer meta): `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `Permissions-Policy: camera=(self), geolocation=(self), microphone=()`, `poweredByHeader: false`. `/sw.js` keeps its own enforced CSP. A `Content-Security-Policy-Report-Only` with `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `connect-src` self, Supabase (https and wss), `*.sentry.io` and MapTiler, `img-src` self, `data:`, `blob:`, Supabase and MapTiler. |
 | L1 Company settings not area-guarded | Any owner or admin-pack member could update the 25 member columns of `organisations` over the Data API, skipping the Settings area check. | `private.organisations_area_guard()`, a statement-level trigger in the CR.4 pattern (`organisations_area_upd`, enabled always): a member whose custom role hides Settings in that company can't change any of the 25 columns, by any path (MLAR1). Definer functions that write other columns (the Lira switch, modules, the working week, remittance days, the plan) keep their own checks. A test pins the guard's column list to the columns granted to `authenticated`. |
 | L2 Action logs printed `${cause.message}` | About 36 catch blocks logged the raw error message, which can echo input from PostgREST. | `errorSummary()` in `src/lib/observability/scrub.ts`: the error's name, its code and its message through `scrubText`, cut to 300 characters. Every such log line uses it; a unit test fails if a `src/server` log line prints `.message` again. |
@@ -133,6 +133,34 @@ an owner decision.
 6. L4: a link that isn't even shaped like one is refused before it is counted.
 7. L5: members keep the delete policy (removing the logo); the server writes with the secret key.
 8. L6: dated-version tables (rates, presets, rotations, patrol schedules, roster requirements) count as history.
+
+**Re-review fixes (PR #202, 11 Dec 2026; no High, one Medium, four Lows; same migration):**
+- **M-1 Parallel sign-ins beat the limit.** The check only read, and failures were recorded after the password check,
+  so many attempts sent at once all got through. Now one atomic `password_sign_in_begin(email_key, ip_key)` takes
+  advisory locks on both keys (email first), refuses when the email is locked or either key already holds its cap of
+  attempts in the last 15 minutes (pending ones included), and otherwise inserts one pending row per key and returns
+  the attempt's id. The password goes to Supabase Auth only with that id. `password_sign_in_failed(attempt)` keeps the
+  rows as failures and locks at 10; `password_sign_in_succeeded(attempt)` deletes the email key's rows and the
+  attempt's own address row (a success never counts against the address). Fails closed. Test: 20 begin/fail pairs
+  sent at once for one email let at most 10 through.
+- **L-1 Lock emails could be flooded.** `private.password_lock_emails` records each email handed out: at most one a
+  login an owner in 24 hours and 5 a company a day. Every lock is still audited in every company.
+- **L-2 Lock email wording.** It now says the lock ends by itself in 15 minutes, and that for an owner, signing in with
+  an emailed link pauses changing the company bank account alone for 14 days (rule 10, FP.3).
+- **L-3 Logo upload order.** `uploadLogoSpec` writes `logo_path` with the member's own client first (row-level
+  security and the Settings area guard), and only then stores the file with the secret key and removes the other type.
+  A refused member's write stores nothing.
+- **L-4 Clean-ups scanned the whole table.** Indexes on `(at)` for `password_sign_in_attempts`,
+  `solo_cancel_link_attempts` and `password_lock_emails`, and on `(locked_until)` for `password_sign_in_locks`.
+- Also: an RLS test that a refreshed token (same `session_id`, new JWT) stays trusted.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026 (re-review):**
+9. A Supabase 429 leaves the attempt's reservation to lapse after 15 minutes (it is neither a failure nor a
+   success); "email not confirmed" (the right password) clears it like a success.
+10. If storing the logo fails after `logo_path` was saved, the action fails and the logo shows as missing until it
+    is uploaded again (no rollback of the path).
+11. The per-company cap counts emails handed out to any owner for any login in the last day; owners are taken in a
+    fixed order, so with several owners the cap can be reached inside one lock.
 
 **Follow-ups:**
 - **Enforce the CSP after a preview run.** Deploy a `[preview]` commit, use the manager app (setup, logo, geofence map),

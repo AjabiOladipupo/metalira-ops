@@ -5,10 +5,12 @@
 --     request whose access token's session is no longer a row of auth.sessions
 --     (private.session_live(), FP.3). Before, only the company bank account checked it, so a token
 --     from a session signed out everywhere (the cancel link) read and wrote until it expired.
--- M2. Manager password sign-in has its own failure counter: 10 failures for one email address in
+-- M2. Manager password sign-in has its own attempt counter: 10 failures for one email address in
 --     15 minutes lock that address for 15 minutes, 30 failures from one address (x-real-ip) in 15
---     minutes refuse that address. Only failures count; a success clears the address's count.
---     Owners of the login's companies are emailed once per lock, and each company audits it.
+--     minutes refuse that address. Each attempt is reserved atomically before the password is
+--     checked, so parallel attempts count too (re-review M-1). Only failures stay counted; a
+--     success clears the email's count. Each company audits every lock; owners are emailed at most
+--     once a login in 24 hours and 5 times a company a day (re-review L-1).
 -- L1. Company settings (the 25 columns members may update over the Data API) are guarded by the
 --     Settings area, like every other area table (CR.4): private.organisations_area_guard.
 -- L4. The solo bank-change cancel link (FP.3) counts page views and cancels per address and per
@@ -67,23 +69,33 @@ grant execute on function private.session_trusted() to authenticated, service_ro
 -- from authenticated; the call runs as the owner, so nothing else is granted.
 
 -- ---------------------------------------------------------------------------------------------
--- 2. M2: manager password sign-in failures
+-- 2. M2: manager password sign-in attempts
 -- ---------------------------------------------------------------------------------------------
 
--- One row per failed password sign-in under each key: 'email:<hash>' (the typed address) and
--- 'ip:<hash>' (the visitor's address as the platform gives it). Keys are hashes the server
--- computes; nothing readable is stored. Server secret key only.
-create table private.password_sign_in_failures (
+-- One row per password sign-in attempt under each key: 'email:<hash>' (the typed address) and
+-- 'ip:<hash>' (the visitor's address as the platform gives it), tied by attempt_id. A row is
+-- 'pending' from the moment the attempt is let through (before Supabase Auth checks the
+-- password) and 'failed' once it fails; a success deletes the email key's rows and its own address
+-- row. Pending rows count against the caps, so attempts sent in parallel can't all slip through
+-- while the password checks run (re-review M-1). Keys are hashes the server computes; nothing
+-- readable is stored. Server secret key only.
+create table private.password_sign_in_attempts (
   id bigint generated always as identity primary key,
+  attempt_id uuid not null,
   key text not null
-    constraint password_sign_in_failures_key check (key ~ '^(email|ip):[0-9a-f]{64}$'),
+    constraint password_sign_in_attempts_key check (key ~ '^(email|ip):[0-9a-f]{64}$'),
+  outcome text not null default 'pending'
+    constraint password_sign_in_attempts_outcome check (outcome in ('pending', 'failed')),
   at timestamptz not null default now()
 );
-create index password_sign_in_failures_key_idx on private.password_sign_in_failures (key, at);
-revoke all on table private.password_sign_in_failures from public, anon, authenticated, service_role;
+create index password_sign_in_attempts_key_idx on private.password_sign_in_attempts (key, at);
+create index password_sign_in_attempts_attempt_idx on private.password_sign_in_attempts (attempt_id);
+-- The clean-up deletes by age alone (re-review L-4).
+create index password_sign_in_attempts_at_idx on private.password_sign_in_attempts (at);
+revoke all on table private.password_sign_in_attempts from public, anon, authenticated, service_role;
 
 -- One row per lock of an email key: 15 minutes from the tenth failure. notified_at is set when the
--- owners' emails and audit rows are made, once.
+-- audit rows are written and the owners to email are handed out, once.
 create table private.password_sign_in_locks (
   id uuid primary key default gen_random_uuid(),
   key text not null
@@ -93,7 +105,24 @@ create table private.password_sign_in_locks (
   notified_at timestamptz
 );
 create index password_sign_in_locks_key_idx on private.password_sign_in_locks (key, locked_until);
+create index password_sign_in_locks_until_idx on private.password_sign_in_locks (locked_until);
 revoke all on table private.password_sign_in_locks from public, anon, authenticated, service_role;
+
+-- The lock emails handed out (re-review L-1): at most one a login (email key) an owner in 24 hours,
+-- and at most 5 a company a day. The audit row is written for every lock all the same.
+create table private.password_lock_emails (
+  id bigint generated always as identity primary key,
+  key text not null
+    constraint password_lock_emails_key check (key ~ '^email:[0-9a-f]{64}$'),
+  organisation_id uuid not null,
+  owner_user_id uuid not null,
+  at timestamptz not null default now()
+);
+create index password_lock_emails_owner_idx
+  on private.password_lock_emails (key, owner_user_id, at);
+create index password_lock_emails_org_idx on private.password_lock_emails (organisation_id, at);
+create index password_lock_emails_at_idx on private.password_lock_emails (at);
+revoke all on table private.password_lock_emails from public, anon, authenticated, service_role;
 
 create function private.password_sign_in_keys_ok(p_email_key text, p_ip_key text)
 returns void
@@ -111,33 +140,11 @@ $$;
 
 revoke all on function private.password_sign_in_keys_ok(text, text) from public, anon, authenticated;
 
--- Whether a password sign-in may go to Supabase Auth: the email key is not locked and the address
--- has fewer than 30 failures in the last 15 minutes. Counts nothing.
-create function private.password_sign_in_allowed(p_email_key text, p_ip_key text)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  perform private.password_sign_in_keys_ok(p_email_key, p_ip_key);
-  if exists (
-    select 1 from private.password_sign_in_locks l
-    where l.key = p_email_key and l.locked_until > now()
-  ) then
-    return false;
-  end if;
-  return (
-    select count(*) from private.password_sign_in_failures f
-    where f.key = p_ip_key and f.at > now() - interval '15 minutes'
-  ) < 30;
-end;
-$$;
-
--- Records one failed sign-in under both keys. On the tenth failure for the email key in 15 minutes
--- (and no lock standing), locks it for 15 minutes and returns the lock's id, once; otherwise null.
-create function private.password_sign_in_failed(p_email_key text, p_ip_key text)
+-- Starts one password sign-in, atomically (re-review M-1): with both keys locked, refuses (null)
+-- when the email is locked, the email has 10 attempts pending or failed in the last 15 minutes, or
+-- the address has 30; otherwise records one pending row under each key and returns the attempt's
+-- id. Only then may the password go to Supabase Auth.
+create function private.password_sign_in_begin(p_email_key text, p_ip_key text)
 returns uuid
 language plpgsql
 volatile
@@ -145,13 +152,15 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_lock uuid;
+  v_attempt uuid := gen_random_uuid();
 begin
   perform private.password_sign_in_keys_ok(p_email_key, p_ip_key);
+  -- Always the email key first, then the address key: no two callers wait on each other in turn.
   perform pg_advisory_xact_lock(hashtextextended('password_sign_in:' || p_email_key, 0));
-  insert into private.password_sign_in_failures (key) values (p_email_key), (p_ip_key);
-  delete from private.password_sign_in_failures f where f.at < now() - interval '1 day';
+  perform pg_advisory_xact_lock(hashtextextended('password_sign_in:' || p_ip_key, 0));
+  delete from private.password_sign_in_attempts a where a.at < now() - interval '1 day';
   delete from private.password_sign_in_locks l where l.locked_until < now() - interval '30 days';
+  delete from private.password_lock_emails e where e.at < now() - interval '2 days';
   if exists (
     select 1 from private.password_sign_in_locks l
     where l.key = p_email_key and l.locked_until > now()
@@ -159,37 +168,92 @@ begin
     return null;
   end if;
   if (
-    select count(*) from private.password_sign_in_failures f
-    where f.key = p_email_key and f.at > now() - interval '15 minutes'
+    select count(*) from private.password_sign_in_attempts a
+    where a.key = p_email_key and a.at > now() - interval '15 minutes'
+  ) >= 10 then
+    return null;
+  end if;
+  if (
+    select count(*) from private.password_sign_in_attempts a
+    where a.key = p_ip_key and a.at > now() - interval '15 minutes'
+  ) >= 30 then
+    return null;
+  end if;
+  insert into private.password_sign_in_attempts (attempt_id, key)
+  values (v_attempt, p_email_key), (v_attempt, p_ip_key);
+  return v_attempt;
+end;
+$$;
+
+-- The attempt failed: its rows stay as failures. On the tenth failure for the email key in 15
+-- minutes (and no lock standing), locks it for 15 minutes and returns the lock's id, once.
+create function private.password_sign_in_failed(p_attempt_id uuid)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_email text;
+  v_lock uuid;
+begin
+  select a.key into v_email
+  from private.password_sign_in_attempts a
+  where a.attempt_id = p_attempt_id and a.key like 'email:%';
+  if v_email is null then
+    return null;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('password_sign_in:' || v_email, 0));
+  update private.password_sign_in_attempts a set outcome = 'failed'
+  where a.attempt_id = p_attempt_id;
+  if exists (
+    select 1 from private.password_sign_in_locks l
+    where l.key = v_email and l.locked_until > now()
+  ) then
+    return null;
+  end if;
+  if (
+    select count(*) from private.password_sign_in_attempts a
+    where a.key = v_email and a.outcome = 'failed' and a.at > now() - interval '15 minutes'
   ) >= 10 then
     insert into private.password_sign_in_locks (key, locked_until)
-    values (p_email_key, now() + interval '15 minutes')
+    values (v_email, now() + interval '15 minutes')
     returning id into v_lock;
   end if;
   return v_lock;
 end;
 $$;
 
--- A successful sign-in clears the email key's failures (the address's stay: one known password
--- must not reset a guesser's count).
-create function private.password_sign_in_succeeded(p_email_key text)
+-- The attempt succeeded: the email key's rows go (its failures are cleared), and so does this
+-- attempt's own address row. The address's earlier failures stay: one known password must not
+-- reset a guesser's count.
+create function private.password_sign_in_succeeded(p_attempt_id uuid)
 returns void
 language plpgsql
 volatile
 security definer
 set search_path = ''
 as $$
+declare
+  v_email text;
 begin
-  if p_email_key is null or p_email_key !~ '^email:[0-9a-f]{64}$' then
-    raise exception 'give an email key' using errcode = '22023';
+  select a.key into v_email
+  from private.password_sign_in_attempts a
+  where a.attempt_id = p_attempt_id and a.key like 'email:%';
+  if v_email is null then
+    return;
   end if;
-  delete from private.password_sign_in_failures f where f.key = p_email_key;
+  perform pg_advisory_xact_lock(hashtextextended('password_sign_in:' || v_email, 0));
+  delete from private.password_sign_in_attempts a
+  where a.key = v_email or a.attempt_id = p_attempt_id;
 end;
 $$;
 
--- For a new lock, once: the companies the login belongs to and each one's owners, with an audit
--- row per company (identity.password_sign_in_locked, no address and no email). The email must
--- hash to the lock's key, so this never looks up an address it wasn't given by a failing sign-in.
+-- For a new lock, once: an audit row in each company the login belongs to
+-- (identity.password_sign_in_locked, no address and no email), and the owners to email, at most
+-- one email a login an owner in 24 hours and 5 a company a day (re-review L-1). The email must hash
+-- to the lock's key, so this never looks up an address it wasn't given by a failing sign-in.
 -- Returns nothing for an address with no account, or a second time.
 create function private.password_sign_in_lock_notice(p_lock_id uuid, p_email text)
 returns table (organisation_id uuid, organisation_name text, owner_user_id uuid, locked_until timestamptz)
@@ -202,6 +266,7 @@ declare
   v_lock private.password_sign_in_locks%rowtype;
   v_user uuid;
   v_org record;
+  v_owner uuid;
 begin
   select * into v_lock from private.password_sign_in_locks l where l.id = p_lock_id for update;
   if not found or v_lock.notified_at is not null then
@@ -226,6 +291,7 @@ begin
     from public.memberships m
     join public.organisations o on o.id = m.organisation_id
     where m.user_id = v_user
+    order by 1
   loop
     insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after, channel)
     values (
@@ -236,53 +302,73 @@ begin
       ),
       'system'
     );
-    return query
-      select v_org.id, v_org.name, m.user_id, v_lock.locked_until
+    perform pg_advisory_xact_lock(hashtextextended('password_lock_emails:' || v_org.id::text, 0));
+    for v_owner in
+      select m.user_id
       from public.memberships m
       where m.organisation_id = v_org.id
-        and m.packs @> array['owner']::public.membership_role[];
+        and m.packs @> array['owner']::public.membership_role[]
+      order by m.user_id
+    loop
+      exit when (
+        select count(*) from private.password_lock_emails e
+        where e.organisation_id = v_org.id and e.at > now() - interval '1 day'
+      ) >= 5;
+      continue when exists (
+        select 1 from private.password_lock_emails e
+        where e.key = v_lock.key and e.owner_user_id = v_owner
+          and e.at > now() - interval '24 hours'
+      );
+      insert into private.password_lock_emails (key, organisation_id, owner_user_id)
+      values (v_lock.key, v_org.id, v_owner);
+      organisation_id := v_org.id;
+      organisation_name := v_org.name;
+      owner_user_id := v_owner;
+      locked_until := v_lock.locked_until;
+      return next;
+    end loop;
   end loop;
 end;
 $$;
 
-revoke all on function private.password_sign_in_allowed(text, text) from public, anon, authenticated;
-revoke all on function private.password_sign_in_failed(text, text) from public, anon, authenticated;
-revoke all on function private.password_sign_in_succeeded(text) from public, anon, authenticated;
+revoke all on function private.password_sign_in_begin(text, text) from public, anon, authenticated;
+revoke all on function private.password_sign_in_failed(uuid) from public, anon, authenticated;
+revoke all on function private.password_sign_in_succeeded(uuid) from public, anon, authenticated;
 revoke all on function private.password_sign_in_lock_notice(uuid, text) from public, anon, authenticated;
-grant execute on function private.password_sign_in_allowed(text, text) to service_role;
-grant execute on function private.password_sign_in_failed(text, text) to service_role;
-grant execute on function private.password_sign_in_succeeded(text) to service_role;
+grant execute on function private.password_sign_in_begin(text, text) to service_role;
+grant execute on function private.password_sign_in_failed(uuid) to service_role;
+grant execute on function private.password_sign_in_succeeded(uuid) to service_role;
 grant execute on function private.password_sign_in_lock_notice(uuid, text) to service_role;
 
 -- The Data API wrappers (server secret key only).
-create function public.password_sign_in_allowed(p_email_key text, p_ip_key text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  select private.password_sign_in_allowed(p_email_key, p_ip_key)
-$$;
-
-create function public.password_sign_in_failed(p_email_key text, p_ip_key text)
+create function public.password_sign_in_begin(p_email_key text, p_ip_key text)
 returns uuid
 language sql
 volatile
 security invoker
 set search_path = ''
 as $$
-  select private.password_sign_in_failed(p_email_key, p_ip_key)
+  select private.password_sign_in_begin(p_email_key, p_ip_key)
 $$;
 
-create function public.password_sign_in_succeeded(p_email_key text)
+create function public.password_sign_in_failed(p_attempt_id uuid)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.password_sign_in_failed(p_attempt_id)
+$$;
+
+create function public.password_sign_in_succeeded(p_attempt_id uuid)
 returns void
 language sql
 volatile
 security invoker
 set search_path = ''
 as $$
-  select private.password_sign_in_succeeded(p_email_key)
+  select private.password_sign_in_succeeded(p_attempt_id)
 $$;
 
 create function public.password_sign_in_lock_notice(p_lock_id uuid, p_email text)
@@ -295,13 +381,13 @@ as $$
   select * from private.password_sign_in_lock_notice(p_lock_id, p_email)
 $$;
 
-revoke all on function public.password_sign_in_allowed(text, text) from public, anon, authenticated;
-revoke all on function public.password_sign_in_failed(text, text) from public, anon, authenticated;
-revoke all on function public.password_sign_in_succeeded(text) from public, anon, authenticated;
+revoke all on function public.password_sign_in_begin(text, text) from public, anon, authenticated;
+revoke all on function public.password_sign_in_failed(uuid) from public, anon, authenticated;
+revoke all on function public.password_sign_in_succeeded(uuid) from public, anon, authenticated;
 revoke all on function public.password_sign_in_lock_notice(uuid, text) from public, anon, authenticated;
-grant execute on function public.password_sign_in_allowed(text, text) to service_role;
-grant execute on function public.password_sign_in_failed(text, text) to service_role;
-grant execute on function public.password_sign_in_succeeded(text) to service_role;
+grant execute on function public.password_sign_in_begin(text, text) to service_role;
+grant execute on function public.password_sign_in_failed(uuid) to service_role;
+grant execute on function public.password_sign_in_succeeded(uuid) to service_role;
 grant execute on function public.password_sign_in_lock_notice(uuid, text) to service_role;
 
 -- ---------------------------------------------------------------------------------------------
@@ -390,6 +476,8 @@ create table private.solo_cancel_link_attempts (
   at timestamptz not null default now()
 );
 create index solo_cancel_link_attempts_key_idx on private.solo_cancel_link_attempts (key, at);
+-- The clean-up deletes by age alone (re-review L-4).
+create index solo_cancel_link_attempts_at_idx on private.solo_cancel_link_attempts (at);
 revoke all on table private.solo_cancel_link_attempts from public, anon, authenticated, service_role;
 
 create function private.solo_cancel_link_attempt_allowed(p_keys text[])

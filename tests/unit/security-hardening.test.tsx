@@ -14,8 +14,8 @@ import { SignInLockedEmail, signInLockedSubject } from "@/server/email/templates
 import {
   passwordEmailKey,
   passwordIpKey,
+  beginPasswordSignIn,
   passwordLimitAddress,
-  passwordSignInAllowed,
   recordPasswordFailure,
 } from "@/server/identity/password-sign-in-limit";
 
@@ -123,9 +123,9 @@ describe("M2: password sign-in counter", () => {
 
   it("fails closed: no address, or a counter that can't be read, refuses", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(await passwordSignInAllowed("ada@example.test", null)).toBe(false);
-    expect(await passwordSignInAllowed("ada@example.test", "local")).toBe(false);
-    expect(await recordPasswordFailure("ada@example.test", "local")).toBeNull();
+    expect(await beginPasswordSignIn("ada@example.test", null)).toBeNull();
+    expect(await beginPasswordSignIn("ada@example.test", "local")).toBeNull();
+    expect(await recordPasswordFailure("a0000000-0000-4000-8000-000000000001")).toBeNull();
     // The log line names the failure, never the address.
     for (const call of quiet.mock.calls) expect(call.join(" ")).not.toContain("ada@example.test");
     quiet.mockRestore();
@@ -143,6 +143,9 @@ describe("M2: password sign-in counter", () => {
       />,
     );
     expect(text).toContain("10 wrong passwords");
+    // Re-review L-2: the lock ends by itself, and an owner's emailed sign-in pauses the solo path.
+    expect(text).toContain("The lock ends by itself in 15 minutes");
+    expect(text).toContain("pauses changing the company bank account on your own for 14 days");
     expect(text).toContain(until);
     expect(text).not.toMatch(/@|\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/);
     expect(signInLockedSubject("Adebayo Facility Services")).toBe(

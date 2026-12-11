@@ -3,9 +3,11 @@
  * real database:
  * - M3: a token whose session was revoked reads and writes nothing; a token with no session_id
  *   (claims forged by hand) is not trusted; the Auth server refuses it too (getSession's getUser).
- * - M2: the password sign-in failure counter: 10 failures lock an email for 15 minutes, 30 from
- *   one address refuse it, a success clears the email's count, the lock notice audits each company
- *   and names its owners once, and nothing here is reachable by members.
+ * - M2: the password sign-in attempt counter: 10 failures lock an email for 15 minutes, 30 from
+ *   one address refuse it, attempts are reserved atomically so parallel ones count (re-review
+ *   M-1), a success clears the email's count, every lock is audited in each company, owners are
+ *   emailed at most once a login a day and 5 times a company a day (L-1), and nothing here is
+ *   reachable by members. A refreshed token (same session) stays trusted.
  * - L1: a custom role that hides Settings can't change company settings over the Data API.
  * - L4: the cancel link's page views and cancels are counted per address and per link.
  * - L6: every append-only or history table refuses TRUNCATE, the secret key holds no TRUNCATE.
@@ -19,11 +21,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { lookupSoloCancel } from "@/server/billing/solo-bank-change";
 import {
+  beginPasswordSignIn,
   clearPasswordFailures,
   notifyPasswordLock,
   passwordEmailKey,
   passwordIpKey,
-  passwordSignInAllowed,
   recordPasswordFailure,
 } from "@/server/identity/password-sign-in-limit";
 import type { Database } from "@/types/db";
@@ -149,6 +151,23 @@ describe("M3: a revoked session is not trusted", () => {
     expect(rows).toHaveLength(0);
   });
 
+  it("a refreshed token (same session, new JWT) stays trusted", async () => {
+    const user = await createTenantUser("sh-refresh", `Refresh Ltd ${randomUUID().slice(0, 6)}`);
+    await addWorker(user.orgId, "RF-0001");
+    const before = await accessToken(user);
+    const refreshed = await user.client.auth.refreshSession();
+    expect(refreshed.error).toBeNull();
+    const after = refreshed.data.session!.access_token;
+    expect(after).not.toBe(before);
+    expect(sessionIdOf(after)).toBe(sessionIdOf(before));
+    const read = await tokenClient(after)
+      .from("workers")
+      .select("id")
+      .eq("organisation_id", user.orgId);
+    expect(read.error).toBeNull();
+    expect(read.data).toHaveLength(1);
+  });
+
   it("the Auth server refuses the revoked token too, so getSession() finds nobody", async () => {
     const user = await createTestUser("sh-revoke-auth");
     const token = await accessToken(user);
@@ -193,61 +212,105 @@ describe("M3: a revoked session is not trusted", () => {
   });
 });
 
-describe("M2: password sign-in failures", () => {
+describe("M2: password sign-in attempts", () => {
   const address = () => `203.0.113.${1 + Math.floor(Math.random() * 254)}-${randomUUID()}`;
+
+  /** One failed sign-in as the action makes it: begin, then fail. The lock id, or null. */
+  async function fail(email: string, ip = address()): Promise<string | null> {
+    const attempt = await beginPasswordSignIn(email, ip);
+    expect(attempt).not.toBeNull();
+    return recordPasswordFailure(attempt!);
+  }
+
+  async function addMember(orgId: string, userId: string, role: Role) {
+    await db.query(
+      "insert into public.memberships (organisation_id, user_id, role) values ($1, $2, $3::public.membership_role)",
+      [orgId, userId, role],
+    );
+  }
 
   it("10 failures for one email lock it for 15 minutes, once, whatever the address", async () => {
     const email = `nobody-${randomUUID()}@example.test`;
-    expect(await passwordSignInAllowed(email, address())).toBe(true);
     const locks: (string | null)[] = [];
-    for (let i = 0; i < 10; i += 1) locks.push(await recordPasswordFailure(email, address()));
+    for (let i = 0; i < 10; i += 1) locks.push(await fail(email));
     expect(locks.slice(0, 9).every((l) => l === null)).toBe(true);
     expect(locks[9]).toMatch(/^[0-9a-f-]{36}$/);
-    // Locked from any address; more failures don't start a second lock.
-    expect(await passwordSignInAllowed(email, address())).toBe(false);
-    expect(await recordPasswordFailure(email, address())).toBeNull();
-    // A success can't happen while locked; clearing the count doesn't lift the lock.
-    await clearPasswordFailures(email);
-    expect(await passwordSignInAllowed(email, address())).toBe(false);
-    // The lock ends after 15 minutes.
+    // Locked from any address.
+    expect(await beginPasswordSignIn(email, address())).toBeNull();
+    // The lock ends after 15 minutes (and the failures with it).
     await db.query(
       "update private.password_sign_in_locks set locked_until = now() - interval '1 second' where key = $1",
       [passwordEmailKey(email)],
     );
-    expect(await passwordSignInAllowed(email, address())).toBe(true);
-  });
-
-  it("only failures count, and a success clears the email's count", async () => {
-    const email = `clear-${randomUUID()}@example.test`;
-    for (let i = 0; i < 9; i += 1) expect(await recordPasswordFailure(email, address())).toBeNull();
-    await clearPasswordFailures(email);
-    for (let i = 0; i < 9; i += 1) expect(await recordPasswordFailure(email, address())).toBeNull();
-    expect(await passwordSignInAllowed(email, address())).toBe(true);
-    expect(await recordPasswordFailure(email, address())).not.toBeNull();
-  });
-
-  it("30 failures from one address refuse it for any email; failures older than 15 minutes don't count", async () => {
-    const ip = address();
-    for (let i = 0; i < 29; i += 1) {
-      await recordPasswordFailure(`spray-${randomUUID()}@example.test`, ip);
-    }
-    expect(await passwordSignInAllowed(`fresh-${randomUUID()}@example.test`, ip)).toBe(true);
-    await recordPasswordFailure(`spray-${randomUUID()}@example.test`, ip);
-    expect(await passwordSignInAllowed(`fresh-${randomUUID()}@example.test`, ip)).toBe(false);
-    expect(await passwordSignInAllowed(`fresh-${randomUUID()}@example.test`, address())).toBe(true);
     await db.query(
-      "update private.password_sign_in_failures set at = now() - interval '16 minutes' where key = $1",
+      "update private.password_sign_in_attempts set at = now() - interval '16 minutes' where key = $1",
+      [passwordEmailKey(email)],
+    );
+    expect(await beginPasswordSignIn(email, address())).not.toBeNull();
+  });
+
+  it("20 attempts sent at once for one email let at most 10 through (re-review M-1)", async () => {
+    const email = `race-${randomUUID()}@example.test`;
+    const results = await Promise.all(
+      Array.from({ length: 20 }, async () => {
+        const attempt = await beginPasswordSignIn(email, address());
+        if (attempt) await recordPasswordFailure(attempt);
+        return attempt;
+      }),
+    );
+    const through = results.filter((a) => a !== null);
+    expect(through.length).toBeLessThanOrEqual(10);
+    expect(through.length).toBeGreaterThan(0);
+    expect(await beginPasswordSignIn(email, address())).toBeNull();
+  });
+
+  it("attempts still being checked count against the cap", async () => {
+    const email = `pending-${randomUUID()}@example.test`;
+    for (let i = 0; i < 10; i += 1) {
+      expect(await beginPasswordSignIn(email, address())).not.toBeNull();
+    }
+    expect(await beginPasswordSignIn(email, address())).toBeNull();
+  });
+
+  it("only failures stay counted, and a success clears the email's count", async () => {
+    const email = `clear-${randomUUID()}@example.test`;
+    for (let i = 0; i < 9; i += 1) expect(await fail(email)).toBeNull();
+    const ok = await beginPasswordSignIn(email, address());
+    await clearPasswordFailures(ok!);
+    const { rows } = await db.query(
+      "select 1 from private.password_sign_in_attempts where key = $1",
+      [passwordEmailKey(email)],
+    );
+    expect(rows).toHaveLength(0);
+    for (let i = 0; i < 9; i += 1) expect(await fail(email)).toBeNull();
+    expect(await fail(email)).not.toBeNull();
+  });
+
+  it("30 attempts from one address refuse it for any email; a success there doesn't count", async () => {
+    const ip = address();
+    const good = await beginPasswordSignIn(`good-${randomUUID()}@example.test`, ip);
+    await clearPasswordFailures(good!);
+    for (let i = 0; i < 29; i += 1) await fail(`spray-${randomUUID()}@example.test`, ip);
+    const last = await beginPasswordSignIn(`fresh-${randomUUID()}@example.test`, ip);
+    expect(last).not.toBeNull();
+    await recordPasswordFailure(last!);
+    expect(await beginPasswordSignIn(`fresh-${randomUUID()}@example.test`, ip)).toBeNull();
+    expect(
+      await beginPasswordSignIn(`fresh-${randomUUID()}@example.test`, address()),
+    ).not.toBeNull();
+    await db.query(
+      "update private.password_sign_in_attempts set at = now() - interval '16 minutes' where key = $1",
       [passwordIpKey(ip)],
     );
-    expect(await passwordSignInAllowed(`fresh-${randomUUID()}@example.test`, ip)).toBe(true);
+    expect(await beginPasswordSignIn(`fresh-${randomUUID()}@example.test`, ip)).not.toBeNull();
   });
 
   it("refuses without an address, and stores only hashes", async () => {
     const email = `hash-${randomUUID()}@example.test`;
-    expect(await passwordSignInAllowed(email, null)).toBe(false);
-    await recordPasswordFailure(email, "198.51.100.7");
+    expect(await beginPasswordSignIn(email, null)).toBeNull();
+    await fail(email, "198.51.100.7");
     const { rows } = await db.query<{ key: string }>(
-      "select key from private.password_sign_in_failures where key = any($1)",
+      "select key from private.password_sign_in_attempts where key = any($1)",
       [[passwordEmailKey(email), passwordIpKey("198.51.100.7")]],
     );
     expect(rows.length).toBeGreaterThanOrEqual(2);
@@ -255,6 +318,24 @@ describe("M2: password sign-in failures", () => {
       expect(row.key).not.toContain("hash-");
       expect(row.key).not.toContain("198.51");
     }
+  });
+
+  it("the clean-ups delete by age through an index (re-review L-4)", async () => {
+    const { rows } = await db.query<{ t: string }>(
+      `select c.relname as t from pg_index i
+       join pg_class c on c.oid = i.indrelid
+       join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'private'
+       join pg_attribute a on a.attrelid = c.oid and a.attnum = i.indkey[0]
+       where i.indnatts = 1 and a.attname in ('at', 'locked_until')
+         and c.relname in ('password_sign_in_attempts', 'solo_cancel_link_attempts',
+           'password_lock_emails', 'password_sign_in_locks')`,
+    );
+    expect(rows.map((r) => r.t).sort()).toEqual([
+      "password_lock_emails",
+      "password_sign_in_attempts",
+      "password_sign_in_locks",
+      "solo_cancel_link_attempts",
+    ]);
   });
 
   it("the lock notice audits each of the login's companies and names their owners, once", async () => {
@@ -267,23 +348,10 @@ describe("M2: password sign-in failures", () => {
       `Lock Other Ltd ${randomUUID().slice(0, 6)}`,
     );
     const manager = await createTestUser("sh-lock-manager");
-    for (const [org, role] of [
-      [owner.orgId, "admin"],
-      [other.orgId, "finance"],
-    ] as const) {
-      const { error } = await db
-        .query(
-          "insert into public.memberships (organisation_id, user_id, role) values ($1, $2, $3::public.membership_role)",
-          [org, manager.id, role],
-        )
-        .then(
-          () => ({ error: null }),
-          (e: unknown) => ({ error: e }),
-        );
-      expect(error).toBeNull();
-    }
+    await addMember(owner.orgId, manager.id, "admin");
+    await addMember(other.orgId, manager.id, "finance");
     let lockId: string | null = null;
-    for (let i = 0; i < 10; i += 1) lockId = await recordPasswordFailure(manager.email, address());
+    for (let i = 0; i < 10; i += 1) lockId = await fail(manager.email);
     expect(lockId).not.toBeNull();
 
     // The email must hash to the lock's key.
@@ -301,15 +369,19 @@ describe("M2: password sign-in failures", () => {
       expect(JSON.stringify(call)).not.toContain(manager.email);
       expect(call).toMatchObject({ lockId, failures: 10, minutes: 15 });
     }
-    const { rows } = await db.query<{
-      organisation_id: string;
-      actor_id: string | null;
-      after: Record<string, unknown>;
-    }>(
-      `select organisation_id, actor_id, after from public.audit_log
-       where action = 'identity.password_sign_in_locked' and entity_id = $1`,
-      [manager.id],
-    );
+    const audited = async () =>
+      (
+        await db.query<{
+          organisation_id: string;
+          actor_id: string | null;
+          after: Record<string, unknown>;
+        }>(
+          `select organisation_id, actor_id, after from public.audit_log
+           where action = 'identity.password_sign_in_locked' and entity_id = $1`,
+          [manager.id],
+        )
+      ).rows;
+    const rows = await audited();
     expect(rows.map((r) => r.organisation_id).sort()).toEqual([owner.orgId, other.orgId].sort());
     for (const row of rows) {
       expect(row.actor_id).toBeNull();
@@ -324,12 +396,52 @@ describe("M2: password sign-in failures", () => {
       .eq("organisation_id", owner.orgId)
       .eq("action", "identity.password_sign_in_locked");
     expect(seen.data).toHaveLength(1);
+
+    // Re-review L-1: a second lock of the same login within 24 hours is audited again, but the
+    // owners aren't emailed again.
+    await db.query(
+      "update private.password_sign_in_locks set locked_until = now() - interval '1 second' where key = $1",
+      [passwordEmailKey(manager.email)],
+    );
+    await db.query(
+      "update private.password_sign_in_attempts set at = now() - interval '16 minutes' where key = $1",
+      [passwordEmailKey(manager.email)],
+    );
+    let second: string | null = null;
+    for (let i = 0; i < 10; i += 1) second = await fail(manager.email);
+    expect(second).not.toBeNull();
+    send.mockClear();
+    expect(await notifyPasswordLock(second!, manager.email, { send })).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+    expect(await audited()).toHaveLength(4);
+  });
+
+  it("a company's owners get at most 5 lock emails a day; every lock is still audited (re-review L-1)", async () => {
+    const owner = await createTenantUser("sh-lock-cap", `Lock Cap Ltd ${randomUUID().slice(0, 6)}`);
+    const send = vi.fn().mockResolvedValue({ status: "sent", id: "x" });
+    let emailed = 0;
+    const managers: string[] = [];
+    for (let m = 0; m < 6; m += 1) {
+      const manager = await createTestUser(`sh-lock-cap-${m}`);
+      managers.push(manager.id);
+      await addMember(owner.orgId, manager.id, "ops_manager");
+      let lockId: string | null = null;
+      for (let i = 0; i < 10; i += 1) lockId = await fail(manager.email);
+      emailed += await notifyPasswordLock(lockId!, manager.email, { send });
+    }
+    expect(emailed).toBe(5);
+    const { rows } = await db.query(
+      `select 1 from public.audit_log
+       where organisation_id = $1 and action = 'identity.password_sign_in_locked'`,
+      [owner.orgId],
+    );
+    expect(rows).toHaveLength(6);
   });
 
   it("an address with no account is locked like any other, with no notice", async () => {
     const email = `ghost-${randomUUID()}@example.test`;
     let lockId: string | null = null;
-    for (let i = 0; i < 10; i += 1) lockId = await recordPasswordFailure(email, address());
+    for (let i = 0; i < 10; i += 1) lockId = await fail(email);
     const send = vi.fn();
     expect(await notifyPasswordLock(lockId!, email, { send })).toBe(0);
     expect(send).not.toHaveBeenCalled();
@@ -338,24 +450,22 @@ describe("M2: password sign-in failures", () => {
   it("members and anon can't reach the counter or its tables", async () => {
     const user = await createTestUser("sh-lock-member");
     for (const client of [user.client, anonClient()]) {
-      const allowed = await client.rpc("password_sign_in_allowed", {
+      const begun = await client.rpc("password_sign_in_begin", {
         p_email_key: passwordEmailKey("a@example.test"),
         p_ip_key: passwordIpKey("local"),
       });
-      expect(allowed.error).not.toBeNull();
-      const failed = await client.rpc("password_sign_in_failed", {
-        p_email_key: passwordEmailKey("a@example.test"),
-        p_ip_key: passwordIpKey("local"),
-      });
+      expect(begun.error).not.toBeNull();
+      const failed = await client.rpc("password_sign_in_failed", { p_attempt_id: randomUUID() });
       expect(failed.error).not.toBeNull();
       const cleared = await client.rpc("password_sign_in_succeeded", {
-        p_email_key: passwordEmailKey("a@example.test"),
+        p_attempt_id: randomUUID(),
       });
       expect(cleared.error).not.toBeNull();
     }
     const { rows } = await db.query<{ t: string; role: string; ok: boolean }>(
       `select t, r as role, has_table_privilege(r, t, 'select') as ok
-       from unnest(array['private.password_sign_in_failures', 'private.password_sign_in_locks']) t,
+       from unnest(array['private.password_sign_in_attempts', 'private.password_sign_in_locks',
+         'private.password_lock_emails']) t,
             unnest(array['anon', 'authenticated', 'service_role']) r`,
     );
     expect(rows.filter((r) => r.ok)).toEqual([]);

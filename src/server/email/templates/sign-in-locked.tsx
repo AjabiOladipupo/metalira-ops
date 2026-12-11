@@ -44,8 +44,12 @@ export function SignInLockedEmail({
         that login is locked until {until}.
       </EmailText>
       <EmailText>
-        People already signed in are not affected, and the lock ends on its own. An emailed sign-in
-        link still works for the person who owns the address.
+        The lock ends by itself in {minutes} minutes, and people already signed in are not affected.
+        The person who owns the login can still sign in with an emailed link.
+      </EmailText>
+      <EmailText>
+        If that person is an owner: signing in with an emailed link pauses changing the company bank
+        account on your own for 14 days. A change can still be made with a second approver.
       </EmailText>
       <EmailText>
         If nobody on your team was struggling to sign in, check the audit log and ask your managers

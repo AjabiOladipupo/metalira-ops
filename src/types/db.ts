@@ -6298,11 +6298,11 @@ isOneToOne: false
 "overhead_basis":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: Json
                            },
-"password_sign_in_allowed":
-{ Args: { "p_email_key": string,"p_ip_key": string }; Returns: boolean
+"password_sign_in_begin":
+{ Args: { "p_email_key": string,"p_ip_key": string }; Returns: string
                            },
 "password_sign_in_failed":
-{ Args: { "p_email_key": string,"p_ip_key": string }; Returns: string
+{ Args: { "p_attempt_id": string }; Returns: string
                            },
 "password_sign_in_lock_notice":
 { Args: { "p_email": string,"p_lock_id": string }; Returns: {
@@ -6310,7 +6310,7 @@ isOneToOne: false
             }[]
                            },
 "password_sign_in_succeeded":
-{ Args: { "p_email_key": string }; Returns: undefined
+{ Args: { "p_attempt_id": string }; Returns: undefined
                            },
 "pay_rate_earliest_start":
 { Args: { "p_organisation_id": string }; Returns: string

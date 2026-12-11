@@ -41,16 +41,15 @@ export async function loadAreaApprovalInputs(
   );
   return {
     waiting: [
-      ...(changes.data ?? []).map(
-        (c): WaitingBankApproval => ({
-          area: "people",
-          requestedBy: c.requested_by,
-          workerUserId: userOfWorker.get(c.worker_id) ?? null,
-        }),
-      ),
-      ...(company.data ?? []).map(
-        (c): WaitingBankApproval => ({ area: "settings", requestedBy: c.requested_by }),
-      ),
+      ...(changes.data ?? []).map((c): WaitingBankApproval => ({
+        area: "people",
+        requestedBy: c.requested_by,
+        workerUserId: userOfWorker.get(c.worker_id) ?? null,
+      })),
+      ...(company.data ?? []).map((c): WaitingBankApproval => ({
+        area: "settings",
+        requestedBy: c.requested_by,
+      })),
     ],
     members: (members.data ?? []).map((m) => ({
       userId: m.user_id,

@@ -352,6 +352,26 @@ describe("company setup actions for an owner", () => {
     );
   });
 
+  it("writes logo_path with the member's client before the server stores the file (re-review L-3)", async () => {
+    const fake = fakeClient();
+    let updatedFirst = false;
+    admin.bucket.upload.mockImplementation(async () => {
+      updatedFirst = fake.calls.some((c) => c.op === "update");
+      return { data: { path: "x" }, error: null };
+    });
+    await runMutation(ctx("owner", fake.client), uploadLogoSpec, { file: PNG });
+    expect(updatedFirst).toBe(true);
+  });
+
+  it("stores nothing when the database refuses the member's write", async () => {
+    const fake = fakeClient({ rows: [] });
+    await expect(
+      runMutation(ctx("owner", fake.client), uploadLogoSpec, { file: PNG }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    expect(admin.bucket.upload).not.toHaveBeenCalled();
+    expect(admin.bucket.remove).not.toHaveBeenCalled();
+  });
+
   it("refuses a hostile SVG before anything reaches Storage", async () => {
     const fake = fakeClient();
     const file = new TextEncoder().encode('<svg onload="alert(1)"></svg>');
