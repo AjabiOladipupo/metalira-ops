@@ -13,8 +13,16 @@ const adminClientImport = {
 
 // Personal data crypto (CLAUDE.md rule 9) holds the decryption key: server-only, and
 // imported only from src/server/. Pages call helpers such as src/server/people/pii-access.ts.
+// The restore drill's key check (slice 9.1) decrypts too, so it sits behind the same fence.
 const piiCryptoImport = {
-  group: ["@/server/crypto", "@/server/crypto/*", "**/server/crypto", "**/server/crypto/*"],
+  group: [
+    "@/server/crypto",
+    "@/server/crypto/*",
+    "**/server/crypto",
+    "**/server/crypto/*",
+    "@/server/ops/pii-key-check",
+    "**/server/ops/pii-key-check",
+  ],
   message: "Personal data crypto is server-only: import it only from src/server/.",
 };
 
