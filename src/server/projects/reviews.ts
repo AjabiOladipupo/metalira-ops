@@ -413,7 +413,11 @@ export async function lookupReviewLink(
 ): Promise<ReviewLinkLookup> {
   // Review L5: without the platform's address for the visitor there is no fair bucket to count
   // in, so the page asks to try later rather than share one bucket among every such visitor.
-  if (options.count !== false && (!ip || !(await attemptAllowed([limitKey("view", ip)])))) {
+  const address = limitAddress(ip);
+  if (
+    options.count !== false &&
+    (!address || !(await attemptAllowed([limitKey("view", address)])))
+  ) {
     return { state: "limited" };
   }
   const token = parseReviewLinkToken(raw);
@@ -455,6 +459,16 @@ export const REVIEW_LINK_REFUSAL =
 const TRY_LATER = "We couldn't check this link just now. Try again in a minute.";
 
 /**
+ * The address to count against. On Vercel x-real-ip is always set, so a missing one is refused
+ * (review L5). Off Vercel (local and CI runs, where nothing sets it) every visitor is the same
+ * machine, so one local bucket is fair.
+ */
+function limitAddress(ip: string | null): string | null {
+  if (ip) return ip;
+  return process.env.VERCEL ? null : "local";
+}
+
+/**
  * The client's Accept: limits (10 an hour a link, 30 an hour an address), the constant-time
  * check, then the database checks again and records the approval (route client_link).
  */
@@ -464,7 +478,11 @@ export async function acceptReviewByLink(
 ): Promise<ReviewAcceptResult> {
   const token = parseReviewLinkToken(raw);
   if (!token) return { ok: false, message: REVIEW_LINK_REFUSAL };
-  if (!ip || !(await attemptAllowed([limitKey("token", token.id), limitKey("ip", ip)]))) {
+  const address = limitAddress(ip);
+  if (
+    !address ||
+    !(await attemptAllowed([limitKey("token", token.id), limitKey("ip", address)]))
+  ) {
     return { ok: false, message: TRY_LATER };
   }
   const found = await lookupReviewLink(raw, ip, { count: false });

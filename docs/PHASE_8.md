@@ -587,7 +587,8 @@ Combined money and security review of PR #198 (no High), in the same migration:
   `private.project_review_bill_facts`), so a later rename of the project or phase, or a site change, never blocks
   posting.
 - **L5**: with no client address from the platform, the page and Accept ask to try later instead of sharing one
-  rate-limit bucket.
+  rate-limit bucket. This applies on Vercel, which always sets the address; off Vercel (local and CI runs, where
+  nothing sets it) every visitor is the same machine and shares one local bucket.
 - **L6**: the link's secret is an HMAC derived from the PII encryption key (`derivePiiSubkey("project-review-accept")`,
   server only), as FP.3's cancel link. Rotating that key ends every open client link; the decider makes a new one.
 - **L7**: tests in `tests/rls/project-milestones-fixes.test.ts`: MLMSF at approval, link and Accept; the after-end-date
