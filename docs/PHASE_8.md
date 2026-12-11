@@ -579,6 +579,12 @@ owner approved (`LIRA_EVAL_FILES=projects.md`, `LIRA_EVAL_DRY=1` selects the 21 
   Lira switch off it gets nothing; a Confirm with a key the card doesn't have (`p99`) is refused; a card naming
   another company's project writes nothing.
 
+**Live check (owner-approved, 11 Dec 2026, cap $2): 21 questions, 20 passed; projects#11 fixed offline.** The model
+read the facts for "Snags closed is at 55% today" and offered the card as a later step without proposing it. The
+Projects line in the manager prompt and the card's tool description now say to propose the card in the same turn
+whenever the person asks to add or record something on a project, never as a later step (pinned in
+`tests/unit/lira/projects.test.ts`). No further live run.
+
 **Open for the owner:** whether Lira may draft a scope change request (for a second person to approve) once a scope
 statement exists.
 

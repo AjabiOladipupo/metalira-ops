@@ -205,6 +205,13 @@ describe("the prompts", () => {
   it("tells managers about projects, and never a crew supervisor (review L1)", () => {
     const manager = liraInstructions({ role: "owner", companyName: "Coastline", today: TODAY });
     expect(manager).toContain("- Projects:");
+    // Live check projects#11 (11 Dec 2026): the card is proposed in the same turn, never offered later.
+    expect(manager).toContain(
+      "call the project plan card's propose tool in that same turn with those items; never offer the card as a later step",
+    );
+    expect(LIRA_CARDS["projects.plan"]?.toolDescription).toMatch(
+      /^Call this in the same turn whenever the person asks to add or record something on a project/,
+    );
     const supervisor = supervisorInstructions({ companyName: "Coastline", today: TODAY });
     expect(supervisor).not.toMatch(/project/i);
   });

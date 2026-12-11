@@ -100,7 +100,7 @@ export const PROJECT_CARDS: Readonly<Record<string, CardConfig>> = {
     forModel: (_data: unknown, shown) =>
       `${shown.summary} The person sees each item on the card and can untick any before Confirm; nothing is created until then.`,
     toolDescription:
-      "Drafts a plan for one project the person names, as a card of items they tick: scope lines (only while the project has no scope statement), phases, tasks (title, phase, dates, priority, short notes), KPIs (name, unit, higher or lower is better, target, amber), KPI readings and risks or issues. Confirm creates only the ticked items. Never amounts (no budget, cost, milestone amount or price), never people (no assignee or owner), never an approval or a phase review.",
+      "Call this in the same turn whenever the person asks to add or record something on a project (a KPI reading, tasks, phases, KPIs, risks); never offer it as a later step. Drafts a plan for one project the person names, as a card of items they tick: scope lines (only while the project has no scope statement), phases, tasks (title, phase, dates, priority, short notes), KPIs (name, unit, higher or lower is better, target, amber), KPI readings and risks or issues. Confirm creates only the ticked items. Never amounts (no budget, cost, milestone amount or price), never people (no assignee or owner), never an approval or a phase review.",
     done: projectPlanDone,
     revalidate: [{ path: "/app/projects", type: "layout" }],
   },
