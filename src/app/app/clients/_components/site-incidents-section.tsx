@@ -48,7 +48,11 @@ export async function SiteIncidentsSection({
               <span className="flex items-center gap-1.5 font-semibold">
                 <StatusDot
                   tone={
-                    row.status === "closed" ? "done" : row.severity === "high" ? "action" : "pending"
+                    row.status === "closed"
+                      ? "done"
+                      : row.severity === "high"
+                        ? "action"
+                        : "pending"
                   }
                 />
                 {SEVERITY_LABELS[row.severity]}

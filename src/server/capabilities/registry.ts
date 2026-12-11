@@ -380,6 +380,11 @@ import {
   setContractVatSpec,
   setRemindersSpec,
 } from "@/server/business/invoicing/billing-settings";
+import {
+  loadRebillTerms,
+  REBILL_TERMS_READERS,
+  setContractRebillTermsSpec,
+} from "@/server/business/invoicing/rebill-terms";
 import { loadBillingSettingsSummary } from "@/server/business/invoicing/billing-settings-data";
 import {
   previewAddVatVersion,
@@ -5782,6 +5787,43 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Decides the VAT wording printed on the client's invoices: a person checks it with the accountant.",
+  },
+  {
+    name: "contracts.set_rebill_terms",
+    description:
+      "Sets a contract's markup on rebillable costs, and whether its materials are billed, from a date.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(setContractRebillTermsSpec),
+    changes: "one",
+    action: at("business/invoicing/rebill-terms-actions", "setContractRebillTermsAction"),
+    agent: false,
+    agentNote:
+      "Decides what the client is charged on top of costs: a person agrees it with the client on the screen (slice 7.4).",
+  },
+  {
+    name: "contracts.rebill_terms",
+    description: "A contract's rebill terms, every dated version, oldest first.",
+    kind: "read",
+    audience: "manager",
+    roles: REBILL_TERMS_READERS,
+    input: contractIdInput,
+    changes: "none",
+    action: null,
+    read: async (ctx, input) =>
+      (
+        await loadRebillTerms(
+          ctx.supabase,
+          ctx.organisationId,
+          contractIdInput.parse(input).contractId,
+        )
+      ).map((t) => ({
+        effectiveFrom: t.effectiveFrom,
+        markupBps: t.markupBps,
+        rebillMaterials: t.rebillMaterials,
+      })),
+    agent: false,
+    agentNote: "Read on the contract page; Lira's billing reads come with slice 7.6.",
   },
   {
     name: "contracts.set_vat_treatment",

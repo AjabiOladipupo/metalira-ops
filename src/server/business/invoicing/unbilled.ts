@@ -13,6 +13,8 @@ import {
 } from "@/lib/billing/unbilled";
 import type { Database } from "@/types/db";
 
+import { loadRebillInputs, RebillReadError } from "./rebill";
+
 /**
  * The unbilled queue (slice 6.1). Reads public.unbilled_inputs with the signed-in user's own
  * client (the function checks the role: owner, admin, finance, ops_manager), parses it strictly
@@ -217,13 +219,31 @@ export async function loadUnbilledInputsAndQueue(
   organisationId: string,
   options: { upTo: string; billToToday: boolean; clientIds?: string[] },
 ): Promise<{ inputs: UnbilledInputs; queue: UnbilledQueue }> {
-  const { data, error } = await supabase.rpc("unbilled_inputs", {
-    p_organisation_id: organisationId,
-    p_up_to: options.upTo,
-    ...(options.clientIds ? { p_client_ids: options.clientIds } : {}),
-  });
+  const [{ data, error }, rebill] = await Promise.all([
+    supabase.rpc("unbilled_inputs", {
+      p_organisation_id: organisationId,
+      p_up_to: options.upTo,
+      ...(options.clientIds ? { p_client_ids: options.clientIds } : {}),
+    }),
+    // Slice 7.4: rebillable costs and materials issued, and the contracts' rebill terms.
+    loadRebillInputs(supabase, organisationId, { upTo: options.upTo }).catch((e: unknown) => {
+      if (e instanceof RebillReadError) return e;
+      throw e;
+    }),
+  ]);
   if (error) throw new UnbilledReadError(error.code, error.message);
-  const inputs = parseUnbilledInputs(data);
+  if (rebill instanceof RebillReadError) throw new UnbilledReadError(rebill.code, rebill.message);
+  const parsed = parseUnbilledInputs(data);
+  const inputs: UnbilledInputs = {
+    ...parsed,
+    rebill: {
+      // A client filter leaves out the costs waiting without a contract.
+      costs: options.clientIds
+        ? rebill.costs.filter((c) => c.waitingReason === null)
+        : rebill.costs,
+      terms: rebill.terms,
+    },
+  };
   return {
     inputs,
     queue: buildUnbilledQueue(inputs, { upTo: options.upTo, billToToday: options.billToToday }),

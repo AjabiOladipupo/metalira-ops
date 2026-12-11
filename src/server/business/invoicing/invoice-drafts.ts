@@ -25,6 +25,7 @@ import {
   loadInvoicedLast12Months,
   loadLatestDeclaration,
 } from "./small-business-data";
+import { loadRebillInputs, RebillReadError } from "./rebill";
 import { parseUnbilledInputs } from "./unbilled";
 
 /**
@@ -154,6 +155,19 @@ export async function loadDraftInputs(
       args.issueDate,
     ),
   };
+  // Slice 7.4: the contract's rebillable costs and materials up to the period's end (those on
+  // this draft count as waiting for it), and its rebill terms; the markup is the issue date's.
+  try {
+    const rebill = await loadRebillInputs(supabase, organisationId, {
+      upTo: args.period.to,
+      contractId: args.contractId,
+      ...(args.invoiceId ? { invoiceId: args.invoiceId } : {}),
+    });
+    inputs.rebill = { costs: rebill.costs, terms: rebill.terms };
+  } catch (error) {
+    if (error instanceof RebillReadError) throw new DraftReadError(error.code, error.message);
+    throw error;
+  }
   return inputs;
 }
 
@@ -204,7 +218,13 @@ export async function priceDraft(
       p_on: paidOn,
     });
     if (error) throw new DraftReadError(error.code, error.message);
-    const rate = z.number().int().min(0).max(10_000).nullable().parse(data ?? null);
+    const rate = z
+      .number()
+      .int()
+      .min(0)
+      .max(10_000)
+      .nullable()
+      .parse(data ?? null);
     inputs.vat = { ...inputs.vat, rateBps: rate ?? 0 };
     inputs.vatRateFound = rate !== null;
   }

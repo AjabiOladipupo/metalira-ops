@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatMinutes } from "@/lib/billing/pricing";
+import { rebillKey, REBILL_WAITING_LABELS } from "@/lib/billing/rebill";
 import { formatVatRate } from "@/lib/billing/vat";
 import { defaultUpTo, periodChoices, type HeldOutGroup } from "@/lib/billing/unbilled";
 import { formatDate } from "@/lib/dates";
@@ -177,6 +178,12 @@ async function UnbilledPage({
       choices={periodChoices(today)}
       canDraft={hasAnyPack(session.active.access, INVOICE_DRAFTERS)}
       openDrafts={queue.openDrafts}
+      waitingCosts={queue.waitingCosts.slice(0, 50).map((c) => ({
+        key: rebillKey(c),
+        text: `${c.description} (${formatDate(c.itemDate)})`,
+        amountKobo: c.costKobo.toString(),
+        reason: c.waitingReason ? REBILL_WAITING_LABELS[c.waitingReason] : "",
+      }))}
       subtotalKobo={queue.subtotalKobo.toString()}
       vatLabel={`VAT ${formatVatRate(queue.vatRateBps)}`}
       clients={clients}
