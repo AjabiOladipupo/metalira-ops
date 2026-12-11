@@ -607,7 +607,7 @@ import { LIRA_CARD_TOKEN } from "@/lib/lira";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
-import type { CapabilityPreview } from "@/server/capabilities/types";
+import { capabilityPacks, type CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError } from "@/server/identity/mutate";
 import {
   LIRA_CARDS,
@@ -801,6 +801,8 @@ describe("which capabilities can be cards", () => {
         // Slice 7.6: one cost, one stock issue.
         "costs.log",
         "stock.issue",
+        // Slice 8.6: the project plan pick card.
+        "projects.plan",
       ].sort(),
     );
   });
@@ -813,7 +815,8 @@ describe("which capabilities can be cards", () => {
       expect(c.kind, name).toBe(LIRA_MONEY_CARDS.has(name) ? "money" : "write");
       expect(typeof c.preview, name).toBe("function");
       expect(c.input, name).toBe(LIRA_CARDS[name]!.spec.schema);
-      expect(c.roles, name).toEqual(
+      // The manager roles and any extra pack (slice 8.6: Projects) are exactly the spec's.
+      expect(capabilityPacks(c), name).toEqual(
         LIRA_CARDS[name]!.spec.roles.filter((r: string) => r !== "worker"),
       );
     }
@@ -2694,6 +2697,45 @@ const SHOWN: Record<
       date: "1 Dec 2026",
     },
   },
+  // Slice 8.6: the project plan pick card; the items are on its pick rows.
+  "projects.plan": {
+    input: {
+      project: "Lekki Fit-out",
+      client: "Greenfield Foods",
+      scope: [{ part: "deliverable", text: "Fitted reception and two offices" }],
+      phases: [{ name: "Build", start: "2027-01-04", end: "2027-02-26" }],
+      tasks: [{ title: "Order partition boards", phase: "Build", due: "2027-01-08" }],
+      kpis: [{ name: "Snags closed", unit: "%", direction: "higher", target: 95, amber: 85 }],
+      metrics: [{ kpi: "Snags closed", value: 40, date: "2026-12-01" }],
+      risks: [{ kind: "risk", title: "Board delivery late", likelihood: "medium", impact: "high" }],
+    },
+    tables: {
+      projects: [
+        {
+          id: "00000000-0000-4000-8000-0000000008a1",
+          name: "Lekki Fit-out",
+          project_type: "client",
+          kind: "physical",
+          client_id: "00000000-0000-4000-8000-0000000000c1",
+          status: "active",
+          created_at: "2026-12-01T09:00:00Z",
+        },
+      ],
+      project_phases: [],
+      project_kpis: [],
+      project_scope_versions: [],
+    },
+    texts: {
+      project: "Lekki Fit-out",
+      client: "Lekki Fit-out (Greenfield Foods)",
+      scope: "Fitted reception and two offices",
+      phases: "Build",
+      tasks: "Order partition boards",
+      kpis: "Snags closed: Target 95% or more",
+      metrics: "Snags closed: 40%",
+      risks: "Board delivery late",
+    },
+  },
   // Role parity owner and admin: the company in ./owner-fixture.ts.
   "company.save_business": {
     input: {
@@ -3121,6 +3163,8 @@ describe("every value a card leaves to its preview is on the card", () => {
       const text = [
         out.card.summary,
         ...out.card.changes.flatMap((c) => [c.label, c.before ?? "", c.after]),
+        // A pick card's rows are on the card too (slice 8.6's plan items).
+        ...(out.card.pick?.rows ?? []).flatMap((r) => [r.label, r.after, r.note ?? ""]),
       ].join("\n");
       for (const [field, shown] of Object.entries(sample.texts)) {
         expect(text, `${name}: ${field}`).toContain(shown);
