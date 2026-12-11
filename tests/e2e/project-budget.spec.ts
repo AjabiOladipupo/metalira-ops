@@ -1,12 +1,15 @@
 /**
  * Slice 8.4: an owner adds a budget line to a project, changes it (a new version with a reason)
- * and sees budget, actual and variance, with the earlier version kept. Works at 1440px and 390px
- * with no sideways scroll.
+ * and sees budget, actual and variance, with the earlier version kept. Slice 8.8: each version
+ * waits until a second person (here Finance) approves it, and an owner alone is told a second
+ * person is needed. Works at 1440px and 390px with no sideways scroll.
  */
 import { expect, test, type Page } from "@playwright/test";
 
 import {
   NEEDS_SUPABASE,
+  addMembership,
+  createAccount,
   createOwner,
   signInViaUi,
   supabaseReady,
@@ -22,7 +25,11 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test("an owner adds a budget line and changes it", async ({ page }) => {
+test("an owner adds a budget line, Finance approves it, and a change waits too", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
   const owner = await createOwner("budget-owner", `Budget Works ${uniqueSuffix()}`);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signInViaUi(page, owner.email, owner.password);
@@ -40,6 +47,28 @@ test("an owner adds a budget line and changes it", async ({ page }) => {
   await line.getByLabel("Amount (₦)").fill("250,000.50");
   await line.getByLabel("What it is for").fill("Cleaners for two weeks");
   await line.getByRole("button", { name: "Add line" }).click();
+  // Slice 8.8: it waits for a second person; the owner is alone, so is told one is needed.
+  const waiting = page.getByTestId("budget-waiting");
+  await expect(waiting).toContainText("₦250,000.50", { timeout: 15_000 });
+  await expect(waiting).toContainText("A second person needs to approve this");
+  await expect(page.getByTestId("budget-totals")).toContainText("₦0.00");
+  const projectPath = new URL(page.url()).pathname;
+
+  // Finance joins and approves it.
+  const finance = await createAccount("budget-fin", "Ada Finance");
+  await addMembership(owner.orgId, finance.userId, "finance");
+  const financeContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const financePage = await financeContext.newPage();
+  await signInViaUi(financePage, finance.email, finance.password);
+  await expect(financePage).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
+  await financePage.goto(projectPath);
+  const decide = financePage.getByRole("form", { name: "Approve or reject budget line" });
+  await decide.getByRole("button", { name: "Approve" }).click();
+  await expect(financePage.getByTestId("budget-line-decided")).toContainText("Approved", {
+    timeout: 15_000,
+  });
+
+  await page.reload();
   await expect(page.getByTestId("budget-rows")).toContainText("₦250,000.50", { timeout: 15_000 });
   await expect(page.getByTestId("budget-totals")).toContainText("₦250,000.50");
 
@@ -52,6 +81,23 @@ test("an owner adds a budget line and changes it", async ({ page }) => {
   await change.getByLabel("Amount (₦)").fill("300000");
   await change.getByLabel("Why it changes").fill("A third week was added");
   await change.getByRole("button", { name: "Save change" }).click();
+  // The change waits; the approved amount stays in force.
+  await expect(page.getByTestId("budget-waiting")).toContainText("₦300,000.00", {
+    timeout: 15_000,
+  });
+  await expect(page.getByTestId("budget-totals")).toContainText("₦250,000.50");
+
+  await financePage.reload();
+  await financePage
+    .getByRole("form", { name: "Approve or reject budget line" })
+    .getByRole("button", { name: "Approve" })
+    .click();
+  await expect(financePage.getByTestId("budget-line-decided")).toContainText("Approved", {
+    timeout: 15_000,
+  });
+  await financeContext.close();
+
+  await page.reload();
   await expect(page.getByTestId("budget-rows")).toContainText("₦300,000.00", { timeout: 15_000 });
   await expect(page.getByTestId("budget-rows")).toContainText("version 2");
   await page.locator("summary", { hasText: "Earlier versions and removals" }).click();

@@ -7,7 +7,8 @@ needed is added physically by the project manager or operations manager."
 
 Status: **plan agreed by the owner (10 Dec 2026)** with the four decisions below; **merge approval given 11 Dec 2026**
 (owner: "Start Phase 8, merge approved"). Slices 8.0 to 8.6 are merged (PRs #192 to #198); 8.7 sign-off is below, with
-the whole-phase money and security review's fixes added as they land.
+the whole-phase money and security review's fixes added as they land (PR #199, merged). 8.8 builds the owner's answers
+to the Phase 8 open questions (11 Dec 2026), below.
 
 Scope from `docs/BUILD_PLAN.md` (Phase 8: projects, phases, sub-jobs, KPIs, phase review and approval, milestone
 billing), `docs/PRODUCT.md` item 10 and `docs/DATA_MODEL.md` "Projects (Phase 8)", widened by the owner's brief.
@@ -49,6 +50,7 @@ billing), `docs/PRODUCT.md` item 10 and `docs/DATA_MODEL.md` "Projects (Phase 8)
 | 8.5 Phase review and milestone billing | A phase review with sign-off and the optional client accept link; approval adds the milestone to unbilled work. |
 | 8.6 Lira project assistant | Discuss a project; Lira drafts scope, phases, tasks, KPIs, metrics, risks and a status report as a pick card (tick what to keep; nothing created until Confirm); reads for overdue tasks, off-track KPIs and budget versus actual (pay hidden as on screen). Never amounts. Tests use recorded replays only. |
 | 8.7 Sign-off | Whole-phase money and security review, done-when fixtures, phase check. |
+| 8.8 Owner follow-ups | The owner's answers of 11 Dec 2026: notices for scope changes and off-track KPIs, budget approval by a second person, who sees project labour, Lira drafting a scope change request, and the accountant's answer on VAT for stage payments. |
 
 ## What 8.0 built
 
@@ -500,7 +502,8 @@ project's; MLBG5 the line changed since, was removed or wasn't found; MLBG6 the 
 
 **Open for the owner:** a phase tag on costs, stock and work (so phases get their own actual and variance); whether
 ops managers or the Projects pack should see project labour; whether a budget should be approved (two people) before
-it counts.
+it counts. **The last two answered 11 Dec 2026 and built in 8.8** (default 7 above is replaced: the ops manager and the
+Projects pack see a total under 7.5's rule; HR no longer).
 
 ## What 8.5 built
 
@@ -569,6 +572,8 @@ and in the browser (`tests/e2e/project-milestones.spec.ts`: sign off in Plan, th
 
 **For the accountant (gap, docs/RULES_NIGERIA.md not changed):** the tax point for stage payments (whether VAT is due
 at sign-off, at invoice or at payment) is not confirmed; the app invoices on the normal rules when a person drafts it.
+**Answered 11 Dec 2026: VAT is due per stage billed** (docs/RULES_NIGERIA.md "Accountant's answer (11 Dec 2026)"; no
+change, see 8.8).
 The e2e spec runs in CI only (the worktree's symlinked `node_modules` can't build locally).
 
 ### Review fixes (11 Dec 2026)
@@ -685,7 +690,7 @@ whenever the person asks to add or record something on a project, never as a lat
 `tests/unit/lira/projects.test.ts`). No further live run.
 
 **Open for the owner:** whether Lira may draft a scope change request (for a second person to approve) once a scope
-statement exists.
+statement exists. **Answered 11 Dec 2026: yes; built in 8.8.**
 
 ## 8.7 sign-off
 
@@ -808,25 +813,164 @@ yet merged or in production):
    whole).
 5. M1: the tag follows the day only to a project that still takes work at the same site (or contract).
 
-**Open owner questions** (the Claude defaults under each slice above stand until the owner changes them):
+**Open owner questions** (the Claude defaults under each slice above stand until the owner changes them). The owner
+answered most of them on 11 Dec 2026; slice 8.8 builds the answers (below, "What 8.8 built"):
 
 - **8.0:** the 13 defaults (the Projects pack beside another pack and not owner-only; its holders run every project;
-  a project's client and type set once; a cancelled project takes no new costs, stock or work).
-- **8.2:** no email or inbox notice when a scope change is raised or decided (default 11).
-- **8.3:** no notice when a KPI goes off track or a risk is logged (default 13); Lira's reads cover off-track KPIs.
-- **8.4:** a phase tag on costs, stock and work, so phases get their own actual and variance; whether ops managers or
-  the Projects pack should see project labour (now pay readers only); whether a budget needs a second person's
-  approval before it counts.
-- **8.5:** the defaults 1 to 9 (sign-off without a milestone, the bill date, the service type and WHT default); the
-  link maker's name printed in a client-accepted milestone line's source note (review L2), so it reaches the client's
-  invoice.
-- **8.5, for the accountant:** the tax point for stage payments (VAT due at sign-off, at invoice or at payment) is not
-  confirmed; the app invoices on the normal rules when a person drafts. Not yet listed among the accountant questions
-  in `docs/RULES_NIGERIA.md`.
-- **8.6:** whether Lira may draft a scope change request (for a second person to approve) once a scope statement
-  exists.
+  a project's client and type set once; a cancelled project takes no new costs, stock or work). Still open.
+- **8.2:** ~~no email or inbox notice when a scope change is raised or decided (default 11)~~. **Answered 11 Dec 2026:
+  yes, notices**; built in 8.8 (emails, since managers have no inbox).
+- **8.3:** ~~no notice when a KPI goes off track (default 13)~~. **Answered 11 Dec 2026: yes**; built in 8.8 (once,
+  when a KPI's reading in force turns red). No notice when a risk is logged (not asked; still default 13).
+- **8.4:** a phase tag on costs, stock and work: still open. ~~Whether ops managers or the Projects pack should see
+  project labour~~ **answered 11 Dec 2026**: ops manager, Finance, the project manager (Projects pack), owner and super
+  admin; HR no longer; totals only, under 7.5's rule, for roles that don't otherwise read pay; built in 8.8.
+  ~~Whether a budget needs a second person's approval~~ **answered 11 Dec 2026: yes, a second person**; built in 8.8.
+- **8.5:** the defaults 1 to 9 (sign-off without a milestone, the bill date, the service type and WHT default): still
+  open. ~~The link maker's name printed in a client-accepted milestone line's source note~~ **answered 11 Dec 2026:
+  keep it printed, as built** (no change).
+- **8.5, for the accountant:** ~~the tax point for stage payments~~ **answered 11 Dec 2026 (the accountant, as the owner
+  reported it): VAT is due per stage billed**; recorded in `docs/RULES_NIGERIA.md` "Accountant's answer (11 Dec 2026)";
+  the milestone lines already charge VAT on each stage invoice (checked in 8.8, no change).
+- **8.6:** ~~whether Lira may draft a scope change request~~ **answered 11 Dec 2026: yes, once the project has a
+  scope**; built in 8.8 (`projects.raise_scope_change`).
 - **Not in Phase 8:** the special-project overtime multiplier waits for a rule in `docs/RULES_NIGERIA.md` and the
   owner's yes.
+
+## What 8.8 built
+
+Branch `slice/8-8-followups` (from `main` after PR #199). Migration `20261211170000_phase_8_followups.sql` (the merged
+Phase 8 migrations are in production and are never edited; `project_budget` is restated there keeping every earlier
+line). Merge approved under the standing Phase 8 approval.
+
+**The owner's answers (11 Dec 2026):**
+
+1. **Notices: yes.** A notice when a scope change request is raised and when it is decided, and when a KPI goes off
+   track. Managers have no in-app inbox (inbox items are workers' only), so each is a Resend email with React Email,
+   as the other manager emails, inside the shared manager caps.
+2. **Budget approval: yes, a second person.** A budget line version entered by one person becomes approved only when a
+   different person approves it: an owner, a super admin, Finance, an operations manager or a project runner (the
+   Projects pack), never the person who entered it. Until then it shows as "Waiting for approval" and doesn't count in
+   the budget or the variance; the last approved version stays in force. Lira never approves.
+3. **Who sees labour cost on a project:** the ops manager, Finance, the project manager (the Projects pack), owner and
+   super admin. HR is no longer listed. Project labour is a total, never per-worker pay; roles that can't otherwise
+   read pay (ops manager, the Projects pack) get totals only under 7.5's small-group rule (`dominant`: at least 3
+   workers with pay above ₦0 and none above half), otherwise "Not shown".
+4. **The client-accepted milestone line** keeps the link maker's name printed, as built. No change.
+5. **Lira may draft a scope change request** once the project has a scope; the person confirms; it is raised as that
+   person; never decided by Lira.
+6. **VAT on stage payments** (the accountant, as the owner reported it): VAT is due per stage billed. Recorded in
+   `docs/RULES_NIGERIA.md` "Accountant's answer (11 Dec 2026)". The milestone lines already charge VAT on each stage
+   invoice (every `milestone` invoice line is `vatable` by the table's own check, at the invoice's treatment and the
+   rate on its issue date), so nothing changed.
+
+**Budget approval** (answer 2):
+
+- **`project_budget_line_decisions`**: one decision a budget line version, `approved` or `rejected` (a reason of 3 to
+  500 characters needed to reject), with who decided and when. Insert-only for every writer, the table owner included
+  (8.4's guard, MLBG1); a BEFORE INSERT trigger (ENABLE ALWAYS) refuses a decider who entered the version, and any row
+  that isn't a person's (MLBGB). RLS read by the project readers with the CR.4 restrictive Projects policy and an
+  `area_tables` row; no write grants; audited by the row trigger; isolation registry
+  `tests/rls/tables/zzzzzzzzzzzzzzzzzzzzz_project_followups.ts`.
+- **`decide_project_budget_line`** (definer): owner, super admin, Finance, ops manager or the Projects pack (42501
+  otherwise; admins enter lines but don't approve), Projects shown (MLAR1); only a line's latest version (MLBGC), once
+  (MLBGD), never one's own (MLBGB), never on a cancelled project (MLBG2).
+- **Every version written before 8.8** counts as approved, recorded by the migration as `before_approvals` (no person),
+  so budgets already in production don't change. No later row can be one.
+- **`project_budget`** (restated): the lines in force are each line's latest approved version (not a removal); a
+  `waiting` list holds each line's latest version while undecided (who entered it, whether the reader approves it,
+  whether anyone else in the company could); history gives each other version's decision ("Rejected by …", "Replaced
+  before anyone approved it", "Counted before approvals were needed"). A change or a removal is a version like any
+  other: it waits too, and the line stays as approved until then. `linesInForce` in `src/lib/project-budget.ts` skips a
+  version marked `approved: false`.
+- **Page**: the Budget section lists "Waiting for approval" with Approve and Reject (reason) for those who may, the
+  amount in force beside the one waiting, and, for the person who entered it when nobody else could approve, "A second
+  person needs to approve this. Nobody else in the company approves budget lines yet: add an owner, a Finance user, an
+  operations manager or someone with Projects in Settings, Team." A change form names the waiting version when there is
+  one. Registry `projects.decide_budget_line` is `agent: false` (the second approver, never Lira); Lira's
+  `projects.budget` read counts versions waiting and says Lira never approves them.
+
+**Who sees project labour** (answer 3), in `project_budget` (and so on the page and in Lira's `projects.budget`):
+
+- `labour_view` **full** for owner, super admin and Finance with Payroll shown (8.4's figure, unchanged).
+- **total** for the ops manager and the Projects pack (and owner, super admin or Finance with Payroll hidden): this
+  project's share of each released payslip, summed per worker, shown only when 3 or more workers have a share above
+  ₦0 and none has more than half; otherwise null with `labour_reason` `few_workers` or `dominant`. A correction or
+  one-off run's part counts only on the same rule within the run, else it is left out and `labour_partial` says so
+  (7.5's review M2). With no released labour at all the figure is ₦0 (it names nobody's pay).
+- **none** for everyone else who reads projects (admins): `labour_reason` `not_shown`. HR doesn't read projects.
+- Hours tagged and not yet paid stay visible to every reader, as before. The actual total and variance are shown only
+  when costs, materials and labour all are.
+
+**Notices** (answer 1), `src/server/projects/notices.ts` and `src/server/email/templates/project-notice.tsx`:
+
+- **Scope change raised** (`project_scope_raised`, once a request): to the people who can decide it, the manager
+  recorded on the request first, then owners and super admins (8.2's `private.project_scope_decider`), never the person
+  who raised it, at most 5. Only while it still waits.
+- **Scope change decided** (`project_scope_decided`, once a decision): to the person who raised it, after an approval
+  or a rejection by someone else, while they still read projects. A withdrawal tells nobody.
+- **KPI off track** (`project_kpi_red`, once a reading): when a reading becomes the KPI's reading in force (8.3's rule:
+  newest date, then newest recorded, among readings not corrected), it is red, and the reading in force just before it
+  wasn't red (or there was none). Not on every red reading: a second red reading, or a correction that stays red, sends
+  nothing; going green and then red again sends one. To the project's manager and the company's owners who read
+  projects, never the person who recorded it, at most 5. Not for a retired KPI or a cancelled project.
+- The database decides what to send and to whom (`project_scope_change_notice`, `project_kpi_red_notice`, secret key
+  only, read back by id). The server sends after the change has committed, from `after()` in the Server Actions and
+  from the Lira cards' `follow` (the plan card's readings and the scope change card), claims each with
+  `claim_manager_email` (once a record and kind, inside the shared caps of 30 a company and 80 overall a day; the
+  `manager_emails` row is audited), and sends the email. Content: the company's, project's and KPI's names and the
+  person who acted; no amounts, no scope text, no readings, no contact details. Logs carry error names only.
+
+**Lira drafts a scope change request** (answer 5): card `projects.raise_scope_change` on the screen's own spec
+(`raiseScopeChangeSpec`, 8.2's form), `src/server/projects/lira-scope-change.ts` and
+`src/server/lira/project-cards.ts`:
+
+- The model names the project (and its client only when two share a name), what changes, why and the impact in
+  words, and the lines to add to or take out of each part. The server finds the project as the person, reads the scope
+  in force and builds the whole proposed statement from it, as the screen's form is pre-filled. Ids never come from the
+  model.
+- Refused: a project with no scope yet (the first statement is the plan card's), a cancelled or done project, an
+  amount anywhere (the screen's form has no amount field and scope text refuses amounts), a line to take out that isn't
+  there, a line already there, no change, no deliverable left, and any key for a decision, an id or a whole part.
+- The card shows the project, the version in force, what changes, why, the impact, each part before and after, and who
+  decides. It is pinned on the project's status and the version in force; Confirm raises it as the person (`mutate()`,
+  roles, Projects area, the database's own checks, the `lira` audit channel) and its `follow` emails the deciders.
+  Registry `projects.raise_scope_change` is now `agent: true` (runners and the Projects pack);
+  `projects.decide_scope_change` stays `agent: false`. The manager prompt's Projects line names the card.
+- Fixtures: `fixtures/lira/projects.md` row 17 is now this card, and rows 22 to 26 refuse a project with no scope, an
+  amount, deciding a scope change, Finance, and approving a budget line; each has a recorded replay
+  (`fixtures/lira/recordings/projects.json`), and `tests/unit/lira/projects.test.ts` checks the recorded prepare and
+  preview equal the code's. No live model call was made.
+
+**Tests:** `tests/rls/phase-8-followups.test.ts` (approval by a second person, the version in force, MLBGB, MLBGC,
+MLBGD, MLBG9, removals, the solo company, insert-only and audited; labour full, total, `dominant`, `few_workers` and not
+shown by role; the notice reads' recipients, the KPI turning red once, secret key only, the claim once a record);
+`tests/rls/project-budget.test.ts` now has Finance approve each fixture version (done-when 3 unchanged);
+`tests/unit/projects/followups.test.tsx`; `tests/unit/lira/cards.test.ts`, `projects.test.ts` and `eval.test.ts`
+updated; `tests/e2e/project-budget.spec.ts` adds the waiting line, the solo message and Finance approving.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
+
+1. Approvers are owner, super admin, Finance, ops manager and the Projects pack, with Projects shown. Admins enter
+   lines but don't approve (not on the owner's list). An approver who is also the one who entered it never approves it.
+2. **No solo path** for budget approval: a company with nobody else who could approve sees that a second person is
+   needed, and the version waits. (Rule 10's solo exception covers only the company bank account.)
+3. A removal is a version too, so it waits for approval like a change; the line counts until the removal is approved.
+4. Only a line's latest version is decided; an older waiting version is "replaced before anyone approved it". A
+   rejected version stays rejected; the person enters a new version to try again.
+5. Versions entered before 8.8 count as approved ("before approvals were needed"), so production budgets don't change.
+6. Finance (or an owner or super admin) whose role hides Payroll sees project labour as a total under the 3-worker rule,
+   as the ops manager does. Admins see none. With no released labour at all, ₦0 is shown to the total view.
+7. Month-to-month differencing of the total view (reading two months to see one slip's share) is the same residual risk
+   accepted for 7.5 (owner question 6 in `docs/PHASE_7.md`).
+8. "The project's manager and owner" for a KPI notice is read as the project's manager and the company's owners (a
+   project has no owner field); super admins aren't emailed. The person who recorded the reading is never emailed.
+9. A scope change decision emails the raiser only on approve or reject; a withdrawal (by the raiser) emails nobody.
+10. At most 5 people a notice; past the shared caps nothing is sent and the project page still shows it.
+11. Lira's scope change card takes lines to add or take out (not whole parts) and refuses a done or cancelled project
+    as the plan card does; the person who confirms it isn't emailed about their own request.
+
+**Open for the owner:** a phase tag on costs, stock and work; the 8.0 and 8.5 defaults; a notice when a risk is logged.
 
 ## Not in Phase 8
 
