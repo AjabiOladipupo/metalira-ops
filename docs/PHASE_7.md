@@ -586,6 +586,13 @@ samples in `tests/unit/lira/cards.test.ts`, `fixtures/lira/revenue.md` (13 rows)
    never refused.
 10. `stock.low` returns quantities only, never values, to every stock mover.
 
+**Review fixes (11 Dec 2026)** (no migration):
+
+- L1: `stock.issue` refuses costed equipment (over ₦100,000 a unit) in prepare and in the preview for anyone without the owner, super admin or ops manager packs, with the Stores page's MLSK5 words.
+- L2: `costs.log` refuses an archived site or client and a contract that is not active (in prepare and the preview), and the tag's status is in the card's pin, so an archive or ending after the card refuses at Confirm. (The Costs page itself lists every tag; the database checks only that it exists.)
+- L3: `tests/unit/lira/revenue.test.ts` covers a custom Finance role showing only Revenue and Invoices (labour and costs Not shown, read with `marginsSeen` of that access) and losers for a pay-seeing Finance user.
+- L4: `costs.log` asks for a description when the category's name is under 3 characters, and both cards refuse impossible days like 2026-02-30 (round-trip check).
+
 ## Owner questions (defaults used unless the owner changes them)
 
 1. **Who logs costs?** Default: owner, super admin, Finance and ops manager; no approval step, every entry

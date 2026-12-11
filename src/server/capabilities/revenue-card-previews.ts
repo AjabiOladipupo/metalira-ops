@@ -2,9 +2,11 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
+import { hasAnyPack } from "@/lib/access";
 import { formatDate } from "@/lib/dates";
 import {
   EQUIPMENT_SPREAD_MONTHS,
+  STOCK_MANAGERS,
   STOCK_UNIT_LABELS,
   averageValue,
   formatQuantity,
@@ -20,7 +22,7 @@ import {
   type CostCategoryKind,
 } from "@/lib/revenue/costs";
 import { organisationToday } from "@/server/business/contracts-data";
-import { MutationError, type MutationContext } from "@/server/identity/mutate";
+import { MutationError, accessOf, type MutationContext } from "@/server/identity/mutate";
 import type { recordMovementSchema } from "@/server/materials/stock";
 import type { logCostSchema } from "@/server/revenue/costs";
 
@@ -197,25 +199,60 @@ type LogCostData = {
   description: string;
 };
 
-/** What the cost is for, as the card's "For" row. Null when it can't be read. */
+/**
+ * What the cost is for, as the card's "For" row, with its status: an archived site or client, or
+ * a contract that is not active, gets a refusal (review L2). The status is part of the card's
+ * pin, so one archived or ended after the card was made refuses at Confirm. Null when it can't
+ * be read.
+ */
+export interface CostTag {
+  label: string;
+  status: string;
+  refusal: string | null;
+}
+
 export async function costTagLabel(
   ctx: ReadCtx,
   data: Pick<LogCostData, "tagKind" | "tagId">,
-): Promise<string | null> {
+): Promise<CostTag | null> {
   switch (data.tagKind) {
     case "overhead":
-      return "Overhead, shared across sites by the overhead rules";
+      return {
+        label: "Overhead, shared across sites by the overhead rules",
+        status: "active",
+        refusal: null,
+      };
     case "site": {
       const site = (await loadCardSites(ctx)).find((s) => s.id === data.tagId);
-      return site ? `Site: ${cardSiteLabel(site)}` : null;
+      if (!site) return null;
+      const label = cardSiteLabel(site);
+      return {
+        label: `Site: ${label}`,
+        status: site.active ? "active" : "archived",
+        refusal: site.active ? null : `${label} is archived. Costs go on a site in use.`,
+      };
     }
     case "contract": {
       const contract = (await loadCardContracts(ctx)).find((c) => c.id === data.tagId);
-      return contract ? `Contract: ${cardContractLabel(contract)}` : null;
+      if (!contract) return null;
+      const label = cardContractLabel(contract);
+      return {
+        label: `Contract: ${label}`,
+        status: contract.status,
+        refusal:
+          contract.status === "active"
+            ? null
+            : `${label} is ${contract.status === "draft" ? "still a draft" : "ended"}. Costs go on an active contract.`,
+      };
     }
     case "client": {
       const client = (await loadCardClients(ctx)).find((c) => c.id === data.tagId);
-      return client ? `Client: ${client.name}` : null;
+      if (!client) return null;
+      return {
+        label: `Client: ${client.name}`,
+        status: client.active ? "active" : "archived",
+        refusal: client.active ? null : `${client.name} is archived. Costs go on a client in use.`,
+      };
     }
     case "worker":
       return null;
@@ -347,9 +384,10 @@ export const previewLogCost: PreviewFn<typeof logCostSchema> = async (ctx) => {
   const category = categories.find((c) => c.id === data.categoryId);
   if (!category || !category.active) return refuse("That cost category wasn't found.");
   if (!tag) return refuse(`That ${data.tagKind} wasn't found.`);
+  if (tag.refusal) return refuse(tag.refusal);
   if (data.entryDate > today) return refuse("A cost is logged once it is spent: today or earlier.");
   const schedule = costScheduleText(data);
-  const forText = tag.replace(/^(Site|Contract|Client): /, "");
+  const forText = tag.label.replace(/^(Site|Contract|Client): /, "");
   const changes: CapabilityPreview["changes"] = [
     {
       label: "Category",
@@ -358,7 +396,7 @@ export const previewLogCost: PreviewFn<typeof logCostSchema> = async (ctx) => {
     { label: "Amount", after: formatNaira(data.amount) },
     { label: "Date", after: formatDate(data.entryDate) },
     { label: "Schedule", after: schedule },
-    { label: "For", after: tag },
+    { label: "For", after: tag.label },
     {
       label: "Rebillable",
       after: data.rebillable
@@ -484,6 +522,13 @@ export async function issueStockPin(ctx: ReadCtx, data: IssueData): Promise<stri
   });
 }
 
+/**
+ * The Stores page's own words for MLSK5 (the database's refusal): equipment above ₦100,000 a unit
+ * goes to costs, and only an owner, a super admin or an operations manager issues it (review L1).
+ */
+export const EQUIPMENT_TO_COSTS =
+  "Equipment above ₦100,000 a unit goes to costs. Ask an owner or an operations manager to issue it.";
+
 export const previewIssueStock: PreviewFn<typeof recordMovementSchema> = async (ctx) => {
   const data = ctx.data as IssueData;
   if (data.kind !== "issue" || data.override || !data.siteId) {
@@ -511,6 +556,7 @@ export const previewIssueStock: PreviewFn<typeof recordMovementSchema> = async (
   const value = averageValue(onHand, data.quantity, 0n);
   const after = onHand.qtyMilli - data.quantity;
   const toCosts = item.isEquipment && isCostedEquipment(data.quantity, value);
+  if (toCosts && !hasAnyPack(accessOf(ctx), STOCK_MANAGERS)) return refuse(EQUIPMENT_TO_COSTS);
   const changes: CapabilityPreview["changes"] = [
     { label: "Store", after: store.name },
     { label: "Item", after: item.name },

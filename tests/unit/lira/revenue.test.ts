@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { lagosToday } from "@/lib/dates";
 import { ALL_MODULES_ON } from "@/lib/modules";
+import { accessFromRole } from "@/lib/access";
 import type { ManagerRole } from "@/lib/roles";
 import type { Month } from "@/lib/revenue/costs";
 import { findCapability } from "@/server/capabilities/registry";
@@ -29,7 +30,15 @@ import {
   type RevenueReadDeps,
 } from "@/server/lira/reads/revenue";
 import { stockLowRead, type StockLowDeps } from "@/server/lira/reads/stock";
-import { findCardSite, liraNairaToKobo } from "@/server/lira/revenue-cards";
+import {
+  costTagLabel,
+  EQUIPMENT_TO_COSTS,
+  logCostPin,
+  previewIssueStock,
+  previewLogCost,
+} from "@/server/capabilities/revenue-card-previews";
+import { findCardSite, isRealDay, liraNairaToKobo } from "@/server/lira/revenue-cards";
+import { marginsSeen } from "@/server/revenue/margins";
 import type { MarginsSeen } from "@/server/revenue/margins";
 
 import { APAPA, GATE, NAMES, YARD, sampleMargins, seenFor } from "./revenue-fixture";
@@ -151,6 +160,35 @@ describe("revenue.margins", () => {
     expect(none.total.revenue).toBe(NOT_SHOWN);
   });
 
+  it("hides labour and costs from a custom Finance role that shows only Revenue and Invoices", async () => {
+    const access = accessFromRole("custom", {
+      role: { id: "00000000-0000-4000-8000-0000000000c1", name: "Billing clerk" },
+      packs: ["finance"],
+      areas: ["revenue", "invoices"],
+      liraEnabled: true,
+    });
+    const ctx: ReadContext = {
+      supabase,
+      organisationId: ORG,
+      viewer: {
+        userId: USER,
+        role: "finance",
+        access,
+        modules: ALL_MODULES_ON,
+        businessType: "workforce",
+      },
+    };
+    seenAsked.length = 0;
+    const out = await revenueMarginsRead(ctx, { month: "2026-11" }, deps);
+    expect(seenAsked).toEqual([marginsSeen(access)]);
+    expect(seenAsked[0]).toMatchObject({ revenue: true, labour: "none", costs: false });
+    expect(out.total.revenue).toBe("₦7,700,000.00");
+    for (const row of [out.total, ...out.rows]) {
+      expect(row.labour).toBe(NOT_SHOWN);
+      expect(row.directCosts).toBe(NOT_SHOWN);
+    }
+  });
+
   it("reads this month by default and refuses a month that hasn't started", async () => {
     const out = await revenueMarginsRead(readCtx("owner"), {}, deps);
     expect(out.month).toBe("December 2026");
@@ -209,6 +247,16 @@ describe("revenue.losers", () => {
         names: ["Tin Can Yard (Harbour Freight)"],
       },
     ]);
+  });
+
+  it("judges a Finance user, who sees pay, on true margin like the owner", async () => {
+    const out = await revenueLosersRead(readCtx("finance"), { month: "2026-11" }, deps);
+    expect(out.sites.losingMoney.map((l) => [l.name, l.margin, l.judgedOn])).toEqual([
+      ["Apapa Warehouse 1 (Greenfield Foods)", "-₦350,000.00", "true margin"],
+      ["Tin Can Yard (Harbour Freight)", "-₦320,000.00", "true margin"],
+    ]);
+    expect(out.sites.judged).toBe(3);
+    expect(out.sites.notJudged).toEqual([]);
   });
 
   it("judges nothing for a role that sees no pay, and says so", async () => {
@@ -630,5 +678,230 @@ describe("the cards' prepare and Confirm checks", () => {
     await expect(run(cost, { ...costData, entryDate: "2999-01-01" })).rejects.toThrow(
       "today or earlier",
     );
+  });
+  // Review fixes (11 Dec 2026).
+  const SCRUBBER = {
+    id: "i2",
+    name: "Floor scrubber",
+    unit: "piece",
+    is_equipment: true,
+    status: "active",
+  };
+  const withScrubber = {
+    ...TABLES,
+    items: [...TABLES.items!, SCRUBBER],
+    // 2 on hand worth ₦400,000: ₦200,000 a unit, so an issue goes to costs.
+    stock_on_hand: [
+      ...TABLES.stock_on_hand!,
+      { store_id: "s1", item_id: "i2", qty_milli: "2000", value_kobo: "40000000" },
+    ],
+  };
+  const scrubberRaw = {
+    store: "Apapa store",
+    item: "Floor scrubber",
+    quantity: "1",
+    site: "Apapa Warehouse 1",
+  };
+
+  it("refuses costed equipment to anyone without the owner, super admin or ops manager packs (L1)", async () => {
+    const as = (extra: Record<string, unknown>) =>
+      LIRA_CARDS["stock.issue"]!.prepare!(
+        { ...ctx, supabase: db(withScrubber), ...extra } as never,
+        scrubberRaw,
+      );
+    await expect(as({ role: "finance" })).resolves.toBe(EQUIPMENT_TO_COSTS);
+    await expect(as({ role: "admin" })).resolves.toBe(EQUIPMENT_TO_COSTS);
+    await expect(as({ role: "owner" })).resolves.toMatchObject({ itemId: "i2", quantity: "1" });
+    const custom = (packs: ("ops_manager" | "finance")[]) =>
+      accessFromRole("custom", {
+        role: { id: "00000000-0000-4000-8000-0000000000c2", name: "Stores lead" },
+        packs,
+        areas: ["stores"],
+        liraEnabled: true,
+      });
+    await expect(as({ role: "custom", access: custom(["ops_manager"]) })).resolves.toMatchObject({
+      itemId: "i2",
+    });
+    await expect(as({ role: "custom", access: custom(["finance"]) })).resolves.toBe(
+      EQUIPMENT_TO_COSTS,
+    );
+    // Not costed (Bleach is no equipment): a Finance keeper still issues it.
+    await expect(
+      LIRA_CARDS["stock.issue"]!.prepare!(
+        { ...ctx, supabase: db(withScrubber), role: "finance" } as never,
+        { ...scrubberRaw, item: "Bleach" },
+      ),
+    ).resolves.toMatchObject({ itemId: "i1" });
+
+    const data = {
+      storeId: "s1",
+      itemId: "i2",
+      kind: "issue",
+      quantity: 1000n,
+      movementDate: today,
+      siteId: APAPA,
+      override: false,
+    };
+    const preview = (role: string) =>
+      previewIssueStock({ ...ctx, supabase: db(withScrubber), role, data } as never);
+    await expect(preview("finance")).resolves.toEqual({ summary: EQUIPMENT_TO_COSTS, changes: [] });
+    const owner = await preview("owner");
+    expect(owner.changes.map((c) => c.label)).toContain("Goes to costs");
+  });
+
+  it("refuses an archived site or client and a contract that is not active, and pins the status (L2)", async () => {
+    const contract = {
+      id: "k1",
+      name: "Night guarding",
+      reference: "HF-001",
+      client_id: "c2",
+      status: "ended",
+    };
+    const ended = { ...TABLES, contracts: [contract] };
+    await expect(
+      prepare("costs.log", {
+        category: "Transport to site",
+        amount: "45000",
+        contract: "HF-001",
+      }),
+    ).resolves.toContain("No contract is called HF-001");
+    await expect(
+      LIRA_CARDS["costs.log"]!.prepare!({ ...ctx, supabase: db(ended) } as never, {
+        category: "Transport to site",
+        amount: "45000",
+        contract: "HF-001",
+      }),
+    ).resolves.toBe(
+      "HF-001 · Night guarding (Greenfield Foods) is ended. Costs go on an active contract. Ask the person which one.",
+    );
+
+    const read = (tables: Record<string, Row[]>) => ({ supabase: db(tables), organisationId: ORG });
+    await expect(
+      costTagLabel(read(ended), { tagKind: "contract", tagId: "k1" }),
+    ).resolves.toMatchObject({ status: "ended", refusal: expect.stringContaining("is ended") });
+    await expect(
+      costTagLabel(read({ ...TABLES, contracts: [{ ...contract, status: "draft" }] }), {
+        tagKind: "contract",
+        tagId: "k1",
+      }),
+    ).resolves.toMatchObject({
+      status: "draft",
+      refusal: expect.stringContaining("still a draft"),
+    });
+    await expect(
+      costTagLabel(read({ ...TABLES, contracts: [{ ...contract, status: "active" }] }), {
+        tagKind: "contract",
+        tagId: "k1",
+      }),
+    ).resolves.toMatchObject({ status: "active", refusal: null });
+
+    const archivedSite = {
+      ...TABLES,
+      sites: [{ ...TABLES.sites![0]!, status: "archived" }],
+    };
+    const archivedClient = {
+      ...TABLES,
+      clients: [{ ...TABLES.clients![0]!, status: "archived" }],
+    };
+    await expect(
+      costTagLabel(read(archivedSite), { tagKind: "site", tagId: APAPA }),
+    ).resolves.toEqual({
+      label: "Site: Apapa Warehouse 1 (Greenfield Foods)",
+      status: "archived",
+      refusal: "Apapa Warehouse 1 (Greenfield Foods) is archived. Costs go on a site in use.",
+    });
+    await expect(
+      costTagLabel(read(archivedClient), { tagKind: "client", tagId: "c2" }),
+    ).resolves.toMatchObject({
+      status: "archived",
+      refusal: "Greenfield Foods is archived. Costs go on a client in use.",
+    });
+
+    const data = {
+      categoryId: "00000000-0000-4000-8000-00000000c071",
+      amount: 4_500_000n,
+      entryDate: today,
+      schedule: "one_off" as const,
+      endMonth: null,
+      spreadMonths: null,
+      tagKind: "site" as const,
+      tagId: APAPA,
+      rebillable: false,
+      description: "Bus hire",
+    };
+    const shown = await previewLogCost({ ...ctx, data } as never);
+    expect(shown.changes.length).toBeGreaterThan(0);
+    await expect(
+      previewLogCost({ ...ctx, supabase: db(archivedSite), data } as never),
+    ).resolves.toEqual({
+      summary: "Apapa Warehouse 1 (Greenfield Foods) is archived. Costs go on a site in use.",
+      changes: [],
+    });
+    // Archived after the card was made: the pin differs, so Confirm refuses.
+    const pinBefore = await logCostPin(read(TABLES), data);
+    const pinAfter = await logCostPin(read(archivedSite), data);
+    expect(pinAfter).not.toBe(pinBefore);
+    const pinClientBefore = await logCostPin(read(TABLES), {
+      ...data,
+      tagKind: "client",
+      tagId: "c2",
+    });
+    const pinClientAfter = await logCostPin(read(archivedClient), {
+      ...data,
+      tagKind: "client",
+      tagId: "c2",
+    });
+    expect(pinClientAfter).not.toBe(pinClientBefore);
+  });
+
+  it("asks for a description when the category name is too short, and refuses impossible days (L4)", async () => {
+    const short = {
+      ...TABLES,
+      cost_categories: [
+        ...TABLES.cost_categories!,
+        {
+          id: "00000000-0000-4000-8000-00000000c075",
+          name: "IT",
+          kind: "direct",
+          status: "active",
+        },
+      ],
+    };
+    const log = (raw: Record<string, unknown>) =>
+      LIRA_CARDS["costs.log"]!.prepare!({ ...ctx, supabase: db(short) } as never, raw);
+    await expect(log({ category: "IT", amount: "45000", site: "Apapa Warehouse 1" })).resolves.toBe(
+      "IT is too short to describe the cost. Ask the person for a description, 3 to 200 characters.",
+    );
+    await expect(
+      log({
+        category: "IT",
+        amount: "45000",
+        site: "Apapa Warehouse 1",
+        description: "Laptop repair",
+      }),
+    ).resolves.toMatchObject({ description: "Laptop repair" });
+
+    expect(isRealDay("2026-02-30")).toBe(false);
+    expect(isRealDay("2026-04-31")).toBe(false);
+    expect(isRealDay("2025-02-29")).toBe(false);
+    expect(isRealDay("2028-02-29")).toBe(true);
+    expect(isRealDay("2026-12-03")).toBe(true);
+    await expect(
+      prepare("costs.log", {
+        category: "Transport to site",
+        amount: "45000",
+        date: "2026-02-30",
+        site: "Apapa Warehouse 1",
+      }),
+    ).resolves.toBe("Say the day like 2026-12-03.");
+    await expect(
+      prepare("stock.issue", {
+        store: "Apapa store",
+        item: "Bleach",
+        quantity: "1",
+        site: "Apapa Warehouse 1",
+        date: "2026-02-30",
+      }),
+    ).resolves.toBe("Say the day like 2026-12-03.");
   });
 });

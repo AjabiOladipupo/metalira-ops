@@ -3,13 +3,21 @@ import "server-only";
 import { z } from "zod";
 
 import { formatNaira, parseNairaToKobo, type Kobo } from "@/lib/money";
-import { formatQuantity, parseQuantityToMilli } from "@/lib/materials/stock";
+import { hasAnyPack } from "@/lib/access";
+import {
+  STOCK_MANAGERS,
+  averageValue,
+  formatQuantity,
+  isCostedEquipment,
+  parseQuantityToMilli,
+} from "@/lib/materials/stock";
 import { MAX_COST_KOBO, MAX_SPREAD_MONTHS, monthLabel, monthOfDate } from "@/lib/revenue/costs";
 import { organisationToday } from "@/server/business/contracts-data";
 import {
   cardContractLabel,
   cardNameKey,
   cardSiteLabel,
+  EQUIPMENT_TO_COSTS,
   issueStockPin,
   loadCardCategories,
   loadCardClients,
@@ -22,7 +30,7 @@ import {
   qtyText,
   type CardSite,
 } from "@/server/capabilities/revenue-card-previews";
-import { MutationError } from "@/server/identity/mutate";
+import { MutationError, accessOf } from "@/server/identity/mutate";
 import { recordMovementSpec } from "@/server/materials/stock";
 import { logCostSpec } from "@/server/revenue/costs";
 
@@ -134,10 +142,15 @@ async function today(ctx: Ctx): Promise<string> {
   return organisationToday(ctx.supabase, ctx.organisationId);
 }
 
+/** A real calendar day: 2026-02-30 is refused, not rolled over to 2 March (review L4). */
+export function isRealDay(day: string): boolean {
+  if (!ISO_DATE.test(day)) return false;
+  const t = Date.parse(`${day}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === day;
+}
+
 function dayRefusal(day: string, todayIs: string, what: string): string | null {
-  if (!ISO_DATE.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) {
-    return "Say the day like 2026-12-03.";
-  }
+  if (!isRealDay(day)) return "Say the day like 2026-12-03.";
   if (day > todayIs) return `${what} today or earlier, never ahead.`;
   if (day < "2000-01-01") return "Choose a day from 2000.";
   return null;
@@ -266,6 +279,9 @@ async function prepareLogCost(ctx: Ctx, raw: Raw): Promise<Raw | string> {
         ? `No contract is called ${contractSaid}${clientSaid ? ` for ${clientSaid}` : ""}. Ask the person which contract.`
         : `${found.length} contracts fit ${contractSaid}: ${found.map(cardContractLabel).join(" and ")}. Ask the person which one.`;
     }
+    if (found[0]!.status !== "active") {
+      return `${cardContractLabel(found[0]!)} is ${found[0]!.status === "draft" ? "still a draft" : "ended"}. Costs go on an active contract. Ask the person which one.`;
+    }
     tagKind = "contract";
     tagId = found[0]!.id;
   } else if (siteSaid) {
@@ -295,6 +311,13 @@ async function prepareLogCost(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     return "An overhead cost can't be rebilled. Tag it to a site, contract or client.";
   }
 
+  // The database wants 3 to 200 characters of description (review L4): a category name shorter
+  // than 3 can't stand in for one.
+  const described = text(raw, "description", 200);
+  if (!described && Array.from(category.name.trim()).length < 3) {
+    return `${category.name} is too short to describe the cost. Ask the person for a description, 3 to 200 characters.`;
+  }
+
   return {
     categoryId: category.id,
     amount: nairaText(kobo),
@@ -307,7 +330,7 @@ async function prepareLogCost(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     rebillable: rebillable ? "on" : "",
     // Claude default under the owner's delegation, 11 Dec 2026: the category's name when the
     // person gave no description; the card shows it either way.
-    description: text(raw, "description", 200) || category.name,
+    description: described || category.name,
   };
 }
 
@@ -396,6 +419,13 @@ async function prepareIssueStock(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   if (onHand.qtyMilli < qty) {
     const has = onHand.qtyMilli < 0n ? 0n : onHand.qtyMilli;
     return `${store.name} has ${qtyText(has, item.unit)} of ${item.name} on hand, less than ${qtyText(qty, item.unit)}. ${BELOW_ZERO}`;
+  }
+  if (
+    item.isEquipment &&
+    isCostedEquipment(qty, averageValue(onHand, qty, 0n)) &&
+    !hasAnyPack(accessOf(ctx), STOCK_MANAGERS)
+  ) {
+    return EQUIPMENT_TO_COSTS;
   }
   return {
     storeId: store.id,
