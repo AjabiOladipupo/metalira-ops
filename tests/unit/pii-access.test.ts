@@ -59,6 +59,8 @@ const EXPECTED: Record<Role, Record<PiiField, boolean>> = {
   // Slice CR.1: unlisted, so masked (fail closed) until CR.2 and CR.3 decide.
   super_admin: { nin: true, bank_account: true, rsa_pin: true, certificate_number: true },
   custom: { nin: false, bank_account: false, rsa_pin: false, certificate_number: false },
+  // Slice 8.0: the Projects pack unmasks nothing.
+  projects: { nin: false, bank_account: false, rsa_pin: false, certificate_number: false },
 };
 
 describe("canSeePii", () => {

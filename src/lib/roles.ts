@@ -34,6 +34,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   client_approver: "Client approver",
   super_admin: "Super admin",
   custom: "Custom role",
+  // Slice 8.0: a pack a custom role may hold beside another (runs projects), never a kind.
+  projects: "Projects",
 };
 
 export function isRole(value: unknown): value is Role {

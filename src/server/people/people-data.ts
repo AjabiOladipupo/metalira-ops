@@ -604,11 +604,13 @@ async function loadTargetRows(supabase: Client, organisationId: string, keep: re
         .order("id")
         .range(from, to),
     ),
-    readAll<{ id: string; name: string; client_id: string }>("projects", (from, to) =>
+    readAll<{ id: string; name: string; client_id: string | null }>("projects", (from, to) =>
       supabase
         .from("projects")
         .select("id, name, client_id")
         .eq("organisation_id", organisationId)
+        // Slice 8.0: internal projects have no client and are never mapped.
+        .not("client_id", "is", null)
         .order("id")
         .range(from, to),
     ),
@@ -642,7 +644,7 @@ async function loadTargetRows(supabase: Client, organisationId: string, keep: re
   const projectOptions = projects
     .filter(open)
     .map((row): Option => {
-      const client = clientOf.get(row.client_id)?.name;
+      const client = row.client_id ? clientOf.get(row.client_id)?.name : undefined;
       return { value: row.id, label: client ? `${row.name} · ${client}` : row.name };
     })
     .sort(byLabel);
