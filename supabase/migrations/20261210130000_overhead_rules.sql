@@ -148,7 +148,10 @@ grant execute on function private.overhead_writer_packs() to authenticated, serv
 alter table public.overhead_rules enable row level security;
 
 create policy overhead_rules_select on public.overhead_rules for select to authenticated
-  using (organisation_id in (select private.role_org_ids(private.overhead_reader_packs())));
+  using (organisation_id in (
+    -- The same list as private.overhead_reader_packs(), inline so the policy runs it once.
+    select private.role_org_ids(array['owner', 'super_admin', 'finance', 'admin', 'ops_manager'])
+  ));
 
 revoke all on table public.overhead_rules from anon, authenticated, service_role;
 grant select on table public.overhead_rules to authenticated, service_role;
