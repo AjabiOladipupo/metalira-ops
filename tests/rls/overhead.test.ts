@@ -20,9 +20,12 @@ import { lagosToday } from "@/lib/dates";
 import { sumKobo } from "@/lib/money";
 import { addMonths } from "@/lib/revenue/costs";
 import { MutationError, runMutation } from "@/server/identity/mutate";
+import { postCreditNoteSpec } from "@/server/business/collections/credit-notes";
+import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { loadOverhead, setOverheadRuleSpec } from "@/server/revenue/overhead";
 import type { Database } from "@/types/db";
 
+import { seedGoldenUnbilled } from "./helpers/unbilled";
 import {
   adminClient,
   type Client,
@@ -326,7 +329,7 @@ describe("overhead shares", () => {
       expect(october!.officeLabourKobo).toBe(0n);
       const shares = Object.fromEntries(october!.sites.map((s) => [s.siteId, s.amountKobo]));
       expect(shares).toEqual({ [siteA]: 66667n, [siteB]: 33334n });
-      expect(sumKobo(october!.sites.map((s) => s.amountKobo))).toBe(october!.poolKobo);
+      expect(sumKobo(october!.sites.map((s) => s.amountKobo!))).toBe(october!.poolKobo);
       // No approved day and no revenue in November: the pool stays unallocated.
       expect(november!.poolKobo).toBe(50000n);
       expect(november!.unallocatedKobo).toBe(50000n);
@@ -341,7 +344,10 @@ describe("overhead shares", () => {
       p_to: "2026-10-31",
     });
     expect(error).toBeNull();
-    expect(data).toEqual(
+    const basis = data as { hoursShown: boolean; revenueShown: boolean; rows: unknown[] };
+    expect(basis.hoursShown).toBe(true);
+    expect(basis.revenueShown).toBe(true);
+    expect(basis.rows).toEqual(
       [
         {
           month: "2026-10-01",
@@ -365,6 +371,134 @@ describe("overhead shares", () => {
       p_to: "2027-01-01",
     });
     expect(tooLong.error?.code).toBe("22023");
+  });
+});
+
+describe("a basis the reader can't see (review M1)", () => {
+  it("gives Finance no minutes or headcount, and never a guessed share", async () => {
+    const { data, error } = await finance.client.rpc("overhead_basis", {
+      p_organisation_id: owner.orgId,
+      p_from: "2026-10-01",
+      p_to: "2026-10-31",
+    });
+    expect(error).toBeNull();
+    const basis = data as {
+      hoursShown: boolean;
+      revenueShown: boolean;
+      rows: { approvedMinutes: number | null; headcount: number | null }[];
+    };
+    expect(basis.hoursShown).toBe(false);
+    expect(basis.revenueShown).toBe(true);
+    for (const row of basis.rows) {
+      expect(row.approvedMinutes).toBeNull();
+      expect(row.headcount).toBeNull();
+    }
+    // October follows approved hours (no rule then): Finance sees the pool, not the shares.
+    const result = await loadOverhead(
+      finance.client,
+      owner.orgId,
+      { from: "2026-10-01", to: "2026-10-01" },
+      { costs: true, pay: false },
+    );
+    const [october] = result.months;
+    expect(october!.poolKobo).toBe(100001n);
+    expect(october!.sharesHidden).toBe(true);
+    expect(october!.notShownKobo).toBe(100001n);
+    expect(october!.sites.every((s) => s.amountKobo === null)).toBe(true);
+  });
+
+  it("gives a role showing Revenue but hiding Invoices no revenue", async () => {
+    const made = await owner.client.rpc("create_custom_role", {
+      p_organisation_id: owner.orgId,
+      p_name: "Revenue without invoices",
+      p_packs: ["ops_manager"],
+      p_areas: ["roster", "attendance", "timesheets", "clients", "revenue", "costs"],
+    });
+    expect(made.error).toBeNull();
+    const user = await createTestUser("overhead-noinv");
+    const { data: token, error } = await owner.client.rpc("create_membership_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: user.email,
+      p_role: "custom",
+      p_custom_role_id: made.data!,
+    });
+    expect(error).toBeNull();
+    expect(
+      (await user.client.rpc("accept_membership_invite", { p_token: token! })).error,
+    ).toBeNull();
+    const { data, error: readError } = await user.client.rpc("overhead_basis", {
+      p_organisation_id: owner.orgId,
+      p_from: "2026-10-01",
+      p_to: "2026-10-31",
+    });
+    expect(readError).toBeNull();
+    const basis = data as {
+      hoursShown: boolean;
+      revenueShown: boolean;
+      rows: { revenueKobo: string | null; approvedMinutes: number | null }[];
+    };
+    expect(basis.revenueShown).toBe(false);
+    expect(basis.hoursShown).toBe(true);
+    expect(basis.rows.length).toBeGreaterThan(0);
+    for (const row of basis.rows) {
+      expect(row.revenueKobo).toBeNull();
+      expect(row.approvedMinutes).not.toBeNull();
+    }
+  });
+});
+
+describe("net revenue (review H1)", () => {
+  it("takes a posted credit note off the site's revenue", async () => {
+    const books = await createTenantUser("overhead-books", "Overhead Revenue Org");
+    const booksFinance = await createTestUser("overhead-books-fin");
+    await addMember(booksFinance, "finance", books.orgId);
+    const fin = { ...ctxOf(booksFinance, "finance"), organisationId: books.orgId };
+    const seed = await seedGoldenUnbilled(books.orgId, { forPosting: { ownerId: books.id } });
+    const { rows: today } = await db.query<{ d: string }>(
+      "select private.org_today($1)::text as d",
+      [books.orgId],
+    );
+    await runMutation(fin, createDraftsSpec, {
+      upTo: "2026-10-31",
+      clientIds: seed.greenfield.clientId,
+    });
+    const { rows: draft } = await db.query<{ id: string; sha: string }>(
+      `select id::text, inputs_sha256 as sha from public.invoices
+       where organisation_id = $1 and contract_id = $2 and lifecycle = 'draft'`,
+      [books.orgId, seed.greenfield.contractId],
+    );
+    await runMutation(fin, postInvoiceSpec, {
+      invoiceId: draft[0]!.id,
+      expectedSha: draft[0]!.sha,
+      issueDate: today[0]!.d,
+    });
+    const { rows: lines } = await db.query<{ id: string; site: string; amount: string }>(
+      `select id::text, site_id::text as site, amount_kobo::text as amount
+       from public.invoice_lines where organisation_id = $1 and invoice_id = $2
+       order by position`,
+      [books.orgId, draft[0]!.id],
+    );
+    const line = lines[0]!;
+    const invoicedAtSite = lines
+      .filter((l) => l.site === line.site)
+      .reduce((sum, l) => sum + BigInt(l.amount), 0n);
+    await runMutation(fin, postCreditNoteSpec, {
+      invoiceId: draft[0]!.id,
+      reason: "Two days not worked at the estate",
+      [`line_${line.id}`]: "on",
+      [`amount_${line.id}`]: "100,000",
+    });
+    const { data, error } = await books.client.rpc("overhead_basis", {
+      p_organisation_id: books.orgId,
+      p_from: "2026-10-01",
+      p_to: "2026-10-31",
+    });
+    expect(error).toBeNull();
+    const row = (data as { rows: { siteId: string; revenueKobo: string | null }[] }).rows.find(
+      (r) => r.siteId === line.site,
+    );
+    // Invoiced at the site less the ₦100,000 credited: never more than was invoiced.
+    expect(BigInt(row!.revenueKobo!)).toBe(invoicedAtSite - 10_000_000n);
   });
 });
 

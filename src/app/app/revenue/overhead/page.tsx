@@ -23,6 +23,8 @@ import { RouteGate } from "../../_shell/slots";
 
 export const metadata: Metadata = { title: "Overhead" };
 
+const NOT_SHOWN = "Not shown";
+
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
@@ -65,13 +67,29 @@ async function Overhead({
   const href = (to: string) => `/app/revenue/overhead?month=${to.slice(0, 7)}`;
   const columns: Column<OverheadSiteShare>[] = [
     { key: "site", header: "Site", cell: (s) => siteName.get(s.siteId) ?? "Not found" },
-    { key: "hours", header: "Approved hours", cell: (s) => formatMinutes(s.approvedMinutes) },
-    { key: "people", header: "Headcount", cell: (s) => String(s.headcount) },
-    { key: "revenue", header: "Revenue", cell: (s) => formatNaira(s.revenueKobo) },
+    {
+      key: "hours",
+      header: "Approved hours",
+      cell: (s) => (s.approvedMinutes === null ? NOT_SHOWN : formatMinutes(s.approvedMinutes)),
+    },
+    {
+      key: "people",
+      header: "Headcount",
+      cell: (s) => (s.headcount === null ? NOT_SHOWN : String(s.headcount)),
+    },
+    {
+      key: "revenue",
+      header: "Revenue",
+      cell: (s) => (s.revenueKobo === null ? NOT_SHOWN : formatNaira(s.revenueKobo)),
+    },
     {
       key: "share",
       header: "Overhead share",
-      cell: (s) => <span className="tabular-nums">{formatNaira(s.amountKobo)}</span>,
+      cell: (s) => (
+        <span className="tabular-nums">
+          {s.amountKobo === null ? NOT_SHOWN : formatNaira(s.amountKobo)}
+        </span>
+      ),
     },
   ];
   return (
@@ -123,6 +141,16 @@ async function Overhead({
       {!result.costsShown ? (
         <p className="m-0 text-sm text-fg-muted">
           Costs are hidden for your role, so overhead costs are left out of these shares.
+        </p>
+      ) : null}
+      {m.sharesHidden ? (
+        <p className="m-0 text-sm text-fg-muted" data-testid="overhead-shares-not-shown">
+          {formatNaira(m.notShownKobo)} is shared by{" "}
+          {m.pools
+            .filter((p) => !p.shown)
+            .map((p) => OVERHEAD_BASIS_LABELS[p.basis].toLowerCase())
+            .join(" and ")}
+          , which your role can&apos;t see, so the shares by site are not shown.
         </p>
       ) : null}
       {m.unallocatedKobo !== 0n ? (

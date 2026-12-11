@@ -12,6 +12,7 @@ import {
   type OverheadBasis,
   type OverheadMonth,
   type OverheadRule,
+  type BasisShown,
   type PoolPart,
   type SiteBasis,
 } from "@/lib/revenue/overhead";
@@ -124,9 +125,18 @@ export const overheadInput = costLinesInput;
 const basisRow = z.object({
   month: z.string().regex(/^\d{4}-\d{2}-01$/),
   siteId: z.uuid(),
-  approvedMinutes: z.number().int().nonnegative(),
-  headcount: z.number().int().nonnegative(),
-  revenueKobo: z.string().regex(/^-?\d+$/),
+  approvedMinutes: z.number().int().nonnegative().nullable(),
+  headcount: z.number().int().nonnegative().nullable(),
+  revenueKobo: z
+    .string()
+    .regex(/^-?\d+$/)
+    .nullable(),
+});
+
+const basisResult = z.object({
+  hoursShown: z.boolean(),
+  revenueShown: z.boolean(),
+  rows: z.array(basisRow),
 });
 
 export async function loadOverheadBasis(
@@ -134,7 +144,7 @@ export async function loadOverheadBasis(
   organisationId: string,
   from: Month,
   to: Month,
-): Promise<SiteBasis[]> {
+): Promise<{ shown: BasisShown; rows: SiteBasis[] }> {
   const { data, error } = await supabase.rpc("overhead_basis", {
     p_organisation_id: organisationId,
     p_from: from,
@@ -146,10 +156,14 @@ export async function loadOverheadBasis(
     }
     throw new Error(`Could not read the overhead basis (${error.code})`);
   }
-  return z
-    .array(basisRow)
-    .parse(data ?? [])
-    .map((r) => ({ ...r, revenueKobo: toKobo(r.revenueKobo) }));
+  const parsed = basisResult.parse(data);
+  return {
+    shown: { hours: parsed.hoursShown, revenue: parsed.revenueShown },
+    rows: parsed.rows.map((r) => ({
+      ...r,
+      revenueKobo: r.revenueKobo === null ? null : toKobo(r.revenueKobo),
+    })),
+  };
 }
 
 export interface OverheadResult {
@@ -161,6 +175,8 @@ export interface OverheadResult {
   costsShown: boolean;
   /** False when the reader doesn't see pay: office labour is left out ("not shown"). */
   labourShown: boolean;
+  /** Which bases the reader may see (review M1): a hidden basis's shares are "not shown". */
+  basisShown: BasisShown;
   /** Office or other workers whose open period the engine couldn't price (labour may be short). */
   unpricedWorkers: number;
 }
@@ -183,7 +199,7 @@ export async function loadOverhead(
   seen: { costs: boolean; pay: boolean },
 ): Promise<OverheadResult> {
   const { from, to } = input;
-  const [rules, bases, costs, labour] = await Promise.all([
+  const [rules, basis, costs, labour] = await Promise.all([
     loadOverheadRules(supabase, organisationId),
     loadOverheadBasis(supabase, organisationId, from, to),
     seen.costs ? loadCostLines(supabase, organisationId, { from, to }) : null,
@@ -211,10 +227,11 @@ export async function loadOverhead(
   return {
     fromMonth: from,
     toMonth: to,
-    months: allocateOverhead(monthList(from, to), parts, bases, rules),
+    months: allocateOverhead(monthList(from, to), parts, basis.rows, rules, basis.shown),
     rules,
     costsShown: costs !== null,
     labourShown: labour !== null,
+    basisShown: basis.shown,
     unpricedWorkers: new Set((labour?.unpriced ?? []).map((u) => u.workerId)).size,
   };
 }
@@ -231,11 +248,12 @@ export function overheadForRead(result: OverheadResult) {
       officeLabourKobo: result.labourShown ? str(m.officeLabourKobo) : null,
       poolKobo: str(m.poolKobo),
       unallocatedKobo: str(m.unallocatedKobo),
+      notShownKobo: str(m.notShownKobo),
       pools: m.pools.map((p) => ({ ...p, amountKobo: str(p.amountKobo) })),
       sites: m.sites.map((s) => ({
         ...s,
-        revenueKobo: str(s.revenueKobo),
-        amountKobo: str(s.amountKobo),
+        revenueKobo: s.revenueKobo === null ? null : str(s.revenueKobo),
+        amountKobo: s.amountKobo === null ? null : str(s.amountKobo),
       })),
     })),
   };

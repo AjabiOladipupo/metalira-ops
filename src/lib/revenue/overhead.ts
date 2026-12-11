@@ -86,9 +86,24 @@ export function basisOn(
 export interface SiteBasis {
   month: Month;
   siteId: string;
-  approvedMinutes: number;
-  headcount: number;
-  revenueKobo: Kobo;
+  /** Null when the reader may not see timesheet days (review M1). */
+  approvedMinutes: number | null;
+  /** Null when the reader may not see timesheet days (review M1). */
+  headcount: number | null;
+  /** Null when the reader may not see invoices (review M1). */
+  revenueKobo: Kobo | null;
+}
+
+/** Which bases the reader may see; a hidden basis's sites are not listed. */
+export interface BasisShown {
+  hours: boolean;
+  revenue: boolean;
+}
+
+export const ALL_BASES_SHOWN: BasisShown = { hours: true, revenue: true };
+
+export function basisShown(shown: BasisShown, basis: OverheadBasis): boolean {
+  return basis === "revenue" ? shown.revenue : shown.hours;
 }
 
 /** A part of a month's overhead pool. */
@@ -101,7 +116,8 @@ export interface PoolPart {
 }
 
 export interface OverheadSiteShare extends SiteBasis {
-  amountKobo: Kobo;
+  /** Null ("not shown") when any part of the month's pool uses a basis hidden from the reader. */
+  amountKobo: Kobo | null;
 }
 
 export interface OverheadMonth {
@@ -110,8 +126,12 @@ export interface OverheadMonth {
   officeLabourKobo: Kobo;
   poolKobo: Kobo;
   /** The parts of the pool by basis, and whether any site took them. */
-  pools: { basis: OverheadBasis; amountKobo: Kobo; allocated: boolean }[];
+  pools: { basis: OverheadBasis; amountKobo: Kobo; allocated: boolean; shown: boolean }[];
   unallocatedKobo: Kobo;
+  /** The parts of the pool whose basis is hidden from the reader: never shared on a guess. */
+  notShownKobo: Kobo;
+  /** True when the site shares are not shown (some basis is hidden). */
+  sharesHidden: boolean;
   /** Every client site with a basis that month, in id order; shares may be ₦0. */
   sites: OverheadSiteShare[];
 }
@@ -119,11 +139,11 @@ export interface OverheadMonth {
 function weightOf(site: SiteBasis, basis: OverheadBasis): bigint {
   switch (basis) {
     case "approved_hours":
-      return BigInt(Math.max(0, site.approvedMinutes));
+      return BigInt(Math.max(0, site.approvedMinutes ?? 0));
     case "headcount":
-      return BigInt(Math.max(0, site.headcount));
+      return BigInt(Math.max(0, site.headcount ?? 0));
     case "revenue":
-      return site.revenueKobo > 0n ? site.revenueKobo : 0n;
+      return site.revenueKobo !== null && site.revenueKobo > 0n ? site.revenueKobo : 0n;
   }
 }
 
@@ -139,6 +159,7 @@ export function allocateOverhead(
   parts: readonly PoolPart[],
   bases: readonly SiteBasis[],
   rules: readonly OverheadRule[],
+  shown: BasisShown = ALL_BASES_SHOWN,
 ): OverheadMonth[] {
   return months.map((month) => {
     const monthParts = parts.filter((p) => p.month === month);
@@ -153,10 +174,16 @@ export function allocateOverhead(
     const shares = sites.map(() => 0n);
     const pools: OverheadMonth["pools"] = [];
     let unallocatedKobo = 0n;
+    let notShownKobo = 0n;
     for (const basis of OVERHEAD_BASES) {
       const amounts = byBasis.get(basis);
       if (!amounts) continue;
       const amountKobo = sumKobo(amounts);
+      if (!basisShown(shown, basis)) {
+        notShownKobo += amountKobo;
+        pools.push({ basis, amountKobo, allocated: false, shown: false });
+        continue;
+      }
       const weights = sites.map((s) => weightOf(s, basis));
       const allocated = amountKobo !== 0n && weights.some((w) => w > 0n);
       if (allocated) {
@@ -166,7 +193,7 @@ export function allocateOverhead(
       } else {
         unallocatedKobo += amountKobo;
       }
-      pools.push({ basis, amountKobo, allocated });
+      pools.push({ basis, amountKobo, allocated, shown: true });
     }
     const costKobo = sumKobo(
       monthParts.filter((p) => p.source === "cost").map((p) => p.amountKobo),
@@ -181,7 +208,12 @@ export function allocateOverhead(
       poolKobo: costKobo + officeLabourKobo,
       pools,
       unallocatedKobo,
-      sites: sites.map((s, i) => ({ ...s, amountKobo: shares[i] ?? 0n })),
+      notShownKobo,
+      sharesHidden: notShownKobo !== 0n,
+      sites: sites.map((s, i) => ({
+        ...s,
+        amountKobo: notShownKobo !== 0n ? null : (shares[i] ?? 0n),
+      })),
     };
   });
 }

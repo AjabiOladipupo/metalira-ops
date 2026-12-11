@@ -237,6 +237,10 @@ begin
     raise exception 'Choose an active overhead cost category of your company.'
       using errcode = 'MLOH2';
   end if;
+  -- Lock first, so the month and the versions are read under the lock (review L1).
+  perform pg_advisory_xact_lock(
+    hashtextextended('overhead_rules:' || p_organisation_id::text, 0)
+  );
   v_month := date_trunc('month', private.org_today(p_organisation_id))::date;
   if p_effective_from is null
     or p_effective_from <> date_trunc('month', p_effective_from)::date
@@ -246,9 +250,6 @@ begin
       using errcode = 'MLOH3';
   end if;
   v_key := coalesce(p_category_id, '00000000-0000-0000-0000-000000000000'::uuid);
-  perform pg_advisory_xact_lock(
-    hashtextextended('overhead_rules:' || p_organisation_id::text, 0)
-  );
 
   -- Versions that haven't started from that month on are replaced.
   delete from public.overhead_rules r
@@ -314,8 +315,12 @@ comment on function public.set_overhead_rule(uuid, text, date, uuid) is
 -- (posted regular invoices' lines, less the credit note lines on them, VAT-exclusive, in the month
 -- the invoice's period ends; a final invoice's deposit deduction is left out, so the deposit
 -- counts once, in the final invoice's gross). The definer reads days and invoices some readers
--- can't read under RLS and returns only ids, minutes, counts and kobo, as a JSON array ordered by
--- month and site.
+-- can't read under RLS and returns only ids, minutes, counts and kobo (review M1): minutes and
+-- headcount only to roles that read timesheet days with Timesheets shown (owner, super admin,
+-- admin, HR, ops manager, as timesheet_lines_select), revenue only to invoice readers with Invoices
+-- shown (owner, super admin, admin, Finance, ops manager, as invoices_select); otherwise null, and
+-- that source's sites aren't listed. Returns {"hoursShown", "revenueShown", "rows"}, rows ordered
+-- by month and site.
 create function private.overhead_basis(p_organisation_id uuid, p_from date, p_to date)
 returns jsonb
 language plpgsql
@@ -327,6 +332,9 @@ declare
   v_from date;
   v_to date;
   v_rows jsonb;
+  v_uid uuid := private.session_uid();
+  v_hours boolean;
+  v_revenue boolean;
 begin
   perform private.assert_overhead_member(
     p_organisation_id, private.session_uid(), private.overhead_reader_packs(),
@@ -340,6 +348,18 @@ begin
   if v_to >= (v_from + interval '12 months')::date then
     raise exception 'Choose 12 months or less.' using errcode = '22023';
   end if;
+  v_hours := exists (
+      select 1 from public.memberships m
+      where m.organisation_id = p_organisation_id and m.user_id = v_uid
+        and m.packs::text[] && array['owner', 'super_admin', 'admin', 'hr', 'ops_manager']
+    )
+    and not private.member_area_hidden(p_organisation_id, v_uid, 'timesheets');
+  v_revenue := exists (
+      select 1 from public.memberships m
+      where m.organisation_id = p_organisation_id and m.user_id = v_uid
+        and m.packs::text[] && array['owner', 'super_admin', 'admin', 'finance', 'ops_manager']
+    )
+    and not private.member_area_hidden(p_organisation_id, v_uid, 'invoices');
 
   with client_sites as (
     select s.id
@@ -351,7 +371,8 @@ begin
       (l.worked_minutes + l.ot_minutes)::bigint as m
     from public.timesheet_lines l
     join client_sites cs on cs.id = l.site_id
-    where l.organisation_id = p_organisation_id
+    where v_hours
+      and l.organisation_id = p_organisation_id
       and l.status = 'approved'
       and l.work_date between v_from and v_to
       and l.worked_minutes + l.ot_minutes > 0
@@ -367,19 +388,22 @@ begin
     join public.invoice_lines il
       on il.organisation_id = i.organisation_id and il.invoice_id = i.id
     join client_sites cs on cs.id = il.site_id
-    where i.organisation_id = p_organisation_id
+    where v_revenue
+      and i.organisation_id = p_organisation_id
       and i.lifecycle = 'posted'
       and i.kind = 'regular'
       and il.kind <> 'deposit_deduction'
       and i.period_to between v_from and v_to
     union all
-    select date_trunc('month', i.period_to)::date, il.site_id, -cl.amount_kobo::bigint
+    -- credit_note_lines.amount_kobo is stored negative (review H1).
+    select date_trunc('month', i.period_to)::date, il.site_id, cl.amount_kobo::bigint
     from public.credit_note_lines cl
     join public.invoices i on i.organisation_id = cl.organisation_id and i.id = cl.invoice_id
     join public.invoice_lines il
       on il.organisation_id = cl.organisation_id and il.id = cl.invoice_line_id
     join client_sites cs on cs.id = il.site_id
-    where cl.organisation_id = p_organisation_id
+    where v_revenue
+      and cl.organisation_id = p_organisation_id
       and i.lifecycle = 'posted'
       and i.kind = 'regular'
       and il.kind <> 'deposit_deduction'
@@ -396,15 +420,15 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object(
       'month', to_char(k.mo, 'YYYY-MM-DD'),
       'siteId', k.s,
-      'approvedMinutes', coalesce(h.m, 0),
-      'headcount', coalesce(h.hc, 0),
-      'revenueKobo', coalesce(r.k, 0)::text
+      'approvedMinutes', case when v_hours then coalesce(h.m, 0) end,
+      'headcount', case when v_hours then coalesce(h.hc, 0) end,
+      'revenueKobo', case when v_revenue then coalesce(r.k, 0)::text end
     ) order by k.mo, k.s::text collate "C"), '[]'::jsonb)
   into v_rows
   from keys k
   left join hours h on h.mo = k.mo and h.s = k.s
   left join rev r on r.mo = k.mo and r.s = k.s;
-  return v_rows;
+  return jsonb_build_object('hoursShown', v_hours, 'revenueShown', v_revenue, 'rows', v_rows);
 end;
 $$;
 
@@ -425,4 +449,4 @@ revoke all on function public.overhead_basis(uuid, date, date) from public, anon
 grant execute on function public.overhead_basis(uuid, date, date) to authenticated;
 
 comment on function public.overhead_basis(uuid, date, date) is
-  'Slice 7.3: per month and client site, approved minutes, headcount and net revenue (posted invoice lines less credit notes, VAT-exclusive, by the month the invoice period ends), for sharing overhead. Owner, super admin, Finance, admin and ops manager with Revenue shown.';
+  'Slice 7.3: per month and client site, approved minutes and headcount (timesheet readers) and net revenue (invoice readers) (posted invoice lines less credit notes, VAT-exclusive, by the month the invoice period ends), for sharing overhead. Owner, super admin, Finance, admin and ops manager with Revenue shown.';

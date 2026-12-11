@@ -48,11 +48,11 @@ describe("allocateOverhead (fixtures/revenue/overhead.json)", () => {
       const got = result[i]!;
       expect(got.poolKobo.toString()).toBe(want.poolKobo);
       expect(got.unallocatedKobo.toString()).toBe(want.unallocatedKobo);
-      expect(Object.fromEntries(got.sites.map((s) => [s.siteId, s.amountKobo.toString()]))).toEqual(
-        want.shares,
-      );
+      expect(
+        Object.fromEntries(got.sites.map((s) => [s.siteId, s.amountKobo!.toString()])),
+      ).toEqual(want.shares);
       // The shares and what stays unallocated always add up to the pool.
-      expect(sumKobo(got.sites.map((s) => s.amountKobo)) + got.unallocatedKobo).toBe(got.poolKobo);
+      expect(sumKobo(got.sites.map((s) => s.amountKobo!)) + got.unallocatedKobo).toBe(got.poolKobo);
     }
   });
 });
@@ -97,6 +97,52 @@ describe("allocateOverhead edges", () => {
       [],
     );
     expect(month!.sites.map((s) => s.amountKobo)).toEqual([-33n, -67n]);
+  });
+
+  it("shares a month whose reversal is bigger than its costs as negative shares, exactly (review L2)", () => {
+    const [month] = allocateOverhead(
+      ["2026-11-01"],
+      [
+        { month: "2026-11-01", source: "cost", categoryId: "rent", amountKobo: 1000n },
+        { month: "2026-11-01", source: "cost", categoryId: "rent", amountKobo: -3001n },
+      ],
+      [
+        { month: "2026-11-01", siteId: "a", approvedMinutes: 60, headcount: 1, revenueKobo: 0n },
+        { month: "2026-11-01", siteId: "b", approvedMinutes: 120, headcount: 1, revenueKobo: 0n },
+        { month: "2026-11-01", siteId: "c", approvedMinutes: 120, headcount: 1, revenueKobo: 0n },
+      ],
+      [],
+    );
+    expect(month!.poolKobo).toBe(-2001n);
+    const shares = month!.sites.map((s) => s.amountKobo!);
+    expect(shares).toEqual([-400n, -801n, -800n]);
+    expect(shares.every((s) => s <= 0n)).toBe(true);
+    expect(sumKobo(shares) + month!.unallocatedKobo).toBe(-2001n);
+  });
+
+  it("never shows a share when a basis is hidden from the reader (review M1)", () => {
+    const [month] = allocateOverhead(
+      ["2026-10-01"],
+      [{ month: "2026-10-01", source: "cost", categoryId: "c", amountKobo: 900n }],
+      [
+        {
+          month: "2026-10-01",
+          siteId: "a",
+          approvedMinutes: null,
+          headcount: null,
+          revenueKobo: 5n,
+        },
+      ],
+      [],
+      { hours: false, revenue: true },
+    );
+    expect(month!.sharesHidden).toBe(true);
+    expect(month!.notShownKobo).toBe(900n);
+    expect(month!.unallocatedKobo).toBe(0n);
+    expect(month!.sites.map((s) => s.amountKobo)).toEqual([null]);
+    expect(month!.pools).toEqual([
+      { basis: "approved_hours", amountKobo: 900n, allocated: false, shown: false },
+    ]);
   });
 
   it("reports an empty month with nothing in it", () => {

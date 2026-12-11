@@ -278,6 +278,12 @@ Branch `slice/7-3-overhead`. Migration `20261210130000_overhead_rules.sql`.
   not overhead); MLOH3 the start (a month's first day, this month to 12 months ahead, no version of
   the rule already starting that month or later); 42501 the wrong role; MLAR1 Revenue hidden;
   22023 the basis or the range.
+- **Review fixes (11 Dec 2026, same migration):** H1 credit note lines (stored negative) are added,
+  not subtracted, so a credit lowers a site's revenue; M1 `overhead_basis` returns minutes and
+  headcount only to timesheet readers with Timesheets shown and revenue only to invoice readers with
+  Invoices shown (else null, with `hoursShown` and `revenueShown`), and a month whose pool uses a
+  hidden basis shows its site shares as "Not shown", never a guess (Finance sees the pool but not
+  hours-based shares); L1 the lock is taken before the month is read; L2 a negative pool test.
 - **Tests**: `tests/unit/revenue/overhead.test.ts`, `tests/rls/overhead.test.ts`, the isolation
   registry `tests/rls/tables/zzzzzzzzzzzzzzz_overhead.ts`, `tests/e2e/overhead.spec.ts`.
 
