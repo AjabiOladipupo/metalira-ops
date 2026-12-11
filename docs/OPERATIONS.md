@@ -21,7 +21,7 @@ data; record the real ones (the scripts do it for you).
 
 | # | Step | Command or place | About |
 |---|---|---|---|
-| 1 | Do the PII key change first (slice 9.0b), and keep the current key in your password manager | Vercel and your password manager ([The encryption key](#the-encryption-key)) | before the drill |
+| 1 | Save the PII key you found in your password manager (step 7 checks it is production's key) | Your password manager ([The encryption key](#the-encryption-key)) | before the drill |
 | 2 | Install the tools, once | PostgreSQL 17 command-line tools, Node 24, the repo with `pnpm install` ([Before you start](#before-you-start)) | 20 min, once |
 | 3 | Create the restore project, once | Supabase dashboard ([Create the restore project](#create-the-restore-project)) | 5 min, once |
 | 4 | Set the variables for this window | `.\scripts\restore-drill\0-set-variables.ps1` | 5 min |
@@ -49,8 +49,8 @@ PIN hashes (`src/server/identity/pin.ts`), so worker PIN sign-in on a restored p
   created: put it in your password manager at that moment.
 - Keep that copy separate from the dump and from Supabase. Without it, a restore is unreadable for
   those columns, and they can't be recovered.
-- A PII key change (slice 9.0b) is planned before the drill. Run the drill **after** the key change,
-  with the new, current key saved in your password manager.
+- The owner found a candidate key (11 Dec 2026). The drill's step 7 proves whether it is production's
+  key. Only if it says "no" is a key change (slice 9.0b) needed; then run the drill again after it.
 - Step 7 checks the saved key against the copy ([Step 7](#step-7-check-the-saved-key)). The other
   steps never need the key.
 
