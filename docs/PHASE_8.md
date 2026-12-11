@@ -856,7 +856,8 @@ line). Merge approved under the standing Phase 8 approval.
 3. **Who sees labour cost on a project:** the ops manager, Finance, the project manager (the Projects pack), owner and
    super admin. HR is no longer listed. Project labour is a total, never per-worker pay; roles that can't otherwise
    read pay (ops manager, the Projects pack) get totals only under 7.5's small-group rule (`dominant`: at least 3
-   workers with pay above ₦0 and none above half), otherwise "Not shown".
+   workers with pay above ₦0 and none above half), otherwise "Not shown". **Superseded by the owner's decision of 11 Dec
+   2026 ("Actual cost, accept risk"): all these roles see the actual cost; see "Third review fixes and owner decision".**
 4. **The client-accepted milestone line** keeps the link maker's name printed, as built. No change.
 5. **Lira may draft a scope change request** once the project has a scope; the person confirms; it is raised as that
    person; never decided by Lira.
@@ -891,7 +892,10 @@ line). Merge approved under the standing Phase 8 approval.
   one. Registry `projects.decide_budget_line` is `agent: false` (the second approver, never Lira); Lira's
   `projects.budget` read counts versions waiting and says Lira never approves them.
 
-**Who sees project labour** (answer 3), in `project_budget` (and so on the page and in Lira's `projects.budget`):
+**Who sees project labour** (answer 3), in `project_budget` (and so on the page and in Lira's `projects.budget`).
+**Superseded by the owner's decision of 11 Dec 2026: `labour_view` is now `full` (actual cost, any month) for the owner,
+super admins, Finance (Payroll shown or not), the ops manager and the Projects pack, and `none` for admins; there is no
+total view. The list below is what 8.8 first built.**
 
 - `labour_view` **full** for owner, super admin and Finance with Payroll shown (8.4's figure, unchanged).
 - **total** for the ops manager and the Projects pack (and owner, super admin or Finance with Payroll hidden): this
@@ -944,8 +948,8 @@ line). Merge approved under the standing Phase 8 approval.
   preview equal the code's. No live model call was made.
 
 **Tests:** `tests/rls/phase-8-followups.test.ts` (approval by a second person, the version in force, MLBGB, MLBGC,
-MLBGD, MLBG9, removals, the solo company, insert-only and audited; labour full, total, `dominant`, `few_workers` and not
-shown by role; the notice reads' recipients, the KPI turning red once, secret key only, the claim once a record);
+MLBGD, MLBG9, removals, the solo company, insert-only and audited; labour by role (since the owner's decision of 11 Dec
+2026: actual cost for every role that sees it, not shown to admins); the notice reads' recipients, the KPI turning red once, secret key only, the claim once a record);
 `tests/rls/project-budget.test.ts` now has Finance approve each fixture version (done-when 3 unchanged);
 `tests/unit/projects/followups.test.tsx`; `tests/unit/lira/cards.test.ts`, `projects.test.ts` and `eval.test.ts`
 updated; `tests/e2e/project-budget.spec.ts` adds the waiting line, the solo message and Finance approving.
@@ -960,10 +964,12 @@ updated; `tests/e2e/project-budget.spec.ts` adds the waiting line, the solo mess
 4. Only a line's latest version is decided; an older waiting version is "replaced before anyone approved it". A
    rejected version stays rejected; the person enters a new version to try again.
 5. Versions entered before 8.8 count as approved ("before approvals were needed"), so production budgets don't change.
-6. Finance (or an owner or super admin) whose role hides Payroll sees project labour as a total under the 3-worker rule,
-   as the ops manager does. Admins see none. With no released labour at all, ₦0 is shown to the total view.
-7. Month-to-month differencing of the total view (reading two months to see one slip's share) is the same residual risk
-   accepted for 7.5 (owner question 6 in `docs/PHASE_7.md`).
+6. ~~Finance (or an owner or super admin) whose role hides Payroll sees project labour as a total under the 3-worker
+   rule, as the ops manager does. Admins see none. With no released labour at all, ₦0 is shown to the total view.~~
+   Superseded by the owner's decision of 11 Dec 2026 (actual cost for Finance with or without Payroll; admins none).
+7. ~~Month-to-month differencing of the total view (reading two months to see one slip's share) is the same residual
+   risk accepted for 7.5 (owner question 6 in `docs/PHASE_7.md`).~~ Superseded: the owner accepts that these roles can
+   work out one person's pay on a small project (11 Dec 2026).
 8. "The project's manager and owner" for a KPI notice is read as the project's manager and the company's owners (a
    project has no owner field); super admins aren't emailed. The person who recorded the reading is never emailed.
 9. A scope change decision emails the raiser only on approve or reject; a withdrawal (by the raiser) emails nobody.
@@ -1036,7 +1042,8 @@ Re-review of commit `3123c4e`: 2 High, 1 Medium, 3 Low. All fixed in the same mi
   out. Minutes are the approval decision's snapshot. A day approved after the run's approval still waits for the run that
   pays it (M1). The tests now approve days with real decisions dated before the run's approval
   (`approveDayAt` in `tests/rls/helpers/paid-days.ts`); the 8.7 sign-off test uses the real approval flow with no
-  hand-made source; `namePaidDay` is kept only for an arrears day a later run pays.
+  hand-made source; `namePaidDay` is kept only for an arrears day a later run pays. **The timing rule is superseded by
+third review H-A (no timing; `approveDayAt` removed).**
 - **H-2 (privacy), one worker's pay solvable across projects.** Runners choose tagging fractions, so several projects
   gave equations for each worker's cost. The total view (ops manager, Projects pack) now prices a project's minutes at
   each run's company-wide average: the run's employer cost over all its payslips, divided by all the minutes they paid,
