@@ -172,6 +172,115 @@ an owner decision.
   expiry still bounds pages that only check the JWT. Claude does not change production.
 - The dev-only dependency findings above.
 
+## What 9.2 built
+
+Slice 9.2 (branch `slice/9-2-data-export`, migration `20261212110000_data_export.sql`): the company's full data
+export, a person's data request (NDPA), and closing the account with deletion after 3 months (owner decision 13),
+the deletion itself switched off until the lawyer and accountant answer (docs/RULES_NIGERIA.md "Data retention after
+a company leaves").
+
+**Database.**
+- `data_exports`: one insert-only row per export built (kind `company` or `worker`, the worker, with or without
+  files, who built it, when; MLDE1, truncate guard, audited). Written only by `private.data_export_begin`
+  (`begin_data_export`), which refuses Lira (MLDX0), a caller with no trusted session (MLDX1), the wrong role (42501:
+  company export owner and super admin; a person's export also HR), a role hiding Settings or People (MLAR1), an
+  unknown worker (MLDX2), one's own record unless an owner (MLDX3), and the limits: company exports 2 an hour and 5 a
+  day per company (MLDX4), a person's exports 10 an hour per builder and 30 a day per company (MLDX5). The row is the
+  limit's count and the record of who built a person's copy and when.
+- `worker_data_requests`: a worker asks from their own login (`request_my_data_copy`: one open at a time, MLDR1; 3 in
+  30 days, MLDR2; MC.2's linked managers too). The next export built for them answers it (open to fulfilled, forward
+  only, never deleted, MLDR3). Read by owner, super admin, HR and the worker (their own).
+- `company_closures`: an owner closes the account (`close_company`: owners only MLCL1, a password sign-in from the
+  last 5 minutes as FP.3 MLCL2, once MLCL3); deletion is due 3 calendar months after the closing day in the
+  company's time zone (checked in the table). `reopen_company` before the date (MLCL4, MLCL5); forward only (MLCL6).
+  Every manager of the company reads it.
+- The export's reads all take an export id the caller began in the last 20 minutes (MLDX6): the catalog
+  (`data_export_catalog`: every public table with `organisation_id`, the columns `authenticated` may be granted, never
+  a hash, token, secret, password or raw PostGIS value, its key, its CR.4 area and the columns pointing at a worker),
+  the company's Storage objects (`data_export_storage_objects`, `data_export_storage_summary`), and for a person their
+  files, audit rows, punch locations and the incident reports withheld from them (`data_export_worker_files`,
+  `_audit`, `_locations`, `_withheld`).
+- The daily job's functions, service role only, definers in `private` with public wrappers:
+  `company_closure_notices_due`, `claim_company_closure_notice`, `company_deletions_due`, `company_deletion_plan`,
+  `delete_company_data`, `company_storage_to_clear`, `company_storage_objects`, `company_storage_cleared`.
+  `delete_company_data` needs the closure due (MLCL7) and the company's id typed again (MLCL8); it removes every
+  row of the company in public and private in one transaction, each table's own triggers switched off by name and
+  back on exactly as they were (ALWAYS stays ALWAYS), retrying tables in passes until references are gone (MLCL9 if
+  it can't finish), then the company row; `private.company_deletions` remembers it until its Storage files are
+  removed. CR.4 `area_tables` rows and restrictive policies for the three tables; isolation registry
+  `tests/rls/tables/zzzzzzzzzzzzzzzzzzzz_data_export.ts`.
+
+**App.**
+- Settings > Data and export (`/app/settings/data`, owner, super admin and HR; linked from Settings and Settings >
+  Company): the company export with the files' count and size and two signed links (with files, without), the data
+  requests waiting (with a link to each person's page), and closing or reopening the account (owners; password and
+  CLOSE typed; the warning gives the deletion date). A banner shows the deletion date while closed.
+- The company export (`/app/settings/data/export`, `src/server/data-export/company-export.ts`): a ZIP streamed while it
+  is written (`zip-stream.ts`: data descriptors, CSV deflated in pieces, files stored, no ZIP64), one CSV per table in
+  `data/<area>/`, `data/company/organisations.csv` and `team-members.csv` (names, no email or phone), Storage files in
+  `files/<bucket>/`, and a README.txt (what each file is, rows, first and last dates, how values are written, what was
+  left out). Tables are read as the person under their own RLS, by key past 1,000 rows (`tables.ts`); Storage files
+  are read with the secret key on the server, only the objects the database listed for this export. Caps: 2 GB and
+  50,000 files of Storage (else "export without files"), 4 minutes and 3.5 GB of ZIP (the rest is marked "Not reached"
+  and the README says NOT COMPLETE).
+- A person's export (`/app/people/[id]/data-export`, `worker-export.ts`): every table with a column pointing at them,
+  their employee row, punch locations, audit rows about them, and their files (payslip PDFs, certificates, set-off
+  agreements, relief proofs, clock-in selfies, photos they added to their own reports). Their personal numbers are
+  decrypted here only, each under its own sealing context. "Their data" section on the employee page with the signed
+  link, the open request and who made earlier copies.
+- The worker app's Me page: "Your data", "Ask for a copy of my data", and the request's status. HR (else owners and
+  super admins, never the person) is emailed once per request (`data-request` template, shared caps).
+- Links: `src/server/data-export/links.ts`, HMAC-SHA256 with the `data-export-link` subkey, signed for the person,
+  company and file, 15 minutes; the route checks the link, then `runMutation()` the packs and area, then the database
+  everything else. Start and finish are audited (`data_export.company_started`/`_finished`,
+  `data_export.worker_started`/`_finished`, counts only). Nothing is stored, emailed or logged; logs carry error names.
+- Closure emails (`company-closure` template) to every owner: at once on closing, 14 days and 1 day before the date
+  and on reopening, from the new daily cron `/api/cron/company-closures` (05:00), each once per closure. The same job
+  lists the companies due and what each holds, and deletes only when `COMPANY_DELETION_ENABLED` is exactly `true`.
+- Capabilities `company.close_account`, `company.reopen_account`, `me.request_data_copy`, all `agent: false`; the
+  exports are route handlers, never Lira.
+
+**Tests.** `tests/unit/data-export/export.test.ts` (CSV escaping and the formula guard, the streaming ZIP read back
+through its central directory and data descriptors, safe names, paging past 1,000 rows, a refused table noted, the
+README, the links, the response stream, both exports end to end on a fake client, the closure job with and without
+the flag), `tests/rls/data-export.test.ts` (roles, limits, Lira, export ids, requests, own record, closure with and
+without a fresh password, deletion refused to members and before the date, and a due company deleted whole with the
+guards restored and another company untouched), `tests/e2e/data-export.spec.ts` (owner download, edited link
+refused, HR's view, 390 and 1440).
+
+**Claude defaults under the owner's delegation, 11 Dec 2026:**
+1. Personal numbers stay encrypted in the company export: an `_enc` column says "Encrypted" where a value is held (no
+   ciphertext, no last four beyond the `_last4` columns already stored). A bulk file of every NIN and account number is
+   the riskiest thing the app could hand out; owners see them on screen and a person's own copy has theirs.
+2. The company export is read as the person under their own RLS: a super admin whose role hides an area, or rows the
+   database hides from everyone (FU.1 notes), are not in it; the README lists tables that couldn't be read.
+3. Storage left out of the company export: payroll bank files (account numbers, rule 6), people import uploads,
+   bank statements (the company has them from its bank) and clock-in selfies (each person's own copy has theirs).
+4. Limits: company export 2 an hour and 5 a day per company; a person's export 10 an hour per builder and 30 a day per
+   company; requests one open and 3 in 30 days.
+5. Caps: Storage 2 GB and 50,000 files per export; 4 minutes and 3.5 GB of ZIP. Beyond the Storage cap the owner
+   exports without files and asks support (a split export is a follow-up).
+6. Empty tables are not written; the README lists them as checked and empty.
+7. A person's copy includes exact punch locations (their own data) and the audit rows about them (who changed what,
+   by user id), and leaves out rows that only name them as someone else's line manager or crew supervisor.
+8. Incident reports that name the person are left out of their copy and counted in its README (FU.1); managers'
+   notes on their own reports are left out too; photos are only those they added.
+9. One's own record: only an owner may build their own copy (owners read every row anyway); HR and super admins ask
+   another person (MLDX3).
+10. A worker's request is in scope, kept small: in-app button, an email to HR, answered by the next copy built.
+    Handing the file to the person is outside the app.
+11. Closing takes effect the same day; the app keeps working while closed (read-only mode belongs to 9.4); any owner
+    reopens until the date; deletion after 3 calendar months (end of month clamped, as Postgres).
+12. Closure emails go to every owner (at most 10), outside the shared manager email caps, once per kind per closure.
+13. Deletion removes everything, posted documents included, without editing them first (rule 5); it holds each table
+    until it commits, so it should run when the app is quiet. Auth logins are left (they may belong to other
+    companies); worker-only logins of a deleted company are a follow-up.
+
+**Waiting for the owner, lawyer and accountant:** the retention periods and legal hold (docs/RULES_NIGERIA.md), then
+whether to set `COMPANY_DELETION_ENABLED=true` in production; the deadline for answering a data request. Not run
+here: the e2e spec and a production build (this worktree's shared `node_modules` sits outside Turbopack's root and
+Playwright's browsers couldn't be downloaded); CI runs both.
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").
