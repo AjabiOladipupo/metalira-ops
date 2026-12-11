@@ -310,11 +310,12 @@ describe("change requests", () => {
       outOfScope: "Hosting and domain renewals",
       acceptanceCriteria: "The owner signs off every page",
     }));
-    ({ data: { id: stale } = { id: "" } } = (await raise(ops2, {
+    const raised = await raise(ops2, {
       p_summary: "Drop the handbook pages",
       p_deliverables: "New company website",
-    })) as { data: { id: string } });
-    expect(stale).not.toBe("");
+    });
+    expect(raised.error).toBeNull();
+    stale = (raised.data as { id: string }).id;
 
     // Nobody decides their own; a runner who isn't the manager, an owner or a super admin can't.
     expect((await decide(companyAdmin, first, "approved")).error?.code).toBe("MLSC4");
