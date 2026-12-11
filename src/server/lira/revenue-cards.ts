@@ -335,6 +335,9 @@ async function prepareLogCost(ctx: Ctx, raw: Raw): Promise<Raw | string> {
 }
 
 const LIRA_NO_RECEIPT = "Lira can't attach a receipt. Log the cost on the Costs page to add one.";
+/** Slice 8.0: projects come to Lira in 8.6; until then a project tag is set on screen only. */
+const LIRA_NO_PROJECT =
+  "Lira doesn't tag projects yet. Choose the project on the Costs or Stores page.";
 
 /**
  * The Costs page's own spec, checked again at Confirm: never a receipt or a person's tag through
@@ -344,6 +347,7 @@ const logCostCardSpec: typeof logCostSpec = {
   ...logCostSpec,
   run: async (mctx) => {
     if (mctx.data.fileId !== null) throw new MutationError("invalid", LIRA_NO_RECEIPT);
+    if ((mctx.data.projectId ?? null) !== null) throw new MutationError("invalid", LIRA_NO_PROJECT);
     if (mctx.data.tagKind === "worker") {
       throw new MutationError("invalid", "Lira doesn't tag a cost to a person.");
     }
@@ -450,6 +454,7 @@ const issueStockCardSpec: typeof recordMovementSpec = {
     const d = mctx.data;
     if (d.kind !== "issue" || d.siteId === null) throw new MutationError("invalid", ONLY_ISSUE);
     if (d.override) throw new MutationError("invalid", BELOW_ZERO);
+    if ((d.projectId ?? null) !== null) throw new MutationError("invalid", LIRA_NO_PROJECT);
     return recordMovementSpec.run(mctx);
   },
 };
@@ -494,6 +499,7 @@ export const REVENUE_CARDS: Readonly<Record<string, CardConfig>> = {
       person:
         "Lira tags a cost to a site, contract, client or overhead. Tag one to a person on the Costs page.",
       entryId: "Lira never changes or reverses a logged cost. Reverse it on the Costs page.",
+      projectId: LIRA_NO_PROJECT,
       reverses: "Lira never changes or reverses a logged cost. Reverse it on the Costs page.",
     },
     prepare: prepareLogCost,
@@ -535,6 +541,7 @@ export const REVENUE_CARDS: Readonly<Record<string, CardConfig>> = {
       direction: ONLY_ISSUE,
       override: BELOW_ZERO,
       reason: BELOW_ZERO,
+      projectId: LIRA_NO_PROJECT,
     },
     prepare: prepareIssueStock,
     pin: issueStockPin,

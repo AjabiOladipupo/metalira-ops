@@ -672,6 +672,13 @@ describe("the cards' prepare and Confirm checks", () => {
     await expect(run(cost, { ...costData, fileId: "f1" })).rejects.toThrow(
       "can't attach a receipt",
     );
+    // Slice 8.0: Lira doesn't tag projects until 8.6, whatever the stored input says.
+    await expect(
+      run(cost, { ...costData, projectId: "00000000-0000-4000-8000-0000000000aa" }),
+    ).rejects.toThrow("Lira doesn't tag projects yet");
+    await expect(
+      run(issue, { ...base, projectId: "00000000-0000-4000-8000-0000000000aa" }),
+    ).rejects.toThrow("Lira doesn't tag projects yet");
     await expect(run(cost, { ...costData, tagKind: "worker" })).rejects.toThrow(
       "doesn't tag a cost to a person",
     );

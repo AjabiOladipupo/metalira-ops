@@ -41,12 +41,15 @@ export function LogCostForm({
   categories,
   overheadCategoryIds,
   tags,
+  projects = [],
   today,
 }: {
   categories: readonly Option[];
   /** Overhead categories take only the overhead tag; direct ones never take it (MLCSA). */
   overheadCategoryIds: readonly string[];
   tags: Record<Exclude<CostTagKind, "overhead">, readonly Option[]>;
+  /** Slice 8.0: projects a cost may be tagged to (never cancelled), as well as what it is for. */
+  projects?: readonly Option[];
   today: string;
 }) {
   const router = useRouter();
@@ -107,6 +110,7 @@ export function LogCostForm({
       tagId: tagKind === "overhead" ? "" : text("tagId"),
       rebillable: tagKind !== "overhead" && data.get("rebillable") === "on",
       description: text("description"),
+      projectId: text("projectId") || null,
       fileId: upload?.fileId ?? null,
       fileExt: upload?.fileExt ?? null,
       fileName: upload?.fileName ?? null,
@@ -242,6 +246,16 @@ export function LogCostForm({
           placeholder="Bleach and mops for the quarter"
           error={fieldError("description")}
         />
+        {projects.length > 0 ? (
+          <SelectField
+            label="Project (optional)"
+            name="projectId"
+            placeholder="No project"
+            options={projects}
+            hint="Counts the cost on the project too."
+            error={fieldError("projectId")}
+          />
+        ) : null}
         <Field
           label="Receipt or invoice (optional)"
           name="file"

@@ -55,12 +55,14 @@ describe("custom roles (CR.3)", () => {
 
   it("lets an owner add any pack, a super admin none of Admin, HR or Finance it lacks", () => {
     expect(addablePacks("owner")).toEqual([...CUSTOM_ROLE_PACKS]);
-    expect(addablePacks("super_admin")).toEqual(["ops_manager", "line_manager"]);
+    // Slice 8.0: the Projects pack is not owner-only.
+    expect(addablePacks("super_admin")).toEqual(["ops_manager", "line_manager", "projects"]);
     // Packs the role already holds stay tickable, so a super admin can rename or trim it.
     expect(addablePacks("super_admin", ["hr", "line_manager"])).toEqual([
       "hr",
       "ops_manager",
       "line_manager",
+      "projects",
     ]);
     expect(addablePacks("admin")).toEqual([]);
   });
@@ -72,6 +74,9 @@ describe("custom roles (CR.3)", () => {
     expect(customRolePacksRefusal("super_admin", ["hr"], ["hr"])).toBeNull();
     expect(customRolePacksRefusal("super_admin", ["hr", "admin"], ["line_manager"])).toBeNull();
     expect(customRolePacksRefusal("owner", [], [])).toMatch(/at least one/i);
+    // Slice 8.0: Projects only beside another area of work (private.custom_role_clean_packs).
+    expect(customRolePacksRefusal("owner", [], ["projects"])).toMatch(/beside at least one/i);
+    expect(customRolePacksRefusal("super_admin", [], ["line_manager", "projects"])).toBeNull();
     expect(customRolePacksRefusal("admin", [], ["line_manager"])).toMatch(
       /owner or a super admin/i,
     );

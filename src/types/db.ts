@@ -589,14 +589,14 @@ isOneToOne: false
                   ]
                 },"cost_entries": {
                   Row: {
-                    "amount_kobo": number,"category_id": string,"client_id": string | null,"contract_id": string | null,"created_at": string,"created_by": string,"currency": string,"description": string,"end_month": string | null,"entry_date": string,"evidence_file_id": string | null,"id": string,"organisation_id": string,"reason": string | null,"rebillable": boolean,"reverses_id": string | null,"schedule": string,"site_id": string | null,"spread_months": number | null,"start_month": string,"tag_kind": string,"worker_id": string | null
+                    "amount_kobo": number,"category_id": string,"client_id": string | null,"contract_id": string | null,"created_at": string,"created_by": string,"currency": string,"description": string,"end_month": string | null,"entry_date": string,"evidence_file_id": string | null,"id": string,"organisation_id": string,"project_id": string | null,"reason": string | null,"rebillable": boolean,"reverses_id": string | null,"schedule": string,"site_id": string | null,"spread_months": number | null,"start_month": string,"tag_kind": string,"worker_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_kobo": number,"category_id": string,"client_id"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by": string,"currency"?: string,"description": string,"end_month"?: string | null,"entry_date": string,"evidence_file_id"?: string | null,"id"?: string,"organisation_id": string,"reason"?: string | null,"rebillable"?: boolean,"reverses_id"?: string | null,"schedule": string,"site_id"?: string | null,"spread_months"?: number | null,"start_month": string,"tag_kind": string,"worker_id"?: string | null
+                    "amount_kobo": number,"category_id": string,"client_id"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by": string,"currency"?: string,"description": string,"end_month"?: string | null,"entry_date": string,"evidence_file_id"?: string | null,"id"?: string,"organisation_id": string,"project_id"?: string | null,"reason"?: string | null,"rebillable"?: boolean,"reverses_id"?: string | null,"schedule": string,"site_id"?: string | null,"spread_months"?: number | null,"start_month": string,"tag_kind": string,"worker_id"?: string | null
                   }
                   Update: {
-                    "amount_kobo"?: number,"category_id"?: string,"client_id"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"description"?: string,"end_month"?: string | null,"entry_date"?: string,"evidence_file_id"?: string | null,"id"?: string,"organisation_id"?: string,"reason"?: string | null,"rebillable"?: boolean,"reverses_id"?: string | null,"schedule"?: string,"site_id"?: string | null,"spread_months"?: number | null,"start_month"?: string,"tag_kind"?: string,"worker_id"?: string | null
+                    "amount_kobo"?: number,"category_id"?: string,"client_id"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"description"?: string,"end_month"?: string | null,"entry_date"?: string,"evidence_file_id"?: string | null,"id"?: string,"organisation_id"?: string,"project_id"?: string | null,"reason"?: string | null,"rebillable"?: boolean,"reverses_id"?: string | null,"schedule"?: string,"site_id"?: string | null,"spread_months"?: number | null,"start_month"?: string,"tag_kind"?: string,"worker_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -629,6 +629,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "cost_entries_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "cost_entries_reverses_fkey"
       columns: ["organisation_id","reverses_id"]
@@ -2949,16 +2955,42 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"projects": {
+                },"project_members": {
                   Row: {
-                    "client_id": string,"created_at": string,"created_by": string | null,"id": string,"name": string,"organisation_id": string,"updated_at": string
+                    "added_at": string,"added_by": string | null,"id": string,"membership_id": string,"organisation_id": string,"project_id": string,"removed_at": string | null,"removed_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"organisation_id": string,"updated_at"?: string
+                    "added_at"?: string,"added_by"?: string | null,"id"?: string,"membership_id": string,"organisation_id": string,"project_id": string,"removed_at"?: string | null,"removed_by"?: string | null
                   }
                   Update: {
-                    "client_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"organisation_id"?: string,"updated_at"?: string
+                    "added_at"?: string,"added_by"?: string | null,"id"?: string,"membership_id"?: string,"organisation_id"?: string,"project_id"?: string,"removed_at"?: string | null,"removed_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_members_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_members_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"projects": {
+                  Row: {
+                    "client_id": string | null,"contract_id": string | null,"created_at": string,"created_by": string | null,"description": string | null,"id": string,"kind": string,"manager_membership_id": string | null,"name": string,"organisation_id": string,"project_type": string,"site_id": string | null,"start_date": string | null,"status": string,"target_date": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"id"?: string,"kind"?: string,"manager_membership_id"?: string | null,"name": string,"organisation_id": string,"project_type"?: string,"site_id"?: string | null,"start_date"?: string | null,"status"?: string,"target_date"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "client_id"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string | null,"id"?: string,"kind"?: string,"manager_membership_id"?: string | null,"name"?: string,"organisation_id"?: string,"project_type"?: string,"site_id"?: string | null,"start_date"?: string | null,"status"?: string,"target_date"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -2968,11 +3000,23 @@ isOneToOne: false
       referencedRelation: "clients"
       referencedColumns: ["organisation_id","id"]
     },{
+      foreignKeyName: "projects_contract_fkey"
+      columns: ["organisation_id","contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts"
+      referencedColumns: ["organisation_id","id"]
+    },{
       foreignKeyName: "projects_organisation_id_fkey"
       columns: ["organisation_id"]
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
     }
                   ]
                 },"public_holidays": {
@@ -3897,14 +3941,14 @@ isOneToOne: false
                   ]
                 },"stock_movements": {
                   Row: {
-                    "below_zero_override": boolean,"cost_entry_id": string | null,"count_id": string | null,"created_at": string,"created_by": string,"currency": string,"id": string,"item_id": string,"kind": string,"movement_date": string,"organisation_id": string,"qty_milli": number,"reason": string | null,"site_id": string | null,"store_id": string,"supplier": string | null,"transfer_id": string | null,"unit_cost_kobo": number,"value_kobo": number
+                    "below_zero_override": boolean,"cost_entry_id": string | null,"count_id": string | null,"created_at": string,"created_by": string,"currency": string,"id": string,"item_id": string,"kind": string,"movement_date": string,"organisation_id": string,"project_id": string | null,"qty_milli": number,"reason": string | null,"site_id": string | null,"store_id": string,"supplier": string | null,"transfer_id": string | null,"unit_cost_kobo": number,"value_kobo": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "below_zero_override"?: boolean,"cost_entry_id"?: string | null,"count_id"?: string | null,"created_at"?: string,"created_by": string,"currency"?: string,"id"?: string,"item_id": string,"kind": string,"movement_date": string,"organisation_id": string,"qty_milli": number,"reason"?: string | null,"site_id"?: string | null,"store_id": string,"supplier"?: string | null,"transfer_id"?: string | null,"unit_cost_kobo": number,"value_kobo": number
+                    "below_zero_override"?: boolean,"cost_entry_id"?: string | null,"count_id"?: string | null,"created_at"?: string,"created_by": string,"currency"?: string,"id"?: string,"item_id": string,"kind": string,"movement_date": string,"organisation_id": string,"project_id"?: string | null,"qty_milli": number,"reason"?: string | null,"site_id"?: string | null,"store_id": string,"supplier"?: string | null,"transfer_id"?: string | null,"unit_cost_kobo": number,"value_kobo": number
                   }
                   Update: {
-                    "below_zero_override"?: boolean,"cost_entry_id"?: string | null,"count_id"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"id"?: string,"item_id"?: string,"kind"?: string,"movement_date"?: string,"organisation_id"?: string,"qty_milli"?: number,"reason"?: string | null,"site_id"?: string | null,"store_id"?: string,"supplier"?: string | null,"transfer_id"?: string | null,"unit_cost_kobo"?: number,"value_kobo"?: number
+                    "below_zero_override"?: boolean,"cost_entry_id"?: string | null,"count_id"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"id"?: string,"item_id"?: string,"kind"?: string,"movement_date"?: string,"organisation_id"?: string,"project_id"?: string | null,"qty_milli"?: number,"reason"?: string | null,"site_id"?: string | null,"store_id"?: string,"supplier"?: string | null,"transfer_id"?: string | null,"unit_cost_kobo"?: number,"value_kobo"?: number
                   }
                   Relationships: [
                     {
@@ -3931,6 +3975,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_movements_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
     },{
       foreignKeyName: "stock_movements_site_fkey"
       columns: ["organisation_id","site_id"]
@@ -5423,7 +5473,7 @@ isOneToOne: false
 { Args: { "p_action": string,"p_after"?: Json,"p_before"?: Json,"p_entity": string,"p_entity_id"?: string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
                            },
 "log_cost_entry":
-{ Args: { "p_amount_kobo": string,"p_category_id": string,"p_description": string,"p_end_month"?: string,"p_entry_date": string,"p_organisation_id": string,"p_rebillable"?: boolean,"p_schedule": string,"p_spread_months"?: number,"p_tag_id"?: string,"p_tag_kind": string }; Returns: Json
+{ Args: { "p_amount_kobo": string,"p_category_id": string,"p_description": string,"p_end_month"?: string,"p_entry_date": string,"p_organisation_id": string,"p_project_id"?: string,"p_rebillable"?: boolean,"p_schedule": string,"p_spread_months"?: number,"p_tag_id"?: string,"p_tag_kind": string }; Returns: Json
                            },
 "log_incident":
 { Args: { "p_description": string,"p_kind_id": string,"p_occurred_at": string,"p_organisation_id": string,"p_severity": string,"p_site_id": string,"p_title": string }; Returns: string
@@ -5502,6 +5552,11 @@ isOneToOne: false
                            },
 "my_payslips":
 { Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"my_project_names":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "client_id": string,"id": string,"name": string
+            }[]
                            },
 "my_published_shifts":
 { Args: { "p_from": string,"p_to": string }; Returns: {
@@ -5727,6 +5782,14 @@ isOneToOne: false
               "ends_on": string,"first_name": string,"last_name": string,"organisation_id": string,"probation_id": string,"staff_id": string,"starts_on": string,"worker_id": string
             }[]
                            },
+"project_people":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "full_name": string,"membership_id": string,"runs_projects": boolean
+            }[]
+                           },
+"project_work_summary":
+{ Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
+                           },
 "prune_cost_evidence_uploads":
 { Args: { "p_older_than_minutes"?: number }; Returns: number
                            },
@@ -5765,7 +5828,7 @@ isOneToOne: false
 { Args: { "p_accuracy_m": number,"p_client_event_id": string,"p_device_time": string,"p_elapsed_ms": number,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_latitude": number,"p_longitude": number,"p_queued_offline"?: boolean,"p_sent_device_time": string,"p_token": string }; Returns: Json
                            },
 "record_cost_entry_with_evidence":
-{ Args: { "p_actor": string,"p_amount_kobo": string,"p_category_id": string,"p_description": string,"p_end_month"?: string,"p_entry_date": string,"p_file_ext": string,"p_file_id": string,"p_file_name": string,"p_organisation_id": string,"p_rebillable"?: boolean,"p_schedule": string,"p_sha256": string,"p_size_bytes": number,"p_spread_months"?: number,"p_tag_id"?: string,"p_tag_kind": string }; Returns: Json
+{ Args: { "p_actor": string,"p_amount_kobo": string,"p_category_id": string,"p_description": string,"p_end_month"?: string,"p_entry_date": string,"p_file_ext": string,"p_file_id": string,"p_file_name": string,"p_organisation_id": string,"p_project_id"?: string,"p_rebillable"?: boolean,"p_schedule": string,"p_sha256": string,"p_size_bytes": number,"p_spread_months"?: number,"p_tag_id"?: string,"p_tag_kind": string }; Returns: Json
                            },
 "record_credit_note_document":
 { Args: { "p_actor": string,"p_credit_note_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
@@ -5831,7 +5894,7 @@ isOneToOne: false
 { Args: { "p_actor": string,"p_file_ext": string,"p_organisation_id": string,"p_receipt_id": string,"p_remittance_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
                            },
 "record_stock_movement":
-{ Args: { "p_item_id": string,"p_kind": string,"p_movement_date": string,"p_organisation_id": string,"p_override"?: boolean,"p_qty_milli": string,"p_reason"?: string,"p_site_id"?: string,"p_store_id": string,"p_supplier"?: string,"p_to_store_id"?: string,"p_total_kobo"?: string }; Returns: Json
+{ Args: { "p_item_id": string,"p_kind": string,"p_movement_date": string,"p_organisation_id": string,"p_override"?: boolean,"p_project_id"?: string,"p_qty_milli": string,"p_reason"?: string,"p_site_id"?: string,"p_store_id": string,"p_supplier"?: string,"p_to_store_id"?: string,"p_total_kobo"?: string }; Returns: Json
                            },
 "record_vat_withholding_proof":
 { Args: { "p_allocation_ids": (string)[],"p_amount_kobo": string,"p_client_id": string,"p_id": string,"p_issued_on": string,"p_kind": string,"p_organisation_id": string,"p_reference": string,"p_scan_sha256"?: string,"p_scan_size_bytes"?: number,"p_scan_type"?: string }; Returns: string
@@ -6009,6 +6072,9 @@ isOneToOne: false
 "save_payroll_results":
 { Args: { "p_actor": string,"p_inputs_sha256": string,"p_organisation_id": string,"p_results": Json,"p_run_id": string }; Returns: Json
                            },
+"save_project":
+{ Args: { "p_client_id"?: string,"p_contract_id"?: string,"p_description"?: string,"p_kind"?: string,"p_manager_membership_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_project_id"?: string,"p_project_type"?: string,"p_site_id"?: string,"p_start_date"?: string,"p_status"?: string,"p_target_date"?: string }; Returns: Json
+                           },
 "save_stock_item":
 { Args: { "p_archived"?: boolean,"p_category_id"?: string,"p_clear_category"?: boolean,"p_is_equipment"?: boolean,"p_item_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_reorder_level_milli"?: string,"p_unit"?: string }; Returns: Json
                            },
@@ -6081,6 +6147,12 @@ isOneToOne: false
                            },
 "set_probation_policy":
 { Args: { "p_effective_from": string,"p_organisation_id": string,"p_preset": string }; Returns: string
+                           },
+"set_project_member":
+{ Args: { "p_membership_id": string,"p_organisation_id": string,"p_project_id": string,"p_remove"?: boolean }; Returns: Json
+                           },
+"set_project_work":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_project_id": string,"p_to": string,"p_untag"?: boolean }; Returns: Json
                            },
 "set_reminder_pause":
 { Args: { "p_client_id": string,"p_invoice_id": string,"p_organisation_id": string,"p_pause": boolean,"p_reason": string }; Returns: Json
@@ -6289,7 +6361,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "bank_detail_change_status": "pending"|"approved"|"rejected"|"applied"|"cancelled","bank_lookup_purpose": "company_bank"|"worker_bank"|"worker_check","bank_lookup_status": "pending"|"resolved"|"not_found"|"failed","bank_name_check": "match"|"near"|"no_match"|"not_checked","employment_type": "permanent"|"contract"|"casual"|"daily","import_batch_status": "uploaded"|"validated"|"committed"|"cancelled","import_row_status": "ready"|"held"|"fixed"|"imported","membership_role": "owner"|"admin"|"hr"|"finance"|"ops_manager"|"line_manager"|"worker"|"client_approver"|"super_admin"|"custom","org_bank_account_status": "pending"|"approved"|"active"|"retired"|"rejected"|"cancelled","owner_change_kind": "add"|"invite"|"remove"|"demote","owner_change_status": "pending"|"approved"|"rejected"|"cancelled","pay_type": "monthly"|"daily"|"hourly","staff_id_correction_status": "pending"|"approved"|"rejected"|"cancelled","worker_change_request_status": "open"|"done"|"declined","worker_change_topic": "name"|"phone"|"email"|"next_of_kin"|"nin"|"tax_pension"|"work"|"other","worker_status": "active"|"ended"
+            "bank_detail_change_status": "pending"|"approved"|"rejected"|"applied"|"cancelled","bank_lookup_purpose": "company_bank"|"worker_bank"|"worker_check","bank_lookup_status": "pending"|"resolved"|"not_found"|"failed","bank_name_check": "match"|"near"|"no_match"|"not_checked","employment_type": "permanent"|"contract"|"casual"|"daily","import_batch_status": "uploaded"|"validated"|"committed"|"cancelled","import_row_status": "ready"|"held"|"fixed"|"imported","membership_role": "owner"|"admin"|"hr"|"finance"|"ops_manager"|"line_manager"|"worker"|"client_approver"|"super_admin"|"custom"|"projects","org_bank_account_status": "pending"|"approved"|"active"|"retired"|"rejected"|"cancelled","owner_change_kind": "add"|"invite"|"remove"|"demote","owner_change_status": "pending"|"approved"|"rejected"|"cancelled","pay_type": "monthly"|"daily"|"hourly","staff_id_correction_status": "pending"|"approved"|"rejected"|"cancelled","worker_change_request_status": "open"|"done"|"declined","worker_change_topic": "name"|"phone"|"email"|"next_of_kin"|"nin"|"tax_pension"|"work"|"other","worker_status": "active"|"ended"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -6405,7 +6477,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "bank_detail_change_status": ["pending", "approved", "rejected", "applied", "cancelled"],"bank_lookup_purpose": ["company_bank", "worker_bank", "worker_check"],"bank_lookup_status": ["pending", "resolved", "not_found", "failed"],"bank_name_check": ["match", "near", "no_match", "not_checked"],"employment_type": ["permanent", "contract", "casual", "daily"],"import_batch_status": ["uploaded", "validated", "committed", "cancelled"],"import_row_status": ["ready", "held", "fixed", "imported"],"membership_role": ["owner", "admin", "hr", "finance", "ops_manager", "line_manager", "worker", "client_approver", "super_admin", "custom"],"org_bank_account_status": ["pending", "approved", "active", "retired", "rejected", "cancelled"],"owner_change_kind": ["add", "invite", "remove", "demote"],"owner_change_status": ["pending", "approved", "rejected", "cancelled"],"pay_type": ["monthly", "daily", "hourly"],"staff_id_correction_status": ["pending", "approved", "rejected", "cancelled"],"worker_change_request_status": ["open", "done", "declined"],"worker_change_topic": ["name", "phone", "email", "next_of_kin", "nin", "tax_pension", "work", "other"],"worker_status": ["active", "ended"]
+            "bank_detail_change_status": ["pending", "approved", "rejected", "applied", "cancelled"],"bank_lookup_purpose": ["company_bank", "worker_bank", "worker_check"],"bank_lookup_status": ["pending", "resolved", "not_found", "failed"],"bank_name_check": ["match", "near", "no_match", "not_checked"],"employment_type": ["permanent", "contract", "casual", "daily"],"import_batch_status": ["uploaded", "validated", "committed", "cancelled"],"import_row_status": ["ready", "held", "fixed", "imported"],"membership_role": ["owner", "admin", "hr", "finance", "ops_manager", "line_manager", "worker", "client_approver", "super_admin", "custom", "projects"],"org_bank_account_status": ["pending", "approved", "active", "retired", "rejected", "cancelled"],"owner_change_kind": ["add", "invite", "remove", "demote"],"owner_change_status": ["pending", "approved", "rejected", "cancelled"],"pay_type": ["monthly", "daily", "hourly"],"staff_id_correction_status": ["pending", "approved", "rejected", "cancelled"],"worker_change_request_status": ["open", "done", "declined"],"worker_change_topic": ["name", "phone", "email", "next_of_kin", "nin", "tax_pension", "work", "other"],"worker_status": ["active", "ended"]
           }
         }
 } as const

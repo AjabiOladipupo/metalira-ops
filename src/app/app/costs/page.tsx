@@ -27,6 +27,7 @@ import {
 } from "@/lib/revenue/costs";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
+import { loadTaggableProjects } from "@/server/projects/projects";
 import { loadCostCategories, loadCostEntries, type CostEntryView } from "@/server/revenue/costs";
 
 import { RouteGate } from "../_shell/slots";
@@ -143,11 +144,15 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
       ? first(query.rebillable)
       : null;
 
-  const [categories, entries, { tags, names }] = await Promise.all([
+  const canSeeProjects = canAccessHref(access, "/app/projects");
+  const [categories, entries, { tags, names }, projects] = await Promise.all([
     loadCostCategories(supabase, organisationId),
     loadCostEntries(supabase, organisationId, month, month),
     loadNames(supabase, organisationId),
+    // Slice 8.0: a cost may also be counted on a project (never a cancelled one).
+    canSeeProjects ? loadTaggableProjects(supabase, organisationId) : Promise.resolve([]),
   ]);
+  const projectName = new Map(projects.map((p) => [p.value, p.label]));
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
   const categoryKind = new Map(categories.map((c) => [c.id, c.kind]));
   const reversed = new Set(entries.flatMap((e) => (e.reversesId ? [e.reversesId] : [])));
@@ -345,6 +350,14 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                         : `${COST_TAG_LABELS[e.tagKind]}: ${names.get(e.tagId ?? "") ?? "Not found"}`}
                       {e.rebillable ? " · Rebillable" : ""}
                     </span>
+                    {e.projectId && projectName.has(e.projectId) ? (
+                      <span className="text-sm text-fg-muted">
+                        Project:{" "}
+                        <Link href={`/app/projects/${e.projectId}`}>
+                          {projectName.get(e.projectId)}
+                        </Link>
+                      </span>
+                    ) : null}
                     <span className="text-sm text-fg-muted">{scheduleLine(e)}</span>
                     {e.reversesId ? (
                       <Status tone="partial">Reversal: {e.reason}</Status>
@@ -393,6 +406,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                 .filter((c) => c.kind === "overhead")
                 .map((c) => c.id)}
               tags={tags}
+              projects={projects}
               today={today}
             />
           )}

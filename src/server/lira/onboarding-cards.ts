@@ -169,6 +169,8 @@ async function loadPlaces(ctx: ReadCtx): Promise<Pick<PeopleIndex, "sites" | "pr
       .from("projects")
       .select("id, name, client_id")
       .eq("organisation_id", ctx.organisationId)
+      // Slice 8.0: internal projects have no client and are never mapped.
+      .not("client_id", "is", null)
       .limit(LIMIT),
   ]);
   for (const read of [sites, clients, projects]) {
@@ -186,9 +188,11 @@ async function loadPlaces(ctx: ReadCtx): Promise<Pick<PeopleIndex, "sites" | "pr
         clientId: s.client_id,
         clientName: s.client_id ? (clientOf.get(s.client_id)?.name ?? null) : null,
       })),
-    projects: (projects.data ?? [])
-      .filter((p) => open(p.client_id))
-      .map((p) => ({ id: p.id, name: p.name, clientId: p.client_id })),
+    projects: (projects.data ?? []).flatMap((p) =>
+      p.client_id !== null && open(p.client_id)
+        ? [{ id: p.id, name: p.name, clientId: p.client_id }]
+        : [],
+    ),
   };
 }
 

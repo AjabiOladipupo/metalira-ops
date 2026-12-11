@@ -242,7 +242,19 @@ export const CUSTOM_ROLE_PACKS = [
   "finance",
   "ops_manager",
   "line_manager",
+  // Slice 8.0: runs projects. Only beside at least one of the five above (the database's
+  // private.custom_role_clean_packs), so its holders stay managers. Not owner-only.
+  "projects",
 ] as const satisfies readonly Role[];
+
+/** The packs that make a custom role a manager role on their own (every pack but Projects). */
+export const BASE_CUSTOM_ROLE_PACKS = [
+  "admin",
+  "hr",
+  "finance",
+  "ops_manager",
+  "line_manager",
+] as const satisfies readonly CustomRolePack[];
 
 export type CustomRolePack = (typeof CUSTOM_ROLE_PACKS)[number];
 
@@ -263,6 +275,7 @@ export const CUSTOM_ROLE_PACK_HINTS: Record<CustomRolePack, string> = {
   finance: "Payroll, invoices, collections and bank-detail approvals.",
   ops_manager: "Rosters, attendance, sites and projects.",
   line_manager: "Their own team's timesheets and leave.",
+  projects: "Runs every project: adds, edits and staffs them. Add it with another area of work.",
 };
 
 export function isCustomRolePack(value: unknown): value is CustomRolePack {
@@ -298,6 +311,9 @@ export function customRolePacksRefusal(
 ): string | null {
   if (!canManageCustomRoles(actor)) return "Only an owner or a super admin can manage roles.";
   if (next.length === 0) return "Choose at least one area of work for the role.";
+  if (!next.some((p) => (BASE_CUSTOM_ROLE_PACKS as readonly string[]).includes(p))) {
+    return "Add Projects beside at least one other area of work, such as line manager.";
+  }
   const addable = addablePacks(actor, current) as readonly string[];
   if (next.some((p) => !addable.includes(p))) {
     return "Only an owner can give a role the Admin, HR or Finance area.";

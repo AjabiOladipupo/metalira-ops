@@ -1012,8 +1012,14 @@ describe("who sees and changes people", () => {
     expect(assignments.data).toEqual([{ worker_id: ownWorker }]);
     const departments = await client.from("departments").select("id");
     expect(departments.data).toEqual([{ id: departmentId }]);
+    // Slice 8.0 review L3: a worker reads their projects' id, name and client only, through
+    // my_project_names, never the table (description, contract, manager, dates, status).
     const projects = await client.from("projects").select("id");
-    expect(projects.data).toEqual([{ id: projectId }]);
+    expect(projects.data ?? []).toEqual([]);
+    const mine = await client.rpc("my_project_names", { p_organisation_id: owner.orgId });
+    expect(mine.error).toBeNull();
+    expect((mine.data ?? []).map((p) => p.id)).toEqual([projectId]);
+    expect(Object.keys(mine.data![0]!).sort()).toEqual(["client_id", "id", "name"]);
     const clients = await client.from("clients").select("id");
     expect(clients.data).toEqual([{ id: clientId }]);
     const sites = await client.from("sites").select("id");

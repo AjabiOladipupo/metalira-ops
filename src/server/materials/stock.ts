@@ -106,6 +106,7 @@ export function fromStockDbError(error: { code: string; message: string }): neve
   if (
     /^MLSK[1-9AB]$/.test(error.code) ||
     /^MLCS[1-9A]$/.test(error.code) ||
+    /^MLPJ[1-9A]$/.test(error.code) ||
     error.code === "22023" ||
     error.code === "P0002"
   ) {
@@ -249,8 +250,17 @@ export const recordMovementSchema = z
     reason: z.preprocess(blankToNull, plainText(3, 500, "why").nullable().default(null)),
     supplier: z.preprocess(blankToNull, plainText(2, 120, "the supplier").nullable().default(null)),
     override: checkbox.default(false),
+    /** Slice 8.0: an issue or a return may name a project. */
+    projectId: z.preprocess(blankToNull, z.uuid("Choose the project.").nullable().default(null)),
   })
   .superRefine((v, ctx) => {
+    if (v.projectId !== null && v.kind !== "issue" && v.kind !== "return") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["projectId"],
+        message: "Only an issue or a return names a project.",
+      });
+    }
     if (v.kind === "purchase" && v.total === null) {
       ctx.addIssue({ code: "custom", path: ["total"], message: "Enter what was paid." });
     }
@@ -293,6 +303,8 @@ export const recordMovementSpec: MutationSpec<typeof recordMovementSchema, Recor
       p_reason: data.reason ?? undefined,
       p_override: data.override,
       p_supplier: data.kind === "purchase" ? (data.supplier ?? undefined) : undefined,
+      p_project_id:
+        data.kind === "issue" || data.kind === "return" ? (data.projectId ?? undefined) : undefined,
     });
     if (error) fromStockDbError(error);
     const row = (saved ?? {}) as { id?: string; value_kobo?: string; cost_entry_id?: string };

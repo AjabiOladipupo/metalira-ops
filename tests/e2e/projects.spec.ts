@@ -1,0 +1,59 @@
+/**
+ * Slice 8.0: an owner adds an internal project at the company's office, lands on its page, edits
+ * its status and sees it in the list. Works at 1440px and 390px with no sideways scroll.
+ */
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  NEEDS_SUPABASE,
+  createOwner,
+  signInViaUi,
+  supabaseReady,
+  uniqueSuffix,
+} from "./helpers/auth";
+
+test.skip(!supabaseReady, NEEDS_SUPABASE);
+
+async function expectNoHorizontalScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test("an owner adds an internal project, edits it and sees it listed", async ({ page }) => {
+  const owner = await createOwner("projects-owner", `Tidy Spaces ${uniqueSuffix()}`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
+
+  await page.goto("/app/projects");
+  await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+  const form = page.getByRole("form", { name: "Add a project" });
+  await form.getByLabel("Name").fill("Head office move");
+  await form.getByLabel("For").selectOption("internal");
+  await form.getByLabel("Office (optional)").selectOption({ index: 1 });
+  await form.getByLabel("Target date (optional)").fill("2027-01-31");
+  await form.getByRole("button", { name: "Add project" }).click();
+
+  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Head office move" })).toBeVisible();
+  await expect(page.getByText("Planning", { exact: true }).first()).toBeVisible();
+
+  await page.locator("summary", { hasText: "Edit details" }).click();
+  const edit = page.getByRole("form", { name: "Project details" });
+  await edit.getByLabel("Status").selectOption("active");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit.getByTestId("project-saved")).toHaveText("Saved", { timeout: 15_000 });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByText("Active", { exact: true }).first()).toBeVisible();
+  await expectNoHorizontalScroll(page);
+
+  await page.goto("/app/projects");
+  await expect(
+    page.getByTestId("project-row").filter({ hasText: "Head office move" }),
+  ).toBeVisible();
+  await expectNoHorizontalScroll(page);
+});
