@@ -1128,6 +1128,20 @@ guards on 29 tables (none of 8.8's) and two grants. 8.8's migration restates `em
 `save_project_budget_line`, `remove_project_budget_line` and `project_budget`, none of which 9.0 touches, and calls no
 `session_*` helper other than `private.session_uid()` (not restated by either). No overlap; nothing of 9.0 is reverted.
 
+**9.2 ordering and overlap (11 Dec 2026):** 9.2 (`20261212110000_data_export.sql`, PR #203) merged first, so this
+migration is `20261212120000` and production applies it after 9.2. 9.2 recreated every trigger that fires on DELETE
+with a bypass only `delete_company_data` opens; the one such trigger 8.8 creates,
+`project_budget_line_decisions_guard` (before update or delete, for each row, a table with `organisation_id`, not on
+insert), is written by hand with `WHEN (NOT private.deleting_company_row(old.organisation_id))`, which
+`tests/rls/data-export.test.ts` checks. 9.2 restates no function 8.8 restates (it adds new data-export, closure and
+deletion functions and recreates triggers only), and 8.8 drops or recreates no trigger 9.2 changed. Nothing of 9.0 or 9.2
+is reverted.
+
+**Checks (11 Dec 2026, after merging `main` with 9.1 and 9.2):** `supabase db reset`, `pnpm db:types` (no change),
+`pnpm typecheck`, `pnpm lint`, `pnpm test` (303 files, 5,648 tests) and the RLS files project-budget,
+phase-8-followups, phase-8-signoff-fixes, margins, labour-cost, isolation, data-export, custom-role-areas-db,
+lira-project-plan and project-labour-engine (10 files, 2,328 tests) all pass locally.
+
 **Open for the owner:** a phase tag on costs, stock and work; the 8.0 and 8.5 defaults; a notice when a risk is logged.
 
 ## Not in Phase 8

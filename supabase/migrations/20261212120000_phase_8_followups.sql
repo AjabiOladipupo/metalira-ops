@@ -63,6 +63,11 @@
 --     day" row, so released cost = tagged + untagged + not linked, to the kobo; L-F the paid days
 --     are worked out once per read, for runs starting by the end of the month read.
 --
+-- Ordering (9.2): this migration sorts after 9.2's 20261212110000_data_export.sql, so the one
+-- trigger here that fires on DELETE (project_budget_line_decisions_guard) carries 9.2's deletion
+-- bypass written by hand: WHEN (NOT private.deleting_company_row(old.organisation_id)). No
+-- function or trigger 9.0 (20261212090000) or 9.2 restated is restated here.
+--
 -- Refusals: MLBG1 never edited or deleted; MLBG2 a cancelled project; MLBG5 the version wasn't
 -- found; MLBG9 a rejection needs a reason; MLBGB nobody approves a version they entered; MLBGC a
 -- newer version was entered since; MLBGD already decided; 42501 the wrong role; MLAR1 Projects
@@ -118,9 +123,13 @@ comment on table public.project_budget_line_decisions is
   'Budget approval (slice 8.8, owner 11 Dec 2026): one decision a budget line version, approved or rejected (with a reason) by a second person: an owner, a super admin, Finance, an operations manager or the Projects pack, never the person who entered it. A version counts in the budget only once approved; the line''s last approved version stays in force meanwhile. Insert-only; written only through decide_project_budget_line. Rows with basis before_approvals are versions written before 8.8.';
 
 -- Insert-only, whoever writes (MLBG1, 8.4's guard).
+-- 9.2's deletion bypass (20261212110000_data_export.sql), written here by hand: the guard stands
+-- aside only for the deleting company's own rows inside `delete_company_data`'s transaction.
 create trigger project_budget_line_decisions_guard before update or delete
   on public.project_budget_line_decisions
-  for each row execute function private.project_budget_guard();
+  for each row
+  when (not private.deleting_company_row(old.organisation_id))
+  execute function private.project_budget_guard();
 create trigger project_budget_line_decisions_no_truncate before truncate
   on public.project_budget_line_decisions
   for each statement execute function private.project_budget_guard();
