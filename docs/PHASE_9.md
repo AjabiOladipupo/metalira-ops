@@ -49,8 +49,8 @@ the pilots are named. 9.9 last.
    another identity document and may use a personal account, but the name on the identity document must equal the name
    on the account. The approver checks the documents, then approves. **The approvers are the customer company's own
    staff** (owner, 11 Dec 2026), checking their own company's documents; Metalira staff do not review them. Monnify's
-   account-name lookup is the outside check that the account name matches the CAC or identity name. Claude defaults
-   under the owner's delegation, 11 Dec 2026: the approver is never the person who submitted the documents, as CLAUDE.md
+   account-name lookup is the outside check that the account name matches the CAC or identity name. Confirmed by the
+   owner (11 Dec 2026): the approver is never the person who submitted the documents, as CLAUDE.md
    rule 10 (its solo-owner path applies when the company has one owner and no Finance user); invoices keep a line saying
    Metalira doesn't verify bank details, reworded to say the account name matched the company's documents.
 4. **Worker Lira (9.6, 9.7):** caps confirmed (5 questions a worker a day, 30 a month); worker names are replaced by IDs
