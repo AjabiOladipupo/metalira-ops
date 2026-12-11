@@ -15,6 +15,8 @@ import {
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
+import { ReturnedMilestones, type ReturnedMilestoneRow } from "./returned-milestones";
+
 /**
  * The unbilled queue (slice 6.1, Unbilled.dc.html): client cards with their lines, the held-out
  * work, the pending-days estimate and the draft summary for the clients ticked. Amounts arrive as
@@ -203,6 +205,8 @@ export function UnbilledBoard({
   openDrafts = 0,
   waitingCosts = [],
   waitingMilestones = [],
+  returnedMilestones = [],
+  canStopMilestones = false,
 }: {
   canDraft?: boolean;
   openDrafts?: number;
@@ -216,6 +220,10 @@ export function UnbilledBoard({
     reason: string;
     projectId: string;
   }[];
+  /** Slice 8.7 (review L1): milestones back in the queue after a full credit. */
+  returnedMilestones?: ReturnedMilestoneRow[];
+  /** Owner, super admin or Finance: may keep a returned milestone off invoices. */
+  canStopMilestones?: boolean;
   upTo: string;
   upToLabel: string;
   billToToday: boolean;
@@ -304,11 +312,17 @@ export function UnbilledBoard({
       </section>
     ) : null;
 
+  const returnedMilestoneNote =
+    returnedMilestones.length > 0 ? (
+      <ReturnedMilestones rows={returnedMilestones} canStop={canStopMilestones} />
+    ) : null;
+
   const waitingNote =
-    waitingCostNote || waitingMilestoneNote ? (
+    waitingCostNote || waitingMilestoneNote || returnedMilestoneNote ? (
       <>
         {waitingCostNote}
         {waitingMilestoneNote}
+        {returnedMilestoneNote}
       </>
     ) : null;
 

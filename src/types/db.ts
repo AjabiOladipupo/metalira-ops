@@ -3089,6 +3089,32 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"project_milestone_billing_stops": {
+                  Row: {
+                    "decided_at": string,"decided_by": string,"decided_by_membership_id": string | null,"id": string,"organisation_id": string,"project_id": string,"reason": string,"review_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "decided_at"?: string,"decided_by": string,"decided_by_membership_id"?: string | null,"id"?: string,"organisation_id": string,"project_id": string,"reason": string,"review_id": string
+                  }
+                  Update: {
+                    "decided_at"?: string,"decided_by"?: string,"decided_by_membership_id"?: string | null,"id"?: string,"organisation_id"?: string,"project_id"?: string,"reason"?: string,"review_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_milestone_billing_stops_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_milestone_billing_stops_review_fkey"
+      columns: ["organisation_id","review_id","project_id"]
+isOneToOne: false
+      referencedRelation: "project_phase_reviews"
+      referencedColumns: ["organisation_id","id","project_id"]
+    }
+                  ]
                 },"project_milestones": {
                   Row: {
                     "amount_kobo": number,"contract_id": string,"created_at": string,"created_by": string,"created_by_membership_id": string | null,"currency": string,"id": string,"organisation_id": string,"phase_id": string,"project_id": string,"reason": string | null,"removed": boolean,"service_type": string,"version": number,"wht_rate_bps": number
@@ -6923,6 +6949,9 @@ isOneToOne: false
                            },
 "stop_patrol_schedule":
 { Args: { "p_last_day": string,"p_organisation_id": string,"p_site_id": string }; Returns: number
+                           },
+"stop_project_milestone_billing":
+{ Args: { "p_organisation_id": string,"p_reason": string,"p_review_id": string }; Returns: Json
                            },
 "stop_worker_rotation":
 { Args: { "p_last_day": string,"p_organisation_id": string,"p_worker_id": string }; Returns: number

@@ -297,6 +297,64 @@ describe("Lira's project plan card on the real database", () => {
     });
     expect(await counts(project)).toEqual(before);
   });
+
+  // 8.7 sign-off, done-when 2: every kind ticked at once (the reading too, on its new KPI), and
+  // nothing with an amount is written anywhere on the project.
+  it("done-when 2: ticking every row writes each kind and no amounts", async () => {
+    const { id: fresh } = await runMutation(
+      { supabase: owner.client, userId: owner.id, organisationId: owner.orgId, role: "owner" },
+      saveProjectSpec,
+      {
+        name: "Lekki reception refit",
+        projectType: "internal",
+        kind: "physical",
+        startDate: "2026-11-02",
+        status: "active",
+      },
+    );
+    const { out, stored } = await propose(owner, owner.orgId, "owner", {
+      ...PLAN,
+      project: "Lekki reception refit",
+    });
+    expect(out).toMatchObject({ ok: true });
+    const done = await confirm(owner, owner.orgId, "owner", stored!, [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+    ]);
+    expect(done).toMatchObject({ ok: true, message: expect.stringContaining("9 items added") });
+    expect(await counts(fresh)).toEqual({
+      scope: 1,
+      phases: 2,
+      tasks: 2,
+      kpis: 1,
+      readings: 1,
+      risks: 1,
+    });
+    const kpi = await db.query<{ target: string; amber: string; value: string; status: string }>(
+      `select k.target_milli::text as target, k.amber_milli::text as amber,
+              m.value_milli::text as value, m.status
+         from public.project_kpis k join public.project_kpi_measurements m on m.kpi_id = k.id
+        where k.project_id = $1`,
+      [fresh],
+    );
+    expect(kpi.rows).toEqual([{ target: "40000", amber: "30000", value: "12000", status: "red" }]);
+    const money = await db.query<Record<string, string>>(
+      `select
+         (select count(*) from public.project_budget_lines where project_id = $1)::text as budget,
+         (select count(*) from public.project_milestones where project_id = $1)::text as milestones,
+         (select count(*) from public.cost_entries where project_id = $1)::text as costs,
+         (select count(*) from public.stock_movements where project_id = $1)::text as stock`,
+      [fresh],
+    );
+    expect(money.rows[0]).toEqual({ budget: "0", milestones: "0", costs: "0", stock: "0" });
+  });
 });
 
 // ---------------------------------------------------------------------------

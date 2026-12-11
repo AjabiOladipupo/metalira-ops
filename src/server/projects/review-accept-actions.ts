@@ -24,6 +24,6 @@ export async function acceptReviewAction(
   if (!result.ok) return { ok: false, message: result.message };
   return {
     ok: true,
-    message: "Accepted. Thank you: the company has been told the phase is signed off.",
+    message: "Accepted. Thank you.",
   };
 }

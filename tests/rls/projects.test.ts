@@ -523,7 +523,7 @@ describe("tagging work", () => {
         to: "2026-10-31",
         ...args,
       });
-    expect(await tag({})).toEqual({ count: 42, untagged: false });
+    expect(await tag({})).toEqual({ count: 42, untagged: false, skipped: 0 });
     expect((await tag({})).count).toBe(0);
     expect(await loadProjectWorkSummary(finance.client, owner.orgId, clientProject)).toEqual({
       units: 42,
@@ -538,6 +538,7 @@ describe("tagging work", () => {
     expect(await tag({ untag: true, from: "2026-10-21", to: "2026-10-22" })).toEqual({
       count: 2,
       untagged: true,
+      skipped: 0,
     });
     expect((await tag({ from: "2026-10-21", to: "2026-10-22" })).count).toBe(2);
     // Marina's work stays untagged.
@@ -600,7 +601,7 @@ describe("tagging work", () => {
         to: "2026-10-05",
         untag: true,
       }),
-    ).toEqual({ count: 10, untagged: true });
+    ).toEqual({ count: 10, untagged: true, skipped: 0 });
     const a = await pgClient();
     const b = await pgClient();
     const claims = JSON.stringify({
@@ -654,7 +655,7 @@ describe("tagging work", () => {
         to: "2026-10-31",
         untag,
       });
-    expect(await work(false)).toEqual({ count: 19, untagged: false });
+    expect(await work(false)).toEqual({ count: 19, untagged: false, skipped: 0 });
     // The site comes off; the contract stays, so the project can still be found.
     await runMutation(ctxOf(owner, "owner"), saveProjectSpec, {
       projectId: marinaProject,
@@ -663,7 +664,7 @@ describe("tagging work", () => {
       contractId: seed.marina.contractId,
       status: "active",
     });
-    expect(await work(true)).toEqual({ count: 19, untagged: true });
+    expect(await work(true)).toEqual({ count: 19, untagged: true, skipped: 0 });
     const { rows } = await db.query<{ n: string }>(
       `select count(*)::text as n from public.work_units where project_id = $1`,
       [marinaProject],
