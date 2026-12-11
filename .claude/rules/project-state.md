@@ -281,8 +281,8 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
 
 Plan in `docs/PHASE_9.md` (the original Phase 9 and stage W worker Lira merged into one phase), approved with merges.
 Owner decisions there: subscription model researched by Claude (`docs/SUBSCRIPTION_MODEL.md`) for the owner to decide;
-bank-details verification by account-name lookup plus CAC or identity documents, approved by owner, super admin, ops
-manager or Finance (an unregistered business may use a personal account whose name equals the identity document);
+bank-details verification by account-name lookup plus CAC or identity documents, approved by the customer company's own owner, super admin, ops
+manager or Finance (not Metalira staff) (an unregistered business may use a personal account whose name equals the identity document);
 worker Lira caps 5 a day and 30 a month, names replaced by IDs before the model; one live check for 9.7 capped at $2;
 backup drill on daily backups; Supabase Pro and Resend Pro at launch to live customers (Vercel Pro on); hosting in
 Ireland accepted under the NDPA; data kept 3 months after a company leaves (flagged for the advisers); VAT applies to
