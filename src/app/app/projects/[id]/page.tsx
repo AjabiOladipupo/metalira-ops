@@ -33,6 +33,7 @@ import {
   loadProjectPeople,
   loadProjectWorkSummary,
 } from "@/server/projects/projects";
+import { loadProjectKpis, loadProjectRisks } from "@/server/projects/kpis";
 import { loadProjectScope } from "@/server/projects/scope";
 import { loadProjectPlan, loadTaskWorkers, type TaskView } from "@/server/projects/tasks";
 import { loadCostCategories } from "@/server/revenue/costs";
@@ -46,13 +47,15 @@ import {
   RemoveMemberButton,
   TagWorkForm,
 } from "../_components/project-forms";
+import { ProjectKpiSection, ProjectRiskSection } from "../_components/kpi-section";
 import { ProjectScopeSection } from "../_components/scope-section";
 
 export const metadata: Metadata = { title: "Project" };
 
 /**
  * One project (slice 8.0; docs/PHASE_8.md "What 8.0 built"): its details, members, its plan
- * (slice 8.1: phases and tasks as a list, board or timeline), the work
+ * (slice 8.1: phases and tasks as a list, board or timeline), its scope (8.2), its KPIs and
+ * risks and issues log (8.3), the work
  * tagged to it (days and hours, never pay) and the costs and materials logged against it on
  * Costs and Stores. Runners edit; Finance reads. Amounts here are only what Costs and Stores
  * already show their readers; budgets arrive in 8.4.
@@ -105,7 +108,12 @@ async function ProjectPage({
     loadTaskWorkers(supabase, organisationId),
   ]);
   // Slice 8.2: the scope statement and its change requests.
-  const scope = await loadProjectScope(supabase, organisationId, project.id);
+  // Slice 8.3: KPIs with their readings, and the risks and issues log.
+  const [scope, kpis, risks] = await Promise.all([
+    loadProjectScope(supabase, organisationId, project.id),
+    loadProjectKpis(supabase, organisationId, project.id),
+    loadProjectRisks(supabase, organisationId, project.id),
+  ]);
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
   const nameOf = (membershipId: string | null) =>
     membershipId ? (personName.get(membershipId) ?? "A team member") : null;
@@ -122,6 +130,10 @@ async function ProjectPage({
   const managerOptions = people
     .filter((p) => onProject.has(p.membershipId))
     .map((p) => ({ value: `m:${p.membershipId}`, label: p.name }));
+  // A risk's owner: a manager on the project or its manager.
+  const ownerOptions = people
+    .filter((p) => onProject.has(p.membershipId))
+    .map((p) => ({ value: p.membershipId, label: p.name }));
   const workerOptions = workers
     .filter((w) => w.working)
     .map((w) => ({ value: `w:${w.workerId}`, label: `${w.name} (${w.staffId})` }));
@@ -262,6 +274,22 @@ async function ProjectPage({
         scope={scope}
         canRun={canRun}
         cancelled={project.status === "cancelled"}
+      />
+
+      <ProjectKpiSection
+        projectId={project.id}
+        kpis={kpis}
+        canRun={canRun}
+        cancelled={project.status === "cancelled"}
+        today={today}
+      />
+
+      <ProjectRiskSection
+        projectId={project.id}
+        risks={risks}
+        canRun={canRun}
+        cancelled={project.status === "cancelled"}
+        owners={ownerOptions}
       />
 
       <Section

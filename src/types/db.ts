@@ -6499,7 +6499,7 @@ isOneToOne: false
 { Args: { "p_item_id"?: string,"p_label"?: string,"p_organisation_id": string,"p_remove"?: boolean,"p_task_id": string }; Returns: Json
                            },
 "save_project_kpi":
-{ Args: { "p_amber"?: string,"p_direction": string,"p_expected_updated_at"?: string,"p_kpi_id": string,"p_name": string,"p_organisation_id": string,"p_project_id": string,"p_target": string,"p_unit": string }; Returns: Json
+{ Args: { "p_amber"?: string,"p_direction"?: string,"p_expected_updated_at"?: string,"p_kpi_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_project_id": string,"p_target"?: string,"p_unit"?: string }; Returns: Json
                            },
 "save_project_phase":
 { Args: { "p_end_date"?: string,"p_name"?: string,"p_organisation_id": string,"p_phase_id"?: string,"p_project_id": string,"p_start_date"?: string,"p_status"?: string }; Returns: Json

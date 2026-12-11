@@ -468,11 +468,11 @@ create policy project_risk_updates_area on public.project_risk_updates as restri
 create function private.save_project_kpi(
   p_organisation_id uuid,
   p_project_id uuid,
-  p_kpi_id uuid,
-  p_name text,
-  p_unit text,
-  p_direction text,
-  p_target text,
+  p_kpi_id uuid default null,
+  p_name text default null,
+  p_unit text default null,
+  p_direction text default null,
+  p_target text default null,
   p_amber text default null,
   p_expected_updated_at timestamptz default null
 )
@@ -595,11 +595,11 @@ grant execute on function private.save_project_kpi(uuid, uuid, uuid, text, text,
 create function public.save_project_kpi(
   p_organisation_id uuid,
   p_project_id uuid,
-  p_kpi_id uuid,
-  p_name text,
-  p_unit text,
-  p_direction text,
-  p_target text,
+  p_kpi_id uuid default null,
+  p_name text default null,
+  p_unit text default null,
+  p_direction text default null,
+  p_target text default null,
   p_amber text default null,
   p_expected_updated_at timestamptz default null
 )
