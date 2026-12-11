@@ -15,6 +15,9 @@
  * - Posting refuses a cost whose markup or figures changed since the draft (MLIN9) and a reversed
  *   cost; refresh brings it in line.
  * - A whole credit note puts the costs back in the queue.
+ * - Review M1: a custom role hiding Costs and Stores reads only the items that will be billed;
+ *   showing Costs adds the waiting cost entries.
+ * - Review L1: overhead's revenue basis leaves out rebilled cost lines.
  */
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -154,6 +157,27 @@ async function costLines(invoiceId: string) {
   return rows;
 }
 
+/** A member of the company holding a new custom role with Finance's pack and these areas. */
+async function customMember(name: string, areas: string[]): Promise<TestUser> {
+  const made = await owner.client.rpc("create_custom_role", {
+    p_organisation_id: owner.orgId,
+    p_name: name,
+    p_packs: ["finance"],
+    p_areas: areas,
+  });
+  expect(made.error).toBeNull();
+  const user = await createTestUser(`rb-${name.toLowerCase().replace(/[^a-z]+/g, "-")}`);
+  const { data: token, error } = await owner.client.rpc("create_membership_invite", {
+    p_organisation_id: owner.orgId,
+    p_email: user.email,
+    p_role: "custom",
+    p_custom_role_id: made.data!,
+  });
+  expect(error).toBeNull();
+  expect((await user.client.rpc("accept_membership_invite", { p_token: token! })).error).toBeNull();
+  return user;
+}
+
 const waitingKeys = async () =>
   (await loadRebillInputs(finance.client, owner.orgId, { upTo: today })).costs.map((c) => ({
     id: c.costEntryId ?? c.stockMovementId,
@@ -186,11 +210,15 @@ beforeAll(async () => {
     owner.orgId,
   ]);
   today = rows[0]!.d;
+  // One worker for a person-tagged cost (it always waits, reason worker).
   const worker = await db.query<{ id: string }>(
-    `select id::text from public.workers where organisation_id = $1 limit 1`,
+    `insert into public.workers (organisation_id, staff_id, first_name, last_name,
+       employment_type, start_date)
+     values ($1, 'RB-00001', 'Rebill', 'Worker', 'permanent', '2025-01-06')
+     returning id::text`,
     [owner.orgId],
   );
-  workerId = worker.rows[0]?.id ?? "";
+  workerId = worker.rows[0]!.id;
 }, 240_000);
 
 afterAll(async () => {
@@ -392,13 +420,11 @@ describe("the queue", () => {
       description: "Courier for the client's keys",
     });
     plainCostId = await log({ rebillable: "", description: "Our own van fuel" });
-    if (workerId) {
-      personCostId = await log({
-        tagKind: "worker",
-        tagId: workerId,
-        description: "Uniform for one guard",
-      });
-    }
+    personCostId = await log({
+      tagKind: "worker",
+      tagId: workerId,
+      description: "Uniform for one guard",
+    });
 
     // Materials: the contract rebills them from 1 Oct (seeded as the database owner inside the
     // function's flag, as the terms can't be set in the past through the screen).
@@ -461,9 +487,7 @@ describe("the queue", () => {
       ]),
     );
     expect(waiting.some((w) => w.id === plainCostId)).toBe(false);
-    if (personCostId) {
-      expect(waiting).toContainEqual({ id: personCostId, contract: null, reason: "worker" });
-    }
+    expect(waiting).toContainEqual({ id: personCostId, contract: null, reason: "worker" });
 
     // Read by the company's billing roles only.
     expect(
@@ -477,6 +501,45 @@ describe("the queue", () => {
     expect(
       (await ops.client.rpc("rebillable_cost_inputs", { p_organisation_id: owner.orgId })).error,
     ).toBeNull();
+  });
+  it("gives a role hiding Costs and Stores only the items that will be billed (review M1)", async () => {
+    // The person-tagged cost waits (reason worker).
+    expect(personCostId).not.toBe("");
+    const billable = [siteCostId, clientCostId, movementId];
+    const keysOf = async (user: TestUser) =>
+      (await loadRebillInputs(user.client, owner.orgId, { upTo: today })).costs.map((c) => ({
+        id: c.costEntryId ?? c.stockMovementId,
+        kind: c.sourceKind,
+        reason: c.waitingReason,
+      }));
+
+    const hidden = await customMember("Billing without costs", [
+      "clients",
+      "unbilled",
+      "invoices",
+      "collections",
+    ]);
+    const seenHidden = await keysOf(hidden);
+    expect(seenHidden.map((k) => k.id)).toEqual(expect.arrayContaining(billable));
+    expect(seenHidden.filter((k) => k.reason !== null)).toEqual([]);
+    expect(seenHidden.some((k) => k.id === personCostId)).toBe(false);
+
+    const withCosts = await customMember("Billing with costs", [
+      "clients",
+      "unbilled",
+      "invoices",
+      "collections",
+      "revenue",
+      "costs",
+    ]);
+    const seenCosts = await keysOf(withCosts);
+    expect(seenCosts.map((k) => k.id)).toEqual(expect.arrayContaining(billable));
+    expect(seenCosts).toContainEqual({ id: personCostId, kind: "cost_entry", reason: "worker" });
+    // Waiting materials issues stay with Stores.
+    expect(seenCosts.filter((k) => k.kind === "stock_movement" && k.reason !== null)).toEqual([]);
+
+    // Finance (every area shown) reads them all, as before.
+    expect((await waitingKeys()).some((k) => k.id === personCostId)).toBe(true);
   });
 });
 
@@ -596,6 +659,34 @@ describe("drafts and posting", () => {
       expectedSha: await shaOf(draftId),
       issueDate: today,
     });
+    // Overhead's revenue basis leaves out the rebilled cost lines (review L1): the site's revenue
+    // for October is its posted lines less kind cost.
+    const { rows: sums } = await db.query<{ site: string; all: string; cost: string }>(
+      `select il.site_id::text as site,
+         sum(il.amount_kobo) filter (where il.kind <> 'deposit_deduction')::text as all,
+         coalesce(sum(il.amount_kobo) filter (where il.kind = 'cost'), 0)::text as cost
+       from public.invoice_lines il
+       join public.invoices i on i.id = il.invoice_id
+       where i.organisation_id = $1 and i.lifecycle = 'posted' and i.kind = 'regular'
+         and i.period_to between '2026-10-01' and '2026-10-31' and il.site_id = $2
+       group by il.site_id`,
+      [owner.orgId, seed.coastline.siteId],
+    );
+    expect(BigInt(sums[0]!.cost)).toBeGreaterThan(0n);
+    const basis = await finance.client.rpc("overhead_basis", {
+      p_organisation_id: owner.orgId,
+      p_from: "2026-10-01",
+      p_to: "2026-10-31",
+    });
+    expect(basis.error).toBeNull();
+    const basisRows = (
+      basis.data as { rows: { month: string; siteId: string; revenueKobo: string | null }[] }
+    ).rows;
+    const coastline = basisRows.find(
+      (r) => r.month === "2026-10-01" && r.siteId === seed.coastline.siteId,
+    );
+    expect(coastline?.revenueKobo).toBe((BigInt(sums[0]!.all) - BigInt(sums[0]!.cost)).toString());
+
     const note = { invoiceId: draftId, reason: "Billed in the wrong month", whole: "on" };
     const preview = await previewPostCreditNote(
       ctxOf(finance, "finance"),

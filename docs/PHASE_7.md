@@ -361,6 +361,21 @@ Branch `slice/7-4-rebill`. Migration `20261210140000_rebillable_costs.sql`.
 10. The operations manager and admins see cost descriptions and amounts on Unbilled work, as they see
     the rest of the queue.
 
+**Review fixes, Claude defaults under the owner's delegation, 11 Dec 2026:**
+
+- **M1 (areas):** `rebillable_cost_inputs` returns the items that will be billed (no waiting reason) to
+  anyone it admits with Unbilled or Invoices shown, as they become invoice lines. An item that only waits
+  (tagged to a person, no live contract, several contracts, contract not live) is a Costs or Stores record:
+  a waiting cost entry is returned only when the member's role shows Costs, a waiting materials issue only
+  when it shows Stores. The "Rebillable costs not billed yet" list on Unbilled work reads the same function,
+  so a role hiding Costs and Stores sees no waiting items there. Built-in roles see every area, unchanged.
+  Tested in `tests/rls/rebillable-costs.test.ts`.
+- **L1 (overhead basis):** rebilled costs are revenue on the margins screens, but not in overhead's revenue
+  basis: `private.overhead_basis` (7.3) is restated in this migration from its exact body with
+  `il.kind <> 'cost'` on the invoice lines and on the credit note lines on them, so a pass-through cost
+  never draws overhead to a site. Owner, grants and search path unchanged. Tested in
+  `tests/rls/rebillable-costs.test.ts`.
+
 ## Owner questions (defaults used unless the owner changes them)
 
 1. **Who logs costs?** Default: owner, super admin, Finance and ops manager; no approval step, every entry

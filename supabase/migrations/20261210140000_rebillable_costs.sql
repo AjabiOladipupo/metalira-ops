@@ -552,6 +552,10 @@ revoke all on function private.rebillable_cost_items(uuid, uuid, uuid, date)
 -- The server's read (the unbilled queue and the draft's inputs): the items above as text kobo,
 -- and every contract's rebill terms versions in order (seq: later wins on the same date), for
 -- owner, admin, Finance and operations managers who show Unbilled or Invoices.
+-- Items that will be billed (waiting_reason null) become invoice lines, so Unbilled or Invoices
+-- is enough for them. Items that only wait are the Costs and Stores areas' records (review M1,
+-- Claude default under the owner's delegation, 11 Dec 2026): a waiting cost entry is returned
+-- only when the member's role shows Costs, a waiting materials issue only when it shows Stores.
 create function private.rebillable_cost_inputs(
   p_organisation_id uuid,
   p_contract_id uuid,
@@ -567,12 +571,16 @@ as $$
 declare
   v_today date;
   v_up_to date;
+  v_costs boolean;
+  v_stores boolean;
 begin
   if private.session_uid() is null or p_organisation_id is null
     or not private.has_role(p_organisation_id, array['owner', 'admin', 'finance', 'ops_manager']) then
     raise exception 'Your role can''t see unbilled work.' using errcode = '42501';
   end if;
   perform private.assert_any_area_visible(p_organisation_id, array['unbilled', 'invoices']);
+  v_costs := not private.member_area_hidden(p_organisation_id, private.session_uid(), 'costs');
+  v_stores := not private.member_area_hidden(p_organisation_id, private.session_uid(), 'stores');
   v_today := private.org_today(p_organisation_id);
   -- Nothing waits after today: a later day reads as today.
   v_up_to := least(coalesce(p_up_to, v_today), v_today);
@@ -596,6 +604,9 @@ begin
       ) order by i.item_date, i.source_kind, coalesce(i.cost_entry_id, i.stock_movement_id),
         i.cost_month)
       from private.rebillable_cost_items(p_organisation_id, p_contract_id, p_invoice_id, v_up_to) i
+      where i.waiting_reason is null
+        or (i.source_kind = 'cost_entry' and v_costs)
+        or (i.source_kind = 'stock_movement' and v_stores)
     ), '[]'::jsonb),
     'terms', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -1890,3 +1901,129 @@ begin
 end;
 $$;
 
+
+-- ---------------------------------------------------------------------------
+-- 7. Overhead's revenue basis leaves out rebilled costs (its latest definition,
+--    20261210130000, every line kept; review L1)
+-- ---------------------------------------------------------------------------
+
+-- A rebilled cost line (kind cost) passes a cost through to the client, so it isn't a site's
+-- revenue for sharing overhead: the invoice lines and the credit note lines on them leave out
+-- kind cost, as they leave out a deposit deduction. The margins screens still count it as
+-- revenue (Claude default under the owner's delegation, 11 Dec 2026). Owner, grants and
+-- search_path unchanged.
+create or replace function private.overhead_basis(p_organisation_id uuid, p_from date, p_to date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_from date;
+  v_to date;
+  v_rows jsonb;
+  v_uid uuid := private.session_uid();
+  v_hours boolean;
+  v_revenue boolean;
+begin
+  perform private.assert_overhead_member(
+    p_organisation_id, private.session_uid(), private.overhead_reader_packs(),
+    'Your role can''t read overhead.'
+  );
+  if p_from is null or p_to is null or p_to < p_from then
+    raise exception 'Choose a start on or before the end.' using errcode = '22023';
+  end if;
+  v_from := date_trunc('month', p_from)::date;
+  v_to := (date_trunc('month', p_to) + interval '1 month')::date - 1;
+  if v_to >= (v_from + interval '12 months')::date then
+    raise exception 'Choose 12 months or less.' using errcode = '22023';
+  end if;
+  v_hours := exists (
+      select 1 from public.memberships m
+      where m.organisation_id = p_organisation_id and m.user_id = v_uid
+        and m.packs::text[] && array['owner', 'super_admin', 'admin', 'hr', 'ops_manager']
+    )
+    and not private.member_area_hidden(p_organisation_id, v_uid, 'timesheets');
+  v_revenue := exists (
+      select 1 from public.memberships m
+      where m.organisation_id = p_organisation_id and m.user_id = v_uid
+        and m.packs::text[] && array['owner', 'super_admin', 'admin', 'finance', 'ops_manager']
+    )
+    and not private.member_area_hidden(p_organisation_id, v_uid, 'invoices');
+
+  with client_sites as (
+    select s.id
+    from public.sites s
+    where s.organisation_id = p_organisation_id and s.kind is distinct from 'office'
+  ),
+  days as (
+    select date_trunc('month', l.work_date)::date as mo, l.site_id as s, l.worker_id as w,
+      (l.worked_minutes + l.ot_minutes)::bigint as m
+    from public.timesheet_lines l
+    join client_sites cs on cs.id = l.site_id
+    where v_hours
+      and l.organisation_id = p_organisation_id
+      and l.status = 'approved'
+      and l.work_date between v_from and v_to
+      and l.worked_minutes + l.ot_minutes > 0
+  ),
+  hours as (
+    select d.mo, d.s, sum(d.m)::bigint as m, count(distinct d.w)::integer as hc
+    from days d
+    group by d.mo, d.s
+  ),
+  lines as (
+    select date_trunc('month', i.period_to)::date as mo, il.site_id as s, il.amount_kobo::bigint as k
+    from public.invoices i
+    join public.invoice_lines il
+      on il.organisation_id = i.organisation_id and il.invoice_id = i.id
+    join client_sites cs on cs.id = il.site_id
+    where v_revenue
+      and i.organisation_id = p_organisation_id
+      and i.lifecycle = 'posted'
+      and i.kind = 'regular'
+      and il.kind <> 'deposit_deduction'
+      and il.kind <> 'cost'
+      and i.period_to between v_from and v_to
+    union all
+    -- credit_note_lines.amount_kobo is stored negative (review H1).
+    select date_trunc('month', i.period_to)::date, il.site_id, cl.amount_kobo::bigint
+    from public.credit_note_lines cl
+    join public.invoices i on i.organisation_id = cl.organisation_id and i.id = cl.invoice_id
+    join public.invoice_lines il
+      on il.organisation_id = cl.organisation_id and il.id = cl.invoice_line_id
+    join client_sites cs on cs.id = il.site_id
+    where v_revenue
+      and cl.organisation_id = p_organisation_id
+      and i.lifecycle = 'posted'
+      and i.kind = 'regular'
+      and il.kind <> 'deposit_deduction'
+      and il.kind <> 'cost'
+      and i.period_to between v_from and v_to
+  ),
+  rev as (
+    select x.mo, x.s, sum(x.k)::bigint as k from lines x group by x.mo, x.s
+  ),
+  keys as (
+    select h.mo, h.s from hours h
+    union
+    select r.mo, r.s from rev r
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'month', to_char(k.mo, 'YYYY-MM-DD'),
+      'siteId', k.s,
+      'approvedMinutes', case when v_hours then coalesce(h.m, 0) end,
+      'headcount', case when v_hours then coalesce(h.hc, 0) end,
+      'revenueKobo', case when v_revenue then coalesce(r.k, 0)::text end
+    ) order by k.mo, k.s::text collate "C"), '[]'::jsonb)
+  into v_rows
+  from keys k
+  left join hours h on h.mo = k.mo and h.s = k.s
+  left join rev r on r.mo = k.mo and r.s = k.s;
+  return jsonb_build_object('hoursShown', v_hours, 'revenueShown', v_revenue, 'rows', v_rows);
+end;
+$$;
+
+revoke all on function private.overhead_basis(uuid, date, date) from public, anon;
+grant execute on function private.overhead_basis(uuid, date, date) to authenticated;
