@@ -5,7 +5,7 @@ allowBuilds:
   supabase: true
   "@sentry/cli": true
 overrides:
-  # Slice 9.0: minimatch 11.0.6 to 11.0.9 (glob@14, from @sentry/nextjs) has the shared matcher
+  # Slice 9.0: minimatch 11.0.6 to 11.0.9 (glob@14, in Sentry's build tooling) has the shared matcher
   # cache advisory (GHSA, low, patched in 11.0.10). Only the 11.x line is moved; the dev-only
   # 3.x and 10.x copies (ESLint and ts-morph) keep their major versions.
   "minimatch@>=11.0.0 <11.0.10": "^11.0.10"

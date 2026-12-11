@@ -73,6 +73,77 @@ the pilots are named. 9.9 last.
     company's own legal duty to keep payroll, tax and invoice records may be longer; 9.2 offers the full export before
     deletion and warns the owner of the date (confirm with an adviser).
 
+## What 9.0 built
+
+Slice 9.0 (branch `slice/9-0-hardening`, migration `20261212090000_security_hardening.sql`). A whole-app security
+review across Phases 0 to 8 and Lira found no High, 3 Medium and 8 Low findings. All are fixed here.
+
+| Finding | What was wrong | Fix |
+|---|---|---|
+| M3 Revoked session still works | An access token whose session was revoked (for example by FP.3's cancel by link, which signs the owner out everywhere) kept reading and writing through the Data API and RPCs until the JWT expired. Only the company bank account checked the live session. | `private.session_trusted()` is restated with one new branch straight after the no-user branch: `when not private.session_live() then false`. Every policy and helper goes through `session_uid()`, so a revoked token now reads nothing and every write is refused at once. Worker, crew and PIN logins sign in through Supabase Auth (`verifyOtp`), so their tokens carry a live `session_id` like any other. `getSession()` already asks the Auth server (`getUser`), which refuses a revoked session. The FP.3 "Later, not now" line (security re-review L-3) is done. |
+| M2 No app limit on manager password sign-in | `signInWithPassword` relied on Supabase's own limit, which counts the server's address, not the visitor's. | `private.password_sign_in_failures` and `private.password_sign_in_locks` (no member access; keys are hashes). 10 failures for one email in 15 minutes lock that email for 15 minutes; 30 failures from one address (`x-real-ip` only, never `x-forwarded-for`; a `local` bucket off Vercel, none on Vercel without it) in 15 minutes refuse that address. Only failures count (not Supabase's own 429, not "email not confirmed"); a success clears the email's count. Fails closed. Locked, busy and unreadable all get the same "Too many attempts" message, whether or not the address has an account. On each new lock, every owner of the login's companies gets one email (React Email `sign-in-locked`, no address, IP or password) and each company gets an `identity.password_sign_in_locked` audit row (actor none). |
+| M1 No security headers | No framing, sniffing, referrer, HSTS or permissions headers; no CSP. | `src/lib/security-headers.ts`, applied to `/:path*` in `next.config.ts` (the signed-out token pages included; they keep their own no-referrer meta): `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `Permissions-Policy: camera=(self), geolocation=(self), microphone=()`, `poweredByHeader: false`. `/sw.js` keeps its own enforced CSP. A `Content-Security-Policy-Report-Only` with `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `connect-src` self, Supabase (https and wss), `*.sentry.io` and MapTiler, `img-src` self, `data:`, `blob:`, Supabase and MapTiler. |
+| L1 Company settings not area-guarded | Any owner or admin-pack member could update the 25 member columns of `organisations` over the Data API, skipping the Settings area check. | `private.organisations_area_guard()`, a statement-level trigger in the CR.4 pattern (`organisations_area_upd`, enabled always): a member whose custom role hides Settings in that company can't change any of the 25 columns, by any path (MLAR1). Definer functions that write other columns (the Lira switch, modules, the working week, remittance days, the plan) keep their own checks. A test pins the guard's column list to the columns granted to `authenticated`. |
+| L2 Action logs printed `${cause.message}` | About 36 catch blocks logged the raw error message, which can echo input from PostgREST. | `errorSummary()` in `src/lib/observability/scrub.ts`: the error's name, its code and its message through `scrubText`, cut to 300 characters. Every such log line uses it; a unit test fails if a `src/server` log line prints `.message` again. |
+| L3 `scrubText` missed separated numbers | "0123 456 789" and "PEN 1234 5678 9012" passed through. | The separator-aware digit scan of Lira's L2.9 cleaner is now shared (`src/lib/text-numbers.ts`, used by `src/server/lira/clean.ts` unchanged in behaviour and by `scrubText`): runs of 10 or more digits with spaces, dots, dashes, brackets or slashes between them, and `PEN` with 12 digits written any of those ways, are filtered after NFKC normalisation. UUIDs, ISO dates and naira amounts are set aside first and kept. |
+| L4 Cancel link had no rate limit | The FP.3 cancel page and button could be tried without limit. | `private.solo_cancel_link_attempts` and `solo_cancel_link_attempt_allowed`, as 8.5's accept link: page views 60 an hour an address, cancels 10 an hour a link and 30 an hour an address. The page shows "We couldn't check this link just now" when limited. |
+| L5 SVG logos could skip `checkLogo` | Owners and admins could write the `org-assets` bucket directly, so an SVG skipped the server's check. | The insert and update storage policies for members are dropped; `uploadLogoSpec` stores the file with the secret key after `mutate()` checked the role and Settings and `checkLogo` passed. Members still read the logo and may remove it. SVG stays allowed. |
+| L6 Append-only tables without a truncate guard | Several insert-only or history tables refused update and delete but not TRUNCATE. | `private.append_only_no_truncate()` (MLTRN) as a statement-level BEFORE TRUNCATE trigger, enabled always, on 29 tables, with TRUNCATE revoked from `service_role`, `authenticated` and `anon` (no test or migration truncates them): `bank_detail_changes`, `certificate_files`, `certificate_reminders`, `certificate_types`, `contract_changes`, `contract_documents`, `inbox_items`, `incident_kinds`, `incident_notes`, `incident_photos`, `incidents`, `offboarding_policies`, `patrol_schedules`, `posts`, `probation_decisions`, `probation_policies`, `rate_card_lines`, `rate_cards`, `roster_requirements`, `rotation_patterns`, `shift_assignments`, `shifts`, `staff_id_corrections`, `worker_certificates`, `worker_change_requests`, `worker_consents`, `worker_offboardings`, `worker_probations`, `worker_rotations`. Found systematically: every public table with a row trigger whose function refuses DELETE (or every change), or that holds dated versions or decisions, and no truncate trigger. A test repeats the search, so a new table like this without a guard fails. |
+| L7 Private functions anon could run | `private.role_grant_notices_guard()` and `private.tax_adviser_valid(jsonb)` kept PUBLIC's EXECUTE. | Revoked from public and anon; `tax_adviser_valid` granted to `authenticated` and `service_role` (as `tax_rules_base_valid`). A test checks no private function is executable by anon. |
+| L8 `txRef` on the webhook event | `WebhookEvent.txRef` carried the webhook body's payment reference, which rule 7 forbids using for attribution. | Removed from `WebhookEvent` and the Monnify parser, before 9.4 can use it. |
+
+Dependency audit: `pnpm audit` lists one production finding, `minimatch` 11.0.8 (low, shared matcher cache, through
+`glob@14` in Sentry's build tooling); a pnpm override in `pnpm-workspace.yaml` moves the 11.x line to 11.0.12 and resolves
+cleanly. Dev-only findings stay for a later dependency slice: `pdfjs-dist` 5.7 (high, tests only), `cross-spawn` 7.0
+(critical and high, Windows only, through dev tooling) and `minimatch` 10.2 and 3.1 (ESLint and ts-morph), whose fixes
+need major versions.
+
+Tests: `tests/rls/security-hardening.test.ts` (revoked token against `workers` and `create_payroll_run`, forged claims,
+the Auth server's refusal, the failure counter and lock notice, the Settings guard, the cancel link limits, the
+truncate guards and the search for gaps, anon and private functions), `tests/unit/security-hardening.test.tsx`
+(headers and CSP, counter keys and address bucket, the lock email, `errorSummary`, separated numbers),
+`tests/unit/identity/session-revoked.test.ts` (`getSession()` is null for a revoked session),
+`tests/e2e/security-headers.spec.ts` (headers on the token pages, the service worker's own CSP). RLS tests that set JWT
+claims by hand now give them a real session (`liveClaims` in `tests/rls/helpers/supabase.ts`); tests of a worker who
+has left now check both that the old session is refused outright (ending employment signs the worker out) and, with a
+session made afterwards (`freshSession`), the leaver's own refusal as before.
+
+Found while checking L1 (reported, not changed): a pay-day or pay-cycle change is not refused when it is saved while a
+payroll run is in review or approved. The run keeps its own period and pay date, and approval re-reads the run's inputs
+(which include `pay_day` and the other pay settings) and refuses with MLPRF when they changed, so the run must be
+recalculated. The same holds for `hourly_rate_divisor_days`, `work_days_per_week` and `standard_shift_minutes`, which
+members may update over the Data API but no screen writes. Whether to refuse such a change while a run is in review is
+an owner decision.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026:**
+1. M3: a token with no `session_id` claim, or naming another user's session, is not trusted (only Supabase Auth issues
+   tokens here). Pages rendered with `getPageSession()` (a local JWT check) still render for a revoked token until it
+   expires, but every read under RLS comes back empty and every write is refused.
+2. M2: the address's count is not cleared by a success (one known password must not reset a guesser's count); the lock
+   is per email whatever the address; a lock doesn't stop an emailed sign-in link; owners are emailed per company (an
+   owner of two of the login's companies gets two emails); the audit row's entity is `profiles` with the login's user id.
+3. M2: locked, busy and unreadable all show "Too many attempts. Wait a few minutes and try again." (one message, no
+   account enumeration).
+4. M1: no CSP nonce. Next 16 supports a nonce from `src/proxy.ts`, but it applies it only to dynamically rendered pages
+   and the guide says partial prerendering is incompatible with it; this app prerenders shells (`cacheComponents`), so a
+   nonce would need every page made dynamic. The report-only policy allows `'unsafe-inline'` scripts and styles for now;
+   no `report-uri` (Sentry's CSP endpoint would use the error quota), so violations show in the browser console.
+5. L1: a dedicated trigger rather than a `private.area_tables` row, because `organisations` has no `organisation_id`
+   column (the CR.4 guard joins on it).
+6. L4: a link that isn't even shaped like one is refused before it is counted.
+7. L5: members keep the delete policy (removing the logo); the server writes with the secret key.
+8. L6: dated-version tables (rates, presets, rotations, patrol schedules, roster requirements) count as history.
+
+**Follow-ups:**
+- **Enforce the CSP after a preview run.** Deploy a `[preview]` commit, use the manager app (setup, logo, geofence map),
+  the worker app (clock-in with location and selfie, offline queue), Lira and the token pages with the browser console
+  open, adjust the report-only policy to what the app really loads, then switch the header to
+  `Content-Security-Policy` (and consider experimental SRI to drop `'unsafe-inline'` scripts).
+- **Owner: confirm the production JWT expiry is 900 seconds or less** (Supabase dashboard, Authentication, Sessions /
+  JWT expiry; local `supabase/config.toml` has 900). M3 makes a revoked session stop at once in the database; the
+  expiry still bounds pages that only check the JWT. Claude does not change production.
+- The dev-only dependency findings above.
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").
