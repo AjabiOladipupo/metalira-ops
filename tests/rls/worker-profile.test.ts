@@ -203,8 +203,13 @@ describe("the Me screen's reads with the worker's own session", () => {
     expect(colleagueRow.data).toEqual([]);
     const sites = await meClient.from("sites").select("name");
     expect(sites.data).toEqual([{ name: "Apapa Warehouse 3" }]);
+    // Slice 8.0 review L3: workers no longer read the projects table; their own projects'
+    // names come from my_project_names (id, name and client only).
     const projects = await meClient.from("projects").select("name");
-    expect(projects.data).toEqual([{ name: "Guarding" }]);
+    expect(projects.data).toEqual([]);
+    const myProjects = await meClient.rpc("my_project_names", { p_organisation_id: owner.orgId });
+    expect(myProjects.error).toBeNull();
+    expect((myProjects.data ?? []).map((p: { name: string }) => p.name)).toEqual(["Guarding"]);
     const departments = await meClient.from("departments").select("name");
     expect(departments.data).toEqual([{ name: "Security services" }]);
     const assignments = await meClient.from("worker_assignments").select("worker_id");
