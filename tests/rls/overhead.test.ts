@@ -20,7 +20,11 @@ import { lagosToday } from "@/lib/dates";
 import { sumKobo } from "@/lib/money";
 import { addMonths } from "@/lib/revenue/costs";
 import { MutationError, runMutation } from "@/server/identity/mutate";
-import { postCreditNoteSpec } from "@/server/business/collections/credit-notes";
+import {
+  postCreditNoteSchema,
+  postCreditNoteSpec,
+  previewPostCreditNote,
+} from "@/server/business/collections/credit-notes";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { loadOverhead, setOverheadRuleSpec } from "@/server/revenue/overhead";
 import type { Database } from "@/types/db";
@@ -482,11 +486,17 @@ describe("net revenue (review H1)", () => {
     const invoicedAtSite = lines
       .filter((l) => l.site === line.site)
       .reduce((sum, l) => sum + BigInt(l.amount), 0n);
-    await runMutation(fin, postCreditNoteSpec, {
+    const note = {
       invoiceId: draft[0]!.id,
       reason: "Two days not worked at the estate",
       [`line_${line.id}`]: "on",
       [`amount_${line.id}`]: "100,000",
+    };
+    const preview = await previewPostCreditNote(fin, postCreditNoteSchema.parse(note));
+    await runMutation(fin, postCreditNoteSpec, {
+      ...note,
+      expectedTotal: preview.expectedTotal,
+      expectedOutstanding: preview.expectedOutstanding,
     });
     const { data, error } = await books.client.rpc("overhead_basis", {
       p_organisation_id: books.orgId,
