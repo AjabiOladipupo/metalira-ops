@@ -27,7 +27,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { marginRow, partsFor } from "@/lib/revenue/margins";
 import { runMutation } from "@/server/identity/mutate";
-import { postCreditNoteSpec } from "@/server/business/collections/credit-notes";
+import {
+  postCreditNoteSchema,
+  postCreditNoteSpec,
+  previewPostCreditNote,
+} from "@/server/business/collections/credit-notes";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { loadMargins, marginsSeen } from "@/server/revenue/margins";
 import { accessFromRole } from "@/lib/access";
@@ -156,7 +160,22 @@ async function offCycleCopy(
   reason: "correction" | "one_off",
 ): Promise<string> {
   const id = randomUUID();
+  // Always triggers refuse a released run written directly, so they are off for the copy and put
+  // back exactly as they were in the same transaction (as tests/rls/pay-estimate-sources.test.ts).
+  const guarded = ["public.payroll_runs", "public.payslips"];
+  const triggers = `select tgrelid::regclass::text as t, tgname, tgenabled
+    from pg_trigger where not tgisinternal and tgrelid = any($1::regclass[]) order by 1, 2`;
+  const enable: Record<string, string> = {
+    A: "enable always",
+    O: "enable",
+    R: "enable replica",
+    D: "disable",
+  };
   await asReplica(async () => {
+    const before = (
+      await db.query<{ t: string; tgname: string; tgenabled: string }>(triggers, [guarded])
+    ).rows;
+    for (const t of guarded) await db.query(`alter table ${t} disable trigger user`);
     await db.query(
       `insert into public.payroll_runs
        select (jsonb_populate_record(null::public.payroll_runs, to_jsonb(r) || jsonb_build_object(
@@ -173,6 +192,10 @@ async function offCycleCopy(
       [runId, id, workerIds],
     );
     expect(rowCount).toBe(workerIds.length);
+    for (const r of before) {
+      await db.query(`alter table ${r.t} ${enable[r.tgenabled]} trigger "${r.tgname}"`);
+    }
+    expect((await db.query(triggers, [guarded])).rows).toEqual(before);
   });
   return id;
 }
@@ -252,11 +275,17 @@ describe("revenue_lines", () => {
     invoicedAtSite = lines
       .filter((l) => l.site === line.site)
       .reduce((sum, l) => sum + BigInt(l.amount), 0n);
-    await runMutation(ctx, postCreditNoteSpec, {
+    const note = {
       invoiceId: draft[0]!.id,
       reason: "Two days not worked at the estate",
       [`line_${line.id}`]: "on",
       [`amount_${line.id}`]: "100,000",
+    };
+    const preview = await previewPostCreditNote(ctx, postCreditNoteSchema.parse(note));
+    await runMutation(ctx, postCreditNoteSpec, {
+      ...note,
+      expectedTotal: preview.expectedTotal,
+      expectedOutstanding: preview.expectedOutstanding,
     });
   }, 240_000);
 
