@@ -16,10 +16,7 @@ import { emailDataRequest, requestMyDataCopy } from "./requests";
  * session raises it (`request_my_data_copy`: one open at a time, 3 in 30 days, never Lira); HR is
  * emailed after the response. Logs error names only.
  */
-export async function requestMyDataCopyAction(
-  _prev: CompanyFormState,
-  _formData: FormData,
-): Promise<CompanyFormState> {
+export async function requestMyDataCopyAction(): Promise<CompanyFormState> {
   let requestId: string;
   try {
     const ctx = await ownContext();

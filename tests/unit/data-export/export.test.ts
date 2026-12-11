@@ -622,10 +622,10 @@ describe("the worker export, end to end", () => {
 
 describe("the closure job", () => {
   it("is off unless the flag is exactly true", () => {
-    expect(companyDeletionEnabled({} as NodeJS.ProcessEnv)).toBe(false);
-    expect(companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "1" } as NodeJS.ProcessEnv)).toBe(false);
-    expect(companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "TRUE" } as NodeJS.ProcessEnv)).toBe(false);
-    expect(companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "true" } as NodeJS.ProcessEnv)).toBe(true);
+    expect(companyDeletionEnabled({} as unknown as NodeJS.ProcessEnv)).toBe(false);
+    expect(companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "1" } as unknown as NodeJS.ProcessEnv)).toBe(false);
+    expect(companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "TRUE" } as unknown as NodeJS.ProcessEnv)).toBe(false);
+    expect(companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "true" } as unknown as NodeJS.ProcessEnv)).toBe(true);
   });
 
   function jobFake() {
@@ -651,7 +651,7 @@ describe("the closure job", () => {
   it("reports what is due and deletes nothing without the flag", async () => {
     const fake = jobFake();
     const result = await runCompanyClosureJob({
-      env: {} as NodeJS.ProcessEnv,
+      env: {} as unknown as NodeJS.ProcessEnv,
       admin: asClient(fake.client),
     });
     expect(result).toMatchObject({ due: 1, dueRows: 12, deletionEnabled: false, deleted: 0 });
@@ -664,7 +664,7 @@ describe("the closure job", () => {
   it("deletes with the flag, confirming with the company's own id", async () => {
     const fake = jobFake();
     const result = await runCompanyClosureJob({
-      env: { COMPANY_DELETION_ENABLED: "true" } as NodeJS.ProcessEnv,
+      env: { COMPANY_DELETION_ENABLED: "true" } as unknown as NodeJS.ProcessEnv,
       admin: asClient(fake.client),
     });
     expect(result).toMatchObject({ deleted: 1, storageCleared: 1 });
