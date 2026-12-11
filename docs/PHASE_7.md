@@ -236,6 +236,72 @@ Branch `slice/7-2-materials`. Migration `20261210120000_materials_store.sql`.
 12. Suggested items: 5 common ones plus a set for the company's industry (cleaning: floor scrubbers and
     pressure washers are equipment).
 
+## What 7.3 built
+
+Branch `slice/7-3-overhead`. Migration `20261210130000_overhead_rules.sql`.
+
+- **Table** `overhead_rules` (RLS, isolation registry row, CR.4 area Revenue with a restrictive read
+  policy): dated versions of whole months (from a month's first day, to a month's last day or open),
+  never overlapping (an exclusion constraint per company and category). `category_id` null is the
+  company default; otherwise one active 7.1 overhead cost category. Basis `approved_hours`,
+  `headcount` or `revenue`. A guard (enable always) keeps a started version as written: only its
+  end is set, never before the end of last month; a version that hasn't started may be replaced.
+  Every insert, close and replacement is audited by the row trigger.
+- **Write** only through `set_overhead_rule` (definer): owner, super admin and Finance with Revenue
+  shown; from this month to 12 months ahead; it closes the version before and replaces versions
+  that haven't started. Through `mutate()` (`setOverheadRuleSpec`); registry `overhead.set_rule`,
+  `agent: false`.
+- **Basis read** `overhead_basis(organisation, from, to)` (definer behind an invoker wrapper, 1 to 12
+  whole months; owner, super admin, Finance, admin and ops manager with Revenue shown): per month
+  and client site, approved minutes (worked + overtime of approved days), headcount (distinct workers
+  with such a day) and net revenue (posted regular invoices' lines less the credit note lines on
+  them, VAT-exclusive, in the month the invoice period ends; a final invoice's deposit deduction is
+  left out, so a deposit counts once, in the final invoice's gross). Office sites never take a
+  share. Returns ids, minutes, counts and kobo as one JSON array.
+- **Shares on read**: pure `src/lib/revenue/overhead.ts` (`allocateOverhead`, fixture
+  `fixtures/revenue/overhead.json`) and `src/server/revenue/overhead.ts` (`loadOverhead`, registry
+  `overhead.shares`, `agent: false`). A month's pool is 7.1's cost lines tagged overhead plus office
+  labour (7.0's `bucket = 'office'`, owner question 7). Each cost line follows its category's rule
+  when it has one, else the company default; office labour follows the default; with no rule the
+  basis is approved hours (owner question 2). Each basis's part is shared once over the sites by
+  largest remainder (ties to the earlier site id), so the shares add up to the pool exactly. When no
+  site has the basis that month, that part stays "not shared" (unallocated).
+- **Who sees what**: office labour counts only for roles that see pay with Payroll shown (owner,
+  super admin, Finance); for admin and ops manager it is "Not shown" and left out, and the page says
+  so. Overhead costs count only for roles that read Costs with Costs shown.
+- **Screens**: Settings > Overhead (`/app/settings/overhead`: the basis in force, the form for
+  writers, the versions list) and the Overhead page (`/app/revenue/overhead`: one month's pool,
+  overhead costs, office staff, not shared, and the share by site with each site's hours,
+  headcount and revenue), linked from Costs. Both are extra pages in the Revenue area (Settings >
+  Overhead also needs Settings), no new sidebar item.
+- **Refusals**: MLOH1 a started version is kept as written; MLOH2 the category (missing, archived or
+  not overhead); MLOH3 the start (a month's first day, this month to 12 months ahead, no version of
+  the rule already starting that month or later); 42501 the wrong role; MLAR1 Revenue hidden;
+  22023 the basis or the range.
+- **Review fixes (11 Dec 2026, same migration):** H1 credit note lines (stored negative) are added,
+  not subtracted, so a credit lowers a site's revenue; M1 `overhead_basis` returns minutes and
+  headcount only to timesheet readers with Timesheets shown and revenue only to invoice readers with
+  Invoices shown (else null, with `hoursShown` and `revenueShown`), and a month whose pool uses a
+  hidden basis shows its site shares as "Not shown", never a guess (Finance sees the pool but not
+  hours-based shares); L1 the lock is taken before the month is read; L2 a negative pool test.
+- **Tests**: `tests/unit/revenue/overhead.test.ts`, `tests/rls/overhead.test.ts`, the isolation
+  registry `tests/rls/tables/zzzzzzzzzzzzzzz_overhead.ts`, `tests/e2e/overhead.spec.ts`.
+
+**Claude defaults under the owner's delegation, 10 Dec 2026** (the owner may change any):
+
+1. Area Revenue (not Costs): overhead shares are part of true margin; the readers are the Costs
+   readers, and the pool's parts keep their own area and pay checks.
+2. Rules run in whole months and start from this month at the earliest; past months keep their rule.
+3. One basis per part of the pool: a category's own rule wins over the company default; office
+   labour always follows the default.
+4. Headcount and hours count approved days with minutes above 0; a no-show day counts for neither.
+5. Revenue is by the month the invoice period ends (a 20th-to-19th invoice counts in the month of
+   the 19th); disbursement lines count as revenue; a site whose credits exceed its invoices that
+   month counts as ₦0 revenue.
+6. A month whose pool has no site with the basis keeps it "not shared"; it is never spread evenly.
+7. No way to drop a category's rule back to the default yet: set the category to the same basis as
+   the default instead.
+
 ## What 7.4 built
 
 Branch `slice/7-4-rebill`. Migration `20261210140000_rebillable_costs.sql`.

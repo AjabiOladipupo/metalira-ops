@@ -9,6 +9,7 @@ import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import { canAccessHref } from "@/lib/nav";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira, sumKobo, type Kobo } from "@/lib/money";
 import {
@@ -288,6 +289,13 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
           <KpiTile label="Overhead" value={money(total - direct)} variant="filled" />
           <KpiTile label="Rebillable" value={money(rebillable)} variant="filled" />
         </div>
+        {canAccessHref(access, "/app/revenue/overhead") ? (
+          <p className="m-0 text-sm">
+            <Link href={`/app/revenue/overhead?month=${month.slice(0, 7)}`}>
+              Overhead shares by site
+            </Link>
+          </p>
+        ) : null}
         {lines.length === 0 ? null : (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-6">
             <TotalsTable
