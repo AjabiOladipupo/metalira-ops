@@ -203,6 +203,103 @@ Branch `slice/8-2-scope`. Migration `20261211120000_project_scope.sql`. No amoun
 - L5: two-connection race tests: two approvals of one request (one wins, the other MLSC6) and two requests on one
   base approved at once (one wins, the other MLSC7).
 - The app and the database are checked on the same cases (`tests/unit/projects/scope-text-cases.ts`).
+## What 8.1 built
+
+Branch `slice/8-1-phases-tasks`. Migration `20261211110000_project_tasks.sql`.
+
+- **Tables** (RLS read as projects: owner, super admin, admin, Finance, ops manager and Projects; reminders
+  without Finance; a restrictive CR.4 `projects` area policy and `private.area_tables` rows with the three
+  write guards on each; no write grants, every write through a definer; every row audited by the row
+  triggers; isolation registry rows):
+  - `project_phases`: name, `position` (unique per project), optional dates, status not started, in progress
+    or done.
+  - `project_tasks`: title, notes, one assignee at most (`assignee_membership_id`, a manager on the project or
+    its manager; or `assignee_worker_id`, a worker of the company not ended; MLPT3), start date, deadline,
+    priority (low, normal, high, urgent), status (to do, in progress, blocked, done, cancelled), `done_at` and
+    `done_by` stamped by the trigger. Never deleted (MLPT2, ENABLE ALWAYS); a task stays on its project.
+  - `project_task_dependencies`: "this task waits for that one", same project; never a loop, checked by an
+    ENABLE ALWAYS trigger under one lock per project for every writer, the table owner too (MLPT4); added or
+    removed, never edited (MLPTA). Done is refused while a task it waits for is open (MLPT5).
+  - `project_task_checklist_items`: label, position, ticked by a runner or the task's assignee.
+  - `project_task_reminders`: insert-only (MLPTA, ENABLE ALWAYS), unique per task per day.
+- **Writes**: `save_project_phase`, `move_project_phase`, `remove_project_phase` (only when it holds no task,
+  MLPT1), `save_project_task`, `set_project_task_dependency`, `save_project_checklist_item` and
+  `apply_project_template` for project runners (8.0's runner packs; MLAR1 for a role hiding Projects); a
+  cancelled project takes no change (MLPT7). `set_project_task_status` and `tick_project_checklist_item` also
+  let the task's assignee act (MLPT6): a manager assignee sets to do, in progress, blocked or done, never
+  cancelled; a worker assignee sets done or to do only. Limits (MLPT9): 30 phases and 500 tasks a project, 20
+  dependencies and 30 checklist items a task; a template adds 1 to 12 phases and up to 60 tasks, all or
+  nothing.
+- **Reads**: `my_project_tasks` (the caller's own tasks: as a manager unless their role hides Projects, and as
+  a worker through `my_self_worker_ids`, so MC.1 linked managers too; the project's name, the phase's name,
+  the task's own fields and checklist and how many tasks it still waits for; never the project's description,
+  budget or other people), `project_task_workers` (readers' worker picker: name, staff ID, working).
+- **Templates** (`src/lib/project-templates.ts`): cleaning contract mobilisation, security site setup, office
+  move and digital delivery. Phases, tasks, priorities and checklists, dated from the project's start date;
+  everything they add is ordinary and editable. General practice wording, not a legal checklist.
+- **Pages**: the project page's Plan section with counts and List, Board and Timeline views (`?view=`; the
+  timeline is a date-bar list that fits 390px), Add a task, Add a phase and Start from a template for
+  runners; `/app/projects/[id]/tasks/[taskId]` with status, details, checklist and "Waits for"; `/app/my-tasks`
+  (a page in the Projects area, linked from Home's tile and the Projects header); the worker app's Tasks
+  (`/m/tasks`, from Me): the worker's own tasks, Mark done or Not done yet, checklist ticks.
+- **Overdue reminders**: the daily 06:00 job (`/api/cron/query-reminders`) claims open tasks of planning or
+  active projects past their deadline in the company's time zone, the day after the deadline and then every
+  7 days, never twice a day (`claim_project_task_reminders`, secret key only). Workers get one inbox item and
+  email per day through `notifyWorker`; managers get one email per day (`tasks-overdue.tsx`) within the
+  shared manager email caps. Names and dates only.
+- **Lira**: none until 8.6. Registry entries `projects.save_phase`, `.move_phase`, `.remove_phase`,
+  `.save_task`, `.set_task_status`, `.set_dependency`, `.save_checklist_item`, `.tick_checklist_item`,
+  `.apply_template`, `me.mark_task` and `me.tick_task_checklist` are `agent: false`. No amounts anywhere.
+- **Tests**: `tests/unit/projects/tasks.test.ts` (loops, overdue and reminder cadence, board, timeline,
+  templates within the database's limits, schemas, notices), `tests/rls/project-tasks.test.ts`, the isolation
+  registry (`tests/rls/tables/zzzzzzzzzzzzzzzzz_project_tasks.ts`), `tests/e2e/project-tasks.spec.ts`.
+
+**Review fixes (11 Dec 2026)** (same migration, not yet in production):
+
+- L1: an ended worker reads no task and can't change one or tick its checklist
+  (`private.my_working_worker_ids`, used by the assignee check, the status function and `my_project_tasks`).
+- L2: `set_project_task_status` and `tick_project_checklist_item` take the project's lock first, then the task
+  `FOR UPDATE`, and only then decide runner or assignee; a caller with no membership in the company is refused
+  (42501) before any lock.
+- L3: a manager taken off the project (and not its manager) keeps no task of it: they don't see it on My tasks,
+  can't change it or tick it, and get no reminder (`private.project_task_manager_ok`, also requiring a manager
+  pack and Projects shown). The task keeps naming them until a runner gives it to someone else or they are added
+  back.
+- L4: `claim_project_task_reminders(p_assignees)` claims whole people (all their due tasks, up to 20) in turns
+  across companies (each company's first person, then each company's second), never a person already reminded
+  that day, 1 to 100 a call. The job claims 20 people at a time, sends each batch in full before claiming the
+  next, and claims nothing 35 seconds after the cron run started; whoever isn't claimed is reminded on the next
+  run (`runWithinBudget`, unit tested).
+- L5: `private.has_personal_number` (restated whole) and `src/lib/personal-number.ts` normalise the text (NFKC,
+  Arabic-Indic digits mapped to 0 to 9) before the earlier rules, so full-width, mathematical and Arabic-Indic
+  digits count; SQL and TypeScript compared in the RLS test.
+- L6a: a done task can't start waiting for an open one (MLPTB, in the dependency trigger for every writer).
+- L6b: the task edit form sends the task's `updated_at`; `save_project_task` refuses an edit when the task changed
+  since (MLPTC), so an old page never overwrites the assignee's newer status.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
+
+1. Tasks are never deleted; a runner cancels one instead. A phase is removed only when it holds no task.
+2. A manager assignee is a current member of the project or its manager; a worker assignee is any worker of
+   the company not ended. One assignee a task at most.
+3. A worker marks their own task done or not done only; a manager assignee moves it between to do, in
+   progress, blocked and done, never cancels it. Neither changes a cancelled task.
+4. Done waits for every task it waits for to be done or cancelled.
+5. Reminders: the day after the deadline, then every 7 days while open, for planning and active projects only
+   (on hold, done and cancelled projects send none).
+6. Managers have no inbox yet, so they get the reminder by email only (one a day, all their overdue tasks in
+   it), plus the overdue count on My tasks and Home.
+7. My tasks is a page in the Projects area, not a menu item, linked from Home and Projects.
+8. A worker sees the task's own notes, the project's and phase's names, and nothing else about the project.
+9. Templates add no assignees; tasks are dated from the project's start date, or left undated without one.
+10. Limits: 30 phases and 500 tasks a project, 20 dependencies and 30 checklist items a task; a template up to
+    12 phases and 60 tasks.
+11. A cancelled project's plan is read-only.
+12. Done tasks stay on My tasks and the worker app for 30 days.
+13. A manager taken off a project keeps no task of it (review L3; this reverses the first build, where a
+    manager kept their tasks after leaving the project).
+14. Email addresses in task, phase and checklist text are left as they are; only personal numbers are refused
+    (review L5).
 
 ## Not in Phase 8
 
