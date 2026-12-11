@@ -68,6 +68,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/lira/hr-actions.ts liraCorrectTimesheetAction": "always refuses",
   // Slice L2.11: only Lira's card sets rounds through patrols.set_schedule; the action refuses.
   "src/server/lira/patrol-actions.ts liraSetPatrolScheduleAction": "always refuses",
+  "src/server/lira/revenue-actions.ts liraIssueStockAction": "always refuses",
   // Slice L2.16: only Lira's card reminds through credentials.remind; the action refuses.
   "src/server/lira/certificate-actions.ts liraRemindCertificatesAction": "always refuses",
   // Slice L2.16: the worker's own certificates in the worker app.

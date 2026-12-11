@@ -324,7 +324,11 @@ describe("capability registry", () => {
       expect(isCardCapability(c!), name).toBe(false);
     }
     // The company settings Lira may change are cards of kind write on the screen's own specs.
-    for (const name of ["company.save_business", "company.save_invoices", "company.save_attendance"]) {
+    for (const name of [
+      "company.save_business",
+      "company.save_invoices",
+      "company.save_attendance",
+    ]) {
       const c = findCapability(name)!;
       expect(c.kind, name).toBe("write");
       expect(isCardCapability(c), name).toBe(true);

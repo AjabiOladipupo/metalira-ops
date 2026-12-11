@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { lagosToday } from "@/lib/dates";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
 import type { Month } from "@/lib/revenue/costs";
@@ -446,5 +447,188 @@ describe("recorded revenue replays match the reads", () => {
       }
     }
     expect(checked).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe("the cards' prepare and Confirm checks", () => {
+  type Row = Record<string, unknown>;
+  const today = lagosToday();
+  function db(tables: Record<string, Row[]>) {
+    return {
+      rpc: async (fn: string) => ({ data: tables[fn] ?? [], error: null }),
+      from(table: string) {
+        let rows = tables[table] ?? [];
+        const b: Record<string, unknown> = {};
+        for (const m of ["select", "limit", "order", "in", "not", "lte", "lt"]) b[m] = () => b;
+        b.eq = (c: string, v: unknown) => {
+          rows = rows.filter((r) => !(c in r) || r[c] === v);
+          return b;
+        };
+        b.maybeSingle = async () => ({ data: rows[0] ?? null, error: null });
+        b.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
+          Promise.resolve({ data: rows, error: null }).then(res, rej);
+        return b;
+      },
+    } as unknown as MutationContext["supabase"];
+  }
+  const TABLES: Record<string, Row[]> = {
+    organisations: [{ timezone: "Africa/Lagos" }],
+    cost_categories: [
+      {
+        id: "00000000-0000-4000-8000-00000000c071",
+        name: "Transport to site",
+        kind: "direct",
+        status: "active",
+      },
+      {
+        id: "00000000-0000-4000-8000-00000000c074",
+        name: "Office rent",
+        kind: "overhead",
+        status: "active",
+      },
+    ],
+    clients: [{ id: "c2", name: "Greenfield Foods", status: "active" }],
+    sites: [
+      { id: APAPA, name: "Apapa Warehouse 1", client_id: "c2", kind: "client", status: "active" },
+    ],
+    contracts: [],
+    cost_entries: [],
+    stores: [
+      {
+        id: "s1",
+        name: "Apapa store",
+        site_id: APAPA,
+        keeper_membership_id: null,
+        status: "active",
+      },
+    ],
+    items: [{ id: "i1", name: "Bleach", unit: "litre", is_equipment: false, status: "active" }],
+    stock_on_hand: [{ store_id: "s1", item_id: "i1", qty_milli: "10000", value_kobo: "800000" }],
+  };
+  const ctx = {
+    supabase: db(TABLES),
+    userId: USER,
+    organisationId: ORG,
+    role: "owner" as const,
+    modules: ALL_MODULES_ON,
+    businessType: "workforce" as const,
+  };
+  const prepare = (name: string, raw: Record<string, unknown>) =>
+    LIRA_CARDS[name]!.prepare!(ctx as never, raw);
+
+  it("logs a cost today or earlier, on a category that fits what it is for", async () => {
+    await expect(
+      prepare("costs.log", {
+        category: "Transport to site",
+        amount: "45,000",
+        date: "2999-01-01",
+        site: "Apapa Warehouse 1",
+      }),
+    ).resolves.toBe("A cost is logged once it is spent: today or earlier, never ahead.");
+    await expect(
+      prepare("costs.log", {
+        category: "Office rent",
+        amount: "300000",
+        site: "Apapa Warehouse 1",
+      }),
+    ).resolves.toContain("Office rent is an overhead category");
+    await expect(
+      prepare("costs.log", {
+        category: "Transport to site",
+        amount: "-5",
+        site: "Apapa Warehouse 1",
+      }),
+    ).resolves.toBe("Say the amount in naira, above ₦0, like 45000.");
+    await expect(
+      prepare("costs.log", {
+        category: "Transport to site",
+        amount: "45000",
+        site: "Apapa Warehouse 1",
+      }),
+    ).resolves.toMatchObject({
+      amount: "45000.00",
+      entryDate: today,
+      schedule: "one_off",
+      tagKind: "site",
+      tagId: APAPA,
+      rebillable: "",
+      description: "Transport to site",
+    });
+  });
+
+  it("issues only what the store holds, never with an override", async () => {
+    await expect(
+      prepare("stock.issue", {
+        store: "Apapa store",
+        item: "Bleach",
+        quantity: "20",
+        site: "Apapa Warehouse 1",
+      }),
+    ).resolves.toContain("Apapa store has 10 L of Bleach on hand, less than 20 L.");
+    await expect(
+      prepare("stock.issue", {
+        store: "Apapa store",
+        item: "Bleach",
+        quantity: "2.5",
+        site: "Apapa Warehouse 1",
+      }),
+    ).resolves.toEqual({
+      storeId: "s1",
+      itemId: "i1",
+      kind: "issue",
+      quantity: "2.5",
+      movementDate: today,
+      siteId: APAPA,
+      override: "",
+    });
+  });
+
+  it("refuses at Confirm whatever the stored input says: override, another kind, a receipt", async () => {
+    const issue = LIRA_CARDS["stock.issue"]!.spec;
+    const base = {
+      storeId: "s1",
+      itemId: "i1",
+      kind: "issue",
+      quantity: 2500n,
+      movementDate: today,
+      siteId: APAPA,
+      toStoreId: null,
+      total: null,
+      supplier: null,
+      direction: null,
+      reason: null,
+      override: false,
+    };
+    const run = (spec: typeof issue, data: unknown) => spec.run({ ...ctx, data } as never);
+    await expect(run(issue, { ...base, override: true })).rejects.toThrow("never issues below");
+    await expect(run(issue, { ...base, kind: "purchase" })).rejects.toThrow(
+      "Lira only issues stock to a site",
+    );
+    await expect(run(issue, { ...base, siteId: null })).rejects.toThrow(
+      "Lira only issues stock to a site",
+    );
+    const cost = LIRA_CARDS["costs.log"]!.spec;
+    const costData = {
+      categoryId: "00000000-0000-4000-8000-00000000c071",
+      amount: 4_500_000n,
+      entryDate: today,
+      schedule: "one_off",
+      endMonth: null,
+      spreadMonths: null,
+      tagKind: "site",
+      tagId: APAPA,
+      rebillable: false,
+      description: "Bus hire",
+      fileId: null,
+    };
+    await expect(run(cost, { ...costData, fileId: "f1" })).rejects.toThrow(
+      "can't attach a receipt",
+    );
+    await expect(run(cost, { ...costData, tagKind: "worker" })).rejects.toThrow(
+      "doesn't tag a cost to a person",
+    );
+    await expect(run(cost, { ...costData, entryDate: "2999-01-01" })).rejects.toThrow(
+      "today or earlier",
+    );
   });
 });
