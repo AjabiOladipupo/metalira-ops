@@ -11,14 +11,26 @@ import {
 } from "@/lib/data-export";
 import { decryptPii, type PiiContext } from "@/server/crypto/pii";
 import { logAuditEvent } from "@/server/identity/audit";
-import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import { APP_AREAS, canSeeArea } from "@/lib/access";
+import { MutationError, accessOf, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
-import { ExportLimitError, beginRefusal, type StorageObject } from "./company-export";
+import {
+  ExportLimitError,
+  beginRefusal,
+  hiddenAreaLines,
+  type StorageObject,
+} from "./company-export";
 import { csvPieces } from "./csv";
 import { buildReadme, type ReadmeFile } from "./readme";
 import { loadCatalog, type ExportTable } from "./tables";
-import { EXPORT_SECONDS, readObject, uniquePath, writeTableEntry } from "./write";
+import {
+  EXPORT_SECONDS,
+  EXPORT_ZIP_BYTES_CAP,
+  readObject,
+  uniquePath,
+  writeTableEntry,
+} from "./write";
 import { safeZipPath, ZipStreamWriter, type ZipSink } from "./zip-stream";
 
 /**
@@ -59,13 +71,23 @@ export interface WorkerExportPlan {
   answersRequest: boolean;
   withheld: string[];
   files: (StorageObject & { source: string })[];
+  /** Review fix M1: what the builder's role left out, for the README. */
+  leftOut: string[];
 }
+
+/** A person's copy carries at most this many stored files (review fix L6). */
+export const WORKER_FILE_COUNT_CAP = 5000;
+
+/** Columns never in a person's copy (review fix L9): the client's summary of an incident. */
+const LEFT_OUT_COLUMNS: ReadonlySet<string> = new Set(["incidents.client_summary"]);
 
 export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExportPlan> = {
   schema: workerExportInput,
   roles: WORKER_EXPORTERS,
   area: "people",
-  run: async ({ supabase, organisationId, data }) => {
+  run: async (ctx) => {
+    const { supabase, organisationId, data } = ctx;
+    const access = accessOf(ctx);
     const begun = await supabase.rpc("begin_data_export", {
       p_organisation_id: organisationId,
       p_kind: "worker",
@@ -115,6 +137,12 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
         sizeBytes: Number(f.size_bytes ?? 0),
         source: f.source,
       })),
+      leftOut: [
+        ...hiddenAreaLines(access, APP_AREAS),
+        ...(canSeeArea(access, "timesheets") || canSeeArea(access, "attendance")
+          ? []
+          : ["Clock-in places and selfies: your role shows neither Timesheets nor Attendance."]),
+      ],
     };
   },
   // The person is named by id only: never a name or a number in the audit row.
@@ -192,6 +220,16 @@ const FILE_FOLDERS: Record<string, string> = {
   incident_photo: "incident-photos",
 };
 
+/** True when an encrypted value on `row` is the subject's own (review fix L3). */
+export function ownedBySubject(
+  table: string,
+  row: Record<string, unknown>,
+  workerId: string,
+): boolean {
+  if (table === "workers") return row.id === workerId;
+  return row.worker_id === workerId;
+}
+
 export async function writeWorkerExport(
   ctx: WorkerExportContext,
   sink: ZipSink,
@@ -208,6 +246,9 @@ export async function writeWorkerExport(
   const shouldStop = (): boolean => {
     if (!incomplete && now() - started > EXPORT_SECONDS * 1000) {
       incomplete = `The export reached its ${EXPORT_SECONDS / 60}-minute limit; the files marked "Not reached" below were left out. Make the export again.`;
+    } else if (!incomplete && zip.bytesWritten > EXPORT_ZIP_BYTES_CAP) {
+      // Review fix L6: the same size cap as the company export.
+      incomplete = `The export reached its size limit; the files marked "Not reached" below were left out.`;
     }
     return incomplete !== null;
   };
@@ -218,6 +259,8 @@ export async function writeWorkerExport(
     (row: Record<string, unknown>, column: string): unknown => {
       const value = row[column];
       if (!column.endsWith("_enc") || value === null || value === undefined) return value;
+      // Review fix L3: decrypted only when the row is the subject's own.
+      if (!ownedBySubject(table, row, plan.workerId)) return "Encrypted";
       const context = decryptionContext(table, column, row, organisationId);
       if (!context || typeof value !== "string") return "Encrypted";
       try {
@@ -238,7 +281,11 @@ export async function writeWorkerExport(
     }
   }
 
-  for (const { table, column } of entries) {
+  for (const { table: full, column } of entries) {
+    const table = {
+      ...full,
+      columns: full.columns.filter((c) => !LEFT_OUT_COLUMNS.has(`${full.name}.${c.name}`)),
+    };
     const name =
       column === "worker_id" || column === "id"
         ? table.name
@@ -277,11 +324,12 @@ export async function writeWorkerExport(
 
   let attachments = 0;
   let attachmentBytes = 0;
-  for (const object of plan.files) {
+  for (const [index, object] of plan.files.entries()) {
     const folder = FILE_FOLDERS[object.source] ?? "other";
     const base = object.name.split("/").pop() ?? "file";
     const path = uniquePath(taken, `files/${folder}/${safeZipPath(base)}`);
-    if (shouldStop()) {
+    if (shouldStop() || index >= WORKER_FILE_COUNT_CAP) {
+      incomplete ??= `The export reached its limit of ${WORKER_FILE_COUNT_CAP} files; the files marked "Not reached" below were left out.`;
       files.push({
         path,
         about: "A stored file",
@@ -292,7 +340,7 @@ export async function writeWorkerExport(
       });
       continue;
     }
-    const bytes = await readObject(ctx.admin, object.bucket, object.name);
+    const bytes = await readObject(ctx.admin, object.bucket, object.name, organisationId);
     if (!bytes) {
       files.push({
         path,
@@ -330,9 +378,19 @@ export async function writeWorkerExport(
     attachments:
       attachments > 0 ? { count: attachments, size: formatBytes(attachmentBytes) } : null,
     incomplete,
+    leftOut: plan.leftOut,
   });
   await zip.addEntry(uniquePath(taken, "README.txt"), [readme], { compress: true });
   await zip.finish();
+
+  // Review fix L7: the person's request is answered only by a finished, complete copy.
+  if (incomplete === null && plan.answersRequest) {
+    try {
+      await ctx.supabase.rpc("finish_data_export", { p_export_id: plan.exportId });
+    } catch {
+      // The copy is still theirs; the request stays open for the next copy.
+    }
+  }
 
   const rows = files.reduce((sum, f) => sum + (f.rows ?? 0), 0);
   try {

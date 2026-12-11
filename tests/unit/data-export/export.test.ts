@@ -35,11 +35,12 @@ import { PAGE_ROWS, selectList, tablePages, type ExportTable } from "@/server/da
 import {
   decryptionContext,
   OTHER_PEOPLES_COLUMNS,
+  ownedBySubject,
   workerExportFileName,
   workerLabel,
   writeWorkerExport,
 } from "@/server/data-export/worker-export";
-import { streamFrom, uniquePath, writeTableEntry } from "@/server/data-export/write";
+import { storageNameOk, streamFrom, uniquePath, writeTableEntry } from "@/server/data-export/write";
 import { isSafeZipPath, safeZipPath, ZipStreamWriter } from "@/server/data-export/zip-stream";
 import type { Database } from "@/types/db";
 
@@ -185,6 +186,30 @@ describe("the streaming ZIP", () => {
     expect(uniquePath(taken, "files/a.pdf")).toBe("files/a.pdf");
     expect(uniquePath(taken, "files/a.pdf")).toBe("files/a-2.pdf");
     expect(uniquePath(taken, "files/a.pdf")).toBe("files/a-3.pdf");
+  });
+
+  it("caps a path's length and never ends a segment with a space (review fix L5)", () => {
+    const long = `${"a".repeat(119)} b/${"c ".repeat(80)}/x.pdf`;
+    const safe = safeZipPath(long);
+    expect(safe.length).toBeLessThanOrEqual(240);
+    expect(isSafeZipPath(`files/${safe}`)).toBe(true);
+    expect(safe.split("/").every((seg) => !seg.endsWith(" "))).toBe(true);
+    expect(safeZipPath("x".repeat(1000)).length).toBeLessThanOrEqual(240);
+  });
+
+  it("reads only names in the company's folder, with no climbing (review fix L4)", () => {
+    expect(storageNameOk(ORG, `${ORG}/c1/contract.pdf`)).toBe(true);
+    for (const name of [
+      `${ORG}/../other/x.pdf`,
+      `${ORG}//x.pdf`,
+      `${ORG}/./x.pdf`,
+      `other/x.pdf`,
+      `${ORG}/x\u0000.pdf`,
+      `${ORG}/ünï.pdf`,
+      `${ORG}/x/`,
+    ]) {
+      expect(storageNameOk(ORG, name), name).toBe(false);
+    }
   });
 
   it("knows the CRC-32 check value, piece by piece", () => {
@@ -454,6 +479,13 @@ describe("small helpers", () => {
     expect(decryptionContext("payslips", "rsa_pin_enc", row, ORG)?.column).toBe("rsa_pin_enc");
     expect(decryptionContext("onboarding_invites", "nin_enc", row, ORG)).toBeNull();
     expect(workerLabel("bank_account_enc")).toBe("bank_account");
+    // Review fix L3: only the subject's own rows are decrypted.
+    expect(ownedBySubject("workers", { id: WORKER }, WORKER)).toBe(true);
+    expect(ownedBySubject("workers", { id: "x", line_manager_worker_id: WORKER }, WORKER)).toBe(
+      false,
+    );
+    expect(ownedBySubject("bank_detail_changes", { worker_id: "x" }, WORKER)).toBe(false);
+    expect(ownedBySubject("payroll_nhf_numbers", { worker_id: WORKER }, WORKER)).toBe(true);
     expect(OTHER_PEOPLES_COLUMNS.has("incidents.about_worker_id")).toBe(true);
   });
 });
@@ -520,6 +552,9 @@ describe("the company export, end to end", () => {
         organisationId: ORG,
         madeBy: "Ada Owner",
         plan: {
+          leftOut: [
+            "Payroll: your role doesn't show it, so its records and files aren't in this export.",
+          ],
           exportId: "44444444-4444-4444-8444-444444444444",
           withFiles: true,
           companyName: "Acme Guards",
@@ -545,6 +580,8 @@ describe("the company export, end to end", () => {
     const readme = back.get("README.txt")!.toString("utf8");
     expect(readme).toContain("Acme Guards: full data export");
     expect(readme).toContain("Checked and empty: clients");
+    expect(readme).toContain("Left out for your role");
+    expect(readme).toContain("Payroll: your role doesn't show it");
     expect(result).toMatchObject({ attachments: 1, incomplete: false });
     // Every table read is the company's own.
     expect(fake.reads.some((r) => r.table === "workers")).toBe(true);
@@ -573,6 +610,7 @@ describe("the company export, end to end", () => {
         organisationId: ORG,
         madeBy: "Ada",
         plan: {
+          leftOut: [],
           exportId: "e",
           withFiles: false,
           companyName: "Acme",
@@ -624,6 +662,7 @@ describe("the worker export, end to end", () => {
           { name: "id", type: "uuid" },
           { name: "organisation_id", type: "uuid" },
           { name: "title", type: "text" },
+          { name: "client_summary", type: "text" },
           { name: "reporter_worker_id", type: "uuid" },
         ],
         key_columns: ["id"],
@@ -637,7 +676,13 @@ describe("the worker export, end to end", () => {
           { id: "other", organisation_id: ORG, nin_enc: null, line_manager_worker_id: WORKER },
         ],
         incidents: [
-          { id: "i1", organisation_id: ORG, title: "Gate left open", reporter_worker_id: WORKER },
+          {
+            id: "i1",
+            organisation_id: ORG,
+            title: "Gate left open",
+            client_summary: "Summary for the client",
+            reporter_worker_id: WORKER,
+          },
           { id: "i2", organisation_id: ORG, title: "About Bisi", reporter_worker_id: WORKER },
         ],
       },
@@ -666,6 +711,7 @@ describe("the worker export, end to end", () => {
           answersRequest: true,
           withheld: ["i2"],
           files: [],
+          leftOut: [],
         },
       },
       out.sink,
@@ -685,6 +731,11 @@ describe("the worker export, end to end", () => {
     const incidents = back.get("data/incidents-reporter-worker-id.csv")!.toString("utf8");
     expect(incidents).toContain("Gate left open");
     expect(incidents).not.toContain("About Bisi");
+    // Review fix L9: the client's summary is never in the person's copy.
+    expect(incidents).not.toContain("client_summary");
+    expect(incidents).not.toContain("Summary for the client");
+    // Review fix L7: the request is answered once the copy is finished.
+    expect(fake.calls.map((c) => c.name)).toContain("finish_data_export");
     expect(back.get("data/punch-locations.csv")!.toString("utf8")).toContain("6.45,3.39");
     expect(back.get("README.txt")!.toString("utf8")).toContain(
       "1 incident report names this person",

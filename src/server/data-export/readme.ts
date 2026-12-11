@@ -27,6 +27,8 @@ export interface ReadmeBase {
   attachments: { count: number; size: string } | null;
   /** Set when the time or size limit cut the export short. */
   incomplete: string | null;
+  /** What the builder's role left out, and why (review fix M1): one line each. */
+  leftOut?: readonly string[];
 }
 
 export interface CompanyReadme extends ReadmeBase {
@@ -125,6 +127,9 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
         "  what form (confirm with an adviser).",
       );
     }
+  }
+  if (info.leftOut && info.leftOut.length > 0) {
+    lines.push("", "Left out for your role", ...info.leftOut.map((l) => `- ${l}`));
   }
   if (info.attachments) {
     lines.push("", `Files: ${info.attachments.count}, ${info.attachments.size} in all.`);

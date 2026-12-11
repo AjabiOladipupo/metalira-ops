@@ -275,7 +275,21 @@ describe("a person's data request", () => {
     hrExport = built.data!;
   });
 
-  it("answers the open request, forward only", async () => {
+  it("answers the open request when the copy is finished, forward only", async () => {
+    // Review fix L7: beginning the copy doesn't answer it.
+    const waiting = await worker.client
+      .from("worker_data_requests")
+      .select("status")
+      .eq("id", request)
+      .single();
+    expect(waiting.data).toEqual({ status: "open" });
+    // Only the builder finishes their own copy.
+    expect(
+      (await hr2.client.rpc("finish_data_export", { p_export_id: hrExport })).error?.code,
+    ).toBe("MLDX6");
+    const finished = await hr.client.rpc("finish_data_export", { p_export_id: hrExport });
+    expect(finished.error).toBeNull();
+    expect(finished.data).toBe(true);
     const row = await worker.client
       .from("worker_data_requests")
       .select("status, export_id")
@@ -362,6 +376,22 @@ describe("a person's data request", () => {
 });
 
 describe("closing the account", () => {
+  it("waits 14 days after a password reset or emailed sign-in link (review fix L1)", async () => {
+    // Test users chose their password just now: FP.3's 14-day closure applies.
+    await signedInBy(owner.client, "password", 0);
+    const recent = await owner.client.rpc("close_company", { p_organisation_id: owner.orgId });
+    expect(recent.error?.code).toBe("MLCLA");
+    await db.query(
+      `update auth.users
+       set recovery_sent_at = null,
+         email_confirmed_at = now() - interval '31 days',
+         raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+           || jsonb_build_object('password_set_at', to_char((now() - interval '30 days') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+       where id = $1`,
+      [owner.id],
+    );
+  });
+
   it("is for owners only, with a fresh password sign-in", async () => {
     for (const user of [superAdmin, hr, adminUser]) {
       const refused = await user.client.rpc("close_company", { p_organisation_id: owner.orgId });
@@ -426,6 +456,25 @@ describe("deleting a closed company", () => {
     });
     expect(plan.error).not.toBeNull();
     // Reopened above: not due.
+    // Review fix L9: a company past its date that nothing deleted yet can still be reopened.
+    const late = await createTenantUser("dx-late", "Late Co");
+    await db.query(
+      `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on)
+       values ($1, $2, current_date - interval '4 months', (current_date - interval '4 months' + interval '3 months')::date)`,
+      [late.orgId, late.id],
+    );
+    await db.query(
+      `update auth.users
+       set email_confirmed_at = now() - interval '31 days',
+         raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+           || jsonb_build_object('password_set_at', to_char((now() - interval '30 days') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+       where id = $1`,
+      [late.id],
+    );
+    await signedInBy(late.client, "password", 0);
+    expect(
+      (await late.client.rpc("reopen_company", { p_organisation_id: late.orgId })).error,
+    ).toBeNull();
     const notDue = await admin.rpc("delete_company_data", {
       p_organisation_id: owner.orgId,
       p_confirm: owner.orgId,
@@ -506,5 +555,237 @@ describe("deleting a closed company", () => {
 
     const toClear = await admin.rpc("company_storage_to_clear");
     expect(toClear.data?.map((r) => r.organisation_id)).toContain(leaving.orgId);
+  });
+});
+
+describe("review fixes H1 and M1: what a builder's role may carry", () => {
+  let org: TenantUser;
+  let sa: TestUser;
+  let hrNamed: TestUser;
+  let hrOther: TestUser;
+  let hrPeopleOnly: TestUser;
+  let x: string;
+  let xUser: string;
+  const photo = (incident: string) => `${org.orgId}/${incident}/1.jpg`;
+  const incidents = { aboutSa: randomUUID(), aboutHr: randomUUID(), plain: randomUUID() };
+  let setOffPath: string;
+
+  async function addObject(bucket: string, name: string) {
+    await db.query(
+      `insert into storage.objects (bucket_id, name, metadata) values ($1, $2, '{"size": 100}'::jsonb)`,
+      [bucket, name],
+    );
+  }
+
+  beforeAll(async () => {
+    org = await createTenantUser("dx-h1", "H1 Co");
+    sa = await createTestUser("dx-h1-sa");
+    await insertMembershipAsOwner(org.orgId, sa.id, "super_admin");
+    hrNamed = await member("dx-h1-hrn", "hr", org.orgId);
+    hrOther = await member("dx-h1-hro", "hr", org.orgId);
+    // HR through a custom role that shows People only (CR.4).
+    const role = await org.client.rpc("create_custom_role", {
+      p_organisation_id: org.orgId,
+      p_name: "People desk",
+      p_packs: ["hr"],
+      p_areas: ["people"],
+    });
+    expect(role.error).toBeNull();
+    hrPeopleOnly = await createTestUser("dx-h1-hrp");
+    const invite = await org.client.rpc("create_membership_invite", {
+      p_organisation_id: org.orgId,
+      p_email: hrPeopleOnly.email,
+      p_role: "custom",
+      p_custom_role_id: role.data!,
+    });
+    expect(invite.error).toBeNull();
+    expect(
+      (await hrPeopleOnly.client.rpc("accept_membership_invite", { p_token: invite.data! })).error,
+    ).toBeNull();
+
+    x = await addWorker(org.orgId);
+    const created = await admin.auth.admin.createUser({
+      email: `rls-dx-h1-x-${randomUUID()}@example.test`,
+      password: `${randomUUID()}a1`,
+      email_confirm: true,
+    });
+    xUser = created.data.user!.id;
+    expect(
+      (
+        await admin.from("memberships").insert({
+          organisation_id: org.orgId,
+          user_id: xUser,
+          role: "worker",
+          worker_id: x,
+        })
+      ).error,
+    ).toBeNull();
+
+    const client = await admin
+      .from("clients")
+      .insert({ organisation_id: org.orgId, name: "Coastline" })
+      .select("id")
+      .single();
+    const site = await admin
+      .from("sites")
+      .insert({ organisation_id: org.orgId, client_id: client.data!.id, name: "Apapa 1" } as never)
+      .select("id")
+      .single();
+    expect(site.error).toBeNull();
+    const kind = await admin
+      .from("incident_kinds")
+      .select("id")
+      .eq("organisation_id", org.orgId)
+      .limit(1)
+      .single();
+    const about = { aboutSa: sa.id, aboutHr: hrNamed.id, plain: null } as const;
+    for (const key of ["aboutSa", "aboutHr", "plain"] as const) {
+      await asTableOwner(
+        `insert into public.incidents (id, organisation_id, site_id, occurred_at, kind_id,
+           current_kind_id, severity, current_severity, title, description, source, reported_by,
+           reporter_worker_id, about_supervisor, about_user_id, client_event_id, payload_hash)
+         values ($1, $2, $3, now(), $4, $4, 'low', 'low', 'A report', 'Words.', 'worker_app', $5,
+           $6, $7, $8, gen_random_uuid(), md5(random()::text))`,
+        [
+          incidents[key],
+          org.orgId,
+          (site.data as { id: string }).id,
+          kind.data!.id,
+          xUser,
+          x,
+          about[key] !== null,
+          about[key],
+        ],
+      );
+      await asTableOwner(
+        `insert into public.incident_photos (organisation_id, incident_id, position, storage_path,
+           content_type, size_bytes, uploaded_by)
+         values ($1, $2, 1, $3, 'image/jpeg', 100, $4)`,
+        [org.orgId, incidents[key], photo(incidents[key]), xUser],
+      );
+      await addObject("incident-photos", photo(incidents[key]));
+    }
+    // A payroll file (set-off agreement scan) for X.
+    const fileId = randomUUID();
+    setOffPath = `${org.orgId}/${x}/${fileId}.pdf`;
+    await asTableOwner(
+      `insert into public.set_off_agreement_files (id, organisation_id, worker_id, file_name,
+         file_ext, mime_type, storage_path, size_bytes, sha256, uploaded_by)
+       values ($1, $2, $3, 'scan.pdf', 'pdf', 'application/pdf', $4, 100, $5, $6)`,
+      [fileId, org.orgId, x, setOffPath, "a".repeat(64), org.id],
+    );
+    await addObject("set-off-agreements", setOffPath);
+    // A name that climbs is never listed (review fix L4).
+    await addObject("contract-docs", `${org.orgId}/../escape.pdf`);
+  });
+
+  it("H1: a super admin a report names gets none of its photos in the company export", async () => {
+    const ownerSum = await org.client.rpc("data_export_storage_summary", {
+      p_organisation_id: org.orgId,
+    });
+    const saSum = await sa.client.rpc("data_export_storage_summary", {
+      p_organisation_id: org.orgId,
+    });
+    expect(Number(ownerSum.data![0]!.files)).toBe(4);
+    expect(Number(saSum.data![0]!.files)).toBe(3);
+
+    const ownersExport = await begin(org.client, org.orgId, "company");
+    const owners = await org.client.rpc("data_export_storage_objects", {
+      p_export_id: ownersExport.data!,
+    });
+    expect(owners.data!.map((o) => o.name)).toContain(photo(incidents.aboutSa));
+    expect(owners.data!.some((o) => o.name.includes(".."))).toBe(false);
+    const saExport = await begin(sa.client, org.orgId, "company");
+    const saObjects = await sa.client.rpc("data_export_storage_objects", {
+      p_export_id: saExport.data!,
+    });
+    const names = saObjects.data!.map((o) => o.name);
+    expect(names).not.toContain(photo(incidents.aboutSa));
+    expect(names).toContain(photo(incidents.aboutHr));
+  });
+
+  it("H1: HR a report names gets none of its photos in the reporter's copy", async () => {
+    const named = await begin(hrNamed.client, org.orgId, "worker", x);
+    const files = await hrNamed.client.rpc("data_export_worker_files", {
+      p_export_id: named.data!,
+    });
+    const names = files.data!.map((f) => f.name);
+    expect(names).not.toContain(photo(incidents.aboutHr));
+    expect(names).toContain(photo(incidents.plain));
+    expect(names).toContain(setOffPath);
+    const other = await begin(hrOther.client, org.orgId, "worker", x);
+    const all = await hrOther.client.rpc("data_export_worker_files", { p_export_id: other.data! });
+    expect(all.data!.map((f) => f.name)).toContain(photo(incidents.aboutHr));
+  });
+
+  it("M1: a role showing People only gets no payroll files, photos, places or payroll audit rows", async () => {
+    await asTableOwner(
+      `insert into public.punches
+         (organisation_id, worker_id, kind, recorded_by_user, client_event_id, device_time,
+          recorded_at, time_source, clock_drift_seconds, location, geofence_result, payload_hash)
+       values ($1, $2, 'in', $3, gen_random_uuid(), now(), now(), 'device', 0,
+               extensions.st_geogfromtext('POINT(3.39 6.45)'), 'inside', md5(random()::text))`,
+      [org.orgId, x, xUser],
+    );
+    await asTableOwner(
+      `insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)
+       values ($1, $2, 'set_off_agreement_files.insert', 'set_off_agreement_files', gen_random_uuid(),
+               jsonb_build_object('worker_id', $3::text))`,
+      [org.orgId, org.id, x],
+    );
+    const built = await begin(hrPeopleOnly.client, org.orgId, "worker", x);
+    expect(built.error).toBeNull();
+    const id = built.data!;
+    const files = await hrPeopleOnly.client.rpc("data_export_worker_files", { p_export_id: id });
+    expect(files.data).toEqual([]);
+    const places = await hrPeopleOnly.client.rpc("data_export_worker_locations", {
+      p_export_id: id,
+    });
+    expect(places.data).toEqual([]);
+    const audit = await hrPeopleOnly.client.rpc("data_export_worker_audit", { p_export_id: id });
+    const entities = new Set(audit.data!.map((r) => r.entity));
+    expect(entities.has("workers")).toBe(true);
+    expect(entities.has("set_off_agreement_files")).toBe(false);
+    // HR showing everything gets the place and the payroll rows.
+    const full = await begin(hrOther.client, org.orgId, "worker", x);
+    const fullPlaces = await hrOther.client.rpc("data_export_worker_locations", {
+      p_export_id: full.data!,
+    });
+    expect(fullPlaces.data!.length).toBe(1);
+    const fullAudit = await hrOther.client.rpc("data_export_worker_audit", {
+      p_export_id: full.data!,
+    });
+    expect(fullAudit.data!.some((r) => r.entity === "set_off_agreement_files")).toBe(true);
+  });
+});
+
+describe("review fix M2: the deletion bypass", () => {
+  it("is on every trigger that fires on DELETE, in public and private", async () => {
+    const { rows } = await db.query<{ name: string; def: string }>(
+      `select format('%I.%I.%I', n.nspname, c.relname, t.tgname) as name,
+              pg_get_triggerdef(t.oid) as def
+       from pg_trigger t
+       join pg_class c on c.oid = t.tgrelid
+       join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname in ('public', 'private') and not t.tgisinternal and (t.tgtype & 8) = 8`,
+    );
+    expect(rows.length).toBeGreaterThan(300);
+    const missing = rows
+      .filter((r) => !r.def.includes("private.deleting_company"))
+      .map((r) => r.name);
+    expect(missing).toEqual([]);
+  });
+
+  it("does nothing outside the deletion's own transaction", async () => {
+    await db.query("begin");
+    try {
+      await db.query("select set_config('metalira.deleting_org', $1, true)", [owner.orgId]);
+      // The setting alone opens nothing: no run row for this transaction.
+      await expect(
+        db.query("delete from public.data_exports where organisation_id = $1", [owner.orgId]),
+      ).rejects.toMatchObject({ code: "MLDE1" });
+    } finally {
+      await db.query("rollback");
+    }
   });
 });

@@ -150,10 +150,27 @@ export async function readObject(
   admin: SupabaseClient<Database>,
   bucket: string,
   name: string,
+  organisationId: string,
 ): Promise<Uint8Array | null> {
-  const { data, error } = await admin.storage.from(bucket).download(name);
-  if (error || !data) return null;
-  return new Uint8Array(await data.arrayBuffer());
+  // Review fix L4: the same name check the database made, again before the secret key reads.
+  if (!storageNameOk(organisationId, name)) return null;
+  try {
+    const { data, error } = await admin.storage.from(bucket).download(name);
+    if (error || !data) return null;
+    return new Uint8Array(await data.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A Storage name an export may read (as private.data_export_name_ok): in the company's folder,
+ * plain characters, no empty, `.` or `..` segment, at most 400 characters.
+ */
+export function storageNameOk(organisationId: string, name: string): boolean {
+  if (!name.startsWith(`${organisationId}/`) || name.length > 400) return false;
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_./ -]*$/.test(name) || name.includes("//")) return false;
+  return name.split("/").every((s) => s !== "." && s !== ".." && s.length > 0);
 }
 
 /** A path inside the ZIP not yet taken: `name`, else `name-2.ext`, `name-3.ext`, … */

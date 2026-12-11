@@ -270,11 +270,59 @@ refused, HR's view, 390 and 1440).
 10. A worker's request is in scope, kept small: in-app button, an email to HR, answered by the next copy built.
     Handing the file to the person is outside the app.
 11. Closing takes effect the same day; the app keeps working while closed (read-only mode belongs to 9.4); any owner
-    reopens until the date; deletion after 3 calendar months (end of month clamped, as Postgres).
+    reopens until the deletion has run (review fix L9); deletion after 3 calendar months (end of month clamped, as
+    Postgres).
 12. Closure emails go to every owner (at most 10), outside the shared manager email caps, once per kind per closure.
-13. Deletion removes everything, posted documents included, without editing them first (rule 5); it holds each table
-    until it commits, so it should run when the app is quiet. Auth logins are left (they may belong to other
-    companies); worker-only logins of a deleted company are a follow-up.
+13. Deletion removes everything, posted documents included, without editing them first (rule 5), through the
+    transaction-local bypass (review fix M2), with a 5-second lock timeout. Auth logins are left (they may belong to
+    other companies); worker-only logins of a deleted company are a follow-up.
+
+**Review fixes (PR #203, 11 Dec 2026; one High, two Medium, nine Low; same migration):**
+- **H1 Incident photos reached the person a report names.** The definer reads listed photos by bucket. Now a company
+  export's photos (`private.data_export_object_shown`) and a person's copy (`data_export_worker_files`) carry a photo
+  only from a report the builder reads: owners every one; others (admin, HR or ops manager packs; a super admin holds
+  admin) never one in `private.incidents_about_me()` (FU.1). RLS tests: a super admin named in a report gets none of
+  its photos in the company export (owner does); HR named in a worker's report gets none in that worker's copy
+  (another HR does).
+- **M1 The definer reads skipped CR.4 areas.** Each bucket has its area (`private.data_export_bucket_area`: payslips,
+  payroll-evidence, payroll-relief-proofs and set-off-agreements Payroll; incident-photos Attendance; cost-evidence
+  Costs; invoices and billing-evidence Invoices; certificates People; contract-docs Clients; org-assets Settings) and
+  is carried only when the role shows it, in the listing and the size summary. A person's copy: payroll files only
+  with Payroll, selfies and punch places only with Timesheets or Attendance, audit rows of a table whose every area
+  (`private.area_tables`) the role hides left out. The README's "Left out for your role" names each hidden part
+  (and, for anyone but an owner, reports that name them). RLS test with a custom HR role showing People only.
+- **M2 The deletion locked the whole app.** No DDL now. `private.delete_company_data` records its transaction in
+  `private.company_deletion_runs` and sets `metalira.deleting_org`; every one of the 355 triggers that fire on DELETE
+  in public and private was recreated with `WHEN (NOT private.deleting_company_row(old.organisation_id))` (row-level,
+  table with `organisation_id`, not also on INSERT: only the deleting company's rows) or `WHEN (NOT
+  private.deleting_company())` (the rest: the deletion's transaction only), joined to any WHEN it had, and switched
+  back on exactly as before. Found by a query over `pg_trigger`; the RLS test repeats it, so a later trigger without
+  the bypass fails, and checks the setting alone opens nothing. Tables are deleted in foreign-key order from
+  `pg_constraint`; tables that point at each other (workers and memberships or departments, timesheet lines and work
+  units, scope versions and changes, exports and requests) go together in one statement whose references are
+  checked at its end. `lock_timeout` 5 s; the organisation row is locked as closing and reopening lock it. The flag,
+  due date, id typed twice and service-role-only rules stay. The real-deletion test still deletes a due company whole
+  and leaves another untouched.
+- **L1** Closing also waits 14 days after a password reset or an emailed sign-in link (FP.3's
+  `solo_recent_recovery`, MLCLA). Reopening doesn't.
+- **L2** A closure notice whose every email failed is released (`release_company_closure_notice`) and tried the next
+  day.
+- **L3** A value is decrypted only on the subject's own row (`workers.id`, else `worker_id`); anything else says
+  "Encrypted".
+- **L4** Storage names are checked in SQL (`private.data_export_name_ok`: the company's folder, plain characters, no
+  `.`, `..` or empty segment, at most 400 characters) and again in `readObject` before the secret key reads.
+- **L5** `safeZipPath` trims after cutting and keeps the whole path within 240 characters; a file whose download fails
+  or throws is "Couldn't be read".
+- **L6** A person's copy has the company export's 3.5 GB cap and at most 5,000 stored files.
+- **L7** The request is answered only when the copy is finished and complete (`finish_data_export`, the builder's own
+  export), never when it begins.
+- **L8** Every export read checks the role again for its kind (`data_export_mine`).
+- **L9** An incident's `client_summary` is left out of the person's copy. Reopening: **Claude default under the
+  owner's delegation, 11 Dec 2026**: an owner may reopen until the deletion has actually run, even past the date
+  (default 11 above changes accordingly; MLCL5 is no longer raised).
+- CI: `data_exports` and `worker_data_requests` are declared not work records in
+  `tests/rls/work-records-hook.test.ts` (**Claude default under the owner's delegation, 11 Dec 2026**: a copy of
+  someone's data and a request for one record nothing worked or paid).
 
 **Waiting for the owner, lawyer and accountant:** the retention periods and legal hold (docs/RULES_NIGERIA.md), then
 whether to set `COMPANY_DELETION_ENABLED=true` in production; the deadline for answering a data request. Not run

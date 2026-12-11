@@ -23,8 +23,16 @@
 -- record, MLDX4 company export limit, MLDX5 worker export limit, MLDX6 export link expired or not
 -- yours, MLDR1 a request already open, MLDR2 too many requests, MLDR3 request rows are forward
 -- only, MLDE1 exports are insert-only, MLCL1 owner only, MLCL2 password needed, MLCL3 already
--- closed, MLCL4 nothing to reopen, MLCL5 past the deletion date, MLCL6 closure rows forward only,
--- MLCL7 not due for deletion, MLCL8 deletion confirmation missing.
+-- closed, MLCL4 nothing to reopen, MLCL6 closure rows forward only, MLCL7 not due for deletion,
+-- MLCL8 deletion confirmation missing, MLCLA password reset or emailed sign-in link in 14 days.
+-- (MLCL5 and MLCL9 are no longer raised after the review fixes L9 and M2.)
+--
+-- Review fixes (PR #203, 11 Dec 2026): H1 incident photos follow FU.1 in the definer reads; M1
+-- Storage buckets, person files, audit rows and places follow CR.4 areas; M2 the deletion uses a
+-- transaction-local bypass on every DELETE trigger (section 11) instead of DDL, in foreign-key
+-- order, with a lock timeout; L1 FP.3's 14-day closure; L2 a failed notice is released; L4 names
+-- checked in SQL; L7 a request is answered when the copy finishes; L8 the role is re-checked on
+-- every export read; L9 reopening until the deletion has run.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. Tables
@@ -462,8 +470,7 @@ begin
     end if;
     select r.id into v_request
     from public.worker_data_requests r
-    where r.organisation_id = p_organisation_id and r.worker_id = p_worker_id and r.status = 'open'
-    for update;
+    where r.organisation_id = p_organisation_id and r.worker_id = p_worker_id and r.status = 'open';
   end if;
 
   insert into public.data_exports (organisation_id, kind, worker_id, request_id, with_files, built_by)
@@ -472,12 +479,8 @@ begin
     case when p_kind = 'company' then coalesce(p_with_files, true) else true end, v_uid
   )
   returning id into v_id;
-
-  if v_request is not null then
-    update public.worker_data_requests
-    set status = 'fulfilled', export_id = v_id, fulfilled_by = v_uid, fulfilled_at = now()
-    where organisation_id = p_organisation_id and id = v_request;
-  end if;
+  -- Review fix L7: the request is answered only when the copy is finished
+  -- (private.data_export_finish), never when it begins.
   return v_id;
 end;
 $$;
@@ -523,6 +526,15 @@ begin
   if not found or v_row.organisation_id not in (select private.user_org_ids()) then
     raise exception 'This export has expired. Start it again.' using errcode = 'MLDX6';
   end if;
+  -- Review fix L8: the role is checked again on every read (a role changed since the export
+  -- began reads nothing more).
+  if not private.has_role(
+    v_row.organisation_id,
+    case when p_kind = 'company' then array['owner', 'super_admin']
+         else array['owner', 'super_admin', 'hr'] end
+  ) then
+    raise exception 'This export has expired. Start it again.' using errcode = 'MLDX6';
+  end if;
   return v_row;
 end;
 $$;
@@ -554,6 +566,90 @@ $$;
 revoke all on function private.data_export_buckets() from public, anon;
 grant execute on function private.data_export_buckets() to authenticated, service_role;
 
+-- Review fix M1: the part of the app (CR.4 area) each bucket belongs to. A file is carried only
+-- when the caller's role shows that area.
+create function private.data_export_bucket_area(p_bucket text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case p_bucket
+    when 'payslips' then 'payroll'
+    when 'payroll-evidence' then 'payroll'
+    when 'payroll-relief-proofs' then 'payroll'
+    when 'set-off-agreements' then 'payroll'
+    when 'incident-photos' then 'attendance'
+    when 'cost-evidence' then 'costs'
+    when 'invoices' then 'invoices'
+    when 'billing-evidence' then 'invoices'
+    when 'certificates' then 'people'
+    when 'contract-docs' then 'clients'
+    when 'org-assets' then 'settings'
+    when 'punch-photos' then 'timesheets'
+  end
+$$;
+
+revoke all on function private.data_export_bucket_area(text) from public, anon;
+grant execute on function private.data_export_bucket_area(text) to authenticated, service_role;
+
+-- Review fix L4: a Storage name the export will read: the company's folder, plain characters,
+-- no empty or climbing segment.
+create function private.data_export_name_ok(p_organisation_id uuid, p_name text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p_name is not null
+    and p_name like p_organisation_id::text || '/%'
+    and p_name ~ '^[A-Za-z0-9_][A-Za-z0-9_./ -]*$'
+    and p_name !~ '(^|/)\.\.?(/|$)'
+    and position('//' in p_name) = 0
+    and length(p_name) <= 400
+$$;
+
+revoke all on function private.data_export_name_ok(uuid, text) from public, anon;
+grant execute on function private.data_export_name_ok(uuid, text) to authenticated, service_role;
+
+-- Whether the caller may carry one company Storage object: its bucket's area is shown, and an
+-- incident photo only from a report the caller reads (review fix H1, FU.1: the person a report
+-- names never reads it, unless an owner).
+create function private.data_export_object_shown(
+  p_organisation_id uuid,
+  p_bucket text,
+  p_name text
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.data_export_name_ok(p_organisation_id, p_name)
+    and p_organisation_id not in (
+      select private.hidden_all_area_org_ids(array[private.data_export_bucket_area(p_bucket)])
+    )
+    and (
+      p_bucket <> 'incident-photos'
+      or exists (
+        select 1 from public.incident_photos ph
+        where ph.organisation_id = p_organisation_id
+          and ph.storage_path = p_name
+          and (
+            private.has_role(p_organisation_id, array['owner'])
+            or (
+              private.has_role(p_organisation_id, array['admin', 'hr', 'ops_manager'])
+              and ph.incident_id not in (select private.incidents_about_me())
+            )
+          )
+      )
+    )
+$$;
+
+revoke all on function private.data_export_object_shown(uuid, text, text) from public, anon, service_role;
+grant execute on function private.data_export_object_shown(uuid, text, text) to authenticated;
+
 create function private.data_export_storage_objects(
   p_export_id uuid,
   p_after_bucket text,
@@ -578,6 +674,7 @@ begin
   from storage.objects o
   where o.bucket_id = any (private.data_export_buckets())
     and o.name like v_export.organisation_id::text || '/%'
+    and private.data_export_object_shown(v_export.organisation_id, o.bucket_id, o.name)
     and (p_after_bucket is null or (o.bucket_id, o.name) > (p_after_bucket, coalesce(p_after_name, '')))
   order by o.bucket_id, o.name
   limit least(greatest(coalesce(p_limit, 1000), 1), 1000);
@@ -624,7 +721,8 @@ begin
   select count(*)::bigint, coalesce(sum((o.metadata ->> 'size')::bigint), 0)::bigint
   from storage.objects o
   where o.bucket_id = any (private.data_export_buckets())
-    and o.name like p_organisation_id::text || '/%';
+    and o.name like p_organisation_id::text || '/%'
+    and private.data_export_object_shown(p_organisation_id, o.bucket_id, o.name);
 end;
 $$;
 
@@ -682,40 +780,56 @@ declare
   v_export public.data_exports := private.data_export_mine(p_export_id, 'worker');
   v_org uuid := v_export.organisation_id;
   v_worker uuid := v_export.worker_id;
+  v_owner boolean := private.has_role(v_export.organisation_id, array['owner']);
 begin
   return query
-  select 'certificates'::text, f.storage_path, f.size_bytes::bigint, 'certificate'::text
-  from public.certificate_files f
-  where f.organisation_id = v_org and f.worker_id = v_worker
-  union all
-  select 'set-off-agreements', f.storage_path, f.size_bytes::bigint, 'set_off_agreement'
-  from public.set_off_agreement_files f
-  where f.organisation_id = v_org and f.worker_id = v_worker
-  union all
-  select 'payroll-relief-proofs', f.storage_path, f.size_bytes::bigint, 'relief_proof'
-  from public.payroll_relief_proofs f
-  where f.organisation_id = v_org and f.worker_id = v_worker
-  union all
-  select 'payslips', d.storage_path, d.size_bytes::bigint, 'payslip'
-  from public.payslip_documents d
-  join public.payslips s on s.organisation_id = d.organisation_id and s.id = d.payslip_id
-  where d.organisation_id = v_org and s.worker_id = v_worker
-  union all
-  select 'punch-photos', p.selfie_path, 0::bigint, 'selfie'
-  from public.punches p
-  where p.organisation_id = v_org and p.worker_id = v_worker
-    and p.selfie_path is not null and p.selfie_deleted_at is null
-  union all
-  select 'incident-photos', ph.storage_path, ph.size_bytes::bigint, 'incident_photo'
-  from public.incident_photos ph
-  join public.incidents i on i.organisation_id = ph.organisation_id and i.id = ph.incident_id
-  where ph.organisation_id = v_org
-    and i.reporter_worker_id = v_worker
-    and i.id not in (select private.data_export_named_incident_ids(v_org, v_worker))
-    and ph.uploaded_by in (
-      select m.user_id from public.memberships m
-      where m.organisation_id = v_org and m.worker_id = v_worker
-    );
+  select f.bucket, f.name, f.size_bytes, f.source
+  from (
+    select 'certificates'::text as bucket, c.storage_path as name, c.size_bytes::bigint as size_bytes,
+           'certificate'::text as source, null::uuid as incident_id
+    from public.certificate_files c
+    where c.organisation_id = v_org and c.worker_id = v_worker
+    union all
+    select 'set-off-agreements', a.storage_path, a.size_bytes::bigint, 'set_off_agreement', null
+    from public.set_off_agreement_files a
+    where a.organisation_id = v_org and a.worker_id = v_worker
+    union all
+    select 'payroll-relief-proofs', r.storage_path, r.size_bytes::bigint, 'relief_proof', null
+    from public.payroll_relief_proofs r
+    where r.organisation_id = v_org and r.worker_id = v_worker
+    union all
+    select 'payslips', d.storage_path, d.size_bytes::bigint, 'payslip', null
+    from public.payslip_documents d
+    join public.payslips s on s.organisation_id = d.organisation_id and s.id = d.payslip_id
+    where d.organisation_id = v_org and s.worker_id = v_worker
+    union all
+    select 'punch-photos', p.selfie_path, 0::bigint, 'selfie', null
+    from public.punches p
+    where p.organisation_id = v_org and p.worker_id = v_worker
+      and p.selfie_path is not null and p.selfie_deleted_at is null
+    union all
+    select 'incident-photos', ph.storage_path, ph.size_bytes::bigint, 'incident_photo', i.id
+    from public.incident_photos ph
+    join public.incidents i on i.organisation_id = ph.organisation_id and i.id = ph.incident_id
+    where ph.organisation_id = v_org
+      and i.reporter_worker_id = v_worker
+      and i.id not in (select private.data_export_named_incident_ids(v_org, v_worker))
+      and ph.uploaded_by in (
+        select m.user_id from public.memberships m
+        where m.organisation_id = v_org and m.worker_id = v_worker
+      )
+  ) f
+  where private.data_export_name_ok(v_org, f.name)
+    -- Review fix M1: each file only when the builder's role shows its area; a clock-in selfie
+    -- when it shows Timesheets or Attendance.
+    and v_org not in (
+      select private.hidden_all_area_org_ids(
+        case when f.source = 'selfie' then array['timesheets', 'attendance']
+             else array[private.data_export_bucket_area(f.bucket)] end
+      )
+    )
+    -- Review fix H1: never a photo of a report that names the builder (FU.1), unless an owner.
+    and (f.incident_id is null or v_owner or f.incident_id not in (select private.incidents_about_me()));
 end;
 $$;
 
@@ -777,6 +891,12 @@ begin
       or a.before ->> 'worker_id' = v_worker
     )
     and a.entity not in ('incidents', 'incident_notes', 'incident_photos')
+    -- Review fix M1: rows of a table whose every area the builder's role hides are left out.
+    and not exists (
+      select 1 from private.area_tables t
+      where t.table_name = a.entity
+        and v_export.organisation_id in (select private.hidden_all_area_org_ids(t.read_areas))
+    )
     and (p_after_at is null or (a.at, a.id) > (p_after_at, p_after_id))
   order by a.at, a.id
   limit least(greatest(coalesce(p_limit, 1000), 1), 1000);
@@ -836,6 +956,10 @@ begin
   where p.organisation_id = v_export.organisation_id
     and p.worker_id = v_export.worker_id
     and p.location is not null
+    -- Review fix M1: only for a role showing Timesheets or Attendance.
+    and v_export.organisation_id not in (
+      select private.hidden_all_area_org_ids(array['timesheets', 'attendance'])
+    )
   order by p.recorded_at, p.id;
 end;
 $$;
@@ -945,6 +1069,48 @@ $$;
 revoke all on function public.request_my_data_copy(uuid) from public, anon, service_role;
 grant execute on function public.request_my_data_copy(uuid) to authenticated;
 
+-- Review fix L7: the copy is finished. The person's open request this export named is answered
+-- now, by the builder (their own export, begun in the last 20 minutes). Returns whether a request
+-- was answered.
+create function private.data_export_finish(p_export_id uuid)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_export public.data_exports := private.data_export_mine(p_export_id, 'worker');
+begin
+  if v_export.request_id is null then
+    return false;
+  end if;
+  update public.worker_data_requests
+  set status = 'fulfilled', export_id = v_export.id, fulfilled_by = v_export.built_by,
+      fulfilled_at = now()
+  where organisation_id = v_export.organisation_id
+    and id = v_export.request_id
+    and status = 'open';
+  return found;
+end;
+$$;
+
+revoke all on function private.data_export_finish(uuid) from public, anon, service_role;
+grant execute on function private.data_export_finish(uuid) to authenticated;
+
+create function public.finish_data_export(p_export_id uuid)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.data_export_finish(p_export_id)
+$$;
+
+revoke all on function public.finish_data_export(uuid) from public, anon, service_role;
+grant execute on function public.finish_data_export(uuid) to authenticated;
+
 -- ---------------------------------------------------------------------------------------------
 -- 9. Closing and reopening the company's account
 -- ---------------------------------------------------------------------------------------------
@@ -988,6 +1154,12 @@ declare
   v_today date;
   v_id uuid;
 begin
+  -- Review fix L1: as FP.3's solo path, no closing within 14 days of a password reset or an
+  -- emailed sign-in link (a stolen inbox can't close the account). Reopening isn't held back.
+  if private.solo_recent_recovery(v_uid) then
+    raise exception 'You reset your password or signed in with an emailed link in the last 14 days. Close the account after that.'
+      using errcode = 'MLCLA';
+  end if;
   perform 1 from public.organisations o where o.id = p_organisation_id for update;
   if exists (
     select 1 from public.company_closures c
@@ -1030,20 +1202,18 @@ as $$
 declare
   v_uid uuid := private.assert_closure_owner(p_organisation_id);
   v_row public.company_closures;
-  v_today date;
 begin
+  -- The deletion takes the same lock, so a reopening and a deletion never cross.
+  perform 1 from public.organisations o where o.id = p_organisation_id for update;
   select * into v_row from public.company_closures c
   where c.organisation_id = p_organisation_id and c.cancelled_at is null
   for update;
   if not found then
     raise exception 'The account isn''t closed.' using errcode = 'MLCL4';
   end if;
-  select (now() at time zone coalesce(o.timezone, 'Africa/Lagos'))::date into v_today
-  from public.organisations o where o.id = p_organisation_id;
-  if v_today >= v_row.deletion_due_on then
-    raise exception 'The deletion date has passed; the account can''t be reopened here.'
-      using errcode = 'MLCL5';
-  end if;
+  -- Review fix L9 (Claude default under the owner's delegation, 11 Dec 2026): an owner may reopen
+  -- until the deletion has actually run, even past the date (while deletion is switched off, a
+  -- company past its date is still all there). MLCL5 is no longer raised.
   update public.company_closures
   set cancelled_by = v_uid, cancelled_at = now()
   where organisation_id = p_organisation_id and id = v_row.id;
@@ -1168,6 +1338,33 @@ $$;
 revoke all on function public.claim_company_closure_notice(uuid, text) from public, anon, authenticated;
 grant execute on function public.claim_company_closure_notice(uuid, text) to service_role;
 
+-- Review fix L2: a claim whose every email failed is released, so the next run tries again.
+create function private.release_company_closure_notice(p_closure_id uuid, p_kind text)
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  delete from private.company_closure_notices n where n.closure_id = p_closure_id and n.kind = p_kind
+$$;
+
+revoke all on function private.release_company_closure_notice(uuid, text) from public, anon, authenticated;
+grant execute on function private.release_company_closure_notice(uuid, text) to service_role;
+
+create function public.release_company_closure_notice(p_closure_id uuid, p_kind text)
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.release_company_closure_notice(p_closure_id, p_kind)
+$$;
+
+revoke all on function public.release_company_closure_notice(uuid, text) from public, anon, authenticated;
+grant execute on function public.release_company_closure_notice(uuid, text) to service_role;
+
 -- The deletion report: closed accounts whose deletion date has come (company's time zone).
 create function private.company_deletions_due()
 returns table (organisation_id uuid, closure_id uuid, deletion_due_on date)
@@ -1259,18 +1456,66 @@ $$;
 revoke all on function public.company_deletion_plan(uuid) from public, anon, authenticated;
 grant execute on function public.company_deletion_plan(uuid) to service_role;
 
+-- Review fix M2: the deletion's own bypass. While private.delete_company_data runs, it records its
+-- transaction here and sets `metalira.deleting_org` (transaction-local); every trigger that fires
+-- on DELETE on a company table carries `WHEN (NOT private.deleting_company_row(old.organisation_id))`
+-- (or, where the trigger also fires on INSERT or has no row, `NOT private.deleting_company()`), added
+-- at the end of this migration. So guards and audit triggers stand aside only inside that one
+-- transaction, and a row-level guard only for that company's own rows. Nothing else can set both:
+-- the table is written only by the definer below.
+create table private.company_deletion_runs (
+  xact xid8 primary key,
+  company_id uuid not null
+);
+revoke all on table private.company_deletion_runs from public, anon, authenticated, service_role;
+
+create function private.deleting_company()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(current_setting('metalira.deleting_org', true), '') <> ''
+    and exists (
+      select 1 from private.company_deletion_runs r
+      where r.xact = pg_current_xact_id()
+        and r.company_id::text = current_setting('metalira.deleting_org', true)
+    )
+$$;
+
+create function private.deleting_company_row(p_organisation_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_organisation_id is not null
+    and coalesce(current_setting('metalira.deleting_org', true), '') = p_organisation_id::text
+    and exists (
+      select 1 from private.company_deletion_runs r
+      where r.xact = pg_current_xact_id() and r.company_id = p_organisation_id
+    )
+$$;
+
+revoke all on function private.deleting_company() from public, anon;
+revoke all on function private.deleting_company_row(uuid) from public, anon;
+grant execute on function private.deleting_company() to authenticated, service_role;
+grant execute on function private.deleting_company_row(uuid) to authenticated, service_role;
+
 -- Deletes every row of a closed company whose deletion date has come, and the company itself, in
 -- one transaction. Only the service role, only with the company's own id typed again as the
 -- confirmation, and only when the server-only flag COMPANY_DELETION_ENABLED is set (the server
 -- never calls it otherwise; off by default, waiting for the lawyer and accountant).
 --
--- The company's insert-only and history guards refuse a delete for everyone, as they must while
--- the company exists. Here each table's own triggers are switched off by name inside this
--- transaction, the rows removed and the triggers switched back on exactly as they were (ALWAYS
--- stays ALWAYS). Other sessions never see a table without its guards: the ALTER holds the table
--- until commit, so the deletion should run when the app is quiet, one company at a time. Posted
--- documents are never edited first (rule 5): they are removed with everything else. Tables are
--- retried in passes until their references are gone; Storage files are removed by the server
+-- Review fix M2: no DDL. The bypass above lets the company's guards and audit triggers stand aside
+-- for its own rows in this transaction only; other companies keep every guard. Tables are deleted
+-- in foreign-key order worked out from pg_constraint (a table once nothing left still points at
+-- it); tables that point at each other are deleted together in one statement, where their
+-- references are checked at its end. A 5-second lock timeout means a busy table fails the run
+-- (tried again the next day) instead of holding the app. Posted documents are never edited first
+-- (rule 5): they are removed with everything else. Storage files are removed by the server
 -- afterwards (private.company_deletions remembers the company until they are).
 create function private.delete_company_data(p_organisation_id uuid, p_confirm uuid)
 returns jsonb
@@ -1282,89 +1527,85 @@ as $$
 declare
   v_closure uuid;
   v_left text[];
+  v_pick text[];
   v_done jsonb := '{}'::jsonb;
-  v_pass integer := 0;
-  v_progress boolean;
+  v_more jsonb;
   v_name text;
-  v_schema text;
-  v_table text;
   v_n bigint;
-  v_trigger record;
-  v_triggers jsonb;
-  v_error text;
+  v_sql text;
+  v_parts text[];
+  v_i integer;
 begin
   if p_confirm is null or p_confirm is distinct from p_organisation_id then
     raise exception 'Type the company''s id again to confirm the deletion.' using errcode = 'MLCL8';
   end if;
+  perform set_config('lock_timeout', '5s', true);
+  perform pg_advisory_xact_lock(hashtextextended('company_deletion', 0));
+  -- The same lock as closing and reopening: a reopening never crosses a deletion.
+  perform 1 from public.organisations o where o.id = p_organisation_id for update;
   select d.closure_id into v_closure
   from private.company_deletions_due() d
   where d.organisation_id = p_organisation_id;
   if v_closure is null then
     raise exception 'This company isn''t due for deletion.' using errcode = 'MLCL7';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('company_deletion', 0));
 
-  select array_agg(t.schema_name || '.' || t.table_name order by t.schema_name, t.table_name)
+  insert into private.company_deletion_runs (xact, company_id)
+  values (pg_current_xact_id(), p_organisation_id);
+  perform set_config('metalira.deleting_org', p_organisation_id::text, true);
+
+  select array_agg(format('%I.%I', t.schema_name, t.table_name) order by t.schema_name, t.table_name)
   into v_left
   from private.company_tables() t;
-  v_left := v_left || array['public.organisations'];
 
   while coalesce(array_length(v_left, 1), 0) > 0 loop
-    v_pass := v_pass + 1;
-    if v_pass > 40 then
-      raise exception 'The deletion couldn''t finish; tables left: %', array_to_string(v_left, ', ')
-        using errcode = 'MLCL9';
-    end if;
-    v_progress := false;
-    foreach v_name in array v_left loop
-      v_schema := split_part(v_name, '.', 1);
-      v_table := split_part(v_name, '.', 2);
-      begin
-        v_triggers := '[]'::jsonb;
-        for v_trigger in
-          select t.tgname::text as name, t.tgenabled::text as mode
-          from pg_trigger t
-          where t.tgrelid = format('%I.%I', v_schema, v_table)::regclass
-            and not t.tgisinternal and t.tgenabled <> 'D'
-        loop
-          v_triggers := v_triggers || jsonb_build_object('name', v_trigger.name, 'mode', v_trigger.mode);
-          execute format('alter table %I.%I disable trigger %I', v_schema, v_table, v_trigger.name);
-        end loop;
-        if v_table = 'organisations' and v_schema = 'public' then
-          execute 'delete from public.organisations where id = $1' using p_organisation_id;
-        else
-          execute format('delete from %I.%I where organisation_id = $1', v_schema, v_table)
-            using p_organisation_id;
-        end if;
+    -- Tables no other remaining table points at.
+    select array_agg(l order by l) into v_pick
+    from unnest(v_left) l
+    where not exists (
+      select 1 from pg_constraint c
+      where c.contype = 'f'
+        and c.confrelid = l::regclass
+        and c.conrelid <> c.confrelid
+        and c.conrelid in (select x::regclass from unnest(v_left) x)
+    );
+    if v_pick is not null then
+      foreach v_name in array v_pick loop
+        execute format('delete from %s where organisation_id = $1', v_name) using p_organisation_id;
         get diagnostics v_n = row_count;
-        for v_trigger in
-          select x ->> 'name' as name, x ->> 'mode' as mode from jsonb_array_elements(v_triggers) x
-        loop
-          execute format(
-            'alter table %I.%I enable %s trigger %I',
-            v_schema, v_table,
-            case v_trigger.mode when 'A' then 'always' when 'R' then 'replica' else '' end,
-            v_trigger.name
-          );
-        end loop;
         if v_n > 0 then
           v_done := v_done || jsonb_build_object(v_name, v_n);
         end if;
-        v_left := array_remove(v_left, v_name);
-        v_progress := true;
-      exception when others then
-        -- Rows elsewhere still point here (or a cascade reached a table whose guards are still
-        -- on): everything in this block is undone; try again after the others.
-        get stacked diagnostics v_error = message_text;
-      end;
-    end loop;
-    if not v_progress then
-      raise exception 'The deletion couldn''t finish; tables left: % (%)',
-        array_to_string(v_left, ', '), v_error
-        using errcode = 'MLCL9';
+      end loop;
+      v_left := array(select x from unnest(v_left) x where not (x = any (v_pick)));
+    else
+      -- Only tables pointing at each other are left: one statement deletes them all.
+      v_parts := '{}';
+      for v_i in 1 .. array_length(v_left, 1) loop
+        v_parts := v_parts || format(
+          'd%s as (delete from %s where organisation_id = $1 returning 1)', v_i, v_left[v_i]
+        );
+      end loop;
+      v_sql := 'with ' || array_to_string(v_parts, ', ') || ' select jsonb_build_object('
+        || (select string_agg(format('%L, (select count(*) from d%s)', v_left[i], i), ', ')
+            from generate_series(1, array_length(v_left, 1)) i)
+        || ')';
+      execute v_sql into v_more using p_organisation_id;
+      v_done := v_done || (
+        select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+        from jsonb_each(v_more) e
+        where e.value <> '0'::jsonb
+      );
+      v_left := '{}';
     end if;
   end loop;
 
+  delete from public.organisations where id = p_organisation_id;
+  get diagnostics v_n = row_count;
+  v_done := v_done || jsonb_build_object('public.organisations', v_n);
+
+  delete from private.company_deletion_runs where xact = pg_current_xact_id();
+  perform set_config('metalira.deleting_org', '', true);
   insert into private.company_deletions (organisation_id, closure_id, rows_deleted)
   values (p_organisation_id, v_closure, v_done);
   return v_done;
@@ -1475,3 +1716,64 @@ $$;
 
 revoke all on function public.company_storage_objects(uuid, integer) from public, anon, authenticated;
 grant execute on function public.company_storage_objects(uuid, integer) to service_role;
+
+
+-- ---------------------------------------------------------------------------------------------
+-- 11. The deletion bypass on every trigger that fires on DELETE (review fix M2)
+-- ---------------------------------------------------------------------------------------------
+
+-- Found systematically: every non-internal trigger, in schemas public and private, that fires on
+-- DELETE. Each is recreated with the bypass in its WHEN clause (joined to any WHEN it had), and
+-- switched back on exactly as it was (ALWAYS stays ALWAYS). A row-level trigger on a table with an
+-- organisation_id that doesn't also fire on INSERT stands aside only for the deleting company's
+-- rows; the rest (statement-level, INSERT-or-DELETE, tables without the column) stand aside for
+-- the deletion's transaction only. tests/rls/data-export.test.ts pins that none is missed, so a
+-- trigger added later without the bypass fails the test.
+do $$
+declare
+  v record;
+  v_def text;
+  v_cond text;
+begin
+  for v in
+    select t.oid, t.tgname, t.tgenabled, c.oid as rel, n.nspname, c.relname,
+           (t.tgtype & 1) = 1 as row_level,
+           (t.tgtype & 4) = 4 as on_insert,
+           exists (
+             select 1 from pg_attribute a
+             where a.attrelid = c.oid and a.attname = 'organisation_id' and not a.attisdropped
+           ) as has_org
+    from pg_trigger t
+    join pg_class c on c.oid = t.tgrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'private')
+      and not t.tgisinternal
+      and (t.tgtype & 8) = 8
+  loop
+    v_def := pg_get_triggerdef(v.oid);
+    if position('deleting_company' in v_def) > 0 then
+      continue;
+    end if;
+    v_cond := case
+      when v.row_level and v.has_org and not v.on_insert
+        then 'NOT private.deleting_company_row(old.organisation_id)'
+      else 'NOT private.deleting_company()'
+    end;
+    if position(' WHEN (' in v_def) > 0 then
+      v_def := replace(v_def, ' WHEN (', ' WHEN ((' || v_cond || ') AND (');
+      v_def := regexp_replace(v_def, '\) EXECUTE FUNCTION', ')) EXECUTE FUNCTION');
+    else
+      v_def := replace(v_def, ' EXECUTE FUNCTION', ' WHEN (' || v_cond || ') EXECUTE FUNCTION');
+    end if;
+    execute format('drop trigger %I on %I.%I', v.tgname, v.nspname, v.relname);
+    execute v_def;
+    if v.tgenabled = 'A' then
+      execute format('alter table %I.%I enable always trigger %I', v.nspname, v.relname, v.tgname);
+    elsif v.tgenabled = 'R' then
+      execute format('alter table %I.%I enable replica trigger %I', v.nspname, v.relname, v.tgname);
+    elsif v.tgenabled = 'D' then
+      execute format('alter table %I.%I disable trigger %I', v.nspname, v.relname, v.tgname);
+    end if;
+  end loop;
+end;
+$$;

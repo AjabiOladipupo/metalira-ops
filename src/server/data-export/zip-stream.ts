@@ -51,12 +51,23 @@ export function safeZipPath(name: string): string {
         .normalize("NFKC")
         .replace(/[^A-Za-z0-9._ -]/g, "_")
         .replace(/^[^A-Za-z0-9]/, "_")
-        .replace(/ +$/, "")
-        .slice(0, 120),
+        .slice(0, 120)
+        // Review fix L5: trimmed after cutting, so a cut never leaves a trailing space.
+        .replace(/ +$/, ""),
     )
     .filter((s) => s.length > 0);
-  return segments.join("/") || "file";
+  let path = segments.join("/") || "file";
+  // Review fix L5: the whole path stays well inside the ZIP's own limit.
+  while (path.length > MAX_SAFE_PATH && path.includes("/")) {
+    path = path.slice(path.indexOf("/") + 1);
+  }
+  return path.length > MAX_SAFE_PATH
+    ? path.slice(-MAX_SAFE_PATH).replace(/^[^A-Za-z0-9_]+/, "_")
+    : path;
 }
+
+/** The longest path `safeZipPath` makes (the caller adds a short folder in front). */
+export const MAX_SAFE_PATH = 240;
 
 /** DOS date and time of a moment, in UTC. */
 function dosStamp(at: Date): { time: number; date: number } {

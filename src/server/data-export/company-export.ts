@@ -12,7 +12,15 @@ import {
   formatBytes,
 } from "@/lib/data-export";
 import { logAuditEvent } from "@/server/identity/audit";
-import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import {
+  APP_AREAS,
+  AREA_LABELS,
+  canSeeArea,
+  hasAnyPack,
+  type Access,
+  type AppArea,
+} from "@/lib/access";
+import { MutationError, accessOf, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
 import { csvPieces } from "./csv";
@@ -68,7 +76,23 @@ export interface StorageObject {
   sizeBytes: number;
 }
 
+/**
+ * What a role hiding parts of the app leaves out of an export (review fix M1), in words for the
+ * README: the tables of those parts read empty under row-level security, and their files are not
+ * listed. One line per hidden part.
+ */
+export function hiddenAreaLines(access: Access, areas: readonly AppArea[]): string[] {
+  return areas
+    .filter((area) => !canSeeArea(access, area))
+    .map(
+      (area) =>
+        `${AREA_LABELS[area]}: your role doesn't show it, so its records and files aren't in this export.`,
+    );
+}
+
 export interface CompanyExportPlan {
+  /** Review fix M1: what the role left out, for the README. */
+  leftOut: string[];
   exportId: string;
   withFiles: boolean;
   companyName: string;
@@ -152,7 +176,9 @@ export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyE
   schema: companyExportInput,
   roles: COMPANY_EXPORTERS,
   area: "settings",
-  run: async ({ supabase, organisationId, data }) => {
+  run: async (ctx) => {
+    const { supabase, organisationId, data } = ctx;
+    const access = accessOf(ctx);
     if (data.withFiles) {
       const summary = await storageSummary(supabase, organisationId);
       if (summary.files > EXPORT_FILE_COUNT_CAP || summary.sizeBytes > EXPORT_FILE_BYTES_CAP) {
@@ -194,6 +220,14 @@ export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyE
       }
     }
     return {
+      leftOut: [
+        ...hiddenAreaLines(access, APP_AREAS),
+        ...(hasAnyPack(access, ["owner"])
+          ? []
+          : [
+              "Incident reports that name you, and their photos: the app never shows a report to the person it names.",
+            ]),
+      ],
       exportId,
       withFiles: data.withFiles,
       companyName: org.name,
@@ -334,7 +368,7 @@ export async function writeCompanyExport(
         });
         continue;
       }
-      const bytes = await readObject(ctx.admin, object.bucket, object.name);
+      const bytes = await readObject(ctx.admin, object.bucket, object.name, ctx.organisationId);
       if (!bytes) {
         files.push({
           path,
@@ -373,6 +407,7 @@ export async function writeCompanyExport(
       ? { count: attachments, size: formatBytes(ctx.plan.fileBytes) }
       : null,
     incomplete,
+    leftOut: ctx.plan.leftOut,
   });
   await zip.addEntry(uniquePath(taken, "README.txt"), [readme], { compress: true });
   await zip.finish();

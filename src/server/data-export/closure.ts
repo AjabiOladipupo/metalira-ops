@@ -82,7 +82,7 @@ function closureRefusal(code: string | undefined, message: string | undefined): 
       password: "Enter your password",
     });
   }
-  if (code === "MLCL3" || code === "MLCL4" || code === "MLCL5") {
+  if (code === "MLCL3" || code === "MLCL4" || code === "MLCL5" || code === "MLCLA") {
     return new MutationError("invalid", message ?? "That can't be done now.");
   }
   return new MutationError("failed", "That wasn't saved.");
@@ -214,6 +214,14 @@ export async function emailClosureNotice(
           sendError instanceof Error ? sendError.name : "unknown",
         );
       }
+    }
+    // Review fix L2: if every email failed, the claim is released so the next run tries again.
+    if (sent === 0) {
+      const released = await admin.rpc("release_company_closure_notice", {
+        p_closure_id: closureId,
+        p_kind: kind,
+      });
+      if (released.error) throw new Error(`Could not release the notice (${released.error.code})`);
     }
     return sent;
   } catch (error) {

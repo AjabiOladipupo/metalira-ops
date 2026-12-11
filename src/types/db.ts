@@ -6125,6 +6125,9 @@ isOneToOne: false
 "finish_bank_account_lookup":
 { Args: { "p_account_name"?: string,"p_id": string,"p_source"?: string,"p_status": Database["public"]['Enums']["bank_lookup_status"] }; Returns: boolean
                            },
+"finish_data_export":
+{ Args: { "p_export_id": string }; Returns: boolean
+                           },
 "finish_invoice_send":
 { Args: { "p_error_name": string,"p_message_id": string,"p_organisation_id": string,"p_send_id": string,"p_status": string }; Returns: undefined
                            },
@@ -6757,6 +6760,9 @@ isOneToOne: false
                            },
 "reject_worker_certificate":
 { Args: { "p_certificate_id": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
+                           },
+"release_company_closure_notice":
+{ Args: { "p_closure_id": string,"p_kind": string }; Returns: undefined
                            },
 "release_payroll_run":
 { Args: { "p_batch_id": string,"p_file_sha256": string,"p_organisation_id": string,"p_run_id": string,"p_uploaded_on"?: string }; Returns: string
