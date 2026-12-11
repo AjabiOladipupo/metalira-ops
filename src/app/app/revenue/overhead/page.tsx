@@ -114,7 +114,7 @@ async function Overhead({
           </nav>
         }
       />
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3">
         <KpiTile label="Overhead" value={formatNaira(m.poolKobo)} variant="filled" />
         <KpiTile
           label="Overhead costs"

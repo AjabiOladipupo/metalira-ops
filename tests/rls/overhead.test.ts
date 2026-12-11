@@ -175,7 +175,7 @@ beforeAll(async () => {
   }
   siteA = await addSite("client", "Apapa Warehouse 1");
   siteB = await addSite("client", "Ikeja Mall");
-  const office = await addSite("office", "Head office");
+  const office = await addSite("office", "Lekki office");
   await addDay(siteA, randomUUID(), "2026-10-05", 600);
   await addDay(siteB, randomUUID(), "2026-10-06", 300);
   await addDay(office, randomUUID(), "2026-10-07", 480);

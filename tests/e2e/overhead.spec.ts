@@ -20,29 +20,6 @@ async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
-  if (overflow > 0) {
-    // Name the elements that stick out, so a failure says what to fix.
-    const wide = await page.evaluate(() => {
-      const root = document.documentElement;
-      const over = () => root.scrollWidth - root.clientWidth;
-      const found: string[] = [];
-      for (const el of Array.from(document.querySelectorAll("body *"))) {
-        if (!(el instanceof HTMLElement || el instanceof SVGElement)) continue;
-        const before = el.style.display;
-        el.style.display = "none";
-        const fixed = over() <= 0;
-        el.style.display = before;
-        if (fixed) {
-          const r = el.getBoundingClientRect();
-          found.push(
-            `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").slice(0, 100)} text=${(el.textContent ?? "").slice(0, 40)} left=${Math.round(r.left)} right=${Math.round(r.right)} sw=${el.scrollWidth} cw=${el.clientWidth}`,
-          );
-        }
-      }
-      return found.slice(-6);
-    });
-    console.log(`Overflow ${overflow}px:\n${wide.join("\n")}`);
-  }
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
@@ -78,7 +55,9 @@ test("an owner sets the overhead rule and sees the month's overhead", async ({ p
 
   await page.getByRole("link", { name: "See the shares by site" }).click();
   await expect(page).toHaveURL(/\/app\/revenue\/overhead/);
-  await expect(page.getByTestId("overhead-unallocated")).toContainText("₦12,500.50 is not shared");
+  await expect(page.getByTestId("overhead-unallocated")).toContainText(
+    "₦12,500.50 is not shared",
+  );
   await expect(
     page.getByText("No client site has approved hours or revenue this month."),
   ).toBeVisible();
