@@ -161,7 +161,7 @@ create unique index projects_internal_name_key
 create index projects_org_status_idx on public.projects (organisation_id, status);
 
 comment on table public.projects is
-  'Projects (slice 8.0): physical or digital, a client project (with its client) or internal (none); contract and site optional; a project manager, dates and a status. Client and type never change. Workers read their own projects' names through my_project_names. Written through save_project (the people import adds client projects by name).';
+  'Projects (slice 8.0): physical or digital, a client project (with its client) or internal (none); contract and site optional; a project manager, dates and a status. Client and type never change. Workers read the names of their own projects through my_project_names. Written through save_project (the people import adds client projects by name).';
 
 -- A project's links agree with its client, whoever writes: the contract is its client's, the
 -- site is its client's own site (never the hidden "No fixed site") or, for an internal project,
