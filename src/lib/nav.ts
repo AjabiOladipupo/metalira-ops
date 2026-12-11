@@ -180,11 +180,12 @@ export const NAV: NavGroup[] = [
       {
         label: "Projects",
         href: "/app/projects",
-        roles: ["owner", "super_admin", "admin", "ops_manager"],
+        // Slice 8.0: PROJECT_READERS (src/lib/projects.ts). Finance reads; the rest run them.
+        roles: ["owner", "super_admin", "admin", "ops_manager", "projects", "finance"],
         icon: "projects",
         area: "projects",
-        description: "Phases, deadlines and milestones by client.",
-        empty: "No projects yet.",
+        description: "Client and internal projects, physical or digital.",
+        empty: "No projects yet. Add one to track its people, work, costs and materials.",
       },
       {
         label: "Unbilled work",

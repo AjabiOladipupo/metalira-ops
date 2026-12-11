@@ -108,6 +108,8 @@ describe("nav by role", () => {
       "My team",
       "Payroll run",
       "Clients",
+      // Slice 8.0: Finance reads projects.
+      "Projects",
       "Unbilled work",
       "Invoices",
       "Collections",
@@ -149,6 +151,25 @@ describe("nav by role", () => {
       // Slice 7.2: a line manager may keep a store; they see only the stores they keep.
       "Stores",
     ]);
+  });
+
+  it("opens Projects and a project's page to its readers (slice 8.0)", () => {
+    const id = "c0000000-0000-4000-8000-000000000001";
+    for (const role of [
+      "owner",
+      "super_admin",
+      "admin",
+      "ops_manager",
+      "finance",
+      "projects",
+    ] as const) {
+      expect(canAccessHref(role, "/app/projects"), role).toBe(true);
+      expect(canAccessHref(role, `/app/projects/${id}`), role).toBe(true);
+    }
+    for (const role of ["hr", "line_manager", "worker", "client_approver"] as const) {
+      expect(canAccessHref(role, "/app/projects"), role).toBe(false);
+      expect(canAccessHref(role, `/app/projects/${id}`), role).toBe(false);
+    }
   });
 
   it("gives workers and client approvers no manager nav", () => {

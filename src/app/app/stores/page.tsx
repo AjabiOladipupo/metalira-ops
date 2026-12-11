@@ -21,7 +21,9 @@ import {
 } from "@/lib/materials/stock";
 import { formatNaira, sumKobo } from "@/lib/money";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { canAccessHref } from "@/lib/nav";
 import { getPageSession } from "@/server/identity/session";
+import { loadTaggableProjects } from "@/server/projects/projects";
 import { loadItems, loadOnHand, loadRecentMovements, loadStores } from "@/server/materials/stock";
 
 import { RouteGate } from "../_shell/slots";
@@ -64,7 +66,7 @@ async function Stores({
   const today = lagosToday();
   const query = await searchParams;
 
-  const [stores, items, onHand, movements, sites, me] = await Promise.all([
+  const [stores, items, onHand, movements, sites, me, projects] = await Promise.all([
     loadStores(supabase, organisationId),
     loadItems(supabase, organisationId),
     loadOnHand(supabase, organisationId),
@@ -80,6 +82,10 @@ async function Stores({
       .eq("organisation_id", organisationId)
       .eq("user_id", session.user.id)
       .maybeSingle(),
+    // Slice 8.0: an issue or a return may name a project (never a cancelled one).
+    canAccessHref(access, "/app/projects")
+      ? loadTaggableProjects(supabase, organisationId)
+      : Promise.resolve([]),
   ]);
   if (sites.error) throw new Error(`Could not read sites (${sites.error.code})`);
   const [team, categories] = isManager
@@ -331,6 +337,7 @@ async function Stores({
               label: `${i.name} (${STOCK_UNIT_LABELS[i.unit]})`,
             }))}
             sites={siteOptions}
+            projects={projects}
             canOverride={isManager}
             today={today}
           />

@@ -833,6 +833,12 @@ import {
   probationDueInput,
   setProbationPolicySpec,
 } from "@/server/people/probation";
+import {
+  saveProjectSpec,
+  setProjectMemberSpec,
+  setProjectWorkSpec,
+} from "@/server/projects/projects";
+
 import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability } from "./types";
 
 /**
@@ -891,6 +897,9 @@ const COSTS_LATER =
 /** Slice 7.6: Lira reads low stock (stock.low) and issues one item (stock.issue); the rest stays on screen. */
 const STOCK_LATER =
   "On the Stores page only: Lira reads low stock (stock.low) and issues one item to a site with its stock.issue card (slice 7.6).";
+/** Slice 8.0: Lira's project assistant is slice 8.6; until then projects are run on screen. */
+const PROJECTS_LATER =
+  "On the Projects pages only until Lira's project assistant (slice 8.6, docs/PHASE_8.md).";
 /** Slice L2.16: certificate numbers and files never reach the model. */
 const CERTIFICATE_FILE =
   "Certificate numbers and files never reach the agent: they are added and opened on screen only.";
@@ -3937,6 +3946,55 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("materials/stock-actions", "postCountAction"),
     agent: false,
     agentNote: "Stock counts are posted on the Stores page.",
+  },
+  // -------------------------------------------------------------------------
+  // Projects (projects/actions.ts, slice 8.0; docs/PHASE_8.md "What 8.0 built")
+  // -------------------------------------------------------------------------
+  {
+    name: "projects.create",
+    description:
+      "Adds a project: physical or digital, for a client or internal, with an optional contract, site, manager and dates.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveProjectSpec),
+    changes: "one",
+    action: at("projects/actions", "createProjectAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
+  },
+  {
+    name: "projects.update",
+    description: "Saves a project's details, dates and status; its client and type never change.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveProjectSpec),
+    changes: "one",
+    action: at("projects/actions", "updateProjectAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
+  },
+  {
+    name: "projects.set_member",
+    description: "Adds a manager of the company to a project, or removes one.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setProjectMemberSpec),
+    changes: "one",
+    action: at("projects/actions", "setProjectMemberAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
+  },
+  {
+    name: "projects.set_work",
+    description:
+      "Tags the approved work at a project's site (or under its contract) in a date range to the project, or untags it.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setProjectWorkSpec),
+    changes: "many",
+    action: at("projects/actions", "setProjectWorkAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
   },
   // -------------------------------------------------------------------------
   // Incidents (workforce/incident-actions.ts, slice L2.17)

@@ -178,7 +178,10 @@ const packsSchema = z
   .pipe(
     z
       .array(
-        z.enum(CUSTOM_ROLE_PACKS, "Choose from admin, HR, finance, operations and line manager."),
+        z.enum(
+          CUSTOM_ROLE_PACKS,
+          "Choose from admin, HR, finance, operations, line manager and projects.",
+        ),
       )
       .min(1, "Choose at least one area of work for the role.")
       .transform((packs) => [...new Set(packs)]),

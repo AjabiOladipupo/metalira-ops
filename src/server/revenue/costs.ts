@@ -110,7 +110,12 @@ const checkbox = z.preprocess(
 
 /** Database refusals in plain English. */
 export function fromCostDbError(error: { code: string; message: string }): never {
-  if (/^MLCS[1-9A]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
+  if (
+    /^MLCS[1-9A]$/.test(error.code) ||
+    /^MLPJ[1-9A]$/.test(error.code) ||
+    error.code === "22023" ||
+    error.code === "P0002"
+  ) {
     throw new MutationError("invalid", error.message);
   }
   if (error.code === "MLAR1") throw new MutationError("forbidden", error.message);
@@ -186,6 +191,8 @@ export const logCostSchema = z
     fileId: z.preprocess(blankToNull, z.uuid().nullable().default(null)),
     fileExt: z.preprocess(blankToNull, z.enum(["pdf", "png", "jpg"]).nullable().default(null)),
     fileName: z.preprocess(blankToNull, z.string().trim().max(255).nullable().default(null)),
+    /** Slice 8.0: the project the cost is for, if any. */
+    projectId: z.preprocess(blankToNull, z.uuid("Choose the project.").nullable().default(null)),
   })
   .superRefine((v, ctx) => {
     if (v.schedule === "spread" && v.spreadMonths === null) {
@@ -283,6 +290,7 @@ export async function logCost(ctx: Ctx, data: LogCostInput): Promise<{ id: strin
     p_spread_months: (data.schedule === "spread" ? data.spreadMonths : null) ?? undefined,
     p_tag_id: (data.tagKind === "overhead" ? null : data.tagId) ?? undefined,
     p_rebillable: data.rebillable,
+    p_project_id: data.projectId ?? undefined,
   };
   if (data.fileId) {
     if (!data.fileExt) throw new MutationError("invalid", "Choose the file again.");
@@ -529,10 +537,12 @@ export interface CostEntryView extends CostEntryForLines {
   reason: string | null;
   hasEvidence: boolean;
   createdAt: string;
+  /** Slice 8.0: the project the cost is also counted on, if any. */
+  projectId: string | null;
 }
 
 const ENTRY_COLUMNS =
-  "id, category_id, amount_kobo, entry_date, schedule, start_month, end_month, spread_months, tag_kind, site_id, contract_id, client_id, worker_id, rebillable, description, evidence_file_id, reverses_id, reason, created_at";
+  "id, category_id, amount_kobo, entry_date, schedule, start_month, end_month, spread_months, tag_kind, site_id, contract_id, client_id, worker_id, rebillable, description, evidence_file_id, reverses_id, reason, created_at, project_id";
 
 type EntryRow = Pick<
   Database["public"]["Tables"]["cost_entries"]["Row"],
@@ -555,6 +565,7 @@ type EntryRow = Pick<
   | "reverses_id"
   | "reason"
   | "created_at"
+  | "project_id"
 >;
 
 function toView(r: EntryRow): CostEntryView {
@@ -585,6 +596,7 @@ function toView(r: EntryRow): CostEntryView {
     reason: r.reason,
     hasEvidence: r.evidence_file_id !== null,
     createdAt: r.created_at,
+    projectId: r.project_id,
   };
 }
 

@@ -48,6 +48,7 @@ export function MovementForm({
   allStores,
   items,
   sites,
+  projects = [],
   canOverride,
   today,
 }: {
@@ -57,6 +58,8 @@ export function MovementForm({
   allStores: readonly Option[];
   items: readonly Option[];
   sites: readonly Option[];
+  /** Slice 8.0: projects an issue or a return may name (never cancelled). */
+  projects?: readonly Option[];
   canOverride: boolean;
   today: string;
 }) {
@@ -136,6 +139,15 @@ export function MovementForm({
             required
             options={sites}
             error={errors?.siteId}
+          />
+        ) : null}
+        {(kind === "issue" || kind === "return") && projects.length > 0 ? (
+          <SelectField
+            label="Project (optional)"
+            name="projectId"
+            placeholder="No project"
+            options={projects}
+            error={errors?.projectId}
           />
         ) : null}
         {kind === "transfer" ? (
