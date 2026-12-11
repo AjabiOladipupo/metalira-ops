@@ -13,11 +13,7 @@ import { lagosToday } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { canReadPay } from "@/lib/pay-access";
 import { COST_READERS, addMonths, monthLabel, parseMonthParam } from "@/lib/revenue/costs";
-import {
-  OVERHEAD_BASIS_LABELS,
-  basisOn,
-  type OverheadSiteShare,
-} from "@/lib/revenue/overhead";
+import { OVERHEAD_BASIS_LABELS, basisOn, type OverheadSiteShare } from "@/lib/revenue/overhead";
 import { formatMinutes } from "@/lib/timesheets/minutes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
@@ -120,8 +116,8 @@ async function Overhead({
         </p>
       ) : result.unpricedWorkers > 0 ? (
         <p className="m-0 text-sm text-fg-muted">
-          {result.unpricedWorkers} {result.unpricedWorkers === 1 ? "person's" : "people's"} open
-          pay couldn&apos;t be estimated, so office staff pay may be short.
+          {result.unpricedWorkers} {result.unpricedWorkers === 1 ? "person's" : "people's"} open pay
+          couldn&apos;t be estimated, so office staff pay may be short.
         </p>
       ) : null}
       {!result.costsShown ? (
@@ -131,8 +127,8 @@ async function Overhead({
       ) : null}
       {m.unallocatedKobo !== 0n ? (
         <p className="m-0 text-sm text-fg-muted" data-testid="overhead-unallocated">
-          {formatNaira(m.unallocatedKobo)} is not shared: no client site had the basis its rule
-          uses this month.
+          {formatNaira(m.unallocatedKobo)} is not shared: no client site had the basis its rule uses
+          this month.
         </p>
       ) : null}
       {m.sites.length > 0 ? (

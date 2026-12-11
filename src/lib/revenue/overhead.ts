@@ -168,7 +168,9 @@ export function allocateOverhead(
       }
       pools.push({ basis, amountKobo, allocated });
     }
-    const costKobo = sumKobo(monthParts.filter((p) => p.source === "cost").map((p) => p.amountKobo));
+    const costKobo = sumKobo(
+      monthParts.filter((p) => p.source === "cost").map((p) => p.amountKobo),
+    );
     const officeLabourKobo = sumKobo(
       monthParts.filter((p) => p.source === "office_labour").map((p) => p.amountKobo),
     );

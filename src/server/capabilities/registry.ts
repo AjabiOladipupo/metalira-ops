@@ -3741,10 +3741,7 @@ export const CAPABILITIES: readonly Capability[] = [
       const access = ctx.viewer ? viewerAccess(ctx.viewer) : null;
       return overheadForRead(
         await loadOverhead(ctx.supabase, ctx.organisationId, overheadInput.parse(input), {
-          costs:
-            access !== null &&
-            hasAnyPack(access, COST_READERS) &&
-            canSeeArea(access, "costs"),
+          costs: access !== null && hasAnyPack(access, COST_READERS) && canSeeArea(access, "costs"),
           pay: viewerSeesPay(ctx.viewer),
         }),
       );
