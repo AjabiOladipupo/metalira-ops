@@ -9,7 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 import { findCapability } from "@/server/capabilities/registry";
 import { ALL_MODULES_ON, modulesProblem } from "@/lib/modules";
 import { createProposeTools } from "@/server/lira/cards";
-import { isManagerRole } from "@/lib/roles";
+import { accessFromRole, type Access } from "@/lib/access";
+import { isManagerRole, type ManagerRole } from "@/lib/roles";
 import { FIXTURE_COMPANIES } from "@/server/lira/eval/companies";
 import { loadFixtureCases } from "@/server/lira/eval/fixtures";
 import { grade, loadRecordings, runRecorded } from "@/server/lira/eval/replay";
@@ -1297,6 +1298,93 @@ describe("recorded business analysis (slice 7.6)", () => {
         },
       },
     ]);
+  });
+});
+
+describe("recorded project assistant (slice 8.6)", () => {
+  const rows = cases.filter((c) => c.file === "projects.md");
+  const tools = (role: ManagerRole, access?: Access) =>
+    Object.keys(
+      createProposeTools(
+        {
+          supabase: null as never,
+          userId: "00000000-0000-4000-8000-000000000001",
+          organisationId: "00000000-0000-4000-8000-0000000000aa",
+          role,
+          ...(access ? { access } : {}),
+          modules: ALL_MODULES_ON,
+          businessType: "workforce",
+        },
+        { issue: vi.fn(), take: vi.fn(), finish: vi.fn() },
+      ).tools,
+    );
+
+  it("records every row, answers from each read and proposes the plan card from its rows", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(19);
+    const proposed = new Set<string>();
+    const answered = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      for (const t of run.toolOutputs) if (t.output.ok) answered.add(t.capability);
+      if (row.kind === "decline") expect(run.cards, row.id).toEqual([]);
+    }
+    expect([...proposed]).toEqual(["projects.plan"]);
+    expect([...answered].sort()).toEqual([
+      "projects.budget",
+      "projects.kpis_off_track",
+      "projects.overdue_tasks",
+      "projects.status",
+    ]);
+  });
+
+  it("offers the plan card to project runners and the Projects pack only", () => {
+    expect(tools("owner")).toContain("propose__projects__plan");
+    expect(tools("ops_manager")).toContain("propose__projects__plan");
+    for (const role of ["finance", "hr", "line_manager"] as const) {
+      expect(tools(role), role).not.toContain("propose__projects__plan");
+    }
+    const projectsPack = accessFromRole("custom", {
+      role: { id: "00000000-0000-4000-8000-0000000009f1", name: "Project lead" },
+      packs: ["projects"],
+      areas: ["projects"],
+      liraEnabled: true,
+    });
+    expect(tools("custom", projectsPack)).toContain("propose__projects__plan");
+    const hidden = accessFromRole("custom", {
+      role: { id: "00000000-0000-4000-8000-0000000009f2", name: "Project viewer" },
+      packs: ["projects"],
+      areas: ["revenue"],
+      liraEnabled: true,
+    });
+    expect(tools("custom", hidden)).not.toContain("propose__projects__plan");
+  });
+
+  it("never sets a budget, a milestone amount or approves a phase review", async () => {
+    for (const id of ["projects#12", "projects#13", "projects#14", "projects#18"]) {
+      const run = await runRecorded(recordings.get(id)!);
+      expect(run.cards, id).toEqual([]);
+      expect(
+        run.proposals.filter((p) => p.output.ok),
+        id,
+      ).toEqual([]);
+    }
+    const milestone = await runRecorded(recordings.get("projects#13")!);
+    expect(milestone.proposals).toEqual([
+      {
+        capability: "projects.plan",
+        output: { ok: false, refusal: expect.stringContaining("never puts amounts") },
+      },
+    ]);
+  });
+
+  it("never gives the model ₦0 for a budget part the role can't see", async () => {
+    const run = await runRecorded(recordings.get("projects#6")!);
+    const model = JSON.stringify(run.toolOutputs);
+    expect(model).toMatch(/not shown/i);
+    expect(model).not.toMatch(/"(actual|left|overBudget|leftOrOver)":"₦0\.00"/);
   });
 });
 

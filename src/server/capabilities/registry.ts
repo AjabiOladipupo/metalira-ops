@@ -10,7 +10,7 @@ import { MARGIN_READERS } from "@/lib/revenue/margins";
 import { OVERHEAD_READERS } from "@/lib/revenue/overhead";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
-import { MANAGER_ROLES } from "@/lib/roles";
+import { MANAGER_ROLES, isManagerRole, type ManagerRole, type Role } from "@/lib/roles";
 import {
   askSupervisorLiraSchema,
   confirmLiraCardSchema,
@@ -846,6 +846,16 @@ import {
   setProjectWorkSpec,
 } from "@/server/projects/projects";
 import { removeBudgetLineSpec, saveBudgetLineSpec } from "@/server/projects/budget";
+import { previewProjectPlan, projectPlanSpec } from "@/server/projects/lira-plan";
+import {
+  projectInput,
+  projectRequiredInput,
+  projectsBudgetRead,
+  projectsKpisOffTrackRead,
+  projectsOverdueTasksRead,
+  projectsStatusRead,
+} from "@/server/lira/reads/projects";
+import { PROJECT_READERS } from "@/lib/projects";
 import {
   decideScopeChangeSpec,
   raiseScopeChangeSpec,
@@ -923,9 +933,16 @@ const COSTS_LATER =
 /** Slice 7.6: Lira reads low stock (stock.low) and issues one item (stock.issue); the rest stays on screen. */
 const STOCK_LATER =
   "On the Stores page only: Lira reads low stock (stock.low) and issues one item to a site with its stock.issue card (slice 7.6).";
-/** Slice 8.0: Lira's project assistant is slice 8.6; until then projects are run on screen. */
+/**
+ * Slice 8.6: Lira adds phases, tasks, KPIs, readings, risks and a first scope only through its
+ * projects.plan pick card; every other project change stays on the Projects pages.
+ */
+/** Slice 8.6: Lira's project reads, by manager role; the Projects pack through `packs`. */
+const PROJECT_LIRA_READERS: readonly ManagerRole[] = (PROJECT_READERS as readonly Role[]).filter(
+  isManagerRole,
+);
 const PROJECTS_LATER =
-  "On the Projects pages only until Lira's project assistant (slice 8.6, docs/PHASE_8.md).";
+  "On the Projects pages: Lira drafts new items only through its projects.plan card (slice 8.6, docs/PHASE_8.md); it never edits, removes or decides.";
 /** Slice 8.4: budgets and amounts are entered by a person only; Lira never sets them (Phase 8). */
 const PROJECT_BUDGET_PERSON =
   "Budget lines and their amounts are entered by a person on the project page: the agent never sets costs, budgets or amounts (docs/PHASE_8.md).";
@@ -4250,6 +4267,78 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("projects/task-actions", "applyTemplateAction"),
     agent: false,
     agentNote: PROJECTS_LATER,
+  },
+  // -------------------------------------------------------------------------
+  // Lira's project assistant (slice 8.6; docs/PHASE_8.md "What 8.6 built")
+  // -------------------------------------------------------------------------
+  {
+    name: "projects.plan",
+    description:
+      "Adds the ticked items of a drafted project plan: scope, phases, tasks, KPIs, readings and risks. No amounts.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(projectPlanSpec),
+    packs: ["projects"],
+    changes: "many",
+    // Lira's card only (src/server/lira/project-cards.ts); the project page adds each item with its own form.
+    action: at("projects/lira-plan-actions", "liraProjectPlanAction"),
+    preview: previewProjectPlan,
+    agent: true,
+  },
+  {
+    name: "projects.status",
+    description:
+      "The projects list, or one project's status: phases, tasks, overdue work, KPI readings, open risks and the scope.",
+    kind: "read",
+    audience: "manager",
+    roles: PROJECT_LIRA_READERS,
+    packs: ["projects"],
+    input: projectInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => projectsStatusRead(ctx, projectInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "projects.overdue_tasks",
+    description:
+      "Open project tasks past their deadline, with the phase, days late and who the task is for.",
+    kind: "read",
+    audience: "manager",
+    roles: PROJECT_LIRA_READERS,
+    packs: ["projects"],
+    input: projectInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => projectsOverdueTasksRead(ctx, projectInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "projects.kpis_off_track",
+    description: "Project KPIs whose latest reading is off track or at risk, with the target.",
+    kind: "read",
+    audience: "manager",
+    roles: PROJECT_LIRA_READERS,
+    packs: ["projects"],
+    input: projectInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => projectsKpisOffTrackRead(ctx, projectInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "projects.budget",
+    description:
+      "One project's budget versus actual by category; a part the role doesn't see on screen is Not shown.",
+    kind: "read",
+    audience: "manager",
+    roles: PROJECT_LIRA_READERS,
+    packs: ["projects"],
+    input: projectRequiredInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => projectsBudgetRead(ctx, projectRequiredInput.parse(input ?? {})),
+    agent: true,
   },
   {
     name: "me.mark_task",

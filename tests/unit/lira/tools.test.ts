@@ -162,6 +162,11 @@ describe("every agent read has a screen", () => {
       "revenue.trend",
       "revenue.losers",
       "stock.low",
+      // Slice 8.6: Projects belongs to no part (no module switch); the Projects area is checked.
+      "projects.status",
+      "projects.overdue_tasks",
+      "projects.kpis_off_track",
+      "projects.budget",
     ]);
     const unclassified = liraCapabilities()
       .map((c) => c.name)

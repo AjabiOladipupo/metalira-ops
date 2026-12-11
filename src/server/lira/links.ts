@@ -120,4 +120,9 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "revenue.trend": { href: "/app/revenue", label: "Revenue" },
   "revenue.losers": { href: "/app/revenue", label: "Revenue" },
   "stock.low": { href: "/app/stores", label: "Stores" },
+  // Slice 8.6: Lira's project reads open Projects.
+  "projects.status": { href: "/app/projects", label: "Projects" },
+  "projects.overdue_tasks": { href: "/app/projects", label: "Projects" },
+  "projects.kpis_off_track": { href: "/app/projects", label: "Projects" },
+  "projects.budget": { href: "/app/projects", label: "Projects" },
 };
