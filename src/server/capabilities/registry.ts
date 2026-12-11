@@ -883,6 +883,7 @@ import {
   tickChecklistItemSpec,
 } from "@/server/projects/tasks";
 
+import { closeCompanySpec, reopenCompanySpec } from "@/server/data-export/closure";
 import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability } from "./types";
 
 /**
@@ -7977,6 +7978,45 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("people/own-leave-actions", "cancelOwnLeaveAction"),
     agent: false,
     agentNote: "Cancelling is the worker's own choice, made in the worker app.",
+  },
+  // Slice 9.2: closing the account and data requests. Never through Lira (the database refuses
+  // them on the Lira channel too, MLDX0). The exports themselves are route handlers, not actions.
+  {
+    name: "company.close_account",
+    description:
+      "An owner closes the company's account after typing their password; its data is due for deletion 3 months later.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(closeCompanySpec),
+    changes: "one",
+    action: at("data-export/closure-actions", "closeCompanyAction"),
+    agent: false,
+    agentNote:
+      "Closing the account needs the owner's password typed in the last 5 minutes and starts the countdown to deleting the company's data (slice 9.2).",
+  },
+  {
+    name: "company.reopen_account",
+    description:
+      "An owner reopens a closed account before its deletion date, after typing their password.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(reopenCompanySpec),
+    changes: "one",
+    action: at("data-export/closure-actions", "reopenCompanyAction"),
+    agent: false,
+    agentNote: "Needs the owner's password typed in the last 5 minutes (slice 9.2).",
+  },
+  {
+    name: "me.request_data_copy",
+    description: "A worker asks HR for a copy of the personal data the company holds about them.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("data-export/request-actions", "requestMyDataCopyAction"),
+    agent: false,
+    agentNote: "A data request is the worker's own, made in the worker app (slice 9.2).",
   },
 ];
 

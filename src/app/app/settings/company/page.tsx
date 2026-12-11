@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { isOwner } from "@/lib/access";
+import { hasAnyPack, isOwner } from "@/lib/access";
+import { COMPANY_EXPORTERS } from "@/lib/data-export";
 import { PageHeader } from "@/components/page-header";
 import { planName } from "@/lib/company";
 import { lagosToday } from "@/lib/dates";
@@ -174,6 +176,20 @@ async function CompanySettings() {
       <Section id="plan" title="Plan">
         <PlanForm mode="settings" plan={company.plan} expectedWorkers={company.expectedWorkers} />
       </Section>
+
+      {hasAnyPack(session.active.access, COMPANY_EXPORTERS) ? (
+        <Section
+          id="data-and-export"
+          title="Data and export"
+          description="Download everything the company holds, answer a person's request for their data, or close the account."
+        >
+          <p className="m-0 text-sm">
+            <Link href="/app/settings/data" className="text-signal">
+              Open Data and export
+            </Link>
+          </p>
+        </Section>
+      ) : null}
     </>
   );
 }

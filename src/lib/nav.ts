@@ -414,6 +414,15 @@ export const EXTRA_PAGES: readonly {
 }[] = [
   { href: "/app/setup", roles: ["owner", "super_admin", "admin"], areas: ["settings"] },
   { href: "/app/settings/company", roles: ["owner", "super_admin", "admin"] },
+  // Slice 9.2: the company's full export (owner and super admin), people's data requests (also
+  // HR) and closing the account (owners). The page shows each part only to its roles.
+  { href: "/app/settings/data", roles: ["owner", "super_admin", "hr"], areas: ["settings"] },
+  // Slice 9.2: a person's data request export (a route handler on their page).
+  {
+    href: "/app/people/[id]/data-export",
+    roles: ["owner", "super_admin", "hr"],
+    areas: ["people"],
+  },
   // Slice 6.11: the company's own offices (Head office and branches), edited by the roles that
   // edit sites. Listed on Settings > Company.
   // Slice HO.2: HR opens the offices for their Posts section (the rest stays read-only to HR).

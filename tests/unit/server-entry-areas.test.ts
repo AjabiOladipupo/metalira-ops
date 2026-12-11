@@ -58,6 +58,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/workforce/inbox-actions.ts markInboxReadAction": "worker app",
   "src/server/workforce/punch-actions.ts recordPunchAction": "worker app",
   "src/server/workforce/punch-actions.ts uploadPunchSelfieAction": "worker app",
+  "src/server/data-export/request-actions.ts requestMyDataCopyAction": "worker app",
   "src/server/workforce/timesheet-approval-actions.ts disputeTimesheetLineAction": "worker app",
   "src/server/lira/supervisor/actions.ts liraClockInAction": "worker app",
   "src/server/lira/supervisor/actions.ts approveCrewDaysAction": "worker app",
