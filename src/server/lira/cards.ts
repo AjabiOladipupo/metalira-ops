@@ -53,6 +53,7 @@ import { BILLING_CARDS } from "./billing-cards";
 import { cleanModelText } from "./clean";
 import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
+import { REVENUE_CARDS } from "./revenue-cards";
 import { OFFBOARDING_CARDS } from "./offboarding-cards";
 import { HR2_CARDS } from "./hr2-cards";
 import { OPS_CARDS } from "./ops-cards";
@@ -775,6 +776,7 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   ...OFFBOARDING_CARDS,
   // Slice L2.13 (decisions 39, 43 and 47): log a job, go live, a live contract's posts, rates.
   ...BILLING_CARDS,
+  ...REVENUE_CARDS,
 };
 
 /**
@@ -815,6 +817,13 @@ export const LIRA_MONEY_CARDS: ReadonlySet<string> = new Set([
   // that hasn't started, the one before closing the day before (rule 3, never edited).
   "jobs.record",
   "rate_cards.add_version",
+  // Slice 7.6 (owner approved Phase 7, docs/PHASE_7.md 7.6): "cards `costs.log` and
+  // `stock.issue` (one row each, pinned, refusing at Confirm if anything changed)". A cost is
+  // logged as the Costs page's form logs it (no receipt, never a person's cost, never edited or
+  // reversed); stock is issued to a site at the store's weighted average, never below what is
+  // on hand (no override). Nothing is paid, bought, sold or billed.
+  "costs.log",
+  "stock.issue",
 ]);
 
 /** Whether Lira may ever offer this capability as a card. */

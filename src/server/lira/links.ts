@@ -115,4 +115,9 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "wht.summary": { href: "/app/collections/wht", label: "WHT credit notes" },
   "payments.short_explain": { href: "/app/collections", label: "Collections" },
   "work.unlogged": { href: "/app/unbilled", label: "Unbilled work" },
+  // Slice 7.6: business analysis over 7.5's margins, and low stock.
+  "revenue.margins": { href: "/app/revenue", label: "Revenue" },
+  "revenue.trend": { href: "/app/revenue", label: "Revenue" },
+  "revenue.losers": { href: "/app/revenue", label: "Revenue" },
+  "stock.low": { href: "/app/stores", label: "Stores" },
 };

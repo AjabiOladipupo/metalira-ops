@@ -350,6 +350,8 @@ describe("the L2.8 cards", () => {
     }
     // Decisions 1 and 6, and role parity Finance (owner, 3 Dec 2026).
     expect([...LIRA_MONEY_CARDS].sort()).toEqual([
+      // Slice 7.6: one cost, one stock issue.
+      "costs.log",
       "imports.commit",
       "invoices.post",
       // Slice L2.13 (owner decisions 39 and 47).
@@ -363,6 +365,7 @@ describe("the L2.8 cards", () => {
       "payroll.remove_adjustment",
       "payroll.submit_run",
       "rate_cards.add_version",
+      "stock.issue",
     ]);
   });
 
