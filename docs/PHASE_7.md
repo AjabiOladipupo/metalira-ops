@@ -593,6 +593,62 @@ samples in `tests/unit/lira/cards.test.ts`, `fixtures/lira/revenue.md` (13 rows)
 - L3: `tests/unit/lira/revenue.test.ts` covers a custom Finance role showing only Revenue and Invoices (labour and costs Not shown, read with `marginsSeen` of that access) and losers for a pay-seeing Finance user.
 - L4: `costs.log` asks for a description when the category's name is under 3 characters, and both cards refuse impossible days like 2026-02-30 (round-trip check).
 
+## 7.7 sign-off
+
+Branch `slice/7-7-signoff` (from `main` after PR #190). No migration, no code change to the app.
+
+**What each slice delivered** (all merged into `main`):
+
+| Slice | PR | Delivered |
+|---|---|---|
+| 7.0 Labour cost by site | #184 | `labour_cost_lines`: released payslips' employer cost shared by approved minutes per month, site and contract (largest remainder), estimates priced by the payroll engine, unpriced workers listed, never ₦0. |
+| 7.1 Costs | #185 | `cost_categories`, insert-only `cost_entries` (one-off, monthly, spread; one tag; rebillable; reversal by a new row), receipts in a private bucket, `/app/costs`, CR.4 area Costs. |
+| 7.2 Materials store | #186 | Stores, items and an insert-only stock ledger with the moving weighted average in one function (`private.stock_average_value`), counts, equipment to costs, `/app/stores`, daily low-stock email. |
+| 7.3 Overhead allocation | #187 | Dated `overhead_rules` (hours, headcount or revenue), `overhead_basis`, shares worked out on read by largest remainder, Settings > Overhead and `/app/revenue/overhead`. |
+| 7.4 Rebillable costs on invoices | #188 | Dated rebill terms per contract, rebillable costs and materials as `cost` invoice lines billed once, `post_invoice` and `post_credit_note` restated keeping FP.3, AC.1, AC.2 and FP.5. |
+| 7.5 Margin dashboards | #189 | `revenue_lines`, `site_labour_totals` for the ops manager, pure `margins.ts`, `/app/revenue` and the P&L drill-downs, the done-when 1 fixture. |
+| 7.6 Lira business analysis | #190 | Reads `revenue.margins`, `revenue.trend`, `revenue.losers`, `stock.low`; cards `costs.log` and `stock.issue` (pinned, re-checked at Confirm); fixtures with replays, no live model run. |
+
+**Done when (checked 11 Dec 2026):**
+
+1. **Met.** `tests/unit/revenue/margins.test.ts` loads `fixtures/revenue/site-pnl-2026-10.json` and
+   `.expected.json` and runs the real code (`revenueParts`, `labourParts`, `costParts`, `materialParts`,
+   `allocateOverhead`, `overheadParts`, `assignDimensions`, `sitePnl`, `marginRow` from
+   `src/lib/revenue/`): each site's P&L equals the expected file to the kobo, equals posted invoices −
+   payroll cost − logged costs − materials − overhead share summed straight from the fixture's raw rows,
+   and sites, contracts and clients add up to the month.
+2. **Met.** `tests/unit/materials/stock.test.ts` loads `fixtures/materials/three-sites.json` and
+   `.expected.json` and runs `replay` from `src/lib/materials/stock.ts`: each site's share and the stock
+   after each issue match the expected file to the kobo, and the shares add up to the purchase. The
+   database twin `private.stock_average_value` is checked against the same fixture in
+   `tests/rls/materials.test.ts` (CI's rls job).
+3. **Phase check** (`.claude/commands/phase-check.md`, run by hand): every slice 7.0 to 7.6 merged with its
+   migration, RLS and tests; `pnpm typecheck`, `pnpm lint` and `pnpm test` green on this branch; the rls
+   and e2e suites (including `tests/rls/margins.test.ts`, `tests/rls/materials.test.ts` and
+   `tests/e2e/margins.spec.ts`) run in CI. The screens at 390px and 1440px are covered by the e2e flow;
+   a look on the Vercel preview is a manual check.
+
+**7.0 review lows L-a, L-b, L-c:** not found. They are not in PR #184's description, comments or review
+threads, in the git history or in this file (7.0's recorded fixes are H1, M1 and L1 to L5 above). Left
+open until their text is supplied; nothing was invented for them.
+
+Whole-phase review: pending
+
+**Accepted risks and open owner questions:**
+
+- **7.5 month-to-month differencing** (owner question 6): an ops manager's site labour total is worked out
+  live, so comparing two months can suggest one salaried worker's pay when they are the only change at a
+  site. Accepted as a residual risk; hiding such changes, or no labour for the ops manager, is the owner's
+  choice.
+- **7.4 WHT on rebilled costs:** materials at 2% WHT and other rebilled costs at 0% are Claude defaults;
+  confirm with the accountant (not yet listed among the accountant questions in `docs/RULES_NIGERIA.md`).
+- **Finance and overhead shared by hours:** Finance doesn't see approved hours or headcount, so with the
+  default hours basis (or headcount) Finance sees overhead and true margin as "Not shown". The owner may
+  set the overhead rule to revenue or let Finance see shares on hours (7.5 default 4).
+- 7.0 review L4 (Finance sees approved minutes per worker and site in `labour_cost_lines`; HR sees
+  contract ids) stays for the owner.
+- The Claude defaults listed under each slice above stand until the owner changes them.
+
 ## Owner questions (defaults used unless the owner changes them)
 
 1. **Who logs costs?** Default: owner, super admin, Finance and ops manager; no approval step, every entry
