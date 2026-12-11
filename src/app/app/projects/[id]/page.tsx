@@ -33,10 +33,12 @@ import {
   loadProjectPeople,
   loadProjectWorkSummary,
 } from "@/server/projects/projects";
+import { loadProjectPlan, loadTaskWorkers, type TaskView } from "@/server/projects/tasks";
 import { loadCostCategories } from "@/server/revenue/costs";
 
 import { RouteGate } from "../../_shell/slots";
 import { DetailList, Section, plural } from "../../people/_components/display";
+import { ProjectPlanSection, isPlanView } from "../_components/plan";
 import {
   AddMemberForm,
   ProjectForm,
@@ -47,12 +49,19 @@ import {
 export const metadata: Metadata = { title: "Project" };
 
 /**
- * One project (slice 8.0; docs/PHASE_8.md "What 8.0 built"): its details, members, the work
+ * One project (slice 8.0; docs/PHASE_8.md "What 8.0 built"): its details, members, its plan
+ * (slice 8.1: phases and tasks as a list, board or timeline), the work
  * tagged to it (days and hours, never pay) and the costs and materials logged against it on
  * Costs and Stores. Runners edit; Finance reads. Amounts here are only what Costs and Stores
  * already show their readers; budgets arrive in 8.4.
  */
-async function ProjectPage({ params }: { params: PageProps<"/app/projects/[id]">["params"] }) {
+async function ProjectPage({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/app/projects/[id]">["params"];
+  searchParams: PageProps<"/app/projects/[id]">["searchParams"];
+}) {
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -60,27 +69,58 @@ async function ProjectPage({ params }: { params: PageProps<"/app/projects/[id]">
   const canReadCosts = canAccessHref(access, "/app/costs");
   const canReadStores = canAccessHref(access, "/app/stores");
   const { id } = await params;
+  const { view: rawView } = await searchParams;
+  const view = isPlanView(rawView) ? rawView : "list";
   const supabase = await createServerSupabase();
   const today = lagosToday();
 
   const project = await loadProject(supabase, organisationId, id);
   if (!project) notFound();
 
-  const [members, people, choices, work, costs, movements, categories, items, stores] =
-    await Promise.all([
-      loadProjectMembers(supabase, organisationId, project.id),
-      loadProjectPeople(supabase, organisationId),
-      loadProjectChoices(supabase, organisationId),
-      loadProjectWorkSummary(supabase, organisationId, project.id),
-      loadProjectCosts(supabase, organisationId, project.id, canReadCosts),
-      loadProjectMovements(supabase, organisationId, project.id, canReadStores),
-      canReadCosts ? loadCostCategories(supabase, organisationId) : Promise.resolve([]),
-      canReadStores ? loadItems(supabase, organisationId) : Promise.resolve([]),
-      canReadStores ? loadStores(supabase, organisationId) : Promise.resolve([]),
-    ]);
+  const [
+    members,
+    people,
+    choices,
+    work,
+    costs,
+    movements,
+    categories,
+    items,
+    stores,
+    plan,
+    workers,
+  ] = await Promise.all([
+    loadProjectMembers(supabase, organisationId, project.id),
+    loadProjectPeople(supabase, organisationId),
+    loadProjectChoices(supabase, organisationId),
+    loadProjectWorkSummary(supabase, organisationId, project.id),
+    loadProjectCosts(supabase, organisationId, project.id, canReadCosts),
+    loadProjectMovements(supabase, organisationId, project.id, canReadStores),
+    canReadCosts ? loadCostCategories(supabase, organisationId) : Promise.resolve([]),
+    canReadStores ? loadItems(supabase, organisationId) : Promise.resolve([]),
+    canReadStores ? loadStores(supabase, organisationId) : Promise.resolve([]),
+    loadProjectPlan(supabase, organisationId, project.id),
+    loadTaskWorkers(supabase, organisationId),
+  ]);
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
   const nameOf = (membershipId: string | null) =>
     membershipId ? (personName.get(membershipId) ?? "A team member") : null;
+  const workerName = new Map(workers.map((w) => [w.workerId, w.name]));
+  const assigneeName = (task: TaskView) =>
+    task.assigneeWorkerId
+      ? (workerName.get(task.assigneeWorkerId) ?? "A worker")
+      : nameOf(task.assigneeMembershipId);
+  // A task is for a manager on the project (a member, or its project manager) or a worker.
+  const onProject = new Set([
+    ...members.map((m) => m.membershipId),
+    ...(project.managerMembershipId ? [project.managerMembershipId] : []),
+  ]);
+  const managerOptions = people
+    .filter((p) => onProject.has(p.membershipId))
+    .map((p) => ({ value: `m:${p.membershipId}`, label: p.name }));
+  const workerOptions = workers
+    .filter((w) => w.working)
+    .map((w) => ({ value: `w:${w.workerId}`, label: `${w.name} (${w.staffId})` }));
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
   const itemOf = new Map(items.map((i) => [i.id, i]));
   const storeName = new Map(stores.map((s) => [s.id, s.name]));
@@ -214,6 +254,25 @@ async function ProjectPage({ params }: { params: PageProps<"/app/projects/[id]">
       </Section>
 
       <Section
+        id="plan"
+        title="Plan"
+        description="Phases and tasks: who does what, and by when. Names only; no amounts."
+      >
+        <ProjectPlanSection
+          projectId={project.id}
+          plan={plan}
+          today={today}
+          view={view}
+          canRun={canRun}
+          closed={project.status === "cancelled"}
+          dated={project.startDate !== null}
+          assigneeName={assigneeName}
+          managers={managerOptions}
+          workers={workerOptions}
+        />
+      </Section>
+
+      <Section
         id="work"
         title="Work"
         description="Approved shifts and jobs tagged to this project. Hours only; pay stays on Payroll."
@@ -333,10 +392,10 @@ async function ProjectPage({ params }: { params: PageProps<"/app/projects/[id]">
   );
 }
 
-export default function Page({ params }: PageProps<"/app/projects/[id]">) {
+export default function Page({ params, searchParams }: PageProps<"/app/projects/[id]">) {
   return (
     <RouteGate href="/app/projects/[id]">
-      <ProjectPage params={params} />
+      <ProjectPage params={params} searchParams={searchParams} />
     </RouteGate>
   );
 }

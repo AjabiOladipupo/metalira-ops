@@ -7,12 +7,14 @@ import { canSeeArea, hasAnyPack } from "@/lib/access";
 import { PlaceholderPage } from "@/components/shell/placeholder-page";
 import { AGEING_BUCKET_LABEL, oldestOverdueBucket } from "@/lib/billing/ageing";
 import { formatNaira } from "@/lib/money";
+import { taskCounts } from "@/lib/project-tasks";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadAgeing } from "@/server/business/collections/ageing-data";
 import { AGEING_READERS } from "@/server/business/collections/reminders";
 import { organisationToday } from "@/server/business/contracts-data";
 import { getActiveCompany, pendingSetupHref } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
+import { loadMyTasks } from "@/server/projects/tasks";
 
 import { RouteGate } from "./_shell/slots";
 
@@ -51,6 +53,40 @@ async function OverdueTile({ organisationId }: { organisationId: string }) {
   );
 }
 
+/**
+ * "My tasks" (slice 8.1): the person's own open project tasks and how many are past their
+ * deadline, linking to /app/my-tasks. Shown only while they have an open task.
+ */
+async function MyTasksTile({ organisationId }: { organisationId: string }) {
+  const supabase = await createServerSupabase();
+  let counts: { open: number; overdue: number };
+  try {
+    const [tasks, today] = await Promise.all([
+      loadMyTasks(supabase, organisationId),
+      organisationToday(supabase, organisationId),
+    ]);
+    counts = taskCounts(tasks, today);
+  } catch {
+    return null;
+  }
+  if (counts.open === 0) return null;
+  return (
+    <Link
+      href="/app/my-tasks"
+      data-testid="my-tasks-tile"
+      className="mx-4 mt-4 flex min-h-14 items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground md:mx-8"
+    >
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-semibold">My tasks</span>
+        <span className="text-[13px] text-fg-muted tabular-nums">
+          {counts.open} open{counts.overdue > 0 ? ` · ${counts.overdue} overdue` : ""}
+        </span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
 /** An owner or admin whose company has not finished setup lands on the wizard instead. */
 async function Home() {
   const setupHref = await pendingSetupHref();
@@ -70,6 +106,9 @@ async function Home() {
   return (
     <>
       {readsOverdue ? <OverdueTile organisationId={active.organisationId} /> : null}
+      {active !== null && canSeeArea(active.access, "projects") ? (
+        <MyTasksTile organisationId={active.organisationId} />
+      ) : null}
       {crew ? (
         <Link
           href="/m/crew"

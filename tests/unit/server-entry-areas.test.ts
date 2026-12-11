@@ -75,6 +75,9 @@ const AREA_FREE: Record<string, string> = {
   "src/server/people/own-certificate-actions.ts startOwnCertificateUploadAction": "worker app",
   "src/server/people/own-certificate-actions.ts addOwnCertificateAction": "worker app",
   "src/server/people/own-certificate-actions.ts ownCertificateFileLinkAction": "worker app",
+  // Slice 8.1: the worker's own project tasks; the database decides the task is theirs (MLPT6).
+  "src/server/projects/my-task-actions.ts markMyTaskAction": "worker app",
+  "src/server/projects/my-task-actions.ts tickMyChecklistItemAction": "worker app",
   // Slice L2.17: a worker's own incident report and its photos, from the worker app; only Lira's
   // card logs through incidents.log, whose action refuses.
   "src/server/workforce/incident-actions.ts incidentReportContextAction": "worker app",
