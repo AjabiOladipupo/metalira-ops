@@ -31,6 +31,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -544,7 +545,7 @@ describe("money review round 2", () => {
     await db.query("begin");
     try {
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: hr.id, role: "authenticated", amr: [{ method: "otp" }] }),
+        await liveClaims(db, { sub: hr.id, role: "authenticated", amr: [{ method: "otp" }] }),
       ]);
       await expect(
         db.query("select private.release_shifts_for_office($1, $2, current_date + 1)", [

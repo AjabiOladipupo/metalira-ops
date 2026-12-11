@@ -89,7 +89,10 @@ function readmeOf(bytes: Uint8Array): string {
   return inflateRawSync(buf.subarray(start, start + size)).toString("utf8");
 }
 
-async function auditRows(orgId: string, userId: string): Promise<{ after: Record<string, unknown> }[]> {
+async function auditRows(
+  orgId: string,
+  userId: string,
+): Promise<{ after: Record<string, unknown> }[]> {
   const { rows } = await db.query<{ after: Record<string, unknown> }>(
     `select after from public.audit_log
       where organisation_id = $1 and actor_id = $2 and action = 'report.downloaded'
@@ -175,7 +178,12 @@ describe("the service report", () => {
     // The outsider names this company: RLS shows them nothing, so nothing is made.
     await expect(
       runMutation(
-        { supabase: outsider.client, userId: outsider.id, organisationId: owner.orgId, role: "owner" },
+        {
+          supabase: outsider.client,
+          userId: outsider.id,
+          organisationId: owner.orgId,
+          role: "owner",
+        },
         serviceReportSpec,
         { clientId, month },
       ),
@@ -216,7 +224,12 @@ describe("the accountant pack", () => {
   it("gives another company's owner nothing about this one", async () => {
     await expect(
       runMutation(
-        { supabase: outsider.client, userId: outsider.id, organisationId: owner.orgId, role: "owner" },
+        {
+          supabase: outsider.client,
+          userId: outsider.id,
+          organisationId: owner.orgId,
+          role: "owner",
+        },
         accountantPackSpec,
         { year },
       ),

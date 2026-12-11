@@ -39,6 +39,7 @@ import {
   type TenantUser,
   type TestUser,
   insertMembership,
+  liveClaims,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -406,7 +407,7 @@ describe("arrears are paid once", () => {
          returns boolean language sql stable set search_path = '' as $$ select p_work_date < date '2026-09-20' $$`,
       );
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ role: "service_role" }),
+        await liveClaims(db, { role: "service_role" }),
       ]);
       const { rows } = await db.query<{ doc: unknown }>(
         "select private.payroll_run_inputs($1, $2, $3::uuid[], null) as doc",

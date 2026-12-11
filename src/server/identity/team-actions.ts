@@ -51,6 +51,7 @@ import {
   type SavedCustomRole,
 } from "./custom-roles";
 import type { JoinActionState, TeamActionState } from "./team-state";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for Settings → Team and the join page (slice 1.12). Team changes go through
@@ -64,10 +65,7 @@ const FAILED = "That was not saved. Try again in a minute.";
 
 function logFailure(event: string, error: unknown): void {
   const cause = error instanceof MutationError && error.cause ? error.cause : error;
-  console.error(
-    `${event}:`,
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error(`${event}:`, errorSummary(cause));
 }
 
 function refusal(error: unknown, values?: Record<string, string>): TeamActionState {

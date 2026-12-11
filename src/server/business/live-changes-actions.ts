@@ -9,6 +9,7 @@ import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
 import { addPost, cancelRequirementChange, changeRequirement, closePost } from "./live-changes";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for changes to a live contract (slice 2.8): "Change headcount from", "Add post"
@@ -35,10 +36,7 @@ function refusal(error: unknown, values?: Record<string, string>): CompanyFormSt
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "live_change.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("live_change.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

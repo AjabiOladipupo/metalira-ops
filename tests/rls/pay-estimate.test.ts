@@ -34,6 +34,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 
 let admin: Client;
@@ -162,7 +163,7 @@ async function asWorker<T>(userId: string, body: () => Promise<T>): Promise<T> {
   await db.query("begin");
   try {
     await db.query("select set_config('request.jwt.claims', $1, true)", [
-      JSON.stringify({
+      await liveClaims(db, {
         sub: userId,
         role: "authenticated",
         app_metadata: { login: "worker" },
@@ -294,7 +295,7 @@ describe("estimate mode in SQL (security review L1, L2)", () => {
         end;
         $f$`);
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({
+        await liveClaims(db, {
           sub: musaUser.id,
           role: "authenticated",
           app_metadata: { login: "worker" },
@@ -384,7 +385,7 @@ describe("estimate mode in SQL (security review L1, L2)", () => {
         end;
         $d$`);
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({
+        await liveClaims(db, {
           sub: musaUser.id,
           role: "authenticated",
           app_metadata: { login: "worker" },
@@ -407,7 +408,7 @@ describe("estimate mode in SQL (security review L1, L2)", () => {
         [musaUser.id],
       );
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({
+        await liveClaims(db, {
           sub: musaUser.id,
           role: "authenticated",
           app_metadata: { login: "worker" },

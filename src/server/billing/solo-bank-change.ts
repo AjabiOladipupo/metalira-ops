@@ -90,6 +90,7 @@ export async function issueSoloCancelLink(
 export type SoloCancelLookup =
   | { state: "invalid" }
   | { state: "unavailable" }
+  | { state: "limited" }
   | {
       state: "used" | "expired" | "not_on_hold" | "ready";
       organisationName: string;
@@ -98,11 +99,57 @@ export type SoloCancelLookup =
       appliesAfter: string | null;
     };
 
+function limitKey(prefix: "view" | "ip" | "token", value: string): string {
+  return `${prefix}:${createHash("sha256").update(`solo-cancel:${prefix}:${value}`).digest("hex")}`;
+}
+
+/**
+ * The address to count against (slice 9.0, security review L4, as 8.5's accept link). On Vercel
+ * x-real-ip is always set, so a missing one is refused. Off Vercel (local and CI runs, where
+ * nothing sets it) every visitor is the same machine, so one local bucket is fair.
+ */
+function limitAddress(ip: string | null): string | null {
+  if (ip) return ip;
+  return process.env.VERCEL ? null : "local";
+}
+
+/**
+ * Counts one try against the cancel link's limits (page views 60 an hour an address; cancels 10
+ * an hour a link and 30 an hour an address) and says whether it may go ahead. Fails closed.
+ */
+async function attemptAllowed(keys: string[]): Promise<boolean> {
+  try {
+    const { data, error } = await createAdminSupabase().rpc("solo_cancel_link_attempt_allowed", {
+      p_keys: keys,
+    });
+    if (error) throw new Error(error.code);
+    return data === true;
+  } catch (error) {
+    console.error(
+      "billing.solo_cancel_limit_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
+    return false;
+  }
+}
+
 /**
  * What the cancel page shows for a token. Anything that doesn't match, in constant time, is
- * `invalid`, with nothing about the company.
+ * `invalid`, with nothing about the company. `ip` is the platform's address for the visitor
+ * (x-real-ip), or null; each view counts against it unless `count` is false.
  */
-export async function lookupSoloCancel(raw: unknown): Promise<SoloCancelLookup> {
+export async function lookupSoloCancel(
+  raw: unknown,
+  ip: string | null,
+  options: { count?: boolean } = {},
+): Promise<SoloCancelLookup> {
+  const address = limitAddress(ip);
+  if (
+    options.count !== false &&
+    (!address || !(await attemptAllowed([limitKey("view", address)])))
+  ) {
+    return { state: "limited" };
+  }
   const token = parseSoloCancelToken(raw);
   if (!token) return { state: "invalid" };
   let row;
@@ -173,12 +220,25 @@ export type SoloCancelResult = { ok: true; last4: string } | { ok: false; messag
 const CANT_USE = "This link can't be used. It may have been used already or expired.";
 
 /**
- * Uses a cancel link: checks it in constant time, then the database checks it again, marks it
- * used, cancels the change and signs that owner out everywhere, in one transaction.
+ * Uses a cancel link: the limits (10 an hour a link, 30 an hour an address), the constant-time
+ * check, then the database checks it again, marks it used, cancels the change and signs that
+ * owner out everywhere, in one transaction.
  */
-export async function cancelSoloByToken(raw: unknown): Promise<SoloCancelResult> {
-  const found = await lookupSoloCancel(raw);
-  if (found.state === "unavailable") {
+export async function cancelSoloByToken(
+  raw: unknown,
+  ip: string | null,
+): Promise<SoloCancelResult> {
+  const parsed = parseSoloCancelToken(raw);
+  if (!parsed) return { ok: false, message: CANT_USE };
+  const address = limitAddress(ip);
+  if (
+    !address ||
+    !(await attemptAllowed([limitKey("token", parsed.id), limitKey("ip", address)]))
+  ) {
+    return { ok: false, message: "We couldn't check this link just now. Try again in a minute." };
+  }
+  const found = await lookupSoloCancel(raw, ip, { count: false });
+  if (found.state === "unavailable" || found.state === "limited") {
     return { ok: false, message: "We couldn't check this link just now. Try again in a minute." };
   }
   if (found.state === "not_on_hold") {

@@ -25,6 +25,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 
 let admin: Client;
@@ -270,7 +271,7 @@ describe("the lira channel", () => {
     try {
       await db.query("begin");
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ role: "anon" }),
+        await liveClaims(db, { role: "anon" }),
       ]);
       await db.query("select set_config('request.headers', $1, true)", [
         JSON.stringify({ "x-metalira-lira-card": arm }),
@@ -332,7 +333,7 @@ describe("the lira channel", () => {
         a.orgId,
       ]);
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: a.id, role: "authenticated" }),
+        await liveClaims(db, { sub: a.id, role: "authenticated" }),
       ]);
       expect(await singleApprover({})).toBe(true);
       const header = (value: string) => ({ "x-metalira-lira-card": value });

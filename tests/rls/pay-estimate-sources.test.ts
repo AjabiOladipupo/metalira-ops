@@ -40,6 +40,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -207,7 +208,11 @@ async function estimateAt(c: Company, today: string): Promise<Record<string, unk
         select date '${today}'
       $f$`);
     await db.query("select set_config('request.jwt.claims', $1, true)", [
-      JSON.stringify({ sub: c.user.id, role: "authenticated", app_metadata: { login: "worker" } }),
+      await liveClaims(db, {
+        sub: c.user.id,
+        role: "authenticated",
+        app_metadata: { login: "worker" },
+      }),
     ]);
     await db.query("set local role authenticated");
     const { rows } = await db.query<{ r: Record<string, unknown> }>(

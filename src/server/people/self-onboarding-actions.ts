@@ -32,6 +32,7 @@ import {
   type IssuedOnboardingInvite,
 } from "./self-onboarding";
 import type { OnboardingActionState } from "./self-onboarding-state";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for People > Onboard (slice U.4). Each goes through mutate() (owner or HR of the
@@ -44,10 +45,7 @@ const FAILED = "That was not saved. Try again in a minute.";
 
 function logFailure(event: string, error: unknown): void {
   const cause = error instanceof MutationError && error.cause ? error.cause : error;
-  console.error(
-    `${event}:`,
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error(`${event}:`, errorSummary(cause));
 }
 
 function refusal(error: unknown, values?: Record<string, string>): OnboardingActionState {

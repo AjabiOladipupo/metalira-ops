@@ -234,8 +234,11 @@ describe("parseWebhookEvent", () => {
       deliveryKey: "SUCCESSFUL_TRANSACTION:MNFY|20261116|000123",
       type: "payment.completed",
       transactionId: "MNFY|20261116|000123",
-      txRef: "SUB-0001-a1b2",
     });
+    // Slice 9.0 (security review L8, rule 7): the body's payment reference is never handed on, so
+    // nothing can attribute a payment from it.
+    expect(event).not.toHaveProperty("txRef");
+    expect(JSON.stringify({ ...event, auditPayload: undefined })).not.toContain("SUB-0001-a1b2");
     expect(event).not.toHaveProperty("amountKobo");
     expect(event).not.toHaveProperty("status");
   });
@@ -247,7 +250,7 @@ describe("parseWebhookEvent", () => {
         JSON.stringify({ eventType, eventData: { transactionReference: "MNFY|1" } }),
       );
       expect(event.type).toBe("unknown");
-      expect(event.txRef).toBeUndefined();
+      expect(event).not.toHaveProperty("txRef");
     },
   );
 

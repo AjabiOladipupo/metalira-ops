@@ -6,6 +6,7 @@ import { sendWelcomeOwnerEmail } from "@/server/email";
 
 import { fullNameSchema } from "./names";
 import type { CreatedOrganisation } from "./sign-up";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * The name to greet the owner by. `fullName` usually comes from user_metadata, which anyone with
@@ -44,7 +45,7 @@ export async function sendOwnerWelcome(
   } catch (error) {
     console.error(
       `Welcome email not sent for organisation ${org.organisationId}:`,
-      error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
+      errorSummary(error),
     );
   }
 }

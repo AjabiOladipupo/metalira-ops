@@ -26,6 +26,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  freshSession,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -344,12 +345,17 @@ describe("worker_consents", () => {
       "update public.workers set status = 'ended', end_date = current_date where id = $1",
       [leaver],
     );
-    const { error } = await client.rpc("accept_worker_consent", {
-      p_organisation_id: owner.orgId,
-      p_kind: "location",
-      p_notice_version: VERSION,
-    });
-    expect(error?.code).toBe("MLCN2");
+    // Slice 9.0 (M3): ending the employment signs the worker out everywhere, so their old session
+    // is refused before anything else; a session made afterwards gets the leaver's own refusal.
+    const accept = (c: typeof client) =>
+      c.rpc("accept_worker_consent", {
+        p_organisation_id: owner.orgId,
+        p_kind: "location",
+        p_notice_version: VERSION,
+      });
+    expect((await accept(client)).error?.code).toBe("MLCN1");
+    const again = await freshSession(`w-${leaver}@workers.metalira.invalid`);
+    expect((await accept(again)).error?.code).toBe("MLCN2");
   }, 60_000);
 
   it("worker_has_consent is not callable from the Data API", async () => {

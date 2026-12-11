@@ -37,6 +37,7 @@ import {
   pgClient,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 import { ALLOWED_CASES, AMOUNT_CASES, NUMBER_CASES } from "../unit/projects/scope-text-cases";
 
@@ -666,10 +667,10 @@ describe("races (review L5)", () => {
   async function asUser(user: TestUser, sql: string, params: unknown[]) {
     const conn = await pgClient();
     await conn.query("begin");
-    await conn.query("set local role authenticated");
     await conn.query("select set_config('request.jwt.claims', $1, true)", [
-      JSON.stringify({ sub: user.id, role: "authenticated" }),
+      await liveClaims(conn, { sub: user.id, role: "authenticated" }),
     ]);
+    await conn.query("set local role authenticated");
     const result = conn.query(sql, params);
     // Marked handled now: the losing side rejects while the test is still waiting on the lock,
     // and is awaited (and its code read) afterwards.

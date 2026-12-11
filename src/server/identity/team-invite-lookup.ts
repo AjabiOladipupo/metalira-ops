@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { ROLE_LABELS } from "@/lib/roles";
 import { isTeamRole, isInviteToken, type TeamRole } from "@/lib/team";
 import { createAdminSupabase } from "@/server/supabase/admin";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * What the team invite page (/join/[token]) shows (slice 1.12). The visitor may be signed out,
@@ -79,10 +80,7 @@ export async function lookupTeamInvite(token: string): Promise<TeamInviteView> {
     }
     return { state: "invalid" };
   } catch (error) {
-    console.error(
-      "team_invite.lookup_failed:",
-      error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
-    );
+    console.error("team_invite.lookup_failed:", errorSummary(error));
     return { state: "unavailable" };
   }
 }

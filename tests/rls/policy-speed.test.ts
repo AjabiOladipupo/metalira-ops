@@ -21,7 +21,13 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { adminClient, createTenantUser, createTestUser, pgClient } from "./helpers/supabase";
+import {
+  adminClient,
+  createTenantUser,
+  createTestUser,
+  pgClient,
+  liveClaims,
+} from "./helpers/supabase";
 
 const IMMUTABLE_HELPERS = new Set([
   "org_asset_org_id",
@@ -163,7 +169,7 @@ describe("policies run the session checks once per statement", () => {
       try {
         await db.query("set local track_functions = 'all'");
         await db.query("select set_config('request.jwt.claims', $1, true)", [
-          JSON.stringify(claims),
+          await liveClaims(db, claims),
         ]);
         await db.query("set local role authenticated");
         const result = await db.query<{ n: string }>(sql, [owner.orgId]);

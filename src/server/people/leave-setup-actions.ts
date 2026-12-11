@@ -19,6 +19,7 @@ import {
   saveLeaveTypeSpec,
   setWorkWeekSpec,
 } from "./leave-setup";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for Settings > Leave and Settings > Holidays (slice 4.1). Each goes through
@@ -49,10 +50,7 @@ function refusal(error: unknown, values?: Record<string, string>): CompanyFormSt
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "leave_setup.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("leave_setup.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

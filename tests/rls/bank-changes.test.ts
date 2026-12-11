@@ -21,6 +21,7 @@ import {
   pgClient,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 import { makeLookup } from "./helpers/bank-lookup";
 
@@ -769,7 +770,7 @@ describe("new workers", () => {
     await db.query("begin");
     try {
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: people.hr.id, role: "authenticated" }),
+        await liveClaims(db, { sub: people.hr.id, role: "authenticated" }),
       ]);
       const row = newEmployee("NW-DEFINER");
       await expect(

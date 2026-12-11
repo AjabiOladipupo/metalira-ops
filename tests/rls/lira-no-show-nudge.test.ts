@@ -207,7 +207,11 @@ describe("no_show_nudge: the line manager nudges a reportee once", () => {
   it("sends one fixed inbox message linked to the shift", async () => {
     const { data, error } = await nudge(staff.lineManager.client, A.noShow);
     expect(error).toBeNull();
-    const body = noShowNudgeBody("Apapa Warehouse 5", new Date(noShowStartsAt).toISOString(), "Africa/Lagos");
+    const body = noShowNudgeBody(
+      "Apapa Warehouse 5",
+      new Date(noShowStartsAt).toISOString(),
+      "Africa/Lagos",
+    );
     expect(data).toMatchObject({ worker_id: W.noShow, title: "You haven't clocked in", body });
     const items = await itemsFor(A.noShow);
     expect(items).toEqual([
@@ -268,7 +272,9 @@ describe("inbox_items: the nudge column", () => {
   it("never changes once written", async () => {
     const [item] = await itemsFor(A.noShow);
     await expect(
-      db.query(`update public.inbox_items set no_show_assignment_id = null where id = $1`, [item!.id]),
+      db.query(`update public.inbox_items set no_show_assignment_id = null where id = $1`, [
+        item!.id,
+      ]),
     ).rejects.toMatchObject({ code: "MLIB1" });
   });
 

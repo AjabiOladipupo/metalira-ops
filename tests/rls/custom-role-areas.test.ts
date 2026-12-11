@@ -23,6 +23,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -248,7 +249,7 @@ describe("a Finance pack with the payroll area hidden (owner decision, 3 Dec 202
     await db.query("begin");
     try {
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: fin.id, role: "authenticated" }),
+        await liveClaims(db, { sub: fin.id, role: "authenticated" }),
       ]);
       await expect(
         db.query("update public.payroll_runs set status = status where id = $1", [run.runId]),
@@ -260,7 +261,7 @@ describe("a Finance pack with the payroll area hidden (owner decision, 3 Dec 202
     await db.query("begin");
     try {
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: other.id, role: "authenticated" }),
+        await liveClaims(db, { sub: other.id, role: "authenticated" }),
       ]);
       await db.query("update public.payroll_runs set status = status where id = $1", [run.runId]);
     } finally {

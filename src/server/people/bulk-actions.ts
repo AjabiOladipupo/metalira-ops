@@ -25,6 +25,7 @@ import {
 import { bulkMapSpec, previewBulkMapSpec, type BulkMapPreview } from "./bulk-mapping";
 import { planBulkMappingNotices, sendPlannedNotices } from "./bulk-mapping-notices";
 import { notifyNewLineManager } from "./bulk-notices";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for the People list's bulk actions (slice U.1). Each goes through `mutate()`
@@ -60,10 +61,7 @@ function refusal(error: unknown): BulkResult<never> {
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "people.bulk_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("people.bulk_failed:", errorSummary(cause));
   return { ok: false, message: FAILED };
 }
 

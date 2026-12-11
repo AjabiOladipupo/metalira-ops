@@ -9,6 +9,7 @@ import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
 import { cancelJob, recordJob } from "./jobs";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for recorded jobs (slice 6.1): "Record a completed job" and "Cancel job" on a
@@ -35,10 +36,7 @@ function refusal(error: unknown, values?: Record<string, string>): CompanyFormSt
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "job.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("job.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

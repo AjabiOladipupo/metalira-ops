@@ -27,6 +27,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -124,7 +125,7 @@ async function asUser<T>(userId: string, sql: string, params: unknown[]): Promis
   await db.query("begin");
   try {
     await db.query("select set_config('request.jwt.claims', $1, true)", [
-      JSON.stringify({ sub: userId, role: "authenticated", amr: [{ method: "otp" }] }),
+      await liveClaims(db, { sub: userId, role: "authenticated", amr: [{ method: "otp" }] }),
     ]);
     const { rows } = await db.query(sql, params);
     return rows[0]!.v as T;

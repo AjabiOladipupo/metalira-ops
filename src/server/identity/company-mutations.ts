@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { modulesProblem, modulesTurnedOff, type Modules } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
+import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
 import {
@@ -321,9 +322,14 @@ export interface LogoUploadResult {
 }
 
 /**
- * Stores the logo at org-assets/{organisation_id}/logo.{png,svg} with the signed-in user's own
- * client (the bucket policies allow owners and admins of that organisation only), removes a logo
- * of the other type, and points organisations.logo_path at it.
+ * Stores the logo at org-assets/{organisation_id}/logo.{png,svg}, removes a logo of the other
+ * type, and points organisations.logo_path at it. Slice 9.0 (security review L5): members can no
+ * longer write the bucket directly, so the server stores the file with the secret key, only after
+ * mutate() checked the role and the Settings area and checkLogo passed (an SVG with a script never
+ * gets in by a direct upload). logo_path is written first, with the member's own client (row-level
+ * security and the Settings area guard decide); only then is the file stored and the other type
+ * removed. If storing fails, the action fails and the logo shows as missing until it is uploaded
+ * again.
  */
 export const uploadLogoSpec = {
   area: "settings",
@@ -334,7 +340,10 @@ export const uploadLogoSpec = {
     if (!check.ok) throw new MutationError("invalid", check.message, { logo: check.message });
 
     const path = logoObjectPath(ctx.organisationId, check.ext);
-    const bucket = ctx.supabase.storage.from(ORG_ASSETS_BUCKET);
+    // Re-review L-3: the member's own write comes first, under row-level security and the
+    // Settings area guard, so the secret key stores nothing for a member the database refuses.
+    await updateOrganisation(ctx, { logo_path: path });
+    const bucket = createAdminSupabase().storage.from(ORG_ASSETS_BUCKET);
     const upload = await bucket.upload(path, ctx.data.file, {
       contentType: check.contentType,
       upsert: true,
@@ -345,7 +354,6 @@ export const uploadLogoSpec = {
     // Best effort: a stale logo of the other type is unreachable once logo_path moves on.
     await bucket.remove([logoObjectPath(ctx.organisationId, check.ext === "png" ? "svg" : "png")]);
 
-    await updateOrganisation(ctx, { logo_path: path });
     return {
       organisationId: ctx.organisationId,
       path,

@@ -14,6 +14,7 @@ import {
   startImportSpec,
 } from "./batches";
 import { IMPORT_PATHS, type ImportActionState, type ImportPath } from "@/lib/people-import";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for the people import (/app/people/import and setup step 5). Each one goes
@@ -34,10 +35,7 @@ function refusal(error: unknown): { ok: false; message: string } {
     }
   }
   // Names only: a cause could quote a row, and rows can hold personal data.
-  console.error(
-    "people.import_failed:",
-    error instanceof Error ? `${error.name}: ${error.message.slice(0, 120)}` : "unknown error",
-  );
+  console.error("people.import_failed:", errorSummary(error));
   return { ok: false, message: FAILED };
 }
 
