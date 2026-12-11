@@ -37,7 +37,11 @@ import {
 } from "@/server/business/invoicing/invoices";
 import { readClientDetails } from "@/server/capabilities/client-site-previews";
 import { CAPABILITIES, findCapability } from "@/server/capabilities/registry";
-import type { Capability, CapabilityPreview } from "@/server/capabilities/types";
+import {
+  capabilityPacks,
+  type Capability,
+  type CapabilityPreview,
+} from "@/server/capabilities/types";
 import { setModulesSpec } from "@/server/identity/company-mutations";
 import {
   accessOf,
@@ -53,6 +57,7 @@ import { BILLING_CARDS } from "./billing-cards";
 import { cleanModelText } from "./clean";
 import { FINANCE_CARDS } from "./finance-cards";
 import { HR_CARDS } from "./hr-cards";
+import { PROJECT_CARDS } from "./project-cards";
 import { REVENUE_CARDS } from "./revenue-cards";
 import { OFFBOARDING_CARDS } from "./offboarding-cards";
 import { HR2_CARDS } from "./hr2-cards";
@@ -777,6 +782,8 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
   // Slice L2.13 (decisions 39, 43 and 47): log a job, go live, a live contract's posts, rates.
   ...BILLING_CARDS,
   ...REVENUE_CARDS,
+  // Slice 8.6: Lira's project assistant, one plan pick card (never amounts, people or approvals).
+  ...PROJECT_CARDS,
 };
 
 /**
@@ -890,7 +897,8 @@ export function managerCardTable(store: CardStore): CardTable {
     cards: checkCardConfigs(LIRA_CARDS),
     isCard: isCardCapability,
     // By packs (CR.1): a super admin holds every manager pack; a custom role its own (CR.5).
-    roleAllowed: (c, _role, access) => hasAnyPack(access, c.roles),
+    // Slice 8.6: and the extra packs a capability names (the Projects pack).
+    roleAllowed: (c, _role, access) => hasAnyPack(access, capabilityPacks(c)),
     store,
   };
 }

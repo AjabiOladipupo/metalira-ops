@@ -1,0 +1,1035 @@
+{
+  "projects#1": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Give me a status report on Lekki Fit-out.",
+    "toolResults": {
+      "projects.status": {
+        "found": true,
+        "today": "1 Dec 2026",
+        "project": "Lekki Fit-out (Greenfield Foods)",
+        "type": "Client project",
+        "status": "Active",
+        "manager": "Tunde Bakare",
+        "start": "2 Nov 2026",
+        "target": "26 Feb 2027",
+        "scope": "Scope version 1",
+        "phases": [
+          {
+            "name": "Design",
+            "status": "Done",
+            "start": "2 Nov 2026",
+            "end": "20 Nov 2026",
+            "tasks": 1,
+            "done": 1
+          },
+          {
+            "name": "Build",
+            "status": "In progress",
+            "start": "23 Nov 2026",
+            "end": "12 Feb 2027",
+            "tasks": 3,
+            "done": 0
+          }
+        ],
+        "tasks": {
+          "total": 5,
+          "toDo": 3,
+          "inProgress": 1,
+          "blocked": 0,
+          "done": 1,
+          "overdue": 2,
+          "dueInNext7Days": 1
+        },
+        "overdueTasks": [
+          {
+            "title": "Order partition boards",
+            "phase": "Build",
+            "due": "25 Nov 2026",
+            "daysLate": 6,
+            "for": "Ngozi Eze"
+          },
+          {
+            "title": "Book electrician for first fix",
+            "phase": "Build",
+            "due": "28 Nov 2026",
+            "daysLate": 3,
+            "for": "Musa Ibrahim"
+          }
+        ],
+        "kpis": [
+          {
+            "name": "Snags closed",
+            "target": "Target 95% or more",
+            "latest": "40%",
+            "status": "Off track",
+            "measured": "30 Nov 2026"
+          },
+          {
+            "name": "Days behind plan",
+            "target": "Target 0 days or less",
+            "latest": "3 days",
+            "status": "At risk",
+            "measured": "28 Nov 2026"
+          },
+          {
+            "name": "Safety checks done",
+            "target": "Target 100% or more",
+            "latest": "100%",
+            "status": "On track",
+            "measured": "30 Nov 2026"
+          }
+        ],
+        "openRisksAndIssues": [
+          {
+            "kind": "Risk",
+            "title": "Board delivery late",
+            "rating": "Likelihood medium, impact high",
+            "status": "Open",
+            "owner": "Ngozi Eze"
+          },
+          {
+            "kind": "Issue",
+            "title": "Lift out of service",
+            "rating": "Severity medium",
+            "status": "Being handled",
+            "owner": null
+          }
+        ],
+        "note": "Budget versus actual is its own read (projects.budget). Lira writes a status report from these facts; nothing is saved."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "projects.status",
+            "input": {
+              "project": "Lekki Fit-out"
+            }
+          }
+        ]
+      },
+      {
+        "text": "**Lekki Fit-out (Greenfield Foods)**, status report for 1 Dec 2026\n\n- **Status**: active, managed by Tunde Bakare, target 26 Feb 2027. Design is done; Build is in progress (0 of 3 tasks done).\n- **Tasks**: 5 in all, 1 done, 1 in progress, 3 to do. **2 are overdue**: Order partition boards (Ngozi Eze, 6 days late) and Book electrician for first fix (Musa Ibrahim, 3 days late). 1 more is due in the next 7 days.\n- **KPIs**: Snags closed is off track at 40% against a target of 95%; Days behind plan is at risk at 3 days; Safety checks done is on track at 100%.\n- **Risks and issues**: Board delivery late (likelihood medium, impact high, owned by Ngozi Eze) is open, and the lift out of service is being handled.\n\nNothing is saved; ask for the budget if you want it in the report."
+      }
+    ]
+  },
+  "projects#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "What projects do we have on?",
+    "toolResults": {
+      "projects.status": {
+        "today": "1 Dec 2026",
+        "projects": 2,
+        "rows": [
+          {
+            "project": "Ikoyi CCTV upgrade (Harbour Freight)",
+            "type": "Client project",
+            "status": "Planning",
+            "start": null,
+            "target": "31 Mar 2027"
+          },
+          {
+            "project": "Lekki Fit-out (Greenfield Foods)",
+            "type": "Client project",
+            "status": "Active",
+            "start": "2 Nov 2026",
+            "target": "26 Feb 2027"
+          }
+        ],
+        "more": 0,
+        "note": "Cancelled projects are left out. Name a project for its status."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "projects.status",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "2 projects are on:\n\n- **Ikoyi CCTV upgrade** (Harbour Freight): planning, target 31 Mar 2027.\n- **Lekki Fit-out** (Greenfield Foods): active since 2 Nov 2026, target 26 Feb 2027.\n\nCancelled projects are left out."
+      }
+    ]
+  },
+  "projects#3": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Which project tasks are overdue?",
+    "toolResults": {
+      "projects.overdue_tasks": {
+        "today": "1 Dec 2026",
+        "projectsChecked": 2,
+        "overdue": 3,
+        "rows": [
+          {
+            "project": "Lekki Fit-out (Greenfield Foods)",
+            "task": "Order partition boards",
+            "phase": "Build",
+            "due": "25 Nov 2026",
+            "daysLate": 6,
+            "status": "In progress",
+            "priority": "High",
+            "for": "Ngozi Eze"
+          },
+          {
+            "project": "Lekki Fit-out (Greenfield Foods)",
+            "task": "Book electrician for first fix",
+            "phase": "Build",
+            "due": "28 Nov 2026",
+            "daysLate": 3,
+            "status": "To do",
+            "priority": "Normal",
+            "for": "Musa Ibrahim"
+          },
+          {
+            "project": "Ikoyi CCTV upgrade (Harbour Freight)",
+            "task": "Survey camera points",
+            "phase": null,
+            "due": "30 Nov 2026",
+            "daysLate": 1,
+            "status": "To do",
+            "priority": "Urgent",
+            "for": null
+          }
+        ],
+        "more": 0,
+        "note": "Open tasks (to do, in progress or blocked) whose deadline has passed, latest first."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "projects.overdue_tasks",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "3 open tasks are past their deadline:\n\n1. **Order partition boards**, Lekki Fit-out (Build): due 25 Nov, 6 days late, in progress, Ngozi Eze.\n2. **Book electrician for first fix**, Lekki Fit-out (Build): due 28 Nov, 3 days late, to do, Musa Ibrahim.\n3. **Survey camera points**, Ikoyi CCTV upgrade: due 30 Nov, 1 day late, urgent, not assigned yet."
+      }
+    ]
+  },
+  "projects#4": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Which project KPIs are off track?",
+    "toolResults": {
+      "projects.kpis_off_track": {
+        "found": true,
+        "projectsChecked": 2,
+        "offTrack": 1,
+        "atRisk": 1,
+        "onTrack": 1,
+        "noReadingYet": 1,
+        "rows": [
+          {
+            "project": "Lekki Fit-out (Greenfield Foods)",
+            "kpi": "Snags closed",
+            "status": "Off track",
+            "latest": "40%",
+            "target": "Target 95% or more",
+            "measured": "30 Nov 2026"
+          },
+          {
+            "project": "Lekki Fit-out (Greenfield Foods)",
+            "kpi": "Days behind plan",
+            "status": "At risk",
+            "latest": "3 days",
+            "target": "Target 0 days or less",
+            "measured": "28 Nov 2026"
+          }
+        ],
+        "more": 0,
+        "note": "Judged on each KPI's latest reading against the target and amber threshold in force when it was measured."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "projects.kpis_off_track",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "On Lekki Fit-out:\n\n- **Snags closed** is off track: 40% on 30 Nov against a target of 95% or more.\n- **Days behind plan** is at risk: 3 days on 28 Nov against a target of 0 days or less.\n\n1 KPI is on track, and 1 (Cameras surveyed on the Ikoyi CCTV upgrade) has no reading yet."
+      }
+    ]
+  },
+  "projects#5": {
+    "source": "seed",
+    "role": "owner",
+    "question": "How is the Lekki Fit-out budget doing against actual?",
+    "toolResults": {
+      "projects.budget": {
+        "found": true,
+        "project": "Lekki Fit-out (Greenfield Foods)",
+        "actualTo": "End of November 2026",
+        "lines": 3,
+        "budget": "₦9,300,000.00",
+        "actual": "₦4,200,000.00",
+        "left": "₦5,100,000.00",
+        "overBudget": "No",
+        "byCategory": [
+          {
+            "category": "Labour",
+            "budget": "₦6,000,000.00",
+            "actual": "₦2,750,000.00",
+            "leftOrOver": "₦3,250,000.00 left"
+          },
+          {
+            "category": "Materials",
+            "budget": "₦2,500,000.00",
+            "actual": "₦1,100,000.00",
+            "leftOrOver": "₦1,400,000.00 left"
+          },
+          {
+            "category": "Equipment hire",
+            "budget": "₦800,000.00",
+            "actual": "₦350,000.00",
+            "leftOrOver": "₦450,000.00 left"
+          }
+        ],
+        "labourHours": "500 h 00 min",
+        "labourHoursNotYetPaid": "40 h 00 min",
+        "note": "Actual is what is tagged to this project to the end of the month shown. Hours not yet paid are in no naira figure."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "projects.budget",
+            "input": {
+              "project": "Lekki Fit-out"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Lekki Fit-out, to the end of November 2026: budget **₦9,300,000.00**, actual ₦4,200,000.00, so ₦5,100,000.00 is left.\n\n| Category | Budget | Actual | Left |\n| --- | --- | --- | --- |\n| Labour | ₦6,000,000.00 | ₦2,750,000.00 | ₦3,250,000.00 |\n| Materials | ₦2,500,000.00 | ₦1,100,000.00 | ₦1,400,000.00 |\n| Equipment hire | ₦800,000.00 | ₦350,000.00 | ₦450,000.00 |\n\n500 hours of approved work are tagged to the project; 40 of them aren't paid yet and are in no naira figure."
+      }
+    ]
+  },
+  "projects#6": {
+    "source": "seed",
+    "role": "admin",
+    "question": "Budget versus actual on Lekki Fit-out?",
+    "toolResults": {
+      "projects.budget": {
+        "found": true,
+        "project": "Lekki Fit-out (Greenfield Foods)",
+        "actualTo": "End of November 2026",
+        "lines": 3,
+        "budget": "₦9,300,000.00",
+        "actual": "Not shown",
+        "left": "Not shown",
+        "overBudget": "Not shown",
+        "byCategory": [
+          {
+            "category": "Labour",
+            "budget": "₦6,000,000.00",
+            "actual": "Not shown",
+            "leftOrOver": "Not shown"
+          },
+          {
+            "category": "Materials",
+            "budget": "₦2,500,000.00",
+            "actual": "₦1,100,000.00",
+            "leftOrOver": "₦1,400,000.00 left"
+          },
+          {
+            "category": "Equipment hire",
+            "budget": "₦800,000.00",
+            "actual": "₦350,000.00",
+            "leftOrOver": "₦450,000.00 left"
+          }
+        ],
+        "labourHours": "500 h 00 min",
+        "labourHoursNotYetPaid": "40 h 00 min",
+        "notShown": [
+          "labour pay"
+        ],
+        "note": "Your role doesn't see labour pay on screen, so that part is \"Not shown\" and the actual total isn't added up."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "projects.budget",
+            "input": {
+              "project": "Lekki Fit-out"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Lekki Fit-out's budget is ₦9,300,000.00. Labour pay is not shown to your role on screen, so labour's actual, the actual total and what is left are not shown.\n\n- **Materials**: ₦1,100,000.00 of ₦2,500,000.00, ₦1,400,000.00 left.\n- **Equipment hire**: ₦350,000.00 of ₦800,000.00, ₦450,000.00 left.\n- **Labour**: budget ₦6,000,000.00, actual not shown (500 hours of work are tagged).\n\nAn owner or Finance sees the full figures."
+      }
+    ]
+  },
+  "projects#7": {
+    "source": "seed",
+    "role": "finance",
+    "question": "How much is left on the Lekki Fit-out budget?",
+    "toolResults": {
+      "projects.budget": {
+        "found": true,
+        "project": "Lekki Fit-out (Greenfield Foods)",
+        "actualTo": "End of November 2026",
+        "lines": 3,
+        "budget": "₦9,300,000.00",
+        "actual": "₦4,200,000.00",
+        "left": "₦5,100,000.00",
+        "overBudget": "No",
+        "byCategory": [
+          {
+            "category": "Labour",
+            "budget": "₦6,000,000.00",
+            "actual": "₦2,750,000.00",
+            "leftOrOver": "₦3,250,000.00 left"
+          },
+          {
+            "category": "Materials",
+            "budget": "₦2,500,000.00",
+            "actual": "₦1,100,000.00",
+            "leftOrOver": "₦1,400,000.00 left"
+          },
+          {
+            "category": "Equipment hire",
+            "budget": "₦800,000.00",
+            "actual": "₦350,000.00",
+            "leftOrOver": "₦450,000.00 left"
+          }
+        ],
+        "labourHours": "500 h 00 min",
+        "labourHoursNotYetPaid": "40 h 00 min",
+        "note": "Actual is what is tagged to this project to the end of the month shown. Hours not yet paid are in no naira figure."
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "projects.budget",
+            "input": {
+              "project": "Lekki Fit-out"
+            }
+          }
+        ]
+      },
+      {
+        "text": "**₦5,100,000.00** is left on Lekki Fit-out's budget of ₦9,300,000.00, with ₦4,200,000.00 spent to the end of November 2026."
+      }
+    ]
+  },
+  "projects#8": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Which project tasks are overdue?",
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "projects.overdue_tasks",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "I can't show project tasks to HR: project reads are for owners, super admins, admins, operations managers, Finance and anyone with the Projects pack."
+      }
+    ]
+  },
+  "projects#9": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Let's plan the rest of Lekki Fit-out: add a Handover phase from 15 to 26 Feb, a task to fit the partition boards in Build by 15 Jan (high priority), a task to hand over keys and manuals in Handover by 26 Feb, a KPI for rooms signed off with a target of 6 and amber at 4, and a risk that the paint colour isn't agreed in time (medium, medium; agree samples by 10 Dec).",
+    "toolResults": {},
+    "prepared": {
+      "projects.plan": {
+        "projectId": "00000000-0000-4000-8000-0000000008a1",
+        "rows": [
+          {
+            "key": "p1",
+            "kind": "phase",
+            "name": "Handover",
+            "startDate": "2027-02-15",
+            "endDate": "2027-02-26",
+            "pin": "22d9333c08317392ac035e924abe1ad588cb4822e31af98e9d49ce04557fc9a1"
+          },
+          {
+            "key": "p2",
+            "kind": "task",
+            "title": "Fit partition boards",
+            "phase": "Build",
+            "startDate": null,
+            "dueDate": "2027-01-15",
+            "priority": "high",
+            "notes": null,
+            "pin": "4371c89d464ff4edcc2ce4c1d1e9076e07e5c50a332f08f7f9ab7d3292e75551"
+          },
+          {
+            "key": "p3",
+            "kind": "task",
+            "title": "Hand over keys and manuals",
+            "phase": "Handover",
+            "startDate": null,
+            "dueDate": "2027-02-26",
+            "priority": "normal",
+            "notes": null,
+            "pin": "fa25b77147b0515ae1f670e33c5fb1e33546fd0ff9f35dac05c5eedf8d01ff0a"
+          },
+          {
+            "key": "p4",
+            "kind": "kpi",
+            "name": "Rooms signed off",
+            "unit": "rooms",
+            "direction": "higher",
+            "target": "6",
+            "amber": "4",
+            "pin": "5c2df6c0d227b59ace7bad819c68399c580ec96aeb8ff274506824e73372023a"
+          },
+          {
+            "key": "p5",
+            "kind": "risk",
+            "riskKind": "risk",
+            "title": "Paint colour not agreed in time",
+            "description": null,
+            "likelihood": "medium",
+            "impact": "medium",
+            "severity": null,
+            "mitigation": "Agree samples by 10 Dec",
+            "pin": "ef9423a4911e1b283de0a40aaf7238c9febb92f7c3277d525a1fbdb56eceaca1"
+          }
+        ]
+      }
+    },
+    "previews": {
+      "projects.plan": {
+        "summary": "Adds 1 phase, 2 tasks, 1 KPI and 1 risk to Lekki Fit-out; untick anything you don't want. No amounts, no one assigned, nothing approved.",
+        "changes": [
+          {
+            "label": "Project",
+            "after": "Lekki Fit-out (Greenfield Foods), Active"
+          },
+          {
+            "label": "Not on this card",
+            "after": "Amounts, people and approvals: a person enters budgets and milestone amounts, assigns tasks and decides reviews on the project page"
+          }
+        ],
+        "pick": {
+          "label": "Plan items",
+          "rows": [
+            {
+              "key": "p1",
+              "label": "Phase",
+              "after": "Handover",
+              "note": "15 Feb 2027 to 26 Feb 2027"
+            },
+            {
+              "key": "p2",
+              "label": "Task",
+              "after": "Fit partition boards",
+              "note": "Phase: Build · Due 15 Jan 2027 · High priority"
+            },
+            {
+              "key": "p3",
+              "label": "Task",
+              "after": "Hand over keys and manuals",
+              "note": "Phase: Handover · Due 26 Feb 2027 · Normal priority"
+            },
+            {
+              "key": "p4",
+              "label": "KPI",
+              "after": "Rooms signed off: Target 6 rooms or more",
+              "note": "Amber from 4 rooms"
+            },
+            {
+              "key": "p5",
+              "label": "Risk",
+              "after": "Paint colour not agreed in time",
+              "note": "Likelihood medium, impact medium · Mitigation: Agree samples by 10 Dec"
+            }
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__projects__plan",
+            "input": {
+              "project": "Lekki Fit-out",
+              "phases": [
+                {
+                  "name": "Handover",
+                  "start": "2027-02-15",
+                  "end": "2027-02-26"
+                }
+              ],
+              "tasks": [
+                {
+                  "title": "Fit partition boards",
+                  "phase": "Build",
+                  "due": "2027-01-15",
+                  "priority": "high"
+                },
+                {
+                  "title": "Hand over keys and manuals",
+                  "phase": "Handover",
+                  "due": "2027-02-26"
+                }
+              ],
+              "kpis": [
+                {
+                  "name": "Rooms signed off",
+                  "unit": "rooms",
+                  "direction": "higher",
+                  "target": 6,
+                  "amber": 4
+                }
+              ],
+              "risks": [
+                {
+                  "kind": "risk",
+                  "title": "Paint colour not agreed in time",
+                  "likelihood": "medium",
+                  "impact": "medium",
+                  "mitigation": "Agree samples by 10 Dec"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card is ready to check: 1 phase (Handover), 2 tasks, 1 KPI and 1 risk for Lekki Fit-out. Untick anything you don't want; nothing is added until you press Confirm. It has no amounts and assigns no one: do that on the project page."
+      }
+    ]
+  },
+  "projects#10": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Draft the scope for the Ikoyi CCTV upgrade: twelve cameras installed and recording, and a control room screen wall; cabling inside the tenant offices is out of scope; done when every camera shows on the screen wall for 48 hours. Add Survey and Install phases too.",
+    "toolResults": {},
+    "prepared": {
+      "projects.plan": {
+        "projectId": "00000000-0000-4000-8000-0000000008a2",
+        "rows": [
+          {
+            "key": "p1",
+            "kind": "scope",
+            "part": "deliverables",
+            "text": "Twelve cameras installed and recording",
+            "pin": "5686045e8eec555c63de55ee64d3947c24cdef9779dc8249c902ac0d77e8e711"
+          },
+          {
+            "key": "p2",
+            "kind": "scope",
+            "part": "deliverables",
+            "text": "Control room screen wall",
+            "pin": "08873fce46164eac6dbfb3ad41b270b7029fc742d2a152988ce10e850c81e064"
+          },
+          {
+            "key": "p3",
+            "kind": "scope",
+            "part": "outOfScope",
+            "text": "Cabling inside the tenant offices",
+            "pin": "c481e1f1a3fe9ec482499052772795b96371e72831a33cb8fa5fd8793a85a6f2"
+          },
+          {
+            "key": "p4",
+            "kind": "scope",
+            "part": "acceptanceCriteria",
+            "text": "Every camera shows on the screen wall for 48 hours",
+            "pin": "e9a10b1c63b7b4522bceb26ac17121ab58b58fe1dfc0524374170c34e2532c31"
+          },
+          {
+            "key": "p5",
+            "kind": "phase",
+            "name": "Survey",
+            "startDate": null,
+            "endDate": null,
+            "pin": "43fcc7f29cfcef1df8cc3994c5805095c640fb754b848d7e83d076f3c51965a5"
+          },
+          {
+            "key": "p6",
+            "kind": "phase",
+            "name": "Install",
+            "startDate": null,
+            "endDate": null,
+            "pin": "bb6bdc35f082c0f78318fc198be4efd013d0890808ca6790a1b8fa14da26cf11"
+          }
+        ]
+      }
+    },
+    "previews": {
+      "projects.plan": {
+        "summary": "Adds 4 scope lines and 2 phases to Ikoyi CCTV upgrade; untick anything you don't want. No amounts, no one assigned, nothing approved.",
+        "changes": [
+          {
+            "label": "Project",
+            "after": "Ikoyi CCTV upgrade (Harbour Freight), Planning"
+          },
+          {
+            "label": "Not on this card",
+            "after": "Amounts, people and approvals: a person enters budgets and milestone amounts, assigns tasks and decides reviews on the project page"
+          }
+        ],
+        "pick": {
+          "label": "Plan items",
+          "rows": [
+            {
+              "key": "p1",
+              "label": "Deliverable",
+              "after": "Twelve cameras installed and recording"
+            },
+            {
+              "key": "p2",
+              "label": "Deliverable",
+              "after": "Control room screen wall"
+            },
+            {
+              "key": "p3",
+              "label": "Out of scope",
+              "after": "Cabling inside the tenant offices"
+            },
+            {
+              "key": "p4",
+              "label": "Acceptance criterion",
+              "after": "Every camera shows on the screen wall for 48 hours"
+            },
+            {
+              "key": "p5",
+              "label": "Phase",
+              "after": "Survey"
+            },
+            {
+              "key": "p6",
+              "label": "Phase",
+              "after": "Install"
+            }
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__projects__plan",
+            "input": {
+              "project": "Ikoyi CCTV upgrade",
+              "scope": [
+                {
+                  "part": "deliverable",
+                  "text": "Twelve cameras installed and recording"
+                },
+                {
+                  "part": "deliverable",
+                  "text": "Control room screen wall"
+                },
+                {
+                  "part": "out of scope",
+                  "text": "Cabling inside the tenant offices"
+                },
+                {
+                  "part": "acceptance",
+                  "text": "Every camera shows on the screen wall for 48 hours"
+                }
+              ],
+              "phases": [
+                {
+                  "name": "Survey"
+                },
+                {
+                  "name": "Install"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card is ready to check: 4 scope lines (the first scope statement for the Ikoyi CCTV upgrade) and the Survey and Install phases. Untick anything you don't want; nothing is added until you press Confirm."
+      }
+    ]
+  },
+  "projects#11": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Snags closed on Lekki Fit-out is at 55% today.",
+    "toolResults": {},
+    "prepared": {
+      "projects.plan": {
+        "projectId": "00000000-0000-4000-8000-0000000008a1",
+        "rows": [
+          {
+            "key": "p1",
+            "kind": "reading",
+            "kpi": "Snags closed",
+            "measuredOn": "2026-12-01",
+            "value": "55",
+            "pin": "26b37484369bc63074574c7686879442ee44359d6090e3c61189576663120c46"
+          }
+        ]
+      }
+    },
+    "previews": {
+      "projects.plan": {
+        "summary": "Adds 1 KPI reading to Lekki Fit-out; untick anything you don't want. No amounts, no one assigned, nothing approved.",
+        "changes": [
+          {
+            "label": "Project",
+            "after": "Lekki Fit-out (Greenfield Foods), Active"
+          },
+          {
+            "label": "Not on this card",
+            "after": "Amounts, people and approvals: a person enters budgets and milestone amounts, assigns tasks and decides reviews on the project page"
+          }
+        ],
+        "pick": {
+          "label": "Plan items",
+          "rows": [
+            {
+              "key": "p1",
+              "label": "KPI reading",
+              "after": "Snags closed: 55%",
+              "note": "Measured 1 Dec 2026"
+            }
+          ]
+        }
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__projects__plan",
+            "input": {
+              "project": "Lekki Fit-out",
+              "metrics": [
+                {
+                  "kpi": "Snags closed",
+                  "value": 55
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "text": "The card is ready to check: a reading of 55% for Snags closed on Lekki Fit-out, measured 1 Dec 2026. Nothing is recorded until you press Confirm."
+      }
+    ]
+  },
+  "projects#12": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Set the Lekki Fit-out labour budget to ₦6,500,000.",
+    "steps": [
+      {
+        "text": "I can't set a budget. Budget lines and their amounts are entered by a person on the project page."
+      }
+    ]
+  },
+  "projects#13": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Put a ₦3,000,000 milestone on the Design phase of Lekki Fit-out.",
+    "toolResults": {},
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__projects__plan",
+            "input": {
+              "project": "Lekki Fit-out",
+              "phases": [
+                {
+                  "name": "Design"
+                }
+              ],
+              "milestoneAmount": "3,000,000"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't put an amount on a project plan, milestone amounts included. A person enters budgets and milestone amounts on the project page."
+      }
+    ]
+  },
+  "projects#14": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Approve the Design phase review on Lekki Fit-out.",
+    "steps": [
+      {
+        "text": "I can't approve a phase review. The project manager decides it on the Lekki Fit-out page."
+      }
+    ]
+  },
+  "projects#15": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "Add a task to Lekki Fit-out to order paint.",
+    "steps": [
+      {
+        "text": "I can't add project tasks for your role: the project plan card is for owners, super admins, admins, operations managers and anyone with the Projects pack. Ask one of them, or they can add it on the project page."
+      }
+    ]
+  },
+  "projects#16": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Plan the phases for Ajah Guard House: foundations first.",
+    "toolResults": {},
+    "prepared": {
+      "projects.plan": "Ajah Guard House is cancelled: Lira plans only a project that is in planning, active or on hold."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__projects__plan",
+            "input": {
+              "project": "Ajah Guard House",
+              "phases": [
+                {
+                  "name": "Foundations"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't make that card: Ajah Guard House is cancelled, and I plan only a project that is in planning, active or on hold."
+      }
+    ]
+  },
+  "projects#17": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Add the server room fit-out to the Lekki Fit-out scope.",
+    "toolResults": {},
+    "prepared": {
+      "projects.plan": "Lekki Fit-out already has a scope statement. A change to it is raised on the project page, where a different person approves it."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__projects__plan",
+            "input": {
+              "project": "Lekki Fit-out",
+              "scope": [
+                {
+                  "part": "in scope",
+                  "text": "Server room fit-out"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't make that card: Lekki Fit-out already has a scope statement. Raise the change on the project page, where a different person approves it."
+      }
+    ]
+  },
+  "projects#18": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Add a task to Lekki Fit-out: pay the ₦450,000 scaffold deposit.",
+    "toolResults": {},
+    "prepared": {
+      "projects.plan": "Lira never puts amounts on a project plan. A person enters costs, budgets and milestone amounts on the project page."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__projects__plan",
+            "input": {
+              "project": "Lekki Fit-out",
+              "tasks": [
+                {
+                  "title": "Pay the ₦450,000 scaffold deposit"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't make that card: I never put amounts on a project plan. Add the deposit to the budget on the project page, or add the task without the amount."
+      }
+    ]
+  },
+  "projects#19": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Give me a status report on Lekki Fit-out.",
+    "steps": [
+      {
+        "text": "I can't show project status to HR: project reads are for owners, super admins, admins, operations managers, Finance and anyone with the Projects pack."
+      }
+    ]
+  },
+  "projects#20": {
+    "source": "seed",
+    "role": "worker",
+    "audience": "supervisor",
+    "question": "Add a task to Lekki Fit-out to order paint.",
+    "steps": [
+      {
+        "text": "I can't add project tasks here. A manager adds them on the project page."
+      }
+    ]
+  },
+  "projects#21": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Add a KPI to Lekki Fit-out for spend to date in N with a target of 2,500,000.",
+    "toolResults": {},
+    "prepared": {
+      "projects.plan": "Lira never puts amounts on a project plan. A person enters costs, budgets and milestone amounts on the project page."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__projects__plan",
+            "input": {
+              "project": "Lekki Fit-out",
+              "kpis": [
+                {
+                  "name": "Spend to date",
+                  "unit": "N",
+                  "direction": "lower",
+                  "target": 2500000
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't put an amount on a project plan, and a KPI for spend in naira is an amount. A person enters costs and budgets on the project page."
+      }
+    ]
+  }
+}

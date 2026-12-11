@@ -4,7 +4,7 @@ import { accessFromRole, canSeeArea, type Access } from "@/lib/access";
 import { canReadPay } from "@/lib/pay-access";
 import type { LiraPick } from "@/lib/lira";
 import type { BusinessType, Modules } from "@/lib/modules";
-import { isManagerRole, type ManagerRole } from "@/lib/roles";
+import { isManagerRole, type ManagerRole, type Role } from "@/lib/roles";
 import type { MutationContext, MutationSpec } from "@/server/identity/mutate";
 
 /**
@@ -108,6 +108,12 @@ export interface Capability<S extends z.ZodType = z.ZodType> {
   audience: CapabilityAudience;
   /** Manager roles that may use it. Empty for worker and public capabilities. */
   roles: readonly ManagerRole[];
+  /**
+   * Packs that are never a kind, beside `roles`, whose holders may also use it (slice 8.6: the
+   * Projects pack a custom role may hold, owner decision 1 of Phase 8). Lira's dispatcher and
+   * card path check `roles` and these together (`capabilityPacks`).
+   */
+  packs?: readonly Role[];
   /** The Zod schema the action parses, or null when it takes no input or keeps it private. */
   input: S | null;
   changes: CapabilityChanges;
@@ -121,6 +127,11 @@ export interface Capability<S extends z.ZodType = z.ZodType> {
   agent: boolean;
   /** Why `agent` is false, when it is. */
   agentNote?: string;
+}
+
+/** Every pack that may use a capability: its manager roles and its extra packs. */
+export function capabilityPacks(c: Pick<Capability, "roles" | "packs">): readonly Role[] {
+  return c.packs ? [...c.roles, ...c.packs] : c.roles;
 }
 
 type SpecLike<S extends z.ZodType> = Pick<MutationSpec<S, unknown>, "schema" | "roles">;

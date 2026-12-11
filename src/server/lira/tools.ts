@@ -9,7 +9,7 @@ import type { BusinessType, ModuleId, Modules } from "@/lib/modules";
 import { canAccessHref, moduleForHref } from "@/lib/nav";
 import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
 import { CAPABILITIES } from "@/server/capabilities/registry";
-import type { Capability } from "@/server/capabilities/types";
+import { capabilityPacks, type Capability } from "@/server/capabilities/types";
 import { accessOf, MutationError, type MutationContext } from "@/server/identity/mutate";
 
 import { hiddenReadArea, liraAreaRefusal, modelRoleSubject } from "./areas";
@@ -185,7 +185,7 @@ export async function runLiraRead(
   }
   // By the person's packs (CR.5: a custom role's too), then the parts of the app it shows.
   const access = accessOf(ctx);
-  if (!hasAnyPack(access, capability.roles)) {
+  if (!hasAnyPack(access, capabilityPacks(capability))) {
     return {
       ok: false,
       // Never a custom role's typed name: this goes to the model (security review M1, CR.5).

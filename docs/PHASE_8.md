@@ -499,6 +499,95 @@ project's; MLBG5 the line changed since, was removed or wasn't found; MLBG6 the 
 ops managers or the Projects pack should see project labour; whether a budget should be approved (two people) before
 it counts.
 
+## What 8.6 built
+
+Branch `slice/8-6-lira-projects`. No migration. Done-when 2 is met on recorded replays: `fixtures/lira/projects.md`
+(21 questions with answer and refusal rows) and `fixtures/lira/recordings/projects.json` are graded by
+`tests/unit/lira/eval.test.ts`; `tests/rls/lira-project-plan.test.ts` shows on the real database that Confirm creates
+exactly the ticked items. No live model run was made while building; the main session runs the one live check the
+owner approved (`LIRA_EVAL_FILES=projects.md`, `LIRA_EVAL_DRY=1` selects the 21 questions and calls nothing).
+
+- **Card `projects.plan`** (`src/server/projects/lira-plan.ts`, `src/server/lira/project-cards.ts`): a pick card.
+  The person names a project (by name; the client only when two share a name) and Lira drafts scope lines, phases,
+  tasks, KPIs, KPI readings and risks or issues as rows. Nothing is created until Confirm, and Confirm creates exactly
+  the ticked rows, in the order scope, phases, tasks, KPIs, readings, risks, each through the screen's own 8.1, 8.2
+  and 8.3 spec as the signed-in person (`mutate()`, Zod, RLS, the database's own refusals, audit rows). The ticked
+  scope lines are one `set_project_scope` (version 1). One audit row `projects.lira_plan_run` holds counts only.
+  - **No amounts:** the card's input has no money field, any key meaning money (budget, amount, cost, price, rate,
+    fee, milestone, pay, invoice and the like), at any depth, is refused with "Lira never puts amounts on a project
+    plan. A person enters costs, budgets and milestone amounts on the project page.", and any text holding a naira
+    amount is refused too. KPI units are never a currency.
+  - **No people, no decisions:** no assignee, owner, member or checklist; any key naming a person, an approval, a
+    review or a decision is refused. Lira never approves a phase review or a scope change.
+  - **Pins:** each row carries a pin over its own words and what it depends on (the project and its status, the scope
+    version, the phase or KPI it names and when that KPI changed). Every pin is checked against one read before any
+    write; a row whose pin moved is "changed since the card was made" and not added. The preview refuses when any pin
+    moved since prepare.
+  - Its registry action always refuses (`src/server/projects/lira-plan-actions.ts`): on screen the items are added
+    one at a time on the project page.
+- **Reads** (`src/server/lira/reads/projects.ts`, area Projects, link `/app/projects`):
+  - `projects.status`: the project list, or one project's facts (phases, task counts, overdue and due in 7 days,
+    KPIs, open risks, the scope version, the manager's name). Lira writes the status report in its answer from these;
+    nothing is saved.
+  - `projects.overdue_tasks`: open tasks past their deadline, latest first, with the phase and who each is for (a
+    name).
+  - `projects.kpis_off_track`: KPIs judged on their latest reading, red then amber, with counts on track and with no
+    reading yet.
+  - `projects.budget`: 8.4's budget versus actual for one project through `budgetVersusActual`, each part only as the
+    role sees it on screen: hidden parts and totals are "Not shown", never ₦0; labour hours tagged and not yet paid
+    for every reader.
+- **Who:** the project runners and readers as on screen. `Capability.packs` (new) lets the Projects pack's holders
+  see the project tools, filtered by packs, areas and modules as every Lira tool (`capabilityPacks` in
+  `src/server/lira/tools.ts` and `cards.ts`). The card for owner, super admin, admin, ops manager and the Projects
+  pack; the reads for the project readers (Finance too); HR and line managers are not offered them.
+- **Prompt:** one Projects line (offer the plan card; never amounts, people or approvals; the status report from the
+  status read, nothing saved).
+- **Live harness:** `LIRA_EVAL_FILE` and `LIRA_EVAL_FILES` accept a file name with or without `.md`.
+- **Tests:** `tests/unit/lira/projects.test.ts` (registry, reads, prepare refusals, preview and Confirm with fake
+  writers), the eval replays, the card table tests in `cards.test.ts` and `tools.test.ts`, and the RLS test above
+  (Finance not offered, another company's project not found, unticked items never written, a renamed phase writes
+  nothing).
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
+
+1. The Projects pack's holders get the project reads and the plan card, as they run projects on screen.
+2. Scope is drafted only while a project has no scope statement (version 1). After that the card refuses: a change
+   is raised on screen and approved by a different person (8.2).
+3. No assignees, owners, checklists or "waits for" links on the card: a person sets them on the project page.
+4. The status report is an answer, not a stored document.
+5. Cancelled and done projects are refused.
+6. A KPI reading is for today or earlier, today by default, and has no note.
+7. A phase or KPI with the same name as one the project has, or another row on the card, is refused.
+8. At most 30 rows a card; task notes and risk descriptions up to 80 characters, a mitigation up to 60, phase and KPI
+   names up to 60.
+9. A task whose new phase is unticked is added without a phase, with a note; a reading whose new KPI is unticked is
+   not added.
+10. When one row is refused at Confirm the others still go ahead and the refusal is shown on its row; a failure
+    before anything is added stops the card.
+11. Reads cover at most 20 projects and 40 rows; budget "Left" reads "None: over budget" when over.
+
+**Review fixes (11 Dec 2026, combined review of PR #197, no High or Medium; no migration):**
+
+- L1: the Projects line is in the manager prompt only, not the crew supervisor's; `projects#20` records a supervisor
+  asking for a project task and Lira saying it can't, with no project tool offered.
+- L2: an amount could ride in a KPI's target or reading through a money unit. The card now refuses (Lira only; a
+  person may still set such a KPI on screen) a KPI whose unit is N, N'000, NGN, naira, kobo, k, m, bn, million or
+  thousand, or whose name holds spend, budget, cost, revenue, price, fee or margin, and a reading on an existing KPI
+  like that. Unit tests and replay `projects#21`.
+- L3: `tests/rls/lira-project-plan.test.ts` adds, through the real card store: a custom role with the Projects pack
+  (beside line manager, as 8.0 requires) is offered the card and its Confirm writes; with Projects hidden or its
+  Lira switch off it gets nothing; a Confirm with a key the card doesn't have (`p99`) is refused; a card naming
+  another company's project writes nothing.
+
+**Live check (owner-approved, 11 Dec 2026, cap $2): 21 questions, 20 passed; projects#11 fixed offline.** The model
+read the facts for "Snags closed is at 55% today" and offered the card as a later step without proposing it. The
+Projects line in the manager prompt and the card's tool description now say to propose the card in the same turn
+whenever the person asks to add or record something on a project, never as a later step (pinned in
+`tests/unit/lira/projects.test.ts`). No further live run.
+
+**Open for the owner:** whether Lira may draft a scope change request (for a second person to approve) once a scope
+statement exists.
+
 ## Not in Phase 8
 
 The special-project overtime multiplier in `docs/DATA_MODEL.md` (`pay_ot_multiplier_bps`) changes worker pay and waits
