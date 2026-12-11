@@ -301,6 +301,112 @@ Branch `slice/8-1-phases-tasks`. Migration `20261211110000_project_tasks.sql`.
 14. Email addresses in task, phase and checklist text are left as they are; only personal numbers are refused
     (review L5).
 
+## What 8.4 built
+
+Branch `slice/8-4-budget`. Migration `20261211140000_project_budget.sql`. Done-when 3 is met on the pure maths and on
+the database read: `fixtures/projects/budget.json` adds up, to the kobo, to its budget lines and to the costs,
+materials and labour tagged to the project (`tests/unit/projects/budget.test.ts`, `tests/rls/project-budget.test.ts`).
+
+- **`project_budget_lines`**: a project's budget as lines of numbered versions, entered by a person only. A line is
+  `labour`, `materials` or `cost` (with a 7.1 cost category of the company), an optional 8.1 phase, a description and
+  `amount_kobo` (integer kobo, ₦0.01 to ₦10bn) with `currency` NGN. Insert-only for every writer, the table owner
+  included (`project_budget_guard`, ENABLE ALWAYS, MLBG1): a change is the line's next version with a reason; a
+  removal is a last version marked `removed` with a reason; version 1's id is the line's `line_id`. The line in force
+  is its latest version unless that one is a removal. Audited by the row trigger; RLS read by the project readers
+  (owner, super admin, admin, ops manager, Projects, Finance: owner decision 1) with the CR.4 restrictive Projects
+  policy and an `area_tables` row; no write grants. Isolation registry row
+  (`tests/rls/tables/zzzzzzzzzzzzzzzzzz_project_budget.ts`).
+- **Writes** through definers for the project runners (`private.assert_project_runner`, MLAR1 for a role hiding
+  Projects): `save_project_budget_line` (add, or change a line naming the version the person saw) and
+  `remove_project_budget_line`. Amounts reach the database as whole kobo in text, parsed from naira at the server
+  boundary (`parseNairaToKobo`). A phase with budget lines is never removed (`project_phases_budget_guard`, MLPT1, as a
+  phase with tasks).
+- **Read** `project_budget(organisation, project, as_of)` (project readers): the lines in force, earlier versions and
+  removals, the company's active cost categories (names only, for the form) and the actuals to the month read (this
+  month in the company's time zone by default; never a later one). Each part only for the roles that see it on screen
+  (as 7.5's `marginsSeen`), else null and shown as "Not shown", never ₦0; the actual total and variance are null when
+  any part is hidden:
+  - **costs** (cost readers with Costs shown): each cost entry tagged to the project, month by month from its start
+    month to the month read with 7.1's maths (`private.cost_entry_to_month`, the twin of `costMonthAmounts`: one-off
+    in its month, monthly to its end month, a spread by largest remainder with the earlier months taking the extra
+    kobo), reversals netted, by cost category;
+  - **materials** (cost readers of 7.5's packs with Costs and Stores shown): issues to and returns from the project at
+    the ledger's value with its sign turned; an equipment issue that went to costs counts there, once, unless that
+    cost is reversed;
+  - **labour** (pay readers with Payroll shown, `private.require_payroll_reader`: owner, super admin, Finance): each
+    released regular or off-cycle payslip's `employer_cost_kobo` (7.0's actual) split once by approved minutes in the
+    run's own period over every project the worker has days on (an approved Work Unit's `project_id`) and the
+    untagged days, project id in "C" order and untagged last, largest remainder with ties to the earlier part
+    (`private.allocate_kobo`, twin `labourSplit`); this project takes its part. Every reader also gets the approved minutes tagged to the project
+    and the minutes no released run has paid yet (hours, never pay).
+- **Pure** `src/lib/project-budget.ts`: `linesInForce`, `costToDate`, `costsByCategory`, `materialsActual`,
+  `labourSplit`, `labourShare`, `budgetVersusActual` (rows by category with budget, actual and variance; phases with their budget;
+  totals) and `projectBudgetFromSources`.
+- **Page**: a Budget section on `/app/projects/[id]` (`_components/budget-section.tsx`, `budget-forms.tsx`): Budget,
+  Actual and Left (or Over budget) tiles; rows by category, each with its lines and "Change or remove" for runners;
+  the budget by phase; hours tagged and not yet paid; Add a budget line; earlier versions and removals. Cards, no
+  table, so it fits 390px (`tests/e2e/project-budget.spec.ts` at 1440px and 390px).
+- **Server**: `src/server/projects/budget.ts` (specs through `mutate()`, Zod, the read) and `budget-actions.ts`.
+  Registry entries `projects.save_budget_line` and `projects.remove_budget_line` are `agent: false`: Lira never sets
+  costs, budgets or amounts (8.6 reads budget versus actual only).
+
+Refusal codes: MLBG1 never edited or deleted; MLBG2 a cancelled project; MLBG3 the category (labour, materials, or an
+active cost category of the company; a change may keep the archived one it had); MLBG4 the phase isn't this
+project's; MLBG5 the line changed since, was removed or wasn't found; MLBG6 the amount; MLBG7 nothing changes; MLBG8
+200 lines in force a project; MLBG9 a change or removal needs a reason. 42501 the wrong role, MLAR1 Projects hidden,
+22023 text or month, P0002 project not found.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
+
+1. Budget categories are labour, materials and the company's own 7.1 cost categories, so each line meets its actual:
+   labour against tagged labour, materials against tagged stock, a cost category against the costs logged in it.
+   Several lines may share a category; the variance is shown per category with its lines under it.
+2. The project runners (owner, super admin, admin, ops manager, the Projects pack) enter budget lines, as they run
+   the rest of the project; Finance reads only.
+3. A change is a new version with a reason, a removal a last version with a reason; nothing is edited or deleted, and
+   earlier versions stay on the page. A change names the version the person saw, so an old page never overwrites a
+   newer one.
+4. **Variance by phase is budget only.** Costs, stock and work are tagged to a project, not to a phase (8.0), so the
+   phase view shows each phase's budget and the variance is by category and in total. A phase tag on actuals would
+   be a later slice (owner question below).
+5. Costs count month by month to the end of the month read, as Costs shows them: a spread's later months and a
+   future-dated cost count when their month comes; an open-ended monthly cost counts each month so far.
+6. Labour actual is released pay only (7.0's actual), never an estimate: approved project days not yet in a released
+   run show as hours waiting, with no naira, so the figure never changes once shown except when a run is released.
+7. Who sees labour: pay readers with Payroll shown (owner, super admin, Finance). Ops managers, admins and the
+   Projects pack see "Not shown" (7.5's ops manager site total is not used: a project's labour can be one or two
+   people's pay). Hours tagged are shown to every reader.
+8. Who sees costs and materials: as 7.5 (cost readers with Costs shown; materials also need Stores and one of
+   owner, super admin, admin, Finance, ops manager). A Projects-pack holder without another such pack sees the budget
+   and hours only, so the project manager may set a budget whose actual someone else reads.
+9. An actual with no budget line shows as its own row, "Not budgeted", with a ₦0 budget; labour and materials rows
+   show only when budgeted or spent.
+10. A line is ₦0.01 to ₦10bn (as one cost entry), at most 200 lines in force a project, description 2 to 200
+    characters, reason 3 to 500; amounts in descriptions are allowed (unlike scope text).
+11. A cancelled project's budget is read-only; done projects still take changes (late costs).
+12. A phase that has (or had) budget lines can't be removed: its history keeps naming it.
+
+**Review fixes (11 Dec 2026, same migration; combined money and security review, no High):**
+
+- M1: labour was split [this project, the rest] for each project apart, so a tied kobo could count for two projects.
+  Each payslip is now split once over every project the worker has days on in its period and the untagged days
+  (project id in "C" order, untagged last), so the parts add up to the payslip exactly; `labourSplit` is the twin.
+  7.0's `private.labour_cost_split` was not changed (it splits by month, site and contract, and is in production);
+  both use `private.allocate_kobo`. The fixture has three two-project slips and the RLS test checks that both
+  projects' shares plus the untagged share equal the payslips.
+- L1: every part stops at the end of the month read: costs by month, materials by movement date (an equipment
+  issue counts as reversed only once the reversal's month has come), minutes by work date, payslips by period start.
+  A payslip's share uses its whole period's minutes, so it doesn't move with the month read (Claude default under
+  the owner's delegation, 11 Dec 2026). RLS test reads October, September and August.
+- L2: `tests/rls/cost-entry-to-month.test.ts` compares `private.cost_entry_to_month` with `costMonthAmounts` to the
+  kobo over about 10,000 generated cases (every schedule, negative amounts, spreads of 1 to 60 months, open and closed
+  monthly entries, months before the start and after the end).
+- L3: the history returns `history_total`; the page says "Showing the latest 300." when there are more.
+
+**Open for the owner:** a phase tag on costs, stock and work (so phases get their own actual and variance); whether
+ops managers or the Projects pack should see project labour; whether a budget should be approved (two people) before
+it counts.
+
 ## Not in Phase 8
 
 The special-project overtime multiplier in `docs/DATA_MODEL.md` (`pay_ot_multiplier_bps`) changes worker pay and waits
