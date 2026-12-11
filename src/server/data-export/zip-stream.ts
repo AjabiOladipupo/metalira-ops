@@ -27,7 +27,7 @@ export type ZipSink = (chunk: Uint8Array) => void | Promise<void>;
 /** Packed pieces at least this big are deflated at once. */
 const PIECE = 256 * 1024;
 
-const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$/;
+const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._ -]{0,119}$/;
 
 /** True for a name made of safe segments: `data/people/workers.csv`. */
 export function isSafeZipPath(name: string): boolean {
@@ -45,6 +45,7 @@ export function isSafeZipPath(name: string): boolean {
 export function safeZipPath(name: string): string {
   const segments = name
     .split("/")
+    .filter((raw) => raw !== "." && raw !== "..")
     .map((raw) =>
       raw
         .normalize("NFKC")
@@ -53,8 +54,7 @@ export function safeZipPath(name: string): string {
         .replace(/ +$/, "")
         .slice(0, 120),
     )
-    .filter((s) => s.length > 0 && s !== "." && s !== "..")
-    .map((s) => (/^[A-Za-z0-9]/.test(s) ? s : `_${s}`.slice(0, 120)));
+    .filter((s) => s.length > 0);
   return segments.join("/") || "file";
 }
 
