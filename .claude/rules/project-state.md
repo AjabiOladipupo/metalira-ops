@@ -16,7 +16,7 @@ Keep it up to date: when the owner decides something durable, add it here in the
   pilot payroll week (14–17 Dec 2026) is allowed, on any day (owner, 3 Dec 2026: no hold on pilot payroll
   approval or release days, so builds are never delayed). The CI and review rules above still apply.
   On 3 Dec 2026 the owner approved merging the PRs of the five resumed slices (6.10, FP.1+FP.2, FP.3, L2.1,
-  L2.2) once CI is green. Standing merge approvals also cover TS.1 and MC.1 (owner, 5 Dec 2026: "Yes to merge") and MC.2 (owner, 5 Dec 2026: "start and merge"); MC.2 and MC.3 (owner, 5 Dec 2026: "yes to both"; MC.3 once CI is green and its review fixes are checked). All Phase 7 work (owner, 10 Dec 2026: "Yes to Phase 7, start now"; plan in docs/PHASE_7.md approved the same day with its defaults, 7.0 first and alone). TS.2 (owner, 7 Dec 2026: "Yes"). All Phase 8 work (owner, 11 Dec 2026: "Start Phase 8, merge approved").
+  L2.2) once CI is green. Standing merge approvals also cover TS.1 and MC.1 (owner, 5 Dec 2026: "Yes to merge") and MC.2 (owner, 5 Dec 2026: "start and merge"); MC.2 and MC.3 (owner, 5 Dec 2026: "yes to both"; MC.3 once CI is green and its review fixes are checked). All Phase 7 work (owner, 10 Dec 2026: "Yes to Phase 7, start now"; plan in docs/PHASE_7.md approved the same day with its defaults, 7.0 first and alone). TS.2 (owner, 7 Dec 2026: "Yes"). All Phase 8 work (owner, 11 Dec 2026: "Start Phase 8, merge approved"). All Phase 9 work (owner, 11 Dec 2026: "Approve and merge", then "Start Phase 9, merge approved"; plan and decisions in docs/PHASE_9.md).
 - **Branches:** delete fully merged branches (local and GitHub) without asking, only if
   `git log origin/main..<branch>` is empty and no worktree or agent uses it. Use `git push origin --delete`;
   do not pass `--delete-branch` to `gh pr merge`.
@@ -276,6 +276,18 @@ OpenAI-compatible endpoint (OpenRouter, no-training, zero data retention); keys 
     `probation_decision_notes`. Admins still see that the event happened. The trigger fires under any
     replication role, covers `probation.*` actions, and a later re-employment's ending keeps its reason (L4).
   - Certificate presets: the owner decides after testing; no change.
+
+## Phase 9 hardening, worker Lira and pilot (owner, 11 Dec 2026)
+
+Plan in `docs/PHASE_9.md` (the original Phase 9 and stage W worker Lira merged into one phase), approved with merges.
+Owner decisions there: subscription model researched by Claude (`docs/SUBSCRIPTION_MODEL.md`) for the owner to decide;
+bank-details verification by account-name lookup plus CAC or identity documents, approved by the customer company's own owner, super admin, ops
+manager or Finance (not Metalira staff) (an unregistered business may use a personal account whose name equals the identity document);
+worker Lira caps 5 a day and 30 a month, names replaced by IDs before the model; one live check for 9.7 capped at $2;
+backup drill on daily backups; Supabase Pro and Resend Pro at launch to live customers (Vercel Pro on); hosting in
+Ireland accepted under the NDPA; data kept 3 months after a company leaves (flagged for the advisers); VAT applies to
+the subscription; Claude drafts the Worker Privacy Notice, DPA and DPIA for the owner's lawyer to approve.
+**Live model (owner, 11 Dec 2026):** one live check for 8.6 capped at $2, and one for 9.7 capped at $2; no other runs.
 
 ## Phase 8 Projects (owner, 10 Dec 2026)
 
