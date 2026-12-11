@@ -347,7 +347,7 @@ const logCostCardSpec: typeof logCostSpec = {
   ...logCostSpec,
   run: async (mctx) => {
     if (mctx.data.fileId !== null) throw new MutationError("invalid", LIRA_NO_RECEIPT);
-    if (mctx.data.projectId !== null) throw new MutationError("invalid", LIRA_NO_PROJECT);
+    if ((mctx.data.projectId ?? null) !== null) throw new MutationError("invalid", LIRA_NO_PROJECT);
     if (mctx.data.tagKind === "worker") {
       throw new MutationError("invalid", "Lira doesn't tag a cost to a person.");
     }
@@ -454,7 +454,7 @@ const issueStockCardSpec: typeof recordMovementSpec = {
     const d = mctx.data;
     if (d.kind !== "issue" || d.siteId === null) throw new MutationError("invalid", ONLY_ISSUE);
     if (d.override) throw new MutationError("invalid", BELOW_ZERO);
-    if (d.projectId !== null) throw new MutationError("invalid", LIRA_NO_PROJECT);
+    if ((d.projectId ?? null) !== null) throw new MutationError("invalid", LIRA_NO_PROJECT);
     return recordMovementSpec.run(mctx);
   },
 };

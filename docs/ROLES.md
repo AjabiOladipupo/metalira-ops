@@ -67,8 +67,12 @@ bank account keeps its 7-day new-approver hold. Owners and super admins are not 
 | owner | owner |
 | admin, hr, finance, ops_manager, line_manager | the role itself |
 | super_admin | super_admin, admin, hr, finance, ops_manager, line_manager |
-| custom | the packs of its `custom_roles` row |
+| custom | the packs of its `custom_roles` row (slice 8.0: may include `projects`, beside at least one other pack) |
 | worker, client_approver | the role itself (not a manager) |
+
+The **Projects** pack (slice 8.0, docs/PHASE_8.md "What 8.0 built") runs projects. It is a pack only, never a
+membership kind, and a custom role holds it beside at least one of admin, HR, Finance, ops manager or line manager.
+It is not owner-only: owners and super admins add it.
 
 The `memberships_packs` trigger sets packs on every insert and update; nothing else writes them. A
 custom role's packs follow to every member holding it (`custom_roles_propagate_packs`).
