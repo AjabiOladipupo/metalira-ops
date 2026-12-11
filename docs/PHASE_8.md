@@ -301,6 +301,88 @@ Branch `slice/8-1-phases-tasks`. Migration `20261211110000_project_tasks.sql`.
 14. Email addresses in task, phase and checklist text are left as they are; only personal numbers are refused
     (review L5).
 
+## What 8.3 built
+
+Branch `slice/8-3-kpis`. Migration `20261211130000_project_kpis_risks.sql`. No amounts in a KPI.
+
+- **`project_kpis`**: a project's KPIs: name, unit, direction (higher or lower is better), target and an optional
+  amber threshold. Numbers are whole thousandths (`target_milli`, `amber_milli`, as 7.2's stock quantities), never
+  floats; typed as text (up to 12 digits and 3 decimals, commas allowed) and read by `private.project_kpi_milli`. The
+  table checks that the amber band sits between red and green (below the target when higher is better, above it
+  when lower is, MLKP4). Name, target and threshold change through `save_project_kpi`, only as the form showed the
+  KPI (`updated_at`, MLKP6) and only when something changes (MLKPB); unit and direction are fixed (MLKP2, also for
+  the table owner); one live name a project (MLKPE); no amount in a name or unit (MLKPC, 8.2's three rules); at
+  most 30 in use a project (MLKP9). A KPI is retired once (`retire_project_kpi`), never deleted (MLKP1) or
+  reopened, and a retired one takes no change or reading (MLKP5). Every change is audited (insert and update).
+- **`project_kpi_measurements`**: insert-only readings (MLKP1, ENABLE ALWAYS) through
+  `record_project_kpi_measurement`: dated today or earlier in the company's time zone (MLKPD), with the KPI's
+  direction, target and threshold copied as they stood and the red, amber or green status. **The status rule** is
+  `kpiStatus` in `src/lib/project-kpis.ts` with its SQL twin `private.project_kpi_status`: higher is better, green
+  at or above the target, amber at or above the amber threshold, else red; lower is better, green at or below the
+  target, amber at or below the threshold, else red; no threshold, no amber. The table checks every row's status
+  against the twin (`project_kpi_measurements_status_rule`), and one case list
+  (`tests/unit/projects/kpi-status-cases.ts`) runs against both. A wrong reading is corrected by a new one naming
+  it (`corrects_id`, same KPI, once, MLKPA) with the reason in its note; the page shows the corrected one struck
+  through and the newest reading not corrected as the one in force. At most 2,000 readings a KPI.
+- **`project_risks`** and **`project_risk_updates`**: the risks and issues log. A risk or issue (kind, title,
+  description) is insert-only; its state is its latest update row, each holding the whole state: status (open,
+  being handled, closed), likelihood and impact (a risk) or severity (an issue), low, medium or high (MLKP7, also
+  checked by the table, with the kind carried in the foreign key), owner and mitigation. `log_project_risk` writes
+  the risk and update 1 (open); `update_project_risk` adds the next update with a reason (required after the
+  first), only from the update the form showed (`p_expected_seq`, MLKP6) and only when something changes
+  (MLKPB). The owner is a manager on the project or its manager (8.1's `private.project_task_manager_ok`, MLKP8),
+  checked when set or changed. At most 200 a project and 500 updates each.
+- **Who**: writers are the runners (`private.assert_project_runner`: owner, super admin, admin, ops manager and the
+  Projects pack; MLAR1 for a role hiding Projects); readers are the project readers (runners and Finance) under RLS
+  with the inline pack list, the CR.4 restrictive Projects policy and `private.area_tables` rows. Members hold no
+  write grants; every write is a definer with an audit row from the row triggers. A cancelled project takes no
+  KPI, reading, retirement, risk or update (MLKP3). Free text refuses markup, web addresses and personal numbers
+  (`private.has_personal_number` and the incident long-number rule) through `private.project_log_text`.
+- **Reads**: `project_kpi_overview` (KPIs in use first, each with its latest 24 readings, who recorded them by name,
+  and whether each was corrected; numbers as text) and `project_risk_log` (risks and issues newest first, each with
+  its latest 50 updates and the owner's name). Names only, no contact details.
+- **Page**: on `/app/projects/[id]`, a KPIs section (tiles in `minmax(min(100%,220px),1fr)` with the reading in
+  force, its status in words, "On track", "At risk" or "Off track", never colour alone, and the target; an off-track
+  tile has the heavier border as in the prototype; per KPI, readings, Record reading, Correct it, Change the KPI
+  and Retire KPI; retired KPIs folded away) and a Risks and issues section (open first, then being handled, then
+  closed, the most serious first; Update with a reason; History; Log a risk or issue). Components in
+  `src/app/app/projects/_components/kpi-section.tsx` and `kpi-forms.tsx`.
+- **Server**: `src/server/projects/kpis.ts` (specs through `mutate()`, Zod, the reads) and `kpi-actions.ts`. Registry
+  entries `projects.save_kpi`, `.retire_kpi`, `.record_kpi_reading`, `.log_risk` and `.update_risk` are
+  `agent: false` (Lira's assistant is 8.6).
+- **Tests**: `tests/unit/projects/kpis.test.ts` (the status rule, numbers, text, risk order, schemas, parsers),
+  `tests/rls/project-kpis.test.ts` (the rule's SQL twin on the same cases, roles, refusals, cancelled project,
+  insert-only for the table owner, audit rows), the isolation registry
+  (`tests/rls/tables/zzzzzzzzzzzzzzzzz_project_kpis.ts`), `tests/e2e/project-kpis.spec.ts` (add a KPI, record a
+  reading, log and close an issue at 1440px and 390px). The 8.2 race test now marks the losing query handled, so
+  Vitest no longer reports an unhandled rejection.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
+
+1. Writers are the runners only (as 8.2's first statement). A project member or a risk's owner who doesn't run
+   projects records nothing here, and reads it only if their role reads projects (Finance does; HR and line
+   managers don't).
+2. Status words are "On track" (green), "At risk" (amber) and "Off track" (red), shown as words with the design
+   system's dots (done, half-filled, signal), never red or green colour.
+3. A reading exactly on the target is green; exactly on the amber threshold is amber. Without a threshold a reading
+   is green or red.
+4. The amber threshold is optional and must sit strictly between red and green (not equal to the target).
+5. A KPI's name, target and threshold may change; each change is audited, and earlier readings keep the target
+   they were measured against (copied on the reading). Unit and direction never change: add a new KPI instead.
+6. KPIs are retired, never deleted or reopened; a retired KPI's name is free for a new one.
+7. A KPI isn't an amount: a currency sign or word in its name or unit is refused (money goes on the budget, 8.4).
+   Risk and issue text may mention money.
+8. Readings are dated today or earlier (company time zone), from 2000; several readings may share a date, and the
+   newest recorded is in force. A correction needs a reason and corrects one reading once.
+9. Risk ratings are low, medium or high; a risk's score is likelihood × impact and an issue's severity × 3, used
+   only to order the log (never stored).
+10. Statuses are open, being handled and closed, in any order (a closed risk can reopen), each change with a reason.
+11. The owner is optional, and must be a manager on the project or its manager when set or changed; an owner who
+    later leaves the project stays named until someone changes it.
+12. Limits: 30 KPIs in use a project, 2,000 readings a KPI, 200 risks and issues a project, 500 updates each; the
+    page shows the latest 24 readings a KPI and the latest 50 updates a risk.
+13. No notices or emails when a KPI goes off track or a risk is logged; 8.6's reads cover off-track KPIs.
+
 ## Not in Phase 8
 
 The special-project overtime multiplier in `docs/DATA_MODEL.md` (`pay_ot_multiplier_bps`) changes worker pay and waits
