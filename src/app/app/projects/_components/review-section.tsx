@@ -96,7 +96,7 @@ function ReviewRow({
       {!waiting ? (
         <p className="m-0 text-[13px] text-fg-muted" data-testid="phase-review-decision">
           {review.route === "client_link"
-            ? `Accepted by the client through the link, ${formatDate(review.decidedOn ?? "")}`
+            ? `Accepted by the client through ${review.linkMadeByName ? `a link made by ${review.linkMadeByName}` : "the link"}, ${formatDate(review.decidedOn ?? "")}`
             : `${REVIEW_DECISION_LABELS[review.decision!]} by ${review.decidedByName ?? "a team member"}, ${review.decidedAt ? formatDateTime(review.decidedAt) : ""}`}
           {review.reason ? `: ${review.reason}` : ""}
         </p>

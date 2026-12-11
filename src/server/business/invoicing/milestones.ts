@@ -38,6 +38,7 @@ const itemSchema = z
     service_type: z.enum(SERVICE_TYPES),
     wht_rate_bps: z.number().int().min(0).max(2000),
     waiting_reason: z.enum(["contract_not_live"]).nullable(),
+    link_made_by: z.string().min(1).max(200).nullable(),
   })
   .refine(
     (i) => (i.waiting_reason === null) === (i.bill_date !== null),
@@ -70,6 +71,7 @@ export function parseMilestoneInputs(raw: unknown): MilestoneInputs {
       serviceType: i.service_type,
       whtRateBps: i.wht_rate_bps,
       waitingReason: i.waiting_reason,
+      linkMadeByName: i.link_made_by,
     })),
   };
 }

@@ -3129,17 +3129,23 @@ isOneToOne: false
                   ]
                 },"project_phase_review_decisions": {
                   Row: {
-                    "decided_at": string,"decided_by": string | null,"decided_by_membership_id": string | null,"decided_on": string,"decision": string,"id": string,"link_id": string | null,"organisation_id": string,"project_id": string,"reason": string | null,"review_id": string,"route": string
+                    "bill_description": string | null,"bill_site_id": string | null,"decided_at": string,"decided_by": string | null,"decided_by_membership_id": string | null,"decided_on": string,"decision": string,"id": string,"link_id": string | null,"organisation_id": string,"project_id": string,"reason": string | null,"review_id": string,"route": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "decided_at"?: string,"decided_by"?: string | null,"decided_by_membership_id"?: string | null,"decided_on": string,"decision": string,"id"?: string,"link_id"?: string | null,"organisation_id": string,"project_id": string,"reason"?: string | null,"review_id": string,"route": string
+                    "bill_description"?: string | null,"bill_site_id"?: string | null,"decided_at"?: string,"decided_by"?: string | null,"decided_by_membership_id"?: string | null,"decided_on": string,"decision": string,"id"?: string,"link_id"?: string | null,"organisation_id": string,"project_id": string,"reason"?: string | null,"review_id": string,"route": string
                   }
                   Update: {
-                    "decided_at"?: string,"decided_by"?: string | null,"decided_by_membership_id"?: string | null,"decided_on"?: string,"decision"?: string,"id"?: string,"link_id"?: string | null,"organisation_id"?: string,"project_id"?: string,"reason"?: string | null,"review_id"?: string,"route"?: string
+                    "bill_description"?: string | null,"bill_site_id"?: string | null,"decided_at"?: string,"decided_by"?: string | null,"decided_by_membership_id"?: string | null,"decided_on"?: string,"decision"?: string,"id"?: string,"link_id"?: string | null,"organisation_id"?: string,"project_id"?: string,"reason"?: string | null,"review_id"?: string,"route"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "project_phase_review_decisions_bill_site_fkey"
+      columns: ["organisation_id","bill_site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    },{
       foreignKeyName: "project_phase_review_decisions_link_fkey"
       columns: ["organisation_id","link_id"]
 isOneToOne: false

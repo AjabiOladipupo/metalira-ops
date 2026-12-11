@@ -568,6 +568,33 @@ and in the browser (`tests/e2e/project-milestones.spec.ts`: sign off in Plan, th
 at sign-off, at invoice or at payment) is not confirmed; the app invoices on the normal rules when a person drafts it.
 The e2e spec runs in CI only (the worktree's symlinked `node_modules` can't build locally).
 
+### Review fixes (11 Dec 2026)
+
+Combined money and security review of PR #198 (no High), in the same migration:
+
+- **M1**: the queue, the draft check and the posting check filter on the bill date (`coalesce(bill_date, approval
+  day) <= up to`), so a milestone approved after its contract ended bills in the contract's last period and posts.
+- **M2**: MLMSF is checked again at the approval and when a client link is made; a contract change ends a link already
+  sent (the page says "closed", Accept gives the generic MLMSE).
+- **L1**: a link works only while the member who made it still signs the review off
+  (`private.project_review_link_usable`, used by the page and by Accept).
+- **L2**: a client's acceptance names who made the link it used ("through a link made by <name>") on the project page
+  and in the invoice line's source note. That note is printed with the line, so the name reaches the client's
+  invoice: a member of the company's own staff, never a contact detail.
+- **L3**: `project_phase_review_overview` returns the billing invoice's number and state only to owner, super admin,
+  admin, Finance and ops manager showing Invoices or Unbilled.
+- **L4**: an approval records what it bills (`bill_description`, `bill_site_id` on the decision, worked out by
+  `private.project_review_bill_facts`), so a later rename of the project or phase, or a site change, never blocks
+  posting.
+- **L5**: with no client address from the platform, the page and Accept ask to try later instead of sharing one
+  rate-limit bucket.
+- **L6**: the link's secret is an HMAC derived from the PII encryption key (`derivePiiSubkey("project-review-accept")`,
+  server only), as FP.3's cancel link. Rotating that key ends every open client link; the decider makes a new one.
+- **L7**: tests in `tests/rls/project-milestones-fixes.test.ts`: MLMSF at approval, link and Accept; the after-end-date
+  case drafted and posted; two drafts at once on two connections bill it once; a part credit keeps it billed and a
+  second part credit clearing the line returns it; the link maker demoted; the link maker's name; the invoice hidden
+  from a Projects-only role; a rename after approval.
+
 ## Not in Phase 8
 
 The special-project overtime multiplier in `docs/DATA_MODEL.md` (`pay_ot_multiplier_bps`) changes worker pay and waits

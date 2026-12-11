@@ -99,6 +99,11 @@ describe("milestone lines", () => {
     expect(milestoneLine(milestone({ route: "client_link" })).sourceSummary).toBe(
       "Phase signed off, accepted by the client 20 Oct 2026",
     );
+    expect(
+      milestoneLine(milestone({ route: "client_link", linkMadeByName: "Tunde Ops" })).sourceSummary,
+    ).toBe(
+      "Phase signed off, accepted by the client through a link made by Tunde Ops, 20 Oct 2026",
+    );
     // Exactly half a kobo rounds up.
     expect(milestoneLine(milestone({ amountKobo: 20n, whtRateBps: 250 })).expectedWhtKobo).toBe(1n);
     expect(milestoneLine(milestone({ whtRateBps: 0 })).expectedWhtKobo).toBe(0n);

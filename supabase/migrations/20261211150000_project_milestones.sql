@@ -188,6 +188,11 @@ create table public.project_phase_review_decisions (
   route text not null
     constraint project_phase_review_decisions_route check (route in ('manager', 'client_link')),
   link_id uuid,
+  -- Review L4: what an approval bills, fixed when it is approved (the contract is the milestone
+  -- version's): the line's description and its site (the project's site when it was on the
+  -- contract). A later rename of the project or phase, or a change of its site, never changes it.
+  bill_description text,
+  bill_site_id uuid,
   reason text
     constraint project_phase_review_decisions_reason check (reason is null or char_length(reason) between 3 and 1000),
   decided_by uuid,
@@ -208,7 +213,15 @@ create table public.project_phase_review_decisions (
       else decided_by is null and link_id is not null and decision = 'approved'
     end
   ),
-  constraint project_phase_review_decisions_return_reason check (decision <> 'returned' or reason is not null)
+  constraint project_phase_review_decisions_return_reason check (decision <> 'returned' or reason is not null),
+  constraint project_phase_review_decisions_bill_shape check (
+    case when decision = 'approved'
+      then bill_description is not null and char_length(bill_description) between 1 and 300
+      else bill_description is null and bill_site_id is null
+    end
+  ),
+  constraint project_phase_review_decisions_bill_site_fkey foreign key (organisation_id, bill_site_id)
+    references public.sites (organisation_id, id)
 );
 
 create index project_phase_review_decisions_org_project_idx
@@ -543,6 +556,89 @@ as $$
 $$;
 
 revoke all on function private.project_user_name(uuid) from public, anon, authenticated;
+
+-- Review L4: what an approval of the review bills, worked out when it is approved: the line's
+-- description "Milestone: <phase>, <project>" and the project's site when that site is on the
+-- milestone's contract (else none).
+create function private.project_review_bill_facts(
+  p_organisation_id uuid,
+  p_review_id uuid,
+  out description text,
+  out site_id uuid
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select left('Milestone: ' || ph.name || ', ' || p.name, 300),
+    case when m.id is not null and exists (
+      select 1 from public.contract_sites cs
+      where cs.organisation_id = p_organisation_id and cs.contract_id = m.contract_id
+        and cs.site_id = p.site_id
+    ) then p.site_id end
+  from public.project_phase_reviews r
+  join public.projects p on p.organisation_id = r.organisation_id and p.id = r.project_id
+  join public.project_phases ph on ph.project_id = r.project_id and ph.id = r.phase_id
+  left join public.project_milestones m on m.organisation_id = r.organisation_id and m.id = r.milestone_id
+  where r.organisation_id = p_organisation_id and r.id = p_review_id
+$$;
+
+revoke all on function private.project_review_bill_facts(uuid, uuid) from public, anon, authenticated;
+
+-- MLMSF (review M2): whether the review's milestone was set under another contract than the
+-- project's now (save_project can change it while a review waits). Checked at the request, the
+-- approval, a client link's issue, its page and its Accept.
+create function private.project_review_contract_changed(p_organisation_id uuid, p_review_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.project_phase_reviews r
+    join public.project_milestones m on m.organisation_id = r.organisation_id and m.id = r.milestone_id
+    join public.projects p on p.organisation_id = r.organisation_id and p.id = r.project_id
+    where r.organisation_id = p_organisation_id and r.id = p_review_id
+      and m.contract_id is distinct from p.contract_id
+  )
+$$;
+
+revoke all on function private.project_review_contract_changed(uuid, uuid) from public, anon, authenticated;
+
+-- Whether a client link can still be accepted (review M2, L1): its review waits, it is the
+-- review's latest link and not expired, the project isn't cancelled, the milestone's contract is
+-- still the project's, and the member who made it still signs this review off.
+create function private.project_review_link_usable(p_link_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.project_review_links l
+    join public.project_phase_reviews r on r.organisation_id = l.organisation_id and r.id = l.review_id
+    join public.projects p on p.organisation_id = r.organisation_id and p.id = r.project_id
+    where l.id = p_link_id
+      and p.status <> 'cancelled'
+      and l.expires_at > now()
+      and not exists (select 1 from public.project_phase_review_decisions d where d.review_id = r.id)
+      and not exists (
+        select 1 from public.project_review_links n
+        where n.organisation_id = l.organisation_id and n.review_id = l.review_id
+          and n.created_at > l.created_at
+      )
+      and not private.project_review_contract_changed(l.organisation_id, r.id)
+      and private.project_scope_decider(l.organisation_id, r.manager_at_request, l.created_by)
+      and r.requested_by <> l.created_by
+  )
+$$;
+
+revoke all on function private.project_review_link_usable(uuid) from public, anon, authenticated;
 
 -- Locks the project (private.project_scope_lock), refuses a cancelled one (MLMS2) and returns the
 -- project row.
@@ -917,6 +1013,8 @@ declare
   v_review public.project_phase_reviews%rowtype;
   v_status text;
   v_reason text;
+  v_bill_description text;
+  v_bill_site uuid;
 begin
   perform private.assert_project_runner(p_organisation_id, v_uid);
   if p_decision is null or p_decision not in ('approved', 'returned', 'withdrawn') then
@@ -949,6 +1047,15 @@ begin
   if p_decision = 'approved' and v_status = 'cancelled' then
     raise exception 'This project is cancelled. Reopen it to sign a phase off.' using errcode = 'MLMS2';
   end if;
+  -- MLMSF again (review M2): the project's contract may have changed while the review waited.
+  if p_decision = 'approved' and private.project_review_contract_changed(p_organisation_id, v_review.id) then
+    raise exception 'The project''s contract changed since this milestone was set. Return the review and set the milestone again.'
+      using errcode = 'MLMSF';
+  end if;
+  if p_decision = 'approved' then
+    select f.description, f.site_id into v_bill_description, v_bill_site
+    from private.project_review_bill_facts(p_organisation_id, v_review.id) f;
+  end if;
   if p_decision = 'returned' and nullif(btrim(coalesce(p_reason, '')), '') is null then
     raise exception 'Say why the review is returned.' using errcode = 'MLMSC';
   end if;
@@ -957,10 +1064,11 @@ begin
     false, true);
   insert into public.project_phase_review_decisions (
     organisation_id, project_id, review_id, decision, route, reason, decided_by,
-    decided_by_membership_id, decided_on
+    decided_by_membership_id, decided_on, bill_description, bill_site_id
   ) values (
     p_organisation_id, v_review.project_id, v_review.id, p_decision, 'manager', v_reason, v_uid,
-    private.project_scope_membership(p_organisation_id, v_uid), private.org_today(p_organisation_id)
+    private.project_scope_membership(p_organisation_id, v_uid), private.org_today(p_organisation_id),
+    v_bill_description, v_bill_site
   );
   return jsonb_build_object('decision', p_decision, 'milestone_id', v_review.milestone_id);
 end;
@@ -1037,6 +1145,10 @@ begin
   end if;
   if not private.project_scope_decider(p_organisation_id, v_review.manager_at_request, v_uid) then
     raise exception 'Only someone who signs this phase off sends the client a link.' using errcode = 'MLMSA';
+  end if;
+  if private.project_review_contract_changed(p_organisation_id, v_review.id) then
+    raise exception 'The project''s contract changed since this milestone was set. Return the review and set the milestone again.'
+      using errcode = 'MLMSF';
   end if;
   if (
     select count(*) from public.project_review_links l
@@ -1163,15 +1275,13 @@ set search_path = ''
 as $$
   select l.token_hash,
     case
-      when d.id is not null then 'closed'
-      when p.status = 'cancelled' then 'closed'
-      when exists (
+      when private.project_review_link_usable(l.id) then 'ready'
+      when d.id is null and p.status <> 'cancelled' and l.expires_at <= now() and not exists (
         select 1 from public.project_review_links n
         where n.organisation_id = l.organisation_id and n.review_id = l.review_id
           and n.created_at > l.created_at
-      ) then 'closed'
-      when l.expires_at <= now() then 'expired'
-      else 'ready'
+      ) then 'expired'
+      else 'closed'
     end,
     coalesce(o.trading_name, o.name),
     p.name,
@@ -1228,26 +1338,28 @@ as $$
 declare
   v_link public.project_review_links%rowtype;
   v_status text;
+  v_bill_description text;
+  v_bill_site uuid;
 begin
   select l.* into v_link from public.project_review_links l where l.id = p_token_id;
   if v_link.id is null or p_token_hash is null or v_link.token_hash <> p_token_hash then
     raise exception 'This link can''t be used.' using errcode = 'MLMSE';
   end if;
   v_status := private.project_scope_lock(v_link.organisation_id, v_link.project_id);
-  if v_status = 'cancelled' or v_link.expires_at <= now()
-    or exists (select 1 from public.project_phase_review_decisions d where d.review_id = v_link.review_id)
-    or exists (
-      select 1 from public.project_review_links n
-      where n.organisation_id = v_link.organisation_id and n.review_id = v_link.review_id
-        and n.created_at > v_link.created_at
-    ) then
+  -- Under the project's lock: the review waits, this is its latest link, not expired, the
+  -- project isn't cancelled, the contract is the milestone's (review M2) and the link's maker
+  -- still signs the review off (review L1). Every refusal is the same.
+  if v_status = 'cancelled' or not private.project_review_link_usable(v_link.id) then
     raise exception 'This link can''t be used.' using errcode = 'MLMSE';
   end if;
+  select f.description, f.site_id into v_bill_description, v_bill_site
+  from private.project_review_bill_facts(v_link.organisation_id, v_link.review_id) f;
   insert into public.project_phase_review_decisions (
-    organisation_id, project_id, review_id, decision, route, link_id, decided_on
+    organisation_id, project_id, review_id, decision, route, link_id, decided_on,
+    bill_description, bill_site_id
   ) values (
     v_link.organisation_id, v_link.project_id, v_link.review_id, 'approved', 'client_link',
-    v_link.id, private.org_today(v_link.organisation_id)
+    v_link.id, private.org_today(v_link.organisation_id), v_bill_description, v_bill_site
   );
   return jsonb_build_object('review_id', v_link.review_id);
 end;
@@ -1299,40 +1411,40 @@ returns table (
   description text,
   service_type text,
   wht_rate_bps integer,
-  waiting_reason text
+  waiting_reason text,
+  link_made_by text
 )
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select r.id, m.id, r.project_id, r.phase_id, d.decided_on, d.route,
+  select x.* from (
+  select r.id as review_id, m.id as milestone_id, r.project_id, r.phase_id,
+    d.decided_on as approved_on, d.route,
     case when c.status in ('active', 'ended') and c.go_live_date is not null
       then least(greatest(d.decided_on, c.go_live_date),
         coalesce(c.end_date, greatest(d.decided_on, c.go_live_date)))
-    end,
+    end as bill_date,
     m.contract_id,
-    case when exists (
-      select 1 from public.contract_sites cs
-      where cs.organisation_id = p_organisation_id and cs.contract_id = m.contract_id
-        and cs.site_id = p.site_id
-    ) then p.site_id end,
+    d.bill_site_id as site_id,
     m.amount_kobo,
-    'Milestone: ' || ph.name || ', ' || p.name,
+    d.bill_description as description,
     m.service_type,
     m.wht_rate_bps,
     case when c.status in ('active', 'ended') and c.go_live_date is not null then null
-      else 'contract_not_live' end
+      else 'contract_not_live' end as waiting_reason,
+    case when d.route = 'client_link' then (
+      select private.project_user_name(l.created_by) from public.project_review_links l
+      where l.organisation_id = d.organisation_id and l.id = d.link_id
+    ) end as link_made_by
   from public.project_phase_review_decisions d
   join public.project_phase_reviews r on r.organisation_id = d.organisation_id and r.id = d.review_id
   join public.project_milestones m on m.organisation_id = r.organisation_id and m.id = r.milestone_id
-  join public.projects p on p.organisation_id = r.organisation_id and p.id = r.project_id
-  join public.project_phases ph on ph.project_id = r.project_id and ph.id = r.phase_id
   join public.contracts c on c.organisation_id = m.organisation_id and c.id = m.contract_id
   where d.organisation_id = p_organisation_id
     and d.decision = 'approved'
     and not m.removed
-    and d.decided_on <= p_up_to
     and (p_contract_id is null or m.contract_id = p_contract_id)
     and not exists (
       select 1 from public.invoice_line_sources s
@@ -1340,6 +1452,10 @@ as $$
         and s.phase_review_id = r.id
         and s.invoice_id is distinct from p_invoice_id
     )
+  ) x
+  -- Review M1: by the bill date (the approval day kept inside the contract's dates), so one
+  -- approved after its contract ended still joins the contract's last period.
+  where coalesce(x.bill_date, x.approved_on) <= p_up_to
 $$;
 
 revoke all on function private.billable_milestone_items(uuid, uuid, uuid, date)
@@ -1391,7 +1507,8 @@ begin
         'description', i.description,
         'service_type', i.service_type,
         'wht_rate_bps', i.wht_rate_bps,
-        'waiting_reason', i.waiting_reason
+        'waiting_reason', i.waiting_reason,
+        'link_made_by', i.link_made_by
       ) order by i.approved_on, i.review_id)
       from private.billable_milestone_items(p_organisation_id, p_contract_id, p_invoice_id, v_up_to) i
       where i.waiting_reason is null or v_projects
@@ -1442,9 +1559,16 @@ declare
   v_uid uuid := private.session_uid();
   v_project public.projects%rowtype;
   v_runner boolean;
+  v_invoices boolean;
   v_phases jsonb;
 begin
   perform private.assert_project_reader(p_organisation_id, v_uid);
+  -- Review L3: which invoice bills a milestone only for roles that read invoices or unbilled work
+  -- and show one of those parts.
+  v_invoices := private.has_role(p_organisation_id,
+      array['owner', 'super_admin', 'admin', 'finance', 'ops_manager'])
+    and (not private.member_area_hidden(p_organisation_id, v_uid, 'invoices')
+      or not private.member_area_hidden(p_organisation_id, v_uid, 'unbilled'));
   select p.* into v_project from public.projects p
   where p.organisation_id = p_organisation_id and p.id = p_project_id;
   if v_project.id is null then
@@ -1507,6 +1631,10 @@ begin
             'decided_at', d.decided_at,
             'decided_by_name', case when d.route = 'manager'
               then private.project_user_name(d.decided_by) end,
+            'link_made_by_name', case when d.route = 'client_link' then (
+              select private.project_user_name(ul.created_by) from public.project_review_links ul
+              where ul.organisation_id = p_organisation_id and ul.id = d.link_id
+            ) end,
             'link', (
               select jsonb_build_object('id', l.id, 'expires_at', l.expires_at, 'count', (
                   select count(*) from public.project_review_links c
@@ -1517,14 +1645,14 @@ begin
               order by l.created_at desc
               limit 1
             ),
-            'invoice', (
+            'invoice', case when v_invoices then (
               select jsonb_build_object('id', i.id, 'number', i.number, 'lifecycle', i.lifecycle)
               from public.invoice_line_sources s
               join public.invoices i on i.organisation_id = s.organisation_id and i.id = s.invoice_id
               where s.organisation_id = p_organisation_id and s.kind = 'project_milestone'
                 and s.phase_review_id = r.id and s.stands
               limit 1
-            )
+            ) end
           ) order by r.requested_at desc)
         from (
           select rr.* from public.project_phase_reviews rr

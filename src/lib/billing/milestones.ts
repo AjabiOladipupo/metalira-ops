@@ -51,6 +51,8 @@ export interface BillableMilestone {
   serviceType: ServiceType;
   whtRateBps: number;
   waitingReason: MilestoneWaitingReason | null;
+  /** For a client's acceptance, who made the link it used (review L2); else null. */
+  linkMadeByName?: string | null;
 }
 
 /** A stable key for one milestone (its approved review). */
@@ -92,7 +94,12 @@ export function milestoneLine(m: BillableMilestone): PricedLine {
   if (!Number.isInteger(m.whtRateBps) || m.whtRateBps < 0 || m.whtRateBps > 2000) {
     throw new RangeError("milestoneLine: the WHT rate must be 0 to 2,000 basis points");
   }
-  const by = m.route === "client_link" ? "accepted by the client" : "approved";
+  const by =
+    m.route !== "client_link"
+      ? "approved"
+      : m.linkMadeByName
+        ? `accepted by the client through a link made by ${m.linkMadeByName},`
+        : "accepted by the client";
   return {
     description: m.description,
     sourceSummary: `Phase signed off, ${by} ${formatDate(m.approvedOn)}`,

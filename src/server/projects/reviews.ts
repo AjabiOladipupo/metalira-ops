@@ -411,7 +411,9 @@ export async function lookupReviewLink(
   ip: string | null,
   options: { count?: boolean } = {},
 ): Promise<ReviewLinkLookup> {
-  if (options.count !== false && !(await attemptAllowed([limitKey("view", ip ?? "none")]))) {
+  // Review L5: without the platform's address for the visitor there is no fair bucket to count
+  // in, so the page asks to try later rather than share one bucket among every such visitor.
+  if (options.count !== false && (!ip || !(await attemptAllowed([limitKey("view", ip)])))) {
     return { state: "limited" };
   }
   const token = parseReviewLinkToken(raw);
@@ -462,7 +464,7 @@ export async function acceptReviewByLink(
 ): Promise<ReviewAcceptResult> {
   const token = parseReviewLinkToken(raw);
   if (!token) return { ok: false, message: REVIEW_LINK_REFUSAL };
-  if (!(await attemptAllowed([limitKey("token", token.id), limitKey("ip", ip ?? "none")]))) {
+  if (!ip || !(await attemptAllowed([limitKey("token", token.id), limitKey("ip", ip)]))) {
     return { ok: false, message: TRY_LATER };
   }
   const found = await lookupReviewLink(raw, ip, { count: false });
@@ -529,6 +531,8 @@ export interface PhaseReviewView {
   decidedOn: string | null;
   decidedAt: string | null;
   decidedByName: string | null;
+  /** For a client's acceptance: who made the link it used (review L2). */
+  linkMadeByName: string | null;
   link: { id: string; expiresAt: string; count: number } | null;
   invoice: { id: string; number: string | null; lifecycle: string } | null;
 }
@@ -621,6 +625,7 @@ export function toPhaseReviewOverview(data: unknown): PhaseReviewOverview {
             decidedOn: strOrNull(r.decided_on),
             decidedAt: strOrNull(r.decided_at),
             decidedByName: strOrNull(r.decided_by_name),
+            linkMadeByName: strOrNull(r.link_made_by_name),
             link: link
               ? { id: str(link.id), expiresAt: str(link.expires_at), count: num(link.count) }
               : null,
