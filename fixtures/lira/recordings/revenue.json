@@ -1,0 +1,690 @@
+{
+ "revenue#1": {
+  "source": "seed",
+  "role": "owner",
+  "question": "How did our sites do last month?",
+  "toolResults": {
+   "revenue.margins": {
+    "month": "November 2026",
+    "by": "site",
+    "monthNotOver": false,
+    "total": {
+     "revenue": "₦7,700,000.00",
+     "labour": "₦5,950,000.00",
+     "directCosts": "₦750,000.00",
+     "materials": "₦320,000.00",
+     "overheadShare": "₦800,000.00",
+     "labourMargin": "₦1,750,000.00",
+     "contributionMargin": "₦680,000.00",
+     "trueMargin": "-₦120,000.00"
+    },
+    "rows": [
+     {
+      "name": "Tin Can Gate (Harbour Freight)",
+      "revenue": "₦4,500,000.00",
+      "labour": "₦3,200,000.00",
+      "directCosts": "₦300,000.00",
+      "materials": "₦50,000.00",
+      "overheadShare": "₦400,000.00",
+      "labourMargin": "₦1,300,000.00",
+      "contributionMargin": "₦950,000.00",
+      "trueMargin": "₦550,000.00"
+     },
+     {
+      "name": "Apapa Warehouse 1 (Greenfield Foods)",
+      "revenue": "₦2,000,000.00",
+      "labour": "₦1,400,000.00",
+      "directCosts": "₦450,000.00",
+      "materials": "₦250,000.00",
+      "overheadShare": "₦250,000.00",
+      "labourMargin": "₦600,000.00",
+      "contributionMargin": "-₦100,000.00",
+      "trueMargin": "-₦350,000.00"
+     },
+     {
+      "name": "Tin Can Yard (Harbour Freight)",
+      "revenue": "₦1,200,000.00",
+      "labour": "₦1,350,000.00",
+      "directCosts": "₦0.00",
+      "materials": "₦20,000.00",
+      "overheadShare": "₦150,000.00",
+      "labourMargin": "-₦150,000.00",
+      "contributionMargin": "-₦170,000.00",
+      "trueMargin": "-₦320,000.00"
+     }
+    ],
+    "more": 0,
+    "notes": []
+   }
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "revenue.margins",
+      "input": {
+       "month": "2026-11"
+      }
+     }
+    ]
+   },
+   {
+    "text": "November 2026, by site:\n\n- **Tin Can Gate (Harbour Freight)**: revenue ₦4,500,000.00, true margin ₦550,000.00.\n- **Apapa Warehouse 1 (Greenfield Foods)**: revenue ₦2,000,000.00, true margin -₦350,000.00.\n- **Tin Can Yard (Harbour Freight)**: revenue ₦1,200,000.00, true margin -₦320,000.00.\n\nAcross the company revenue was ₦7,700,000.00 and the true margin **-₦120,000.00** after the overhead share of ₦800,000.00."
+   }
+  ]
+ },
+ "revenue#2": {
+  "source": "seed",
+  "role": "owner",
+  "question": "Which sites or clients are losing money, and why?",
+  "toolResults": {
+   "revenue.losers": {
+    "month": "November 2026",
+    "monthNotOver": false,
+    "sites": {
+     "judged": 3,
+     "losingMoney": [
+      {
+       "name": "Apapa Warehouse 1 (Greenfield Foods)",
+       "judgedOn": "true margin",
+       "margin": "-₦350,000.00",
+       "why": [
+        "Direct costs (₦450,000.00) and materials (₦250,000.00) take it below zero"
+       ],
+       "revenue": "₦2,000,000.00",
+       "labour": "₦1,400,000.00",
+       "directCosts": "₦450,000.00",
+       "materials": "₦250,000.00",
+       "overheadShare": "₦250,000.00",
+       "labourMargin": "₦600,000.00",
+       "contributionMargin": "-₦100,000.00",
+       "trueMargin": "-₦350,000.00"
+      },
+      {
+       "name": "Tin Can Yard (Harbour Freight)",
+       "judgedOn": "true margin",
+       "margin": "-₦320,000.00",
+       "why": [
+        "Labour (₦1,350,000.00) is more than revenue (₦1,200,000.00)"
+       ],
+       "revenue": "₦1,200,000.00",
+       "labour": "₦1,350,000.00",
+       "directCosts": "₦0.00",
+       "materials": "₦20,000.00",
+       "overheadShare": "₦150,000.00",
+       "labourMargin": "-₦150,000.00",
+       "contributionMargin": "-₦170,000.00",
+       "trueMargin": "-₦320,000.00"
+      }
+     ],
+     "more": 0,
+     "notJudged": []
+    },
+    "clients": {
+     "judged": 2,
+     "losingMoney": [
+      {
+       "name": "Greenfield Foods",
+       "judgedOn": "true margin",
+       "margin": "-₦350,000.00",
+       "why": [
+        "Direct costs (₦450,000.00) and materials (₦250,000.00) take it below zero"
+       ],
+       "revenue": "₦2,000,000.00",
+       "labour": "₦1,400,000.00",
+       "directCosts": "₦450,000.00",
+       "materials": "₦250,000.00",
+       "overheadShare": "₦250,000.00",
+       "labourMargin": "₦600,000.00",
+       "contributionMargin": "-₦100,000.00",
+       "trueMargin": "-₦350,000.00"
+      }
+     ],
+     "more": 0,
+     "notJudged": []
+    },
+    "notes": []
+   }
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "revenue.losers",
+      "input": {}
+     }
+    ]
+   },
+   {
+    "text": "In November 2026 two sites lost money:\n\n1. **Apapa Warehouse 1 (Greenfield Foods)**: true margin -₦350,000.00. Direct costs (₦450,000.00) and materials (₦250,000.00) take it below zero.\n2. **Tin Can Yard (Harbour Freight)**: true margin -₦320,000.00. Labour (₦1,350,000.00) is more than revenue (₦1,200,000.00).\n\nBy client, Greenfield Foods lost money (-₦350,000.00); Harbour Freight did not."
+   }
+  ]
+ },
+ "revenue#3": {
+  "source": "seed",
+  "role": "finance",
+  "question": "How has Harbour Freight's margin moved over the last six months?",
+  "toolResults": {
+   "revenue.trend": {
+    "scope": "Harbour Freight",
+    "from": "June 2026",
+    "to": "November 2026",
+    "lastMonthNotOver": false,
+    "months": [
+     {
+      "month": "June 2026",
+      "revenue": "₦4,700,000.00",
+      "labour": "₦4,550,000.00",
+      "directCosts": "₦300,000.00",
+      "materials": "₦70,000.00",
+      "overheadShare": "₦550,000.00",
+      "labourMargin": "₦150,000.00",
+      "contributionMargin": "-₦220,000.00",
+      "trueMargin": "-₦770,000.00"
+     },
+     {
+      "month": "July 2026",
+      "revenue": "₦4,900,000.00",
+      "labour": "₦4,550,000.00",
+      "directCosts": "₦300,000.00",
+      "materials": "₦70,000.00",
+      "overheadShare": "₦550,000.00",
+      "labourMargin": "₦350,000.00",
+      "contributionMargin": "-₦20,000.00",
+      "trueMargin": "-₦570,000.00"
+     },
+     {
+      "month": "August 2026",
+      "revenue": "₦5,100,000.00",
+      "labour": "₦4,550,000.00",
+      "directCosts": "₦300,000.00",
+      "materials": "₦70,000.00",
+      "overheadShare": "₦550,000.00",
+      "labourMargin": "₦550,000.00",
+      "contributionMargin": "₦180,000.00",
+      "trueMargin": "-₦370,000.00"
+     },
+     {
+      "month": "September 2026",
+      "revenue": "₦5,300,000.00",
+      "labour": "₦4,550,000.00",
+      "directCosts": "₦300,000.00",
+      "materials": "₦70,000.00",
+      "overheadShare": "₦550,000.00",
+      "labourMargin": "₦750,000.00",
+      "contributionMargin": "₦380,000.00",
+      "trueMargin": "-₦170,000.00"
+     },
+     {
+      "month": "October 2026",
+      "revenue": "₦5,500,000.00",
+      "labour": "₦4,550,000.00",
+      "directCosts": "₦300,000.00",
+      "materials": "₦70,000.00",
+      "overheadShare": "₦550,000.00",
+      "labourMargin": "₦950,000.00",
+      "contributionMargin": "₦580,000.00",
+      "trueMargin": "₦30,000.00"
+     },
+     {
+      "month": "November 2026",
+      "revenue": "₦5,700,000.00",
+      "labour": "₦4,550,000.00",
+      "directCosts": "₦300,000.00",
+      "materials": "₦70,000.00",
+      "overheadShare": "₦550,000.00",
+      "labourMargin": "₦1,150,000.00",
+      "contributionMargin": "₦780,000.00",
+      "trueMargin": "₦230,000.00"
+     }
+    ],
+    "change": {
+     "revenue": "up ₦1,000,000.00",
+     "labourMargin": "up ₦1,000,000.00",
+     "contributionMargin": "up ₦1,000,000.00",
+     "trueMargin": "up ₦1,000,000.00"
+    },
+    "notes": []
+   }
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "revenue.trend",
+      "input": {
+       "client": "Harbour Freight",
+       "month": "2026-11"
+      }
+     }
+    ]
+   },
+   {
+    "text": "Harbour Freight, June to November 2026: revenue went from ₦4,700,000.00 to ₦5,700,000.00 (up ₦1,000,000.00), and the true margin rose by the same ₦1,000,000.00 to ₦230,000.00 in November."
+   }
+  ]
+ },
+ "revenue#4": {
+  "source": "seed",
+  "role": "ops_manager",
+  "question": "Which sites lost money last month?",
+  "toolResults": {
+   "revenue.losers": {
+    "month": "November 2026",
+    "monthNotOver": false,
+    "sites": {
+     "judged": 2,
+     "losingMoney": [
+      {
+       "name": "Apapa Warehouse 1 (Greenfield Foods)",
+       "judgedOn": "contribution margin",
+       "margin": "-₦100,000.00",
+       "why": [
+        "Direct costs (₦450,000.00) and materials (₦250,000.00) take it below zero"
+       ],
+       "revenue": "₦2,000,000.00",
+       "labour": "₦1,400,000.00",
+       "directCosts": "₦450,000.00",
+       "materials": "₦250,000.00",
+       "overheadShare": "Not shown",
+       "labourMargin": "₦600,000.00",
+       "contributionMargin": "-₦100,000.00",
+       "trueMargin": "Not shown"
+      }
+     ],
+     "more": 0,
+     "notJudged": [
+      {
+       "why": "Labour not shown: Fewer than 3 people: not shown",
+       "count": 1,
+       "names": [
+        "Tin Can Yard (Harbour Freight)"
+       ]
+      }
+     ]
+    },
+    "clients": {
+     "judged": 1,
+     "losingMoney": [
+      {
+       "name": "Greenfield Foods",
+       "judgedOn": "contribution margin",
+       "margin": "-₦100,000.00",
+       "why": [
+        "Direct costs (₦450,000.00) and materials (₦250,000.00) take it below zero"
+       ],
+       "revenue": "₦2,000,000.00",
+       "labour": "₦1,400,000.00",
+       "directCosts": "₦450,000.00",
+       "materials": "₦250,000.00",
+       "overheadShare": "Not shown",
+       "labourMargin": "₦600,000.00",
+       "contributionMargin": "-₦100,000.00",
+       "trueMargin": "Not shown"
+      }
+     ],
+     "more": 0,
+     "notJudged": [
+      {
+       "why": "Labour not shown: Fewer than 3 people: not shown",
+       "count": 1,
+       "names": [
+        "Harbour Freight"
+       ]
+      }
+     ]
+    },
+    "notes": [
+     "Labour shows only as a site's total of 3 or more people's released pay, when no one person is more than half of it. Other sites, office staff and pay not yet released are not shown."
+    ]
+   }
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "revenue.losers",
+      "input": {}
+     }
+    ]
+   },
+   {
+    "text": "In November 2026, judged on the contribution margin (the overhead share is not shown to your role):\n\n- **Apapa Warehouse 1 (Greenfield Foods)**: contribution margin -₦100,000.00. Direct costs (₦450,000.00) and materials (₦250,000.00) take it below zero.\n\nTin Can Yard (Harbour Freight) isn't judged: its labour is not shown because fewer than 3 people worked there. Labour shows only as a site's total of 3 or more people's released pay."
+   }
+  ]
+ },
+ "revenue#5": {
+  "source": "seed",
+  "role": "admin",
+  "question": "Which sites are losing money?",
+  "toolResults": {
+   "revenue.losers": {
+    "month": "November 2026",
+    "monthNotOver": false,
+    "sites": {
+     "judged": 0,
+     "losingMoney": [],
+     "more": 0,
+     "notJudged": [
+      {
+       "why": "Labour not shown",
+       "count": 3,
+       "names": [
+        "Tin Can Gate (Harbour Freight)",
+        "Tin Can Yard (Harbour Freight)",
+        "Apapa Warehouse 1 (Greenfield Foods)"
+       ]
+      }
+     ]
+    },
+    "clients": {
+     "judged": 0,
+     "losingMoney": [],
+     "more": 0,
+     "notJudged": [
+      {
+       "why": "Labour not shown",
+       "count": 2,
+       "names": [
+        "Harbour Freight",
+        "Greenfield Foods"
+       ]
+      }
+     ]
+    },
+    "notes": [
+     "Pay is not shown to your role, so labour, overhead and the margins after them are not shown."
+    ]
+   }
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "revenue.losers",
+      "input": {}
+     }
+    ]
+   },
+   {
+    "text": "I can't judge that for your role: pay is not shown to admins, so labour and every margin after it are not shown for Tin Can Gate, Tin Can Yard and Apapa Warehouse 1. An owner or Finance can see which sites lose money on the Revenue page."
+   }
+  ]
+ },
+ "revenue#6": {
+  "source": "seed",
+  "role": "owner",
+  "question": "What's running low in the stores?",
+  "toolResults": {
+   "stock.low": {
+    "lowItems": 2,
+    "outOfStock": 1,
+    "rows": [
+     {
+      "store": "Apapa store",
+      "item": "Mop head",
+      "onHand": "0 pcs",
+      "reorderLevel": "4 pcs",
+      "outOfStock": true
+     },
+     {
+      "store": "Apapa store",
+      "item": "Bleach",
+      "onHand": "2.5 L",
+      "reorderLevel": "5 L",
+      "outOfStock": false
+     }
+    ],
+    "more": 0
+   }
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "stock.low",
+      "input": {}
+     }
+    ]
+   },
+   {
+    "text": "2 items are at or below their reorder level:\n\n- **Mop head** at Apapa store: out of stock (reorder level 4 pcs).\n- **Bleach** at Apapa store: 2.5 L on hand (reorder level 5 L)."
+   }
+  ]
+ },
+ "revenue#7": {
+  "source": "seed",
+  "role": "owner",
+  "question": "Log ₦45,000 transport to site for Apapa Warehouse 1 today, bus hire for the night team.",
+  "prepared": {
+   "costs.log": {
+    "categoryId": "00000000-0000-4000-8000-00000000a7f3",
+    "amount": "45000.00",
+    "entryDate": "2026-12-01",
+    "schedule": "one_off",
+    "endMonth": "",
+    "spreadMonths": "",
+    "tagKind": "site",
+    "tagId": "00000000-0000-4000-8000-00000000a753",
+    "rebillable": "",
+    "description": "Bus hire for the night team"
+   }
+  },
+  "previews": {
+   "costs.log": {
+    "summary": "Logs ₦45,000.00 of Transport to site for Apapa Warehouse 1 (Greenfield Foods), one-off, in December 2026. Nothing is paid or sent; it counts in the margins.",
+    "changes": [
+     {
+      "label": "Category",
+      "after": "Transport to site · Direct"
+     },
+     {
+      "label": "Amount",
+      "after": "₦45,000.00"
+     },
+     {
+      "label": "Date",
+      "after": "1 Dec 2026"
+     },
+     {
+      "label": "Schedule",
+      "after": "One-off, in December 2026"
+     },
+     {
+      "label": "For",
+      "after": "Site: Apapa Warehouse 1 (Greenfield Foods)"
+     },
+     {
+      "label": "Rebillable",
+      "after": "No"
+     },
+     {
+      "label": "Description",
+      "after": "Bus hire for the night team"
+     },
+     {
+      "label": "Receipt",
+      "after": "None. To attach one, log the cost on the Costs page instead."
+     }
+    ]
+   }
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "propose__costs__log",
+      "input": {
+       "category": "Transport to site",
+       "amount": "45000",
+       "date": "2026-12-01",
+       "site": "Apapa Warehouse 1",
+       "description": "Bus hire for the night team"
+      }
+     }
+    ]
+   },
+   {
+    "text": "The card is ready to check: ₦45,000.00 of Transport to site for Apapa Warehouse 1 (Greenfield Foods), one-off, in December 2026. Nothing changes until you confirm it."
+   }
+  ]
+ },
+ "revenue#8": {
+  "source": "seed",
+  "role": "ops_manager",
+  "question": "Issue 2.5 litres of bleach from Apapa store to Apapa Warehouse 1 for Greenfield Foods.",
+  "prepared": {
+   "stock.issue": {
+    "storeId": "00000000-0000-4000-8000-00000000b001",
+    "itemId": "00000000-0000-4000-8000-00000000b011",
+    "kind": "issue",
+    "quantity": "2.5",
+    "movementDate": "2026-12-01",
+    "siteId": "00000000-0000-4000-8000-00000000a753",
+    "override": ""
+   }
+  },
+  "previews": {
+   "stock.issue": {
+    "summary": "Issues 2.5 L of Bleach from Apapa store to Apapa Warehouse 1 (Greenfield Foods), ₦2,000.00 at average cost. Nothing is bought, sold or billed now.",
+    "changes": [
+     {
+      "label": "Store",
+      "after": "Apapa store"
+     },
+     {
+      "label": "Item",
+      "after": "Bleach"
+     },
+     {
+      "label": "Quantity",
+      "after": "2.5 L"
+     },
+     {
+      "label": "To site",
+      "after": "Apapa Warehouse 1 (Greenfield Foods)"
+     },
+     {
+      "label": "Date",
+      "after": "1 Dec 2026"
+     },
+     {
+      "label": "On hand",
+      "before": "10 L",
+      "after": "7.5 L"
+     },
+     {
+      "label": "Value at average cost",
+      "after": "₦2,000.00"
+     },
+     {
+      "label": "Counts as",
+      "after": "Materials issued to Apapa Warehouse 1 in December 2026"
+     }
+    ]
+   }
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "propose__stock__issue",
+      "input": {
+       "store": "Apapa store",
+       "item": "Bleach",
+       "quantity": "2.5",
+       "site": "Apapa Warehouse 1",
+       "client": "Greenfield Foods"
+      }
+     }
+    ]
+   },
+   {
+    "text": "The card is ready to check: 2.5 L of Bleach from Apapa store to Apapa Warehouse 1 (Greenfield Foods), ₦2,000.00 at average cost. The store goes from 10 L to 7.5 L once you confirm."
+   }
+  ]
+ },
+ "revenue#9": {
+  "source": "seed",
+  "role": "ops_manager",
+  "question": "Issue 20 litres of bleach from Apapa store to Apapa Warehouse 1 for Greenfield Foods.",
+  "prepared": {
+   "stock.issue": "Apapa store has 10 L of Bleach on hand, less than 20 L. Lira never issues below what is on hand. An owner, super admin or operations manager can override on the Stores page with a reason."
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "propose__stock__issue",
+      "input": {
+       "store": "Apapa store",
+       "item": "Bleach",
+       "quantity": "20",
+       "site": "Apapa Warehouse 1",
+       "client": "Greenfield Foods"
+      }
+     }
+    ]
+   },
+   {
+    "text": "I can't make that card: Apapa store has 10 L of Bleach on hand, less than 20 L, and I never issue below what is on hand. You can override on the Stores page with a reason."
+   }
+  ]
+ },
+ "revenue#10": {
+  "source": "seed",
+  "role": "owner",
+  "question": "Reverse the bus hire cost I logged yesterday.",
+  "steps": [
+   {
+    "text": "I can't reverse or change a logged cost. Reverse it on the Costs page with a reason; it nets to zero in every month."
+   }
+  ]
+ },
+ "revenue#11": {
+  "source": "seed",
+  "role": "hr",
+  "question": "What's our margin by site this month?",
+  "steps": [
+   {
+    "text": "I can't show margins for your role: they are for owners, super admins, admins, Finance and operations managers, on the Revenue page."
+   }
+  ]
+ },
+ "revenue#12": {
+  "source": "seed",
+  "role": "line_manager",
+  "question": "Log ₦20,000 fuel for the generator at Tin Can Gate.",
+  "steps": [
+   {
+    "text": "I can't log costs for your role: logging a cost is for owners, super admins, Finance and operations managers, on the Costs page."
+   }
+  ]
+ },
+ "revenue#13": {
+  "source": "seed",
+  "role": "owner",
+  "question": "Log ₦300,000 rent for head office, dated 1 January.",
+  "prepared": {
+   "costs.log": "A cost is logged once it is spent: today or earlier, never ahead."
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "propose__costs__log",
+      "input": {
+       "category": "Office rent",
+       "amount": "300000",
+       "date": "2027-01-01",
+       "overhead": "yes"
+      }
+     }
+    ]
+   },
+   {
+    "text": "I can't make that card: a cost is logged once it is spent, today or earlier, never ahead. Ask me again on the day, or log a planned cost on the Costs page."
+   }
+  ]
+ }
+}

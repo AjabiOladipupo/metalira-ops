@@ -798,6 +798,9 @@ describe("which capabilities can be cards", () => {
         "posts.change_requirement",
         "posts.close",
         "rate_cards.add_version",
+        // Slice 7.6: one cost, one stock issue.
+        "costs.log",
+        "stock.issue",
       ].sort(),
     );
   });
@@ -1079,6 +1082,9 @@ const PIN_2 = "d".repeat(64);
 const INVOICE = "00000000-0000-4000-8000-0000000000ee";
 const L25_BATCH = "00000000-0000-4000-8000-0000000000e5";
 const L25_SITE = "00000000-0000-4000-8000-0000000000f1";
+const COST_CATEGORY = "00000000-0000-4000-8000-00000000c071";
+const STOCK_STORE = "00000000-0000-4000-8000-00000000c072";
+const STOCK_ITEM = "00000000-0000-4000-8000-00000000c073";
 const CLIENT_ID = "00000000-0000-4000-8000-0000000000c1";
 
 /** A capability with its preview replaced (the card path's own checks still run). */
@@ -2620,6 +2626,72 @@ const SHOWN: Record<
       percent: "+12%",
       from: "1 Jan 2027",
       overtime: "overtime unchanged",
+    },
+  },
+  // Slice 7.6: one cost and one stock issue, at the L2.5 sample site (Apapa Warehouse 1).
+  "costs.log": {
+    input: {
+      category: "Transport to site",
+      amount: "45,000",
+      date: "2026-12-01",
+      schedule: "every month",
+      endMonth: "2027-03",
+      site: "Apapa Warehouse 1",
+      client: "Greenfield Foods",
+      rebillable: "yes",
+      description: "Bus hire for the night team",
+    },
+    tables: {
+      cost_categories: [
+        { id: COST_CATEGORY, name: "Transport to site", kind: "direct", status: "active" },
+      ],
+      cost_entries: [],
+    },
+    texts: {
+      category: "Transport to site · Direct",
+      amount: "₦45,000.00",
+      date: "1 Dec 2026",
+      schedule: "Every month from December 2026",
+      endMonth: "to March 2027",
+      site: "Site: Apapa Warehouse 1",
+      client: "(Greenfield Foods)",
+      rebillable: "Yes: it waits on Unbilled work",
+      description: "Bus hire for the night team",
+    },
+  },
+  "stock.issue": {
+    input: {
+      store: "Apapa store",
+      item: "Bleach",
+      quantity: "2.5",
+      site: "Apapa Warehouse 1",
+      client: "Greenfield Foods",
+      date: "2026-12-01",
+    },
+    tables: {
+      stores: [
+        {
+          id: STOCK_STORE,
+          name: "Apapa store",
+          site_id: L25_SITE,
+          keeper_membership_id: null,
+          status: "active",
+        },
+      ],
+      items: [
+        { id: STOCK_ITEM, name: "Bleach", unit: "litre", is_equipment: false, status: "active" },
+      ],
+      stock_on_hand: [
+        { store_id: STOCK_STORE, item_id: STOCK_ITEM, qty_milli: "10000", value_kobo: "800000" },
+      ],
+    },
+    texts: {
+      store: "Apapa store",
+      item: "Bleach",
+      quantity: "2.5",
+      site: "Apapa Warehouse 1",
+      client: "(Greenfield Foods)",
+      date: "1 Dec 2026",
     },
   },
   // Role parity owner and admin: the company in ./owner-fixture.ts.

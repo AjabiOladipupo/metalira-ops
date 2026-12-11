@@ -157,6 +157,11 @@ describe("every agent read has a screen", () => {
       // L2.12 downloads: Reports belongs to no part; each file's sections check their own parts.
       "reports.service_report_link",
       "reports.accountant_pack_link",
+      // Slice 7.6: Revenue and Stores belong to no part; each source inside checks its area.
+      "revenue.margins",
+      "revenue.trend",
+      "revenue.losers",
+      "stock.low",
     ]);
     const unclassified = liraCapabilities()
       .map((c) => c.name)

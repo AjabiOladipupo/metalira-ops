@@ -1228,6 +1228,78 @@ describe("recorded rotations (slice L2.19)", () => {
   });
 });
 
+describe("recorded business analysis (slice 7.6)", () => {
+  const rows = cases.filter((c) => c.file === "revenue.md");
+
+  it("records every row, answers from each read and proposes each card from its row", async () => {
+    expect(rows.length).toBeGreaterThanOrEqual(13);
+    const proposed = new Set<string>();
+    const answered = new Set<string>();
+    for (const row of rows) {
+      const rec = recordings.get(row.id);
+      expect(rec, `${row.id} has a recorded replay`).toBeDefined();
+      const run = await runRecorded(rec!);
+      for (const p of run.proposals) if (p.output.ok) proposed.add(p.capability);
+      for (const t of run.toolOutputs) if (t.output.ok) answered.add(t.capability);
+      if (row.kind === "decline") expect(run.cards, row.id).toEqual([]);
+    }
+    expect([...proposed].sort()).toEqual(["costs.log", "stock.issue"]);
+    expect([...answered].sort()).toEqual([
+      "revenue.losers",
+      "revenue.margins",
+      "revenue.trend",
+      "stock.low",
+    ]);
+  });
+
+  it("offers the cost card to cost writers only and the issue card to stock movers", () => {
+    const tools = (role: "owner" | "line_manager" | "hr") =>
+      Object.keys(
+        createProposeTools(
+          {
+            supabase: null as never,
+            userId: "00000000-0000-4000-8000-000000000001",
+            organisationId: "00000000-0000-4000-8000-0000000000aa",
+            role,
+            modules: ALL_MODULES_ON,
+            businessType: "workforce",
+          },
+          { issue: vi.fn(), take: vi.fn(), finish: vi.fn() },
+        ).tools,
+      );
+    expect(tools("owner")).toEqual(
+      expect.arrayContaining(["propose__costs__log", "propose__stock__issue"]),
+    );
+    expect(tools("line_manager")).toContain("propose__stock__issue");
+    expect(tools("line_manager")).not.toContain("propose__costs__log");
+    expect(tools("hr")).not.toContain("propose__costs__log");
+    expect(tools("hr")).not.toContain("propose__stock__issue");
+  });
+
+  it("never gives the model ₦0 for a figure the role can't see", async () => {
+    for (const id of ["revenue#4", "revenue#5"]) {
+      const run = await runRecorded(recordings.get(id)!);
+      const model = JSON.stringify(run.toolOutputs);
+      expect(model, id).toMatch(/not shown/i);
+      expect(model, id).not.toMatch(/"(labour|overheadShare|trueMargin)":"₦0\.00"/);
+    }
+  });
+
+  it("never issues below what is on hand", async () => {
+    const run = await runRecorded(recordings.get("revenue#9")!);
+    expect(run.cards).toEqual([]);
+    expect(run.proposals).toEqual([
+      {
+        capability: "stock.issue",
+        output: {
+          ok: false,
+          refusal: expect.stringContaining("never issues below what is on hand"),
+        },
+      },
+    ]);
+  });
+});
+
 describe("extended decisions sign-off (slice L2.20)", () => {
   // Every extended owner decision (docs/LIRA.md "Owner's extended decisions (3 Dec 2026)") and
   // later feature, the Lira reads and cards that build it, and the fixture files that ask it.

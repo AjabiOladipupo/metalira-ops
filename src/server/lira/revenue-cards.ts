@@ -441,7 +441,8 @@ export const REVENUE_CARDS: Readonly<Record<string, CardConfig>> = {
       date: null,
       schedule: null,
       endMonth: null,
-      spreadMonths: null,
+      // The Schedule row shows the months a spread covers; this row is the person's own number.
+      spreadMonths: "Months to spread over",
       site: null,
       client: null,
       // The card's "For" row names the contract found; this row is the person's own word.

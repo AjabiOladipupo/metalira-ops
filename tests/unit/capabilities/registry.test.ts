@@ -47,6 +47,8 @@ const registered = CAPABILITIES.flatMap((c) =>
 
 /** The owner's named money cards (decisions 1 and 6, role parity Finance of 3 Dec 2026). */
 const NAMED_MONEY_CARDS = [
+  // Slice 7.6 (owner approved Phase 7): log one cost, issue one item to a site.
+  "costs.log",
   "imports.commit",
   "invoices.post",
   // Slice L2.13 (owner decision 39): log a finished job, services or project businesses only.
@@ -62,6 +64,7 @@ const NAMED_MONEY_CARDS = [
   "payroll.submit_run",
   // Slice L2.13 (owner decision 47): a rate change as a new dated version.
   "rate_cards.add_version",
+  "stock.issue",
 ];
 
 describe("capability registry", () => {
