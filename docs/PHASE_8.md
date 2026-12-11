@@ -6,7 +6,8 @@ assistant: "the user can discuss scope of a project, and Lira can provide a plan
 needed is added physically by the project manager or operations manager."
 
 Status: **plan agreed by the owner (10 Dec 2026)** with the four decisions below; **merge approval given 11 Dec 2026**
-(owner: "Start Phase 8, merge approved"). Slice 8.0 is built (below).
+(owner: "Start Phase 8, merge approved"). Slices 8.0 to 8.6 are merged (PRs #192 to #198); 8.7 sign-off is below, with
+the whole-phase money and security review's fixes added as they land.
 
 Scope from `docs/BUILD_PLAN.md` (Phase 8: projects, phases, sub-jobs, KPIs, phase review and approval, milestone
 billing), `docs/PRODUCT.md` item 10 and `docs/DATA_MODEL.md` "Projects (Phase 8)", widened by the owner's brief.
@@ -683,6 +684,81 @@ whenever the person asks to add or record something on a project, never as a lat
 
 **Open for the owner:** whether Lira may draft a scope change request (for a second person to approve) once a scope
 statement exists.
+
+## 8.7 sign-off
+
+Branch `slice/8-7-signoff` (from `main` after PR #198). No migration so far; any fix from the whole-phase review that
+needs one goes in `20261211160000_phase_8_signoff_fixes.sql` (the merged Phase 8 migrations are in production and are
+never edited).
+
+**What each slice delivered** (all merged into `main`; migrations `20261211090000` to `20261211150000`):
+
+| Slice | PR | Migration | Delivered |
+|---|---|---|---|
+| 8.0 Projects core | #192 | `20261211090000_projects_pack_enum.sql`, `20261211100000_projects_core.sql` | The Projects pack (beside another pack), `projects` widened (client or internal, physical or digital, optional contract and site, manager, dates, status), `project_members`, project tags on costs, stock issues and returns and Work Units (`set_project_work`), `/app/projects` and the project page. |
+| 8.1 Phases and tasks | #193 | `20261211110000_project_tasks.sql` | Phases, tasks (one assignee, dependencies without loops, checklists), four sector templates, List, Board and Timeline views, My tasks, the worker app's Tasks, daily overdue reminders (worker inbox and email, manager email). |
+| 8.2 Scope and change control | #194 | `20261211120000_project_scope.sql` | Scope statement as numbered versions; change requests decided once by the manager recorded at the request, an owner or a super admin, never by the requester; insert-only; no amounts in scope text. |
+| 8.3 KPIs, metrics, risks | #196 | `20261211130000_project_kpis_risks.sql` | KPIs in whole thousandths with the red, amber, green rule (`kpiStatus` and its SQL twin on one case list), insert-only readings and corrections, the risks and issues log as insert-only updates. |
+| 8.4 Budget and costing | #195 | `20261211140000_project_budget.sql` | Versioned budget lines in kobo, entered by a person; `project_budget` read with costs, materials and released labour to the month read, each part only for roles that see it on screen ("Not shown", never ₦0). |
+| 8.5 Phase review and milestone billing | #198 | `20261211150000_project_milestones.sql` | Versioned milestones in kobo, phase reviews decided by a second person or accepted through a signed-out client link (14 days, single use, HMAC, rate limited); an approved milestone is one unbilled line, billed once, `post_invoice` and `post_credit_note` restated keeping every earlier line. |
+| 8.6 Lira project assistant | #197 | none | The `projects.plan` pick card (scope, phases, tasks, KPIs, readings, risks; no amounts, no people, no decisions; pinned rows), reads `projects.status`, `projects.overdue_tasks`, `projects.kpis_off_track`, `projects.budget`; fixtures with replays and one owner-approved live check. |
+
+**Done when (checked 11 Dec 2026):**
+
+1. **Met.** `tests/rls/project-milestones.test.ts` "done-when 1: approving a phase review adds its milestone to
+   unbilled work" approves a review through `decideReviewSpec` and finds the milestone in `billable_milestone_inputs`
+   and as its own priced line (amount and WHT) in `loadUnbilledInputsAndQueue`; the same file shows the client-link
+   route reaching the same queue (owner decision 3: "either way"), and the billing tests draft and post it once.
+   `tests/rls/project-milestones-fixes.test.ts` covers the after-end-date bill date, two drafts at once and credits.
+   In the browser, `tests/e2e/project-milestones.spec.ts` signs off in Plan and finds the line on Unbilled work (CI).
+2. **Met.** `fixtures/lira/projects.md` (21 questions with answer and refusal rows) and
+   `fixtures/lira/recordings/projects.json` are graded by `tests/unit/lira/eval.test.ts` ("recorded project
+   assistant"); the only card proposed is `projects.plan`. On the real database, `tests/rls/lira-project-plan.test.ts`
+   "creates exactly the ticked items" leaves rows unticked and finds only the ticked ones written. **Added in 8.7:**
+   "done-when 2: ticking every row writes each kind and no amounts" ticks all nine rows of a plan (the reading on its
+   new KPI too) and finds one scope version, two phases, two tasks, one KPI with its reading (target, amber and value in
+   thousandths, status red), one risk, and no budget line, milestone, cost entry or stock movement on the project.
+3. **Met.** `tests/unit/projects/budget.test.ts` loads `fixtures/projects/budget.json` and runs the real code
+   (`linesInForce`, `costsByCategory`, `materialsActual`, `labourSplit`, `labourShare`, `projectBudgetFromSources`,
+   `budgetVersusActual`): budget, costs by category, materials, labour shares and totals equal the fixture's expected
+   figures to the kobo, and each payslip's split adds up to the payslip. The database twin, `tests/rls/project-budget.test.ts`
+   "done-when 3: the database read adds up to the kobo", writes the fixture through the functions and finds the same
+   figures from `project_budget`, row by row as the library, with the projects' and untagged labour shares adding up
+   to the payslips; `tests/rls/cost-entry-to-month.test.ts` compares the month maths over about 10,000 cases.
+4. **Phase check** (`.claude/commands/phase-check.md`, run by hand): slices 8.0 to 8.6 merged (PRs #192 to #198),
+   each with its migration (8.6 has none), RLS and tests. Every new Phase 8 table (18: `project_members`,
+   `project_phases`, `project_tasks`, `project_task_dependencies`, `project_task_checklist_items`,
+   `project_task_reminders`, `project_scope_versions`, `project_scope_changes`, `project_scope_decisions`,
+   `project_kpis`, `project_kpi_measurements`, `project_risks`, `project_risk_updates`, `project_budget_lines`,
+   `project_milestones`, `project_phase_reviews`, `project_phase_review_decisions`, `project_review_links`) has row
+   level security enabled, a `private.area_tables` row and an isolation registry entry in `tests/rls/tables/`
+   (`*_projects.ts`, `*_project_tasks.ts`, `*_project_scope.ts`, `*_project_kpis.ts`, `*_project_budget.ts`,
+   `*_project_milestones.ts`). Every Phase 8 registry entry is `agent: false` except the 8.6 card and reads.
+   `pnpm typecheck`, `pnpm lint` and `pnpm test` green on this branch; the rls and e2e suites run in CI (Docker isn't
+   available in the build session). The screens at 390px and 1440px are covered by the e2e specs; a look on the
+   Vercel preview is a manual check.
+
+**Whole-phase review:** running; its findings and fixes are recorded here under "Review fixes".
+
+**Open owner questions** (the Claude defaults under each slice above stand until the owner changes them):
+
+- **8.0:** the 13 defaults (the Projects pack beside another pack and not owner-only; its holders run every project;
+  a project's client and type set once; a cancelled project takes no new costs, stock or work).
+- **8.2:** no email or inbox notice when a scope change is raised or decided (default 11).
+- **8.3:** no notice when a KPI goes off track or a risk is logged (default 13); Lira's reads cover off-track KPIs.
+- **8.4:** a phase tag on costs, stock and work, so phases get their own actual and variance; whether ops managers or
+  the Projects pack should see project labour (now pay readers only); whether a budget needs a second person's
+  approval before it counts.
+- **8.5:** the defaults 1 to 9 (sign-off without a milestone, the bill date, the service type and WHT default); the
+  link maker's name printed in a client-accepted milestone line's source note (review L2), so it reaches the client's
+  invoice.
+- **8.5, for the accountant:** the tax point for stage payments (VAT due at sign-off, at invoice or at payment) is not
+  confirmed; the app invoices on the normal rules when a person drafts. Not yet listed among the accountant questions
+  in `docs/RULES_NIGERIA.md`.
+- **8.6:** whether Lira may draft a scope change request (for a second person to approve) once a scope statement
+  exists.
+- **Not in Phase 8:** the special-project overtime multiplier waits for a rule in `docs/RULES_NIGERIA.md` and the
+  owner's yes.
 
 ## Not in Phase 8
 
