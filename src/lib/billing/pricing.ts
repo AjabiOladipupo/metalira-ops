@@ -74,6 +74,17 @@ export type LineSource =
       itemDate: string;
       costKobo: Kobo;
       markupBps: number;
+    }
+  /**
+   * Slice 8.5: an approved phase review's milestone, at the amount a person entered
+   * (src/lib/billing/milestones.ts).
+   */
+  | {
+      kind: "milestone";
+      phaseReviewId: string;
+      siteId: string | null;
+      approvedOn: string;
+      amountKobo: Kobo;
     };
 
 export type PricedLineUnit =
@@ -88,7 +99,9 @@ export type PricedLineUnit =
   | "deposit"
   | "deposit_deduction"
   // Slice 7.4: a rebilled cost or materials issued.
-  | "cost";
+  | "cost"
+  // Slice 8.5: a project milestone.
+  | "milestone";
 
 export interface PricedLine {
   /** "Guard · Day shifts, 1–31 Oct 2026 · Apapa Warehouse 3". */

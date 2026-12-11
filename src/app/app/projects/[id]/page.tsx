@@ -35,6 +35,7 @@ import {
 } from "@/server/projects/projects";
 import { organisationToday } from "@/server/business/contracts-data";
 import { loadProjectBudget } from "@/server/projects/budget";
+import { loadPhaseReviews, reviewAcceptUrl } from "@/server/projects/reviews";
 import { loadProjectKpis, loadProjectRisks, loadRiskOwnerIds } from "@/server/projects/kpis";
 import { loadProjectScope } from "@/server/projects/scope";
 import { loadProjectPlan, loadTaskWorkers, type TaskView } from "@/server/projects/tasks";
@@ -44,6 +45,7 @@ import { RouteGate } from "../../_shell/slots";
 import { DetailList, Section, plural } from "../../people/_components/display";
 import { ProjectBudgetSection } from "../_components/budget-section";
 import { ProjectPlanSection, isPlanView } from "../_components/plan";
+import { ProjectReviewSection } from "../_components/review-section";
 import {
   AddMemberForm,
   ProjectForm,
@@ -116,14 +118,27 @@ async function ProjectPage({
   // Review L5: owners by the database's own rule, and readings dated by the company's own today
   // (as private.org_today), not Lagos's.
   // Slice 8.4: the budget, with the actuals the reader sees on screen.
-  const [scope, kpis, risks, ownerIds, companyToday, budget] = await Promise.all([
+  // Slice 8.5: each phase's sign-off and milestone.
+  const [scope, kpis, risks, ownerIds, companyToday, budget, reviews] = await Promise.all([
     loadProjectScope(supabase, organisationId, project.id),
     loadProjectKpis(supabase, organisationId, project.id),
     loadProjectRisks(supabase, organisationId, project.id),
     loadRiskOwnerIds(supabase, organisationId, project.id),
     organisationToday(supabase, organisationId),
     loadProjectBudget(supabase, organisationId, project.id),
+    loadPhaseReviews(supabase, organisationId, project.id),
   ]);
+  // The client accept link of each waiting review the reader decides (derived from its id on the
+  // server; never stored, never logged).
+  const nowMs = new Date().getTime();
+  const reviewLinkUrls: Record<string, string> = {};
+  for (const phase of reviews?.phases ?? []) {
+    for (const r of phase.reviews) {
+      if (r.link && r.decision === null && r.youDecide && !r.requestedByYou) {
+        reviewLinkUrls[r.link.id] = reviewAcceptUrl(r.link.id);
+      }
+    }
+  }
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
   const nameOf = (membershipId: string | null) =>
     membershipId ? (personName.get(membershipId) ?? "A team member") : null;
@@ -305,7 +320,7 @@ async function ProjectPage({
       <Section
         id="plan"
         title="Plan"
-        description="Phases and tasks: who does what, and by when. Names only; no amounts."
+        description="Phases and tasks: who does what, and by when. Each phase's sign-off and milestone below."
       >
         <ProjectPlanSection
           projectId={project.id}
@@ -318,6 +333,14 @@ async function ProjectPage({
           assigneeName={assigneeName}
           managers={managerOptions}
           workers={workerOptions}
+        />
+        <ProjectReviewSection
+          projectId={project.id}
+          overview={reviews}
+          canRun={canRun}
+          closed={project.status === "cancelled"}
+          linkUrls={reviewLinkUrls}
+          nowMs={nowMs}
         />
       </Section>
 

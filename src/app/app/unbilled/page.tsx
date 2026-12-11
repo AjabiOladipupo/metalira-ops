@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import { MILESTONE_WAITING_LABELS, milestoneKey } from "@/lib/billing/milestones";
 import { formatMinutes } from "@/lib/billing/pricing";
 import { rebillKey, REBILL_WAITING_LABELS } from "@/lib/billing/rebill";
 import { formatVatRate } from "@/lib/billing/vat";
@@ -183,6 +184,13 @@ async function UnbilledPage({
         text: `${c.description} (${formatDate(c.itemDate)})`,
         amountKobo: c.costKobo.toString(),
         reason: c.waitingReason ? REBILL_WAITING_LABELS[c.waitingReason] : "",
+      }))}
+      waitingMilestones={queue.waitingMilestones.slice(0, 50).map((m) => ({
+        key: milestoneKey(m),
+        text: `${m.description} (approved ${formatDate(m.approvedOn)})`,
+        amountKobo: m.amountKobo.toString(),
+        reason: m.waitingReason ? MILESTONE_WAITING_LABELS[m.waitingReason] : "",
+        projectId: m.projectId,
       }))}
       subtotalKobo={queue.subtotalKobo.toString()}
       vatLabel={`VAT ${formatVatRate(queue.vatRateBps)}`}

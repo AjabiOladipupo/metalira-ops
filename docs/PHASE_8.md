@@ -499,6 +499,102 @@ project's; MLBG5 the line changed since, was removed or wasn't found; MLBG6 the 
 ops managers or the Projects pack should see project labour; whether a budget should be approved (two people) before
 it counts.
 
+## What 8.5 built
+
+Branch `slice/8-5-phase-review`. Migration `20261211150000_project_milestones.sql`. Done-when 1 is met on the database:
+approving a phase review adds its milestone to unbilled work (`tests/rls/project-milestones.test.ts`, "done-when 1"),
+and in the browser (`tests/e2e/project-milestones.spec.ts`: sign off in Plan, the line on Unbilled work).
+
+- **`project_milestones`**: a phase's milestone as numbered versions, entered by a person only (owner decision 4: Lira
+  never sets an amount). `amount_kobo` is integer kobo (₦0.01 to ₦10bn) with `currency` NGN, a `service_type` as on
+  invoice lines (never `reimbursed_cost`, MLMSG) and a `wht_rate_bps` (0% to 20%; empty takes the service type's usual
+  rate). Only on a client project with a contract (MLMS3); the contract is copied onto the version, and a review is
+  refused if the project's contract changed since (MLMSF). A change is the next version, against the version the
+  person saw, with a reason (MLMS5, MLMSC); a removal is a last version marked `removed`. Fixed while a review waits or
+  once one is approved (MLMS6).
+- **`project_phase_reviews`** (a request for sign-off: what was handed over, the milestone version in force, the
+  project's manager at the time) and **`project_phase_review_decisions`** (one row a review, unique: `approved`,
+  `returned` with a reason, or `withdrawn` by the requester only, MLMSB; route `manager` or `client_link`). One review
+  waits at a time and none after approval (MLMS7); decided once (MLMS8); at most 50 reviews a phase. **Two people**:
+  nobody decides a review they asked for (MLMS9); only the manager recorded at the request, an owner or a super admin
+  decides (MLMSA). A cancelled project takes no review (MLMS2).
+- **`project_review_links`**: the client's accept link. `token_hash` is sha256 of an HMAC secret derived on the server
+  from the link id (as FP.3's cancel link; the token is never stored), 14 days, at most 5 a review (MLMSD); a newer link
+  ends the older one; single use (the decision row is unique). Members read the link's dates, never its hash (column
+  grant). Issued only by someone who may decide the review and didn't ask for it.
+- All four tables are insert-only for every writer, the table owner included (guard triggers ENABLE ALWAYS, MLMS1),
+  audited (row trigger; links by a named `project_review_link.issued` row without the hash), RLS read by the project
+  readers (owner, super admin, admin, ops manager, Projects, Finance) with the CR.4 Projects policy and `area_tables`
+  rows; no write grants. A phase with a milestone or review is never removed (MLPT1). Isolation registry
+  `tests/rls/tables/zzzzzzzzzzzzzzzzzzz_project_milestones.ts`.
+- **Functions** (runners through `private.assert_project_runner`): `set_project_milestone`, `remove_project_milestone`,
+  `request_project_phase_review`, `decide_project_phase_review`, `issue_project_review_link`, and the read
+  `project_phase_review_overview` (each phase's milestone, its last 20 versions, its last 20 reviews with whether the
+  reader decides, the link's dates and the invoice it is on). Signed out, through the server's secret key only:
+  `project_review_link_lookup`, `accept_project_review_by_link` (one generic refusal, MLMSE, for any link that can't be
+  used) and the limiter `project_review_link_attempt_allowed` (fails closed).
+- **Billing**: `private.billable_milestone_items` and `billable_milestone_inputs` (owner, admin, Finance, ops manager
+  showing Unbilled or Invoices; waiting ones only to roles showing Projects). An approved milestone is one VAT-able
+  line, unit `milestone`, quantity 1, at the amount entered, on the project's contract and its site when the site is on
+  the contract, dated the approval day kept inside the contract's go-live and end dates; it waits while the contract
+  isn't live. VAT and WHT follow the contract's invoice rules (no new tax rule). `invoice_line_sources` gains
+  `phase_review_id` and kind `project_milestone` with a unique index (billed once). `write_invoice_draft_lines`,
+  `post_invoice` and `post_credit_note` restated from 7.4 keeping every line: the milestone checked against the queue at
+  draft (MLIN7, MLIN8) and again at posting (MLIN9); a credit note over the whole line returns it to the queue.
+- **App**: Plan on the project page has "Phase sign-off and milestones": per phase the milestone (`formatNaira()`), set,
+  change or remove it, its history, ask for sign-off, Sign off or Return, Withdraw, and a client link to copy
+  (`/phase-review/accept/<token>`, signed out, no-referrer, noindex; opening it changes nothing, "Accept this phase"
+  does). Unbilled work shows milestones as lines and the ones waiting for their contract. A milestone line's credit note
+  says it goes back to the queue. Sentry scrubs the link's path. Registry entries `projects.set_milestone`,
+  `remove_milestone`, `request_review`, `decide_review`, `issue_review_link` and the public `accept_review_link`, all
+  `agent: false`. Pure code: `src/lib/billing/milestones.ts`, `src/lib/project-milestones.ts`; tests
+  `tests/unit/billing/milestones.test.ts`, `tests/unit/projects/milestones.test.ts`.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (the owner may change any):
+
+1. A phase can be signed off without a milestone; nothing is billed.
+2. Sign-off doesn't change the phase's status.
+3. The person who set the milestone may sign it off; only the requester may not. Admin counts as a project runner.
+4. The public page shows the company's, project's and phase's names, what was handed over and the amount before VAT;
+   no person's name, contact or number. No client name is collected on accept.
+5. One generic answer for a link that is wrong, used, ended, expired or over a limit.
+6. The link is shown only to people who may decide the review, worked out from its id, never stored; 14 days, 5 a
+   review; limits 60 page views and 30 accepts an hour an address, 10 tries an hour a link.
+7. Bill date: the approval day, kept inside the contract's dates. Description "Milestone: <phase>, <project>".
+8. Service type default: consultancy (5% WHT) for a services company, else services (2%), editable.
+9. Set, remove and decide are registry kind `money`.
+
+**For the accountant (gap, docs/RULES_NIGERIA.md not changed):** the tax point for stage payments (whether VAT is due
+at sign-off, at invoice or at payment) is not confirmed; the app invoices on the normal rules when a person drafts it.
+The e2e spec runs in CI only (the worktree's symlinked `node_modules` can't build locally).
+
+### Review fixes (11 Dec 2026)
+
+Combined money and security review of PR #198 (no High), in the same migration:
+
+- **M1**: the queue, the draft check and the posting check filter on the bill date (`coalesce(bill_date, approval
+  day) <= up to`), so a milestone approved after its contract ended bills in the contract's last period and posts.
+- **M2**: MLMSF is checked again at the approval and when a client link is made; a contract change ends a link already
+  sent (the page says "closed", Accept gives the generic MLMSE).
+- **L1**: a link works only while the member who made it still signs the review off
+  (`private.project_review_link_usable`, used by the page and by Accept).
+- **L2**: a client's acceptance names who made the link it used ("through a link made by <name>") on the project page
+  and in the invoice line's source note. That note is printed with the line, so the name reaches the client's
+  invoice: a member of the company's own staff, never a contact detail.
+- **L3**: `project_phase_review_overview` returns the billing invoice's number and state only to owner, super admin,
+  admin, Finance and ops manager showing Invoices or Unbilled.
+- **L4**: an approval records what it bills (`bill_description`, `bill_site_id` on the decision, worked out by
+  `private.project_review_bill_facts`), so a later rename of the project or phase, or a site change, never blocks
+  posting.
+- **L5**: with no client address from the platform, the page and Accept ask to try later instead of sharing one
+  rate-limit bucket. This applies on Vercel, which always sets the address; off Vercel (local and CI runs, where
+  nothing sets it) every visitor is the same machine and shares one local bucket.
+- **L6**: the link's secret is an HMAC derived from the PII encryption key (`derivePiiSubkey("project-review-accept")`,
+  server only), as FP.3's cancel link. Rotating that key ends every open client link; the decider makes a new one.
+- **L7**: tests in `tests/rls/project-milestones-fixes.test.ts`: MLMSF at approval, link and Accept; the after-end-date
+  case drafted and posted; two drafts at once on two connections bill it once; a part credit keeps it billed and a
+  second part credit clearing the line returns it; the link maker demoted; the link maker's name; the invoice hidden
+  from a Projects-only role; a rename after approval.
 ## What 8.6 built
 
 Branch `slice/8-6-lira-projects`. No migration. Done-when 2 is met on recorded replays: `fixtures/lira/projects.md`

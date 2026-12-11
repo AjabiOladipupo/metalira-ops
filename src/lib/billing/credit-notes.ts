@@ -28,7 +28,15 @@ import { creditLine, creditNoteTotals } from "./totals";
 import type { InvoiceVatTreatment } from "./vat";
 
 export type CreditableLineKind =
-  "work" | "overtime" | "fixed" | "job" | "manual" | "deposit" | "deposit_deduction" | "cost";
+  | "work"
+  | "overtime"
+  | "fixed"
+  | "job"
+  | "manual"
+  | "deposit"
+  | "deposit_deduction"
+  | "cost"
+  | "milestone";
 
 /** A posted invoice line and what earlier credit notes took off it (positive kobo). */
 export interface CreditableLine {
@@ -229,8 +237,10 @@ export function composeCreditNote(
       whtKobo: credited.expectedWhtKobo,
       vatable: line.vatable,
       // Slice 7.4: a rebilled cost credited in full always goes back to the unbilled queue (as
-      // the database's post_credit_note); a part credit keeps it billed.
-      billAgain: line.kind === "cost" ? amount === left : pick.billAgain,
+      // the database's post_credit_note); a part credit keeps it billed. Slice 8.5: so does a
+      // project milestone.
+      billAgain:
+        line.kind === "cost" || line.kind === "milestone" ? amount === left : pick.billAgain,
       clearsLine: amount === left,
     });
   }

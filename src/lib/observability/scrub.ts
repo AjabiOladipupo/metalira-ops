@@ -74,6 +74,11 @@ const HEX_SECRET = /(?<![0-9a-f])[0-9a-f]{64,}(?![0-9a-f])/gi;
  * appears (URLs, breadcrumbs, transaction and span names, headers), and so does a bare token.
  */
 const CANCEL_LINK_PATH = /(\/bank-change\/cancel\/)[^\s/?#"'<>&]+/gi;
+/**
+ * Slice 8.5: a project phase's client accept link, `/phase-review/accept/<uuid>.<secret>`. Anyone
+ * holding it can sign the phase off for the client, so the whole path segment goes too.
+ */
+const REVIEW_LINK_PATH = /(\/phase-review\/accept\/)[^\s/?#"'<>&]+/gi;
 const CANCEL_TOKEN =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/gi;
 
@@ -85,10 +90,14 @@ const CANCEL_TOKEN =
  */
 const QUERY_DRAFT_FRAGMENT = /(#query-draft=)[^\s"'<>]*/gi;
 
-/** Removes path tokens (the cancel link, a query draft fragment) from any string, SDK metadata included. */
+/**
+ * Removes path tokens (the cancel link, the phase accept link, a query draft fragment) from any
+ * string, SDK metadata included.
+ */
 export function scrubPathTokens(text: string): string {
   return text
     .replace(CANCEL_LINK_PATH, `$1${FILTERED}`)
+    .replace(REVIEW_LINK_PATH, `$1${FILTERED}`)
     .replace(CANCEL_TOKEN, FILTERED)
     .replace(QUERY_DRAFT_FRAGMENT, `$1${FILTERED}`);
 }

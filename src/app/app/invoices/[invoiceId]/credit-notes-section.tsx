@@ -111,8 +111,10 @@ export async function CreditNotesSection({
               canBillAgain:
                 l.kind !== "manual" &&
                 l.kind !== "cost" &&
+                l.kind !== "milestone" &&
                 (creditable.standingSources.get(l.id) ?? 0) > 0,
               rebilledCost: l.kind === "cost",
+              milestone: l.kind === "milestone",
             }))}
           />
         </details>

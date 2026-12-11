@@ -121,6 +121,7 @@ const lineRow = z.object({
     "deposit",
     "deposit_deduction",
     "cost",
+    "milestone",
   ]),
   unit: z.enum([
     "shift",
@@ -133,6 +134,7 @@ const lineRow = z.object({
     "deposit",
     "deposit_deduction",
     "cost",
+    "milestone",
   ]),
   description: z.string(),
   source_summary: z.string(),

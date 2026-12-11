@@ -857,6 +857,13 @@ import {
 } from "@/server/lira/reads/projects";
 import { PROJECT_READERS } from "@/lib/projects";
 import {
+  decideReviewSpec,
+  issueReviewLinkSpec,
+  removeMilestoneSpec,
+  requestReviewSpec,
+  setMilestoneSpec,
+} from "@/server/projects/reviews";
+import {
   decideScopeChangeSpec,
   raiseScopeChangeSpec,
   setProjectScopeSpec,
@@ -946,6 +953,9 @@ const PROJECTS_LATER =
 /** Slice 8.4: budgets and amounts are entered by a person only; Lira never sets them (Phase 8). */
 const PROJECT_BUDGET_PERSON =
   "Budget lines and their amounts are entered by a person on the project page: the agent never sets costs, budgets or amounts (docs/PHASE_8.md).";
+/** Slice 8.5: milestones and phase sign-off stay with people on the project page. */
+const PROJECT_MILESTONE_PERSON =
+  "A milestone's amount is entered by a person on the project page, and a phase is signed off by a person (never the one who asked) or by the client through its link: the agent never sets amounts or signs a phase off (docs/PHASE_8.md).";
 /** Slice L2.16: certificate numbers and files never reach the model. */
 const CERTIFICATE_FILE =
   "Certificate numbers and files never reach the agent: they are added and opened on screen only.";
@@ -3992,6 +4002,80 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("materials/stock-actions", "postCountAction"),
     agent: false,
     agentNote: "Stock counts are posted on the Stores page.",
+  },
+  // -------------------------------------------------------------------------
+  // Phase sign-off and milestones (projects/review-actions.ts, slice 8.5; docs/PHASE_8.md
+  // "What 8.5 built")
+  // -------------------------------------------------------------------------
+  {
+    name: "projects.set_milestone",
+    description:
+      "Sets a project phase's milestone (amount before VAT, what it pays for, WHT), or its next version.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(setMilestoneSpec),
+    changes: "one",
+    action: at("projects/review-actions", "setMilestoneAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.remove_milestone",
+    description: "Removes a project phase's milestone, with a reason; its versions stay.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(removeMilestoneSpec),
+    changes: "one",
+    action: at("projects/review-actions", "removeMilestoneAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.request_review",
+    description: "Asks for a project phase to be signed off, with what was handed over.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(requestReviewSpec),
+    changes: "one",
+    action: at("projects/review-actions", "requestReviewAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.decide_review",
+    description:
+      "Signs off or returns another person's phase review, or withdraws one's own; the milestone goes to Unbilled.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(decideReviewSpec),
+    changes: "one",
+    action: at("projects/review-actions", "decideReviewAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.issue_review_link",
+    description:
+      "Makes the client's accept link for a waiting phase review (14 days, single use, replaces the last).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(issueReviewLinkSpec),
+    changes: "one",
+    action: at("projects/review-actions", "issueReviewLinkAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.accept_review_link",
+    description: "Accepts a phase review from the client's link, without signing in.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("projects/review-accept-actions", "acceptReviewAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
   },
   // -------------------------------------------------------------------------
   // Project scope (projects/scope-actions.ts, slice 8.2; docs/PHASE_8.md "What 8.2 built")
