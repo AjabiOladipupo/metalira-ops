@@ -1,0 +1,425 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+
+import {
+  COMPANY_EXPORTERS,
+  COMPANY_EXPORTS_PER_DAY,
+  COMPANY_EXPORTS_PER_HOUR,
+  EXPORT_FILE_BYTES_CAP,
+  EXPORT_FILE_COUNT_CAP,
+  formatBytes,
+} from "@/lib/data-export";
+import { logAuditEvent } from "@/server/identity/audit";
+import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import type { Database } from "@/types/db";
+
+import { csvPieces } from "./csv";
+import { buildReadme, type ReadmeFile } from "./readme";
+import { loadCatalog, type ExportTable } from "./tables";
+import {
+  EXPORT_SECONDS,
+  EXPORT_ZIP_BYTES_CAP,
+  readObject,
+  uniquePath,
+  writeTableEntry,
+} from "./write";
+import { safeZipPath, ZipStreamWriter, type ZipSink } from "./zip-stream";
+
+/**
+ * The company's full data export (slice 9.2): owner and super admin, never Lira. A ZIP of one
+ * CSV per table (grouped by the part of the app it belongs to), the team members' names, the
+ * company's documents and photos from Storage, and a README.txt, built on click and streamed.
+ *
+ * - Every table is read as the person, under their own row-level security (rule 2): an export
+ *   never holds a row their role can't read. Storage files are read on the server with the secret
+ *   key, but only the objects `data_export_storage_objects` lists for this export (the database
+ *   checks the export was begun by this person in the last 20 minutes, in their company).
+ * - Personal numbers stay encrypted (rule 9): an `_enc` column says "Encrypted" where a value is
+ *   held (Claude default under the owner's delegation, 11 Dec 2026). The full values are on
+ *   screen, and in a person's own data request export.
+ * - Left out: payroll bank files (account numbers, rule 6), uploaded people files, bank
+ *   statements and clock-in selfies (see private.data_export_buckets).
+ * - Nothing is stored, emailed or logged; the error path logs error names only.
+ */
+
+export const LEFT_OUT_BUCKETS = [
+  "Payroll bank files (they hold account numbers in full)",
+  "Uploaded people import files (they can hold personal numbers in full)",
+  "Bank statements (you have them from your bank; they can hold workers' account numbers)",
+  "Clock-in selfies (each person's own data request export carries theirs)",
+] as const;
+
+/** The database refused this export for its limits: the route answers 429. */
+export class ExportLimitError extends MutationError {
+  constructor(message: string) {
+    super("forbidden", message);
+  }
+}
+
+export const COMPANY_LIMIT_MESSAGE = `The company's data can be exported at most ${COMPANY_EXPORTS_PER_HOUR} times an hour and ${COMPANY_EXPORTS_PER_DAY} times a day. Try again later.`;
+
+export const companyExportInput = z.object({ withFiles: z.boolean() });
+
+export interface StorageObject {
+  bucket: string;
+  name: string;
+  sizeBytes: number;
+}
+
+export interface CompanyExportPlan {
+  exportId: string;
+  withFiles: boolean;
+  companyName: string;
+  since: string;
+  objects: StorageObject[];
+  fileBytes: number;
+}
+
+/** Folder names: the CR.4 areas, in words a person recognises. */
+const AREA_FOLDERS: Record<string, string> = {
+  attendance: "attendance",
+  clients: "clients",
+  collections: "collections",
+  costs: "costs",
+  invoices: "invoices",
+  leave: "leave",
+  payroll: "payroll",
+  people: "people",
+  projects: "projects",
+  revenue: "revenue",
+  roster: "roster",
+  settings: "settings",
+  stores: "stores",
+  timesheets: "timesheets",
+  company: "company",
+};
+
+export function tableFolder(area: string): string {
+  return AREA_FOLDERS[area] ?? "company";
+}
+
+/** Maps a refusal from `begin_data_export` to what the person reads. */
+export function beginRefusal(code: string | undefined, message: string | undefined): MutationError {
+  if (code === "MLDX4") return new ExportLimitError(COMPANY_LIMIT_MESSAGE);
+  if (code === "MLDX5") return new ExportLimitError(message ?? "Too many exports. Try again later.");
+  if (code === "MLDX2") return new MutationError("invalid", "That employee wasn't found.");
+  if (code === "42501" || code === "MLAR1" || code === "MLDX0" || code === "MLDX1" || code === "MLDX3") {
+    return new MutationError("forbidden", message ?? "Your role can't make this export.");
+  }
+  return new MutationError("failed", "The export couldn't start.");
+}
+
+async function storageSummary(
+  supabase: SupabaseClient<Database>,
+  organisationId: string,
+): Promise<{ files: number; sizeBytes: number }> {
+  const { data, error } = await supabase.rpc("data_export_storage_summary", {
+    p_organisation_id: organisationId,
+  });
+  if (error) {
+    if (error.code === "42501") {
+      throw new MutationError("forbidden", "Your role can't export the company's data.");
+    }
+    throw new Error(`Could not read the files' size (${error.code})`);
+  }
+  const row = data?.[0];
+  return { files: Number(row?.files ?? 0), sizeBytes: Number(row?.size_bytes ?? 0) };
+}
+
+/** The files' count and size for the Data and export page (owner and super admin). */
+export async function loadStorageSummary(
+  supabase: SupabaseClient<Database>,
+  organisationId: string,
+): Promise<{ files: number; sizeBytes: number; fits: boolean } | null> {
+  try {
+    const s = await storageSummary(supabase, organisationId);
+    return { ...s, fits: s.files <= EXPORT_FILE_COUNT_CAP && s.sizeBytes <= EXPORT_FILE_BYTES_CAP };
+  } catch {
+    return null;
+  }
+}
+
+export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyExportPlan> = {
+  schema: companyExportInput,
+  roles: COMPANY_EXPORTERS,
+  area: "settings",
+  run: async ({ supabase, organisationId, data }) => {
+    if (data.withFiles) {
+      const summary = await storageSummary(supabase, organisationId);
+      if (summary.files > EXPORT_FILE_COUNT_CAP || summary.sizeBytes > EXPORT_FILE_BYTES_CAP) {
+        throw new MutationError(
+          "invalid",
+          `The company's files come to ${summary.files} files and ${formatBytes(summary.sizeBytes)}, more than one export carries (${EXPORT_FILE_COUNT_CAP} files, ${formatBytes(EXPORT_FILE_BYTES_CAP)}). Export the data without files, and ask Metalira support for the files.`,
+        );
+      }
+    }
+    const begun = await supabase.rpc("begin_data_export", {
+      p_organisation_id: organisationId,
+      p_kind: "company",
+      p_with_files: data.withFiles,
+    });
+    if (begun.error || !begun.data) throw beginRefusal(begun.error?.code, begun.error?.message);
+    const exportId = begun.data;
+
+    const { data: org, error: orgError } = await supabase
+      .from("organisations")
+      .select("name, created_at")
+      .eq("id", organisationId)
+      .maybeSingle();
+    if (orgError || !org) throw new Error(`Could not read the company (${orgError?.code ?? "none"})`);
+
+    const objects: StorageObject[] = [];
+    if (data.withFiles) {
+      let after: { bucket: string; name: string } | null = null;
+      for (;;) {
+        const page: Awaited<ReturnType<typeof listPage>> = await listPage(supabase, exportId, after);
+        objects.push(...page);
+        if (page.length < 1000 || objects.length > EXPORT_FILE_COUNT_CAP) break;
+        const last = page[page.length - 1]!;
+        after = { bucket: last.bucket, name: last.name };
+      }
+    }
+    return {
+      exportId,
+      withFiles: data.withFiles,
+      companyName: org.name,
+      since: org.created_at,
+      objects,
+      fileBytes: objects.reduce((sum, o) => sum + o.sizeBytes, 0),
+    };
+  },
+  event: ({ result }) => ({
+    action: "data_export.company_started",
+    entity: "data_exports",
+    entityId: result.exportId,
+    after: {
+      with_files: result.withFiles,
+      files: result.objects.length,
+      file_bytes: result.fileBytes,
+    },
+  }),
+};
+
+async function listPage(
+  supabase: SupabaseClient<Database>,
+  exportId: string,
+  after: { bucket: string; name: string } | null,
+): Promise<StorageObject[]> {
+  const { data, error } = await supabase.rpc("data_export_storage_objects", {
+    p_export_id: exportId,
+    p_after_bucket: after?.bucket ?? undefined,
+    p_after_name: after?.name ?? undefined,
+    p_limit: 1000,
+  });
+  if (error) throw new Error(`Could not list the company's files (${error.code})`);
+  return (data ?? []).map((o) => ({
+    bucket: o.bucket,
+    name: o.name,
+    sizeBytes: Number(o.size_bytes ?? 0),
+  }));
+}
+
+export interface CompanyExportContext {
+  supabase: SupabaseClient<Database>;
+  admin: SupabaseClient<Database>;
+  organisationId: string;
+  madeBy: string;
+  plan: CompanyExportPlan;
+  now?: () => number;
+}
+
+/** "acme-security-data-export-2026-12-11.zip". */
+export function companyExportFileName(companyName: string, isoDate: string): string {
+  const slug =
+    companyName
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "company";
+  return `${slug}-data-export-${isoDate}.zip`;
+}
+
+/** Writes the whole ZIP through `sink`. Returns what it wrote, for the audit row. */
+export async function writeCompanyExport(
+  ctx: CompanyExportContext,
+  sink: ZipSink,
+): Promise<{ files: number; rows: number; attachments: number; incomplete: boolean }> {
+  const now = ctx.now ?? Date.now;
+  const started = now();
+  const madeAt = new Date(started);
+  const zip = new ZipStreamWriter(sink, madeAt);
+  const files: ReadmeFile[] = [];
+  let incomplete: string | null = null;
+  const shouldStop = (): boolean => {
+    if (incomplete) return true;
+    if (now() - started > EXPORT_SECONDS * 1000) {
+      incomplete = `The export reached its ${EXPORT_SECONDS / 60}-minute limit; the files marked "Not reached" below were left out. Export again without files, or ask Metalira support.`;
+    } else if (zip.bytesWritten > EXPORT_ZIP_BYTES_CAP) {
+      incomplete = `The export reached its size limit; the files marked "Not reached" below were left out.`;
+    }
+    return incomplete !== null;
+  };
+  const taken = new Set<string>();
+  const encrypted = (row: Record<string, unknown>, column: string): unknown =>
+    column.endsWith("_enc") ? (row[column] === null || row[column] === undefined ? "" : "Encrypted") : row[column];
+
+  const catalog = (await loadCatalog(ctx.supabase)).sort(
+    (a, b) => tableFolder(a.area).localeCompare(tableFolder(b.area)) || a.name.localeCompare(b.name),
+  );
+  const checked: string[] = [];
+  for (const table of catalog) {
+    const path = uniquePath(taken, `data/${tableFolder(table.area)}/${table.name}.csv`);
+    if (shouldStop()) {
+      files.push({ path, about: aboutTable(table), rows: null, first: null, last: null, note: "Not reached" });
+      continue;
+    }
+    const file = await writeTableEntry({
+      zip,
+      supabase: ctx.supabase,
+      path,
+      about: aboutTable(table),
+      table,
+      filters: [{ column: "organisation_id", value: ctx.organisationId }],
+      cell: encrypted,
+      shouldStop,
+    });
+    if (file.rows === 0 && !file.note) checked.push(table.name);
+    else files.push(file);
+  }
+
+  // The company's own row and the team's names.
+  files.push(await writeCompanyRow(ctx, zip, taken));
+  files.push(await writeTeamMembers(ctx, zip, taken, shouldStop));
+
+  let attachments = 0;
+  if (ctx.plan.withFiles) {
+    for (const object of ctx.plan.objects) {
+      const rest = object.name.slice(ctx.organisationId.length + 1);
+      const path = uniquePath(taken, `files/${safeZipPath(object.bucket)}/${safeZipPath(rest)}`);
+      if (shouldStop()) {
+        files.push({ path, about: "A stored file", rows: null, first: null, last: null, note: "Not reached" });
+        continue;
+      }
+      const bytes = await readObject(ctx.admin, object.bucket, object.name);
+      if (!bytes) {
+        files.push({ path, about: "A stored file", rows: null, first: null, last: null, note: "Couldn't be read" });
+        continue;
+      }
+      await zip.addEntry(path, [bytes], { compress: false });
+      attachments += 1;
+    }
+  }
+
+  if (checked.length > 0) {
+    files.push({
+      path: "(none)",
+      about: `Checked and empty: ${checked.join(", ")}`,
+      rows: null,
+      first: null,
+      last: null,
+    });
+  }
+  const readme = buildReadme({
+    kind: "company",
+    companyName: ctx.plan.companyName,
+    madeAt: madeAt.toISOString(),
+    madeBy: ctx.madeBy,
+    since: ctx.plan.since,
+    withFiles: ctx.plan.withFiles,
+    skippedBuckets: LEFT_OUT_BUCKETS,
+    files,
+    attachments: ctx.plan.withFiles
+      ? { count: attachments, size: formatBytes(ctx.plan.fileBytes) }
+      : null,
+    incomplete,
+  });
+  await zip.addEntry(uniquePath(taken, "README.txt"), [readme], { compress: true });
+  await zip.finish();
+
+  const rows = files.reduce((sum, f) => sum + (f.rows ?? 0), 0);
+  try {
+    await logAuditEvent(ctx.supabase, {
+      organisationId: ctx.organisationId,
+      action: "data_export.company_finished",
+      entity: "data_exports",
+      entityId: ctx.plan.exportId,
+      after: { tables: files.length, rows, files: attachments, complete: incomplete === null },
+    });
+  } catch {
+    // The start was audited; a failed finishing row never breaks the download.
+  }
+  return { files: files.length, rows, attachments, incomplete: incomplete !== null };
+}
+
+function aboutTable(table: ExportTable): string {
+  return `${table.name.replace(/_/g, " ")} (${table.columns.length} columns)`;
+}
+
+async function writeCompanyRow(
+  ctx: CompanyExportContext,
+  zip: ZipStreamWriter,
+  taken: Set<string>,
+): Promise<ReadmeFile> {
+  const path = uniquePath(taken, "data/company/organisations.csv");
+  const { data, error } = await ctx.supabase
+    .from("organisations")
+    .select("*")
+    .eq("id", ctx.organisationId)
+    .maybeSingle();
+  if (error || !data) {
+    return { path, about: "The company's details", rows: null, first: null, last: null, note: "Couldn't be read" };
+  }
+  const row = data as unknown as Record<string, unknown>;
+  const columns = Object.keys(row);
+  async function* one() {
+    yield [row];
+  }
+  await zip.addEntry(path, csvPieces(columns, one()), { compress: true });
+  return { path, about: "The company's details", rows: 1, first: null, last: null };
+}
+
+async function writeTeamMembers(
+  ctx: CompanyExportContext,
+  zip: ZipStreamWriter,
+  taken: Set<string>,
+  shouldStop: () => boolean,
+): Promise<ReadmeFile> {
+  const path = uniquePath(taken, "data/company/team-members.csv");
+  const about = "Managers with a login: name, role packs and status (no email or phone)";
+  if (shouldStop()) return { path, about, rows: null, first: null, last: null, note: "Not reached" };
+  const { data, error } = await ctx.supabase
+    .from("memberships")
+    .select("user_id, role, packs, created_at")
+    .eq("organisation_id", ctx.organisationId)
+    .neq("role", "worker")
+    .order("created_at", { ascending: true })
+    .limit(1000);
+  if (error) return { path, about, rows: null, first: null, last: null, note: `Couldn't be read (${error.code})` };
+  const members = data ?? [];
+  const names = new Map<string, string>();
+  for (let i = 0; i < members.length; i += 100) {
+    const ids = members.slice(i, i + 100).map((m) => m.user_id);
+    const { data: profiles } = await ctx.supabase
+      .from("profiles")
+      .select("user_id, full_name")
+      .in("user_id", ids);
+    for (const p of profiles ?? []) if (p.full_name) names.set(p.user_id, p.full_name);
+  }
+  const rows = members.map((m) => ({
+    user_id: m.user_id,
+    name: names.get(m.user_id) ?? "",
+    role: m.role,
+    packs: m.packs,
+    since: m.created_at,
+  }));
+  async function* one() {
+    yield rows;
+  }
+  await zip.addEntry(path, csvPieces(["user_id", "name", "role", "packs", "since"], one()), {
+    compress: true,
+  });
+  return { path, about, rows: rows.length, first: null, last: null };
+}

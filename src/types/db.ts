@@ -419,6 +419,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"company_closures": {
+                  Row: {
+                    "cancelled_at": string | null,"cancelled_by": string | null,"closed_at": string,"closed_by": string,"closed_on": string,"deletion_due_on": string,"id": string,"organisation_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cancelled_at"?: string | null,"cancelled_by"?: string | null,"closed_at"?: string,"closed_by": string,"closed_on": string,"deletion_due_on": string,"id"?: string,"organisation_id": string
+                  }
+                  Update: {
+                    "cancelled_at"?: string | null,"cancelled_by"?: string | null,"closed_at"?: string,"closed_by"?: string,"closed_on"?: string,"deletion_due_on"?: string,"id"?: string,"organisation_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "company_closures_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"contract_changes": {
                   Row: {
                     "contract_id": string,"created_at": string,"created_by": string | null,"detail": NonNullable<Json>,"effective_on": string,"id": string,"kind": string,"organisation_id": string,"post_id": string | null,"reason": string | null,"site_id": string | null
@@ -861,6 +881,38 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"data_exports": {
+                  Row: {
+                    "built_at": string,"built_by": string,"id": string,"kind": string,"organisation_id": string,"request_id": string | null,"with_files": boolean,"worker_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "built_at"?: string,"built_by": string,"id"?: string,"kind": string,"organisation_id": string,"request_id"?: string | null,"with_files"?: boolean,"worker_id"?: string | null
+                  }
+                  Update: {
+                    "built_at"?: string,"built_by"?: string,"id"?: string,"kind"?: string,"organisation_id"?: string,"request_id"?: string | null,"with_files"?: boolean,"worker_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "data_exports_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "data_exports_request_fkey"
+      columns: ["organisation_id","request_id"]
+isOneToOne: false
+      referencedRelation: "worker_data_requests"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "data_exports_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
     }
                   ]
                 },"departments": {
@@ -5245,6 +5297,38 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"worker_data_requests": {
+                  Row: {
+                    "export_id": string | null,"fulfilled_at": string | null,"fulfilled_by": string | null,"id": string,"organisation_id": string,"requested_at": string,"requested_by": string,"status": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "export_id"?: string | null,"fulfilled_at"?: string | null,"fulfilled_by"?: string | null,"id"?: string,"organisation_id": string,"requested_at"?: string,"requested_by": string,"status"?: string,"worker_id": string
+                  }
+                  Update: {
+                    "export_id"?: string | null,"fulfilled_at"?: string | null,"fulfilled_by"?: string | null,"id"?: string,"organisation_id"?: string,"requested_at"?: string,"requested_by"?: string,"status"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_data_requests_export_fkey"
+      columns: ["organisation_id","export_id"]
+isOneToOne: false
+      referencedRelation: "data_exports"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_data_requests_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_data_requests_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"worker_invites": {
                   Row: {
                     "created_at": string,"created_by": string | null,"expires_at": string,"id": string,"organisation_id": string,"revoked_at": string | null,"sent_via": string,"token_hash": string,"used_at": string | null,"worker_id": string
@@ -5639,6 +5723,9 @@ isOneToOne: false
 "begin_bank_account_lookup":
 { Args: { "p_bank_account_digest": string,"p_bank_account_last4": string,"p_bank_code": string,"p_client_ip"?: string,"p_organisation_id": string,"p_purpose": Database["public"]['Enums']["bank_lookup_purpose"],"p_user_id": string,"p_worker_id": string }; Returns: string
                            },
+"begin_data_export":
+{ Args: { "p_kind": string,"p_organisation_id": string,"p_with_files"?: boolean,"p_worker_id"?: string }; Returns: string
+                           },
 "begin_punch_selfie_upload":
 { Args: { "p_actor": string,"p_punch_id": string }; Returns: undefined
                            },
@@ -5730,6 +5817,9 @@ isOneToOne: false
 "claim_billing_email":
 { Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_invoice_id": string,"p_kind": string,"p_organisation_id": string,"p_platform_cap": number }; Returns: Json
                            },
+"claim_company_closure_notice":
+{ Args: { "p_closure_id": string,"p_kind": string }; Returns: boolean
+                           },
 "claim_inbox_email":
 { Args: { "p_global_cap": number,"p_item_id": string,"p_org_cap": number }; Returns: boolean
                            },
@@ -5766,6 +5856,11 @@ isOneToOne: false
               "billing_address": string,"billing_terms_days": number,"client_id": string,"deducts_wht": string,"legal_name": string,"notes": string,"rc_number": string,"state": string,"tin": string,"withholds_vat": boolean
             }[]
                            },
+"close_company":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "closed_on": string,"closure_id": string,"deletion_due_on": string
+            }[]
+                           },
 "close_office_post":
 { Args: { "p_last_day": string,"p_organisation_id": string,"p_post_id": string,"p_reason": string }; Returns: Json
                            },
@@ -5784,6 +5879,34 @@ isOneToOne: false
 "company_bank_approver_departures_due":
 { Args: { "p_organisation_id": string }; Returns: {
               "departed_at": string,"id": string,"new_role": string,"old_role": string,"organisation_id": string,"organisation_name": string,"user_id": string
+            }[]
+                           },
+"company_closure_notices_due":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "closed_on": string,"closure_id": string,"deletion_due_on": string,"kind": string,"organisation_id": string
+            }[]
+                           },
+"company_deletion_plan":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "row_count": number,"schema_name": string,"table_name": string
+            }[]
+                           },
+"company_deletions_due":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "closure_id": string,"deletion_due_on": string,"organisation_id": string
+            }[]
+                           },
+"company_storage_cleared":
+{ Args: { "p_organisation_id": string }; Returns: undefined
+                           },
+"company_storage_objects":
+{ Args: { "p_limit"?: number,"p_organisation_id": string }; Returns: {
+              "bucket": string,"name": string
+            }[]
+                           },
+"company_storage_to_clear":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "organisation_id": string
             }[]
                            },
 "complete_company_setup":
@@ -5899,6 +6022,39 @@ isOneToOne: false
 "crew_today":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"data_export_catalog":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "area": string,"columns": Json,"key_columns": (string)[],"table_name": string,"worker_columns": (string)[]
+            }[]
+                           },
+"data_export_storage_objects":
+{ Args: { "p_after_bucket"?: string,"p_after_name"?: string,"p_export_id": string,"p_limit"?: number }; Returns: {
+              "bucket": string,"name": string,"size_bytes": number
+            }[]
+                           },
+"data_export_storage_summary":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "files": number,"size_bytes": number
+            }[]
+                           },
+"data_export_worker_audit":
+{ Args: { "p_after_at"?: string,"p_after_id"?: string,"p_export_id": string,"p_limit"?: number }; Returns: {
+              "action": string,"actor_id": string,"after": Json,"at": string,"before": Json,"channel": string,"entity": string,"entity_id": string,"id": string,"reason": string
+            }[]
+                           },
+"data_export_worker_files":
+{ Args: { "p_export_id": string }; Returns: {
+              "bucket": string,"name": string,"size_bytes": number,"source": string
+            }[]
+                           },
+"data_export_worker_locations":
+{ Args: { "p_export_id": string }; Returns: {
+              "latitude": number,"longitude": number,"punch_id": string
+            }[]
+                           },
+"data_export_worker_withheld":
+{ Args: { "p_export_id": string }; Returns: string[]
+                           },
 "decide_leave_hr":
 { Args: { "p_certificate_seen"?: boolean,"p_decision": string,"p_dry_run"?: boolean,"p_note"?: string,"p_organisation_id": string,"p_request_id": string }; Returns: Json
                            },
@@ -5923,6 +6079,9 @@ isOneToOne: false
                            },
 "declare_payroll_relief":
 { Args: { "p_annual_kobo": string,"p_kind": string,"p_organisation_id": string,"p_reason": string,"p_supersedes_id"?: string,"p_tax_year": number,"p_worker_id": string }; Returns: string
+                           },
+"delete_company_data":
+{ Args: { "p_confirm": string,"p_organisation_id": string }; Returns: Json
                            },
 "discard_invoice_draft":
 { Args: { "p_expected_sha": string,"p_invoice_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
@@ -6642,6 +6801,9 @@ isOneToOne: false
 "remove_worker_certificate":
 { Args: { "p_certificate_id": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
                            },
+"reopen_company":
+{ Args: { "p_organisation_id": string }; Returns: string
+                           },
 "reopen_timesheet_line":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
@@ -6656,6 +6818,9 @@ isOneToOne: false
                            },
 "request_leave":
 { Args: { "p_end_date": string,"p_leave_type_id": string,"p_organisation_id": string,"p_reason"?: string,"p_start_date": string }; Returns: Json
+                           },
+"request_my_data_copy":
+{ Args: { "p_organisation_id": string }; Returns: string
                            },
 "request_org_bank_account":
 { Args: { "p_account_name": string,"p_bank_account_digest"?: string,"p_bank_account_enc": string,"p_bank_account_last4": string,"p_bank_code"?: string,"p_bank_lookup_id"?: string,"p_bank_name": string,"p_id": string,"p_name_check"?: Database["public"]['Enums']["bank_name_check"],"p_name_check_reason"?: string,"p_organisation_id": string,"p_reason"?: string }; Returns: {
