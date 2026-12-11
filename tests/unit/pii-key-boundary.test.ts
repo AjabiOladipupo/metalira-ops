@@ -10,6 +10,10 @@ import { isClientModule, isServerFile, sourceFiles } from "./helpers/source-file
 const KEY_MODULE = "src/server/crypto/pii.ts";
 /** The crypto module: only src/server/ may import it. */
 const CRYPTO_IMPORT = /["'][^"']*server\/crypto(?:\/[^"']*)?["']/;
+/** The restore drill's key check (slice 9.1): it decrypts, so it is fenced like the crypto module. */
+const KEY_CHECK_IMPORT = /["'][^"']*server\/ops\/pii-key-check["']/;
+/** Its importers outside src/server/: the owner's drill script (never bundled) and the ESLint fence. */
+const KEY_CHECK_IMPORTERS = new Set(["scripts/restore-drill/verify-key.ts", "eslint.config.mjs"]);
 /** The reveal helper: server components may import it, client modules never. */
 const PII_ACCESS_IMPORT = /["'][^"']*server\/people\/pii-access["']/;
 // Files allowed to name the crypto module outside src/server: the ESLint rule that bans it.
@@ -59,10 +63,24 @@ describe("personal data key boundary", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("imports the drill's key check only from src/server/ and the drill script", () => {
+    const offenders = files
+      .filter(({ file }) => !isServerFile(file) && !KEY_CHECK_IMPORTERS.has(file))
+      .filter(({ text }) => KEY_CHECK_IMPORT.test(text))
+      .map(({ file }) => file);
+    expect(offenders).toEqual([]);
+    expect(
+      files.filter(({ text }) => KEY_CHECK_IMPORT.test(text)).map(({ file }) => file),
+    ).toContain("scripts/restore-drill/verify-key.ts");
+  });
+
   it("never imports the decrypting modules from a client module", () => {
     const offenders = files
       .filter(({ text }) => isClientModule(text))
-      .filter(({ text }) => CRYPTO_IMPORT.test(text) || PII_ACCESS_IMPORT.test(text))
+      .filter(
+        ({ text }) =>
+          CRYPTO_IMPORT.test(text) || PII_ACCESS_IMPORT.test(text) || KEY_CHECK_IMPORT.test(text),
+      )
       .map(({ file }) => file);
     expect(offenders).toEqual([]);
   });
