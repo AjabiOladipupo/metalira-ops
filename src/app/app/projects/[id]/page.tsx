@@ -33,7 +33,9 @@ import {
   loadProjectPeople,
   loadProjectWorkSummary,
 } from "@/server/projects/projects";
+import { organisationToday } from "@/server/business/contracts-data";
 import { loadProjectBudget } from "@/server/projects/budget";
+import { loadProjectKpis, loadProjectRisks, loadRiskOwnerIds } from "@/server/projects/kpis";
 import { loadProjectScope } from "@/server/projects/scope";
 import { loadProjectPlan, loadTaskWorkers, type TaskView } from "@/server/projects/tasks";
 import { loadCostCategories } from "@/server/revenue/costs";
@@ -48,13 +50,15 @@ import {
   RemoveMemberButton,
   TagWorkForm,
 } from "../_components/project-forms";
+import { ProjectKpiSection, ProjectRiskSection } from "../_components/kpi-section";
 import { ProjectScopeSection } from "../_components/scope-section";
 
 export const metadata: Metadata = { title: "Project" };
 
 /**
  * One project (slice 8.0; docs/PHASE_8.md "What 8.0 built"): its details, members, its plan
- * (slice 8.1: phases and tasks as a list, board or timeline), the work
+ * (slice 8.1: phases and tasks as a list, board or timeline), its scope (8.2), its KPIs and
+ * risks and issues log (8.3), the work
  * tagged to it (days and hours, never pay) and the costs and materials logged against it on
  * Costs and Stores. Runners edit; Finance reads. Amounts here are only what Costs and Stores
  * already show their readers, plus the budget (slice 8.4: lines entered by a person, actuals
@@ -108,9 +112,16 @@ async function ProjectPage({
     loadTaskWorkers(supabase, organisationId),
   ]);
   // Slice 8.2: the scope statement and its change requests.
+  // Slice 8.3: KPIs with their readings, and the risks and issues log.
+  // Review L5: owners by the database's own rule, and readings dated by the company's own today
+  // (as private.org_today), not Lagos's.
   // Slice 8.4: the budget, with the actuals the reader sees on screen.
-  const [scope, budget] = await Promise.all([
+  const [scope, kpis, risks, ownerIds, companyToday, budget] = await Promise.all([
     loadProjectScope(supabase, organisationId, project.id),
+    loadProjectKpis(supabase, organisationId, project.id),
+    loadProjectRisks(supabase, organisationId, project.id),
+    loadRiskOwnerIds(supabase, organisationId, project.id),
+    organisationToday(supabase, organisationId),
     loadProjectBudget(supabase, organisationId, project.id),
   ]);
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
@@ -129,6 +140,10 @@ async function ProjectPage({
   const managerOptions = people
     .filter((p) => onProject.has(p.membershipId))
     .map((p) => ({ value: `m:${p.membershipId}`, label: p.name }));
+  // A risk's owner: a manager on the project or its manager, with Projects shown.
+  const ownerOptions = people
+    .filter((p) => ownerIds.has(p.membershipId))
+    .map((p) => ({ value: p.membershipId, label: p.name }));
   const workerOptions = workers
     .filter((w) => w.working)
     .map((w) => ({ value: `w:${w.workerId}`, label: `${w.name} (${w.staffId})` }));
@@ -269,6 +284,22 @@ async function ProjectPage({
         scope={scope}
         canRun={canRun}
         cancelled={project.status === "cancelled"}
+      />
+
+      <ProjectKpiSection
+        projectId={project.id}
+        kpis={kpis}
+        canRun={canRun}
+        cancelled={project.status === "cancelled"}
+        today={companyToday}
+      />
+
+      <ProjectRiskSection
+        projectId={project.id}
+        risks={risks}
+        canRun={canRun}
+        cancelled={project.status === "cancelled"}
+        owners={ownerOptions}
       />
 
       <Section

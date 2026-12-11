@@ -834,6 +834,13 @@ import {
   setProbationPolicySpec,
 } from "@/server/people/probation";
 import {
+  logRiskSpec,
+  recordReadingSpec,
+  retireKpiSpec,
+  saveKpiSpec,
+  updateRiskSpec,
+} from "@/server/projects/kpis";
+import {
   saveProjectSpec,
   setProjectMemberSpec,
   setProjectWorkSpec,
@@ -4030,6 +4037,68 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("projects/scope-actions", "decideScopeChangeAction"),
     agent: false,
     agentNote: SECOND_APPROVER,
+  },
+  // -------------------------------------------------------------------------
+  // Project KPIs and risks (projects/kpi-actions.ts, slice 8.3; docs/PHASE_8.md "What 8.3 built")
+  // -------------------------------------------------------------------------
+  {
+    name: "projects.save_kpi",
+    description:
+      "Adds a KPI to a project (name, unit, direction, target, amber threshold) or changes its name, target and threshold.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveKpiSpec),
+    changes: "one",
+    action: at("projects/kpi-actions", "saveKpiAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
+  },
+  {
+    name: "projects.retire_kpi",
+    description: "Retires a project's KPI: it keeps its readings and takes no more.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(retireKpiSpec),
+    changes: "one",
+    action: at("projects/kpi-actions", "retireKpiAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
+  },
+  {
+    name: "projects.record_kpi_reading",
+    description:
+      "Records a reading of a project's KPI, or corrects an earlier one with a reason; its status comes from the target.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(recordReadingSpec),
+    changes: "one",
+    action: at("projects/kpi-actions", "recordReadingAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
+  },
+  {
+    name: "projects.log_risk",
+    description:
+      "Logs a risk (likelihood and impact) or an issue (severity) on a project, with an owner and a mitigation.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(logRiskSpec),
+    changes: "one",
+    action: at("projects/kpi-actions", "logRiskAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
+  },
+  {
+    name: "projects.update_risk",
+    description:
+      "Records a change to a project's risk or issue (status, ratings, owner, mitigation) with the reason, as a new entry.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(updateRiskSpec),
+    changes: "one",
+    action: at("projects/kpi-actions", "updateRiskAction"),
+    agent: false,
+    agentNote: PROJECTS_LATER,
   },
   // -------------------------------------------------------------------------
   // Projects (projects/actions.ts, slice 8.0; docs/PHASE_8.md "What 8.0 built")

@@ -79,6 +79,12 @@ const AMOUNT_RULES: readonly RegExp[] = [
   /[0-9]( ?(million|billion|bn)|k)\b/i,
 ];
 
+/** Whether text holds an amount by the three rules above (after NFKC). Pure. */
+export function hasAmount(raw: string): boolean {
+  const text = raw.normalize("NFKC");
+  return AMOUNT_RULES.some((rule) => rule.test(text));
+}
+
 export const SCOPE_AMOUNT_MESSAGE =
   "Leave amounts out of the scope. Costing goes on the project's budget.";
 

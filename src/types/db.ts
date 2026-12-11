@@ -2999,6 +2999,64 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"project_kpi_measurements": {
+                  Row: {
+                    "amber_milli": number | null,"corrects_id": string | null,"direction": string,"id": string,"kpi_id": string,"measured_on": string,"note": string | null,"organisation_id": string,"project_id": string,"recorded_at": string,"recorded_by": string,"recorded_by_membership_id": string | null,"status": string,"target_milli": number,"value_milli": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amber_milli"?: number | null,"corrects_id"?: string | null,"direction": string,"id"?: string,"kpi_id": string,"measured_on": string,"note"?: string | null,"organisation_id": string,"project_id": string,"recorded_at"?: string,"recorded_by": string,"recorded_by_membership_id"?: string | null,"status": string,"target_milli": number,"value_milli": number
+                  }
+                  Update: {
+                    "amber_milli"?: number | null,"corrects_id"?: string | null,"direction"?: string,"id"?: string,"kpi_id"?: string,"measured_on"?: string,"note"?: string | null,"organisation_id"?: string,"project_id"?: string,"recorded_at"?: string,"recorded_by"?: string,"recorded_by_membership_id"?: string | null,"status"?: string,"target_milli"?: number,"value_milli"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_kpi_measurements_corrects_fkey"
+      columns: ["organisation_id","corrects_id","kpi_id"]
+isOneToOne: false
+      referencedRelation: "project_kpi_measurements"
+      referencedColumns: ["organisation_id","id","kpi_id"]
+    },{
+      foreignKeyName: "project_kpi_measurements_kpi_fkey"
+      columns: ["organisation_id","kpi_id","project_id"]
+isOneToOne: false
+      referencedRelation: "project_kpis"
+      referencedColumns: ["organisation_id","id","project_id"]
+    },{
+      foreignKeyName: "project_kpi_measurements_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"project_kpis": {
+                  Row: {
+                    "amber_milli": number | null,"created_at": string,"created_by": string,"created_by_membership_id": string | null,"direction": string,"id": string,"name": string,"organisation_id": string,"project_id": string,"retired_at": string | null,"retired_by": string | null,"target_milli": number,"unit": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amber_milli"?: number | null,"created_at"?: string,"created_by": string,"created_by_membership_id"?: string | null,"direction": string,"id"?: string,"name": string,"organisation_id": string,"project_id": string,"retired_at"?: string | null,"retired_by"?: string | null,"target_milli": number,"unit": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "amber_milli"?: number | null,"created_at"?: string,"created_by"?: string,"created_by_membership_id"?: string | null,"direction"?: string,"id"?: string,"name"?: string,"organisation_id"?: string,"project_id"?: string,"retired_at"?: string | null,"retired_by"?: string | null,"target_milli"?: number,"unit"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_kpis_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_kpis_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"project_members": {
                   Row: {
                     "added_at": string,"added_by": string | null,"id": string,"membership_id": string,"organisation_id": string,"project_id": string,"removed_at": string | null,"removed_by": string | null
@@ -3045,6 +3103,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "project_phases_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"project_risk_updates": {
+                  Row: {
+                    "created_at": string,"created_by": string,"created_by_membership_id": string | null,"id": string,"impact": string | null,"kind": string,"likelihood": string | null,"mitigation": string | null,"organisation_id": string,"owner_membership_id": string | null,"project_id": string,"reason": string | null,"risk_id": string,"seq": number,"severity": string | null,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"created_by_membership_id"?: string | null,"id"?: string,"impact"?: string | null,"kind": string,"likelihood"?: string | null,"mitigation"?: string | null,"organisation_id": string,"owner_membership_id"?: string | null,"project_id": string,"reason"?: string | null,"risk_id": string,"seq": number,"severity"?: string | null,"status": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"created_by_membership_id"?: string | null,"id"?: string,"impact"?: string | null,"kind"?: string,"likelihood"?: string | null,"mitigation"?: string | null,"organisation_id"?: string,"owner_membership_id"?: string | null,"project_id"?: string,"reason"?: string | null,"risk_id"?: string,"seq"?: number,"severity"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_risk_updates_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_risk_updates_risk_fkey"
+      columns: ["organisation_id","risk_id","project_id","kind"]
+isOneToOne: false
+      referencedRelation: "project_risks"
+      referencedColumns: ["organisation_id","id","project_id","kind"]
+    }
+                  ]
+                },"project_risks": {
+                  Row: {
+                    "created_at": string,"created_by": string,"created_by_membership_id": string | null,"description": string | null,"id": string,"kind": string,"organisation_id": string,"project_id": string,"title": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"created_by_membership_id"?: string | null,"description"?: string | null,"id"?: string,"kind": string,"organisation_id": string,"project_id": string,"title": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"created_by_membership_id"?: string | null,"description"?: string | null,"id"?: string,"kind"?: string,"organisation_id"?: string,"project_id"?: string,"title"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_risks_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_risks_project_fkey"
       columns: ["organisation_id","project_id"]
 isOneToOne: false
       referencedRelation: "projects"
@@ -5795,6 +5905,9 @@ isOneToOne: false
 "log_incident":
 { Args: { "p_description": string,"p_kind_id": string,"p_occurred_at": string,"p_organisation_id": string,"p_severity": string,"p_site_id": string,"p_title": string }; Returns: string
                            },
+"log_project_risk":
+{ Args: { "p_description"?: string,"p_impact"?: string,"p_kind": string,"p_likelihood"?: string,"p_mitigation"?: string,"p_organisation_id": string,"p_owner_membership_id"?: string,"p_project_id": string,"p_severity"?: string,"p_title": string }; Returns: Json
+                           },
 "low_stock_digest_rows":
 { Args: Record<PropertyKey, never>; Returns: {
               "item_name": string,"keeper_user_id": string,"organisation_id": string,"store_id": string,"store_name": string,"today": string
@@ -6110,10 +6223,19 @@ isOneToOne: false
 "project_budget":
 { Args: { "p_as_of"?: string,"p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },
+"project_kpi_overview":
+{ Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
+                           },
 "project_people":
 { Args: { "p_organisation_id": string }; Returns: {
               "full_name": string,"membership_id": string,"runs_projects": boolean
             }[]
+                           },
+"project_risk_log":
+{ Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
+                           },
+"project_risk_owner_ids":
+{ Args: { "p_organisation_id": string,"p_project_id": string }; Returns: string[]
                            },
 "project_scope_history":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
@@ -6204,6 +6326,9 @@ isOneToOne: false
                            },
 "record_payslip_document":
 { Args: { "p_actor": string,"p_organisation_id": string,"p_payslip_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
+                           },
+"record_project_kpi_measurement":
+{ Args: { "p_corrects_id"?: string,"p_kpi_id": string,"p_measured_on": string,"p_note"?: string,"p_organisation_id": string,"p_value": string }; Returns: Json
                            },
 "record_punch":
 { Args: { "p_accuracy_m": number,"p_client_event_id": string,"p_device_time": string,"p_elapsed_ms": number,"p_expected_organisation_id": string,"p_expected_worker_id": string,"p_has_selfie": boolean,"p_kind": string,"p_latitude": number,"p_longitude": number,"p_outside_note": string,"p_outside_reason": string,"p_sent_device_time": string,"p_site_id": string }; Returns: Json
@@ -6342,6 +6467,9 @@ isOneToOne: false
 "resolve_suspected_duplicate":
 { Args: { "p_decision": string,"p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
+"retire_project_kpi":
+{ Args: { "p_kpi_id": string,"p_organisation_id": string }; Returns: Json
+                           },
 "return_payroll_run":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: string
                            },
@@ -6425,6 +6553,9 @@ isOneToOne: false
                            },
 "save_project_checklist_item":
 { Args: { "p_item_id"?: string,"p_label"?: string,"p_organisation_id": string,"p_remove"?: boolean,"p_task_id": string }; Returns: Json
+                           },
+"save_project_kpi":
+{ Args: { "p_amber"?: string,"p_direction"?: string,"p_expected_updated_at"?: string,"p_kpi_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_project_id": string,"p_target"?: string,"p_unit"?: string }; Returns: Json
                            },
 "save_project_phase":
 { Args: { "p_end_date"?: string,"p_name"?: string,"p_organisation_id": string,"p_phase_id"?: string,"p_project_id": string,"p_start_date"?: string,"p_status"?: string }; Returns: Json
@@ -6668,6 +6799,9 @@ isOneToOne: false
                            },
 "update_draft_contract":
 { Args: { "p_contract": Json,"p_contract_id": string,"p_organisation_id": string,"p_site_ids"?: (string)[] }; Returns: string
+                           },
+"update_project_risk":
+{ Args: { "p_expected_seq": number,"p_impact"?: string,"p_likelihood"?: string,"p_mitigation"?: string,"p_organisation_id": string,"p_owner_membership_id"?: string,"p_reason": string,"p_risk_id": string,"p_severity"?: string,"p_status": string }; Returns: Json
                            },
 "vat_rate_on":
 { Args: { "p_on": string,"p_organisation_id": string }; Returns: {
