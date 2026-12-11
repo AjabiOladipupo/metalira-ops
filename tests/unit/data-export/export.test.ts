@@ -39,7 +39,7 @@ import {
   workerLabel,
   writeWorkerExport,
 } from "@/server/data-export/worker-export";
-import { uniquePath, writeTableEntry } from "@/server/data-export/write";
+import { streamFrom, uniquePath, writeTableEntry } from "@/server/data-export/write";
 import { isSafeZipPath, safeZipPath, ZipStreamWriter } from "@/server/data-export/zip-stream";
 import type { Database } from "@/types/db";
 
@@ -141,15 +141,23 @@ describe("the streaming ZIP", () => {
   it("unzips to the same bytes, deflated in pieces or stored", async () => {
     const out = collector();
     const zip = new ZipStreamWriter(out.sink, new Date("2026-12-11T10:00:00Z"));
-    const big = Array.from({ length: 40_000 }, (_, i) => `row ${i},${(i * 7919) % 1000}\r\n`).join("");
+    const big = Array.from({ length: 40_000 }, (_, i) => `row ${i},${(i * 7919) % 1000}\r\n`).join(
+      "",
+    );
     expect(big.length).toBeGreaterThan(300 * 1024);
-    await zip.addEntry("data/people/workers.csv", [big.slice(0, 1000), big.slice(1000)], { compress: true });
+    await zip.addEntry("data/people/workers.csv", [big.slice(0, 1000), big.slice(1000)], {
+      compress: true,
+    });
     const pdf = new Uint8Array(3000).map((_, i) => (i * 31) % 256);
     await zip.addEntry("files/payslips/a.pdf", [pdf], { compress: false });
     await zip.addEntry("empty.txt", [], { compress: true });
     await zip.finish();
     const back = unzip(out.bytes());
-    expect([...back.keys()]).toEqual(["data/people/workers.csv", "files/payslips/a.pdf", "empty.txt"]);
+    expect([...back.keys()]).toEqual([
+      "data/people/workers.csv",
+      "files/payslips/a.pdf",
+      "empty.txt",
+    ]);
     expect(back.get("data/people/workers.csv")!.toString("utf8")).toBe(big);
     expect(new Uint8Array(back.get("files/payslips/a.pdf")!)).toEqual(pdf);
     expect(back.get("empty.txt")!.length).toBe(0);
@@ -219,9 +227,12 @@ describe("paging", () => {
     const fake = fakeSupabase({ tables: { punches: [...rows(2500), ...rows(3, "other")] } });
     const stats = { rows: 0, first: null, last: null };
     const sizes: number[] = [];
-    for await (const page of tablePages(asClient(fake.client), TABLE, [
-      { column: "organisation_id", value: ORG },
-    ], stats)) {
+    for await (const page of tablePages(
+      asClient(fake.client),
+      TABLE,
+      [{ column: "organisation_id", value: ORG }],
+      stats,
+    )) {
       sizes.push(page.length);
     }
     expect(sizes).toEqual([PAGE_ROWS, PAGE_ROWS, 500]);
@@ -235,7 +246,8 @@ describe("paging", () => {
     const fake = fakeSupabase({ tables: { punches: rows(1200) } });
     const stats = { rows: 0, first: null, last: null };
     let total = 0;
-    for await (const page of tablePages(asClient(fake.client), table, [], stats)) total += page.length;
+    for await (const page of tablePages(asClient(fake.client), table, [], stats))
+      total += page.length;
     expect(total).toBe(1200);
   });
 
@@ -272,6 +284,32 @@ describe("paging", () => {
   });
 });
 
+describe("the response stream", () => {
+  it("carries the ZIP to a Response while it is written, with backpressure", async () => {
+    const big = "x".repeat(3 * 1024 * 1024);
+    const body = streamFrom(async (sink) => {
+      const zip = new ZipStreamWriter(sink, new Date("2026-12-11T10:00:00Z"));
+      await zip.addEntry("big.txt", [big], { compress: false });
+      await zip.addEntry("README.txt", ["hello"], { compress: true });
+      await zip.finish();
+    });
+    const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+    const back = unzip(bytes);
+    expect(back.get("big.txt")!.length).toBe(big.length);
+    expect(back.get("README.txt")!.toString("utf8")).toBe("hello");
+  });
+
+  it("errors the stream when writing fails", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const body = streamFrom(async () => {
+      throw new TypeError("boom");
+    });
+    await expect(new Response(body).arrayBuffer()).rejects.toBeTruthy();
+    expect(errors).toHaveBeenCalledWith("data_export.stream_failed:", "TypeError");
+    errors.mockRestore();
+  });
+});
+
 describe("README", () => {
   it("gives the range, each file and what was left out", () => {
     const text = buildReadme({
@@ -290,14 +328,23 @@ describe("README", () => {
           first: "2026-01-02T08:00:00+00:00",
           last: "2026-11-30T17:00:00+00:00",
         },
-        { path: "data/leave_requests.csv", about: "leave", rows: null, first: null, last: null, note: "Not reached" },
+        {
+          path: "data/leave_requests.csv",
+          about: "leave",
+          rows: null,
+          first: null,
+          last: null,
+          note: "Not reached",
+        },
       ],
       attachments: { count: 3, size: "2 MB" },
       incomplete: "The export reached its 4-minute limit.",
     });
     expect(text).toContain("Bisi Ade (EMP-7): copy of personal data held by Acme Guards");
     expect(text).toContain("answering their request from the worker app");
-    expect(text).toContain("- data/punches.csv (12 rows, 2026-01-02 to 2026-11-30): punches by worker_id");
+    expect(text).toContain(
+      "- data/punches.csv (12 rows, 2026-01-02 to 2026-11-30): punches by worker_id",
+    );
     expect(text).toContain("- data/leave_requests.csv: leave. Not reached");
     expect(text).toContain("2 incident reports name this person");
     expect(text).toContain("NOT COMPLETE");
@@ -359,9 +406,9 @@ describe("export links", () => {
     const p = params(link.href);
     expect(checkExportLink({ kind: "worker", workerId: WORKER }, owner, p, now)).toBe("ok");
     expect(checkExportLink({ kind: "worker", workerId: USER }, owner, p, now)).toBe("invalid");
-    expect(checkExportLink({ kind: "worker", workerId: WORKER }, owner, { exp: p.exp, sig: "x" }, now)).toBe(
-      "invalid",
-    );
+    expect(
+      checkExportLink({ kind: "worker", workerId: WORKER }, owner, { exp: p.exp, sig: "x" }, now),
+    ).toBe("invalid");
   });
 });
 
@@ -396,12 +443,14 @@ describe("small helpers", () => {
       column: "nin_enc",
       rowId: "r1",
     });
-    expect(decryptionContext("bank_detail_changes", "previous_bank_account_enc", row, ORG)).toEqual({
-      organisationId: ORG,
-      table: "workers",
-      column: "bank_account_enc",
-      rowId: WORKER,
-    });
+    expect(decryptionContext("bank_detail_changes", "previous_bank_account_enc", row, ORG)).toEqual(
+      {
+        organisationId: ORG,
+        table: "workers",
+        column: "bank_account_enc",
+        rowId: WORKER,
+      },
+    );
     expect(decryptionContext("payslips", "rsa_pin_enc", row, ORG)?.column).toBe("rsa_pin_enc");
     expect(decryptionContext("onboarding_invites", "nin_enc", row, ORG)).toBeNull();
     expect(workerLabel("bank_account_enc")).toBe("bank_account");
@@ -449,7 +498,15 @@ describe("the company export, end to end", () => {
         workers,
         clients: [],
         organisations: [{ id: ORG, name: "Acme Guards", created_at: "2026-01-05T09:00:00+00:00" }],
-        memberships: [{ organisation_id: ORG, user_id: USER, role: "owner", packs: ["owner"], created_at: "2026-01-05" }],
+        memberships: [
+          {
+            organisation_id: ORG,
+            user_id: USER,
+            role: "owner",
+            packs: ["owner"],
+            created_at: "2026-01-05",
+          },
+        ],
         profiles: [{ user_id: USER, full_name: "Ada Owner" }],
       },
       rpc: { data_export_catalog: () => ({ data: catalog, error: null }) },
@@ -495,7 +552,13 @@ describe("the company export, end to end", () => {
 
   it("stops at the time limit and says what was left out", async () => {
     const catalog = [
-      { table_name: "a_table", area: "people", columns: [{ name: "id", type: "uuid" }], key_columns: ["id"], worker_columns: [] },
+      {
+        table_name: "a_table",
+        area: "people",
+        columns: [{ name: "id", type: "uuid" }],
+        key_columns: ["id"],
+        worker_columns: [],
+      },
     ];
     const fake = fakeSupabase({
       tables: { a_table: [{ id: "x", organisation_id: ORG }], organisations: [] },
@@ -509,7 +572,14 @@ describe("the company export, end to end", () => {
         admin: asClient(fake.client),
         organisationId: ORG,
         madeBy: "Ada",
-        plan: { exportId: "e", withFiles: false, companyName: "Acme", since: "2026-01-01", objects: [], fileBytes: 0 },
+        plan: {
+          exportId: "e",
+          withFiles: false,
+          companyName: "Acme",
+          since: "2026-01-01",
+          objects: [],
+          fileBytes: 0,
+        },
         now: () => (clock += 300_000),
       },
       out.sink,
@@ -616,16 +686,24 @@ describe("the worker export, end to end", () => {
     expect(incidents).toContain("Gate left open");
     expect(incidents).not.toContain("About Bisi");
     expect(back.get("data/punch-locations.csv")!.toString("utf8")).toContain("6.45,3.39");
-    expect(back.get("README.txt")!.toString("utf8")).toContain("1 incident report names this person");
+    expect(back.get("README.txt")!.toString("utf8")).toContain(
+      "1 incident report names this person",
+    );
   });
 });
 
 describe("the closure job", () => {
   it("is off unless the flag is exactly true", () => {
     expect(companyDeletionEnabled({} as unknown as NodeJS.ProcessEnv)).toBe(false);
-    expect(companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "1" } as unknown as NodeJS.ProcessEnv)).toBe(false);
-    expect(companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "TRUE" } as unknown as NodeJS.ProcessEnv)).toBe(false);
-    expect(companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "true" } as unknown as NodeJS.ProcessEnv)).toBe(true);
+    expect(
+      companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "1" } as unknown as NodeJS.ProcessEnv),
+    ).toBe(false);
+    expect(
+      companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "TRUE" } as unknown as NodeJS.ProcessEnv),
+    ).toBe(false);
+    expect(
+      companyDeletionEnabled({ COMPANY_DELETION_ENABLED: "true" } as unknown as NodeJS.ProcessEnv),
+    ).toBe(true);
   });
 
   function jobFake() {
