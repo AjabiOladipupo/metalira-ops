@@ -551,6 +551,9 @@ as $$
   ]
 $$;
 
+revoke all on function private.data_export_buckets() from public, anon;
+grant execute on function private.data_export_buckets() to authenticated, service_role;
+
 create function private.data_export_storage_objects(
   p_export_id uuid,
   p_after_bucket text,
@@ -1070,7 +1073,7 @@ grant execute on function public.reopen_company(uuid) to authenticated;
 
 -- Closures whose emails are due: the closure itself, 14 days before and 1 day before the deletion
 -- date (in the company's time zone), and a reopening. Each kind once per closure.
-create function public.company_closure_notices_due()
+create function private.company_closure_notices_due()
 returns table (
   closure_id uuid,
   organisation_id uuid,
@@ -1111,11 +1114,30 @@ as $$
   limit 200
 $$;
 
+revoke all on function private.company_closure_notices_due() from public, anon, authenticated;
+grant execute on function private.company_closure_notices_due() to service_role;
+
+create function public.company_closure_notices_due()
+returns table (
+  closure_id uuid,
+  organisation_id uuid,
+  kind text,
+  closed_on date,
+  deletion_due_on date
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.company_closure_notices_due()
+$$;
+
 revoke all on function public.company_closure_notices_due() from public, anon, authenticated;
 grant execute on function public.company_closure_notices_due() to service_role;
 
 -- Marks a notice sent; false when it already was (two runs at once).
-create function public.claim_company_closure_notice(p_closure_id uuid, p_kind text)
+create function private.claim_company_closure_notice(p_closure_id uuid, p_kind text)
 returns boolean
 language plpgsql
 volatile
@@ -1130,11 +1152,24 @@ begin
 end;
 $$;
 
+revoke all on function private.claim_company_closure_notice(uuid, text) from public, anon, authenticated;
+grant execute on function private.claim_company_closure_notice(uuid, text) to service_role;
+
+create function public.claim_company_closure_notice(p_closure_id uuid, p_kind text)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.claim_company_closure_notice(p_closure_id, p_kind)
+$$;
+
 revoke all on function public.claim_company_closure_notice(uuid, text) from public, anon, authenticated;
 grant execute on function public.claim_company_closure_notice(uuid, text) to service_role;
 
 -- The deletion report: closed accounts whose deletion date has come (company's time zone).
-create function public.company_deletions_due()
+create function private.company_deletions_due()
 returns table (organisation_id uuid, closure_id uuid, deletion_due_on date)
 language sql
 stable
@@ -1147,6 +1182,19 @@ as $$
   where c.cancelled_at is null
     and c.deletion_due_on <= (now() at time zone coalesce(o.timezone, 'Africa/Lagos'))::date
   order by c.deletion_due_on, c.organisation_id
+$$;
+
+revoke all on function private.company_deletions_due() from public, anon, authenticated;
+grant execute on function private.company_deletions_due() to service_role;
+
+create function public.company_deletions_due()
+returns table (organisation_id uuid, closure_id uuid, deletion_due_on date)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.company_deletions_due()
 $$;
 
 revoke all on function public.company_deletions_due() from public, anon, authenticated;
@@ -1170,7 +1218,7 @@ $$;
 revoke all on function private.company_tables() from public, anon, authenticated;
 
 -- What a deletion would remove: rows per table (the report shows it; nothing is changed).
-create function public.company_deletion_plan(p_organisation_id uuid)
+create function private.company_deletion_plan(p_organisation_id uuid)
 returns table (schema_name text, table_name text, row_count bigint)
 language plpgsql
 stable
@@ -1193,6 +1241,19 @@ begin
     end if;
   end loop;
 end;
+$$;
+
+revoke all on function private.company_deletion_plan(uuid) from public, anon, authenticated;
+grant execute on function private.company_deletion_plan(uuid) to service_role;
+
+create function public.company_deletion_plan(p_organisation_id uuid)
+returns table (schema_name text, table_name text, row_count bigint)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.company_deletion_plan(p_organisation_id)
 $$;
 
 revoke all on function public.company_deletion_plan(uuid) from public, anon, authenticated;
@@ -1236,7 +1297,7 @@ begin
     raise exception 'Type the company''s id again to confirm the deletion.' using errcode = 'MLCL8';
   end if;
   select d.closure_id into v_closure
-  from public.company_deletions_due() d
+  from private.company_deletions_due() d
   where d.organisation_id = p_organisation_id;
   if v_closure is null then
     raise exception 'This company isn''t due for deletion.' using errcode = 'MLCL7';
@@ -1327,7 +1388,7 @@ revoke all on function public.delete_company_data(uuid, uuid) from public, anon,
 grant execute on function public.delete_company_data(uuid, uuid) to service_role;
 
 -- Deleted companies whose Storage files are still to be removed, and marking them done.
-create function public.company_storage_to_clear()
+create function private.company_storage_to_clear()
 returns table (organisation_id uuid)
 language sql
 stable
@@ -1340,10 +1401,23 @@ as $$
   limit 20
 $$;
 
+revoke all on function private.company_storage_to_clear() from public, anon, authenticated;
+grant execute on function private.company_storage_to_clear() to service_role;
+
+create function public.company_storage_to_clear()
+returns table (organisation_id uuid)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.company_storage_to_clear()
+$$;
+
 revoke all on function public.company_storage_to_clear() from public, anon, authenticated;
 grant execute on function public.company_storage_to_clear() to service_role;
 
-create function public.company_storage_cleared(p_organisation_id uuid)
+create function private.company_storage_cleared(p_organisation_id uuid)
 returns void
 language sql
 volatile
@@ -1354,11 +1428,24 @@ as $$
   where organisation_id = p_organisation_id and storage_cleared_at is null
 $$;
 
+revoke all on function private.company_storage_cleared(uuid) from public, anon, authenticated;
+grant execute on function private.company_storage_cleared(uuid) to service_role;
+
+create function public.company_storage_cleared(p_organisation_id uuid)
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.company_storage_cleared(p_organisation_id)
+$$;
+
 revoke all on function public.company_storage_cleared(uuid) from public, anon, authenticated;
 grant execute on function public.company_storage_cleared(uuid) to service_role;
 
 -- Every Storage object of a deleted company, in every bucket (the server removes them).
-create function public.company_storage_objects(p_organisation_id uuid, p_limit integer default 1000)
+create function private.company_storage_objects(p_organisation_id uuid, p_limit integer default 1000)
 returns table (bucket text, name text)
 language sql
 stable
@@ -1371,6 +1458,19 @@ as $$
     and exists (select 1 from private.company_deletions d where d.organisation_id = p_organisation_id)
   order by o.bucket_id, o.name
   limit least(greatest(coalesce(p_limit, 1000), 1), 1000)
+$$;
+
+revoke all on function private.company_storage_objects(uuid, integer) from public, anon, authenticated;
+grant execute on function private.company_storage_objects(uuid, integer) to service_role;
+
+create function public.company_storage_objects(p_organisation_id uuid, p_limit integer default 1000)
+returns table (bucket text, name text)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.company_storage_objects(p_organisation_id, p_limit)
 $$;
 
 revoke all on function public.company_storage_objects(uuid, integer) from public, anon, authenticated;
