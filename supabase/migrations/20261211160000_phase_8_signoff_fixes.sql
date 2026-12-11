@@ -18,6 +18,9 @@
 --     private.work_units_tag_unpaid, BEFORE UPDATE OF project_id on work_units.
 -- L5. A return names a project only when that project has at least that much of the item issued
 --     to that site, less what came back (MLPJC): private.stock_movements_project_return.
+-- Re-review (11 Dec 2026): set_project_work leaves out released days and counts them as skipped
+-- (L1); work_units_keep_project enabled the default way, not always (L2);
+-- stop_project_milestone_billing needs the Unbilled area, as its spec (L3).
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. When a day's pay is released (L4)
@@ -117,7 +120,8 @@ revoke all on function private.work_units_keep_project() from public, anon, auth
 
 create trigger work_units_keep_project before insert on public.work_units
   for each row execute function private.work_units_keep_project();
-alter table public.work_units enable always trigger work_units_keep_project;
+-- Re-review L2: enabled the default way (not always): it fills data rather than guarding it, so a
+-- replica or data-only restore never re-tags units.
 
 -- BEFORE UPDATE OF project_id: an approved unit's tag (on or off) never changes once the day's pay
 -- is in a released run, whoever writes, so released labour never moves between projects.
@@ -351,7 +355,8 @@ begin
     raise exception 'Only an owner, a super admin or Finance stops a milestone being billed again.'
       using errcode = '42501';
   end if;
-  perform private.assert_any_area_visible(p_organisation_id, array['unbilled', 'invoices']);
+  -- Re-review L3: the Unbilled area, as the screen's spec.
+  perform private.assert_area_visible(p_organisation_id, 'unbilled');
   select r.project_id into v_project
   from public.project_phase_reviews r
   where r.organisation_id = p_organisation_id and r.id = p_review_id;
@@ -555,3 +560,115 @@ $$;
 
 revoke all on function private.billable_milestone_inputs(uuid, uuid, uuid, date) from public, anon;
 grant execute on function private.billable_milestone_inputs(uuid, uuid, uuid, date) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 6. set_project_work restated (8.7 re-review L1)
+-- ---------------------------------------------------------------------------------------------
+
+-- Restated from 20261211100000_projects_core.sql keeping every line; the one change: approved
+-- days whose pay is in a released run are left out of the tag or untag and returned as
+-- `skipped`, instead of the whole call being refused by MLPJB (which stays as the backstop).
+create or replace function private.set_project_work(
+  p_organisation_id uuid,
+  p_project_id uuid,
+  p_from date,
+  p_to date,
+  p_untag boolean default false
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_project public.projects%rowtype;
+  v_ids uuid[];
+  v_count integer;
+  v_found integer;
+  v_skipped integer := 0;
+begin
+  perform private.assert_project_runner(p_organisation_id, v_uid);
+  select p.* into v_project
+  from public.projects p
+  where p.organisation_id = p_organisation_id and p.id = p_project_id
+  for update;
+  if v_project.id is null then
+    raise exception 'That project wasn''t found.' using errcode = 'P0002';
+  end if;
+  if not coalesce(p_untag, false) and v_project.status = 'cancelled' then
+    raise exception 'A cancelled project takes no work.' using errcode = 'MLPJ8';
+  end if;
+  if v_project.site_id is null and v_project.contract_id is null then
+    raise exception 'Give the project a site or a contract first, so its work can be found.'
+      using errcode = 'MLPJ9';
+  end if;
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 365
+    or p_from < date '2000-01-01' or p_to > private.org_today(p_organisation_id) then
+    raise exception 'Choose up to a year of days, ending today or earlier.' using errcode = 'MLPJ9';
+  end if;
+
+  -- Tag: untagged approved units at the project's site (or under its contract). Untag (review
+  -- L2): this project's units in the range wherever they are, so tags left after a site or
+  -- contract change can still be taken back.
+  if coalesce(p_untag, false) then
+    select coalesce(array_agg(u.id), '{}') into v_ids
+    from public.work_units u
+    where u.organisation_id = p_organisation_id
+      and u.work_date between p_from and p_to
+      and u.project_id = v_project.id;
+  else
+    select coalesce(array_agg(u.id), '{}') into v_ids
+    from public.work_units u
+    where u.organisation_id = p_organisation_id
+      and u.work_date between p_from and p_to
+      and u.status = 'approved'
+      and (
+        (v_project.site_id is not null and u.site_id = v_project.site_id)
+        or (v_project.site_id is null and u.contract_id = v_project.contract_id)
+      )
+      and u.project_id is null;
+  end if;
+  -- 8.7 re-review L1: approved days whose pay is in a released run keep their tag (MLPJB guards
+  -- the row); they are left out and counted as skipped, so a long range still tags the rest.
+  v_found := cardinality(v_ids);
+  if v_found > 0 then
+    select coalesce(array_agg(u.id), '{}') into v_ids
+    from public.work_units u
+    where u.organisation_id = p_organisation_id and u.id = any (v_ids)
+      and not (u.status = 'approved' and private.work_day_pay_released(
+        u.organisation_id, u.worker_id, u.timesheet_line_id, u.work_date));
+    v_skipped := v_found - cardinality(v_ids);
+  end if;
+  if cardinality(v_ids) > 5000 then
+    raise exception 'That is more than 5,000 days of work. Choose a shorter range.'
+      using errcode = 'MLPJ9';
+  end if;
+  v_count := 0;
+  if cardinality(v_ids) > 0 then
+    perform set_config('metalira.project_work_tag', 'on', true);
+    -- Review L1: the tag condition is checked again on the row itself, so a concurrent call for
+    -- another project at the same site (which waits on the row lock and re-reads it) never
+    -- overwrites a tag; the count is what this call changed.
+    if coalesce(p_untag, false) then
+      update public.work_units u
+      set project_id = null
+      where u.organisation_id = p_organisation_id and u.id = any (v_ids)
+        and u.project_id = v_project.id;
+    else
+      update public.work_units u
+      set project_id = v_project.id
+      where u.organisation_id = p_organisation_id and u.id = any (v_ids)
+        and u.project_id is null;
+    end if;
+    get diagnostics v_count = row_count;
+    perform set_config('metalira.project_work_tag', '', true);
+  end if;
+  return jsonb_build_object(
+    'count', v_count,
+    'untagged', coalesce(p_untag, false),
+    'skipped', v_skipped
+  );
+end;
+$$;

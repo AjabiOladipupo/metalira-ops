@@ -97,7 +97,7 @@ export async function setProjectWorkAction(
   formData: FormData,
 ): Promise<CompanyFormState> {
   const values = formFields(formData);
-  let result: { count: number; untagged: boolean };
+  let result: { count: number; untagged: boolean; skipped: number };
   try {
     result = await mutate(setProjectWorkSpec, values);
   } catch (error) {
@@ -106,16 +106,18 @@ export async function setProjectWorkAction(
   revalidatePath(`${PROJECTS_PATH}/${values.projectId ?? ""}`);
   const days =
     result.count === 1 ? "1 work record" : `${result.count.toLocaleString("en-NG")} work records`;
-  return {
-    ok: true,
-    status: 200,
-    message:
-      result.count === 0
-        ? result.untagged
-          ? "No work in that range was tagged to this project."
-          : "No untagged approved work in that range."
-        : result.untagged
-          ? `${days} untagged`
-          : `${days} tagged`,
-  };
+  const done =
+    result.count === 0
+      ? result.untagged
+        ? "No work in that range was tagged to this project."
+        : "No untagged approved work in that range."
+      : result.untagged
+        ? `${days} untagged`
+        : `${days} tagged`;
+  // 8.7 re-review L1: days whose pay is in a released run keep their tag.
+  const skipped =
+    result.skipped === 0
+      ? ""
+      : ` ${result.skipped.toLocaleString("en-NG")} ${result.skipped === 1 ? "day is" : "days are"} paid in a released payroll run and kept as they were.`;
+  return { ok: true, status: 200, message: `${done}${skipped}` };
 }

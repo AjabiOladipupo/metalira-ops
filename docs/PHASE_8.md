@@ -778,6 +778,24 @@ earlier line):
 - **L6, personal-number checks.** Checked in production by the coordinator: 0 failing rows across all 16 check
   constraints that call `private.has_personal_number`. No change.
 
+**Re-review of the fixes** (11 Dec 2026, commit `38ef4dd`): no High or Medium. Lows fixed in the same migration (not
+yet merged or in production):
+
+- **L1, a long range refused for one released day.** `set_project_work` is restated keeping every line, and now leaves
+  out approved days whose pay is in a released run (`private.work_day_pay_released`), returning them as `skipped`;
+  the project page says how many days were kept as they were. MLPJB stays on the table as the backstop. Test: a range
+  over a released and an unreleased day tags only the unreleased one, with 1 skipped.
+- **L2, the M1 trigger enabled always.** `work_units_keep_project` fills data rather than guarding it, so it is now
+  enabled the default way: a replica or data-only restore never re-tags units.
+- **L3, the stop's area.** `stop_project_milestone_billing` now needs the Unbilled area only, as its spec.
+
+**Follow-ups** (recorded, no code change):
+
+- Approving a late pending day in a released period (decision 10 arrears) gives it a Work Unit inside a released
+  payslip's period, and 8.4's split then re-divides that payslip over the new minutes, so released labour can still
+  shift between projects. Later fix: the split counts only days decided before the run's release.
+- A "don't bill again" stop can't be undone (insert-only); a reversal row can come later if the owner wants one.
+
 **Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
 
 1. L1: "Don't bill again" is for an owner, a super admin or Finance (the roles that post credit notes), with a reason,
@@ -786,7 +804,8 @@ earlier line):
    new unusual rate needs an owner, a super admin or Finance. Finance reaches the milestone form only when its role also
    runs projects.
 3. L3: the copy is changed rather than adding a manager notice, since managers have no inbox.
-4. L4: a tag or untag call that touches any released day is refused as a whole (the person narrows the dates).
+4. L4: a tag or untag call leaves released days out and says how many (re-review L1; it was first refused as a
+   whole).
 5. M1: the tag follows the day only to a project that still takes work at the same site (or contract).
 
 **Open owner questions** (the Claude defaults under each slice above stand until the owner changes them):

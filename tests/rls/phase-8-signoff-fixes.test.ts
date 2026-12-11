@@ -15,7 +15,7 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { lagosToday } from "@/lib/dates";
-import { MutationError, runMutation } from "@/server/identity/mutate";
+import { runMutation } from "@/server/identity/mutate";
 import { toProjectBudget } from "@/server/projects/budget";
 import { saveProjectSpec, setProjectWorkSpec } from "@/server/projects/projects";
 import type { Database } from "@/types/db";
@@ -58,16 +58,6 @@ const ctxOf = (user: TestUser, role: Role) => ({
   organisationId: owner.orgId,
   role,
 });
-
-async function refusedCode(run: () => Promise<unknown>): Promise<string | undefined> {
-  try {
-    await run();
-    return undefined;
-  } catch (error) {
-    if (error instanceof MutationError) return error.code;
-    return (error as { code?: string }).code;
-  }
-}
 
 async function dbCode(sql: string, params: unknown[]): Promise<string | undefined> {
   try {
@@ -295,28 +285,18 @@ describe("M1: a tagged day keeps its project when it is approved again", () => {
     expect(view.actual.labourMinutes).toBe(720);
   });
 
-  it("L4: refuses to change the tag once the day's pay is released (MLPJB)", async () => {
-    const untag = await owner.client.rpc("set_project_work", {
-      p_organisation_id: owner.orgId,
-      p_project_id: project,
-      p_from: DAY,
-      p_to: DAY,
-      p_untag: true,
+  it("L4: leaves a released day's tag as it is, and the table refuses a change (MLPJB)", async () => {
+    // Re-review L1: the call leaves the released approved day out and counts it; the cancelled
+    // units of that day (not paid) are still untagged.
+    const untag = await runMutation(ctxOf(owner, "owner"), setProjectWorkSpec, {
+      projectId: project,
+      from: DAY,
+      to: DAY,
+      untag: true,
     });
-    expect(untag.error?.code).toBe("MLPJB");
-    // The screen shows the refusal as it is.
-    expect(
-      await refusedCode(() =>
-        runMutation(ctxOf(owner, "owner"), setProjectWorkSpec, {
-          projectId: project,
-          from: DAY,
-          to: DAY,
-          untag: true,
-        }),
-      ),
-    ).toBe("invalid");
-    // Whoever writes, the table owner included.
-    // Past work_units_guard (as set_project_work opens it), the table owner is refused too.
+    expect(untag).toEqual({ count: 2, untagged: true, skipped: 1 });
+    // The trigger stays the backstop: past work_units_guard (as set_project_work opens it), the
+    // table owner is refused too.
     await db.query("begin");
     try {
       await db.query("select set_config('metalira.project_work_tag', 'on', true)");
@@ -335,92 +315,107 @@ describe("M1: a tagged day keeps its project when it is approved again", () => {
     ]);
   });
 
-  it("never copies the tag to a cancelled project or one whose site changed", async () => {
-    const { id: called } = await runMutation(ctxOf(owner, "owner"), saveProjectSpec, {
-      name: "Called off",
-      projectType: "client",
-      kind: "physical",
-      clientId,
-      siteId: site,
-      status: "active",
-    });
-    const { id: moved } = await runMutation(ctxOf(owner, "owner"), saveProjectSpec, {
-      name: "Yard works",
+  it("re-review L1: a range over a released and an unreleased day tags only the unreleased one", async () => {
+    const { id: yard } = await runMutation(ctxOf(owner, "owner"), saveProjectSpec, {
+      name: "Yard paving",
       projectType: "client",
       kind: "physical",
       clientId,
       siteId: otherSite,
       status: "active",
     });
-    await runMutation(ctxOf(owner, "owner"), saveProjectSpec, {
-      projectId: called,
-      name: "Called off",
-      kind: "physical",
-      siteId: site,
-      status: "cancelled",
-    });
-
-    // A day (outside the released period) whose cancelled unit names `previous`, approved again.
-    const timesheet = randomUUID();
-    await asReplica(async () => {
-      await db.query(
-        `insert into public.timesheets (id, organisation_id, worker_id, period_start, period_end)
-         values ($1, $2, $3, '2026-11-20', '2026-12-19')
-         on conflict (organisation_id, worker_id, period_start) do nothing`,
-        [timesheet, owner.orgId, workerId],
-      );
-    });
-    const { rows: sheet } = await db.query<{ id: string }>(
-      "select id::text from public.timesheets where worker_id = $1 and period_start = '2026-11-20'",
-      [workerId],
-    );
-    let day = 24;
-    const reapproved = async (previous: string) => {
-      const line = randomUUID();
-      day += 1;
-      const date = `2026-11-${day}`;
+    // Two approved, untagged days at the yard: 7 Oct (in the released October run) and 28 Nov.
+    const unitOn = async (date: string) => {
+      const id = randomUUID();
       await asReplica(async () => {
         await db.query(
-          `insert into public.timesheet_lines (
-             id, organisation_id, timesheet_id, worker_id, work_date, no_shift_punch_id, site_id,
-             worked_minutes, status
-           ) values ($1, $2, $3, $4, $5, $6, $7, 480, 'approved')`,
-          [line, owner.orgId, sheet[0]!.id, workerId, date, randomUUID(), site],
+          `insert into public.work_units (
+             id, organisation_id, contract_id, site_id, post_id, shift_id, timesheet_line_id,
+             worker_id, kind, work_date, unit, quantity_minutes, ot_minutes, contract_type,
+             billable, approved_decision_id
+           ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'shift_post', $9, 'shift', 480, 0,
+             'manned_post', true, $10)`,
+          [
+            id,
+            owner.orgId,
+            randomUUID(),
+            otherSite,
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            workerId,
+            date,
+            randomUUID(),
+          ],
         );
       });
-      const insert = (status: string, projectId: string | null) =>
-        asReplica(async () => {
-          await db.query(
-            `insert into public.work_units (
-               organisation_id, contract_id, site_id, post_id, shift_id, timesheet_line_id,
-               worker_id, kind, work_date, unit, quantity_minutes, ot_minutes, contract_type,
-               billable, approved_decision_id, status, cancelled_at, cancelled_by_decision_id,
-               project_id
-             ) values ($1, $2, $3, $4, $5, $6, $7, 'shift_post', $11, 'shift', 480, 0,
-               'manned_post', true, $8, $9::text, case when $9::text = 'cancelled' then now() end,
-               case when $9::text = 'cancelled' then gen_random_uuid() end, $10)`,
-            [
-              owner.orgId,
-              randomUUID(),
-              site,
-              randomUUID(),
-              randomUUID(),
-              line,
-              workerId,
-              randomUUID(),
-              status,
-              projectId,
-              date,
-            ],
-          );
-        });
-      await insert("cancelled", previous);
-      await insert("approved", null);
+      return id;
+    };
+    const released = await unitOn("2026-10-07");
+    const open = await unitOn("2026-11-28");
+    const tagged = await runMutation(ctxOf(owner, "owner"), setProjectWorkSpec, {
+      projectId: yard,
+      from: "2026-10-01",
+      to: "2026-11-30",
+    });
+    expect(tagged).toEqual({ count: 1, untagged: false, skipped: 1 });
+    const { rows } = await db.query<{ id: string; project: string | null }>(
+      "select id::text, project_id::text as project from public.work_units where id = any($1::uuid[])",
+      [[released, open]],
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.project]))).toEqual({
+      [released]: null,
+      [open]: yard,
+    });
+  });
+
+  it("never copies the tag to a cancelled project or one whose site changed", async () => {
+    // A real day in November (not released), approved and tagged to `target`; then the project is
+    // changed, the day reopened and approved again: the new unit has no project.
+    const retagged = async (
+      day: string,
+      change: (target: string) => Promise<unknown>,
+    ): Promise<string | null | undefined> => {
+      const { id: target } = await runMutation(ctxOf(owner, "owner"), saveProjectSpec, {
+        name: `Job ${day}`,
+        projectType: "client",
+        kind: "physical",
+        clientId,
+        siteId: site,
+        status: "active",
+      });
+      const { line } = await rostered(workerId, day, site);
+      expect((await approve(line)).error).toBeNull();
+      const done = await runMutation(ctxOf(owner, "owner"), setProjectWorkSpec, {
+        projectId: target,
+        from: day,
+        to: day,
+      });
+      expect(done.count).toBe(1);
+      await change(target);
+      const reopened = await owner.client.rpc("reopen_timesheet_line", {
+        p_organisation_id: owner.orgId,
+        p_line_id: line,
+        p_reason: "Checked again",
+      });
+      expect(reopened.error).toBeNull();
+      expect((await approve(line)).error).toBeNull();
       return (await units(line)).find((u) => u.status === "approved")?.project_id;
     };
-    expect(await reapproved(called)).toBeNull();
-    expect(await reapproved(moved)).toBeNull();
-    expect(await reapproved(project)).toBe(project);
+    const edit = (target: string, over: Record<string, unknown>) =>
+      runMutation(ctxOf(owner, "owner"), saveProjectSpec, {
+        projectId: target,
+        name: `Changed job ${target.slice(0, 8)}`,
+        kind: "physical",
+        siteId: site,
+        status: "active",
+        ...over,
+      });
+    expect(await retagged("2026-11-25", (t) => edit(t, { status: "cancelled" }))).toBeNull();
+    expect(await retagged("2026-11-26", (t) => edit(t, { siteId: otherSite }))).toBeNull();
+    // Unchanged, the tag follows the day.
+    const kept = await retagged("2026-11-27", async () => undefined);
+    expect(kept).not.toBeNull();
   });
 });
 
