@@ -30,6 +30,7 @@ import {
   type PricingRateCard,
   type PricingWorkUnit,
 } from "./pricing";
+import { milestoneLinesFor, type BillableMilestone } from "./milestones";
 import { costLinesFor, type RebillableCost, type RebillTermsVersion } from "./rebill";
 import { invoiceTotals, type ClientTax, type InvoiceTotals } from "./totals";
 import { resolveVatTreatment, type ContractVatTreatment, type VatRegistration } from "./vat";
@@ -109,6 +110,11 @@ export interface UnbilledInputs {
    * contracts' rebill terms. Left out by callers that don't read them (fixtures keep their hashes).
    */
   rebill?: { costs: RebillableCost[]; terms: RebillTermsVersion[] };
+  /**
+   * Slice 8.5: approved phase reviews' milestones not on a standing invoice line
+   * (private.billable_milestone_inputs). Left out by callers that don't read them.
+   */
+  milestones?: BillableMilestone[];
 }
 
 export interface QueueOptions {
@@ -208,6 +214,13 @@ export interface UnbilledQueue {
   openDrafts: number;
   /** Slice 7.4: rebillable costs that can't be billed yet, each with why. */
   waitingCosts: RebillableCost[];
+  /** Slice 8.5: approved milestones that can't be billed yet, each with why. */
+  waitingMilestones: BillableMilestone[];
+  /**
+   * Slice 8.7 (review L1): milestones back in the queue after their line was credited in full,
+   * which an owner, a super admin or Finance may keep off invoices.
+   */
+  returnedMilestones: BillableMilestone[];
 }
 
 /** A card waiting longer than this many days gets the filled age dot. */
@@ -470,6 +483,8 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
           period,
           inputs.today,
         ),
+        // Slice 8.5: approved phase reviews' milestones waiting on the contract in the period.
+        ...milestoneLinesFor(inputs.milestones ?? [], contract.id, period),
       ];
       rateGaps.push(...priced.rateGaps);
       held.push(...priced.held);
@@ -552,6 +567,8 @@ export function buildUnbilledQueue(inputs: UnbilledInputs, options: QueueOptions
     pending: estimatePending(inputs),
     openDrafts: inputs.openDrafts ?? 0,
     waitingCosts: (inputs.rebill?.costs ?? []).filter((c) => c.waitingReason !== null),
+    waitingMilestones: (inputs.milestones ?? []).filter((m) => m.waitingReason !== null),
+    returnedMilestones: (inputs.milestones ?? []).filter((m) => m.returned === true),
   };
 }
 

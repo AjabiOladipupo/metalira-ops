@@ -50,6 +50,12 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   "revenue.trend": ["revenue"],
   "revenue.losers": ["revenue"],
   "stock.low": ["stores"],
+  // Slice 8.6: the Projects pages. The budget's parts are shown only as the database's
+  // project_budget gives them to the role (costs, materials, labour pay), else "Not shown".
+  "projects.status": ["projects"],
+  "projects.overdue_tasks": ["projects"],
+  "projects.kpis_off_track": ["projects"],
+  "projects.budget": ["projects"],
 
   "company.attendance_settings": ["settings"],
   "offices.list": ["settings"],

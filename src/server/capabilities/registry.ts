@@ -10,7 +10,7 @@ import { MARGIN_READERS } from "@/lib/revenue/margins";
 import { OVERHEAD_READERS } from "@/lib/revenue/overhead";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
-import { MANAGER_ROLES } from "@/lib/roles";
+import { MANAGER_ROLES, isManagerRole, type ManagerRole, type Role } from "@/lib/roles";
 import {
   askSupervisorLiraSchema,
   confirmLiraCardSchema,
@@ -846,6 +846,24 @@ import {
   setProjectWorkSpec,
 } from "@/server/projects/projects";
 import { removeBudgetLineSpec, saveBudgetLineSpec } from "@/server/projects/budget";
+import { previewProjectPlan, projectPlanSpec } from "@/server/projects/lira-plan";
+import {
+  projectInput,
+  projectRequiredInput,
+  projectsBudgetRead,
+  projectsKpisOffTrackRead,
+  projectsOverdueTasksRead,
+  projectsStatusRead,
+} from "@/server/lira/reads/projects";
+import { PROJECT_READERS } from "@/lib/projects";
+import {
+  decideReviewSpec,
+  issueReviewLinkSpec,
+  removeMilestoneSpec,
+  requestReviewSpec,
+  setMilestoneSpec,
+  stopMilestoneBillingSpec,
+} from "@/server/projects/reviews";
 import {
   decideScopeChangeSpec,
   raiseScopeChangeSpec,
@@ -923,12 +941,22 @@ const COSTS_LATER =
 /** Slice 7.6: Lira reads low stock (stock.low) and issues one item (stock.issue); the rest stays on screen. */
 const STOCK_LATER =
   "On the Stores page only: Lira reads low stock (stock.low) and issues one item to a site with its stock.issue card (slice 7.6).";
-/** Slice 8.0: Lira's project assistant is slice 8.6; until then projects are run on screen. */
+/**
+ * Slice 8.6: Lira adds phases, tasks, KPIs, readings, risks and a first scope only through its
+ * projects.plan pick card; every other project change stays on the Projects pages.
+ */
+/** Slice 8.6: Lira's project reads, by manager role; the Projects pack through `packs`. */
+const PROJECT_LIRA_READERS: readonly ManagerRole[] = (PROJECT_READERS as readonly Role[]).filter(
+  isManagerRole,
+);
 const PROJECTS_LATER =
-  "On the Projects pages only until Lira's project assistant (slice 8.6, docs/PHASE_8.md).";
+  "On the Projects pages: Lira drafts new items only through its projects.plan card (slice 8.6, docs/PHASE_8.md); it never edits, removes or decides.";
 /** Slice 8.4: budgets and amounts are entered by a person only; Lira never sets them (Phase 8). */
 const PROJECT_BUDGET_PERSON =
   "Budget lines and their amounts are entered by a person on the project page: the agent never sets costs, budgets or amounts (docs/PHASE_8.md).";
+/** Slice 8.5: milestones and phase sign-off stay with people on the project page. */
+const PROJECT_MILESTONE_PERSON =
+  "A milestone's amount is entered by a person on the project page, and a phase is signed off by a person (never the one who asked) or by the client through its link: the agent never sets amounts or signs a phase off (docs/PHASE_8.md).";
 /** Slice L2.16: certificate numbers and files never reach the model. */
 const CERTIFICATE_FILE =
   "Certificate numbers and files never reach the agent: they are added and opened on screen only.";
@@ -3977,6 +4005,92 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote: "Stock counts are posted on the Stores page.",
   },
   // -------------------------------------------------------------------------
+  // Phase sign-off and milestones (projects/review-actions.ts, slice 8.5; docs/PHASE_8.md
+  // "What 8.5 built")
+  // -------------------------------------------------------------------------
+  {
+    name: "projects.set_milestone",
+    description:
+      "Sets a project phase's milestone (amount before VAT, what it pays for, WHT), or its next version.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(setMilestoneSpec),
+    changes: "one",
+    action: at("projects/review-actions", "setMilestoneAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.remove_milestone",
+    description: "Removes a project phase's milestone, with a reason; its versions stay.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(removeMilestoneSpec),
+    changes: "one",
+    action: at("projects/review-actions", "removeMilestoneAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.request_review",
+    description: "Asks for a project phase to be signed off, with what was handed over.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(requestReviewSpec),
+    changes: "one",
+    action: at("projects/review-actions", "requestReviewAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.decide_review",
+    description:
+      "Signs off or returns another person's phase review, or withdraws one's own; the milestone goes to Unbilled.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(decideReviewSpec),
+    changes: "one",
+    action: at("projects/review-actions", "decideReviewAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.stop_milestone_billing",
+    description:
+      "Keeps a signed-off milestone whose invoice line was credited in full off every later invoice, with a reason.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(stopMilestoneBillingSpec),
+    changes: "one",
+    action: at("projects/review-actions", "stopMilestoneBillingAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.issue_review_link",
+    description:
+      "Makes the client's accept link for a waiting phase review (14 days, single use, replaces the last).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(issueReviewLinkSpec),
+    changes: "one",
+    action: at("projects/review-actions", "issueReviewLinkAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.accept_review_link",
+    description: "Accepts a phase review from the client's link, without signing in.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("projects/review-accept-actions", "acceptReviewAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  // -------------------------------------------------------------------------
   // Project scope (projects/scope-actions.ts, slice 8.2; docs/PHASE_8.md "What 8.2 built")
   // -------------------------------------------------------------------------
   {
@@ -4250,6 +4364,78 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("projects/task-actions", "applyTemplateAction"),
     agent: false,
     agentNote: PROJECTS_LATER,
+  },
+  // -------------------------------------------------------------------------
+  // Lira's project assistant (slice 8.6; docs/PHASE_8.md "What 8.6 built")
+  // -------------------------------------------------------------------------
+  {
+    name: "projects.plan",
+    description:
+      "Adds the ticked items of a drafted project plan: scope, phases, tasks, KPIs, readings and risks. No amounts.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(projectPlanSpec),
+    packs: ["projects"],
+    changes: "many",
+    // Lira's card only (src/server/lira/project-cards.ts); the project page adds each item with its own form.
+    action: at("projects/lira-plan-actions", "liraProjectPlanAction"),
+    preview: previewProjectPlan,
+    agent: true,
+  },
+  {
+    name: "projects.status",
+    description:
+      "The projects list, or one project's status: phases, tasks, overdue work, KPI readings, open risks and the scope.",
+    kind: "read",
+    audience: "manager",
+    roles: PROJECT_LIRA_READERS,
+    packs: ["projects"],
+    input: projectInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => projectsStatusRead(ctx, projectInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "projects.overdue_tasks",
+    description:
+      "Open project tasks past their deadline, with the phase, days late and who the task is for.",
+    kind: "read",
+    audience: "manager",
+    roles: PROJECT_LIRA_READERS,
+    packs: ["projects"],
+    input: projectInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => projectsOverdueTasksRead(ctx, projectInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "projects.kpis_off_track",
+    description: "Project KPIs whose latest reading is off track or at risk, with the target.",
+    kind: "read",
+    audience: "manager",
+    roles: PROJECT_LIRA_READERS,
+    packs: ["projects"],
+    input: projectInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => projectsKpisOffTrackRead(ctx, projectInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "projects.budget",
+    description:
+      "One project's budget versus actual by category; a part the role doesn't see on screen is Not shown.",
+    kind: "read",
+    audience: "manager",
+    roles: PROJECT_LIRA_READERS,
+    packs: ["projects"],
+    input: projectRequiredInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => projectsBudgetRead(ctx, projectRequiredInput.parse(input ?? {})),
+    agent: true,
   },
   {
     name: "me.mark_task",

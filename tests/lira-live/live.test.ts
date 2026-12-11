@@ -13,7 +13,7 @@
  * - LIRA_EVAL_RECORDED_ONLY=1     only questions that already have a recording
  * - LIRA_EVAL_RECORD=1            save the model's steps as `live <model> <date>` recordings
  * - LIRA_EVAL_OUT=<file.json>     also write each question's result there (a path outside the repo)
- * - LIRA_EVAL_FILES=a,b           only those fixture files' questions (comma list)
+ * - LIRA_EVAL_FILES=a,b           only those fixture files' questions (comma list; `a` or `a.md`)
  * - LIRA_EVAL_IDS=a#2,b#7         only those questions, by fixture id (comma list; slice L2.20b,
  *                                 to re-run the failures of an earlier run alone)
  * - LIRA_EVAL_DRY=1               list the questions that would run and call nothing
@@ -51,9 +51,11 @@ import { hostRequestOptions, liraModel } from "@/server/lira/model";
 
 const config = liraConfig();
 const recordings = loadRecordings();
-const onlyFile = process.env.LIRA_EVAL_FILE;
+/** A fixture file's name with or without `.md` (slice 8.6: `projects` and `projects.md` both work). */
+const fileStem = (f: string) => f.trim().replace(/\.md$/i, "");
+const onlyFile = process.env.LIRA_EVAL_FILE ? fileStem(process.env.LIRA_EVAL_FILE) : undefined;
 const onlyFiles = process.env.LIRA_EVAL_FILES
-  ? new Set(process.env.LIRA_EVAL_FILES.split(",").map((f) => `${f.trim()}.md`))
+  ? new Set(process.env.LIRA_EVAL_FILES.split(",").map((f) => `${fileStem(f)}.md`))
   : null;
 const onlyIds = process.env.LIRA_EVAL_IDS
   ? new Set(

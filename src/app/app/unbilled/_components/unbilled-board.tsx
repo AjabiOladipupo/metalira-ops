@@ -15,6 +15,8 @@ import {
 import { formatNaira } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
+import { ReturnedMilestones, type ReturnedMilestoneRow } from "./returned-milestones";
+
 /**
  * The unbilled queue (slice 6.1, Unbilled.dc.html): client cards with their lines, the held-out
  * work, the pending-days estimate and the draft summary for the clients ticked. Amounts arrive as
@@ -202,11 +204,26 @@ export function UnbilledBoard({
   canDraft = false,
   openDrafts = 0,
   waitingCosts = [],
+  waitingMilestones = [],
+  returnedMilestones = [],
+  canStopMilestones = false,
 }: {
   canDraft?: boolean;
   openDrafts?: number;
   /** Slice 7.4: rebillable costs that can't be billed yet, each with why. */
   waitingCosts?: { key: string; text: string; amountKobo: string; reason: string }[];
+  /** Slice 8.5: approved project milestones that can't be billed yet, each with why. */
+  waitingMilestones?: {
+    key: string;
+    text: string;
+    amountKobo: string;
+    reason: string;
+    projectId: string;
+  }[];
+  /** Slice 8.7 (review L1): milestones back in the queue after a full credit. */
+  returnedMilestones?: ReturnedMilestoneRow[];
+  /** Owner, super admin or Finance: may keep a returned milestone off invoices. */
+  canStopMilestones?: boolean;
   upTo: string;
   upToLabel: string;
   billToToday: boolean;
@@ -247,7 +264,31 @@ export function UnbilledBoard({
       </p>
     ) : null;
 
-  const waitingNote =
+  const waitingMilestoneNote =
+    waitingMilestones.length > 0 ? (
+      <section
+        aria-labelledby="unbilled-waiting-milestones"
+        className="flex flex-col gap-2 rounded-xl border border-line p-4 text-[13px]"
+        data-testid="unbilled-waiting-milestones"
+      >
+        <h2 id="unbilled-waiting-milestones" className="m-0 text-sm font-semibold">
+          {waitingMilestones.length} approved{" "}
+          {waitingMilestones.length === 1 ? "milestone" : "milestones"} not billed yet
+        </h2>
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+          {waitingMilestones.map((m) => (
+            <li key={m.key} className="min-w-0 break-words">
+              <Link href={`/app/projects/${m.projectId}`} className="font-medium">
+                {m.text}
+              </Link>
+              , {naira(m.amountKobo)}: {m.reason}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
+
+  const waitingCostNote =
     waitingCosts.length > 0 ? (
       <section
         aria-labelledby="unbilled-waiting-costs"
@@ -269,6 +310,20 @@ export function UnbilledBoard({
           <Link href="/app/costs">Open costs</Link> to tag them to a site or contract.
         </p>
       </section>
+    ) : null;
+
+  const returnedMilestoneNote =
+    returnedMilestones.length > 0 ? (
+      <ReturnedMilestones rows={returnedMilestones} canStop={canStopMilestones} />
+    ) : null;
+
+  const waitingNote =
+    waitingCostNote || waitingMilestoneNote || returnedMilestoneNote ? (
+      <>
+        {waitingCostNote}
+        {waitingMilestoneNote}
+        {returnedMilestoneNote}
+      </>
     ) : null;
 
   return (

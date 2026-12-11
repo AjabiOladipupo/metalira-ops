@@ -112,7 +112,7 @@ const checkbox = z.preprocess(
 export function fromCostDbError(error: { code: string; message: string }): never {
   if (
     /^MLCS[1-9A]$/.test(error.code) ||
-    /^MLPJ[1-9A]$/.test(error.code) ||
+    /^MLPJ[1-9A-C]$/.test(error.code) ||
     error.code === "22023" ||
     error.code === "P0002"
   ) {

@@ -104,11 +104,14 @@ describe("loadUnbilledQueue", () => {
       pending: [],
     };
     const supabase = {
-      // Slice 7.4: the queue also reads the rebillable costs (none here).
+      // Slice 7.4: the queue also reads the rebillable costs (none here). Slice 8.5: and the
+      // approved milestones (none here).
       rpc: async (name: string) =>
         name === "rebillable_cost_inputs"
           ? { data: { up_to: "2026-11-30", items: [], terms: [] }, error: null }
-          : { data: raw, error: null },
+          : name === "billable_milestone_inputs"
+            ? { data: { up_to: "2026-11-30", items: [] }, error: null }
+            : { data: raw, error: null },
     } as unknown as SupabaseClient<Database>;
     const options = { upTo: "2026-11-30", billToToday: false };
     expect(await loadUnbilledQueue(supabase, ORG, options)).toEqual(

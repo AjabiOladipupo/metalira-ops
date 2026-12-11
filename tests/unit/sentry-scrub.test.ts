@@ -398,3 +398,20 @@ describe("L2.20 query draft link fragment (re-review security L1)", () => {
     });
   });
 });
+
+describe("8.5 phase accept link", () => {
+  const TOKEN = "1c9f5a7e-3c1d-4e2f-9a8b-7c6d5e4f3a2b.ZyXwVuTsRqPoNmLkJiHgFeDcBa9876543210-_edcba";
+  const PATH = `/phase-review/accept/${TOKEN}`;
+
+  it("removes the token from URLs, transaction names and breadcrumbs", () => {
+    const event = scrubEvent({
+      transaction: `GET ${PATH}`,
+      request: { url: `https://ops.example.com${PATH}` },
+      breadcrumbs: [{ data: { from: "/", to: PATH } }],
+    });
+    const all = JSON.stringify(event);
+    expect(all).not.toContain(TOKEN);
+    expect(all).not.toContain("ZyXwVuTsRq");
+    expect(event.transaction).toBe(`GET /phase-review/accept/${FILTERED}`);
+  });
+});

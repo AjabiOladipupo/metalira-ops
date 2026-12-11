@@ -396,7 +396,7 @@ export function TagWorkForm({
       <input type="hidden" name="projectId" value={projectId} />
       <p className="m-0 text-sm text-fg-muted">
         Approved work {where} in these days counts on this project. Work already on another project
-        stays there. Up to a year at a time.
+        stays there. Days paid in a released payroll run keep their tag. Up to a year at a time.
       </p>
       <div className={GRID}>
         <Field

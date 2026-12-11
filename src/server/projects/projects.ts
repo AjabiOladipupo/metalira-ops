@@ -81,7 +81,7 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 
 /** Database refusals in plain English. */
 export function fromProjectDbError(error: { code: string; message: string }): never {
-  if (/^MLPJ[1-9A]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
+  if (/^MLPJ[1-9A-C]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
     const field = FIELD_OF[error.code];
     throw new MutationError(
       "invalid",
@@ -249,7 +249,7 @@ export const setProjectWorkSchema = z
 
 export const setProjectWorkSpec: MutationSpec<
   typeof setProjectWorkSchema,
-  { count: number; untagged: boolean }
+  { count: number; untagged: boolean; skipped: number }
 > = {
   area: "projects",
   schema: setProjectWorkSchema,
@@ -263,8 +263,13 @@ export const setProjectWorkSpec: MutationSpec<
       p_untag: data.untag,
     });
     if (error) fromProjectDbError(error);
-    const row = (saved ?? {}) as { count?: number; untagged?: boolean };
-    return { count: Number(row.count ?? 0), untagged: row.untagged === true };
+    const row = (saved ?? {}) as { count?: number; untagged?: boolean; skipped?: number };
+    return {
+      count: Number(row.count ?? 0),
+      untagged: row.untagged === true,
+      // 8.7 re-review L1: days paid in a released run are left as they are.
+      skipped: Number(row.skipped ?? 0),
+    };
   },
 };
 

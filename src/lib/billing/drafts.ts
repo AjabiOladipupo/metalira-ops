@@ -16,7 +16,12 @@
 import { formatDate, lagosToday } from "@/lib/dates";
 import { canonicalJson } from "@/lib/payroll/run";
 import { applyBps, type Kobo } from "@/lib/money";
-import { DEFAULT_WHT_BPS, type ServiceType } from "@/lib/rate-cards";
+import {
+  DEFAULT_WHT_BPS,
+  formatPercentBps,
+  SERVICE_TYPE_LABELS,
+  type ServiceType,
+} from "@/lib/rate-cards";
 
 import {
   deductionLine,
@@ -27,6 +32,7 @@ import {
   type DepositFacts,
 } from "./deposits";
 import type { BillingPeriod } from "./periods";
+import { milestoneKey, milestoneLinesFor } from "./milestones";
 import { costLinesFor, rebillKey } from "./rebill";
 import { formatPeriod, manualLine, type PricedLine, type PricedLineUnit } from "./pricing";
 import { dueDate, invoiceTotals, type InvoiceTotals } from "./totals";
@@ -54,7 +60,15 @@ import {
 
 /** The kind of an invoice line, from its unit (the database's `invoice_lines.kind`). */
 export type InvoiceLineKind =
-  "work" | "overtime" | "fixed" | "job" | "manual" | "deposit" | "deposit_deduction" | "cost";
+  | "work"
+  | "overtime"
+  | "fixed"
+  | "job"
+  | "manual"
+  | "deposit"
+  | "deposit_deduction"
+  | "cost"
+  | "milestone";
 
 export function lineKind(unit: PricedLineUnit): InvoiceLineKind {
   switch (unit) {
@@ -72,6 +86,8 @@ export function lineKind(unit: PricedLineUnit): InvoiceLineKind {
       return "deposit_deduction";
     case "cost":
       return "cost";
+    case "milestone":
+      return "milestone";
     default:
       return "work";
   }
@@ -178,7 +194,8 @@ export type DraftWarningCode =
   | "ops_contact_only"
   | "no_bank_account"
   | "bank_account_replaced"
-  | "held_out";
+  | "held_out"
+  | "milestone_wht_unusual";
 
 export interface DraftWarning {
   code: DraftWarningCode;
@@ -278,6 +295,8 @@ export function draftCanonicalInputs(
     deductions?: readonly DeductionRecord[];
     /** Slice 7.4: the draft's rebilled cost lines. */
     costLines?: readonly PricedLine[];
+    /** Slice 8.5: the draft's project milestone lines. */
+    milestoneLines?: readonly PricedLine[];
   } = {},
 ): unknown {
   const contract = inputs.contracts.find((c) => c.id === contractId);
@@ -285,6 +304,9 @@ export function draftCanonicalInputs(
   const deposit = extra.deposit ?? null;
   const deductions = extra.deductions ?? [];
   const costs = (extra.costLines ?? []).flatMap((l) => l.sources.filter((s) => s.kind === "cost"));
+  const milestones = (extra.milestoneLines ?? []).flatMap((l) =>
+    l.sources.filter((s) => s.kind === "milestone"),
+  );
   // FP.5: a deposit invoice bills no work, so the day's Work Units and rate cards never make it
   // stale.
   const units = (deposit ? [] : inputs.units)
@@ -408,6 +430,20 @@ export function draftCanonicalInputs(
           })),
         }
       : {}),
+    // Slice 8.5: the milestones billed. Only when there are any, so every other draft keeps its
+    // hash.
+    ...(milestones.length > 0
+      ? {
+          milestones: milestones.map((m) => ({
+            key: milestoneKey({ reviewId: m.phaseReviewId }),
+            amountKobo: m.amountKobo.toString(),
+            siteId: m.siteId,
+            approvedOn: m.approvedOn,
+            line:
+              (extra.milestoneLines ?? []).find((l) => l.sources.includes(m))?.description ?? null,
+          })),
+        }
+      : {}),
     ...(deductions.length > 0
       ? {
           deductions: deductions.map((d) => {
@@ -497,6 +533,11 @@ export function computeDraft(
         period,
         issueDate,
       );
+  // Slice 8.5: approved phase reviews' milestones waiting on this contract in the period. A
+  // deposit invoice bills none.
+  const milestoneLines = deposit
+    ? []
+    : milestoneLinesFor(inputs.milestones ?? [], contractId, period);
 
   // FP.5 (money review L2): a deposit received by transfer is taxed on its date of payment (its
   // tax point; the caller reads the rate in force that day). Confirm with the accountant.
@@ -534,7 +575,13 @@ export function computeDraft(
           whtRateBps: deposit.whtRateBps,
         }),
       ]
-    : [...priced.lines, ...costLines, ...manual.map(manualPricedLine), ...deductionLines];
+    : [
+        ...priced.lines,
+        ...costLines,
+        ...milestoneLines,
+        ...manual.map(manualPricedLine),
+        ...deductionLines,
+      ];
   let totals: InvoiceTotals;
   try {
     totals = invoiceTotals(lines, vat, contract.clientTax);
@@ -629,6 +676,18 @@ export function computeDraft(
       message: `Your company bank account changed on ${on}, after this issue date. Use today's date, or ${on} or later, so the invoice shows the account in use.`,
     });
   }
+  // Slice 8.7 (review L2): a milestone line whose WHT rate isn't its service type's usual one is
+  // a check, never a blocker (an owner, a super admin or Finance chose it on the project page).
+  for (const [i, l] of lines.entries()) {
+    if (l.unit !== "milestone") continue;
+    const usual = DEFAULT_WHT_BPS[l.serviceType];
+    if (l.whtRateBps === usual) continue;
+    warnings.push({
+      code: "milestone_wht_unusual",
+      blocksPosting: false,
+      message: `Line ${i + 1} is a milestone with WHT at ${formatPercentBps(l.whtRateBps)}, not the usual ${formatPercentBps(usual)} for ${SERVICE_TYPE_LABELS[l.serviceType].toLowerCase()}. Check the tax with your accountant before posting.`,
+    });
+  }
   const heldCount = heldOut.reduce((s, g) => s + g.workUnitIds.length, 0);
   if (heldCount > 0) {
     warnings.push({
@@ -667,6 +726,7 @@ export function computeDraft(
       deposit,
       deductions,
       costLines,
+      milestoneLines,
     }),
     deposit,
     deductions,
@@ -766,6 +826,10 @@ export function draftPayload(
                 markup_bps: String(s.markupBps),
               },
             ];
+          }
+          // Slice 8.5: the approved phase review whose milestone the line bills.
+          if (s.kind === "milestone") {
+            return [{ kind: "project_milestone", phase_review_id: s.phaseReviewId }];
           }
           return [];
         }),

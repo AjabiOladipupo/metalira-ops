@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import { MILESTONE_WAITING_LABELS, milestoneKey } from "@/lib/billing/milestones";
 import { formatMinutes } from "@/lib/billing/pricing";
 import { rebillKey, REBILL_WAITING_LABELS } from "@/lib/billing/rebill";
 import { formatVatRate } from "@/lib/billing/vat";
@@ -14,6 +15,7 @@ import { BILLING_FREQUENCY_LABELS } from "@/server/business/contract-schemas";
 import { INVOICE_DRAFTERS } from "@/server/business/invoicing/invoices";
 import { loadUnbilledQueue, UNBILLED_READERS } from "@/server/business/invoicing/unbilled";
 import { getPageSession } from "@/server/identity/session";
+import { MILESTONE_BILLING_STOPPERS } from "@/server/projects/reviews";
 
 import { RouteGate } from "../_shell/slots";
 import { UnbilledBoard, type BoardClient } from "./_components/unbilled-board";
@@ -184,6 +186,20 @@ async function UnbilledPage({
         amountKobo: c.costKobo.toString(),
         reason: c.waitingReason ? REBILL_WAITING_LABELS[c.waitingReason] : "",
       }))}
+      waitingMilestones={queue.waitingMilestones.slice(0, 50).map((m) => ({
+        key: milestoneKey(m),
+        text: `${m.description} (approved ${formatDate(m.approvedOn)})`,
+        amountKobo: m.amountKobo.toString(),
+        reason: m.waitingReason ? MILESTONE_WAITING_LABELS[m.waitingReason] : "",
+        projectId: m.projectId,
+      }))}
+      returnedMilestones={queue.returnedMilestones.slice(0, 50).map((m) => ({
+        reviewId: m.reviewId,
+        projectId: m.projectId,
+        text: `${m.description} (approved ${formatDate(m.approvedOn)})`,
+        amountKobo: m.amountKobo.toString(),
+      }))}
+      canStopMilestones={hasAnyPack(session.active.access, MILESTONE_BILLING_STOPPERS)}
       subtotalKobo={queue.subtotalKobo.toString()}
       vatLabel={`VAT ${formatVatRate(queue.vatRateBps)}`}
       clients={clients}
