@@ -108,6 +108,12 @@ For **each** project (production and the restore project):
 - **Secret key:** Project Settings > API Keys > Secret keys. For production, create a new secret key
   just for the drill (name it `restore-drill`) and delete it after the drill, so the app's own key is
   never handled. Do the same on the restore project.
+- **Supabase's certificate:** Project Settings > Database > SSL Configuration > **Download
+  certificate** (a file such as `prod-ca-2021.crt`, saved to your Downloads folder). Download it
+  from both projects. It is public, not a secret. Every database connection the drill makes checks
+  the server's certificate against it and the host name (`verify-full`), so nobody in between can
+  pretend to be Supabase. Without it the scripts stop; they never fall back to an unchecked
+  connection.
 
 The project ref is not a secret, but keep it out of the repo all the same.
 
@@ -120,23 +126,29 @@ Run:
 ```
 
 It asks, in turn, for production's Session pooler string (with `[YOUR-PASSWORD]`) and password, the
-restore project's string and password, then each project's URL and secret key, and the drill
-folder. Passwords and keys are typed hidden and never saved in PowerShell's history; the script puts
-the password into the string for you (special characters are handled). Press Enter to skip a
-question. At the end it lists which variables are set, never their values.
+restore project's string and password, the two certificate files, then each project's URL and
+secret key, and the drill folder. Passwords and keys are typed hidden and never saved in
+PowerShell's history. The connection strings are kept **without** the password; each database
+command gets the password for that one command only (in `PGPASSWORD`, removed straight after), so
+it never shows in a process list. Press Enter to skip a question. At the end it lists which
+variables are set, never their values.
 
-The variables last only for this PowerShell window: `PROD_DB_URL`, `RESTORE_DB_URL`,
-`PROD_API_URL`, `PROD_SECRET_KEY`, `RESTORE_API_URL`, `RESTORE_SECRET_KEY` and, optionally,
-`DRILL_DIR`. Close the window when the drill is done.
+The variables last only for this PowerShell window: `PROD_DB_URL`, `PROD_DB_PASSWORD`,
+`RESTORE_DB_URL`, `RESTORE_DB_PASSWORD`, `DRILL_CA_FILE`, `PROD_API_URL`, `PROD_SECRET_KEY`,
+`RESTORE_API_URL`, `RESTORE_SECRET_KEY` and, optionally, `DRILL_DIR`. Close the window when the
+drill is done.
 
 ### Where the dump is kept
 
 The dump goes in a private folder **outside the repo**: `DRILL_DIR`, or by default
-`C:\Users\<you>\metalira-drill`. The scripts refuse a folder inside the repo.
+`C:\Users\<you>\metalira-drill`. The scripts refuse a folder inside the repo or inside OneDrive
+(which copies it to the cloud). If Windows has moved your user folder into OneDrive, set
+`DRILL_DIR` to a local folder such as `C:\metalira-drill`.
 
-It holds personal data: names, emails, phone numbers, work records, payroll and invoices. NIN,
-BVN, bank account numbers and RSA PINs stay encrypted (ciphertext) in it. Never put it in the repo,
-OneDrive or Google Drive, an email or a chat. Delete it after the drill, or keep it only on an
+It holds personal data: names, emails, phone numbers, work records, payroll and invoices, and the
+sign-in secrets of every login: **password hashes** and **MFA secrets** (authenticator app seeds and
+recovery codes, where set). NIN, BVN, bank account numbers and RSA PINs stay encrypted (ciphertext)
+in it. Never put it in the repo, OneDrive or Google Drive, an email or a chat. Delete it after the drill, or keep it only on an
 encrypted drive (BitLocker) if you want a dated offline copy.
 
 What the folder holds after the drill:
@@ -147,12 +159,12 @@ What the folder holds after the drill:
 | `schema.sql` | The app's schemas (`public`, `private`): tables, functions, policies, triggers, grants |
 | `auth-storage-extras.sql` | The app's own triggers on `auth.users` and policies on `storage.objects` |
 | `history.sql` | The migration history (`supabase_migrations`) |
-| `data.sql` | All the rows: app tables, auth users and identities, Storage buckets and file metadata |
+| `data.sql` | All the rows: app tables, auth users (with password hashes) and identities, MFA factors (with their secrets), Storage buckets and file metadata |
 | `cron-restore.sql`, `cron-jobs.txt` | The pg_cron jobs (names, schedules, the SQL they run) |
 | `counts-before.txt`, `counts-after.txt`, `counts-copy.txt` | Counts only, for the check |
 | `manifest.txt` | When the dump was taken, the pg_dump version, file sizes and SHA-256 |
 | `drill-timings.csv` | How long each step took |
-| `restore-output.txt`, `isolation-probe.txt`, `check-report.txt` | Restore output and the check report |
+| `restore-output.txt`, `side-effects-off.txt`, `isolation-probe.txt`, `check-report.txt` | Restore output, what the restore turned off, and the check report |
 
 ### Step 5: dump production (read-only)
 
@@ -166,7 +178,8 @@ same Supabase schemas and roles left out, the same edits), counts production jus
 after the dump, and writes the files above.
 
 It is read-only: `pg_dump` and `pg_dumpall` only read, inside a read-only transaction, and the
-three small SQL files it runs start with `begin read only` and end with `rollback`.
+small SQL files it runs start with `begin read only` and end with `rollback`. It first checks that
+`PROD_DB_URL` is not a restore-drill copy (a copy carries the drill's marker, see step 6).
 
 Warnings such as "there are circular foreign-key constraints" are normal: the restore loads the
 data with triggers off, as Supabase's guide does.
@@ -189,17 +202,25 @@ What is left out on purpose (Claude defaults, see docs/PHASE_9.md "What 9.1 buil
 
 Before it writes anything it checks three things, and stops if any fails:
 
-1. `RESTORE_DB_URL`'s host is not production's host, and the two name different projects. (The
-   only accepted shared host is Supabase's Session pooler host of one region, and only when the
-   two strings name two different project refs.)
+1. `RESTORE_DB_URL` names a project, none of its project refs (in the user name or the host) is
+   production's, and its host is not production's host. (The only accepted shared host is
+   Supabase's Session pooler host of one region, and only when the two strings name two
+   different project refs.)
 2. The restore project is empty: it doesn't already hold the app's tables. Production always does.
 3. You type the restore project's ref, shown on screen.
 
 Then it runs the whole restore in **one transaction**: roles, schema, the auth and Storage extras,
 the migration history, then the data with triggers off (`session_replication_role = replica`, as
-Supabase's guide does; the app's ENABLE ALWAYS triggers are paused for the load and turned back on
-before the end), then the cron jobs and the safety switches below. If anything fails, all of it is
-rolled back and the restore project stays empty, so you can simply fix the problem and run it again.
+Supabase's guide does; the app's ENABLE ALWAYS and ENABLE REPLICA triggers are paused for the load
+and turned back on, in their own mode, before the end), then the **marker**, the cron jobs and the
+safety switches below. If anything fails, all of it is rolled back and the restore project stays
+empty, so you can simply fix the problem and run it again.
+
+The marker labels the copy as a restore-drill copy in two places: a `restore_drill` schema with one
+row, and a private Storage bucket `restore-drill-marker`. Production never has either. Steps 7, 8
+and 9 refuse to run unless the copy carries it, step 8 also refuses if production's Storage shows
+it (swapped variables), and step 5 refuses a "production" that carries it. The marker is left out
+of the counts.
 
 #### What the restore turns off
 
@@ -212,9 +233,15 @@ transaction, before anything is committed:
   and turned off in the same statement (`cron.alter_job(..., active := false)`). Then a safety net
   turns off any job still active. None ever runs on the copy. After the commit the script checks
   that no job is active and stops loudly if one is.
-- **Any trigger that sends HTTP is disabled** (pg_net's `net.http_*` or a database webhook). The app
-  has none; this covers one ever added from the dashboard.
-- It reports, as a count, any app function that mentions outbound HTTP (none today).
+- **Every trigger that sends HTTP is disabled**: pg_net's `net.http_*`, a database webhook, or any
+  function that calls one of those, directly or through other functions (followed through up to 5
+  levels of calls). The app has none; this covers one ever added from the dashboard. App functions
+  that reach outbound HTTP are named in the list (none today).
+- **Emailed links from production stop working**: the one-time tokens on `auth.users` (email
+  confirmation, password recovery, email change, reauthentication, phone change) are blanked.
+  Sessions, refresh tokens and sign-in link rows were never dumped.
+
+Step 6 then prints, by name, everything it turned off (also saved as `side-effects-off.txt`).
 
 Things that already can't reach real people:
 
@@ -242,7 +269,8 @@ read-only, and tries to decrypt it with the app's own decryption code. It prints
 
 The key is kept in memory only and handed to Node on standard input: never shown, saved, logged or
 put on a command line. The value and its decrypted text are never printed. The script refuses to
-run when `RESTORE_DB_URL` names production's database, so it only ever reads the copy.
+run when `RESTORE_DB_URL` names production's database or has no restore-drill marker, so it only
+ever reads the copy. It connects with TLS checked against Supabase's certificate.
 
 ### Step 8: copy the Storage files
 
@@ -252,7 +280,11 @@ run when `RESTORE_DB_URL` names production's database, so it only ever reads the
 
 The restore already brought the buckets and each file's metadata; this copies the files themselves
 through the Storage API (Supabase's "Migrating storage objects" method), bucket by bucket, to the
-same paths. Production is only read (list and download). Uploads use upsert, so running it again
+same paths. Before anything it checks that each project URL belongs to its own database string
+(`PROD_API_URL` to `PROD_DB_URL`'s project, `RESTORE_API_URL` to `RESTORE_DB_URL`'s), that the two
+are different projects, and that the destination's Storage shows the `restore-drill-marker` bucket
+while production's doesn't: swapped variables are refused. Production is only read (list and
+download). Uploads use upsert, so running it again
 is safe. It prints counts per bucket (files on production, copied, failed), then counts both sides
 again and compares up to 3 files a bucket byte for byte (SHA-256). File paths are never printed;
 any that failed are listed in `storage-copy-failures.txt` in the drill folder.
@@ -280,7 +312,11 @@ It prints a report, counts only, to paste back to Claude (also saved as `check-r
 - **Storage files through the API** on both sides, when the Storage variables are set.
 - **Timings** of each step.
 
-It doesn't connect to production's database (production's counts come from step 5).
+Before anything it runs the production guard (so `PROD_DB_URL` must be set) and checks the copy's
+restore-drill marker: the isolation probe writes inside a transaction it rolls back, so it only
+ever runs on the marked copy. It doesn't connect to production's database (production's counts
+come from step 5). The report names the copy only as "restore project" and its region, never the
+project ref.
 
 ### Recording timings
 
@@ -311,8 +347,11 @@ Step 5 overwrites the dump files in the drill folder; `drill-timings.csv` keeps 
   Reopen PowerShell after changing PATH.
 - **Wrong password or "SCRAM" errors:** check the password; a reset can take a few minutes. Run
   step 4 again.
-- **The restore stopped with an error:** nothing was kept (one transaction). Send Claude the error
-  line (it never contains your password) and the step number.
+- **A step stopped with an error:** a restore keeps nothing (one transaction). Send Claude only the
+  line that starts with `ERROR:` and the step number, nothing else from the screen: the scripts
+  print errors in short form, without the rows around them.
+- **"certificate verify failed" or "CA certificate was not found":** download the certificate again
+  ([Where to find each value](#where-to-find-each-value)) and run step 4 again.
 - **"The restore database already holds the app":** the restore project isn't empty. Delete it and
   create a fresh one.
 - **Some Storage files failed:** run step 8 again. If it repeats, send Claude the counts, not the
@@ -328,16 +367,29 @@ When the organisation moves to Supabase Pro (planned at launch to live customers
 - **Restore to a new project:** in the production project, Database > Backups, pick a daily backup
   (or a point in time) and choose "Restore to a new project". Supabase builds the new project from
   the backup, including the database and Storage file metadata, without touching production.
-- The drill then becomes: restore to a new project from the dashboard (record the time), copy the
-  Storage files with step 8 if the restored project doesn't have them, turn off its cron jobs
-  (pg_cron jobs do come over in a physical backup: in its SQL editor run
-  `select cron.alter_job(jobid, active := false) from cron.job;`), turn off sign-ups, then steps 7 and 9
-  with `RESTORE_DB_URL` pointing at the new project. Steps 5 and 6 aren't used, so take
-  production's counts (read-only) for `4-check.ps1` yourself, as close as possible to the
-  backup's time:
+- The drill then becomes, in this order (record the time from the restore's start):
+  1. Restore to a new project from the dashboard.
+  2. **Before anything else**, in the new project: Authentication > Emails > SMTP Settings shows no
+     custom SMTP (turn it off if the restore brought one), and Authentication > Sign In / Providers
+     has "Allow new users to sign up" off.
+  3. **At once**, in the new project's SQL editor, paste and run the contents of
+     `scripts\restore-drill\sql\marker.sql` followed by `scripts\restore-drill\sql\disable-side-effects.sql`
+     (one run). A physical backup brings production's pg_cron jobs **active**; this turns every
+     one off, disables any HTTP trigger, blanks the emailed-link tokens and adds the
+     restore-drill marker that steps 7 to 9 require. Then check
+     `select count(*) from cron.job where active;` is 0.
+  4. Steps 4 (variables for the new project), 7, 8 if the restored project lacks the Storage files,
+     and 9. Steps 5 and 6 aren't used, so take production's counts (read-only) for `4-check.ps1`
+     yourself, as close as possible to the backup's time, with the password kept off the command
+     line:
 
   ```powershell
-  psql -X -q -A -t -v ON_ERROR_STOP=1 "--dbname=$env:PROD_DB_URL" -f scripts\restore-drill\counts.sql -o "$HOME\metalira-drill\counts-before.txt"
+  $env:PGPASSWORD = $env:PROD_DB_PASSWORD
+  try {
+    psql -X -q -A -t -v ON_ERROR_STOP=1 "--dbname=$env:PROD_DB_URL" -f scripts\restore-drill\counts.sql -o "$HOME\metalira-drill\counts-before.txt"
+  } finally {
+    Remove-Item Env:PGPASSWORD
+  }
   Copy-Item "$HOME\metalira-drill\counts-before.txt" "$HOME\metalira-drill\counts-after.txt"
   ```
 

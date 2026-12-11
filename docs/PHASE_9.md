@@ -232,6 +232,23 @@ SHA-256, and the key check said yes for the right key and no for a wrong one. No
 11. Run the drill after the PII key change (slice 9.0b), with the current key saved in the password manager: Vercel
     can't reveal a key marked Sensitive.
 
+**Review fixes (security review of PR #204, 11 Dec 2026: no High, 3 Medium, 9 Low, all fixed):**
+
+| Finding | Fix |
+|---|---|
+| M1 Storage copy could write to production with swapped variables | `storageTargetProblem` now takes all four strings: each project URL must name the same project as its own database string (`PROD_API_URL` to `PROD_DB_URL`, `RESTORE_API_URL` to `RESTORE_DB_URL`), the databases must pass `restoreTargetProblem`, and the URLs must differ. A structural marker backs it: step 2 creates, inside the restore transaction, a `restore_drill` schema with one row and a private `restore-drill-marker` bucket (`sql/marker.sql`); step 3 refuses unless the destination's Storage API shows the bucket and the source's doesn't (`markerProblem`). counts.sql leaves the marker out. Step 1 refuses a "production" that carries it. |
+| M2 4-check skipped the guard without PROD_DB_URL before the write-and-rollback probe | `4-check.ps1` always requires `PROD_DB_URL`, always runs `guard-db`, then checks the copy's marker before anything else; the probe itself raises an error on a database without the marker. `5-verify-key.ps1` and `verify-key.ts` check the marker too. |
+| M3 Database passwords on process command lines | `0-set-variables.ps1` keeps `PROD_DB_URL` and `RESTORE_DB_URL` without the password and stores `PROD_DB_PASSWORD` and `RESTORE_DB_PASSWORD` apart. Every `pg_dump`, `pg_dumpall` and `psql` call goes through `Invoke-Pg`, which sets `PGPASSWORD` for that one call and removes it in a `finally`; `verify-key.ts` gets it the same way. A connection string that still holds a password is refused. The runbook's Pro snippet does the same. |
+| L1 Verbose psql errors | Restore, probe and every SQL file run with `-v VERBOSITY=terse -v SHOW_CONTEXT=never`; the runbook tells the owner to send only the `ERROR:` line. |
+| L2 Auth tokens on the copy | `disable-side-effects.sql` blanks `auth.users`' confirmation, recovery, email-change (new and current), reauthentication and phone-change tokens. The runbook lists password hashes and MFA secrets among the dump's contents. |
+| L3 TLS not verified | `PGSSLMODE=verify-full` with Supabase's CA (`PGSSLROOTCERT`, a bundle of the certificates downloaded from each project's Database settings > SSL Configuration); `verify-key.ts` uses `ssl: { ca, rejectUnauthorized: true }`. No CA file means the scripts stop, never a weaker connection. `PGSSLMODE=disable` is accepted only for loopback rehearsal stacks. |
+| L4 One ref per side | `parseDbUrl` keeps the user ref and the host ref apart. Refused: refs that disagree on either side, any restore ref equal to any production ref, a restore side with no ref. |
+| L5 Key check outside the fence | `@/server/ops/pii-key-check` joins the ESLint personal-data fence; `tests/unit/pii-key-boundary.test.ts` allows it only in `src/server/` and `scripts/restore-drill/verify-key.ts`, and never in a client module. |
+| L6 Project ref in the report | `describe-db` prints the region only ("restore project, region eu-central-1"); the ref is shown only on screen for step 2's typed confirmation (`ref-of`). |
+| L7 Dump in OneDrive | `drillDirProblem` refuses a drill folder under `$env:OneDrive` or `$env:OneDriveCommercial`. |
+| L8 Pro variant order | The runbook checks SMTP and sign-ups first, then at once runs `marker.sql` and `disable-side-effects.sql` in the new project's SQL editor (a physical backup brings the cron jobs active). |
+| L9 Replica triggers, indirect HTTP, per-table control | `always-triggers-off.sql` pauses ENABLE REPLICA triggers as well and restores each in its own mode; HTTP-reaching functions are followed through up to 5 levels of calls by name, triggers on any of them disabled and each named in `restore_drill.side_effects`, which step 2 prints; the isolation probe prints a per-table positive control line (own rows, seen, other companies seen). |
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").

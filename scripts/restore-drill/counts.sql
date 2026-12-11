@@ -76,11 +76,14 @@ security as (
             and pn.nspname in ('public', 'private'))::text
 ),
 storage_rows as (
-  select 'storage.buckets' as key, (select count(*) from storage.buckets)::text as value
+  -- The drill's own marker bucket (restore copies only, sql/marker.sql) is not counted.
+  select 'storage.buckets' as key,
+         (select count(*) from storage.buckets where id <> 'restore-drill-marker')::text as value
   union all
   select format('storage.objects.%s', b.id),
          (select count(*) from storage.objects o where o.bucket_id = b.id)::text
   from storage.buckets b
+  where b.id <> 'restore-drill-marker'
 ),
 cron_rows as (
   select 'cron.jobs' as key,

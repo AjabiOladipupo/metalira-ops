@@ -1,9 +1,11 @@
 # Slice 9.1, backup and restore drill: helpers shared by the four numbered scripts.
 # docs/OPERATIONS.md explains the drill step by step. Dot-sourced, never run on its own.
 #
-# Secrets (database connection strings with their passwords, the two projects' secret keys) are
-# read from environment variables the owner sets in the PowerShell window. Nothing here prints,
-# logs or writes them to a file.
+# Secrets (the two database passwords, the two projects' secret keys) are read from environment
+# variables that 0-set-variables.ps1 sets in the PowerShell window. Connection strings hold no
+# password: each pg_dump, pg_dumpall or psql call gets the password in PGPASSWORD for that call
+# only (Invoke-Pg), so it is never on a process command line. Nothing here prints, logs or writes
+# a password or key to a file.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -13,9 +15,12 @@ $script:DrillTool = [System.IO.Path]::Combine($PSScriptRoot, 'drill.ts')
 $script:StorageTool = [System.IO.Path]::Combine($PSScriptRoot, 'storage-copy.ts')
 $script:TsxCli = [System.IO.Path]::Combine($script:RepoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs')
 
-# libpq settings for every pg_dump, pg_dumpall and psql call: TLS required (Supabase supports
-# it on the Session pooler), UTF-8, and a name that shows up in Supabase's connection list.
-if (-not $env:PGSSLMODE) { $env:PGSSLMODE = 'require' }
+# libpq settings for every pg_dump, pg_dumpall and psql call: TLS with the server's certificate
+# and host name checked against Supabase's CA (verify-full; PGSSLROOTCERT is the CA file that
+# 0-set-variables.ps1 names), UTF-8, and a name that shows up in Supabase's connection list.
+# A local rehearsal sets PGSSLMODE=disable itself; guard-tls refuses that for any non-local host.
+if (-not $env:PGSSLMODE) { $env:PGSSLMODE = 'verify-full' }
+if ($env:DRILL_CA_FILE) { $env:PGSSLROOTCERT = $env:DRILL_CA_FILE }
 $env:PGCLIENTENCODING = 'UTF8'
 $env:PGAPPNAME = 'metalira-restore-drill'
 
@@ -76,12 +81,6 @@ function Invoke-DrillTool([string[]]$Arguments) {
   return $output
 }
 
-# Runs a native command (pg_dump, psql, node ...) and stops when it fails.
-function Invoke-Native([string]$Name, [string[]]$Arguments, [string]$What) {
-  & $Name @Arguments
-  if ($LASTEXITCODE -ne 0) { Stop-Drill "$What failed (exit code $LASTEXITCODE). Nothing secret was printed; read the error above." }
-}
-
 # The private folder that holds the dump: $env:DRILL_DIR, or <your home>\metalira-drill.
 # It must be outside the repository (the dump holds personal data).
 function Get-DrillDir {
@@ -109,8 +108,43 @@ function Add-Timing([string]$Dir, [string]$Step, [datetime]$Start, [datetime]$En
   Write-Done "$Step took $pretty"
 }
 
-# Runs a read-only SQL file with psql and writes its rows to a file (no headers, one column).
-function Invoke-SqlToFile([string]$UrlVar, [string]$SqlFile, [string]$OutFile, [string]$What) {
-  $url = [Environment]::GetEnvironmentVariable($UrlVar)
-  Invoke-Native 'psql' @('-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', "--dbname=$url", '-f', $SqlFile, '-o', $OutFile) $What
+# Runs pg_dump, pg_dumpall or psql against PROD or RESTORE. The database password is put in
+# PGPASSWORD for this one call and removed straight after, whatever happens.
+function Invoke-Pg([ValidateSet('PROD', 'RESTORE')][string]$Target, [string]$Name, [string[]]$Arguments, [string]$What, [switch]$Capture) {
+  $password = [Environment]::GetEnvironmentVariable("$($Target)_DB_PASSWORD")
+  if (-not $password) { Stop-Drill "$($Target)_DB_PASSWORD is not set. Run .\scripts\restore-drill\0-set-variables.ps1" }
+  $env:PGPASSWORD = $password
+  try {
+    if ($Capture) { $output = & $Name @Arguments } else { & $Name @Arguments }
+    $code = $LASTEXITCODE
+  } finally {
+    Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    $password = $null
+  }
+  if ($code -ne 0) { Stop-Drill "$What failed (exit code $code). Send Claude only the line that starts with ERROR: (it never holds a password)." }
+  if ($Capture) { return $output }
+}
+
+# Every TLS and connection-string check, before any connection.
+function Assert-Connection {
+  Invoke-DrillTool @('guard-tls') | Out-Null
+}
+
+# Runs a SQL file with psql and writes its rows to a file (no headers, one column), terse errors.
+function Invoke-SqlToFile([ValidateSet('PROD', 'RESTORE')][string]$Target, [string]$SqlFile, [string]$OutFile, [string]$What) {
+  $url = [Environment]::GetEnvironmentVariable("$($Target)_DB_URL")
+  Invoke-Pg $Target 'psql' @('-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-v', 'SHOW_CONTEXT=never', "--dbname=$url", '-f', $SqlFile, '-o', $OutFile) $What
+}
+
+# One short query, returning its first value as text (terse errors).
+function Invoke-SqlValue([ValidateSet('PROD', 'RESTORE')][string]$Target, [string]$Sql, [string]$What) {
+  $url = [Environment]::GetEnvironmentVariable("$($Target)_DB_URL")
+  $out = Invoke-Pg $Target 'psql' @('-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-v', 'SHOW_CONTEXT=never', "--dbname=$url", '-c', $Sql) $What -Capture
+  return ([string]($out | Select-Object -First 1)).Trim()
+}
+
+# The copy carries the drill's marker (made by step 2); production never does.
+function Test-Marker([ValidateSet('PROD', 'RESTORE')][string]$Target) {
+  $value = Invoke-SqlValue $Target "select (to_regclass('restore_drill.marker') is not null)::text" 'Looking for the restore-drill marker'
+  return $value -eq 'true'
 }

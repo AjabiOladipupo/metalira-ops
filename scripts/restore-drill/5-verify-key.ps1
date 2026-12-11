@@ -9,7 +9,8 @@
 #
 # Refuses to run when RESTORE_DB_URL names production's database (same guard as step 2).
 #
-# Needs: $env:RESTORE_DB_URL and $env:PROD_DB_URL (only to compare; never connected to).
+# Needs: $env:RESTORE_DB_URL, $env:RESTORE_DB_PASSWORD and $env:PROD_DB_URL (only to compare;
+# never connected to).
 # Run from the repo folder:  .\scripts\restore-drill\5-verify-key.ps1
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -17,18 +18,28 @@
 Write-Host 'Metalira restore drill: check the saved encryption key against the copy' -ForegroundColor White
 
 Write-Step 'Checking the variables'
-Assert-Env @('PROD_DB_URL', 'RESTORE_DB_URL')
+Assert-Env @('PROD_DB_URL', 'RESTORE_DB_URL', 'RESTORE_DB_PASSWORD')
 Assert-Node
 $dir = Get-DrillDir
 Invoke-DrillTool @('guard-db') | Out-Null
-Write-Done 'The copy is not production'
+Assert-Connection
+if (-not (Test-Marker 'RESTORE')) {
+  Stop-Drill 'RESTORE_DB_URL has no restore-drill marker: it is not the restored copy.'
+}
+Write-Done 'The copy is not production, and carries the restore-drill marker'
 
 Write-Step 'Your saved key'
 $secure = Read-Host 'Paste the key from your password manager (44 characters, hidden)' -AsSecureString
 $started = Get-Date
 $verifier = [System.IO.Path]::Combine($PSScriptRoot, 'verify-key.ts')
-$result = [System.Net.NetworkCredential]::new('', $secure).Password | & node $script:TsxCli $verifier
-$code = $LASTEXITCODE
+# The database password goes in PGPASSWORD for this one call only; the key goes on stdin.
+$env:PGPASSWORD = $env:RESTORE_DB_PASSWORD
+try {
+  $result = [System.Net.NetworkCredential]::new('', $secure).Password | & node $script:TsxCli $verifier
+  $code = $LASTEXITCODE
+} finally {
+  Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+}
 $secure.Dispose()
 Remove-Variable secure
 Add-Timing $dir '5 key check' $started (Get-Date)

@@ -5,12 +5,15 @@
  *
  *   tsx scripts/restore-drill/verify-key.ts < key
  *
- * Reads ONE encrypted value from the RESTORE copy (RESTORE_DB_URL), read-only: the first stored
+ * Reads ONE encrypted value from the RESTORE copy (RESTORE_DB_URL, which must carry the drill's
+ * marker), read-only, over verify-full TLS with Supabase's CA: the first stored
  * bank account number, NIN or RSA PIN on `workers`, with its row's context. It refuses unless
  * PROD_DB_URL is set and names another database (restoreTargetProblem), so it never reads
  * production. It decrypts with the app's own code (src/server/ops/pii-key-check.ts) and prints
  * only "Key works: yes" or "Key works: no (<reason>)": never the key, the value or the ciphertext.
  */
+import { readFileSync } from "node:fs";
+
 import pg from "pg";
 
 import {
@@ -18,7 +21,7 @@ import {
   formatKeyCheck,
   type EncryptedSample,
 } from "../../src/server/ops/pii-key-check";
-import { restoreTargetProblem } from "./lib";
+import { isLoopback, parseDbUrl, restoreTargetProblem } from "./lib";
 
 const SAMPLE_SQL = `
 select organisation_id::text as org, id::text as row_id, col, encode(val, 'hex') as hex
@@ -46,15 +49,47 @@ async function readStdin(): Promise<string> {
   return text;
 }
 
+/**
+ * TLS as psql's verify-full: the server's certificate must chain to Supabase's CA (the file in
+ * PGSSLROOTCERT) and name the host. No CA file means no connection, never a weaker one. Only a
+ * local rehearsal stack (loopback) may go without TLS, with PGSSLMODE=disable.
+ */
+function tlsOptions(url: string): false | { ca: string; rejectUnauthorized: true } {
+  const host = parseDbUrl(url)?.host ?? "";
+  if (process.env.PGSSLMODE === "disable") {
+    if (!isLoopback(host)) refuse("PGSSLMODE=disable is only for a local rehearsal.");
+    return false;
+  }
+  const caFile = process.env.PGSSLROOTCERT ?? "";
+  let ca = "";
+  try {
+    ca = caFile ? readFileSync(caFile, "utf8") : "";
+  } catch {
+    ca = "";
+  }
+  if (!/BEGIN CERTIFICATE/.test(ca)) {
+    refuse(
+      "Supabase's CA certificate was not found (PGSSLROOTCERT). Run 0-set-variables.ps1 again.",
+    );
+  }
+  return { ca, rejectUnauthorized: true };
+}
+
 async function readSample(url: string): Promise<EncryptedSample | null> {
+  // The password comes from PGPASSWORD, set by 5-verify-key.ps1 for this run only.
   const client = new pg.Client({
     connectionString: url,
-    ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false },
+    ssl: tlsOptions(url),
     application_name: "metalira-restore-drill",
   });
   await client.connect();
   try {
     await client.query("begin read only");
+    const marker = await client.query<{ ok: boolean }>(
+      "select to_regclass('restore_drill.marker') is not null as ok",
+    );
+    if (!marker.rows[0]?.ok)
+      refuse("RESTORE_DB_URL has no restore-drill marker: it is not the copy.");
     const { rows } = await client.query<{ org: string; row_id: string; col: string; hex: string }>(
       SAMPLE_SQL,
     );

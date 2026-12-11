@@ -14,7 +14,10 @@ import {
   DATA_EXCLUDED_SCHEMAS,
   DATA_EXCLUDED_TABLES,
   SCHEMA_EXCLUDED_SCHEMAS,
+  MARKER_BUCKET,
+  MARKER_SCHEMA,
   compareCounts,
+  drillDirProblem,
   excludeTableDataArgs,
   filterDataLine,
   filterRolesLines,
@@ -27,27 +30,27 @@ import {
   restoreTargetProblem,
   storageTargetProblem,
 } from "../../../scripts/restore-drill/lib";
+import { markerProblem, type ReadOnlyStorage } from "../../../scripts/restore-drill/storage-copy";
 
 const DIR = path.join(process.cwd(), "scripts", "restore-drill");
 const read = (file: string) => readFileSync(path.join(DIR, file), "utf8");
 
-// Made-up refs and passwords: never a real project.
+// Made-up refs: never a real project. Connection strings hold no password (0-set-variables.ps1).
 const REF_A = "aaaaaaaaaaaaaaaaaaaa";
 const REF_B = "bbbbbbbbbbbbbbbbbbbb";
+const REF_C = "cccccccccccccccccccc";
 const pooler = (ref: string, region = "eu-west-1") =>
-  `postgresql://postgres.${ref}:not-a-password@aws-0-${region}.pooler.supabase.com:5432/postgres`;
-const direct = (ref: string) =>
-  `postgresql://postgres:not-a-password@db.${ref}.supabase.co:5432/postgres`;
+  `postgresql://postgres.${ref}@aws-0-${region}.pooler.supabase.com:5432/postgres`;
+const direct = (ref: string) => `postgresql://postgres@db.${ref}.supabase.co:5432/postgres`;
+const api = (ref: string) => `https://${ref}.supabase.co`;
 
 describe("restore guard (RESTORE_DB_URL must not be production)", () => {
   it("refuses the same host", () => {
-    expect(restoreTargetProblem(direct(REF_A), direct(REF_A))).toMatch(
-      /production project|same host/,
-    );
+    expect(restoreTargetProblem(direct(REF_A), direct(REF_A))).toMatch(/production project/);
     expect(
       restoreTargetProblem(
-        "postgresql://postgres:x@example.com:5432/postgres",
-        "postgresql://postgres:y@EXAMPLE.com:6543/postgres",
+        "postgresql://postgres.aaaaaaaaaaaaaaaaaaaa@example.com:5432/postgres",
+        "postgresql://postgres.bbbbbbbbbbbbbbbbbbbb@EXAMPLE.com:6543/postgres",
       ),
     ).toMatch(/same host/);
   });
@@ -64,13 +67,44 @@ describe("restore guard (RESTORE_DB_URL must not be production)", () => {
     expect(
       restoreTargetProblem(
         pooler(REF_A),
-        "postgresql://postgres:x@aws-0-eu-west-1.pooler.supabase.com:5432/postgres",
+        "postgresql://postgres@aws-0-eu-west-1.pooler.supabase.com:5432/postgres",
       ),
-    ).toMatch(/same host/);
+    ).toMatch(/names no Supabase project/);
   });
 
   it("accepts two projects in different regions", () => {
     expect(restoreTargetProblem(pooler(REF_A), pooler(REF_B, "eu-central-1"))).toBeNull();
+  });
+
+  it("refuses a restore side with no project, or refs that disagree or match production", () => {
+    expect(
+      restoreTargetProblem(pooler(REF_A), "postgresql://postgres@example.com:5432/postgres"),
+    ).toMatch(/names no Supabase project/);
+    // User ref and host ref disagree on either side.
+    const mixed = (user: string, host: string) =>
+      `postgresql://postgres.${user}@db.${host}.supabase.co:5432/postgres`;
+    expect(restoreTargetProblem(pooler(REF_A), mixed(REF_B, REF_C))).toMatch(
+      /two different projects/,
+    );
+    expect(restoreTargetProblem(mixed(REF_A, REF_C), pooler(REF_B))).toMatch(
+      /two different projects/,
+    );
+    // Any restore ref equal to any production ref.
+    expect(restoreTargetProblem(direct(REF_A), mixed(REF_A, REF_A))).toMatch(/production project/);
+  });
+
+  it("refuses a connection string that still holds a password", () => {
+    const withPassword = `postgresql://postgres.${REF_B}:secret@aws-0-eu-central-1.pooler.supabase.com:5432/postgres`;
+    expect(restoreTargetProblem(pooler(REF_A), withPassword)).toMatch(/still holds the password/);
+    expect(restoreTargetProblem(withPassword.replace(REF_B, REF_C), pooler(REF_B))).toMatch(
+      /still holds the password/,
+    );
+  });
+
+  it("accepts two local rehearsal stacks only on different ports", () => {
+    const local = (port: number) => `postgresql://postgres@127.0.0.1:${port}/postgres`;
+    expect(restoreTargetProblem(local(57322), local(56322))).toBeNull();
+    expect(restoreTargetProblem(local(57322), local(57322))).toMatch(/production project/);
   });
 
   it("refuses strings that are not postgres URLs", () => {
@@ -78,24 +112,96 @@ describe("restore guard (RESTORE_DB_URL must not be production)", () => {
     expect(restoreTargetProblem(pooler(REF_A), "https://example.com")).toMatch(/RESTORE_DB_URL/);
   });
 
-  it("reads the project ref and never returns the password", () => {
-    const target = parseDbUrl(pooler(REF_A));
+  it("reads the refs and the region, never a password", () => {
+    const target = parseDbUrl(pooler(REF_A, "eu-central-1"));
     expect(target).toMatchObject({
       projectRef: REF_A,
-      host: "aws-0-eu-west-1.pooler.supabase.com",
+      userRef: REF_A,
+      hostRef: null,
+      region: "eu-central-1",
+      hasPassword: false,
     });
-    expect(JSON.stringify(target)).not.toContain("not-a-password");
-    expect(parseDbUrl(direct(REF_B))?.projectRef).toBe(REF_B);
+    expect(parseDbUrl(direct(REF_B))).toMatchObject({ projectRef: REF_B, region: "direct" });
+    const withPassword = parseDbUrl(pooler(REF_A).replace(`${REF_A}@`, `${REF_A}:not-a-password@`));
+    expect(withPassword?.hasPassword).toBe(true);
+    expect(JSON.stringify(withPassword)).not.toContain("not-a-password");
   });
 });
 
 describe("storage guard", () => {
+  const ok = {
+    prodApiUrl: api(REF_A),
+    restoreApiUrl: api(REF_B),
+    prodDbUrl: pooler(REF_A),
+    restoreDbUrl: pooler(REF_B, "eu-central-1"),
+  };
+
+  it("accepts each project URL with its own database", () => {
+    expect(storageTargetProblem(ok)).toBeNull();
+  });
+
+  it("refuses swapped project URLs", () => {
+    expect(
+      storageTargetProblem({ ...ok, prodApiUrl: ok.restoreApiUrl, restoreApiUrl: ok.prodApiUrl }),
+    ).toMatch(/swapped/);
+    expect(storageTargetProblem({ ...ok, restoreApiUrl: api(REF_C) })).toMatch(/swapped/);
+  });
+
+  it("refuses swapped or equal database strings", () => {
+    expect(
+      storageTargetProblem({ ...ok, prodDbUrl: ok.restoreDbUrl, restoreDbUrl: ok.prodDbUrl }),
+    ).toMatch(/swapped/);
+    expect(storageTargetProblem({ ...ok, restoreDbUrl: ok.prodDbUrl })).toMatch(/production/);
+  });
+
   it("refuses the production URL as the target", () => {
-    const prod = `https://${REF_A}.supabase.co`;
-    expect(storageTargetProblem(prod, prod)).toMatch(/production/);
-    expect(storageTargetProblem(prod, `${prod}/`)).toMatch(/production/);
-    expect(storageTargetProblem(prod, `https://${REF_B}.supabase.co`)).toBeNull();
-    expect(storageTargetProblem("", `https://${REF_B}.supabase.co`)).toMatch(/PROD_API_URL/);
+    expect(storageTargetProblem({ ...ok, restoreApiUrl: api(REF_A) })).toMatch(/production/);
+    expect(storageTargetProblem({ ...ok, restoreApiUrl: `${api(REF_A)}/` })).toMatch(/production/);
+    expect(storageTargetProblem({ ...ok, prodApiUrl: "" })).toMatch(/PROD_API_URL/);
+  });
+
+  it("allows local project URLs only with local databases", () => {
+    expect(
+      storageTargetProblem({
+        prodApiUrl: "http://127.0.0.1:57321",
+        restoreApiUrl: "http://127.0.0.1:56321",
+        prodDbUrl: "postgresql://postgres@127.0.0.1:57322/postgres",
+        restoreDbUrl: "postgresql://postgres@127.0.0.1:56322/postgres",
+      }),
+    ).toBeNull();
+    expect(
+      storageTargetProblem({
+        ...ok,
+        prodApiUrl: "http://127.0.0.1:57321",
+        restoreApiUrl: "http://127.0.0.1:56321",
+      }),
+    ).toMatch(/local/i);
+  });
+});
+
+describe("storage marker", () => {
+  const storage = (buckets: string[]): ReadOnlyStorage => ({
+    listBuckets: () => Promise.resolve([]),
+    hasBucket: (id) => Promise.resolve(buckets.includes(id)),
+    listFiles: () => Promise.resolve([]),
+    download: () => Promise.reject(new Error("not used")),
+  });
+
+  it("copies only into the marked copy, from an unmarked source", async () => {
+    expect(await markerProblem(storage([]), storage([MARKER_BUCKET]))).toBeNull();
+    expect(await markerProblem(storage([MARKER_BUCKET]), storage([]))).toMatch(/swapped/);
+    expect(await markerProblem(storage([]), storage([]))).toMatch(/no restore-drill marker/);
+    expect(await markerProblem(storage([MARKER_BUCKET]), storage([MARKER_BUCKET]))).toMatch(
+      /source has the restore-drill marker/,
+    );
+  });
+
+  it("is made on the copy in the restore transaction and never counted", () => {
+    const marker = read("sql/marker.sql");
+    expect(marker).toContain(`'${MARKER_BUCKET}'`);
+    expect(marker).toContain(`create schema if not exists ${MARKER_SCHEMA}`);
+    expect(read("counts.sql")).toContain(`id <> '${MARKER_BUCKET}'`);
+    expect(read("counts.sql")).not.toMatch(/restore_drill/);
   });
 });
 
@@ -107,6 +213,22 @@ describe("dump folder", () => {
     expect(isInside("C:\\Users\\me\\metalira-ops-drill", "C:\\Users\\me\\metalira-ops")).toBe(
       false,
     );
+  });
+
+  it("is never inside OneDrive", () => {
+    const repo = "C:\\Users\\me\\metalira-ops";
+    const oneDrive = "C:\\Users\\me\\OneDrive";
+    expect(drillDirProblem("C:\\Users\\me\\OneDrive\\drill", repo, [oneDrive, undefined])).toMatch(
+      /OneDrive/,
+    );
+    expect(
+      drillDirProblem("D:\\Work\\OneDrive - Company\\drill", repo, [
+        undefined,
+        "D:\\Work\\OneDrive - Company",
+      ]),
+    ).toMatch(/OneDrive/);
+    expect(drillDirProblem("C:\\Users\\me\\metalira-drill", repo, [oneDrive, ""])).toBeNull();
+    expect(drillDirProblem(`${repo}\\drill`, repo, [])).toMatch(/repository/);
   });
 });
 
@@ -269,7 +391,7 @@ describe("the drill scripts", () => {
   it("runs the host guard and the empty check before the restore writes anything", () => {
     const text = read("2-restore.ps1");
     const guard = text.indexOf("Invoke-DrillTool @('guard-db')");
-    const firstConnect = text.indexOf("& psql");
+    const firstConnect = text.indexOf("Invoke-SqlValue 'RESTORE'");
     const restore = text.indexOf("'--single-transaction'");
     expect(guard).toBeGreaterThan(0);
     expect(firstConnect).toBeGreaterThan(guard);
@@ -286,6 +408,7 @@ describe("the drill scripts", () => {
       "Join-Path $sql 'always-triggers-off.sql'",
       "Join-Path $dir 'data.sql'",
       "Join-Path $sql 'always-triggers-on.sql'",
+      "Join-Path $sql 'marker.sql'",
       "Join-Path $dir 'cron-restore.sql'",
       "'-f', $disable",
     ].map((needle) => text.indexOf(needle));
@@ -308,9 +431,9 @@ describe("the drill scripts", () => {
     const sqlFiles = [...dump.matchAll(/\$sqlDir '([a-z-]+\.sql)'/g)].map((m) => m[1]);
     expect(new Set(sqlFiles)).toEqual(new Set(["extras.sql", "cron-jobs.sql", "cron-restore.sql"]));
     // Every psql call on production goes through Invoke-SqlToFile with one of those or counts.sql.
-    for (const m of dump.matchAll(/Invoke-SqlToFile '([A-Z_]+)' (.+)$/gm)) {
-      expect(m[1]).toBe("PROD_DB_URL");
-      expect(m[2]).toMatch(/^(\$counts|\(Join-Path \$sqlDir)/);
+    for (const m of dump.matchAll(/Invoke-(?:SqlToFile|SqlValue|Pg) '([A-Z_]+)' (.+)$/gm)) {
+      expect(m[1]).toBe("PROD");
+      expect(m[2]).toMatch(/^(\$counts|\(Join-Path \$sqlDir)|'pg_dump|'pg_dumpall/);
     }
     expect(dump).not.toMatch(/& psql|Invoke-Native 'psql'/);
     for (const file of [
@@ -329,7 +452,7 @@ describe("the drill scripts", () => {
     }
     expect(read("sql/isolation-probe.sql").trimEnd().endsWith("rollback;")).toBe(true);
     expect(read("4-check.ps1")).toContain(
-      "Invoke-SqlToFile 'RESTORE_DB_URL' (Join-Path (Join-Path $PSScriptRoot 'sql') 'isolation-probe.sql')",
+      "Invoke-SqlToFile 'RESTORE' (Join-Path (Join-Path $PSScriptRoot 'sql') 'isolation-probe.sql')",
     );
   });
 
@@ -354,6 +477,78 @@ describe("the drill scripts", () => {
         }
       });
     }
+  });
+
+  it("always guards production and checks the marker before the probe (review M2)", () => {
+    const check = read("4-check.ps1");
+    expect(check).toContain("Assert-Env @('PROD_DB_URL', 'RESTORE_DB_URL', 'RESTORE_DB_PASSWORD')");
+    const guard = check.indexOf("Invoke-DrillTool @('guard-db')");
+    const marker = check.indexOf("Test-Marker 'RESTORE'");
+    const probe = check.indexOf("'isolation-probe.sql'");
+    expect(guard).toBeGreaterThan(0);
+    expect(check).not.toMatch(/if \(\$env:PROD_DB_URL\)/);
+    expect(marker).toBeGreaterThan(guard);
+    expect(probe).toBeGreaterThan(marker);
+    expect(read("sql/isolation-probe.sql")).toContain(
+      "to_regclass('restore_drill.marker') is null",
+    );
+  });
+
+  it("keeps database passwords off command lines (review M3)", () => {
+    const common = read("common.ps1");
+    expect(common).toMatch(/\$env:PGPASSWORD = \$password\s+try \{/);
+    expect(common).toMatch(/finally \{\s+Remove-Item Env:PGPASSWORD/);
+    for (const file of ps1) {
+      const text = read(file);
+      expect(text, file).not.toMatch(/& (psql|pg_dump|pg_dumpall) [^\n]*--dbname/);
+      expect(text, file).not.toMatch(/--dbname=\$env:/);
+    }
+    const setVars = read("0-set-variables.ps1");
+    expect(setVars).toContain(".Replace(':[YOUR-PASSWORD]@', '@')");
+    expect(setVars).toContain(
+      "[Environment]::SetEnvironmentVariable($PasswordName, $password, 'Process')",
+    );
+    // Every pg tool call goes through Invoke-Pg.
+    for (const file of ["1-dump.ps1", "2-restore.ps1"]) {
+      expect(read(file), file).not.toMatch(/Invoke-Native/);
+    }
+  });
+
+  it("runs psql with terse errors on the copy and production (review L1)", () => {
+    expect(read("2-restore.ps1")).toContain("'-v', 'VERBOSITY=terse', '-v', 'SHOW_CONTEXT=never'");
+    expect(read("common.ps1")).toContain("'-v', 'VERBOSITY=terse', '-v', 'SHOW_CONTEXT=never'");
+  });
+
+  it("blanks auth tokens and pauses replica triggers on the copy (review L2, L9)", () => {
+    const disable = read("sql/disable-side-effects.sql");
+    for (const column of [
+      "confirmation_token",
+      "recovery_token",
+      "email_change_token_new",
+      "email_change_token_current",
+      "reauthentication_token",
+      "phone_change_token",
+    ]) {
+      expect(disable).toContain(`'${column}'`);
+    }
+    expect(disable).toMatch(/for v_round in 1\.\.5 loop/);
+    expect(read("sql/always-triggers-off.sql")).toContain("t.tgenabled in ('A', 'R')");
+    expect(read("sql/always-triggers-on.sql")).toContain("when 'R' then 'replica'");
+    expect(read("sql/isolation-probe.sql")).toContain("isolation.table.%s|own %s, seen %s");
+  });
+
+  it("verifies TLS with Supabase's CA (review L3)", () => {
+    expect(read("common.ps1")).toContain("$env:PGSSLMODE = 'verify-full'");
+    expect(read("verify-key.ts")).toContain("rejectUnauthorized: true");
+    expect(read("verify-key.ts")).not.toContain("rejectUnauthorized: false");
+    expect(read("drill.ts")).toContain('if (mode !== "verify-full") fail(');
+  });
+
+  it("keeps the project ref out of the report (review L6)", () => {
+    expect(read("4-check.ps1")).toContain(
+      "\"Copy: restore project, $(Invoke-DrillTool @('describe-db', 'RESTORE_DB_URL'))\"",
+    );
+    expect(read("drill.ts")).toContain("process.stdout.write(`region ${target.region}\\n`);");
   });
 
   it("names no real project ref", () => {

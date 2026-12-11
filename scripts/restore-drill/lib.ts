@@ -252,16 +252,38 @@ export function filterRolesLines(lines: readonly string[]): string[] {
 // Connection strings and the "never production" guards
 // ------------------------------------------------------------------------------------------------
 
+/** Names of the drill's marker on the copy (made by 2-restore.ps1, sql/marker.sql). */
+export const MARKER_SCHEMA = "restore_drill";
+export const MARKER_BUCKET = "restore-drill-marker";
+
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+
+/** A local rehearsal stack (never a Supabase project). */
+export function isLoopback(host: string): boolean {
+  return LOOPBACK.has(host.toLowerCase());
+}
+
 export interface DbTarget {
   host: string;
   port: string;
   user: string;
   database: string;
-  /** The Supabase project ref, from `postgres.<ref>` (pooler) or `db.<ref>.supabase.co`. */
+  /** True when the string still holds a password (the drill keeps passwords out of it). */
+  hasPassword: boolean;
+  /** The project ref in the user name, `postgres.<ref>` (Session pooler). */
+  userRef: string | null;
+  /** The project ref in the host, `db.<ref>.supabase.co` (direct connection). */
+  hostRef: string | null;
+  /**
+   * The project this string names: its user and host refs when they agree, `local-<port>` for a
+   * local rehearsal stack, null when unknown or when the two refs disagree.
+   */
   projectRef: string | null;
+  /** The region of a Session pooler host (`eu-central-1`), "direct", or "local". */
+  region: string;
 }
 
-/** Parses a `postgresql://` connection string. Never returns or prints the password. */
+/** Parses a `postgresql://` connection string. Never returns the password. */
 export function parseDbUrl(url: string): DbTarget | null {
   let parsed: URL;
   try {
@@ -273,41 +295,73 @@ export function parseDbUrl(url: string): DbTarget | null {
   const host = parsed.hostname.toLowerCase();
   if (!host) return null;
   const user = decodeURIComponent(parsed.username);
-  const fromUser = /^[a-z_]+\.([a-z0-9]{10,40})$/.exec(user)?.[1] ?? null;
-  const fromHost = /^db\.([a-z0-9]{10,40})\.supabase\.(co|com)$/.exec(host)?.[1] ?? null;
+  const port = parsed.port || "5432";
+  const userRef = /^[a-z_]+\.([a-z0-9]{10,40})$/.exec(user)?.[1] ?? null;
+  const hostRef = /^db\.([a-z0-9]{10,40})\.supabase\.(co|com)$/.exec(host)?.[1] ?? null;
+  let projectRef: string | null;
+  if (userRef && hostRef) projectRef = userRef === hostRef ? userRef : null;
+  else projectRef = userRef ?? hostRef ?? (isLoopback(host) ? `local-${port}` : null);
+  const pooler = /^aws-\d+-([a-z0-9-]+)\.pooler\.supabase\.com$/.exec(host)?.[1];
   return {
     host,
-    port: parsed.port || "5432",
+    port,
     user,
     database: decodeURIComponent(parsed.pathname.replace(/^\//, "")) || "postgres",
-    projectRef: fromUser ?? fromHost,
+    hasPassword: parsed.password !== "",
+    userRef,
+    hostRef,
+    projectRef,
+    region: pooler ?? (isLoopback(host) ? "local" : hostRef ? "direct" : "unknown"),
   };
 }
 
+function refsOf(target: DbTarget): string[] {
+  const refs = [target.userRef, target.hostRef, target.projectRef].filter(
+    (ref): ref is string => ref !== null,
+  );
+  return [...new Set(refs)];
+}
+
+/** Why a connection string can't be used by the drill, or null. */
+export function dbUrlProblem(name: string, url: string): string | null {
+  const target = parseDbUrl(url);
+  if (!target) return `${name} is not set or is not a postgresql:// connection string.`;
+  if (target.hasPassword) {
+    return `${name} still holds the password. Run .\\scripts\\restore-drill\\0-set-variables.ps1 again: it keeps passwords out of the connection string.`;
+  }
+  if (target.userRef && target.hostRef && target.userRef !== target.hostRef) {
+    return `${name} names two different projects (user and host). Copy it again from the dashboard.`;
+  }
+  return null;
+}
+
 /**
- * Why the restore must not run against `restoreUrl`, or null when it may. The restore refuses
- * when the restore database's host equals production's host. One exception: Supabase's shared
- * Session pooler serves every project in a region from one host (a restore project in the same
- * region as production shares it), so the same pooler host is accepted only when both strings
- * name two different project refs (`postgres.<ref>`). Any doubt refuses.
+ * Why the restore must not run against `restoreUrl`, or null when it may. It refuses when:
+ * either string is unusable; the restore side names no project; any project ref on the restore
+ * side (user or host) equals any on the production side; or the two hosts are equal, except on
+ * Supabase's shared Session pooler host of one region, which serves every project there and is
+ * accepted only with two different project refs (and on a local rehearsal stack, by port).
  */
 export function restoreTargetProblem(prodUrl: string, restoreUrl: string): string | null {
-  const prod = parseDbUrl(prodUrl);
-  const restore = parseDbUrl(restoreUrl);
-  if (!prod) return "PROD_DB_URL is not a postgresql:// connection string.";
-  if (!restore) return "RESTORE_DB_URL is not a postgresql:// connection string.";
-  if (prod.projectRef && restore.projectRef && prod.projectRef === restore.projectRef) {
+  const prodProblem = dbUrlProblem("PROD_DB_URL", prodUrl);
+  if (prodProblem) return prodProblem;
+  const restoreProblem = dbUrlProblem("RESTORE_DB_URL", restoreUrl);
+  if (restoreProblem) return restoreProblem;
+  const prod = parseDbUrl(prodUrl) as DbTarget;
+  const restore = parseDbUrl(restoreUrl) as DbTarget;
+  if (!restore.projectRef) {
+    return "RESTORE_DB_URL names no Supabase project (use the Session pooler string, postgres.<ref>).";
+  }
+  const prodRefs = refsOf(prod);
+  if (refsOf(restore).some((ref) => prodRefs.includes(ref))) {
     return "RESTORE_DB_URL points at the production project (same project ref).";
   }
   if (prod.host === restore.host) {
     const twoProjects =
       prod.projectRef !== null &&
-      restore.projectRef !== null &&
       prod.projectRef !== restore.projectRef &&
-      isSharedPoolerHost(prod.host);
-    if (!twoProjects) {
-      return "RESTORE_DB_URL has the same host as PROD_DB_URL.";
-    }
+      (isSharedPoolerHost(prod.host) || (isLoopback(prod.host) && prod.port !== restore.port));
+    if (!twoProjects) return "RESTORE_DB_URL has the same host as PROD_DB_URL.";
   }
   return null;
 }
@@ -327,26 +381,60 @@ export function apiProjectRef(url: string): string | null {
   }
 }
 
-/** Why the Storage copy must not run, or null. Refuses one URL for both sides. */
-export function storageTargetProblem(prodApiUrl: string, restoreApiUrl: string): string | null {
-  const norm = (url: string) => {
-    try {
-      const parsed = new URL(url.trim());
-      return parsed.protocol === "https:" || parsed.protocol === "http:"
-        ? parsed.origin.toLowerCase()
-        : null;
-    } catch {
-      return null;
-    }
-  };
-  const prod = norm(prodApiUrl);
-  const restore = norm(restoreApiUrl);
+function apiOrigin(url: string): URL | null {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface StorageTargets {
+  prodApiUrl: string;
+  restoreApiUrl: string;
+  prodDbUrl: string;
+  restoreDbUrl: string;
+}
+
+/**
+ * Why the Storage copy must not run, or null. Each project URL must belong to its own database
+ * string (production's URL to PROD_DB_URL's project, the restore project's URL to
+ * RESTORE_DB_URL's), the two databases must pass `restoreTargetProblem`, and the two URLs must
+ * differ. So swapping the two URLs, or the two keys' URLs, is refused. (The copy also refuses
+ * unless the destination holds the drill's marker bucket and the source doesn't.)
+ */
+export function storageTargetProblem(t: StorageTargets): string | null {
+  const dbProblem = restoreTargetProblem(t.prodDbUrl, t.restoreDbUrl);
+  if (dbProblem) return dbProblem;
+  const prod = apiOrigin(t.prodApiUrl);
+  const restore = apiOrigin(t.restoreApiUrl);
   if (!prod) return "PROD_API_URL is not an https:// project URL.";
   if (!restore) return "RESTORE_API_URL is not an https:// project URL.";
-  if (prod === restore) return "RESTORE_API_URL is the production project's URL.";
-  const prodRef = apiProjectRef(prod);
-  if (prodRef && prodRef === apiProjectRef(restore)) {
+  if (prod.origin.toLowerCase() === restore.origin.toLowerCase()) {
     return "RESTORE_API_URL is the production project's URL.";
+  }
+  const prodDb = parseDbUrl(t.prodDbUrl) as DbTarget;
+  const restoreDb = parseDbUrl(t.restoreDbUrl) as DbTarget;
+  const local = isLoopback(prod.hostname) && isLoopback(restore.hostname);
+  if (local) {
+    // A local rehearsal: both databases must be local stacks too. The markers decide the rest.
+    if (!isLoopback(prodDb.host) || !isLoopback(restoreDb.host)) {
+      return "Local project URLs go only with local databases.";
+    }
+    return null;
+  }
+  const prodRef = apiProjectRef(t.prodApiUrl);
+  const restoreRef = apiProjectRef(t.restoreApiUrl);
+  if (!prodRef) return "PROD_API_URL is not a Supabase project URL (https://<ref>.supabase.co).";
+  if (!restoreRef)
+    return "RESTORE_API_URL is not a Supabase project URL (https://<ref>.supabase.co).";
+  if (prodRef === restoreRef) return "RESTORE_API_URL is the production project's URL.";
+  if (!refsOf(prodDb).includes(prodRef)) {
+    return "PROD_API_URL is not the project PROD_DB_URL names. Are the variables swapped?";
+  }
+  if (!refsOf(restoreDb).includes(restoreRef)) {
+    return "RESTORE_API_URL is not the project RESTORE_DB_URL names. Are the variables swapped?";
   }
   return null;
 }
@@ -357,6 +445,26 @@ export function isInside(dir: string, root: string): boolean {
   const d = norm(dir);
   const r = norm(root);
   return d === r || d.startsWith(`${r}/`);
+}
+
+/**
+ * Why the dump folder is not allowed, or null: inside the repository, or inside a OneDrive
+ * folder (synced to the cloud). `syncRoots` are $env:OneDrive and $env:OneDriveCommercial.
+ */
+export function drillDirProblem(
+  dir: string,
+  repoRoot: string,
+  syncRoots: readonly (string | undefined)[],
+): string | null {
+  if (isInside(dir, repoRoot)) {
+    return "The drill folder is inside the repository. Keep the dump in a private folder outside it.";
+  }
+  for (const root of syncRoots) {
+    if (root && root.trim() && isInside(dir, root.trim())) {
+      return "The drill folder is inside OneDrive, which copies it to the cloud. Use a folder outside OneDrive.";
+    }
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------------------------------------

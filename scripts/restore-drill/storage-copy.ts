@@ -6,8 +6,13 @@
  *   tsx scripts/restore-drill/storage-copy.ts copy  <drillDir>   copy, then count both sides
  *   tsx scripts/restore-drill/storage-copy.ts count               count files per bucket, both sides
  *
- * Environment (set by the owner in the PowerShell window, never printed):
- *   PROD_API_URL, PROD_SECRET_KEY, RESTORE_API_URL, RESTORE_SECRET_KEY
+ * Environment (set by 0-set-variables.ps1, never printed):
+ *   PROD_API_URL, PROD_SECRET_KEY, RESTORE_API_URL, RESTORE_SECRET_KEY, and PROD_DB_URL and
+ *   RESTORE_DB_URL (no passwords) to tie each project URL to its own database.
+ *
+ * Two guards before anything is read or written: storageTargetProblem (each URL belongs to its
+ * own database string, the databases are two different projects) and markerProblem (the
+ * destination shows the restore-drill marker bucket that step 2 made, the source doesn't).
  *
  * Production is only read: the production client is wrapped so that it can list buckets, list
  * files and download, and nothing else. The restore project gets uploads with upsert, so a
@@ -20,7 +25,7 @@ import { join } from "node:path";
 
 import { createClient } from "@supabase/supabase-js";
 
-import { storageTargetProblem } from "./lib";
+import { MARKER_BUCKET, storageTargetProblem } from "./lib";
 
 type Bucket = {
   id: string;
@@ -34,6 +39,7 @@ type FileEntry = { path: string; contentType?: string; cacheControl?: string };
 /** What the drill may do on production's Storage: read only. */
 export interface ReadOnlyStorage {
   listBuckets(): Promise<Bucket[]>;
+  hasBucket(id: string): Promise<boolean>;
   listFiles(bucket: string): Promise<FileEntry[]>;
   download(bucket: string, path: string): Promise<Blob>;
 }
@@ -60,6 +66,13 @@ function client(url: string, key: string) {
 export function readOnlyStorage(url: string, key: string): ReadOnlyStorage {
   const storage = client(url, key).storage;
   return {
+    async hasBucket(id) {
+      const { data, error } = await storage.getBucket(id);
+      if (data && !error) return true;
+      if (error && /not.?found/i.test(error.message)) return false;
+      if (error) throw new Error(`looking for bucket ${id} failed: ${error.message}`);
+      return false;
+    },
     async listBuckets() {
       const { data, error } = await storage.listBuckets();
       if (error) throw new Error(`listing buckets failed: ${error.message}`);
@@ -112,7 +125,12 @@ async function inBatches<T>(items: readonly T[], size: number, run: (item: T) =>
 function guard(): { prodUrl: string; prodKey: string; restoreUrl: string; restoreKey: string } {
   const prodUrl = env("PROD_API_URL");
   const restoreUrl = env("RESTORE_API_URL");
-  const problem = storageTargetProblem(prodUrl, restoreUrl);
+  const problem = storageTargetProblem({
+    prodApiUrl: prodUrl,
+    restoreApiUrl: restoreUrl,
+    prodDbUrl: env("PROD_DB_URL"),
+    restoreDbUrl: env("RESTORE_DB_URL"),
+  });
   if (problem) {
     process.stderr.write(`REFUSED: ${problem}\n`);
     process.exit(1);
@@ -139,6 +157,32 @@ async function sha256(blob: Blob): Promise<string> {
  * downloaded from both projects and their SHA-256 compared (the listing alone reads the
  * restored metadata, so it would match even before the files are copied).
  */
+/**
+ * The structural check behind the URL guard: the destination's Storage API must show the drill's
+ * marker bucket (made by step 2 on the copy only) and the source's must not. So even swapped
+ * variables can never make production the destination.
+ */
+export async function markerProblem(
+  source: ReadOnlyStorage,
+  destination: ReadOnlyStorage,
+): Promise<string | null> {
+  if (await source.hasBucket(MARKER_BUCKET)) {
+    return "The source has the restore-drill marker: it is a copy, not production. Are the variables swapped?";
+  }
+  if (!(await destination.hasBucket(MARKER_BUCKET))) {
+    return "The destination has no restore-drill marker: it is not the restored copy. Run step 2 first, and check the variables are not swapped.";
+  }
+  return null;
+}
+
+async function refuseUnlessMarked(source: ReadOnlyStorage, destination: ReadOnlyStorage) {
+  const problem = await markerProblem(source, destination);
+  if (problem) {
+    process.stderr.write(`REFUSED: ${problem}\n`);
+    process.exit(1);
+  }
+}
+
 async function countBoth(prod: ReadOnlyStorage, restore: ReadOnlyStorage): Promise<boolean> {
   const buckets = await prod.listBuckets();
   const restoreBuckets = new Set((await restore.listBuckets()).map((bucket) => bucket.id));
@@ -176,6 +220,7 @@ async function copy(drillDir: string): Promise<void> {
   const prod = readOnlyStorage(prodUrl, prodKey);
   const restoreClient = client(restoreUrl, restoreKey).storage;
   const restoreRead = readOnlyStorage(restoreUrl, restoreKey);
+  await refuseUnlessMarked(prod, restoreRead);
 
   const buckets = await prod.listBuckets();
   const existing = new Set((await restoreRead.listBuckets()).map((bucket) => bucket.id));
@@ -238,10 +283,10 @@ async function main(argv: string[]): Promise<void> {
     await copy(drillDir);
   } else if (command === "count") {
     const { prodUrl, prodKey, restoreUrl, restoreKey } = guard();
-    const same = await countBoth(
-      readOnlyStorage(prodUrl, prodKey),
-      readOnlyStorage(restoreUrl, restoreKey),
-    );
+    const prod = readOnlyStorage(prodUrl, prodKey);
+    const restore = readOnlyStorage(restoreUrl, restoreKey);
+    await refuseUnlessMarked(prod, restore);
+    const same = await countBoth(prod, restore);
     if (!same) process.exitCode = 2;
   } else {
     throw new Error("usage: storage-copy.ts copy <drillDir> | count");

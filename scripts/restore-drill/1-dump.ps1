@@ -11,7 +11,8 @@
 # SQL files it runs (counts, extras, cron list) start with "begin read only" and end with
 # "rollback". Production is never written to.
 #
-# Needs: $env:PROD_DB_URL (production's Session pooler connection string).
+# Needs: $env:PROD_DB_URL (production's Session pooler connection string, no password) and
+# $env:PROD_DB_PASSWORD, both set by 0-set-variables.ps1.
 # Run from the repo folder:  .\scripts\restore-drill\1-dump.ps1
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -19,8 +20,10 @@
 Write-Host 'Metalira restore drill, step 1: read-only dump of production' -ForegroundColor White
 
 Write-Step 'Checking the tools'
-Assert-Env @('PROD_DB_URL')
+Assert-Env @('PROD_DB_URL', 'PROD_DB_PASSWORD')
 Assert-Node
+Invoke-DrillTool @('guard-prod-db') | Out-Null
+Assert-Connection
 Assert-PgTool 'pg_dump'
 Assert-PgTool 'pg_dumpall'
 Assert-PgTool 'psql'
@@ -29,6 +32,9 @@ $dir = Get-DrillDir
 Write-Done "Drill folder: $dir"
 $prodTarget = Invoke-DrillTool @('describe-db', 'PROD_DB_URL')
 Write-Done "Production: $prodTarget"
+if (Test-Marker 'PROD') {
+  Stop-Drill 'PROD_DB_URL points at a restore-drill copy (it carries the drill marker), not production. Run 0-set-variables.ps1 again.'
+}
 
 $sqlDir = Join-Path $PSScriptRoot 'sql'
 $counts = Join-Path $PSScriptRoot 'counts.sql'
@@ -36,12 +42,12 @@ $url = $env:PROD_DB_URL
 $started = Get-Date
 
 Write-Step 'Counting production before the dump (counts only)'
-Invoke-SqlToFile 'PROD_DB_URL' $counts (Join-Path $dir 'counts-before.txt') 'Counting production'
+Invoke-SqlToFile 'PROD' $counts (Join-Path $dir 'counts-before.txt') 'Counting production'
 Write-Done 'counts-before.txt written'
 
 Write-Step 'Dumping roles (no passwords)'
 $raw = Join-Path $dir 'roles.raw.sql'
-Invoke-Native 'pg_dumpall' @("--dbname=$url", '--roles-only', '--no-role-passwords', '--no-comments', '--quote-all-identifiers', '--role=postgres', "--file=$raw") 'Dumping roles'
+Invoke-Pg 'PROD' 'pg_dumpall' @("--dbname=$url", '--roles-only', '--no-role-passwords', '--no-comments', '--quote-all-identifiers', '--role=postgres', "--file=$raw") 'Dumping roles'
 Invoke-DrillTool @('filter', 'roles', $raw, (Join-Path $dir 'roles.sql')) | Out-Null
 Remove-Item $raw
 Write-Done 'roles.sql written'
@@ -49,18 +55,18 @@ Write-Done 'roles.sql written'
 Write-Step "Dumping the app's schema (public, private; Supabase's own schemas left out)"
 $raw = Join-Path $dir 'schema.raw.sql'
 $schemaArgs = (Invoke-DrillTool @('pg-args', 'schema')) -join '' | ConvertFrom-Json
-Invoke-Native 'pg_dump' (@("--dbname=$url", '--schema-only', '--quote-all-identifiers', '--role=postgres', "--file=$raw") + $schemaArgs) 'Dumping the schema'
+Invoke-Pg 'PROD' 'pg_dump' (@("--dbname=$url", '--schema-only', '--quote-all-identifiers', '--role=postgres', "--file=$raw") + $schemaArgs) 'Dumping the schema'
 Invoke-DrillTool @('filter', 'schema', $raw, (Join-Path $dir 'schema.sql')) | Out-Null
 Remove-Item $raw
 Write-Done 'schema.sql written'
 
 Write-Step "Writing the app's triggers and policies on auth and storage"
-Invoke-SqlToFile 'PROD_DB_URL' (Join-Path $sqlDir 'extras.sql') (Join-Path $dir 'auth-storage-extras.sql') 'Reading the auth and storage extras'
+Invoke-SqlToFile 'PROD' (Join-Path $sqlDir 'extras.sql') (Join-Path $dir 'auth-storage-extras.sql') 'Reading the auth and storage extras'
 Write-Done 'auth-storage-extras.sql written'
 
 Write-Step 'Dumping the migration history (supabase_migrations)'
 $raw = Join-Path $dir 'history.raw.sql'
-Invoke-Native 'pg_dump' @("--dbname=$url", '--schema=supabase_migrations', '--quote-all-identifiers', '--role=postgres', "--file=$raw") 'Dumping the migration history'
+Invoke-Pg 'PROD' 'pg_dump' @("--dbname=$url", '--schema=supabase_migrations', '--quote-all-identifiers', '--role=postgres', "--file=$raw") 'Dumping the migration history'
 Invoke-DrillTool @('filter', 'schema', $raw, (Join-Path $dir 'history.sql')) | Out-Null
 Remove-Item $raw
 Write-Done 'history.sql written'
@@ -69,18 +75,18 @@ Write-Step 'Dumping the data (this is the long part)'
 $dataStarted = Get-Date
 $raw = Join-Path $dir 'data.raw.sql'
 $dataArgs = (Invoke-DrillTool @('pg-args', 'data')) -join '' | ConvertFrom-Json
-Invoke-Native 'pg_dump' (@("--dbname=$url", '--data-only', '--quote-all-identifiers', '--role=postgres', "--file=$raw") + $dataArgs) 'Dumping the data'
+Invoke-Pg 'PROD' 'pg_dump' (@("--dbname=$url", '--data-only', '--quote-all-identifiers', '--role=postgres', "--file=$raw") + $dataArgs) 'Dumping the data'
 Invoke-DrillTool @('filter', 'data', $raw, (Join-Path $dir 'data.sql')) | Out-Null
 Remove-Item $raw
 Add-Timing $dir 'dump data' $dataStarted (Get-Date)
 
 Write-Step 'Writing the cron jobs (definitions only)'
-Invoke-SqlToFile 'PROD_DB_URL' (Join-Path $sqlDir 'cron-jobs.sql') (Join-Path $dir 'cron-jobs.txt') 'Listing the cron jobs'
-Invoke-SqlToFile 'PROD_DB_URL' (Join-Path $sqlDir 'cron-restore.sql') (Join-Path $dir 'cron-restore.sql') 'Writing the cron jobs for the copy'
+Invoke-SqlToFile 'PROD' (Join-Path $sqlDir 'cron-jobs.sql') (Join-Path $dir 'cron-jobs.txt') 'Listing the cron jobs'
+Invoke-SqlToFile 'PROD' (Join-Path $sqlDir 'cron-restore.sql') (Join-Path $dir 'cron-restore.sql') 'Writing the cron jobs for the copy'
 Write-Done 'cron-jobs.txt and cron-restore.sql written'
 
 Write-Step 'Counting production after the dump (counts only)'
-Invoke-SqlToFile 'PROD_DB_URL' $counts (Join-Path $dir 'counts-after.txt') 'Counting production'
+Invoke-SqlToFile 'PROD' $counts (Join-Path $dir 'counts-after.txt') 'Counting production'
 Write-Done 'counts-after.txt written'
 
 $finished = Get-Date

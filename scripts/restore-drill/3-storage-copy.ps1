@@ -7,7 +7,12 @@
 # the files' metadata; this step brings the files themselves.
 #
 # Needs: $env:PROD_API_URL, $env:PROD_SECRET_KEY, $env:RESTORE_API_URL, $env:RESTORE_SECRET_KEY
-# (each project's URL and secret key, from Project Settings > API Keys). They are never printed.
+# (each project's URL and secret key), and $env:PROD_DB_URL and $env:RESTORE_DB_URL to tie each
+# URL to its own project. Set by 0-set-variables.ps1; never printed.
+#
+# Guards: each project URL must name the same project as its own database string, the two must
+# be different projects, and the destination's Storage must show the restore-drill marker bucket
+# (made by step 2) while the source's doesn't. Swapped variables are refused.
 # Run from the repo folder:  .\scripts\restore-drill\3-storage-copy.ps1
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -15,11 +20,12 @@
 Write-Host 'Metalira restore drill, step 3: copy the Storage files' -ForegroundColor White
 
 Write-Step 'Checking the tools and the variables'
-Assert-Env @('PROD_API_URL', 'PROD_SECRET_KEY', 'RESTORE_API_URL', 'RESTORE_SECRET_KEY')
+Assert-Env @('PROD_DB_URL', 'RESTORE_DB_URL', 'PROD_API_URL', 'PROD_SECRET_KEY', 'RESTORE_API_URL', 'RESTORE_SECRET_KEY')
 Assert-Node
 $dir = Get-DrillDir
 Invoke-DrillTool @('guard-storage') | Out-Null
-Write-Done 'The restore project is not production'
+Write-Done 'Each project URL belongs to its own database, and the two are different projects'
+Write-Note 'The copy also checks the marker bucket: destination marked, source not.'
 
 Write-Step 'Copying (counts per bucket; file paths never printed)'
 $started = Get-Date

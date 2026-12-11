@@ -98,6 +98,10 @@ describe("5-verify-key.ps1 and verify-key.ts", () => {
     expect(ps1.indexOf("Invoke-DrillTool @('guard-db')")).toBeLessThan(ps1.indexOf("Read-Host"));
     expect(ts).toContain("restoreTargetProblem(prod, restore)");
     expect(ts).toContain('client.query("begin read only")');
+    expect(ts).toContain("to_regclass('restore_drill.marker') is not null");
+    expect(ps1.indexOf("Test-Marker 'RESTORE'")).toBeLessThan(ps1.indexOf("Read-Host"));
+    expect(ps1).toMatch(/\$env:PGPASSWORD = \$env:RESTORE_DB_PASSWORD\s+try \{/);
+    expect(ps1).toMatch(/finally \{\s+Remove-Item Env:PGPASSWORD/);
     expect(ts).toMatch(/connectionString: url/);
     expect(ts).toContain("readSample(restore)");
     expect(ts).not.toMatch(/readSample\(prod\)/);
