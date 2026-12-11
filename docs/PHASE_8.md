@@ -1020,6 +1020,48 @@ Combined money and security review of PR #201: 1 High, 3 Medium, 3 Low. All fixe
 16. Two logins of one person are an accepted residual risk for budget approval (L1).
 17. A name that fails the amount or number check is dropped from the email, not masked (L2).
 
+### Re-review fixes (11 Dec 2026)
+
+Re-review of commit `3123c4e`: 2 High, 1 Medium, 3 Low. All fixed in the same migration (not yet merged or in production).
+
+- **H-1 (money), the M1 split lost most monthly workers' pay.** The payroll engine names an ordinary rostered day of a
+  monthly worker as no `timesheet_line` source (only overtime, off days, holidays, days with no shift and arrears), so
+  splitting by sources alone gave such a guard's pay to no project, and one overtime day sent a whole month to one
+  project. With no engine change, a payslip's paid days are now (`private.payslip_paid_days`) its standing
+  `timesheet_line` sources plus, for a run paying the whole period (regular, final pay, missed worker), the worker's days
+  in the run's period that stood approved when the run was approved: the day's latest timesheet decision at or before
+  the run's `approved_at` (else `released_at`) is an approval. A day another released payslip sources (arrears) is left
+  out. Minutes are the approval decision's snapshot. A day approved after the run's approval still waits for the run that
+  pays it (M1). The tests now approve days with real decisions dated before the run's approval
+  (`approveDayAt` in `tests/rls/helpers/paid-days.ts`); the 8.7 sign-off test uses the real approval flow with no
+  hand-made source; `namePaidDay` is kept only for an arrears day a later run pays.
+- **H-2 (privacy), one worker's pay solvable across projects.** Runners choose tagging fractions, so several projects
+  gave equations for each worker's cost. The total view (ops manager, Projects pack) now prices a project's minutes at
+  each run's company-wide average: the run's employer cost over all its payslips, divided by all the minutes they paid,
+  times this project's minutes, half up once a run. 7.5's rule applies to the whole run (3 or more payslips above ₦0,
+  none above half of the run's cost); a run breaking it is left out and the total marked partial. The page and Lira's
+  `projects.budget` say "estimated at the company's average labour rate" (`labour_basis` `run_average`). The full view
+  (owner, super admin, Finance with Payroll shown) keeps actual cost. RLS test: with workers paid at different rates per
+  minute, three projects give only the run's average times their minutes, never a worker's own share.
+- **M-1, adjustment-only payslips dropped.** A payslip with no paid day of its own (a correction, a one-off or a bonus)
+  is shared over the worker's paid days in its run's period, as 7.0 and 7.5 share payslips; in the total view it falls
+  under the run rule. RLS test: a correction run for one worker adds that worker's split in the full view and is left
+  out (partial) in the total view.
+- **L-1:** a removal copies the version in force (the latest approved one that isn't a removal), or for a line never
+  approved its latest version that isn't a removal, within the company.
+- **L-2:** after a removal (waiting or rejected), "nothing changes" (MLBG7) is checked against the version in force.
+- **L-3:** when every run with labour on the project is left out, the reason is the neutral `runs_left_out`, on the page
+  and in Lira. `project-budget.test.ts` "hides labour" now asserts each role's reason (`past_month`, `not_shown`).
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (re-review fixes; to be confirmed by the owner):
+
+18. The total view is an estimate at each run's company-wide average employer cost per paid minute, never actual
+    project labour (H-2). The full view stays actual.
+19. A whole-period run paid the days that stood approved when it was approved (`approved_at`, else `released_at`); the
+    minutes are those approved (H-1).
+20. A payslip with no paid day of its own is shared over the worker's paid days in its run's period (M-1).
+21. A run's average counts every payslip's cost in the run, including payslips with no paid minutes (as asked).
+
 **Open for the owner:** a phase tag on costs, stock and work; the 8.0 and 8.5 defaults; a notice when a risk is logged.
 
 ## Not in Phase 8

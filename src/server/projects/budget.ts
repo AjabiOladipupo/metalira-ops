@@ -318,7 +318,8 @@ export interface BudgetWaitingView extends BudgetLineVersion {
 }
 
 /** Why labour naira isn't shown (slice 8.8). */
-export type LabourReason = "not_shown" | "few_workers" | "dominant" | "past_month";
+export type LabourReason =
+  "not_shown" | "few_workers" | "dominant" | "past_month" | "runs_left_out";
 
 export interface BudgetHistoryView {
   id: string;
@@ -358,8 +359,13 @@ export interface ProjectBudgetView {
   labourView: "full" | "total" | "none";
   /** Why the labour figure is null; null when it is shown. */
   labourReason: LabourReason | null;
-  /** The total left out a correction or one-off run's part (total view only). */
+  /** The total left out a run that alone breaks the small-group rule (total view only). */
   labourPartial: boolean;
+  /**
+   * Re-review H-2: `actual` (the payslips' own cost) or `run_average` (the total view: priced at
+   * each run's company-wide average labour rate); null when not shown.
+   */
+  labourBasis: "actual" | "run_average" | null;
   actual: {
     /** By cost category id, with its name; null when costs are hidden. */
     costs: { costCategoryId: string; name: string; amountKobo: Kobo }[] | null;
@@ -392,7 +398,13 @@ const category = (v: unknown): BudgetCategory => (isBudgetCategory(v) ? v : "cos
 const labourView = (v: unknown): ProjectBudgetView["labourView"] =>
   v === "full" || v === "total" ? v : "none";
 const labourReason = (v: unknown): LabourReason | null =>
-  v === "not_shown" || v === "few_workers" || v === "dominant" || v === "past_month" ? v : null;
+  v === "not_shown" ||
+  v === "few_workers" ||
+  v === "dominant" ||
+  v === "past_month" ||
+  v === "runs_left_out"
+    ? v
+    : null;
 const decisionOf = (v: unknown): "approved" | "rejected" | null =>
   v === "approved" || v === "rejected" ? v : null;
 
@@ -468,6 +480,10 @@ export function toProjectBudget(data: unknown): ProjectBudgetView {
     labourView: labourView(root.labour_view),
     labourReason: labourReason(root.labour_reason),
     labourPartial: root.labour_partial === true,
+    labourBasis:
+      root.labour_basis === "actual" || root.labour_basis === "run_average"
+        ? root.labour_basis
+        : null,
     actual: {
       costs: Array.isArray(actual.costs)
         ? list(actual.costs).map((c) => ({

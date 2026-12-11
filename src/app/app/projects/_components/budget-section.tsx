@@ -60,6 +60,13 @@ function rowLabel(row: BudgetRow<BudgetLineView>, names: ReadonlyMap<string, str
 const LABOUR_TOTAL_ONLY =
   "Your role sees project labour only as a total of 3 or more people with pay, none more than half of it, so one person's pay can't be worked out.";
 
+/** Re-review L-3: every pay run with labour on the project was left out. */
+const LABOUR_RUNS_LEFT_OUT =
+  "Each pay run with labour on this project paid fewer than 3 people, or one person more than half of it, so it's left out and one person's pay can't be worked out.";
+
+/** Re-review H-2: the total view's figure is an estimate at the company's average rate. */
+const LABOUR_ESTIMATED = "estimated at the company's average labour rate";
+
 const LABOUR_THIS_MONTH =
   "Your role sees project labour only as this month's total, so an earlier month's isn't shown.";
 
@@ -128,7 +135,8 @@ export function ProjectBudgetSection({
   const labourTotalOnly =
     budget.labourReason === "few_workers" ||
     budget.labourReason === "dominant" ||
-    budget.labourReason === "past_month";
+    budget.labourReason === "past_month" ||
+    budget.labourReason === "runs_left_out";
   const hidden = [
     seen.costs ? null : "costs",
     seen.materials ? null : "materials",
@@ -183,7 +191,17 @@ export function ProjectBudgetSection({
       {labourTotalOnly ? (
         <p className="m-0 text-sm text-fg-muted" data-testid="budget-labour-total-only">
           Labour: {NOT_SHOWN}.{" "}
-          {budget.labourReason === "past_month" ? LABOUR_THIS_MONTH : LABOUR_TOTAL_ONLY}
+          {budget.labourReason === "past_month"
+            ? LABOUR_THIS_MONTH
+            : budget.labourReason === "runs_left_out"
+              ? LABOUR_RUNS_LEFT_OUT
+              : LABOUR_TOTAL_ONLY}
+        </p>
+      ) : null}
+      {budget.labourBasis === "run_average" ? (
+        <p className="m-0 text-sm text-fg-muted" data-testid="budget-labour-estimated">
+          Labour {LABOUR_ESTIMATED}: each pay run&apos;s labour cost over all the minutes it paid,
+          times this project&apos;s minutes. Never one person&apos;s pay.
         </p>
       ) : null}
       {budget.labourPartial ? (

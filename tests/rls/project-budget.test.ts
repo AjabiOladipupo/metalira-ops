@@ -39,7 +39,7 @@ import {
 import { saveProjectSpec } from "@/server/projects/projects";
 import type { Database } from "@/types/db";
 
-import { namePaidDay } from "./helpers/paid-days";
+import { approveDayAt } from "./helpers/paid-days";
 import { releasedRun } from "./helpers/payout-matches";
 import {
   adminClient,
@@ -200,16 +200,12 @@ interface Day {
 }
 
 /**
- * Approved days for one worker in one timesheet period, each with an approved Work Unit. With
- * `paidBy`, each day is named by a standing source of that payslip, as the payroll engine records
- * the days a payslip paid (slice 8.8 review M1: a payslip is split over those days only).
+ * Approved days for one worker in one timesheet period, each with an approved Work Unit. Each is
+ * approved (a timesheet decision) before the run was approved, so the released regular run paid
+ * the days in its period (slice 8.8 re-review H-1: a payslip is split over the days it paid).
  */
-async function addDays(
-  workerId: string,
-  period: { start: string; end: string },
-  days: Day[],
-  paidBy?: { payslipId: string; runId: string },
-) {
+const APPROVED_BEFORE_THE_RUN = "2026-10-20T12:00:00Z";
+async function addDays(workerId: string, period: { start: string; end: string }, days: Day[]) {
   await asReplica(async () => {
     const timesheetId = randomUUID();
     await db.query(
@@ -251,16 +247,13 @@ async function addDays(
           d.project === true ? project : d.project === false ? null : d.project,
         ],
       );
-      if (paidBy) {
-        await namePaidDay(db, {
-          organisationId: owner.orgId,
-          payslipId: paidBy.payslipId,
-          runId: paidBy.runId,
-          workerId,
-          lineId,
-          date: d.date,
-        });
-      }
+      await approveDayAt(db, {
+        organisationId: owner.orgId,
+        lineId,
+        workerId,
+        minutes: d.minutes,
+        at: APPROVED_BEFORE_THE_RUN,
+      });
     }
   });
 }
@@ -305,18 +298,15 @@ beforeAll(async () => {
     ["projects", "costs", "stores", "invoices", "collections", "revenue"],
   );
 
-  // The run is released before any project day exists, as payroll would be.
+  // The run is released first; the project days below carry approvals dated before it, so the
+  // run paid them, as payroll does (slice 8.8 re-review H-1).
   const run = await releasedRun(admin, owner, finance, { count: 2 });
   const [workerA, workerB] = run.workers.map((w) => w.workerId) as [string, string];
-  const slips = await db.query<{ w: string; cost: string; id: string }>(
-    "select worker_id::text as w, employer_cost_kobo::text as cost, id::text from public.payslips where run_id = $1",
+  const slips = await db.query<{ w: string; cost: string }>(
+    "select worker_id::text as w, employer_cost_kobo::text as cost from public.payslips where run_id = $1",
     [run.runId],
   );
   const costOf = new Map(slips.rows.map((r) => [r.w, BigInt(r.cost)]));
-  const paidBy = (w: string) => ({
-    payslipId: slips.rows.find((r) => r.w === w)!.id,
-    runId: run.runId,
-  });
 
   ({ id: project } = await runMutation(ctxOf(ops, "ops_manager"), saveProjectSpec, {
     name: "Warehouse deep clean",
@@ -440,26 +430,16 @@ beforeAll(async () => {
   // Labour: worker A works 780 project minutes, 333 on another project and 601 untagged in the
   // released October period; worker B 240 project minutes and 240 on the other project (a tie);
   // worker A's November day is not paid yet.
-  await addDays(
-    workerA,
-    OCT,
-    [
-      { date: "2026-09-25", minutes: 480, project: true },
-      { date: "2026-10-05", minutes: 601, project: false },
-      { date: "2026-10-06", minutes: 300, project: true },
-      { date: "2026-10-07", minutes: 333, project: otherProject },
-    ],
-    paidBy(workerA),
-  );
-  await addDays(
-    workerB,
-    OCT,
-    [
-      { date: "2026-10-01", minutes: 240, project: true },
-      { date: "2026-10-02", minutes: 240, project: otherProject },
-    ],
-    paidBy(workerB),
-  );
+  await addDays(workerA, OCT, [
+    { date: "2026-09-25", minutes: 480, project: true },
+    { date: "2026-10-05", minutes: 601, project: false },
+    { date: "2026-10-06", minutes: 300, project: true },
+    { date: "2026-10-07", minutes: 333, project: otherProject },
+  ]);
+  await addDays(workerB, OCT, [
+    { date: "2026-10-01", minutes: 240, project: true },
+    { date: "2026-10-02", minutes: 240, project: otherProject },
+  ]);
   await addDays(workerA, NOV, [{ date: "2026-10-25", minutes: 480, project: true }]);
   labourSlips = [
     {
@@ -708,12 +688,20 @@ describe("who reads what", () => {
   });
 
   it("hides labour (null, never 0) from ops managers, admins and Finance with Payroll hidden", async () => {
+    // Slice 8.8: the ops manager and Finance with Payroll hidden see labour only as this month's
+    // estimate, so an earlier month reads "past_month"; admins never see it ("not_shown").
+    const reasons = new Map<TestUser, string>([
+      [ops, "past_month"],
+      [financeNoPay, "past_month"],
+      [companyAdmin, "not_shown"],
+    ]);
     for (const user of [ops, companyAdmin, financeNoPay]) {
       const { data, error } = await read(user);
       expect(error).toBeNull();
       const view = toProjectBudget(data);
       expect(view.seen.labour).toBe(false);
       expect(view.actual.labourKobo).toBeNull();
+      expect(view.labourReason).toBe(reasons.get(user));
       expect(view.actual.costsKobo).toBe(BigInt(fixture.expected.costsKobo));
       expect(view.actual.materialsKobo).toBe(BigInt(fixture.expected.materialsKobo));
       expect(view.totals.actualKobo).toBeNull();

@@ -579,6 +579,16 @@ export async function projectsBudgetRead(
             "Labour is shown to your role only as a total of 3 or more people with pay, none more than half of it, so one person's pay can't be worked out; it is Not shown here.",
         }
       : {}),
+    ...(budget.labourReason === "runs_left_out"
+      ? {
+          labourNote:
+            "Each pay run with labour on this project paid fewer than 3 people, or one person more than half of it, so labour is Not shown.",
+        }
+      : {}),
+    // Re-review H-2: the total view is an estimate, never one person's pay.
+    ...(budget.labourBasis === "run_average"
+      ? { labourBasis: "estimated at the company's average labour rate" }
+      : {}),
     ...(budget.labourPartial
       ? {
           labourPartNote:

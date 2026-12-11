@@ -344,6 +344,7 @@ function lekkiBudget(seesPay: boolean): ProjectBudgetView {
     labourView: seesPay ? "full" : "none",
     labourReason: seesPay ? null : "not_shown",
     labourPartial: false,
+    labourBasis: seesPay ? "actual" : null,
     actual: {
       costs: [{ costCategoryId: HIRE, name: "Equipment hire", amountKobo: 35_000_000n }],
       costsKobo: 35_000_000n,

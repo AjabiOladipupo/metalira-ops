@@ -48,6 +48,17 @@
 --     approved; a waiting or rejected removal leaves it open; a second waiting removal is refused.
 -- L3  no "raised" notice on a cancelled project.
 --
+-- Re-review fixes (11 Dec 2026), in this migration:
+-- H-1 a payslip's paid days are its standing timesheet_line sources plus, for a whole-period run,
+--     the worker's days that stood approved when the run was approved (the engine names only some
+--     days), unless another released payslip pays them (private.payslip_paid_days).
+-- H-2 the total view prices project minutes at each run's company-wide average employer cost per
+--     paid minute, with 7.5's rule on the whole run (`labour_basis` run_average).
+-- M-1 a payslip with no paid day of its own (correction, one-off, bonus) is shared over the
+--     worker's paid days in its run's period.
+-- L-1 a removal copies the version in force; L-2 "nothing changes" after a removal is checked
+--     against the version in force; L-3 `runs_left_out` when every run is left out.
+--
 -- Refusals: MLBG1 never edited or deleted; MLBG2 a cancelled project; MLBG5 the version wasn't
 -- found; MLBG9 a rejection needs a reason; MLBGB nobody approves a version they entered; MLBGC a
 -- newer version was entered since; MLBGD already decided; 42501 the wrong role; MLAR1 Projects
@@ -392,6 +403,7 @@ as $$
 declare
   v_uid uuid := private.session_uid();
   v_latest public.project_budget_lines%rowtype;
+  v_same public.project_budget_lines%rowtype;
   v_description text;
   v_reason text;
   v_id uuid := gen_random_uuid();
@@ -450,12 +462,26 @@ begin
     end if;
     v_reason := private.cost_plain_text(p_reason, 3, 500,
       'Give the reason in 3 to 500 characters of plain text, without web addresses or personal numbers.');
-    if not v_latest.removed
-      and v_latest.category = p_category
-      and v_latest.cost_category_id is not distinct from p_cost_category_id
-      and v_latest.phase_id is not distinct from p_phase_id
-      and v_latest.description = v_description
-      and v_latest.amount_kobo = v_amount then
+    -- Re-review L-2: after a removal (waiting or rejected) "nothing changes" is checked against
+    -- the version in force (the latest approved one); otherwise against the latest version.
+    if v_latest.removed then
+      select b.* into v_same
+      from public.project_budget_lines b
+      join public.project_budget_line_decisions d
+        on d.budget_line_id = b.id and d.decision = 'approved'
+      where b.organisation_id = p_organisation_id and b.line_id = v_latest.line_id
+        and not b.removed
+      order by b.version desc
+      limit 1;
+    else
+      v_same := v_latest;
+    end if;
+    if v_same.id is not null
+      and v_same.category = p_category
+      and v_same.cost_category_id is not distinct from p_cost_category_id
+      and v_same.phase_id is not distinct from p_phase_id
+      and v_same.description = v_description
+      and v_same.amount_kobo = v_amount then
       raise exception 'Change the amount, the category, the phase or the description.'
         using errcode = 'MLBG7';
     end if;
@@ -497,7 +523,7 @@ $$;
 
 -- Review M3: remove_project_budget_line restated from 8.4, keeping every line, except that a
 -- line counts as removed only when its removal is approved, a removal already waiting is refused
--- (MLBG5), and the removal copies the line's latest version that isn't a removal (its values).
+-- (MLBG5), and the removal copies the version in force (re-review L-1).
 create or replace function private.remove_project_budget_line(
   p_organisation_id uuid,
   p_project_id uuid,
@@ -543,11 +569,23 @@ begin
   end if;
   v_reason := private.cost_plain_text(p_reason, 3, 500,
     'Give the reason in 3 to 500 characters of plain text, without web addresses or personal numbers.');
+  -- Re-review L-1: the removal copies the version in force (the latest approved one that isn't a
+  -- removal); a line never approved copies its latest version that isn't a removal.
   select b.* into v_values
   from public.project_budget_lines b
-  where b.line_id = v_latest.line_id and not b.removed
+  join public.project_budget_line_decisions d
+    on d.budget_line_id = b.id and d.decision = 'approved'
+  where b.organisation_id = p_organisation_id and b.line_id = v_latest.line_id and not b.removed
   order by b.version desc
   limit 1;
+  if v_values.id is null then
+    select b.* into v_values
+    from public.project_budget_lines b
+    where b.organisation_id = p_organisation_id and b.line_id = v_latest.line_id
+      and not b.removed
+    order by b.version desc
+    limit 1;
+  end if;
   insert into public.project_budget_lines (
     organisation_id, project_id, line_id, version, category, cost_category_id, phase_id,
     description, amount_kobo, removed, reason, created_by, created_by_membership_id
@@ -565,6 +603,114 @@ $$;
 -- 2. project_budget, restated: approved lines only, waiting versions, and labour by owner answer 3
 -- ---------------------------------------------------------------------------------------------
 
+-- Re-review H-1 and M-1: the days each released payslip paid, with their minutes and project.
+-- The payroll engine names some days as `timesheet_line` sources (overtime, off days, holidays,
+-- days with no shift) but not a monthly worker's ordinary rostered day, so a payslip's paid days
+-- are:
+--   * its standing `timesheet_line` sources; and
+--   * for a run that pays the whole period (a regular run, or a final-pay or missed-worker
+--     off-cycle run), the worker's days in the run's period that stood approved when the run
+--     was approved (the day's latest timesheet decision at or before the run's `approved_at`, or
+--     its `released_at` when it has none, is an approval), unless a standing source of another
+--     released payslip pays that day (arrears).
+-- A day approved after the run was approved never counts for it: it waits for the run that pays
+-- it. Minutes are those the day had when it was decided (the decision's snapshot), so a later
+-- change never moves an old split. A payslip with no paid day of its own (a correction, a
+-- one-off or a bonus) is shared over the worker's paid days in its run's period, as 7.0 and 7.5
+-- share every payslip over the period's days (`basis` 'period').
+create function private.payslip_paid_days(p_organisation_id uuid)
+returns table (
+  payslip_id uuid,
+  run_id uuid,
+  worker_id uuid,
+  cost_kobo bigint,
+  line_id uuid,
+  work_date date,
+  minutes bigint,
+  project_id uuid,
+  basis text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with slips as (
+    select p.id as sid, p.worker_id as w, p.employer_cost_kobo as cost, r.id as rid,
+      r.period_start as ps, r.period_end as pe,
+      coalesce(r.approved_at, r.released_at) as at,
+      coalesce(r.kind = 'regular' or r.off_cycle_reason in ('final_pay', 'missed_worker'), false)
+        as whole
+    from public.payroll_runs r
+    join public.payslips p on p.organisation_id = r.organisation_id and p.run_id = r.id
+    where r.organisation_id = p_organisation_id and r.status = 'released'
+      and r.kind in ('regular', 'off_cycle')
+  ),
+  sources as (
+    select ps.payslip_id as sid, ps.source_id as lid
+    from public.payslip_sources ps
+    join slips s on s.sid = ps.payslip_id
+    where ps.organisation_id = p_organisation_id
+      and ps.source_kind = 'timesheet_line'
+      and ps.stands
+  ),
+  by_period as (
+    select s.sid, l.id as lid
+    from slips s
+    join public.timesheet_lines l
+      on l.organisation_id = p_organisation_id and l.worker_id = s.w
+        and l.work_date between s.ps and s.pe
+    where s.whole
+      and (
+        select d.decision
+        from public.timesheet_decisions d
+        where d.organisation_id = p_organisation_id and d.line_id = l.id and d.created_at <= s.at
+        order by d.seq desc
+        limit 1
+      ) = 'approved'
+      and not exists (
+        select 1 from sources o where o.lid = l.id and o.sid <> s.sid
+      )
+  ),
+  paid as (
+    select x.sid, x.lid from sources x
+    union
+    select y.sid, y.lid from by_period y
+  ),
+  own as (
+    select s.sid, s.rid, s.w, s.cost, l.id as lid, l.work_date,
+      coalesce((
+        select (d.worked_minutes + d.ot_minutes)::bigint
+        from public.timesheet_decisions d
+        where d.organisation_id = p_organisation_id and d.line_id = l.id and d.created_at <= s.at
+          and d.decision = 'approved'
+        order by d.seq desc
+        limit 1
+      ), (l.worked_minutes + l.ot_minutes)::bigint) as m,
+      wu.project_id as pid
+    from paid
+    join slips s on s.sid = paid.sid
+    join public.timesheet_lines l on l.organisation_id = p_organisation_id and l.id = paid.lid
+    left join public.work_units wu
+      on wu.organisation_id = l.organisation_id and wu.timesheet_line_id = l.id
+        and wu.status = 'approved'
+  ),
+  days as (
+    select distinct o.w, o.lid, o.work_date, o.m, o.pid from own o where o.m > 0
+  )
+  select o.sid, o.rid, o.w, o.cost, o.lid, o.work_date, o.m, o.pid, 'own'::text
+  from own o
+  where o.m > 0
+  union all
+  -- M-1: a payslip with no paid day of its own, over the worker's paid days in its period.
+  select s.sid, s.rid, s.w, s.cost, d.lid, d.work_date, d.m, d.pid, 'period'::text
+  from slips s
+  join days d on d.w = s.w and d.work_date between s.ps and s.pe
+  where not exists (select 1 from own o where o.sid = s.sid and o.m > 0)
+$$;
+
+revoke all on function private.payslip_paid_days(uuid) from public, anon, authenticated;
+
 -- As 8.4 (20261211140000), with:
 -- - lines in force are the latest approved version of each line, not a removal; the budget
 --   total counts only those (owner answer 2);
@@ -579,9 +725,12 @@ $$;
 --   and only for this month (`labour_reason` past_month for an earlier one, review H1) or none
 --   (admins, HR: `labour_reason` not_shown). With no released labour at all the total is ₦0 for
 --   both views (it names nobody's pay). `seen.labour` is whether the labour figure is returned.
--- - review M1: each payslip is split over the days it paid (its standing timesheet_line
---   sources), never over days approved after its release; a day is waiting until a released
---   payslip's standing source names it.
+-- - review M1 and re-review H-1, M-1: each payslip is split over the days it paid
+--   (private.payslip_paid_days), never over days approved after its run was approved; a day is
+--   waiting until a released payslip paid it.
+-- - re-review H-2: the total view is priced at each run's company-wide average rate, with 7.5's
+--   rule on the whole run (`labour_basis` run_average; `labour_reason` runs_left_out when every
+--   run is left out).
 create or replace function private.project_budget(
   p_organisation_id uuid,
   p_project_id uuid,
@@ -614,14 +763,10 @@ declare
   v_minutes bigint;
   v_waiting_minutes bigint;
   v_budget bigint;
-  v_all bigint;
   v_kept bigint;
   v_workers integer;
-  v_top bigint;
   v_parts integer;
   v_left_out boolean;
-  v_all_workers integer;
-  v_all_top bigint;
 begin
   perform private.assert_project_reader(p_organisation_id, v_uid);
   if not exists (
@@ -818,11 +963,11 @@ begin
       );
   end if;
 
-  -- Labour minutes for every reader (hours, never pay). Review M1: a day is waiting until a
-  -- standing source of a released payslip names it (the days a payslip paid), so a late day
-  -- approved in a released period waits for the run that pays it as arrears.
+  -- Labour minutes for every reader (hours, never pay). A day is waiting until a released
+  -- payslip paid it (private.payslip_paid_days: review M1, re-review H-1), so a late day
+  -- approved after a run was approved waits for the run that pays it as arrears.
   with pl as (
-    select l.id, l.worker_id, l.work_date, (l.worked_minutes + l.ot_minutes)::bigint as m
+    select l.id, (l.worked_minutes + l.ot_minutes)::bigint as m
     from public.timesheet_lines l
     where l.organisation_id = p_organisation_id
       and l.status = 'approved'
@@ -833,116 +978,110 @@ begin
         where wu.organisation_id = l.organisation_id and wu.timesheet_line_id = l.id
           and wu.status = 'approved' and wu.project_id = p_project_id
       )
+  ),
+  paid_lines as (
+    select distinct pd.line_id
+    from private.payslip_paid_days(p_organisation_id) pd
+    where pd.basis = 'own'
   )
   select coalesce(sum(pl.m), 0)::bigint,
-    coalesce(sum(pl.m) filter (
-      where not exists (
-        select 1
-        from public.payslip_sources ps
-        join public.payroll_runs r on r.organisation_id = ps.organisation_id and r.id = ps.run_id
-        where ps.organisation_id = p_organisation_id
-          and ps.source_kind = 'timesheet_line'
-          and ps.source_id = pl.id
-          and ps.stands
-          and r.status = 'released'
-      )
-    ), 0)::bigint
+    coalesce(sum(pl.m) filter (where pl.id not in (select pp.line_id from paid_lines pp)), 0)::bigint
   into v_minutes, v_waiting_minutes
   from pl;
 
   -- Review H1: the total view is worked out for this month only (all released runs to date); a
-  -- past month is "Not shown" to it, so two readings can't be differenced month by month.
+  -- past month is "Not shown" to it.
   if v_labour_view = 'total' and v_as_of < date_trunc('month', v_today)::date then
     v_labour_reason := 'past_month';
-  elsif v_labour_view <> 'none' then
-    -- Labour naira. Review M1: each released payslip is split ONCE over the days it actually
-    -- paid (its standing `timesheet_line` sources) by project (project id in "C" order, untagged
-    -- last), largest remainder with ties to the earlier part, so approving a late day after a
-    -- release never re-divides an old payslip. This project's part counts.
-    with paid as (
-      select distinct ps.payslip_id as sid, l.id as lid,
-        (l.worked_minutes + l.ot_minutes)::bigint as m, wu.project_id as pid
-      from public.payslip_sources ps
-      join public.timesheet_lines l
-        on l.organisation_id = ps.organisation_id and l.id = ps.source_id
-      left join public.work_units wu
-        on wu.organisation_id = l.organisation_id and wu.timesheet_line_id = l.id
-          and wu.status = 'approved'
-      where ps.organisation_id = p_organisation_id
-        and ps.source_kind = 'timesheet_line'
-        and ps.stands
-        and l.worked_minutes + l.ot_minutes > 0
+  elsif v_labour_view = 'full' then
+    -- Actual cost: each released payslip split ONCE over the days it paid (or, with none of its
+    -- own, the worker's paid days in its period) by project (project id in "C" order, untagged
+    -- last), largest remainder with ties to the earlier part (8.4 review M1); this project's
+    -- part counts.
+    with pd as (
+      select x.*
+      from private.payslip_paid_days(p_organisation_id) x
+      join public.payroll_runs r on r.organisation_id = p_organisation_id and r.id = x.run_id
+      where r.period_start <= v_end
     ),
     slips as (
-      select p.id as sid, p.employer_cost_kobo as cost, p.worker_id as w, r.id as rid
-      from public.payroll_runs r
-      join public.payslips p on p.organisation_id = r.organisation_id and p.run_id = r.id
-      where r.organisation_id = p_organisation_id and r.status = 'released'
-        and r.kind in ('regular', 'off_cycle')
-        and r.period_start <= v_end
-        and exists (select 1 from paid where paid.sid = p.id and paid.pid = p_project_id)
-    ),
-    parts as (
-      select s.w, s.rid, x.part
-      from slips s
-      cross join lateral (
-        select u.part
+      select distinct pd.payslip_id as sid, pd.cost_kobo as cost
+      from pd
+      where exists (
+        select 1 from pd q where q.payslip_id = pd.payslip_id and q.project_id = p_project_id
+      )
+    )
+    select coalesce(sum(x.part), 0)::bigint into v_labour
+    from slips s
+    cross join lateral (
+      select u.part
+      from (
+        select array_agg(k.pid order by k.pid is null, k.pid::text collate "C") as pids,
+          array_agg(k.m order by k.pid is null, k.pid::text collate "C") as ms
         from (
-          select array_agg(k.pid order by k.pid is null, k.pid::text collate "C") as pids,
-            array_agg(k.m order by k.pid is null, k.pid::text collate "C") as ms
-          from (
-            select paid.pid, sum(paid.m)::bigint as m
-            from paid
-            where paid.sid = s.sid
-            group by paid.pid
-          ) k
-        ) a
-        cross join lateral unnest(a.pids, private.allocate_kobo(s.cost, a.ms)) as u(pid, part)
-        where u.pid = p_project_id
-      ) x
+          select pd.project_id as pid, sum(pd.minutes)::bigint as m
+          from pd
+          where pd.payslip_id = s.sid
+          group by pd.project_id
+        ) k
+      ) a
+      cross join lateral unnest(a.pids, private.allocate_kobo(s.cost, a.ms)) as u(pid, part)
+      where u.pid = p_project_id
+    ) x;
+  elsif v_labour_view = 'total' then
+    -- Re-review H-2: the operations manager and the Projects pack never get one worker's cost.
+    -- Each released run that paid minutes on this project prices them at the run's company-wide
+    -- average: the run's employer cost over all its payslips, divided by all the minutes they
+    -- paid, times this project's minutes in the run, half up once a run. A run counts only when it
+    -- meets 7.5's rule as a whole (3 or more payslips with a cost above ₦0, none above half of the
+    -- run's cost; review H1 for every run); a run that doesn't is left out and the total marked
+    -- partial. Tagging fractions then reveal only the run's average rate, never a worker's pay.
+    with pd as (
+      select x.*
+      from private.payslip_paid_days(p_organisation_id) x
+      join public.payroll_runs r on r.organisation_id = p_organisation_id and r.id = x.run_id
+      where r.period_start <= v_end
     ),
-    -- Review H1: for the total view every run's part counts only on 7.5's rule within that run
-    -- (3 or more of its workers with a part above ₦0, none above half of it), whatever its kind,
-    -- so the difference before and after any one release is itself such a total.
-    run_kept as (
-      select rw.rid, (count(*) filter (where rw.k > 0) >= 3 and max(rw.k) * 2 <= sum(rw.k)) as kept
-      from (select p.rid, p.w, sum(p.part) as k from parts p group by p.rid, p.w) rw
-      group by rw.rid
+    runs as (
+      select pd.run_id as rid,
+        sum(pd.minutes) filter (where pd.project_id = p_project_id) as pm,
+        sum(pd.minutes) as tm
+      from pd
+      group by pd.run_id
+      having coalesce(sum(pd.minutes) filter (where pd.project_id = p_project_id), 0) > 0
     ),
-    per_worker as (
-      select p.w, sum(p.part) as k
-      from parts p
-      where exists (select 1 from run_kept rk where rk.rid = p.rid and rk.kept)
-      group by p.w
+    costs as (
+      select r.rid, r.pm, r.tm,
+        (select coalesce(sum(p.employer_cost_kobo), 0) from public.payslips p
+          where p.organisation_id = p_organisation_id and p.run_id = r.rid) as cost,
+        (select count(*) from public.payslips p
+          where p.organisation_id = p_organisation_id and p.run_id = r.rid
+            and p.employer_cost_kobo > 0) as payslips,
+        (select coalesce(max(p.employer_cost_kobo), 0) from public.payslips p
+          where p.organisation_id = p_organisation_id and p.run_id = r.rid) as top
+      from runs r
     ),
-    all_worker as (
-      select p.w, sum(p.part) as k from parts p group by p.w
+    judged as (
+      select c.*, (c.payslips >= 3 and c.top * 2 <= c.cost and c.tm > 0) as kept
+      from costs c
     )
     select
-      (select coalesce(sum(p.part), 0)::bigint from parts p),
-      (select count(*)::integer from parts p),
-      (select coalesce(sum(pw.k), 0)::bigint from per_worker pw),
-      (select count(*)::integer from per_worker pw where pw.k > 0),
-      (select coalesce(max(pw.k), 0)::bigint from per_worker pw),
-      exists (select 1 from run_kept rk where not rk.kept),
-      (select count(*)::integer from all_worker aw where aw.k > 0),
-      (select coalesce(max(aw.k), 0)::bigint from all_worker aw)
-    into v_all, v_parts, v_kept, v_workers, v_top, v_left_out, v_all_workers, v_all_top;
+      (select count(*)::integer from judged),
+      (select count(*)::integer from judged where kept),
+      (select coalesce(sum(round(j.cost::numeric * j.pm / j.tm)), 0)::bigint from judged j
+        where j.kept),
+      exists (select 1 from judged where not kept)
+    into v_parts, v_workers, v_kept, v_left_out;
 
-    if v_labour_view = 'full' then
-      v_labour := v_all;
-    elsif v_parts = 0 then
+    if v_parts = 0 then
       -- Nothing released for this project: ₦0 names nobody's pay.
       v_labour := 0;
-    elsif v_workers >= 3 and v_top * 2 <= v_kept then
+    elsif v_workers = 0 then
+      -- Re-review L-3: every run was left out; a neutral reason.
+      v_labour_reason := 'runs_left_out';
+    else
       v_labour := v_kept;
       v_labour_partial := v_left_out;
-    elsif v_workers > 0 then
-      v_labour_reason := case when v_workers < 3 then 'few_workers' else 'dominant' end;
-    else
-      -- Every run was left out: the reason the parts as a whole give.
-      v_labour_reason := case when v_all_workers < 3 or v_all_top * 2 <= v_all
-        then 'few_workers' else 'dominant' end;
     end if;
   else
     v_labour_reason := 'not_shown';
@@ -960,6 +1099,9 @@ begin
     'labour_view', v_labour_view,
     'labour_reason', v_labour_reason,
     'labour_partial', v_labour_partial,
+    -- Re-review H-2: the total view is estimated at the run's company-wide average labour rate.
+    'labour_basis', case when v_labour is null then null
+      when v_labour_view = 'total' then 'run_average' else 'actual' end,
     'actual', jsonb_build_object(
       'costs', case when v_costs_seen then v_costs end,
       'costs_kobo', case when v_costs_seen then v_cost_total::text end,
