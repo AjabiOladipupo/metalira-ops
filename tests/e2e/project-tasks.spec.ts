@@ -59,11 +59,12 @@ test("an owner plans a project from a template and works a task", async ({ page 
   const template = page.getByRole("form", { name: "Start from a template" });
   await template.getByLabel("Template").selectOption("office_move");
   await template.getByRole("button", { name: "Add the template" }).click();
-  await expect(template.getByTestId("template-added")).toContainText("Added", {
-    timeout: 15_000,
-  });
-  await page.reload();
-  await expect(page.getByTestId("plan-phase").first()).toBeVisible();
+  // Adding the template revalidates the page: the plan is no longer empty, so the
+  // template form re-renders without its "Added" note. Wait for the phases instead.
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByTestId("plan-phase").first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 
   // A task for the owner (the project manager), overdue, with a checklist item.
   await openSection(page, "Add a task");
