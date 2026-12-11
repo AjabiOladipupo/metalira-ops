@@ -137,6 +137,18 @@ async function loadNames(
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
+/** The signed-in person's own projects by name (`my_project_names`: id, name and client only). */
+async function loadMyProjectNames(
+  supabase: Client,
+  organisationId: string,
+): Promise<Map<string, string>> {
+  const { data, error } = await supabase.rpc("my_project_names", {
+    p_organisation_id: organisationId,
+  });
+  if (error) throw new Error(`Could not read your projects (${error.code})`);
+  return new Map((data ?? []).map((r) => [r.id, r.name]));
+}
+
 /**
  * Site names as a person's mapping shows them: an office reads "Head office · overhead" (slice
  * 6.11), so pay there is plainly overhead rather than a client's labour cost.
@@ -967,7 +979,10 @@ export async function loadWorkerProfile(
         : lineManagerLabel(supabase, organisationId, w),
     loadCurrentAssignments(supabase, organisationId, today, workerId),
     loadNames(supabase, "sites", organisationId),
-    loadNames(supabase, "projects", organisationId),
+    // Slice 8.0 review L3: a worker reads only their own projects' names (my_project_names).
+    viewer === "self"
+      ? loadMyProjectNames(supabase, organisationId)
+      : loadNames(supabase, "projects", organisationId),
     viewer === "manager" && seePay
       ? listPayRates(supabase, organisationId, workerId)
       : Promise.resolve([]),

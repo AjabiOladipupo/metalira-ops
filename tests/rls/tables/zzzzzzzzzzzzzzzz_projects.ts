@@ -11,6 +11,7 @@ import type { TableSpec } from "../helpers/registry";
 import { pgClient } from "../helpers/supabase";
 
 const members = new Map<string, string>();
+const projects = new Map<string, string>();
 
 async function seedMember(orgId: string, actor: string): Promise<string> {
   const existing = members.get(orgId);
@@ -31,6 +32,7 @@ async function seedMember(orgId: string, actor: string): Promise<string> {
        values ($1, $2, $3, $4) returning id::text`,
       [orgId, project.rows[0]!.id, membership.rows[0]!.id, actor],
     );
+    projects.set(orgId, project.rows[0]!.id);
     members.set(orgId, rows[0]!.id);
     return rows[0]!.id;
   } finally {
@@ -50,7 +52,8 @@ export const tables: TableSpec[] = [
     rowOf: ({ side }) => seedMember(side.orgId, side.id),
     attackInsert: ({ victim, attacker }) => ({
       organisation_id: victim.orgId,
-      project_id: members.get(victim.orgId) ?? randomUUID(),
+      // A real project of the victim's, so the insert fails only on the missing grant.
+      project_id: projects.get(victim.orgId) ?? randomUUID(),
       membership_id: randomUUID(),
       added_by: attacker.id,
     }),

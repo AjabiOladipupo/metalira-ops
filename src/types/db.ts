@@ -5553,6 +5553,11 @@ isOneToOne: false
 "my_payslips":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"my_project_names":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "client_id": string,"id": string,"name": string
+            }[]
+                           },
 "my_published_shifts":
 { Args: { "p_from": string,"p_to": string }; Returns: {
               "assignment_id": string,"ends_at": string,"organisation_id": string,"post_name": string,"shift_date": string,"site_address": string,"site_landmark": string,"site_name": string,"starts_at": string

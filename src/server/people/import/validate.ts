@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import { formatNaira, type Kobo } from "@/lib/money";
+import {
+  PERSONAL_NUMBER_MESSAGE,
+  hasPersonalNumber as holdsPersonalDigits,
+} from "@/lib/personal-number";
 import { plainText } from "@/server/identity/names";
 
 import {
@@ -816,6 +820,20 @@ function checkNames(drafts: Draft[], ctx: ImportContext): void {
     "project_not_found",
   );
   resolveWithinClient("site", ctx.sites, (d, value) => (d.site = value), "site_not_found");
+
+  // Slice 8.0 review L4: a new project takes save_project's name rule (2 to 120 characters, no
+  // personal numbers), which the database checks too (projects_before_write).
+  for (const draft of drafts) {
+    if (draft.project?.kind !== "new") continue;
+    const name = draft.project.name.trim();
+    if (name.length < 2 || name.length > 120) {
+      addProblem(draft, "value_too_long", "project", "Project names are 2 to 120 characters.");
+      draft.project = null;
+    } else if (holdsPersonalDigits(name)) {
+      addProblem(draft, "not_plain_text", "project", PERSONAL_NUMBER_MESSAGE);
+      draft.project = null;
+    }
+  }
 
   // Slice 2.7 (owner decision, 19 Nov 2026): no new assignments to an archived client or site.
   // The database refuses them too (worker_assignments_target_active).

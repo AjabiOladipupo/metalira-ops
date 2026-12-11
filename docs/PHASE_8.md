@@ -91,6 +91,22 @@ only: a new enum value can't be used in the transaction that adds it, as CR.1's)
 - **Tests**: `tests/unit/projects/projects.test.ts`, `tests/rls/projects.test.ts`, the isolation registry
   (`tests/rls/tables/zzzzzzzzzzzzzzzz_projects.ts`), nav, custom role and Lira card tests updated.
 
+**Review fixes (11 Dec 2026)** (same migration, not yet in production):
+
+- L1: `set_project_work` checks the tag condition again on each row it updates (`project_id is null` to tag,
+  `= this project` to untag) and returns the rows it changed, so two calls for different projects at one site
+  never overwrite each other (two-connection RLS test).
+- L2: untag takes back this project's work in the date range wherever it is, so tags left after the project's
+  site or contract changed can be removed (RLS test).
+- L3: workers no longer read the `projects` table (its worker branch is gone from `projects_select`); they read
+  their own projects' id, name and client through `my_project_names`, which the worker app's Me page uses.
+- L4: members lose the direct rename grant (`update (name)`) and `projects_update`; renames go through
+  `save_project`. The column insert grant (owner, admin, HR) stays because the people import
+  (`commit_import_batch`, security invoker) adds the file's new client projects as the person committing it.
+  `projects_before_write` now gives every new or renamed project save_project's name rule (2 to 120 characters,
+  plain text, no personal numbers, 22023), and the import holds back a row whose new project name breaks it.
+- The `project_members` isolation registry attacks with a real project id.
+
 **Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
 
 1. The Projects pack is not owner-only: owners and super admins add it to a custom role.

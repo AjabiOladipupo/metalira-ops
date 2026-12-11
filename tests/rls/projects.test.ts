@@ -422,6 +422,28 @@ describe("adding and editing projects", () => {
   });
 });
 
+describe("direct writes (review L4)", () => {
+  it("renames only through save_project; a direct insert takes save_project's name rule", async () => {
+    const rename = await hr.client
+      .from("projects")
+      .update({ name: "Renamed" } as never)
+      .eq("id", clientProject);
+    expect(rename.error?.code).toBe(DENIED);
+    const direct = (name: string) =>
+      hr.client
+        .from("projects")
+        .insert({ organisation_id: owner.orgId, client_id: seed.marina.clientId, name })
+        .select("id");
+    // The people import inserts new client projects as the person committing it.
+    expect((await direct("Night patrol")).error).toBeNull();
+    expect((await direct("X")).error?.code).toBe("22023");
+    expect((await direct("Pay 0123456789 at the bank")).error?.code).toBe("22023");
+    expect(
+      await dbCode(`update public.projects set name = 'Y' where id = $1`, [clientProject]),
+    ).toBe("22023");
+  });
+});
+
 describe("members", () => {
   it("adds a manager once, removes them once, never edits or deletes a row", async () => {
     const add = (user: TestUser, remove = false) =>
@@ -560,6 +582,93 @@ describe("tagging work", () => {
         })
       ).error?.code,
     ).toBe("MLAR1");
+  });
+
+  it("never lets two tag calls for different projects at one site overwrite each other (L1)", async () => {
+    const { id: rival } = await runMutation(ctxOf(owner, "owner"), saveProjectSpec, {
+      name: "Coastline rival",
+      projectType: "client",
+      kind: "physical",
+      clientId: seed.coastline.clientId,
+      siteId: seed.coastline.siteId,
+      status: "active",
+    });
+    expect(
+      await runMutation(ctxOf(owner, "owner"), setProjectWorkSpec, {
+        projectId: clientProject,
+        from: "2026-10-01",
+        to: "2026-10-05",
+        untag: true,
+      }),
+    ).toEqual({ count: 10, untagged: true });
+    const a = await pgClient();
+    const b = await pgClient();
+    const claims = JSON.stringify({
+      sub: owner.id,
+      role: "authenticated",
+      amr: [{ method: "otp" }],
+    });
+    const call = (client: pg.Client, project: string) =>
+      client.query<{ r: { count: number } }>(
+        "select public.set_project_work($1, $2, '2026-10-01', '2026-10-05') as r",
+        [owner.orgId, project],
+      );
+    try {
+      for (const c of [a, b]) {
+        await c.query("begin");
+        await c.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+      }
+      expect((await call(a, clientProject)).rows[0]!.r.count).toBe(10);
+      // B saw the units untagged, then waits on A's row locks and re-reads them.
+      const waiting = call(b, rival);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await a.query("commit");
+      expect((await waiting).rows[0]!.r.count).toBe(0);
+      await b.query("commit");
+    } finally {
+      await a.end();
+      await b.end();
+    }
+    const { rows } = await db.query<{ project: string; n: string }>(
+      `select project_id::text as project, count(*)::text as n from public.work_units
+       where organisation_id = $1 and site_id = $2 and work_date between '2026-10-01' and '2026-10-05'
+       group by project_id`,
+      [owner.orgId, seed.coastline.siteId],
+    );
+    expect(rows).toEqual([{ project: clientProject, n: "10" }]);
+  });
+
+  it("untags a project's work wherever it is, after its site changes (L2)", async () => {
+    const { id: marinaProject } = await runMutation(ctxOf(owner, "owner"), saveProjectSpec, {
+      name: "Marina hours",
+      projectType: "client",
+      kind: "physical",
+      clientId: seed.marina.clientId,
+      siteId: seed.marina.siteId,
+      status: "active",
+    });
+    const work = (untag: boolean) =>
+      runMutation(ctxOf(owner, "owner"), setProjectWorkSpec, {
+        projectId: marinaProject,
+        from: "2026-10-01",
+        to: "2026-10-31",
+        untag,
+      });
+    expect(await work(false)).toEqual({ count: 19, untagged: false });
+    // The site comes off; the contract stays, so the project can still be found.
+    await runMutation(ctxOf(owner, "owner"), saveProjectSpec, {
+      projectId: marinaProject,
+      name: "Marina hours",
+      kind: "physical",
+      contractId: seed.marina.contractId,
+      status: "active",
+    });
+    expect(await work(true)).toEqual({ count: 19, untagged: true });
+    const { rows } = await db.query<{ n: string }>(
+      `select count(*)::text as n from public.work_units where project_id = $1`,
+      [marinaProject],
+    );
+    expect(rows[0]!.n).toBe("0");
   });
 
   it("never changes a Work Unit's tag, or anything else, outside set_project_work", async () => {

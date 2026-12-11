@@ -161,7 +161,7 @@ create unique index projects_internal_name_key
 create index projects_org_status_idx on public.projects (organisation_id, status);
 
 comment on table public.projects is
-  'Projects (slice 8.0): physical or digital, a client project (with its client) or internal (none); contract and site optional; a project manager, dates and a status. Client and type never change. Workers read the projects they are mapped to. New projects are written through save_project.';
+  'Projects (slice 8.0): physical or digital, a client project (with its client) or internal (none); contract and site optional; a project manager, dates and a status. Client and type never change. Workers read their own projects' names through my_project_names. Written through save_project (the people import adds client projects by name).';
 
 -- A project's links agree with its client, whoever writes: the contract is its client's, the
 -- site is its client's own site (never the hidden "No fixed site") or, for an internal project,
@@ -173,6 +173,11 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- Review L4: every new name (save_project, imports, the secret key) takes save_project's rule.
+  if tg_op = 'INSERT' or new.name is distinct from old.name then
+    perform private.cost_plain_text(new.name, 2, 120,
+      'Name the project in 2 to 120 characters of plain text, without web addresses or personal numbers.');
+  end if;
   if tg_op = 'UPDATE' and (new.client_id is distinct from old.client_id
     or new.project_type is distinct from old.project_type) then
     raise exception 'A project''s client and type never change. Start a new project instead.'
@@ -206,19 +211,59 @@ $$;
 revoke all on function private.projects_before_write() from public, anon, authenticated;
 
 create trigger projects_before_write
-  before insert or update of client_id, project_type, contract_id, site_id on public.projects
+  before insert or update of name, client_id, project_type, contract_id, site_id on public.projects
   for each row execute function private.projects_before_write();
 alter table public.projects enable always trigger projects_before_write;
 
 -- Read by those who run or read projects (the Projects pack added), as well as HR and line
--- managers (for mapping, as before) and workers for the projects they are mapped to.
+-- managers (for mapping, as before). Review L3: workers no longer read the table (it now holds a
+-- description, contract, manager, dates and status); they read their own projects' id, name and
+-- client through my_project_names below.
 alter policy projects_select on public.projects
   using (
     organisation_id in (
       select private.role_org_ids(array['owner', 'admin', 'hr', 'finance', 'ops_manager', 'line_manager', 'projects'])
     )
-    or id in (select private.my_assignment_target_ids())
   );
+
+-- Review L4: members lose 1.3's direct rename grant and its policy; renames go through
+-- save_project. The column insert grant (id, organisation_id, client_id, name; owner, admin and
+-- HR by projects_insert) stays: the people import (public.commit_import_batch, security invoker)
+-- adds the file's new client projects as the person committing it. Such a row is a client project
+-- with the table's defaults, and projects_before_write gives its name save_project's rule.
+revoke update on table public.projects from authenticated;
+drop policy projects_update on public.projects;
+
+-- The signed-in worker's own projects (those they are mapped to): id, name and client only.
+create function private.my_project_names(p_organisation_id uuid)
+returns table (id uuid, name text, client_id uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.id, p.name, p.client_id
+  from public.projects p
+  where p.organisation_id = p_organisation_id
+    and p.id in (select private.my_assignment_target_ids())
+  order by p.name, p.id
+$$;
+
+revoke all on function private.my_project_names(uuid) from public, anon;
+grant execute on function private.my_project_names(uuid) to authenticated;
+
+create function public.my_project_names(p_organisation_id uuid)
+returns table (id uuid, name text, client_id uuid)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.my_project_names(p_organisation_id)
+$$;
+
+revoke all on function public.my_project_names(uuid) from public, anon;
+grant execute on function public.my_project_names(uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 3. project_members
@@ -816,27 +861,49 @@ begin
     raise exception 'Choose up to a year of days, ending today or earlier.' using errcode = 'MLPJ9';
   end if;
 
-  select coalesce(array_agg(u.id), '{}') into v_ids
-  from public.work_units u
-  where u.organisation_id = p_organisation_id
-    and u.work_date between p_from and p_to
-    and u.status = 'approved'
-    and (
-      (v_project.site_id is not null and u.site_id = v_project.site_id)
-      or (v_project.site_id is null and u.contract_id = v_project.contract_id)
-    )
-    and case when coalesce(p_untag, false) then u.project_id = v_project.id
-      else u.project_id is null end;
-  v_count := cardinality(v_ids);
-  if v_count > 5000 then
+  -- Tag: untagged approved units at the project's site (or under its contract). Untag (review
+  -- L2): this project's units in the range wherever they are, so tags left after a site or
+  -- contract change can still be taken back.
+  if coalesce(p_untag, false) then
+    select coalesce(array_agg(u.id), '{}') into v_ids
+    from public.work_units u
+    where u.organisation_id = p_organisation_id
+      and u.work_date between p_from and p_to
+      and u.project_id = v_project.id;
+  else
+    select coalesce(array_agg(u.id), '{}') into v_ids
+    from public.work_units u
+    where u.organisation_id = p_organisation_id
+      and u.work_date between p_from and p_to
+      and u.status = 'approved'
+      and (
+        (v_project.site_id is not null and u.site_id = v_project.site_id)
+        or (v_project.site_id is null and u.contract_id = v_project.contract_id)
+      )
+      and u.project_id is null;
+  end if;
+  if cardinality(v_ids) > 5000 then
     raise exception 'That is more than 5,000 days of work. Choose a shorter range.'
       using errcode = 'MLPJ9';
   end if;
-  if v_count > 0 then
+  v_count := 0;
+  if cardinality(v_ids) > 0 then
     perform set_config('metalira.project_work_tag', 'on', true);
-    update public.work_units u
-    set project_id = case when coalesce(p_untag, false) then null else v_project.id end
-    where u.organisation_id = p_organisation_id and u.id = any (v_ids);
+    -- Review L1: the tag condition is checked again on the row itself, so a concurrent call for
+    -- another project at the same site (which waits on the row lock and re-reads it) never
+    -- overwrites a tag; the count is what this call changed.
+    if coalesce(p_untag, false) then
+      update public.work_units u
+      set project_id = null
+      where u.organisation_id = p_organisation_id and u.id = any (v_ids)
+        and u.project_id = v_project.id;
+    else
+      update public.work_units u
+      set project_id = v_project.id
+      where u.organisation_id = p_organisation_id and u.id = any (v_ids)
+        and u.project_id is null;
+    end if;
+    get diagnostics v_count = row_count;
     perform set_config('metalira.project_work_tag', '', true);
   end if;
   return jsonb_build_object('count', v_count, 'untagged', coalesce(p_untag, false));
